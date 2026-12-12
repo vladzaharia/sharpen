@@ -5,10 +5,10 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { CircleUser } from "lucide-react";
+import { ChevronRight, CircleUserRound } from "lucide-react";
 import { useEffect } from "react";
-import { MY_APPS } from "../../src/copy";
-import { appMarkPath } from "../../src/core/app-names";
+import { MY_APPS, MY_PROFILE } from "../../src/copy";
+import { interfaceMarkPath } from "../../src/core/app-names";
 import { directAppPath, pickServer } from "../../src/core/app-selection";
 import { hostMode, publicUrl } from "../../src/hosts";
 import {
@@ -20,8 +20,9 @@ import {
   rememberedServer,
   rememberServer,
 } from "../client";
+import { HockeySweater } from "../entry-sweater";
 import { ownProfilePath } from "../own-profile";
-import { Avatar, Brand, Empty, Failure, Pending, SelectField } from "../ui";
+import { Empty, Failure, Pending } from "../ui";
 import {
   ExternalLink,
   MembershipActions,
@@ -30,10 +31,29 @@ import {
   useMembershipRefresh,
 } from "../workspace";
 import { APP_PRELOAD } from "./registry";
-import { AppShell } from "./shell";
+import { ServerChoice } from "./server-choice";
+import { AppHeader, AppShell, HeaderIdentity } from "./shell";
 
 type Entry = AppList["apps"][number];
 type Server = Entry["servers"][number];
+
+/** Game and session times stay together when a long context wraps. At large
+ * text sizes the time itself may wrap if the line cannot contain it. */
+function AppContext({ text }: { text: string }) {
+  const time = /\b\d{1,2}:\d{2}\s+[ap]m$/i.exec(text);
+  return (
+    <small>
+      {time ? (
+        <>
+          {text.slice(0, time.index)}
+          <span>{time[0]}</span>
+        </>
+      ) : (
+        text
+      )}
+    </small>
+  );
+}
 
 export function Launcher() {
   const search = useSearch({ strict: false });
@@ -67,11 +87,21 @@ export function Launcher() {
 
   const list =
     apps.isSuccess && apps.isFetchedAfterMount ? apps.data : undefined;
+  // A different app can supply today's activity. Only the player grant for
+  // this exact server can supply the name and number shown in the picker.
+  const registrations = new Map(
+    list?.apps
+      .find((app) => app.id === "player")
+      ?.servers.map((server) => [server.guildId, server.identity]),
+  );
   const servers = new Map<string, Server>();
   for (const app of list?.apps ?? [])
     for (const server of app.servers)
       if (!servers.has(server.guildId) || server.today)
-        servers.set(server.guildId, server);
+        servers.set(server.guildId, {
+          ...server,
+          identity: registrations.get(server.guildId),
+        });
   const all = [...servers.values()];
   const guild = pickServer(all, rememberedServer(), search.guild)?.guildId;
   const refreshMembership = useMembershipRefresh("apps", !!list && !guild);
@@ -85,60 +115,26 @@ export function Launcher() {
   const player = rows.find(({ app }) => app.id === "player");
   const identity = player?.server.identity;
 
-  const selected = guild && servers.get(guild);
+  const selected = guild ? servers.get(guild) : undefined;
+  const requested = guild ?? search.guild;
+  const account = requested
+    ? `/signin?guild=${encodeURIComponent(requested)}`
+    : "/signin";
   return (
     <AppShell app="launcher" title={MY_APPS} label={MY_APPS}>
+      <a className="skip-link" href="#apps">
+        Skip to content
+      </a>
       <div className="launcher-screen">
-        <header className="launcher-bar">
-          <div className="launcher-wrap">
-            <Brand to="/apps" search={home(guild ?? search.guild)} />
-            <nav aria-label="Account">
-              {selected && (
-                <Link
-                  className="button button--quiet launcher-profile"
-                  aria-label={
-                    identity
-                      ? `My profile, ${identity.name}${identity.number ? `, number ${identity.number}` : ""}`
-                      : "My profile"
-                  }
-                  to={ownProfilePath(!!player)}
-                  search={scoped}
-                >
-                  <CircleUser size={18} aria-hidden />
-                  <span className="launcher-person">
-                    {identity?.name || "My profile"}
-                  </span>
-                  {identity?.number && (
-                    <strong className="launcher-number">
-                      #{identity.number}
-                    </strong>
-                  )}
-                </Link>
-              )}
-              {!embedded && (
-                <a
-                  className="button button--quiet"
-                  href={appHref(guild ? `/signin?guild=${guild}` : "/signin")}
-                >
-                  Account
-                </a>
-              )}
-            </nav>
-          </div>
-        </header>
-        <div className="launcher-wrap launcher-content">
-          <div className="launcher-title">
-            <h1>{MY_APPS}</h1>
-            {all.length > 1 || (!guild && all.length > 0) ? (
-              <SelectField
-                className="launcher-select"
-                label="Server"
-                hideLabel
-                required
-                empty="Choose a server"
-                value={guild ?? ""}
-                onValueChange={(id) => {
-                  if (!id) return;
+        <div className="wardrobe">
+          <AppHeader
+            app="launcher"
+            home={{ to: "/apps", search: home(requested) }}
+            context={
+              <ServerChoice
+                selected={selected}
+                servers={all}
+                onChange={(id) => {
                   rememberServer(id);
                   void navigate({
                     to: "/apps",
@@ -147,95 +143,113 @@ export function Launcher() {
                     resetScroll: false,
                   });
                 }}
-                options={all.map((server) => ({
-                  value: server.guildId,
-                  label: server.name,
-                  content: (
-                    <span className="launcher-server">
-                      <Avatar name={server.name} src={server.icon} size={24} />
-                      {server.name}
-                    </span>
-                  ),
-                }))}
               />
-            ) : selected ? (
-              <span className="launcher-server">
-                <Avatar name={selected.name} src={selected.icon} size={24} />
-                {selected.name}
-              </span>
-            ) : null}
-          </div>
-          {apps.error && !target ? (
-            <Failure error={apps.error} retry={refreshMembership} />
-          ) : !list || target ? (
-            <Pending />
-          ) : !rows.length ? (
-            <Empty
-              action={
-                <>
-                  <MembershipActions
-                    installUrl={list.installUrl}
-                    guild={search.guild}
-                    retry={refreshMembership}
-                  />
-                  <ExternalLink
-                    className="button button--secondary"
-                    href={appHref("/docs/start/apps")}
-                  >
-                    App guide
-                  </ExternalLink>
-                </>
-              }
-            >
-              {search.guild
-                ? "Server unavailable."
-                : "No apps available for this account."}
-            </Empty>
-          ) : (
-            <ul className="app-list" aria-label="Available apps">
-              {rows.map(({ app, server }) => {
-                const preload = APP_PRELOAD[app.id];
-                const content = (
+            }
+          />
+          <HockeySweater guild={guild} identity={identity} />
+        </div>
+        <div className="entry-content">
+          <div id="apps" tabIndex={-1} className="entry-body">
+            <div className="launcher-title">
+              <h1>{MY_APPS}</h1>
+              {!embedded && (
+                <a className="launcher-account" href={appHref(account)}>
+                  <CircleUserRound size={18} aria-hidden />
+                  Account
+                </a>
+              )}
+            </div>
+            {apps.error && !target ? (
+              <Failure error={apps.error} retry={refreshMembership} />
+            ) : !list || target ? (
+              <Pending />
+            ) : !rows.length ? (
+              <Empty
+                action={
                   <>
-                    <span className="app-icon">
-                      <img
-                        src={appMarkPath(app.id)}
-                        width={26}
-                        height={26}
-                        alt=""
-                      />
-                    </span>
-                    <span className="app-row-copy">
-                      <strong>{app.name}</strong>
-                      <small>{server.context}</small>
-                    </span>
+                    <MembershipActions
+                      installUrl={list.installUrl}
+                      guild={search.guild}
+                      retry={refreshMembership}
+                    />
+                    <ExternalLink
+                      className="button button--secondary"
+                      href={appHref("/docs/start/apps")}
+                    >
+                      App guide
+                    </ExternalLink>
                   </>
-                );
-                return (
-                  <li key={app.id} className="app-item">
-                    {embedded && app.embedded === "browser" ? (
-                      <ExternalLink
-                        className="app-row"
-                        href={appHref(`${app.route}?guild=${server.guildId}`)}
-                      >
-                        {content}
-                      </ExternalLink>
-                    ) : (
-                      <Link
-                        className="app-row"
-                        to={app.route}
-                        search={scoped}
-                        onPointerEnter={() => void preload?.()}
-                        onFocus={() => void preload?.()}
-                      >
-                        {content}
-                      </Link>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                }
+              >
+                {search.guild
+                  ? "Server unavailable."
+                  : "No apps available for this account."}
+              </Empty>
+            ) : (
+              <>
+                <nav aria-label="Available apps">
+                  <ul className="app-list">
+                    {rows.map(({ app, server }) => {
+                      const preload = APP_PRELOAD[app.id];
+                      const content = (
+                        <>
+                          <img
+                            src={interfaceMarkPath(app.id)}
+                            width={36}
+                            height={36}
+                            alt=""
+                          />
+                          <strong className="display">{app.name}</strong>
+                          <AppContext text={server.context} />
+                        </>
+                      );
+                      return (
+                        <li key={app.id}>
+                          {embedded && app.embedded === "browser" ? (
+                            <ExternalLink
+                              className="app-row"
+                              href={appHref(
+                                `${app.route}?guild=${server.guildId}`,
+                              )}
+                            >
+                              {content}
+                            </ExternalLink>
+                          ) : (
+                            <Link
+                              className="app-row"
+                              to={app.route}
+                              search={scoped}
+                              onPointerEnter={() => void preload?.()}
+                              onFocus={() => void preload?.()}
+                            >
+                              {content}
+                            </Link>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </nav>
+                <Link
+                  className="launcher-profile"
+                  aria-label={
+                    identity
+                      ? `${MY_PROFILE}, ${identity.name}${identity.number ? `, number ${identity.number}` : ""}`
+                      : MY_PROFILE
+                  }
+                  to={ownProfilePath(!!player)}
+                  search={scoped}
+                >
+                  <HeaderIdentity number={identity?.number} />
+                  <span className="launcher-person">
+                    {identity?.name || MY_PROFILE}
+                  </span>
+                  {identity?.name && <small>{MY_PROFILE}</small>}
+                  {identity?.number && <ChevronRight size={18} aria-hidden />}
+                </Link>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </AppShell>

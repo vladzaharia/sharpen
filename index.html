@@ -17,13 +17,22 @@
   <body>
     <div id="root"></div>
     <noscript>
-      <main class="entry">
-        <section class="panel entry-card">
-          <img src="/app-icons/launcher/ink.svg" alt="">
-          <h1>JavaScript required</h1>
-          <a class="button button--primary" href="/">Reload</a>
-        </section>
-      </main>
+      <div class="access-surface">
+        <header class="wardrobe">
+          <div class="sweater-rack">
+            <img src="/app-icons/launcher/snow.svg" alt="Sharpen" width="128" height="128">
+          </div>
+        </header>
+        <main class="entry-content">
+          <div class="entry-body">
+            <h1>JavaScript required</h1>
+            <div class="access-actions">
+              <!-- biome-ignore lint/a11y/useValidAnchor: The empty URL reloads this document with its original path and query. -->
+              <a class="button button--primary" href="">Reload</a>
+            </div>
+          </div>
+        </main>
+      </div>
     </noscript>
     <script type="module" src="/web/main.tsx"></script>
   </body>

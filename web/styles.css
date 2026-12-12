@@ -1838,69 +1838,6 @@
     }
   }
 
-  /* Entry and access pages share one top-aligned card. */
-  .entry {
-    min-block-size: 100dvh;
-    display: grid;
-    justify-items: center;
-    align-content: start;
-    padding: max(1rem, 12dvh) 1rem 1rem;
-  }
-  .entry-card {
-    inline-size: min(25rem, 100%);
-    padding: 1.75rem;
-    gap: var(--space);
-  }
-  .entry-card > img {
-    inline-size: 2.75rem;
-    block-size: 2.75rem;
-  }
-  .entry-card h1 {
-    font-size: calc(var(--text-xl) * var(--display-scale));
-    overflow-wrap: anywhere;
-  }
-  .entry-server {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-    max-inline-size: 100%;
-    font-size: var(--text-md);
-    font-weight: 400;
-  }
-  .entry-server > img {
-    flex: none;
-    inline-size: 1.25rem;
-    block-size: 1.25rem;
-    border-radius: var(--radius-control);
-  }
-  .entry-server > span {
-    min-inline-size: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .entry-card > :is(.button, a.button) {
-    inline-size: 100%;
-  }
-  /* A card of only a heading and one button (Page not found, errors): no panel, the button at its own width. */
-  .panel.entry-card:has(> h1:first-child + .access-actions:last-child) {
-    container-type: normal;
-    inline-size: min(25rem, 100%);
-    padding: 0;
-    border: 0;
-    background: none;
-  }
-  .panel.entry-card:has(> h1:first-child + .access-actions:last-child)
-    .access-actions {
-    grid-template-columns: auto;
-    justify-content: start;
-  }
-  .panel.entry-card:has(> h1:first-child + .access-actions:last-child)
-    .access-actions
-    > .button {
-    inline-size: auto;
-  }
   .legal {
     display: flex;
     align-items: center;
@@ -2375,11 +2312,11 @@
     border-radius: 7px;
     box-shadow: none;
   }
-  :is(.app-header, .member-header, .launcher-bar) .button--quiet,
+  :is(.app-header, .member-header) .button--quiet,
   :is(.app-header, .member-header) :is(.nav-link, .server-name) {
     color: var(--snow);
   }
-  :is(.app-header, .member-header, .launcher-bar) .button--quiet:hover,
+  :is(.app-header, .member-header) .button--quiet:hover,
   :is(.app-header, .member-header) .nav-link:hover,
   .app-switch:hover,
   :is(button, a).app-wordmark:hover,
@@ -2592,139 +2529,485 @@
     padding-inline: max(var(--gutter), env(safe-area-inset-left))
       max(var(--gutter), env(safe-area-inset-right));
   }
+  /* Home, sign-in, account and recovery share one wardrobe and one action column. */
+  .app[data-app="launcher"] {
+    overflow: auto;
+  }
+  :is(.access-page, .app[data-app="launcher"]) > .skip-link:focus-visible {
+    inset-block-start: max(6px, env(safe-area-inset-top));
+    inset-inline-start: max(6px, env(safe-area-inset-left));
+    min-block-size: var(--control-height);
+    border-radius: var(--radius-control);
+  }
+  .access-surface,
   .launcher-screen {
-    height: 100%;
-    overflow-y: auto;
+    --entry-display: clamp(2.4rem, 1.5rem + 3.2dvw, 3.75rem);
+    min-block-size: 100dvh;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
-  .launcher-wrap {
-    width: min(100%, 42rem);
-    margin-inline: auto;
-    padding-inline: max(var(--space), env(safe-area-inset-left))
-      max(var(--space), env(safe-area-inset-right));
-  }
-  .launcher-bar {
+  .wardrobe {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
     background: var(--ink);
     color: var(--snow);
-    padding-block-start: env(safe-area-inset-top);
+    --focus: var(--accent);
   }
-  .launcher-bar .launcher-wrap,
-  .launcher-bar nav,
-  .launcher-title,
-  .launcher-server {
+  .wardrobe :is(.app-header, .site-top) {
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
-  }
-  .launcher-bar .launcher-wrap,
-  .launcher-title {
     justify-content: space-between;
-  }
-  .launcher-bar .launcher-wrap {
-    width: 100%;
-    min-height: calc(var(--control-height) + 1rem);
-  }
-  .launcher-bar nav,
-  .launcher-profile {
-    min-width: 0;
-  }
-  .launcher-person {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .launcher-number {
-    color: var(--accent-ink);
-    flex-shrink: 0;
-  }
-  .launcher-title h1 {
-    font-size: calc(var(--text-xl) * var(--display-scale));
-  }
-  .launcher-content {
-    padding-block: clamp(1.5rem, 4vw, 3.5rem)
-      max(2rem, env(safe-area-inset-bottom));
-  }
-  .launcher-title {
-    margin-block-end: var(--space);
     flex-wrap: wrap;
-    min-height: var(--control-height);
+    gap: 2px var(--space-sm);
+    padding: max(9px, env(safe-area-inset-top))
+      max(var(--pad), env(safe-area-inset-right)) 9px
+      max(var(--pad), env(safe-area-inset-left));
+    min-block-size: var(--app-header-height);
+    background: var(--ink);
+    border-block-end: 1px solid #ffffff18;
   }
-  .launcher-select {
-    max-width: 100%;
+  .wardrobe .app-switcher,
+  .wardrobe .app-context {
+    max-inline-size: 100%;
   }
-  .launcher-title .select-trigger {
-    min-inline-size: 12rem;
+  .wardrobe :is(.app-wordmark, .site-lockup) {
+    gap: var(--space-sm);
+    font-family: var(--heading);
+    font-weight: var(--display-weight);
+    font-stretch: 96%;
+    font-size: 1.48rem;
+    letter-spacing: -0.035em;
+    line-height: var(--leading-tight);
   }
-  .launcher-server {
+  .wardrobe .app-wordmark > strong {
+    position: static;
+    overflow: visible;
+    clip-path: none;
+    inline-size: auto;
+    block-size: auto;
+    font: inherit;
+    white-space: normal;
+  }
+  .wardrobe :is(.app-wordmark, .site-lockup) > img {
+    inline-size: 30px;
+    block-size: 30px;
+  }
+  .entry-server {
+    display: flex;
+    align-items: center;
+    gap: var(--control-gap);
     min-inline-size: 0;
+    font-weight: var(--weight-strong);
+    text-align: start;
     overflow-wrap: anywhere;
   }
-  .app-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  .wardrobe .app-context,
+  .wardrobe .app-context > .server-switch,
+  .wardrobe .entry-server {
+    font-size: var(--text-action);
   }
-  .app-list:has(.app-item + .app-item) {
-    background: var(--surface);
-    border-radius: var(--radius-panel);
-    overflow: hidden;
+  .wardrobe .app-context:empty {
+    display: none;
   }
-  .app-item + .app-item {
-    border-block-start: 1px solid var(--line);
+  .entry-body .entry-server > img {
+    inline-size: 28px;
+    block-size: 28px;
+    border-radius: 50%;
   }
-  .app-row {
+  .wardrobe .entry-server {
+    margin-inline-start: auto;
+  }
+  .wardrobe .entry-server > img {
+    inline-size: 24px;
+    block-size: 24px;
+  }
+  .entry-body > .entry-server {
+    margin-block-start: 18px;
+    color: var(--muted);
+  }
+  .sweater-rack {
+    display: grid;
+    place-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    flex: 1;
+    padding-block: 10px 17px;
+  }
+  noscript .sweater-rack {
+    padding-block: max(var(--pad), env(safe-area-inset-top)) var(--pad);
+  }
+  .sweater {
+    --sweater-fabric: #252a30;
+    --yoke: var(--accent);
+    --sweater-stroke: var(--ink);
+    display: block;
+    block-size: clamp(158px, 28dvh, 350px);
+    inline-size: auto;
+    max-inline-size: 96%;
+    aspect-ratio: 448 / 480;
+    color: var(--snow);
+    forced-color-adjust: none;
+  }
+  .sweater[data-kit="alternate"] {
+    --sweater-fabric: #272d35;
+    --yoke: #f5f5eb;
+  }
+  .sweater[data-kit="light"] {
+    --sweater-fabric: #e7e7df;
+    --yoke: #21252a;
+    --sweater-stroke: var(--snow);
+    color: var(--ink);
+  }
+  .sweater-body {
+    fill: var(--sweater-fabric);
+    stroke: #060a0e;
+    stroke-width: 2;
+  }
+  .sweater-stitches {
+    font-size: 50px;
+  }
+  .sweater-stitches text {
+    font-family: var(--heading);
+    font-weight: 900;
+    font-stretch: 72%;
+    font-size: 38px;
+    letter-spacing: 4px;
+    fill: currentColor;
+    text-anchor: middle;
+  }
+  .sweater-stitches text[textLength] {
+    font-size: 34px;
+    letter-spacing: 3px;
+  }
+  .access-surface .sweater {
+    block-size: clamp(188px, 40dvh, 380px);
+  }
+  .entry-content {
+    container: entry / inline-size;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-inline: max(var(--pad), env(safe-area-inset-left))
+      max(var(--pad), env(safe-area-inset-right));
+    padding-block-end: env(safe-area-inset-bottom);
+  }
+  .entry-body,
+  .entry-footer {
+    inline-size: 100%;
+    max-inline-size: 32rem;
+  }
+  .entry-body {
+    margin-block: auto;
+    padding-block: 22px;
+  }
+  .entry-body h1 {
+    font-size: var(--entry-display);
+    line-height: 1.03;
+  }
+  .entry-person h1 {
+    font-size: clamp(2.35rem, 2rem + 2.2dvw, 4.25rem);
+  }
+  .entry-body > h1 {
+    text-wrap: pretty;
+  }
+  .entry-body > h1:has(> span) {
+    font-size: clamp(2.4rem, 2rem + 2.5dvw, 5.75rem);
+  }
+  .entry-person {
     display: flex;
     align-items: center;
     gap: var(--space);
-    padding: var(--space);
-    min-height: 4.5rem;
-    color: inherit;
+    flex-wrap: wrap;
+  }
+  .entry-avatar {
+    border-radius: 50%;
+  }
+  .entry-number {
+    font-weight: 690;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .entry-body .access-actions {
+    margin-block-start: 24px;
+    gap: 10px;
+  }
+  .entry-body .button--discord {
+    min-block-size: max(54px, var(--control-height));
+    font-size: var(--text-md);
+    gap: 12px;
+  }
+  .entry-footer {
+    border-block-start: 1px solid var(--rule);
+    padding-block: var(--space-sm);
+  }
+  .entry-footer nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 6px;
+  }
+  .entry-footer nav a[href] {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    min-inline-size: 44px;
     text-decoration: none;
-    cursor: pointer;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .launcher-screen .entry-body {
+    margin-block-start: 0;
+  }
+  .launcher-title,
+  .launcher-account,
+  .launcher-profile {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    gap: var(--space-sm);
+    text-decoration: none;
+  }
+  .launcher-title {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    margin-block-end: 12px;
+  }
+  .launcher-account {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    gap: 6px;
+  }
+  .app-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .app-list {
+    border-block: 1px solid var(--rule);
+  }
+  .app-list > li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .app-row {
+    display: grid;
+    grid-template-columns: 36px minmax(0, max-content) minmax(0, 1fr);
+    align-items: center;
+    min-block-size: 74px;
+    gap: 4px 14px;
+    padding-block: 13px;
+    text-decoration: none;
+  }
+  .app-row .display {
+    font-stretch: 86%;
+    font-size: 1.48rem;
+    font-weight: 765;
+  }
+  .app-row small,
+  .launcher-profile small {
+    font-size: var(--text-sm);
+    color: var(--muted);
+    font-weight: 550;
+  }
+  .app-row small {
+    text-align: end;
+    text-wrap: balance;
+  }
+  .app-row small span {
+    display: inline-block;
+    max-inline-size: 100%;
+  }
+  .launcher-profile {
+    min-block-size: 64px;
+    gap: 6px 14px;
+    padding-block-start: 16px;
+    font-weight: var(--weight-strong);
+  }
+  .launcher-profile .jersey-disc {
+    --plate: max(34px, 1.9rem);
+    background: var(--ink);
+    color: var(--snow);
+    border-radius: 7px;
+  }
+  .launcher-profile small {
+    margin-inline-start: auto;
+    flex: none;
+  }
+  .entry-body :is(.empty, .empty > .actions) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .entry-body .empty > .actions {
+    margin-block-start: var(--space-sm);
+  }
+  .entry-footer a:hover,
+  .launcher-account:hover,
+  .launcher-profile:hover .launcher-person {
+    text-decoration: underline;
+    color: var(--ink);
   }
   .app-row:is(:hover, :focus-visible) {
     background: var(--raised);
   }
-  .app-row:focus-visible {
-    outline-offset: -2px;
-  }
-  .app-icon {
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    width: var(--control-height);
-    height: var(--control-height);
-  }
-  .app-icon img {
-    inline-size: 2.25rem;
-    block-size: 2.25rem;
-  }
-  .app-row-copy {
-    flex: 1;
-    min-inline-size: 0;
-    display: grid;
-    gap: 0.15rem;
-    font-size: var(--text-lg);
-  }
-  .app-row small {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    overflow-wrap: anywhere;
-  }
-  @media (max-width: 36rem) {
-    .launcher-bar .brand {
-      gap: 0.25rem;
+  @media (max-width: 23rem) {
+    .wardrobe :is(.app-wordmark, .site-lockup) {
+      font-size: 1.25rem;
+      gap: 5px;
     }
-    .launcher-bar nav {
-      gap: 0;
+    .wardrobe :is(.app-wordmark, .site-lockup) > img {
+      inline-size: 26px;
+      block-size: 26px;
     }
-    .launcher-bar .button {
-      padding-inline: 0.5rem;
+    .wardrobe .app-context,
+    .wardrobe .app-context > .server-switch,
+    .wardrobe .entry-server {
+      font-size: var(--text-sm);
     }
-    .launcher-profile > svg {
-      display: none;
+    .wardrobe .app-context > .server-switch {
+      padding-inline: 0;
+      gap: 4px;
+    }
+  }
+  @media (max-width: 23rem) and (max-height: 43rem) {
+    .sweater {
+      block-size: clamp(130px, 23dvh, 158px);
+    }
+    .access-surface .sweater {
+      block-size: clamp(166px, 32dvh, 220px);
+    }
+    .entry-body {
+      padding-block: 12px;
+    }
+    .launcher-title {
+      margin-block-end: 8px;
+    }
+    .launcher-profile {
+      min-block-size: 56px;
+      padding-block-start: var(--space-sm);
+    }
+  }
+  @media (min-width: 34rem) {
+    .sweater {
+      block-size: clamp(225px, 33dvh, 440px);
+    }
+    .entry-body {
+      padding-block: 32px;
     }
     .app-row {
-      padding-inline: var(--space-sm);
+      min-block-size: 85px;
+      grid-template-columns: 44px minmax(0, max-content) minmax(0, 1fr);
+      gap: 18px;
+    }
+    .app-row img {
+      inline-size: 40px;
+      block-size: 40px;
+    }
+    .app-row .display {
+      font-size: 1.8rem;
+    }
+    .app-row small {
+      font-size: var(--text-action);
+    }
+  }
+  @media (min-width: 56rem) {
+    .access-surface,
+    .launcher-screen {
+      grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+      grid-template-rows: auto;
+    }
+    .wardrobe :is(.app-header, .site-top) {
+      min-block-size: 84px;
+    }
+    .wardrobe :is(.app-wordmark, .site-lockup) {
+      font-size: 1.78rem;
+      gap: 10px;
+    }
+    .wardrobe :is(.app-wordmark, .site-lockup) > img {
+      inline-size: 34px;
+      block-size: 34px;
+    }
+    .sweater-rack {
+      padding-block: 30px clamp(55px, 8dvh, 100px);
+    }
+    .wardrobe .sweater {
+      inline-size: min(35dvw, 58dvh);
+      max-inline-size: 100%;
+      block-size: auto;
+    }
+    .entry-content {
+      padding-block-start: env(safe-area-inset-top);
+    }
+    .entry-body,
+    .entry-footer {
+      max-inline-size: min(39dvw, 38rem);
+    }
+    .launcher-screen .entry-body {
+      margin-block-start: auto;
+    }
+    .launcher-title {
+      margin-block-end: 28px;
+    }
+    .app-row {
+      min-block-size: clamp(76px, 11dvh, 102px);
+    }
+    .app-row .display {
+      font-size: clamp(1.65rem, 1.3rem + 1dvw, 2.15rem);
+    }
+    .launcher-profile {
+      margin-block-start: 16px;
+      padding-block: 12px;
+    }
+    .entry-body > h1 > span {
+      display: block;
+    }
+    .entry-body > .entry-server {
+      margin-block-start: 24px;
+      font-size: var(--text-lg);
+    }
+    .entry-server + .access-actions {
+      margin-block-start: 36px;
+    }
+  }
+  @container entry (max-width: 20rem) {
+    .app-row {
+      grid-template-columns: 32px minmax(0, max-content) minmax(0, 1fr);
+      gap: 2px 10px;
+      min-block-size: 64px;
+      padding-block: 10px;
+    }
+    .app-row img {
+      inline-size: 32px;
+      block-size: 32px;
+    }
+    .app-row .display {
+      font-size: 1.33rem;
+    }
+    .app-row small,
+    .entry-footer nav a[href] {
+      font-size: var(--text-xs);
+    }
+  }
+  @container entry (max-width: 17rem) {
+    .app-row {
+      grid-template-columns: 32px minmax(0, 1fr);
+    }
+    .app-row img {
+      grid-row: span 2;
+    }
+    .app-row small {
+      text-align: start;
+    }
+    .launcher-profile {
+      flex-wrap: wrap;
+      gap: 4px 10px;
+    }
+    .launcher-profile .launcher-person {
+      flex: 1 1 6rem;
+    }
+    .launcher-profile small {
+      margin-inline-start: 0;
     }
   }
   .app-dock {
@@ -3331,7 +3614,7 @@
   .access-actions > form > .button {
     inline-size: 100%;
   }
-  .entry-card .failure .button {
+  .entry-body .failure .button {
     inline-size: 100%;
   }
   .menu-account .server-name {
@@ -4484,74 +4767,6 @@
   .site-signin:hover,
   .site-foot nav a:hover {
     color: var(--ink);
-  }
-  .entry {
-    min-block-size: 0;
-    padding-block-start: max(1rem, 8dvh);
-  }
-  .access-surface {
-    min-block-size: 100dvh;
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .access-surface .site-top {
-    background: var(--ink);
-    color: var(--snow);
-    padding-block-start: env(safe-area-inset-top);
-  }
-  .access-surface .site-wrap,
-  .launcher-bar .launcher-wrap {
-    max-inline-size: 72rem;
-    padding-inline: max(var(--space), env(safe-area-inset-left))
-      max(var(--space), env(safe-area-inset-right));
-  }
-  .access-surface .site-top .site-wrap {
-    min-block-size: calc(var(--control-height) + 1rem);
-  }
-  .access-surface .entry {
-    align-content: center;
-    padding-block: 2rem;
-  }
-  .access-surface .entry-card {
-    display: grid;
-    gap: var(--space);
-    inline-size: min(100%, 23rem);
-    padding: 0;
-    text-align: center;
-  }
-  .access-surface .entry-card h1 {
-    font-size: var(--text-display);
-    line-height: var(--leading-tight);
-  }
-  .access-surface .entry-person {
-    display: grid;
-    justify-items: center;
-    gap: var(--space);
-    min-inline-size: 0;
-  }
-  .access-surface .entry-person img {
-    inline-size: 4.5rem;
-    block-size: 4.5rem;
-  }
-  .entry-person > .entry-avatar {
-    border-radius: 50%;
-  }
-  .access-surface .entry-server {
-    justify-self: center;
-    color: var(--muted);
-  }
-  .access-surface .entry-card > :is(.button, .access-actions):first-of-type {
-    margin-block-start: var(--space-sm);
-  }
-  .entry-number {
-    color: var(--accent-ink);
-    white-space: nowrap;
-  }
-  .access-surface .site-foot nav {
-    margin-inline: auto;
-    justify-content: center;
-    gap: 0 1rem;
   }
 }
 

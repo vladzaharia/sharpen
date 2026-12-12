@@ -37,10 +37,6 @@ vi.mock("../web/workspace", async (original) => ({
   ...(await original<typeof import("../web/workspace")>()),
   useMembershipRefresh: () => () => undefined,
 }));
-vi.mock("../web/apps/shell", () => ({
-  AppShell: ({ children }: { children?: ReactNode }) => <main>{children}</main>,
-}));
-
 const never = (_: unknown, init?: RequestInit) =>
   new Promise<Response>((_resolve, reject) => {
     init?.signal?.addEventListener("abort", () =>

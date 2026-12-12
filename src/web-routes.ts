@@ -1,5 +1,12 @@
-import { APP_NAMES, appMarkPath } from "./core/app-names.ts";
-import { ownerOf, publicUrl } from "./hosts.ts";
+import { APP_NAMES, APP_THEME, interfaceMarkPath } from "./core/app-names.ts";
+import {
+  entryApp,
+  SWEATER,
+  SWEATER_BODY,
+  type SweaterProps,
+  sweaterFor,
+} from "./core/sweater.ts";
+import { publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { avatarUrl } from "./protocol.ts";
 import { cleanServerName } from "./server-name.ts";
@@ -75,18 +82,63 @@ const entryServer = (server: ServerBrand | undefined) => {
   return `<div class="entry-server">${icon}<span>${escapeHtml(name)}</span></div>`;
 };
 type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
-const shell = (
-  title: string,
-  body: string,
-  status: number,
+/** The same local artwork as Home. The account host needs no client bundle. */
+function sweater(props: SweaterProps) {
+  const art = sweaterFor(props);
+  const detail =
+    art.side === "front"
+      ? `<image href="${art.mark}" x="160" y="219" width="128" height="128"/>`
+      : `<text x="224" y="193"${art.width ? ` textLength="${art.width}"` : ""} lengthAdjust="spacingAndGlyphs">${escapeHtml(art.label)}</text>${art.digits.map(({ x, href }) => `<use href="${href}" x="${x}" y="218"/>`).join("")}`;
+  return `<div class="sweater-rack"><svg class="sweater" data-kit="${art.kit}" viewBox="0 0 448 480" aria-hidden="true">
+    <defs>
+      <clipPath id="cut"><path d="${SWEATER_BODY}"/></clipPath>
+      <pattern id="knit" width="5" height="5.8" patternUnits="userSpaceOnUse"><use href="${SWEATER}#knit"/></pattern>
+    </defs>
+    <use href="${SWEATER}#body"/>
+    <path class="sweater-body" d="${SWEATER_BODY}"/>
+    <g clip-path="url(#cut)"><use href="${SWEATER}#panels"/><path d="M85 67h279v406H85Z" fill="url(#knit)" opacity=".5"/></g>
+    <use href="${SWEATER}#tag"/>
+    <use href="${SWEATER}#${art.side}"/>
+    <g class="sweater-stitches">${detail}</g>
+  </svg></div>`;
+}
+
+function shell({
+  title,
+  actions,
+  status = 200,
   heading = `<h1>${title}</h1>`,
-  origin?: string,
-) => {
+  origin,
+  server,
+  ...art
+}: SweaterProps & {
+  title: string;
+  actions: string;
+  status?: number;
+  heading?: string;
+  origin?: string;
+  server?: ServerBrand;
+}) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
-  const header = `<header class="site-top"><div class="site-wrap"><a class="site-lockup" href="${site("/")}"><img src="/brand/four-reverse.svg" alt="" width="32" height="32"><span>Sharpen</span></a></div></header>`;
-  const footer = `<footer class="site-foot"><div class="site-wrap"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></div></footer>`;
+  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${interfaceMarkPath("launcher", "snow")}" alt="" width="30" height="30"><span>Sharpen</span></a>${entryServer(server)}</header>`;
+  const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
   return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="same-origin"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f161c"><title>${title} · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><meta name="color-scheme" content="dark"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/access.css"><body class="access-page"><a class="skip-link" href="#main">Skip to content</a><div class="access-surface">${header}<main id="main" class="entry" tabindex="-1"><section class="entry-card">${heading}${body}</section></main>${footer}</div></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="same-origin">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="${APP_THEME}"><title>${title} · Sharpen</title>
+    <link rel="icon" type="image/svg+xml" href="/app-icons/launcher/favicon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="/app-icons/launcher/32.png">
+    <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/access.css"></head>
+    <body class="access-page"><a class="skip-link" href="#main">Skip to content</a>
+    <div class="access-surface">
+      <div class="wardrobe">${header}${sweater(art)}</div>
+      <div class="entry-content">
+        <main id="main" class="entry-body" tabindex="-1">${heading}<div class="access-actions">${actions}</div></main>
+        ${footer}
+      </div>
+    </div></body></html>`,
     {
       status,
       headers: {
@@ -95,12 +147,14 @@ const shell = (
       },
     },
   );
-};
+}
 const login = (next: string) =>
   `/auth/discord?next=${encodeURIComponent(next)}`;
+const icon = (action: "apps" | "profile" | "logout") =>
+  `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><use href="/entry/actions.svg#${action}"/></svg>`;
 const signOut = (token?: string) =>
   token
-    ? `<div class="access-actions"><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${token}"><button class="button button--secondary" type="submit">Sign out</button></form></div>`
+    ? `<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(token)}"><button class="button button--quiet" type="submit">${icon("logout")}Sign out</button></form>`
     : "";
 /** Discord's logo, for the one button that starts Discord sign-in. */
 const DISCORD_MARK =
@@ -116,23 +170,15 @@ export function signInPage(
   server?: ServerBrand,
   origin?: string,
 ) {
-  const role = ownerOf(next);
-  const app =
-    role === "admin"
-      ? "dashboard"
-      : role === "player" || role === "gameday" || role === "sharpening"
-        ? role
-        : undefined;
+  const app = entryApp(next);
   const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
-  return shell(
+  return shell({
     title,
-    `${entryServer(server)}<div class="access-actions">${signInMethods.map((action) => action(next)).join("")}</div>`,
-    200,
-    app
-      ? `<div class="entry-person"><img src="${appMarkPath(app)}" alt="" width="36" height="36"><h1>${title}</h1></div>`
-      : undefined,
+    app,
+    heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
+    actions: signInMethods.map((action) => action(next)).join(""),
     origin,
-  );
+  });
 }
 /** The auth host's account page links back to the person's app list. */
 export function signedInPage(
@@ -143,33 +189,42 @@ export function signedInPage(
     csrf: string;
   },
   origin: string,
-  account?: { identity?: PlayerIdentity; guild?: string },
+  account?: { identity?: PlayerIdentity; guild?: string; server?: ServerBrand },
 ) {
-  const { identity, guild } = account ?? {};
+  const { identity, guild, server } = account ?? {};
   const name = escapeHtml(identity?.name || session.name);
   const jersey = identity?.number
     ? ` <span class="entry-number">#${escapeHtml(identity.number)}</span>`
     : "";
-  const apps = escapeHtml(
-    publicUrl(withGuild("/apps?from=app", guild), origin),
-  );
-  return shell(
-    `Signed in as ${name}`,
-    `<a class="button button--primary" href="${apps}">Open my apps</a>${signOut(session.csrf)}`,
-    200,
-    `<div class="entry-person"><img class="entry-avatar" src="${avatarUrl(session.id, session.avatar)}" width="44" height="44" alt=""><h1>${name}${jersey}</h1></div>`,
+  const avatar = identity
+    ? ""
+    : `<img class="entry-avatar" src="${escapeHtml(avatarUrl(session.id, session.avatar))}" width="44" height="44" alt="">`;
+  const scoped = (path: string) =>
+    escapeHtml(publicUrl(withGuild(path, guild), origin));
+  const profile = guild
+    ? `<a class="button button--secondary" href="${scoped("/apps/player/profile")}">${icon("profile")}My profile</a>`
+    : "";
+  return shell({
+    title: `Signed in as ${name}`,
+    heading: `<div class="entry-person">${avatar}<h1>${name}${jersey}</h1></div>`,
+    actions: `<a class="button button--primary" href="${scoped("/apps?from=app")}">${icon("apps")}Open my apps</a>${profile}${signOut(session.csrf)}`,
     origin,
-  );
+    server,
+    guild,
+    identity,
+  });
 }
+const homeAction = (origin?: string) =>
+  `<a class="button button--primary" href="${origin ? publicUrl("/", origin) : "/"}">Home</a>`;
+
 /** The page for a failure nobody planned for. */
 export function errorPage(origin?: string) {
-  return shell(
-    "Something went wrong",
-    `<div class="access-actions"><a class="button button--primary" href="${origin ? publicUrl("/", origin) : "/"}">Home</a></div>`,
-    500,
-    undefined,
+  return shell({
+    title: "Something went wrong",
+    status: 500,
+    actions: homeAction(origin),
     origin,
-  );
+  });
 }
 export function accessError(
   kind: AccessError,
@@ -185,21 +240,20 @@ export function accessError(
     setup: "Sign-in unavailable",
     missing: "Page not found",
   }[kind];
-  if (kind === "missing" || kind === "setup") {
-    const home = origin ? publicUrl("/", origin) : "/";
-    return shell(
-      title,
-      `<div class="access-actions"><a class="button button--primary" href="${kind === "missing" ? home : login(next)}">${kind === "missing" ? "Home" : "Try again"}</a></div>${signOut(signOutToken)}`,
-      status,
-      undefined,
-      origin,
-    );
-  }
-  return shell(
+  const action =
+    kind === "missing"
+      ? homeAction(origin)
+      : kind === "setup"
+        ? `<a class="button button--primary" href="${login(next)}">Try again</a>`
+        : discordAction(
+            next,
+            kind === "expired" ? "Sign in with Discord" : "Try again",
+          );
+  return shell({
     title,
-    `<div class="access-actions">${discordAction(next, kind === "expired" ? "Sign in with Discord" : "Try again")}</div>${signOut(signOutToken)}`,
     status,
-    undefined,
+    app: entryApp(next),
+    actions: action + signOut(signOutToken),
     origin,
-  );
+  });
 }

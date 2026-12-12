@@ -60,11 +60,16 @@ describe("brand mark", () => {
   });
   it("the sign-in shell links the favicons and preloads the fonts", async () => {
     const html = await signInPage().text();
-    expect(html).toContain('href="/brand/four-favicon-32.svg"');
-    expect(html).toContain('href="/brand/favicon-32.png"');
-    expect(html).toContain('content="#0f161c"');
-    expect(html).toContain('href="/fonts/public-sans-latin.woff2"');
-    expect(html).toContain('href="/fonts/big-shoulders-latin.woff2"');
+    expect(html).toContain('href="/app-icons/launcher/favicon.svg"');
+    expect(html).toContain('href="/app-icons/launcher/32.png"');
+    expect(html).toContain('content="#131619"');
+    expect(html).toContain(`src="${interfaceMarkPath("launcher", "snow")}"`);
+    for (const font of ["inter", "archivo"]) {
+      expect(html).toContain(
+        `rel="preload" href="/fonts/${font}-latin.woff2" as="font"`,
+      );
+    }
+    expect(html).not.toContain("<script");
   });
   it("recolours the original paths on ink and light app surfaces", () => {
     const assets = import.meta.glob<string>("../public/app-icons/*/*.svg", {

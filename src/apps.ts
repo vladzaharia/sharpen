@@ -122,9 +122,11 @@ export async function signedInAccount(
   if (guild !== undefined && !isSnowflake(guild)) return undefined;
   const list = await listApps(session, env, guild).catch(() => null);
   const servers = list?.apps.find((app) => app.id === "player")?.servers ?? [];
+  const selected = servers.find((server) => server.guildId === guild);
   return {
     identity: accountIdentity(servers),
-    guild: servers.find((server) => server.guildId === guild)?.guildId,
+    guild: selected?.guildId,
+    server: selected ? { name: selected.name, icon: selected.icon } : undefined,
   };
 }
 
