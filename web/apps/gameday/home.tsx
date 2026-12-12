@@ -50,14 +50,14 @@ export function ToApps() {
 }
 
 /** The way back from a game or a view that cannot open. */
-export function ToHome() {
+export function ToHome({ team }: { team?: string }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   return (
     <Link
       className="button button--secondary"
       to="/apps/gameday"
-      search={scopedSearch(search, guild)}
+      search={scopedSearch(search, guild, { team })}
     >
       Back to Home
     </Link>
@@ -112,7 +112,7 @@ export function ListFailure({
   online,
   retry,
 }: {
-  error: Error;
+  error: Error | null;
   online: boolean;
   retry: () => void;
 }) {
@@ -123,10 +123,10 @@ export function ListFailure({
       error={readFailure(error, online)}
       retry={retry}
       action={
-        <>
+        <div className="actions">
           <Button onClick={retry}>Retry</Button>
           <ToApps />
-        </>
+        </div>
       }
     />
   );
@@ -172,7 +172,7 @@ function TeamChooser({
               decorative
             />
             <strong>{team.name}</strong>
-            <small>{next ? stamp(next.startsAt, timeZone) : "No games"}</small>
+            {next && <small>{stamp(next.startsAt, timeZone)}</small>}
           </button>
         );
       })}
@@ -190,7 +190,7 @@ export function Home() {
     guild,
     list.data?.timeZone,
   );
-  const home = useHome(guild, team?.id);
+  const home = useHome(guild, list.error ? undefined : team?.id);
   const today = home.data?.today ?? null;
   const frame = (
     children: ReactNode,
@@ -203,7 +203,7 @@ export function Home() {
     </HomeFrame>
   );
 
-  if (list.error)
+  if (list.error || (!list.data && list.isPaused))
     return frame(
       <ListFailure
         error={list.error}
@@ -212,7 +212,24 @@ export function Home() {
       />,
     );
   if (!list.data) return frame(<Pending page />);
-  if (home.error)
+  if (!team)
+    return frame(
+      teams.length ? (
+        <Empty action={<ToHome />}>Team not found.</Empty>
+      ) : (
+        <Empty
+          action={
+            <>
+              <Button onClick={() => void list.refetch()}>Retry</Button>
+              <ToApps />
+            </>
+          }
+        >
+          No teams.
+        </Empty>
+      ),
+    );
+  if (home.error || (!home.data && home.isPaused))
     return frame(
       <ListFailure
         error={home.error}
@@ -220,7 +237,7 @@ export function Home() {
         retry={() => void home.refetch()}
       />,
     );
-  if (!team || !home.data) return frame(<Pending page />);
+  if (!home.data) return frame(<Pending page />);
 
   const chooser = teams.length > 1 && (
     <TeamChooser
@@ -236,13 +253,19 @@ export function Home() {
       {chooser}
       {today ? (
         <HomeGame
+          key={today.id}
           home={home.data}
           today={today}
           guild={guild}
           online={online}
         />
       ) : (
-        <HomeManage home={home.data} guild={guild} online={online} />
+        <HomeManage
+          key={team.id}
+          home={home.data}
+          guild={guild}
+          online={online}
+        />
       )}
     </>,
     Boolean(today),

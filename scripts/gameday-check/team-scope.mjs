@@ -1,0 +1,206 @@
+import assert from "node:assert/strict";
+
+/** Shared links and team changes must never silently change the recipient of the next action. */
+export async function run(h, size) {
+  const { guildId, origin, url, open, noOverflow, shot, game } = h;
+  const teams = [
+    { id: "t1", name: "Blue Team", logo: null },
+    { id: "t2", name: "Red Team", logo: null },
+  ];
+  const multi = (s) => {
+    s.teams = teams;
+    s.games = [game("g1"), game("g2", { team: teams[1], teamId: "t2" })];
+  };
+  const back = (page) => page.getByRole("link", { name: "Back", exact: true });
+  const home = (team) => `${url()}&team=${team}`;
+  const switchTo = async (page, name) => {
+    await page.locator(".gd-team-chip").click();
+    await page.getByRole("radio", { name }).click();
+  };
+
+  {
+    // A manager sees every team in today, but its games list is only for C/A seats.
+    const t = await open(size, multi);
+    const { page, server } = t;
+    const who = {
+      viewer: server.viewer,
+      guildId,
+      csrf: server.csrf,
+      timeZone: "America/Los_Angeles",
+    };
+    const reads = [];
+    await page.route(`${origin}/api/gameday/today**`, (route) =>
+      route.fulfill({ json: { ...who, teams, games: [], calledOff: [] } }),
+    );
+    await page.route(`${origin}/api/gameday/home**`, (route) => {
+      reads.push(new URL(route.request().url()).searchParams.get("team"));
+      return route.fallback();
+    });
+    await page.route(`${origin}/api/gameday/players**`, (route) => {
+      const team = new URL(route.request().url()).searchParams.get("team");
+      return route.fulfill({
+        json: {
+          ...who,
+          count: 1,
+          groups: [
+            {
+              kind: "skater",
+              position: "C",
+              players: [
+                {
+                  personId: "p1",
+                  name: team === "t2" ? "Red player" : "Blue player",
+                  number: "00",
+                  positions: ["C"],
+                  rank: "player",
+                },
+              ],
+            },
+          ],
+        },
+      });
+    });
+    await page.goto(home("t2"));
+    const red = page.locator(".gd-choice", { hasText: "Red Team" });
+    const blue = page.locator(".gd-choice", { hasText: "Blue Team" });
+    await page.getByText("Hawks", { exact: true }).waitFor();
+    assert.equal(await red.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(
+      [...new Set(reads)],
+      ["t2"],
+      "never read an unselected team's Home",
+    );
+    assert.equal(await page.getByText("No games", { exact: true }).count(), 0);
+    await noOverflow(t, "manager team choice");
+    await shot(t, "scope-manager");
+    await page.getByRole("link", { name: /^Players/ }).click();
+    await page.getByText("Red player").waitFor();
+    await back(page).click();
+    await page.waitForURL(home("t2"));
+    await page.getByText("Hawks", { exact: true }).waitFor();
+    await blue.click();
+    await page.getByText("Wolves", { exact: true }).waitFor();
+    await page.goto(url("/g2"));
+    await page.getByRole("heading", { name: "Red Team vs Hawks" }).waitFor();
+    await back(page).click();
+    await page.waitForURL(home("t2"));
+    await page.getByText("Hawks", { exact: true }).waitFor();
+    await page.reload();
+    await page.getByText("Hawks", { exact: true }).waitFor();
+
+    // An explicit unavailable team is not permission to act on the remembered team.
+    reads.length = 0;
+    await page.goto(home("missing"));
+    await page.getByText("Team not found.").waitFor();
+    assert.deepEqual(reads, []);
+    await page.getByRole("link", { name: "Back to Home" }).click();
+    await page.getByText("Wolves", { exact: true }).waitFor();
+    await t.context.close();
+  }
+
+  {
+    const t = await open(size, multi);
+    const { page } = t;
+    const seats = [];
+    await page.route(`${origin}/api/gameday/bench/subs**`, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      seats.push([params.get("team"), params.get("game")]);
+      return route.fulfill({
+        json: {
+          list: [],
+          version: 0,
+          addable: [],
+          asks: [],
+          candidates: { skater: [], goalie: [] },
+          csrf: "csrf",
+          timeZone: "America/Los_Angeles",
+        },
+      });
+    });
+    const find = (id) =>
+      `${url("/team/find-sub")}&team=t1&game=${id}&kind=skater&position=C`;
+    await page.goto(find("g1"));
+    await page.getByRole("button", { name: "Start asking" }).waitFor();
+    await switchTo(page, "Red Team");
+    await page.waitForURL(home("t2"));
+    await page.getByText("Hawks", { exact: true }).waitFor();
+    assert.ok(seats.every(([team, id]) => team === "t1" && id === "g1"));
+    await shot(t, "scope-find-switch");
+
+    // Home is a bounded sample. A linked game must belong to the selected team.
+    t.server.shown.set("far", game("far"));
+    await page.goto(find("far"));
+    await page.getByRole("button", { name: "Start asking" }).waitFor();
+    assert.deepEqual(seats.at(-1), ["t1", "far"]);
+    await page.goto(find("g2"));
+    await page.getByText("Game not found.").waitFor();
+    assert.ok(!seats.some(([, id]) => id === "g2"));
+    await page.getByRole("link", { name: "Back to Home" }).click();
+    await page.waitForURL(home("t1"));
+    await t.context.close();
+  }
+
+  {
+    const t = await open(size, (s) => {
+      s.teams = [];
+    });
+    const { page, server } = t;
+    await page.goto(url());
+    await page.getByText("No teams.").waitFor();
+    await shot(t, "scope-empty");
+    server.teams = teams;
+    await page.getByRole("button", { name: "Retry" }).click();
+    await page.getByText("Wolves", { exact: true }).waitFor();
+
+    let failure = "home";
+    const fail = (route) =>
+      route.fulfill({ status: 503, json: { error: "Unavailable." } });
+    await page.route(`${origin}/api/gameday/home**`, (route) =>
+      failure === "home" ? fail(route) : route.fallback(),
+    );
+    await page.route(`${origin}/api/gameday/bench/events**`, (route) =>
+      failure === "events" ? fail(route) : route.fallback(),
+    );
+    await page.goto(`${url("/team/games")}&team=t1`);
+    const failurePanel = page.locator(".failure");
+    await failurePanel.getByText("Unavailable.").waitFor();
+    await noOverflow(t, "games unavailable");
+    await shot(t, "scope-games-unavailable");
+    failure = "events";
+    await failurePanel.getByRole("button", { name: "Retry" }).click();
+    await failurePanel.getByText("Couldn’t load events.").waitFor();
+    await noOverflow(t, "events unavailable");
+    await shot(t, "scope-events-unavailable");
+    failure = "";
+    await failurePanel.getByRole("button", { name: "Retry" }).click();
+    await failurePanel.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Add event" }).waitFor();
+    await back(page).click();
+    await page.waitForURL(home("t1"));
+    await t.context.close();
+  }
+
+  {
+    const t = await open(size, multi);
+    const { page } = t;
+    let dependent = 0;
+    await page.route(`${origin}/api/gameday/today**`, (route) =>
+      route.fulfill({
+        status: 403,
+        json: { error: "Teams is off.", code: "teams-off" },
+      }),
+    );
+    await page.route(`${origin}/api/gameday/home**`, (route) => {
+      dependent++;
+      return route.fallback();
+    });
+    await page.goto(`${url("/team/games")}&team=t2`);
+    await page.getByText("Teams is off.").waitFor();
+    assert.equal(dependent, 0);
+    assert.equal(
+      await page.getByRole("button", { name: "Add game" }).count(),
+      0,
+    );
+    await t.context.close();
+  }
+}

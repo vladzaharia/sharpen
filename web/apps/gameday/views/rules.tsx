@@ -69,7 +69,7 @@ export default function Rules({ team, guild }: ViewProps) {
     [entries, text, topic],
   );
   if (!read.data) {
-    if (read.error)
+    if (read.error || read.isPaused)
       return (
         <ListFailure
           error={
