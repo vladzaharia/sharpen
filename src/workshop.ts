@@ -73,6 +73,7 @@ import {
   canSwitchModules,
   computeAccess,
   linkedTeamRoles,
+  staffGrants,
 } from "./core/access";
 import { type AppGrants, appGrants } from "./core/apps";
 import {
@@ -7218,13 +7219,15 @@ export class Workshop extends DurableObject<Env> {
   async access(actor: Actor) {
     const settings = this.settings();
     if (isOperator(actor, settings, this.sharpeningOn())) return "operator";
-    // Every server list refresh asks here, so a lost role ends live roster polling at once.
     this.rosterOperators.delete(actor.id);
     if (!canSchedule(actor, settings, this.sharpeningOn())) return null;
     return "organizer";
   }
   async accessTiers(actor: Actor): Promise<Access> {
-    return computeAccess(actor, this.settings(), this.sharpeningOn());
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    // A server list refresh must still stop live roster polling on role loss.
+    if (!access.sharpener) this.rosterOperators.delete(actor.id);
+    return access;
   }
   /** The caller's own tour progress and the tours they may take here (module on, rank held). */
   async tours(actor: Actor, list: readonly TourDescriptor[] = TOURS) {
@@ -7331,6 +7334,7 @@ export class Workshop extends DurableObject<Env> {
     if (!canSchedule(actor, settings, this.sharpeningOn()))
       throw new InputError(SCHEDULE_REFUSED);
     return {
+      schedulingOnly: true,
       settings: {
         timeZone: settings.timeZone,
         maxSlots: settings.maxSlots,
@@ -7447,8 +7451,7 @@ export class Workshop extends DurableObject<Env> {
     return {
       enabledModules: enabledModules(modulesOf(this.ctx.storage)),
       settings: access.manager || access.sharpener,
-      // A manager works on the dashboard whether or not they hold a Sharpener role.
-      manager: access.manager,
+      ...staffGrants(access),
       // Holds Game Day: a Captain or Alternate with no dashboard tier is sent there from a dashboard link.
       gameday: held.some((app) => app.id === "gameday"),
       // Holds the Player app, where the member's own profile now lives.

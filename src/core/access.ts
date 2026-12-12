@@ -18,7 +18,7 @@ export type Access = {
   administrator: boolean;
   manager: boolean;
   sharpener: boolean;
-  /** Holds the Organizer role, or no Organizer role is set. */
+  /** May schedule a session while Sharpening is enabled. */
   organizer: boolean;
   /** Holds the server-wide Captain or Alternate role; the rank on a team comes from `effectiveRank`. */
   captain: boolean;
@@ -39,7 +39,7 @@ export function computeAccess(
     administrator ||
     settings.managerRoleIds.some((id) => actor.roles.includes(id));
   const sharpener = isOperator(actor, settings, sharpening);
-  const organizer = canSchedule(actor, settings, sharpening);
+  const organizer = sharpening && canSchedule(actor, settings, sharpening);
   const holds = (id: string) => Boolean(id) && actor.roles.includes(id);
   return {
     tier: administrator
@@ -61,6 +61,15 @@ export function computeAccess(
     alternate: holds(settings.alternateRoleId),
   };
 }
+
+/** The independent grants shared by the server picker and the live profile. */
+export const staffGrants = (access: Access) => ({
+  administrator: access.administrator,
+  manager: access.manager,
+  operator: access.sharpener,
+  scheduler: access.organizer,
+});
+export type StaffGrants = ReturnType<typeof staffGrants>;
 
 /**
  * Who may turn a module on or off: server administrators, meaning the

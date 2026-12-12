@@ -279,7 +279,16 @@ describe("managedServers", () => {
       throw new Error("Unexpected network request");
     });
     expect(await managedServers({ id: user }, bindings)).toEqual([
-      { id: guildId, name: "Rink", icon: null, manager: false, member: true },
+      {
+        id: guildId,
+        name: "Rink",
+        icon: null,
+        administrator: false,
+        manager: false,
+        operator: false,
+        scheduler: false,
+        member: true,
+      },
     ]);
   });
 });
