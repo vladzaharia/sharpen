@@ -1363,16 +1363,20 @@ try {
           },
         });
       }
-      if (u.pathname === "/api/person-phone")
+      if (u.pathname === "/api/person-phone") {
+        if (!grants.manager || !teamsOn)
+          errors.push(`${device} phone read without Teams manager access`);
         return route.fulfill({
           json: managerPhone
             ? { phone: managerPhoneSaved || null, edit: true }
             : { phone: null, edit: false },
         });
+      }
       if (u.pathname === "/api/profiles")
         return route.fulfill({
           json: {
             ...common,
+            teams: [team],
             profiles: managerPhone
               ? [jordan, sam].map((p) => ({
                   ...p,
@@ -2125,9 +2129,31 @@ try {
           0,
         );
         assert.equal(
-          await page.locator(".profile-summary .hollow-value img").count(),
+          await page.locator(".staff-person .hollow-value img").count(),
           1,
         );
+        if (device === "phone") {
+          await page.setViewportSize({ width: 320, height: 568 });
+          await page.evaluate(() => {
+            document.documentElement.style.fontSize = "200%";
+          });
+          await page.getByRole("button", { name: "Change hollow" }).click();
+          const picker = page.getByRole("dialog", { name: "Change hollow" });
+          await picker.locator('input[type="radio"]:checked:focus').waitFor();
+          await assertLayerFits(picker, "Profile hollow picker at double text");
+          assert.equal(
+            await picker.evaluate((node) => node.scrollTop),
+            0,
+            "Focus skipped past the heading and quick picks",
+          );
+          await screenshot("profile-hollow-double");
+          await page.keyboard.press("Escape");
+          await picker.waitFor({ state: "hidden" });
+          await page.evaluate(() => {
+            document.documentElement.style.removeProperty("font-size");
+          });
+          await page.setViewportSize({ width, height });
+        }
         const own = page.locator(".panel", {
           has: page.getByRole("heading", { name: "Discipline", exact: true }),
         });
@@ -4649,9 +4675,59 @@ try {
         0,
         `${device} manager sees ${name}`,
       );
-    await page.getByRole("button", { name: "Edit profile" }).click();
+    const editPhone = page.getByRole("button", { name: "Edit profile" });
     const phoneModal = page.getByRole("dialog", { name: "Edit profile" });
+    if (device === "phone") {
+      const phoneSave = phoneModal.getByRole("button", {
+        name: "Save",
+        exact: true,
+      });
+      const endpoint = `${origin}/api/person-phone**`;
+      const beforePhone = writes.length;
+      await page.route(
+        endpoint,
+        (route) => route.fulfill({ json: { edit: false, phone: null } }),
+        { times: 1 },
+      );
+      await editPhone.click();
+      await phoneModal.getByText("Phone editing unavailable.").waitFor();
+      assert.ok(await phoneSave.isDisabled());
+      assert.equal(await phoneModal.getByRole("textbox").count(), 0);
+      await screenshot("manager-phone-unavailable");
+      await page.keyboard.press("Escape");
+      await phoneModal.waitFor({ state: "hidden" });
+      const hold = Promise.withResolvers();
+      await page.route(
+        endpoint,
+        async (route) => {
+          await hold.promise;
+          return route.fulfill({
+            status: 400,
+            json: { error: "Could not read the phone number." },
+          });
+        },
+        { times: 1 },
+      );
+      await editPhone.click();
+      await phoneModal.getByRole("status").waitFor();
+      assert.ok(await phoneSave.isDisabled());
+      hold.resolve();
+      await phoneModal.getByRole("alert").waitFor();
+      assert.ok(await phoneSave.isDisabled());
+      await screenshot("manager-phone-error");
+      assert.equal(writes.length, beforePhone);
+      await phoneModal
+        .getByRole("button", { name: "Retry", exact: true })
+        .click();
+    } else await editPhone.click();
     await phoneModal.getByLabel("Phone", { exact: true }).waitFor();
+    assert.equal(
+      await phoneModal
+        .getByRole("button", { name: "Save", exact: true })
+        .isDisabled(),
+      true,
+      "The manager must change the phone before saving",
+    );
     await phoneModal
       .getByText("Their Captains, Alternates and managers see it.")
       .waitFor();

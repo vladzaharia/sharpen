@@ -100,7 +100,7 @@ export function PositionsPanel({
           void save();
         }}
       >
-        <div className="form-grid">
+        <div className="form-grid position-fields">
           <SelectField
             label="Plays"
             value={values.kind}
