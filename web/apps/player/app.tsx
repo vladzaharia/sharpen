@@ -48,12 +48,14 @@ export function PlayerApp({
   team: selected,
   fullBleed,
   actions,
+  customHeading,
 }: {
   title: string;
   children: ReactNode;
   team?: HeaderTeam & { id?: string };
   fullBleed?: boolean;
   actions?: ReactNode;
+  customHeading?: boolean;
 }) {
   const scope = useWorkspace();
   const navigate = useNavigate();
@@ -61,7 +63,7 @@ export function PlayerApp({
   const { data } = useQuery(appsQuery());
   const me = useQuery({ ...meQuery(guild), retry: false });
   const search = scopedSearch(useSearch({ strict: false }), guild);
-  const path = useRouterState({ select: (state) => state.location.pathname });
+
   const teams = me.data ? profileTeams(me.data) : [];
   const team =
     teams.find((entry) => entry.id === selected?.id) ??
@@ -70,6 +72,13 @@ export function PlayerApp({
     (server && { name: server.name, logo: server.icon });
   const clubs = data?.apps.find((app) => app.id === "player")?.servers;
   const canSwitch = !embedded && clubs && clubs.length > 1;
+  const onProfile = useRouterState({
+    select: ({ matches }) =>
+      matches.some(
+        ({ routeId }) =>
+          routeId === playerPaths.person || routeId === playerPaths.settings,
+      ),
+  });
   const teamOn = moduleOn(scope, "team");
   const tabs = TABS.filter(({ to }) =>
     to === playerPaths.games
@@ -96,8 +105,7 @@ export function PlayerApp({
                   search={search}
                   activeOptions={{ exact: to === playerPaths.home }}
                   activeProps={{ "aria-current": "page" }}
-                  {...(path === playerPaths.settings &&
-                  to === playerPaths.profile
+                  {...(onProfile && to === playerPaths.profile
                     ? { "aria-current": "page" }
                     : {})}
                 >
@@ -182,6 +190,7 @@ export function PlayerApp({
         className={fullBleed ? "player-page" : "player-page app-content"}
       >
         {!fullBleed &&
+          !customHeading &&
           (actions !== undefined ? (
             <div className="page-heading">
               <h1>{title}</h1>
