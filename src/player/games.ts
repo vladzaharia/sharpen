@@ -61,6 +61,7 @@ import type {
   PlayerGames,
   PlayerGuest,
   PlayerTeam,
+  SkipGame,
 } from "./views";
 
 type Sql = SqlStorage;
@@ -699,7 +700,9 @@ function seasonsFor(ctx: PlayerCtx, teamIds: string[], season: string | null) {
   return { seasons, season };
 }
 
-export function playerTeams(ctx: PlayerCtx): PlayerTeam[] {
+export function playerTeams(
+  ctx: Pick<PlayerCtx, "sql" | "rank">,
+): PlayerTeam[] {
   return ctx.sql
     .exec<{ id: string; name: string }>(
       "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name",
@@ -708,6 +711,50 @@ export function playerTeams(ctx: PlayerCtx): PlayerTeam[] {
     .flatMap((team) =>
       ctx.rank(team.id) ? [{ id: team.id, name: team.name }] : [],
     );
+}
+
+/** Keep the chooser and the write on the same authorized list, independent
+ * of the page limit and of Discord's select-menu size. No guest access. */
+export function skipChoices(
+  ctx: Pick<PlayerCtx, "sql" | "personId" | "now">,
+  teams: readonly PlayerTeam[],
+): SkipGame[] {
+  if (!ctx.personId || !teams.length) return [];
+  const rows = ctx.sql
+    .exec<
+      Omit<SkipGame, "published" | "away"> & {
+        status: string | null;
+        source: string | null;
+      }
+    >(
+      `SELECT g.id, g.team_id AS teamId, t.name AS teamName, g.opponent,
+      g.starts_at AS startsAt, g.time_zone AS timeZone,
+      a.version, a.status, a.source
+    FROM games g JOIN teams t ON t.id=g.team_id
+    LEFT JOIN availability a ON a.game_id=g.id AND a.person_id=?
+    WHERE g.team_id IN (SELECT value FROM json_each(?))
+      AND g.status='scheduled' AND g.archived_at IS NULL AND t.archived_at IS NULL AND g.starts_at>?
+    ORDER BY g.starts_at, g.id`,
+      ctx.personId,
+      JSON.stringify(teams.map((t) => t.id)),
+      ctx.now,
+    )
+    .toArray();
+  const ids = rows.filter((r) => r.status === "in").map((r) => r.id);
+  const published = new Set<string>();
+  for (let i = 0; i < ids.length; i += ID_BATCH) {
+    for (const [id, spot] of publishedSpots(
+      ctx.sql,
+      ids.slice(i, i + ID_BATCH),
+      ctx.personId,
+    ))
+      if (spot && slotKind(spot.slot) !== "scratch") published.add(id);
+  }
+  return rows.map(({ status, source, ...game }) => ({
+    ...game,
+    published: published.has(game.id),
+    away: status === "out" && source === "away",
+  }));
 }
 
 const SEGMENTS: readonly GamesSegment[] = ["upcoming", "results", "leaders"];
@@ -781,6 +828,7 @@ export function gamesView(
       ...base,
       games: gameRows(ctx, rows),
       divider: dividerAt(ctx),
+      skip: skipChoices(ctx, team ? [team] : teams),
     };
   }
   const rows = gamesOf(

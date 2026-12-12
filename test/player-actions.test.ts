@@ -15,7 +15,11 @@ import {
   SERVER_PAUSED,
 } from "../src/copy";
 import { parsePlayerAction } from "../src/player/actions";
-import type { PlayerGame, PlayerSchedule } from "../src/player/views";
+import type {
+  PlayerGame,
+  PlayerGames,
+  PlayerSchedule,
+} from "../src/player/views";
 import type { Actor } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
@@ -737,6 +741,151 @@ describe("player actions", () => {
         to: "2029-01-01",
       }),
     ).toBe("Choose the games to skip");
+  });
+
+  describe("skipping games", () => {
+    const listing = (team?: string) =>
+      workshop().player(
+        actor("player"),
+        "games",
+        team ? { team } : {},
+      ) as Promise<PlayerGames>;
+    afterEach(() => expect(outbound).not.toHaveBeenCalled());
+
+    it("uses the selected team and each game's local date even with a second team", async () => {
+      const first = await gameDay();
+      const next = await game();
+      const east = await game();
+      const second = await game();
+      const secondRole = "100000000000000083";
+      const both = { ...actor("player"), roles: [teamRole, secondRole] };
+      const skip = (body: Record<string, unknown>) =>
+        workshop().playerAction(both, {
+          requestId: crypto.randomUUID(),
+          ...body,
+        });
+      await inServer((sql) => {
+        sql.exec("INSERT INTO teams (id,name) VALUES ('t2','Second team')");
+        sql.exec(
+          "INSERT INTO team_roles (team_id,role_id,confirmed_by,confirmed_at) VALUES ('t2',?,'test',0)",
+          secondRole,
+        );
+        sql.exec("UPDATE games SET team_id='t2' WHERE id=?", second);
+        sql.exec("UPDATE games SET time_zone='Asia/Tokyo' WHERE id=?", east);
+      });
+      const games = (await workshop().player(both, "games", {
+        team: "t1",
+      })) as PlayerGames;
+      expect(games.teams.map((team) => team.id)).toContain("t2");
+      expect(games.skip?.map((g) => g.id).sort()).toEqual(
+        [first, next, east].sort(),
+      );
+      const range = {
+        action: "skip-games",
+        teamId: "t1",
+        from: "2030-01-01",
+        to: "2030-01-02",
+      };
+      expect(await skip({ ...range, gameIds: [first, second] })).toHaveProperty(
+        "error",
+      );
+      expect(await skip({ ...range, gameIds: [first, east] })).toHaveProperty(
+        "error",
+      );
+      expect(await mine("player", first)).toBeFalsy();
+      expect(await skip(range)).toEqual({ result: { skipped: 2 } });
+      for (const id of [first, next])
+        expect(await mine("player", id)).toMatchObject({ source: "away" });
+      for (const id of [second, east])
+        expect(await mine("player", id)).toBeFalsy();
+    });
+
+    it("offers all eligible games beyond the ordinary list and skips every selection beyond 25", async () => {
+      const id = await gameDay();
+      await inServer((sql) => {
+        for (let i = 1; i <= 100; i++)
+          sql.exec(
+            `INSERT INTO games (id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+          SELECT ?,team_id,starts_at+?,ends_at+?,time_zone,local_date,local_time,opponent,source,status,0,0 FROM games WHERE id=?`,
+            `next${i}`,
+            i * 60,
+            i * 60,
+            id,
+          );
+      });
+      const all = await listing();
+      expect(all.games).toHaveLength(60);
+      expect(all.skip).toHaveLength(101);
+      const ids = all.skip?.slice(0, 27).map((g) => g.id);
+      expect(
+        await act("player", { action: "skip-games", gameIds: ids }),
+      ).toEqual({ result: { skipped: 27 } });
+      expect(
+        await act("player", {
+          action: "skip-games",
+          from: "2030-01-01",
+          to: "2030-01-01",
+        }),
+      ).toEqual({ result: { skipped: 101 } });
+      expect(await mine("player", "next100")).toMatchObject({ source: "away" });
+    });
+
+    it("requires confirmation for every published withdrawal and refuses stale snapshots as a whole", async () => {
+      const first = await gameDay();
+      const last = await game();
+      await act("player", { action: "answer", gameId: last, status: "in" });
+      await publish(last);
+      const games = (await listing()).skip ?? [];
+      expect(games).toMatchObject([
+        { id: first, published: false, version: null },
+        { id: last, published: true, version: 0 },
+      ]);
+      const skip = {
+        action: "skip-games",
+        gameIds: [first, last],
+        expected: games.map(({ version, startsAt, published }) => ({
+          version,
+          startsAt,
+          published,
+        })),
+      };
+      expect(await act("player", skip)).toMatchObject({ field: "confirmed" });
+      expect(
+        await act("player", {
+          action: "skip-games",
+          from: "2030-01-01",
+          to: "2030-01-02",
+        }),
+      ).toMatchObject({ field: "confirmed" });
+      expect(await mine("player", first)).toBeFalsy();
+      await act("player", { action: "note", gameId: last, note: "New note" });
+      expect(await refusal("player", { ...skip, confirmed: true })).toBe(
+        "Answers changed.",
+      );
+      expect(await mine("player", first)).toBeFalsy();
+      expect(
+        await act("player", {
+          ...skip,
+          expected: (await listing()).skip,
+          confirmed: true,
+        }),
+      ).toEqual({ result: { skipped: 2 } });
+      expect(await mine("player", last)).toMatchObject({
+        source: "away",
+        status: "out",
+      });
+    });
+
+    it("turns an ordinary Out into an away answer that survives a date move", async () => {
+      const id = await gameDay();
+      await act("player", { action: "answer", gameId: id, status: "out" });
+      await act("player", { action: "skip-games", gameIds: [id] });
+      await move(id);
+      expect((await detail(id)).game).toMatchObject({
+        reconfirm: false,
+        mine: { away: true, status: "out" },
+      });
+    });
   });
 
   it("appeal records my own suspension once and nobody else's", async () => {

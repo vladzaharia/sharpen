@@ -337,11 +337,12 @@ export function skipGames(
   who: Answerer,
   now: number,
   gameIds: readonly unknown[],
+  mode: "discord" | "selection" = "discord",
 ): Skipped {
   const ids = [...new Set(gameIds)].filter(
     (id): id is string => typeof id === "string",
   );
-  if (!ids.length || ids.length > SKIP_GAMES)
+  if (!ids.length || (mode === "discord" && ids.length > SKIP_GAMES))
     throw new InputError("Choose the games to skip");
   let skipped = 0;
   let message = "";
@@ -354,7 +355,7 @@ export function skipGames(
       });
       skipped++;
     } catch (error) {
-      if (!(error instanceof InputError)) throw error;
+      if (mode === "selection" || !(error instanceof InputError)) throw error;
       message = error.message;
     }
   }
