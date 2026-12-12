@@ -7,7 +7,7 @@ import {
 } from "../../src/team/rules/catalogue";
 import type { RuleTopic } from "../../src/team/rules/seed/types";
 import { SelectField } from "../ui";
-import "./rule-library.css";
+import styles from "./rule-library.css?url";
 
 export function RuleTopicFilter({
   topics,
@@ -34,6 +34,14 @@ export function RuleTopicFilter({
   );
 }
 
+function BookLink({ book }: { book: RuleGroup }) {
+  return (
+    <a href={book.url} target="_blank" rel="noreferrer">
+      {book.title}
+    </a>
+  );
+}
+
 /** Books share a federation heading. A player can open one topic or see every search result. */
 export function RuleLibrary<
   T extends {
@@ -55,49 +63,60 @@ export function RuleLibrary<
 }) {
   return (
     <div className="rule-library">
-      {groupRules(groups, entries).map(({ federation, books }) => (
-        <section key={federation}>
-          <h2>{federation}</h2>
-          {books.map(({ book, topics }) => (
-            <section className="rule-book" key={book.id}>
-              <h3>
-                <a href={book.url} target="_blank" rel="noreferrer">
-                  {book.title}
-                </a>
-              </h3>
-              {topics.map(({ topic, entries: rows }, index) => (
-                <details
-                  className="rule-topic"
-                  key={`${topic}-${expanded}`}
-                  open={expanded || index === 0}
-                >
-                  <summary>
-                    {ruleTopicName(topic)} <span>{rows.length}</span>
-                  </summary>
-                  <ul>
-                    {rows.map((entry) => (
-                      <li key={entry.key}>
-                        {renderRule(entry)}
-                        {entry.related?.map((link) => (
-                          <p
-                            className="rule-local"
-                            key={`${link.label}-${link.title}`}
-                          >
-                            {link.label} ·{" "}
-                            <a href={link.url} target="_blank" rel="noreferrer">
-                              {link.title}
-                            </a>
-                          </p>
-                        ))}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ))}
-            </section>
-          ))}
-        </section>
-      ))}
+      <link rel="stylesheet" href={styles} precedence="rules" />
+      {groupRules(groups, entries).map(({ federation, books }) => {
+        const single =
+          books.length === 1 && books[0]?.book.title === federation
+            ? books[0].book
+            : null;
+        return (
+          <section key={federation}>
+            <h2>{single ? <BookLink book={single} /> : federation}</h2>
+            {books.map(({ book, topics }) => (
+              <section className="rule-book" key={book.id}>
+                {!single && (
+                  <h3>
+                    <BookLink book={book} />
+                  </h3>
+                )}
+                {topics.map(({ topic, entries: rows }, index) => (
+                  <details
+                    className="rule-topic"
+                    key={`${topic}-${expanded}`}
+                    open={expanded || index === 0}
+                  >
+                    <summary>
+                      {ruleTopicName(topic)} <span>{rows.length}</span>
+                    </summary>
+                    <ul>
+                      {rows.map((entry) => (
+                        <li key={entry.key}>
+                          {renderRule(entry)}
+                          {entry.related?.map((link) => (
+                            <p
+                              className="rule-local"
+                              key={`${link.label}-${link.title}`}
+                            >
+                              {link.label} ·{" "}
+                              <a
+                                href={link.url}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                {link.title}
+                              </a>
+                            </p>
+                          ))}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ))}
+              </section>
+            ))}
+          </section>
+        );
+      })}
     </div>
   );
 }
