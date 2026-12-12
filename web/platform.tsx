@@ -6,12 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { History, LogOut, Pause, Play, RotateCw, Server } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import {
-  counted,
-  MODULE_NAMES,
-  POST_FAILED_LABEL,
-  SLOT_BADGE,
-} from "../src/copy";
+import { counted, MODULE_NAMES, SLOT_BADGE } from "../src/copy";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names";
 import type {
   PlatformAudit,
@@ -104,20 +99,25 @@ function Query<T>({
   return <>{children(query.data as T)}</>;
 }
 
-/** Show the first exception as the row's badge and keep every other issue in its description. */
-function serverFlags(
+function serverState(
   server: PlatformServer,
-  summary = server.summary,
   paused = server.suspendedAt !== null,
 ) {
   const flags = [];
   if (server.removedAt !== null)
     flags.push({ label: "Removed", tone: "neutral" as const });
   if (paused) flags.push(STATUS.paused);
+  return flags;
+}
+
+/** The row keeps secondary issues in its description. Details have a dedicated Problems panel. */
+function serverFlags(server: PlatformServer) {
+  const flags = serverState(server);
+  const summary = server.summary;
   if (summary?.modulesBroken.length) flags.push(STATUS["module-broken"]);
   if (summary?.failedPosts)
     flags.push({
-      label: `${POST_FAILED_LABEL} ${summary.failedPosts}`,
+      label: counted(summary.failedPosts, "failed post"),
       tone: STATUS["post-failed"].tone,
     });
   if (summary?.cantPost) flags.push(STATUS["cant-post"]);
@@ -241,7 +241,7 @@ function DetailView({ detail }: { detail: Detail }) {
   const summary = live ?? server.summary;
   const paused = live ? live.suspended : server.suspendedAt !== null;
   const status = useChangeMotion<HTMLDivElement>(Number(paused), "receipt");
-  const flags = serverFlags(server, summary, paused);
+  const flags = serverState(server, paused);
   const write = useMutation({
     mutationFn: (action: string) =>
       post<unknown>(
@@ -329,32 +329,6 @@ function DetailView({ detail }: { detail: Detail }) {
       </div>
       {summary ? (
         <div className="platform-panels">
-          <Panel title="Summary">
-            <div className="record-list">
-              <Row label="Teams">{summary.teams}</Row>
-              <Row label="Sessions">{summary.sessions}</Row>
-              <Row label="Last activity">
-                {summary.lastInteractionAt
-                  ? when(summary.lastInteractionAt / 1000)
-                  : "—"}
-              </Row>
-              {league.map((source) => (
-                <Row key={source.id} label={`${source.name} requests today`}>
-                  {source.sent} of {source.budget}
-                </Row>
-              ))}
-              <Row label="Modules on">
-                <span className="actions">
-                  {summary.modulesOn.map(moduleName).join(", ") || "None"}
-                  {summary.modulesBroken.map((id) => (
-                    <StatusBadge key={id} status="module-broken">
-                      {moduleName(id)} broken
-                    </StatusBadge>
-                  ))}
-                </span>
-              </Row>
-            </div>
-          </Panel>
           {(summary.failedPosts > 0 ||
             summary.noticesRetrying > 0 ||
             summary.cantPost > 0 ||
@@ -400,6 +374,32 @@ function DetailView({ detail }: { detail: Detail }) {
               </div>
             </Panel>
           )}
+          <Panel title="Summary">
+            <div className="record-list">
+              <Row label="Teams">{summary.teams}</Row>
+              <Row label="Sessions">{summary.sessions}</Row>
+              <Row label="Last activity">
+                {summary.lastInteractionAt
+                  ? when(summary.lastInteractionAt / 1000)
+                  : "—"}
+              </Row>
+              {league.map((source) => (
+                <Row key={source.id} label={`${source.name} requests today`}>
+                  {source.sent} of {source.budget}
+                </Row>
+              ))}
+              <Row label="Modules on">
+                <span className="actions">
+                  {summary.modulesOn.map(moduleName).join(", ") || "None"}
+                  {summary.modulesBroken.map((id) => (
+                    <StatusBadge key={id} status="module-broken">
+                      {moduleName(id)} broken
+                    </StatusBadge>
+                  ))}
+                </span>
+              </Row>
+            </div>
+          </Panel>
         </div>
       ) : (
         <Empty>Nothing reported yet.</Empty>
