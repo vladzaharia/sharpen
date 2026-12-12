@@ -3,7 +3,6 @@
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { APP_NAMES } from "../src/core/app-names.ts";
 
 const root = new URL("../", import.meta.url);
 const path = (p) => new URL(p, root);
@@ -52,44 +51,4 @@ await sharp(Buffer.from(icon))
   .png()
   .toFile(file("public/apple-touch-icon.png"));
 
-// Small tabs get a larger drawing. Maskable tiles keep the entire drawing in
-// the central safe circle, even when Android applies a circular mask.
-for (const app of Object.keys(APP_NAMES)) {
-  const dir = `public/app-icons/${app}`;
-  // Match Sharpen's transparent tab mark. Only the ink changes in dark tabs.
-  const mark = await readFile(path(`${dir}/mark.svg`), "utf8");
-  const favicon = mark
-    .replaceAll('="256"', '="32"')
-    .replaceAll('fill="#F2F5F4"', 'class="ink"')
-    .replace(
-      "</title>",
-      "</title><style>.ink{fill:#0F161C}@media (prefers-color-scheme:dark){.ink{fill:#F2F5F4}}</style>",
-    );
-  await writeFile(path(`${dir}/favicon.svg`), favicon);
-  for (const size of [16, 32])
-    await sharp(Buffer.from(favicon))
-      .resize(size, size)
-      .png()
-      .toFile(file(`${dir}/${size}.png`));
-  for (const [name, size, drawing] of [
-    ["180", 180, 120],
-    ["192", 192, 128],
-    ["512", 512, 342],
-    ["512-maskable", 512, 304],
-  ]) {
-    const inset = (size - drawing) / 2;
-    const background = "#0F161C";
-    await sharp(file(`${dir}/mark.svg`), { density: 144 })
-      .resize(drawing, drawing)
-      .flatten({ background })
-      .extend({
-        top: inset,
-        bottom: inset,
-        left: inset,
-        right: inset,
-        background,
-      })
-      .png()
-      .toFile(file(`${dir}/${name}.png`));
-  }
-}
+await import("./generate-interface-icons.mjs");

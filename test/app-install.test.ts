@@ -29,8 +29,8 @@ describe("app manifests", () => {
       start_url: "/apps/gameday",
       scope: "/apps/gameday",
       display: "standalone",
-      theme_color: "#0f161c",
-      background_color: "#0f161c",
+      theme_color: "#131619",
+      background_color: "#f4f5ef",
       icons: [
         {
           src: "/app-icons/gameday/192.png",
@@ -94,6 +94,8 @@ describe("app document head", () => {
   ])("%s shows its own mark in a tab or bookmark", async (url, id, name) => {
     const html = await (await SELF.fetch(url)).text();
     expect(html).toContain(`<title>${name}</title>`);
+    expect(html).toContain('<meta name="theme-color" content="#131619"');
+    expect(html).not.toContain('href="/app-icons/launcher/favicon.svg"');
     for (const size of [16, 32, 180])
       expect(html).toContain(`href="/app-icons/${id}/${size}.png"`);
     expect(html).toContain(`href="/app-icons/${id}/favicon.svg"`);

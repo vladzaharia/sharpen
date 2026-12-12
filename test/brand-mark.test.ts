@@ -4,6 +4,12 @@ import source from "../assets/brand/four-reverse.svg?raw";
 import icon from "../assets/icon.svg?raw";
 import index from "../index.html?raw";
 import four from "../public/brand/four-reverse.svg?raw";
+import {
+  APP_NAMES,
+  type AppId,
+  appMarkPath,
+  interfaceMarkPath,
+} from "../src/core/app-names";
 import labelIcon from "../src/label-icon.json";
 import { qrSvg } from "../src/labels";
 import { signInPage } from "../src/web-routes";
@@ -44,14 +50,42 @@ describe("brand mark", () => {
     expect(d.length).toBeGreaterThan(0);
     for (const path of d) expect(body).toContain(path);
   });
-  it("the sign-in shell and index link the favicons and preload the fonts", async () => {
-    const shell = await signInPage().text();
-    for (const html of [index, shell]) {
-      expect(html).toContain('href="/brand/four-favicon-32.svg"');
-      expect(html).toContain('href="/brand/favicon-32.png"');
-      expect(html).toContain('content="#0f161c"');
-      expect(html).toContain('href="/fonts/public-sans-latin.woff2"');
-      expect(html).toContain('href="/fonts/big-shoulders-latin.woff2"');
+  it("the app shell uses its own theme, favicons and licensed faces", () => {
+    expect(index).toContain('href="/app-icons/launcher/favicon.svg"');
+    expect(index).toContain('href="/app-icons/launcher/32.png"');
+    expect(index).toContain('content="#131619"');
+    for (const font of ["inter", "archivo"]) {
+      expect(index).toContain(`href="/fonts/${font}-latin.woff2"`);
+    }
+  });
+  it("the sign-in shell links the favicons and preloads the fonts", async () => {
+    const html = await signInPage().text();
+    expect(html).toContain('href="/brand/four-favicon-32.svg"');
+    expect(html).toContain('href="/brand/favicon-32.png"');
+    expect(html).toContain('content="#0f161c"');
+    expect(html).toContain('href="/fonts/public-sans-latin.woff2"');
+    expect(html).toContain('href="/fonts/big-shoulders-latin.woff2"');
+  });
+  it("recolours the original paths on ink and light app surfaces", () => {
+    const assets = import.meta.glob<string>("../public/app-icons/*/*.svg", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    });
+    const apps = Object.keys(APP_NAMES) as AppId[];
+    for (const app of ["launcher", ...apps] as const) {
+      const original =
+        app === "launcher" ? four : assets[`../public${appMarkPath(app)}`];
+      expect(original).toBeDefined();
+      for (const variant of ["ink", "snow"] as const) {
+        const file = assets[`../public${interfaceMarkPath(app, variant)}`];
+        expect(file).toBe(
+          original
+            ?.replaceAll("#169B88", "#ff693e")
+            .replaceAll("#F2F5F4", variant === "ink" ? "#131619" : "#fcfdf8"),
+        );
+        expect(file).toContain('fill="#ff693e"');
+      }
     }
   });
   it("every /brand file the pages reference exists", async () => {
