@@ -216,7 +216,7 @@ function theirs(now, kind) {
   };
 }
 
-async function open(browser, origin, width, kind, who) {
+async function open(browser, origin, width, kind) {
   const context = await browser.newContext({
     bypassCSP: true,
     viewport: { width, height: heights[width] },
@@ -367,10 +367,10 @@ export default async function ({ browser, origin, output }) {
         fullPage: true,
       });
       if (kind === "empty") {
-        await page.getByRole("link", { name: "Upcoming games" }).click();
-        await page.waitForURL(playerUrl(origin, "/games"));
+        await page.getByRole("link", { name: "View schedule" }).click();
+        await page.waitForURL(playerUrl(origin, "/schedule"));
         await page
-          .getByRole("button", { name: "Upcoming", exact: true })
+          .getByRole("heading", { name: "Schedule", exact: true })
           .waitFor();
       }
       assert.deepEqual(errors, []);
@@ -691,7 +691,7 @@ async function claimsChecks(browser, origin, output) {
     await page.goto(playerUrl(origin, "/profile"), {
       waitUntil: "domcontentloaded",
     });
-    const panel = page.locator(".profile-panel", {
+    const panel = page.locator(".profile-claims", {
       has: page.getByRole("heading", { name: "Is this you?" }),
     });
     const rows = panel.locator(".claim-row");

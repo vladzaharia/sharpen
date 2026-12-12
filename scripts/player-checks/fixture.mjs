@@ -1262,7 +1262,7 @@ export async function mockPlayer(page, origin, initial = {}) {
           json: {
             ...base,
             segment,
-            teams,
+            teams: state.homeTeams ?? teams,
             timeZone: zone,
             games: [],
             divider: null,

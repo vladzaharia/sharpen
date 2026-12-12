@@ -556,10 +556,14 @@ function Body(
                   self?.registered && !next ? (
                     <Link
                       className="button button--secondary"
-                      to={playerPaths.games}
+                      to={
+                        self.teams.length
+                          ? playerPaths.games
+                          : playerPaths.schedule
+                      }
                       search={scopedSearch({}, guild)}
                     >
-                      Upcoming games
+                      {self.teams.length ? "Upcoming games" : "View schedule"}
                     </Link>
                   ) : undefined
                 }
