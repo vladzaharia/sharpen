@@ -37,8 +37,11 @@ import {
   type AppId,
   interfaceMarkPath,
 } from "../src/core/app-names";
+import { entryApp } from "../src/core/sweater";
+import { internalPath } from "../src/hosts";
 import { DEFAULT_TIMEZONE } from "../src/zones";
-import { ApiError, type Choice, type Hollow } from "./client";
+import { ApiError, appHref, type Choice, type Hollow } from "./client";
+import { HockeySweater } from "./entry-sweater";
 import { useTourHere } from "./tour/context";
 
 export type Tone = "neutral" | "warning" | "success" | "error";
@@ -1274,7 +1277,7 @@ export function Sheet({
   );
 }
 
-/* Access cards: one product card for sign-in and access states. */
+/* Access and recovery share the sign-in layout and the requested app’s crest. */
 
 export function AccessCard({
   title,
@@ -1287,25 +1290,46 @@ export function AccessCard({
   onSignOut?: () => void;
   signingOut?: boolean;
 }) {
+  const address = new URL(location.pathname + location.search, location.origin);
+  const app = entryApp(internalPath(address) + address.search);
   return (
-    <main id="main" className="entry">
-      <section className="panel entry-card">
-        <img src={interfaceMarkPath()} width="46" height="46" alt="Sharpen" />
-        <h1>{title}</h1>
-        <div className="access-actions">
-          {children}
-          {onSignOut && (
-            <Button onClick={onSignOut} disabled={signingOut}>
-              Sign out
-            </Button>
-          )}
-        </div>
-        <nav className="legal" aria-label="Legal">
-          <a href="/privacy">Privacy</a>
-          <a href="/terms">Terms</a>
-        </nav>
-      </section>
-    </main>
+    <div className="access-surface">
+      <div className="wardrobe">
+        <header className="site-top">
+          <span className="site-lockup">
+            <img
+              src={interfaceMarkPath("launcher", "snow")}
+              width={30}
+              height={30}
+              alt=""
+            />
+            Sharpen
+          </span>
+        </header>
+        <HockeySweater app={app} />
+      </div>
+      <div className="entry-content">
+        <main id="main" className="entry-body">
+          <h1 className={title === "Sharpen" ? "sr-only" : undefined}>
+            {title}
+          </h1>
+          <div className="access-actions">
+            {children}
+            {onSignOut && (
+              <Button onClick={onSignOut} disabled={signingOut} variant="quiet">
+                Sign out
+              </Button>
+            )}
+          </div>
+        </main>
+        <footer className="entry-footer">
+          <nav aria-label="Legal">
+            <a href={appHref("/privacy")}>Privacy</a>
+            <a href={appHref("/terms")}>Terms</a>
+          </nav>
+        </footer>
+      </div>
+    </div>
   );
 }
 

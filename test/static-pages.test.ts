@@ -61,7 +61,11 @@ describe("static and access pages", () => {
     const signIn = await signInPage().text();
     for (const html of [terms, privacy, bot, emojis, signIn]) {
       expect(html).toContain('<header class="site-top">');
-      expect(html).toContain('href="/"><img src="/brand/four-reverse.svg"');
+      const mark =
+        html === signIn
+          ? "/app-icons/launcher/snow.svg"
+          : "/brand/four-reverse.svg";
+      expect(html).toContain(`href="/"><img src="${mark}"`);
       const footer = footerOf(html);
       expect(footer).toContain('href="/terms"');
       expect(footer).toContain('href="/privacy"');

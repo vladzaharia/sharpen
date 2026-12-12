@@ -237,8 +237,10 @@ describe("sign-in screen", () => {
       `https://auth.sharpen.here/?next=${encodeURIComponent(path)}`,
     );
     const html = await response.text();
-    expect(html).toContain(`<h1>Sign in to ${name}</h1>`);
-    expect(html).toContain(`src="/app-icons/${app}/mark.svg"`);
+    expect(html).toContain(`<h1>Sign in to <span>${name}</span></h1>`);
+    expect(html).toContain(`<image href="/app-icons/${app}/snow.svg"`);
+    expect(html).toContain('href="/entry/sweater.svg#front"');
+    expect(html).not.toContain("<script");
   });
 
   it("offers the primary action alone, then the legal links", async () => {

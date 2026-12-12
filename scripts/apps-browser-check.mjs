@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
-import { APP_NAMES, appMarkPath } from "../src/core/app-names.ts";
+import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -95,6 +95,20 @@ const cases = {
   },
 };
 
+const switcher = (page) =>
+  page.getByRole("button", { name: /^Switch server,/ });
+const picker = (page) => page.getByRole("dialog", { name: "Switch server" });
+const stitches = (page) => page.locator(".sweater-stitches");
+const jersey = async (page, name, number) => {
+  assert.equal(await stitches(page).locator("text").textContent(), name);
+  const digits = await stitches(page)
+    .locator("use")
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
+  assert.deepEqual(
+    digits,
+    Array.from(number, (digit) => `/entry/sweater.svg#digit-${digit}`),
+  );
+};
 const browser = await chromium.launch({ headless: true });
 const failures = [];
 try {
@@ -154,24 +168,30 @@ try {
         assert.equal(rows, list.apps.length);
         for (const app of list.apps) {
           const mark = page.locator(
-            `.app-row img[src="${appMarkPath(app.id)}"]`,
+            `.app-row img[src="${interfaceMarkPath(app.id)}"]`,
           );
           assert.equal(await mark.count(), 1, app.name);
           await mark.evaluate((img) => img.decode());
         }
-        const select = await page
-          .getByRole("combobox", { name: "Server" })
-          .count();
+        const select = await switcher(page).count();
         const servers = new Set(
           list.apps.flatMap((app) => app.servers.map((item) => item.guildId)),
         );
         assert.equal(select, servers.size > 1 ? 1 : 0);
         if (servers.size === 1)
           await page
-            .locator(".launcher-server")
+            .locator(".server-current")
             .filter({ hasText: "North Shore" })
             .waitFor();
+        if (name !== "several") {
+          assert.equal(
+            await stitches(page).locator("image").getAttribute("href"),
+            interfaceMarkPath("launcher", "snow"),
+          );
+          assert.equal(await stitches(page).locator("use").count(), 0);
+        }
         if (name === "several") {
+          await jersey(page, "LEE", "00");
           const profile = page.getByRole("link", {
             name: "My profile, Morgan Lee, number 00",
             exact: true,
@@ -193,6 +213,9 @@ try {
           await page.getByRole("link", { name: "Front Office" }).waitFor();
         }
       }
+      await page.waitForFunction(
+        () => document.querySelector(".sweater > use")?.getBBox().width > 0,
+      );
       const overflow = await page.evaluate(
         () =>
           document.documentElement.scrollWidth -
@@ -201,12 +224,43 @@ try {
       assert.ok(overflow <= 0, `${name} ${size} is ${overflow}px too wide`);
       await page.screenshot({ path: `${output}/launcher-${name}-${size}.png` });
       if (name === "several" && size === "phone") {
-        await page.getByRole("combobox", { name: "Server" }).click();
-        await page.getByRole("option").first().waitFor();
+        // Record actual stitch animations without relying on their running time.
+        await stitches(page).evaluate((node) => {
+          const animate = node.animate.bind(node);
+          node.animate = (...args) => {
+            node.dataset.changed = "true";
+            return animate(...args);
+          };
+        });
+        await switcher(page).focus();
+        await page.keyboard.press("Enter");
+        const dialog = picker(page);
+        const north = dialog.getByRole("button", {
+          name: /North Shore Morgan Lee #00/,
+          pressed: true,
+        });
+        await north.waitFor();
+        await dialog
+          .getByRole("button", {
+            name: /Harbor Hockey Morgan Bennett #0/,
+            pressed: false,
+          })
+          .waitFor();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        assert.equal(
+          await switcher(page).evaluate(
+            (node) => node === document.activeElement,
+          ),
+          true,
+        );
+        await page.keyboard.press("Enter");
+        await north.waitFor();
         await page.screenshot({
           path: `${output}/launcher-select-${size}.png`,
         });
-        await page.getByRole("option", { name: /Harbor Hockey/ }).click();
+        await page.keyboard.press("End");
+        await page.keyboard.press("Enter");
         const profile = page.getByRole("link", {
           name: "My profile, Morgan Bennett, number 0",
         });
@@ -217,13 +271,33 @@ try {
             url.searchParams.get("from") === "app",
         );
         for (const link of await page
-          .locator(".launcher-bar a, .app-row")
+          .locator(
+            ".wardrobe a, .launcher-account, .launcher-profile, .app-row",
+          )
           .all()) {
           const href = new URL(await link.getAttribute("href"), origin);
           assert.equal(href.searchParams.get("guild"), second, href.toString());
         }
+        await jersey(page, "BENNETT", "0");
+        assert.equal(await stitches(page).getAttribute("data-changed"), null);
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await switcher(page).click();
+        await picker(page)
+          .getByRole("button", { name: /North Shore/ })
+          .click();
+        await page
+          .getByRole("link", { name: "My profile, Morgan Lee, number 00" })
+          .waitFor();
+        await jersey(page, "LEE", "00");
+        assert.equal(await stitches(page).getAttribute("data-changed"), "true");
+        await switcher(page).click();
+        await picker(page)
+          .getByRole("button", { name: /Harbor Hockey/ })
+          .click();
+        await profile.waitFor();
         await page.reload();
         await profile.waitFor();
+        await jersey(page, "BENNETT", "0");
         await page.getByRole("link", { name: "Sharpen", exact: true }).click();
         await profile.waitFor();
         await page.getByRole("link", { name: /^Stride / }).click();
@@ -380,7 +454,11 @@ async function checkMembership() {
   );
   assert.equal(install.searchParams.get("guild_id"), first);
   assert.equal(install.searchParams.get("disable_guild_select"), "true");
-  await choose();
+  await page.getByRole("button", { name: "Choose a server" }).click();
+  await picker(page)
+    .getByRole("button", { name: /Harbor Hockey/ })
+    .click();
+  await page.waitForURL((url) => url.searchParams.get("guild") === second);
   assert.equal(new URL(page.url()).searchParams.has("sig"), false);
   await page
     .getByRole("link", { name: "My profile, Morgan Bennett, number 0" })
