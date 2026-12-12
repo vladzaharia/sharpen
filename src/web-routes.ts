@@ -153,7 +153,7 @@ export function signedInPage(
     `Signed in as ${name}`,
     `<a class="button button--primary" href="${apps}">Open my apps</a>${signOut(session.csrf)}`,
     200,
-    `<div class="entry-person"><img class="entry-avatar" src="${avatarUrl(session.id, session.avatar)}" width="44" height="44" alt=""><div><p class="entry-lead">Signed in as</p><h1>${name}${jersey}</h1></div></div>`,
+    `<div class="entry-person"><img class="entry-avatar" src="${avatarUrl(session.id, session.avatar)}" width="44" height="44" alt=""><h1>${name}${jersey}</h1></div>`,
     origin,
   );
 }
