@@ -1369,6 +1369,25 @@ try {
             ? { phone: managerPhoneSaved || null, edit: true }
             : { phone: null, edit: false },
         });
+      if (
+        u.pathname === "/api/profiles" &&
+        u.searchParams.get("q") === "Sam Chen"
+      )
+        return route.fulfill({
+          json: {
+            ...common,
+            profiles: [
+              sam,
+              {
+                ...jordan,
+                discord_name: "Sam on defence",
+                person: { ...sam.person, number: "00" },
+              },
+            ],
+            hollows: fixture.hollows,
+            total: 2,
+          },
+        });
       if (u.pathname === "/api/profiles")
         return route.fulfill({
           json: {
@@ -1961,9 +1980,10 @@ try {
           });
         }
         if (payload.action === "profile-complete") {
+          const skipped = payload.pairs === 0;
           profileFixture = {
             ...profileFixture,
-            current_hollow: payload.hollow,
+            current_hollow: skipped ? profile.current_hollow : payload.hollow,
             preferred_hollow: payload.preferredHollow,
             reservations: profileFixture.reservations.map((booking) =>
               booking.session_id === payload.sessionId &&
@@ -1973,8 +1993,8 @@ try {
                     completed_at: Date.now(),
                     actual_cycles_per_blade: payload.cyclesPerBlade,
                     actual_pairs: payload.pairs ?? 1,
-                    actual_hollow_id: payload.hollow,
-                    outcome: "sharpened",
+                    actual_hollow_id: skipped ? null : payload.hollow,
+                    outcome: skipped ? "not-sharpened" : "sharpened",
                   }
                 : booking,
             ),
@@ -4193,25 +4213,30 @@ try {
         value: Detector,
         configurable: true,
       });
-      Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
-        value: async () => {
-          const canvas = document.createElement("canvas");
-          canvas.width = 390;
-          canvas.height = 844;
-          const context = canvas.getContext("2d");
-          const scene = new Image();
-          scene.src = "/__test-media/camera.webp";
-          await scene.decode();
-          context.drawImage(scene, 0, 0, canvas.width, canvas.height);
-          const stream = canvas.captureStream(10);
-          const paint = () => {
-            if (!stream.active) return;
+      // Keep the synthetic camera on navigator. WebKit can recreate its
+      // native mediaDevices wrapper and discard a method stub on that object.
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: {
+          getUserMedia: async () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 390;
+            canvas.height = 844;
+            const context = canvas.getContext("2d");
+            const scene = new Image();
+            scene.src = "/__test-media/camera.webp";
+            await scene.decode();
             context.drawImage(scene, 0, 0, canvas.width, canvas.height);
+            const stream = canvas.captureStream(10);
+            const paint = () => {
+              if (!stream.active) return;
+              context.drawImage(scene, 0, 0, canvas.width, canvas.height);
+              requestAnimationFrame(paint);
+            };
             requestAnimationFrame(paint);
-          };
-          requestAnimationFrame(paint);
-          window.testCamera = stream;
-          return stream;
+            window.testCamera = stream;
+            return stream;
+          },
         },
       });
     });
@@ -4258,6 +4283,16 @@ try {
     const search = lookup.getByRole("searchbox", {
       name: "Search for a player",
     });
+    await search.fill("Sam Chen");
+    await lookup.getByRole("button", { name: /Sam Chen.*jersey 31/ }).waitFor();
+    const namesake = lookup.getByRole("button", {
+      name: /Sam Chen.*jersey 00/,
+    });
+    await namesake.waitFor();
+    await lookup.getByText(/Sam on defence/).waitFor();
+    await search.press("Enter");
+    await namesake.waitFor();
+    await screenshot("scanner-same-name");
     await search.fill("Ice Owls");
     await lookup.getByRole("button", { name: /Alex Skater/ }).waitFor();
     await screenshot("scanner-lookup");
@@ -4472,6 +4507,36 @@ try {
       .getByRole("list", { name: "Reservations" })
       .getByRole("button", { name: /Alex Skater.*Sharpened/ })
       .waitFor();
+    // Reversing work removes its cycles, but a negative outcome is still reviewed.
+    await usage.getByText("64 cycles", { exact: true }).waitFor();
+    const reviewed = page.getByText("3 of 4", { exact: true });
+    await reviewed.waitFor();
+    await runRoster
+      .getByRole("button", { name: /Alex Skater.*Sharpened/ })
+      .click();
+    await review.getByRole("button", { name: "Correct outcome" }).click();
+    const reversed = await written(() =>
+      review.getByRole("button", { name: "Not sharpened" }).click(),
+    );
+    assert.equal(reversed.correct, true);
+    assert.equal(reversed.pairs, 0);
+    assert.equal(reversed.cyclesPerBlade, 0);
+    await review.waitFor({ state: "hidden" });
+    await runRoster
+      .getByRole("button", { name: /Alex Skater.*Not sharpened/ })
+      .waitFor();
+    await usage.getByText("44 cycles", { exact: true }).waitFor();
+    await reviewed.waitFor();
+    await screenshot("event-corrected");
+    await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
+    await page.getByRole("button", { name: "Reviewed", exact: true }).click();
+    assert.equal(await runRoster.getByRole("button").count(), 3);
+    await page.getByPlaceholder("Name or jersey").fill("00");
+    await runRoster.getByRole("button", { name: /Morgan Li/ }).waitFor();
+    assert.equal(await runRoster.getByRole("button").count(), 1);
+    await usage.getByText("44 cycles", { exact: true }).waitFor();
+    await reviewed.waitFor();
+    await screenshot("event-filtered");
     profileFixture = {
       ...profileFixture,
       registered_at: null,
