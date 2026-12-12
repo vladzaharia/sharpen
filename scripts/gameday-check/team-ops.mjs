@@ -92,6 +92,13 @@ export async function run(h, size) {
   // Remove offline: the sheet says not saved and keeps its button and its height.
   {
     const t = await open(size);
+    const contact = Promise.withResolvers();
+    await t.page.route(`${origin}/api/gameday/bench/phone**`, async (route) => {
+      await contact.promise;
+      return route.fulfill({
+        json: { phone: null, discordId: null, discordName: null },
+      });
+    });
     await t.page.route(`${origin}/api/gameday/players**`, (route) =>
       route.fulfill({
         json: {
@@ -107,6 +114,13 @@ export async function run(h, size) {
     const button = sheet.getByRole("button", { name: "Remove from team" });
     await button.waitFor();
     const before = await sheet.boundingBox();
+    contact.resolve();
+    await sheet.getByRole("button", { name: "Add number" }).waitFor();
+    assert.deepEqual(
+      await sheet.boundingBox(),
+      before,
+      "Contact load keeps the sheet still",
+    );
     await t.context.setOffline(true);
     await button.click();
     await t.page
