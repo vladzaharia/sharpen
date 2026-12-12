@@ -989,12 +989,13 @@ describe("Player app fields", () => {
     await roster("published", told);
     const hero = (await home(NOW)).hero;
     expect(hero?.lineup).toEqual({
+      slot: "L2C",
       label: "L2",
       mates: [{ personId: "mate", name: "Mate", numeral: "9", position: "W" }],
       goalie: { personId: "rem", name: "Remy", numeral: "30" },
     });
     const view = (await read("game", NOW, undefined, { id })) as PlayerGame;
-    expect(view.hero.lineup?.label).toBe("L2");
+    expect(view.hero.lineup).toEqual(hero?.lineup);
   });
 
   it("the game view carries the published lineup, the rink, who played with numerals, goals as rows, the MVP's id and the goalie gap's name", async () => {
@@ -1182,6 +1183,7 @@ describe("Player app fields", () => {
     expect(view.game.dutyCount).toBeNull();
     expect(JSON.stringify(view)).not.toContain("Mate");
     const member = (await read("game", NOW, undefined, { id })) as PlayerGame;
+    expect(member.hero.lineup?.slot).toBe("L1W2");
     expect(member.hero.lineup?.mates.map((m) => m.name)).toEqual([
       "Mate",
       "Sub",
