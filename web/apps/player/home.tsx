@@ -68,7 +68,7 @@ function GameLink({ row }: { row: Hero["game"] }) {
 function IceCard({ hero }: { hero: Hero }) {
   const { game: row, counts, lineup } = hero;
   const { value, busy, isBusy, receipt, answer, runningLate, onTime, dialog } =
-    useAnswerer(row);
+    useAnswerer(row, "inline");
   const started = useGameStarted(row, true) || hero.stage === "started";
   const skaters = counts?.skaters;
   const noGoalie = counts?.goalies.in === 0 && !lineup?.goalie;
