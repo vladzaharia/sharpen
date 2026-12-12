@@ -7,8 +7,6 @@ import {
   CYCLES_LEFT,
   confirmPasses,
   counted,
-  HOLLOW_CHANGE_BADGE,
-  HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
   MODULE_NAMES,
   OPEN_IN_DISCORD,
@@ -23,6 +21,7 @@ import { packOf } from "../src/stick-puck/packs";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, dashboardQuery, settingsQuery } from "./client";
 import { DashboardContent, download } from "./dashboard";
+import { BookingRow, WalkInRow } from "./event-reservations";
 import { PageActions } from "./list";
 import { DateOverview } from "./overview";
 import { RepeatFields } from "./repeat";
@@ -46,7 +45,6 @@ import {
   PageHeading,
   Panel,
   Pending,
-  ReservationRow,
   StatusBadge,
   Table,
   toast,
@@ -451,6 +449,14 @@ function SessionsContent({ data }: { data: Dashboard }) {
     } catch {}
   };
   const renderSession = (session: Session) => {
+    const workLink = (reservation: string) => (
+      <Link
+        to="/events/$eventId"
+        params={{ eventId: session.id }}
+        search={scopedSearch(search, guild, { reservation })}
+        aria-haspopup="dialog"
+      />
+    );
     const scheduled = sessionStatus(session, now) === "scheduled";
     const delivery = pendingPost(session, now);
     const failed = delivery === "failed";
@@ -500,53 +506,15 @@ function SessionsContent({ data }: { data: Dashboard }) {
             !session.unreservedWork?.length && <Empty>No reservations.</Empty>}
           {session.reservations.map((booking) => {
             const done = Boolean(booking.completed_at);
-            const sharpened = done && booking.outcome !== "not-sharpened";
-            const reserved = data.hollows.find(
-              (h) => h.id === booking.hollow_id,
-            )?.label;
-            const changed =
-              sharpened &&
-              booking.actual_hollow_id &&
-              booking.actual_hollow_id !== booking.hollow_id;
             return (
               <div className="session-booking" key={booking.slot}>
-                <ReservationRow
-                  slot={booking.slot + 1}
-                  name={booking.name}
-                  meta={changed && reserved ? `Was ${reserved}` : undefined}
-                  hollow={
-                    <HollowValue
-                      id={
-                        sharpened
-                          ? (booking.actual_hollow_id ?? booking.hollow_id)
-                          : booking.hollow_id
-                      }
-                      catalog={data.hollows}
-                    />
-                  }
-                  status={
-                    done ? (
-                      sharpened ? (
-                        <StatusBadge status="sharpened" />
-                      ) : (
-                        <StatusBadge status="not-sharpened" />
-                      )
-                    ) : booking.hollow_change ? (
-                      <StatusBadge status="in-progress">
-                        {HOLLOW_CHANGE_BADGE}
-                      </StatusBadge>
-                    ) : undefined
-                  }
-                  render={
-                    <Link
-                      to="/events/$eventId"
-                      params={{ eventId: session.id }}
-                      search={scopedSearch(search, guild, {
-                        reservation: booking.user_id,
-                      })}
-                      aria-haspopup="dialog"
-                    />
-                  }
+                <BookingRow
+                  booking={{
+                    ...booking,
+                    name: booking.player_name ?? booking.name,
+                    number: booking.player_number,
+                  }}
+                  render={workLink(booking.user_id)}
                 />
                 {done ? (
                   <Button
@@ -578,15 +546,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
           })}
           {session.unreservedWork?.map((entry) => (
             <div className="session-booking" key={entry.user_id}>
-              <ReservationRow
-                slot="+"
-                name={entry.name}
-                meta="Walk-in"
-                hollow={
-                  <HollowValue id={entry.hollow_id} catalog={data.hollows} />
-                }
-                status={<StatusBadge status="sharpened" />}
-              />
+              <WalkInRow work={entry} render={workLink(entry.user_id)} />
             </div>
           ))}
           {(delivery === "failed" || delivery === "retrying") && (
@@ -967,7 +927,17 @@ function Completion({
   const [pairs, setPairs] = useState(
     correct && booking.outcome === "sharpened" ? 0 : 1,
   );
-  const [confirm, setConfirm] = useState<object>();
+  const [confirm, setConfirm] = useState<{
+    actualHollow: string;
+    cyclesPerBlade: number;
+  }>();
+  const [equipmentEpoch] = useState(data.equipment?.epoch);
+  const name = [
+    booking.player_number && `Jersey ${booking.player_number}`,
+    booking.player_name ?? booking.name,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const changed = pairs > 0 && hollow !== booking.hollow_id;
   function submit(event: FormEvent<HTMLFormElement>) {
     const values = formData(event);
@@ -976,7 +946,8 @@ function Completion({
       correct,
       sessionId: session.id,
       slot: booking.slot,
-      equipmentEpoch: data.equipment?.epoch,
+      profileId: booking.user_id,
+      equipmentEpoch,
       actualHollow: hollow,
       pairs,
       cyclesPerBlade: changed
@@ -1005,7 +976,7 @@ function Completion({
       }
     >
       <div className="record">
-        <strong>{booking.name}</strong>
+        <strong>{name}</strong>
         <HollowValue id={booking.hollow_id} catalog={data.hollows} />
       </div>
       <Form id="completion-form" className="stack" onSubmit={submit}>
@@ -1051,14 +1022,17 @@ function Completion({
       {confirm && (
         <ConfirmDialog
           title="Hollow changed"
-          confirm={confirmPasses(HOLLOW_CHANGE_PASSES)}
+          confirm={confirmPasses(confirm.cyclesPerBlade)}
           cancel="Back"
           busy={busy}
           error={error}
           onClose={() => setConfirm(undefined)}
           onConfirm={() => void save(confirm)}
         >
-          <p>{HOLLOW_CHANGE_NEEDS}</p>
+          <div className="record">
+            <strong>{name}</strong>
+            <HollowValue id={confirm.actualHollow} catalog={data.hollows} />
+          </div>
         </ConfirmDialog>
       )}
     </Modal>

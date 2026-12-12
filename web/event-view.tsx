@@ -7,7 +7,9 @@ import {
 } from "@tanstack/react-router";
 import { ScanLine } from "lucide-react";
 import { useState } from "react";
+import { cycles, passesPerBlade, WALK_IN } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
+import { HOLLOW_CATALOG } from "../src/hollows";
 import {
   ApiError,
   appHref,
@@ -23,6 +25,7 @@ import {
   Badge,
   Button,
   Failure,
+  HollowValue,
   Notice,
   PageHeading,
   Panel,
@@ -39,9 +42,11 @@ export function EventView() {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const query = useEventRoster(guild, eventId);
-  if (query.data) return <Roster key={query.data.id} event={query.data} />;
+  if (!query.isError && query.data)
+    return <Roster key={query.data.id} event={query.data} />;
   if (query.isPending) return <Pending page />;
-  const missing = query.error instanceof ApiError && query.error.status === 404;
+  const missing =
+    query.error instanceof ApiError && [400, 404].includes(query.error.status);
   return (
     <>
       <PageHeading title="Event" />
@@ -72,6 +77,7 @@ function Roster({ event }: { event: EventRoster }) {
   const selected = event.reservations.find(
     (r) => r.user_id === search.reservation,
   );
+  const walkIn = event.walkups.find((r) => r.user_id === search.reservation);
   const player = selected?.user_id;
   function selectPlayer(id?: string) {
     void navigate({
@@ -82,14 +88,30 @@ function Roster({ event }: { event: EventRoster }) {
       resetScroll: false,
     });
   }
+  const lookup = profileQuery(guild, player);
   const profile = useQuery({
-    ...profileQuery(guild, player),
+    ...lookup,
+    // A live completion or correction must also refresh an open booking.
+    queryKey: [
+      ...lookup.queryKey,
+      "reservation",
+      event.id,
+      [
+        selected?.slot,
+        selected?.hollow_id,
+        selected?.completed_at,
+        selected?.outcome,
+      ].join(":"),
+    ],
     enabled: Boolean(player) && event.status !== "cancelled",
-    staleTime: 0,
+    gcTime: 0,
   });
-  const confirmed = profile.data?.profile.reservations.some(
-    (r) => r.session_id === event.id && !r.cancelled,
-  );
+  const confirmed =
+    profile.data?.profile.discord_id === player &&
+    profile.data?.profile.reservations.some(
+      (r) =>
+        r.session_id === event.id && r.slot === selected?.slot && !r.cancelled,
+    );
   const done =
     event.reservations.filter(
       (r) => r.completed_at && r.outcome !== "not-sharpened",
@@ -177,8 +199,19 @@ function Roster({ event }: { event: EventRoster }) {
           onSelect={selectPlayer}
         />
       </Panel>
-      {player &&
-        (profile.data && confirmed && event.status !== "cancelled" ? (
+      {walkIn ? (
+        <WalkInReceipt
+          work={walkIn}
+          event={event}
+          onClose={() => selectPlayer()}
+        />
+      ) : (
+        search.reservation &&
+        (player &&
+        profile.data &&
+        !profile.isError &&
+        confirmed &&
+        event.status !== "cancelled" ? (
           <PlayerWorkSheet
             key={player}
             context={profile.data}
@@ -197,6 +230,8 @@ function Roster({ event }: { event: EventRoster }) {
           >
             {event.status === "cancelled" ? (
               <Notice>Session cancelled.</Notice>
+            ) : !player ? (
+              <Notice>This work is no longer available.</Notice>
             ) : profile.error ? (
               <Failure
                 error={profile.error}
@@ -208,7 +243,55 @@ function Roster({ event }: { event: EventRoster }) {
               <Pending />
             )}
           </Sheet>
-        ))}
+        ))
+      )}
     </>
+  );
+}
+
+function WalkInReceipt({
+  event,
+  work,
+  onClose,
+}: {
+  event: EventRoster;
+  work: EventRoster["walkups"][number];
+  onClose: () => void;
+}) {
+  const title = [work.number && `Jersey ${work.number}`, work.name]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <div className="record-list">
+        <div className="record">
+          <span className="record-label">
+            <strong>{event.description}</strong>
+            <span>{when(event.startsAt, event.timeZone)}</span>
+          </span>
+          {event.status === "cancelled" && <StatusBadge status="cancelled" />}
+        </div>
+        <div className="record">
+          <span className="record-label">
+            <strong>{WALK_IN}</strong>
+            {work.created_at && (
+              <span>
+                Recorded {when(work.created_at / 1000, event.timeZone)}
+              </span>
+            )}
+          </span>
+          <StatusBadge status="sharpened" />
+        </div>
+        <div className="record">
+          <HollowValue id={work.hollow_id} catalog={HOLLOW_CATALOG} />
+          {work.passes_per_blade ? (
+            <span>{passesPerBlade(work.passes_per_blade)}</span>
+          ) : null}
+          {work.cycles > 0 && (
+            <span className="muted">{cycles(work.cycles)}</span>
+          )}
+        </div>
+      </div>
+    </Sheet>
   );
 }

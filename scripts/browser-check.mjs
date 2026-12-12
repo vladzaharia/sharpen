@@ -725,22 +725,33 @@ try {
     ).label;
     await page.getByRole("option", { name: targetHollow, exact: true }).click();
     assert.equal(await completion.getByLabel("Result").inputValue(), "1");
-    await completion.locator('[name="cyclesPerBlade"]').fill("5");
+    const entered = name === "phone" ? 5 : 13;
+    const expectedPasses = entered === 5 ? 10 : entered;
+    await completion.locator('[name="cyclesPerBlade"]').fill(String(entered));
     await screenshot("completion");
     await completion
       .getByRole("button", { name: "Complete", exact: true })
       .click();
     const hollowChange = page.getByRole("dialog", { name: "Hollow changed" });
-    const sharpened = await written(() =>
-      hollowChange.getByRole("button", { name: "Confirm 10 passes" }).click(),
-    );
+    await hollowChange.getByText(targetHollow, { exact: true }).waitFor();
+    const confirm = hollowChange.getByRole("button", {
+      name: `Confirm ${expectedPasses} passes`,
+      exact: true,
+    });
+    await confirm.waitFor();
+    await screenshot("completion-confirm");
+    const sharpened = await written(() => confirm.click());
     await page
       .getByRole("status")
       .filter({ hasText: "Sharpening saved." })
       .waitFor();
     assert.equal(sharpened.actualHollow, "radius-5_8");
     assert.equal(sharpened.pairs, 1);
-    assert.equal(sharpened.cyclesPerBlade, 10);
+    assert.equal(sharpened.cyclesPerBlade, expectedPasses);
+    assert.equal(
+      sharpened.profileId,
+      fixture.sessions[0].reservations[0].user_id,
+    );
     assert.equal(sharpened.hollowChangeConfirmed, true);
 
     await page.getByRole("button", { name: "Schedule", exact: true }).click();

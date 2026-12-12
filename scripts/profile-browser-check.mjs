@@ -1112,6 +1112,16 @@ try {
     const friday = profile.reservations[0].session_id;
     const sunday = "100000000000000085";
     const jordanId = "100000000000000099";
+    const walkIn = {
+      user_id: "100000000000000096",
+      name: "Morgan Li",
+      number: "00",
+      avatar: null,
+      hollow_id: "radius-1_2",
+      created_at: Date.now(),
+      cycles: 18,
+      passes_per_blade: 9,
+    };
     const jordanBooking = {
       ...profileFixture.reservations[0],
       session_id: sunday,
@@ -1248,7 +1258,7 @@ try {
             ...event,
             status: "scheduled",
             workOpen: true,
-            walkups: [],
+            walkups: event.id === sunday ? [walkIn] : [],
             offers: teamsOn
               ? { sent: 3, reserved: 1, open: 1 }
               : { sent: 0, reserved: 0, open: 0 },
@@ -4361,6 +4371,11 @@ try {
       await runRoster.getByRole("button", { name: /Jordan Reed/ }).count(),
       0,
     );
+    Object.assign(jordanBooking, {
+      hollow_id: "radius-1_2",
+      actual_hollow_id: "radius-5_8",
+      actual_cycles_per_blade: 13,
+    });
     await selector.selectOption(sunday);
     await runRoster.getByRole("button", { name: /Jordan Reed/ }).waitFor();
     assert.deepEqual(
@@ -4369,11 +4384,28 @@ try {
           .locator("li .person-name > span:last-child")
           .allTextContents()
       ).map((name) => name.trim()),
-      ["Sam Chen", "Alex Skater", "Jordan Reed"],
+      ["Sam Chen", "Alex Skater", "Jordan Reed", "Morgan Li"],
     );
+    const completedRow = runRoster.getByRole("button", { name: /Jordan Reed/ });
+    await completedRow
+      .getByText('13 passes · Was 1/2"', { exact: true })
+      .waitFor();
+    await completedRow.getByText('5/8"', { exact: true }).waitFor();
     await screenshot("event-reservation-picker");
     const beforePick = writes.length;
-    await runRoster.getByRole("button", { name: /Jordan Reed/ }).click();
+    await runRoster.getByRole("button", { name: /Morgan Li/ }).click();
+    const receipt = page.getByRole("dialog", { name: "Jersey 00 · Morgan Li" });
+    await receipt.getByText("9 passes per blade", { exact: true }).waitFor();
+    await receipt.getByText("18 cycles", { exact: true }).waitFor();
+    assert.equal(await receipt.getByRole("button").count(), 1);
+    assert.equal(
+      profileRequests.some((u) => u.searchParams.get("id") === walkIn.user_id),
+      false,
+    );
+    await screenshot("event-walk-in");
+    await receipt.getByRole("button", { name: "Close", exact: true }).click();
+    await receipt.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: /Jordan Reed.*13 passes/ }).click();
     const jordanSheet = page.getByRole("dialog", {
       name: "Jersey 12 · Jordan Reed",
       exact: true,

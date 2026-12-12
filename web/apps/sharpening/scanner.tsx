@@ -285,11 +285,12 @@ export function ScannerExperience({
     setArmed(true);
     setView({ kind: "idle" });
   }
-  const roster = useEventRoster(
+  const rosterQuery = useEventRoster(
     guild,
     run.target.kind === "event" ? run.target.id : "",
     run.target.kind === "event",
-  ).data;
+  );
+  const roster = rosterQuery.isError ? undefined : rosterQuery.data;
   const done = roster?.reservations.filter((r) => r.completed_at).length ?? 0;
   const nextUp = roster?.reservations
     .filter((r) => !r.completed_at)
