@@ -335,35 +335,27 @@ function listed(ctx: PlayerCtx, rows: Row[]): PlayerGameRow[] {
   return rows.map((r) => gameRow(ctx, r, facts));
 }
 
-/** Every game the viewer may read: their teams', plus any they were asked to sub in. */
+/** Apply the viewer's team and invitation scope before sorting and limiting the list. */
 export function gamesOf(
   ctx: PlayerCtx,
+  scope: { teams: readonly PlayerTeam[]; includeSubAsks?: boolean },
   where: string,
   ...args: (string | number)[]
 ): Row[] {
-  const asked = askedGames(ctx);
+  const teams = JSON.stringify(scope.teams.map((team) => team.id));
+  const sub = scope.includeSubAsks && ctx.personId;
+  const asks = sub
+    ? " OR games.id IN (SELECT a.game_id FROM sub_asks a JOIN sub_ask_people p ON p.ask_id = a.id WHERE p.person_id = ? AND p.state IN ('asked','accepted'))"
+    : "";
   return ctx.sql
     .exec<Row>(
-      `${GAME_SQL} WHERE games.archived_at IS NULL AND teams.archived_at IS NULL AND ${where}`,
+      `${GAME_SQL} WHERE games.archived_at IS NULL AND teams.archived_at IS NULL
+       AND (games.team_id IN (SELECT value FROM json_each(?))${asks}) AND ${where}`,
+      teams,
+      ...(sub ? [sub] : []),
       ...args,
     )
-    .toArray()
-    .filter((g) => ctx.rank(g.team_id) !== null || asked.has(g.id));
-}
-
-/** The games the viewer was asked to sub in and has not answered. */
-function askedGames(ctx: PlayerCtx): Set<string> {
-  if (!ctx.personId) return new Set();
-  return new Set(
-    ctx.sql
-      .exec<{ game_id: string }>(
-        `SELECT sub_asks.game_id FROM sub_ask_people JOIN sub_asks ON sub_asks.id = sub_ask_people.ask_id
-         WHERE sub_ask_people.person_id = ? AND sub_ask_people.state IN ('asked','accepted')`,
-        ctx.personId,
-      )
-      .toArray()
-      .map((r) => r.game_id),
-  );
+    .toArray();
 }
 
 /** The viewer's own pending asks, soonest to run out first. */
@@ -423,13 +415,17 @@ function heroOf(ctx: PlayerCtx, row: Row): Hero | null {
 }
 
 /** The hero of my games: the soonest of everything still in its hero window. */
-export function heroFor(ctx: PlayerCtx): Hero | null {
+export function heroFor(
+  ctx: PlayerCtx,
+  teams: readonly PlayerTeam[],
+): Hero | null {
   const candidates = gamesOf(
     ctx,
+    { teams },
     "games.starts_at > ? AND games.status IN ('scheduled','final','forfeit') ORDER BY games.starts_at, games.id LIMIT ?",
     ctx.now - 2 * DAY,
     LIMIT,
-  ).filter((g) => ctx.rank(g.team_id) !== null);
+  );
   for (const row of candidates) {
     const hero = heroOf(ctx, row);
     if (hero) return hero;
@@ -690,6 +686,7 @@ export function gamesView(
   if (segment === "upcoming") {
     const rows = gamesOf(
       ctx,
+      { teams, includeSubAsks: true },
       `games.starts_at > ? AND games.status IN ('scheduled','postponed','cancelled')${only} ORDER BY games.starts_at, games.id LIMIT ?`,
       ctx.now,
       ...args,
@@ -703,6 +700,7 @@ export function gamesView(
   }
   const rows = gamesOf(
     ctx,
+    { teams, includeSubAsks: true },
     `games.status IN ('final','forfeit')${only}${params.season ? SEASON_OF : ""} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
     ...args,
     ...(params.season ? [params.season] : []),
@@ -721,7 +719,12 @@ export function gamesView(
 
 /** The game screen; null when the game is not the viewer's to read. */
 export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
-  const row = gamesOf(ctx, "games.id = ?", id)[0];
+  const row = gamesOf(
+    ctx,
+    { teams: playerTeams(ctx), includeSubAsks: true },
+    "games.id = ?",
+    id,
+  )[0];
   if (!row) return null;
   const gameRowView = gameRow(ctx, row);
   const stage = heroStage(row, ctx.now)?.stage ?? stageAfter(row, ctx.now);

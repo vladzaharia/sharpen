@@ -27,7 +27,13 @@ import {
   playerTeams,
 } from "./games";
 import { savedRegistration } from "./registration";
-import type { MyTeam, PlayerMe, PlayerProfile, StatsLine } from "./views";
+import type {
+  MyTeam,
+  PlayerMe,
+  PlayerProfile,
+  PlayerTeam,
+  StatsLine,
+} from "./views";
 
 const NO_ROLES = { captainRoleId: "", alternateRoleId: "" };
 
@@ -42,11 +48,16 @@ const shown = ({ pim: _pim, ...line }: StatsLine & { pim?: number }) => line;
 type LastGames = PlayerProfile["lastGames"];
 
 /** Each game's score in the words Discord uses, its outcome and the opponent's logo. */
-function withScores(ctx: PlayerCtx, games: LastGames): LastGames {
+function withScores(
+  ctx: PlayerCtx,
+  teams: readonly PlayerTeam[],
+  games: LastGames,
+): LastGames {
   if (!games.length) return games;
   const rows = new Map(
     gamesOf(
       ctx,
+      { teams, includeSubAsks: true },
       `games.id IN (${games.map(() => "?").join(",")})`,
       ...games.map((g) => g.gameId),
     ).map((row) => [row.id, row]),
@@ -89,9 +100,10 @@ export function personView(
   ).teams.filter((t) => shared.has(t.teamId));
   const next = gamesOf(
     ctx,
-    "games.starts_at > ? AND games.status = 'scheduled' ORDER BY games.starts_at, games.id LIMIT 20",
+    { teams },
+    "games.starts_at > ? AND games.status = 'scheduled' ORDER BY games.starts_at, games.id LIMIT 1",
     ctx.now,
-  ).find((g) => shared.has(g.team_id) && ctx.rank(g.team_id) !== null);
+  )[0];
   const game = next ? gameRow(ctx, next) : null;
   const theirs = next
     ? ctx.sql
@@ -120,9 +132,13 @@ export function personView(
     })),
     lastGames: withScores(
       ctx,
-      lastGames(ctx.sql, personId, 20)
-        .filter((g) => shared.has(g.teamId))
-        .slice(0, 5),
+      teams,
+      lastGames(
+        ctx.sql,
+        personId,
+        5,
+        teams.map((team) => team.id),
+      ),
     ),
     nextTogether: game
       ? {
@@ -145,12 +161,13 @@ const roleOn = (ctx: PlayerCtx, teamId: string): MyTeam["role"] => {
 };
 
 /** My next scheduled game on a team of mine. */
-const nextGame = (ctx: PlayerCtx) => {
+const nextGame = (ctx: PlayerCtx, teams: readonly PlayerTeam[]) => {
   const next = gamesOf(
     ctx,
-    "games.starts_at > ? AND games.status = 'scheduled' ORDER BY games.starts_at, games.id LIMIT 20",
+    { teams },
+    "games.starts_at > ? AND games.status = 'scheduled' ORDER BY games.starts_at, games.id LIMIT 1",
     ctx.now,
-  ).find((g) => ctx.rank(g.team_id) !== null);
+  )[0];
   return next ? gameRow(ctx, next) : null;
 };
 
@@ -346,7 +363,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       ctx.teamOn === false
         ? null
         : ownDiscipline(ctx.sql, me, ctx.now, ctx.zone),
-    nextGame: nextGame(ctx),
+    nextGame: nextGame(ctx, teams),
     timeZone: ctx.zone,
     phoneSource: ownPhoneSource(ctx.sql, me),
     stats: playerStats(ctx.sql, me, me, { seasonId: params.season }, NO_ROLES)
@@ -362,7 +379,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
           played: 0,
         },
       })),
-    lastGames: withScores(ctx, lastGames(ctx.sql, me, 5)),
+    lastGames: withScores(ctx, teams, lastGames(ctx.sql, me, 5)),
     dutyOptIns: dutyOptIns(ctx.sql, me).filter((d) => ids.has(d.teamId)),
   };
 }

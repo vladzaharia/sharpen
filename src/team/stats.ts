@@ -383,7 +383,12 @@ export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
 }
 
 /** A person's latest games with a sheet line, newest first; no penalty minutes. */
-export function lastGames(sql: Sql, personId: string, n = 5): LastGame[] {
+export function lastGames(
+  sql: Sql,
+  personId: string,
+  n = 5,
+  teams?: readonly string[],
+): LastGame[] {
   return sql
     .exec<{
       id: string;
@@ -400,8 +405,10 @@ export function lastGames(sql: Sql, personId: string, n = 5): LastGame[] {
          gps.goals, gps.assists, gps.saves, gps.goals_against
        ${LINES}
        WHERE COALESCE(pl.person_id, gps.person_id) = ?
+       ${teams ? "AND g.team_id IN (SELECT value FROM json_each(?))" : ""}
        ORDER BY g.starts_at DESC, g.id LIMIT ?`,
       personId,
+      ...(teams ? [JSON.stringify(teams)] : []),
       n,
     )
     .toArray()

@@ -12,7 +12,13 @@ import { dropInSpotsLabel, spotsLabel } from "../stick-puck/render";
 import { eventAnswerCounts, eventAnswerOf } from "../team/event-answers";
 import { teamEvents } from "../team/events";
 import { playerKind } from "../team/positions";
-import { gameDayFlag, gameRow, gamesOf, type PlayerCtx } from "./games";
+import {
+  gameDayFlag,
+  gameRow,
+  gamesOf,
+  type PlayerCtx,
+  playerTeams,
+} from "./games";
 import { sharpeningView } from "./sharpening";
 import type {
   IceSession,
@@ -154,21 +160,24 @@ export function scheduleView(
   const rinks = list(params.arenas);
   const start = instantOf(from, ctx.zone);
   const end = instantOf(to.add({ days: 1 }), ctx.zone);
+  const teams = playerTeams(ctx);
+  const teamIds = teams.map((team) => team.id);
   const items: ScheduleItem[] = [];
   if (wants("game"))
     for (const row of gamesOf(
       ctx,
+      { teams },
       "games.starts_at >= ? AND games.starts_at < ? AND games.status IN ('scheduled','postponed','cancelled','final','forfeit') ORDER BY games.starts_at, games.id",
       start,
       end,
-    ).filter((g) => ctx.rank(g.team_id) !== null))
+    ))
       items.push({
         type: "game",
         startsAt: row.starts_at,
         game: gameRow(ctx, row),
       });
   if (wants("event"))
-    for (const event of eventsFor(ctx.sql, myTeamIds(ctx), start, end, {
+    for (const event of eventsFor(ctx.sql, teamIds, start, end, {
       personId: ctx.personId,
       now: ctx.now,
     }))
@@ -220,7 +229,7 @@ export function scheduleView(
   }
   items.sort((a, b) => a.startsAt - b.startsAt);
   return {
-    ...gameDayFlag(ctx, myTeamIds(ctx)),
+    ...gameDayFlag(ctx, teamIds),
     from: from.toString(),
     to: to.toString(),
     items,
@@ -230,12 +239,4 @@ export function scheduleView(
     timeZone: ctx.zone,
     now: ctx.now,
   };
-}
-
-function myTeamIds(ctx: PlayerCtx): string[] {
-  return ctx.sql
-    .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
-    .toArray()
-    .map((t) => t.id)
-    .filter((id) => ctx.rank(id) !== null);
 }
