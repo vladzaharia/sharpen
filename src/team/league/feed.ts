@@ -1422,18 +1422,6 @@ export class LeagueFeed extends DurableObject<Env> {
             ? { lastModified: fresh.last_modified }
             : {}),
         });
-        // Every other server waiting for the same page is served by this copy.
-        for (const other of this.sql
-          .exec<QueueRow>(
-            "SELECT * FROM queue WHERE key=? AND guild_id<>?",
-            request.key,
-            row.guild_id,
-          )
-          .toArray()) {
-          const otherRequest = JSON.parse(other.request) as QueuedRequest;
-          if (this.serveCached(other.guild_id, other.job_id, otherRequest, now))
-            this.dequeue(other);
-        }
       } else {
         this.enqueueDelivery(row.guild_id, row.job_id, {
           key: request.key,
@@ -1445,21 +1433,20 @@ export class LeagueFeed extends DurableObject<Env> {
           ...(etag ? { etag } : {}),
           ...(lastModified ? { lastModified } : {}),
         });
-        // Every other server waiting for the same missing page is told so from the stored answer.
-        if (this.cacheMissing(request.page, status))
-          for (const other of this.sql
-            .exec<QueueRow>(
-              "SELECT * FROM queue WHERE key=? AND guild_id<>?",
-              request.key,
-              row.guild_id,
-            )
-            .toArray()) {
-            const otherRequest = JSON.parse(other.request) as QueuedRequest;
-            if (
-              this.serveCached(other.guild_id, other.job_id, otherRequest, now)
-            )
-              this.dequeue(other);
-          }
+      }
+      // Reuse the same cached outcome for every server waiting on this page.
+      if (servedFromStore || this.cacheMissing(request.page, status)) {
+        for (const other of this.sql
+          .exec<QueueRow>(
+            "SELECT * FROM queue WHERE key=? AND guild_id<>?",
+            request.key,
+            row.guild_id,
+          )
+          .toArray()) {
+          const otherRequest = JSON.parse(other.request) as QueuedRequest;
+          if (this.serveCached(other.guild_id, other.job_id, otherRequest, now))
+            this.dequeue(other);
+        }
       }
     });
   }
