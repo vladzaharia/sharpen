@@ -391,6 +391,12 @@ describe("who has the dashboard shell", () => {
     expect(
       dashboardOpens("/profiles", { ...manager, enabledModules: [] }),
     ).toBe(false);
+    expect(dashboardOpens("/teams", { ...manager, enabledModules: [] })).toBe(
+      true,
+    );
+    expect(
+      dashboardOpens("/teams/t1", { ...manager, enabledModules: [] }),
+    ).toBe(false);
     expect(dashboardOpens("/games", { ...manager, enabledModules: [] })).toBe(
       false,
     );

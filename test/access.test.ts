@@ -264,7 +264,14 @@ describe("managedServers", () => {
     outbound.mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/users/@me/guilds"))
-        return Response.json([{ id: guildId, name: "Rink", icon: null }]);
+        return Response.json([
+          {
+            id: guildId,
+            name: "Rink",
+            icon: null,
+            grants: { administrator: true },
+          },
+        ]);
       if (url.endsWith(`/members/${user}`))
         return Response.json({
           roles: [captain],
@@ -278,6 +285,10 @@ describe("managedServers", () => {
         return Response.json({ owner_id: nextId(), name: "Rink" });
       throw new Error("Unexpected network request");
     });
+    // Membership alone never projects staff grants from the guild list.
+    expect(await managedServers({ id: user }, bindings, true)).toEqual([
+      { id: guildId, name: "Rink", icon: null },
+    ]);
     expect(await managedServers({ id: user }, bindings)).toEqual([
       {
         id: guildId,
