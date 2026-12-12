@@ -20,6 +20,8 @@ vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQuery: () => ({
     data: { apps: [] },
+    isSuccess: true,
+    isFetchedAfterMount: true,
     error: null,
     refetch: () => undefined,
   }),
@@ -31,12 +33,9 @@ vi.mock("@tanstack/react-router", async (original) => ({
   useNavigate: () => () => undefined,
   Link: ({ children }: { children?: ReactNode }) => <a href="/">{children}</a>,
 }));
-vi.mock("../web/workspace", () => ({
-  useSignOut: () => ({ pending: false, signOut: () => undefined }),
-  signInUrl: () => "/signin",
-  ExternalLink: ({ children }: { children?: ReactNode }) => (
-    <a href="/">{children}</a>
-  ),
+vi.mock("../web/workspace", async (original) => ({
+  ...(await original<typeof import("../web/workspace")>()),
+  useMembershipRefresh: () => () => undefined,
 }));
 vi.mock("../web/apps/shell", () => ({
   AppShell: ({ children }: { children?: ReactNode }) => <main>{children}</main>,
@@ -174,6 +173,9 @@ describe("shared states", () => {
     const html = renderToStaticMarkup(<Launcher />);
     expect(html).not.toContain("Dashboard");
     expect(html).toContain("<h1>My apps</h1>");
+    expect(html).toContain("No apps available for this account.");
+    expect(html).toContain("Retry");
+    expect(html).toContain("App guide");
   });
 
   it("Pending reserves room only when asked", () => {
