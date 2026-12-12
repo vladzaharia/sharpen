@@ -1,6 +1,12 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
+  .work-purpose {
+    flex-wrap: wrap;
+  }
+  .work-purpose > .work-option {
+    flex-basis: 8rem;
+  }
   .session-work {
     container: session-work / inline-size;
   }
@@ -605,5 +611,114 @@
   #ring-form .disclosure > summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+@layer features {
+  .filter-bar:has(+ .labels) {
+    align-items: stretch;
+  }
+  .filter-bar:has(+ .labels) .filter-bar__select {
+    align-content: stretch;
+  }
+  .filter-bar:has(+ .labels) .filter-bar__search input {
+    block-size: 100%;
+  }
+  .label-editor {
+    container: label-editor / inline-size;
+  }
+  .label-actions {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: center;
+    justify-content: space-between;
+    min-inline-size: 0;
+  }
+  .label-actions h2 {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-sm);
+    align-items: center;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .label-actions .icon-button {
+    flex-shrink: 0;
+  }
+  .label-design,
+  .label-assignment,
+  .label-options {
+    display: grid;
+    min-inline-size: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+  .label-assignment .record {
+    padding-block: 0;
+  }
+  .label-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .label-options > :first-child {
+    grid-column: 1 / -1;
+  }
+  .label-preview {
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    min-block-size: clamp(120px, 18dvh, 152px);
+    background: var(--well);
+    border-radius: var(--radius-panel);
+    padding: 12px;
+  }
+  .label-preview img {
+    display: block;
+    inline-size: 100%;
+    block-size: clamp(110px, 17dvh, 146px);
+    object-fit: contain;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .label-preview img {
+      transition: opacity 0.15s;
+    }
+  }
+  .label-preview img[data-stale] {
+    opacity: 0.45;
+  }
+  @container layer-screen (max-height: 42rem) {
+    .label-editor .layer-footer {
+      position: static;
+    }
+  }
+  @container label-editor (max-width: 19rem) {
+    .layer-footer > .button {
+      padding-inline: var(--space-sm);
+    }
+    .layer-footer > .button svg {
+      display: none;
+    }
+  }
+  @container label-editor (max-width: 13rem) {
+    .label-options {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container label-editor (min-width: 37rem) {
+    .label-design {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space);
+    }
+    .label-preview {
+      grid-column: 2;
+      grid-row: 1 / 3;
+    }
+    .label-preview img {
+      block-size: 17rem;
+    }
+    .label-design > .notice {
+      grid-column: 1 / -1;
+    }
   }
 }

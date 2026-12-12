@@ -855,20 +855,12 @@ export class Workshop extends DurableObject<Env> {
     this.operator(actor);
     this.sharpeningRefusal();
     const guildId = this.serverIdOrNull() ?? "";
-    const inventory = batch
-      ? {
-          labels: this.profiles.batch(batch),
-          total: this.profiles.batch(batch).length,
-        }
-      : this.profiles.labels(query, state, batch, offset);
-    await this.publishLabels(inventory.labels, guildId);
-    const result = batch
-      ? {
-          labels: this.profiles.batch(batch),
-          total: this.profiles.batch(batch).length,
-        }
-      : this.profiles.labels(query, state, batch, offset);
-    return { ...result, batches: this.profiles.batches() };
+    const read = () => this.profiles.labels(query, state, batch, offset);
+    await this.publishLabels(
+      batch ? this.profiles.batch(batch) : read().labels,
+      guildId,
+    );
+    return { ...read(), batches: this.profiles.batches() };
   }
   async labelDetails(actor: Actor, code: string) {
     this.sharpeningRefusal();

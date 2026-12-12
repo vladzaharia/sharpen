@@ -275,7 +275,7 @@ function Day({
                     <ArrowRight aria-hidden size={18} />
                   </Link>
                 </div>
-                <Steps step={step} onStep={screen.onStep} game={game} />
+                <Steps home step={step} onStep={screen.onStep} game={game} />
                 {details}
               </>
             )}
@@ -284,7 +284,7 @@ function Day({
             {game.roster && <RinkPanel props={screen} />}
             {roll && (
               <>
-                <Steps step={step} onStep={screen.onStep} game={game} />
+                <Steps home step={step} onStep={screen.onStep} game={game} />
                 {details}
               </>
             )}

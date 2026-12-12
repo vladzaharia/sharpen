@@ -33,7 +33,7 @@ export function WorkChoice({
 }) {
   return (
     <>
-      <fieldset className="work-choice">
+      <fieldset className="work-choice work-purpose">
         <legend>Sharpening for</legend>
         <label className="work-option">
           <input
