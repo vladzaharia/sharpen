@@ -2,15 +2,11 @@ import { Temporal } from "@js-temporal/polyfill";
 import { POST_DELETED } from "../copy";
 import type { Core, Post, PostKind } from "../core/module";
 import type { Message } from "../protocol";
+import { type ArenaWeek, horizonOf, listedSessions } from "./arena-week";
 import { forgetMessage } from "./cleanup";
 import { partsFor, splitDays } from "./layout";
 import { followedRinks, PACKS, packOf, rinkSource } from "./packs/index";
-import {
-  type ArenaWeek,
-  arenaMessage,
-  horizonOf,
-  listedSessions,
-} from "./render";
+import { arenaMessage } from "./render";
 import { dueWeeks, publishAt } from "./schedule";
 import {
   followTimes,

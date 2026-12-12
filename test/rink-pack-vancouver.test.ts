@@ -2,6 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { ADAPTERS, packHosts, planPack } from "../src/stick-puck/adapters";
+import { type ArenaWeek, horizonOf } from "../src/stick-puck/arena-week";
 import type { RinkFeed } from "../src/stick-puck/feed";
 import { type Classified, classify } from "../src/stick-puck/groups";
 import {
@@ -11,12 +12,7 @@ import {
   rinkSource,
   VANCOUVER,
 } from "../src/stick-puck/packs/index";
-import {
-  type ArenaWeek,
-  arenaMessage,
-  dayBlocks,
-  horizonOf,
-} from "../src/stick-puck/render";
+import { arenaMessage, dayBlocks } from "../src/stick-puck/render";
 import { zonedEpoch } from "../src/stick-puck/time";
 import { SESSION_KINDS, type SessionKind } from "../src/stick-puck/types";
 import activenetBurnaby from "./fixtures/stick-puck/activenet/burnaby.json";

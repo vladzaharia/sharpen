@@ -9,31 +9,24 @@ import {
 } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
-import { followedRinks, PACKS } from "./packs/index";
-import { arenaWeekOf, goaliesFor, goingFor, syncArenaPosts } from "./posts";
 import {
   type ArenaWeek,
-  dayLabel,
-  dropInSpotsLabel,
+  compareSessions,
   listedSessions,
   loaded,
-  spotsLabel,
-} from "./render";
+  pickState,
+} from "./arena-week";
+import { followedRinks, PACKS } from "./packs/index";
+import { arenaWeekOf, goaliesFor, goingFor, syncArenaPosts } from "./posts";
+import { dayLabel, dropInSpotsLabel, spotsLabel } from "./render";
 import { kindChannel, spSettings } from "./settings";
 import { localDate, weekBounds } from "./time";
-import {
-  SESSION_KINDS,
-  type Session,
-  type SessionKind,
-  sessionKey,
-} from "./types";
+import { SESSION_KINDS, type SessionKind, sessionKey } from "./types";
 
-/** `full`: no spots left; the option stays selectable, because I'm going is not registration. */
 export type SessionOption = {
   key: string;
   label: string;
   description?: string;
-  full: boolean;
 };
 
 /** Discord's longest option label or description. */
@@ -61,28 +54,21 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
   }
   const seen = new Set<string>();
   const options: SessionOption[] = [];
-  const ordered = mine.toSorted(
-    (a: Session, b: Session) =>
-      a.startsAt - b.startsAt ||
-      a.endsAt - b.endsAt ||
-      (a.surface ?? "").localeCompare(b.surface ?? ""),
-  );
+  const ordered = mine.sort(compareSessions);
   for (const s of ordered) {
     const key = sessionKey(s);
-    if (s.startsAt * 1000 <= now || seen.has(key)) continue;
+    if (pickState(s, now) === "started" || seen.has(key)) continue;
     seen.add(key);
     const date = localDate(s.startsAt, zone);
     const surface =
       (sheets.get(date)?.size ?? 0) > 1 && s.surface ? ` · ${s.surface}` : "";
     const when = `${dayLabel(date)} · ${clock(s.startsAt, zone)} to ${clock(s.endsAt, zone)}${surface}`;
-    const full = s.spots?.left === 0;
     if (week.kind === "drop-in") {
       const description = dropInSpotsLabel(s);
       options.push({
         key,
         label: `${when}${s.name ? ` · ${s.name}` : ""}`.slice(0, LONGEST),
         ...(description && { description: description.slice(0, LONGEST) }),
-        full,
       });
       continue;
     }
@@ -90,7 +76,6 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
     options.push({
       key,
       label: `${when}${spots ? ` · ${spots}` : ""}`,
-      full,
     });
   }
   return options;

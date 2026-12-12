@@ -2,14 +2,10 @@ import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { messageSize } from "../src/discord-layout";
 import type { Message } from "../src/protocol";
+import { type ArenaWeek, horizonOf } from "../src/stick-puck/arena-week";
 import { BUDGET, LIMITS, partsFor, splitDays } from "../src/stick-puck/layout";
 import { arenaHash } from "../src/stick-puck/posts";
-import {
-  type ArenaWeek,
-  arenaMessage,
-  dayBlocks,
-  horizonOf,
-} from "../src/stick-puck/render";
+import { arenaMessage, dayBlocks } from "../src/stick-puck/render";
 import { localDate } from "../src/stick-puck/time";
 import { expectRich } from "./discord-expect";
 import { arenaWeek, dropInWeek, WEEK_MONDAY } from "./stick-puck-fixtures";
