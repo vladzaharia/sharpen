@@ -1733,21 +1733,23 @@ describe("league games", () => {
   });
 
   it("a worst-case day stays within the ceiling: every paged request on two pages, both kinds of games, both companies, 20 searches", async () => {
-    const twoPages = (doc: { data: unknown[] }) => (n: number) =>
+    // Successful listings still page and refresh on the normal cadence. The
+    // parser and stored rows are covered by the focused schedule and game tests.
+    const listing = (page: number, lastPage: number) =>
       Response.json({
-        ...doc,
-        data: n === 1 ? doc.data.slice(0, 1) : doc.data.slice(1),
-        meta: { page: { "current-page": n, "last-page": 2 } },
+        data: [],
+        meta: { page: { "current-page": page, "last-page": lastPage } },
       });
-    site.krakenDropIn = twoPages(krakenDropInDoc());
-    site.snoking = twoPages(snokingDoc());
-    site.snokingDropIn = twoPages(snokingDropInDoc());
-    site.kraken = () => Response.json(krakenDoc());
-    const paged = (doc: { data: unknown[] }) => twoPages(doc);
-    const krakenGames = paged(gamesKrakenDoc());
-    const snokingGames = paged(gamesSnokingDoc());
-    site.games = (company, n) =>
-      company === "kraken" ? krakenGames(n) : snokingGames(n);
+    const twoPages = (page: number) => listing(page, 2);
+    site.krakenDropIn = twoPages;
+    site.snoking = twoPages;
+    site.snokingDropIn = twoPages;
+    site.kraken = () => listing(1, 1);
+    site.games = (_company, page) => twoPages(page);
+    site.rectimes = () => Response.json([]);
+    // Bond's listing must contain a slot to distinguish it from a missing feed.
+    const bond = bondPage(bondSlots().slice(0, 1));
+    site.bond = () => new Response(bond);
     // A full Pacific day: 2 December from midnight.
     const midnight = Date.parse("2026-12-02T08:00:00Z");
     vi.setSystemTime(midnight);
@@ -1764,6 +1766,34 @@ describe("league games", () => {
     }
     await drain(midnight + DAY - 1);
     const day = site.calls.filter((c) => c.at >= midnight);
+    const pages = new Set<string>();
+    for (const call of day) {
+      const url = new URL(call.url);
+      if (url.pathname !== "/v1/events") continue;
+      const query = url.searchParams;
+      const company = query.get("company");
+      const lane =
+        query.get("filter[event_type_id]") ??
+        query.get("filter[homeTeam.name__like]");
+      pages.add(`${company}:${lane}:${query.get("page[number]") ?? "1"}`);
+    }
+    expect(pages).toEqual(
+      new Set([
+        "kraken:%Stick%Puck%:1",
+        "kraken:%Drop%:1",
+        "kraken:%Drop%:2",
+        "kraken:g:1",
+        "kraken:g:2",
+        "snoking:13:1",
+        "snoking:13:2",
+        "snoking:9:1",
+        "snoking:9:2",
+        "snoking:g:1",
+        "snoking:g:2",
+      ]),
+    );
+    expect(bondCalls().length).toBeGreaterThan(0);
+    expect(day.some((call) => call.url.includes("/bookings/"))).toBe(true);
     expect(named().length).toBe(20);
     expect(day.length).toBeLessThanOrEqual(DAY_CEILING);
   });
