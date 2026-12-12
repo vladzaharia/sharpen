@@ -9,19 +9,32 @@ import { BOOK_IDS, type BookId } from "./books";
 type Sql = Pick<SqlStorage, "exec">;
 const isBook = (id: unknown): id is BookId => BOOK_IDS.includes(id as BookId);
 
+// Keep existing single-book rows and the inheritance trigger intact. A combined
+// choice is an ordered JSON list, most specific (governing) book first.
+export function selectedBooks(choice: string): BookId[] {
+  if (isBook(choice)) return [choice];
+  if (!choice.startsWith("[")) return [];
+  try {
+    const ids: unknown = JSON.parse(choice);
+    return Array.isArray(ids) && ids.every(isBook) ? ids : [];
+  } catch {
+    return [];
+  }
+}
+export function bookChoice(ids: readonly string[]) {
+  return ids.length > 1 ? JSON.stringify(ids) : (ids[0] ?? "none");
+}
+
 /**
- * The rulebook a team played under on a date (`YYYY-MM-DD`, the server's day:
- * callers pass `Temporal.Now.plainDateISO(zone)`, America/Los_Angeles unless
- * the server set another zone), or null for None, for a team that never chose, and for a stored book
- * this build does not know. A change applies from its own day; the team's first
- * choice applies to its whole history (design 2.3), so a date before it reads
- * that choice.
+ * Books for a game on the server's local date, governing book first.
+ * Undefined means no choice yet. An empty list means None or an unknown book.
+ * Only the first choice applies retroactively.
  */
-export function teamChoiceAt(
+export function teamBooksAt(
   sql: Sql,
   teamId: string,
   date: string,
-): BookId | "none" | undefined {
+): BookId[] | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("A date is needed.");
   Temporal.PlainDate.from(date, { overflow: "reject" });
   const row =
@@ -38,7 +51,7 @@ export function teamChoiceAt(
         teamId,
       )
       .toArray()[0];
-  return row ? (isBook(row.rulebook) ? row.rulebook : "none") : undefined;
+  return row ? selectedBooks(row.rulebook) : undefined;
 }
 
 export function teamRulebook(
@@ -46,8 +59,7 @@ export function teamRulebook(
   teamId: string,
   date: string,
 ): BookId | null {
-  const book = teamChoiceAt(sql, teamId, date);
-  return book && book !== "none" ? book : null;
+  return teamBooksAt(sql, teamId, date)?.[0] ?? null;
 }
 
 /** The rulebooks an administrator has enabled, in registry order; none on a new server. A stored book this build does not know is left out. */

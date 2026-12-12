@@ -103,7 +103,7 @@ export function ownerOf(full: string): HostRole {
   if (path === HOST_ROOT.go) return "go";
   if (
     path === HOST_ROOT.admin ||
-    /^\/(?:sessions|hollows|requests|settings|profiles|teams|games|players|league|rules|labels|events|platform|setup)(?:\/|$)/.test(
+    /^\/(?:sync-history|sessions|hollows|requests|settings|profiles|teams|games|players|league|rules|labels|events|platform|setup)(?:\/|$)/.test(
       path,
     )
   )

@@ -1,6 +1,7 @@
 import {
   BookOpen,
   Globe,
+  History,
   IdCard,
   LayoutDashboard,
   ListChecks,
@@ -60,6 +61,11 @@ export const requests = {
   icon: MessageSquare,
 } as const;
 export const labels = { to: "/labels", label: "Labels", icon: Tags } as const;
+export const syncHistory = {
+  to: "/sync-history",
+  label: "Sync history",
+  icon: History,
+} as const;
 export const settings = {
   to: "/settings",
   label: "Settings",
@@ -79,6 +85,7 @@ export type NavItem =
   | typeof hollows
   | typeof requests
   | typeof labels
+  | typeof syncHistory
   | typeof settings;
 
 export type NavGroup = {
@@ -117,6 +124,7 @@ const MANAGER_PAGES: readonly NavItem[] = [
 
 /** Whether the path is one of the manager's pages (or under one), or a person's own profile, which a manager opens to fill in a phone number. */
 export const managerOpens = (pathname: string) =>
+  pathname === syncHistory.to ||
   pathname === "/profile" ||
   MANAGER_PAGES.some(
     (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
@@ -156,8 +164,10 @@ export function operatorGroups({
   ice = false,
   operator = true,
   teams: state,
+  manager = state.manager,
 }: {
   scheduler: boolean;
+  manager?: boolean;
   /** Whether the API treats this person as a Sharpener or administrator; a manager without that gets the Teams pages, People and Settings only. */
   operator?: boolean;
   /** Whether Sharpening is on; off, its group is gone and Teams stays. */
@@ -201,7 +211,10 @@ export function operatorGroups({
       heading: SHARPENING_MODULE,
       items: sharpeningItems,
     });
-  groups.push({ module: "server", items: [settings] });
+  groups.push({
+    module: "server",
+    items: manager ? [syncHistory, settings] : [settings],
+  });
   return groups;
 }
 

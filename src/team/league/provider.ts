@@ -111,7 +111,7 @@ export type LeagueRosterRecord = {
   playerRef: string;
   name: string;
   number: string;
-  position: "Goalie" | "Skater";
+  position: "Goalie" | "Skater" | "";
 };
 
 /** The coverage season of a rolling window (the KHL ticker): never a full season. Stored as "". Must stay falsy: `coverage.season || job.seasonRef` reads it as "no season". Misses are counted only by a job that reads the whole schedule, never by a round after a game (sync.ts). */

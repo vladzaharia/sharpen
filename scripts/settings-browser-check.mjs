@@ -237,7 +237,7 @@ try {
         csrf: "fixture-csrf",
       };
       league.rulebooks = {
-        serverDefault: { choice: "none", version: 0 },
+        serverDefault: { choice: "none", version: 0, selected: [] },
         books: [
           {
             id: "usah",
@@ -248,6 +248,7 @@ try {
           {
             id: "khl",
             name: "Kraken Hockey League",
+            parent: "usah",
             edition: "rev 9/15/2026",
             enabled: false,
           },
@@ -255,6 +256,8 @@ try {
         teams: league.teams.map((team) => ({
           ...team,
           rulebook: "none",
+          selected: [],
+          inherited: false,
           version: 0,
           suspensions: 0,
         })),
@@ -268,7 +271,8 @@ try {
           ).enabled = payload.enabled;
         if (payload.scope === "server") {
           league.rulebooks.serverDefault = {
-            choice: payload.rulebook,
+            choice: payload.rulebooks[0],
+            selected: payload.rulebooks,
             version: 1,
           };
           return route.fulfill({ json: { saved: true } });
@@ -277,7 +281,8 @@ try {
           const team = league.rulebooks.teams.find(
             (team) => team.id === payload.teamId,
           );
-          team.rulebook = payload.rulebook;
+          team.selected = payload.rulebooks;
+          team.rulebook = payload.rulebooks[0];
           team.version++;
         }
         return route.fulfill({ json: { saved: true } });
@@ -614,7 +619,9 @@ try {
           .click();
         await change.click();
         const dialog = page.getByRole("dialog", { name: "Blue Liners" });
-        await pick(dialog, "Rulebook", "Kraken Hockey League");
+        await dialog
+          .getByRole("checkbox", { name: "Kraken Hockey League" })
+          .check();
         await shot("choice");
         await dialog.getByRole("button", { name: "Save" }).click();
         await page
@@ -640,7 +647,14 @@ try {
             .getByRole("button", { name: `Change default ${type}` })
             .click();
           const modal = page.getByRole("dialog");
-          await pick(modal, field, option);
+          if (type === "rulebook") {
+            await modal.getByRole("checkbox", { name: option }).check();
+            await modal
+              .getByRole("checkbox", { name: "Kraken Hockey League" })
+              .check();
+            await modal.getByText("Governing").waitFor();
+            await shot("combined");
+          } else await pick(modal, field, option);
           await modal.getByRole("button", { name: "Save" }).click();
           await modal.waitFor({ state: "hidden" });
         }

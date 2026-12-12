@@ -4,8 +4,12 @@ import { Profiles } from "../src/profiles";
 import type { Actor } from "../src/settings";
 import { todayIn } from "../src/team/discipline";
 import { teamModule } from "../src/team/module";
-import { changeRulebook } from "../src/team/rules/books/settings";
+import {
+  changeRulebook,
+  rulebookSettings,
+} from "../src/team/rules/books/settings";
 import { teamRulebook } from "../src/team/rules/books/team";
+import { rulesAt } from "../src/team/rules/resolve";
 import { admin, namespace } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
@@ -157,5 +161,75 @@ describe("dashboard rulebook settings", () => {
           .one().n,
       ).toBe(2);
     });
+  });
+});
+
+it("applies both books to inherited teams, preserving the league's decisions and dated team changes", async () => {
+  const stub = namespace().getByName("combined-books");
+  await runInDurableObject(stub, (_, state) => {
+    const sql = state.storage.sql;
+    const write = (payload: Record<string, unknown>, date = "2027-01-01") =>
+      state.storage.transactionSync(() =>
+        changeRulebook(
+          sql,
+          { administrator: true, manager: true },
+          "actor",
+          payload,
+          date,
+          1,
+        ),
+      );
+    const choice = {
+      action: "team-rulebook-set",
+      scope: "server",
+      rulebooks: ["usah", "khl"],
+      expectedVersion: 0,
+    };
+    const teamId = new Profiles(sql).saveTeam({ name: "Blue" });
+    const enable = { action: "rulebooks-set", enabled: true };
+    write({ ...enable, rulebook: "khl" });
+    expect(() => write(choice)).toThrow("enabled");
+    write({ ...enable, rulebook: "usah" });
+    write(choice);
+    expect(() =>
+      write({ ...enable, rulebook: "usah", enabled: false }),
+    ).toThrow("default");
+    new Profiles(sql).saveTeam({ name: "Red" });
+    const settings = rulebookSettings(sql, "2027-01-01");
+    expect(settings.serverDefault.selected).toEqual(["khl", "usah"]);
+    expect(settings.teams.map((t) => t.selected)).toEqual([
+      ["khl", "usah"],
+      ["khl", "usah"],
+    ]);
+    sql.exec(`INSERT INTO rule_overrides(rulebook,key,from_date,state,value,schema_version,set_by,set_at,version) VALUES
+    ('usah','game_misconduct_games','2027-01-01','value','{"games":9}',1,'admin',1,1),
+    ('usah','served_on_forfeit','2027-01-01','value','true',1,'admin',1,1)`);
+    write(
+      {
+        action: "team-rulebook-set",
+        teamId,
+        rulebooks: ["usah"],
+        expectedVersion: 1,
+      },
+      "2027-01-02",
+    );
+    const both = rulesAt(sql, { teamId, date: "2027-01-01" });
+    expect(both.book).toBe("khl");
+    expect(both.claim("game_misconduct_games")?.value).toEqual({ games: 9 });
+    expect(both.claim("served_on_forfeit")).toBeNull();
+    expect(rulesAt(sql, { teamId, date: "2027-01-02" }).book).toBe("usah");
+    write(
+      {
+        action: "team-rulebook-set",
+        teamId,
+        rulebook: "default",
+        expectedVersion: 2,
+      },
+      "2027-01-03",
+    );
+    expect(rulebookSettings(sql, "2027-01-03").teams[0]?.selected).toEqual([
+      "khl",
+      "usah",
+    ]);
   });
 });

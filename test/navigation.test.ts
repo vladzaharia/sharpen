@@ -25,7 +25,7 @@ describe("operator menu groups", () => {
       [null, ["Overview"]],
       ["Teams", ["Games", "Players", "People", "Teams", "League", "Rules"]],
       ["Sharpening", ["Scan", "Sessions", "Hollows", "Requests", "Labels"]],
-      [null, ["Settings"]],
+      [null, ["Sync history", "Settings"]],
     ]);
   });
 
@@ -92,7 +92,7 @@ describe("operator menu groups", () => {
         TEAM_MANAGEMENT,
         ["Games", "Players", "People", "Teams", "League", "Rules"],
       ],
-      [null, ["Settings"]],
+      [null, ["Sync history", "Settings"]],
     ]);
     expect(
       groups.flatMap((group) => group.items).find((i) => i.label === "Teams")
@@ -135,7 +135,7 @@ describe("phone tab bar", () => {
     expect(names(rest)).toEqual([
       ["Teams", ["People", "Teams", "League", "Rules"]],
       ["Sharpening", ["Sessions", "Hollows", "Requests", "Labels"]],
-      [null, ["Settings"]],
+      [null, ["Sync history", "Settings"]],
     ]);
   });
 
@@ -249,7 +249,7 @@ describe("who has the dashboard shell", () => {
         TEAM_MANAGEMENT,
         ["Games", "Players", "People", "Teams", "League", "Rules"],
       ],
-      [null, ["Settings"]],
+      [null, ["Sync history", "Settings"]],
     ]);
   });
 

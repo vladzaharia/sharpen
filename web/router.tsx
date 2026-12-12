@@ -45,6 +45,11 @@ const dashboard = createRoute({
     </SetupEntry>
   ),
 });
+const historyPage = createRoute({
+  getParentRoute: () => root,
+  path: "/sync-history",
+  component: lazyRouteComponent(() => import("./sync-history"), "SyncHistory"),
+});
 const sessions = createRoute({
   getParentRoute: () => root,
   path: "/sessions",
@@ -259,6 +264,7 @@ export const router = createRouter({
   routeTree: root.addChildren([
     overview,
     dashboard,
+    historyPage,
     sessions,
     hollows,
     requests,

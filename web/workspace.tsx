@@ -1075,6 +1075,7 @@ function DashboardShell({
   const on = (id: ModuleId) => moduleOn(modules.data, id);
   const navigation = operatorGroups({
     scheduler: !!server?.scheduler,
+    manager: modules.data?.scope === "manager",
     operator,
     sharpening: on("sharpening"),
     ice: modules.data?.scope === "manager" && on("stick-puck"),

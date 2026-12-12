@@ -8,6 +8,7 @@ const operatorPages = [
   "/",
   "/go",
   "/dashboard",
+  "/sync-history",
   "/sessions",
   "/hollows",
   "/requests",

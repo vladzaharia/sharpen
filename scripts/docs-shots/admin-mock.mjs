@@ -1479,7 +1479,7 @@ export async function installAdmin(page, origin) {
         json: {
           serverDefault: { choice: "khl", version: 1 },
           rulebooks: {
-            serverDefault: { choice: "usah", version: 1 },
+            serverDefault: { choice: "usah", selected: ["usah"], version: 1 },
             books: [
               {
                 id: "usah",
@@ -1498,6 +1498,7 @@ export async function installAdmin(page, origin) {
               id: t.id,
               name: t.name,
               rulebook: i ? "khl" : "usah",
+              selected: i ? ["khl", "usah"] : ["usah"],
               inherited: !i,
               version: 1,
               suspensions: 0,

@@ -150,6 +150,9 @@ function League({ data }: { data: View }) {
   return (
     <>
       <PageHeading title="League">
+        <Link to="/sync-history" search={scopedSearch({}, guild)}>
+          Sync history
+        </Link>
         {data.features.sync && data.teams.length > 0 && (
           <Button
             data-tour="league-update"

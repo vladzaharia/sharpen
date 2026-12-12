@@ -1,6 +1,6 @@
 import type { BookId } from "./books/books";
 import { bookClaim } from "./books/claims";
-import { leagueRulebook, rulebooksOn, teamChoiceAt } from "./books/team";
+import { leagueRulebook, rulebooksOn, teamBooksAt } from "./books/team";
 import { parseSeason, type RuleSet, seedForBook } from "./store";
 import { checkValue, type RuleKey } from "./values";
 
@@ -73,8 +73,9 @@ export function seasonKey(row: {
 /** The dated team choice owns decisions. Browsing a stock publication cannot turn a book on. */
 export function rulesAt(sql: Sql, context: Context): Effective {
   const { teamId, date } = context;
-  const choice = teamId ? teamChoiceAt(sql, teamId, date) : undefined;
-  if (choice === "none") return empty;
+  const selection = teamId ? teamBooksAt(sql, teamId, date) : undefined;
+  if (selection?.length === 0) return empty;
+  const choice = selection?.[0];
   const legacy = legacySet(sql, context.season, choice);
   const legacyBook =
     legacy && leagueRulebook(legacy.provider, legacy.league_ref);
@@ -102,19 +103,22 @@ export function rulesAt(sql: Sql, context: Context): Effective {
     from_date: string;
     set_at: number;
   };
-  const overrides = book
-    ? new Map(
-        sql
-          .exec<Override>(
-            `SELECT r.key,r.state,r.value,r.schema_version,r.from_date,r.set_at FROM rule_overrides r WHERE r.rulebook=?1 AND r.from_date=(
+  const readOverrides = (id: BookId) =>
+    new Map(
+      sql
+        .exec<Override>(
+          `SELECT r.key,r.state,r.value,r.schema_version,r.from_date,r.set_at FROM rule_overrides r WHERE r.rulebook=?1 AND r.from_date=(
       SELECT MAX(o.from_date) FROM rule_overrides o WHERE o.rulebook=?1 AND o.key=r.key AND o.from_date<=?2)`,
-            book,
-            date,
-          )
-          .toArray()
-          .map((row) => [row.key, row]),
-      )
-    : new Map<RuleKey, Override>();
+          id,
+          date,
+        )
+        .toArray()
+        .map((row) => [row.key, row] as const),
+    );
+  const overrides = book ? readOverrides(book) : new Map<RuleKey, Override>();
+  const additional = new Map(
+    selection?.slice(1).map((id) => [id, readOverrides(id)] as const),
+  );
   const stored = local
     ? new Map(
         sql
@@ -180,6 +184,21 @@ export function rulesAt(sql: Sql, context: Context): Effective {
               origin: local.id,
             }
           : null;
+      }
+      // Only an explicit inheritance in the governing book admits the
+      // selected parent's local amendments. A league decision or gap stands.
+      if (useBook && published && !row && published.origin !== book) {
+        const amendment = additional.get(published.origin)?.get(key);
+        if (amendment?.state === "unset") return null;
+        if (amendment?.state === "value" && amendment.value) {
+          const value = JSON.parse(amendment.value);
+          if (checkValue(key, value, amendment.schema_version)) return null;
+          return {
+            value,
+            source: null,
+            origin: `override:${published.origin}:${amendment.from_date}`,
+          };
+        }
       }
       return useBook ? published : null;
     },

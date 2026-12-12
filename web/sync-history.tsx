@@ -1,15 +1,40 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
-import type { SyncSource } from "../src/sync-history";
-import { get, workspaceKey } from "./client";
+import type { Attempt, SyncSource } from "../src/sync-history";
+import { get, settingsQuery, workspaceKey } from "./client";
 import { QueryContent } from "./dashboard";
-import { Button, Modal, when } from "./ui";
+import { Badge, Button, PageHeading, Panel, when } from "./ui";
 import { useWorkspace } from "./workspace";
 
-export function SyncHistory({ zone }: { zone: string }) {
+function attemptLine(attempt: Attempt, zone?: string) {
+  const { outcome, at, reason, retryAt } = attempt;
+  return (
+    <span className="actions">
+      {outcome === "Failed" || outcome === "Retrying" ? (
+        <Badge tone={outcome === "Failed" ? "error" : "warning"}>
+          {outcome}
+        </Badge>
+      ) : (
+        <span>{outcome}</span>
+      )}
+      <span>{when(at / 1000, zone)}</span>
+      {reason && <span>{reason}</span>}
+      {retryAt && <span>Next attempt {when(retryAt / 1000, zone)}</span>}
+    </span>
+  );
+}
+
+function priority(row: SyncSource) {
+  return row.unavailable ||
+    ["Failed", "Retrying"].includes(row.attempts[0]?.outcome ?? "")
+    ? 0
+    : 1;
+}
+
+export function SyncHistory() {
   const { guild } = useWorkspace();
-  const [open, setOpen] = useState(false);
+  const settings = useQuery(settingsQuery(guild));
+  const zone = settings.data?.settings.timeZone;
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "sync-history"],
     queryFn: ({ signal }) =>
@@ -18,74 +43,78 @@ export function SyncHistory({ zone }: { zone: string }) {
         signal,
         values: { sync: "1" },
       }),
-    enabled: open,
+    enabled: settings.data?.scope === "manager",
     staleTime: 0,
+    refetchInterval: 60000,
   });
   return (
-    <>
-      <Button onClick={() => setOpen(true)}>Sync history</Button>
-      {open && (
-        <Modal
-          title="Sync history"
-          onClose={() => setOpen(false)}
-          footer={
-            <Button
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              Refresh
-            </Button>
-          }
-        >
-          <QueryContent query={query}>
-            {(rows) => (
-              <div className="record-list">
-                {rows.map(({ id, name, task, attempts, unavailable }) => {
-                  const latest = attempts[0];
-                  const title = (
-                    <span className="record-label">
-                      <strong>
-                        {name} · {task}
-                      </strong>
-                      <span>
-                        {latest
-                          ? `${latest.outcome} · ${when(latest.at / 1000, zone)}`
-                          : unavailable
-                            ? "Unavailable"
-                            : "No sync yet"}
-                      </span>
-                    </span>
-                  );
-                  return (
-                    <div className="record" key={id}>
-                      {attempts.length > 1 ? (
-                        <details className="disclosure sync-log">
-                          <summary>
-                            {title}
-                            <ChevronRight
-                              className="disclosure-icon"
-                              size={17}
-                              aria-hidden
-                            />
-                          </summary>
-                          {attempts.slice(1).map((attempt) => (
-                            <div className="record" key={attempt.id}>
-                              {attempt.outcome} ·{" "}
-                              {when(attempt.at / 1000, zone)}
-                            </div>
-                          ))}
-                        </details>
-                      ) : (
-                        title
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </QueryContent>
-        </Modal>
-      )}
-    </>
+    <QueryContent query={settings}>
+      {(data) =>
+        data.scope !== "manager" ? (
+          <PageHeading title="Manager access required" />
+        ) : (
+          <>
+            <PageHeading title="Sync history">
+              <Button
+                disabled={query.isFetching}
+                onClick={() => void query.refetch()}
+              >
+                Refresh
+              </Button>
+            </PageHeading>
+            <QueryContent query={query}>
+              {(rows) => (
+                <Panel>
+                  <div className="record-list">
+                    {[...rows]
+                      .sort((a, b) => priority(a) - priority(b))
+                      .map(({ id, name, task, attempts, unavailable }) => {
+                        const latest = attempts[0];
+                        const title = (
+                          <span className="record-label">
+                            <strong>
+                              {name} · {task}
+                            </strong>
+                            {latest ? (
+                              attemptLine(latest, zone)
+                            ) : (
+                              <span>
+                                {unavailable ? "Unavailable" : "No sync yet"}
+                              </span>
+                            )}
+                          </span>
+                        );
+                        return (
+                          <div className="record" key={id}>
+                            {attempts.length > 1 ? (
+                              <details className="disclosure sync-log">
+                                <summary>
+                                  {title}
+                                  <ChevronRight
+                                    className="disclosure-icon"
+                                    size={17}
+                                    aria-hidden
+                                  />
+                                </summary>
+                                {attempts.slice(1).map((attempt) => (
+                                  <div className="record" key={attempt.id}>
+                                    {attemptLine(attempt, zone)}
+                                  </div>
+                                ))}
+                              </details>
+                            ) : (
+                              title
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </Panel>
+              )}
+            </QueryContent>
+          </>
+        )
+      }
+    </QueryContent>
   );
 }

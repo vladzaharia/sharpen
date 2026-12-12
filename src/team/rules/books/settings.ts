@@ -3,14 +3,21 @@ import { InputError } from "../../../errors";
 import { saveDefault, serverDefault } from "../../defaults";
 import { freezeClosedTeamRules, recountRulebookTeam } from "../../discipline";
 import { seedForBook } from "../store";
-import { BOOKS } from "./books";
-import { rulebooksOn, teamRulebook } from "./team";
+import { BOOK_REGISTRY, BOOKS, type BookId } from "./books";
+import { bookChoice, rulebooksOn, selectedBooks, teamBooksAt } from "./team";
 
 /** Offer the registered books with a published catalogue. The registry also contains future books. */
 const publishedBooks = BOOKS.flatMap((book) => {
   const edition = seedForBook(book.id);
   return edition
-    ? [{ id: book.id, name: book.name, edition: edition.revisionLabel }]
+    ? [
+        {
+          id: book.id,
+          name: book.name,
+          parent: book.extends,
+          edition: edition.revisionLabel,
+        },
+      ]
     : [];
 });
 
@@ -33,17 +40,23 @@ function teams(sql: SqlStorage, today: string, teamId?: string) {
       ...(teamId !== undefined ? [teamId] : []),
     )
     .toArray()
-    .map((team) => ({
-      ...team,
-      inherited: !!team.inherited,
-      rulebook: teamRulebook(sql, team.id, today) ?? "none",
-    }));
+    .map((team) => {
+      const selected = teamBooksAt(sql, team.id, today) ?? [];
+      return {
+        ...team,
+        inherited: !!team.inherited,
+        selected,
+        rulebook: selected[0] ?? "none",
+      };
+    });
 }
 
 export function rulebookSettings(sql: SqlStorage, today: string) {
   const enabled = rulebooksOn(sql);
+  const current = serverDefault(sql, "rulebook");
+  const selected = selectedBooks(current.choice);
   return {
-    serverDefault: serverDefault(sql, "rulebook"),
+    serverDefault: { ...current, choice: selected[0] ?? "none", selected },
     books: publishedBooks.map((book) => ({
       ...book,
       enabled: enabled.includes(book.id),
@@ -80,10 +93,12 @@ export function changeRulebook(
         now,
       );
     } else {
-      if (serverDefault(sql, "rulebook").choice === book.id)
+      if (
+        selectedBooks(serverDefault(sql, "rulebook").choice).includes(book.id)
+      )
         throw new InputError("Change the server default first.");
-      const users = teams(sql, today).filter(
-        (team) => team.rulebook === book.id,
+      const users = teams(sql, today).filter((team) =>
+        team.selected.includes(book.id),
       );
       if (users.length)
         throw new InputError(
@@ -97,14 +112,43 @@ export function changeRulebook(
   if (!access.manager)
     throw new InputError("Only a manager can choose a team’s rulebook.");
   const inherited = payload.rulebook === "default";
-  const choice = inherited
-    ? serverDefault(sql, "rulebook").choice
-    : (book?.id ?? "none");
-  if (
-    (!inherited && payload.rulebook !== "none" && !book) ||
-    (choice !== "none" && !rulebooksOn(sql).some((id) => id === choice))
-  )
-    throw new InputError("Choose an enabled rulebook.");
+  const enabled = rulebooksOn(sql);
+  const requested = payload.rulebooks;
+  let choice: string;
+  if (inherited) {
+    if (requested !== undefined)
+      throw new InputError("Choose the server default or specific rulebooks.");
+    choice = serverDefault(sql, "rulebook").choice;
+  } else if (requested !== undefined) {
+    if (
+      !Array.isArray(requested) ||
+      requested.length > enabled.length ||
+      requested.some((id) => !enabled.includes(id)) ||
+      new Set(requested).size !== requested.length
+    )
+      throw new InputError("Choose enabled rulebooks.");
+    // A league can supplement its national rules. Unrelated books have no precedence.
+    const governing = enabled.find(
+      (id) =>
+        requested.includes(id) &&
+        !requested.some(
+          (other) => BOOK_REGISTRY[other as BookId].extends === id,
+        ),
+    );
+    const ordered: BookId[] = [];
+    let next: BookId | null = governing ?? null;
+    while (next && requested.includes(next)) {
+      ordered.push(next);
+      next = BOOK_REGISTRY[next].extends;
+    }
+    if (ordered.length !== requested.length)
+      throw new InputError("Choose rulebooks that apply together.");
+    choice = bookChoice(ordered);
+  } else {
+    if (payload.rulebook !== "none" && (!book || !enabled.includes(book.id)))
+      throw new InputError("Choose an enabled rulebook.");
+    choice = book?.id ?? "none";
+  }
   if (payload.scope === "server") {
     if (!access.administrator)
       throw new InputError(
@@ -113,7 +157,7 @@ export function changeRulebook(
     if (inherited || payload.teamId)
       throw new InputError("Choose an enabled rulebook.");
     const affected = teams(sql, today).filter(
-      (team) => team.inherited && team.rulebook !== choice,
+      (team) => team.inherited && bookChoice(team.selected) !== choice,
     );
     if (affected.some((team) => team.suspensions) && payload.confirmed !== true)
       throw new InputError("Confirm the rulebook change for these teams.");
@@ -140,9 +184,10 @@ export function changeRulebook(
   if (!team) throw new InputError("Choose an active team.");
   if (team.version !== payload.expectedVersion)
     throw new InputError("This team’s rulebook changed. Reload and try again.");
-  if (team.rulebook === choice && team.inherited === inherited) return;
+  if (bookChoice(team.selected) === choice && team.inherited === inherited)
+    return;
   if (
-    team.rulebook !== choice &&
+    bookChoice(team.selected) !== choice &&
     team.suspensions &&
     payload.confirmed !== true
   )
@@ -159,7 +204,8 @@ function assign(
   today: string,
   now: number,
 ) {
-  if (team.rulebook !== choice) freezeClosedTeamRules(sql, team.id, now);
+  if (bookChoice(team.selected) !== choice)
+    freezeClosedTeamRules(sql, team.id, now);
   sql.exec(
     `INSERT INTO team_rulebooks (team_id, rulebook, from_date, set_by, set_at, version,inherited)
     VALUES (?, ?, ?, ?, ?, 1,?) ON CONFLICT(team_id, from_date) DO UPDATE SET
@@ -174,13 +220,14 @@ function assign(
   audit(
     sql,
     `team-rulebook:${team.id}`,
-    team.rulebook,
-    { inherited, rulebook: choice, from: today },
+    team.selected,
+    { inherited, rulebooks: selectedBooks(choice), from: today },
     actor,
     now,
     team.id,
   );
-  if (team.rulebook !== choice) recountRulebookTeam(sql, team.id, now);
+  if (bookChoice(team.selected) !== choice)
+    recountRulebookTeam(sql, team.id, now);
 }
 
 function audit(

@@ -176,7 +176,14 @@ function Shell({
             <ChevronLeft size={16} aria-hidden /> Settings
           </Link>
         )}
-        <PageHeading title={title} />
+        <PageHeading title={title}>
+          {data.scope === "manager" &&
+            (active === "teams" || active === "ice-times") && (
+              <Link to="/sync-history" search={search}>
+                Sync history
+              </Link>
+            )}
+        </PageHeading>
         {children}
       </div>
     </div>

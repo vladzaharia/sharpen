@@ -329,6 +329,18 @@ describe("roster", () => {
     expect(batch.warnings).toHaveLength(2);
   });
 
+  it("keeps a named player with an empty position without retrying the roster", () => {
+    const batch = parseRoster(
+      `<table>
+      <tr><td>7</td><td><a href="/player/11/home/?team=5">Player 1</a></td><td>&nbsp;</td><td></td></tr>
+    </table>`,
+      { leagueTeamRef: "5" },
+    );
+    expect(batch.coverage.complete).toBe(true);
+    expect(batch.warnings).toEqual([]);
+    expect(batch.roster).toMatchObject([{ playerRef: "11", position: "" }]);
+  });
+
   it("flags an unrecognized position instead of silently calling it Skater", () => {
     const html = `<table>
       <tr><td>7</td><td><a href="/player/11/home/?team=5">Player 1</a></td><td>Coach</td></tr>
