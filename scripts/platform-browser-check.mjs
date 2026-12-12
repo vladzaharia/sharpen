@@ -204,7 +204,17 @@ try {
 
     await page.goto(`${origin}/platform`);
     await page.getByText("Harbor Hockey").first().waitFor();
-    const nav = page.getByRole("navigation", { name: "Pages" });
+    const header = page.getByRole("banner");
+    assert.equal(
+      await header
+        .getByRole("link", { name: "Front Office", exact: true })
+        .getAttribute("href"),
+      "/platform",
+    );
+    await header
+      .getByRole("button", { name: "Sign out", exact: true })
+      .waitFor();
+    const nav = header.getByRole("navigation", { name: "Pages" });
     assert.equal(await nav.getByRole("link").count(), 2);
     assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
     assert.equal(

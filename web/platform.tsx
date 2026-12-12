@@ -7,13 +7,13 @@ import {
 import { History, LogOut, Pause, Play, RotateCw, Server } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { counted, MODULE_NAMES, SLOT_BADGE } from "../src/copy";
-import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names";
+import { APP_NAMES } from "../src/core/app-names";
 import type {
   PlatformAudit,
   PlatformServer,
   PlatformSummary,
 } from "../src/core/platform";
-import { AppNav } from "./apps/shell";
+import { AppMark, AppNav } from "./apps/shell";
 import { Crest, useChangeMotion } from "./brand";
 import { ApiError, appHref, get, post, signOut } from "./client";
 import { signedOutHref } from "./hosts";
@@ -506,14 +506,7 @@ export function PlatformApp() {
           href={appHref("/platform")}
           aria-label={APP_NAMES.dashboard}
         >
-          <img
-            className="app-header-mark"
-            src={interfaceMarkPath("dashboard", "snow")}
-            width="28"
-            height="28"
-            alt=""
-          />
-          <strong>{APP_NAMES.dashboard}</strong>
+          <AppMark app="dashboard" />
         </a>
         <AppNav label="Pages">
           <a

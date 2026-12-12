@@ -233,11 +233,6 @@ export function Launcher() {
                 </nav>
                 <Link
                   className="launcher-profile"
-                  aria-label={
-                    identity
-                      ? `${MY_PROFILE}, ${identity.name}${identity.number ? `, number ${identity.number}` : ""}`
-                      : MY_PROFILE
-                  }
                   to={ownProfilePath(!!player)}
                   search={scoped}
                 >

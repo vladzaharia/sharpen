@@ -2508,16 +2508,24 @@
     }
   }
   @media (forced-colors: active) {
-    /* The white artwork needs its original ink when the system canvas is white. */
-    .app-header-mark,
-    .brand > img {
+    /* Keep only the mark on its paired ground. The surrounding link and
+       focus ring still follow the person's contrast palette. */
+    img[src^="/app-icons/"][src$="/snow.svg"] {
       forced-color-adjust: none;
       background: var(--ink);
     }
+    img[src^="/app-icons/"][src$="/ink.svg"] {
+      forced-color-adjust: none;
+      background: var(--snow);
+    }
     .app-nav
-      > :is([aria-current="page"], [data-active], [data-status="active"]) {
-      outline: 2px solid SelectedItem;
-      outline-offset: -2px;
+      > :is(a, button):is(
+        [aria-current="page"],
+        [data-active],
+        [data-status="active"]
+      )::before {
+      forced-color-adjust: none;
+      background: Highlight;
     }
   }
 
@@ -4814,8 +4822,11 @@
     }
   }
   @container app-header (inline-size < 25rem) {
-    .office .server-switch .header-team > span {
-      display: none;
+    .office .server-switch .header-team > span:not(.crest) {
+      position: absolute;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
     }
     .office .header-team > .crest {
       display: block;
@@ -4840,8 +4851,11 @@
     .office .header-team > .crest {
       display: none;
     }
-    .office .server-switch .header-team > span {
-      display: -webkit-box;
+    .office .server-switch .header-team > span:not(.crest) {
+      position: static;
+      clip-path: none;
+      inline-size: auto;
+      block-size: auto;
     }
   }
   .office-menu {
