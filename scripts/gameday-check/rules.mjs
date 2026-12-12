@@ -85,10 +85,10 @@ export async function run(h, size) {
   await rows.first().waitFor();
   assert.equal(await rows.count(), 4);
   const library = t.page.locator(".rule-library");
-  assert.deepEqual(await library.getByRole("heading").allTextContents(), [
-    "League guidelines",
-    "USA Hockey",
-  ]);
+  assert.deepEqual(
+    await library.locator("section > h2, .rule-book > h3").allTextContents(),
+    ["League guidelines", "USA Hockey"],
+  );
   await library.getByRole("link", { name: "League guidelines" }).waitFor();
   assert.equal(
     await library
@@ -117,6 +117,9 @@ export async function run(h, size) {
   await rows
     .filter({ hasText: "Three penalties" })
     .getByText("League decides")
+    .waitFor();
+  await rows
+    .getByRole("heading", { name: "Penalty lengths", level: 3 })
     .waitFor();
   await noOverflow(t, "rules");
   await shot(t, "rules");

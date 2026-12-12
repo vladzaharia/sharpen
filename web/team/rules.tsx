@@ -4,7 +4,6 @@ import {
   GAME_LEAGUE_DECIDES,
   RULES_CLEAR,
   RULES_EDIT,
-  RULES_EDITED,
   RULES_FAILED,
   RULES_FIELD_CITATION,
   RULES_FIELD_PAGE,
@@ -21,7 +20,6 @@ import {
   RULES_RESTORED,
   RULES_SAVE,
   RULES_SAVED,
-  RULES_SEARCH,
   RULES_TITLE,
   RULES_VERSION,
   RULES_VERSION_ADDED,
@@ -35,7 +33,6 @@ import type { RuleView } from "../../src/team/rules/store";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   Empty,
@@ -50,7 +47,7 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
-import { RuleLibrary, RuleTopicFilter } from "./rule-library";
+import { RuleLibrary, RuleLookup } from "./rule-library";
 
 type View = ReturnType<typeof rulesView> & { csrf: string };
 
@@ -176,76 +173,55 @@ function Rules({
             </a>
           </Notice>
         )}
-        <div className="game-filters">
-          {leagueSets.length > 1 && (
-            <SelectField
-              label={RULES_VERSION}
-              value={set || data.league?.id || ""}
-              options={leagueSets.map((one) => ({
-                value: one.id,
-                label: rulesVersionLabel(
-                  one.title,
-                  one.revision_label,
-                  one.state === "draft",
-                ),
-              }))}
-              onValueChange={setSet}
-            />
-          )}
-          <RuleTopicFilter
-            topics={data.topics}
-            value={topic}
-            onChange={setTopic}
-          />
-          <Field label={RULES_SEARCH}>
-            <input
-              type="search"
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-            />
-          </Field>
-        </div>
-        {data.groups.length === 0 ? (
-          <Empty>{RULES_NONE}</Empty>
-        ) : found.length === 0 ? (
-          <Empty
-            action={
-              <Button
-                onClick={() => {
-                  setText("");
-                  setTopic("");
-                }}
-              >
-                {RULES_CLEAR}
-              </Button>
-            }
-          >
-            {RULES_NONE_FOUND}
-          </Empty>
-        ) : (
-          <RuleLibrary
-            groups={data.groups}
-            entries={found}
-            expanded={!!(text.trim() || topic)}
-            renderRule={(rule) => (
-              <div className="record" key={`${rule.group}:${rule.key}`}>
-                <span className="record-label">
-                  <strong>{rule.title}</strong>
-                  <span>{rule.body}</span>
-                  <a
-                    className="muted"
-                    href={rule.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {rule.citation}
-                  </a>
-                </span>
-                {rule.league_decides === 1 && (
-                  <Badge>{GAME_LEAGUE_DECIDES}</Badge>
-                )}
-                {rule.edited && <Badge>{RULES_EDITED}</Badge>}
-                {data.canEdit && rule.rule_set_id === data.league?.id && (
+        <RuleLookup
+          search={text}
+          onSearch={setText}
+          topics={data.topics}
+          topic={topic}
+          onTopic={setTopic}
+          version={
+            leagueSets.length > 1 && (
+              <SelectField
+                label={RULES_VERSION}
+                value={set || data.league?.id || ""}
+                options={leagueSets.map((one) => ({
+                  value: one.id,
+                  label: rulesVersionLabel(
+                    one.title,
+                    one.revision_label,
+                    one.state === "draft",
+                  ),
+                }))}
+                onValueChange={setSet}
+              />
+            )
+          }
+        >
+          {data.groups.length === 0 ? (
+            <Empty>{RULES_NONE}</Empty>
+          ) : found.length === 0 ? (
+            <Empty
+              action={
+                <Button
+                  onClick={() => {
+                    setText("");
+                    setTopic("");
+                  }}
+                >
+                  {RULES_CLEAR}
+                </Button>
+              }
+            >
+              {RULES_NONE_FOUND}
+            </Empty>
+          ) : (
+            <RuleLibrary
+              groups={data.groups}
+              entries={found}
+              expanded={!!(text.trim() || topic)}
+              renderAction={(rule) =>
+                data.canEdit &&
+                rule.rule_set_id === data.league?.id && (
                   <Button
                     disabled={write.isPending}
                     onClick={() =>
@@ -257,11 +233,11 @@ function Rules({
                   >
                     {RULES_EDIT}
                   </Button>
-                )}
-              </div>
-            )}
-          />
-        )}
+                )
+              }
+            />
+          )}
+        </RuleLookup>
       </div>
       {editing && (
         <Modal
