@@ -1211,6 +1211,17 @@ try {
               }
             : { error: "Sign in with Discord." },
         });
+      if (u.pathname === "/api/apps") {
+        const ids = ["player"];
+        if (operator) ids.push("dashboard", "sharpening");
+        if (captainOnly) ids.push("gameday");
+        return route.fulfill({
+          status: signedIn ? 200 : 401,
+          json: signedIn
+            ? { apps: ids.map((id) => ({ id, servers: [{ guildId }] })) }
+            : { error: "Sign in with Discord." },
+        });
+      }
       if (u.pathname === "/api/sharpening-events")
         return route.fulfill({
           json: { operatorId: profile.discord_id, events: upcoming },
