@@ -41,11 +41,13 @@ export function PlayerApp({
   children,
   team: selected,
   fullBleed,
+  actions,
 }: {
   title: string;
   children: ReactNode;
-  team?: HeaderTeam;
+  team?: HeaderTeam & { id?: string };
   fullBleed?: boolean;
+  actions?: ReactNode;
 }) {
   const scope = useWorkspace();
   const { guild, server } = scope;
@@ -55,6 +57,7 @@ export function PlayerApp({
   const path = useRouterState({ select: (state) => state.location.pathname });
   const teams = me.data ? profileTeams(me.data) : [];
   const team =
+    teams.find((entry) => entry.id === selected?.id) ??
     selected ??
     (teams.length === 1 ? teams[0] : undefined) ??
     (server && { name: server.name, logo: server.icon });
@@ -165,7 +168,15 @@ export function PlayerApp({
       <AppPage
         className={fullBleed ? "player-page" : "player-page app-content"}
       >
-        {!fullBleed && <h1>{title}</h1>}
+        {!fullBleed &&
+          (actions !== undefined ? (
+            <div className="page-heading">
+              <h1>{title}</h1>
+              {actions}
+            </div>
+          ) : (
+            <h1>{title}</h1>
+          ))}
         {children}
       </AppPage>
     </AppShell>
