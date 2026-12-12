@@ -32,6 +32,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, TOUR_COPY } from "../src/copy";
+import { APP_NAMES, type AppId, appMarkPath } from "../src/core/app-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Choice, type Hollow } from "./client";
 import { useTourHere } from "./tour/context";
@@ -320,12 +321,21 @@ export function InFlight({ children }: { children: ReactNode }) {
   );
 }
 
-/** The Sharpen mark and wordmark, linked, at the top of an app shell's menu. */
-export function Brand({ className, ...link }: LinkComponentProps<"a">) {
+/** The linked mark and wordmark in an app shell's menu. */
+export function Brand({
+  app,
+  className,
+  ...link
+}: LinkComponentProps<"a"> & { app?: AppId }) {
   return (
     <Link className={className ? `brand ${className}` : "brand"} {...link}>
-      <img src="/brand/four-reverse.svg" width="30" height="30" alt="" />{" "}
-      <strong>Sharpen</strong>
+      <img
+        src={app ? appMarkPath(app) : "/brand/four-reverse.svg"}
+        width="30"
+        height="30"
+        alt=""
+      />
+      <strong>{app ? APP_NAMES[app] : "Sharpen"}</strong>
     </Link>
   );
 }

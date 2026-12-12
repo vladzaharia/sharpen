@@ -22,6 +22,7 @@ import {
   RESULT_SAVED,
   resultAction,
 } from "../../src/copy";
+import { APP_NAMES } from "../../src/core/app-names";
 import type { readGame } from "../../src/team/games";
 import { restorable } from "../../src/team/restorable";
 import {
@@ -139,7 +140,7 @@ function GameView({ data }: { data: Game }) {
     data.kind === "practice" ? "practice" : `vs ${opponentName(data)}`
   }`;
   useEffect(() => {
-    document.title = `${title} · Sharpen`;
+    document.title = `${title} · ${APP_NAMES.dashboard}`;
   }, [title]);
   const scheduled = data.posts.filter(
     (post) => post.state === "planned" && post.key !== "result",

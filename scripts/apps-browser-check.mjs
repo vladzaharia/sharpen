@@ -146,13 +146,13 @@ try {
         );
         assert.equal(select, servers.size > 1 ? 1 : 0);
         if (name === "several") {
-          const player = page.getByRole("link", { name: /^Player App / });
+          const player = page.getByRole("link", { name: /^Stride / });
           assert.equal(
             await player.getAttribute("href"),
             `/apps/player?guild=${first}`,
           );
-          await page.getByRole("link", { name: /Game Day/ }).waitFor();
-          await page.getByRole("link", { name: "Dashboard" }).waitFor();
+          await page.getByRole("link", { name: /Bench/ }).waitFor();
+          await page.getByRole("link", { name: "Front Office" }).waitFor();
         }
       }
       const overflow = await page.evaluate(

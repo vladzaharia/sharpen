@@ -221,6 +221,7 @@ article{max-width:72ch}
 
 /* Tables scroll on their own at phone width */
 .tbl{margin-top:20px;overflow-x:auto;border-radius:8px;scrollbar-width:thin;scrollbar-color:var(--glass) transparent}
+.guide-app{display:inline-flex;align-items:center;gap:8px;font-weight:700}
 .tbl table{width:100%;border-collapse:collapse;font-size:.9375rem}
 .tbl caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .tbl th{padding:0 16px 10px 0;color:var(--steel);font-size:.8125rem;font-weight:700;text-align:left;white-space:nowrap}

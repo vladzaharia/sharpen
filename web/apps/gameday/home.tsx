@@ -1,6 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { CA_ONLY, HOME_BASE } from "../../../src/copy";
+import { APP_NAMES } from "../../../src/core/app-names";
 import { Crest } from "../../brand";
 import { ApiError } from "../../client";
 import { stamp } from "../../team/format";
@@ -100,8 +101,8 @@ export function HomeFrame({
   return (
     <AppShell
       app="gameday"
-      title="Game Day"
-      label="Game Day"
+      title={APP_NAMES.gameday}
+      label={APP_NAMES.gameday}
       dock={dock}
       header={
         <GameHeader
@@ -218,7 +219,7 @@ export function Home() {
     end?: ReactNode,
   ) => (
     <HomeFrame
-      title={team?.name ?? "Game Day"}
+      title={team?.name ?? APP_NAMES.gameday}
       lead={
         team && (
           <Crest

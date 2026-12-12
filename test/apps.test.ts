@@ -251,7 +251,7 @@ describe("apps over HTTP", () => {
       }[];
     };
     expect(body.apps).toMatchObject([
-      { id: "player", name: "Player App", route: "/apps/player" },
+      { id: "player", name: "Stride", route: "/apps/player" },
     ]);
     expect(body.apps[0]?.servers[0]?.guildId).toBe(guildId);
 

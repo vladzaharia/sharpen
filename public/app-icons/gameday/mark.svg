@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="256" height="256">
+  <title>Bench</title>
+  <g stroke-width=".5" stroke-linejoin="round">
+    <path fill="#F2F5F4" stroke="#F2F5F4" d="M.75 4.5L3.25 2H15.25L12.75 4.5Z M.75 8L3 5.75H15.25L13 8Z"/>
+    <path fill="#169B88" stroke="#169B88" d="M2.25 9.5H5V12.25L2.25 15Z M10.75 9.5H13.5V12.25L10.75 15Z"/>
+  </g>
+</svg>

@@ -23,8 +23,8 @@ describe("app manifests", () => {
     expect(response.headers.get("cache-control")).toBe("public, max-age=3600");
     expect(await response.json()).toEqual({
       id: "/apps/gameday",
-      name: "Game Day",
-      short_name: "Game Day",
+      name: "Bench",
+      short_name: "Bench",
       start_url: "/apps/gameday",
       scope: "/apps/gameday",
       display: "standalone",
@@ -52,13 +52,13 @@ describe("app manifests", () => {
       ],
     });
     const other = await manifest("sharpening");
-    expect(other.name).toBe("Sharpening");
+    expect(other.name).toBe("Grind");
     expect(other.icons[0]?.src).toBe("/app-icons/sharpening/192.png");
     const player = await manifest("player");
     expect(player).toMatchObject({
       id: "/apps/player",
-      name: "Sharpen",
-      short_name: "Sharpen",
+      name: "Stride",
+      short_name: "Stride",
       start_url: "/apps/player",
       scope: "/apps/player",
     });
@@ -85,10 +85,23 @@ describe("app manifests", () => {
 
 describe("app document head", () => {
   it.each([
+    ["https://player.sharpen.here/profile", "player", "Stride"],
+    ["https://gameday.sharpen.here/", "gameday", "Bench"],
+    ["https://sharpening.sharpen.here/", "sharpening", "Grind"],
+    ["https://admin.sharpen.here/", "dashboard", "Front Office"],
+    ["https://admin.sharpen.here/settings", "dashboard", "Front Office"],
+  ])("%s shows its own mark in a tab or bookmark", async (url, id, name) => {
+    const html = await (await SELF.fetch(url)).text();
+    expect(html).toContain(`<title>${name}</title>`);
+    for (const size of [16, 32, 180])
+      expect(html).toContain(`href="/app-icons/${id}/${size}.png"`);
+    expect(html).not.toContain("/brand/four-favicon");
+  });
+  it.each([
     "/apps/gameday",
     "/apps/gameday/abc",
     "/apps/gameday/team/players?team=x",
-  ])("%s carries the Game Day head", async (path) => {
+  ])("%s carries the Bench head", async (path) => {
     const response = await get(path);
     expect(response.headers.get("content-type")).toContain("text/html");
     const html = await response.text();
@@ -99,7 +112,7 @@ describe("app document head", () => {
       '<link rel="apple-touch-icon" sizes="180x180" href="/app-icons/gameday/180.png">',
     );
     expect(html).toContain(
-      '<meta name="apple-mobile-web-app-title" content="Game Day">',
+      '<meta name="apple-mobile-web-app-title" content="Bench">',
     );
     expect(html).toContain(
       '<meta name="mobile-web-app-capable" content="yes">',
@@ -110,21 +123,21 @@ describe("app document head", () => {
     expect(html).toContain(
       '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
     );
-    expect(html).toContain("<title>Game Day</title>");
+    expect(html).toContain("<title>Bench</title>");
   });
 
   it.each([
     "/apps/player",
     "/apps/player/games/abc",
     "/apps/player/players/p1",
-  ])("%s carries the Sharpen head", async (path) => {
+  ])("%s carries the Stride head", async (path) => {
     const html = await (await get(path)).text();
     expect(html).toContain("/apps/player/manifest.webmanifest");
-    expect(html).toContain("<title>Sharpen</title>");
+    expect(html).toContain("<title>Stride</title>");
     expect(html).not.toContain("/apps/gameday/");
   });
 
-  it("carries the Sharpening head under its own route", async () => {
+  it("carries the Grind head under its own route", async () => {
     const html = await (await get("/apps/sharpening")).text();
     expect(html).toContain("/apps/sharpening/manifest.webmanifest");
     expect(html).not.toContain("/apps/gameday/");

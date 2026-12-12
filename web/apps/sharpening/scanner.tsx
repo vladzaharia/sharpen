@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { APP_NAMES } from "../../../src/core/app-names";
 import { labelCode } from "../../../src/labels";
 import { CANONICAL_ORIGIN } from "../../../src/origin";
 import type { Profile } from "../../../src/profiles";
@@ -381,7 +382,7 @@ export function ScannerExperience({
   return (
     <AppShell
       app="sharpening"
-      title="Sharpening"
+      title={APP_NAMES.sharpening}
       label="Skate label scanner"
       dock={dock}
       options={

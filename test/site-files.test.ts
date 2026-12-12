@@ -36,10 +36,11 @@ describe("site files", () => {
     );
   });
 
-  it("apple-touch-icon.png is the player 180 px icon", () => {
-    expect(bytesOf("../public/apple-touch-icon.png")).toEqual(
-      bytesOf("../public/app-icons/player/180.png"),
-    );
+  it("the parent brand has its own 180 px touch icon", () => {
+    const root = bytesOf("../public/apple-touch-icon.png");
+    const header = new DataView(root.buffer);
+    expect([header.getUint32(16), header.getUint32(20)]).toEqual([180, 180]);
+    expect(root).not.toEqual(bytesOf("../public/app-icons/player/180.png"));
   });
 
   it("sitemap.xml lists the public pages only, and each answers", async () => {

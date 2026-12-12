@@ -2301,7 +2301,7 @@ try {
           .click();
         const gameDay = new URL(
           await page
-            .getByRole("menuitem", { name: "Game Day", exact: true })
+            .getByRole("menuitem", { name: "Bench", exact: true })
             .getAttribute("href"),
         );
         // Game Day lives on its own host, at the root.

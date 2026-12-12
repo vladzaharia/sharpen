@@ -4,21 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sharpen · Hockey team schedules, lineups and ice times</title>
-<meta name="description" content="Plan your hockey week in Discord. Find local ice times, share team duties and take the Player and Game Day apps to the rink.">
+<meta name="description" content="Plan your hockey week in Discord. Find local ice times, share team duties and take Stride and Bench to the rink.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0F161C">
 <link rel="canonical" href="https://sharpen.here/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Sharpen">
 <meta property="og:title" content="Sharpen · Hockey team schedules, lineups and ice times">
-<meta property="og:description" content="Find ice times, share team duties and set your lines. Take Player and Game Day to the rink on your phone.">
+<meta property="og:description" content="Find ice times, share team duties and set your lines. Take Stride and Bench to the rink on your phone.">
 <meta property="og:url" content="https://sharpen.here/">
 <meta property="og:image" content="https://sharpen.here/brand/sharpen-og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Sharpen · Hockey team schedules, lineups and ice times">
-<meta name="twitter:description" content="Find ice times, share team duties and set your lines. Take Player and Game Day to the rink on your phone.">
+<meta name="twitter:description" content="Find ice times, share team duties and set your lines. Take Stride and Bench to the rink on your phone.">
 <meta name="twitter:image" content="https://sharpen.here/brand/sharpen-og.png">
 <link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png">
@@ -136,31 +136,30 @@ h3{font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.05}
   .head .lede,.head .web-copy{margin-top:0}
 }
 
-/* Mobile apps and the team week */
-.text-link,.app-link,.week-tools a{color:var(--clock-light);text-underline-offset:.22em}
-.text-link,.app-link{display:inline-flex;align-items:center;min-height:var(--ctl);font-weight:700}
-.text-link:hover,.app-link:hover,.week-tools a:hover{color:var(--ice)}
+/* App directory and the team week */
+.text-link,.week-tools a{color:var(--clock-light);text-underline-offset:.22em}
+.text-link{display:inline-flex;align-items:center;min-height:var(--ctl);font-weight:700}
+.text-link:hover,.week-tools a:hover{color:var(--ice)}
 .mobile-apps{background:var(--boards)}
-.apps-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 24px;margin-bottom:clamp(24px,4vw,48px)}
-.phone-pair{display:grid;border-block:1px solid var(--glass-strong)}
-.phone-app{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,36%);align-items:center;gap:clamp(16px,3vw,40px);padding-block:24px;min-width:0}
-.phone-app + .phone-app{border-top:1px solid var(--glass-strong)}
-.phone-copy h3{font-size:clamp(2rem,3.8vw,3.25rem)}
-.phone-copy p{margin:12px 0;color:var(--frost);max-width:31ch}
-.app-link{gap:6px;text-decoration:none}
-.app-link .ic{width:18px;height:18px}
-.phone-app img{display:block;width:100%;height:auto;max-width:210px;justify-self:end;border:1px solid var(--glass-strong);border-radius:12px}
+.apps-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 24px;margin-bottom:clamp(20px,3vw,40px)}
+.app-spread{display:grid;align-items:center;gap:clamp(24px,4vw,72px)}
+.app-family{list-style:none;margin:0;padding:0;border-top:1px solid var(--glass-strong)}
+.app-family li{border-bottom:1px solid var(--glass-strong)}
+.app-link{display:grid;grid-template-columns:clamp(38px,4.6vw,58px) minmax(0,1fr) 20px;align-items:center;gap:clamp(14px,2vw,26px);padding:clamp(16px,1.7vw,24px) 2px;text-decoration:none;color:var(--ice)}
+.app-link img{display:block;width:100%;height:auto}
+.app-link h3{font:800 clamp(1.75rem,2.8vw,2.6rem)/1.06 var(--display)}
+.app-link p{margin:5px 0 0;max-width:46ch;color:var(--frost);font-size:1rem;line-height:1.4}
+.app-link .ic{width:20px;height:20px;color:var(--clock-light)}
+.app-link:hover h3,.app-link:focus-visible h3{color:var(--clock-light)}
+.app-screens{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:clamp(12px,2vw,24px);max-width:480px;margin:0 auto}
+.app-screens img{display:block;width:100%;height:auto;border:1px solid var(--glass-strong);border-radius:12px}
+@media(min-width:820px){.app-spread{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
 .team-week{display:grid;gap:24px 48px}
 .week-tools{margin:0;border-top:1px solid var(--glass-strong)}
 .week-tools > div{display:grid;gap:6px 24px;padding:18px 0;border-bottom:1px solid var(--glass)}
 .week-tools dt{font:800 1.5rem/1.2 var(--display)}
 .week-tools dd{margin:0;max-width:58ch;color:var(--frost)}
 @media(min-width:640px){.week-tools > div{grid-template-columns:minmax(120px,1fr) minmax(0,3fr)}}
-@media(min-width:760px){
-  .phone-pair{grid-template-columns:1fr 1fr}
-  .phone-app{padding:24px clamp(20px,3vw,40px) 24px 0}
-  .phone-app + .phone-app{border-top:0;border-left:1px solid var(--glass-strong);padding-left:clamp(20px,3vw,40px);padding-right:0}
-}
 @media(min-width:1024px){.team-week{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
 /* Hero */
 .hero{padding:clamp(40px,7vw,104px) 0 clamp(72px,9vw,128px)}
@@ -649,7 +648,7 @@ main{overflow-x:clip}
     <a class="lockup" href="#top"><svg class="mk" viewBox="0 0 15 15" aria-hidden="true" focusable="false"><use href="#sharpen-mark" width="15" height="15"/></svg><span class="word">Sharpen</span></a>
     <script>if (document.documentElement.dataset.motion === "on") for (const mk of document.querySelectorAll(".top .mk")) mk.replaceChildren(...[...document.querySelectorAll("#sharpen-mark .bar")].map((bar) => bar.cloneNode()));</script>
     <nav class="nav" aria-label="Main navigation">
-      <a class="edge-link" href="#mobile-apps">Mobile apps</a>
+      <a class="edge-link" href="#mobile-apps">The apps</a>
       <a class="edge-link" href="#team-week">Team week</a>
       <a class="edge-link" href="#lineup">Lineups</a>
       <a class="edge-link" href="/docs">Guides</a>
@@ -680,26 +679,36 @@ main{overflow-x:clip}
 <section class="sec mobile-apps" id="mobile-apps" aria-labelledby="apps-h">
   <div class="wrap">
     <div class="apps-head">
-      <h2 id="apps-h">Mobile apps</h2>
+      <h2 id="apps-h">The apps</h2>
       <a class="text-link" href="/docs/start/apps#add-an-app-to-your-phone">Add to your home screen</a>
     </div>
-    <div class="phone-pair">
-      <article class="phone-app">
-        <div class="phone-copy">
-          <h3>Player</h3>
-          <p>Mark yourself in, check your line and let the bench know if you’re running late.</p>
-          <a class="app-link" href="/apps/player">Open Player<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></a>
-        </div>
-        <img src="/docs/img/player-home-phone.webp" width="780" height="1688" loading="lazy" decoding="async" alt="Player shows the next game, the locker room and your spot on line two.">
-      </article>
-      <article class="phone-app">
-        <div class="phone-copy">
-          <h3>Game Day</h3>
-          <p>Captains and Alternates set the lines, take roll call and record the final score.</p>
-          <a class="app-link" href="/apps/gameday">Open Game Day<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></a>
-        </div>
-        <img src="/docs/img/captain-lineup-phone.webp" width="780" height="1688" loading="lazy" decoding="async" alt="Game Day shows the goalie and first line, with roll call and wrap-up one tap away.">
-      </article>
+    <div class="app-spread">
+      <ul class="app-family">
+        <li><a class="app-link" href="/apps/player" aria-labelledby="app-player" aria-describedby="for-player">
+          <img src="/app-icons/player/mark.svg" width="56" height="56" alt="">
+          <div><h3 id="app-player">{{app:player}}</h3><p id="for-player">Check your locker room, find your line and tell the bench if you’re running late.</p></div>
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
+        </a></li>
+        <li><a class="app-link" href="/apps/gameday" aria-labelledby="app-gameday" aria-describedby="for-gameday">
+          <img src="/app-icons/gameday/mark.svg" width="56" height="56" alt="">
+          <div><h3 id="app-gameday">{{app:gameday}}</h3><p id="for-gameday">Captains and Alternates build lines with Hone, take roll call and post the score.</p></div>
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
+        </a></li>
+        <li><a class="app-link" href="/apps/sharpening" aria-labelledby="app-sharpening" aria-describedby="for-sharpening">
+          <img src="/app-icons/sharpening/mark.svg" width="56" height="56" alt="">
+          <div><h3 id="app-sharpening">{{app:sharpening}}</h3><p id="for-sharpening">Scan a skate label, check the player’s hollow and record the passes.</p></div>
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
+        </a></li>
+        <li><a class="app-link" href="/dashboard" aria-labelledby="app-dashboard" aria-describedby="for-dashboard">
+          <img src="/app-icons/dashboard/mark.svg" width="56" height="56" alt="">
+          <div><h3 id="app-dashboard">{{app:dashboard}}</h3><p id="for-dashboard">Manage your club’s teams, set access and connect your league.</p></div>
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
+        </a></li>
+      </ul>
+      <div class="app-screens">
+        <img src="/docs/img/player-home-phone.webp" width="780" height="1688" loading="lazy" decoding="async" alt="Stride shows the player’s next game, locker room and spot on line two.">
+        <img src="/docs/img/captain-lineup-phone.webp" width="780" height="1688" loading="lazy" decoding="async" alt="Bench shows the goalie and first line, with roll call and wrap-up one tap away.">
+      </div>
     </div>
   </div>
 </section>

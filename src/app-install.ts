@@ -1,5 +1,6 @@
 import { APPS, type AppDefinition } from "./core/apps";
-import { hostMode, hostRole, internalPath } from "./hosts";
+import { hostMode, hostRole, internalPath, ownerOf } from "./hosts";
+import { dashboardPage } from "./web-routes";
 
 /** The manifest keeps this lifetime: the response wrapper leaves a route that names its own cache policy. */
 export const MANIFEST_CACHE = "public, max-age=3600";
@@ -7,7 +8,6 @@ export const MANIFEST_CACHE = "public, max-age=3600";
 const INSTALLABLE = APPS.flatMap((app) =>
   app.install ? [{ ...app, install: app.install }] : [],
 );
-type Installable = (typeof INSTALLABLE)[number];
 const MANIFEST = /^\/apps\/([a-z]+)\/manifest\.webmanifest$/;
 
 /** The manifest of one app. Its scope is its route, which contains its start_url; on the app's own host (`hosted`) both are that host's root. */
@@ -48,12 +48,11 @@ const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The head lines iOS reads from the served document. */
-function installHead(app: Installable, hosted: boolean) {
-  const { install, id } = app;
+function installHead({ install, id }: AppDefinition, hosted: boolean) {
+  if (!install) return "";
   const name = escapeHtml(install.shortName);
   return [
     `<link rel="manifest" href="${hosted ? "/manifest.webmanifest" : `/apps/${id}/manifest.webmanifest`}">`,
-    `<link rel="apple-touch-icon" sizes="180x180" href="${install.icons}/180.png">`,
     `<meta name="apple-mobile-web-app-title" content="${name}">`,
     `<meta name="mobile-web-app-capable" content="yes">`,
     `<meta name="apple-mobile-web-app-capable" content="yes">`,
@@ -94,16 +93,31 @@ export async function appInstallRoute(
     return manifestResponse(appManifest(app));
   }
   const path = internalPath(url);
-  const app = INSTALLABLE.find(
-    ({ route }) => path === route || path.startsWith(`${route}/`),
-  );
+  const app =
+    INSTALLABLE.find(
+      ({ route }) => path === route || path.startsWith(`${route}/`),
+    ) ??
+    (dashboardPage(path) &&
+      APPS.find(({ route }) => ownerOf(route) === ownerOf(path)));
   if (!app) return null;
   const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
+  const icons = `/app-icons/${app.id}`;
   return new HTMLRewriter()
+    .on('link[rel="icon"]', {
+      element(link) {
+        link.remove();
+      },
+    })
     .on("title", {
       element(title) {
-        title.before(installHead(app, host === app), { html: true });
-        title.setInnerContent(app.install.name);
+        title.before(
+          `<link rel="icon" type="image/png" sizes="16x16" href="${icons}/16.png">` +
+            `<link rel="icon" type="image/png" sizes="32x32" href="${icons}/32.png">` +
+            `<link rel="apple-touch-icon" sizes="180x180" href="${icons}/180.png">` +
+            installHead(app, host?.id === app.id),
+          { html: true },
+        );
+        title.setInnerContent(app.name);
       },
     })
     .transform(page);

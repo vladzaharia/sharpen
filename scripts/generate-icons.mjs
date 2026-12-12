@@ -3,6 +3,7 @@
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { APP_NAMES } from "../src/core/app-names.ts";
 
 const root = new URL("../", import.meta.url);
 const path = (p) => new URL(p, root);
@@ -45,20 +46,38 @@ await writeFile(
   `${JSON.stringify({ data: await labelMark("four-reverse.svg"), light: await labelMark("four.svg") }, null, 2)}\n`,
 );
 
-// The three installable apps' icons. The artwork sits inside the central 80%
-// on a full-bleed ground, so the maskable file is the same square.
-for (const app of ["player", "gameday", "sharpening"]) {
+// The bare domain represents Sharpen, including when saved to an iOS home screen.
+await sharp(Buffer.from(icon))
+  .resize(180, 180)
+  .png()
+  .toFile(file("public/apple-touch-icon.png"));
+
+// Small tabs get a larger drawing. Maskable tiles keep the entire drawing in
+// the central safe circle, even when Android applies a circular mask.
+for (const app of Object.keys(APP_NAMES)) {
   const dir = `public/app-icons/${app}`;
-  await mkdir(path(dir), { recursive: true });
-  const source = file(`assets/app-icons/${app}.svg`);
-  for (const [name, size] of [
-    ["180", 180],
-    ["192", 192],
-    ["512", 512],
-    ["512-maskable", 512],
-  ])
-    await sharp(source, { density: (72 * size) / 512 })
-      .resize(size, size)
+  const source = file(`${dir}/mark.svg`);
+  for (const [name, size, drawing] of [
+    ["16", 16, 14],
+    ["32", 32, 28],
+    ["180", 180, 120],
+    ["192", 192, 128],
+    ["512", 512, 342],
+    ["512-maskable", 512, 304],
+  ]) {
+    const inset = (size - drawing) / 2;
+    const background = "#0F161C";
+    await sharp(source, { density: 144 })
+      .resize(drawing, drawing)
+      .flatten({ background })
+      .extend({
+        top: inset,
+        bottom: inset,
+        left: inset,
+        right: inset,
+        background,
+      })
       .png()
       .toFile(file(`${dir}/${name}.png`));
+  }
 }

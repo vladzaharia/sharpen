@@ -4,10 +4,10 @@ import { workEndsAt } from "../session-state";
 import type { Actor, Settings } from "../settings";
 import { effectiveRank } from "../team/ranks";
 import type { Access } from "./access";
-import { APP_NAMES } from "./app-names";
+import { APP_NAMES, type AppId } from "./app-names";
 import { teamLogoPath } from "./team-logos";
 
-export type AppId = "player" | "sharpening" | "gameday" | "dashboard";
+export type { AppId } from "./app-names";
 export type AppTeam = { id: string; name: string; logo: string | null };
 /** What a server grants one person in one app. */
 export type AppGrant = {
@@ -199,8 +199,8 @@ export const APPS: AppDefinition[] = [
     name: APP_NAMES.player,
     route: "/apps/player",
     install: {
-      name: "Sharpen",
-      shortName: "Sharpen",
+      name: APP_NAMES.player,
+      shortName: APP_NAMES.player,
       icons: "/app-icons/player",
       themeColor: "#0f161c",
       backgroundColor: "#0f161c",
@@ -219,8 +219,8 @@ export const APPS: AppDefinition[] = [
     name: APP_NAMES.gameday,
     route: "/apps/gameday",
     install: {
-      name: "Game Day",
-      shortName: "Game Day",
+      name: APP_NAMES.gameday,
+      shortName: APP_NAMES.gameday,
       icons: "/app-icons/gameday",
       themeColor: "#0f161c",
       backgroundColor: "#0f161c",
@@ -239,8 +239,8 @@ export const APPS: AppDefinition[] = [
     name: APP_NAMES.sharpening,
     route: "/apps/sharpening",
     install: {
-      name: "Sharpening",
-      shortName: "Sharpening",
+      name: APP_NAMES.sharpening,
+      shortName: APP_NAMES.sharpening,
       icons: "/app-icons/sharpening",
       themeColor: "#0f161c",
       backgroundColor: "#0f161c",

@@ -1,16 +1,20 @@
 // Assembles page.html into web/generated/site.html: inlines the custom emoji
 // the page uses (already Night rink coloured in assets/emojis) and draws the
 // scoreboard numerals. The Worker fills {{install}} per request.
+
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { APP_NAMES } from "../../src/core/app-names.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
 let html = readFileSync(join(DIR, "page.html"), "utf8");
+for (const [id, name] of Object.entries(APP_NAMES))
+  html = html.replaceAll(`{{app:${id}}}`, name);
 html = html.replace("{{night-rink-palette}}", () => palette);
 
 /* ---------- Custom emoji ---------- */

@@ -86,11 +86,23 @@ describe("the marketing page at /", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
 
-  it("links the mobile apps and guides directly on the public homepage", async () => {
+  it("pairs all four app marks with their names and links to their own hosts", async () => {
     const html = await (await SELF.fetch("https://sharpen.here/")).text();
+    for (const [id, name, host] of [
+      ["player", "Stride", "player"],
+      ["gameday", "Bench", "gameday"],
+      ["sharpening", "Grind", "sharpening"],
+      ["dashboard", "Front Office", "admin"],
+    ]) {
+      const row = html.match(
+        new RegExp(
+          `<a class="app-link" href="https://${host}\\.sharpen\\.here/"[^>]*>[\\s\\S]*?</a>`,
+        ),
+      )?.[0];
+      expect(row).toContain(`src="/app-icons/${id}/mark.svg"`);
+      expect(row).toContain(`>${name}</h3>`);
+    }
     for (const url of [
-      "https://player.sharpen.here/",
-      "https://gameday.sharpen.here/",
       "https://docs.sharpen.here/",
       "https://docs.sharpen.here/admin/ice-times",
       "https://docs.sharpen.here/player/team#duties",
