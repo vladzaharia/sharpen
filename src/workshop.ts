@@ -313,6 +313,7 @@ import { sharpeningModule, sharpeningOn } from "./sharpening/module";
 import { forgetDepartedGoing, icePick as pickIce } from "./stick-puck/going";
 import { withdrawalWake, withdrawInterest } from "./stick-puck/interest";
 import type { SessionKind } from "./stick-puck/types";
+import { logMembers, syncHistory } from "./sync-history";
 import {
   caThreadNote,
   caUnadded,
@@ -333,6 +334,7 @@ import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { ianaZone } from "./team/league/zone";
 import "./team/suspension-refresh";
+import { saveDefault, serverDefault } from "./team/defaults";
 import {
   applyGamedayOp,
   type GamedayLinks,
@@ -407,11 +409,12 @@ import {
 import { leagueView } from "./team/league/page";
 import type { FeedResponse, LinkFailure } from "./team/league/provider";
 import { leagueSource } from "./team/league/source";
-import { leagueSourceView } from "./team/league/source-view";
+import { leagueSourceView, leagueTeamOptions } from "./team/league/source-view";
 import {
   DEFAULT_ZONE,
   LEAGUE_SOURCE_IDS,
   sourceOf,
+  sourceOff,
 } from "./team/league/sources";
 import { SOURCE_RUNTIMES } from "./team/league/sources/runtimes";
 import { resetLinkRead, setTeamSource, settleFeed } from "./team/league/stop";
@@ -1337,6 +1340,10 @@ export class Workshop extends DurableObject<Env> {
     return {
       on,
       logos: new TeamLogos(this.ctx.storage.sql).all(),
+      leagueOptions:
+        on && computeAccess(actor, this.settings(), this.sharpeningOn()).manager
+          ? leagueTeamOptions(this.leagueCore())
+          : null,
       leagueLogos: on ? leagueLogoStates(this.leagueCore()) : {},
     };
   }
@@ -1592,15 +1599,54 @@ export class Workshop extends DurableObject<Env> {
             throw new InputError("Only a manager can change this.");
           const teamId = String(payload.teamId ?? "");
           const url = typeof payload.url === "string" ? payload.url.trim() : "";
-          if (url && String(payload.source ?? "") === "none")
-            throw new InputError(LEAGUE_CHOOSE);
           const now = Math.floor(Date.now() / 1000);
+          const core = this.leagueCore();
+          const sql = core.storage.sql;
+          const inherit = payload.source === "default";
+          const source = inherit
+            ? serverDefault(sql, "league").choice
+            : String(payload.source ?? "");
+          if (payload.scope === "server") {
+            if (
+              inherit ||
+              teamId ||
+              url ||
+              (source !== "none" &&
+                (!wanted ||
+                  !("fixed" in wanted.hosts) ||
+                  sourceOff(core.env ?? {}, source)))
+            )
+              throw new InputError(LEAGUE_CHOOSE);
+            const changed = saveDefault(
+              sql,
+              "league",
+              source,
+              payload.expectedVersion,
+              actor.id,
+              now,
+              todayIn(now, this.settings().timeZone).toString(),
+            );
+            if (changed) {
+              for (const team of sql
+                .exec<{
+                  id: string;
+                }>(`SELECT t.id FROM teams t LEFT JOIN team_league_sources s ON t.id=s.team_id
+                WHERE t.archived_at IS NULL AND (s.team_id IS NULL OR s.inherited=1)`)
+                .toArray()) {
+                setTeamSource(core, team.id, source, actor.id, now, true);
+              }
+              requestReplan(core, now);
+            }
+            return { changed };
+          }
+          if (url && source === "none") throw new InputError(LEAGUE_CHOOSE);
           const changed = setTeamSource(
-            this.leagueCore(),
+            core,
             teamId,
-            String(payload.source ?? ""),
+            source,
             actor.id,
             now,
+            inherit,
           );
           // A pasted team link is read by the source just chosen, in the same step; a link already held is left alone.
           let relinked = false;
@@ -3339,9 +3385,38 @@ export class Workshop extends DurableObject<Env> {
         );
       else if (payload.action === "label-revoke")
         this.profiles.revokeLabel(String(payload.code));
-      else if (payload.action === "team-save")
-        extra = { teamId: this.profiles.saveTeam(payload) };
-      else if (payload.action === "team-delete") {
+      else if (payload.action === "team-save") {
+        const core = this.leagueCore();
+        const picked = payload.leagueTeam;
+        const url =
+          typeof payload.teamUrl === "string" ? payload.teamUrl.trim() : "";
+        const directory =
+          (picked || url) && !payload.id && !this.teamOff()
+            ? leagueTeamOptions(core)
+            : null;
+        const option = directory?.teams.find((t) => t.key === picked);
+        if ((picked && !option) || (url && (!directory || picked)))
+          throw new InputError("Choose a team from the current league.");
+        const teamId = this.profiles.saveTeam({
+          ...payload,
+          name: option?.name ?? payload.name,
+        });
+        if (option?.seasonRef || url) {
+          seasonLink(
+            core.storage.sql,
+            actor.id,
+            option
+              ? {
+                  teamId,
+                  seasonRef: option.seasonRef,
+                  leagueTeamRef: option.leagueTeamRef,
+                }
+              : { teamId, url },
+          );
+          requestReplan(core, Math.floor(Date.now() / 1000));
+        }
+        extra = { teamId };
+      } else if (payload.action === "team-delete") {
         // Before the team row goes, which takes its thread row with it; a refused delete rolls both back.
         forgetTeamThreads(this.ctx.storage, String(payload.id));
         forgetTeamRinks(this.leagueCore(), String(payload.id));
@@ -3457,6 +3532,11 @@ export class Workshop extends DurableObject<Env> {
         this.serverId(),
       );
     if (payload.action === "team-delete") await this.tellRinks();
+    if (
+      payload.action === "team-save" &&
+      (payload.leagueTeam || payload.teamUrl)
+    )
+      await this.schedule();
     return this.finishEquipmentMutation(
       `profile:${actor.id}:${payload.requestId}`,
       result,
@@ -3789,6 +3869,7 @@ export class Workshop extends DurableObject<Env> {
           )
             for (const personId of gone)
               forgetPhone(this.ctx.storage.sql, personId);
+          logMembers(this.ctx.storage, false);
           this.ctx.storage.kv.put("member-sync", {
             after: "0",
             count: 0,
@@ -3800,6 +3881,7 @@ export class Workshop extends DurableObject<Env> {
         }
       });
     } catch (error) {
+      logMembers(this.ctx.storage, true);
       this.memberSyncAnswered({
         status: "failed",
         at: Date.now(),
@@ -7218,6 +7300,16 @@ export class Workshop extends DurableObject<Env> {
     new SignIns(this.ctx.storage.sql).forget(key);
   }
 
+  async syncHistory(actor: Actor) {
+    this.requireManager(actor);
+    const enabled = this.enabledModules();
+    return syncHistory(
+      this.ctx.storage,
+      this.env,
+      enabled.has("team"),
+      enabled.has("stick-puck"),
+    );
+  }
   /**
    * What the Settings page reads (settings design 4.2): a manager, an administrator or a sharpener
    * may ask, with no module work and no equipment sync, so it loads with every module off.

@@ -264,6 +264,12 @@ export interface LinkGuard {
 
 export interface LeagueSource extends SourceDescriptor {
   feed: FeedRules;
+  directory?: {
+    request: FeedRequest;
+    parse(
+      html: string,
+    ): { name: string; leagueTeamRef: string; seasonRef: string }[];
+  };
   /** Present on a source whose links a person supplies: the rules every request to them goes through. */
   guard?: LinkGuard;
   /** The league team a pasted link (or a season and league team given by reference) names, with its league reference; null when it names none. No fetch. */

@@ -5,6 +5,7 @@ import { neverFetched } from "./khl";
 export const khlFeedRules = {
   kinds: [
     "robots",
+    "directory",
     "schedule",
     "ticker",
     "logo",
@@ -21,9 +22,10 @@ export const khlFeedRules = {
   ],
   cacheMissing: ["summary", "scoresheet", "team-stats"],
   minimumAgeMs: { suspensions: 3600_000, division: 7 * 24 * 3600_000 },
-  schedule: ["robots", "schedule", "ticker", "logo", "rules-file"],
+  schedule: ["robots", "directory", "schedule", "ticker", "logo", "rules-file"],
   leagueWide: [
     "robots",
+    "directory",
     "ticker",
     "suspensions",
     "rules-file",
@@ -49,6 +51,7 @@ export const khlFeedRules = {
     return null;
   },
   samples: {
+    directory: "/teams/",
     schedule: "/hlm/schedule_export.asp?season=1&team=1",
     ticker: "/hlm/ticker_api.php",
     logo: "/hockey/images/teamlogos100/logo.png",

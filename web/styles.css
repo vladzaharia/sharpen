@@ -1898,10 +1898,14 @@
   .metric dd {
     margin: 0;
     font-family: var(--font-display);
-    font-size: calc(var(--text-xl) * var(--display-scale));
+    font-size: var(--text-lg);
     font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.05;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+  .sync-log {
+    width: 100%;
+    min-width: 0;
   }
   .next-session {
     gap: 0.65rem;
@@ -2326,21 +2330,22 @@
   .panel-grid > .panel-grid-row {
     grid-column: 1 / -1;
   }
-  @media (max-width: 1030px) {
+  @media (max-width: 600px) {
     .metrics {
       grid-auto-flow: row;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .metric:nth-child(3),
-    .metric:nth-child(5) {
-      border-inline-start: 0;
+    .metric {
+      grid-template-columns: auto 1fr;
+      align-items: center;
       padding-inline-start: 0.4rem;
     }
-    .metric:nth-child(n + 3) {
-      border-block-start: 1px solid var(--line);
+    .metric dd {
+      text-align: end;
+      font-size: var(--text-md);
     }
-    .metric:last-child:nth-child(odd) {
-      grid-column: 1 / -1;
+    .metric + .metric {
+      border-inline-start: 0;
+      border-block-start: 1px solid var(--line);
     }
   }
 }

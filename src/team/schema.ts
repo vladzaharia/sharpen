@@ -1656,4 +1656,38 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         );
     },
   },
+  {
+    name: "team-0045-server-defaults",
+    run(sql) {
+      // Existing choices (including an explicit None) stay pinned. Materialize
+      // inheritance so sync joins and dated discipline reads stay unchanged.
+      for (const table of ["team_league_sources", "team_rulebooks"]) {
+        if (
+          !sql
+            .exec(
+              "SELECT 1 FROM pragma_table_info(?) WHERE name='inherited'",
+              table,
+            )
+            .toArray().length
+        )
+          sql.exec(
+            `ALTER TABLE ${table} ADD COLUMN inherited INTEGER NOT NULL DEFAULT 0`,
+          );
+      }
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS team_defaults (
+          kind TEXT PRIMARY KEY, choice TEXT NOT NULL, version INTEGER NOT NULL,
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL, from_date TEXT NOT NULL
+        );
+        CREATE TRIGGER IF NOT EXISTS inherit_team_league AFTER INSERT ON teams BEGIN
+          INSERT INTO team_league_sources(team_id,source,set_by,set_at,inherited)
+            SELECT NEW.id, choice, set_by, set_at, 1 FROM team_defaults WHERE kind='league' AND choice <> 'none';
+        END;
+        CREATE TRIGGER IF NOT EXISTS inherit_team_rulebook AFTER INSERT ON teams BEGIN
+          INSERT INTO team_rulebooks(team_id,rulebook,from_date,set_by,set_at,version,inherited)
+            SELECT NEW.id, choice, from_date, set_by, set_at, 1, 1 FROM team_defaults WHERE kind='rulebook' AND choice <> 'none';
+        END;
+      `);
+    },
+  },
 ];

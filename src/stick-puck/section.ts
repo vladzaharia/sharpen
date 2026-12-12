@@ -1,4 +1,5 @@
 import {
+  counted,
   groupLabel,
   KIND_NAMES,
   postTimeLabel,
@@ -163,12 +164,19 @@ export const iceStore: SectionStore = {
       throw new InputError(STICK_PUCK_UNAVAILABLE);
     }
   },
-  describe: (core, now) => ({
-    receives: iceReceivesLines(core, now, offeredNames(core, now)),
-    groupChoices: groupChoices(core, now),
-    followChoices: followChoices(spSettings(core.storage.sql).area),
-    postTimeLabel: postTimeLabel(zoneName(serverZone(core), now)),
-  }),
+  describe: (core, now) => {
+    const settings = spSettings(core.storage.sql);
+    const pack = packOf(settings.area);
+    return {
+      ...(pack
+        ? { rinkCount: counted(followedRinks(pack, settings).length, "rink") }
+        : {}),
+      receives: iceReceivesLines(core, now, offeredNames(core, now)),
+      groupChoices: groupChoices(core, now),
+      followChoices: followChoices(settings.area),
+      postTimeLabel: postTimeLabel(zoneName(serverZone(core), now)),
+    };
+  },
   save(core, values, by) {
     const now = Date.now();
     const asked = (values as SpPatch).groups;

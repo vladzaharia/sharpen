@@ -682,6 +682,7 @@ function WorkspaceScope() {
     manager,
     embedded,
     teamOn: moduleOn(own.data, "team"),
+    iceOn: moduleOn(own.data, "stick-puck"),
   });
   // Anyone who may open Settings, and not the Sharpener's pages, starts at the first page they may use.
   if (pathname === "/" && !operator && !managerHome && !self && settingsOpen)
@@ -1082,6 +1083,7 @@ function DashboardShell({
     scheduler: !!server?.scheduler,
     operator,
     sharpening: on("sharpening"),
+    ice: modules.data?.scope === "manager" && on("stick-puck"),
     teams: {
       on: on("team"),
       players: !!teamsOn.data?.players,

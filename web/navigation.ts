@@ -122,19 +122,20 @@ export const managerOpens = (pathname: string) =>
     (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
   );
 
-/** Whether a manager with no Sharpener role starts at Overview on `/`: in the browser, with Teams on. In the Discord Activity, and with Teams off, `/` keeps its old landing. */
+/** Whether a manager with no Sharpener role starts at Overview on `/`: in the browser, with Teams or Ice times on. In the Discord Activity, `/` keeps its old landing. */
 export const managerLands = (who: {
   pathname: string;
   operator: boolean;
   manager: boolean;
   embedded: boolean;
   teamOn: boolean;
+  iceOn?: boolean;
 }) =>
   who.pathname === "/" &&
   who.manager &&
   !who.operator &&
   !who.embedded &&
-  who.teamOn;
+  (who.teamOn || !!who.iceOn);
 
 // The games and players pages are the dashboard's, for managers: a Captain or Alternate works in Discord and Game Day.
 const teamGames = (pathname: string) =>
@@ -152,6 +153,7 @@ export const staysOnPage = (pathname: string, settingsOpen: boolean) =>
 export function operatorGroups({
   scheduler,
   sharpening = true,
+  ice = false,
   operator = true,
   teams: state,
 }: {
@@ -160,6 +162,7 @@ export function operatorGroups({
   operator?: boolean;
   /** Whether Sharpening is on; off, its group is gone and Teams stays. */
   sharpening?: boolean;
+  ice?: boolean;
   teams: TeamsState;
 }): NavGroup[] {
   // Organizer-only members may schedule and nothing else.
@@ -184,8 +187,7 @@ export function operatorGroups({
   ];
   const groups: NavGroup[] = [];
   // Overview leads the menu on its own, above the modules.
-  // A manager without a Sharpener role has it too, with the team parts only.
-  if ((sharpening && operator) || (teamGroup && !operator))
+  if ((sharpening && operator) || teamGroup || ice)
     groups.push({ module: "server", items: [overview] });
   if (teamGroup)
     groups.push({
@@ -271,8 +273,3 @@ export function resolveTeamScope(
 ): "all" | string {
   return param && teams?.some((team) => team.id === param) ? param : "all";
 }
-
-/** Where `/` lands while Sharpening is off: the first module that is on and has a page, else Settings. */
-export const MODULE_HOME: Partial<Record<ModuleId, NavItem["to"]>> = {
-  team: games.to,
-};

@@ -242,7 +242,7 @@ function confirmLeagueTeam(
   // A person linking a team that was stopped sets its source again, even to the link it kept (a team with no row takes
   // it from the link's own trigger).
   sql.exec(
-    "UPDATE team_league_sources SET source = ?, set_by = ?, set_at = ? WHERE team_id = ? AND source = 'none'",
+    "UPDATE team_league_sources SET source = ?, inherited = 0, set_by = ?, set_at = ? WHERE team_id = ? AND source = 'none'",
     ref.provider,
     actor,
     Math.floor(Date.now() / 1000),

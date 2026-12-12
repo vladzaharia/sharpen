@@ -32,9 +32,20 @@ export function RulebookControls({
   const [choice, setChoice] = useState("");
   const [confirming, setConfirming] = useState(false);
   const enabled = data.books.filter((book) => book.enabled);
+  const current = data.serverDefault ?? { choice: "none", version: 0 };
+  const nameOf = (id: string) =>
+    data.books.find((book) => book.id === id)?.name ?? "None";
+  const server: Team = {
+    id: "",
+    name: "Server default",
+    rulebook: current.choice,
+    version: current.version,
+    inherited: false,
+    suspensions: Number(data.teams.some((t) => t.inherited && t.suspensions)),
+  };
   const edit = (team: Team) => {
     write.reset();
-    setChoice(team.rulebook);
+    setChoice(team.inherited ? "default" : team.rulebook);
     setEditing(team);
   };
   const save = () => {
@@ -42,7 +53,7 @@ export function RulebookControls({
     write.mutate(
       {
         action: "team-rulebook-set",
-        teamId: editing.id,
+        ...(editing.id ? { teamId: editing.id } : { scope: "server" }),
         rulebook: choice,
         expectedVersion: editing.version,
         confirmed: confirming,
@@ -81,7 +92,11 @@ export function RulebookControls({
                   )}
                 </div>
                 <Button
-                  disabled={write.isPending || used.length > 0}
+                  disabled={
+                    write.isPending ||
+                    used.length > 0 ||
+                    current.choice === book.id
+                  }
                   aria-label={`${action} ${book.name}`}
                   onClick={() =>
                     write.mutate(
@@ -107,29 +122,43 @@ export function RulebookControls({
           })}
         </div>
       )}
-      {data.teams.length > 0 ? (
-        <div className="record-list">
-          {data.teams.map((team) => (
-            <div className="record" key={team.id}>
-              <div className="record-label">
-                <strong>{team.name}</strong>
-                <span>
-                  {data.books.find((book) => book.id === team.rulebook)?.name ??
-                    "None"}
-                </span>
-              </div>
-              <Button
-                id={`team-rulebook-${team.id}`}
-                aria-label={`Change rulebook for ${team.name}`}
-                disabled={!enabled.length && team.rulebook === "none"}
-                onClick={() => edit(team)}
-              >
-                Change
-              </Button>
-            </div>
-          ))}
+      <div className="record-list">
+        <div className="record">
+          <div className="record-label">
+            <strong>Server default</strong>
+            <span>{nameOf(current.choice)}</span>
+          </div>
+          {administrator && (
+            <Button
+              aria-label="Change default rulebook"
+              disabled={!enabled.length}
+              onClick={() => edit(server)}
+            >
+              Change
+            </Button>
+          )}
         </div>
-      ) : (
+        {data.teams.map((team) => (
+          <div className="record" key={team.id}>
+            <div className="record-label">
+              <strong>{team.name}</strong>
+              <span>
+                {team.inherited ? "Server default · " : ""}
+                {nameOf(team.rulebook)}
+              </span>
+            </div>
+            <Button
+              id={`team-rulebook-${team.id}`}
+              aria-label={`Change rulebook for ${team.name}`}
+              disabled={!enabled.length && team.rulebook === "none"}
+              onClick={() => edit(team)}
+            >
+              Change
+            </Button>
+          </div>
+        ))}
+      </div>
+      {!data.teams.length && (
         <Empty
           action={
             <Link
@@ -152,9 +181,16 @@ export function RulebookControls({
           footer={
             <Button
               variant="primary"
-              disabled={write.isPending || choice === editing.rulebook}
+              disabled={
+                write.isPending ||
+                choice === (editing.inherited ? "default" : editing.rulebook)
+              }
               onClick={() =>
-                editing.suspensions ? setConfirming(true) : save()
+                editing.suspensions &&
+                (choice === "default" ? current.choice : choice) !==
+                  editing.rulebook
+                  ? setConfirming(true)
+                  : save()
               }
             >
               Save
@@ -165,6 +201,14 @@ export function RulebookControls({
             label="Rulebook"
             value={choice}
             options={[
+              ...(editing.id
+                ? [
+                    {
+                      value: "default",
+                      label: `Server default · ${nameOf(current.choice)}`,
+                    },
+                  ]
+                : []),
               { value: "none", label: "None" },
               ...enabled.map((book) => ({ value: book.id, label: book.name })),
             ]}
@@ -175,7 +219,11 @@ export function RulebookControls({
       )}
       {editing && confirming && (
         <ConfirmDialog
-          title={`Change rulebook for ${editing.name}?`}
+          title={
+            editing.id
+              ? `Change rulebook for ${editing.name}?`
+              : "Change the default rulebook?"
+          }
           confirm="Change"
           busy={write.isPending}
           error={write.error}
@@ -183,9 +231,11 @@ export function RulebookControls({
           onConfirm={save}
         >
           <p>
-            {editing.version === 0
-              ? "The first rulebook applies to earlier games. Open suspensions will be recalculated."
-              : "Open suspensions will be recalculated using the rulebook for their game date."}
+            {!editing.id
+              ? "Teams using the server default will recalculate open suspensions. A first rulebook applies to earlier games."
+              : editing.version === 0
+                ? "The first rulebook applies to earlier games. Open suspensions will be recalculated."
+                : "Open suspensions will be recalculated using the rulebook for their game date."}
           </p>
         </ConfirmDialog>
       )}

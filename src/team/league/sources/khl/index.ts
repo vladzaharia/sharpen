@@ -1,6 +1,7 @@
 import { ROLLING_WINDOW } from "../../provider";
 import type { LeagueSource, SourceJob, SourceResult } from "../../source";
 import { LEAGUE_SOURCES } from "../../sources";
+import { htmlText } from "../../util";
 import { khlFeedRules } from "./feed-rules";
 import {
   khlProvider,
@@ -183,6 +184,44 @@ function pageOf({
 export const khlSource: LeagueSource = {
   ...LEAGUE_SOURCES.khl,
   feed: khlFeedRules,
+  directory: {
+    request: {
+      key: "khl:directory",
+      page: "directory",
+      url: `${ORIGIN}/teams/`,
+      accept: "html",
+      ttlMs: DAY * 1000,
+      maxBytes: 2_000_000,
+    },
+    parse(html) {
+      const teams = new Map<
+        string,
+        { name: string; leagueTeamRef: string; seasonRef: string }
+      >();
+      // The team menu uses names. Ignore the Home/Roster/Schedule links in the body.
+      for (const match of html.matchAll(
+        /<a\b[^>]*?\bhref=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
+      )) {
+        const href = (match[1] ?? "").replace(ORIGIN, "");
+        if (!/^\/team\/\d+(?:\/home)?\/?(?:\?|$)/i.test(href)) continue;
+        const target = khlProvider.parseUrl(ORIGIN + href);
+        const name = htmlText(match[2] ?? "");
+        if (
+          !target?.leagueTeamRef ||
+          !name ||
+          name.length > 80 ||
+          /^home$/i.test(name)
+        )
+          continue;
+        teams.set(target.leagueTeamRef, {
+          name,
+          leagueTeamRef: target.leagueTeamRef,
+          seasonRef: target.seasonRef ?? "",
+        });
+      }
+      return [...teams.values()];
+    },
+  },
   penaltyClass: khlPenaltyClass,
   identify(input) {
     const named =

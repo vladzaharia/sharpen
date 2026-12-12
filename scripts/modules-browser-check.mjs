@@ -47,7 +47,6 @@ const roles = {
   },
 };
 const sharpeningPages = [
-  "/dashboard",
   "/sessions",
   "/hollows",
   "/requests",
@@ -452,14 +451,18 @@ try {
               roles[role].manager ? 1 : 0,
               `${size} ${role} ${path}: Open settings`,
             );
-            if (path === "/dashboard") await shot("off");
           }
-          // The brand link goes to the first module that is on.
+          // The overview remains available without sharpening.
           await page.goto(`${origin}/dashboard?guild=${guild}`);
-          await openHome("/games");
+          await openHome("/dashboard");
+          await page.getByText("No game scheduled.").waitFor();
+          assert.deepEqual(await page.locator(".metric dt").allTextContents(), [
+            "Teams",
+            "Ice times",
+          ]);
+          await shot("off");
           const links = await menuLinks();
           for (const name of [
-            "Overview",
             "Scan",
             "Sessions",
             "Hollows",

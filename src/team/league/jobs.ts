@@ -21,6 +21,11 @@ import {
 } from "./active";
 import { raiseSyncFailed, syncStoppedAlerts } from "./alerts";
 import {
+  directoryResponse,
+  directoryWake,
+  requestDirectory,
+} from "./directory";
+import {
   applyDivision,
   divisionJobKey,
   dropMissingStandings,
@@ -448,6 +453,10 @@ export function leagueJobResponse(
   response: FeedResponse,
   now = seconds(),
 ): void {
+  if (first.startsWith("directory:")) {
+    directoryResponse(core, first, response, now * 1000);
+    return;
+  }
   const sql = core.storage.sql;
   const rows = sql
     .exec<JobRow>(
@@ -849,7 +858,8 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
       .toArray().length > 0;
   // A stop the feed has not been told of yet is due, linked or not: at once, or after a failed call at its backoff.
   const forgetAt = forgetDue(core, nowMs);
-  const forgetting = forgetAt === null ? [] : [forgetAt];
+  const forgetting = directoryWake(core, nowMs);
+  if (forgetAt !== null) forgetting.push(forgetAt);
   if (!linked) return forgetting;
   if (state?.scope === "off")
     return linked
@@ -1075,6 +1085,7 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
     ...new Set(activeLinks(core).map((link) => link.provider)),
   ];
   const scope = effectiveScope(core, league.fetch);
+  await requestDirectory(core, scope, nowMs);
   const previous = planState(core);
   const { day } = leagueDay(nowMs);
   if (!providers.length || scope === "off") {

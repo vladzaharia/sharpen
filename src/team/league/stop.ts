@@ -110,6 +110,7 @@ export function setTeamSource(
   source: string,
   by: string,
   now: number,
+  inherited = false,
 ): boolean {
   if (source !== "none" && !sourceOf(source))
     throw new InputError("Choose a league.");
@@ -118,15 +119,34 @@ export function setTeamSource(
     if (!sql.exec("SELECT 1 FROM teams WHERE id = ?", teamId).toArray().length)
       throw new InputError("Team not found.");
     const before = teamSource(sql, teamId) ?? "none";
-    if (before === source) return false;
+    if (before === source) {
+      const previous = sql
+        .exec<{ inherited: number }>(
+          "SELECT inherited FROM team_league_sources WHERE team_id=?",
+          teamId,
+        )
+        .toArray()[0];
+      if ((previous?.inherited ?? 1) === Number(inherited)) return false;
+      sql.exec(
+        `INSERT INTO team_league_sources(team_id,source,set_by,set_at,inherited) VALUES (?,?,?,?,?)
+       ON CONFLICT(team_id) DO UPDATE SET inherited=excluded.inherited,set_by=excluded.set_by,set_at=excluded.set_at`,
+        teamId,
+        source,
+        by,
+        now,
+        Number(inherited),
+      );
+      return true;
+    }
     // 1. The new row. A calendar's secret goes; its link stays (3.4).
     sql.exec(
-      `INSERT INTO team_league_sources (team_id, source, set_by, set_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT(team_id) DO UPDATE SET source = excluded.source, secret = NULL, secret_iv = NULL, set_by = excluded.set_by, set_at = excluded.set_at`,
+      `INSERT INTO team_league_sources (team_id, source, set_by, set_at,inherited) VALUES (?, ?, ?, ?,?)
+       ON CONFLICT(team_id) DO UPDATE SET source = excluded.source,inherited=excluded.inherited, secret = NULL, secret_iv = NULL, set_by = excluded.set_by, set_at = excluded.set_at`,
       teamId,
       source,
       by,
       now,
+      Number(inherited),
     );
     if (before === "none") return true;
     const kv = core.storage.kv;

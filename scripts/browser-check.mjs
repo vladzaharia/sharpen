@@ -140,6 +140,26 @@ try {
     );
     // Settings and the menu read the modules from /api/settings; the switch posts there too.
     const act = async (route) => {
+      if (new URL(route.request().url()).searchParams.has("sync"))
+        return route.fulfill({
+          json: [
+            {
+              id: "1",
+              name: "Ice Owls",
+              task: "Roster",
+              attempts: [
+                { id: "2", at: 1893571200000, outcome: "Updated" },
+                { id: "1", at: 1893567600000, outcome: "Retrying" },
+              ],
+            },
+            {
+              id: "2",
+              name: "Harbor Ice",
+              task: "Drop in",
+              attempts: [{ id: "3", at: 1893571200000, outcome: "Failed" }],
+            },
+          ],
+        });
       if (route.request().method() === "GET") {
         await route.fulfill({
           json: { ...settingsFixture, equipment, enabledModules },
@@ -196,27 +216,27 @@ try {
         console.error(await page.locator("body").textContent());
         throw error;
       });
-    // Reservations and Sharpened always show; an exception tile (Rings running low, Hollow
-    // requests, Likely suspensions) only while its value is above 0.
-    await page.locator(".metric").nth(1).waitFor();
-    const tiles = await page
+    await page.locator(".metric").nth(2).waitFor();
+    assert.deepEqual(await page.locator(".metric dt").allTextContents(), [
+      "Teams",
+      "Sharpening",
+      "Ice times",
+    ]);
+    await page
       .locator(".metric")
-      .evaluateAll((nodes) =>
-        nodes.map((node) => [
-          node.querySelector("dt")?.textContent,
-          node.querySelector("dd")?.textContent,
-        ]),
-      );
-    assert.deepEqual(
-      tiles.slice(0, 2).map(([label]) => label),
-      ["Reservations", "Sharpened"],
-    );
-    for (const [label, value] of tiles.slice(2))
-      assert.notEqual(value, "0", `${label} is shown at 0`);
-    assert.ok(
-      tiles.some(([label]) => label === "Hollow requests"),
-      `${name}: Hollow requests is shown while above 0`,
-    );
+      .getByText(/reservations?/)
+      .waitFor();
+    await page
+      .getByText(/hollow requests?/)
+      .first()
+      .waitFor();
+    await page.getByRole("button", { name: "Sync history" }).click();
+    const history = page.getByRole("dialog", { name: "Sync history" });
+    await history.getByText("Ice Owls · Roster").click();
+    await history.getByText(/Retrying/).waitFor();
+    await history.getByText("Harbor Ice · Drop in").waitFor();
+    await page.screenshot({ path: `${output}/sync-${name}.png` });
+    await page.keyboard.press("Escape");
     // Overview follows the date: next game, game today (two teams) and no game.
     if (enabledModules.includes("team")) {
       const phoneTablet = name === "tablet";
@@ -504,20 +524,16 @@ try {
     await page
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
-    // One name per concept: finished work is "Sharpened", never "Completed".
-    assert.equal(
-      (await page.getByText("Sharpened", { exact: true }).count()) > 0,
-      true,
-    );
-    assert.equal(await page.getByText("Completed", { exact: true }).count(), 0);
-    // Managers see the count of likely suspensions beside the other metrics, linked to the filtered Players page.
     if (enabledModules.includes("team"))
       assert.match(
         (await page
-          .getByRole("link", { name: "Likely suspensions", exact: true })
+          .getByRole("link", { name: /likely suspensions/ })
           .getAttribute("href")) ?? "",
         /\/players\?.*status=likely/,
       );
+    await page.getByText("Sharpening reports").click();
+    await page.getByRole("button", { name: "Export CSV" }).waitFor();
+    await page.getByText("Sharpening reports").click();
     await screenshot("overview");
 
     await navigation("Hollows");
@@ -818,8 +834,8 @@ try {
     await sharpeningOn.waitFor();
     await modulesShot(
       "sharpening-off",
-      ["People", ...teamLinks],
-      ["Overview", ...sharpeningLinks],
+      ["Overview", "People", ...teamLinks],
+      [...sharpeningLinks],
     );
     // The Sharpening pages of Settings follow the module: they leave the settings menu.
     const settingsLink = (title) =>
@@ -835,8 +851,8 @@ try {
     await flip("off", "Teams");
     await modulesShot(
       "both-off",
-      [],
-      ["Overview", "People", ...sharpeningLinks, ...teamLinks],
+      ["Overview"],
+      ["People", ...sharpeningLinks, ...teamLinks],
     );
     assert.equal((await flip("on", "Teams")).on, true);
     assert.equal((await flip("on", "Sharpening")).on, true);
