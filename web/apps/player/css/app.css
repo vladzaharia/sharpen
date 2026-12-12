@@ -1,7 +1,11 @@
 @layer features {
   .player-page {
     container: player / inline-size;
+    grid-auto-rows: max-content;
     overflow-wrap: anywhere;
+  }
+  .player-page > .page-heading > h1 {
+    flex-basis: auto;
   }
   .player-page > * {
     min-inline-size: 0;

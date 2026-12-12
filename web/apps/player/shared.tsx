@@ -169,9 +169,11 @@ export const weekdayLong = (seconds: number, timeZone: string) =>
 /** 10: the day of the month. */
 export const dayNumber = (seconds: number, timeZone: string) =>
   Number(pick(seconds, timeZone, { day: "numeric" }, "day"));
+export const monthName = (seconds: number, timeZone: string) =>
+  pick(seconds, timeZone, { month: "short" }, "month");
 /** "Dec 10". */
 export const monthDay = (seconds: number, timeZone: string) =>
-  `${pick(seconds, timeZone, { month: "short" }, "month")} ${dayNumber(seconds, timeZone)}`;
+  `${monthName(seconds, timeZone)} ${dayNumber(seconds, timeZone)}`;
 /** "Thu Dec 10". */
 export const dateShort = (seconds: number, timeZone: string) =>
   `${weekday(seconds, timeZone)} ${monthDay(seconds, timeZone)}`;

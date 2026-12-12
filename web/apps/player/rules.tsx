@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
+import { motionClass } from "../../brand";
 import { RuleLibrary, RuleTopicFilter } from "../../team/rule-library";
 import { Button, Failure, Field } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -14,7 +15,7 @@ const TYPING_MS = 250;
 function RuleRow({ rule }: { rule: PlayerRule }) {
   return (
     <article className="player-rule">
-      <p className="player-row__title">{rule.title}</p>
+      <h4 className="player-row__title">{rule.title}</h4>
       <p className="player-rule__body">{rule.body}</p>
       <p className="player-facts">
         <Fact>
@@ -98,7 +99,10 @@ export function RulesPage() {
             No rules found
           </PlayerEmpty>
         ) : data && entries ? (
-          <div aria-busy={read.isPlaceholderData}>
+          <div
+            className={motionClass.enter}
+            aria-busy={read.isPlaceholderData || read.isFetching}
+          >
             <RuleLibrary
               groups={data.groups}
               entries={entries}
