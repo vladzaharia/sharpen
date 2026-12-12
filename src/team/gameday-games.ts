@@ -1,12 +1,13 @@
 import { KEEP_OURS, USE_LEAGUE } from "../copy";
 import type { Core } from "../core/module";
-import { InputError } from "../errors";
 import {
+  captainForTeam,
   type GamedayCaller,
   GamedayRefusal,
   gamedayAccess,
   gamedayTeam,
   type OpResult,
+  refusing,
   resolveGame,
   revisionOf,
   unseenGame,
@@ -56,17 +57,6 @@ const pick = <T extends string>(payload: Record<string, unknown>, keys: T[]) =>
       .map((key) => [key, payload[key]]),
   );
 
-/** A domain refusal is a bad-input refusal that keeps the field the form shows it on. */
-export function refusing<T>(run: () => T): T {
-  try {
-    return run();
-  } catch (error) {
-    if (error instanceof InputError && !(error instanceof GamedayRefusal))
-      throw new GamedayRefusal(error.message, "bad-input", error.field);
-    throw error;
-  }
-}
-
 /** The game an op is for, refused unless the caller is Captain or Alternate of its team right now. */
 export function ownGame(caller: GameCaller, gameId: unknown) {
   const game = resolveGame(caller.core.storage.sql, gameId);
@@ -101,13 +91,11 @@ export function whoOf(caller: GameCaller): Who {
  * only for that team and only for this call; no rank is stored or shown.
  */
 export function captainWho(caller: GameCaller, teamId: string): Who {
-  const acting =
-    gamedayAccess(caller.core.storage.sql, caller, teamId) === "manager";
-  return {
-    access: { manager: false },
-    rank: (id) => (acting && id === teamId ? "captain" : caller.rank(id)),
-    actorId: caller.discordId,
-  };
+  return captainForTeam(
+    caller,
+    teamId,
+    gamedayAccess(caller.core.storage.sql, caller, teamId),
+  );
 }
 
 /**

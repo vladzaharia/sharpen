@@ -10,9 +10,10 @@ import {
   WAITLIST_UP,
 } from "../../../src/copy";
 import type { WaitlistRead } from "../../../src/team/gameday-bench";
-import { ApiError, get } from "../../client";
+import { get } from "../../client";
 import { clock, dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Empty, Failure } from "../../ui";
+import { retryRead } from "./data";
 import { askKey, waitlistKey } from "./gameday";
 import type { Game, WaitlistAsk, WaitlistPayload } from "./ops";
 import { isWaitlistPayload } from "./ops";
@@ -44,7 +45,7 @@ export function useWaitlist(game: Game, online: boolean, open: boolean) {
       }),
     refetchInterval: open && online ? 10_000 : false,
     refetchIntervalInBackground: false,
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
+    retry: retryRead,
   });
 }
 

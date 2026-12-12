@@ -42,7 +42,7 @@ import { useOfflineQueue } from "../queue";
 import { MAX_AGE, type QueueStore } from "../queue-store";
 import { After } from "./after";
 import { type Anyway, AnywayDialog, anywayOf } from "./anyway";
-import { useToday } from "./data";
+import { readFailure, retryRead, useToday } from "./data";
 import type { ScreenProps } from "./frame";
 import { todayKey } from "./game-actions";
 import { Home, HomeFrame, ListFailure, Page, refusal, ToHome } from "./home";
@@ -132,9 +132,6 @@ export function useOnline() {
   }, []);
   return online;
 }
-
-const offlineError = (error: unknown) =>
-  !(error instanceof ApiError) || error.status === 0;
 
 export const gameTitle = (game: {
   team: { name: string } | null;
@@ -249,7 +246,7 @@ function GameScreen({ id }: { id: string }) {
     // The poll stops with the tab; going offline or hidden costs nothing.
     refetchInterval: online ? 10_000 : false,
     refetchIntervalInBackground: false,
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
+    retry: retryRead,
   });
   const game = query.data;
   const denied = deniedBy(query.error);
@@ -590,11 +587,7 @@ function GameScreen({ id }: { id: string }) {
               <Empty action={<ToHome />}>Game not found.</Empty>
             ) : (
               <Failure
-                error={
-                  offlineError(error) || !online
-                    ? new Error("You are offline.")
-                    : error
-                }
+                error={readFailure(error, online)}
                 action={
                   <>
                     <Button onClick={() => void query.refetch()}>Retry</Button>
