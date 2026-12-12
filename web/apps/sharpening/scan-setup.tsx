@@ -81,7 +81,6 @@ export function Scanner() {
         app="sharpening"
         title={APP_NAMES.sharpening}
         label={APP_NAMES.sharpening}
-        brand
       >
         <div className="scan-state">
           {embedded ? (

@@ -2,16 +2,6 @@
 @layer features {
   [data-app="player"] .app-header {
     z-index: 3;
-    min-block-size: 3.6rem;
-    background: var(--surface);
-  }
-  [data-app="player"] .app-header h1 {
-    flex: 1;
-    min-inline-size: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding-inline: var(--space-sm);
   }
   .player-header__gameday {
     display: none;
@@ -159,7 +149,7 @@
     [data-app="player"] .app::before {
       content: none;
     }
-    .player-header__logo {
+    [data-app="player"] .app-header-mark {
       display: none;
     }
   }

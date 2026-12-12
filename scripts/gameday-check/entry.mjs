@@ -7,16 +7,22 @@ export async function run(h, size) {
     const t = await open(size, (s) => (s.games = []));
     await t.page.goto(url());
     await t.page.getByRole("heading", { name: "No upcoming games" }).waitFor();
+    assert.equal(
+      await t.page.locator(".app-header a[href*='from=app']").count(),
+      0,
+    );
     await noOverflow(t, "none");
     await shot(t, "home-none");
     await t.context.close();
   }
   {
     // A game today: the hero, the steps and one dock button into the game.
-    const t = await open(size);
+    const t = await open(size, (s) => (s.apps = ["gameday", "player"]));
     await t.page.goto(url());
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     assert.equal(await t.page.getByRole("heading", { level: 1 }).count(), 1);
+    const header = t.page.locator(".app-header");
+    await header.getByRole("link", { name: "My apps" }).waitFor();
     await noOverflow(t, "game day");
     await shot(t, "home-game-day");
     await t.page.getByRole("link", { name: "Open roll call" }).click();
@@ -25,6 +31,8 @@ export async function run(h, size) {
       .getByRole("heading", { name: "Blue Team vs Wolves" })
       .waitFor();
     assert.equal(await t.page.getByRole("heading", { level: 1 }).count(), 1);
+    await header.getByRole("link", { name: "Back", exact: true }).click();
+    await t.page.waitForURL(url());
     await t.context.close();
   }
   {

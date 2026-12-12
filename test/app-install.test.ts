@@ -96,6 +96,7 @@ describe("app document head", () => {
     expect(html).toContain(`<title>${name}</title>`);
     for (const size of [16, 32, 180])
       expect(html).toContain(`href="/app-icons/${id}/${size}.png"`);
+    expect(html).toContain(`href="/app-icons/${id}/favicon.svg"`);
     expect(html).not.toContain("/brand/four-favicon");
   });
   it.each([

@@ -294,13 +294,6 @@
   .app .app-page.gd-page {
     padding-block-end: calc(var(--dock-space) + env(safe-area-inset-bottom));
   }
-  .gd-header h1 {
-    flex: 1;
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .gd-header-end {
     flex: none;
     display: flex;
