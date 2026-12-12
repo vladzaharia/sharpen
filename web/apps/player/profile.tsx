@@ -41,6 +41,7 @@ import {
   plural,
   profileTeams,
   useWrite,
+  WaitlistLine,
 } from "./shared";
 import "./css/profile.css";
 
@@ -214,8 +215,10 @@ function LastGames({ person }: { person: Person }) {
 
 function NextTogether({
   next,
+  mine,
 }: {
   next: NonNullable<PlayerProfile["nextTogether"]>;
+  mine: boolean;
 }) {
   const { guild } = useWorkspace();
   const { game, answer } = next;
@@ -242,7 +245,11 @@ function NextTogether({
             {game.place ? ` · ${game.place}` : ""}
           </span>
         </span>
-        <b>{answer ? ANSWER_WORDS[answer] : "No answer"}</b>
+        {mine && game.waitlist ? (
+          <WaitlistLine row={game} />
+        ) : (
+          <b>{answer ? ANSWER_WORDS[answer] : "No answer"}</b>
+        )}
       </Link>
     </section>
   );
@@ -506,7 +513,7 @@ function Body(
           {self ? <Discipline person={self} /> : null}
         </div>
         <div className="profile__activity">
-          {next ? <NextTogether next={next} /> : null}
+          {next ? <NextTogether next={next} mine={mine} /> : null}
           {stats.length ? <Season person={person} teams={stats} /> : null}
           <LastGames person={person} />
           {!stats.length && !person.lastGames.length ? (

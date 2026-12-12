@@ -36,7 +36,7 @@ import {
   useAnswerer,
   useGameStarted,
   useNow,
-  waitlistWords,
+  WaitlistLine,
 } from "./shared";
 import "./css/home.css";
 
@@ -72,9 +72,8 @@ function IceCard({ hero }: { hero: Hero }) {
   const started = useGameStarted(row, true) || hero.stage === "started";
   const skaters = counts?.skaters;
   const noGoalie = counts?.goalies.in === 0 && !lineup?.goalie;
-  const waitlist = waitlistWords(row);
   const ref = useChangeMotion<HTMLParagraphElement>(
-    waitlist ?? receipt ?? undefined,
+    receipt ?? undefined,
     "receipt",
   );
   return (
@@ -99,6 +98,7 @@ function IceCard({ hero }: { hero: Hero }) {
             )}
         </PlayerPlace>
       )}
+      {!started && !row.guest && <WaitlistLine row={row} />}
       {!started &&
         !row.guest &&
         (row.reconfirm ? (
@@ -109,8 +109,7 @@ function IceCard({ hero }: { hero: Hero }) {
       {!started && !row.guest && <ClashLine row={row} />}
       <div className="player-ice__summary">
         <p className="player-count" ref={ref} aria-live="polite">
-          {waitlist ??
-            receipt ??
+          {receipt ??
             (skaters ? (
               <>
                 {skaters.max

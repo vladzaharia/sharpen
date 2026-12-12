@@ -49,9 +49,6 @@
   .pgame-line b {
     color: var(--ink);
   }
-  .pgame-mine__status:empty {
-    display: none;
-  }
   .pgame-bare .player-row {
     padding-inline: 0;
   }

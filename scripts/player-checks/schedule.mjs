@@ -68,12 +68,35 @@ export default async function ({ browser, origin, output }) {
   {
     const { page, context } = await open(browser, origin, 320, {
       events: true,
+      waitlistSeat: "goalie",
     });
     await page.goto(playerUrl(origin, "/schedule"), {
       waitUntil: "domcontentloaded",
     });
     await page.locator(".sched-list--agenda").waitFor();
     await page.addStyleTag({ content: "html {font-size: 150% !important}" });
+    const waiting = page.locator(".sched-row", {
+      hasText: "2nd on the goalie waitlist",
+    });
+    await waiting.waitFor();
+    assert.equal(
+      await waiting.getByRole("radio", { name: "In", exact: true }).isChecked(),
+      true,
+    );
+    assert.equal(
+      await waiting
+        .getByRole("radio", { name: "Out", exact: true })
+        .isEnabled(),
+      true,
+    );
+    assert.ok(
+      await waiting.evaluate(
+        (node) => node.scrollWidth <= node.clientWidth + 1,
+      ),
+    );
+    await waiting.scrollIntoViewIfNeeded();
+    await shot(page, output, "goalie-waitlist", 320);
+    await page.locator(".player-page").evaluate((node) => node.scrollTo(0, 0));
     const filter = page.getByRole("button", { name: "Filter", exact: true });
     const bar = page.locator(".sched-bar");
     await shot(page, output, "large", 320);
@@ -205,7 +228,9 @@ export default async function ({ browser, origin, output }) {
     assert.equal(await list.getAttribute("aria-label"), "Dec 10 to Dec 16");
     assert.equal(await page.locator(".sched-row").count(), 5);
     assert.equal(
-      await page.getByText("Waitlist 2", { exact: true }).count(),
+      await page
+        .getByText("2nd on the skater waitlist", { exact: true })
+        .count(),
       1,
       "waitlist place",
     );
