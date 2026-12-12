@@ -690,11 +690,18 @@ async function route(
       if (session instanceof Response) return session;
       let list: Awaited<ReturnType<typeof listApps>>;
       try {
+        if (url.searchParams.get("refresh") === "1")
+          await forgetServers(session, env);
         list = await listApps(session, env);
       } catch {
         return accessUnavailable("apps");
       }
-      return list ? Response.json(list) : tooManyRequests();
+      return list
+        ? Response.json({
+            ...list,
+            installUrl: installUrl(env.DISCORD_APPLICATION_ID),
+          })
+        : tooManyRequests();
     }
     const auth = await authenticate(request, env);
     if (auth instanceof Response) return auth;

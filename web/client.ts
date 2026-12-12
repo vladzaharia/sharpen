@@ -397,17 +397,32 @@ export async function signOut() {
 export const serversQuery = (member = false) =>
   queryOptions({
     queryKey: ["servers", member],
-    queryFn: ({ signal }) =>
+    queryFn: ({ signal, client, queryKey }) =>
       get<{ servers: Server[]; installUrl?: string }>(
         member ? "/api/profile-servers" : "/api/servers",
-        { signal },
+        {
+          signal,
+          values: {
+            refresh: client.getQueryState(queryKey)?.isInvalidated
+              ? "1"
+              : undefined,
+          },
+        },
       ),
   });
 export type { AppList };
 export const appsQuery = () =>
   queryOptions({
     queryKey: ["apps"],
-    queryFn: ({ signal }) => get<AppList>("/api/apps", { signal }),
+    queryFn: ({ signal, client, queryKey }) =>
+      get<AppList>("/api/apps", {
+        signal,
+        values: {
+          refresh: client.getQueryState(queryKey)?.isInvalidated
+            ? "1"
+            : undefined,
+        },
+      }),
   });
 export const workspaceKey = (guild: string) => ["workshop", guild] as const;
 export const dashboardQuery = (guild: string) =>

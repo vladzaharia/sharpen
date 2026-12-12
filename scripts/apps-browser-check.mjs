@@ -47,7 +47,7 @@ const dashboard = (...servers) => ({
   servers,
 });
 const cases = {
-  none: { apps: [] },
+  none: { apps: [], installUrl: "https://discord.invalid/install" },
   "one-app-one-server": {
     apps: [
       player(server(first, "North Shore", "No games yet")),
@@ -71,7 +71,7 @@ const cases = {
         },
         {
           ...server(second, "Harbor Hockey", "No games yet"),
-          identity: { name: "Morgan Bennett", number: "17" },
+          identity: { name: "Morgan Bennett", number: "0" },
         },
       ),
       gameday(
@@ -111,12 +111,13 @@ try {
       const page = await context.newPage();
       await fixtureMedia(page);
       page.on("pageerror", (error) => failures.push(error.message));
-      await page.route(`${origin}/api/apps`, (route) =>
-        route.fulfill({ json: list }),
+      let current = list;
+      await page.route(`${origin}/api/apps**`, (route) =>
+        route.fulfill({ json: current }),
       );
       // The app pages and the profile need no answer here: only the way in is checked.
       await page.route(`${origin}/api/**`, (route) =>
-        route.request().url().endsWith("/api/apps")
+        new URL(route.request().url()).pathname === "/api/apps"
           ? route.fallback()
           : route.fulfill({ status: 503, json: { error: "Offline." } }),
       );
@@ -207,14 +208,46 @@ try {
         });
         await page.getByRole("option", { name: /Harbor Hockey/ }).click();
         const profile = page.getByRole("link", {
-          name: "My profile, Morgan Bennett, number 17",
+          name: "My profile, Morgan Bennett, number 0",
         });
         await profile.waitFor();
-        assert.match(await profile.getAttribute("href"), new RegExp(second));
+        await page.waitForURL(
+          (url) =>
+            url.searchParams.get("guild") === second &&
+            url.searchParams.get("from") === "app",
+        );
+        for (const link of await page
+          .locator(".launcher-bar a, .app-row")
+          .all()) {
+          const href = new URL(await link.getAttribute("href"), origin);
+          assert.equal(href.searchParams.get("guild"), second, href.toString());
+        }
+        await page.reload();
+        await profile.waitFor();
+        await page.getByRole("link", { name: "Sharpen", exact: true }).click();
+        await profile.waitFor();
+        await page.getByRole("link", { name: /^Stride / }).click();
+        await page.waitForURL(`${origin}/apps/player?guild=${second}`);
+        await page.goBack();
+        await profile.waitFor();
+        assert.equal(new URL(page.url()).searchParams.get("guild"), second);
         assert.equal(
           await page.getByText("Morgan Lee", { exact: true }).count(),
           0,
         );
+      }
+      if (name === "none") {
+        await page.getByRole("link", { name: "Add Sharpen" }).waitFor();
+        current = cases.several;
+        const refreshed = page.waitForRequest(`${origin}/api/apps?refresh=1`);
+        if (size === "phone")
+          await page.getByRole("button", { name: "Retry" }).click();
+        else
+          await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await refreshed;
+        await page
+          .getByRole("link", { name: "My profile, Morgan Lee, number 00" })
+          .waitFor();
       }
       await context.close();
     }
@@ -236,10 +269,113 @@ try {
     await page.screenshot({ path: `${output}/launcher-error-${size}.png` });
     await context.close();
   }
+  await checkMembership();
   assert.deepEqual(failures, []);
   console.log(
     "Apps launcher: none, one app, one app in two servers, several apps, and failure passed",
   );
 } finally {
   await browser.close();
+}
+
+/** Even a single alternative requires a choice when the link names a different server. */
+async function checkMembership() {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  await fixtureMedia(page);
+  page.on("pageerror", (error) => failures.push(error.message));
+  const harbor = { id: second, name: "Harbor Hockey", icon: serverIcon };
+  let servers = [harbor];
+  const scoped = [];
+  const installUrl = "https://discord.invalid/install?client_id=1";
+  await page.route(`${origin}/api/**`, (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const guild =
+      request.headers()["x-sharpen-guild"] || url.searchParams.get("guild");
+    if (guild) scoped.push([request.method(), url.pathname, guild]);
+    if (url.pathname === "/api/apps")
+      return route.fulfill({
+        json: {
+          apps: [
+            player({
+              ...server(second, harbor.name, "No games yet"),
+              identity: { name: "Morgan Bennett", number: "0" },
+            }),
+          ],
+          installUrl,
+        },
+      });
+    if (url.pathname === "/api/servers")
+      return route.fulfill({ json: { servers: [], installUrl } });
+    if (url.pathname === "/api/profile-servers")
+      return route.fulfill({ json: { servers } });
+    if (url.pathname === "/api/profile")
+      return route.fulfill({
+        json: {
+          guildId: guild,
+          server: harbor,
+          player: true,
+          operator: false,
+          manager: false,
+          settings: false,
+          enabledModules: ["team", "sharpening"],
+          teams: [],
+          hollows: [],
+          profile: {
+            discord_id: "100000000000000041",
+            discord_name: "Morgan",
+            reservations: [],
+            used_hollows: [],
+            history: [],
+            codes: [],
+          },
+        },
+      });
+    return route.fulfill({ status: 503, json: { error: "Offline." } });
+  });
+  const choose = async () => {
+    await page.getByRole("combobox", { name: "Server" }).click();
+    await page.getByRole("option", { name: /Harbor Hockey/ }).click();
+    await page.waitForURL((url) => url.searchParams.get("guild") === second);
+  };
+  await page.goto(
+    `${origin}/apps?from=app&guild=${first}&sig=${"A".repeat(22)}`,
+  );
+  await page.getByText("Server unavailable.").waitFor();
+  assert.equal(await page.locator(".app-row").count(), 0);
+  const install = new URL(
+    await page.getByRole("link", { name: "Add Sharpen" }).getAttribute("href"),
+  );
+  assert.equal(install.searchParams.get("guild_id"), first);
+  assert.equal(install.searchParams.get("disable_guild_select"), "true");
+  await choose();
+  assert.equal(new URL(page.url()).searchParams.has("sig"), false);
+  await page
+    .getByRole("link", { name: "My profile, Morgan Bennett, number 0" })
+    .waitFor();
+  for (const path of ["/league", "/apps/player/games/old"]) {
+    await page.goto(`${origin}${path}?guild=${first}&team=old`);
+    await page.getByRole("heading", { name: "Server unavailable" }).waitFor();
+    assert.deepEqual(scoped, []);
+  }
+  const read = page.waitForResponse(`${origin}/api/profile?guild=${second}`);
+  await choose();
+  await read;
+  assert.equal(new URL(page.url()).pathname, "/apps/player/games");
+  assert.equal(new URL(page.url()).searchParams.has("team"), false);
+  assert.deepEqual(scoped[0], ["GET", "/api/profile", second]);
+  servers = [];
+  await page.goto(`${origin}/profile`);
+  await page.getByRole("heading", { name: "No Sharpen servers" }).waitFor();
+  servers = [harbor];
+  const refreshed = page.waitForRequest(
+    `${origin}/api/profile-servers?refresh=1`,
+  );
+  await page.getByRole("button", { name: "Retry" }).click();
+  await refreshed;
+  await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
+  await context.close();
 }

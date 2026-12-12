@@ -3,16 +3,14 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
-  redirect,
 } from "@tanstack/react-router";
 import { embedded } from "./client";
 import { hostRewrite, installedWindow } from "./hosts";
-import { queryClient } from "./query-client";
 import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated } from "./sharpening-gate";
 import { Crashed } from "./ui";
-import { NotFound, teamOverviewQuery, Workspace } from "./workspace";
+import { NotFound, Workspace } from "./workspace";
 
 export type Search = Record<string, string | undefined>;
 const root = createRootRoute({
@@ -116,16 +114,7 @@ const players = createRoute({
 const league = createRoute({
   getParentRoute: () => root,
   path: "/league",
-  // No team's league source has a League page: Teams opens before this page loads.
-  beforeLoad: async ({ search }) => {
-    const guild = search.guild;
-    if (!guild) return;
-    const overview = await queryClient
-      .ensureQueryData(teamOverviewQuery(guild))
-      .catch(() => null);
-    if (overview?.league === false)
-      throw redirect({ to: "/teams", search, replace: true });
-  },
+  // LeaguePage checks availability after the workspace has verified the server and role.
   component: lazyRouteComponent(() => import("./team/league"), "LeaguePage"),
 });
 const rules = createRoute({

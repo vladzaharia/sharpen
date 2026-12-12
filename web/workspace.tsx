@@ -24,6 +24,7 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -33,6 +34,7 @@ import {
 } from "react";
 import { MY_APPS, MY_PROFILE, SHARPENING_OFF } from "../src/copy";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
+import { isSnowflake } from "../src/protocol";
 import { clearQueues } from "./apps/queue";
 import { AppHeader } from "./apps/shell";
 import { Crest } from "./brand";
@@ -229,6 +231,52 @@ export function useSignOut() {
   return { pending, signOut: () => void signOut() };
 }
 
+/** A join or installation can happen in a different window while the local and Worker lists are still fresh. */
+export function useMembershipRefresh(
+  list: "servers" | "apps",
+  waiting: boolean,
+) {
+  const client = useQueryClient();
+  const refresh = useCallback(() => {
+    void client.invalidateQueries(
+      { queryKey: [list] },
+      { cancelRefetch: false },
+    );
+  }, [client, list]);
+  useEffect(() => {
+    if (!waiting || embedded) return;
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [waiting, refresh]);
+  return refresh;
+}
+
+export function MembershipActions({
+  installUrl,
+  guild,
+  retry,
+}: {
+  installUrl?: string;
+  guild?: string;
+  retry: () => void;
+}) {
+  const install = !embedded && installUrl ? new URL(installUrl) : undefined;
+  if (install && isSnowflake(guild)) {
+    install.searchParams.set("guild_id", guild);
+    install.searchParams.set("disable_guild_select", "true");
+  }
+  return (
+    <>
+      {install && (
+        <ExternalLink className="button button--primary" href={install.href}>
+          Add Sharpen
+        </ExternalLink>
+      )}
+      <Retry onClick={retry} />
+    </>
+  );
+}
+
 function Retry({ onClick }: { onClick: () => void }) {
   return (
     <Button variant="primary" onClick={onClick}>
@@ -285,6 +333,7 @@ function Problem({
 }) {
   const { pending, signOut } = useSignOut();
   const status = error instanceof ApiError ? error.status : 0;
+  const search = useSearch({ strict: false });
   if (embedded) {
     const title =
       status === 401
@@ -312,7 +361,11 @@ function Problem({
         error={error}
         action={
           forbidden && home ? (
-            <Link className="button button--primary" to="/profile">
+            <Link
+              className="button button--primary"
+              to="/profile"
+              search={scopedSearch(search, search.guild ?? "")}
+            >
               {MY_PROFILE}
             </Link>
           ) : (
@@ -324,31 +377,72 @@ function Problem({
   );
 }
 
+/** Do not take a game, printed label or another person's profile to a different server. */
+function switchedPage(pathname: string, search: Search) {
+  if (pathname === "/profile" && search.id) return "/profiles";
+  if (/^\/s\//i.test(pathname)) return "/apps/sharpening";
+  if (pathname.startsWith("/events/")) return "/sessions";
+  if (pathname.startsWith("/apps/gameday/")) return "/apps/gameday";
+  if (pathname.startsWith("/apps/player/games/")) return playerPaths.games;
+  if (pathname.startsWith("/apps/player/players/")) return playerPaths.home;
+  if (pathname.startsWith("/league/")) return "/league";
+  if (pathname.startsWith("/teams/")) return "/teams";
+  if (pathname.startsWith("/games/")) return "/games";
+  return pathname;
+}
+
 function NoServers({
   installUrl,
   retry,
   profile,
+  wanted,
+  available,
 }: {
   installUrl?: string;
   retry: () => void;
   profile: boolean;
+  wanted?: string;
+  available: Server[];
 }) {
   const { pending, signOut } = useSignOut();
+  const { pathname } = useLocation();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
   return (
     <AccessCard
-      title="No Sharpen servers"
+      title={available.length ? "Server unavailable" : "No Sharpen servers"}
       onSignOut={signOut}
       signingOut={pending}
     >
-      {installUrl ? (
-        <ExternalLink className="button button--primary" href={installUrl}>
-          Add Sharpen
-        </ExternalLink>
-      ) : (
-        <Retry onClick={retry} />
+      {!!available.length && (
+        <SelectField
+          label="Server"
+          hideLabel
+          required
+          empty="Choose a server"
+          value=""
+          options={available.map((server) => ({
+            value: server.id,
+            label: server.name,
+          }))}
+          onValueChange={(id) => {
+            if (!id) return;
+            rememberServer(id);
+            void navigate({
+              to: switchedPage(pathname, search),
+              search: scopedSearch(search, id),
+              replace: true,
+            });
+          }}
+        />
       )}
-      {profile && (
-        <Link className="button button--secondary" to="/profile">
+      <MembershipActions installUrl={installUrl} guild={wanted} retry={retry} />
+      {profile && !available.length && (
+        <Link
+          className="button button--secondary"
+          to="/profile"
+          search={scopedSearch(search, wanted ?? "")}
+        >
           {MY_PROFILE}
         </Link>
       )}
@@ -489,31 +583,10 @@ function WorkspaceScope() {
     enabled: embedded,
     staleTime: Infinity,
   });
-  const queryClient = useQueryClient();
-  const install = /^\d{17,20}$/.test(search.guild ?? "")
-    ? search.guild
-    : undefined;
   const operators = useQuery({
     ...serversQuery(),
     enabled: !embedded && !self,
   });
-  const awaitingInstall =
-    !embedded && !self && operators.isSuccess && !operators.data.servers.length;
-  // Back from Discord's install page: look again, then open the new server.
-  useEffect(() => {
-    if (!awaitingInstall) return;
-    const key = serversQuery().queryKey;
-    const refresh = () =>
-      void get<{ servers: Server[]; installUrl?: string }>("/api/servers", {
-        values: { refresh: "1" },
-      })
-        .then((data) => {
-          if (data.servers.length) queryClient.setQueryData(key, data);
-        })
-        .catch(() => {});
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [awaitingInstall, queryClient]);
   const code = directScan ? pathname.split("/")[2] : undefined;
   const label = useQuery({
     queryKey: ["label-owner", code],
@@ -534,11 +607,20 @@ function WorkspaceScope() {
           Boolean(wanted && !servers.some((item) => item.id === wanted)))));
   const members = useQuery({ ...serversQuery(true), enabled: needMembers });
   const available = needMembers ? (members.data?.servers ?? []) : servers;
-  const selected =
-    [wanted, rememberedServer()]
-      .map((id) => available.find((item) => item.id === id))
-      .find(Boolean) ?? available[0];
-  const guild = embedded ? host.data || "" : selected?.id || "";
+  const remembered = rememberedServer();
+  const selected = wanted
+    ? available.find((item) => item.id === wanted)
+    : (available.find((item) => item.id === remembered) ?? available[0]);
+  // A printed label owns its server. Never start a profile read for a guess while resolving it.
+  const guild = embedded
+    ? host.data || ""
+    : directScan && !label.isSuccess
+      ? ""
+      : selected?.id || "";
+  const refreshMembership = useMembershipRefresh(
+    "servers",
+    !guild && needMembers && members.isSuccess,
+  );
   const needOwn =
     Boolean(guild) &&
     (embedded || self || !servers.some((item) => item.id === guild));
@@ -596,15 +678,24 @@ function WorkspaceScope() {
       </AccessCard>
     );
   }
+  if (directScan && !embedded && label.error)
+    return (
+      <LabelAccess
+        message={label.error.message}
+        status={
+          label.error instanceof ApiError ? label.error.status : undefined
+        }
+        search={scopedSearch(search, search.guild ?? "")}
+      />
+    );
   if (!guild)
     return (
       <NoServers
-        installUrl={
-          operators.data?.installUrl &&
-          `${operators.data.installUrl}${install ? `&guild_id=${install}&disable_guild_select=true` : ""}`
-        }
-        retry={retry}
+        installUrl={operators.data?.installUrl ?? members.data?.installUrl}
+        retry={refreshMembership}
         profile={!self}
+        wanted={wanted}
+        available={available}
       />
     );
   // My own profile is the Player app's Profile, for anyone who holds the app.
@@ -695,18 +786,6 @@ function WorkspaceScope() {
     ((!operator && !self) || (embedded && pathname === "/"))
   )
     return <OwnProfileRedirect guild={guild} />;
-  if (directScan && !embedded && (label.error || label.data?.guildId !== guild))
-    return (
-      <LabelAccess
-        message={
-          label.error?.message || "Operator access required for this label."
-        }
-        status={
-          label.error instanceof ApiError ? label.error.status : undefined
-        }
-        search={scopedSearch(search, guild)}
-      />
-    );
   const scope = { guild, operator, manager, server, servers };
   if (scanner)
     return (
@@ -1151,10 +1230,8 @@ function DashboardShell({
   );
   const selectServer = (id: string) => {
     rememberServer(id);
-    const destination =
-      pathname === "/profile" && search.id ? "/profiles" : pathname;
     void navigate({
-      to: destination,
+      to: switchedPage(pathname, search),
       search: scopedSearch(search, id),
       replace: menu,
     });
