@@ -6,6 +6,7 @@ import type { Settings } from "../src/settings";
 import {
   admin,
   channelId,
+  creation,
   guildId,
   interaction,
   nextId,
@@ -212,6 +213,32 @@ describe("dashboard grants", () => {
     expect(await servers(cookie)).toMatchObject([grants]);
     expect(await profile(cookie)).toMatchObject(grants);
     expect(await home(cookie)).toBeUndefined();
+  });
+  it("retires live roster access when the server picker refreshes after a role loss", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    await configure(roles.organizer);
+    const actor = { roles: [roles.sharpener, roles.manager], permissions: "0" };
+    const cookie = await signIn(actor);
+    const headers = { Cookie: cookie, "X-Sharpen-Guild": guildId };
+    const poll = () =>
+      SELF.fetch(
+        `https://sharpen.example/api/event-roster?guild=${guildId}&event=${session.id}&live=1`,
+        { headers },
+      );
+    expect(await servers(cookie)).toMatchObject([{ operator: true }]);
+    expect((await poll()).status).toBe(200);
+    const verified = outbound.mock.calls.length;
+    expect((await poll()).status).toBe(200);
+    expect(outbound.mock.calls.length).toBe(verified);
+
+    actor.roles = [];
+    expect(await servers(cookie, true)).toEqual([]);
+    expect((await poll()).status).toBe(403);
+    expect(
+      (await SELF.fetch("https://sharpen.example/api/settings", { headers }))
+        .status,
+    ).toBe(403);
   });
   it("checks live access despite a warm server list and refreshes after module and role loss", async () => {
     await configure(roles.organizer);
