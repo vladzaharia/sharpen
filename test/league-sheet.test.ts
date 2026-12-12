@@ -430,6 +430,11 @@ describe("game sheet apply", () => {
       ctx.person("a", "Ann", "900019");
       ctx.person("b", "Bea", "900003");
       ctx.person("c", "Cy");
+      ctx.person("d", "Dee", "900006");
+      ctx.person("e", "Eli", "900021");
+      ctx.sql.exec(
+        "UPDATE people SET number = '0' WHERE id IN ('a', 'c', 'd', 'e')",
+      );
       await ctx.night(NOW);
       const stats = ctx.stats();
       // Both sides, the two goalies of ours by ref, every line from team stats.
@@ -453,6 +458,28 @@ describe("game sheet apply", () => {
       expect(
         stats.find((r) => r.goalie === 1 && r.league_team_ref !== OURS),
       ).toMatchObject({ goals_against: 2, saves: 19 });
+      // The captured away team dressed one goalie and two skaters with jersey 0.
+      const zeros = ctx.sql
+        .exec(
+          "SELECT player_ref, goalie FROM game_player_stats WHERE game_ref = ? AND league_team_ref = ? AND sheet_number = '0' ORDER BY player_ref",
+          GAME_REF,
+          OURS,
+        )
+        .toArray();
+      expect(zeros).toEqual([
+        { player_ref: "900006", goalie: 1 },
+        { player_ref: "900019", goalie: 0 },
+        { player_ref: "900021", goalie: 0 },
+      ]);
+      expect(
+        ctx.sql
+          .exec(
+            "SELECT scorer_ref FROM game_goals WHERE game_ref = ? AND league_team_ref = ? ORDER BY scorer_ref",
+            GAME_REF,
+            OURS,
+          )
+          .toArray(),
+      ).toEqual([{ scorer_ref: "900003" }, { scorer_ref: "900019" }]);
       const goals = ctx.sql
         .exec<{ league_team_ref: string; strength: string }>(
           "SELECT league_team_ref, strength FROM game_goals ORDER BY seq",
@@ -470,6 +497,18 @@ describe("game sheet apply", () => {
         },
         {
           person_id: "b",
+          status: "here",
+          source: "game-sheet",
+          sheet_played: 1,
+        },
+        {
+          person_id: "d",
+          status: "here",
+          source: "game-sheet",
+          sheet_played: 1,
+        },
+        {
+          person_id: "e",
           status: "here",
           source: "game-sheet",
           sheet_played: 1,
