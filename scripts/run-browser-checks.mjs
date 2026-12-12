@@ -7,6 +7,7 @@ const suites = [
   "settings-browser-check",
   "setup-browser-check",
   "profile-browser-check",
+  "brand-kit-check",
   "apps-browser-check",
   "hosts-browser-check",
   "gameday-browser-check",
@@ -22,7 +23,7 @@ const suites = [
 ];
 
 const groups = {
-  profile: { suites: ["profile-browser-check"] },
+  profile: { suites: ["profile-browser-check", "brand-kit-check"] },
   "gameday-1": {
     suites: [
       "gameday-browser-check",
