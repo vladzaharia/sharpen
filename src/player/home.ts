@@ -28,20 +28,22 @@ const WEEK = 7 * DAY;
 /** Home: my next game, what needs me in the next seven days by deadline, then what is only news, then my last game. Mine only. */
 export function homeView(ctx: PlayerCtx): PlayerHome {
   const { sql, now } = ctx;
-  const hero = heroFor(ctx);
+  const teams = playerTeams(ctx);
+  const teamIds = teams.map((team) => team.id);
+  const hero = heroFor(ctx, teams);
   const stream: StreamItem[] = myAsks(ctx).map((ask) => ({
     kind: "ask",
     actBy: ask.until,
     ask,
   }));
-  const mine = (teamId: string) => ctx.rank(teamId) !== null;
   for (const row of gamesOf(
     ctx,
+    { teams },
     "games.starts_at > ? AND games.starts_at <= ? AND games.status = 'scheduled' ORDER BY games.starts_at, games.id",
     now,
     now + WEEK,
   )) {
-    if (!mine(row.team_id) || row.id === hero?.game.id) continue;
+    if (row.id === hero?.game.id) continue;
     const game = gameRow(ctx, row);
     stream.push(
       game.reconfirm
@@ -73,7 +75,6 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
           startsAt: s.startsAt,
           session: iceSession(arena, s, defaultAs(ctx)),
         });
-  const teamIds = playerTeams(ctx).map((t) => t.id);
   for (const event of eventsFor(sql, teamIds, now, now + WEEK, {
     personId: ctx.personId,
     now,
@@ -92,15 +93,12 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
   );
   const last = gamesOf(
     ctx,
-    "games.status IN ('final','forfeit') AND games.starts_at <= ? ORDER BY games.starts_at DESC, games.id LIMIT 5",
+    { teams },
+    "games.status IN ('final','forfeit') AND games.starts_at <= ? ORDER BY games.starts_at DESC, games.id LIMIT 2",
     now,
-  ).find((row) => mine(row.team_id) && row.id !== hero?.game.id);
-  const teams = playerTeams(ctx);
+  ).find((row) => row.id !== hero?.game.id);
   return {
-    ...gameDayFlag(
-      ctx,
-      teams.map((t) => t.id),
-    ),
+    ...gameDayFlag(ctx, teamIds),
     hero,
     stream,
     lastGame: last ? gameRow(ctx, last) : null,

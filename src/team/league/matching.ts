@@ -258,6 +258,9 @@ export const playerTarget = (
   player: string,
 ) => `${provider}:${league}:${player}`;
 
+const CURRENT_LINK =
+  "l.conflict IS NULL AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM team_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)";
+
 export type CurrentLink = {
   team_id: string;
   provider: string;
@@ -271,7 +274,7 @@ export function currentLinks(sql: Sql): CurrentLink[] {
     .exec<CurrentLink>(
       `SELECT l.team_id, l.provider, l.league_ref, l.season_ref, l.league_team_ref FROM team_league_links l
        JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
-       WHERE l.conflict IS NULL AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM team_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)
+       WHERE ${CURRENT_LINK}
        ORDER BY t.name, l.team_id`,
     )
     .toArray();
@@ -300,7 +303,7 @@ export function currentRoster(sql: Sql, personId?: string): RosterRow[] {
        ${personId === undefined ? "" : "JOIN player_league_links pl ON pl.provider = r.provider AND pl.league_ref = r.league_ref AND pl.player_ref = r.player_ref AND pl.conflict IS NULL AND pl.person_id = ?"}
        LEFT JOIN league_players p ON p.provider = r.provider AND p.league_ref = r.league_ref AND p.player_ref = r.player_ref
        LEFT JOIN league_teams lt ON lt.provider = r.provider AND lt.league_ref = r.league_ref AND lt.season_ref = r.season_ref AND lt.league_team_ref = r.league_team_ref
-       WHERE l.conflict IS NULL AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM team_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)
+       WHERE ${CURRENT_LINK}
        ORDER BY t.name, r.roster_number, r.player_ref`,
       ...(personId === undefined ? [] : [personId]),
     )
@@ -395,7 +398,28 @@ export function refreshPlayerSuggestions(sql: Sql): {
   confidence: number;
   evidence: string[];
 }[] {
-  const roster = currentRoster(sql);
+  // A league sheet can introduce a substitute before the roster does. It supplies a name for matching, never roster membership.
+  const sheetPlayers = sql
+    .exec<
+      Pick<
+        RosterRow,
+        | "team_id"
+        | "provider"
+        | "league_ref"
+        | "player_ref"
+        | "roster_number"
+        | "name"
+      >
+    >(`
+    SELECT DISTINCT l.team_id, l.provider, l.league_ref, s.player_ref, '' AS roster_number, p.name
+    FROM team_league_links l JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
+    JOIN games g ON g.team_id = l.team_id AND g.provider = l.provider AND g.league_ref = l.league_ref AND g.season_ref = l.season_ref AND g.archived_at IS NULL
+    JOIN game_player_stats s ON s.provider = g.provider AND s.league_ref = g.league_ref AND s.game_ref = g.game_ref AND s.league_team_ref = l.league_team_ref AND s.source = 'league'
+    JOIN league_players p ON p.provider = s.provider AND p.league_ref = s.league_ref AND p.player_ref = s.player_ref
+    WHERE ${CURRENT_LINK}
+  `)
+    .toArray();
+  const roster = [...currentRoster(sql), ...sheetPlayers];
   const ignored = new Set(
     sql
       .exec<{ subject: string }>(

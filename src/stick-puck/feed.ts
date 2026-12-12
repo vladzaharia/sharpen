@@ -172,6 +172,15 @@ export class RinkFeed extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS interest (server_id TEXT NOT NULL, rink_id TEXT NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (server_id, rink_id));
       CREATE TABLE IF NOT EXISTS interest_servers (server_id TEXT PRIMARY KEY, seen_at INTEGER NOT NULL, digest TEXT NOT NULL);
     `);
+    if (
+      !ctx.storage.sql
+        .exec<{ name: string }>("PRAGMA table_info(interest_servers)")
+        .toArray()
+        .some(({ name }) => name === "revision")
+    )
+      ctx.storage.sql.exec(
+        "ALTER TABLE interest_servers ADD COLUMN revision INTEGER NOT NULL DEFAULT 0",
+      );
     // Tables made before spots or drop-ins lack the columns.
     const columns = ctx.storage.sql
       .exec<{ name: string }>("PRAGMA table_info(sessions)")
@@ -311,13 +320,16 @@ export class RinkFeed extends DurableObject<Env> {
     rinks.sort();
     const digest = sha256Hex(new TextEncoder().encode(JSON.stringify(rinks)));
     const stored = this.sql
-      .exec<{ seen_at: number; digest: string }>(
-        "SELECT seen_at, digest FROM interest_servers WHERE server_id = ?",
+      .exec<{ seen_at: number; digest: string; revision: number }>(
+        "SELECT seen_at, digest, revision FROM interest_servers WHERE server_id = ?",
         interest.serverId,
       )
       .toArray()[0];
+    const revision = interest.revision ?? 0;
+    if (stored && revision < stored.revision) return false;
     const changed = stored?.digest !== digest;
-    if (!changed && now - (stored?.seen_at ?? 0) < DAY) return false;
+    if (!changed && revision === stored?.revision && now - stored.seen_at < DAY)
+      return false;
     this.ctx.storage.transactionSync(() => {
       if (changed) {
         this.sql.exec(
@@ -338,10 +350,11 @@ export class RinkFeed extends DurableObject<Env> {
           interest.serverId,
         );
       this.sql.exec(
-        "INSERT INTO interest_servers (server_id, seen_at, digest) VALUES (?, ?, ?) ON CONFLICT(server_id) DO UPDATE SET seen_at = excluded.seen_at, digest = excluded.digest",
+        "INSERT INTO interest_servers (server_id, seen_at, digest, revision) VALUES (?, ?, ?, ?) ON CONFLICT(server_id) DO UPDATE SET seen_at = excluded.seen_at, digest = excluded.digest, revision = excluded.revision",
         interest.serverId,
         now,
         digest,
+        revision,
       );
       this.kv.put("registered", true);
     });
@@ -380,13 +393,13 @@ export class RinkFeed extends DurableObject<Env> {
     if (!pack) throw new Error("unknown pack");
     const { start, end } = weekBounds(from, pack.timeZone);
     const now = Date.now();
-    const followed = interest ? new Set(interest.rinks) : undefined;
-    // Newly wanted rinks are fetched without waiting for the alarm that was set before they were; the wake honours the spacing, the caps and the budget like any other.
-    const widened = interest ? this.record(pack, interest, now) : false;
     const today = localDate(Math.floor(now / 1000), pack.timeZone);
     const away = Temporal.PlainDate.from(from).since(mondayOf(today)).days;
     if (Math.abs(away) > WINDOW_WEEKS * 7)
       throw new Error(`too far from today: ${from}`);
+    const followed = interest ? new Set(interest.rinks) : undefined;
+    // Newly wanted rinks are fetched without waiting for the alarm that was set before they were; the wake honours the spacing, the caps and the budget like any other.
+    const widened = interest ? this.record(pack, interest, now) : false;
     const fetched =
       from <= this.range(pack, now).to &&
       end > Math.floor((now - PRUNE_MS) / 1000);
@@ -912,7 +925,7 @@ export class RinkFeed extends DurableObject<Env> {
     const cookie = cookieJar(hop?.cookie ?? "", result.setCookie ?? [], now);
     if (!result.ok) {
       if (result.location && (result.status ?? 0) < 400) {
-        const target = this.redirectTarget(url, result.location, true);
+        const target = this.redirectTarget(url, result.location);
         const hops = (hop?.hops ?? 0) + 1;
         if (!target || hops > HANDSHAKE_HOPS || cookie.length > COOKIE_MAX)
           return failed("redirect");
@@ -969,7 +982,16 @@ export class RinkFeed extends DurableObject<Env> {
     const stored = this.kv.get<RobotsHop>(`robotsRedirect:${url.host}`);
     const followed = typeof stored === "object" ? stored : undefined;
     this.kv.delete(`robotsRedirect:${url.host}`);
-    const from = followed?.url ?? `${url.origin}/robots.txt`;
+    const block = () =>
+      this.kv.put<Robots>(`robots:${url.host}`, {
+        text: "User-agent: *\nDisallow: /\n",
+        readAt: now,
+      });
+    // Pending redirects may predate the current pack and its approved hosts.
+    const from = followed
+      ? this.redirectTarget(url, followed.url, pack)
+      : `${url.origin}/robots.txt`;
+    if (!from) return block();
     // Each hop counts and spaces against the host it asks, whichever host the gated request is for.
     this.count(pack, now, new URL(from).host);
     const result = await fetchSource({
@@ -991,7 +1013,7 @@ export class RinkFeed extends DurableObject<Env> {
         this.kv.put<Robots>(`robots:${url.host}`, { text: "", readAt: now });
         return;
       }
-      const target = this.redirectTarget(new URL(from), result.location, false);
+      const target = this.redirectTarget(new URL(from), result.location, pack);
       const hops = (followed?.hops ?? 0) + 1;
       if (target && hops <= ROBOTS_HOPS) {
         this.kv.put<RobotsHop>(`robotsRedirect:${url.host}`, {
@@ -1001,11 +1023,7 @@ export class RinkFeed extends DurableObject<Env> {
         return;
       }
       // A non-https redirect, a loop or more than five hops blocks the host until the next robots check.
-      this.kv.put<Robots>(`robots:${url.host}`, {
-        text: "User-agent: *\nDisallow: /\n",
-        readAt: now,
-      });
-      return;
+      return block();
     }
     const status = Number(/^status (\d+)$/.exec(result.reason)?.[1]);
     if (status >= 400 && status < 500 && status !== 429) {
@@ -1032,16 +1050,21 @@ export class RinkFeed extends DurableObject<Env> {
     }
   }
 
-  /** The redirect target when it is https (and on the same host when `sameHost`), else null. */
+  /** Data stays on its origin. A robots file can also live on another host declared by this pack. */
   private redirectTarget(
     url: URL,
     location: string,
-    sameHost: boolean,
+    pack?: Pack,
   ): string | null {
     try {
       const target = new URL(location, url);
       return target.protocol === "https:" &&
-        (!sameHost || target.host === url.host) &&
+        !target.port &&
+        (target.host === url.host ||
+          (pack &&
+            [...packHosts(pack).values()].some((hosts) =>
+              hosts.has(target.host),
+            ))) &&
         !target.username &&
         !target.password
         ? target.href

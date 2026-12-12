@@ -195,6 +195,16 @@ export function setPicks(
   return true;
 }
 
+/** A complete, nonempty Discord member listing is the evidence that someone left. */
+export function forgetDepartedGoing(sql: SqlStorage) {
+  const gone = "user_id NOT IN (SELECT discord_id FROM member_sync_seen)";
+  if (!sql.exec("SELECT 1 FROM member_sync_seen LIMIT 1").toArray().length)
+    return;
+  sql.exec(`UPDATE sp_arenas SET going_rev = going_rev + 1 WHERE (pack_id, week_start, rink_id) IN
+    (SELECT pack_id, week_start, rink_id FROM sp_going WHERE ${gone})`);
+  sql.exec(`DELETE FROM sp_going WHERE ${gone}`);
+}
+
 const isMonday = (date: string) => {
   try {
     return (

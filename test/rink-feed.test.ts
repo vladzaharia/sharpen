@@ -1013,36 +1013,40 @@ describe("robots", () => {
     expect(bondCalls()).toHaveLength(1);
   });
 
-  it("follows a redirect to another host and applies its file", async () => {
-    site.robots = (host) =>
+  it("follows a redirect to another pack host and applies its file", async () => {
+    site.robots = (host, url) =>
       host === BOND
         ? new Response(null, {
             status: 302,
-            headers: { Location: "https://example.com/robots.txt" },
+            headers: {
+              Location: "https://api.daysmartrecreation.com/bond/robots.txt",
+            },
           })
         : new Response(
-            host === "example.com"
+            url.pathname === "/bond/robots.txt"
               ? "User-agent: *\nDisallow: /private\n"
               : "User-agent: *\nAllow: /\n",
           );
     await start();
     await drain(START + HOUR);
     expect(
-      site.calls.filter((c) => new URL(c.url).host === "example.com"),
+      site.calls.filter((c) => new URL(c.url).pathname === "/bond/robots.txt"),
     ).toHaveLength(1);
     expect(bondCalls()).toHaveLength(1);
   });
 
   it("applies the file of the host a redirect ends at", async () => {
     expectLogs("rink_source_failed");
-    site.robots = (host) =>
+    site.robots = (host, url) =>
       host === BOND
         ? new Response(null, {
             status: 302,
-            headers: { Location: "https://example.com/robots.txt" },
+            headers: {
+              Location: "https://api.daysmartrecreation.com/bond/robots.txt",
+            },
           })
         : new Response(
-            host === "example.com"
+            url.pathname === "/bond/robots.txt"
               ? "User-agent: *\nDisallow: /\n"
               : "User-agent: *\nAllow: /\n",
           );
@@ -1152,13 +1156,15 @@ describe("robots", () => {
   });
 
   it("a second hop to a front page ends the chain as no file", async () => {
-    site.robots = (host) =>
+    site.robots = (host, url) =>
       host === BOND
         ? new Response(null, {
             status: 302,
-            headers: { Location: "https://example.com/robots.txt" },
+            headers: {
+              Location: "https://api.daysmartrecreation.com/bond/robots.txt",
+            },
           })
-        : host === "example.com"
+        : url.pathname === "/bond/robots.txt"
           ? new Response(null, {
               status: 301,
               headers: { Location: "http://www.example.com" },
@@ -1167,11 +1173,31 @@ describe("robots", () => {
     await start();
     await drain(START + HOUR);
     expect(
-      site.calls.filter((c) => new URL(c.url).host === "example.com"),
+      site.calls.filter((c) => new URL(c.url).pathname === "/bond/robots.txt"),
     ).toHaveLength(1);
     expect(bondRobotsCalls()).toHaveLength(1);
     expect(site.calls.some((c) => c.url.startsWith("http://"))).toBe(false);
     expect(bondCalls()).toHaveLength(1);
+  });
+
+  it("blocks an undeclared robots origin, including a hop saved before a restart", async () => {
+    expectLogs("rink_source_failed");
+    const elsewhere = "https://unlisted.example/robots.txt";
+    redirectBond(elsewhere);
+    await start();
+    await runInDurableObject(feed(), (_, state) =>
+      state.storage.kv.put(`robotsRedirect:${BOND}`, {
+        url: elsewhere,
+        hops: 1,
+      }),
+    );
+    await drain(START + HOUR);
+    expect(site.calls.some((call) => call.url === elsewhere)).toBe(false);
+    expect(bondCalls()).toHaveLength(0);
+    expect((await rinkRow("everett")).last_error).toBe("robots");
+    await drain(START + 30 * HOUR);
+    expect(site.calls.some((call) => call.url === elsewhere)).toBe(false);
+    expect((await rinkRow("everett")).last_error).toBe("robots");
   });
 
   it("a Location that cannot be parsed blocks the host", async () => {
@@ -1707,20 +1733,23 @@ describe("league games", () => {
   });
 
   it("a worst-case day stays within the ceiling: every paged request on two pages, both kinds of games, both companies, 20 searches", async () => {
-    // This case counts requests. Real page headers exercise the second fetch
-    // without folding the same event records into every refresh of the day.
-    const pages = [1, 2].map((page) =>
-      JSON.stringify({
+    // Successful listings still page and refresh on the normal cadence. The
+    // parser and stored rows are covered by the focused schedule and game tests.
+    const listing = (page: number, lastPage: number) =>
+      Response.json({
         data: [],
-        included: [],
-        meta: { page: { "current-page": page, "last-page": 2 } },
-      }),
-    );
-    const paged = (page: number) => new Response(pages[page - 1]);
-    site.krakenDropIn = paged;
-    site.snoking = paged;
-    site.snokingDropIn = paged;
-    site.games = (_company, page) => paged(page);
+        meta: { page: { "current-page": page, "last-page": lastPage } },
+      });
+    const twoPages = (page: number) => listing(page, 2);
+    site.krakenDropIn = twoPages;
+    site.snoking = twoPages;
+    site.snokingDropIn = twoPages;
+    site.kraken = () => listing(1, 1);
+    site.games = (_company, page) => twoPages(page);
+    site.rectimes = () => Response.json([]);
+    // Bond's listing must contain a slot to distinguish it from a missing feed.
+    const bond = bondPage(bondSlots().slice(0, 1));
+    site.bond = () => new Response(bond);
     // A full Pacific day: 2 December from midnight.
     const midnight = Date.parse("2026-12-02T08:00:00Z");
     vi.setSystemTime(midnight);
@@ -1737,12 +1766,34 @@ describe("league games", () => {
     }
     await drain(midnight + DAY - 1);
     const day = site.calls.filter((c) => c.at >= midnight);
-    const secondPages = day
-      .map((call) => new URL(call.url).searchParams)
-      .filter((query) => query.get("page[number]") === "2");
-    expect(new Set(secondPages.map((query) => query.get("company")))).toEqual(
-      new Set(["kraken", "snoking"]),
+    const pages = new Set<string>();
+    for (const call of day) {
+      const url = new URL(call.url);
+      if (url.pathname !== "/v1/events") continue;
+      const query = url.searchParams;
+      const company = query.get("company");
+      const lane =
+        query.get("filter[event_type_id]") ??
+        query.get("filter[homeTeam.name__like]");
+      pages.add(`${company}:${lane}:${query.get("page[number]") ?? "1"}`);
+    }
+    expect(pages).toEqual(
+      new Set([
+        "kraken:%Stick%Puck%:1",
+        "kraken:%Drop%:1",
+        "kraken:%Drop%:2",
+        "kraken:g:1",
+        "kraken:g:2",
+        "snoking:13:1",
+        "snoking:13:2",
+        "snoking:9:1",
+        "snoking:9:2",
+        "snoking:g:1",
+        "snoking:g:2",
+      ]),
     );
+    expect(bondCalls().length).toBeGreaterThan(0);
+    expect(day.some((call) => call.url.includes("/bookings/"))).toBe(true);
     expect(named().length).toBe(20);
     expect(day.length).toBeLessThanOrEqual(DAY_CEILING);
   });

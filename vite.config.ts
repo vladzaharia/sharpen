@@ -1,7 +1,9 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // The Cloudflare plugin also reads .env and copies credentials into process.env.
+  envDir: command === "build" ? false : undefined,
   plugins: [
     cloudflare(),
     {
@@ -50,4 +52,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

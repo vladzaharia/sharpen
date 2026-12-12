@@ -309,6 +309,20 @@ describe("weekly posts", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("makes no edit when a session with no published capacity starts", async () => {
+    const sessions = fixtureSessions().map(
+      ({ spots: _spots, goalies: _goalies, ...session }) => session,
+    );
+    feed.weeks.set(WEEK, snapshotOf(WEEK, sessions, "no-capacity"));
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    const first = sessions.find((s) => s.rinkId === "kraken") as Session;
+    calls.length = 0;
+    vi.setSystemTime(first.startsAt * 1000 + MINUTE_MS);
+    await pass();
+    expect(sent("PATCH")).toEqual([]);
+  });
+
   it("keeps the posts as they were when the feed is unreachable", async () => {
     now("2026-12-14T02:00:00Z");
     await pass();
@@ -689,10 +703,11 @@ describe("an arena that does not fit", () => {
     const renton = fixtureSessions().filter(
       (s) => s.rinkId === "snoking-renton",
     );
-    const huge = Array.from({ length: 400 }, (_, i): Session => {
-      const base = renton[0] as Session;
-      return { ...base, ref: `huge-${i}` };
-    });
+    const base = renton[0] as Session;
+    const huge = [
+      { ...base, ref: "normal", surface: "East" },
+      { ...base, ref: "unrenderable", surface: "x".repeat(4100) },
+    ];
     feed.weeks.set(
       WEEK,
       snapshotOf(

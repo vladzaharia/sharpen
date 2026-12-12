@@ -5,6 +5,7 @@ import {
   parseScoresheet,
   parseSummary,
   parseTeamStats,
+  repeatedGoalieTotals,
   type ScoresheetPage,
   type SummaryPage,
   type TeamStatsPage,
@@ -24,6 +25,12 @@ function composeSheet(gameRef: string, staged: Staged): LeagueSheetRecord {
   const summary = staged.summary?.page;
   const scoresheet = staged.scoresheet?.page;
   const stats = staged.teamStats?.page;
+  const sharedTotals = (side: "home" | "away") =>
+    repeatedGoalieTotals(
+      (stats?.goalies ?? []).filter((g) => g.side === side),
+      summary?.score?.[side === "home" ? "away" : "home"],
+    );
+  const shared = { home: sharedTotals("home"), away: sharedTotals("away") };
   const strength = (goal: SummaryPage["goals"][number]) =>
     scoresheet?.goals.find(
       (g) =>
@@ -68,10 +75,10 @@ function composeSheet(gameRef: string, staged: Staged): LeagueSheetRecord {
               playerRef: g.playerRef,
               name: g.name,
               number: g.number,
-              shotsAgainst: g.shotsAgainst,
-              goalsAgainst: g.goalsAgainst,
-              saves: g.saves,
-              minutes: g.minutes,
+              shotsAgainst: shared[g.side] ? null : g.shotsAgainst,
+              goalsAgainst: shared[g.side] ? null : g.goalsAgainst,
+              saves: shared[g.side] ? null : g.saves,
+              minutes: shared[g.side] ? null : g.minutes,
             },
           ]
         : [],

@@ -31,9 +31,9 @@ import {
   SUB_WAITLIST,
 } from "../../../../src/copy";
 import { ASK_STOP_BEFORE, askStep } from "../../../../src/team/timing";
-import { ApiError } from "../../../client";
 import { Segmented } from "../../../team/segmented";
 import { Badge, Button, Empty, Failure, Pending } from "../../../ui";
+import { readFailure } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { Jersey } from "../parts";
 import { HeldNotice, whenWords } from "../sub-parts";
@@ -126,13 +126,7 @@ export function FindSubPanel({
   if (read.error)
     return (
       <Failure
-        error={
-          !online ||
-          !(read.error instanceof ApiError) ||
-          read.error.status === 0
-            ? new Error("You are offline.")
-            : read.error
-        }
+        error={readFailure(read.error, online)}
         retry={() => void read.refetch()}
       />
     );

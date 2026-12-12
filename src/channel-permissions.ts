@@ -8,6 +8,7 @@ import {
   storedChannel,
 } from "./core/slots";
 import { DiscordError, discordRequest } from "./discord";
+import type { Env } from "./env";
 import {
   ADMINISTRATOR,
   CREATE_PRIVATE_THREADS,
@@ -196,6 +197,41 @@ export const healthReads = (roles?: GuildRole[]): HealthReads => ({
   channels: new Map(),
 });
 
+/** Reads the bot's permissions in a channel. A settings render can share its guild and channel reads. */
+export async function botChannelPermissions(
+  env: Pick<Env, "DISCORD_APPLICATION_ID" | "DISCORD_BOT_TOKEN">,
+  guildId: string,
+  channelId: string,
+  reads: HealthReads = healthReads(),
+) {
+  const botId = env.DISCORD_APPLICATION_ID;
+  const get = <T>(path: string) =>
+    discordRequest<T>("GET", path, undefined, env.DISCORD_BOT_TOKEN);
+  reads.guild ??= Promise.all([
+    get<{ roles: string[] }>(`/guilds/${guildId}/members/${botId}`),
+    reads.roles
+      ? Promise.resolve(reads.roles)
+      : get<GuildRole[]>(`/guilds/${guildId}/roles`),
+  ]);
+  let read = reads.channels.get(channelId);
+  if (!read) {
+    read = get<ChannelInfo>(`/channels/${channelId}`);
+    reads.channels.set(channelId, read);
+  }
+  const [[member, roles], channel] = await Promise.all([reads.guild, read]);
+  const granted =
+    channel?.guild_id !== undefined && channel.guild_id !== guildId
+      ? 0n
+      : channelPermissions(
+          guildId,
+          botId,
+          member?.roles ?? [],
+          roles ?? [],
+          channel?.permission_overwrites ?? [],
+        );
+  return { channel, granted };
+}
+
 /**
  * What `slotHealth` last found for a slot, with no Discord call: the one derivation of a slot
  * that has no usable channel, and of the stored state for one that has. Anything that counts
@@ -239,34 +275,18 @@ export async function slotHealth(
   if (!env || !guildId)
     throw new Error("slotHealth needs the server and its bindings");
   const known = `slot-health:${slotId}:${teamId ?? ""}`;
-  const botId = env.DISCORD_APPLICATION_ID;
-  const get = <T>(path: string) =>
-    discordRequest<T>("GET", path, undefined, env.DISCORD_BOT_TOKEN);
-  reads.guild ??= Promise.all([
-    get<{ roles: string[] }>(`/guilds/${guildId}/members/${botId}`),
-    reads.roles
-      ? Promise.resolve(reads.roles)
-      : get<GuildRole[]>(`/guilds/${guildId}/roles`),
-  ]);
-  let read = reads.channels.get(channelId);
-  if (!read) {
-    read = get<ChannelInfo>(`/channels/${channelId}`);
-    reads.channels.set(channelId, read);
-  }
   let state: SlotHealth;
   try {
-    const [[member, roles], channel] = await Promise.all([reads.guild, read]);
+    const { channel, granted } = await botChannelPermissions(
+      env,
+      guildId,
+      channelId,
+      reads,
+    );
     if (channel?.guild_id !== undefined && channel.guild_id !== guildId) {
       forgetVerified(core.storage, channelId);
       state = "missing";
     } else {
-      const granted = channelPermissions(
-        guildId,
-        botId,
-        member?.roles ?? [],
-        roles ?? [],
-        channel?.permission_overwrites ?? [],
-      );
       const needs = SLOT_REGISTRY[slotId].needs;
       const allowed =
         needs === "thread"

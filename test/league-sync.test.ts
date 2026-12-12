@@ -846,6 +846,32 @@ describe("precedence", () => {
     });
   });
 
+  it("asks again when the league changes a score the Captain previously kept", async () => {
+    await inServer(({ sql, blue, apply, link, reviews }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      sql.exec(
+        "UPDATE games SET status = 'final', result_source = 'ca', goals_for = 4, goals_against = 1, decided_in = 'REG', result = 'W'",
+      );
+      const report = (score: [number, number], offset: number) =>
+        apply(teamBatch([{ ref: "880001", score }]), NOW + offset);
+      report([1, 4], 60);
+      decideReview(
+        sql,
+        ranked(blue, "captain"),
+        NOW + 90,
+        only(reviews("result")).id,
+        "keep",
+      );
+      report([1, 4], 120);
+      expect(reviews("result")).toHaveLength(1);
+      report([2, 4], 180);
+      expect(
+        reviews("result").filter((row) => row.decision === null),
+      ).toHaveLength(1);
+    });
+  });
+
   it("holds a different Unofficial result as result for a Captain to decide", async () => {
     await inServer(({ sql, blue, red, apply, link, games, reviews }) => {
       link(blue, OURS);

@@ -31,7 +31,6 @@ import type {
   Capability,
   FeedRequest,
   FeedResponse,
-  PageKind,
   Scope,
 } from "../src/team/league/provider";
 import {
@@ -359,7 +358,9 @@ describe.each(sources)("league source contract: %s", (id) => {
       for (const kind of [
         ...feed.schedule,
         ...feed.leagueWide,
-        ...(Object.keys(feed.samples) as PageKind[]),
+        ...Object.keys(feed.samples),
+        ...(feed.cacheMissing ?? []),
+        ...Object.keys(feed.minimumAgeMs ?? {}),
       ])
         expect(feed.kinds).toContain(kind);
       for (const kind of feed.schedule) expect(feed.kinds).toContain(kind);

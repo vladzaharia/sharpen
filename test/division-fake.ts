@@ -1,7 +1,4 @@
-import type {
-  LeagueDivisionRecord,
-  PageKind,
-} from "../src/team/league/provider";
+import type { LeagueDivisionRecord } from "../src/team/league/provider";
 import type { LeagueSource, Need } from "../src/team/league/source";
 import type { Cadence } from "../src/team/league/sources";
 import { SOURCE_RUNTIMES } from "../src/team/league/sources/runtimes";
@@ -34,9 +31,9 @@ export const divisionFake = {
     return at < 0 ? undefined : at;
   },
   feed: {
-    kinds: ["division", "robots"] as PageKind[],
-    schedule: [] as PageKind[],
-    leagueWide: [] as PageKind[],
+    kinds: ["division", "robots"] as string[],
+    schedule: [] as string[],
+    leagueWide: [] as string[],
     neverFetched: () => false,
     samples: { division: "/division/1" },
   },

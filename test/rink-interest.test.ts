@@ -13,6 +13,7 @@ import type { Core } from "../src/core/module";
 import type { Env } from "../src/env";
 import type { RinkFeed } from "../src/stick-puck/feed";
 import { nameKey } from "../src/stick-puck/groups";
+import { withdrawalWake, withdrawInterest } from "../src/stick-puck/interest";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { PACKS, SEATTLE } from "../src/stick-puck/packs/index";
 import { arenaWeekOf } from "../src/stick-puck/posts";
@@ -24,11 +25,7 @@ import {
   saveSpSettings,
   spSettings,
 } from "../src/stick-puck/settings";
-import {
-  stickPuckTick,
-  stickPuckWake,
-  withdrawInterest,
-} from "../src/stick-puck/tick";
+import { stickPuckTick, stickPuckWake } from "../src/stick-puck/tick";
 import {
   type Interest,
   NAMED_PREFIX,
@@ -643,7 +640,7 @@ describe("interest", () => {
       await runInDurableObject(workshop(), async (_i, state) => {
         const core = { storage: state.storage, rinks: port } as Core;
         await stickPuckTick(core);
-        expect(asked[0]).toEqual({ serverId: "ws-1", rinks: ids(1) });
+        expect(asked[0]).toMatchObject({ serverId: "ws-1", rinks: ids(1) });
         await drainScale(START + 2 * HOUR);
         await stickPuckTick(core);
         expect(message(core, "r01")).not.toContain("Schedule not available");
@@ -878,7 +875,11 @@ describe("interest", () => {
         expect(asked.filter((a) => a.pack === "scale")).toEqual([
           {
             pack: "scale",
-            interest: { serverId: "ws-1", rinks: [] },
+            interest: {
+              serverId: "ws-1",
+              rinks: [],
+              revision: expect.any(Number),
+            },
           },
         ]);
         expect(await interestOf()).toEqual([]);
@@ -889,6 +890,83 @@ describe("interest", () => {
         asked.length = 0;
         await tick();
         expect(asked.filter((a) => a.pack === "scale")).toHaveLength(0);
+      });
+
+      it("retries an old area's withdrawal after restart without delaying the new area's first pull", async () => {
+        expectLogs("module_tick_failed");
+        await turnOn();
+        await configure(ids(1));
+        await tick();
+        await runInDurableObject(workshop(), async (_i, state) => {
+          saveSpSettings(
+            state.storage.sql,
+            { area: "seattle" },
+            admin.id,
+            Date.now(),
+          );
+          const rinks = port();
+          const withFailure = {
+            ...rinks,
+            feed: (pack: string) =>
+              pack === "scale"
+                ? {
+                    week: async () => {
+                      throw new Error("feed unavailable");
+                    },
+                  }
+                : rinks.feed(pack as never),
+          } as RinkPort;
+          await stickPuckTick({ storage: state.storage, rinks: withFailure });
+          expect(
+            state.storage.sql
+              .exec("SELECT 1 FROM sp_weeks WHERE pack_id = 'seattle'")
+              .toArray().length,
+          ).toBeGreaterThan(0);
+          expect(withdrawalWake({ storage: state.storage }, "seattle")).toEqual(
+            [START + MINUTE],
+          );
+        });
+        await evictDurableObject(workshop());
+        vi.setSystemTime(START + MINUTE);
+        await tick();
+        expect(await interestOf()).toEqual([]);
+      });
+
+      it("a delayed pull cannot re-register after a pause or override the follows after resuming", async () => {
+        await turnOn();
+        await configure(ids(1));
+        await runInDurableObject(workshop(), async (_i, state) => {
+          const core = { storage: state.storage, rinks: port() };
+          const late = serve(async (from, old) => {
+            state.storage.kv.put("suspended", START);
+            await withdrawInterest(core);
+            await scaleFeed().week(from, old);
+            expect(await interestOf()).toEqual([]);
+            state.storage.kv.delete("suspended");
+            saveSpSettings(
+              state.storage.sql,
+              { follow: { all: false, regions: [], rinks: ids(4) } },
+              admin.id,
+              Date.now(),
+            );
+            await stickPuckTick(core);
+            return scaleFeed().week(from, old);
+          });
+          await stickPuckTick({ ...core, rinks: late });
+          expect(await interestOf()).toEqual([
+            { server_id: "ws-1", rink_id: "r04" },
+          ]);
+          const snapshot = state.storage.sql
+            .exec<{ snapshot: string }>(
+              "SELECT snapshot FROM sp_weeks WHERE pack_id = 'scale' LIMIT 1",
+            )
+            .one();
+          expect(
+            (JSON.parse(snapshot.snapshot) as WeekSnapshot).rinks.map(
+              (r) => r.id,
+            ),
+          ).toContain("r04");
+        });
       });
 
       it("tells it when both channels are cleared, wakes for that, and repeats safely", async () => {
@@ -989,9 +1067,7 @@ describe("interest", () => {
         };
         await run(START);
         const raced = await times();
-        expect(raced.syncedAt as number).toBeLessThan(
-          raced.changedAt as number,
-        );
+        expect(raced.syncedAt).toBeNull();
         expect(raced.wake.some((t) => t <= Date.now())).toBe(true);
         await run(START + 2 * SECOND);
         const synced = await times();

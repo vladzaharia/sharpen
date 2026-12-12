@@ -15,6 +15,7 @@ import { searchRules } from "../../../../src/team/rules/search";
 import { ApiError, get } from "../../../client";
 import { RuleLibrary, RuleTopicFilter } from "../../../team/rule-library";
 import { Badge, Button, Empty, Field, Pending } from "../../../ui";
+import { retryRead } from "../data";
 import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
 import { ListFailure } from "../home";
@@ -34,7 +35,7 @@ export default function Rules({ team, guild }: ViewProps) {
         values: { team: team.id },
         signal,
       }),
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
+    retry: retryRead,
   });
   const [text, setText] = useState("");
   const [topic, setTopic] = useState("");

@@ -7,6 +7,7 @@ import {
   denyHosts,
   linkAad,
   linkHash,
+  linkKeys,
   openLink,
   sealLink,
 } from "../src/team/league/link-secret";
@@ -19,6 +20,7 @@ import {
   readCapped,
   refusedAddress,
 } from "../src/team/league/sources/ical/guard";
+import { readStoredLink } from "../src/team/league/stored-link";
 import { teamModule } from "../src/team/module";
 import { admin, guildId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -431,6 +433,99 @@ describe("calendar link: authority and storage", () => {
     ]);
   });
 
+  it("re-seals a legacy link once across simultaneous reads and keeps its feed key after the old key is retired", async () => {
+    const team = await addTeam("Herons");
+    await setLink(admin, { teamId: team, url: LINK });
+    const next = "test-only-replacement-calendar-key-0001";
+    const ring = {
+      LEAGUE_LINK_KEYS: JSON.stringify([
+        ["spring", next],
+        ["legacy", KEY],
+      ]),
+    };
+    const retired = { LEAGUE_LINK_KEYS: JSON.stringify([["spring", next]]) };
+    await runInDurableObject(workshop(), async (instance, state) => {
+      const sql = state.storage.sql;
+      const row = () =>
+        sql
+          .exec<{
+            secret: ArrayBuffer;
+            secret_iv: ArrayBuffer;
+            link_json: string;
+          }>(
+            "SELECT secret,secret_iv,link_json FROM team_league_sources WHERE team_id=?",
+            team,
+          )
+          .one();
+      const before = row();
+      const expected = {
+        url: LINK,
+        hash: JSON.parse(before.link_json).urlHash,
+      };
+      const reads = await Promise.all([
+        readStoredLink(sql, ring, team, "ical"),
+        readStoredLink(sql, ring, team, "ical"),
+      ]);
+      expect(reads).toEqual([expected, expected]);
+      expect(await readStoredLink(sql, retired, team, "ical")).toEqual(
+        expected,
+      );
+      const after = row();
+      expect(JSON.parse(after.link_json)).toMatchObject({
+        keyId: "spring",
+        leagueRef: JSON.parse(before.link_json).leagueRef,
+        urlHash: expected.hash,
+      });
+      expect(
+        await openLink(
+          KEY,
+          { secret: after.secret, iv: after.secret_iv },
+          linkAad(team, "ical"),
+        ),
+      ).toBeNull();
+      const target = instance as unknown as { env: Env };
+      const original = target.env;
+      try {
+        target.env = { ...original, LEAGUE_LINK_KEY: "", ...retired };
+        expect(
+          await instance.teamLeagueLinkSet(admin, {
+            requestId: requestId(),
+            teamId: team,
+            url: LINK,
+          }),
+        ).toEqual({ result: { host: "calendar.example.test" } });
+        expect(JSON.parse(row().link_json)).toEqual(
+          JSON.parse(after.link_json),
+        );
+        expect(await readStoredLink(sql, retired, team, "ical")).toEqual(
+          expected,
+        );
+      } finally {
+        target.env = original;
+      }
+      const pending = readStoredLink(sql, retired, team, "ical");
+      sql.exec(
+        "UPDATE team_league_sources SET secret=NULL, secret_iv=NULL, link_json=NULL WHERE team_id=?",
+        team,
+      );
+      expect(await pending).toBeNull();
+    });
+  });
+  it("refuses unknown or ambiguous key configurations", () => {
+    for (const value of [
+      "not-json",
+      "[]",
+      JSON.stringify([["active", "short"]]),
+      JSON.stringify([
+        ["same", KEY],
+        ["same", KEY],
+      ]),
+    ]) {
+      expect(
+        linkKeys({ LEAGUE_LINK_KEY: KEY, LEAGUE_LINK_KEYS: value }),
+      ).toBeNull();
+    }
+  });
   it("is idempotent for one request, and replacing or clearing clears the secret", async () => {
     const id = await addTeam("Herons");
     const same = { requestId: requestId(), teamId: id, url: LINK };

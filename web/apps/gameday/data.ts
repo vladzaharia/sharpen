@@ -4,6 +4,14 @@ import type { GamedayHome } from "../../../src/team/gameday-home";
 import { ApiError, get } from "../../client";
 import { loadToday, todayKey } from "./game-actions";
 
+export const retryRead = (count: number, error: Error) =>
+  !(error instanceof ApiError) && count < 1;
+
+export const readFailure = (error: unknown, online: boolean) =>
+  online && error instanceof ApiError && error.status !== 0
+    ? error
+    : new Error("You are offline.");
+
 /**
  * The one place Home and the team views read the day's games, the teams and the viewer.
  * When the read changes shape, this is the file that changes.
@@ -14,7 +22,7 @@ export function useToday(guild: string, enabled = true) {
     queryFn: ({ signal }) => loadToday(guild, signal),
     enabled,
     refetchOnMount: "always",
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
+    retry: retryRead,
   });
 }
 
@@ -32,7 +40,7 @@ export function useHome(guild: string, team: string | undefined) {
       }),
     enabled: Boolean(team),
     refetchOnMount: "always",
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
+    retry: retryRead,
   });
 }
 
@@ -50,6 +58,6 @@ export function disciplineQuery(guild: string, team: string) {
         values: { team },
         signal,
       }),
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
+    retry: retryRead,
   });
 }

@@ -1,5 +1,5 @@
 name: Setup
-description: Node from .nvmrc, cached npm install, the generated client bundle, and optionally Chromium for browser checks.
+description: Node from .nvmrc, cached npm install, and optionally Chromium for browser checks.
 inputs:
   playwright:
     description: Install Chromium and its system dependencies.
@@ -12,8 +12,6 @@ runs:
         node-version-file: .nvmrc
         cache: npm
     - run: npm ci --no-audit --no-fund
-      shell: bash
-    - run: node scripts/build-client.mjs
       shell: bash
     - id: playwright
       if: inputs.playwright == 'true'

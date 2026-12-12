@@ -13,9 +13,10 @@ import {
   SUSPENDED,
 } from "../../../../src/copy";
 import type { GamedayPlayer } from "../../../../src/team/gameday-home";
-import { ApiError, get } from "../../../client";
+import { get } from "../../../client";
 import { Badge, Button, Empty, Failure, Pending, Sheet } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
+import { readFailure, retryRead } from "../data";
 import { ReliabilityRows } from "../duties";
 import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
@@ -72,20 +73,14 @@ export default function Players({ team, guild, today }: ViewProps) {
         signal,
       }),
     refetchOnMount: "always",
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
+    retry: retryRead,
   });
   const [open, setOpen] = useState<GamedayPlayer | null>(null);
   const [adding, setAdding] = useState(false);
   if (read.error)
     return (
       <Failure
-        error={
-          !online ||
-          !(read.error instanceof ApiError) ||
-          read.error.status === 0
-            ? new Error("You are offline.")
-            : read.error
-        }
+        error={readFailure(read.error, online)}
         retry={() => void read.refetch()}
       />
     );

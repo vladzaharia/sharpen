@@ -23,17 +23,17 @@ import { raiseSyncFailed, syncStoppedAlerts } from "./alerts";
 import {
   applyDivision,
   divisionJobKey,
-  recordEmptyRead,
+  dropMissingStandings,
+  finishDivisionRead,
   seasonOpen,
 } from "./division";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
-import { linkAad, linkHash, linkServers, openLink } from "./link-secret";
+import { linkHash, linkKeys, linkServers } from "./link-secret";
 import { offers, teamOffers } from "./offer";
 import { autoPlanned, stagedMissing } from "./plan";
 import {
   type FeedRequest,
   type FeedResponse,
-  type JobKind,
   LINK_FAILURE_FINAL,
   type LinkFailure,
   type Scope,
@@ -53,6 +53,7 @@ import {
 } from "./source";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./sources";
 import { forgetDue, KEPT_DONE, settleFeed } from "./stop";
+import { readStoredLink } from "./stored-link";
 import {
   type ApplyResult,
   applyBatch,
@@ -316,25 +317,17 @@ async function requestFor(
   // A server taken off the operator's allow list stops being read at once; its stored link stays sealed.
   if (source.guard && !linkServers(core.env ?? {}).includes(guildId))
     return null;
-  // The team's link, opened here and nowhere else; absent or unopenable (key changed): no request.
+  let stored: Awaited<ReturnType<typeof readStoredLink>> = null;
   const secret = async () => {
-    if (!row.team_id) return null;
-    const stored = core.storage.sql
-      .exec<{ secret: ArrayBuffer | null; secret_iv: ArrayBuffer | null }>(
-        "SELECT secret, secret_iv FROM team_league_sources WHERE team_id = ? AND source = ?",
-        row.team_id,
-        provider,
-      )
-      .toArray()[0];
-    if (!stored?.secret || !stored.secret_iv) return null;
-    return openLink(
-      core.env?.LEAGUE_LINK_KEY,
-      { secret: stored.secret, iv: stored.secret_iv },
-      linkAad(row.team_id, provider),
-    );
+    stored = row.team_id
+      ? await readStoredLink(core.storage.sql, core.env, row.team_id, provider)
+      : null;
+    return stored?.url ?? null;
   };
-  const linkName = (url: string) =>
-    linkHash(core.env?.LEAGUE_LINK_KEY, guildId, url);
+  const linkName = async (url: string) =>
+    stored?.url === url && stored.hash
+      ? stored.hash
+      : linkHash(linkKeys(core.env)?.active, guildId, url);
   return source.request(sourceJob(row), { scope, guildId, secret, linkName });
 }
 
@@ -478,22 +471,10 @@ export function leagueJobResponse(
       skip(core, row, "no source", now);
       continue;
     }
-    if (
-      row.kind === "division-stats" &&
-      [404, 410].includes(response.status) &&
-      !payloadOf(row).leagueTeamRef
-    ) {
-      // No standings page: nothing is known of the division, so it is not read. It is tried again next week.
-      skip(core, row, `division page missing (status ${response.status})`, now);
-      continue;
-    }
     if (row.kind === "division-stats" && [404, 410].includes(response.status)) {
-      // No stats page for a team: the division counts as read, so a thin one can still borrow its neighbour.
-      core.storage.transactionSync(() => {
-        if (seasonOpen(sql, payloadOf(row)))
-          recordEmptyRead(sql, payloadOf(row), now);
-      });
-      settle(core, row, { empty: true }, now);
+      const payload = payloadOf(row);
+      if (!payload.leagueTeamRef) dropMissingStandings(sql, payload);
+      skip(core, row, `division page missing (status ${response.status})`, now);
       continue;
     }
     const error = [404, 410].includes(response.status)
@@ -597,10 +578,7 @@ export function leagueJobResponse(
         // A page that did not parse whole stores nothing and is tried once more a day later.
         const error = core.storage.transactionSync(() => {
           if (!seasonOpen(sql, payloadOf(row))) return GONE;
-          if (!batch) {
-            recordEmptyRead(sql, payloadOf(row), now);
-            return null;
-          }
+          if (!batch) return "no division";
           if (!batch.division) return "no division";
           if (!batch.coverage.complete)
             return batch.warnings[0] ?? "incomplete";
@@ -610,11 +588,12 @@ export function leagueJobResponse(
             batch.division,
             now,
           );
-          // The model is rebuilt once the whole read is stored, not after every page of it.
-          if (!stored && !next?.length)
+          if (stored) return stored;
+          if (next?.length) queueNext(core, row, next, now);
+          settle(core, row, {}, now);
+          if (finishDivisionRead(sql, payloadOf(row), now))
             markSeasonDirty(sql, payloadOf(row), now);
-          if (!stored && next?.length) queueNext(core, row, next, now);
-          return stored;
+          return null;
         });
         if (error === GONE) {
           skip(core, row, "season gone", now);
@@ -624,7 +603,6 @@ export function leagueJobResponse(
           fail(core, row, error, now);
           continue;
         }
-        settle(core, row, {}, now);
       } catch (error) {
         fail(
           core,
@@ -644,7 +622,7 @@ export function leagueJobResponse(
     }
     const payload = payloadOf(row);
     const job = {
-      kind: row.kind as JobKind,
+      kind: row.kind,
       seasonRef: payload.seasonRef,
       leagueTeamRef: payload.leagueTeamRef,
       file: payload.file,

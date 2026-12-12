@@ -2,6 +2,7 @@ import { classify } from "../groups";
 import { rinkSource } from "../packs/index";
 import { addDays, assertUniqueRefs, logRejected, zonedEpoch } from "../time";
 import {
+  type Pack,
   type Rink,
   SESSION_KINDS,
   type Session,
@@ -24,6 +25,8 @@ export type ActivenetConfig = {
   instance: (typeof INSTANCES)[number];
   /** Site filters sent in the search; absent for none. */
   centers?: number[];
+  /** Public calendar that lists the individual meetings of family and adult fun hockey. */
+  seriesCalendar?: number;
   categories?: number[];
   types?: number[];
   /** Keyword sent in the search. Every rink of an instance and kind uses the same one. */
@@ -142,7 +145,11 @@ function spotsOf(item: Record<string, unknown>): Session["spots"] {
   return { left: Math.min(Math.max(left, 0), capacity), capacity };
 }
 
-type Doc = { headers: Record<string, unknown>; items: unknown[] };
+type Doc = {
+  headers: Record<string, unknown>;
+  items: unknown[];
+  centers?: unknown;
+};
 
 /** The response's headers and activities; throws when it is not a successful activity list. */
 function docOf(body: string): Doc {
@@ -151,12 +158,12 @@ function docOf(body: string): Doc {
   const items = recordOf(doc?.body)?.activity_items;
   if (headers?.response_code !== "0000" || !Array.isArray(items))
     throw new Error("activenet: not an activity list");
-  return { headers, items };
+  return { headers, items, centers: recordOf(doc?.body)?.series_centers };
 }
 
 /** The activities of a response, each with an id and a name. */
-function itemsOf(body: string): Record<string, unknown>[] {
-  const items = docOf(body).items.map((value) => {
+function itemsOf(doc: Doc): Record<string, unknown>[] {
+  const items = doc.items.map((value) => {
     const item = recordOf(value);
     if (
       !item ||
@@ -172,6 +179,89 @@ function itemsOf(body: string): Record<string, unknown>[] {
   return items;
 }
 
+const seriesId = (item: Record<string, unknown>) =>
+  whole(item.id) &&
+  (item.only_one_day === false || item.date_range_end) &&
+  typeof item.name === "string" &&
+  /^\|?(adult|family) fun hockey\|?$/i.test(item.name.trim()) &&
+  !/^cancel/i.test(
+    String(recordOf(item.urgent_message)?.status_description ?? "").trim(),
+  )
+    ? item.id
+    : null;
+
+const calendarPath = "/rest/onlinecalendar/multicenter/events";
+const calendarRequest = (request: SourceRequest) =>
+  new URL(request.url).pathname.endsWith(calendarPath);
+
+function meetingTime(value: unknown, timeZone: string): number | null {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)
+  )
+    throw new Error("activenet: malformed meeting time");
+  return zonedEpoch(value.slice(0, 10), value.slice(11), timeZone);
+}
+
+/** Expand only the meetings the public calendar actually lists. Series openings apply to the whole program. */
+function meetings(
+  centers: unknown,
+  items: Record<string, unknown>[],
+  rinks: Rink[],
+  pack: Pack,
+): Session[] {
+  if (centers === undefined) return [];
+  if (!Array.isArray(centers)) throw new Error("activenet: not a calendar");
+  const byId = new Map(
+    items.flatMap((item) => {
+      const id = seriesId(item);
+      return id === null ? [] : [[id, item] as const];
+    }),
+  );
+  const sessions: Session[] = [];
+  for (const center of centers) {
+    const group = recordOf(center);
+    if (
+      typeof group?.center_name !== "string" ||
+      !Array.isArray(group.events) ||
+      group.events.length !== group.total
+    )
+      throw new Error("activenet: missing calendar center or meetings");
+    const facility = nameKey(group.center_name);
+    const rink = rinks.find((r) => {
+      const source = sourceOf(r, "drop-in");
+      return source && nameKey(source.facility) === facility;
+    });
+    if (!rink) continue;
+    for (const raw of group.events) {
+      const event = recordOf(raw);
+      if (!event || !whole(event.event_item_id))
+        throw new Error("activenet: meeting without an activity");
+      const item = byId.get(event.event_item_id);
+      if (!item || !labelsOf(item).some((label) => nameKey(label) === facility))
+        continue;
+      const startsAt = meetingTime(event.start_time, pack.timeZone);
+      const endsAt = meetingTime(event.end_time, pack.timeZone);
+      const ref = `${item.id}:${event.start_time}`;
+      if (startsAt === null || endsAt === null || endsAt <= startsAt) {
+        logRejected(rink.id, ref);
+        continue;
+      }
+      const classified = classify(pack, "drop-in", String(item.name));
+      if (classified)
+        sessions.push({
+          rinkId: rink.id,
+          kind: "drop-in",
+          ref,
+          startsAt,
+          endsAt,
+          ...classified,
+        });
+    }
+  }
+  return sessions;
+}
+
 export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
   id: "activenet",
   name: "ActiveNet",
@@ -181,7 +271,7 @@ export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
   hostsOf: () => [HOST],
   refreshMs: REFRESH,
   reportsSpots: true,
-  maxPages: 10,
+  maxPages: 10, // The calendar read uses the same bounded cursor as search pages.
 
   isConfig(value): value is ActivenetConfig {
     const v = recordOf(value);
@@ -192,6 +282,7 @@ export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
         "adapter",
         "instance",
         "centers",
+        "seriesCalendar",
         "categories",
         "types",
         "query",
@@ -201,6 +292,10 @@ export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
       ]) &&
       INSTANCES.includes(v.instance as never) &&
       (v.centers === undefined || idList(v.centers)) &&
+      (v.seriesCalendar === undefined ||
+        (whole(v.seriesCalendar) &&
+          v.seriesCalendar > 0 &&
+          idList(v.centers))) &&
       (v.categories === undefined || idList(v.categories)) &&
       (v.types === undefined || idList(v.types)) &&
       (v.query === undefined || text(v.query)) &&
@@ -333,6 +428,14 @@ export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
         },
         maxBytes: 1_000_000,
         until: range.to,
+        ...(sources[0]?.seriesCalendar
+          ? {
+              seriesCalendar: {
+                id: sources[0].seriesCalendar,
+                activities: [] as number[],
+              },
+            }
+          : {}),
       } satisfies SourceRequest;
     });
     // One search that asks the same of both kinds is sent once and read for both.
@@ -352,8 +455,11 @@ export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
   },
 
   parse(rinks, body, pack, kinds) {
-    const items = itemsOf(body);
-    const sessions: Session[] = [];
+    const doc = docOf(body);
+    const items = itemsOf(doc);
+    const sessions: Session[] = kinds.includes("drop-in")
+      ? meetings(doc.centers, items, rinks, pack)
+      : [];
     for (const kind of kinds) {
       const candidates = rinks.filter((r) => sourceOf(r, kind));
       type Part = {
@@ -387,7 +493,7 @@ export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
         });
         if (!rink) continue;
         const source = sourceOf(rink, kind) as ActivenetConfig;
-        // A weekly series is one entry with a date range; only single days are sessions.
+        // Multi-day programs are handled through their published calendar meetings.
         if (item.only_one_day === false || item.date_range_end) continue;
         const status = recordOf(item.urgent_message)?.status_description;
         if (typeof status === "string" && /^cancel/i.test(status.trim()))
@@ -453,7 +559,16 @@ export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
   },
 
   merge(bodies) {
-    const docs = bodies.map(docOf);
+    const last = JSON.parse(bodies.at(-1) ?? "null");
+    const calendar = last?.body?.center_events;
+    if (
+      calendar !== undefined &&
+      (!Array.isArray(calendar) || last.headers?.response_code !== "0000")
+    )
+      throw new Error("activenet: not a successful calendar");
+    const docs = (calendar === undefined ? bodies : bodies.slice(0, -1)).map(
+      docOf,
+    );
     const seen = new Set<unknown>();
     const items = docs
       .flatMap((doc) => doc.items)
@@ -465,13 +580,25 @@ export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
       });
     return JSON.stringify({
       headers: docs[0]?.headers,
-      body: { activity_items: items },
+      body: {
+        activity_items: items,
+        ...(calendar === undefined ? {} : { series_centers: calendar }),
+      },
     });
   },
 
-  next(request, body) {
-    const { headers } = docOf(body);
-    const info = recordOf(headers.page_info);
+  next(request, body): SourceRequest | null {
+    if (calendarRequest(request)) {
+      const response = recordOf(JSON.parse(body));
+      if (
+        recordOf(response?.headers)?.response_code !== "0000" ||
+        !Array.isArray(recordOf(response?.body)?.center_events)
+      )
+        throw new Error("activenet: not a successful calendar");
+      return null;
+    }
+    const doc = docOf(body);
+    const info = recordOf(doc.headers.page_info);
     if (!whole(info?.page_number) || !whole(info.total_page))
       throw new Error("activenet: no page_info");
     const current = pageOf(request);
@@ -479,9 +606,48 @@ export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
       throw new Error(
         `activenet: asked for page ${current}, got ${info.page_number}`,
       );
-    if (current >= info.total_page) return null;
+    const series = request.seriesCalendar;
+    const activities = series
+      ? [
+          ...new Set([
+            ...series.activities,
+            ...itemsOf(doc).flatMap((item) => {
+              const id = seriesId(item);
+              return id === null ? [] : [id];
+            }),
+          ]),
+        ]
+      : [];
+    if (current >= info.total_page) {
+      if (!series || !activities.length) return null;
+      const centers = JSON.parse(request.body ?? "null").activity_search_pattern
+        .center_ids;
+      return {
+        ...request,
+        url: `${ORIGIN}/${instanceOf(request)}${calendarPath}?locale=en-US`,
+        headers: {
+          "content-type": "application/json;charset=utf-8",
+          accept: "application/json",
+        },
+        body: JSON.stringify({
+          calendar_id: series.id,
+          center_ids: centers,
+          display_all: 1,
+          search_start_time: "",
+          search_end_time: "",
+          facility_ids: [],
+          activity_category_ids: [],
+          activity_sub_category_ids: [],
+          activity_ids: activities,
+          activity_min_age: null,
+          activity_max_age: null,
+          event_type_ids: [],
+        }),
+      };
+    }
     return {
       ...request,
+      ...(series ? { seriesCalendar: { ...series, activities } } : {}),
       headers: { ...request.headers, page_info: pageInfo(current + 1) },
     };
   },

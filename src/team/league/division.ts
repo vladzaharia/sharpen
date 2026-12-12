@@ -1,6 +1,7 @@
 import type { Core } from "../../core/module";
 import { mondayOf } from "../../local-time";
 import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
+import { visibleDivisionPlayer } from "./division-rows";
 import { DAY_S, leagueDate, type Planner, resolver } from "./plan";
 import type { LeagueDivisionRecord } from "./provider";
 import { jobId, leagueSource } from "./source";
@@ -9,9 +10,6 @@ import type { JobPayload } from "./sync";
 /**
  * The weekly division read (smartmatch design I): other players' skater rows and the division's results, kept as inputs
  * for a later rating pass. Nothing here is shown, no person is made for these players and nothing links them to a user.
- *
- * Results are not read yet: no source fills `results`, so `divisionResults` returns an empty list. Thinness counts only
- * skater-games, so an empty list means "not read", never "no games played".
  */
 
 /** Below this many stored skater-games a division is thin: the next division in the source's order is read too. */
@@ -28,14 +26,6 @@ export type DivisionSeason = {
   leagueRef: string;
   seasonRef: string;
 };
-
-/**
- * Rows of a person who asked to be forgotten are never stored or read: the person's lineup tombstone (`lineup_excluded`)
- * names them through their league link. A tombstone of the league player reference alone does not exist, so a person
- * whose link was cleared before or after asking to be forgotten is not matched.
- */
-const NOT_FORGOTTEN = (table: string) =>
-  `NOT EXISTS (SELECT 1 FROM player_league_links k JOIN lineup_excluded x ON x.person_id = k.person_id WHERE k.provider = ${table}.provider AND k.league_ref = ${table}.league_ref AND k.player_ref = ${table}.player_ref)`;
 
 const ofSeason = (season: DivisionSeason, division: string) => [
   season.provider,
@@ -54,7 +44,7 @@ export function divisionWeight(
 ): number {
   return sql
     .exec<{ n: number }>(
-      `SELECT COALESCE(SUM(games), 0) AS n FROM division_skaters WHERE ${WHERE_DIVISION}`,
+      `SELECT COALESCE(SUM(games), 0) AS n FROM division_skaters WHERE ${WHERE_DIVISION} AND ${visibleDivisionPlayer("division_skaters")}`,
       ...ofSeason(season, divisionRef),
     )
     .one().n;
@@ -102,7 +92,7 @@ export function divisionSkaters(
 ): DivisionSkater[] {
   return sql
     .exec<DivisionSkater>(
-      `SELECT league_team_ref AS leagueTeamRef, player_ref AS playerRef, name, games, goals, assists, points, pim FROM division_skaters WHERE ${WHERE_DIVISION}${leagueTeamRef === undefined ? "" : " AND league_team_ref = ?"} AND ${NOT_FORGOTTEN("division_skaters")} ORDER BY league_team_ref, player_ref`,
+      `SELECT league_team_ref AS leagueTeamRef, player_ref AS playerRef, name, games, goals, assists, points, pim FROM division_skaters WHERE ${WHERE_DIVISION}${leagueTeamRef === undefined ? "" : " AND league_team_ref = ?"} AND ${visibleDivisionPlayer("division_skaters")} ORDER BY league_team_ref, player_ref`,
       ...ofSeason(season, divisionRef),
       ...(leagueTeamRef === undefined ? [] : [leagueTeamRef]),
     )
@@ -120,7 +110,7 @@ export function divisionTeamPlayers(
     skaters: divisionSkaters(sql, season, divisionRef, leagueTeamRef),
     goalies: sql
       .exec<DivisionGoalie>(
-        `SELECT league_team_ref AS leagueTeamRef, player_ref AS playerRef, name, games, save_pct AS savePct, goals_against AS goalsAgainst FROM division_goalies WHERE ${WHERE_DIVISION} AND league_team_ref = ? AND ${NOT_FORGOTTEN("division_goalies")} ORDER BY player_ref`,
+        `SELECT league_team_ref AS leagueTeamRef, player_ref AS playerRef, name, games, save_pct AS savePct, goals_against AS goalsAgainst FROM division_goalies WHERE ${WHERE_DIVISION} AND league_team_ref = ? AND ${visibleDivisionPlayer("division_goalies")} ORDER BY player_ref`,
         ...ofSeason(season, divisionRef),
         leagueTeamRef,
       )
@@ -167,13 +157,34 @@ const keyOf = (payload: JobPayload) => [
   payload.divisionRef ?? "",
 ];
 
-/** A division read that found nothing (a page that is not there, or empty): it counts as read, so a thin division can borrow. */
-export function recordEmptyRead(sql: Sql, payload: JobPayload, now: number) {
+/** A missing standings page is rediscovered from the season directory at the next weekly read. */
+export function dropMissingStandings(sql: Sql, payload: JobPayload) {
+  if (payload.standingsRef)
+    sql.exec(
+      `DELETE FROM division_pages WHERE ${WHERE_DIVISION} AND standings_ref = ?`,
+      ...keyOf(payload),
+      payload.standingsRef,
+    );
+}
+
+/** Only a whole read can establish that the division is thin enough to borrow a neighbour. */
+export function finishDivisionRead(sql: Sql, payload: JobPayload, now: number) {
+  if (
+    sql
+      .exec(
+        "SELECT 1 FROM league_jobs WHERE kind = 'division-stats' AND state <> 'done' AND json_extract(payload, '$.provider') = ? AND json_extract(payload, '$.leagueRef') = ? AND json_extract(payload, '$.seasonRef') = ? AND json_extract(payload, '$.divisionRef') = ? AND json_extract(payload, '$.week') = ? LIMIT 1",
+        ...keyOf(payload),
+        payload.week ?? "",
+      )
+      .toArray().length
+  )
+    return false;
   sql.exec(
     "INSERT OR REPLACE INTO division_reads (provider, league_ref, season_ref, division_ref, fetched_at) VALUES (?, ?, ?, ?, ?)",
     ...keyOf(payload),
     now,
   );
+  return true;
 }
 
 /** The standings page a season's division menu gave for a division, or undefined while the menu is not stored. */
@@ -205,7 +216,7 @@ export function applyDivision(
   const forgotten = new Set(
     sql
       .exec<{ player_ref: string }>(
-        "SELECT k.player_ref FROM player_league_links k JOIN lineup_excluded x ON x.person_id = k.person_id WHERE k.provider = ? AND k.league_ref = ?",
+        "SELECT player_ref FROM excluded_league_players WHERE provider = ? AND league_ref = ?",
         payload.provider,
         payload.leagueRef,
       )
@@ -275,8 +286,6 @@ export function applyDivision(
         page.standingsRef,
       );
   }
-  // A page that lists no teams (the season's menu alone) is not a read of the division.
-  if (record.teams) recordEmptyRead(sql, payload, now);
   return null;
 }
 

@@ -279,6 +279,38 @@ describe("an upload for a team with no league link", () => {
     ).toEqual([{ number: "19" }]);
   });
 
+  it("shows an uploaded player on Players and lets the manager remove just their team membership", async () => {
+    const [personId] = result(
+      await upload("roster", `${ROSTER}9,Ada Pine,Skater,\n`),
+    ).people;
+    const players = async () =>
+      (await workshop().teamPlayers(admin, { team: "t1" }))?.players;
+    expect(await players()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          personId,
+          name: "Ada Pine",
+          removable: [{ id: "t1", name: "Ice Owls" }],
+        }),
+      ]),
+    );
+    const change = {
+      action: "player-remove",
+      requestId: crypto.randomUUID(),
+      teamId: "t1",
+      personId,
+    };
+    const first = await workshop().submitTeam(admin, change);
+    expect(first).toHaveProperty("result");
+    expect(await workshop().submitTeam(admin, change)).toEqual(first);
+    expect(await players()).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ personId })]),
+    );
+    expect(
+      await rows("SELECT name FROM people WHERE name = 'Ada Pine'"),
+    ).toEqual([{ name: "Ada Pine" }]);
+  });
+
   it("two uploads of one file add each game once", async () => {
     const text = `${SCHEDULE}2030-01-09,7:00 PM,North Rink,Wolves,yes\n2030-01-16,8:00 PM,South Rink,Wolverines of the Northern Valley,no\n`;
     const [a, b] = await Promise.all([

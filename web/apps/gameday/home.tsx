@@ -8,16 +8,13 @@ import { stamp } from "../../team/format";
 import { Button, Empty, Failure, Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppShell } from "../shell";
-import { useHome, useToday } from "./data";
+import { readFailure, useHome, useToday } from "./data";
 import { GameHeader } from "./frame";
 import { useOnline } from "./gameday";
 import { HomeGame, HomeGameDock, HomeGameHead } from "./home-game";
 import { HomeManage } from "./home-manage";
 import type { Today } from "./ops";
 import { useTeam } from "./team";
-
-const offlineError = (error: unknown) =>
-  !(error instanceof ApiError) || error.status === 0;
 
 /** A message in the page's column, below the header. */
 export function Page({
@@ -138,9 +135,7 @@ export function ListFailure({
     return <Empty action={<ToApps />}>{refusal(error)}</Empty>;
   return (
     <Failure
-      error={
-        offlineError(error) || !online ? new Error("You are offline.") : error
-      }
+      error={readFailure(error, online)}
       retry={retry}
       action={
         <>

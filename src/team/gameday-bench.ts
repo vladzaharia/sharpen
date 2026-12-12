@@ -16,11 +16,13 @@ import {
   teamEvents,
 } from "./events";
 import {
+  captainForTeam,
   type GamedayAccess,
   type GamedayCaller,
   GamedayRefusal,
   gamedayAccess,
   personNameOf,
+  refusing,
   resolveGame,
   revisionOf,
   unseenGame,
@@ -111,8 +113,7 @@ function whoOf(
 ): Pick<Answerer, "personId" | "rank"> {
   return {
     personId: caller.personId,
-    rank: (id) =>
-      access === "manager" && id === team ? "captain" : caller.rank(id),
+    rank: captainForTeam(caller, team, access).rank,
   };
 }
 
@@ -897,14 +898,7 @@ export function peopleAction(
     writePhone(sql, caller, personId, input.phone ?? null, now, access);
     return { saved: true, changed: true, current: { personId } };
   }
-  const who = {
-    access: { manager: false },
-    rank: (id: string) =>
-      access === "manager" && id === team
-        ? ("captain" as const)
-        : caller.rank(id),
-    actorId: caller.discordId,
-  };
+  const who = captainForTeam(caller, team, access);
   if (action === "player-remove") {
     const personId = teamPerson(sql, team, input.personId);
     refusing(() =>
@@ -973,17 +967,6 @@ export function peopleAction(
   };
 }
 
-/** A domain refusal is a bad-input refusal that keeps the field a form shows it on. */
-export function refusing<T>(run: () => T): T {
-  try {
-    return run();
-  } catch (error) {
-    if (error instanceof InputError && !(error instanceof GamedayRefusal))
-      throw new GamedayRefusal(error.message, "bad-input", error.field);
-    throw error;
-  }
-}
-
 /**
  * Sync now for one team, the job Discord's Sync now button runs, by the same function and the same limits (a Captain,
  * an Alternate or a manager; a cooldown and a daily count). `status` is the feed's counts, read before the transaction.
@@ -1002,14 +985,7 @@ export function leagueAction(
   if (input.action !== "sync-now")
     throw new GamedayRefusal("Unknown action.", "unknown-action");
   const { team, access } = open(sql, caller, input.team);
-  const who = {
-    access: { manager: false },
-    rank: (id: string) =>
-      access === "manager" && id === team
-        ? ("captain" as const)
-        : caller.rank(id),
-    actorId: caller.discordId,
-  };
+  const who = captainForTeam(caller, team, access);
   const done = refusing(() =>
     syncNow(sync.core, who, team, sync.status, sync.zone, now * 1000),
   );

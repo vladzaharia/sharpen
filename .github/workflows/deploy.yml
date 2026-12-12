@@ -72,29 +72,22 @@ jobs:
             fi
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      - name: Required secrets
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          DISCORD_APPLICATION_ID: ${{ secrets.DISCORD_APPLICATION_ID }}
-          DISCORD_PUBLIC_KEY: ${{ secrets.DISCORD_PUBLIC_KEY }}
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-        run: |
-          missing=
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DISCORD_APPLICATION_ID DISCORD_PUBLIC_KEY DISCORD_BOT_TOKEN; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing secret $name in the production environment"
-              missing=1
-            fi
-          done
-          [ -z "$missing" ]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Keep the release driver from this workflow revision
+        run: |
+          mkdir -p "$RUNNER_TEMP/sharpen-release"
+          cp scripts/{deploy.mjs,deploy-secrets.ts} "$RUNNER_TEMP/sharpen-release/"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.commit.outputs.sha != github.sha
         with:
           ref: ${{ steps.commit.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
       - id: current
-        name: Newer than what is live
+        name: Choose deployment or verification
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -103,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT" != push ]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "action=deploy" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # Deploys queue one at a time and their checks finish in any order. A push deploys only a commit newer than the live one, so it never rolls the site back.
@@ -117,15 +110,17 @@ jobs:
           decision=$(node scripts/deploy-decision.ts "$live" "$SHA" "$status" "$head")
           verdict=$(head -n 1 <<<"$decision")
           reason=$(tail -n +2 <<<"$decision")
-          if [ "$verdict" = deploy ]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-            echo "$reason"
-          else
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-            echo "Skipped: $reason" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: npm run deploy
-        if: steps.current.outputs.deploy == 'true'
+          case "$verdict" in
+            deploy|verify) echo "$reason" ;;
+            skip) echo "Skipped: $reason" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            *) echo "::error::Unknown deployment verdict"; exit 1 ;;
+          esac
+          echo "action=$verdict" >> "$GITHUB_OUTPUT"
+      - name: Build the selected commit
+        if: steps.current.outputs.action == 'deploy'
+        run: PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --build-only
+      - name: Upload the prebuilt Worker
+        if: steps.current.outputs.action == 'deploy'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -135,6 +130,7 @@ jobs:
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
           PLATFORM_OPERATORS: ${{ secrets.PLATFORM_OPERATORS }}
           LEAGUE_LINK_KEY: ${{ secrets.LEAGUE_LINK_KEY }}
+          LEAGUE_LINK_KEYS: ${{ secrets.LEAGUE_LINK_KEYS }}
           LEAGUE_URL_SERVERS: ${{ secrets.LEAGUE_URL_SERVERS }}
           LEAGUE_URL_DENY: ${{ secrets.LEAGUE_URL_DENY }}
         run: |
@@ -142,11 +138,14 @@ jobs:
           [ -n "$SESSION_SECRET" ] || unset SESSION_SECRET
           [ -n "$PLATFORM_OPERATORS" ] || unset PLATFORM_OPERATORS
           [ -n "$LEAGUE_LINK_KEY" ] || unset LEAGUE_LINK_KEY
+          [ -n "$LEAGUE_LINK_KEYS" ] || unset LEAGUE_LINK_KEYS
           [ -n "$LEAGUE_URL_SERVERS" ] || unset LEAGUE_URL_SERVERS
           [ -n "$LEAGUE_URL_DENY" ] || unset LEAGUE_URL_DENY
-          npm run deploy
+          : "${CLOUDFLARE_API_TOKEN:?Missing production Cloudflare token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing production Cloudflare account ID}"
+          PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --upload-only
       - name: Verify /health on every host reports this commit
-        if: steps.current.outputs.deploy == 'true'
+        if: steps.current.outputs.action == 'deploy' || steps.current.outputs.action == 'verify'
         env:
           SHA: ${{ steps.commit.outputs.sha }}
           REPO: ${{ github.repository }}
@@ -174,5 +173,5 @@ jobs:
             fi
             sleep 3
           done
-          echo "::error::/health did not report ok for $SHA within two minutes on: ${pending[*]}"
+          echo "::error::/health did not report ok for $SHA before the verification deadline on: ${pending[*]}"
           exit 1

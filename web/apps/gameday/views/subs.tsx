@@ -15,9 +15,9 @@ import {
   subMoved,
   subRemove,
 } from "../../../../src/copy";
-import { ApiError } from "../../../client";
 import { Segmented } from "../../../team/segmented";
 import { Button, Empty, Failure, InFlight, Pending, Sheet } from "../../../ui";
+import { readFailure } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { Jersey } from "../parts";
 import {
@@ -61,13 +61,7 @@ export default function Subs({ team, guild, today }: ViewProps) {
   if (read.error)
     return (
       <Failure
-        error={
-          !online ||
-          !(read.error instanceof ApiError) ||
-          read.error.status === 0
-            ? new Error("You are offline.")
-            : read.error
-        }
+        error={readFailure(read.error, online)}
         retry={() => void read.refetch()}
       />
     );

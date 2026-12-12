@@ -1,6 +1,5 @@
 import {
-  type ChannelOverwrite,
-  channelPermissions,
+  botChannelPermissions,
   hasThreadPermissions,
 } from "../channel-permissions";
 import {
@@ -1725,44 +1724,17 @@ async function checkParent(
 ): Promise<RouteState["note"] | null> {
   const { env, league } = core;
   if (!env || !league) return "channel";
-  const token = env.DISCORD_BOT_TOKEN;
   const guildId = league.guildId;
-  const botId = env.DISCORD_APPLICATION_ID;
   let note: RouteState["note"] | null = null;
   try {
-    const [member, roles, channel] = await Promise.all([
-      discordRequest<{ roles: string[] }>(
-        "GET",
-        `/guilds/${guildId}/members/${botId}`,
-        undefined,
-        token,
-      ),
-      discordRequest<{ id: string; permissions: string }[]>(
-        "GET",
-        `/guilds/${guildId}/roles`,
-        undefined,
-        token,
-      ),
-      discordRequest<{
-        guild_id?: string;
-        type?: number;
-        permission_overwrites?: ChannelOverwrite[];
-      }>("GET", `/channels/${parent}`, undefined, token),
-    ]);
+    const { channel, granted } = await botChannelPermissions(
+      env,
+      guildId,
+      parent,
+    );
     // A channel of another server gets no thread and no member, whatever is stored; only a text channel holds private threads.
     if (channel?.guild_id !== guildId || channel.type !== 0) note = "channel";
-    else if (
-      !hasThreadPermissions(
-        channelPermissions(
-          guildId,
-          botId,
-          member?.roles ?? [],
-          roles ?? [],
-          channel?.permission_overwrites ?? [],
-        ),
-      )
-    )
-      note = "permission";
+    else if (!hasThreadPermissions(granted)) note = "permission";
   } catch (error) {
     if (
       !(

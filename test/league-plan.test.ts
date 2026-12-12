@@ -113,21 +113,27 @@ const inServer = <T>(run: (core: Core, sql: SqlStorage) => T) =>
   inStub(stubOf(), run);
 
 describe("a linked season that has not started", () => {
-  it("plans no backfill, and plans it once the season starts", async () => {
-    const backfill = (sql: SqlStorage) =>
-      allRows(sql).filter((row) => row.kind === "sheet-backfill");
+  it("waits for the season start before planning backfill and post-game sheet pages", async () => {
+    const sheets = (sql: SqlStorage) =>
+      allRows(sql)
+        .filter((row) => ["sheet-backfill", "game-sheet"].includes(row.kind))
+        .map((row) => row.kind);
     const planned = await inServer((core, sql) => {
       seed(sql, { provider: "khl", last: NOW + 30 * DAY });
       addGame(sql, NOW - 3 * DAY, null, { provider: "khl", status: "final" });
+      addGame(sql, NOW - 5 * HOUR, null, { provider: "khl", status: "final" });
+      sql.exec("UPDATE team_league_links SET confirmed_at = ?", NOW - DAY);
       sql.exec("UPDATE league_seasons SET started_at = NULL");
       plan(core);
-      const before = backfill(sql);
+      const before = sheets(sql);
       sql.exec("UPDATE league_seasons SET started_at = 1");
       plan(core);
-      return { before, after: backfill(sql) };
+      return { before, after: sheets(sql) };
     });
     expect(planned.before).toEqual([]);
-    expect(planned.after.length).toBeGreaterThan(0);
+    expect(new Set(planned.after)).toEqual(
+      new Set(["sheet-backfill", "game-sheet"]),
+    );
   });
 });
 
@@ -1305,6 +1311,44 @@ describe("the Kraken Hockey League's jobs", () => {
       (row) =>
         `${row.id} | ${row.cls} | ${row.due_at} | ${row.state} | ${row.payload}`,
     );
+
+  it("keeps each sheet job with its game and drops it after a move or source change", async () => {
+    await inServer((core, sql) => {
+      timeline(sql);
+      sql.exec("UPDATE team_league_links SET confirmed_at = ?", NOW - 10 * DAY);
+      const target = khlGame(sql, NOW - 5 * HOUR, THEIRS, "final");
+      const jobs = () =>
+        sql
+          .exec<{ kind: string; team_id: string }>(
+            "SELECT kind, team_id FROM league_jobs WHERE json_extract(payload, '$.gameId') = ?",
+            target.id,
+          )
+          .toArray();
+      plan(core);
+      expect(jobs()).toEqual(
+        Array(3).fill({ kind: "game-sheet", team_id: "t1" }),
+      );
+      sql.exec(
+        "UPDATE games SET starts_at = starts_at + ?, ends_at = ends_at + ? WHERE id = ?",
+        DAY,
+        DAY,
+        target.id,
+      );
+      plan(core);
+      expect(jobs()).toEqual([]);
+      sql.exec(
+        "UPDATE games SET starts_at = starts_at - ?, ends_at = ends_at - ? WHERE id = ?",
+        DAY,
+        DAY,
+        target.id,
+      );
+      for (const source of ["none", "ical"]) {
+        sql.exec("UPDATE team_league_sources SET source = ?", source);
+        plan(core);
+        expect(jobs()).toEqual([]);
+      }
+    });
+  });
 
   it("plans each need by the cadence: full scope, a later tick, schedule scope and robots", async () => {
     const full = await inServer((core, sql) => {

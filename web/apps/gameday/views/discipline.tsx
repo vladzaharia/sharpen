@@ -17,7 +17,7 @@ import {
   NO_SUSPENSIONS,
   servedCount,
 } from "../../../../src/copy";
-import { ApiError, post } from "../../../client";
+import { post } from "../../../client";
 import { dateLabel, isPast } from "../../../team/format";
 import { Segmented } from "../../../team/segmented";
 import {
@@ -29,7 +29,7 @@ import {
   toast,
 } from "../../../ui";
 import { useOfflineQueue } from "../../queue";
-import { disciplineQuery, type TeamDiscipline } from "../data";
+import { disciplineQuery, readFailure, type TeamDiscipline } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { ListFailure } from "../home";
 import { classifyGameday, sendFresh } from "../ops";
@@ -149,13 +149,7 @@ export default function Discipline({ team, guild }: ViewProps) {
   if (read.error)
     return (
       <ListFailure
-        error={
-          !online ||
-          !(read.error instanceof ApiError) ||
-          read.error.status === 0
-            ? new Error("You are offline.")
-            : read.error
-        }
+        error={readFailure(read.error, online)}
         online={online}
         retry={() => void read.refetch()}
       />

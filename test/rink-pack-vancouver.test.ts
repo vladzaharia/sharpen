@@ -17,10 +17,13 @@ import {
   dayBlocks,
   horizonOf,
 } from "../src/stick-puck/render";
+import { zonedEpoch } from "../src/stick-puck/time";
 import { SESSION_KINDS, type SessionKind } from "../src/stick-puck/types";
 import activenetBurnaby from "./fixtures/stick-puck/activenet/burnaby.json";
 import activenetPoco from "./fixtures/stick-puck/activenet/cityofportcoquitlam.json";
 import activenetHandshake from "./fixtures/stick-puck/activenet/handshake.html?raw";
+import parkBoardActivities from "./fixtures/stick-puck/activenet/park-board-activities.json";
+import parkBoardMeetings from "./fixtures/stick-puck/activenet/park-board-meetings.json";
 import activenetVancouver from "./fixtures/stick-puck/activenet/vancouver.json";
 import activenetWestVan from "./fixtures/stick-puck/activenet/westvanrec.json";
 import dsBurnaby from "./fixtures/stick-puck/daysmart/canlan-burnaby.json";
@@ -162,8 +165,8 @@ describe("the Vancouver pack", () => {
       "north-delta-rec-centre": null,
     });
     expect(adapters("drop-in")).toMatchObject({
-      "killarney-arena": null,
-      "kerrisdale-arena": null,
+      "killarney-arena": "activenet",
+      "kerrisdale-arena": "activenet",
       "harry-jerome-arena": null,
       "moody-park-arena": null,
       "planet-ice-coquitlam": null,
@@ -175,9 +178,6 @@ describe("the Vancouver pack", () => {
 
 /** Rinks and kinds whose labels come from the notes: no stored sample holds them. */
 const NOTES_ONLY: string[] = [
-  "killarney-arena:stick-puck:Killarney Rink",
-  "west-end-arena:stick-puck:West End Rink",
-  "west-end-arena:drop-in:West End Rink",
   "port-coquitlam-cc:stick-puck:Arena 2 (Green)",
   "port-coquitlam-cc:drop-in:Arena 2 (Green)",
   "george-preston-rec-centre:stick-puck:George Preston Recreation Centre",
@@ -403,7 +403,7 @@ describe("sorting names", () => {
 
 const SAMPLES = {
   activenet: {
-    vancouver: [activenetVancouver],
+    vancouver: [activenetVancouver, parkBoardActivities],
     westvanrec: [activenetWestVan],
     burnaby: [activenetBurnaby],
     cityofportcoquitlam: [activenetPoco],
@@ -552,6 +552,98 @@ describe("Surrey and Delta sheets", () => {
   });
 });
 
+describe("Park Board recurring hockey", () => {
+  const adapter = ADAPTERS.activenet;
+  const list = parkBoardActivities.body.activity_items;
+  const read = (calendar = parkBoardMeetings) =>
+    adapter.parse(
+      VANCOUVER.rinks,
+      adapter.merge?.([
+        JSON.stringify(parkBoardActivities),
+        JSON.stringify(calendar),
+      ]) ?? "",
+      VANCOUVER,
+      ["drop-in"],
+    );
+
+  it("sends one calendar read with series from every search page", () => {
+    const search = planPack(VANCOUVER, {
+      from: "2026-12-11",
+      to: "2026-12-26",
+    }).find((r) => r.seriesCalendar);
+    if (!search) throw new Error("Missing Park Board calendar");
+    const page = (page_number: number, items: typeof list) =>
+      JSON.stringify({
+        headers: {
+          response_code: "0000",
+          page_info: { total_page: 2, page_number },
+        },
+        body: { activity_items: items },
+      });
+    const second = adapter.next?.(search, page(1, list.slice(0, 8)));
+    if (!second) throw new Error("Missing second search page");
+    const calendar = adapter.next?.(second, page(2, list.slice(8)));
+    if (!calendar) throw new Error("Missing occurrence request");
+    expect(new URL(calendar.url).pathname).toBe(
+      "/vancouver/rest/onlinecalendar/multicenter/events",
+    );
+    const expected = list
+      .filter((i) => i.date_range_end && /fun hockey/i.test(i.name))
+      .map((i) => i.id);
+    expect(JSON.parse(calendar.body ?? "{}")).toMatchObject({
+      activity_ids: expected,
+      calendar_id: 3,
+      center_ids: [9, 22, 23, 24, 25, 26, 27, 28],
+      display_all: 1,
+    });
+    expect(
+      adapter.next?.(calendar, JSON.stringify(parkBoardMeetings)),
+    ).toBeNull();
+  });
+
+  it("uses published meeting dates, preserves ordinary sessions and omits series-level capacity", () => {
+    const sessions = read();
+    const weekly = sessions.filter((s) => s.ref.includes(":"));
+    expect(weekly).toHaveLength(
+      parkBoardMeetings.body.center_events.reduce(
+        (sum, c) => sum + c.events.length,
+        0,
+      ),
+    );
+    expect(weekly.every((s) => s.spots === undefined)).toBe(true);
+    expect(
+      weekly.some(
+        (s) => s.rinkId === "killarney-arena" && s.group === "family",
+      ),
+    ).toBe(true);
+    expect(
+      weekly.filter((s) => s.group === "fun").map((s) => s.startsAt),
+    ).toEqual(
+      ["2026-12-10", "2026-12-17"].map((date) =>
+        zonedEpoch(date, "19:15:00", VANCOUVER.timeZone),
+      ),
+    );
+    const fewer = structuredClone(parkBoardMeetings);
+    const rink = fewer.body.center_events.find(
+      (c) => c.center_name === "*Sunset Rink",
+    );
+    if (!rink) throw new Error("Missing Sunset");
+    rink.events = rink.events.filter(
+      (e) =>
+        e.event_item_id !== 641222 || !e.start_time.startsWith("2026-12-17"),
+    );
+    rink.total = rink.events.length;
+    expect(read(fewer).filter((s) => s.group === "fun")).toHaveLength(1);
+    expect(
+      sessions.some(
+        (s) => s.rinkId === "west-end-arena" && !s.ref.includes(":"),
+      ),
+    ).toBe(true);
+    rink.total++;
+    expect(() => read(fewer)).toThrow("calendar center or meetings");
+  });
+});
+
 describe("the plan", () => {
   it("requests what the golden plan says", () => {
     const plan = planPack(VANCOUVER, { from: "2026-12-14", to: "2026-12-27" });
@@ -613,7 +705,9 @@ const activenetDocs: Record<
  */
 const ACTIVENET_PAGES: Record<string, number> = {
   "vancouver:puck": 2,
-  "vancouver:hockey": 8,
+  // All eight rink centers cut the public 15-day search from four pages to three.
+  // Keep seven list pages as the peak-case fixture, plus its batched calendar read.
+  "vancouver:hockey": 7,
   "westvanrec:puck": 1,
   "westvanrec:hockey": 3,
   "burnaby:": 4,
@@ -673,6 +767,8 @@ function fakeSite(
       : new Response("User-agent: *\nAllow: /\n");
   if (url.hostname === ANC) {
     if (method === "GET") return new Response(activenetHandshake);
+    if (url.pathname.endsWith("/onlinecalendar/multicenter/events"))
+      return Response.json(parkBoardMeetings);
     const instance = url.pathname.split("/")[1] ?? "";
     const doc = activenetDocs[instance];
     if (!doc) throw new Error(`Unexpected ActiveNet request ${url.href}`);
