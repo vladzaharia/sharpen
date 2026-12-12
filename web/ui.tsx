@@ -43,34 +43,57 @@ export type Tone = "neutral" | "warning" | "success" | "error";
 
 const toastManager = Toast.createToastManager();
 
-/** `neutral` is for an answer where nothing was done. */
-let toastCalls = 0;
+// The provider's limit only hides older messages. Giving an operation a
+// stable id replaces its actual message and timer, even across re-renders.
+const queuedFailures = new Map<string, symbol>();
+const receiptId = (scope: string) => `receipt:${scope}`;
 
+/** Use the same scope for a refusal, its retry and later changes to that outcome. */
 export function toast(
   title: string,
   tone: "success" | "error" | "neutral" = "success",
+  scope = "",
 ) {
-  const call = ++toastCalls;
-  const add = () => {
-    // Toasts are ordered by when toast() was called, not by when a frame ran:
-    // a refusal overtaken by a newer toast is stale and never shown over it.
-    if (call !== toastCalls) return;
-    // A failure already shown inline is not repeated here, or announced twice.
-    if (tone === "error" && inline.has(title)) return;
+  const id = receiptId(scope);
+  const show = () => {
     toastManager.add({
+      id,
       title,
       type: tone,
       priority: tone === "error" ? "high" : "low",
       timeout: tone === "error" ? 0 : 5000,
     });
   };
-  // An error usually arrives before the inline copy renders: look once it has.
-  if (tone === "error") requestAnimationFrame(() => setTimeout(add));
-  else add();
+  if (tone !== "error") {
+    queuedFailures.delete(id);
+    show();
+    return;
+  }
+  // Let an inline Failure render first. A newer answer for this operation
+  // can arrive before the frame, but a different operation cannot cancel it.
+  const ticket = Symbol();
+  queuedFailures.set(id, ticket);
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      if (queuedFailures.get(id) !== ticket) return;
+      queuedFailures.delete(id);
+      if (inline.has(title)) toastManager.close(id);
+      else show();
+    }),
+  );
 }
 
-/** Closes every toast: a receipt never outlives the screen it was about. */
-export const clearToasts = () => toastManager.close();
+/** Clear one resolved operation, or every queued and visible receipt on exit. */
+export function clearToasts(scope?: string) {
+  if (scope === undefined) {
+    queuedFailures.clear();
+    toastManager.close();
+    return;
+  }
+  const id = receiptId(scope);
+  queuedFailures.delete(id);
+  toastManager.close(id);
+}
 
 /* Failures shown inline (Failure, Notice) are not toasted a second time. */
 const inline = new Map<string, number>();
@@ -106,21 +129,15 @@ function ToastRegion() {
     },
     () => inlineVersion,
   );
-  // One toast at a time: the newest. An error already on screen inline is not repeated.
-  const newest = toasts[0];
-  const repeated = (candidate: (typeof toasts)[number]) =>
-    candidate.type === "error" &&
-    typeof candidate.title === "string" &&
-    inline.has(candidate.title);
-  const item = newest && !repeated(newest) ? newest : undefined;
-  const showing = item !== undefined;
-  const dropped = useRef(new Set<string>());
+  const repeated = (item: (typeof toasts)[number]) =>
+    item.type === "error" &&
+    typeof item.title === "string" &&
+    inline.has(item.title);
+  const showing = toasts.some((item) => !repeated(item));
   useEffect(() => {
-    for (const candidate of toasts)
-      if (repeated(candidate) && !dropped.current.has(candidate.id)) {
-        dropped.current.add(candidate.id);
-        toastManager.close(candidate.id);
-      }
+    for (const item of toasts)
+      if (item.transitionStatus !== "ending" && repeated(item))
+        toastManager.close(item.id);
   });
   useEffect(() => {
     document.documentElement.toggleAttribute("data-toast", showing);
@@ -131,8 +148,9 @@ function ToastRegion() {
   return (
     <Toast.Portal>
       <Toast.Viewport className="toast-viewport" aria-label="Notifications">
-        {item && (
+        {toasts.map((item) => (
           <Toast.Root
+            hidden={repeated(item)}
             key={item.id}
             toast={item}
             className={`toast toast--${item.type ?? "success"}`}
@@ -146,17 +164,15 @@ function ToastRegion() {
               <CheckCircle2 size={18} aria-hidden />
             )}
             <Toast.Title className="toast-title" />
-            {item.type === "error" && (
-              <Toast.Close
-                render={
-                  <IconButton label="Dismiss" variant="quiet">
-                    <X size={17} aria-hidden />
-                  </IconButton>
-                }
-              />
-            )}
+            <Toast.Close
+              render={
+                <IconButton label="Dismiss" variant="quiet">
+                  <X size={17} aria-hidden />
+                </IconButton>
+              }
+            />
           </Toast.Root>
-        )}
+        ))}
       </Toast.Viewport>
     </Toast.Portal>
   );
@@ -165,7 +181,10 @@ function ToastRegion() {
 export function ComponentProvider({ children }: { children: ReactNode }) {
   return (
     <CSPProvider disableStyleElements>
-      <Toast.Provider toastManager={toastManager} limit={1}>
+      <Toast.Provider
+        toastManager={toastManager}
+        limit={Number.POSITIVE_INFINITY}
+      >
         {children}
         <ToastRegion />
       </Toast.Provider>
