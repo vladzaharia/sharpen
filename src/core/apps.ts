@@ -1,6 +1,11 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { WALK_IN } from "../copy";
-import { ownPlayerIdentity, type PlayerIdentity } from "../player/registration";
+import {
+  ownPlayerIdentity,
+  type PlayerIdentity,
+  registrationTeams,
+  savedRegistration,
+} from "../player/registration";
 import { workEndsAt } from "../session-state";
 import type { Actor, Settings } from "../settings";
 import { effectiveRank } from "../team/ranks";
@@ -287,6 +292,28 @@ export type AppGrants = {
   apps: { id: AppId; grant: AppGrant }[];
 };
 
+/** Staff apps share the member's team context. Managers without a roster can see the server's teams. */
+function staffTeams({ sql, actor, access }: AppContext): AppTeam[] {
+  const memberships = registrationTeams(
+    sql,
+    savedRegistration(sql, actor.id)?.person_id,
+    actor.roles,
+  );
+  if (!memberships.length && !access.manager) return [];
+  const ids = new Set(memberships.map((team) => team.id));
+  return sql
+    .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
+      "SELECT id, name, logo_emoji_id FROM teams WHERE archived_at IS NULL ORDER BY name, id",
+    )
+    .toArray()
+    .filter((team) => !ids.size || ids.has(team.id))
+    .map((team) => ({
+      id: team.id,
+      name: team.name,
+      logo: teamLogoPath(team.logo_emoji_id),
+    }));
+}
+
 export function appGrants(context: AppContext): AppGrants {
   const apps: AppGrants["apps"] = [];
   for (const app of APPS) {
@@ -304,6 +331,20 @@ export function appGrants(context: AppContext): AppGrants {
       );
     }
     if (grant) apps.push({ id: app.id, grant });
+  }
+  const staff = apps.filter(
+    (app) => app.id === "dashboard" || app.id === "sharpening",
+  );
+  if (staff.length && context.modules.has("team")) {
+    try {
+      const teams = staffTeams(context);
+      if (teams.length) for (const app of staff) app.grant.teams = teams;
+    } catch (error) {
+      // Missing team data must never revoke access to a staff app.
+      console.error(
+        JSON.stringify({ event: "staff_teams_failed", error: String(error) }),
+      );
+    }
   }
   return { apps };
 }

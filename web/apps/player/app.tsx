@@ -11,7 +11,7 @@ import {
 import type { ReactNode } from "react";
 import { RULES } from "../../../src/copy";
 import { APP_NAMES, appMarkPath } from "../../../src/core/app-names";
-import { Crest, JerseyDisc } from "../../brand";
+import { JerseyDisc } from "../../brand";
 import { appHref, appsQuery, embedded } from "../../client";
 import { playerPaths } from "../../routes";
 import { Avatar } from "../../ui";
@@ -106,16 +106,8 @@ export function PlayerApp({
       header={
         <AppHeader
           app="player"
-          title={homeTeam?.name ?? title}
-          lead={
-            homeTeam && (
-              <Crest
-                team={{ name: homeTeam.name, logoUrl: homeTeam.logo }}
-                size={22}
-                decorative
-              />
-            )
-          }
+          title={title}
+          team={homeTeam}
           home={{ to: playerPaths.home, search }}
         >
           {gameDay ? (

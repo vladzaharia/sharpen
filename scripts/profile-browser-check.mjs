@@ -13,6 +13,7 @@ import {
   assertToastStable,
   avatarHash,
   fixtureMedia,
+  headerTeam,
   serverIcon,
   teamImage,
 } from "./browser-media.mjs";
@@ -1219,7 +1220,17 @@ try {
         return route.fulfill({
           status: signedIn ? 200 : 401,
           json: signedIn
-            ? { apps: ids.map((id) => ({ id, servers: [{ guildId }] })) }
+            ? {
+                apps: ids.map((id) => ({
+                  id,
+                  servers: [
+                    {
+                      guildId,
+                      teams: id === "sharpening" ? [headerTeam] : undefined,
+                    },
+                  ],
+                })),
+              }
             : { error: "Sign in with Discord." },
         });
       }
@@ -1596,6 +1607,29 @@ try {
           assert.equal(u.searchParams.get("team"), captainTeam.id);
           return route.fulfill({
             json: { ...captainView, events: [], mayManage: true },
+          });
+        }
+        if (
+          u.pathname === "/api/gameday/bench/waitlist" &&
+          route.request().method() === "GET"
+        ) {
+          assert.equal(u.searchParams.get("team"), captainTeam.id);
+          assert.equal(u.searchParams.get("game"), captainGame.id);
+          const skaters = { in: 0, max: null };
+          return route.fulfill({
+            json: {
+              ...captainView,
+              game: captainGame.id,
+              whoIsIn: {
+                header: { skaters, goalies: 0 },
+                groups: [],
+                gap: null,
+                duties: [],
+                viewerIsSub: false,
+              },
+              bench: { skaters, goalies: { in: 0, max: null } },
+              may: {},
+            },
           });
         }
         if (u.pathname === "/api/gameday/game")
@@ -4141,7 +4175,7 @@ try {
         document.querySelector(".scanner-status[role=status]")?.textContent ===
           "",
     );
-    await assertAppHeader(page);
+    await assertAppHeader(page, headerTeam);
     await screenshot("scanner-camera");
     assert.deepEqual(
       await page.locator(".app video").evaluate((video) => {

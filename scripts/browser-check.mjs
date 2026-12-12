@@ -8,6 +8,7 @@ import {
   assertAppHeader,
   assertToastClear,
   fixtureMedia,
+  headerTeam,
   serverIcon,
 } from "./browser-media.mjs";
 import { checkActivity } from "./check-activity.mjs";
@@ -69,7 +70,17 @@ try {
     page.on("pageerror", (error) => failures.push(error.message));
     await page.route(`${origin}/api/apps`, (route) =>
       route.fulfill({
-        json: { apps: [{ id: "dashboard" }, { id: "player" }] },
+        json: {
+          apps: [
+            {
+              id: "dashboard",
+              servers: ["100000000000000002", "100000000000000009"].map(
+                (guildId) => ({ guildId, teams: [headerTeam] }),
+              ),
+            },
+            { id: "player" },
+          ],
+        },
       }),
     );
     await page.route(`${origin}/api/servers`, (route) =>
@@ -228,7 +239,7 @@ try {
         throw error;
       });
     await page.locator(".metric").nth(2).waitFor();
-    await assertAppHeader(page);
+    await assertAppHeader(page, headerTeam);
     assert.deepEqual(await page.locator(".metric dt").allTextContents(), [
       "Teams",
       "Sharpening",

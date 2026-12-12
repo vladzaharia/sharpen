@@ -1347,24 +1347,13 @@ function DashboardShell({
       </a>
       <AppHeader
         app={app}
+        title="Home"
         utility
         home={{
           to: brandPage,
           search: linkSearch(search, guild, brandPage, team),
         }}
       >
-        {server && (
-          <div
-            className={
-              canSwitchServer
-                ? "header-server header-server--compact"
-                : "header-server"
-            }
-          >
-            <Avatar name={server.name} src={server.icon} size={22} />
-            <span>{server.name}</span>
-          </div>
-        )}
         {canSwitchServer && (
           <div className="utility-context">{serverPicker}</div>
         )}

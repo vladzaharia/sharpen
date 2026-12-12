@@ -2137,8 +2137,7 @@
   .app-header-mark {
     flex: none;
   }
-  .app-header h1,
-  .header-server > span:last-child {
+  .app-header-title {
     line-height: var(--leading-tight);
     letter-spacing: 0.005em;
     font-family: var(--font-display);
@@ -2976,15 +2975,6 @@
     align-items: center;
     min-block-size: var(--control-height);
     cursor: pointer;
-  }
-  .header-server {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-  }
-  .header-server--compact {
-    display: none;
   }
   .member-links {
     display: flex;
@@ -4390,10 +4380,6 @@
     .app-shell:not(.app-shell--member) > .utility .utility-context,
     .app-shell:not(.app-shell--member) > .utility .utility-actions {
       display: none;
-    }
-    .header-server {
-      display: flex;
-      margin-inline-end: auto;
     }
     .app-shell:not(.app-shell--member) > .utility .team-control {
       flex: 0 0 min(12rem, max(7.5rem, 29vw));
