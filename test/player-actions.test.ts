@@ -18,6 +18,7 @@ import { parsePlayerAction } from "../src/player/actions";
 import type {
   PlayerGame,
   PlayerGames,
+  PlayerHome,
   PlayerSchedule,
 } from "../src/player/views";
 import type { Actor } from "../src/settings";
@@ -723,6 +724,102 @@ describe("player actions", () => {
           })),
       ).toBe(false);
       expect((await state(today)).running_late_minutes).toBe(10);
+    });
+  });
+
+  describe("game day transitions", () => {
+    afterEach(() => expect(outbound).not.toHaveBeenCalled());
+    it("keeps today's game above yesterday's final through puck drop", async () => {
+      const id = await gameDay();
+      const last = await game();
+      const starts = Date.parse("2030-01-01T18:00:00Z") / 1000;
+      vi.setSystemTime((starts - 7200) * 1000);
+      await inServer((sql) => {
+        sql.exec(
+          "UPDATE games SET starts_at=?,ends_at=?,local_time='10:00' WHERE id=?",
+          starts,
+          starts + 3600,
+          id,
+        );
+        sql.exec(
+          "UPDATE games SET starts_at=?,ends_at=?,local_date='2029-12-31',local_time='20:00',status='final',goals_for=2,goals_against=1 WHERE id=?",
+          starts - 14 * 3600,
+          starts - 13 * 3600,
+          last,
+        );
+      });
+      const home = () =>
+        workshop().player(actor("player"), "home", {}) as Promise<PlayerHome>;
+      expect(await home()).toMatchObject({
+        hero: { game: { id }, stage: "day" },
+        lastGame: { id: last },
+      });
+      vi.setSystemTime(starts * 1000);
+      expect(await home()).toMatchObject({
+        hero: { game: { id }, stage: "started" },
+        lastGame: { id: last },
+      });
+    });
+    it("allows a 60 character timing note before 6, but quantified delays only from 6 to puck drop", async () => {
+      const id = await gameDay();
+      vi.setSystemTime(new Date("2030-01-01T13:59:00Z"));
+      await act("player", { action: "answer", gameId: id, status: "in" });
+      const late = { action: "running-late", gameId: id, minutes: 15 };
+      const note = {
+        action: "note",
+        gameId: id,
+        timing: "late_early",
+        note: "a".repeat(60),
+      };
+      expect(
+        await act("player", { ...note, note: `${note.note}b` }),
+      ).toHaveProperty("error");
+      expect(await act("player", note)).toMatchObject({
+        result: { answer: { note: note.note, timing: "late_early" } },
+      });
+      expect(await refusal("player", late)).toBe(RUNNING_LATE_GAME_DAY);
+      for (const t of ["14:00", "22:59"]) {
+        vi.setSystemTime(new Date(`2030-01-01T${t}:00Z`));
+        expect((await detail(id)).runningLate).toBe(true);
+        expect(await act("player", late)).toHaveProperty("result");
+      }
+      vi.setSystemTime(new Date("2030-01-01T23:00:00Z"));
+      expect((await detail(id)).runningLate).toBe(false);
+      for (const action of ["running-late", "on-time"])
+        expect(await refusal("player", { ...late, action })).toBe(
+          "Answers closed",
+        );
+    });
+    it("preserves a waiting player's delay on promotion, then clears it on withdrawal", async () => {
+      const id = await gameDay();
+      await inServer((sql) => saveGameSettings(sql, "t1", { max_skaters: 1 }));
+      await act("captain", { action: "answer", gameId: id, status: "in" });
+      expect(
+        await act("player", {
+          action: "answer",
+          gameId: id,
+          status: "in",
+          expectedVersion: null,
+        }),
+      ).toMatchObject({ result: { answer: { waitlisted: 1 } } });
+      expect((await detail(id)).game.waitlist).toMatchObject({ place: 1 });
+      await act("player", { action: "running-late", gameId: id, minutes: 10 });
+      await act("captain", { action: "answer", gameId: id, status: "out" });
+      const promoted = (await detail(id)).game;
+      expect(promoted).toMatchObject({
+        waitlist: null,
+        mine: { status: "in", runningLate: { minutes: 10 } },
+      });
+      await act("player", {
+        action: "answer",
+        gameId: id,
+        status: "out",
+        expectedVersion: promoted.mine?.version,
+      });
+      expect((await detail(id)).game).toMatchObject({
+        waitlist: null,
+        mine: { status: "out", runningLate: null },
+      });
     });
   });
 

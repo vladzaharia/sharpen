@@ -34,6 +34,7 @@ import {
   TIME_CHANGED,
 } from "../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
+import { HERO_FROM_HOUR } from "../../../src/player/timing";
 import {
   AnswerControl,
   type AnswerOption,
@@ -706,6 +707,7 @@ export function AnswerBlock({
   label?: string;
 }) {
   const { value, busy, answer, dialog } = useAnswerer(row);
+  if (useGameStarted(row)) return null;
   return (
     <>
       <GameAnswer label={label} value={value} busy={busy} answer={answer} />
@@ -919,7 +921,7 @@ export function GameFacts({
 export function Reconfirm({ row }: { row: PlayerGameRow }) {
   const { busy, stillIn, answer, dialog } = useAnswerer(row);
   const previous = row.mine?.status;
-  if (row.state !== "scheduled") return null;
+  if (useGameStarted(row) || row.state !== "scheduled") return null;
   return (
     <div className="player-pair">
       <Button
@@ -949,9 +951,11 @@ export function AnswerChip({ row }: { row: PlayerGameRow }) {
   const { value, busy, answer, dialog } = useAnswerer(row);
   const [open, setOpen] = useState(false);
   const choices = useRef<HTMLFieldSetElement>(null);
+  const started = useGameStarted(row);
   useEffect(() => {
     if (open) choices.current?.scrollIntoView({ block: "nearest" });
   }, [open]);
+  if (started) return null;
   return (
     <>
       <Button
@@ -1028,6 +1032,54 @@ export function GameStreamRow({
 
 /** The instant the server read this screen, shared by its time-sensitive controls. */
 export const GameClock = createContext<number | undefined>(undefined);
+
+/** Refresh on the game's local morning and remove actions at puck drop even
+ * while a fresh read is in flight. Use the server clock, including on return. */
+export function useGameStarted(row: PlayerGameRow, watchMorning = false) {
+  const { guild } = useWorkspace();
+  const client = useQueryClient();
+  const serverNow = useContext(GameClock);
+  const [ended, setEnded] = useState<number | null>(null);
+  const { startsAt, timeZone, state } = row;
+  useEffect(() => {
+    if (state !== "scheduled") return;
+    const offset =
+      serverNow === undefined
+        ? 0
+        : serverNow * 1000 - (arrivedAt(serverNow) ?? Date.now());
+    const at = () => Date.now() + offset;
+    const morning = watchMorning
+      ? Temporal.Instant.fromEpochMilliseconds(startsAt * 1000)
+          .toZonedDateTimeISO(timeZone)
+          .with({ hour: HERO_FROM_HOUR, minute: 0, second: 0 })
+          .epochMilliseconds
+      : 0;
+    let next =
+      morning > at() && morning < startsAt * 1000 ? morning : startsAt * 1000;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      clearTimeout(timer);
+      if (at() >= next) {
+        const started = at() >= startsAt * 1000;
+        if (started) setEnded(startsAt);
+        void client.invalidateQueries({ queryKey: playerKey(guild) });
+        if (started) return;
+        next = startsAt * 1000;
+      }
+      timer = setTimeout(
+        check,
+        Math.min(2_000_000_000, Math.max(0, next - at())),
+      );
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [client, guild, startsAt, timeZone, state, serverNow, watchMorning]);
+  return state === "started" || ended === startsAt;
+}
 
 const subSeat = ({
   seat,

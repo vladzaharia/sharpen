@@ -82,6 +82,7 @@ import {
   splitClock,
   TimeChangedBadge,
   useAnswerer,
+  useGameStarted,
   useNow,
   useWrite,
   waitlistWords,
@@ -352,7 +353,7 @@ function MyBar({ data }: { data: PlayerGame }) {
     if (receipt && receiptNode.current) play(receiptNode.current, "receipt");
   }, [receipt]);
   const open = row.state === "scheduled" || row.state === "started";
-  const started = row.state === "started" || data.hero.stage === "started";
+  const started = useGameStarted(row, true) || data.hero.stage === "started";
   const mine = data.duties.filter((duty) => duty.mine);
   const late = data.runningLate;
   const answered = value !== null;
@@ -390,7 +391,7 @@ function MyBar({ data }: { data: PlayerGame }) {
       {mine.map((duty) => (
         <p className="pgame-duty" key={duty.duty}>
           <DutyLine duty={duty.duty} as="span" />
-          {duty.mayPass ? (
+          {duty.mayPass && !started ? (
             <Button
               disabled={dutyBusy === duty.duty}
               onClick={async () => {
@@ -417,8 +418,10 @@ function MyBar({ data }: { data: PlayerGame }) {
           )}
         </div>
       ) : null}
-      {noting ? <NoteModal row={row} onClose={() => setNoting(false)} /> : null}
-      {dialog}
+      {noting && open && !started ? (
+        <NoteModal row={row} onClose={() => setNoting(false)} />
+      ) : null}
+      {!started && open ? dialog : null}
     </section>
   );
 }

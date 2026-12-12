@@ -6,6 +6,7 @@ import {
   ANSWERS,
   type Answer,
   type Answerer,
+  AnswersClosedError,
   answerOf,
   isLate,
   LATE_MINUTES,
@@ -605,6 +606,8 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       const game = gameOf(env, action.gameId);
       if (answerOf(sql, game.id, env.personId)?.status !== "in")
         throw new InputError("Answer in first", "gameId");
+      if (game.starts_at <= env.now || game.status !== "scheduled")
+        throw new AnswersClosedError();
       if (!runningLateOpen(game, env.now))
         throw new InputError(RUNNING_LATE_GAME_DAY, "gameId");
       return answerGame(env, game, {
@@ -621,6 +624,8 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       const game = gameOf(env, action.gameId);
       if (answerOf(sql, game.id, env.personId)?.status !== "in")
         throw new InputError("Answer in first", "gameId");
+      if (game.starts_at <= env.now || game.status !== "scheduled")
+        throw new AnswersClosedError();
       if (!runningLateOpen(game, env.now))
         throw new InputError(RUNNING_LATE_GAME_DAY, "gameId");
       return answerGame(env, game, {
