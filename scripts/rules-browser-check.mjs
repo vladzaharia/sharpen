@@ -61,8 +61,14 @@ const view = {
       id: "set1",
       title: "League guidelines",
       url: "https://example.test/league.pdf",
+      federation: "USA Hockey",
     },
-    { id: "set2", title: "USA Hockey", url: "https://example.test/usah.pdf" },
+    {
+      id: "set2",
+      title: "USA Hockey rules",
+      federation: "USA Hockey",
+      url: "https://example.test/usah.pdf",
+    },
   ],
   topics: ["captains", "penalties", "suspensions"],
   entries: [
@@ -172,6 +178,14 @@ try {
       });
     };
     await page.goto(`${origin}/rules?guild=${guild}`);
+    await page
+      .getByRole("heading", { name: "USA Hockey", level: 2, exact: true })
+      .waitFor();
+    assert.equal(await page.locator(".rule-library h2").count(), 1);
+    assert.deepEqual(await page.locator(".rule-library h3").allTextContents(), [
+      "League guidelines",
+      "USA Hockey rules",
+    ]);
     await page
       .locator(".rule-book")
       .first()

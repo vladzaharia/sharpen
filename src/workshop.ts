@@ -482,6 +482,7 @@ import {
 import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
+import { changeRulebook, rulebookSettings } from "./team/rules/books/settings";
 import { gamedayRules } from "./team/rules/gameday";
 import { seedRules } from "./team/rules/store";
 import { SEASON_ACTIONS, seasonAction, seasonView } from "./team/season";
@@ -1923,10 +1924,19 @@ export class Workshop extends DurableObject<Env> {
     if (!access.manager) return null;
     // A link source is offered, with each link's host and zone, to administrators of a server that may use them.
     const links = await this.teamLeagueLinks(actor);
-    return leagueSourceView(
-      this.leagueCore(),
-      links && (links.allowed || links.links.length) ? links.links : null,
-    );
+    return {
+      ...leagueSourceView(
+        this.leagueCore(),
+        links && (links.allowed || links.links.length) ? links.links : null,
+      ),
+      rulebooks: rulebookSettings(
+        this.ctx.storage.sql,
+        todayIn(
+          Math.floor(Date.now() / 1000),
+          this.settings().timeZone,
+        ).toString(),
+      ),
+    };
   }
   /** Stops syncing a team with its league (design 3.3): the source `none`. */
   async teamLeagueStop(
@@ -3180,7 +3190,16 @@ export class Workshop extends DurableObject<Env> {
           feedStatus,
           settings.timeZone,
         );
-      else if (isRuleAction(action)) {
+      else if (action === "rulebooks-set" || action === "team-rulebook-set") {
+        changeRulebook(
+          sql,
+          access,
+          actor.id,
+          payload,
+          todayIn(now, settings.timeZone).toString(),
+          now,
+        );
+      } else if (isRuleAction(action)) {
         seedRules(this.ctx.storage);
         extra = applyRuleAction(
           sql,

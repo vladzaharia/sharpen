@@ -35,6 +35,7 @@ import { LeagueOffNotice, ServicePanel } from "./extras";
 import { LeagueSourceRead, leagueSourcesQuery } from "./league-source";
 import { ModulesSection } from "./modules";
 import { SettingsForm } from "./panel";
+import { RulebookControls } from "./rulebooks";
 
 /** The sections this person may open, in menu order: those with a field they may see while its module is on. Offers is held back until it ships. */
 const openSections = (data: PageData) => {
@@ -265,6 +266,15 @@ function SectionPage({ data, id }: { data: PageData; id?: string }) {
           <LeagueSourceRead />
         </Panel>
       )}
+      {section.id === "teams" &&
+        data.access.manager &&
+        leagues.data?.rulebooks && (
+          <RulebookControls
+            data={leagues.data.rulebooks}
+            csrf={leagues.data.csrf}
+            administrator={data.access.administrator}
+          />
+        )}
       <Panel>
         <SettingsForm
           data={data}

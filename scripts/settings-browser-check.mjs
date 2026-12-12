@@ -235,6 +235,44 @@ try {
         links: null,
         csrf: "fixture-csrf",
       };
+      league.rulebooks = {
+        books: [
+          {
+            id: "usah",
+            name: "USA Hockey",
+            edition: "2025–29",
+            enabled: false,
+          },
+          {
+            id: "khl",
+            name: "Kraken Hockey League",
+            edition: "rev 9/15/2026",
+            enabled: false,
+          },
+        ],
+        teams: league.teams.map((team) => ({
+          ...team,
+          rulebook: "none",
+          version: 0,
+          suspensions: 0,
+        })),
+      };
+      await page.route(`${origin}/api/team/action**`, (route) => {
+        const payload = route.request().postDataJSON();
+        writes.push(payload);
+        if (payload.action === "rulebooks-set")
+          league.rulebooks.books.find(
+            (book) => book.id === payload.rulebook,
+          ).enabled = payload.enabled;
+        if (payload.action === "team-rulebook-set") {
+          const team = league.rulebooks.teams.find(
+            (team) => team.id === payload.teamId,
+          );
+          team.rulebook = payload.rulebook;
+          team.version++;
+        }
+        return route.fulfill({ json: { saved: true } });
+      });
       await page.route(`${origin}/api/team/league-link**`, (route) => {
         const payload = route.request().postDataJSON();
         writes.push({ link: payload });
@@ -493,6 +531,38 @@ try {
         await context.close();
       }
     }
+
+    await scenario(
+      "rulebooks",
+      {},
+      async ({ page, open, pick, shot, layout }) => {
+        await open("/teams");
+        const change = page.getByRole("button", {
+          name: "Change rulebook for Blue Liners",
+        });
+        await change.waitFor();
+        assert.ok(await change.isDisabled());
+        await page
+          .getByRole("button", { name: "Enable Kraken Hockey League" })
+          .click();
+        await change.click();
+        const dialog = page.getByRole("dialog", { name: "Blue Liners" });
+        await pick(dialog, "Rulebook", "Kraken Hockey League");
+        await shot("choice");
+        await dialog.getByRole("button", { name: "Save" }).click();
+        await page
+          .getByRole("link", { name: "Blue Liners", exact: true })
+          .waitFor();
+        assert.ok(
+          await page
+            .getByRole("button", { name: "Disable Kraken Hockey League" })
+            .isDisabled(),
+        );
+        await change.scrollIntoViewIfNeeded();
+        await shot("selected");
+        await layout("selected");
+      },
+    );
 
     // Every section loads, and one field per panel saves.
     await scenario("admin", {}, async (t) => {

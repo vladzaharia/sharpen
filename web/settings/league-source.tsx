@@ -23,6 +23,7 @@ import {
   leagueStopTitle,
 } from "../../src/copy";
 import type { LeagueSourceView } from "../../src/team/league/source-view";
+import type { RulebookSettings } from "../../src/team/rules/books/settings";
 import { DEFAULT_TIMEZONE } from "../../src/zones";
 import { get, workspaceKey } from "../client";
 import {
@@ -43,7 +44,10 @@ import { useWorkspace } from "../workspace";
 import { ZONES } from "./fields";
 import { RinkScheduleRead } from "./rink-schedule";
 
-export type LeagueSources = LeagueSourceView & { csrf: string };
+export type LeagueSources = LeagueSourceView & {
+  csrf: string;
+  rulebooks: RulebookSettings;
+};
 
 /** `GET /api/team/league-source`: the sources a manager may choose and each team's choice. */
 export const leagueSourcesQuery = (guild: string) =>
