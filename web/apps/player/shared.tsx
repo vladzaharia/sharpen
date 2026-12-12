@@ -1261,7 +1261,7 @@ export function SubReply({
           I'm in
         </Button>
         <Button disabled={busy} onClick={() => respond("decline")}>
-          Can't
+          Can't play
         </Button>
       </div>
     </div>

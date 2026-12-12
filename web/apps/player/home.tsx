@@ -4,7 +4,7 @@ import { ArrowUpRight, ChartNoAxesColumn } from "lucide-react";
 import { GAME_STATS, NO_GOALIE } from "../../../src/copy";
 import { JerseyDisc, motionClass, useChangeMotion } from "../../brand";
 import { playerPaths } from "../../routes";
-import { Failure } from "../../ui";
+import { Badge, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import {
   type Hero,
@@ -115,7 +115,7 @@ function IceCard({ hero }: { hero: Hero }) {
                 {skaters.max
                   ? `${skaters.in} of ${skaters.max} skaters`
                   : plural(skaters.in, "skater")}
-                {noGoalie && ` · ${NO_GOALIE}`}
+                {noGoalie && <Badge tone="warning">{NO_GOALIE}</Badge>}
               </>
             ) : null)}
         </p>

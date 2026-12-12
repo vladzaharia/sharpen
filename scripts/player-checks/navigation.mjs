@@ -111,6 +111,32 @@ async function switchClub(browser, origin, output) {
     name: "Switch server, Ice Owls",
     exact: true,
   });
+  const header = page.locator(".app-header");
+  await header.getByRole("link", { name: "Rally" }).waitFor();
+  await settle(page);
+  for (const text of [
+    header.locator(".app-wordmark > strong"),
+    trigger.locator(".header-team > span:not(.crest)"),
+  ])
+    assert.ok(
+      await text.evaluate(
+        (node) =>
+          getComputedStyle(node).clipPath === "none" &&
+          node.clientWidth > 1 &&
+          node.scrollWidth <= node.clientWidth + 1,
+      ),
+      "Both Stride and club name fit at 390px with the two shortcuts",
+    );
+  assert.ok(await trigger.locator(".crest").isVisible());
+  const controls = await header
+    .locator("button, a")
+    .evaluateAll((nodes) =>
+      nodes
+        .map((node) => node.getBoundingClientRect().toJSON())
+        .filter((box) => box.width),
+    );
+  assert.ok(controls.every((box) => box.width >= 44 && box.height >= 44));
+  await page.screenshot({ path: `${output}/player-header-390.png` });
   await trigger.focus();
   await page.keyboard.press("Enter");
   const picker = page.getByRole("dialog", { name: "Switch server" });
@@ -219,6 +245,7 @@ export default async function ({ browser, origin, output }) {
     home.hero.game.startsAt = PINNED_NOW + 38 * 60;
     home.hero.game.endsAt = home.hero.game.startsAt + 3600;
     home.hero.game.place = "Iceplex Rink 2 · Locker room 3";
+    home.hero.lineup.goalie = null;
     await page.route(`${origin}/api/player?*`, (route) =>
       route.fulfill({ json: { ...home, csrf: "csrf", guildId } }),
     );
@@ -259,6 +286,15 @@ export default async function ({ browser, origin, output }) {
         .locator(".line-diagram [data-active]")
         .getAttribute("data-place"),
       "LW",
+    );
+    const noGoalie = ice.getByText("No goalie", { exact: true });
+    assert.ok(
+      await noGoalie.evaluate((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getClientRects().length === 1;
+      }),
+      "No goalie stays together on small phones",
     );
     const bottom =
       width >= 1024 ? page.viewportSize().height : (await dock.boundingBox()).y;

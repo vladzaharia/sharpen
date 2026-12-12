@@ -39,6 +39,10 @@
   }
   .player-ice__summary .player-count {
     flex: 1 1 8rem;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
   }
   .player-home__side:only-child,
   .player-ice:only-child,
