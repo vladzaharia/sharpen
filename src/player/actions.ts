@@ -22,7 +22,7 @@ import {
   saveDutyOptIns,
 } from "../team/duties";
 import { answerEvent, eventAnswerCounts } from "../team/event-answers";
-import { SKIP_GAMES, skipGames, upcomingGames } from "../team/my-games";
+import { skipGames } from "../team/my-games";
 import {
   answerWithOffer,
   DROP_OUT_ASKED,
@@ -37,7 +37,8 @@ import { positionsPerson, savePositions } from "../team/positions";
 import type { RankRoles } from "../team/ranks";
 import { saveReminderLevel } from "../team/reminders";
 import { type Quiet, replyAsk } from "../team/sub-asks";
-import { runningLateOpen } from "./games";
+import { playerTeams, runningLateOpen, skipChoices } from "./games";
+import type { SkipGame } from "./views";
 
 /**
  * Every write the Player app makes, by action name. A Captain or Alternate
@@ -112,6 +113,9 @@ export type PlayerAction =
   | {
       action: "skip-games";
       gameIds?: string[];
+      teamId?: string;
+      confirmed?: true;
+      expected?: Pick<SkipGame, "startsAt" | "version" | "published">[];
       from?: string;
       to?: string;
     }
@@ -255,21 +259,64 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         ...observedAnswer(body),
       };
     case "skip-games": {
-      const ids = body.gameIds;
-      if (ids !== undefined) {
-        if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string"))
-          throw new InputError("Choose the games to skip");
-        return { action: name, gameIds: ids as string[] };
+      const bad = () => new InputError("Choose the games to skip");
+      const out: Extract<PlayerAction, { action: "skip-games" }> = {
+        action: name,
+      };
+      const { gameIds, expected, from, to } = body;
+      if (gameIds !== undefined) {
+        if (
+          !Array.isArray(gameIds) ||
+          !gameIds.length ||
+          gameIds.some((id) => typeof id !== "string" || !id) ||
+          new Set(gameIds).size !== gameIds.length
+        )
+          throw bad();
+        out.gameIds = gameIds;
       }
-      if (
-        typeof body.from !== "string" ||
-        !DATE.test(body.from) ||
-        typeof body.to !== "string" ||
-        !DATE.test(body.to) ||
-        body.to < body.from
-      )
-        throw new InputError("Choose the games to skip");
-      return { action: name, from: body.from, to: body.to };
+      if (!gameIds || from !== undefined || to !== undefined) {
+        if (
+          typeof from !== "string" ||
+          !DATE.test(from) ||
+          typeof to !== "string" ||
+          !DATE.test(to) ||
+          to < from
+        )
+          throw bad();
+        try {
+          Temporal.PlainDate.from(from);
+          Temporal.PlainDate.from(to);
+        } catch {
+          throw bad();
+        }
+        out.from = from;
+        out.to = to;
+      }
+      if (body.teamId !== undefined) out.teamId = text(body.teamId, "teamId");
+      if (body.confirmed === true) out.confirmed = true;
+      if (expected !== undefined) {
+        if (
+          !Array.isArray(expected) ||
+          !out.gameIds ||
+          expected.length !== out.gameIds.length
+        )
+          throw bad();
+        out.expected = expected.map((item) => {
+          if (
+            !item ||
+            !Number.isSafeInteger(item.startsAt) ||
+            !(item.version === null || Number.isSafeInteger(item.version)) ||
+            typeof item.published !== "boolean"
+          )
+            throw bad();
+          return {
+            startsAt: item.startsAt,
+            version: item.version,
+            published: item.published,
+          };
+        });
+      }
+      return out;
     }
     case "cant-do-it":
       return {
@@ -500,11 +547,9 @@ function answerGame(
   };
 }
 
-const localDate = (game: CardGame) =>
-  Temporal.Instant.fromEpochMilliseconds(game.starts_at * 1000)
-    .toZonedDateTimeISO(
-      (game as { time_zone?: string }).time_zone ?? "America/Los_Angeles",
-    )
+const localDate = (game: SkipGame) =>
+  Temporal.Instant.fromEpochMilliseconds(game.startsAt * 1000)
+    .toZonedDateTimeISO(game.timeZone)
     .toPlainDate()
     .toString();
 
@@ -587,27 +632,44 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       });
     }
     case "skip-games": {
-      const games = upcomingGames(sql, env.rank, env.now, 1000);
-      const ids =
-        action.gameIds ??
-        games
-          .filter((game) => {
-            const day = localDate(game);
-            return day >= (action.from ?? "") && day <= (action.to ?? "");
-          })
-          .map((game) => game.id)
-          .slice(0, SKIP_GAMES);
-      // Only the player's own games can be skipped.
-      const own = new Set(games.map((game) => game.id));
-      const result = skipGames(
+      const { sql } = env.storage;
+      const teams = playerTeams({ sql, rank: env.rank }).filter(
+        (team) => !action.teamId || team.id === action.teamId,
+      );
+      const choices = skipChoices(
+        { sql, now: env.now, personId: env.personId },
+        teams,
+      ).filter((game) => {
+        if (!action.from || !action.to) return true;
+        const day = localDate(game);
+        return day >= action.from && day <= action.to;
+      });
+      const byId = new Map(choices.map((game) => [game.id, game]));
+      const ids = action.gameIds ?? [...byId.keys()];
+      let published = false;
+      for (const [index, id] of ids.entries()) {
+        const game = byId.get(id);
+        const seen = action.expected?.[index];
+        if (
+          !game ||
+          (seen &&
+            (game.version !== seen.version ||
+              game.startsAt !== seen.startsAt ||
+              game.published !== seen.published))
+        )
+          throw new InputError("Answers changed.");
+        published ||= game.published;
+      }
+      if (published && !action.confirmed)
+        throw new InputError(DROP_OUT_ASKED, "confirmed");
+      const { skipped } = skipGames(
         sql,
         answerer(env),
         env.now,
-        ids.filter((id) => own.has(id)),
+        ids,
+        "selection",
       );
-      if (!result.skipped && result.message)
-        throw new InputError(result.message);
-      return { skipped: result.skipped };
+      return { skipped };
     }
     case "cant-do-it": {
       const game = gameOf(env, action.gameId);

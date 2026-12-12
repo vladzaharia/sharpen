@@ -258,6 +258,8 @@ export function answer(
     before.timing === timing &&
     (before.running_late_minutes ?? null) === lateMinutes &&
     before.note === stored &&
+    // An explicit skip must survive a future date change, even after an ordinary Out.
+    (source !== "away" || before.source === "away") &&
     !before.reconfirm
   )
     return {

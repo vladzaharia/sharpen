@@ -240,11 +240,22 @@ export type PlayerHome = GameDayFlag & {
 
 export type GamesSegment = "upcoming" | "results" | "leaders";
 
+export type SkipGame = Pick<
+  PlayerGameRow,
+  "id" | "teamId" | "teamName" | "opponent" | "startsAt" | "timeZone"
+> & {
+  version: number | null;
+  published: boolean;
+  away: boolean;
+};
+
 export type PlayerGames = GameDayFlag & {
   now: number;
   segment: GamesSegment;
   teams: PlayerTeam[];
   timeZone: string;
+  /** Every team game the player can skip, including those beyond the compact list. */
+  skip?: SkipGame[];
   /** Upcoming and Results. */
   games: PlayerGameRow[];
   /** Player app fields: the seasons stats are kept for, newest first (Results and Leaders); `season` is the one read. */
