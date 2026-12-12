@@ -1,3 +1,4 @@
+import { Link, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import type { RulebookSettings } from "../../src/team/rules/books/settings";
 import {
@@ -11,7 +12,7 @@ import {
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
-import { useWorkspace } from "../workspace";
+import { scopedSearch, useWorkspace } from "../workspace";
 
 type Team = RulebookSettings["teams"][number];
 
@@ -25,6 +26,7 @@ export function RulebookControls({
   administrator: boolean;
 }) {
   const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
   const write = useWrite(guild, csrf, "team");
   const [editing, setEditing] = useState<Team | null>(null);
   const [choice, setChoice] = useState("");
@@ -128,7 +130,19 @@ export function RulebookControls({
           ))}
         </div>
       ) : (
-        <Empty>No teams yet</Empty>
+        <Empty
+          action={
+            <Link
+              className="button"
+              to="/teams"
+              search={scopedSearch(search, guild, { action: "add-team" })}
+            >
+              Add team
+            </Link>
+          }
+        >
+          No teams yet
+        </Empty>
       )}
       {editing && !confirming && (
         <Modal

@@ -533,6 +533,49 @@ try {
     }
 
     await scenario(
+      "rulebooks-empty",
+      { tier: "manager" },
+      async ({ page, open, league, shot, layout }) => {
+        league.teams = [];
+        league.rulebooks.teams = [];
+        await page.route(`${origin}/api/teams**`, (route) =>
+          route.fulfill({
+            json: {
+              guildId: guild,
+              csrf: "fixture-csrf",
+              manager: true,
+              teamModule: true,
+              teams: [],
+              roles: [],
+              channels: [],
+              emojis: [],
+              links: [],
+              guildRoleIds: [],
+              rankRoleIds: [],
+              suggestions: [],
+              logos: {},
+              leagueLogos: {},
+            },
+          }),
+        );
+        await open("/teams");
+        const add = page.getByRole("link", { name: "Add team", exact: true });
+        await add.waitFor();
+        await add.scrollIntoViewIfNeeded();
+        await layout("empty");
+        await shot("empty");
+        await add.click();
+        const dialog = page.getByRole("dialog", { name: "Add team" });
+        await dialog.getByLabel("Name", { exact: true }).fill("Ice Owls");
+        assert.equal(new URL(page.url()).searchParams.get("guild"), guild);
+        await shot("add");
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        assert.equal(new URL(page.url()).searchParams.has("action"), false);
+      },
+    );
+
+    await scenario(
       "rulebooks",
       {},
       async ({ page, open, pick, shot, layout }) => {
