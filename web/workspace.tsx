@@ -1317,7 +1317,9 @@ function DashboardShell({
     });
   };
   const fullWidth =
-    shell && pathname.startsWith("/events/") && on("sharpening");
+    shell &&
+    (teamScoped(pathname) ||
+      (pathname.startsWith("/events/") && on("sharpening")));
   const serverPicker = (
     <StaffServer servers={servers} onSelect={selectServer} />
   );
