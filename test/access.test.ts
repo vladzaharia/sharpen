@@ -310,6 +310,38 @@ describe("guild details cache and role loss", () => {
     outbound.mock.calls.filter(([input]) => String(input).includes("/members/"))
       .length;
 
+  it("shares only concurrent checks for the same member and server", async () => {
+    const id = nextId();
+    const user = nextId();
+    guild(id, user, () => []);
+    await runInDurableObject(workshop(), async (instance) => {
+      const results = await Promise.all(
+        Array.from({ length: 8 }, () => instance.readGuildActor(user, id)),
+      );
+      expect(results.every((result) => result?.id === user)).toBe(true);
+      expect(memberCalls()).toBe(1);
+      outbound.mockResolvedValueOnce(new Response(null, { status: 404 }));
+      expect(await instance.readGuildActor(user, id)).toBeNull();
+      expect(memberCalls()).toBe(2);
+    });
+  });
+
+  it("stops after one short Discord retry and skips long waits", async () => {
+    for (const [seconds, calls] of [
+      [0, 2],
+      [60, 1],
+    ] as const) {
+      outbound
+        .mockClear()
+        .mockImplementation(async () =>
+          Response.json({ retry_after: seconds }, { status: 429 }),
+        );
+      await expect(
+        guildActor({ id: nextId() }, nextId(), bindings),
+      ).rejects.toMatchObject({ status: 429 });
+      expect(memberCalls()).toBe(calls);
+    }
+  });
   it("fetches roles and owner once a minute per guild", async () => {
     const id = nextId();
     const user = nextId();

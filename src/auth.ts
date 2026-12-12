@@ -418,20 +418,35 @@ export async function guildDetails(guildId: string, env: Env, fresh = false) {
       .catch(() => undefined);
   return details;
 }
+// Setup refreshes several views together. Retry only Discord reads, never the
+// operation being authorized, and leave long rate limits to the caller.
+async function membershipGet<T>(path: string, env: Env) {
+  const read = () =>
+    discordRequest<T>("GET", path, undefined, env.DISCORD_BOT_TOKEN);
+  try {
+    return await read();
+  } catch (error) {
+    if (
+      !(error instanceof DiscordError) ||
+      error.status !== 429 ||
+      error.retryAfterMs > 2000
+    )
+      throw error;
+    await scheduler.wait(error.retryAfterMs);
+    return read();
+  }
+}
+
 // Membership is checked first so guilds the user is not in cost one request.
 function fetchGuildDetails(guildId: string, env: Env) {
   return Promise.all([
-    discordRequest<{ id: string; permissions: string; managed?: boolean }[]>(
-      "GET",
+    membershipGet<{ id: string; permissions: string; managed?: boolean }[]>(
       `/guilds/${guildId}/roles`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
+      env,
     ),
-    discordRequest<{ owner_id: string; name?: string; icon?: string | null }>(
-      "GET",
+    membershipGet<{ owner_id: string; name?: string; icon?: string | null }>(
       `/guilds/${guildId}`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
+      env,
     ),
   ]);
 }
@@ -445,7 +460,7 @@ export async function guildActor(
 > {
   if (!isSnowflake(guildId)) return null;
   try {
-    const member = await discordRequest<
+    const member = await membershipGet<
       MemberStatus & {
         roles: string[];
         nick?: string;
@@ -456,12 +471,7 @@ export async function guildActor(
           avatar?: string | null;
         };
       }
-    >(
-      "GET",
-      `/guilds/${guildId}/members/${session.id}`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
-    );
+    >(`/guilds/${guildId}/members/${session.id}`, env);
     if (!member || !canInteract(member)) return null;
     const [roles, guild] = await guildDetails(guildId, env, fresh);
     if (!roles || !guild) return null;
@@ -527,14 +537,10 @@ export async function managedServers(
   let after = "";
   while (true) {
     const page =
-      (await discordRequest<
+      (await membershipGet<
         { id: string; name: string; icon?: string | null }[]
-      >(
-        "GET",
-        `/users/@me/guilds?limit=200${after ? `&after=${after}` : ""}`,
-        undefined,
-        env.DISCORD_BOT_TOKEN,
-      )) ?? [];
+      >(`/users/@me/guilds?limit=200${after ? `&after=${after}` : ""}`, env)) ??
+      [];
     installed.push(...page);
     if (page.length < 200) break;
     const next = page.at(-1)?.id ?? "";
@@ -629,7 +635,9 @@ export async function authenticate(request: Request, env: Env, url?: URL) {
     // A revoked membership must also disappear from this session's cached server list.
     const actor =
       isSnowflake(guildId) &&
-      (await guildActor(session, guildId, env, writes(request)));
+      (writes(request)
+        ? await guildActor(session, guildId, env, true)
+        : await signIns(env, session.key).readGuildActor(session.id, guildId));
     if (actor) return { actor, csrf: session.csrf, guildId, session };
     await forgetServers(session, env);
     return Response.json(

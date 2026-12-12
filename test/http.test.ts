@@ -521,6 +521,17 @@ describe("dashboard access control", () => {
         )
       : response;
   };
+  it("opens setup after Discord briefly rate limits membership", async () => {
+    membership();
+    outbound.mockResolvedValueOnce(
+      Response.json({ retry_after: 0.001 }, { status: 429 }),
+    );
+    const response = await SELF.fetch("https://sharpen.example/api/setup", {
+      headers: { Cookie: await operatorCookie(), "X-Sharpen-Guild": guildId },
+    });
+    expect(response.status).toBe(200);
+    expect(memberLookups()).toBe(2);
+  });
   it("denies timed-out and pending members until Discord lets them back in", async () => {
     const cookie = await operatorCookie();
     const profile = () =>

@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
-import { guildDetails, type ServerList, SignIns } from "./auth";
+import { guildActor, guildDetails, type ServerList, SignIns } from "./auth";
 import {
   botChannelPermissions,
   type ChannelOverwrite,
@@ -7198,6 +7198,24 @@ export class Workshop extends DurableObject<Env> {
     };
   }
   // Session directory instance only: see SignIns.
+  // Share overlapping reads in this session shard. Never retain completed
+  // checks: the next read must see a removed role or revoked membership.
+  private readonly memberReads = new Map<
+    string,
+    ReturnType<typeof guildActor>
+  >();
+  async readGuildActor(userId: string, guildId: string) {
+    const key = `${guildId}:${userId}`;
+    const pending = this.memberReads.get(key);
+    if (pending) return pending;
+    const lookup = guildActor({ id: userId }, guildId, this.env);
+    this.memberReads.set(key, lookup);
+    try {
+      return await lookup;
+    } finally {
+      this.memberReads.delete(key);
+    }
+  }
   async sessionRevoked(key: string) {
     return new SignIns(this.ctx.storage.sql).revoked(key);
   }
