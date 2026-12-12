@@ -118,10 +118,12 @@
     --layer-pad: 1rem;
     --sidebar-width: 12.75rem;
     --utility-height: 3.75rem;
+    --app-header-y: 0.75rem;
+    --app-header-x: clamp(1rem, 2vw, 1.5rem);
     --app-header-height: calc(
       var(--control-height) +
-      max(0.5rem, env(safe-area-inset-top)) +
-      0.5rem +
+      max(var(--app-header-y), env(safe-area-inset-top)) +
+      var(--app-header-y) +
       1px
     );
   }
@@ -2119,10 +2121,10 @@
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    gap: var(--space-sm);
-    padding: max(0.5rem, env(safe-area-inset-top))
-      max(0.65rem, env(safe-area-inset-right)) 0.5rem
-      max(0.65rem, env(safe-area-inset-left));
+    gap: clamp(var(--space-sm), 1vw, 0.75rem);
+    padding: max(var(--app-header-y), env(safe-area-inset-top))
+      max(var(--app-header-x), env(safe-area-inset-right)) var(--app-header-y)
+      max(var(--app-header-x), env(safe-area-inset-left));
     background: var(--surface);
     border-block-end: 1px solid var(--line);
   }

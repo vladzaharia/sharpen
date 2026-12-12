@@ -195,7 +195,8 @@ export async function assertAppHeader(page) {
   assert.equal(bar.y, 0);
   assert.equal(bar.width, page.viewportSize().width);
   assert.equal(arrow.width, arrow.height);
-  assert.ok(arrow.x < 16 && arrow.x >= 0);
+  assert.ok(arrow.x >= 15 && arrow.x <= 24);
+  assert.ok(arrow.y >= 10);
   assert.ok(
     logo.x >= arrow.x + arrow.width && logo.x < arrow.x + arrow.width + 16,
   );

@@ -72,16 +72,29 @@ import {
 /** Roster identity may be available before the player has access to team games. */
 export function profileTeams(me: PlayerMe): PlayerMe["teams"] {
   const memberships = me.registration.memberships;
-  if (!memberships?.length) return me.teams;
-  return memberships.map(
-    (team) =>
-      me.teams.find((row) => row.id === team.id) ?? {
-        ...team,
-        numeral: team.numeral || me.registration.number,
-        logo: null,
-        role: null,
-      },
-  );
+  const teams = memberships?.length
+    ? memberships.map(
+        (team) =>
+          me.teams.find((row) => row.id === team.id) ?? {
+            ...team,
+            numeral: team.numeral || me.registration.number,
+            logo: null,
+            role: null,
+          },
+      )
+    : me.teams;
+  const listed = new Map(teams.map((team) => [team.id, team]));
+  for (const request of me.accessAsks) {
+    const team = listed.get(request.teamId);
+    listed.set(request.teamId, {
+      id: request.teamId,
+      name: team?.name ?? request.teamName,
+      logo: team?.logo ?? request.logo,
+      role: team?.role ?? null,
+      numeral: team?.numeral ?? "",
+    });
+  }
+  return [...listed.values()];
 }
 
 export function PlayerEmpty({

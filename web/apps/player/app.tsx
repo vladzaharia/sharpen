@@ -11,13 +11,14 @@ import {
 import type { ReactNode } from "react";
 import { RULES } from "../../../src/copy";
 import { APP_NAMES, appMarkPath } from "../../../src/core/app-names";
-import { JerseyDisc } from "../../brand";
+import { Crest, JerseyDisc } from "../../brand";
 import { appHref, appsQuery, embedded } from "../../client";
 import { playerPaths } from "../../routes";
 import { Avatar } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppHeader, AppShell } from "../shell";
 import { meQuery } from "./api";
+import { profileTeams } from "./shared";
 import "./css/app.css";
 
 const TABS = [
@@ -47,6 +48,9 @@ export function PlayerApp({
   const path = useRouterState({ select: (state) => state.location.pathname });
   // Settings lives under Profile.
   const onSettings = path.startsWith(playerPaths.settings);
+  const teams =
+    path === playerPaths.home && me.data ? profileTeams(me.data) : [];
+  const homeTeam = teams.length === 1 ? teams[0] : undefined;
   const gameDay = me.data?.gameDay === true;
   const numeral = me.data?.numeral;
   return (
@@ -102,7 +106,16 @@ export function PlayerApp({
       header={
         <AppHeader
           app="player"
-          title={title}
+          title={homeTeam?.name ?? title}
+          lead={
+            homeTeam && (
+              <Crest
+                team={{ name: homeTeam.name, logoUrl: homeTeam.logo }}
+                size={22}
+                decorative
+              />
+            )
+          }
           home={{ to: playerPaths.home, search }}
         >
           {gameDay ? (
