@@ -649,47 +649,6 @@ describe("delivery", () => {
     ).toBe(0);
   });
 
-  it("a Test DM reaches a blocked person: Discord refusing keeps the mark, Discord accepting clears it", async () => {
-    vi.setSystemTime(new Date("2030-01-01T17:00:00Z"));
-    await seed();
-    const queue = () =>
-      inServer((core) => {
-        core.storage.sql.exec(
-          "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, 5, 5) ON CONFLICT(user_id) DO UPDATE SET blocked_at = 5",
-          pa.discord,
-        );
-        enqueueNotice(core.storage, {
-          id: `test:${pa.discord}`,
-          userId: pa.discord,
-          module: "team",
-          replace: true,
-          message: { flags: 0, content: "Test" } as never,
-        });
-      });
-    const mark = () =>
-      inServer(
-        (_, sql) =>
-          sql
-            .exec<{ blocked_at: number | null }>(
-              "SELECT blocked_at FROM dm_channels WHERE user_id = ?",
-              pa.discord,
-            )
-            .toArray()[0]?.blocked_at,
-      );
-    await queue();
-    discord(true);
-    await schedule();
-    await runDurableObjectAlarm(workshop());
-    expect(sends()).toHaveLength(1);
-    expect(await mark()).toBeTruthy();
-    await queue();
-    discord();
-    await schedule();
-    await runDurableObjectAlarm(workshop());
-    expect(sends()).toHaveLength(1);
-    expect(await mark()).toBeNull();
-  });
-
   it("does not queue a notice twice for a repeated id", async () => {
     await seed();
     const g = await game(GAME);

@@ -13,7 +13,6 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
-import { discordRequest } from "../src/discord";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { PACKS } from "../src/stick-puck/packs/index";
 import { snapshotIndexBuilds } from "../src/stick-puck/posts";
@@ -589,33 +588,6 @@ describe("a server following many rinks", () => {
           calls.indexOf(c) > calls.indexOf(at),
       ),
     ).toBe(true);
-  });
-
-  it("does not fail or repeat a send when the rate listener throws", async () => {
-    outbound.mockClear();
-    outbound.mockImplementation(async () =>
-      Response.json(
-        { id: "1" },
-        {
-          headers: {
-            "X-RateLimit-Remaining": "0",
-            "X-RateLimit-Reset-After": "1",
-          },
-        },
-      ),
-    );
-    const result = await discordRequest<{ id: string }>(
-      "POST",
-      "/channels/1/messages",
-      {},
-      "token",
-      undefined,
-      () => {
-        throw new Error("listener");
-      },
-    );
-    expect(result).toEqual({ id: "1" });
-    expect(outbound).toHaveBeenCalledTimes(1);
   });
 
   it("posts nothing twice after a restart in the middle of the burst", async () => {

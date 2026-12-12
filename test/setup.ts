@@ -1,6 +1,10 @@
 import { reset } from "cloudflare:test";
 import { afterEach, beforeEach, expect, vi } from "vitest";
-import { messagesIn, messageViolations } from "./message-rules";
+import {
+  discordRequestMessages,
+  interactionMessages,
+  messageViolations,
+} from "./message-rules";
 import { brokenMode, registerStubs, STUB_EVENTS } from "./team-stub";
 
 // The fault-isolation run registers throwing Teams and Stick and Puck modules.
@@ -32,27 +36,33 @@ export const outbound = vi.fn<typeof fetch>();
 // Every Discord message a test builds, whether it is answered or sent, follows the UI rules.
 const broken = new Set<string>();
 let controlless = false;
-/** The running test builds a message without controls on purpose (a builder probe or a card that gets its controls later). */
+/** The running test builds a draft that gets its controls later, or probes a builder. */
 export function allowNoControl() {
   controlless = true;
 }
 /** Every distinct message of the running test; the reporter gathers them across the suite. */
 const collected = new Set<string>();
-const check = (value: unknown) => {
-  for (const message of messagesIn(value)) {
-    collected.add(JSON.stringify(message));
-    for (const violation of messageViolations(message))
-      if (!(controlless && violation.startsWith("no control")))
-        broken.add(violation);
+const check = (message: unknown, allowDraft = false) => {
+  const json = JSON.stringify(message);
+  if (collected.has(json)) return;
+  let draft = false;
+  for (const violation of messageViolations(message)) {
+    if (allowDraft && violation.startsWith("no control:")) draft = true;
+    else broken.add(violation);
   }
+  if (!draft && message && typeof message === "object") collected.add(json);
 };
 // Every message the two message builders return, also those that are never sent in a test and those built inside a Durable Object.
-globalThis.__messageBuilt = check;
+globalThis.__messageBuilt = (message) => check(message, controlless);
+
+export function checkInteraction<T>(value: T): T {
+  for (const message of interactionMessages(value)) check(message);
+  return value;
+}
 const realJson = Response.prototype.json;
 Response.prototype.json = async function <T>(this: Response): Promise<T> {
   const value = (await realJson.call(this)) as T;
-  check(value);
-  return value;
+  return checkInteraction(value);
 };
 beforeEach(() => {
   broken.clear();
@@ -72,13 +82,10 @@ beforeEach(() => {
     });
 });
 afterEach(async ({ task }) => {
-  for (const [, init] of outbound.mock.calls)
-    if (typeof init?.body === "string")
-      try {
-        check(JSON.parse(init.body));
-      } catch {}
-  task.meta.messages = controlless ? [] : [...collected];
-  task.meta.violations = [...broken];
+  for (const [input, init] of outbound.mock.calls)
+    for (const message of await discordRequestMessages(input, init))
+      check(message);
+  if (!brokenMode && collected.size) task.meta.messages = [...collected];
   try {
     await reset();
   } finally {
@@ -86,7 +93,7 @@ afterEach(async ({ task }) => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   }
-  expect([...task.meta.violations].sort(), "Discord message rules").toEqual([]);
+  expect([...broken].sort(), "Discord message rules").toEqual([]);
   expect(
     [...new Set(logged.splice(0).map(eventOf))]
       .filter((event) => !stubEvents.has(event))
@@ -97,8 +104,7 @@ afterEach(async ({ task }) => {
 
 declare module "vitest" {
   interface TaskMeta {
-    /** Every distinct message the test built, as JSON, and what the rules found in them. */
+    /** Every distinct message the test built, as JSON. */
     messages?: string[];
-    violations?: string[];
   }
 }

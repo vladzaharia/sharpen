@@ -6,8 +6,8 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { enqueueNotice, postNonce } from "../src/core/delivery";
 import type { Module } from "../src/core/module";
-import { noMentions } from "../src/protocol";
-import { nextId, workshop } from "./helpers";
+import { deliveryMessage, nextId, workshop } from "./helpers";
+import { partsOf } from "./message-aggregate";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -31,11 +31,6 @@ beforeEach(() => {
   control.on = true;
 });
 
-const message = (content: string) => ({
-  flags: 0,
-  content,
-  allowed_mentions: noMentions,
-});
 type Call = { method: string; url: string; body: Record<string, unknown> };
 const calls: Call[] = [];
 function discord(fail: (call: Call) => Response | undefined = () => undefined) {
@@ -51,6 +46,7 @@ function discord(fail: (call: Call) => Response | undefined = () => undefined) {
   });
 }
 const sends = () => calls.filter((c) => c.url.endsWith("/messages"));
+const sentText = () => sends().map((c) => partsOf(c.body).lines[1]);
 const channels = () =>
   calls.filter((c) => c.url.endsWith("/users/@me/channels"));
 const enqueue = async (
@@ -65,7 +61,7 @@ const enqueue = async (
       id,
       userId,
       module,
-      message: message(content),
+      message: deliveryMessage(content),
       at: 0,
       ...extra,
     });
@@ -110,7 +106,7 @@ describe("notices", () => {
     await alarm();
     expect(channels()).toHaveLength(1);
     expect(sends()[0]?.body).toEqual({
-      ...message("sharpen:user:1234567890123456789012345678"),
+      ...deliveryMessage("sharpen:user:1234567890123456789012345678"),
       nonce: "1234567890123456789012345678".slice(-25),
       enforce_nonce: true,
     });
@@ -128,7 +124,7 @@ describe("notices", () => {
       );
     await enqueue("sharpen:late", "s1", "sharpening");
     await alarm();
-    expect(sends()[0]?.body.content).toBe("sharpen:late");
+    expect(sentText()[0]).toBe("sharpen:late");
     expect(sends()).toHaveLength(11);
     expect(channels()).toHaveLength(4);
     expect(await pending()).toHaveLength(15);
@@ -205,11 +201,11 @@ describe("notices", () => {
     await enqueue("lineup:g:u7", "u7", "team", "second");
     discord();
     await alarm();
-    expect(sends().map((c) => c.body.content)).toEqual(["first"]);
+    expect(sentText()).toEqual(["first"]);
     await enqueue("lineup:g:u8", "u8", "team", "first");
     await enqueue("lineup:g:u8", "u8", "team", "second", { replace: true });
     await alarm();
-    expect(sends().map((c) => c.body.content)).toEqual(["first", "second"]);
+    expect(sentText()).toEqual(["first", "second"]);
   });
 
   it("keeps ids distinct per recipient", async () => {
@@ -233,7 +229,7 @@ describe("notices", () => {
         "INSERT OR IGNORE INTO notices (id, user_id, message, next_attempt) VALUES (?, ?, ?, ?)",
         "old:1",
         "o1",
-        JSON.stringify(message("old")),
+        JSON.stringify(deliveryMessage("old")),
         0,
       );
       await (instance as unknown as { schedule(): Promise<void> }).schedule();
@@ -253,7 +249,7 @@ describe("notices", () => {
     control.on = false;
     discord();
     await alarm();
-    expect(sends().map((c) => c.body.content)).toEqual(["sharpen:z"]);
+    expect(sentText()).toEqual(["sharpen:z"]);
     expect(await pending()).toHaveLength(1);
   });
 });
