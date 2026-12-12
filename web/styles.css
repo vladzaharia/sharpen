@@ -1044,10 +1044,6 @@
   .record--link:hover {
     background: var(--raised);
   }
-  /* The chevron stays at the row's right edge: badges wrap inside the label, not after it. */
-  .record--server {
-    flex-wrap: nowrap;
-  }
   /* A label and its value share one row, the value wrapping within its own column. */
   .record--pair {
     flex-wrap: nowrap;
@@ -1065,24 +1061,6 @@
   .record-value.actions,
   .record-value > .actions {
     justify-content: flex-end;
-  }
-  /* Badges, then the actions, each on a row of its own; the badge row keeps its height when empty. */
-  .platform-status,
-  .platform-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-  }
-  .platform-status {
-    min-block-size: 1.6rem;
-  }
-  .platform-actions > button {
-    min-inline-size: 7rem;
-  }
-  .record--server > svg {
-    flex: none;
   }
   .reservation-entry {
     flex: 1 1 12rem;
@@ -1545,17 +1523,6 @@
   }
 }
 @layer layout {
-  .app-shell {
-    display: grid;
-    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    grid-template-areas: "utility utility" "sidebar page";
-    min-block-size: 100dvh;
-  }
-  .app-shell--member {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "utility" "page";
-  }
   .brand {
     display: inline-flex;
     align-items: center;
@@ -1807,10 +1774,6 @@
   .utility .menu-trigger {
     display: none;
   }
-  .utility.member-header {
-    justify-content: space-between;
-    font-weight: var(--weight-strong);
-  }
   .server-name {
     color: var(--muted);
     font-weight: var(--weight-strong);
@@ -1825,9 +1788,6 @@
     align-content: start;
     gap: var(--space);
     min-inline-size: 0;
-  }
-  .app-shell--member .page {
-    max-inline-size: 60rem;
   }
   .skip-link {
     position: fixed;
@@ -1888,6 +1848,99 @@
   }
 }
 @layer features {
+  .platform > main {
+    container: platform-page / inline-size;
+  }
+  .platform .list-row__last {
+    justify-content: flex-end;
+  }
+  .platform .list-row__badge {
+    pointer-events: none;
+  }
+  .platform-more {
+    justify-self: center;
+    min-inline-size: min(100%, 12rem);
+  }
+  .platform-server,
+  .platform-panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space);
+  }
+  .platform-server {
+    gap: var(--space-sm);
+  }
+  .platform-server .page-heading {
+    margin: 0;
+  }
+  .platform-status,
+  .platform-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .platform-status {
+    min-block-size: 1.4rem;
+  }
+  .platform-actions > button {
+    flex: 1 1 8rem;
+  }
+  .platform-panels .record--pair {
+    min-block-size: var(--control-height);
+  }
+  .platform-panels .record-value {
+    font-weight: var(--weight-strong);
+  }
+  @container platform-page (inline-size < 17rem) {
+    .platform-panels .record--pair {
+      flex-direction: column;
+      align-items: start;
+      gap: var(--space-xs);
+    }
+    .platform-panels .record-value {
+      max-inline-size: 100%;
+      text-align: start;
+    }
+    .platform-panels .record-value > .actions {
+      justify-content: flex-start;
+    }
+    .platform-server h1 {
+      font-size: var(--text-xl);
+    }
+  }
+  @container platform-page (inline-size < 12rem) {
+    .platform-server h1.logo-name {
+      flex-direction: column;
+      align-items: start;
+      gap: var(--space-xs);
+    }
+  }
+  @container platform-page (inline-size >= 45rem) {
+    .platform-server {
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: var(--space);
+    }
+    .platform-status {
+      grid-column: 1;
+    }
+    .platform-actions {
+      grid-row: 1 / 3;
+      grid-column: 2;
+      align-self: center;
+    }
+    .platform-actions > button {
+      flex: none;
+      min-inline-size: 8rem;
+    }
+  }
+  @container platform-page (inline-size >= 56rem) {
+    .platform-panels:has(:nth-child(2).panel) {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+  }
   .sync-records > .record {
     min-block-size: calc(var(--control-height) + var(--space));
     padding-block: var(--space);
@@ -2092,8 +2145,7 @@
   }
   /* One header for game, staffing and entry surfaces. Its width, including
      the inset on notched displays, also sets the page gutters. */
-  .app-header,
-  .utility.member-header {
+  .app-header {
     container: app-header / inline-size;
     min-inline-size: 0;
     display: flex;
@@ -2265,12 +2317,12 @@
     border-radius: 7px;
     box-shadow: none;
   }
-  :is(.app-header, .member-header) .button--quiet,
-  :is(.app-header, .member-header) :is(.nav-link, .server-name) {
+  .app-header .button--quiet,
+  .app-header :is(.nav-link, .server-name) {
     color: var(--snow);
   }
-  :is(.app-header, .member-header) .button--quiet:hover,
-  :is(.app-header, .member-header) .nav-link:hover,
+  .app-header .button--quiet:hover,
+  .app-header .nav-link:hover,
   .app-switch:hover,
   :is(button, a).app-wordmark:hover,
   .app-identity > :is(button, a):hover,
@@ -3636,20 +3688,6 @@
     min-block-size: var(--control-height);
     cursor: pointer;
   }
-  .member-links {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-  }
-  .utility.member-header .utility-context {
-    display: flex;
-    min-inline-size: 0;
-    margin-inline-start: auto;
-  }
-  .utility.member-header .brand {
-    margin-inline-end: 0;
-  }
   .utility-context .server-name {
     min-inline-size: 0;
   }
@@ -3681,9 +3719,6 @@
     justify-self: end;
     white-space: nowrap;
   }
-  .app-shell--member .page {
-    max-inline-size: 86rem;
-  }
   @container (max-width: 34rem) {
     .reservation-row > .hollow-transition {
       grid-column: 2;
@@ -3693,35 +3728,6 @@
     .reservation-row > .badge {
       grid-column: 3;
       grid-row: 1;
-    }
-  }
-  @media (max-width: 850px) {
-    .utility.member-header {
-      justify-content: space-between;
-    }
-    .utility.member-header .utility-context .select-trigger {
-      min-inline-size: 0;
-      max-inline-size: 11rem;
-    }
-    .member-links {
-      flex: none;
-    }
-    .member-apps {
-      white-space: nowrap;
-    }
-    .utility.member-header {
-      padding-inline: 0.8rem;
-    }
-    .app-shell:not(.app-shell--bare)
-      .utility.member-header
-      :is(.utility-context, .member-links, .utility-signout) {
-      display: none;
-    }
-    .utility.member-header .menu-trigger {
-      display: inline-flex;
-    }
-    .menu-links .member-apps {
-      inline-size: 100%;
     }
   }
   @media (max-width: 600px) {

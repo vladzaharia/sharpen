@@ -130,6 +130,7 @@ const browser = await chromium.launch({ headless: true });
 const failures = [];
 try {
   for (const [name, width, height] of [
+    ["small", 320, 568],
     ["phone", 390, 844],
     ["tablet", 820, 1180],
     ["desktop", 1280, 900],
@@ -142,6 +143,16 @@ try {
     const page = await context.newPage();
     await fixtureMedia(page);
     page.on("pageerror", (error) => failures.push(error.message));
+    const outside = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (
+        path.startsWith("/api/") &&
+        !path.startsWith("/api/platform/") &&
+        !["/api/logout", "/api/session"].includes(path)
+      )
+        outside.push(path);
+    });
     const writes = [];
     const paused = new Map();
     // The preview signs nobody in, so the page answers 404 there. Serve the app itself instead.
@@ -177,7 +188,8 @@ try {
       return server
         ? route.fulfill({
             json: detail(
-              { ...server, suspendedAt: off ? now : null },
+              // The index may lag the live server.
+              server,
               { live: { ...(server.summary ?? summary()), suspended: off } },
             ),
           })
@@ -192,6 +204,15 @@ try {
 
     await page.goto(`${origin}/platform`);
     await page.getByText("Harbor Hockey").first().waitFor();
+    const nav = page.getByRole("navigation", { name: "Pages" });
+    assert.equal(await nav.getByRole("link").count(), 2);
+    assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
+    assert.equal(
+      await nav
+        .getByRole("link", { name: "Servers" })
+        .getAttribute("aria-current"),
+      "page",
+    );
     assert.equal(await page.locator(".card, .server-card").count(), 0);
     assert.equal(
       await page.getByText("Removed", { exact: true }).count(),
@@ -201,7 +222,12 @@ try {
     assert.equal(await page.getByText("Paused", { exact: true }).count(), 2);
     await noOverflow("servers");
     // The chevron stays at the row's right edge, whatever the badges do.
-    for (const row of await page.locator(".record--server").all()) {
+    const rows = page
+      .getByRole("list", { name: "Servers" })
+      .getByRole("listitem");
+    assert.equal(await rows.count(), servers.length);
+    for (const row of await rows.all()) {
+      assert.ok((await row.locator(".badge").count()) <= 1);
       const box = await row.boundingBox();
       const chevron = await row.locator("svg").last().boundingBox();
       assert.ok(box && chevron);
@@ -300,6 +326,23 @@ try {
     await page.screenshot({ path: `${output}/remove-${name}.png` });
     await page.getByRole("button", { name: "Cancel" }).click();
     assert.equal(writes.length, 1, "cancel writes nothing");
+    await page.locator(".platform-status").getByText("Paused").waitFor();
+    await page.getByRole("button", { name: "Resume" }).click();
+    await dialog.getByRole("button", { name: "Resume" }).click();
+    await page.getByRole("button", { name: "Pause" }).waitFor();
+    assert.equal(
+      await page.locator(".platform-status").getByText("Paused").count(),
+      0,
+    );
+    await page.getByRole("button", { name: "Retry failed posts" }).click();
+    await page.getByText("Retry requested.", { exact: true }).waitFor();
+    assert.deepEqual(
+      writes.slice(1).map((write) => write.path),
+      [
+        "/api/platform/servers/100000000000000009/resume",
+        "/api/platform/servers/100000000000000009/retry/posts",
+      ],
+    );
 
     for (const [id, title, shot] of [
       [
@@ -323,7 +366,8 @@ try {
       await page.screenshot({ path: `${output}/${shot}-${name}.png` });
     }
 
-    await page.goto(`${origin}/platform/audit`);
+    await nav.getByRole("link", { name: "Audit" }).focus();
+    await page.keyboard.press("Enter");
     await page.getByText("Paused").first().waitFor();
     assert.equal(
       await page.getByText(/suspend/i).count(),
@@ -331,15 +375,30 @@ try {
       "no one reads Suspend or Suspended",
     );
     await noOverflow("audit");
+    assert.equal(
+      await nav
+        .getByRole("link", { name: "Audit" })
+        .getAttribute("aria-current"),
+      "page",
+    );
     await page.screenshot({ path: `${output}/audit-${name}.png` });
 
-    await page.goto(`${origin}/platform/servers/100000000000000003`);
+    await page.getByRole("link", { name: /Old Rink/ }).click();
     await page.getByRole("heading", { name: "Old Rink" }).waitFor();
     assert.equal(
       await page.getByRole("button", { name: "Remove" }).count(),
       0,
       "a removed server cannot be removed again",
     );
+    assert.deepEqual(outside, [], "Platform never reads staff or player data");
+    await page.route(`${origin}/api/session`, (route) =>
+      route.fulfill({ json: { csrf: "fixture" } }),
+    );
+    await page.route(`${origin}/api/logout`, (route) =>
+      route.fulfill({ json: { ok: true } }),
+    );
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.waitForURL(`${origin}/`);
     await context.close();
   }
 } finally {
