@@ -1133,6 +1133,7 @@ try {
       completed_at: Date.now(),
       actual_hollow_id: "fire-1_2",
       actual_cycles_per_blade: 6,
+      actual_pairs: 1,
       outcome: "sharpened",
     };
     const jordan = {
@@ -1162,6 +1163,7 @@ try {
           completed_at: null,
           actual_hollow_id: null,
           actual_cycles_per_blade: null,
+          actual_pairs: null,
           outcome: null,
         },
       ],
@@ -1262,7 +1264,11 @@ try {
       }
       if (u.pathname === "/api/sharpening-events")
         return route.fulfill({
-          json: { operatorId: profile.discord_id, events: upcoming },
+          json: {
+            operatorId: profile.discord_id,
+            events: upcoming,
+            timeZone: "America/Los_Angeles",
+          },
         });
       if (u.pathname === "/api/event-roster") {
         const event = upcoming.find(
@@ -1272,6 +1278,9 @@ try {
         return route.fulfill({
           json: {
             ...event,
+            timeZone: "America/Los_Angeles",
+            capacity: 18,
+            slotMinutes: slotSeconds / 60,
             status: "scheduled",
             workOpen: true,
             walkups: event.id === sunday ? [walkIn] : [],
@@ -1962,6 +1971,7 @@ try {
                     ...booking,
                     completed_at: Date.now(),
                     actual_cycles_per_blade: payload.cyclesPerBlade,
+                    actual_pairs: payload.pairs ?? 1,
                     actual_hollow_id: payload.hollow,
                     outcome: "sharpened",
                   }
