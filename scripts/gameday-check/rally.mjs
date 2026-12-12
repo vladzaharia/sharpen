@@ -70,6 +70,14 @@ export async function run(h, size) {
     await p.keyboard.press("Escape");
     await servers.waitFor({ state: "hidden" });
 
+    const rollBounds = await board.boundingBox();
+    const rinkBounds = await tactics.boundingBox();
+    if (rollBounds.y === rinkBounds.y) {
+      const roster = await board.locator(".player-panel").boundingBox();
+      const rink = await tactics.locator(".tactical-rink").boundingBox();
+      assert.ok(Math.abs(roster.y - rink.y) < 1, "Roster and rink align");
+    }
+
     // A line and a pair are actual slots, never inferred from preference.
     assert.equal(await tactics.locator(".rink-slot").count(), 6);
     await tactics
@@ -148,6 +156,18 @@ export async function run(h, size) {
     const p = t.page;
     await p.goto(url());
     await p.getByRole("heading", { name: "Remy accepted" }).waitFor();
+    assert.ok(
+      await p.locator(".gd-decision > .button").evaluate((button) => {
+        const row = button.parentElement;
+        return (
+          button.getBoundingClientRect().right <=
+          row.getBoundingClientRect().right -
+            parseFloat(getComputedStyle(row).paddingRight) +
+            1
+        );
+      }),
+      "The goalie action stays inside the decision row",
+    );
     const goal = p.locator(".gd-lineup [data-place=G]");
     await goal.getByRole("button", { name: /Open goal/ }).waitFor();
     await goal.getByRole("button").click();

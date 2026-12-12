@@ -27,7 +27,7 @@
     color: var(--muted);
   }
   .gd-decision > .button {
-    min-inline-size: min(100%, 11rem);
+    min-inline-size: 11rem;
   }
   @container rally (inline-size < 38rem) {
     .gd-decision {
@@ -35,6 +35,7 @@
       gap: 12px;
     }
     .gd-decision > .button {
+      min-inline-size: 0;
       grid-column: 1 / -1;
     }
     .gd-decision span {
@@ -45,6 +46,12 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
+  }
+  @container play (16rem <= inline-size < 26rem) {
+    .gd-lines .segmented:has(> :nth-child(6)) {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   .gd-lineup .tactical-rink {
     inline-size: 100%;
