@@ -870,6 +870,7 @@ const settingsOwn = {
   },
   "ice-times": {
     area: "seattle",
+    rinkCount: `${seattleRinks.length} rinks`,
     channelId: "100000000000000613",
     dropInChannelId: "100000000000000614",
     postDay: 7,
@@ -1473,6 +1474,32 @@ export async function installAdmin(page, origin) {
     if (u.pathname === "/api/team/league-source")
       return route.fulfill({
         json: {
+          serverDefault: { choice: "khl", version: 1 },
+          rulebooks: {
+            serverDefault: { choice: "usah", version: 1 },
+            books: [
+              {
+                id: "usah",
+                name: "USA Hockey",
+                edition: "2025–29",
+                enabled: true,
+              },
+              {
+                id: "khl",
+                name: "Kraken Hockey League",
+                edition: "rev 9/15/2026",
+                enabled: true,
+              },
+            ],
+            teams: [team, team2].map((t, i) => ({
+              id: t.id,
+              name: t.name,
+              rulebook: i ? "khl" : "usah",
+              inherited: !i,
+              version: 1,
+              suspensions: 0,
+            })),
+          },
           sources: [{ id: "khl", name: "Kraken Hockey League" }],
           teams: [
             {
@@ -1480,12 +1507,14 @@ export async function installAdmin(page, origin) {
               name: team.name,
               source: "khl",
               linked: "Kraken Blue",
+              inherited: true,
             },
             {
               id: team2.id,
               name: team2.name,
               source: "khl",
               linked: "Kraken Red",
+              inherited: true,
             },
           ],
           scoped: true,

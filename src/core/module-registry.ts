@@ -426,6 +426,7 @@ const CALLS: Record<string, Owner> = {
     "dashboard",
     "sharpenerDashboard",
     "settingsRead",
+    "syncHistory",
     "submitSettings",
     "setupRead",
     "submitSetup",
