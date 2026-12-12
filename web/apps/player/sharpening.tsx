@@ -44,7 +44,6 @@ import {
   weekday,
   weekdayLong,
 } from "./shared";
-import "./css/sharpening.css";
 
 const NOTE_LIMIT = 200;
 

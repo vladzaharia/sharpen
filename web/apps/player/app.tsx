@@ -31,8 +31,8 @@ import {
   HeaderTeamLabel,
 } from "../shell";
 import { meQuery } from "./api";
+import styles from "./player.css?url";
 import { profileTeams } from "./shared";
-import "./css/app.css";
 
 const TABS = [
   { to: playerPaths.home, label: "Home", icon: House },
@@ -186,6 +186,7 @@ export function PlayerApp({
         </AppHeader>
       }
     >
+      <link rel="stylesheet" href={styles} precedence="player" />
       <AppPage
         className={fullBleed ? "player-page" : "player-page app-content"}
       >

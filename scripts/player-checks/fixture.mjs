@@ -1521,3 +1521,11 @@ export const settle = (page) =>
         .map((animation) => animation.finished.catch(() => undefined)),
     );
   });
+
+/** Exercise live text scaling without injecting a stylesheet into the document. */
+export const setTextScale = (page, percent) =>
+  page.evaluate((scale) => {
+    const root = document.documentElement;
+    if (scale == null) root.style.removeProperty("font-size");
+    else root.style.setProperty("font-size", `${scale}%`, "important");
+  }, percent);

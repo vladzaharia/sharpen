@@ -43,7 +43,6 @@ import {
   useWrite,
   WaitlistLine,
 } from "./shared";
-import "./css/profile.css";
 
 /** Older payloads carry no zone; the app's default zone stands in. */
 const ZONE = "America/Los_Angeles";

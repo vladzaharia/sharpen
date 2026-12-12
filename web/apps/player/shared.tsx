@@ -49,6 +49,7 @@ import {
 } from "../../brand";
 import type { Hollow } from "../../client";
 import type { Search } from "../../router";
+import { playerPaths } from "../../routes";
 import {
   Badge,
   Button,
@@ -61,9 +62,6 @@ import {
   Sheet,
   toast,
 } from "../../ui";
-import "./css/shared.css";
-import "./css/sharpening.css";
-import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
   type ActionName,

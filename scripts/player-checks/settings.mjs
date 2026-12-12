@@ -6,6 +6,7 @@ import {
   mePayload,
   mockPlayer,
   playerUrl,
+  setTextScale,
   teams,
 } from "./fixture.mjs";
 
@@ -29,7 +30,6 @@ const me = (o = {}) => ({
 
 async function open(browser, origin, width, payload, refusing) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
   });
   const page = await context.newPage();
@@ -145,7 +145,6 @@ export default async function ({ browser, origin, output }) {
     }
     for (const kind of ["failure", "loading"]) {
       const context = await browser.newContext({
-        bypassCSP: true,
         viewport: { width, height: heights[width] },
       });
       const page = await context.newPage();
@@ -181,7 +180,7 @@ export default async function ({ browser, origin, output }) {
     });
     const all = page.getByRole("radio", { name: /^All/ });
     await all.waitFor();
-    await page.addStyleTag({ content: "html {font-size: 150% !important}" });
+    await setTextScale(page, 150);
     await settled(page);
     await noOverflow(page, "settings at 150%");
     await page.screenshot({ path: `${output}/settings-large-320.png` });

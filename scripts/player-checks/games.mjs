@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
-import { actionDone, mockPlayer, playerUrl, settle } from "./fixture.mjs";
+import {
+  actionDone,
+  mockPlayer,
+  playerUrl,
+  setTextScale,
+  settle,
+} from "./fixture.mjs";
 
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
 
-// bypassCSP: the preview is a Vite dev server, which injects imported CSS as style elements the page policy refuses.
 async function open(browser, origin, width, initial) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
   });
   const page = await context.newPage();
@@ -75,9 +79,7 @@ export default async function ({ browser, origin, output }) {
       if (name === "leaders") {
         // Exercise a text-size change after table layout. In WebKit, stale
         // column widths once made save percentage run into shutouts.
-        await page.addStyleTag({
-          content: "html { font-size: 150% !important }",
-        });
+        await setTextScale(page, 150);
         await settle(page);
         const columns = page.locator(
           ".player-table :is(th,td):not(:first-child)",
@@ -142,9 +144,7 @@ export default async function ({ browser, origin, output }) {
     ),
   );
   // Each alternative remains a complete target when large text wraps the group.
-  const larger = await page.addStyleTag({
-    content: "html { font-size: 200% !important }",
-  });
+  await setTextScale(page, 200);
   await settle(page);
   assert.ok(
     await segments.evaluateAll((buttons) =>
@@ -162,7 +162,7 @@ export default async function ({ browser, origin, output }) {
       }),
     ),
   );
-  await larger.evaluate((style) => style.remove());
+  await setTextScale(page, null);
   await settle(page);
   const waiting = page.locator(".player-game", {
     hasText: "2nd on the skater waitlist",

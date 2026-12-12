@@ -47,7 +47,6 @@ import {
   useNow,
   WaitlistLine,
 } from "./shared";
-import "./css/schedule.css";
 
 /* Time: every day, week and month is computed in the payload's zone with Temporal. */
 

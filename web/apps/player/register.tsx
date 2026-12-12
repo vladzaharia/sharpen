@@ -3,7 +3,6 @@ import { JerseyDisc } from "../../brand";
 import { Button, Field, Form, Modal, SelectField, Sheet } from "../../ui";
 import type { PlayerMe } from "./api";
 import { useTabletUp, useWrite } from "./shared";
-import "./css/register.css";
 
 const CUSTOM = "custom";
 const NONE = "none";

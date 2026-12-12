@@ -17,7 +17,6 @@ const id = "cup";
 const detail = `/games/${id}`;
 const open = async (browser, origin, width, result = "subbing") => {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: {
       width,
       height: width === 320 ? 568 : width === 820 ? 1180 : 900,

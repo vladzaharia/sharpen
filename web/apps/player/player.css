@@ -1,0 +1,12 @@
+/* One linked sheet for the player routes, including lazy dialogs. */
+@layer tokens, base, components, layout, features, print;
+@import "./css/shared.css";
+@import "./css/app.css";
+@import "./css/register.css";
+@import "./css/sharpening.css";
+@import "./css/profile.css";
+@import "./css/settings.css";
+@import "./css/home.css";
+@import "./css/games.css";
+@import "./css/game.css";
+@import "./css/schedule.css";

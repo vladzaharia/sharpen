@@ -59,7 +59,6 @@ import {
   WaitlistLine,
   weekday,
 } from "./shared";
-import "./css/games.css";
 
 const SEGMENTS: { value: GamesSegment; label: string }[] = [
   { value: "upcoming", label: "Upcoming" },
