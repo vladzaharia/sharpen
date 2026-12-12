@@ -89,6 +89,8 @@ export async function run(h, size) {
     await page.getByText("Hawks", { exact: true }).waitFor();
 
     // An explicit unavailable team is not permission to act on the remembered team.
+    await page.unroute(`${origin}/api/gameday/today**`);
+    server.teams = [teams[0]];
     reads.length = 0;
     await page.goto(home("missing"));
     await page.getByText("Team not found.").waitFor();

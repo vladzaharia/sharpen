@@ -14,6 +14,7 @@ import { useOnline } from "./gameday";
 import { HomeGame, HomeGameDock, HomeGameHead } from "./home-game";
 import { HomeManage } from "./home-manage";
 import type { Today } from "./ops";
+import { RallyQueues } from "./queues";
 import { useTeam } from "./team";
 
 /** A message in the page's column, below the header. */
@@ -251,22 +252,29 @@ export function Home() {
   return frame(
     <>
       {chooser}
-      {today ? (
-        <HomeGame
-          key={today.id}
-          home={home.data}
-          today={today}
-          guild={guild}
-          online={online}
-        />
-      ) : (
-        <HomeManage
-          key={team.id}
-          home={home.data}
-          guild={guild}
-          online={online}
-        />
-      )}
+      <RallyQueues
+        guild={guild}
+        team={team.id}
+        identity={list.data}
+        refresh={list.refetch}
+      >
+        {today ? (
+          <HomeGame
+            key={today.id}
+            home={home.data}
+            today={today}
+            guild={guild}
+            online={online}
+          />
+        ) : (
+          <HomeManage
+            key={team.id}
+            home={home.data}
+            guild={guild}
+            online={online}
+          />
+        )}
+      </RallyQueues>
     </>,
     Boolean(today),
     today && (

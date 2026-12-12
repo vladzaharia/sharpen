@@ -1,6 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import {
   EVENT_ADD,
   EVENT_ADDED,
@@ -32,7 +32,7 @@ import {
 } from "../../../src/copy";
 import type { TeamEvent } from "../../../src/team/events";
 import { DayBlock } from "../../brand";
-import { ApiError, get, post } from "../../client";
+import { ApiError, get } from "../../client";
 import { clock, dayLabel, zoneLabel } from "../../team/format";
 import {
   Badge,
@@ -47,9 +47,11 @@ import {
 } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import type { Op } from "../queue-store";
-import { retryRead, useToday } from "./data";
+import { retryRead } from "./data";
 import { todayKey } from "./game-actions";
-import { classifyGameday, sendFresh } from "./ops";
+import { classifyGameday } from "./ops";
+import { useReviews } from "./queue-reviews";
+import { type QueueSession, useRallyQueues } from "./queues";
 
 export type { TeamEvent };
 
@@ -187,7 +189,9 @@ export function withQueued(
   team: string,
 ): EventRow[] {
   const rows = new Map<string, EventRow>(
-    events.map((event) => [event.id, { event, pending: false }]),
+    events
+      .filter((event) => event.teamId === team)
+      .map((event) => [event.id, { event, pending: false }]),
   );
   for (const op of ops) {
     const payload = op.payload as EventPayload;
@@ -483,6 +487,93 @@ function CancelEvent({
   );
 }
 
+const eventKey = (guild: string, team: string) => [
+  ...todayKey(guild),
+  "events",
+  team,
+];
+type EventDraft = Extract<Layer, { kind: "edit" }> & { team: string };
+
+export function useEventQueue(session: QueueSession) {
+  const { guild, viewer, team } = session;
+  const client = useQueryClient();
+  const scope = `${guild}:${viewer?.discordId}`;
+  const drafts = useReviews<EventDraft>(
+    `sharpen-queue:gameday-events:${scope}:review`,
+  );
+  const offline = useOfflineQueue<Answer>(
+    "gameday-events",
+    scope,
+    (payload, requestId, signal) =>
+      session.post<Answer>(
+        "/api/gameday/bench/events",
+        { ...payload, requestId },
+        signal,
+      ),
+    {
+      classify: classifyGameday,
+      beforeReplay: drafts.load,
+      async onResult(op, result, awaiting) {
+        const payload = op.payload as EventPayload;
+        const key = eventKey(guild, payload.team);
+        const current =
+          "conflict" in result ? result.conflict.current : result.current;
+        if (current && current.teamId === payload.team)
+          client.setQueryData<Read>(key, (before) => put(before, current));
+        if ("conflict" in result) {
+          // A waiting form owns its draft. A replayed draft waits for its own team's list.
+          if (awaiting && team === payload.team) return;
+          const { current, by } = result.conflict;
+          if (current.cancelled || payload.action !== "event-edit") {
+            if (team === payload.team)
+              toast(
+                current.cancelled
+                  ? eventCancelledElsewhere(by)
+                  : eventChangedCancel(by),
+                "error",
+              );
+          } else
+            await drafts.save(offline.store, op, {
+              kind: "edit",
+              team: payload.team,
+              id: payload.eventId,
+              draft: {
+                title: payload.title,
+                place: payload.place,
+                date: payload.date,
+                start: payload.start,
+                end: payload.end,
+              },
+              version: current.version,
+              notice: eventChanged(by),
+            });
+          return;
+        }
+        if (team === payload.team)
+          toast(
+            payload.action === "event-add"
+              ? EVENT_ADDED
+              : payload.action === "event-cancel"
+                ? EVENT_CANCEL_DONE
+                : EVENT_SAVED,
+          );
+        void client.invalidateQueries({ queryKey: key });
+      },
+      onDrop(op, error) {
+        toast((error as Error).message, "error");
+        void client.invalidateQueries({
+          queryKey: eventKey(guild, (op.payload as EventPayload).team),
+        });
+      },
+      onHold(_op, error) {
+        toast((error as Error).message, "error");
+      },
+    },
+    session.ready,
+  );
+  return { offline, drafts };
+}
+
 /**
  * A team's events for Home's list: the read, the queue their changes go through, and the sheets.
  * A change made online waits for the answer; offline it is kept, shown as waiting, and sent when the network is back.
@@ -496,12 +587,7 @@ export function useTeamEvents({
   team: string;
   timeZone: string;
 }) {
-  const client = useQueryClient();
-  const today = useToday(guild);
-  const key = useMemo(
-    () => [...todayKey(guild), "events", team],
-    [guild, team],
-  );
+  const key = eventKey(guild, team);
   const read = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => {
@@ -518,90 +604,12 @@ export function useTeamEvents({
     refetchOnMount: "always",
     retry: retryRead,
   });
-  const csrf = useRef("");
-  const token = read.data?.csrf ?? today.data?.csrf;
-  if (token) csrf.current = token;
-  const viewer = today.data?.viewer?.discordId ?? "";
-  const [layer, setLayer] = useState<Layer | null>(null);
-  const layerRef = useRef<Layer | null>(null);
-  layerRef.current = layer;
-  /** Saves waiting on an answer here; a conflict then goes to the sheet that sent it. */
-  const active = useRef(0);
-
-  const postOp = useCallback(
-    (payload: object, opId: string, signal?: AbortSignal) =>
-      sendFresh(
-        () =>
-          post<Answer>(
-            "/api/gameday/bench/events",
-            guild,
-            csrf.current,
-            { ...payload, requestId: opId },
-            signal,
-          ),
-        async () => {
-          const fresh = await read.refetch();
-          if (fresh.data?.csrf) csrf.current = fresh.data.csrf;
-        },
-      ),
-    [guild, read],
-  );
-  const offline = useOfflineQueue<Answer>(
-    "gameday-events",
-    `${guild}:${viewer}`,
-    postOp,
-    {
-      classify: classifyGameday,
-      onResult(op, result) {
-        const payload = op.payload as EventPayload;
-        if ("conflict" in result) {
-          const { current, by } = result.conflict;
-          client.setQueryData<Read>(key, (before) => put(before, current));
-          // Nothing is waiting on this answer (it was queued): bring back what was typed on the server's version.
-          if (active.current === 0) {
-            if (current.cancelled) toast(eventCancelledElsewhere(by), "error");
-            else if (payload.action !== "event-edit")
-              toast(eventChangedCancel(by), "error");
-            else if (layerRef.current) toast(eventChanged(by), "error");
-            else
-              setLayer({
-                kind: "edit",
-                id: payload.eventId,
-                draft: payload,
-                version: current.version,
-                notice: eventChanged(by),
-              });
-          }
-          return;
-        }
-        if (result.current)
-          client.setQueryData<Read>(key, (before) =>
-            put(before, result.current as TeamEvent),
-          );
-        toast(
-          payload.action === "event-add"
-            ? EVENT_ADDED
-            : payload.action === "event-cancel"
-              ? EVENT_CANCEL_DONE
-              : EVENT_SAVED,
-        );
-        void client.invalidateQueries({ queryKey: key });
-      },
-      onDrop(_op, error) {
-        toast((error as Error).message, "error");
-        void client.invalidateQueries({ queryKey: key });
-      },
-      onHold(op, error) {
-        toast((error as Error).message, "error");
-        void offline.queue.remove([op.opId]);
-      },
-    },
-    Boolean(csrf.current && viewer),
-  );
-
+  const {
+    events: { offline, drafts },
+  } = useRallyQueues();
+  const [chosen, setChosen] = useState<Layer | null>(null);
   const send = useCallback(
     async (payload: EventPayload): Promise<Saved> => {
-      active.current += 1;
       try {
         const answer = await offline.queue.send(payload);
         if (!answer) return { kind: "queued" };
@@ -618,8 +626,6 @@ export function useTeamEvents({
           message: (error as Error).message,
           field: (error as { field?: string }).field,
         };
-      } finally {
-        active.current -= 1;
       }
     },
     [offline.queue],
@@ -641,6 +647,17 @@ export function useTeamEvents({
   }, [denied, read.data, offline.ops, timeZone, team]);
 
   const target = (id: string) => rows.find((row) => row.event.id === id)?.event;
+  const review = drafts.records.find(
+    ({ payload }) =>
+      payload.team === team &&
+      target(payload.id) &&
+      !target(payload.id)?.cancelled,
+  );
+  const layer = chosen ?? review?.payload;
+  const setLayer = (next: Layer | null) => {
+    if (!chosen && review) void drafts.remove(offline.store, review.opId);
+    setChosen(next);
+  };
   const event = layer && layer.kind !== "add" ? target(layer.id) : undefined;
   let layers: ReactNode = null;
   if (layer?.kind === "add")
@@ -665,11 +682,11 @@ export function useTeamEvents({
         notice={layer.notice}
         save={(fields, version) =>
           send({
+            ...fields,
             action: "event-edit",
             team,
             eventId: event.id,
             expectedVersion: version,
-            ...fields,
           })
         }
         onClose={() => setLayer(null)}

@@ -1,12 +1,11 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import {
   APPEAL_RECORD,
   APPEAL_RECORD_CONFIRM,
   appealBy,
   appealDeadlinePassed,
   appealSent,
-  CHANGED_SHOWING_LATEST,
   counted,
   GAME_LEAGUE_DECIDES,
   GAME_NOT_SERVED,
@@ -17,22 +16,14 @@ import {
   NO_SUSPENSIONS,
   servedCount,
 } from "../../../../src/copy";
-import { post } from "../../../client";
 import { dateLabel, isPast } from "../../../team/format";
 import { Segmented } from "../../../team/segmented";
-import {
-  Button,
-  ConfirmDialog,
-  Empty,
-  Pending,
-  Sheet,
-  toast,
-} from "../../../ui";
-import { useOfflineQueue } from "../../queue";
+import { Button, ConfirmDialog, Empty, Pending, Sheet } from "../../../ui";
 import { disciplineQuery, readFailure, type TeamDiscipline } from "../data";
+import { type DisciplinePayload, isDiscipline } from "../discipline-ops";
 import { useOnline, type ViewProps } from "../gameday";
 import { ListFailure } from "../home";
-import { classifyGameday, sendFresh } from "../ops";
+import { useRallyQueues } from "../queues";
 
 export const title = "Suspensions";
 
@@ -44,20 +35,6 @@ const MARKS: [Mark, string][] = [
   ["served", GAME_SERVED],
   ["not-served", GAME_NOT_SERVED],
 ];
-
-type MarkOp = {
-  action: "susp-game-mark";
-  gameId: string;
-  personId: string;
-  state: Mark;
-  expectedVersion: number;
-};
-type AppealOp = {
-  action: "susp-appeal";
-  teamId: string;
-  id: string;
-  expectedVersion: number;
-};
 
 /** What is left of a suspension, then the facts under the name: when, how long, how many served. */
 function facts(row: Suspension) {
@@ -73,78 +50,31 @@ function facts(row: Suspension) {
 /** A team's open suspensions: one panel, a row each, and what the reader may do about it. */
 export default function Discipline({ team, guild }: ViewProps) {
   const online = useOnline();
-  const client = useQueryClient();
   const query = disciplineQuery(guild, team.id);
   const read = useQuery({ ...query, refetchOnMount: "always" });
-  const csrf = useRef("");
-  if (read.data?.csrf) csrf.current = read.data.csrf;
-  const viewer = read.data?.viewer?.discordId ?? "";
+  const {
+    game: { offline },
+  } = useRallyQueues();
   const [marking, setMarking] = useState<string | null>(null);
   const [recording, setRecording] = useState<string | null>(null);
-
-  const postOp = useCallback(
-    (payload: object, opId: string, signal?: AbortSignal) =>
-      sendFresh(
-        () =>
-          post(
-            "/api/gameday/action",
-            guild,
-            csrf.current,
-            { ...payload, opId },
-            signal,
-          ),
-        async () => {
-          const fresh = await read.refetch();
-          if (fresh.data?.csrf) csrf.current = fresh.data.csrf;
-        },
-      ),
-    [guild, read],
-  );
-  const offline = useOfflineQueue<unknown>(
-    "gameday",
-    `${guild}:${viewer}`,
-    postOp,
-    {
-      classify: classifyGameday,
-      onResult(op, result) {
-        const payload = op.payload as MarkOp | AppealOp;
-        const current = (result as { current?: Record<string, unknown> })
-          .current;
-        // Show the saved answer now; the read after it brings the counts.
-        if (current)
-          client.setQueryData<TeamDiscipline>(query.queryKey, (before) =>
-            before ? saved(before, payload, current) : before,
-          );
-        void client.invalidateQueries({ queryKey: query.queryKey });
-      },
-      onDrop(_op, error) {
-        const changed = /changed/i.test((error as Error).message);
-        toast(
-          changed ? CHANGED_SHOWING_LATEST : (error as Error).message,
-          "error",
-        );
-        void client.invalidateQueries({ queryKey: query.queryKey });
-      },
-      onHold(op, error) {
-        toast((error as Error).message, "error");
-        void offline.queue.remove([op.opId]);
-      },
-    },
-    Boolean(csrf.current && viewer),
-  );
 
   // What waits to be sent, so a tap shows at once and cannot be tapped twice.
   const waiting = useMemo(() => {
     const marks = new Map<string, Mark>();
     const appeals = new Set<string>();
     for (const op of offline.ops) {
-      const payload = op.payload as MarkOp | AppealOp;
+      const { payload } = op;
+      if (
+        !isDiscipline(payload) ||
+        (payload.teamId && payload.teamId !== team.id)
+      )
+        continue;
       if (payload.action === "susp-game-mark")
         marks.set(`${payload.personId}:${payload.gameId}`, payload.state);
       else if (payload.action === "susp-appeal") appeals.add(payload.id);
     }
     return { marks, appeals };
-  }, [offline.ops]);
+  }, [offline.ops, team.id]);
 
   if (read.error || (!read.data && read.isPaused))
     return (
@@ -159,7 +89,7 @@ export default function Discipline({ team, guild }: ViewProps) {
   if (!open.length) return <Empty>{NO_SUSPENSIONS}</Empty>;
   const sheet = open.find((row) => row.id === marking);
   const recorded = open.find((row) => row.id === recording);
-  const send = (payload: MarkOp | AppealOp) => {
+  const send = (payload: DisciplinePayload) => {
     void offline.queue.enqueue(payload).then(() => offline.queue.replay());
   };
   return (
@@ -252,6 +182,7 @@ export default function Discipline({ team, guild }: ViewProps) {
                   onMark={(state) =>
                     send({
                       action: "susp-game-mark",
+                      teamId: team.id,
                       gameId: match.gameId,
                       personId: sheet.personId,
                       state,
@@ -309,38 +240,4 @@ function Game({
       </Segmented>
     </li>
   );
-}
-
-/** The cached read with one saved answer folded in. */
-function saved(
-  before: TeamDiscipline,
-  payload: MarkOp | AppealOp,
-  current: Record<string, unknown>,
-): TeamDiscipline {
-  return {
-    ...before,
-    open: before.open.map((row) => {
-      if (payload.action === "susp-appeal")
-        return row.id === payload.id
-          ? {
-              ...row,
-              version: Number(current.version),
-              appealSentOn: (current.appealSentOn as string | null) ?? null,
-            }
-          : row;
-      if (row.personId !== payload.personId) return row;
-      return {
-        ...row,
-        matches: row.matches.map((match) =>
-          match.gameId === payload.gameId
-            ? {
-                ...match,
-                state: current.state as Match["state"],
-                version: Number(current.version),
-              }
-            : match,
-        ),
-      };
-    }),
-  };
 }
