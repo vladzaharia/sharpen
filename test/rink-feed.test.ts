@@ -1013,36 +1013,40 @@ describe("robots", () => {
     expect(bondCalls()).toHaveLength(1);
   });
 
-  it("follows a redirect to another host and applies its file", async () => {
-    site.robots = (host) =>
+  it("follows a redirect to another pack host and applies its file", async () => {
+    site.robots = (host, url) =>
       host === BOND
         ? new Response(null, {
             status: 302,
-            headers: { Location: "https://example.com/robots.txt" },
+            headers: {
+              Location: "https://api.daysmartrecreation.com/bond/robots.txt",
+            },
           })
         : new Response(
-            host === "example.com"
+            url.pathname === "/bond/robots.txt"
               ? "User-agent: *\nDisallow: /private\n"
               : "User-agent: *\nAllow: /\n",
           );
     await start();
     await drain(START + HOUR);
     expect(
-      site.calls.filter((c) => new URL(c.url).host === "example.com"),
+      site.calls.filter((c) => new URL(c.url).pathname === "/bond/robots.txt"),
     ).toHaveLength(1);
     expect(bondCalls()).toHaveLength(1);
   });
 
   it("applies the file of the host a redirect ends at", async () => {
     expectLogs("rink_source_failed");
-    site.robots = (host) =>
+    site.robots = (host, url) =>
       host === BOND
         ? new Response(null, {
             status: 302,
-            headers: { Location: "https://example.com/robots.txt" },
+            headers: {
+              Location: "https://api.daysmartrecreation.com/bond/robots.txt",
+            },
           })
         : new Response(
-            host === "example.com"
+            url.pathname === "/bond/robots.txt"
               ? "User-agent: *\nDisallow: /\n"
               : "User-agent: *\nAllow: /\n",
           );
@@ -1152,13 +1156,15 @@ describe("robots", () => {
   });
 
   it("a second hop to a front page ends the chain as no file", async () => {
-    site.robots = (host) =>
+    site.robots = (host, url) =>
       host === BOND
         ? new Response(null, {
             status: 302,
-            headers: { Location: "https://example.com/robots.txt" },
+            headers: {
+              Location: "https://api.daysmartrecreation.com/bond/robots.txt",
+            },
           })
-        : host === "example.com"
+        : url.pathname === "/bond/robots.txt"
           ? new Response(null, {
               status: 301,
               headers: { Location: "http://www.example.com" },
@@ -1167,11 +1173,31 @@ describe("robots", () => {
     await start();
     await drain(START + HOUR);
     expect(
-      site.calls.filter((c) => new URL(c.url).host === "example.com"),
+      site.calls.filter((c) => new URL(c.url).pathname === "/bond/robots.txt"),
     ).toHaveLength(1);
     expect(bondRobotsCalls()).toHaveLength(1);
     expect(site.calls.some((c) => c.url.startsWith("http://"))).toBe(false);
     expect(bondCalls()).toHaveLength(1);
+  });
+
+  it("blocks an undeclared robots origin, including a hop saved before a restart", async () => {
+    expectLogs("rink_source_failed");
+    const elsewhere = "https://unlisted.example/robots.txt";
+    redirectBond(elsewhere);
+    await start();
+    await runInDurableObject(feed(), (_, state) =>
+      state.storage.kv.put(`robotsRedirect:${BOND}`, {
+        url: elsewhere,
+        hops: 1,
+      }),
+    );
+    await drain(START + HOUR);
+    expect(site.calls.some((call) => call.url === elsewhere)).toBe(false);
+    expect(bondCalls()).toHaveLength(0);
+    expect((await rinkRow("everett")).last_error).toBe("robots");
+    await drain(START + 30 * HOUR);
+    expect(site.calls.some((call) => call.url === elsewhere)).toBe(false);
+    expect((await rinkRow("everett")).last_error).toBe("robots");
   });
 
   it("a Location that cannot be parsed blocks the host", async () => {

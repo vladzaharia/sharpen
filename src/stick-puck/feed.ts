@@ -925,7 +925,7 @@ export class RinkFeed extends DurableObject<Env> {
     const cookie = cookieJar(hop?.cookie ?? "", result.setCookie ?? [], now);
     if (!result.ok) {
       if (result.location && (result.status ?? 0) < 400) {
-        const target = this.redirectTarget(url, result.location, true);
+        const target = this.redirectTarget(url, result.location);
         const hops = (hop?.hops ?? 0) + 1;
         if (!target || hops > HANDSHAKE_HOPS || cookie.length > COOKIE_MAX)
           return failed("redirect");
@@ -982,7 +982,16 @@ export class RinkFeed extends DurableObject<Env> {
     const stored = this.kv.get<RobotsHop>(`robotsRedirect:${url.host}`);
     const followed = typeof stored === "object" ? stored : undefined;
     this.kv.delete(`robotsRedirect:${url.host}`);
-    const from = followed?.url ?? `${url.origin}/robots.txt`;
+    const block = () =>
+      this.kv.put<Robots>(`robots:${url.host}`, {
+        text: "User-agent: *\nDisallow: /\n",
+        readAt: now,
+      });
+    // Pending redirects may predate the current pack and its approved hosts.
+    const from = followed
+      ? this.redirectTarget(url, followed.url, pack)
+      : `${url.origin}/robots.txt`;
+    if (!from) return block();
     // Each hop counts and spaces against the host it asks, whichever host the gated request is for.
     this.count(pack, now, new URL(from).host);
     const result = await fetchSource({
@@ -1004,7 +1013,7 @@ export class RinkFeed extends DurableObject<Env> {
         this.kv.put<Robots>(`robots:${url.host}`, { text: "", readAt: now });
         return;
       }
-      const target = this.redirectTarget(new URL(from), result.location, false);
+      const target = this.redirectTarget(new URL(from), result.location, pack);
       const hops = (followed?.hops ?? 0) + 1;
       if (target && hops <= ROBOTS_HOPS) {
         this.kv.put<RobotsHop>(`robotsRedirect:${url.host}`, {
@@ -1014,11 +1023,7 @@ export class RinkFeed extends DurableObject<Env> {
         return;
       }
       // A non-https redirect, a loop or more than five hops blocks the host until the next robots check.
-      this.kv.put<Robots>(`robots:${url.host}`, {
-        text: "User-agent: *\nDisallow: /\n",
-        readAt: now,
-      });
-      return;
+      return block();
     }
     const status = Number(/^status (\d+)$/.exec(result.reason)?.[1]);
     if (status >= 400 && status < 500 && status !== 429) {
@@ -1045,16 +1050,21 @@ export class RinkFeed extends DurableObject<Env> {
     }
   }
 
-  /** The redirect target when it is https (and on the same host when `sameHost`), else null. */
+  /** Data stays on its origin. A robots file can also live on another host declared by this pack. */
   private redirectTarget(
     url: URL,
     location: string,
-    sameHost: boolean,
+    pack?: Pack,
   ): string | null {
     try {
       const target = new URL(location, url);
       return target.protocol === "https:" &&
-        (!sameHost || target.host === url.host) &&
+        !target.port &&
+        (target.host === url.host ||
+          (pack &&
+            [...packHosts(pack).values()].some((hosts) =>
+              hosts.has(target.host),
+            ))) &&
         !target.username &&
         !target.password
         ? target.href
