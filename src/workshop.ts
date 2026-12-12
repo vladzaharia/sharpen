@@ -3931,6 +3931,10 @@ export class Workshop extends DurableObject<Env> {
       .exec<HollowStock>("SELECT * FROM hollows")
       .toArray();
   }
+  private ringDetails(stock: HollowStock[], ring: HollowStock) {
+    const { cyclesPerBlade, lowRingPercent } = this.settings();
+    return ringMessage(stock, ring, cyclesPerBlade, lowRingPercent);
+  }
   private saveSettings(settings: Settings): void {
     const previous = this.settings();
     this.ctx.storage.kv.put("settings", settings);
@@ -5646,12 +5650,7 @@ export class Workshop extends DurableObject<Env> {
       );
       if (!ring) throw new InputError("Choose a valid ring.");
       if (i.type === 3 && action === "ring") {
-        const message = ringMessage(
-          stock,
-          ring,
-          this.settings().cyclesPerBlade,
-          this.settings().lowRingPercent,
-        );
+        const message = this.ringDetails(stock, ring);
         return (i.message?.flags ?? 0) & 64
           ? { type: 7, data: message }
           : privateMessage(message);
@@ -5699,43 +5698,27 @@ export class Workshop extends DurableObject<Env> {
           actor.id,
           i.id,
         );
-        return this.queue(
-          i,
-          ringMessage(
-            this.stock(),
-            this.stock().find((h) => h.id === ring.id) ?? ring,
-            this.settings().cyclesPerBlade,
-            this.settings().lowRingPercent,
-          ),
-        );
-      }
-      if (i.type !== 3)
-        throw new InputError(
-          "This control is no longer available.",
-          undefined,
-          "This button expired",
-        );
-      if (action === "replace-confirm")
+      } else if (i.type === 3 && action === "replace-confirm") {
         this.replaceRing(ring.id, actor.id, ring.generation);
-      if (action === "toggle")
+      } else if (i.type === 3 && action === "toggle") {
         this.setInventory(
           stock
             .filter((h) => (h.id === ring.id ? !h.enabled : h.enabled))
             .map((h) => h.id),
         );
-      if (!["replace-confirm", "toggle", "ring"].includes(action ?? ""))
+      } else {
         throw new InputError(
           "This control is no longer available.",
           undefined,
           "This button expired",
         );
+      }
+      const updated = this.stock();
       return this.queue(
         i,
-        ringMessage(
-          this.stock(),
-          this.stock().find((h) => h.id === ring.id) ?? ring,
-          this.settings().cyclesPerBlade,
-          this.settings().lowRingPercent,
+        this.ringDetails(
+          updated,
+          updated.find((h) => h.id === ring.id) ?? ring,
         ),
       );
     }
@@ -5847,14 +5830,7 @@ export class Workshop extends DurableObject<Env> {
         const stock = this.stock();
         const ring = stock.find((h) => h.enabled) ?? stock[0];
         if (!ring) throw new InputError("No rings configured.");
-        return privateMessage(
-          ringMessage(
-            stock,
-            ring,
-            this.settings().cyclesPerBlade,
-            this.settings().lowRingPercent,
-          ),
-        );
+        return privateMessage(this.ringDetails(stock, ring));
       }
       if (sub?.name === "configure")
         return hollowModal(

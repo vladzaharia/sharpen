@@ -12,7 +12,7 @@ import {
   evaluatePeople,
   evaluatePerson,
   gamePeople as penaltyPeople,
-  rowsOf,
+  type Stored,
 } from "./penalties";
 
 /**
@@ -94,9 +94,12 @@ function add(
     throw bad("Use minutes and seconds, like 5:18.", "clock");
   // The league's penalties stand over a person's, so a row added now would count twice.
   if (
-    rowsOf(sql, game.id).some(
-      (row) => row.source === "league" && row.superseded_at === null,
-    )
+    sql
+      .exec(
+        "SELECT 1 FROM penalties WHERE game_id=? AND source='league' AND superseded_at IS NULL LIMIT 1",
+        game.id,
+      )
+      .toArray().length
   )
     throw bad("The league's penalties are in.", "personId");
   const id = `ca:${game.id}:${crypto.randomUUID()}`;
@@ -120,6 +123,25 @@ function add(
   return done(caller, game.id, { penaltyId: id });
 }
 
+/** A penalty operation addresses one current row of the caller's authorized game. */
+function currentPenalty(
+  sql: Pick<SqlStorage, "exec">,
+  gameId: string,
+  id: unknown,
+) {
+  const row =
+    typeof id === "string" &&
+    sql
+      .exec<Pick<Stored, "id" | "person_id" | "source" | "class">>(
+        "SELECT id,person_id,source,class FROM penalties WHERE id=? AND game_id=? AND superseded_at IS NULL",
+        id,
+        gameId,
+      )
+      .toArray()[0];
+  if (!row) throw new GamedayRefusal("Penalty not found.", "bad-input");
+  return row;
+}
+
 function remove(
   caller: GameCaller,
   now: number,
@@ -127,10 +149,7 @@ function remove(
 ): OpResult {
   const sql = caller.core.storage.sql;
   const game = ownGame(caller, payload.gameId);
-  const row = rowsOf(sql, game.id).find(
-    (item) => item.id === payload.penaltyId && item.superseded_at === null,
-  );
-  if (!row) throw new GamedayRefusal("Penalty not found.", "bad-input");
+  const row = currentPenalty(sql, game.id, payload.penaltyId);
   // The league's and an upload's rows are the record: only a row a Captain or Alternate added can go.
   if (row.source !== "ca")
     throw new GamedayRefusal(
@@ -150,10 +169,7 @@ function pickClass(
 ): OpResult {
   const sql = caller.core.storage.sql;
   const game = ownGame(caller, payload.gameId);
-  const row = rowsOf(sql, game.id).find(
-    (item) => item.id === payload.penaltyId && item.superseded_at === null,
-  );
-  if (!row) throw new GamedayRefusal("Penalty not found.", "bad-input");
+  const row = currentPenalty(sql, game.id, payload.penaltyId);
   const klass = CLASSES.find((value) => value === payload.class);
   if (!klass) throw new GamedayRefusal("Choose a class.", "bad-input", "class");
   if (row.class !== "unknown")
