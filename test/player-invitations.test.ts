@@ -350,7 +350,7 @@ async function roster(action: string, extra: Record<string, unknown> = {}) {
   expect(result).toMatchObject({ result: { saved: true } });
 }
 
-it("keeps only the winning goalie informed through placement, publication, restart and puck drop", async () => {
+async function publishedGame() {
   await db((sql) => {
     sql.exec(
       "INSERT INTO posts (id,kind,channel_id,message_id,expires_at,publish_at,next_attempt,module,subject,active) VALUES (?, 'game-card', ?, 'm1', ?, 0, 0, 'team', ?, 1)",
@@ -365,7 +365,94 @@ it("keeps only the winning goalie informed through placement, publication, resta
       await act(who, { action: "answer", gameId, status: "in" }),
     ).toHaveProperty("result");
   await roster("roster-publish");
-  const published = await rally();
+  return rally();
+}
+
+it("refreshes a published game after a suspension edit and protects attendance between polls", async () => {
+  const managerRole = "100000000000000034";
+  const manager = actor(508, "Manager", [managerRole]);
+  await db((_, storage) => {
+    storage.kv.put("settings", {
+      ...storage.kv.get<object>("settings"),
+      managerRoleIds: [managerRole],
+    });
+  });
+  const before = await publishedGame();
+  const change = (body: object) =>
+    workshop().submitTeam(manager, { requestId: crypto.randomUUID(), ...body });
+  const added = await change({
+    action: "susp-add",
+    teamId: "t1",
+    personId: "center",
+    date: "2029-12-31",
+    games: 2,
+  });
+  expect(added).toHaveProperty("result");
+  const { id, version } = await db((sql) =>
+    sql
+      .exec<{ id: string; version: number }>(
+        "SELECT id, version FROM suspensions WHERE person_id = 'center'",
+      )
+      .one(),
+  );
+  const after = await rally(before.revision);
+  const status = (game: GamedaySnapshot) =>
+    game.people
+      .find((person) => person.id === "center")
+      ?.issues.find((issue) => issue.kind === "suspended");
+  expect(status(after)).toMatchObject({ game: 1, of: 2 });
+  expect(after.roster?.published).toEqual(before.roster?.published);
+  const submit = (body: object) =>
+    workshop().submitGameday(actors.alternate, {
+      opId: crypto.randomUUID(),
+      gameId,
+      ...body,
+    });
+  const bulk = { action: "attendance-all-showed", noShow: [] };
+  const single = {
+    action: "attendance-mark",
+    personId: "center",
+    status: "late",
+    expectedVersion: null,
+  };
+  for (const payload of [single, bulk])
+    expect(await submit({ ...payload, checkedSuspensions: [] })).toMatchObject({
+      code: "bad-input",
+      error: "Eligibility changed. Check attendance again.",
+    });
+  expect((await rally()).attendance).toEqual([]);
+  expect(
+    await change({
+      action: "susp-edit",
+      id,
+      expectedVersion: version,
+      games: 3,
+    }),
+  ).toHaveProperty("result");
+  const edited = await rally(after.revision);
+  expect(status(edited)).toMatchObject({ game: 1, of: 3 });
+  expect(
+    await submit({ ...bulk, checkedSuspensions: [status(after)] }),
+  ).toMatchObject({ code: "bad-input" });
+  expect(
+    await submit({ ...single, checkedSuspensions: [status(edited)] }),
+  ).toMatchObject({
+    result: { saved: true, current: { personId: "center", status: "late" } },
+  });
+  // An existing mark is never overwritten and needs no second override.
+  expect(await submit({ ...bulk, checkedSuspensions: [] })).toMatchObject({
+    result: { saved: true, current: { marked: 1 } },
+  });
+  expect((await rally()).attendance).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ personId: "center", status: "late" }),
+      expect.objectContaining({ personId: "goalie", status: "here" }),
+    ]),
+  );
+});
+
+it("keeps only the winning goalie informed through placement, publication, restart and puck drop", async () => {
+  const published = await publishedGame();
   vi.setSystemTime((start - 38 * 60) * 1000);
   expect(
     await act("center", { action: "running-late", gameId, minutes: 15 }),

@@ -5,6 +5,7 @@ import {
 } from "../../../src/copy";
 import type {
   Attendance,
+  CheckedSuspension,
   GamedaySnapshot,
   OpResult,
 } from "../../../src/team/gameday";
@@ -22,6 +23,8 @@ export type Game = GamedaySnapshot & {
   csrf: string;
   guildId: string;
   viewer: Viewer;
+  /** Device clock when the full game, including the server's time, was read. */
+  receivedAt?: number;
   /** Device only: the newest revision a save or conflict answer reported; an older poll is not applied. */
   savedRevision?: number;
 };
@@ -53,6 +56,7 @@ export type MarkPayload = {
   status: Mark;
   expectedVersion: number | null;
   deviceAt: number;
+  checkedSuspensions?: CheckedSuspension[];
   /** Device only: the queued op for this row this one follows; its answer gives the version. */
   after?: string;
   /** Device only: Replace, sent on the version the device holds when it goes out. */
@@ -63,6 +67,7 @@ export type AllShowedPayload = {
   action: "attendance-all-showed";
   gameId: string;
   noShow: string[];
+  checkedSuspensions?: CheckedSuspension[];
 };
 /** Device-only fields of a versioned op: see `MarkPayload`. */
 type Chained = { after?: string; base?: "current" };
@@ -390,7 +395,12 @@ export function coalesceMark(
   if (!rewritable(last.opId) || blocked(last)) return undefined;
   return {
     ...last,
-    payload: { ...queued, status: payload.status, deviceAt: payload.deviceAt },
+    payload: {
+      ...queued,
+      status: payload.status,
+      deviceAt: payload.deviceAt,
+      checkedSuspensions: payload.checkedSuspensions,
+    },
   };
 }
 
@@ -1264,10 +1274,13 @@ export function rollGroups(game: GamedaySnapshot) {
       ),
     );
   }
-  // Without a lineup the roll call is everyone who answered In.
-  if (!game.roster)
-    for (const answer of game.answers)
-      if (answer.status === "in") add("In", row(answer.personId, null));
+  if (!game.roster) {
+    // The server's fallback uses the same seats and order as All showed.
+    const seated =
+      game.fallbackLineup ??
+      game.answers.filter((a) => a.status === "in").map((a) => a.personId);
+    for (const id of seated) add("In", row(id, null));
+  }
   const lineup = [...groups.values()];
   const rest = (status: string | null, title: string): RollGroup => ({
     title,
@@ -1282,6 +1295,7 @@ export function rollGroups(game: GamedaySnapshot) {
       ),
   });
   const others = [
+    rest("in", "Outside lineup"),
     rest("out", "Out"),
     rest("maybe", "Maybe"),
     rest(null, "No reply"),

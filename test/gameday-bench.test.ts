@@ -12,6 +12,7 @@ import { signCookie } from "../src/auth";
 import { LEAGUE_NOT_FOLLOWING, PHONE_REFUSED } from "../src/copy";
 import type { Actor } from "../src/settings";
 import { saveDutiesOn } from "../src/team/duties";
+import type { GamedaySnapshot } from "../src/team/gameday";
 import { removeTeamGames } from "../src/team/games";
 import {
   REMOVE_ACCOUNT_REFUSAL,
@@ -24,6 +25,7 @@ import { saveTeamKind } from "../src/team/positions";
 import { saveGameSettings } from "../src/team/settings";
 import { advanceAsks, replyAsk } from "../src/team/sub-asks";
 import { saveTeamSubs, withSub } from "../src/team/subs";
+import { lineupIds, rollGroups } from "../web/apps/gameday/ops";
 import { guildId, sessionCookie, userId, workshop } from "./helpers";
 import { allowNoControl, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -533,6 +535,51 @@ describe("reads", () => {
       view.candidates.skater.map((c) => [c.personId, c.source]),
     ).toContainEqual(["sx", "team"]);
     expect(view.asks).toEqual([]);
+  });
+
+  it("uses the same seats for Roll and All showed during recovery without a draft", async () => {
+    const { g1: gameId } = await seed();
+    const read = async () =>
+      (await workshop().gamedayGame(alternate, gameId, null))
+        .game as GamedaySnapshot;
+    const game = await read();
+    expect(game.roster).toBeNull();
+    expect(
+      game.answers.filter((answer) => answer.status === "in"),
+    ).toHaveLength(3);
+    const { lineup, others } = rollGroups(game);
+    expect(lineupIds(lineup)).toEqual(["p1"]);
+    expect(lineupIds(others)).toEqual(expect.arrayContaining(["p2", "p3"]));
+    const mark = (body: object) =>
+      workshop().submitGameday(alternate, { opId: uuid(), gameId, ...body });
+    const bulk = {
+      action: "attendance-all-showed",
+      noShow: [],
+      checkedSuspensions: [],
+    };
+    expect(await mark(bulk)).toMatchObject({ code: "game-closed" });
+    vi.setSystemTime((GAME - 18 * 3600) * 1000);
+    expect(
+      await mark({
+        action: "attendance-mark",
+        personId: "me",
+        status: "late",
+        expectedVersion: null,
+        checkedSuspensions: [],
+      }),
+    ).toMatchObject({ result: { saved: true } });
+    expect(await mark(bulk)).toMatchObject({
+      result: {
+        saved: true,
+        current: { marked: 1, rows: [{ personId: "p1", status: "here" }] },
+      },
+    });
+    const saved = await read();
+    expect(saved.attendance.map(({ personId }) => personId).sort()).toEqual([
+      "me",
+      "p1",
+    ]);
+    expect(saved.mvpCandidates.sort()).toEqual(["me", "p1"]);
   });
 
   it("says what a Captain may do to each row of the waitlist", async () => {

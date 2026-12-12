@@ -114,7 +114,7 @@ export function useGameRead(
           throw new ApiError("Couldn’t load the game.", 409);
         return { ...before, csrf: next.csrf, viewer: next.viewer };
       }
-      return applyPoll(before, next);
+      return applyPoll(before, { ...next, receivedAt: Date.now() });
     },
     // The poll stops with the tab; going offline or hidden costs nothing.
     refetchInterval: poll ? 10_000 : false,
