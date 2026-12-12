@@ -608,7 +608,7 @@
   .segmented--fill > .button {
     flex: 1 1 max-content;
   }
-  .segmented > .button:where([aria-pressed="true"]) {
+  .segmented > .button[aria-pressed="true"] {
     background: var(--ink);
     color: var(--snow);
   }
