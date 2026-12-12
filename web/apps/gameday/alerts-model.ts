@@ -1,9 +1,7 @@
 import {
   BELOW_MINIMUM,
   belowMinimumNote,
-  DISC_ADD,
   DISC_ADDED,
-  DISC_DISMISS,
   DISC_DISMISSED,
   DISC_LIKELY,
   discLikelyGames,

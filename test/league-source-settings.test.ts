@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
 import { effectiveScope } from "../src/team/league/jobs";
-import { LEAGUE_SOURCES } from "../src/team/league/sources";
 import { teamModule } from "../src/team/module";
 import { admin, guildId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
