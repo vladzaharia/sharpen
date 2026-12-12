@@ -121,17 +121,18 @@ export async function run(h, size) {
 
   // Sync now: on the team Home when the league is linked, in flight, refused in the server's sentence.
   {
+    const today = new Date("2030-01-10T12:00:00-08:00");
     const t = await open(size, (s) => {
       s.leagueLinked = true;
-      s.games = [game("g2", { startsAt: now + 2 * 86400 })];
+      s.games = [game("g2", { startsAt: today.getTime() / 1000 + 86400 })];
     });
-    t.sent = [];
+    await t.page.clock.setFixedTime(today);
     const state = { answer: "ok" };
+    const finishSync = Promise.withResolvers();
     await t.page.route(
       `${origin}/api/gameday/bench/league**`,
       async (route) => {
-        t.sent.push(route.request().postDataJSON());
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        await finishSync.promise;
         if (state.answer === "soon")
           return route.fulfill({
             status: 400,
@@ -154,10 +155,18 @@ export async function run(h, size) {
     const head = await t.page
       .locator(".gd-games-panel .gd-panel-head")
       .boundingBox();
+    const tomorrow = await t.page.locator(".gd-home > .gd-hero").boundingBox();
+    assert.ok(
+      tomorrow && tomorrow.y + tomorrow.height <= head.y,
+      "tomorrow’s game comes before Games",
+    );
     await menu.click();
     await sync.waitFor();
     await shot(t, "sync-now");
-    await sync.click();
+    const [syncRequest] = await Promise.all([
+      t.page.waitForRequest(`${origin}/api/gameday/bench/league**`),
+      sync.click(),
+    ]);
     await t.page
       .locator(".gd-sync-state")
       .getByText("Checking the league for changes")
@@ -169,10 +178,11 @@ export async function run(h, size) {
       "the header holds its height",
     );
     await shot(t, "sync-now-running");
-    await t.page.getByText("Checking the league for changes").first().waitFor();
-    assert.equal(t.sent[0].action, "sync-now");
-    assert.equal(t.sent[0].team, "t1");
-    assert.match(t.sent[0].requestId, /^[0-9a-f-]{36}$/);
+    const body = syncRequest.postDataJSON();
+    assert.equal(body.action, "sync-now");
+    assert.equal(body.team, "t1");
+    assert.match(body.requestId, /^[0-9a-f-]{36}$/);
+    finishSync.resolve();
     await t.page
       .locator(".gd-sync-state")
       .getByText("Checking the league for changes")
