@@ -15,18 +15,7 @@ export type Team = {
   logo_emoji_name: string | null;
   label_color: string;
 };
-/** What a manager who is not an operator may read of a person: no label codes, bookings, sharpening history or hollows. */
-export function managerView<T extends Profile>(profile: T): T {
-  return {
-    ...profile,
-    preferred_hollow: null,
-    current_hollow: null,
-    codes: [],
-    reservations: [],
-    history: [],
-    used_hollows: [],
-  };
-}
+type ProfileDetail = "identity" | "sharpening";
 export type Person = {
   id: string;
   name: string;
@@ -380,7 +369,7 @@ export class Profiles {
     this.sql.exec("DELETE FROM teams WHERE id=?", id);
     pruneDivisionRows(this.sql);
   }
-  list(query = "", offset = 0) {
+  list(query = "", offset = 0, detail: ProfileDetail = "sharpening") {
     const rows = this.sql
       .exec<{ discord_id: string }>(
         `SELECT profiles.discord_id FROM profiles
@@ -392,14 +381,24 @@ export class Profiles {
         Math.max(0, Math.floor(offset)),
       )
       .toArray();
+    const teams = this.teams();
     return {
-      profiles: rows.map((row) => this.read(row.discord_id)),
+      teams,
+      profiles: rows.map((row) => this.read(row.discord_id, detail, teams)),
       total: this.sql
         .exec<{ total: number }>("SELECT COUNT(*) AS total FROM profiles")
         .one().total,
     };
   }
-  read(id: string): Profile {
+  read(
+    id: string,
+    detail: ProfileDetail = "sharpening",
+    teams?: Team[],
+  ): Profile {
+    const hollows =
+      detail === "identity"
+        ? "NULL AS preferred_hollow, NULL AS current_hollow"
+        : "profiles.preferred_hollow, profiles.current_hollow";
     const row = this.sql
       .exec<{
         discord_id: string;
@@ -415,23 +414,24 @@ export class Profiles {
         registered_at: number | null;
         roles: string;
       }>(
-        `SELECT profiles.*, members.name AS discord_name, members.avatar, people.name, people.number, people.team_id, people.team_override
+        `SELECT profiles.discord_id, profiles.person_id, profiles.registered_at, profiles.roles,
+        ${hollows}, members.name AS discord_name, members.avatar, people.name, people.number, people.team_id, people.team_override
       FROM profiles JOIN people ON people.id=profiles.person_id JOIN members ON members.id=profiles.discord_id WHERE discord_id=?`,
         id,
       )
       .toArray()[0];
     if (!row) throw new InputError("Profile not found.");
-    const teams = this.teams();
-    const matches = teams.filter((t) =>
+    const availableTeams = teams ?? this.teams();
+    const matches = availableTeams.filter((t) =>
       t.role_ids.some((role) =>
         (JSON.parse(row.roles) as string[]).includes(role),
       ),
     );
     const team =
-      teams.find((t) => t.id === row.team_id) ??
+      availableTeams.find((t) => t.id === row.team_id) ??
       (!row.registered_at && matches.length === 1 ? matches[0] : null) ??
       null;
-    return {
+    const identity = {
       discord_id: row.discord_id,
       discord_name: row.discord_name,
       avatar: row.avatar,
@@ -447,6 +447,17 @@ export class Profiles {
       current_hollow: row.current_hollow,
       team,
       team_name: row.team_override || team?.name || "",
+    };
+    if (detail === "identity")
+      return {
+        ...identity,
+        codes: [],
+        reservations: [],
+        history: [],
+        used_hollows: [],
+      };
+    return {
+      ...identity,
       codes: this.sql
         .exec<Profile["codes"][number]>(
           "SELECT id, code, label, created_at FROM skate_labels WHERE profile_id=? AND revoked_at IS NULL ORDER BY created_at, code",
@@ -482,7 +493,7 @@ export class Profiles {
         .toArray(),
     };
   }
-  byCode(code: string) {
+  profileIdForCode(code: string) {
     const row = this.sql
       .exec<{ profile_id: string | null }>(
         "SELECT profile_id FROM skate_labels WHERE code=? AND revoked_at IS NULL",
@@ -491,7 +502,7 @@ export class Profiles {
       .toArray()[0];
     if (!row) throw new InputError("QR code not found.");
     if (!row.profile_id) throw new InputError("QR code is unassigned.");
-    return this.read(row.profile_id);
+    return row.profile_id;
   }
   register(id: string, input: Record<string, unknown>) {
     const profile = this.read(id);

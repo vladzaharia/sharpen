@@ -439,6 +439,27 @@ describe("a manager's People reads", () => {
     expect(read.preferred_hollow).toBe("radius-1_2");
   });
 
+  it("a manager sees their own sharpening details only on their own profile", async () => {
+    await prepare();
+    const owner = { ...manager, id: target };
+    const own = await workshop().profile(owner);
+    expect(own.codes).toHaveLength(1);
+    expect(own.history).toHaveLength(1);
+    const directory = await workshop().profileDirectory(owner);
+    const listed = directory.profiles.find(
+      (person) => person.discord_id === target,
+    );
+    expect(listed).toEqual({
+      ...own,
+      preferred_hollow: null,
+      current_hollow: null,
+      codes: [],
+      reservations: [],
+      history: [],
+      used_hollows: [],
+    });
+  });
+
   it("manager lists people by name, number and team only", async () => {
     await prepare();
     const list = await workshop().profileDirectory(manager);
