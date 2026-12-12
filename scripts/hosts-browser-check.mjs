@@ -160,8 +160,8 @@ try {
   await page.goto(at("apex", "/#rally"));
   assert.equal(page.url(), at("apex", "/#rally"));
   await page
-    .locator("li:target")
-    .getByRole("link", { name: "Rally", exact: true })
+    .locator("section:target")
+    .getByRole("heading", { name: "Rally", exact: true })
     .waitFor();
   await page.getByRole("banner").getByRole("link", { name: "My apps" }).click();
   await page.getByRole("heading", { name: "My apps", exact: true }).waitFor();

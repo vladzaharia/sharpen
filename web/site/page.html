@@ -129,31 +129,44 @@ h3{font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.05}
 
 /* Sections */
 .sec{padding:clamp(72px,9vw,128px) 0;border-top:1px solid var(--glass)}
-.head .lede,.head .web-copy{margin-top:20px}
+.head .lede{margin-top:20px}
 @media (min-width:1024px){
   .head{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:56px;align-items:end}
-  .head .lede,.head .web-copy{margin-top:0}
+  .head .lede{margin-top:0}
 }
 
-/* App directory and the team week */
+/* The four apps and the team week */
 .text-link,.week-tools a{color:var(--clock-light);text-underline-offset:.22em}
 .text-link{display:inline-flex;align-items:center;min-height:var(--ctl);font-weight:700}
 .text-link:hover,.week-tools a:hover{color:var(--ice)}
-.mobile-apps{background:var(--boards)}
-.apps-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 24px;margin-bottom:clamp(20px,3vw,40px)}
-.app-spread{display:grid;align-items:center;gap:clamp(24px,4vw,72px)}
-.app-family{list-style:none;margin:0;padding:0;border-top:1px solid var(--glass-strong)}
-.app-family li{border-bottom:1px solid var(--glass-strong);scroll-margin-top:24px}
-.app-family li:target h3{color:var(--clock-light)}
-.app-link{display:grid;grid-template-columns:clamp(38px,4.6vw,58px) minmax(0,1fr) 20px;align-items:center;gap:clamp(14px,2vw,26px);padding:clamp(16px,1.7vw,24px) 2px;text-decoration:none;color:var(--ice)}
-.app-link>img{display:block;width:100%;height:auto}
-.app-link h3{font:800 clamp(1.75rem,2.8vw,2.6rem)/1.06 var(--display)}
-.app-link p{margin:5px 0 0;max-width:46ch;color:var(--frost);font-size:1rem;line-height:1.4}
-.app-link .ic{width:20px;height:20px;color:var(--clock-light)}
-.app-link:hover h3,.app-link:focus-visible h3{color:var(--clock-light)}
-.app-screens{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:clamp(12px,2vw,24px);max-width:480px;margin:0 auto}
-.app-screens img{display:block;width:100%;height:auto;border:1px solid var(--glass-strong);border-radius:12px}
-@media(min-width:820px){.app-spread{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
+.product{padding-block:clamp(40px,6vw,80px);scroll-margin-top:-16px}
+.product:nth-of-type(odd){background:var(--boards)}
+.product-layout{display:grid;align-items:center;gap:clamp(20px,4vw,56px)}
+.product h2{display:flex;align-items:center;gap:clamp(14px,2vw,24px)}
+.product h2 img{width:clamp(44px,5vw,68px);height:auto;flex:none}
+.product .lede{margin-top:16px}
+.product-facts{margin:24px 0 8px}
+.product-facts > div{border-top:1px solid var(--glass-strong);padding:12px 0}
+.product-facts dt{font:750 clamp(1.25rem,2vw,1.5rem)/1.2 var(--display)}
+.product-facts dd{max-width:54ch;margin:4px 0 0;color:var(--frost)}
+.product-links{display:flex;flex-wrap:wrap;gap:0 24px}
+.product-phone{display:block;justify-self:center;width:min(100%,clamp(240px,21vw,280px));height:auto;border:1px solid var(--glass-strong);border-radius:12px}
+.product-layout > .fig{width:100%;justify-self:center}
+@media(max-width:719px){
+  .product-layout,#web{display:grid;gap:16px}
+  .product-story > .product-copy,#web .product-layout,#web .product-copy{display:contents}
+  .product .lede,.product-facts{margin:0}
+  .product-story > :is(.product-phone,.fig){grid-row:3}
+  .product-phone{width:min(100%,390px);height:clamp(190px,65vw,280px);object-fit:cover;object-position:top}
+  #rally .product-phone{object-position:center 62%}
+  #web .text-link{grid-row:4;justify-self:start}
+  #web .appwrap{margin-top:0}
+}
+@media(min-width:720px){
+  .product-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #rally .product-phone{grid-column:1;grid-row:1}
+  #rally .product-copy{grid-column:2}
+}
 .team-week{display:grid;gap:24px 48px}
 .week-tools{margin:0;border-top:1px solid var(--glass-strong)}
 .week-tools > div{display:grid;gap:6px 24px;padding:18px 0;border-bottom:1px solid var(--glass)}
@@ -516,8 +529,6 @@ html[data-motion=on] .row:has(.smart.done) .hlock .b{animation:hbar .5s var(--gl
 @keyframes facet{from{opacity:0}35%{opacity:.35}to{opacity:.8}}
 /* Web */
 .appwrap{container-type:inline-size;margin-top:clamp(40px,6vw,72px)}
-.web-copy{display:grid;gap:12px}
-.web-copy p{color:var(--frost);max-width:52ch}
 .dash{display:grid;grid-template-columns:216px minmax(0,1fr);overflow:hidden;border:1px solid var(--glass);border-radius:16px;background:var(--rafters);font-size:.875rem;text-align:left}
 .dside{padding:14px 12px 20px;border-right:1px solid var(--glass)}
 .dside .lockup{gap:8px;padding:0 8px;min-height:40px;margin-bottom:8px}
@@ -591,12 +602,6 @@ html[data-motion=on] .row:has(.smart.done) .hlock .b{animation:hbar .5s var(--gl
   .gpanel{padding:14px 12px 2px}
 }
 @container (max-width:420px){.seg{width:100%}.seg span{flex:1;justify-content:center}}
-
-/* The team's optional sharpening service */
-#sharpening{position:relative;border-top:1px solid var(--glass);padding:24px 0}
-.sharp{display:flex;align-items:center;justify-content:space-between;gap:20px}
-.sharp .fig{width:clamp(100px,18vw,184px);flex:none}
-.sharp .copy h3 + p{margin-top:6px}
 
 /* Start */
 .steps{position:relative;display:grid;margin-top:clamp(40px,6vw,64px);border-top:1px solid var(--glass)}
@@ -740,42 +745,124 @@ main{overflow-x:clip}
   </div>
 </section>
 
-<section class="sec mobile-apps" id="mobile-apps" aria-labelledby="apps-h">
-  <div class="wrap">
-    <div class="apps-head">
-      <h2 id="apps-h">The apps</h2>
-      <a class="text-link" href="/docs/start/apps#add-an-app-to-your-phone">Add to your home screen</a>
-    </div>
-    <div class="app-spread">
-      <ul class="app-family">
-        <li id="stride"><a class="app-link" href="/apps/player" aria-labelledby="app-player" aria-describedby="for-player">
-          <img src="/app-icons/player/mark.svg" width="56" height="56" alt="">
-          <div><h3 id="app-player">{{app:player}}</h3><p id="for-player">Playing tonight? RSVP, check your locker room and jersey colour, and see who’s on your line.</p></div>
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
-        </a></li>
-        <li id="rally"><a class="app-link" href="/apps/gameday" aria-labelledby="app-gameday" aria-describedby="for-gameday">
-          <img src="/app-icons/gameday/mark.svg" width="56" height="56" alt="">
-          <div><h3 id="app-gameday">{{app:gameday}}</h3><p id="for-gameday">Captains and assistant captains call up subs, draft lines with Hone, take roll call and post the score.</p></div>
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
-        </a></li>
-        <li id="grind"><a class="app-link" href="/apps/sharpening" aria-labelledby="app-sharpening" aria-describedby="for-sharpening">
-          <img src="/app-icons/sharpening/mark.svg" width="56" height="56" alt="">
-          <div><h3 id="app-sharpening">{{app:sharpening}}</h3><p id="for-sharpening">Sharpeners scan the label on a pair of skates, check the hollow and log passes for a booking or a walk-in.</p></div>
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
-        </a></li>
-        <li id="front-office"><a class="app-link" href="/dashboard" aria-labelledby="app-dashboard" aria-describedby="for-dashboard">
-          <img src="/app-icons/dashboard/mark.svg" width="56" height="56" alt="">
-          <div><h3 id="app-dashboard">{{app:dashboard}}</h3><p id="for-dashboard">Managers and administrators set up teams, connect league rosters and schedules, and choose who runs the sharpening room.</p></div>
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
-        </a></li>
-      </ul>
-      <div class="app-screens">
-        <img src="/docs/img/player-home-phone.webp" width="780" height="1688" loading="lazy" decoding="async" alt="{{app:player}} shows the player’s next game, locker room and spot on line two.">
-        <img src="/docs/img/captain-lineup-phone.webp" width="780" height="1688" loading="lazy" decoding="async" alt="{{app:gameday}} shows the goalie and first line, with roll call and wrap-up one tap away.">
+<div id="mobile-apps">
+<section class="sec product" id="stride" aria-labelledby="stride-h">
+  <div class="wrap product-layout product-story">
+    <div class="product-copy">
+      <h2 id="stride-h"><img src="/app-icons/player/mark.svg" width="64" height="64" alt="">{{app:player}}</h2>
+      <p class="lede">Players can RSVP to the next game in Discord, then pull up their locker room and line assignment on the way to the rink.</p>
+      <dl class="product-facts">
+        <div><dt>Answer the game card</dt><dd>RSVP in {{app:player}} or Discord. If the game fills up, see your place on the waitlist. Running late? Tell your captain how many minutes.</dd></div>
+        <div><dt>Pack for the rink</dt><dd>Check your jersey colour, locker room and team duty. Once your captain publishes the lines, your position and linemates are there too.</dd></div>
+        <div><dt>Reserve a sharpening</dt><dd>Pick a sharpening session and the hollow you want. You can change your reservation or look up the last hollow on your skates.</dd></div>
+      </dl>
+      <div class="product-links">
+        <a class="text-link" href="/docs/player/app">Read the player guide</a>
+        <a class="text-link" href="/docs/start/apps#add-an-app-to-your-phone">Add to your home screen</a>
       </div>
+    </div>
+    <img class="product-phone" src="/docs/img/player-home-phone.webp" width="780" height="1688" loading="lazy" decoding="async" alt="Ice Owls vs Northshore in {{app:player}}, with the rink, locker room 3 and dark jerseys.">
+  </div>
+</section>
+
+<section class="sec product" id="rally" aria-labelledby="rally-h">
+  <div class="wrap product-layout product-story">
+    <div class="product-copy">
+      <h2 id="rally-h"><img src="/app-icons/gameday/mark.svg" width="64" height="64" alt="">{{app:gameday}}</h2>
+      <p class="lede">Captains and assistant captains can fill a short bench, set the lines and take roll call from their phone.</p>
+      <dl class="product-facts">
+        <div><dt>Find the missing skater</dt><dd>See who’s in, who’s out and who hasn’t answered. Offer a spare spot to subs in order or all at once.</dd></div>
+        <div><dt>Draft lines with Hone</dt><dd>Start with a suggested lineup, move a winger or swap a D pair, then publish. Players see their assignments in Discord and {{app:player}}.</dd></div>
+        <div><dt>Take roll call and post the score</dt><dd>Check players in as they arrive and adjust for late scratches. After the buzzer, record the final score and whether it went to overtime or a shootout.</dd></div>
+      </dl>
+      <div class="product-links">
+        <a class="text-link" href="#hone">See Hone draft a lineup</a>
+        <a class="text-link" href="/docs/captain/game-day">Read the captain guide</a>
+      </div>
+    </div>
+    <img class="product-phone" src="/docs/img/captain-lineup-phone.webp" width="780" height="1688" loading="lazy" decoding="async" alt="Hone’s lineup in {{app:gameday}}, with Dee in goal and Sam on the first line.">
+  </div>
+</section>
+
+<section class="sec product" id="grind" aria-labelledby="grind-h">
+  <div class="crossing" aria-hidden="true"><svg focusable="false"><g class="pack"></g></svg></div>
+  <div class="wrap product-layout product-story" id="sharpening">
+    <div class="product-copy">
+      <h2 id="grind-h"><img src="/app-icons/sharpening/mark.svg" width="64" height="64" alt="">{{app:sharpening}}</h2>
+      <p class="lede">Skate sharpening for the club. A sharpener can pick up a booked pair or take a walk-in and see exactly what to put on the blades.</p>
+      <dl class="product-facts">
+        <div><dt>Find the pair</dt><dd><!-- motion:sharpener:copy -->Players book a slot and choose a hollow in {{app:player}} or Discord. At the bench, scan the skate’s QR label or find the player by name or jersey number.<!-- /motion --></dd></div>
+        <div><dt>Check the hollow</dt><dd>Compare the requested hollow with what’s on the skates. Check which ring to fit and how many passes each blade needs.</dd></div>
+        <div><dt>Finish the pair</dt><dd>Record the hollow and passes you used. The player gets a message, and the completed work counts toward the ring’s use. If the pair stayed in the bag, mark it unsharpened.</dd></div>
+      </dl>
+      <a class="text-link" href="/docs/player/sharpeners">Read the sharpener guide</a>
+    </div>
+    <!-- scene:sharpener -->
+  </div>
+</section>
+
+<section class="sec product" id="front-office" aria-labelledby="front-office-h">
+  <div class="wrap" id="web">
+    <div class="product-layout">
+      <div class="product-copy">
+        <h2 id="front-office-h"><img src="/app-icons/dashboard/mark.svg" width="64" height="64" alt="">{{app:dashboard}}</h2>
+        <p class="lede">Managers and administrators put every team on one club schedule and choose who runs each part of the season.</p>
+        <a class="text-link" href="/docs/admin">Read the club administration guide</a>
+      </div>
+      <dl class="product-facts">
+        <div><dt>Connect the league</dt><dd>Bring in the league schedule and match its roster to your Discord members. See each team’s opponents, rinks and game times together.</dd></div>
+        <div><dt>Set up each team</dt><dd>Choose the team’s Discord role and game channel, name its captains and decide when game cards and reminders go out.</dd></div>
+        <div><dt>Run the sharpening room</dt><dd>Assign sharpeners, schedule sessions and track the cycles left on each ring before the next skate.</dd></div>
+      </dl>
+    </div>
+    <div class="appwrap">
+      <figure class="dash" data-once role="img" aria-label="The Games page on the web for the Owls Hockey server: all teams, Fall 2026, upcoming. December 2026, 4 games: Thursday, December 17 at 9:30 PM, Ice Owls vs Northshore, Kirkland, Rink 2, locker room 3; Saturday, December 19 at 7:15 PM, Barn Owls at Fog Hawks, Renton, Rink 1, locker room 2; Tuesday, December 22 at 10:15 PM, Ice Owls vs Wolves, Kirkland, Rink 1, locker room 1; Tuesday, December 29 at 8:45 PM, Barn Owls vs Lakers, Snoqualmie, Rink 1, locker room 5, cancelled.">
+        <div class="dside">
+          <span class="lockup"><img class="mk" src="/app-icons/dashboard/mark.svg" width="28" height="28" alt=""><span class="word">{{app:dashboard}}</span></span>
+          <ul class="navl">
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-overview"/></svg>Overview</li>
+            <li class="grp">Teams</li>
+            <li class="cur"><svg class="ic" viewBox="0 0 24 24"><use href="#i-games"/></svg>Games</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-players"/></svg>Players</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-people"/></svg>People</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-teams"/></svg>Teams</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-league"/></svg>League</li>
+            <li class="grp">Sharpening</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-scan"/></svg>Scan</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-sessions"/></svg>Sessions</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-hollows"/></svg>Hollows</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-requests"/></svg>Requests</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-labels"/></svg>Labels</li>
+            <li class="rule"></li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-settings"/></svg>Settings</li>
+          </ul>
+        </div>
+        <div class="dmain">
+          <div class="dbar">
+            <span class="mob"><svg class="ic" viewBox="0 0 24 24" style="width:20px;height:20px;color:var(--frost)"><use href="#i-menu"/></svg></span>
+            <svg class="logo" viewBox="0 0 64 64"><use href="#logo-ice" width="64" height="64"/></svg>Owls Hockey<svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg>
+          </div>
+          <div class="ptitle"><b>Games</b><span class="pbtn"><svg class="ic" viewBox="0 0 24 24"><use href="#i-plus"/></svg>Add game</span></div>
+          <div class="filters">
+            <div><p class="flabel">Team</p><div class="dsel"><span>All teams</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
+            <div><p class="flabel">Season</p><div class="dsel"><span>Fall 2026</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
+            <div><p class="flabel">Show</p><div class="seg"><span class="on">Upcoming</span><span>Past</span></div></div>
+          </div>
+          <div class="gpanel">
+            <p class="gpanel-h">December 2026 · 4 games</p>
+            <div class="gh"><span>When</span><span>Team</span><span>Opponent</span><span>Rink</span></div>
+            <div class="gr next"><span class="gw"><b>Thu Dec 17</b> 9:30 PM</span><span class="gt"><svg viewBox="0 0 64 64"><use href="#logo-ice" width="64" height="64"/></svg>Ice Owls</span><span class="go">vs Northshore</span><span class="grk"><b>Kirkland · Rink 2</b><span>Locker room 3</span></span></div>
+            <div class="gr"><span class="gw"><b>Sat Dec 19</b> 7:15 PM</span><span class="gt"><svg viewBox="0 0 64 64"><use href="#logo-barn" width="64" height="64"/></svg>Barn Owls</span><span class="go">@ Fog Hawks</span><span class="grk"><b>Renton · Rink 1</b><span>Locker room 2</span></span></div>
+            <div class="gr"><span class="gw"><b>Tue Dec 22</b> 10:15 PM</span><span class="gt"><svg viewBox="0 0 64 64"><use href="#logo-ice" width="64" height="64"/></svg>Ice Owls</span><span class="go">vs Wolves</span><span class="grk"><b>Kirkland · Rink 1</b><span>Locker room 1</span></span></div>
+            <div class="gr off"><span class="gw"><b>Tue Dec 29</b> 8:45 PM</span><span class="gt"><svg viewBox="0 0 64 64"><use href="#logo-barn" width="64" height="64"/></svg>Barn Owls</span><span class="go">vs Lakers<span class="badge">Cancelled</span></span><span class="grk"><b>Snoqualmie · Rink 1</b><span>Locker room 5</span></span></div>
+          </div>
+        </div>
+      </figure>
     </div>
   </div>
 </section>
+
+</div>
 
 <section class="sec" id="team-week" aria-labelledby="team-week-h">
   <div class="wrap team-week">
@@ -894,7 +981,7 @@ main{overflow-x:clip}
   <div class="wrap">
     <div class="head">
       <h2 id="lineup-h">From roll call to the lineup</h2>
-      <p class="lede">Players set their positions and answer In. Captains and assistants publish the lines in <a href="/apps/gameday">{{app:gameday}}</a>. Players see their spot in <a href="/apps/player">{{app:player}}</a> and Discord.</p>
+      <p class="lede">Players set their positions and answer In. Captains and assistants publish the lines in <a href="#rally">{{app:gameday}}</a>. Players see their spot in <a href="#stride">{{app:player}}</a> and Discord.</p>
     </div>
 
     <div class="rows">
@@ -1056,74 +1143,6 @@ main{overflow-x:clip}
   </div>
 </section>
 
-<section class="sec" id="web" aria-labelledby="web-h">
-  <div class="wrap">
-    <div class="head">
-      <h2 id="web-h">Run your club in {{app:dashboard}}</h2>
-      <div class="web-copy">
-        <p>Connect your league, match its roster to your Discord members and manage every team’s games on one schedule.</p>
-        <p><a class="text-link" href="/docs/admin">Explore the club guides</a></p>
-      </div>
-    </div>
-    <div class="appwrap">
-      <figure class="dash" data-once role="img" aria-label="The Games page on the web for the Owls Hockey server: all teams, Fall 2026, upcoming. December 2026, 4 games: Thursday, December 17 at 9:30 PM, Ice Owls vs Northshore, Kirkland, Rink 2, locker room 3; Saturday, December 19 at 7:15 PM, Barn Owls at Fog Hawks, Renton, Rink 1, locker room 2; Tuesday, December 22 at 10:15 PM, Ice Owls vs Wolves, Kirkland, Rink 1, locker room 1; Tuesday, December 29 at 8:45 PM, Barn Owls vs Lakers, Snoqualmie, Rink 1, locker room 5, cancelled.">
-        <div class="dside">
-          <span class="lockup"><img class="mk" src="/app-icons/dashboard/mark.svg" width="28" height="28" alt=""><span class="word">{{app:dashboard}}</span></span>
-          <ul class="navl">
-            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-overview"/></svg>Overview</li>
-            <li class="grp">Teams</li>
-            <li class="cur"><svg class="ic" viewBox="0 0 24 24"><use href="#i-games"/></svg>Games</li>
-            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-players"/></svg>Players</li>
-            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-people"/></svg>People</li>
-            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-teams"/></svg>Teams</li>
-            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-league"/></svg>League</li>
-            <li class="grp">Sharpening</li>
-            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-scan"/></svg>Scan</li>
-            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-sessions"/></svg>Sessions</li>
-            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-hollows"/></svg>Hollows</li>
-            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-requests"/></svg>Requests</li>
-            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-labels"/></svg>Labels</li>
-            <li class="rule"></li>
-            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-settings"/></svg>Settings</li>
-          </ul>
-        </div>
-        <div class="dmain">
-          <div class="dbar">
-            <span class="mob"><svg class="ic" viewBox="0 0 24 24" style="width:20px;height:20px;color:var(--frost)"><use href="#i-menu"/></svg></span>
-            <svg class="logo" viewBox="0 0 64 64"><use href="#logo-ice" width="64" height="64"/></svg>Owls Hockey<svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg>
-          </div>
-          <div class="ptitle"><b>Games</b><span class="pbtn"><svg class="ic" viewBox="0 0 24 24"><use href="#i-plus"/></svg>Add game</span></div>
-          <div class="filters">
-            <div><p class="flabel">Team</p><div class="dsel"><span>All teams</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
-            <div><p class="flabel">Season</p><div class="dsel"><span>Fall 2026</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
-            <div><p class="flabel">Show</p><div class="seg"><span class="on">Upcoming</span><span>Past</span></div></div>
-          </div>
-          <div class="gpanel">
-            <p class="gpanel-h">December 2026 · 4 games</p>
-            <div class="gh"><span>When</span><span>Team</span><span>Opponent</span><span>Rink</span></div>
-            <div class="gr next"><span class="gw"><b>Thu Dec 17</b> 9:30 PM</span><span class="gt"><svg viewBox="0 0 64 64"><use href="#logo-ice" width="64" height="64"/></svg>Ice Owls</span><span class="go">vs Northshore</span><span class="grk"><b>Kirkland · Rink 2</b><span>Locker room 3</span></span></div>
-            <div class="gr"><span class="gw"><b>Sat Dec 19</b> 7:15 PM</span><span class="gt"><svg viewBox="0 0 64 64"><use href="#logo-barn" width="64" height="64"/></svg>Barn Owls</span><span class="go">@ Fog Hawks</span><span class="grk"><b>Renton · Rink 1</b><span>Locker room 2</span></span></div>
-            <div class="gr"><span class="gw"><b>Tue Dec 22</b> 10:15 PM</span><span class="gt"><svg viewBox="0 0 64 64"><use href="#logo-ice" width="64" height="64"/></svg>Ice Owls</span><span class="go">vs Wolves</span><span class="grk"><b>Kirkland · Rink 1</b><span>Locker room 1</span></span></div>
-            <div class="gr off"><span class="gw"><b>Tue Dec 29</b> 8:45 PM</span><span class="gt"><svg viewBox="0 0 64 64"><use href="#logo-barn" width="64" height="64"/></svg>Barn Owls</span><span class="go">vs Lakers<span class="badge">Cancelled</span></span><span class="grk"><b>Snoqualmie · Rink 1</b><span>Locker room 5</span></span></div>
-          </div>
-        </div>
-      </figure>
-    </div>
-  </div>
-</section>
-
-<aside id="sharpening" aria-labelledby="sharp-h">
-  <div class="crossing" aria-hidden="true"><svg focusable="false"><g class="pack"></g></svg></div>
-  <div class="wrap sharp">
-    <div class="copy">
-      <h3 id="sharp-h">Skate sharpening</h3>
-      <p><!-- motion:sharpener:copy -->Book a slot and pick your hollow in {{app:player}} or Discord. At the rink, the sharpener scans your label in {{app:sharpening}} and records the passes.<!-- /motion --></p>
-      <p>Set up sessions and track ring life in {{app:dashboard}}. <a href="/docs/player/sharpeners">See how sharpening works</a>.</p>
-    </div>
-    <!-- scene:sharpener -->
-  </div>
-</aside>
-
 <section class="sec" id="start" aria-labelledby="start-h">
   <div class="wrap">
     <div class="head">
@@ -1133,14 +1152,14 @@ main{overflow-x:clip}
       <ol class="steps" data-once>
         <li><span class="num" data-n="1" style="--n:0" aria-hidden="true">1</span><h3>Add Sharpen to your server</h3><p>You'll need Manage Server in your team's server.</p></li>
         <li><span class="num" data-n="2" style="--n:1" aria-hidden="true">2</span><h3>Pick your server</h3><p>Discord lists the six permissions Sharpen asks for. Choose your server and authorize.</p></li>
-        <li><span class="num" data-n="3" style="--n:2" aria-hidden="true">3</span><h3>Set up your team</h3><p>Open <a href="/dashboard">{{app:dashboard}}</a> with Discord. Add your team, choose its role and game channel, then schedule the next game.</p></li>
+        <li><span class="num" data-n="3" style="--n:2" aria-hidden="true">3</span><h3>Set up your team</h3><p>In <a href="#front-office">{{app:dashboard}}</a>, add your team, choose its role and game channel, then schedule the next game.</p></li>
         <li><span class="num" data-n="4" style="--n:3" aria-hidden="true">4</span><h3>First card goes up</h3><p>A week before puck drop, the card posts in that channel and pings the role. Your team takes it from there.</p></li>
       </ol>
       <svg class="puck" viewBox="0 0 30 17" aria-hidden="true" focusable="false"><path d="M1 4.6v7.2c0 2.9 6.3 5.2 14 5.2s14-2.3 14-5.2V4.6z" fill="#46515C"/><path d="M3.5 7.2v6.2M5.5 7.9v6.6M7.5 8.4v6.8M9.5 8.8v6.9M11.5 9v7M13.5 9.2v7M15.5 9.2v7M17.5 9.1v7M19.5 8.9v7M21.5 8.5v6.9M23.5 8v6.7M25.5 7.4v6.4M27.3 6.6v5.8" stroke="#2C353F" stroke-width=".9"/><path d="M1 11.8c0 2.9 6.3 5.2 14 5.2s14-2.3 14-5.2" fill="none" stroke="#0F161C" stroke-width="1.6" opacity=".55"/><ellipse cx="15" cy="4.6" rx="14" ry="4.1" fill="#8E9AA5"/><path d="M1 4.6c0 2.3 6.3 4.1 14 4.1s14-1.8 14-4.1" fill="none" stroke="#C3CCD3" stroke-width=".9"/><path d="M6 3.4c2.6-1.4 6-1.9 9.4-1.9" fill="none" stroke="#C3CCD3" stroke-width="1.1" stroke-linecap="round"/></svg>
     </div>
     <div class="cta start-cta">
       <a class="add" href="{{install}}">Add to Discord</a>
-      <a class="text-link" href="/apps?from=app">Open my apps</a>
+      <a class="text-link" href="/docs/start">Read the setup guide</a>
     </div>
   </div>
       <svg class="benchview" data-once viewBox="0 0 1440 360" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">

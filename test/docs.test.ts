@@ -1,6 +1,6 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { authUrl, publicUrl } from "../src/hosts";
+import { authUrl, hostRole, publicUrl } from "../src/hosts";
 import docs from "../web/generated/docs.json";
 import page from "../web/site/page.html?raw";
 import { outbound } from "./setup";
@@ -245,29 +245,26 @@ describe("the guides under /docs", () => {
     expect(named).toBeGreaterThan(0);
   });
 
-  it("sends sign-in to the auth host and each app to its own host in production", async () => {
-    const apex = "https://sharpen.here";
-    const { html } = await fetchPage("/kit", "https://docs.sharpen.here");
-    expect(html).toContain(
-      `href="${authUrl(apex, "/apps").replaceAll("&", "&amp;")}"`,
-    );
-    expect(html).toContain('href="https://auth.sharpen.here/?next=%2Fapps"');
-    for (const route of [
-      "/dashboard",
-      "/apps/gameday",
-      "/apps/player",
-      "/apps/sharpening",
-    ])
-      expect(html, route).toContain(`href="${publicUrl(route, apex)}"`);
-  });
-
-  it("keeps sign-in and app links on the one host in single-host mode", async () => {
-    const { html } = await fetchPage("/docs/kit");
-    expect(html).toContain(`href="${authUrl(origin, "/apps")}"`);
-    expect(authUrl(origin, "/apps")).toContain("/signin?next=%2Fapps");
-    for (const route of ["/dashboard", "/apps/gameday"])
-      expect(html, route).toContain(`href="${publicUrl(route, origin)}"`);
-  });
+  it.each([
+    ["https://docs.sharpen.here", "/start/apps"],
+    ["http://docs.sharpen.localhost:8787", "/start/apps"],
+    [origin, "/docs/start/apps"],
+  ])(
+    "links the app directory to public guides and member sign-in on %s",
+    async (base, path) => {
+      const { html } = await fetchPage(path, base);
+      expect(html).toContain(
+        `href="${authUrl(base, "/apps").replaceAll("&", "&amp;")}"`,
+      );
+      for (const guide of [
+        "/docs/admin",
+        "/docs/captain/game-day",
+        "/docs/player/app",
+        "/docs/player/sharpeners",
+      ])
+        expect(html, guide).toContain(`href="${publicUrl(guide, base)}"`);
+    },
+  );
 
   it("serves each guide at its canonical URL with direct navigation", async () => {
     const base = "https://docs.sharpen.here";
@@ -279,6 +276,12 @@ describe("the guides under /docs", () => {
       expect(html).toContain(`property="og:url" content="${url.href}"`);
       expect(html).toContain(`href="${base}/start/apps"`);
       expect(html).toContain('class="lockup" href="https://sharpen.here/"');
+      for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)) {
+        const { hostname } = new URL(href ?? "", url);
+        expect(["apex", "docs", "auth"], `${path}: ${href}`).toContain(
+          hostRole(hostname),
+        );
+      }
       expect(html).not.toMatch(/<a [^>]*href="\/docs(?:["#]|\/(?!img\/))/);
       expect(response.headers.get("Content-Security-Policy")).toContain(
         "frame-ancestors 'none'",
@@ -289,7 +292,6 @@ describe("the guides under /docs", () => {
       "/start/apps",
       "http://docs.sharpen.localhost:8787",
     );
-    expect(dev.html).toContain('href="http://stride.sharpen.localhost:8787/"');
     expect(dev.html).toContain(
       'href="http://docs.sharpen.localhost:8787/player"',
     );

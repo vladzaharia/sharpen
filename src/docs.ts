@@ -2,27 +2,6 @@ import docs from "../web/generated/docs.json";
 import { authUrl, publicUrl } from "./hosts";
 import { CANONICAL_ORIGIN } from "./origin";
 
-/** The app each `{{host:<app>}}` token in a guide opens. A guide never names a host: the Worker fills it for the origin that asked. */
-const APP_ROUTES = {
-  admin: "/dashboard",
-  gameday: "/apps/gameday",
-  player: "/apps/player",
-  sharpening: "/apps/sharpening",
-} as const;
-
-export type DocsApp = keyof typeof APP_ROUTES;
-export const DOCS_APPS = Object.keys(APP_ROUTES) as DocsApp[];
-
-/** Where each link token in the guides points for `origin`: sign-in on the auth host, each app on the host that serves it. This is the one place the guides' links follow when an app moves. */
-export function docsLinks(origin: string): Record<string, string> {
-  const links: Record<string, string> = {
-    "{{signin}}": authUrl(origin, "/apps"),
-  };
-  for (const app of DOCS_APPS)
-    links[`{{host:${app}}}`] = publicUrl(APP_ROUTES[app], origin);
-  return links;
-}
-
 const attr = (value: string) =>
   value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
@@ -34,7 +13,7 @@ export function docsHashes(
   return Object.hasOwn(csp, path) ? (csp[path] ?? null) : null;
 }
 
-/** The guide at `path`, with its install and app links filled for `origin`, or null when there is none. */
+/** Fill a guide’s public install and sign-in links for the requesting origin. */
 export function docsHtml(
   path: string,
   origin: string,
@@ -43,13 +22,9 @@ export function docsHtml(
   const pages: Record<string, string> = docs.pages;
   const html = Object.hasOwn(pages, path) ? pages[path] : undefined;
   if (html === undefined) return null;
-  const fill: Record<string, string> = {
-    "{{install}}": install,
-    ...docsLinks(origin),
-  };
-  return html.replace(/\{\{(?:install|signin|host:\w+)\}\}/g, (token) =>
-    attr(fill[token] ?? token),
-  );
+  return html
+    .replaceAll("{{install}}", () => attr(install))
+    .replaceAll("{{signin}}", () => attr(authUrl(origin, "/apps")));
 }
 
 /** Only the published guides belong to this host's sitemap. */
