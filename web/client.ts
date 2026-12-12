@@ -3,7 +3,8 @@ import type { AppList } from "../src/apps";
 import type { ModuleId } from "../src/core/module-registry";
 import type { LogoState } from "../src/core/team-logos";
 import type { HOLLOW_CATALOG } from "../src/hollows";
-import { cookieDomain } from "../src/hosts";
+import { cookieDomain, publicUrl } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Profile, Team } from "../src/profiles";
 import type { Workshop } from "../src/workshop";
 
@@ -142,6 +143,10 @@ type ActivityModule = {
 };
 
 export const embedded = new URLSearchParams(location.search).has("frame_id");
+/** Links out of Discord open the public site. Browser links stay in their own deployment. */
+export const appHref = (path: string) =>
+  publicUrl(path, embedded ? CANONICAL_ORIGIN : location.origin);
+
 let activity: ActivityModule | undefined;
 let activityAuth: ActivityAuth | undefined;
 let authorization: Promise<ActivityAuth> | undefined;

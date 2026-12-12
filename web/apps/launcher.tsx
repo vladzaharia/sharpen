@@ -6,16 +6,15 @@ import { MY_APPS } from "../../src/copy";
 import { appMarkPath } from "../../src/core/app-names";
 import { pickServer } from "../../src/core/app-selection";
 import { hostMode, publicUrl } from "../../src/hosts";
-import { CANONICAL_ORIGIN } from "../../src/origin";
 import {
   ApiError,
   type AppList,
+  appHref,
   appsQuery,
   embedded,
   rememberedServer,
   rememberServer,
 } from "../client";
-import { appHref } from "../hosts";
 import { ownProfilePath } from "../own-profile";
 import { Avatar, Brand, Empty, Failure, Pending, SelectField } from "../ui";
 import { ExternalLink, signInUrl } from "../workspace";
@@ -77,9 +76,6 @@ export function Launcher() {
   const scoped = guild ? { guild } : {};
   const player = rows.find(({ app }) => app.id === "player");
   const identity = player?.server.identity;
-  const origin = embedded
-    ? CANONICAL_ORIGIN
-    : (globalThis.location?.origin ?? CANONICAL_ORIGIN);
 
   const selected = guild && servers.get(guild);
   return (
@@ -114,10 +110,7 @@ export function Launcher() {
               {!embedded && (
                 <a
                   className="button button--quiet"
-                  href={publicUrl(
-                    guild ? `/signin?guild=${guild}` : "/signin",
-                    origin,
-                  )}
+                  href={appHref(guild ? `/signin?guild=${guild}` : "/signin")}
                 >
                   Account
                 </a>
@@ -166,7 +159,7 @@ export function Launcher() {
               action={
                 <ExternalLink
                   className="button button--secondary"
-                  href={publicUrl("/docs/start/apps", origin)}
+                  href={appHref("/docs/start/apps")}
                 >
                   App guide
                 </ExternalLink>

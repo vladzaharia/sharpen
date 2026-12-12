@@ -15,6 +15,7 @@ import {
 import { useState } from "react";
 import {
   ApiError,
+  appHref,
   embedded,
   get,
   rememberServer,
@@ -24,7 +25,6 @@ import {
 } from "../../client";
 import { QueryContent } from "../../dashboard";
 import { ReservationRows, useEventRoster } from "../../event-reservations";
-import { appHref } from "../../hosts";
 import { useSessionClock } from "../../session-clock";
 import { WorkChoice, type WorkTarget } from "../../sharpening";
 import {

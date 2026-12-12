@@ -1,19 +1,11 @@
 import { bindings, defineConfig, exports } from "cf/config";
 
+import { productionOrigins } from "./src/hosts.ts";
+
 export default defineConfig({
   worker: {
     name: "sharpen",
-    domains: [
-      "sharpen.here",
-      "go.sharpen.here",
-      "auth.sharpen.here",
-      "home.sharpen.here",
-      "admin.sharpen.here",
-      "gameday.sharpen.here",
-      "player.sharpen.here",
-      "sharpening.sharpen.here",
-      "docs.sharpen.here",
-    ],
+    domains: productionOrigins().map((origin) => new URL(origin).hostname),
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-07",
     assets: {

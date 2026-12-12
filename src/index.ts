@@ -80,10 +80,8 @@ import {
   hostRole,
   internalPath,
   legacyAppRole,
-  oauthStartHost,
   originOf,
   ownerOf,
-  PAGE_HOSTS,
   publicUrl,
 } from "./hosts";
 import { InputError } from "./model";
@@ -289,11 +287,7 @@ async function verifySection(
 /**
  * Host dispatch for top-level page requests. A page on the wrong host goes to the host that owns it; the apex keeps the marketing site and the old app paths. APIs, assets, framed requests (`frame_id`, iframes) and the health check are served as they are. One-origin hosts (127.0.0.1, workers.dev, the Activity proxy) never redirect.
  */
-export function hostRedirect(
-  request: Request,
-  url: URL,
-  hosts: ReadonlySet<HostRole> = PAGE_HOSTS,
-): Response | null {
+export function hostRedirect(request: Request, url: URL): Response | null {
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
   if (request.method !== "GET" || hostMode(url.hostname) === "single")
@@ -302,7 +296,6 @@ export function hostRedirect(
     const target = publicUrl(
       url.pathname.replace(/\/+$/, "") + url.search,
       url.origin,
-      hosts,
     );
     return target === url.href ? null : Response.redirect(target, 301);
   }
@@ -320,8 +313,7 @@ export function hostRedirect(
   if (url.pathname === "/index.html") return here("/");
   if (url.pathname.startsWith("/auth/")) {
     if (url.pathname === "/auth/activity") return null;
-    const start = oauthStartHost(role);
-    return start === role ? null : there(start, url.pathname);
+    return role === "auth" ? null : there("auth", url.pathname);
   }
   if (url.pathname === "/signin")
     return role === "auth" ? null : there("auth", "/", 301);
@@ -349,7 +341,7 @@ export function hostRedirect(
     (role === "apex" && (owner === "admin" || path === "/apps")) ||
     ((role === "home" || role === "admin") && path.startsWith("/apps/"));
   return Response.redirect(
-    publicUrl(`${path}${url.search}`, url.origin, hosts),
+    publicUrl(`${path}${url.search}`, url.origin),
     final ? 301 : 302,
   );
 }
