@@ -159,8 +159,15 @@ export async function run(h, size) {
       "the line keeps its height offline",
     );
     await shot(t, "result-offline");
+    const replay = t.answered(
+      (payload) => payload.action === "result-enter" && payload.gameId === "g1",
+    );
     await t.context.setOffline(false);
+    const acknowledgement = await replay;
+    assert.equal(acknowledgement.status(), 200);
+    assert.equal((await acknowledgement.json()).saved, true);
     await line(t).getByText("Not saved").waitFor({ state: "detached" });
+    await line(t).getByRole("button", { name: "Edit result" }).waitFor();
     await line(t).getByText("1–0").waitFor();
     await t.context.close();
   }

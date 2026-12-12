@@ -52,7 +52,7 @@ export function Hero({
   game: Pick<
     Game,
     "team" | "opponent" | "opponentLogo" | "startsAt" | "timeZone" | "rink"
-  >;
+  > & { status?: string };
 }) {
   const now = useNow();
   const short = useSyncExternalStore(subscribeShort, readShort);
@@ -72,7 +72,10 @@ export function Hero({
       under={
         <span className="gd-countdown">
           {[
-            left > 0 && left <= COUNTDOWN
+            game.status !== "cancelled" &&
+            game.status !== "postponed" &&
+            left > 0 &&
+            left <= COUNTDOWN
               ? `Puck drop in ${duration(left)}`
               : "",
             short ? startShort(short) : "",

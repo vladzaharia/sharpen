@@ -1,0 +1,325 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  issueWords,
+  MARK_HERE_ANYWAY,
+  rollSuspendedTitle,
+} from "../../../src/copy";
+import { ROLL_CALL_BEFORE } from "../../../src/team/timing";
+import { plural, stamp } from "../../team/format";
+import { Button, ConfirmDialog, Sheet } from "../../ui";
+import { ApprovedControl } from "./approval";
+import type { DockLine } from "./dock";
+import type { ScreenProps } from "./frame";
+import { useNow } from "./hero";
+import { answerPhrase } from "./lineup-model";
+import {
+  effectiveMarks,
+  lineupIds,
+  MARK_WORDS,
+  type Mark,
+  markWord,
+  type RollRow,
+  rollGroups,
+} from "./ops";
+import { suspendedOf } from "./roll-bar";
+
+type Request =
+  | { kind: "all" }
+  | {
+      kind: "mark";
+      id: string;
+      status: Mark;
+      settle?: boolean;
+      undo?: boolean;
+    };
+
+type Receipt = {
+  id: string;
+  deviceAt: number;
+  status: Mark;
+  undo: Mark;
+};
+
+/** Bulk attendance only covers the lineup. A person marked separately still counts in both views. */
+export function useAttendance(props: ScreenProps) {
+  const { game, ops, live, send, online, step } = props;
+  const [editing, setEditing] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const [pending, setPending] = useState<Request | null>(null);
+  const [last, setLast] = useState<Receipt | null>(null);
+  const tick = useNow();
+  const now =
+    game.receivedAt && game.now
+      ? game.now * 1000 + Math.max(0, tick - game.receivedAt)
+      : tick;
+  const opens = game.startsAt - ROLL_CALL_BEFORE;
+  const closed =
+    game.status === "cancelled"
+      ? "Cancelled."
+      : game.status === "postponed"
+        ? "Postponed."
+        : now < opens * 1000
+          ? `Roll call opens ${stamp(opens, game.timeZone)}.`
+          : null;
+  const confirmed = Boolean(game.rollCall.at);
+
+  const groups = useMemo(() => rollGroups(game), [game]);
+  const expected = useMemo(() => lineupIds(groups.lineup), [groups]);
+  const marks = useMemo(
+    () => effectiveMarks(game.attendance, ops, game.id, expected, live),
+    [game.attendance, ops, game.id, expected, live],
+  );
+  const statusOf = (id: string): Mark => marks.get(id)?.status ?? null;
+  const missing = expected.filter((id) => !statusOf(id));
+  const extras = groups.others
+    .flatMap((group) => group.rows)
+    .filter((row) => statusOf(row.person.id));
+  const lineup = extras.length
+    ? [...groups.lineup, { title: "Also marked", rows: extras }]
+    : groups.lineup;
+  const others = groups.others
+    .map((group) => ({
+      ...group,
+      rows: group.rows.filter((row) => !statusOf(row.person.id)),
+    }))
+    .filter((group) => group.rows.length);
+  const ids = lineupIds(lineup);
+  const rows = [...groups.lineup, ...groups.others].flatMap(
+    (group) => group.rows,
+  );
+  const rowFor = (id: string) => rows.find((row) => row.person.id === id);
+  // Resolve IDs on each render, so a sheet opened before a poll uses the latest issues.
+  const more = editing && rowFor(editing);
+  const edit = (row: RollRow) => setEditing(row.person.id);
+  const warnings = (change: Request) =>
+    suspendedOf(
+      game.people,
+      change.kind === "all"
+        ? missing
+        : change.status === "here" || change.status === "late"
+          ? [change.id]
+          : [],
+    );
+  const submit = (change: Request, approved = false) => {
+    if (closed) return;
+    const people = warnings(change);
+    const checkedSuspensions = people.map((person) => {
+      const issue = person.issues.find((i) => i.kind === "suspended");
+      return { personId: person.id, game: issue?.game, of: issue?.of };
+    });
+    if (change.kind === "all") {
+      if (confirmed || !missing.length) return;
+      if (!approved && people.length) return setPending(change);
+      setLast(null);
+      void send({
+        action: "attendance-all-showed",
+        gameId: game.id,
+        noShow: [],
+        checkedSuspensions,
+      });
+      return;
+    }
+    const { id, status, settle } = change;
+    const row = rowFor(id);
+    const before = statusOf(id);
+    if (!row || before === status) return;
+    if (
+      !approved &&
+      (people.length ||
+        (status === "here" &&
+          (row.answer === "out" || row.answer === "scratch")))
+    )
+      return setPending(change);
+    const deviceAt = Date.now();
+    setLast(change.undo ? null : { id, deviceAt, status, undo: before });
+    void send(
+      {
+        action: "attendance-mark",
+        gameId: game.id,
+        personId: id,
+        status,
+        expectedVersion: marks.get(id)?.version ?? null,
+        deviceAt,
+        ...(status === "here" || status === "late"
+          ? { checkedSuspensions }
+          : {}),
+      },
+      { settle },
+    );
+  };
+
+  const request = (row: RollRow, status: Mark, settle = false) => {
+    setEditing(null);
+    submit({ kind: "mark", id: row.person.id, status, settle });
+  };
+  // A queued mark changes the disc immediately. Only the matching server row enables Undo.
+  const saved =
+    last &&
+    !closed &&
+    marks.get(last.id)?.state === "saved" &&
+    game.attendance.some(
+      (row) =>
+        row.personId === last.id &&
+        row.deviceAt === last.deviceAt &&
+        row.byId === game.viewer.discordId &&
+        row.status === last.status,
+    )
+      ? last
+      : null;
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setLast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [saved]);
+  const person = saved && rowFor(saved.id)?.person;
+  const receipt: DockLine | undefined =
+    saved && person
+      ? {
+          now: true,
+          text: `${person.number ? `#${person.number} ` : ""}${person.name} · ${saved.status ? markWord(saved.status) : "Cleared"}`,
+          action: (
+            <Button
+              variant="quiet"
+              onClick={() => {
+                setLast(null);
+                submit({
+                  kind: "mark",
+                  id: saved.id,
+                  status: saved.undo,
+                  undo: true,
+                });
+              }}
+            >
+              Undo
+            </Button>
+          ),
+        }
+      : undefined;
+  const barred = pending ? warnings(pending) : [];
+  const requested =
+    pending?.kind === "mark" && pending.status === "here" && rowFor(pending.id);
+  const out =
+    requested && (requested.answer === "out" || requested.answer === "scratch")
+      ? requested
+      : null;
+  // Dismiss a stale warning when a poll lifts it. Only a fresh press may mark attendance.
+  useEffect(() => {
+    if (closed) {
+      setEditing(null);
+      setAll(false);
+      setLast(null);
+    }
+    if (closed || (pending && !barred.length && !out)) setPending(null);
+  }, [closed, pending, barred.length, out]);
+  const accept = () => {
+    setPending(null);
+    if (pending) submit(pending, true);
+  };
+  const layers = !closed && (
+    <>
+      {more && (
+        <Sheet title={more.person.name} onClose={() => setEditing(null)}>
+          {step === "roll" && (
+            <ApprovedControl
+              game={game}
+              person={more.person}
+              send={send}
+              disabled={!online}
+            />
+          )}
+          <div className="more-actions">
+            {(["here", "late", "no_show", "excused"] as const).map((value) => (
+              <Button
+                key={value}
+                variant={
+                  statusOf(more.person.id) === value ? "primary" : "secondary"
+                }
+                onClick={() => request(more, value)}
+              >
+                {MARK_WORDS[value]}
+              </Button>
+            ))}
+            <Button
+              disabled={!statusOf(more.person.id)}
+              onClick={() => request(more, null)}
+            >
+              Clear
+            </Button>
+          </div>
+        </Sheet>
+      )}
+      {all && !confirmed && missing.length > 0 && (
+        <ConfirmDialog
+          title="All showed"
+          confirm="All showed"
+          onClose={() => setAll(false)}
+          onConfirm={() => {
+            setAll(false);
+            submit({ kind: "all" });
+          }}
+        >
+          <p>Mark {plural(missing.length, "player")} here and confirm.</p>
+        </ConfirmDialog>
+      )}
+      {barred.length > 0 ? (
+        <ConfirmDialog
+          title={rollSuspendedTitle(barred.map((p) => p.name))}
+          confirm={
+            pending?.kind === "mark" && pending.status === "late"
+              ? "Mark late"
+              : MARK_HERE_ANYWAY
+          }
+          tone="danger"
+          onClose={() => setPending(null)}
+          onConfirm={accept}
+        >
+          {barred.map((person) => {
+            const line =
+              issueWords(
+                person.issues.find((i) => i.kind === "suspended") ?? {
+                  kind: "suspended",
+                },
+                person.name,
+              ) ?? "";
+            const tail = line.split(" · ")[1] ?? line;
+            return (
+              <p key={person.id}>
+                {barred.length === 1
+                  ? tail.charAt(0).toUpperCase() + tail.slice(1)
+                  : line}
+              </p>
+            );
+          })}
+        </ConfirmDialog>
+      ) : out ? (
+        <ConfirmDialog
+          title="Here anyway?"
+          confirm="Mark here"
+          onClose={() => setPending(null)}
+          onConfirm={accept}
+        >
+          <p>
+            {out.person.name} answered {answerPhrase(out.answer)}.
+          </p>
+        </ConfirmDialog>
+      ) : null}
+    </>
+  );
+  return {
+    now,
+    closed,
+    confirmed,
+    marks,
+    statusOf,
+    missing,
+    lineup,
+    others,
+    ids,
+    rows,
+    edit,
+    request,
+    receipt,
+    layers,
+    showAll: () => setAll(true),
+  };
+}

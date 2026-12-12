@@ -1,11 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  issueWords,
-  MARK_HERE_ANYWAY,
-  rollSuspendedTitle,
-} from "../../../src/copy";
+import { useEffect, useState } from "react";
 import { plural } from "../../team/format";
 import {
   Badge,
@@ -15,25 +10,20 @@ import {
   IconButton,
   Sheet,
 } from "../../ui";
-import { ApprovedControl } from "./approval";
+import { useAttendance } from "./attendance";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { useGameActions } from "./game-actions";
 import { GameChanges } from "./game-changes";
-import { answerPhrase } from "./lineup-model";
 import {
-  effectiveMarks,
+  type effectiveMarks,
   type Game,
   MARK_BADGE,
-  MARK_WORDS,
   type Mark,
-  type MarkPayload,
   markWord,
   nextMark,
-  type Person,
   type RollRow,
   type RowState,
-  rollGroups,
 } from "./ops";
 import { Jersey } from "./parts";
 import {
@@ -41,7 +31,6 @@ import {
   inStartWindow,
   publishShort,
   shortBy,
-  suspendedOf,
 } from "./roll-bar";
 import { RollDisc } from "./roll-disc";
 
@@ -55,30 +44,34 @@ const FILTERS: [Filter, string][] = [
 
 /** Roll call: who is here, one tap each, then confirm. */
 export function RollCall(props: ScreenProps) {
-  const { game, guild, online, ops, live, send, sendInOrder, change } = props;
+  const { game, guild, online, send, sendInOrder, change } = props;
   const [filter, setFilter] = useState<Filter>("all");
-  const [more, setMore] = useState<RollRow | null>(null);
   const [find, setFind] = useState(false);
-  const [confirm, setConfirm] = useState<"all" | "noshow" | null>(null);
-  const [anyway, setAnyway] = useState<RollRow | null>(null);
-  const [barred, setBarred] = useState<{
-    people: Person[];
-    go: () => void;
-  } | null>(null);
+  const [confirm, setConfirm] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [receipt, setReceipt] = useState<{
-    id: string;
-    text: string;
-    undo: Mark;
-  } | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const {
+    lineup,
+    others,
+    ids,
+    rows,
+    marks,
+    statusOf,
+    missing,
+    closed,
+    confirmed,
+    now,
+    request,
+    edit,
+    receipt,
+    layers: attendance,
+    showAll,
+  } = useAttendance(props);
   useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(tick);
-  }, []);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  useEffect(() => {
+    if (closed) {
+      setFind(false);
+      setConfirm(false);
+      return;
+    }
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (
@@ -93,90 +86,30 @@ export function RollCall(props: ScreenProps) {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
-
-  const { lineup, others } = useMemo(() => rollGroups(game), [game]);
-  const ids = useMemo(
-    () => lineup.flatMap((group) => group.rows.map((row) => row.person.id)),
-    [lineup],
-  );
-  const marks = useMemo(
-    () => effectiveMarks(game.attendance, ops, game.id, ids, live),
-    [game.attendance, game.id, ops, live, ids],
-  );
-  const statusOf = (id: string) => marks.get(id)?.status ?? null;
-  const missing = ids.filter((id) => !statusOf(id));
+  }, [closed]);
   const count = (status: Mark) =>
     ids.filter((id) => statusOf(id) === status).length;
   const first = lineup
     .flatMap((group) => group.rows)
     .find((row) => !statusOf(row.person.id));
   const started = now >= game.startsAt * 1000;
-  const confirmed = Boolean(game.rollCall.at);
-  // The server's clock, carried by the read; the device only counts the time since it arrived.
-  const skew = useMemo(() => game.now * 1000 - Date.now(), [game.now]);
   const here = eligibleAmong(
     game.people,
     ids.filter((id) => ["here", "late"].includes(statusOf(id) ?? "")),
   );
-  const toStart = confirmed
-    ? 0
-    : shortBy(
-        here,
-        game.startMinimum ?? null,
-        inStartWindow(game.startsAt, now + skew),
-      );
+  const toStart =
+    closed || confirmed
+      ? 0
+      : shortBy(
+          here,
+          game.startMinimum ?? null,
+          inStartWindow(game.startsAt, now),
+        );
   useEffect(() => {
     publishShort(toStart);
     return () => publishShort(0);
   }, [toStart]);
-  const closed = game.status === "cancelled" || game.status === "postponed";
   const gameActions = useGameActions({ game, guild, sendInOrder, online });
-  const people = new Map(game.people.map((person) => [person.id, person]));
-  const timing = new Map(
-    lineup
-      .flatMap((group) => group.rows)
-      .map((row) => [row.person.id, row.timing]),
-  );
-
-  const mark = (row: RollRow, status: Mark, settles = false) => {
-    const before = statusOf(row.person.id);
-    const payload: MarkPayload = {
-      action: "attendance-mark",
-      gameId: game.id,
-      personId: row.person.id,
-      status,
-      expectedVersion: marks.get(row.person.id)?.version ?? null,
-      deviceAt: Date.now(),
-    };
-    setReceipt({
-      id: row.person.id,
-      text: `${row.person.number ? `#${row.person.number} ` : ""}${row.person.name} · ${markWord(status)}`.replace(
-        "not marked",
-        "Cleared",
-      ),
-      undo: before,
-    });
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setReceipt(null), 6000);
-    void send(payload, { settle: settles });
-  };
-  // An Out player who shows up is confirmed first; everything else is one tap.
-  const request = (row: RollRow, status: Mark, settles = false) => {
-    if (
-      (status === "here" || status === "late") &&
-      statusOf(row.person.id) !== status &&
-      suspendedOf([row.person], [row.person.id]).length
-    )
-      return setBarred({
-        people: [row.person],
-        go: () => mark(row, status, settles),
-      });
-    const out = row.answer === "out" || row.answer === "scratch";
-    if (status === "here" && out && statusOf(row.person.id) !== "here")
-      return setAnyway(row);
-    mark(row, status, settles);
-  };
   // The disc moves a row one step round the cycle, however fast it is tapped.
   const tap = (row: RollRow) =>
     request(
@@ -216,28 +149,11 @@ export function RollCall(props: ScreenProps) {
     online,
     viewer: game.viewer?.discordId ?? null,
     onTap: tap,
-    onMore: setMore,
+    onMore: edit,
   };
-  const status: DockLine | undefined = receipt
-    ? {
-        now: true,
-        text: receipt.text,
-        action: (
-          <Button
-            variant="quiet"
-            onClick={() => {
-              const row = [...lineup, ...others]
-                .flatMap((group) => group.rows)
-                .find((item) => item.person.id === receipt.id);
-              setReceipt(null);
-              if (row) mark(row, receipt.undo);
-            }}
-          >
-            Undo
-          </Button>
-        ),
-      }
-    : ids.length > 0 && confirmed
+  const status: DockLine | undefined =
+    receipt ??
+    (ids.length > 0 && confirmed
       ? {
           text: `Confirmed${game.rollCall.by ? ` by ${game.rollCall.by}` : ""}`,
         }
@@ -245,11 +161,11 @@ export function RollCall(props: ScreenProps) {
         ? {
             text: `Next ${first.person.number ? `#${first.person.number} ` : ""}${first.person.name}`,
           }
-        : undefined;
+        : undefined);
   const actions = (
     <>
       {!closed && !confirmed && started && missing.length > 0 && (
-        <Button variant="primary" onClick={() => setConfirm("noshow")}>
+        <Button variant="primary" onClick={() => setConfirm(true)}>
           Mark {plural(missing.length, "no-show")}
         </Button>
       )}
@@ -267,129 +183,26 @@ export function RollCall(props: ScreenProps) {
 
   const layers = (
     <>
-      {more && (
-        <Sheet title={more.person.name} onClose={() => setMore(null)}>
-          <ApprovedControl
-            game={game}
-            person={more.person}
-            send={send}
-            disabled={!online}
-          />
-          <div className="more-actions">
-            {(["here", "late", "no_show", "excused"] as const).map((status) => (
-              <Button
-                key={status}
-                variant={
-                  statusOf(more.person.id) === status ? "primary" : "secondary"
-                }
-                onClick={() => {
-                  request(more, status);
-                  setMore(null);
-                }}
-              >
-                {MARK_WORDS[status]}
-              </Button>
-            ))}
-            <Button
-              disabled={!statusOf(more.person.id)}
-              onClick={() => {
-                mark(more, null);
-                setMore(null);
-              }}
-            >
-              Clear
-            </Button>
-          </div>
-        </Sheet>
-      )}
+      {attendance}
       {find && (
         <FindPlayer
           marks={marks}
-          rows={[...lineup, ...others].flatMap((group) => group.rows)}
+          rows={rows}
           onClose={() => setFind(false)}
           onPick={(row) => {
             setFind(false);
-            setMore(row);
+            edit(row);
           }}
         />
       )}
-      {barred && (
-        <ConfirmDialog
-          title={rollSuspendedTitle(barred.people.map((p) => p.name))}
-          confirm={MARK_HERE_ANYWAY}
-          tone="danger"
-          onClose={() => setBarred(null)}
-          onConfirm={() => {
-            const { go } = barred;
-            setBarred(null);
-            go();
-          }}
-        >
-          {barred.people.map((person) => {
-            const line =
-              issueWords(
-                person.issues.find((i) => i.kind === "suspended") ?? {
-                  kind: "suspended",
-                },
-                person.name,
-              ) ?? "";
-            // One name is already the title; the line then carries only the game.
-            const tail = line.split(" · ")[1] ?? line;
-            return (
-              <p key={person.id}>
-                {barred.people.length === 1
-                  ? tail.charAt(0).toUpperCase() + tail.slice(1)
-                  : line}
-              </p>
-            );
-          })}
-        </ConfirmDialog>
-      )}
-      {anyway && (
-        <ConfirmDialog
-          title="Here anyway?"
-          confirm="Mark here"
-          onClose={() => setAnyway(null)}
-          onConfirm={() => {
-            const row = anyway;
-            setAnyway(null);
-            mark(row, "here");
-          }}
-        >
-          <p>
-            {anyway.person.name} answered {answerPhrase(anyway.answer)}.
-          </p>
-        </ConfirmDialog>
-      )}
-      {confirm === "all" && (
-        <ConfirmDialog
-          title="All showed"
-          confirm="All showed"
-          onClose={() => setConfirm(null)}
-          onConfirm={() => {
-            setConfirm(null);
-            const showAll = () =>
-              void send({
-                action: "attendance-all-showed",
-                gameId: game.id,
-                noShow: [],
-              });
-            const barredIds = suspendedOf(game.people, missing);
-            if (barredIds.length) setBarred({ people: barredIds, go: showAll });
-            else showAll();
-          }}
-        >
-          <p>Mark {plural(missing.length, "player")} here and confirm.</p>
-        </ConfirmDialog>
-      )}
-      {confirm === "noshow" && (
+      {confirm && missing.length > 0 && !confirmed && (
         <ConfirmDialog
           title={`Mark ${plural(missing.length, "no-show")}`}
           confirm="Confirm no-show"
           tone="danger"
-          onClose={() => setConfirm(null)}
+          onClose={() => setConfirm(false)}
           onConfirm={() => {
-            setConfirm(null);
+            setConfirm(false);
             for (const id of missing)
               void send({
                 action: "attendance-mark",
@@ -405,8 +218,9 @@ export function RollCall(props: ScreenProps) {
           <p>
             {missing
               .map((id) => {
-                const name = people.get(id)?.name;
-                const note = timing.get(id);
+                const row = rows.find((row) => row.person.id === id);
+                const name = row?.person.name;
+                const note = row?.timing;
                 return name && note ? `${name} (${note.toLowerCase()})` : name;
               })
               .filter(Boolean)
@@ -414,29 +228,32 @@ export function RollCall(props: ScreenProps) {
           </p>
         </ConfirmDialog>
       )}
-      {gameActions.layers}
     </>
   );
 
   return (
     <GameFrame
       props={props}
-      status={status}
+      status={closed ? undefined : status}
       actions={actions}
       tools={
-        <IconButton label="Find player" onClick={() => setFind(true)}>
-          <Search size={17} aria-hidden />
-        </IconButton>
+        !closed && (
+          <IconButton label="Find player" onClick={() => setFind(true)}>
+            <Search size={17} aria-hidden />
+          </IconButton>
+        )
       }
       options={
-        <Button
-          disabled={closed || confirmed || missing.length === 0}
-          onClick={() => setConfirm("all")}
-        >
-          All showed
-        </Button>
+        !closed && (
+          <Button
+            disabled={confirmed || missing.length === 0}
+            onClick={showAll}
+          >
+            All showed
+          </Button>
+        )
       }
-      layers={layers}
+      layers={closed ? gameActions.layers : layers}
     >
       {closed ? (
         <Empty
@@ -449,7 +266,7 @@ export function RollCall(props: ScreenProps) {
             </>
           }
         >
-          {game.status === "cancelled" ? "Cancelled." : "Postponed."}
+          {closed}
         </Empty>
       ) : (
         <>

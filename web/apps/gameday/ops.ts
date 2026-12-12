@@ -947,6 +947,7 @@ export type MarkConflict = ConflictBase & {
   personId: string;
   /** What this device tried to set. */
   mine: Mark;
+  checkedSuspensions?: CheckedSuspension[];
   /** What the server holds. */
   current: AttendanceRow;
 };
@@ -1000,6 +1001,7 @@ export function conflictOf(
       kind: "mark",
       personId: payload.personId,
       mine: payload.status,
+      checkedSuspensions: payload.checkedSuspensions,
       current,
     };
   if (payload.action === "availability-for")
@@ -1145,6 +1147,7 @@ export function replacement(
     status: mine as Mark,
     expectedVersion: conflict.current.version,
     deviceAt: Date.now(),
+    checkedSuspensions: conflict.checkedSuspensions ?? [],
   } satisfies MarkPayload;
 }
 
@@ -1176,7 +1179,12 @@ export async function resolveConflict(
   await deps.store.remove(deps.reviewName, `review:${conflict.opId}`);
   await deps.reload();
   if (!replace) return void deps.queue.replay();
-  const first = await deps.queue.enqueue(replacement(conflict, mine));
+  const next = replacement(conflict, mine);
+  // A later mark can carry a different acknowledgement than the original conflict.
+  const latest = rowOps.at(-1)?.payload as Payload | undefined;
+  if (next.action === "attendance-mark" && latest?.action === "attendance-mark")
+    next.checkedSuspensions = latest.checkedSuspensions ?? [];
+  const first = await deps.queue.enqueue(next);
   if (conflict.kind !== "roster") return;
   let after = first.opId;
   for (const op of rowOps) {
