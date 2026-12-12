@@ -1,5 +1,10 @@
 import { ROLLING_WINDOW } from "../../provider";
-import type { LeagueSource, SourceJob, SourceResult } from "../../source";
+import type {
+  DirectoryTeam,
+  LeagueSource,
+  SourceJob,
+  SourceResult,
+} from "../../source";
 import { LEAGUE_SOURCES } from "../../sources";
 import { htmlText } from "../../util";
 import { khlFeedRules } from "./feed-rules";
@@ -17,7 +22,7 @@ import {
   parseDivisionStandings,
   parseTeamSeasonStats,
 } from "./khl-division";
-import { parseSuspensions } from "./khl-pages";
+import { parseSuspensions, teamLogoFile } from "./khl-pages";
 import { khlPenaltyClass } from "./penalty-class";
 import { khlJobsFor, khlSeasons } from "./plan";
 import { KHL_LEAGUE_REF } from "./refs";
@@ -194,10 +199,8 @@ export const khlSource: LeagueSource = {
       maxBytes: 2_000_000,
     },
     parse(html) {
-      const teams = new Map<
-        string,
-        { name: string; leagueTeamRef: string; seasonRef: string }
-      >();
+      const teams = new Map<string, DirectoryTeam>();
+      const files = new Map<string, string>();
       // The team menu uses names. Ignore the Home/Roster/Schedule links in the body.
       for (const match of html.matchAll(
         /<a\b[^>]*?\bhref=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
@@ -205,6 +208,9 @@ export const khlSource: LeagueSource = {
         const href = (match[1] ?? "").replace(ORIGIN, "");
         if (!/^\/team\/\d+(?:\/home)?\/?(?:\?|$)/i.test(href)) continue;
         const target = khlProvider.parseUrl(ORIGIN + href);
+        const logo = teamLogoFile(match[2] ?? "");
+        if (logo && target?.leagueTeamRef)
+          files.set(target.leagueTeamRef, logo);
         const name = htmlText(match[2] ?? "");
         if (
           !target?.leagueTeamRef ||
@@ -218,6 +224,10 @@ export const khlSource: LeagueSource = {
           leagueTeamRef: target.leagueTeamRef,
           seasonRef: target.seasonRef ?? "",
         });
+      }
+      for (const [id, file] of files) {
+        const team = teams.get(id);
+        if (team) team.logoFile = file;
       }
       return [...teams.values()];
     },

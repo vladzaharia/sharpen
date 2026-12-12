@@ -107,7 +107,7 @@ export function noAccessTeams(
       )
       .toArray();
     const team = teamOf(sql, teamId);
-    return team && !roles.some((r) => held.has(r.role_id))
+    return team && roles.length > 0 && !roles.some((r) => held.has(r.role_id))
       ? [{ team, row }]
       : [];
   });
@@ -152,7 +152,9 @@ export function linkSection(core: Core, personId: string): ProfileSection {
       );
     }
     for (const { team } of noAccessTeams(sql, personId)) {
-      lines.push(`${logo(team)} ${escapeMarkdown(team.name)} · No access`);
+      lines.push(
+        `${logo(team)} ${escapeMarkdown(team.name)} · No Discord team role`,
+      );
       // One Ask for Access fits the card; a second team waits until the first is answered.
       if (!buttons.length)
         buttons.push({

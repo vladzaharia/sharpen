@@ -1,5 +1,6 @@
 import type { Access } from "../core/access";
 import { InputError } from "../model";
+import { leagueRoster as currentRoster } from "./league/matching";
 
 export type Rank = "captain" | "alternate" | "player";
 const RANKS: readonly string[] = ["captain", "alternate", "player"];
@@ -43,7 +44,11 @@ function standing(
   const byRole = teamRoles.some((row) => held.includes(row.role_id));
   return {
     account: true,
-    onTeam: byRole || Boolean(leagueRoster?.(personId, teamId)),
+    onTeam:
+      byRole ||
+      (ranksReady(sql) &&
+        (addedByHand(sql, personId, teamId) ||
+          (leagueRoster ?? currentRoster(sql))(personId, teamId))),
     byRole,
     roles: held,
   };
@@ -114,23 +119,22 @@ export function rankDetail(
     onTeam: who.onTeam,
     override: set,
     fromRoles,
-    effective: who.account && who.onTeam ? (set ?? fromRoles) : null,
+    effective:
+      who.account && who.onTeam ? (set ?? fromRoles ?? "player") : null,
   };
 }
 
 /** The one rule for "is on this team": a member by role or league roster, or a player added by hand. */
 export function isOnTeam(
   sql: Sql,
-  settings: RankRoles,
+  _settings: RankRoles,
   personId: string,
   teamId: string,
   roles?: string[],
   leagueRoster?: LeagueRoster,
 ): boolean {
-  return (
-    rankDetail(sql, settings, personId, teamId, roles, leagueRoster).onTeam ||
-    addedByHand(sql, personId, teamId)
-  );
+  const member = standing(sql, personId, teamId, roles, leagueRoster);
+  return member.account ? member.onTeam : addedByHand(sql, personId, teamId);
 }
 
 /**

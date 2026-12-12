@@ -221,7 +221,7 @@ function MemberRow({
       meta={
         <>
           {note}
-          {live && editable && member.override && (
+          {live && editable && member.override && member.fromRoles && (
             <>
               {" · "}
               {DISCORD_ROLES_SAY(rankLabel(member.fromRoles) || "no rank")}
@@ -265,7 +265,7 @@ function MemberRow({
                 )}
                 {member.override && (
                   <RowMenuItem disabled={busy} onClick={clear}>
-                    {USE_ROLES}
+                    {member.fromRoles ? USE_ROLES : "Use roster rank"}
                   </RowMenuItem>
                 )}
               </>

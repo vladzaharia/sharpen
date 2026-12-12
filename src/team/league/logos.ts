@@ -5,8 +5,10 @@ import {
   TeamLogos,
 } from "../../core/team-logos";
 import { InputError } from "../../model";
+import { activeLinks } from "./active";
 import { effectiveScope } from "./jobs";
 import { offers, teamOffers } from "./offer";
+import { leagueSource } from "./source";
 import { LEAGUE_SOURCE_IDS } from "./sources";
 import { reviveLogo } from "./sync";
 
@@ -15,7 +17,9 @@ export type LeagueLogoState =
   | "ready"
   | "no-link"
   | "no-image"
+  | "fetch"
   | "pending"
+  | "retrying"
   | "upload-only"
   | "failed"
   | "no-emoji";
@@ -27,24 +31,47 @@ const RETRY_AFTER = 60 * 60_000;
 const RETRY_COOLDOWN = 15 * 60;
 const retryKey = (teamId: string) => `league-logo-retry:${teamId}`;
 
-type LinkRef = {
-  provider: string;
-  league_ref: string;
-  season_ref: string;
-  league_team_ref: string;
-};
-const linkOf = (core: Core, teamId: string) =>
-  core.storage.sql
-    .exec<LinkRef>(
-      "SELECT provider, league_ref, season_ref, league_team_ref FROM team_league_links WHERE team_id = ? AND conflict IS NULL ORDER BY confirmed_at DESC LIMIT 1",
-      teamId,
+function target(core: Core, teamId: string) {
+  const link = activeLinks(core, teamId).sort(
+    (a, b) => b.confirmed_at - a.confirmed_at,
+  )[0];
+  if (!link) return;
+  const {
+    provider,
+    league_ref: leagueRef,
+    season_ref: seasonRef,
+    league_team_ref: leagueTeamRef,
+  } = link;
+  const file = core.storage.sql
+    .exec<{ logo_file: string | null }>(
+      "SELECT logo_file FROM league_teams WHERE provider=? AND league_ref=? AND season_ref=? AND league_team_ref=?",
+      provider,
+      leagueRef,
+      seasonRef,
+      leagueTeamRef,
     )
-    .toArray()[0];
+    .toArray()[0]?.logo_file;
+  const id = file
+    ? `logo:${provider}:${leagueRef}:${leagueTeamRef}:${file}`
+    : `logo-directory:${provider}:${leagueRef}:${seasonRef}:${leagueTeamRef}`;
+  return {
+    id,
+    link,
+    file,
+    payload: {
+      provider,
+      leagueRef,
+      seasonRef,
+      leagueTeamRef,
+      ...(file ? { file } : {}),
+    },
+  };
+}
 
 export function leagueLogoState(core: Core, teamId: string): LeagueLogoState {
   const sql = core.storage.sql;
-  const link = linkOf(core, teamId);
-  if (!link) return "no-link";
+  const logo = target(core, teamId);
+  if (!logo) return "no-link";
   const team = sql
     .exec<{ league_image: string | null; logo_emoji_id: string | null }>(
       "SELECT league_image, logo_emoji_id FROM teams WHERE id = ?",
@@ -65,25 +92,23 @@ export function leagueLogoState(core: Core, teamId: string): LeagueLogoState {
     plan?.disallowed?.includes("logo")
   )
     return "upload-only";
-  const file = sql
-    .exec<{ logo_file: string | null }>(
-      "SELECT logo_file FROM league_teams WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ?",
-      link.provider,
-      link.league_ref,
-      link.season_ref,
-      link.league_team_ref,
-    )
-    .toArray()[0]?.logo_file;
-  if (!file) return "pending";
+  if (
+    !logo.file &&
+    (!leagueSource(logo.link.provider)?.directory ||
+      plan?.disallowed?.includes("directory"))
+  )
+    return "no-image";
   const job = sql
     .exec<{ state: string; last_error: string | null }>(
-      "SELECT state, last_error FROM league_jobs WHERE id = ?",
-      `logo:${link.provider}:${link.league_ref}:${link.league_team_ref}:${file}`,
+      "SELECT state,last_error FROM league_jobs WHERE id=?",
+      logo.id,
     )
     .toArray()[0];
   if (job?.state === "failed") return "failed";
-  if (job?.state === "done") return "no-image";
-  return "pending";
+  if (job?.state === "done" || job?.state === "skipped") return "no-image";
+  if (job?.state === "due" && job.last_error) return "retrying";
+  if (job) return "pending";
+  return logo.link.sync === "auto" ? "fetch" : "no-image";
 }
 
 /** The state of every team that has a League tile. */
@@ -97,21 +122,31 @@ export function leagueLogoStates(core: Core): Record<string, LeagueLogoState> {
 
 /** Retry after a failed fetch: each failed logo job gets one more attempt. At most once in 15 minutes for a team, and once a day for a file, the planner's daily attempt included. */
 export function retryLogo(core: Core, teamId: string, now: number): void {
-  if (leagueLogoState(core, teamId) !== "failed")
+  const state = leagueLogoState(core, teamId);
+  const logo = target(core, teamId);
+  if (
+    !logo ||
+    (state !== "failed" && state !== "fetch") ||
+    !offers(teamOffers(core, teamId).get(teamId), "logos")
+  )
     throw new InputError("Nothing to retry.");
   const last = core.storage.kv.get<number>(retryKey(teamId)) ?? 0;
   if (now - last < RETRY_COOLDOWN)
     throw new InputError("Try again in a few minutes.");
   core.storage.transactionSync(() => {
-    let revived = 0;
-    for (const row of core.storage.sql
-      .exec<{ id: string }>(
-        "SELECT id FROM league_jobs WHERE team_id = ? AND kind = 'logo' AND state = 'failed'",
+    if (state === "fetch") {
+      core.storage.sql.exec(
+        "INSERT INTO league_jobs(id,team_id,kind,payload,due_at,cls,updated_at) VALUES (?,?,'logo',?,?,1,?)",
+        logo.id,
         teamId,
-      )
-      .toArray())
-      if (reviveLogo(core, row.id, now)) revived++;
-    if (!revived) throw new InputError("Try again tomorrow.");
+        JSON.stringify(logo.payload),
+        now,
+        now,
+      );
+      return;
+    }
+    if (!reviveLogo(core, logo.id, now))
+      throw new InputError("Try again tomorrow.");
     core.storage.kv.put(retryKey(teamId), now);
   });
 }

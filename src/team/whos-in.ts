@@ -56,7 +56,11 @@ export function teamMemberIds(sql: Sql, teamId: string): string[] {
       ids.add(row.person_id);
   for (const row of sql
     .exec<{ person_id: string }>(
-      "SELECT person_id FROM team_players WHERE team_id = ?",
+      `SELECT person_id FROM team_players WHERE team_id = ?
+       UNION SELECT profiles.person_id FROM profiles
+       JOIN player_league_links pl ON pl.person_id = profiles.person_id
+       JOIN team_league_links l ON l.provider = pl.provider AND l.league_ref = pl.league_ref
+       WHERE l.team_id = ?1 AND pl.conflict IS NULL AND l.conflict IS NULL`,
       teamId,
     )
     .toArray())

@@ -88,8 +88,8 @@ function sessionToday({ sql, settings, now }: AppContext) {
     );
 }
 
-/** Teams on which the person is a Captain or an Alternate. */
-function ranked(context: AppContext): AppTeam[] {
+/** Use the same team access for the launcher and the app it opens. */
+function ranked(context: AppContext, leadersOnly = true): AppTeam[] {
   const { sql, settings, actor } = context;
   const person = sql
     .exec<{ person_id: string }>(
@@ -109,37 +109,15 @@ function ranked(context: AppContext): AppTeam[] {
     .toArray()
     .filter((team) => {
       const rank = effectiveRank(sql, settings, person, team.id, actor.roles);
-      return rank === "captain" || rank === "alternate";
+      return leadersOnly
+        ? rank === "captain" || rank === "alternate"
+        : rank !== null;
     })
     .map((team) => ({
       id: team.id,
       name: team.name,
       logo: teamLogoPath(team.logo_emoji_id),
     }));
-}
-
-/** Teams the person plays on. Empty while the team module has no tables or no profile. */
-function playing(context: AppContext): AppTeam[] {
-  const { sql, actor } = context;
-  try {
-    return sql
-      .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
-        `SELECT teams.id, teams.name, teams.logo_emoji_id FROM teams
-          JOIN team_players ON team_players.team_id = teams.id
-          JOIN profiles ON profiles.person_id = team_players.person_id
-          WHERE profiles.discord_id = ? AND teams.archived_at IS NULL
-          ORDER BY teams.name COLLATE NOCASE`,
-        actor.id,
-      )
-      .toArray()
-      .map((team) => ({
-        id: team.id,
-        name: team.name,
-        logo: teamLogoPath(team.logo_emoji_id),
-      }));
-  } catch {
-    return [];
-  }
 }
 
 const plural = (count: number, one: string) =>
@@ -216,7 +194,7 @@ export const APPS: AppDefinition[] = [
     fallback: true,
     // Every member of a server holds it, with or without a team.
     allowed(context) {
-      const teams = playing(context);
+      const teams = context.modules.has("team") ? ranked(context, false) : [];
       const game = teams.length
         ? gameLine(context, teams)
         : { context: "No games yet", today: false };

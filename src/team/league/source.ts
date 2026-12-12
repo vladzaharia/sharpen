@@ -262,13 +262,17 @@ export interface LinkGuard {
   content(contentType: string | null, bytes: Uint8Array): boolean;
 }
 
+export type DirectoryTeam = {
+  name: string;
+  leagueTeamRef: string;
+  seasonRef: string;
+  logoFile?: string;
+};
 export interface LeagueSource extends SourceDescriptor {
   feed: FeedRules;
   directory?: {
     request: FeedRequest;
-    parse(
-      html: string,
-    ): { name: string; leagueTeamRef: string; seasonRef: string }[];
+    parse(html: string): DirectoryTeam[];
   };
   /** Present on a source whose links a person supplies: the rules every request to them goes through. */
   guard?: LinkGuard;

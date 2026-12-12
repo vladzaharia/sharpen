@@ -1723,6 +1723,18 @@ try {
           },
         });
       }
+      if (u.pathname === "/api/teams" && u.searchParams.has("logos")) {
+        if (logoLeagueState === "pending" && !logoState.league) {
+          logoLeagueState = "ready";
+          logoState = { ...logoState, league: "a".repeat(64) };
+        }
+        return route.fulfill({
+          json: {
+            logos: { [team.id]: logoState },
+            leagueLogos: { [team.id]: logoLeagueState },
+          },
+        });
+      }
       if (u.pathname === "/api/teams")
         return route.fulfill({
           json: {
@@ -1931,6 +1943,8 @@ try {
             ),
           };
         }
+        if (payload.action === "team-logo-retry" && logoLeagueState === "fetch")
+          logoLeagueState = "pending";
         if (payload.action === "team-logo-source")
           logoState = {
             ...logoState,
@@ -2207,6 +2221,19 @@ try {
           ].every((image) => image.complete),
         );
         await screenshot("team-logo-tiles-no-link");
+        await page.keyboard.press("Escape");
+        logoLeagueState = "fetch";
+        await page.reload();
+        await page.getByRole("button", { name: "Edit Ice Owls" }).click();
+        const draft = tileDialog.locator('input[name="name"]');
+        await draft.fill("Draft name");
+        await screenshot("team-logo-fetch");
+        await tileDialog.getByRole("button", { name: "Fetch logo" }).click();
+        await tileDialog
+          .locator(".logo-tile:has(input:not(:disabled))")
+          .filter({ hasText: "League" })
+          .waitFor();
+        assert.equal(await draft.inputValue(), "Draft name");
         await page.keyboard.press("Escape");
         // Both logos kept: choose each.
         logoState = {

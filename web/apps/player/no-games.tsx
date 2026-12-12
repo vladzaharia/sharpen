@@ -18,7 +18,7 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
   if (isPending) return <PlayerLoading hero={false} />;
   const search = scopedSearch({}, guild);
   const listed = me ? profileTeams(me) : teams;
-  const rostered = teams.length > 0;
+  const rostered = teams.length > 0 || listed.length > 0;
   const scheduleFirst = rostered && me?.registered !== false;
   return (
     <section className="player-quiet">
@@ -30,13 +30,7 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
         ) : null}
         <div>
           {me?.name ? <h2>{me.name}</h2> : null}
-          <p>
-            {rostered
-              ? "No games coming up."
-              : me?.accessAsks.length
-                ? "No game access yet."
-                : "No team on this server."}
-          </p>
+          <p>{rostered ? "No games coming up." : "No team on this server."}</p>
         </div>
       </div>
       <PlayerTeams teams={listed} person={me} />
