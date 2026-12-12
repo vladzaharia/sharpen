@@ -220,6 +220,10 @@ try {
       "Removed shows once",
     );
     assert.equal(await page.getByText("Paused", { exact: true }).count(), 2);
+    assert.equal(
+      await page.getByText("2 failed posts", { exact: true }).count(),
+      1,
+    );
     await noOverflow("servers");
     // The chevron stays at the row's right edge, whatever the badges do.
     const rows = page
@@ -285,6 +289,21 @@ try {
       0,
       "league use sits in the summary, not a panel of one row",
     );
+    assert.equal(
+      await page.locator(".platform-status .badge").count(),
+      0,
+      "Details reserve badges for server state",
+    );
+    if (width <= 390) {
+      const retry = await page
+        .getByRole("button", { name: "Retry failed posts" })
+        .boundingBox();
+      const bar = await nav.boundingBox();
+      assert.ok(
+        retry.y + retry.height <= bar.y,
+        "Retry appears above the phone bar",
+      );
+    }
     await noOverflow("detail");
     await page.screenshot({ path: `${output}/server-${name}.png` });
 

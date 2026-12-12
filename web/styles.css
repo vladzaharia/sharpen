@@ -1938,8 +1938,8 @@
     }
   }
   @container platform-page (inline-size >= 56rem) {
-    .platform-panels:has(:nth-child(2).panel) {
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    .platform-panels:has(> .panel:nth-child(2)) {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     }
   }
   .sync-records > .record {
