@@ -180,3 +180,35 @@ export const assertReadable = async (page, selector, label) => {
       `${label}: "${item.text}" has contrast ${item.ratio.toFixed(2)}`,
     );
 };
+
+/** All four app bars start at the viewport edge, including above a sidebar. */
+export async function assertAppHeader(page) {
+  const header = page.locator(".app-header");
+  const back = header.getByRole("link", { name: "My apps", exact: true });
+  await back.waitFor();
+  const mark = header.locator(".app-header-mark");
+  await mark.waitFor();
+  const bar = await header.boundingBox();
+  const arrow = await back.boundingBox();
+  const logo = await mark.boundingBox();
+  assert.equal(bar.x, 0);
+  assert.equal(bar.y, 0);
+  assert.equal(bar.width, page.viewportSize().width);
+  assert.equal(arrow.width, arrow.height);
+  assert.ok(arrow.x < 16 && arrow.x >= 0);
+  assert.ok(
+    logo.x >= arrow.x + arrow.width && logo.x < arrow.x + arrow.width + 16,
+  );
+  assert.equal(logo.width, 28);
+  assert.equal(logo.height, 28);
+  assert.ok(
+    Math.abs(logo.y + logo.height / 2 - arrow.y - arrow.height / 2) < 1,
+  );
+  const rail = page.locator(
+    ".sidebar:visible, [data-app=player] .app-dock:visible",
+  );
+  if (await rail.count()) {
+    const bounds = await rail.boundingBox();
+    if (bounds.width < bar.width) assert.equal(bounds.y, bar.height);
+  }
+}

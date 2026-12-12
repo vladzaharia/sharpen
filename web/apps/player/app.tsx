@@ -14,7 +14,7 @@ import { APP_NAMES, appMarkPath } from "../../../src/core/app-names";
 import { JerseyDisc } from "../../brand";
 import { appHref, appsQuery, embedded } from "../../client";
 import { playerPaths } from "../../routes";
-import { Avatar, Brand } from "../../ui";
+import { Avatar } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppHeader, AppShell } from "../shell";
 import { meQuery } from "./api";
@@ -55,65 +55,56 @@ export function PlayerApp({
       title={title}
       label={APP_NAMES.player}
       dock={
-        <>
-          <Brand
-            app="player"
-            to={playerPaths.home}
-            search={search}
-            className="player-brand"
-          />
-          <nav className="player-tabs" aria-label={APP_NAMES.player}>
-            {TABS.map(({ to, label, icon: Icon }) => (
-              <Link
-                key={to}
-                to={to}
-                search={search}
-                className="player-tab"
-                activeOptions={{ exact: to === playerPaths.home }}
-                activeProps={{ "aria-current": "page", "data-active": "" }}
-                {...(onSettings && to === playerPaths.profile
-                  ? { "aria-current": "page", "data-active": "" }
-                  : {})}
-              >
-                {to === playerPaths.profile && numeral ? (
-                  <JerseyDisc number={numeral} size={24} variant="default" />
-                ) : (
-                  <Icon aria-hidden />
-                )}
-                <span>{label}</span>
-              </Link>
-            ))}
-            {gameDay ? (
-              <Link
-                to="/apps/gameday"
-                search={search}
-                className="player-tab player-tab--gameday"
-              >
-                <img
-                  src={appMarkPath("gameday")}
-                  width="22"
-                  height="22"
-                  alt=""
-                />
-                <span>{APP_NAMES.gameday}</span>
-              </Link>
-            ) : null}
-            <div className="player-reference">
-              <Link
-                to={playerPaths.rules}
-                search={search}
-                className="player-tab player-tab--rules"
-                activeProps={{ "aria-current": "page", "data-active": "" }}
-              >
-                <BookOpen aria-hidden />
-                <span>{RULES}</span>
-              </Link>
-            </div>
-          </nav>
-        </>
+        <nav className="player-tabs" aria-label={APP_NAMES.player}>
+          {TABS.map(({ to, label, icon: Icon }) => (
+            <Link
+              key={to}
+              to={to}
+              search={search}
+              className="player-tab"
+              activeOptions={{ exact: to === playerPaths.home }}
+              activeProps={{ "aria-current": "page", "data-active": "" }}
+              {...(onSettings && to === playerPaths.profile
+                ? { "aria-current": "page", "data-active": "" }
+                : {})}
+            >
+              {to === playerPaths.profile && numeral ? (
+                <JerseyDisc number={numeral} size={24} variant="default" />
+              ) : (
+                <Icon aria-hidden />
+              )}
+              <span>{label}</span>
+            </Link>
+          ))}
+          {gameDay ? (
+            <Link
+              to="/apps/gameday"
+              search={search}
+              className="player-tab player-tab--gameday"
+            >
+              <img src={appMarkPath("gameday")} width="22" height="22" alt="" />
+              <span>{APP_NAMES.gameday}</span>
+            </Link>
+          ) : null}
+          <div className="player-reference">
+            <Link
+              to={playerPaths.rules}
+              search={search}
+              className="player-tab player-tab--rules"
+              activeProps={{ "aria-current": "page", "data-active": "" }}
+            >
+              <BookOpen aria-hidden />
+              <span>{RULES}</span>
+            </Link>
+          </div>
+        </nav>
       }
       header={
-        <AppHeader app="player" title={title}>
+        <AppHeader
+          app="player"
+          title={title}
+          home={{ to: playerPaths.home, search }}
+        >
           {gameDay ? (
             <Link
               to="/apps/gameday"

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { appMarkPath } from "../../src/core/app-names.ts";
-import { fixtureMedia } from "../browser-media.mjs";
+import { assertAppHeader, fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
   guildId,
@@ -231,6 +231,7 @@ export default async function ({ browser, origin, output }) {
           .locator(".app-header")
           .getByRole("link", { name: "My apps" });
         if (rostered) {
+          await assertAppHeader(page);
           const target = new URL(await launcher.getAttribute("href"), origin);
           assert.equal(target.pathname, "/apps");
           assert.equal(target.searchParams.get("guild"), guildId);
