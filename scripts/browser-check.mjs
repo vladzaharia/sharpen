@@ -155,7 +155,12 @@ try {
               task: "Roster",
               attempts: [
                 { id: "2", at: 1893571200000, outcome: "Updated" },
-                { id: "1", at: 1893567600000, outcome: "Retrying" },
+                {
+                  id: "1",
+                  at: 1893567600000,
+                  outcome: "Retrying",
+                  reason: "Missing or unrecognized player position",
+                },
               ],
             },
             {
@@ -237,13 +242,6 @@ try {
       .getByText(/hollow requests?/)
       .first()
       .waitFor();
-    await page.getByRole("button", { name: "Sync history" }).click();
-    const history = page.getByRole("dialog", { name: "Sync history" });
-    await history.getByText("Ice Owls · Roster").click();
-    await history.getByText(/Retrying/).waitFor();
-    await history.getByText("Harbor Ice · Drop in").waitFor();
-    await page.screenshot({ path: `${output}/sync-${name}.png` });
-    await page.keyboard.press("Escape");
     // Overview follows the date: next game, game today (two teams) and no game.
     if (enabledModules.includes("team")) {
       const phoneTablet = name === "tablet";
@@ -539,10 +537,40 @@ try {
         /\/players\?.*status=likely/,
       );
     await page.getByText("Sharpening reports").click();
-    await page.getByRole("button", { name: "Export CSV" }).waitFor();
+    const reports = page
+      .locator("details")
+      .filter({ hasText: "Sharpening reports" });
+    for (const [group, label, file] of [
+      ["By hollow", "Usage by hollow", "sharpen-hollows.csv"],
+      ["By person", "Reservations by person", "sharpen-people.csv"],
+    ]) {
+      await reports.getByRole("button", { name: group }).click();
+      await reports.getByRole("region", { name: label }).waitFor();
+      assert.equal(await reports.locator("table").count(), 1);
+      const pending = page.waitForEvent("download");
+      await reports.getByRole("button", { name: "Export CSV" }).click();
+      const csv = await pending;
+      assert.equal(csv.suggestedFilename(), file);
+      const contents = await fs.readFile(await csv.path(), "utf8");
+      assert.ok(
+        contents.startsWith(
+          group === "By hollow"
+            ? '"Hollow","Reserved"'
+            : '"Person","Discord ID"',
+        ),
+      );
+      await reports.screenshot({ path: `${output}/${name}-${file}.png` });
+    }
     await page.getByText("Sharpening reports").click();
     await screenshot("overview");
 
+    await navigation("Sync history");
+    await page.getByRole("heading", { name: "Sync history" }).waitFor();
+    await page.getByText("Ice Owls · Roster").click();
+    await page.getByText(/Retrying/).waitFor();
+    await page.getByText("Missing or unrecognized player position").waitFor();
+    await page.getByText("Harbor Ice · Drop in").waitFor();
+    await screenshot("sync");
     await navigation("Hollows");
     await page.getByRole("heading", { name: "Hollows", exact: true }).waitFor();
     assert.equal(

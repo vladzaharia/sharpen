@@ -29,6 +29,7 @@ const HOSTS = [
 const ROUTES = [
   "/",
   "/dashboard",
+  "/sync-history",
   "/sessions",
   "/hollows",
   "/requests",

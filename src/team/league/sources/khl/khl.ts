@@ -530,7 +530,11 @@ export function parseRoster(html: string, ctx: ParseContext): SyncBatch {
       complete = false;
       continue;
     }
-    if (!position.startsWith("goal") && !position.startsWith("skat")) {
+    if (
+      position &&
+      !position.startsWith("goal") &&
+      !position.startsWith("skat")
+    ) {
       batch.warnings.push(`roster: player ${playerRef} position unknown`);
       complete = false;
     }
@@ -550,7 +554,11 @@ export function parseRoster(html: string, ctx: ParseContext): SyncBatch {
       playerRef,
       name,
       number,
-      position: position.startsWith("goal") ? "Goalie" : "Skater",
+      position: position.startsWith("goal")
+        ? "Goalie"
+        : position.startsWith("skat")
+          ? "Skater"
+          : "",
     });
   }
   for (const record of roster) record.leagueTeamRef = teamRef ?? "";

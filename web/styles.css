@@ -3101,11 +3101,14 @@
 
 /* sessions: Overview, Sessions, schedule dialogs, event view */
 @layer features {
-  .overview-grid {
-    align-items: stretch;
+  .report-total {
+    margin-inline-start: auto;
+    white-space: nowrap;
   }
-  .overview-grid > .panel {
-    align-content: start;
+  @container (max-width: 24rem) {
+    .report-controls > * {
+      inline-size: 100%;
+    }
   }
   .record-label .badge {
     justify-self: start;

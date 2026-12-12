@@ -8,7 +8,6 @@ import {
   Failure,
   Modal,
   Panel,
-  SelectField,
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
@@ -29,13 +28,22 @@ export function RulebookControls({
   const search = useSearch({ strict: false });
   const write = useWrite(guild, csrf, "team");
   const [editing, setEditing] = useState<Team | null>(null);
-  const [choice, setChoice] = useState("");
+  const [selected, setSelected] = useState<Team["selected"]>([]);
+  const [inherit, setInherit] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const enabled = data.books.filter((book) => book.enabled);
-  const current = data.serverDefault ?? { choice: "none", version: 0 };
+  const current = data.serverDefault;
+  const effective = inherit ? current.selected : selected;
+  const changed =
+    editing &&
+    (editing.selected.length !== effective.length ||
+      effective.some((id) => !editing.selected.includes(id)));
   const nameOf = (id: string) =>
     data.books.find((book) => book.id === id)?.name ?? "None";
+  const names = (ids: string[]) =>
+    ids.length ? ids.map(nameOf).join(", ") : "None";
   const server: Team = {
+    selected: current.selected,
     id: "",
     name: "Server default",
     rulebook: current.choice,
@@ -45,7 +53,8 @@ export function RulebookControls({
   };
   const edit = (team: Team) => {
     write.reset();
-    setChoice(team.inherited ? "default" : team.rulebook);
+    setInherit(!!team.inherited);
+    setSelected(team.selected);
     setEditing(team);
   };
   const save = () => {
@@ -54,7 +63,7 @@ export function RulebookControls({
       {
         action: "team-rulebook-set",
         ...(editing.id ? { teamId: editing.id } : { scope: "server" }),
-        rulebook: choice,
+        ...(inherit ? { rulebook: "default" } : { rulebooks: selected }),
         expectedVersion: editing.version,
         confirmed: confirming,
       },
@@ -62,7 +71,7 @@ export function RulebookControls({
         onSuccess: () => {
           setConfirming(false);
           setEditing(null);
-          toast("Rulebook saved.");
+          toast("Rulebooks saved.");
         },
       },
     );
@@ -72,7 +81,9 @@ export function RulebookControls({
       {administrator && (
         <div className="record-list">
           {data.books.map((book) => {
-            const used = data.teams.filter((team) => team.rulebook === book.id);
+            const used = data.teams.filter((team) =>
+              team.selected.includes(book.id),
+            );
             const action = book.enabled ? "Disable" : "Enable";
             return (
               <div className="record" key={book.id}>
@@ -95,7 +106,7 @@ export function RulebookControls({
                   disabled={
                     write.isPending ||
                     used.length > 0 ||
-                    current.choice === book.id
+                    current.selected.includes(book.id)
                   }
                   aria-label={`${action} ${book.name}`}
                   onClick={() =>
@@ -126,7 +137,7 @@ export function RulebookControls({
         <div className="record">
           <div className="record-label">
             <strong>Server default</strong>
-            <span>{nameOf(current.choice)}</span>
+            <span>{names(current.selected)}</span>
           </div>
           {administrator && (
             <Button
@@ -144,7 +155,7 @@ export function RulebookControls({
               <strong>{team.name}</strong>
               <span>
                 {team.inherited ? "Server default · " : ""}
-                {nameOf(team.rulebook)}
+                {names(team.selected)}
               </span>
             </div>
             <Button
@@ -182,38 +193,62 @@ export function RulebookControls({
             <Button
               variant="primary"
               disabled={
-                write.isPending ||
-                choice === (editing.inherited ? "default" : editing.rulebook)
+                write.isPending || (!changed && inherit === !!editing.inherited)
               }
               onClick={() =>
-                editing.suspensions &&
-                (choice === "default" ? current.choice : choice) !==
-                  editing.rulebook
-                  ? setConfirming(true)
-                  : save()
+                editing.suspensions && changed ? setConfirming(true) : save()
               }
             >
               Save
             </Button>
           }
         >
-          <SelectField
-            label="Rulebook"
-            value={choice}
-            options={[
-              ...(editing.id
-                ? [
-                    {
-                      value: "default",
-                      label: `Server default · ${nameOf(current.choice)}`,
-                    },
-                  ]
-                : []),
-              { value: "none", label: "None" },
-              ...enabled.map((book) => ({ value: book.id, label: book.name })),
-            ]}
-            onValueChange={setChoice}
-          />
+          <div className="stack">
+            {editing.id && (
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={inherit}
+                  onChange={(e) => setInherit(e.target.checked)}
+                />
+                Server default
+              </label>
+            )}
+            {enabled.map((book) => (
+              <label key={book.id} className="check-row">
+                <input
+                  type="checkbox"
+                  checked={effective.includes(book.id)}
+                  onChange={(e) => {
+                    setInherit(false);
+                    setSelected(
+                      e.target.checked
+                        ? [...effective, book.id]
+                        : effective.filter((id) => id !== book.id),
+                    );
+                  }}
+                />
+                {book.name}
+                {effective.length > 1 &&
+                  effective.includes(book.id) &&
+                  !enabled.some(
+                    (other) =>
+                      effective.includes(other.id) && other.parent === book.id,
+                  ) && <span className="muted">Governing</span>}
+              </label>
+            ))}
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={!effective.length && !inherit}
+                onChange={() => {
+                  setInherit(false);
+                  setSelected([]);
+                }}
+              />
+              None
+            </label>
+          </div>
           {write.error && <Failure error={write.error} />}
         </Modal>
       )}

@@ -29,7 +29,7 @@ import { RepeatFields } from "./repeat";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { useSessionClock } from "./session-clock";
 import { ownOf } from "./settings/data";
-import { SyncHistory } from "./sync-history";
+import { Segmented } from "./team/segmented";
 import {
   Button,
   ConfirmDialog,
@@ -87,11 +87,7 @@ export function Overview() {
   const likely = teams ? (team.data?.likelySuspensions ?? 0) : 0;
   return (
     <>
-      <PageHeading title="Overview">
-        {data.scope === "manager" && (
-          <SyncHistory zone={data.settings.timeZone} />
-        )}
-      </PageHeading>
+      <PageHeading title="Overview" />
       {!(teams || ice || sharpening) ? (
         <Empty
           action={
@@ -206,17 +202,40 @@ function SharpeningOverview({
         !session.cancelled && workEndsAt(session) > Date.now() / 1000,
     )
     .at(-1);
-  function exportPeople() {
-    const rows = [
-      ["Person", "Discord ID", "Reservations", "Cancellations", "Sharpened"],
-      ...data.people.map((p) => [
-        p.name,
-        p.id,
-        p.reservations,
-        p.cancellations,
-        p.completed,
-      ]),
-    ];
+  const [byPerson, setByPerson] = useState(false);
+  const hollows = data.hollows.filter((h) => h.enabled || h.uses || h.reserved);
+  const hollowHeaders = ["Hollow", "Reserved", "Sharpened", CYCLES_LEFT];
+  function cyclesLeft(h: Dashboard["hollows"][number]) {
+    return Math.max(0, (h.cycle_capacity ?? 0) - (h.cycles_used ?? 0));
+  }
+  function exportReport() {
+    const rows = byPerson
+      ? [
+          [
+            "Person",
+            "Discord ID",
+            "Reservations",
+            "Cancellations",
+            "Sharpened",
+          ],
+          ...data.people.map((p) => [
+            p.name,
+            p.id,
+            p.reservations,
+            p.cancellations,
+            p.completed,
+          ]),
+        ]
+      : [
+          [...hollowHeaders, "Cycle capacity"],
+          ...hollows.map((h) => [
+            h.label,
+            h.reserved,
+            h.completed,
+            cyclesLeft(h),
+            h.cycle_capacity ?? 0,
+          ]),
+        ];
     const cell = (value: string | number) => {
       const raw = String(value);
       const safe = /^[=+\-@\t\r\n]/.test(raw) ? `'${raw}` : raw;
@@ -226,7 +245,7 @@ function SharpeningOverview({
       new Blob([rows.map((row) => row.map(cell).join(",")).join("\r\n")], {
         type: "text/csv;charset=utf-8",
       }),
-      "sharpen-people.csv",
+      byPerson ? "sharpen-people.csv" : "sharpen-hollows.csv",
     );
   }
   return (
@@ -276,41 +295,50 @@ function SharpeningOverview({
           No upcoming sessions.
         </Empty>
       )}
-      <details className="disclosure">
+      <details className="panel disclosure">
         <summary>
           <strong>Sharpening reports</strong>
+          <span className="muted report-total">
+            {data.stats.completed} sharpened
+          </span>
           <ChevronRight className="disclosure-icon" size={17} aria-hidden />
         </summary>
-        <div className="actions">
-          <span>Sharpened: {data.stats.completed}</span>
-          <Button onClick={exportPeople}>
-            <Download size={17} aria-hidden /> Export CSV
-          </Button>
-        </div>
-        <div className="panel-grid overview-grid">
-          <Panel title="Usage by hollow">
+        <div className="stack">
+          <div className="spread report-controls">
+            <Segmented label="Group by" hideLabel>
+              <Button
+                aria-pressed={!byPerson}
+                onClick={() => setByPerson(false)}
+              >
+                By hollow
+              </Button>
+              <Button aria-pressed={byPerson} onClick={() => setByPerson(true)}>
+                By person
+              </Button>
+            </Segmented>
+            <Button
+              onClick={exportReport}
+              disabled={!(byPerson ? data.people : hollows).length}
+            >
+              <Download size={17} aria-hidden /> Export CSV
+            </Button>
+          </div>
+          {!byPerson ? (
             <Table
               label="Usage by hollow"
-              headers={["Hollow", "Reserved", "Sharpened", CYCLES_LEFT]}
+              headers={hollowHeaders}
               numeric={[1, 2, 3]}
-              rows={data.hollows
-                .filter((h) => h.enabled || h.uses || h.reserved)
-                .map((h) => ({
-                  key: h.id,
-                  cells: [
-                    <HollowValue
-                      key="hollow"
-                      id={h.id}
-                      catalog={data.hollows}
-                    />,
-                    h.reserved,
-                    h.completed,
-                    `${Math.max(0, (h.cycle_capacity ?? 0) - (h.cycles_used ?? 0))} / ${h.cycle_capacity ?? 0}`,
-                  ],
-                }))}
+              rows={hollows.map((h) => ({
+                key: h.id,
+                cells: [
+                  <HollowValue key="hollow" id={h.id} catalog={data.hollows} />,
+                  h.reserved,
+                  h.completed,
+                  `${cyclesLeft(h)} / ${h.cycle_capacity ?? 0}`,
+                ],
+              }))}
             />
-          </Panel>
-          <Panel title="Reservations by person">
+          ) : (
             <Table
               label="Reservations by person"
               headers={["Person", "Reserved", "Cancelled", "Sharpened"]}
@@ -331,7 +359,7 @@ function SharpeningOverview({
                 ],
               }))}
             />
-          </Panel>
+          )}
         </div>
       </details>
     </>

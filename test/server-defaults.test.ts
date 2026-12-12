@@ -196,3 +196,28 @@ it("keeps a bounded log for each rink and activity even when the schedule does n
     expect(attempts[1]?.failed).toBe(0);
   }
 });
+
+it("reports roster retries without exposing provider data and keeps the last member pass", async () => {
+  const stub = namespace().getByName("sync-reasons");
+  await runInDurableObject(stub, (_, state) => {
+    state.storage.kv.put("member-sync", { completedAt: 12345 });
+    state.storage.sql.exec(`
+      INSERT INTO league_jobs(id,kind,due_at,updated_at) VALUES ('test','roster',400,100);
+      INSERT INTO league_sync_log(job_id,kind,outcome,detail,at) VALUES
+        ('test','roster','retry','{"error":"https://private.invalid/secret"}',90),
+        ('test','roster','retry','{"error":"roster: player 888888 position unknown"}',100);
+    `);
+  });
+  const history = await stub.syncHistory(admin);
+  expect(history.find((row) => row.task === "Members")?.attempts[0]?.at).toBe(
+    12345,
+  );
+  const attempts = history.find((row) => row.task === "Roster")?.attempts;
+  expect(attempts?.[0]).toMatchObject({
+    outcome: "Retrying",
+    retryAt: 400000,
+    reason: "Missing or unrecognized player position",
+  });
+  expect(attempts?.[1]?.retryAt).toBeUndefined();
+  expect(JSON.stringify(history)).not.toMatch(/888888|private.invalid/);
+});

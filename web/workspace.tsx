@@ -1074,6 +1074,7 @@ function DashboardShell({
   const on = (id: ModuleId) => moduleOn(modules.data, id);
   const navigation = operatorGroups({
     scheduler: !!server?.scheduler,
+    manager: modules.data?.scope === "manager",
     operator,
     sharpening: on("sharpening"),
     ice: modules.data?.scope === "manager" && on("stick-puck"),
@@ -1136,7 +1137,8 @@ function DashboardShell({
   const app =
     shell || settingsOpen || server?.scheduler ? "dashboard" : "player";
   const brandPage = shell
-    ? (navigation[0]?.items[0]?.to ?? mine.to)
+    ? (navigation[0]?.items.find((item) => item.to !== "/sync-history")?.to ??
+      mine.to)
     : settingsOpen
       ? "/settings"
       : mine.to;

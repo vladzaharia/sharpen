@@ -81,9 +81,22 @@ export function directoryResponse(
     next: now + (teams.length ? directory.request.ttlMs : 3600000),
   });
   core.storage.sql.exec(
-    "INSERT INTO league_sync_log(job_id,kind,outcome,at) VALUES (?,'directory',?,?)",
+    "INSERT INTO league_sync_log(job_id,kind,outcome,detail,at) VALUES (?,'directory',?,?,?)",
     job,
     teams.length ? "applied" : "failed",
+    JSON.stringify(
+      teams.length
+        ? {}
+        : {
+            error:
+              response.refused ??
+              (response.status === 200
+                ? "incomplete"
+                : response.status
+                  ? `status ${response.status}`
+                  : "not sent"),
+          },
+    ),
     Math.floor(now / 1000),
   );
   core.storage.sql.exec(
