@@ -181,13 +181,24 @@ export const assertReadable = async (page, selector, label) => {
     );
 };
 
+export const headerTeam = { id: "t1", name: "Ice Owls", logo: null };
+
 /** All four app bars start at the viewport edge, including above a sidebar. */
-export async function assertAppHeader(page) {
+export async function assertAppHeader(page, team) {
   const header = page.locator(".app-header");
   const back = header.getByRole("link", { name: "My apps", exact: true });
   await back.waitFor();
   const mark = header.locator(".app-header-mark");
   await mark.waitFor();
+  if (team) {
+    assert.equal(
+      await header.locator(".app-header-title").textContent(),
+      team.name,
+    );
+    const crest = await header.locator(":scope > .crest").boundingBox();
+    assert.equal(crest.width, 22);
+    assert.equal(crest.height, 22);
+  }
   const bar = await header.boundingBox();
   const arrow = await back.boundingBox();
   const logo = await mark.boundingBox();

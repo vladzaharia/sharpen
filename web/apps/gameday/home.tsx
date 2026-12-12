@@ -7,7 +7,7 @@ import { ApiError } from "../../client";
 import { stamp } from "../../team/format";
 import { Button, Empty, Failure, Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { AppShell, type GameBack } from "../shell";
+import { AppShell, type GameBack, type HeaderTeam } from "../shell";
 import { readFailure, useHome, useToday } from "./data";
 import { GameHeader } from "./frame";
 import { useOnline } from "./gameday";
@@ -74,15 +74,14 @@ export const refusal = (error: ApiError) =>
  */
 export function HomeFrame({
   title,
-  lead,
+  team,
   back,
   end,
   dock,
   children,
 }: {
   title: string;
-  /** Beside the title: the team's crest. */
-  lead?: ReactNode;
+  team?: HeaderTeam;
   /** What stays at the bottom of the screen. */
   dock?: ReactNode;
   /** Home leaves for the launcher; a game or a view comes back to Home. */
@@ -97,7 +96,7 @@ export function HomeFrame({
       label={APP_NAMES.gameday}
       dock={dock}
       header={
-        <GameHeader title={title} lead={lead} back={back}>
+        <GameHeader title={title} team={team} back={back}>
           {end}
         </GameHeader>
       }
@@ -199,20 +198,7 @@ export function Home() {
     dock?: ReactNode,
     end?: ReactNode,
   ) => (
-    <HomeFrame
-      title={team?.name ?? APP_NAMES.gameday}
-      lead={
-        team && (
-          <Crest
-            team={{ name: team.name, logoUrl: team.logo }}
-            size={22}
-            decorative
-          />
-        )
-      }
-      dock={dock}
-      end={end}
-    >
+    <HomeFrame title={APP_NAMES.gameday} team={team} dock={dock} end={end}>
       <Page wide={wide}>{children}</Page>
     </HomeFrame>
   );

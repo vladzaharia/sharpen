@@ -13,6 +13,7 @@ import {
   assertToastStable,
   avatarHash,
   fixtureMedia,
+  headerTeam,
   serverIcon,
   teamImage,
 } from "./browser-media.mjs";
@@ -1219,7 +1220,17 @@ try {
         return route.fulfill({
           status: signedIn ? 200 : 401,
           json: signedIn
-            ? { apps: ids.map((id) => ({ id, servers: [{ guildId }] })) }
+            ? {
+                apps: ids.map((id) => ({
+                  id,
+                  servers: [
+                    {
+                      guildId,
+                      teams: id === "sharpening" ? [headerTeam] : undefined,
+                    },
+                  ],
+                })),
+              }
             : { error: "Sign in with Discord." },
         });
       }
@@ -4141,7 +4152,7 @@ try {
         document.querySelector(".scanner-status[role=status]")?.textContent ===
           "",
     );
-    await assertAppHeader(page);
+    await assertAppHeader(page, headerTeam);
     await screenshot("scanner-camera");
     assert.deepEqual(
       await page.locator(".app video").evaluate((video) => {

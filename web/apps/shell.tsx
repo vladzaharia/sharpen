@@ -8,6 +8,7 @@ import { ChevronLeft, LayoutGrid } from "lucide-react";
 import type { ReactNode } from "react";
 import { MY_APPS } from "../../src/copy";
 import { APP_NAMES, type AppId, appMarkPath } from "../../src/core/app-names";
+import { Crest } from "../brand";
 import { appsQuery } from "../client";
 import { Sheet } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
@@ -17,29 +18,12 @@ export type GameBack = {
   search: Record<string, string | undefined>;
 };
 
-function LauncherBack() {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const { data } = useQuery(appsQuery());
-  // The list groups all server grants by app, including Stride.
-  if (!data || data.apps.length < 2) return null;
-  return (
-    <Link
-      className="button button--quiet icon-button"
-      aria-label={MY_APPS}
-      title={MY_APPS}
-      to="/apps"
-      search={scopedSearch(search, guild, { from: "app" })}
-    >
-      <ChevronLeft size={20} aria-hidden />
-    </Link>
-  );
-}
+export type HeaderTeam = { name: string; logo?: string | null };
 
 export function AppHeader({
   app,
-  title,
-  lead,
+  title: fallback,
+  team: selected,
   back,
   children,
   utility,
@@ -47,12 +31,24 @@ export function AppHeader({
 }: {
   app: AppId;
   title?: string;
-  lead?: ReactNode;
+  team?: HeaderTeam;
   back?: GameBack;
   children?: ReactNode;
   utility?: boolean;
   home?: Pick<LinkComponentProps<"a">, "to" | "search">;
 }) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const staff = app === "dashboard" || app === "sharpening";
+  const { data } = useQuery({ ...appsQuery(), enabled: !back || staff });
+  const teams = staff
+    ? data?.apps
+        .find((item) => item.id === app)
+        ?.servers?.find((server) => server.guildId === guild)?.teams
+    : undefined;
+  const team = selected ?? (teams?.length === 1 ? teams[0] : undefined);
+  const title = team?.name ?? (teams && teams.length > 1 ? "Home" : fallback);
+  const Heading = utility ? "span" : "h1";
   const mark = (
     <img
       className="app-header-mark"
@@ -76,9 +72,17 @@ export function AppHeader({
         >
           <ChevronLeft size={20} aria-hidden />
         </Link>
-      ) : (
-        <LauncherBack />
-      )}
+      ) : data && data.apps.length > 1 ? (
+        <Link
+          className="button button--quiet icon-button"
+          aria-label={MY_APPS}
+          title={MY_APPS}
+          to="/apps"
+          search={scopedSearch(search, guild, { from: "app" })}
+        >
+          <ChevronLeft size={20} aria-hidden />
+        </Link>
+      ) : null}
       {home ? (
         <Link className="utility-brand" aria-label={APP_NAMES[app]} {...home}>
           {mark}
@@ -86,8 +90,14 @@ export function AppHeader({
       ) : (
         mark
       )}
-      {lead}
-      {title && <h1>{title}</h1>}
+      {team && (
+        <Crest
+          team={{ name: team.name, logoUrl: team.logo }}
+          size={22}
+          decorative
+        />
+      )}
+      {title && <Heading className="app-header-title">{title}</Heading>}
       {children}
     </header>
   );

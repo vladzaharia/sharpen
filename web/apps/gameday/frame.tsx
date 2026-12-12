@@ -7,7 +7,7 @@ import { dayLabel } from "../../team/format";
 import { useTourHere } from "../../tour/context";
 import { IconButton } from "../../ui";
 import type { Op } from "../queue-store";
-import { AppHeader, AppShell, type GameBack } from "../shell";
+import { AppHeader, AppShell, type GameBack, type HeaderTeam } from "../shell";
 import { useGameAlerts } from "./alerts";
 import { Dock, type DockLine } from "./dock";
 import { useGameActions } from "./game-actions";
@@ -47,19 +47,19 @@ export type ScreenProps = {
 /** The bar at the top of every Game Day page: Back, the title, and what the page keeps at the end. */
 export function GameHeader({
   title,
-  lead,
+  team,
   back,
   children,
 }: {
   title: string;
   /** Drawn between Back and the title, such as the team's crest. */
-  lead?: ReactNode;
+  team?: HeaderTeam;
   back?: GameBack;
   children?: ReactNode;
 }) {
   const tour = useTourHere();
   return (
-    <AppHeader app="gameday" title={title} lead={lead} back={back}>
+    <AppHeader app="gameday" title={title} team={team} back={back}>
       {(children || tour) && (
         <div className="gd-header-end">
           {tour && (

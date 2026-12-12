@@ -45,6 +45,7 @@ function grants(
   {
     modules = ["team"],
     sharpener = false,
+    manager = false,
     games = [] as [string, string, string, string][],
     playsFor = false,
   } = {},
@@ -84,7 +85,11 @@ function grants(
         sql,
         settings,
         actor,
-        access: { sharpener, tier: sharpener ? "sharpener" : "member" },
+        access: {
+          manager,
+          sharpener,
+          tier: manager ? "manager" : sharpener ? "sharpener" : "member",
+        },
         modules: new Set(modules),
         now: 1_900_000_000,
       } as unknown as AppContext);
@@ -215,6 +220,30 @@ describe("app grants", () => {
       id: "dashboard",
       grant: { context: "Sharpener", today: false },
     });
+  });
+
+  it("shares the member's active team context across both staff apps", async () => {
+    for (const roles of [[], ["b"], ["b", "p"]]) {
+      const result = await grants(member(roles), {
+        sharpener: true,
+        modules: ["team", "sharpening"],
+      });
+      const expected = ["Blue Team", "Purple Team"].slice(0, roles.length);
+      for (const id of ["dashboard", "sharpening"]) {
+        const teams =
+          result.apps.find((app) => app.id === id)?.grant.teams ?? [];
+        expect(teams.map((team) => team.name)).toEqual(expected);
+      }
+    }
+  });
+
+  it("uses active server teams for managers without a personal roster", async () => {
+    const result = await grants(member([]), { manager: true });
+    expect(
+      result.apps
+        .find((app) => app.id === "dashboard")
+        ?.grant.teams?.map((team) => team.name),
+    ).toEqual(["Blue Team", "Purple Team"]);
   });
 
   it("gives no Sharpening app while the module is off", async () => {
