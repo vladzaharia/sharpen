@@ -1543,6 +1543,41 @@ describe("the sub list and who was asked", () => {
     ]);
   });
 
+  it("replays a shared sub removal only for its original team across a restart", async () => {
+    await seed();
+    await addPeople();
+    for (const team of ["t1", "t2"]) {
+      saved(
+        await act(manager, {
+          action: "add",
+          team,
+          personId: "s1",
+          position: "W",
+          expectedVersion: 0,
+        }),
+      );
+    }
+    const body = {
+      action: "remove",
+      team: "t1",
+      personId: "s1",
+      expectedVersion: 1,
+      requestId: uuid(),
+    };
+    const first = saved(await act(manager, body));
+    await evictDurableObject(workshop());
+    expect(saved(await act(manager, body))).toEqual(first);
+    expect(await act(manager, { ...body, team: "t2" })).toMatchObject({
+      code: "bad-input",
+    });
+    expect((await read(manager)).list).toEqual([]);
+    const other = asRead(
+      await workshop().gamedaySubs(manager, { team: "t2", game: null }),
+    ).view as unknown as View;
+    expect(other.version).toBe(1);
+    expect(other.list.map((row) => row.personId)).toEqual(["s1"]);
+  });
+
   it("writes once for a replayed request id and once for a double add", async () => {
     await seed();
     await addPeople();

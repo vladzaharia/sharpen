@@ -75,13 +75,6 @@ export const waitlistKey = (guild: string, id: string) => [
   "waitlist",
 ];
 
-/** A move in the server held back because the seat is full; the waitlist panel asks, then resends it with `anyway`. */
-export const askKey = (guild: string, id: string) => [
-  ...workspaceKey(guild),
-  "gameday-waitlist-ask",
-  id,
-];
-
 /** A game link may name a game outside Home's limited list. */
 export function useGameRead(
   guild: string,
@@ -105,10 +98,12 @@ export function useGameRead(
       });
       // Read again: a save may have patched the cache while the poll was out.
       const before = client.getQueryData<Game>(key);
-      if ("unchanged" in next)
-        return before
-          ? { ...before, csrf: next.csrf, viewer: next.viewer }
-          : (before as never);
+      if ("unchanged" in next) {
+        // A cleared session must never restore the previous viewer's snapshot.
+        if (!before || before.viewer.discordId !== next.viewer.discordId)
+          throw new ApiError("Couldn’t load the game.", 409);
+        return { ...before, csrf: next.csrf, viewer: next.viewer };
+      }
       return applyPoll(before, next);
     },
     // The poll stops with the tab; going offline or hidden costs nothing.

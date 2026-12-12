@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { type CSSProperties, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useMemo, useState } from "react";
 import {
   ANSWERED,
   DUTIES_HEADING,
@@ -19,13 +19,14 @@ import type {
   duties as dutiesRead,
   playerReliability,
 } from "../../../src/team/gameday-bench";
-import { ApiError, get, post } from "../../client";
+import { ApiError, get } from "../../client";
 import { Button, Failure, InFlight, Pending, Sheet, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { retryRead } from "./data";
 import { todayKey } from "./game-actions";
-import { classifyGameday, sendFresh } from "./ops";
+import { classifyGameday } from "./ops";
 import { Jersey } from "./parts";
+import { type QueueSession, useRallyQueues } from "./queues";
 
 type Read = ReturnType<typeof dutiesRead> & {
   csrf: string;
@@ -51,68 +52,29 @@ const dutyName = (duty: string) =>
   DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty;
 const byName = (a: Seat, b: Seat) => a.name.localeCompare(b.name);
 
-/**
- * A game's duties on Home: each one with who has it, and Set to give it to a player who is in.
- * A Set goes through the offline queue (its own list, since the game screen's queue posts elsewhere) and shows
- * at once, marked as saving until the server answers; the answer, or a fresh read, is what stays.
- */
-export function DutiesPanel({
-  guild,
+const dutyKey = (guild: string, team: string, game: string) => [
+  ...todayKey(guild),
+  "duties",
   team,
-  gameId,
-  count,
-  people,
-}: {
-  guild: string;
-  team: string;
-  gameId: string;
-  /** How many duties the team has on, known from Home, so the panel holds its height while its read is out. */
-  count: number;
-  people: Person[];
-}) {
+  game,
+];
+export function useDutyQueue(session: QueueSession) {
+  const { guild, viewer } = session;
   const client = useQueryClient();
-  const key = useMemo(
-    () => [...todayKey(guild), "duties", team, gameId],
-    [guild, team, gameId],
-  );
-  const read = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) =>
-      get<Read>("/api/gameday/bench/duties", {
-        guild,
-        values: { team, game: gameId },
-        signal,
-      }),
-    refetchOnMount: "always",
-    retry: retryRead,
-  });
-  const csrf = useRef("");
-  if (read.data?.csrf) csrf.current = read.data.csrf;
-  const viewer = read.data?.viewer?.discordId ?? "";
-  const [choosing, setChoosing] = useState<string | null>(null);
-
-  const offline = useOfflineQueue<unknown>(
+  return useOfflineQueue<unknown>(
     "gameday",
-    `${guild}:${viewer}:duties`,
-    (payload, opId, signal) =>
-      sendFresh(
-        () =>
-          post(
-            "/api/gameday/bench/action",
-            guild,
-            csrf.current,
-            { ...payload, requestId: opId },
-            signal,
-          ),
-        async () => {
-          const fresh = await read.refetch();
-          if (fresh.data?.csrf) csrf.current = fresh.data.csrf;
-        },
+    `${guild}:${viewer?.discordId}:duties`,
+    (payload, requestId, signal) =>
+      session.post(
+        "/api/gameday/bench/action",
+        { ...payload, requestId },
+        signal,
       ),
     {
       classify: classifyGameday,
       onResult(op, result) {
         const payload = op.payload as DutyOp;
+        const key = dutyKey(guild, payload.team, payload.game);
         const answer = result as {
           current?: Held;
           conflict?: { current?: Held };
@@ -132,42 +94,75 @@ export function DutiesPanel({
           );
         void client.invalidateQueries({ queryKey: key });
       },
-      onDrop(_op, error) {
+      onDrop(op, error) {
+        const payload = op.payload as DutyOp;
+        const key = dutyKey(guild, payload.team, payload.game);
         toast((error as Error).message || DUTY_FAILED, "error");
         void client.invalidateQueries({ queryKey: key });
       },
-      onHold(op, error) {
+      onHold(_op, error) {
         toast((error as Error).message || DUTY_FAILED, "error");
-        void offline.queue.remove([op.opId]);
-        void client.invalidateQueries({ queryKey: key });
       },
     },
-    Boolean(csrf.current && viewer),
+    session.ready,
   );
+}
+
+/**
+ * A game's duties on Home: each one with who has it, and Set to give it to a player who is in.
+ * A Set goes through the offline queue (its own list, since the game screen's queue posts elsewhere) and shows
+ * at once, marked as saving until the server answers; the answer, or a fresh read, is what stays.
+ */
+export function DutiesPanel({
+  guild,
+  team,
+  gameId,
+  count,
+  people,
+}: {
+  guild: string;
+  team: string;
+  gameId: string;
+  /** How many duties the team has on, known from Home, so the panel holds its height while its read is out. */
+  count: number;
+  people: Person[];
+}) {
+  const key = dutyKey(guild, team, gameId);
+  const read = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) =>
+      get<Read>("/api/gameday/bench/duties", {
+        guild,
+        values: { team, game: gameId },
+        signal,
+      }),
+    refetchOnMount: "always",
+    retry: retryRead,
+  });
+  const [choosing, setChoosing] = useState<string | null>(null);
+  const { duties: offline } = useRallyQueues();
 
   // What waits to be sent: the newest per duty, so a Set shows at once.
   const waiting = useMemo(() => {
     const held = new Map<string, string | null>();
     for (const op of offline.ops) {
       const payload = op.payload as DutyOp;
-      if (payload.game === gameId)
+      if (payload.team === team && payload.game === gameId)
         held.set(
           payload.duty,
           payload.action === "clear-duty" ? null : payload.personId,
         );
     }
     return held;
-  }, [offline.ops, gameId]);
+  }, [offline.ops, gameId, team]);
 
   const numbers = useMemo(
     () => new Map(people.map((person) => [person.id, person.number])),
     [people],
   );
 
-  if (read.error && !read.data) {
-    // A reader who may not open it (a player, a team that is not theirs) sees no panel at all.
-    if (read.error instanceof ApiError && read.error.status === 403)
-      return null;
+  if (read.error instanceof ApiError && read.error.status === 403) return null;
+  if ((read.error || read.isPaused) && !read.data) {
     return (
       <section
         className="player-panel gd-panel gd-duties"

@@ -23,12 +23,10 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
-import { LINEUP_METHOD_FAILED } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
-import { ApiError, post } from "../../client";
+import { ApiError } from "../../client";
 import { dayLabel, plural } from "../../team/format";
 import {
   Button,
@@ -40,47 +38,31 @@ import {
   toast,
 } from "../../ui";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
-import { useOfflineQueue } from "../queue";
-import { MAX_AGE, type QueueStore } from "../queue-store";
 import { After } from "./after";
-import { type Anyway, AnywayDialog, anywayOf } from "./anyway";
-import {
-  askKey,
-  gameKey,
-  readFailure,
-  useGameRead,
-  useToday,
-  waitlistKey,
-} from "./data";
+import { AnywayDialog, anywayOf } from "./anyway";
+import { gameKey, readFailure, useGameRead, useToday } from "./data";
+import { isDiscipline } from "./discipline-ops";
 import type { ScreenProps } from "./frame";
-import { todayKey } from "./game-actions";
 import { Home, HomeFrame, ListFailure, Page, refusal, ToHome } from "./home";
 import { Lineup } from "./lineup";
 import {
   type Conflict,
-  classifyGameday,
-  conflictRows,
-  createSettle,
   deniedBy,
   type Game,
   type GamePayload,
-  gamedayWiring,
   gameScreen,
   isMarkConflict,
-  isWaitlistPayload,
   latestFor,
   type Payload,
   type RosterPayload,
   resolveConflict,
-  resultWords,
-  sendFresh,
   shownConflict,
   stampMark,
   submitOp,
   type Today,
   volatileWarning,
-  type WaitlistPayload,
 } from "./ops";
+import { RallyQueues, useRallyQueues } from "./queues";
 import { RollCall } from "./roll-call";
 import { defaultStep, type GameStep, isGameStep } from "./steps";
 import { TeamSwitch, useTeam } from "./team";
@@ -105,7 +87,6 @@ export type ViewProps = {
   today: Today;
 };
 
-const REVIEW = ":review";
 /** Whether the browser has a network; the polling and the dock follow it. */
 export function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine);
@@ -207,12 +188,19 @@ function TeamView({ view }: { view: string }) {
     );
   if (!View || !list.data || !team) return frame(<Pending page />);
   return frame(
-    <View key={team.id} team={team} guild={guild} today={list.data} />,
+    <RallyQueues
+      guild={guild}
+      team={team.id}
+      identity={list.data}
+      refresh={list.refetch}
+    >
+      <View key={team.id} team={team} guild={guild} today={list.data} />
+    </RallyQueues>,
     loaded.data?.title,
   );
 }
 
-type Held = { message: string; signedOut: boolean };
+export type { Held } from "./game-queue";
 
 /** Said once per page when the browser keeps no queue on disk. */
 const warnVolatile = volatileWarning((message) => toast_error(message));
@@ -220,25 +208,76 @@ const warnVolatile = volatileWarning((message) => toast_error(message));
 function GameScreen({ id }: { id: string }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const { pathname, searchStr } = useLocation();
-  const client = useQueryClient();
   const online = useOnline();
   const query = useGameRead(guild, id, online);
   const game = query.data;
   const denied = deniedBy(query.error);
-  const csrf = useRef("");
-  if (game) csrf.current = game.csrf;
-  const viewer = game?.viewer?.discordId ?? "";
-  const ready = Boolean(game?.csrf && viewer && !denied);
+  const exit = {
+    to: "/apps/gameday",
+    search: scopedSearch(search, guild, { team: game?.teamId }),
+  } as const;
 
+  if (!game || gameScreen(game, query.error) !== "game") {
+    const error =
+      query.error ?? (query.isPaused ? new Error("You are offline.") : null);
+    return (
+      <HomeFrame title={dayLabel(Date.now() / 1000)} back={exit}>
+        <Page>
+          {denied ? (
+            <Empty action={<ToHome />}>{refusal(denied)}</Empty>
+          ) : error ? (
+            error instanceof ApiError && error.status === 404 ? (
+              <Empty action={<ToHome />}>Game not found.</Empty>
+            ) : (
+              <Failure
+                error={readFailure(error, online)}
+                action={
+                  <>
+                    <Button onClick={() => void query.refetch()}>Retry</Button>
+                    <ToHome />
+                  </>
+                }
+              />
+            )
+          ) : (
+            <Pending page />
+          )}
+        </Page>
+      </HomeFrame>
+    );
+  }
+  return (
+    <RallyQueues
+      guild={guild}
+      team={game.teamId}
+      gameId={game.id}
+      identity={game}
+      refresh={query.refetch}
+    >
+      <OpenGame game={game} guild={guild} online={online} exit={exit} />
+    </RallyQueues>
+  );
+}
+
+function OpenGame({
+  game,
+  guild,
+  online,
+  exit,
+}: {
+  game: Game;
+  guild: string;
+  online: boolean;
+  exit: ScreenProps["change"];
+}) {
+  const id = game.id;
+  const search = useSearch({ strict: false });
+  const { pathname, searchStr } = useLocation();
+  const client = useQueryClient();
   const navigate = useNavigate();
   const asked = (search as { tab?: unknown }).tab;
   const [opened] = useState(() => Date.now());
-  const step: GameStep = isGameStep(asked)
-    ? asked
-    : game
-      ? defaultStep(game, opened)
-      : "roll";
+  const step: GameStep = isGameStep(asked) ? asked : defaultStep(game, opened);
   const setStep = useCallback(
     (next: GameStep) => {
       // A receipt from one step never covers the next step's dock.
@@ -251,181 +290,30 @@ function GameScreen({ id }: { id: string }) {
     },
     [navigate],
   );
-  const [held, setHeld] = useState<Held | null>(null);
-  const [anyway, setAnyway] = useState<Anyway | null>(null);
-  const [conflicts, setConflicts] = useState<Conflict[]>([]);
-  /** Rows in conflict; read by the sender before every op. */
-  const conflicted = useRef(new Set<string>());
-  const counts = useRef({ saved: 0, conflicted: 0 });
-  const stuck = useRef(false);
-  const scope = `${guild}:${viewer}`;
-  const reviewName = `sharpen-queue:gameday:${scope}${REVIEW}`;
-  const queueRef = useRef<ReturnType<typeof useOfflineQueue<unknown>>>(null);
-
-  const loadConflicts = useCallback(
-    async (store: QueueStore) => {
-      const ops = await store.list(reviewName);
-      const live: Conflict[] = [];
-      for (const op of ops)
-        if (Date.now() - op.at > MAX_AGE)
-          await store.remove(reviewName, op.opId);
-        else live.push(op.payload as Conflict);
-      conflicted.current.clear();
-      for (const row of conflictRows(live)) conflicted.current.add(row);
-      setConflicts(live);
+  const {
+    game: {
+      offline,
+      wiring,
+      settle,
+      conflicts,
+      held,
+      setHeld,
+      anyway,
+      setAnyway,
+      reviewName,
+      loadConflicts,
     },
-    [reviewName],
-  );
-
-  const postOp = useCallback(
-    (payload: object, opId: string, signal?: AbortSignal) =>
-      sendFresh(
-        () =>
-          isWaitlistPayload(payload as Payload)
-            ? post(
-                "/api/gameday/bench/action",
-                guild,
-                csrf.current,
-                {
-                  ...payload,
-                  game: (payload as WaitlistPayload).gameId,
-                  requestId: opId,
-                },
-                signal,
-              )
-            : post(
-                "/api/gameday/action",
-                guild,
-                csrf.current,
-                { ...payload, opId },
-                signal,
-              ),
-        async () => {
-          const fresh = await query.refetch();
-          if (fresh.data?.csrf) csrf.current = fresh.data.csrf;
-        },
-      ),
-    [guild, query],
-  );
-
-  const settle = useRef(createSettle(() => Date.now())).current;
-  const wiring = useMemo(
-    () =>
-      gamedayWiring({
-        game: (gameId) => client.getQueryData<Game>(gameKey(guild, gameId)),
-        setGame: (gameId, update) =>
-          client.setQueryData<Game>(gameKey(guild, gameId), (before) =>
-            before ? update(before) : before,
-          ),
-        queue: () => queueRef.current?.queue,
-        conflicted: conflicted.current,
-        saveConflict: async (record) => {
-          const store = queueRef.current?.store;
-          if (!store) return;
-          await store.append(reviewName, record);
-          await loadConflicts(store);
-        },
-        notice: (message) => toast_error(message),
-        ask: (gameId, ask) => client.setQueryData(askKey(guild, gameId), ask),
-        refresh: () => query.refetch(),
-        now: () => Date.now(),
-        counts: counts.current,
-      }),
-    [client, guild, loadConflicts, query, reviewName],
-  );
-
-  const offline = useOfflineQueue<unknown>(
-    "gameday",
-    scope,
-    postOp,
-    {
-      classify: classifyGameday,
-      blocked: wiring.blocked,
-      prepare: wiring.prepare,
-      wait: settle.wait,
-      async onResult(op, result) {
-        setHeld(null);
-        await wiring.onResult(op, result);
-        const payload = op.payload as Payload;
-        // The move stays in the queue until the list shows it, so a second press never sends a stale version.
-        if (isWaitlistPayload(payload))
-          await client.refetchQueries({
-            queryKey: waitlistKey(guild, payload.gameId),
-          });
-        // A publish that went over issues has no screen waiting on it: the receipt comes from here.
-        if (
-          (payload.action === "roster-publish" ||
-            payload.action === "roster-update") &&
-          payload.anyway
-        )
-          toast(
-            payload.action === "roster-publish"
-              ? "Lineup published"
-              : "Lineup updated",
-          );
-        if (payload.action !== "attendance-mark")
-          void client.invalidateQueries({
-            queryKey: gameKey(guild, payload.gameId),
-          });
-        // Cancelling or restoring moves a game between the list and the called-off list.
-        if (payload.action.startsWith("game-"))
-          void client.invalidateQueries({ queryKey: todayKey(guild) });
-      },
-      onDrop(op, error) {
-        const dropped = op.payload as Payload;
-        // A refused move shows the list as it stands.
-        if (isWaitlistPayload(dropped))
-          void client.invalidateQueries({
-            queryKey: waitlistKey(guild, dropped.gameId),
-          });
-        const ask = anywayOf(op.payload as Payload, error);
-        if (ask) setAnyway(ask);
-        else if ((op.payload as Payload).action === "lineup-method")
-          toast_error(LINEUP_METHOD_FAILED);
-        else toast_error((error as Error).message);
-      },
-      onHold(_op, error) {
-        stuck.current = true;
-        setHeld({
-          message: (error as Error).message,
-          signedOut: (error as ApiError).status === 401,
-        });
-      },
-      onExpired(count) {
-        toast_error(
-          `${count} ${count === 1 ? "change" : "changes"} not saved after 48 hours.`,
-        );
-      },
-    },
-    ready,
-  );
-  queueRef.current = offline;
+  } = useRallyQueues();
   const { queue } = offline;
-  useEffect(() => {
-    void loadConflicts(offline.store);
-  }, [loadConflicts, offline.store]);
-
-  // A batch is over when nothing is on the wire and only rows waiting for review are left.
-  const waiting = offline.ops.filter(wiring.blocked).length;
-  if (offline.ops.length > waiting && (!online || offline.held))
-    stuck.current = true;
-  const settled = !offline.sending && offline.ops.length === waiting;
-  useEffect(() => {
-    if (!settled) return;
-    const { saved, conflicted: toReview } = counts.current;
-    if (stuck.current && saved + toReview > 0) {
-      const words = resultWords({ saved, conflicted: toReview, held: waiting });
-      if (toReview || waiting) toast_error(words);
-      else toast_ok(words);
-    }
-    counts.current.saved = 0;
-    counts.current.conflicted = 0;
-    stuck.current = false;
-  }, [settled, waiting]);
-  useEffect(() => {
-    if (offline.ops.length === 0) setHeld(null);
-  }, [offline.ops.length]);
-
+  const ops = useMemo(
+    () =>
+      offline.ops.filter(
+        (op) =>
+          !isDiscipline(op.payload) && (op.payload as Payload).gameId === id,
+      ),
+    [offline.ops, id],
+  );
+  const heldHere = ops.some((op) => op.opId === offline.held);
   const send = useCallback(
     async (payload: Payload, options?: { settle?: boolean }) => {
       try {
@@ -474,11 +362,11 @@ function GameScreen({ id }: { id: string }) {
   const dropQueued = useCallback(
     async (only: string | null) => {
       if (only) await queue.remove([only]);
-      else await queue.clear();
+      else await queue.remove(ops.map((op) => op.opId));
       setHeld(null);
       setDiscarding(false);
     },
-    [queue],
+    [queue, ops, setHeld],
   );
 
   /**
@@ -543,52 +431,18 @@ function GameScreen({ id }: { id: string }) {
         return undefined;
       }
     },
-    [client, guild, queue, settle],
+    [client, guild, queue, settle, setAnyway],
   );
 
-  const exit = {
-    to: "/apps/gameday",
-    search: scopedSearch(search, guild, { team: game?.teamId }),
-  } as const;
-
-  if (!game || gameScreen(game, query.error) !== "game") {
-    const error =
-      query.error ?? (query.isPaused ? new Error("You are offline.") : null);
-    return (
-      <HomeFrame title={dayLabel(Date.now() / 1000)} back={exit}>
-        <Page>
-          {denied ? (
-            <Empty action={<ToHome />}>{refusal(denied)}</Empty>
-          ) : error ? (
-            error instanceof ApiError && error.status === 404 ? (
-              <Empty action={<ToHome />}>Game not found.</Empty>
-            ) : (
-              <Failure
-                error={readFailure(error, online)}
-                action={
-                  <>
-                    <Button onClick={() => void query.refetch()}>Retry</Button>
-                    <ToHome />
-                  </>
-                }
-              />
-            )
-          ) : (
-            <Pending page />
-          )}
-        </Page>
-      </HomeFrame>
-    );
-  }
   const signIn = signInUrl(pathname + searchStr);
-  const count = offline.ops.length;
+  const count = ops.length;
   const props: ScreenProps = {
     game,
     guild,
     online,
-    ops: offline.ops,
+    ops,
     live,
-    held,
+    held: heldHere ? held : null,
     conflicts: shownConflicts,
     send,
     sendInOrder,
@@ -623,7 +477,7 @@ function GameScreen({ id }: { id: string }) {
           onConfirm={() => void dropQueued(null)}
           onClose={() => setDiscarding(false)}
         >
-          {offline.held && count > 1 ? (
+          {heldHere && count > 1 ? (
             <Button onClick={() => void dropQueued(offline.held)}>
               Discard the held change
             </Button>
@@ -634,7 +488,4 @@ function GameScreen({ id }: { id: string }) {
   );
 }
 
-const toast_ok = (message: string) => toast(message, "success");
 const toast_error = (message: string) => toast(message, "error");
-
-export type { Held };

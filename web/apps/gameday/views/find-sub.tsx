@@ -37,7 +37,8 @@ import { readFailure, useGameRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { ListFailure, ToHome } from "../home";
 import { Jersey } from "../parts";
-import { HeldNotice, whenWords } from "../sub-parts";
+import { useRallyQueues } from "../queues";
+import { HeldNotice, UnclaimedSubs, whenWords } from "../sub-parts";
 import {
   type AskedPerson,
   type AskLine,
@@ -45,7 +46,6 @@ import {
   type Mate,
   type SubsRead,
   useSubGame,
-  useSubQueue,
   useSubsRead,
 } from "../sub-queue";
 
@@ -87,8 +87,6 @@ export function FindSubPanel({
   startsAt,
   kind,
   position,
-  csrf,
-  person,
 }: {
   guild: string;
   team: string;
@@ -96,12 +94,10 @@ export function FindSubPanel({
   startsAt: number;
   kind: "skater" | "goalie";
   position: string | null;
-  csrf: string;
-  person: string | null;
 }) {
   const online = useOnline();
   const read = useSubsRead(guild, team, gameId);
-  const queue = useSubQueue(guild, team, read.data?.csrf ?? csrf, person);
+  const { subs: queue } = useRallyQueues();
   const [mode, setMode] = useState<Mode>("all");
   const [busy, setBusy] = useState(false);
   const stops = startsAt - ASK_STOP_BEFORE;
@@ -251,6 +247,7 @@ export function FindSubPanel({
           );
         })
       )}
+      {queue.legacy && <UnclaimedSubs />}
       <HeldNotice
         ops={mine}
         held={queue.held}
@@ -415,7 +412,7 @@ function Who({
 }
 
 /** The page for a seat that is not the goalie's: opened from an open skater seat in the lineup. */
-export default function FindSub({ team, guild, today }: ViewProps) {
+export default function FindSub({ team, guild }: ViewProps) {
   const search = useSearch({ strict: false }) as {
     game?: string;
     kind?: string;
@@ -469,8 +466,6 @@ export default function FindSub({ team, guild, today }: ViewProps) {
       startsAt={startsAt}
       kind={kind}
       position={position}
-      csrf={today.csrf}
-      person={today.viewer?.personId ?? null}
     />
   );
 }

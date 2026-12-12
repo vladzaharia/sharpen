@@ -12,6 +12,14 @@ export function whenWords(seconds: number, zone: string, now: number) {
     : `${day(seconds).split(" ")[0]} ${clock(seconds, zone)}`;
 }
 
+export function UnclaimedSubs() {
+  return (
+    <Notice tone="warning">
+      Some earlier changes have no account. Check the list and make them again.
+    </Notice>
+  );
+}
+
 /** A change the server refused to take back from the queue: said once, with the way to drop it. */
 export function HeldNotice({
   ops,

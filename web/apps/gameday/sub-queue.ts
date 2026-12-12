@@ -1,19 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import {
   SUB_ASK_FAILED,
   SUB_LIST_FAILED,
   subChange,
   subsNotSaved,
 } from "../../../src/copy";
-import { get, post } from "../../client";
+import { get } from "../../client";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
-import type { Op } from "../queue-store";
+import { loadOps, type Op } from "../queue-store";
 import { retryRead, useHome } from "./data";
-import { loadToday, todayKey } from "./game-actions";
+import { todayKey } from "./game-actions";
 import { useOnline } from "./gameday";
-import { classifyGameday, sendFresh } from "./ops";
+import { classifyGameday } from "./ops";
+import type { QueueSession } from "./queues";
 import {
   applied,
   isListPayload,
@@ -102,6 +103,8 @@ export function useSubsRead(guild: string, team: string, game: string | null) {
   });
 }
 
+const origin = (op: Op) => (op.payload as { team: string }).team;
+
 const words = (error: unknown, fallback: string) =>
   error instanceof Error && error.message ? error.message : fallback;
 
@@ -118,77 +121,61 @@ const failed = (payload: object, error: unknown) =>
  * changes still waiting are set against it, and any that cannot apply are named in one line.
  * A refusal is toasted with the server's words and the read is fetched again.
  */
-export function useSubQueue(
-  guild: string,
-  team: string,
-  csrf: string,
-  person: string | null,
-) {
+export function useSubQueue(session: QueueSession) {
+  const { guild, team, viewer } = session;
   const client = useQueryClient();
-  const token = useRef(csrf);
-  token.current = csrf;
-  const refresh = useCallback(
-    () => void client.invalidateQueries({ queryKey: subsRoot(guild, team) }),
-    [client, guild, team],
+  const refreshTeam = useCallback(
+    (id: string) =>
+      void client.invalidateQueries({ queryKey: subsRoot(guild, id) }),
+    [client, guild],
   );
-  const send = useCallback(
-    (payload: object, opId: string, signal: AbortSignal) =>
-      sendFresh(
-        () =>
-          post<Answer>(
-            "/api/gameday/bench/subs",
-            guild,
-            token.current,
-            { ...payload, team, requestId: opId },
-            signal,
-          ),
-        async () => {
-          const fresh = await client.fetchQuery({
-            queryKey: todayKey(guild),
-            queryFn: ({ signal: s }) => loadToday(guild, s),
-            staleTime: 0,
-          });
-          token.current = fresh.csrf;
-        },
-      ),
-    [guild, team, client],
-  );
-  const waiting = useRef<Op[]>([]);
-  const queued = useRef<{
-    remove: (ids: string[]) => Promise<unknown>;
-    update: (op: Op) => Promise<unknown>;
-  }>(null);
+  const refresh = useCallback(() => refreshTeam(team), [team, refreshTeam]);
   const state = useOfflineQueue<Answer>(
     "gameday-subs",
-    `${guild}:${person ?? ""}`,
-    send,
+    `${guild}:${viewer?.personId ?? `discord:${viewer?.discordId}`}`,
+    (payload, requestId, signal) =>
+      session.post<Answer>(
+        "/api/gameday/bench/subs",
+        { ...payload, requestId },
+        signal,
+      ),
     {
       classify: classifyGameday,
       onResult: async (op, result) => {
+        const owner = origin(op);
         const view = result.conflict?.current ?? (result.current as ListView);
         const known = client.getQueriesData<SubsRead>({
-          queryKey: subsRoot(guild, team),
+          queryKey: subsRoot(guild, owner),
         })[0]?.[1];
         const hasList = view && Array.isArray(view.list);
         if (hasList)
           client.setQueriesData<SubsRead>(
-            { queryKey: subsRoot(guild, team) },
+            { queryKey: subsRoot(guild, owner) },
             (read) =>
               read && { ...read, list: view.list, version: view.version },
           );
-        const at = waiting.current.findIndex((entry) => entry.opId === op.opId);
-        const behind = waiting.current
-          .slice(at + 1)
-          .filter((entry) => isListPayload(entry.payload));
+        // The controller has already re-read storage under the sender lock. A React render
+        // may still be behind, particularly on reload or after switching teams.
+        const waiting = state.queue.ops();
+        const at = waiting.findIndex((entry) => entry.opId === op.opId);
+        const behind =
+          at < 0
+            ? []
+            : waiting
+                .slice(at + 1)
+                .filter(
+                  (entry) =>
+                    origin(entry) === owner && isListPayload(entry.payload),
+                );
         const next = behind[0];
         if (!result.conflict) {
           // The next change takes the version the server answered with, not a count.
           if (hasList && next)
-            await queued.current?.update({
+            await state.queue.update({
               ...next,
               payload: { ...next.payload, expectedVersion: view.version },
             });
-          return refresh();
+          return refreshTeam(owner);
         }
         const current = result.conflict.current;
         const addable = known?.addable ?? [];
@@ -213,11 +200,12 @@ export function useSubQueue(
         for (const entry of plan.keep) {
           const stored = behind.find((item) => item.opId === entry.opId);
           if (stored)
-            await queued.current?.update({ ...stored, payload: entry.payload });
+            await state.queue.update({ ...stored, payload: entry.payload });
         }
         const gone = [...plan.settled, ...plan.lost.map((entry) => entry.opId)];
-        if (gone.length) await queued.current?.remove(gone);
-        if (lost.length)
+        if (gone.length) await state.queue.remove(gone);
+        if (lost.length && owner !== team) toast(SUB_LIST_FAILED, "error");
+        else if (lost.length)
           toast(
             subsNotSaved(
               lost.map((change) =>
@@ -226,18 +214,30 @@ export function useSubQueue(
             ),
             "neutral",
           );
-        refresh();
+        refreshTeam(owner);
       },
       onDrop: (op, error) => {
         failed(op.payload, error);
-        refresh();
+        refreshTeam(origin(op));
       },
       onHold: (op, error) => failed(op.payload, error),
     },
-    Boolean(csrf),
+    session.ready,
   );
-  waiting.current = state.ops;
-  queued.current = state.queue;
+  // Early installs used an empty suffix for managers without a person. No actor
+  // is stored on those records, so they can never safely inherit a later session.
+  const legacy = useQuery({
+    queryKey: ["gameday-unattributed-subs", guild],
+    queryFn: async () =>
+      (await loadOps(state.store, `sharpen-queue:gameday-subs:${guild}:`)).ops
+        .length > 0,
+    enabled: session.ready,
+    networkMode: "always",
+  });
+  const ops = useMemo(
+    () => state.ops.filter((op) => origin(op) === team),
+    [state.ops, team],
+  );
   /** Sends one change; true once it is stored or answered, false when it was refused. */
   const run = useCallback(
     async (payload: SubPayload) => {
@@ -252,7 +252,15 @@ export function useSubQueue(
     },
     [state.queue, refresh, team],
   );
-  return { ...state, run, refresh };
+  return {
+    ...state,
+    ops,
+    run,
+    refresh,
+    legacy: legacy.data,
+    sending: ops.some((op) => op.opId === state.sending) ? state.sending : null,
+    held: ops.some((op) => op.opId === state.held) ? state.held : null,
+  };
 }
 
 /** The game the team's ask screens work from when none is named: today's, else the next, else one called off or played. */
