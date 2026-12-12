@@ -99,11 +99,9 @@ describe("the marketing page at /", () => {
           `<a class="app-link" href="https://${host}\\.sharpen\\.here/"[^>]*>[\\s\\S]*?</a>`,
         ),
       )?.[0];
-      expect(row).toContain(`src="/app-icons/${id}/mark.svg"`);
-      if (id === "gameday") {
-        expect(row).toContain('src="/app-icons/gameday/wordmark.svg"');
-        expect(row).toContain(`alt="${name}"></h3>`);
-      } else expect(row).toContain(`>${name}</h3>`);
+      const mark = id === "gameday" ? "alternate" : "mark";
+      expect(row).toContain(`src="/app-icons/${id}/${mark}.svg"`);
+      expect(row).toContain(`>${name}</h3>`);
     }
     for (const url of [
       "https://docs.sharpen.here/",

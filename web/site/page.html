@@ -147,8 +147,6 @@ h3{font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.05}
 .app-link{display:grid;grid-template-columns:clamp(38px,4.6vw,58px) minmax(0,1fr) 20px;align-items:center;gap:clamp(14px,2vw,26px);padding:clamp(16px,1.7vw,24px) 2px;text-decoration:none;color:var(--ice)}
 .app-link>img{display:block;width:100%;height:auto}
 .app-link h3{font:800 clamp(1.75rem,2.8vw,2.6rem)/1.06 var(--display)}
-.app-link h3:has(.bench-wordmark){display:flex;align-items:center;min-height:1.06em}
-.bench-wordmark{height:.81em;width:auto}
 .app-link p{margin:5px 0 0;max-width:46ch;color:var(--frost);font-size:1rem;line-height:1.4}
 .app-link .ic{width:20px;height:20px;color:var(--clock-light)}
 .app-link:hover h3,.app-link:focus-visible h3{color:var(--clock-light)}
@@ -746,8 +744,8 @@ main{overflow-x:clip}
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
         </a></li>
         <li><a class="app-link" href="/apps/gameday" aria-labelledby="app-gameday" aria-describedby="for-gameday">
-          <img src="/app-icons/gameday/mark.svg" width="56" height="56" alt="">
-          <div><h3 id="app-gameday"><img class="bench-wordmark" src="/app-icons/gameday/wordmark.svg" width="208" height="65" alt="{{app:gameday}}"></h3><p id="for-gameday">Captains and Alternates build lines with Hone, take roll call and post the score.</p></div>
+          <img src="/app-icons/gameday/alternate.svg" width="56" height="56" alt="">
+          <div><h3 id="app-gameday">{{app:gameday}}</h3><p id="for-gameday">Captains and Alternates build lines with Hone, take roll call and post the score.</p></div>
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
         </a></li>
         <li><a class="app-link" href="/apps/sharpening" aria-labelledby="app-sharpening" aria-describedby="for-sharpening">
@@ -987,7 +985,7 @@ main{overflow-x:clip}
 
       <div class="row half" id="hone">
         <div class="copy">
-          <p class="hlock"><svg class="hmk" viewBox="0 0 15 15" aria-hidden="true" focusable="false"><polygon class="b" style="--h:0" points="6.1,2.25 14.4,2.25 11.9,4.75 3.6,4.75" fill="#F2F5F4" stroke="#F2F5F4" stroke-width="0.5" stroke-linejoin="round"/><polygon class="b" style="--h:1" points="4.6,6.25 12.9,6.25 10.4,8.75 2.1,8.75" fill="#F2F5F4" stroke="#F2F5F4" stroke-width="0.5" stroke-linejoin="round"/><polygon class="b" style="--h:2" points="3.1,10.25 11.4,10.25 8.9,12.75 0.6,12.75" fill="#169B88" stroke="#169B88" stroke-width="0.5" stroke-linejoin="round"/></svg><span class="word">Hone</span></p>
+          <p class="hlock"><svg class="hmk" viewBox="0 0 15 15" aria-hidden="true" focusable="false">{{hone-mark}}</svg><span class="word">Hone</span></p>
           <h3>Lines that learn every game</h3>
           <p>Hone remembers who’s played together when it drafts your lines. With your league connected, each game sheet helps shape the next draft. The final call stays yours.</p>
         </div>

@@ -163,6 +163,19 @@ html = html.replace(
     .join(""),
 );
 
+const honeMark = readFileSync(
+  join(DIR, "../../public/brand/hone-reverse.svg"),
+  "utf8",
+);
+html = html.replace(
+  "{{hone-mark}}",
+  [...honeMark.matchAll(/<path [^>]+\/>/g)]
+    .map(([bar], i) =>
+      bar.replace("<path ", `<path class="b" style="--h:${i}" `),
+    )
+    .join(""),
+);
+
 const left = (html.match(/\{\{[^}]*\}\}/g) ?? []).filter(
   (token) => token !== "{{install}}",
 );

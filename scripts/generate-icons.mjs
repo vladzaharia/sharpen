@@ -64,10 +64,9 @@ for (const app of Object.keys(APP_NAMES)) {
     ["512", 512, 342],
     ["512-maskable", 512, 304],
   ]) {
-    const glyph = app === "gameday" && size <= 32 ? "monogram" : "mark";
     const inset = (size - drawing) / 2;
     const background = "#0F161C";
-    await sharp(file(`${dir}/${glyph}.svg`), { density: 144 })
+    await sharp(file(`${dir}/mark.svg`), { density: 144 })
       .resize(drawing, drawing)
       .flatten({ background })
       .extend({

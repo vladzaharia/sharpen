@@ -1,7 +1,7 @@
 /** Shared wording for the web client and the Discord messages. */
 
 import { Temporal } from "@js-temporal/polyfill";
-import { APP_NAMES } from "./core/app-names";
+import { APP_NAMES } from "./core/app-names.ts";
 import type { Timing } from "./team/availability";
 import type { BookId } from "./team/rules/books/books";
 

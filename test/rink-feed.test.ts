@@ -1707,21 +1707,20 @@ describe("league games", () => {
   });
 
   it("a worst-case day stays within the ceiling: every paged request on two pages, both kinds of games, both companies, 20 searches", async () => {
-    const twoPages = (doc: { data: unknown[] }) => (n: number) =>
-      Response.json({
-        ...doc,
-        data: n === 1 ? doc.data.slice(0, 1) : doc.data.slice(1),
-        meta: { page: { "current-page": n, "last-page": 2 } },
-      });
-    site.krakenDropIn = twoPages(krakenDropInDoc());
-    site.snoking = twoPages(snokingDoc());
-    site.snokingDropIn = twoPages(snokingDropInDoc());
-    site.kraken = () => Response.json(krakenDoc());
-    const paged = (doc: { data: unknown[] }) => twoPages(doc);
-    const krakenGames = paged(gamesKrakenDoc());
-    const snokingGames = paged(gamesSnokingDoc());
-    site.games = (company, n) =>
-      company === "kraken" ? krakenGames(n) : snokingGames(n);
+    // This case counts requests. Real page headers exercise the second fetch
+    // without folding the same event records into every refresh of the day.
+    const pages = [1, 2].map((page) =>
+      JSON.stringify({
+        data: [],
+        included: [],
+        meta: { page: { "current-page": page, "last-page": 2 } },
+      }),
+    );
+    const paged = (page: number) => new Response(pages[page - 1]);
+    site.krakenDropIn = paged;
+    site.snoking = paged;
+    site.snokingDropIn = paged;
+    site.games = (_company, page) => paged(page);
     // A full Pacific day: 2 December from midnight.
     const midnight = Date.parse("2026-12-02T08:00:00Z");
     vi.setSystemTime(midnight);
@@ -1738,6 +1737,12 @@ describe("league games", () => {
     }
     await drain(midnight + DAY - 1);
     const day = site.calls.filter((c) => c.at >= midnight);
+    const secondPages = day
+      .map((call) => new URL(call.url).searchParams)
+      .filter((query) => query.get("page[number]") === "2");
+    expect(new Set(secondPages.map((query) => query.get("company")))).toEqual(
+      new Set(["kraken", "snoking"]),
+    );
     expect(named().length).toBe(20);
     expect(day.length).toBeLessThanOrEqual(DAY_CEILING);
   });

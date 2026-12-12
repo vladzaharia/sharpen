@@ -3647,7 +3647,7 @@ try {
     await page
       .getByRole("heading", { name: "Ice Owls vs Fog Hawks", exact: true })
       .waitFor();
-    assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Sharpen");
+    assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
     await page.getByRole("link", { name: "Open in Discord" }).waitFor();
     assert.equal(
       await page.locator("img.crest[src*='/league-logos/']").count(),
