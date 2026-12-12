@@ -5,7 +5,12 @@ import { InputError } from "../errors";
 import { seated, shownAnswers } from "./availability";
 import { recountGame, todayIn } from "./discipline";
 import { openWarningRows } from "./discipline-record";
-import { eligibility, gameApprovals, startMinimum } from "./eligibility";
+import {
+  eligibility,
+  gameApprovals,
+  startMinimum,
+  suspendedAmong,
+} from "./eligibility";
 import { openEligibility } from "./eligibility-open";
 import {
   leagueChanges,
@@ -31,6 +36,7 @@ import { gameSettings } from "./settings";
 import { methodOf, wireOf } from "./smartmatch/method";
 import { markGameDirty } from "./smartmatch/store";
 import { acceptedSpot } from "./sub-seat";
+import { ROLL_CALL_BEFORE } from "./timing";
 import { watchOf } from "./watch";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -182,8 +188,8 @@ type Sql = Pick<SqlStorage, "exec">;
  * refuse. A failed post clears from `post` when a newer post of the game has been sent, when the game has ended
  * (all but the result post), or when a retry sends it. GD5: the alert is `post.failed`; show Retry only when
  * `post.retryable`. The game's revision moves when a post stops for good, when a post is sent, when a league sync
- * raises or closes a change, and when one is answered from any surface; `people[].suspended` is read at each
- * snapshot, but a suspension written on another surface, and the game ending, do not move the revision: they show at the next change or the next read without `since`.
+ * raises or closes a change, and when a suspension is written, changed or lifted. Game-specific
+ * suspensions are in `people[].issues`. The passage of time alone does not move the revision.
  *   GET  /api/gameday/discipline?team   the team's open suspensions; per player the team's own games that can
  *     count (`matches`, empty for a suspension that arose on another of the caller's teams), `served` and
  *     `remaining` (the person's, across teams), `canMark` and `canAppeal` (gameday-captain.ts)
@@ -471,7 +477,7 @@ export function opGame(
     throw new GamedayRefusal("Game postponed.", "game-closed");
   if (game.archived_at)
     throw new GamedayRefusal("Game is closed.", "game-closed");
-  if (game.starts_at > now + CURRENT_SECONDS)
+  if (game.starts_at > now + ROLL_CALL_BEFORE)
     throw new GamedayRefusal("Roll call opens on game day.", "game-closed");
   return game;
 }
@@ -594,6 +600,41 @@ export function writeMark(
   return true;
 }
 
+/** Marks already queued on older devices predate this optional acknowledgement. */
+export type CheckedSuspension = {
+  personId: string;
+  game?: number;
+  of?: number | null;
+};
+
+/** An eligibility change between a poll and a mark must not silently approve a new warning. */
+function checkSuspensions(
+  sql: Sql,
+  gameId: string,
+  ids: string[],
+  checked: unknown,
+) {
+  if (checked === undefined) return;
+  for (const id of suspendedAmong(sql, gameId, ids)) {
+    const issue = eligibility(sql, gameId, id).find(
+      (item) => item.kind === "suspended",
+    );
+    if (
+      !Array.isArray(checked) ||
+      !checked.some(
+        (item) =>
+          item?.personId === id &&
+          item.game === issue?.game &&
+          item.of === issue?.of,
+      )
+    )
+      throw new GamedayRefusal(
+        "Eligibility changed. Check attendance again.",
+        "bad-input",
+      );
+  }
+}
+
 function markAttendance(
   sql: Sql,
   caller: GamedayCaller,
@@ -627,6 +668,8 @@ function markAttendance(
       },
       revision: game.gameday_revision,
     };
+  if (!same && (status === "here" || status === "late"))
+    checkSuspensions(sql, game.id, [personId], payload.checkedSuspensions);
   const changed =
     !same &&
     writeMark(
@@ -736,10 +779,18 @@ function allShowed(
   const skipped = [...new Set(noShow as string[])].filter(
     (id) => !lineup.includes(id),
   );
+  // Only rows with no mark: a mark someone set is never overwritten.
+  const missing = lineup.filter(
+    (id) => !attendanceOf(sql, game.id, id)?.status,
+  );
+  checkSuspensions(
+    sql,
+    game.id,
+    missing.filter((id) => !noShow.includes(id)),
+    payload.checkedSuspensions,
+  );
   let marked = 0;
-  for (const personId of lineup) {
-    // Only rows with no mark: a mark someone set is never overwritten.
-    if (attendanceOf(sql, game.id, personId)?.status) continue;
+  for (const personId of missing) {
     if (
       writeMark(
         sql,
@@ -848,7 +899,10 @@ export function applyGamedayOp(
   // A mark or a confirmation can change what a suspended player has served (design 18.6).
   if ("changed" in result && result.changed && payload.action !== "mvp-set") {
     const game = resolveGame(sql, payload.gameId);
-    if (game) recountGame(sql, game.id, now);
+    if (game) {
+      recountGame(sql, game.id, now);
+      result.revision = revisionOf(sql, game.id);
+    }
   }
   return result;
 }
@@ -1230,6 +1284,8 @@ export function gamedaySnapshot(
       byId: game.roll_call_confirmed_by,
       at: game.roll_call_confirmed_at,
     },
+    // Raw In answers include waitlisted and suspended players. Bulk marks do not.
+    fallbackLineup: roster ? null : lineupPeople(sql, gameId),
     mvpCandidates: mvpCandidates(sql, gameId),
     startMinimum: startMinimum(sql, gameId),
     /** The server's clock in seconds when this was read, for windows the screen shows. */

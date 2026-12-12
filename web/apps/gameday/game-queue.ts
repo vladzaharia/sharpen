@@ -155,6 +155,14 @@ export function useGameQueue(session: QueueSession) {
           return refreshDiscipline(client, guild, op.payload);
         }
         const dropped = op.payload as Payload;
+        if (
+          dropped.action.startsWith("attendance-") ||
+          dropped.action === "league-decide"
+        )
+          void client.invalidateQueries({
+            queryKey: gameKey(guild, dropped.gameId),
+            exact: true,
+          });
         // A refused move shows the list as it stands.
         if (isWaitlistPayload(dropped))
           void client.invalidateQueries({
