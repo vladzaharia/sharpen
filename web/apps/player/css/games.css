@@ -238,7 +238,8 @@
     }
   }
 
-  /* Scoring tables use the width the player name leaves. Never split a count. */
+  /* Let names wrap in the space left by the stats. WebKit can retain
+     stale auto-sized columns after a text size change. */
   .player-leaders {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -256,8 +257,7 @@
     padding-inline: clamp(10px, 2.7dvw, 20px);
   }
   .player-table {
-    border-collapse: collapse;
-    table-layout: auto;
+    --stat-count: 4;
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
@@ -278,7 +278,6 @@
   }
   .player-table th:first-child,
   .player-table__summary td {
-    inline-size: 100%;
     padding-inline-start: 0;
     text-align: start;
     color: var(--ink);
@@ -286,13 +285,33 @@
   .player-table__summary td {
     padding-block: 12px;
   }
-  .player-table tbody tr {
-    border-block-start: 1px solid var(--line);
-  }
   .player-table :is(td, th):not(:first-child) {
-    min-inline-size: 3.2ch;
     white-space: nowrap;
     overflow-wrap: normal;
+  }
+  .player-table--goalies {
+    --stat-count: 3;
+  }
+  .player-table--goalies:has(thead th:last-child:nth-child(3)) {
+    --stat-count: 2;
+  }
+  @container games (min-width: 16rem) {
+    .player-table {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) repeat(
+          var(--stat-count),
+          minmax(3.2ch, max-content)
+        );
+    }
+    .player-table :is(thead, tbody, tr) {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      align-items: center;
+    }
+    .player-table__summary td {
+      grid-column: 1 / -1;
+    }
   }
   .player-table__me .player-who__name {
     color: var(--accent-ink);
@@ -309,7 +328,7 @@
     border-radius: 0;
     border-block-start: 1px solid var(--line);
   }
-  @container (width < 16rem) {
+  @container games (width < 16rem) {
     .player-table,
     .player-table thead,
     .player-table tbody {
@@ -317,10 +336,7 @@
     }
     .player-table tr {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-    .player-table--goalies tr {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(var(--stat-count), minmax(0, 1fr));
     }
     .player-table tr > :first-child {
       grid-column: 1 / -1;

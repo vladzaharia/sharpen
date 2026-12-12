@@ -7,6 +7,11 @@
   .player-page > .page-heading > h1 {
     flex-basis: auto;
   }
+  @container player (width < 11rem) {
+    .player-page h1 {
+      font-stretch: 72%;
+    }
+  }
   .player-page > * {
     min-inline-size: 0;
   }
