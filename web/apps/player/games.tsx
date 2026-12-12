@@ -12,6 +12,7 @@ import { Segmented } from "../../team/segmented";
 import {
   Badge,
   Button,
+  ConfirmDialog,
   Empty,
   Failure,
   Field,
@@ -28,6 +29,7 @@ import {
   gamesQuery,
   type PlayerGameRow,
   type PlayerGames,
+  type SkipGame,
 } from "./api";
 import { PlayerApp } from "./app";
 import { NoGames } from "./no-games";
@@ -37,6 +39,7 @@ import {
   clock,
   DutyLine,
   dateShort,
+  dayKey,
   GameClock,
   GuestGame,
   myLineWords,
@@ -47,6 +50,7 @@ import {
   PlayerEmpty,
   PlayerLoading,
   plural,
+  previousTime,
   Reconfirm,
   TimeChangedBadge,
   useWrite,
@@ -61,9 +65,89 @@ const SEGMENTS: { value: GamesSegment; label: string }[] = [
 ];
 const ALL = "all";
 
-function SkipGames({ onClose }: { onClose: () => void }) {
-  const { busy, write } = useWrite();
+function SkipGames({
+  games,
+  team,
+  onClose,
+}: {
+  games: SkipGame[];
+  team: string;
+  onClose: () => void;
+}) {
+  const { busy, write, reload } = useWrite();
   const [range, setRange] = useState({ from: "", to: "" });
+  const [checked, setChecked] = useState<string[]>([]);
+  const [asking, setAsking] = useState<SkipGame[] | null>(null);
+  const candidates = games.filter(
+    (game) => team === ALL || game.teamId === team,
+  );
+  const within = ({ from, to }: typeof range) =>
+    candidates.filter((game) => {
+      const date = dayKey(game.startsAt, game.timeZone);
+      return (!from || date >= from) && (!to || date <= to);
+    });
+  const dates = (next: typeof range) => {
+    setRange(next);
+    setChecked(next.from && next.to ? within(next).map((game) => game.id) : []);
+  };
+  const shown = within(range);
+  const selected = shown.filter((game) => checked.includes(game.id));
+  const submit = async (chosen: SkipGame[], confirmed = false) => {
+    if (!chosen.length || busy !== null) return;
+    if (!confirmed && chosen.some((game) => game.published)) {
+      setAsking(chosen);
+      return;
+    }
+    const outcome = await write(
+      "skip",
+      "skip-games",
+      {
+        gameIds: chosen.map((game) => game.id),
+        ...(team === ALL ? {} : { teamId: team }),
+        ...(range.from && range.to ? range : {}),
+        expected: chosen.map(({ version, startsAt, published }) => ({
+          version,
+          startsAt,
+          published,
+        })),
+        ...(confirmed ? { confirmed: true } : {}),
+      },
+      { waitForRead: true },
+    );
+    if (outcome.ok) {
+      toast(`Skipped ${plural(outcome.data.skipped, "game")}.`);
+      onClose();
+    } else if (outcome.kind === "changed" || outcome.kind === "confirm") {
+      setAsking(null);
+      setChecked([]);
+      if (outcome.kind === "confirm") await reload();
+    }
+  };
+  const when = (game: SkipGame) =>
+    `${dateShort(game.startsAt, game.timeZone)} · ${clock(game.startsAt, game.timeZone)}`;
+  if (asking) {
+    const published = asking.filter((game) => game.published);
+    return (
+      <ConfirmDialog
+        title={
+          published.length === 1
+            ? "Drop out of the lineup?"
+            : `Drop out of ${published.length} lineups?`
+        }
+        confirm={`Skip ${plural(asking.length, "game")}`}
+        tone="danger"
+        busy={busy !== null}
+        onClose={() => setAsking(null)}
+        onConfirm={() => void submit(asking, true)}
+      >
+        {published.map((game) => (
+          <p key={game.id}>
+            {game.teamName} vs {game.opponent} · {when(game)}
+          </p>
+        ))}
+      </ConfirmDialog>
+    );
+  }
   return (
     <Modal
       title="Skip games"
@@ -78,7 +162,7 @@ function SkipGames({ onClose }: { onClose: () => void }) {
             type="submit"
             form="player-skip"
             variant="primary"
-            disabled={busy !== null}
+            disabled={busy !== null || !selected.length}
           >
             Skip games
           </Button>
@@ -88,35 +172,64 @@ function SkipGames({ onClose }: { onClose: () => void }) {
       <Form
         id="player-skip"
         className="player-form"
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
-          const outcome = await write("skip", "skip-games", range);
-          if (outcome.ok) {
-            const count = outcome.data.skipped;
-            toast(count === 1 ? "Skipped 1 game." : `Skipped ${count} games.`);
-            onClose();
-          }
+          void submit(selected);
         }}
       >
         <Field label="From">
           <input
             type="date"
-            required
+            required={!!range.to}
             value={range.from}
-            onChange={(event) =>
-              setRange({ ...range, from: event.target.value })
-            }
+            disabled={busy !== null}
+            onChange={(event) => dates({ ...range, from: event.target.value })}
           />
         </Field>
         <Field label="To">
           <input
             type="date"
-            required
+            required={!!range.from}
             min={range.from || undefined}
             value={range.to}
-            onChange={(event) => setRange({ ...range, to: event.target.value })}
+            disabled={busy !== null}
+            onChange={(event) => dates({ ...range, to: event.target.value })}
           />
         </Field>
+        <fieldset className="player-skip" disabled={busy !== null}>
+          <legend>
+            {shown.length
+              ? `${plural(selected.length, "game")} selected`
+              : "No games on these dates"}
+          </legend>
+          {shown.map((game) => (
+            <label key={game.id} className="player-skip__choice">
+              <input
+                type="checkbox"
+                value={game.id}
+                checked={checked.includes(game.id)}
+                onChange={(event) =>
+                  setChecked(
+                    event.target.checked
+                      ? [...checked, game.id]
+                      : checked.filter((id) => id !== game.id),
+                  )
+                }
+              />
+              <span>
+                <b>
+                  {game.teamName} vs {game.opponent}
+                </b>
+                <span>{when(game)}</span>
+                {game.published ? (
+                  <span>In the lineup</span>
+                ) : game.away ? (
+                  <span>Already skipped</span>
+                ) : null}
+              </span>
+            </label>
+          ))}
+        </fieldset>
       </Form>
     </Modal>
   );
@@ -193,9 +306,7 @@ function UpcomingRow({
       {!compact && showNotes ? (
         <div className="player-game__notes">
           {row.reconfirm ? <TimeChangedBadge /> : null}
-          {row.previousStartsAt ? (
-            <s>was {clock(row.previousStartsAt, row.timeZone)}</s>
-          ) : null}
+          {row.previousStartsAt ? <s>was {previousTime(row)}</s> : null}
           {waitlist ? <span>{waitlist}</span> : null}
           {row.duties.map((duty) => (
             <DutyLine duty={duty} key={duty} as="span" />
@@ -565,9 +676,7 @@ export function GamesPage() {
           ) : null}
           {segment === "upcoming" &&
           known.current?.segment === segment &&
-          known.current.games.some(
-            (row) => row.state === "scheduled" && !row.guest,
-          ) ? (
+          known.current.skip?.length ? (
             <Button disabled={!data} onClick={() => setSkipping(true)}>
               Skip games
             </Button>
@@ -587,7 +696,13 @@ export function GamesPage() {
           <Leaders data={games.data} />
         )}
       </div>
-      {skipping ? <SkipGames onClose={() => setSkipping(false)} /> : null}
+      {skipping && data ? (
+        <SkipGames
+          games={data.skip ?? []}
+          team={picked}
+          onClose={() => setSkipping(false)}
+        />
+      ) : null}
     </PlayerApp>
   );
 }

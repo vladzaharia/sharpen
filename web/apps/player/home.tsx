@@ -4,7 +4,6 @@ import { ChartNoAxesColumn, DoorOpen, Shirt } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { GAME_STATS, NO_GOALIE } from "../../../src/copy";
 import {
-  AnswerControl,
   CapacityTicks,
   FactsRow,
   GameHero,
@@ -18,7 +17,6 @@ import { playerPaths } from "../../routes";
 import { Badge, Failure, Panel } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
-  type AnswerStatus,
   type Hero,
   homeQuery,
   meQuery,
@@ -28,11 +26,11 @@ import {
 import { PlayerApp } from "./app";
 import { NoGames } from "./no-games";
 import {
-  ANSWER_OPTIONS,
   ClashLine,
   clock,
   DutyLine,
   dateShort,
+  GameAnswer,
   GameClock,
   GameStatusBadge,
   GuestGame,
@@ -45,6 +43,7 @@ import {
   PlayerLoading,
   PuckDrop,
   plural,
+  previousTime,
   Reconfirm,
   relativeDay,
   StreamRow,
@@ -103,7 +102,7 @@ function IceCard({ hero }: { hero: Hero }) {
   const lineup = hero.lineup ?? null;
   const dutyLine = dutyFact(row);
   const lateButton =
-    !row.guest && day && value === "in" ? (
+    !row.guest && !row.reconfirm && day && value === "in" ? (
       <LateControl
         row={row}
         busy={isBusy("running-late")}
@@ -125,14 +124,7 @@ function IceCard({ hero }: { hero: Hero }) {
       ) : row.reconfirm ? (
         <Reconfirm row={row} />
       ) : hero.stage === "started" ? null : (
-        <fieldset className="player-answer" disabled={busy !== null}>
-          <AnswerControl
-            label="Your answer"
-            options={ANSWER_OPTIONS}
-            value={value}
-            onChange={(next) => void answer(next as AnswerStatus)}
-          />
-        </fieldset>
+        <GameAnswer value={value} busy={busy} answer={answer} />
       )}
       {skaters?.max ? (
         <CapacityTicks
@@ -358,7 +350,7 @@ function HeroBlock({
           row.previousStartsAt ? (
             <span className="player-moved">
               <TimeChangedBadge />
-              <s>was {clock(row.previousStartsAt, zone)}</s>
+              <s>was {previousTime(row, zone)}</s>
             </span>
           ) : hero.stage === "day" ? (
             <PuckDrop startsAt={row.startsAt} serverNow={serverNow} />

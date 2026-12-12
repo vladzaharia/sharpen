@@ -169,6 +169,15 @@ export const dateShort = (seconds: number, timeZone: string) =>
 /** A sortable key for the calendar day in the zone. */
 export const dayKey = (seconds: number, timeZone: string) =>
   `${pick(seconds, timeZone, { year: "numeric" }, "year")}-${pick(seconds, timeZone, { month: "2-digit" }, "month")}-${pick(seconds, timeZone, { day: "2-digit" }, "day")}`;
+export function previousTime(row: PlayerGameRow, zone = row.timeZone) {
+  const before = row.previousStartsAt;
+  if (!before) return "";
+  const time = clock(before, zone);
+  return dayKey(before, zone) === dayKey(row.startsAt, zone)
+    ? time
+    : `${dateShort(before, zone)} · ${time}`;
+}
+
 /** "Today", "Tomorrow", else "Thu Dec 10". */
 export function relativeDay(seconds: number, now: number, timeZone: string) {
   const key = dayKey(seconds, timeZone);
@@ -271,10 +280,10 @@ function answerReceipt(
   status: AnswerStatus,
   startsAt: number,
   timeZone: string,
-  waitlisted = false,
+  waitlisted: number | null,
 ) {
   return waitlisted
-    ? "On the waitlist."
+    ? `${ordinal(waitlisted)} on the waitlist.`
     : `${ANSWER_WORDS[status]} for ${weekdayLong(startsAt, timeZone)}.`;
 }
 
@@ -439,98 +448,144 @@ export function useWrite() {
 /** Answering one game: the server's answer is what shows, a lineup drop-out asks first, and the version rides along. */
 export function useAnswerer(row: PlayerGameRow) {
   const { busy, isBusy, write } = useWrite();
-  const [applied, setApplied] = useState<AnswerStatus | null>(null);
   const { guild } = useWorkspace();
   const fetching = useIsFetching({ queryKey: playerKey(guild) });
   const [changed, setChanged] = useState(false);
-  const [receipt, setReceipt] = useState<string | null>(null);
-  const [asking, setAsking] = useState<AnswerStatus | null>(null);
-  const version = useRef<number | null>(row.mine?.version ?? null);
-  const serverVersion = row.mine?.version ?? null;
-  useEffect(() => {
-    version.current = serverVersion;
-    setApplied(null);
-  }, [serverVersion]);
+  const [saved, setSaved] = useState<{
+    answer: NonNullable<Actions["answer"]["result"]["answer"]>;
+    previous: number | null;
+    startsAt: number;
+  } | null>(null);
+  const version = row.mine?.version ?? null;
+  const current =
+    saved?.answer.gameId === row.id &&
+    saved.startsAt === row.startsAt &&
+    !row.reconfirm
+      ? saved
+      : null;
+  // Bridge the save and the read. As soon as the answer or waitlist moves,
+  // only the new value belongs on the screen.
+  const ahead =
+    current &&
+    version === current.previous &&
+    current.answer.version > (version ?? -1)
+      ? current.answer
+      : null;
+  const answerNow = ahead ?? row.mine;
+  const receipt =
+    current &&
+    (ahead ||
+      (current.answer.version === version &&
+        current.answer.status === row.mine?.status &&
+        current.answer.waitlisted === (row.waitlist?.place ?? null))) &&
+    !row.waitlist
+      ? answerReceipt(
+          current.answer.status,
+          row.startsAt,
+          row.timeZone,
+          current.answer.waitlisted,
+        )
+      : null;
+  const seen = {
+    gameId: row.id,
+    expectedVersion: answerNow?.version ?? null,
+    expectedStartsAt: row.startsAt,
+  };
+  const [asking, setAsking] = useState<
+    (typeof seen & { status: AnswerStatus }) | null
+  >(null);
 
-  // A refused answer said the answers moved: once they are read again, say what they are.
   useEffect(() => {
     if (!changed || fetching > 0) return;
     setChanged(false);
     const status = row.mine?.status;
     toast(
-      status
-        ? `Answers changed. You're ${ANSWER_WORDS[status]} now.`
-        : "Answers changed. You have no answer now.",
+      row.reconfirm
+        ? `Time changed. ${dateShort(row.startsAt, row.timeZone)} · ${clock(row.startsAt, row.timeZone)}.`
+        : status
+          ? `Answers changed. You're ${ANSWER_WORDS[status]} now.`
+          : "Answers changed. You have no answer now.",
       "neutral",
     );
-  }, [changed, fetching, row.mine?.status]);
+  }, [
+    changed,
+    fetching,
+    row.mine?.status,
+    row.reconfirm,
+    row.startsAt,
+    row.timeZone,
+  ]);
 
-  const saved = (status: AnswerStatus, data: Actions["answer"]["result"]) => {
-    if (data.answer) {
-      version.current = data.answer.version;
-      setApplied(data.answer.status);
-    }
-    const next = answerReceipt(
-      data.answer?.status ?? status,
-      row.startsAt,
-      row.timeZone,
-      data.answer?.waitlisted,
-    );
-    setReceipt(next);
-    toast(next);
-  };
-  const answer = async (status: AnswerStatus, confirmed = false) => {
-    const outcome = await write(
-      status,
-      "answer",
-      {
-        gameId: row.id,
-        status,
-        expectedVersion: version.current,
-        ...(confirmed ? { confirmed: true } : {}),
-      },
-      { saysChanged: true },
-    );
-    if (outcome.ok) saved(status, outcome.data);
-    else if (outcome.kind === "confirm") setAsking(status);
-    else if (outcome.kind === "changed") setChanged(true);
-  };
-  const stillIn = async () => {
-    const outcome = await write("still-in", "still-in", { gameId: row.id });
+  const respond = async (
+    choice: typeof seen & { status: AnswerStatus },
+    confirmed = false,
+    keep = false,
+  ) => {
+    const options = { saysChanged: !row.reconfirm };
+    const outcome = keep
+      ? await write("still-in", "still-in", seen, options)
+      : await write(
+          choice.status,
+          "answer",
+          { ...choice, ...(confirmed ? { confirmed: true } : {}) },
+          options,
+        );
     if (outcome.ok) {
-      const next = `${STILL_IN} for ${clock(row.startsAt, row.timeZone)}.`;
-      setReceipt(next);
-      toast(next);
+      const reply = outcome.data.answer;
+      if (!reply) return;
+      setSaved({
+        answer: reply,
+        previous: choice.expectedVersion,
+        startsAt: choice.expectedStartsAt,
+      });
+      toast(
+        answerReceipt(
+          reply.status,
+          choice.expectedStartsAt,
+          row.timeZone,
+          reply.waitlisted,
+        ),
+      );
+    } else if (outcome.kind === "confirm") setAsking(choice);
+    else if (outcome.kind === "changed" && options.saysChanged) {
+      setSaved(null);
+      setChanged(true);
     }
   };
+  const answer = (status: AnswerStatus) => respond({ ...seen, status });
+  const stillIn = () =>
+    respond(
+      { ...seen, status: row.mine?.status === "maybe" ? "maybe" : "in" },
+      false,
+      true,
+    );
   const runningLate = async (minutes?: number) => {
     const outcome = await write("running-late", "running-late", {
-      gameId: row.id,
+      ...seen,
       ...(minutes === undefined ? {} : { minutes }),
     });
     if (outcome.ok) toast(`${runningLateWords(minutes ?? null)}.`);
     return outcome.ok;
   };
   const onTime = async () => {
-    const outcome = await write("running-late", "on-time", { gameId: row.id });
+    const outcome = await write("running-late", "on-time", seen);
     if (outcome.ok) toast(`${ON_TIME}.`);
     return outcome.ok;
   };
   const dialog = asking ? (
     <ConfirmDialog
       title="Drop out of the lineup?"
-      confirm={ANSWER_WORDS[asking]}
+      confirm={ANSWER_WORDS[asking.status]}
       tone="danger"
       onClose={() => setAsking(null)}
       onConfirm={() => {
-        const status = asking;
         setAsking(null);
-        void answer(status, true);
+        void respond(asking, true);
       }}
     />
   ) : null;
   return {
-    value: applied ?? row.mine?.status ?? null,
+    value: answerNow?.status ?? null,
     busy,
     isBusy,
     receipt,
@@ -607,6 +662,41 @@ export function LateControl({
   );
 }
 
+/** Keep the selected radio focused through a save. Native disabled fieldsets
+ * discard focus on the first arrow press. */
+export function GameAnswer({
+  label = "Your answer",
+  value,
+  busy,
+  answer,
+}: Pick<ReturnType<typeof useAnswerer>, "value" | "busy" | "answer"> & {
+  label?: string;
+}) {
+  const pending = busy !== null;
+  return (
+    <fieldset
+      className="player-answer"
+      aria-disabled={pending}
+      onClickCapture={(event) => {
+        if (pending) event.preventDefault();
+      }}
+      onKeyDownCapture={(event) => {
+        if (pending && (event.key.startsWith("Arrow") || event.key === " "))
+          event.preventDefault();
+      }}
+    >
+      <AnswerControl
+        label={label}
+        options={ANSWER_OPTIONS}
+        value={value}
+        onChange={(next) => {
+          if (!pending) void answer(next as AnswerStatus);
+        }}
+      />
+    </fieldset>
+  );
+}
+
 /** The In / Maybe / Out control for a game; only the control in flight is disabled. */
 export function AnswerBlock({
   row,
@@ -618,14 +708,7 @@ export function AnswerBlock({
   const { value, busy, answer, dialog } = useAnswerer(row);
   return (
     <>
-      <fieldset className="player-answer" disabled={busy !== null}>
-        <AnswerControl
-          label={label}
-          options={ANSWER_OPTIONS}
-          value={value}
-          onChange={(next) => void answer(next as AnswerStatus)}
-        />
-      </fieldset>
+      <GameAnswer label={label} value={value} busy={busy} answer={answer} />
       {dialog}
     </>
   );
@@ -824,9 +907,7 @@ export function GameFacts({
       <Fact>
         <b>{clock(row.startsAt, row.timeZone)}</b>
         {row.previousStartsAt ? (
-          <s className="player-was">
-            was {clock(row.previousStartsAt, row.timeZone)}
-          </s>
+          <s className="player-was">was {previousTime(row)}</s>
         ) : null}
       </Fact>
       {place && row.place ? <Fact>{row.place}</Fact> : null}
@@ -834,16 +915,29 @@ export function GameFacts({
   );
 }
 
-/** Still in / Out for a game whose time moved. */
+/** A Maybe remains a Maybe when confirmed, just as on the reminder. */
 export function Reconfirm({ row }: { row: PlayerGameRow }) {
-  const { isBusy, stillIn, answer, dialog } = useAnswerer(row);
+  const { busy, stillIn, answer, dialog } = useAnswerer(row);
+  const previous = row.mine?.status;
+  if (row.state !== "scheduled") return null;
   return (
     <div className="player-pair">
-      <Button disabled={isBusy("still-in")} onClick={() => void stillIn()}>
-        {STILL_IN}
+      <Button
+        disabled={busy !== null}
+        onClick={() => void (previous === "in" ? stillIn() : answer("in"))}
+      >
+        {previous === "in" ? STILL_IN : "In"}
       </Button>
-      <Button disabled={isBusy("out")} onClick={() => void answer("out")}>
-        Out
+      <Button
+        disabled={busy !== null}
+        onClick={() =>
+          void (previous === "maybe" ? stillIn() : answer("maybe"))
+        }
+      >
+        {previous === "maybe" ? "Still maybe" : "Maybe"}
+      </Button>
+      <Button disabled={busy !== null} onClick={() => void answer("out")}>
+        {previous === "out" ? "Still out" : "Out"}
       </Button>
       {dialog}
     </div>

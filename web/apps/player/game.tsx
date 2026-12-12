@@ -19,7 +19,6 @@ import {
   WAITLIST,
 } from "../../../src/copy";
 import {
-  AnswerControl,
   CapacityTicks,
   countRoll,
   FactsRow,
@@ -50,7 +49,6 @@ import {
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
-  type AnswerStatus,
   gameQuery,
   meQuery,
   type PlayerGame,
@@ -59,12 +57,12 @@ import {
 } from "./api";
 import { PlayerApp } from "./app";
 import {
-  ANSWER_OPTIONS,
   ClashLine,
   clock,
   DutyLine,
   dateShort,
   dayKey,
+  GameAnswer,
   GameClock,
   GameStatusBadge,
   GuestGame,
@@ -77,6 +75,7 @@ import {
   PlayerLoading,
   PuckDrop,
   plural,
+  previousTime,
   Reconfirm,
   relativeDay,
   SubReply,
@@ -202,7 +201,7 @@ function HeroBlock({
   const moved = row.previousStartsAt ? (
     <span className="pgame-moved">
       <TimeChangedBadge />
-      <s>was {clock(row.previousStartsAt, zone)}</s>
+      <s>was {previousTime(row, zone)}</s>
     </span>
   ) : null;
   const countdown =
@@ -255,6 +254,11 @@ function NoteModal({
 }) {
   const { busy, write } = useWrite();
   const [note, setNote] = useState(row.mine?.note ?? "");
+  const [seen] = useState({
+    gameId: row.id,
+    expectedVersion: row.mine?.version ?? null,
+    expectedStartsAt: row.startsAt,
+  });
   // The timing the sheet opened with: it is sent only when the player changes it here.
   const [first] = useState<Timing>(
     timingOf(row.mine?.late ?? false, row.mine?.leavesEarly ?? false),
@@ -263,7 +267,7 @@ function NoteModal({
   const timed = row.mine?.status !== "out";
   return (
     <Modal
-      title="Add note"
+      title={row.mine?.note ? "Edit note" : "Add note"}
       onClose={onClose}
       busy={busy !== null}
       footer={
@@ -288,14 +292,14 @@ function NoteModal({
         onSubmit={async (event) => {
           event.preventDefault();
           const outcome = await write("note", "note", {
-            gameId: row.id,
+            ...seen,
             note: note.trim(),
             ...(timed && timing !== first ? { timing } : {}),
           });
           if (outcome.ok) {
             onClose();
-            toast("Note saved. Captains will see it.");
-          }
+            toast("Note saved.");
+          } else if (outcome.kind === "changed") onClose();
         }}
       >
         {timed ? (
@@ -309,6 +313,7 @@ function NoteModal({
         <Field label="Note">
           <textarea
             rows={3}
+            maxLength={60}
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
@@ -366,14 +371,7 @@ function MyBar({ data }: { data: PlayerGame }) {
           <Reconfirm row={row} />
         ) : (
           <div className="pgame-mine__bar">
-            <fieldset className="player-answer" disabled={busy !== null}>
-              <AnswerControl
-                label="Your answer"
-                options={ANSWER_OPTIONS}
-                value={value}
-                onChange={(next) => void answer(next as AnswerStatus)}
-              />
-            </fieldset>
+            <GameAnswer value={value} busy={busy} answer={answer} />
             <div className="pgame-mine__acts">
               {noteButton}
               {late ? (
