@@ -26,6 +26,7 @@ fixture.equipment ??= {
 };
 const guild = "100000000000000002";
 const server = { id: guild, name: "North Shore" };
+const second = { id: "100000000000000009", name: "Harbor Hockey" };
 const ALL = ["team", "sharpening", "stick-puck"];
 await fs.mkdir(output, { recursive: true });
 
@@ -99,6 +100,7 @@ try {
           : role === "captain"
             ? [{ ...server, ...staff, member: true }]
             : [];
+      if (label.endsWith("-schedule")) listing.push({ ...second, ...staff });
       const actor = { id: "100000000000000010", name: "Vlad" };
       page.on("request", (request) => {
         const { pathname } = new URL(request.url());
@@ -256,8 +258,11 @@ try {
             enabledModules,
             ...grants(),
             settings: grants().operator || grants().manager,
-            guildId: guild,
-            server,
+            guildId: new URL(r.request().url()).searchParams.get("guild"),
+            server:
+              new URL(r.request().url()).searchParams.get("guild") === second.id
+                ? second
+                : server,
             csrf: fixture.csrf,
             teams: [],
             hollows: [],
@@ -439,18 +444,54 @@ try {
                 `${size} organizer sees ${name}`,
               );
           }
-          await scheduleButton(page).click();
-          const dialog = page.getByRole("dialog", { name: "Schedule session" });
-          await dialog.locator('[name="description"]').fill("Open skate");
-          await dialog.locator('[name="date"]').fill("2030-02-03");
-          await dialog.locator('[name="time"]').fill("18:00");
-          await dialog.locator('[name="slots"]').fill("5");
+          await shot("start");
+          await page
+            .getByRole("button", { name: "Import", exact: true })
+            .click();
+          const importing = page.getByRole("dialog", {
+            name: "Import schedule",
+          });
+          await importing.waitFor();
+          await page.keyboard.press("Escape");
+          await importing.waitFor({ state: "hidden" });
+          const form = page.getByRole("form", { name: "Schedule session" });
+          const buttons = form.locator(".schedule-days button");
+          assert.equal(await buttons.count(), 7);
+          for (const button of await buttons.all()) {
+            const box = await button.boundingBox();
+            assert.ok(box.width >= 44 && box.height >= 44, JSON.stringify(box));
+          }
+          const date = buttons.nth(2);
+          await date.click();
+          const input = (name) => form.locator(`[name="${name}"]`);
+          assert.ok(await input("date").inputValue());
+          assert.equal(await date.getAttribute("aria-pressed"), "true");
+          await input("description").fill("Open skate");
+          await input("date").fill("2030-02-03");
+          await input("time").fill("18:00");
+          await input("slots").fill("5");
+          // A refused schedule must leave all fields in place for a correction.
+          await page.route(
+            `${origin}/api/action**`,
+            (route) =>
+              route.fulfill({
+                status: 400,
+                json: { error: "Choose a Discord channel." },
+              }),
+            { times: 1 },
+          );
+          await scheduleButton(form).click();
+          await form.getByText("Choose a Discord channel.").waitFor();
+          assert.equal(await input("description").inputValue(), "Open skate");
+          assert.equal(await input("date").inputValue(), "2030-02-03");
+          assert.equal(await input("time").inputValue(), "18:00");
+          assert.equal(await input("slots").inputValue(), "5");
+          await shot("refused");
           const refreshed = page.waitForResponse(
             (response) => new URL(response.url()).pathname === "/api/dashboard",
           );
-          await scheduleButton(dialog).click();
+          await scheduleButton(form).click();
           await refreshed;
-          await dialog.waitFor({ state: "hidden" });
           await page
             .getByRole("status")
             .filter({ hasText: "1 session scheduled." })
@@ -459,6 +500,25 @@ try {
           assert.equal(writes[0].sessions[0].slots, 5);
           await noPrivateWork(page);
           await shot("receipt");
+          assert.equal(await input("description").inputValue(), "");
+          await input("description").fill("North Shore practice");
+          await page
+            .getByRole("button", { name: "Switch server, North Shore" })
+            .click();
+          await page
+            .getByRole("dialog", { name: "Switch server" })
+            .getByRole("button", { name: second.name })
+            .click();
+          await page.waitForURL(
+            (url) => url.searchParams.get("guild") === second.id,
+          );
+          await page
+            .getByRole("button", { name: "Switch server, Harbor Hockey" })
+            .waitFor();
+          await form.waitFor();
+          assert.equal(await input("description").inputValue(), "");
+          assert.equal(await page.getByText("1 session scheduled.").count(), 0);
+          await noPrivateWork(page);
         },
       );
     }
