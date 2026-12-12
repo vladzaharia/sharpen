@@ -1,7 +1,3 @@
-import { pickServer } from "./core/app-selection";
-
-export { pickServer } from "./core/app-selection";
-
 import {
   checkedReturn,
   cookie,
@@ -11,9 +7,10 @@ import {
   type SignedIn,
   safeReturnPath,
 } from "./auth";
+import { directAppPath } from "./core/app-selection";
 import { APPS, type AppId, type AppTeam } from "./core/apps";
 import type { Env } from "./env";
-import { appUrl, authUrl, publicUrl } from "./hosts";
+import { authUrl, publicUrl } from "./hosts";
 import type { PlayerIdentity } from "./player/registration";
 import { isSnowflake } from "./protocol";
 import { SERVER_SIGNATURE } from "./server-link";
@@ -162,18 +159,13 @@ export async function landing(
   }
   if (next) return publicUrl(next, url.origin);
   const list = await listApps(session, env).catch(() => null);
-  const others = list?.apps.filter((item) => !item.fallback) ?? [];
-  const app =
-    others.length === 1
-      ? others[0]
-      : others.length === 0
-        ? list?.apps[0]
-        : undefined;
   const saved = cookie(request, "sharpen_server");
-  const server =
-    app &&
-    pickServer(app.servers, isSnowflake(saved) ? saved : undefined, guild);
-  if (app && server) return appUrl(app.route, url.origin, server.guildId);
+  const direct = directAppPath(
+    list?.apps ?? [],
+    isSnowflake(saved) ? saved : undefined,
+    guild,
+  );
+  if (direct) return publicUrl(direct, url.origin);
   return page === "/apps"
     ? null
     : publicUrl(

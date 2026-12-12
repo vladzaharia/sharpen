@@ -1,6 +1,6 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { appUrl, authUrl, publicUrl } from "../src/hosts";
+import { authUrl, publicUrl } from "../src/hosts";
 import docs from "../web/generated/docs.json";
 import page from "../web/site/page.html?raw";
 import { outbound } from "./setup";
@@ -258,7 +258,7 @@ describe("the guides under /docs", () => {
       "/apps/player",
       "/apps/sharpening",
     ])
-      expect(html, route).toContain(`href="${appUrl(route, apex)}"`);
+      expect(html, route).toContain(`href="${publicUrl(route, apex)}"`);
   });
 
   it("keeps sign-in and app links on the one host in single-host mode", async () => {
@@ -266,7 +266,7 @@ describe("the guides under /docs", () => {
     expect(html).toContain(`href="${authUrl(origin, "/apps")}"`);
     expect(authUrl(origin, "/apps")).toContain("/signin?next=%2Fapps");
     for (const route of ["/dashboard", "/apps/gameday"])
-      expect(html, route).toContain(`href="${appUrl(route, origin)}"`);
+      expect(html, route).toContain(`href="${publicUrl(route, origin)}"`);
   });
 
   it("serves each guide at its canonical URL with direct navigation", async () => {

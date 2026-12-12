@@ -155,8 +155,3 @@ export function authUrl(
     : "";
   return `${originOf(origin, "auth")}${path}?next=${encodeURIComponent(next)}${named}`;
 }
-
-/** The address an app opens at, in one server when `guild` is given. Apps are served where `publicUrl` puts them; when an app moves to its own host, this is the one place that follows. */
-export function appUrl(route: string, origin: string, guild?: string): string {
-  return publicUrl(guild ? `${route}?guild=${guild}` : route, origin);
-}
