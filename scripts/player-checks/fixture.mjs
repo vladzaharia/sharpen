@@ -908,7 +908,7 @@ export function sharpeningPayload(now, o = {}) {
       },
       {
         id: "s-open",
-        description: "Tuesday",
+        description: "Open skate",
         startsAt: now + 4 * DAY,
         endsAt: now + 4 * DAY + 3600,
         channelId: "c1",
@@ -922,7 +922,7 @@ export function sharpeningPayload(now, o = {}) {
       },
       {
         id: "s-full",
-        description: "Wednesday",
+        description: "Practice",
         startsAt: now + 5 * DAY,
         endsAt: now + 5 * DAY + 3600,
         channelId: "c1",

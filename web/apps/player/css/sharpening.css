@@ -1,12 +1,11 @@
-/* Sharpening tab: my next slot, open sessions, my skates, history, and the reserve layer. */
 @layer features {
   .player-sharp {
     display: grid;
-    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
     align-items: start;
     min-inline-size: 0;
-    inline-size: min(100%, 46rem);
-    margin-inline: auto;
+    max-inline-size: 46rem;
   }
   .player-sharp__side,
   .player-sharp__main {
@@ -18,167 +17,115 @@
   .player-sharp__history {
     order: 2;
   }
-  .player-sharp__panel {
-    padding: 0;
-    gap: 0;
-  }
-  .player-sharp__panel .panel-heading {
-    padding: 0.75rem 1rem;
-    border-block-end: 1px solid var(--line);
-  }
-  .player-sharp__panel .player-facts {
-    overflow-wrap: anywhere;
-  }
-  @container (max-width: 22rem) {
-    .player-sharp__panel .player-teams .crest {
-      display: none;
-    }
-  }
   .player-sharp__next {
-    position: relative;
     display: grid;
-    gap: 0.9rem;
-    padding: 1rem;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
+    align-items: center;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    container: booking / inline-size;
   }
-  .player-sharp__when {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    font-size: var(--text-xl);
-    font-weight: var(--weight-strong);
-    line-height: var(--leading-tight);
-  }
-  .player-sharp__clock {
-    color: var(--accent);
-  }
-  .player-sharp__facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1.25rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
+  .player-sharp__when,
+  .player-sharp__facts,
+  .player-sharp__request,
   .player-sharp__hollow {
     display: flex;
-    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
-    min-block-size: 3.25rem;
-    padding: 0.75rem 1rem;
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
-  .player-sharp__hollow + .player-sharp__hollow {
+  .player-sharp__when {
+    border-inline-start: 4px solid var(--action);
+    padding-inline-start: 12px;
+  }
+  .player-sharp__when > div {
+    display: grid;
+    gap: 3px;
+  }
+  .player-sharp__when .nr-seg {
+    --reading: clamp(2.2rem, 12cqi, 3.25rem);
+    color: var(--ink);
+  }
+  .player-sharp__facts {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+    font-size: var(--text-action);
+    color: var(--muted);
+  }
+  .player-sharp__facts b {
+    color: var(--ink);
+  }
+  .player-sharp__panel {
+    padding: 0;
+    gap: 6px;
+    background: transparent;
+  }
+  .player-sharp__panel .panel-heading {
+    min-block-size: var(--control-height);
+  }
+  .player-sharp__panel .player-rows:has(> :nth-child(2)) {
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+  }
+  .player-sharp__panel .player-row {
+    row-gap: 4px;
+  }
+  .player-sharp__panel .player-row:only-child {
+    padding-inline: 0;
+    border-block-start: 1px solid var(--line);
+  }
+  .player-sharp__opening .player-teams {
+    min-block-size: 32px;
+  }
+  .player-sharp__hollow,
+  .player-sharp__request {
+    padding: 12px var(--space);
+    min-block-size: 56px;
+  }
+  .player-sharp__hollow + .player-sharp__hollow,
+  .player-sharp__request {
     border-block-start: 1px solid var(--line);
   }
   .player-sharp__hollow b {
-    color: var(--ink);
     font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
   }
   .player-sharp__unknown {
-    color: var(--dim);
-    font-size: var(--text-md);
-  }
-  .player-sharp__request {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    min-block-size: 3.5rem;
-    padding: 0.75rem 1rem;
-    border-block-start: 1px solid var(--line);
+    color: var(--muted);
   }
   .player-sharp__request > div {
     display: grid;
-    gap: 0.25rem;
     min-inline-size: 0;
+    gap: 4px;
   }
-  .player-sharp__session {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .player-sharp__change {
-    display: grid;
-    gap: 0.75rem;
-    padding-block-start: 1rem;
-    border-block-start: 1px solid var(--line);
-  }
-  .player-sharp__blades {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.75rem;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .player-sharp__blades > svg {
-    flex: none;
-    inline-size: 1.25rem;
-    block-size: 1.25rem;
-    margin-block-start: 0.35rem;
-    color: var(--dim);
-  }
-  .player-sharp__blades figure {
-    display: grid;
-    justify-items: center;
-    gap: 0.25rem;
-    margin: 0;
-  }
-  .player-sharp__blades figcaption b {
-    color: var(--ink);
-    font-weight: var(--weight-strong);
-  }
-  .player-sharp__blade {
-    inline-size: 6rem;
-    block-size: 1.75rem;
-    color: var(--dim);
-  }
-  .player-sharp__blades figure:last-child .player-sharp__blade {
-    color: var(--accent);
-    transform-origin: left;
-    animation: player-sharp-cut 400ms var(--motion-ease) 120ms backwards;
-  }
-  .player-sharp__shift {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .player-sharp__shift > svg {
-    inline-size: 1rem;
-    block-size: 1rem;
-    color: var(--dim);
-  }
-  .player-sharp__rule {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  @keyframes player-sharp-cut {
-    from {
-      clip-path: inset(0 100% 0 0);
+  @container player-rows (max-width: 23rem) {
+    .player-sharp__opening .player-teams {
+      gap: 4px;
+    }
+    .player-sharp__opening .crest {
+      display: none;
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .player-sharp__blades figure:last-child .player-sharp__blade {
-      animation: none;
+  @container player-rows (width < 21rem) {
+    .player-sharp__opening {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .player-sharp__opening .player-row__action {
+      display: grid;
+      justify-self: stretch;
+      grid-column: 1 / -1;
     }
   }
-  @media (min-width: 64rem) {
+  @container player (min-width: 45rem) {
     .player-sharp--split {
-      inline-size: 100%;
-      grid-template-columns: minmax(20rem, 36%) minmax(0, 1fr);
-      gap: 1.5rem;
+      max-inline-size: none;
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      gap: clamp(26px, 3.2dvw, 48px);
     }
     .player-sharp--split > :is(.player-sharp__side, .player-sharp__main) {
       display: grid;
-      gap: 1rem;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
       align-content: start;
       min-inline-size: 0;
     }
