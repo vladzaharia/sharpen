@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
-import { APP_NAMES } from "../src/core/app-names.ts";
+import { APP_NAMES, appMarkPath } from "../src/core/app-names.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -59,8 +59,14 @@ const cases = {
         route: "/apps/player",
         embedded: "browser",
         servers: [
-          server(first, "North Shore", "No games yet"),
-          server(second, "Harbor Hockey", "No games yet"),
+          {
+            ...server(first, "North Shore", "No games yet"),
+            identity: { name: "Morgan Lee", number: "00" },
+          },
+          {
+            ...server(second, "Harbor Hockey", "No games yet"),
+            identity: { name: "Morgan Bennett", number: "17" },
+          },
         ],
       },
       gameday(
@@ -124,12 +130,14 @@ try {
         await page.goto(`${origin}/apps?from=app`);
       }
       await page
-        .getByRole("heading", { name: "Home base", exact: true })
+        .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
       if (name === "none") {
-        await page.getByText("No apps.").waitFor();
-        await page.getByRole("link", { name: "My profile" }).waitFor();
-        await page.getByRole("button", { name: "Sign out" }).waitFor();
+        await page.getByText("No apps available for this account.").waitFor();
+        await page.getByRole("link", { name: "App guide" }).waitFor();
+        await page
+          .getByRole("link", { name: "Account", exact: true })
+          .waitFor();
       } else {
         // The heading shows before the rows have rendered: wait for the last row.
         await page
@@ -138,6 +146,13 @@ try {
           .waitFor();
         const rows = await page.locator(".app-row").count();
         assert.equal(rows, list.apps.length);
+        for (const app of list.apps) {
+          const mark = page.locator(
+            `.app-row img[src="${appMarkPath(app.id)}"]`,
+          );
+          assert.equal(await mark.count(), 1, app.name);
+          await mark.evaluate((img) => img.decode());
+        }
         const select = await page
           .getByRole("combobox", { name: "Server" })
           .count();
@@ -145,7 +160,18 @@ try {
           list.apps.flatMap((app) => app.servers.map((item) => item.guildId)),
         );
         assert.equal(select, servers.size > 1 ? 1 : 0);
+        if (servers.size === 1)
+          await page
+            .locator(".launcher-server")
+            .filter({ hasText: "North Shore" })
+            .waitFor();
         if (name === "several") {
+          await page
+            .getByRole("link", {
+              name: "My profile, Morgan Lee, number 00",
+              exact: true,
+            })
+            .waitFor();
           const player = page.getByRole("link", { name: /^Stride / });
           assert.equal(
             await player.getAttribute("href"),
@@ -168,6 +194,16 @@ try {
         await page.screenshot({
           path: `${output}/launcher-select-${size}.png`,
         });
+        await page.getByRole("option", { name: /Harbor Hockey/ }).click();
+        const profile = page.getByRole("link", {
+          name: "My profile, Morgan Bennett, number 17",
+        });
+        await profile.waitFor();
+        assert.match(await profile.getAttribute("href"), new RegExp(second));
+        assert.equal(
+          await page.getByText("Morgan Lee", { exact: true }).count(),
+          0,
+        );
       }
       await context.close();
     }

@@ -40,9 +40,9 @@ import {
   myLineWords,
   NoShowBadge,
   needsAnswer,
-  numberWord,
   opponentTeam,
   ownTeam,
+  PlayerEmpty,
   PlayerLoading,
   plural,
   Reconfirm,
@@ -212,7 +212,6 @@ function UpcomingRow({
           <s>was {clock(row.previousStartsAt, row.timeZone)}</s>
         </p>
       ) : null}
-      {waitlist ? <p className="player-game__chirp">Bag by the door.</p> : null}
       {row.duties.map((duty) => (
         <DutyLine className="player-game__note" duty={duty} key={duty} />
       ))}
@@ -223,7 +222,23 @@ function UpcomingRow({
 }
 
 function Upcoming({ data }: { data: PlayerGames }) {
-  if (!data.games.length) return <Empty>No games coming up.</Empty>;
+  const { guild } = useWorkspace();
+  if (!data.games.length)
+    return (
+      <PlayerEmpty
+        action={
+          <Link
+            className="button button--primary"
+            to={playerPaths.schedule}
+            search={scopedSearch({}, guild)}
+          >
+            View schedule
+          </Link>
+        }
+      >
+        No games coming up.
+      </PlayerEmpty>
+    );
   const divider = data.divider;
   const before =
     divider === null
@@ -254,25 +269,12 @@ function Upcoming({ data }: { data: PlayerGames }) {
   );
 }
 
-/** One short chirp after my line in a result, only where it is true. */
-function resultChirp(row: PlayerGameRow, word: string | null) {
-  const line = row.myLine;
-  if (line?.goalie)
-    return line.goalsAgainst === 0 && line.saves > 0
-      ? "Nothing got past the pads."
-      : null;
-  if (word === "Loss") return "Short memory.";
-  if (line && line.assists >= 2 && line.assists > line.goals)
-    return "The apples are carrying.";
-  return null;
-}
-
 function Results({ data }: { data: PlayerGames }) {
-  if (!data.games.length) return <Empty>No games played yet. Fresh ice.</Empty>;
+  if (!data.games.length) return <Empty>No games played yet.</Empty>;
   return (
     <Panel>
       <ul className="player-rows player-games__list" aria-label="Results">
-        {data.games.map((row, index) => {
+        {data.games.map((row) => {
           const result = row.result;
           const gf = result?.goalsFor ?? null;
           const ga = result?.goalsAgainst ?? null;
@@ -285,8 +287,6 @@ function Results({ data }: { data: PlayerGames }) {
                 ? "Loss"
                 : "Tie";
           const words = myLineWords(row.myLine);
-          // One chirp for the list: the latest result carries it.
-          const chirp = words && index === 0 ? resultChirp(row, word) : null;
           return (
             <GameItem key={row.id}>
               <Listing
@@ -309,9 +309,6 @@ function Results({ data }: { data: PlayerGames }) {
               {words || row.mark ? (
                 <p className="player-game__line">
                   {row.mark ? <NoShowBadge /> : <span>{words}</span>}
-                  {chirp ? (
-                    <span className="player-game__chirp">{chirp}</span>
-                  ) : null}
                 </p>
               ) : null}
             </GameItem>
@@ -361,29 +358,22 @@ function Leaders({ data }: { data: PlayerGames }) {
   const [all, setAll] = useState(false);
   const leaders = data.leaders;
   if (!leaders || (!leaders.points.length && !leaders.goalies.length))
-    return <Empty>{LEADERS_EMPTY}. Fresh ice.</Empty>;
+    return <Empty>{LEADERS_EMPTY}.</Empty>;
   const skaters = leaders.points;
   const shown = all ? skaters : skaters.slice(0, SHOWN);
   const top = [...skaters].sort((a, b) => b.goals - a.goals)[0];
-  const chirp =
+  const goalLeader =
     top && top.goals > 1
-      ? [
-          `${top.name.split(" ")[0]} leads with ${plural(top.goals, "goal")}.`,
-          `Bar down, ${numberWord(top.goals)} times.`,
-        ]
+      ? `${top.name.split(" ")[0]} leads with ${plural(top.goals, "goal")}.`
       : null;
   const goalies = leaders.goalies;
   const shutouts = goalies.some((line) => line.shutouts !== undefined);
   const best = [...goalies].sort(
     (a, b) => (b.shutouts ?? 0) - (a.shutouts ?? 0),
   )[0];
-  const goalieChirp =
-    best && (best.shutouts ?? 0) > 0
-      ? [
-          `${best.name.split(" ")[0]} has ${plural(best.shutouts ?? 0, "shutout")}.`,
-          "Nothing got past the pads.",
-        ]
-      : null;
+  const shutoutLeader = best?.shutouts
+    ? `${best.name.split(" ")[0]} has ${plural(best.shutouts, "shutout")}.`
+    : null;
   return (
     <div className="player-leaders">
       {skaters.length ? (
@@ -399,11 +389,11 @@ function Leaders({ data }: { data: PlayerGames }) {
                 <th scope="col">A</th>
                 <th scope="col">P</th>
               </tr>
-              {chirp ? (
-                <tr className="player-table__chirp">
+              {goalLeader ? (
+                <tr className="player-table__summary">
                   <td colSpan={5}>
-                    <p className="player-chirp">
-                      <b>{chirp[0]}</b> {chirp[1]}
+                    <p className="player-note">
+                      <b>{goalLeader}</b>
                     </p>
                   </td>
                 </tr>
@@ -457,11 +447,11 @@ function Leaders({ data }: { data: PlayerGames }) {
                 <th scope="col">Sv%</th>
                 {shutouts ? <th scope="col">SO</th> : null}
               </tr>
-              {goalieChirp ? (
-                <tr className="player-table__chirp">
+              {shutoutLeader ? (
+                <tr className="player-table__summary">
                   <td colSpan={shutouts ? 4 : 3}>
-                    <p className="player-chirp">
-                      <b>{goalieChirp[0]}</b> {goalieChirp[1]}
+                    <p className="player-note">
+                      <b>{shutoutLeader}</b>
                     </p>
                   </td>
                 </tr>

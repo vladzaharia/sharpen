@@ -36,7 +36,7 @@ describe("server link signature", () => {
   });
   it("is 22 base64url characters and verifies only for its own server", () => {
     const signature = signServer(secret, guild);
-    expect(signature).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(signature).toBe("Y8oa24ndSwQvBITS0mq7pg");
     expect(validServerSignature(secret, guild, signature)).toBe(true);
     expect(validServerSignature(secret, "100000000000000556", signature)).toBe(
       false,

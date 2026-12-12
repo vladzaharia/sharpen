@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="256" height="256">
+  <title>Bench</title>
+  <defs>
+    <path id="letter" d="M1.25 1H10.25L13.25 4V6.25L12 7.5L14.5 10V12L11.5 15H1.25Z M4.5 3.75V6.25H8.75L10 5L8.75 3.75Z M4.5 9.25V12H9.5L10.875 10.625L9.5 9.25Z"/>
+    <clipPath id="upper"><path d="M-1 -1H17V5L6 16H-1Z"/></clipPath>
+    <clipPath id="lower"><path d="M7.5 16L17 6.5V17H7.5Z"/></clipPath>
+  </defs>
+  <g stroke-width=".5" stroke-linejoin="round" fill-rule="evenodd">
+    <use href="#letter" fill="#F2F5F4" stroke="#F2F5F4" clip-path="url(#upper)"/>
+    <use href="#letter" fill="#169B88" stroke="#169B88" clip-path="url(#lower)"/>
+  </g>
+</svg>

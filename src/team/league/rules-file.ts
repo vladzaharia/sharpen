@@ -1,10 +1,10 @@
 import type { Core } from "../../core/module";
 import { mondayOf } from "../../local-time";
+import { sha256Hex } from "../../sha256";
 import { teamZone } from "./active";
 import { idOf, leagueDate, type Planner, resolver } from "./plan";
 import type { FeedResponse } from "./provider";
 import { leagueSource, type SourceLink } from "./source";
-import { sha256Hex } from "./util";
 
 /** Where a league's changed file is remembered, for the rules page's notice. */
 export const fileChangedKey = (setId: string) => `rules-file-changed:${setId}`;

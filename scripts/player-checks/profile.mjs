@@ -60,6 +60,7 @@ function mine(now, kind) {
     registration,
     kind: "skater",
     positions: ["W", "C"],
+    skates: { current: "1/2″", preferred: "5/8″" },
     leagueSuggestions: [],
     accessAsks: [],
     teams,
@@ -120,7 +121,15 @@ function mine(now, kind) {
       discipline: { suspensions: [], next: null, threePenalty: 0, majors: 1 },
     };
   if (kind === "empty")
-    return { ...skater, stats: [], lastGames: [], teams: [teams[0]] };
+    return {
+      ...skater,
+      numeral: "0",
+      registration: { ...registration, teamId: null, customTeam: "Rain City" },
+      stats: [],
+      lastGames: [],
+      teams: [],
+      skates: { current: null, preferred: "5/8″" },
+    };
   if (kind === "none")
     return {
       ...skater,
@@ -139,6 +148,21 @@ function theirs(now, kind) {
     endsAt: now + 2 * DAY + 3600,
     opponent: "Wolves",
   });
+  if (kind === "limited")
+    return {
+      ...base,
+      personId: "p9",
+      name: "Sam Ortiz",
+      numeral: "",
+      kind: null,
+      positions: [],
+      teams: [],
+      stats: [],
+      lastGames: [],
+      nextTogether: null,
+      canMessage: false,
+      gameDay: false,
+    };
   return {
     ...base,
     personId: "p9",
@@ -252,7 +276,7 @@ export default async function ({ browser, origin, output }) {
     "loading",
     "failure",
   ];
-  const theirStates = ["skater", "goalie"];
+  const theirStates = ["skater", "goalie", "limited"];
   for (const width of widths) {
     for (const kind of mineStates) {
       const { page, context } = await open(browser, origin, width, kind);
@@ -264,6 +288,15 @@ export default async function ({ browser, origin, output }) {
       if (kind === "skater") {
         await page.getByRole("heading", { name: "Kim Lee" }).waitFor();
         await page.getByRole("button", { name: "Edit" }).waitFor();
+        await page.getByText("Wing, Center", { exact: true }).waitFor();
+        const details = page.getByRole("complementary", {
+          name: "Player details",
+        });
+        await details.getByRole("heading", { name: "Teams" }).waitFor();
+        await details.getByText("Blue Team", { exact: true }).waitFor();
+        await details.getByRole("heading", { name: "My skates" }).waitFor();
+        await details.getByText("1/2″", { exact: true }).waitFor();
+        await details.getByText("5/8″", { exact: true }).waitFor();
         await page.getByRole("heading", { name: "Season" }).waitFor();
         await page.getByText("By team").waitFor();
         await page.getByText("Penalty minutes").waitFor();
@@ -306,9 +339,22 @@ export default async function ({ browser, origin, output }) {
           await page.getByRole("button", { name: "Record appeal" }).count(),
           0,
         );
-      } else if (kind === "empty")
+      } else if (kind === "empty") {
         await page.getByText("No games played yet.").waitFor();
-      else if (kind === "none") {
+        await page
+          .locator(".profile-head")
+          .getByRole("img", { name: "Jersey 0, you" })
+          .waitFor();
+        await page.getByText("Rain City", { exact: true }).waitFor();
+        assert.equal(
+          await page.getByRole("heading", { name: "Season" }).count(),
+          0,
+        );
+        assert.equal(
+          await page.getByText("On skates", { exact: true }).count(),
+          0,
+        );
+      } else if (kind === "none") {
         await page.getByText("You’re not registered yet.").waitFor();
         await page.getByRole("button", { name: "Register" }).waitFor();
       } else if (kind === "loading")
@@ -320,6 +366,13 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/profile-${kind}-${width}.png`,
         fullPage: true,
       });
+      if (kind === "empty") {
+        await page.getByRole("link", { name: "Upcoming games" }).click();
+        await page.waitForURL(playerUrl(origin, "/games"));
+        await page
+          .getByRole("button", { name: "Upcoming", exact: true })
+          .waitFor();
+      }
       assert.deepEqual(errors, []);
       await context.close();
     }
@@ -328,7 +381,13 @@ export default async function ({ browser, origin, output }) {
       await page.goto(playerUrl(origin, "/players/p9"), {
         waitUntil: "domcontentloaded",
       });
-      await page.getByRole("heading", { name: "Next game" }).waitFor();
+      await page
+        .getByRole("heading", {
+          name: kind === "goalie" ? "Dee Moss" : "Sam Ortiz",
+        })
+        .waitFor();
+      if (kind !== "limited")
+        await page.getByRole("heading", { name: "Next game" }).waitFor();
       assert.equal(await page.locator("h1").textContent(), "Player");
       // A teammate's page never shows penalty minutes, reliability or settings.
       for (const word of [
@@ -336,9 +395,23 @@ export default async function ({ browser, origin, output }) {
         "Answered",
         "No-shows",
         "Settings",
+        "My skates",
+        "Upcoming games",
       ])
         assert.equal(await page.getByText(word).count(), 0, word);
-      if (kind === "goalie") {
+      if (kind === "limited") {
+        await page.getByText("No games played yet.").waitFor();
+        assert.equal(
+          await page.locator(".profile-head .jersey-disc").count(),
+          0,
+        );
+        assert.equal(
+          await page
+            .getByRole("complementary", { name: "Player details" })
+            .count(),
+          0,
+        );
+      } else if (kind === "goalie") {
         await page
           .locator(".profile-stat span[aria-hidden]", {
             hasText: "Games in goal",
@@ -389,8 +462,10 @@ export default async function ({ browser, origin, output }) {
       width,
       "skater",
     );
+    const fields = meFields(state.now);
+    fields.teams[1].numeral = "00";
     await page.route(`${origin}/api/player/me*`, (route) =>
-      route.fulfill({ json: meFields(state.now) }),
+      route.fulfill({ json: fields }),
     );
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -401,8 +476,8 @@ export default async function ({ browser, origin, output }) {
     await page.getByText("Hawks").first().waitFor();
     const roles = await page.locator(".profile-teams__role").allTextContents();
     assert.equal(roles.length, 2);
-    assert.match(roles[0], /^Captain.*#19$/);
-    assert.match(roles[1], /^#19$/);
+    assert.equal(roles[0], "Captain");
+    assert.equal(roles[1], "#00");
     await page.getByText("Won 5–3").waitFor();
     await page.getByText("Lost 1–2").waitFor();
     await settled(page);

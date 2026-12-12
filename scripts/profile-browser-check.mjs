@@ -1963,6 +1963,8 @@ try {
         if (payload.action === "player-account-unlink") playersMerged = false;
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
       }
+      if (u.pathname === "/api/setup")
+        return route.fulfill({ json: { offered: false } });
       // No tour is offered here: the tours have their own check.
       if (u.pathname === "/api/tours")
         return route.fulfill({
@@ -4183,7 +4185,7 @@ try {
     await page.getByRole("button", { name: "Options", exact: true }).click();
     assert.equal(
       await page
-        .getByRole("link", { name: "Home base", exact: true })
+        .getByRole("link", { name: "My apps", exact: true })
         .getAttribute("href"),
       "/apps?from=app",
     );
@@ -4428,10 +4430,8 @@ try {
     await page
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
-    // Home base alone fits the header: no Menu, and no Team or Dashboard links.
-    await header
-      .getByRole("link", { name: "Home base", exact: true })
-      .waitFor();
+    // My apps alone fits the header: no Menu, and no Team or Dashboard links.
+    await header.getByRole("link", { name: "My apps", exact: true }).waitFor();
     assert.equal(await header.getByRole("button", { name: "Menu" }).count(), 0);
     for (const name of ["Games", "Players", "Blue Team", "Dashboard"])
       assert.equal(
@@ -4454,15 +4454,14 @@ try {
         .catch(() => {
           throw new Error(`${device} ${path} opened ${page.url()}`);
         });
-      await page
-        .getByRole("heading", {
-          name:
-            path === "/games/g-next"
-              ? "Ice Owls vs Fog Hawks"
-              : "No game today",
-          exact: true,
-        })
-        .waitFor();
+      const destination =
+        path === "/games/g-next"
+          ? page.getByRole("heading", {
+              name: "Ice Owls vs Fog Hawks",
+              exact: true,
+            })
+          : page.getByRole("heading", { name: "Games", level: 3, exact: true });
+      await destination.waitFor();
     }
     await screenshot("captain-gameday");
     captainOnly = false;

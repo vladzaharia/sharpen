@@ -4,6 +4,7 @@ import { signCookie } from "../src/auth";
 import { type AppContext, type AppGrant, appGrants } from "../src/core/apps";
 import { confirm } from "../src/core/links";
 import { runMigrations } from "../src/core/migrations";
+import { ownPlayerIdentity } from "../src/player/registration";
 import { Profiles } from "../src/profiles";
 import { signServer } from "../src/server-link";
 import type { Actor, Settings } from "../src/settings";
@@ -129,6 +130,38 @@ describe("app grants", () => {
     expect(gameDay(two)?.grant).toMatchObject({
       context: "Purple Team · Blue Team · 2 games today",
       today: true,
+    });
+  });
+
+  it("shows the registered name without a number when the player's current team numbers differ", async () => {
+    await runInDurableObject(workshop(), (_, state) => {
+      runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+      const sql = state.storage.sql;
+      const profiles = new Profiles(sql);
+      const actor = member([]);
+      profiles.ensure(actor);
+      profiles.register(actor.id, { name: "Sam", number: "00", team: "Blue" });
+      const person = profiles.read(actor.id).person.id;
+      const team = profiles.saveTeam({ name: "Owls" });
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'fixture', 'l', 's', 't', 'admin', 1)",
+        team,
+      );
+      sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, 'fixture', 'l', 'p', 'admin', 1)",
+        person,
+      );
+      sql.exec(
+        "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, roster_number, first_seen, last_seen) VALUES ('fixture', 'l', 's', 't', 'p', '7', 1, 1)",
+      );
+      const identity = () => ownPlayerIdentity(sql, actor, true);
+      expect(ownPlayerIdentity(sql, actor, false)).toEqual({
+        name: "Sam",
+        number: "00",
+      });
+      expect(identity()).toEqual({ name: "Sam", number: "" });
+      sql.exec("UPDATE league_roster SET removed_at=2 WHERE player_ref='p'");
+      expect(identity()).toEqual({ name: "Sam", number: "00" });
     });
   });
 

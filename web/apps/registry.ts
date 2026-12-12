@@ -1,12 +1,6 @@
-import type { AppId } from "./run";
+import type { AppId } from "../../src/core/app-names";
 
 /** What the launcher preloads for an app; the server decides who gets it. */
-export const APP_REGISTRY: Record<AppId, { preload?: () => Promise<unknown> }> =
-  {
-    player: {},
-    gameday: {},
-    dashboard: {},
-    sharpening: {
-      preload: () => import("./sharpening/scan-setup"),
-    },
-  };
+export const APP_PRELOAD: Partial<Record<AppId, () => Promise<unknown>>> = {
+  sharpening: () => import("./sharpening/scan-setup"),
+};

@@ -6,7 +6,7 @@ export async function run(h, size) {
   {
     const t = await open(size, (s) => (s.games = []));
     await t.page.goto(url());
-    await t.page.getByText("No game today").waitFor();
+    await t.page.getByRole("heading", { name: "No upcoming games" }).waitFor();
     await noOverflow(t, "none");
     await shot(t, "home-none");
     await t.context.close();
@@ -46,6 +46,9 @@ export async function run(h, size) {
     await shot(t, "home-chooser");
     await red.click();
     await t.page.locator(".gd-choice", { hasText: "Red Team" }).waitFor();
+    await t.page
+      .getByRole("heading", { name: "Next game in 4 days" })
+      .waitFor();
     assert.equal(
       await t.page
         .locator(".gd-choice", { hasText: "Red Team" })
@@ -64,7 +67,7 @@ export async function run(h, size) {
     });
     await t.page.goto(url());
     await t.page.getByText(text).waitFor();
-    await t.page.getByRole("link", { name: "Home base" }).waitFor();
+    await t.page.getByRole("link", { name: "My apps" }).waitFor();
     await shot(t, `home-${name}`);
     await t.context.close();
   }

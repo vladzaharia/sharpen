@@ -17,7 +17,7 @@ import {
   rulebooksOn,
   teamRulebook,
 } from "../src/team/rules/books/team";
-import { seedRules } from "../src/team/rules/store";
+import { SEED_SETS, seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
 import { expectLogs } from "./setup";
@@ -59,7 +59,18 @@ function inServer<T>(
       const sql = state.storage.sql;
       for (const table of NEW_TABLES) sql.exec(`DROP TABLE IF EXISTS ${table}`);
       sql.exec("DELETE FROM _migrations WHERE name = ?", NAME);
-      seedRules(state.storage);
+      const historicalSets = SEED_SETS.map((seed) => ({
+        ...seed,
+        id: seed.previousId,
+        values: seed.values.map((entry) => {
+          if (entry.key === "window_months")
+            return { ...entry, value: { months: 12, rolling: true } };
+          if (entry.key === "match_minimum")
+            return { ...entry, value: { games: 1, openEnded: true } };
+          return entry;
+        }),
+      }));
+      seedRules(state.storage, 0, historicalSets);
       return run(sql, state.storage);
     },
   );

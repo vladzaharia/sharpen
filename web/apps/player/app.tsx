@@ -77,15 +77,6 @@ export function PlayerApp({
                 <span>{label}</span>
               </Link>
             ))}
-            <Link
-              to={playerPaths.rules}
-              search={search}
-              className="player-tab player-tab--rules"
-              activeProps={{ "aria-current": "page", "data-active": "" }}
-            >
-              <BookOpen aria-hidden />
-              <span>{RULES}</span>
-            </Link>
             {gameDay ? (
               <Link
                 to="/apps/gameday"
@@ -96,6 +87,17 @@ export function PlayerApp({
                 <span>{APP_NAMES.gameday}</span>
               </Link>
             ) : null}
+            <div className="player-reference">
+              <Link
+                to={playerPaths.rules}
+                search={search}
+                className="player-tab player-tab--rules"
+                activeProps={{ "aria-current": "page", "data-active": "" }}
+              >
+                <BookOpen aria-hidden />
+                <span>{RULES}</span>
+              </Link>
+            </div>
           </nav>
         </>
       }

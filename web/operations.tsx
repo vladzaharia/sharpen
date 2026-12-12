@@ -67,14 +67,16 @@ function ManagerOverview() {
   const team = useTeamOverview(guild);
   const likely = team.data?.likelySuspensions ?? 0;
   // Teams off, or no game list for this person: say so instead of an empty page.
-  const none =
-    (team.error instanceof ApiError && team.error.status < 500) ||
-    (!!team.data && !(team.data.manager && team.data.games));
+  const refusal =
+    team.error instanceof ApiError && team.error.status < 500
+      ? team.error.message
+      : null;
+  const noSchedule = team.data && !(team.data.manager && team.data.games);
   return (
     <>
       <PageHeading title="Overview" />
-      {none ? (
-        <Empty>No games to show.</Empty>
+      {refusal || noSchedule ? (
+        <Empty>{refusal || "No team schedule available."}</Empty>
       ) : (
         <DateOverview lowRings={0} requests={0} likely={likely} />
       )}

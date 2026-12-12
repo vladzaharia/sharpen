@@ -1,3 +1,4 @@
+import { base64url, hex } from "./bytes";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import {
@@ -20,13 +21,9 @@ import {
   withGuild,
 } from "./web-routes";
 
+export { base64url, hex } from "./bytes";
+
 const encoder = new TextEncoder();
-export function base64url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
 function unbase64(value: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(
     atob(value.replaceAll("-", "+").replaceAll("_", "/")),
@@ -35,11 +32,6 @@ function unbase64(value: string): Uint8Array<ArrayBuffer> {
 }
 export function randomToken(): string {
   return base64url(crypto.getRandomValues(new Uint8Array(32)));
-}
-export function hex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
-    "",
-  );
 }
 async function hmac(secret: string) {
   return crypto.subtle.importKey(

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, RotateCw } from "lucide-react";
 import { useState } from "react";
-import { SETUP_DONE_CHIRP, SLOT_BADGE } from "../../src/copy";
+import { SLOT_BADGE } from "../../src/copy";
 import type { InitStep } from "../../src/core/module-registry";
 import { leagueSourcesQuery } from "../settings/league-source";
 import { Button, Failure, InFlight, StatusBadge } from "../ui";
@@ -14,12 +14,10 @@ import { type SetupData, setupQuery } from "./data";
 /** The last page: what initialising does, its progress, and the way out. */
 export function Finish({
   data,
-  ran,
   onRun,
   onBack,
 }: {
   data: SetupData;
-  ran: boolean;
   onRun: () => void;
   onBack?: () => void;
 }) {
@@ -132,7 +130,6 @@ export function Finish({
         ))}
       </div>
       {write.error && <Failure error={write.error} />}
-      {finished && ran && <p className="setup-chirp">{SETUP_DONE_CHIRP}</p>}
       <div className="actions setup-actions">
         {onBack && (
           <Button disabled={running} onClick={onBack}>
@@ -143,7 +140,7 @@ export function Finish({
           {finished ? (
             <Link
               className="button button--primary"
-              to="/"
+              to="/dashboard"
               search={scopedSearch(search, guild)}
             >
               Open dashboard

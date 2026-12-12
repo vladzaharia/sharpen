@@ -100,7 +100,10 @@ describe("the marketing page at /", () => {
         ),
       )?.[0];
       expect(row).toContain(`src="/app-icons/${id}/mark.svg"`);
-      expect(row).toContain(`>${name}</h3>`);
+      if (id === "gameday") {
+        expect(row).toContain('src="/app-icons/gameday/wordmark.svg"');
+        expect(row).toContain(`alt="${name}"></h3>`);
+      } else expect(row).toContain(`>${name}</h3>`);
     }
     for (const url of [
       "https://docs.sharpen.here/",
@@ -112,7 +115,25 @@ describe("the marketing page at /", () => {
   });
 
   it.each([
+    ["stack", "stack"],
+    ["hone", "hone"],
+    ["unknown", "hone"],
+  ])(
+    "serves the selected napkin for a direct %s link before scripts run",
+    async (take, selected) => {
+      const response = await SELF.fetch(`${origin}/motion/hone?take=${take}`);
+      const html = await response.text();
+      expect(
+        [...html.matchAll(/name="napkin" value="([a-z]+)" checked/g)].map(
+          (radio) => radio[1],
+        ),
+      ).toEqual([selected]);
+    },
+  );
+
+  it.each([
     ["/motion", "Homepage motion review", 16],
+    ["/motion/hone", "Unfold the draft", 8],
     ["/motion/current", "Who’s skating this week?", 8],
     ["/motion/rinkside", "Who’s skating this week?", 8],
     ["/motion/game-sheet", "Thursday’s game sheet", 8],

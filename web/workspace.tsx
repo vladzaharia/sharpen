@@ -31,7 +31,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { HOME_BASE, MY_PROFILE, SHARPENING_OFF } from "../src/copy";
+import { MY_APPS, MY_PROFILE, SHARPENING_OFF } from "../src/copy";
 import { APP_NAMES, appMarkPath } from "../src/core/app-names";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { CANONICAL_ORIGIN } from "../src/origin";
@@ -819,7 +819,7 @@ function GamedayTours({
 }
 
 type Destination = NavItem | typeof apps | typeof profile;
-const apps = { to: "/apps", label: HOME_BASE, icon: LayoutGrid } as const;
+const apps = { to: "/apps", label: MY_APPS, icon: LayoutGrid } as const;
 const profile = {
   to: "/profile" as "/profile" | typeof playerPaths.profile,
   label: MY_PROFILE,
@@ -1140,15 +1140,16 @@ function DashboardShell({
   }
   const app =
     shell || settingsOpen || server?.scheduler ? "dashboard" : "player";
+  const brandPage = shell
+    ? (navigation[0]?.items[0]?.to ?? mine.to)
+    : settingsOpen
+      ? "/settings"
+      : mine.to;
   const brand = (
     <Brand
       app={app}
-      to={
-        operator || settingsOpen
-          ? "/"
-          : ownProfilePath(viewerAccount.data?.player)
-      }
-      search={linkSearch(search, guild, "/", team)}
+      to={brandPage}
+      search={linkSearch(search, guild, brandPage, team)}
     />
   );
   const selectServer = (id: string) => {
@@ -1210,7 +1211,7 @@ function DashboardShell({
     </IconButton>
   );
   if (!shell) {
-    // Home base alone fits the header; more links than that move into the Menu at phone width.
+    // My apps alone fits the header; more links than that move into the Menu at phone width.
     const hasLinks =
       !!teamsOn.data?.games ||
       !!teamsOn.data?.players ||
@@ -1375,8 +1376,8 @@ function DashboardShell({
       <header className="utility">
         <Link
           className="utility-brand"
-          to="/"
-          search={linkSearch(search, guild, "/", team)}
+          to={brandPage}
+          search={linkSearch(search, guild, brandPage, team)}
         >
           <img src={appMarkPath(app)} width="28" height="28" alt="" />
           <span className="sr-only">{APP_NAMES[app]}</span>

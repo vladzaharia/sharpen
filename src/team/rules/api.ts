@@ -9,6 +9,7 @@ import {
   getSet,
   listRules,
   listSets,
+  ruleGroups,
   rulesReady,
   ruleValues,
 } from "./store";
@@ -36,7 +37,7 @@ export function rulesView(
     sets = { ...sets, league: chosen };
   }
   const topic = RULE_TOPICS.find((t) => t === query.topic);
-  const all = listRules(sql, sets);
+  const all = listRules(sql, sets, "reference");
   const entries = searchRules(
     topic ? all.filter((e) => e.topic === topic) : all,
     query.q ?? "",
@@ -46,9 +47,7 @@ export function rulesView(
     league: sets.league,
     usah: sets.usah,
     /** The sets shown, in the order they are listed: each one's own title heads its rules. */
-    groups: [sets.league, sets.usah].flatMap((one) =>
-      one ? [{ id: one.id, title: one.title, url: one.source_url }] : [],
-    ),
+    groups: ruleGroups(sets),
     topics: RULE_TOPICS,
     entries,
     values:

@@ -56,7 +56,6 @@ await sharp(Buffer.from(icon))
 // the central safe circle, even when Android applies a circular mask.
 for (const app of Object.keys(APP_NAMES)) {
   const dir = `public/app-icons/${app}`;
-  const source = file(`${dir}/mark.svg`);
   for (const [name, size, drawing] of [
     ["16", 16, 14],
     ["32", 32, 28],
@@ -65,9 +64,10 @@ for (const app of Object.keys(APP_NAMES)) {
     ["512", 512, 342],
     ["512-maskable", 512, 304],
   ]) {
+    const glyph = app === "gameday" && size <= 32 ? "monogram" : "mark";
     const inset = (size - drawing) / 2;
     const background = "#0F161C";
-    await sharp(source, { density: 144 })
+    await sharp(file(`${dir}/${glyph}.svg`), { density: 144 })
       .resize(drawing, drawing)
       .flatten({ background })
       .extend({

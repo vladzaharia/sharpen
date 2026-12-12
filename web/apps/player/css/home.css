@@ -4,6 +4,25 @@
     gap: 1rem;
     align-items: start;
   }
+  .player-home__empty > .empty {
+    display: grid;
+    justify-content: start;
+    justify-items: start;
+    gap: var(--space-sm);
+  }
+  .player-home__empty h3 {
+    font: 800 var(--text-display) / 1.08 var(--font-display);
+    text-wrap: balance;
+  }
+  .player-home__empty p {
+    overflow-wrap: anywhere;
+  }
+  .player-home__empty p:empty {
+    display: none;
+  }
+  .player-home__empty .actions {
+    margin-block-start: var(--space-sm);
+  }
   .player-home__hero {
     display: grid;
     gap: 1rem;
@@ -90,10 +109,10 @@
   .player-lineup--panel .player-lineup__row {
     padding-block: 0.5rem;
   }
-  .player-lineup__chirp {
+  .player-lineup__duties {
     padding-block: 0.75rem;
   }
-  .player-lineup__chirp .player-chirp b {
+  .player-lineup__duties .player-note b {
     color: var(--ink);
     font-weight: var(--weight-strong);
   }
@@ -135,7 +154,10 @@
     gap: 0.75rem;
     inline-size: 100%;
   }
-  .player-final .player-chirp b {
+  .player-final__bar > .button {
+    margin-inline-start: auto;
+  }
+  .player-final .player-note b {
     color: var(--ink);
     font-weight: var(--weight-strong);
   }

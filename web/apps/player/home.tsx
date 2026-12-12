@@ -42,7 +42,6 @@ import {
   PlayerLoading,
   PuckDrop,
   plural,
-  RESULT_CHIRP,
   Reconfirm,
   relativeDay,
   StreamRow,
@@ -109,17 +108,6 @@ function IceCard({ hero }: { hero: Hero }) {
         onTime={onTime}
       />
     ) : null;
-  const full =
-    skaters?.max != null && skaters.in >= skaters.max && skaters.max > 0;
-  const chirp = receipt
-    ? `${receipt.fact} ${receipt.chirp}`
-    : waitlist
-      ? "Bag by the door."
-      : full
-        ? "Short shifts."
-        : noGoalie
-          ? "Open crease."
-          : null;
   const receiptNode = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (receipt && receiptNode.current) play(receiptNode.current, "receipt");
@@ -178,9 +166,9 @@ function IceCard({ hero }: { hero: Hero }) {
           </div>
         </div>
       ) : null}
-      {chirp ? (
-        <p className="player-chirp" ref={receiptNode} aria-live="polite">
-          {chirp}
+      {receipt ? (
+        <p className="player-note" ref={receiptNode} aria-live="polite">
+          {receipt}
         </p>
       ) : null}
       {dialog}
@@ -231,10 +219,9 @@ function StartedCard({ hero }: { hero: Hero }) {
         </li>
       ) : null}
       {duty ? (
-        <li className="player-lineup__chirp">
-          <p className="player-chirp">
+        <li className="player-lineup__duties">
+          <p className="player-note">
             <b>{duty}</b>
-            {duty.startsWith("All") ? " The room runs itself." : ""}
           </p>
         </li>
       ) : null}
@@ -242,30 +229,17 @@ function StartedCard({ hero }: { hero: Hero }) {
   );
 }
 
-/** What the final's score leaves behind: the MVP, my own line, one fact with its chirp, and the stats link. */
-function FinalCard({
-  row,
-  outcome,
-}: {
-  row: Hero["game"];
-  outcome: "win" | "loss" | "tie" | null;
-}) {
+function FinalCard({ row }: { row: Hero["game"] }) {
   const { guild } = useWorkspace();
   const me = useQuery({ ...meQuery(guild), retry: false });
   const line = row.myLine ?? null;
   const words = myLineWords(line);
   const mvp = row.result?.mvp ?? null;
   const numeral = me.data?.numeral;
-  const outcomeChirp = outcome ? RESULT_CHIRP[outcome] : "";
-  const [fact, chirp] = !line
-    ? ["", outcomeChirp]
-    : line.goalie
-      ? line.goalsAgainst === 0 && line.saves > 0
-        ? ["Shutout.", "Nothing got past the pads."]
-        : [`${plural(line.saves, "save")}.`, outcomeChirp]
-      : line.points > 0
-        ? [`${plural(line.points, "point")}.`, "Ice the legs."]
-        : ["No points.", "The shots were honest."];
+  const points =
+    line && !line.goalie && line.points > 0
+      ? plural(line.points, "point")
+      : null;
   return (
     <div className="player-final">
       {mvp || words ? (
@@ -294,13 +268,11 @@ function FinalCard({
         </div>
       ) : null}
       <div className="player-final__bar">
-        {fact || chirp ? (
-          <p className="player-chirp">
-            {fact ? <b>{fact}</b> : null} {chirp}
+        {points ? (
+          <p className="player-note">
+            <b>{points}.</b>
           </p>
-        ) : (
-          <span />
-        )}
+        ) : null}
         <Link
           className="button button--secondary"
           to={playerPaths.game}
@@ -340,14 +312,6 @@ function HeroBlock({
   const left = ownTeam(row);
   const right = opponentTeam(row);
   const result = row.result;
-  const outcome =
-    result && result.goalsFor !== null && result.goalsAgainst !== null
-      ? result.goalsFor > result.goalsAgainst
-        ? "win"
-        : result.goalsFor < result.goalsAgainst
-          ? "loss"
-          : "tie"
-      : null;
   if (final) {
     return (
       <section className="player-hero">
@@ -363,7 +327,7 @@ function HeroBlock({
             <SegmentScore home={result.goalsFor} away={result.goalsAgainst} />
           ) : null}
         </GameHero>
-        <FinalCard row={row} outcome={outcome} />
+        <FinalCard row={row} />
       </section>
     );
   }
@@ -437,7 +401,32 @@ function HomeBody({ data }: { data: PlayerHome }) {
   const offers = data.sharpening;
   const last = hero?.stage === "final" ? null : data.lastGame;
   const empty = !hero && !acts.length && !offers.length && !last;
-  if (empty) return <Empty>No games yet. Fresh ice.</Empty>;
+  if (empty) {
+    const rostered = data.teams.length > 0;
+    return (
+      <section className="player-home__empty">
+        <Empty
+          heading={
+            rostered ? "No upcoming activity" : "You’re not on a team here"
+          }
+          action={
+            <Link
+              className="button button--primary"
+              to={rostered ? playerPaths.schedule : playerPaths.profile}
+              search={scopedSearch({}, guild)}
+            >
+              {rostered ? "View schedule" : "Open my profile"}
+            </Link>
+          }
+        >
+          {rostered &&
+            new Intl.ListFormat("en").format(
+              data.teams.map((team) => team.name),
+            )}
+        </Empty>
+      </section>
+    );
+  }
   const quiet = !hero || hero.stage === "far";
   const iceOnly =
     quiet &&
@@ -460,9 +449,7 @@ function HomeBody({ data }: { data: PlayerHome }) {
       <div className="player-home__hero">
         {hero ? <HeroBlock hero={hero} now={now} serverNow={data.now} /> : null}
         {!hero || hero.stage === "far" ? (
-          <p className="player-chirp">
-            No games this week. Stickhandle in the kitchen.
-          </p>
+          <p className="player-note">No games this week.</p>
         ) : null}
       </div>
       {hasStream || quiet ? (

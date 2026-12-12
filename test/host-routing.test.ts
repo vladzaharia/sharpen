@@ -202,7 +202,7 @@ describe("redirect table", () => {
       302,
       "dashboard person",
     ],
-    // Home base
+    // My apps
     [
       "https://sharpen.here/apps?from=app",
       "https://home.sharpen.here/?from=app",

@@ -65,7 +65,6 @@ export const commands = [
     o
       .setName("search")
       .setDescription("Rule or word")
-      .setRequired(true)
       .setAutocomplete(true)
       .setMaxLength(100),
   ),

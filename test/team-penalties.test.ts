@@ -20,6 +20,7 @@ import {
   expireWarnings,
   type PenaltyGame,
 } from "../src/team/penalties";
+import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
@@ -80,6 +81,12 @@ async function inServer<T>(body: (ctx: Ctx) => Promise<T> | T): Promise<T> {
     runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
     seedRules(state.storage);
     const sql = state.storage.sql;
+    // This fixture league measures repeats on a rolling year.
+    sql.exec(
+      "UPDATE rule_values SET value=?, set_by='league' WHERE rule_set_id=? AND key='window_months'",
+      JSON.stringify({ months: 12, rolling: true }),
+      KHL_2026_09_15.id,
+    );
     const team = new Profiles(sql).saveTeam({ name: "Ice Owls" });
     sql.exec(
       "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES (?, 'khl', ?, ?, ?, 'm', 0, 'auto')",
@@ -368,6 +375,31 @@ describe("penalties from a league sheet", () => {
 });
 
 describe("early warnings", () => {
+  it("keeps a match under review until the league decides whether to suspend the player", async () => {
+    await inServer((c) => {
+      c.sql.exec(
+        "UPDATE rule_values SET value=?, set_by='league' WHERE key='match_minimum'",
+        JSON.stringify({ games: 1, ifSuspended: true, openEnded: true }),
+      );
+      const game = c.game("g1", "2030-01-05");
+      c.apply(game, "league", [
+        { player: "900029", infraction: "Match penalty", seconds: 300 },
+      ]);
+      const expected = {
+        kind: "match",
+        minimum: null,
+        open_ended: 1,
+        warning: "open",
+      };
+      expect(c.events()).toContainEqual(expect.objectContaining(expected));
+      recountAll(c.sql, NOW);
+      expect(c.events()).toContainEqual(expect.objectContaining(expected));
+      expect(c.sql.exec("SELECT COUNT(*) AS n FROM suspensions").one().n).toBe(
+        0,
+      );
+    });
+  });
+
   it("opens for a major and never creates a suspension", async () => {
     await inServer((c) => {
       c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);

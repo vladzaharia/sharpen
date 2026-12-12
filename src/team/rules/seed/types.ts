@@ -10,6 +10,14 @@ export const RULE_TOPICS = [
   "appeals",
   "equipment",
   "conduct",
+  "rink",
+  "officials",
+  "faceoffs",
+  "goaltending",
+  "checking",
+  "stick-fouls",
+  "adaptive",
+  "reference",
 ] as const;
 export type RuleTopic = (typeof RULE_TOPICS)[number];
 
@@ -23,15 +31,20 @@ export type SeedEntry = {
   citation: string;
   /** The printed page the entry starts on. */
   page: number;
+  source?: { url: string; pageOffset: number };
   leagueDecides?: boolean;
   /** The USA Hockey key this league entry replaces. */
   overrides?: string;
+  /** National rules with a narrower local variation. Both sources remain visible. */
+  varies?: string[];
 };
 
 export type SeedValue = { key: string; value: unknown; entryKey: string };
 
 export type SeedSet = {
   id: string;
+  /** Previous built-in catalogue for the same edition. An explicit season pin remains on it. */
+  previousId: string;
   authority: "league" | "usah";
   provider: string | null;
   leagueRef: string | null;

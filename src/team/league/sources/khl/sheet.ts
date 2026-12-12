@@ -1,6 +1,6 @@
+import { sha256Hex } from "../../../../sha256";
 import type { LeagueSheetRecord } from "../../provider";
 import type { SheetCapability } from "../../source";
-import { sha256Hex } from "../../util";
 import {
   parseScoresheet,
   parseSummary,

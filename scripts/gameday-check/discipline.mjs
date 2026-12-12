@@ -361,14 +361,12 @@ export async function run(h, size) {
     await t.context.close();
   }
 
-  // Nothing open: the fact, then one chirp.
+  // The empty list shows the status.
   {
     const t = await open(size);
     await serve(t, { open: [] });
     await t.page.goto(url("/team/discipline"));
-    await t.page
-      .getByText("No open suspensions. Nobody sitting out.")
-      .waitFor();
+    await t.page.getByText("No open suspensions.", { exact: true }).waitFor();
     await shot(t, "discipline-none");
     await t.context.close();
   }

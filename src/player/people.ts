@@ -26,13 +26,8 @@ import {
   type PlayerCtx,
   playerTeams,
 } from "./games";
-import type {
-  MyTeam,
-  PlayerMe,
-  PlayerProfile,
-  PlayerRegistration,
-  StatsLine,
-} from "./views";
+import { savedRegistration } from "./registration";
+import type { MyTeam, PlayerMe, PlayerProfile, StatsLine } from "./views";
 
 const NO_ROLES = { captainRoleId: "", alternateRoleId: "" };
 
@@ -160,26 +155,21 @@ const nextGame = (ctx: PlayerCtx) => {
 };
 
 /** The registration form's saved values and choices: every team and every hollow, as Discord's form lists them. */
-function registrationOf(ctx: PlayerCtx): {
-  registered: boolean;
-  registration: PlayerRegistration;
-} {
-  const row = ctx.sql
-    .exec<{
-      name: string | null;
-      number: string | null;
-      team_id: string | null;
-      team_override: string | null;
-      preferred_hollow: string | null;
-      registered_at: number | null;
-    }>(
-      `SELECT p.name, p.number, p.team_id, p.team_override, f.preferred_hollow, f.registered_at
-       FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = ?`,
-      ctx.actorId,
-    )
-    .toArray()[0];
+function registrationOf(
+  ctx: PlayerCtx,
+): Pick<PlayerMe, "registered" | "registration" | "skates"> {
+  const row = savedRegistration(ctx.sql, ctx.actorId);
   return {
     registered: Boolean(row?.registered_at),
+    skates:
+      row?.registered_at && ctx.sharpeningOn !== false
+        ? {
+            preferred: row.preferred_hollow
+              ? hollowSize(row.preferred_hollow)
+              : null,
+            current: row.current_hollow ? hollowSize(row.current_hollow) : null,
+          }
+        : undefined,
     registration: {
       name: row?.name || ctx.actorName,
       number: row?.number ?? "",

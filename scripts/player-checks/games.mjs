@@ -56,6 +56,11 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/games-${name}-${width}.png`,
         fullPage: true,
       });
+      if (name === "empty") {
+        await page.getByRole("link", { name: "View schedule" }).click();
+        await page.waitForURL(playerUrl(origin, "/schedule"));
+        await page.getByRole("heading", { name: "Schedule" }).waitFor();
+      }
       await context.close();
     }
   }
@@ -134,14 +139,12 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("1 goal, 2 assists").waitFor();
   await page.getByText("No points").waitFor();
   await page.getByText("Shutout, 24 saves").waitFor();
-  // One chirp for the list, on the latest result.
-  assert.equal(await page.locator(".player-game__chirp").count(), 1);
   await page.getByRole("combobox", { name: "Season" }).click();
   const seasonRead = page.waitForResponse((r) => r.url().includes("season=s1"));
   await page.getByRole("option", { name: "Fall 2026" }).click();
   await seasonRead;
   assert.ok(state.gamesRequests.some((q) => q.includes("season=s1")));
-  // Leaders: numerals, my row, shutouts, the chirps and the expander.
+  // Leaders: numerals, my row, goal and shutout totals, and the expander.
   await page.getByRole("button", { name: "Leaders", exact: true }).click();
   await page.locator(".player-table").first().waitFor();
   assert.ok((await page.locator(".player-table .jersey-disc").count()) > 0);

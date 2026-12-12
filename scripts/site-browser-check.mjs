@@ -23,37 +23,129 @@ const sections = [
 ];
 
 async function checkHoneDraft(page, reduce) {
-  const board = page.locator("#hone .hone-board");
-  await board.scrollIntoViewIfNeeded();
-  await page.locator("#hone .hone-board.done").waitFor();
-  const frames = await board.evaluate((figure) => {
-    const animations = figure.getAnimations({ subtree: true });
-    const token = (selector) =>
-      figure.querySelector(`${selector} use`).getBoundingClientRect();
-    return [0, 0.5, 1].map((fraction) => {
-      for (const animation of animations) {
-        const { delay, activeDuration } = animation.effect.getComputedTiming();
-        animation.pause();
-        animation.currentTime = delay + fraction * activeDuration;
-      }
-      const moe = token(".hone-wing-up");
-      const tay = token(".hone-wing-down");
-      const kim = token(".hone-locked");
+  const figure = page.locator("#hone > .np-hone");
+  await figure.scrollIntoViewIfNeeded();
+  await page.locator("#hone > .np-hone.done").waitFor();
+  assert.equal(await figure.locator(".np-h-strike").count(), 3);
+  assert.equal(await figure.locator(".np-h-crossout").count(), 1);
+  assert.equal(await figure.locator(".np-h-red-writing .np-letter").count(), 5);
+  assert.equal(await figure.locator("[data-hone-player]").count(), 7);
+  if (!reduce) {
+    const ink = await figure.evaluate((art) => {
+      const redo = art.querySelector(".np-h-redo");
+      const crossout = art.querySelector(".np-h-crossout");
+      const atEnd = (stroke) => {
+        const time = stroke
+          .getAnimations()[0]
+          .effect.getComputedTiming().endTime;
+        for (const animation of art.getAnimations({ subtree: true })) {
+          animation.pause();
+          animation.currentTime = time;
+        }
+        return Number.parseFloat(getComputedStyle(crossout).strokeDashoffset);
+      };
       return {
-        moves: animations.length > 0,
-        moeOnFirstLine: moe.y < tay.y,
-        wingsPassClear: tay.right < moe.left,
-        lockedCenter: [kim.x, kim.y],
+        redRewrite:
+          getComputedStyle(redo).stroke ===
+          getComputedStyle(art.querySelector(".np-h-red-writing .np-letter"))
+            .stroke,
+        afterRedo: atEnd(redo),
+        afterCrossout: atEnd(crossout),
+        paper: getComputedStyle(art.querySelector(".np-h-paper")).opacity,
+        draft: getComputedStyle(art.querySelector(".np-h-board")).opacity,
       };
     });
+    assert.deepEqual(ink, {
+      redRewrite: true,
+      afterRedo: 1,
+      afterCrossout: 0,
+      paper: "1",
+      draft: "0",
+    });
+  }
+  const poses = await figure.evaluate((art) => {
+    const animations = art.getAnimations({ subtree: true });
+    const row = (name) =>
+      Math.round(
+        art
+          .querySelector(`[data-hone-player="${name}"] circle`)
+          .getBoundingClientRect().y,
+      );
+    const lineup = () => [
+      row("Bo"),
+      row("Sam"),
+      row("Lee"),
+      row("Moe"),
+      row("Kim"),
+      row("Rae"),
+      row("Tay"),
+    ];
+    if (!animations.length) return [lineup()];
+    return ["np-h-arrive", "np-h-call-up", "np-h-wing-up", "finish"].map(
+      (beat) => {
+        const motion = animations.find(
+          (animation) => animation.animationName === beat,
+        );
+        for (const animation of animations) {
+          if (motion) {
+            animation.pause();
+            animation.currentTime = motion.effect.getComputedTiming().endTime;
+          } else animation.finish();
+        }
+        return lineup();
+      },
+    );
   });
-  const [start, crossing, end] = frames;
-  assert.equal(start.moves, !reduce);
-  assert.equal(start.moeOnFirstLine, reduce);
-  if (!reduce) assert.ok(crossing.wingsPassClear);
-  assert.deepEqual(crossing.lockedCenter, start.lockedCenter);
-  assert.deepEqual(end.lockedCenter, start.lockedCenter);
-  assert.ok(end.moeOnFirstLine);
+  assert.equal(poses.length, reduce ? 1 : 4);
+  if (!reduce) {
+    const [draft, called, left] = poses;
+    assert.ok(draft[2] > draft[5]); // Lee is still in Spare.
+    assert.equal(called[2], called[5]);
+    assert.equal(called[0], called[5]); // Both left wings are still on the original lines.
+    assert.equal(left[0], left[4]);
+    assert.equal(left[2], left[5]); // The right wings move on the following beat.
+  }
+  const [bo, sam, lee, moe, kim, rae, tay] = poses.at(-1);
+  assert.ok(kim < rae && rae < tay);
+  assert.deepEqual([bo, sam, lee, moe], [kim, rae, kim, rae]);
+}
+
+async function checkNapkinReview(page, reduce) {
+  await page.goto(`${origin}/motion/hone?take=fold#hone`);
+  const review = page.locator(".np-review");
+  const stage = review.locator(".np-stage");
+  const replay = review.getByRole("button", { name: "Replay" });
+  await stage.scrollIntoViewIfNeeded();
+  if (!reduce) await page.locator(".np-review.np-running").waitFor();
+  assert.ok(await review.getByRole("radio", { name: "Fold" }).isChecked());
+  assert.equal(await replay.isDisabled(), reduce);
+  const height = (await stage.boundingBox()).height;
+  for (const cut of ["pencil", "stack", "hone", "original", "revamp"]) {
+    await review.locator(`label:has(input[value="${cut}"])`).click();
+    const active = stage.locator(".np-panel:visible");
+    assert.equal(await active.count(), 1);
+    assert.equal(await active.getAttribute("data-cut"), cut);
+    assert.equal(new URL(page.url()).searchParams.get("take"), cut);
+    assert.equal((await stage.boundingBox()).height, height);
+    const count = await active.evaluate((panel) => {
+      const animations = panel.getAnimations({ subtree: true });
+      for (const animation of animations) animation.finish();
+      return animations.length;
+    });
+    assert.equal(count > 0, !reduce);
+    if (!reduce) {
+      await replay.click();
+      assert.ok(
+        await active.evaluate((panel) =>
+          panel
+            .getAnimations({ subtree: true })
+            .some((animation) => animation.playState === "running"),
+        ),
+      );
+    }
+  }
+  await page.goBack();
+  assert.ok(await review.getByRole("radio", { name: "Original" }).isChecked());
 }
 
 const browser = await chromium.launch();
@@ -167,6 +259,7 @@ try {
           !reduce,
         );
       }
+      await checkNapkinReview(page, reduce);
       assert.deepEqual(problems, [], `${label}: ${problems.join("; ")}`);
       await context.close();
     }

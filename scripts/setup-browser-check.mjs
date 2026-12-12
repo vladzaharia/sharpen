@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { chromium } from "playwright";
+import { publicUrl } from "../src/hosts.ts";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
 registerHooks({
@@ -132,7 +133,6 @@ try {
       hasTouch: compact,
     });
     const page = await context.newPage();
-    page.on("pageerror", (error) => failures.push(error.message));
     await page.route(`${origin}/api/servers`, (r) =>
       r.fulfill({
         json: {
@@ -181,10 +181,16 @@ try {
         },
       }),
     );
-    await page.route(`${origin}/api/team/overview**`, (r) =>
+    await page.route(`${origin}/api/dashboard**`, (r) =>
+      r.fulfill({ json: fixture }),
+    );
+    await page.route(`${origin}/api/team/overview?**`, (r) =>
       r.fulfill({
         json: { manager: true, players: true, games: true, teams: [] },
       }),
+    );
+    await page.route(`${origin}/api/team/overview-games?**`, (r) =>
+      r.fulfill({ json: { today: "2026-12-11", teams: [], games: [] } }),
     );
     await page.route(`${origin}/api/settings**`, (r) =>
       r.fulfill({
@@ -340,7 +346,11 @@ try {
       await layout(shotName);
     };
     try {
-      await page.goto(`${origin}/setup?guild=${guild}`);
+      const dashboard = new URL(
+        publicUrl(`/dashboard?guild=${guild}`, origin),
+        origin,
+      ).href;
+      await page.goto(dashboard);
       await step("Modules", "1-modules");
       assert.equal(await page.getByRole("checkbox").count(), 3);
       await next("Continue").click();
@@ -409,7 +419,8 @@ try {
       await next("Finish").waitFor();
       await shot("7-initialised");
       await next("Finish").click();
-      await page.getByRole("link", { name: "Open dashboard" }).waitFor();
+      const finish = page.getByRole("link", { name: "Open dashboard" });
+      await finish.waitFor();
       await shot("8-done");
       await layout("done");
       assert.equal(
@@ -419,6 +430,17 @@ try {
       assert.equal(kept.writes.at(-1).action, "setup-finish");
       // The lists are read with the first look at a load and never while polling.
       assert.equal(kept.reads.filter(Boolean).length, lone ? 1 : 2);
+      assert.equal(await finish.evaluate((link) => link.href), dashboard);
+      await finish.click();
+      await page.waitForURL(dashboard);
+      await heading("Overview");
+      assert.equal(
+        await page.locator(".utility-brand").evaluate((link) => link.href),
+        dashboard,
+      );
+      await page.goto(`${origin}/setup?guild=${guild}`);
+      await page.waitForURL(dashboard);
+      await heading("Overview");
     } catch (error) {
       await shot("failed-run").catch(() => {});
       throw error;

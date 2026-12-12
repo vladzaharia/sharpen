@@ -862,7 +862,6 @@ export const APPEAL_RECORD_CONFIRM = "Record";
 /** A team's suspensions in Game Day. */
 export const SUSPENSIONS = "Suspensions";
 export const NO_SUSPENSIONS = "No open suspensions.";
-export const NO_SUSPENSIONS_CHIRP = "Nobody sitting out.";
 export const SUSPENDED = "Suspended";
 export const MARK_GAMES = "Mark games";
 export const GAME_SERVED = "Served";
@@ -974,7 +973,7 @@ export const LEADERS_SHOWN = 5;
 export const LEADERS_SAVE_PCT = "save percentage";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
-export const HOME_BASE = "Home base";
+export const MY_APPS = "My apps";
 export const NO_SHOW = "No-show";
 export const TIME_CHANGED = "Time changed";
 export const STILL_IN = "Still in";
@@ -1214,7 +1213,6 @@ export const rollSuspendedTitle = (names: string[]) =>
 export const MARK_HERE_ANYWAY = "Mark here";
 export const startShort = (short: number) => `need ${short} more`;
 export const SUSPENSIONS_TITLE = "Suspensions";
-export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
 export const LINEUP_METHOD_LABEL = "Lineup method";
@@ -1383,8 +1381,18 @@ export const RULES_SEARCH = "Search rules";
 export const RULES_ALL_TOPICS = "All";
 export const rulesPublishTitle = (revision: string) => `Publish ${revision}?`;
 /** A rule topic as a heading or chip. */
+const topicLabels: Readonly<Record<string, string>> = {
+  faceoffs: "Face-offs and restarts",
+  rink: "Rink and markings",
+  officials: "Officials and records",
+  goaltending: "Goaltending",
+  checking: "Body contact",
+  "stick-fouls": "Stick fouls",
+  adaptive: "Adaptive hockey",
+  reference: "Rulebook guides",
+};
 export const ruleTopicName = (topic: string) =>
-  `${topic.charAt(0).toUpperCase()}${topic.slice(1)}`;
+  topicLabels[topic] ?? `${topic.charAt(0).toUpperCase()}${topic.slice(1)}`;
 export const RULES_NEW_VERSION = "New version";
 export const RULES_PUBLISH = "Publish";
 export const RULES_RESTORE = "Restore";

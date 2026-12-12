@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { WALK_IN } from "../copy";
+import { ownPlayerIdentity, type PlayerIdentity } from "../player/registration";
 import { workEndsAt } from "../session-state";
 import type { Actor, Settings } from "../settings";
 import { effectiveRank } from "../team/ranks";
@@ -11,6 +12,7 @@ export type { AppId } from "./app-names";
 export type AppTeam = { id: string; name: string; logo: string | null };
 /** What a server grants one person in one app. */
 export type AppGrant = {
+  identity?: PlayerIdentity;
   teams?: AppTeam[];
   /** The one line the launcher shows under the app's name. */
   context: string;
@@ -192,7 +194,7 @@ function gameLine(
   };
 }
 
-/** Sharpen, Game Day, Sharpening and the Dashboard, in the order the launcher lists them. */
+/** The apps in launcher order. */
 export const APPS: AppDefinition[] = [
   {
     id: "player",
@@ -210,8 +212,15 @@ export const APPS: AppDefinition[] = [
     // Every member of a server holds it, with or without a team.
     allowed(context) {
       const teams = playing(context);
-      if (!teams.length) return { context: "No games yet", today: false };
-      return gameLine(context, teams);
+      const game = teams.length
+        ? gameLine(context, teams)
+        : { context: "No games yet", today: false };
+      const identity = ownPlayerIdentity(
+        context.sql,
+        context.actor,
+        context.modules.has("team"),
+      );
+      return { ...game, ...(identity ? { identity } : {}) };
     },
   },
   {

@@ -124,7 +124,6 @@ h3{font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.05}
 .copy p{color:var(--frost);max-width:56ch}
 .copy h3 + p{margin-top:12px}
 .copy p + p{margin-top:12px}
-.copy .chirp{color:var(--steel);font-weight:600}
 .copy p + h3{margin-top:36px}
 .copy a{color:var(--clock-light);text-underline-offset:3px}
 
@@ -146,8 +145,10 @@ h3{font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.05}
 .app-family{list-style:none;margin:0;padding:0;border-top:1px solid var(--glass-strong)}
 .app-family li{border-bottom:1px solid var(--glass-strong)}
 .app-link{display:grid;grid-template-columns:clamp(38px,4.6vw,58px) minmax(0,1fr) 20px;align-items:center;gap:clamp(14px,2vw,26px);padding:clamp(16px,1.7vw,24px) 2px;text-decoration:none;color:var(--ice)}
-.app-link img{display:block;width:100%;height:auto}
+.app-link>img{display:block;width:100%;height:auto}
 .app-link h3{font:800 clamp(1.75rem,2.8vw,2.6rem)/1.06 var(--display)}
+.app-link h3:has(.bench-wordmark){display:flex;align-items:center;min-height:1.06em}
+.bench-wordmark{height:.81em;width:auto}
 .app-link p{margin:5px 0 0;max-width:46ch;color:var(--frost);font-size:1rem;line-height:1.4}
 .app-link .ic{width:20px;height:20px;color:var(--clock-light)}
 .app-link:hover h3,.app-link:focus-visible h3{color:var(--clock-light)}
@@ -429,32 +430,87 @@ button.fb.submit:active{background:var(--blurple-a)}
 .ready .lineup:not(.done) .disc::before{opacity:1;transition:none}
 .ready .lineup:not(.done) .nm>span:first-child{opacity:1;transition:none}
 .ready .lineup:not(.done) .nm>span:last-child{opacity:0;transition:none}
-/* Hone: two wing magnets change lines around the center the Captain locked. */
+/* Hone: a napkin lineup is crumpled and flicked away, then the drafted lines take their seats, once */
+.smart{--P:108px;--t:1.4s;position:relative;display:grid;margin:0;border-radius:clamp(16px,2.4vw,24px);background:var(--boards);overflow:hidden}
+.sline{position:relative;min-height:var(--P);padding:18px clamp(16px,3vw,28px) 20px}
+.sline + .sline{border-top:1px solid var(--glass)}
+.smart .bp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.seat{display:flex;align-items:center;gap:10px;min-width:0}
+.seat .disc{width:40px;height:40px;flex:none;overflow:visible}
+.seat .jn{background:var(--glass);font-size:1.1875rem}
+.seat .nm{color:var(--ice);font-size:.9375rem;font-weight:600;min-width:0}
+.seat .ic{position:absolute;right:-6px;bottom:-6px;width:18px;height:18px;padding:3px;border-radius:50%;background:var(--clock-light);color:var(--rafters)}
 .hmk{width:32px;height:32px;flex:none}
 .hlock{display:flex;align-items:center;gap:10px}
-.hone-board{width:100%;overflow:hidden;border:1px solid var(--glass);border-radius:clamp(16px,2.4vw,24px);background:var(--boards)}
-.hone-board>svg{width:100%;height:auto}
-.hone-board text{fill:var(--ice)}
-.hone-board .hone-title{font:750 23px var(--display)}
-.hone-board .hone-label{fill:var(--frost);font:600 17px var(--text)}
-.hone-board .hone-number{fill:var(--rafters);font:26px var(--font-jersey);text-anchor:middle}
-.hone-board .hone-small-number{fill:var(--rafters);font:16px var(--font-jersey);text-anchor:middle}
-.hone-board .hone-name{font:650 19px var(--text);text-anchor:middle}
-.hone-board .hone-mate{color:var(--clock-light)}
-.hone-link{fill:none;stroke:var(--clock-light);stroke-width:3;stroke-linecap:round;stroke-dasharray:1 2}
-.hone-wing-up{--start-y:98px;--lane:39px}
-.hone-wing-down{--start-y:-98px;--lane:-39px}
-@media (prefers-reduced-motion:no-preference){
-  html[data-motion=on].ready .hone-board:not(.done) .hone-wing{transform:translateY(var(--start-y))}
-  html[data-motion=on].ready .hone-board:not(.done) .hone-link{stroke-dashoffset:1;opacity:0}
-  html[data-motion=on].ready .hone-board.done .hone-history{animation:hone-link .65s ease-out .25s both}
-  html[data-motion=on].ready .hone-board.done .hone-wing{animation:hone-change 1.6s cubic-bezier(.45,0,.25,1) 1.45s both}
-  html[data-motion=on].ready .hone-board.done .hone-pass{animation:hone-pass 1.6s ease-in-out 1.45s both}
-  html[data-motion=on].ready .hone-board.done .hone-pair{animation:hone-link .7s ease-out 3.05s both}
+.nap{display:none;position:absolute;inset:0;z-index:2;grid-template:100% / 100%;place-items:center;pointer-events:none}
+.nap-in{height:80%;aspect-ratio:360/300;transform:rotate(-9deg)}
+.nap svg{width:100%;height:100%;overflow:visible}
+.nap .paper{fill:var(--ice);stroke:var(--frost);stroke-width:1.5}
+.nap .emb{fill:none;stroke:var(--frost);stroke-width:2;stroke-dasharray:1 5;stroke-linecap:round}
+.nap .fold{stroke:var(--steel);stroke-width:1.5;fill:none;opacity:.4}
+.nap .fold.lt{stroke:var(--ice);stroke-width:2;opacity:1}
+.nap .ink{fill:var(--rafters);fill-opacity:.88}
+.nap .num{font-family:var(--text);font-style:italic;font-weight:800}
+.nap .nm2{font-family:var(--text);font-style:italic;font-weight:600}
+.nap .re{font-size:19px}
+.nap .pen{fill:none;stroke:var(--rafters);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.nap .ring{fill:none;stroke:var(--amber);stroke-linecap:round;opacity:.5}
+.nap .facet{fill:var(--frost);opacity:0}
+.nap .facet.dk{fill:var(--steel)}
+@media (max-width:599px){.smart{--P:100px}.seat{gap:8px}.seat .disc{width:34px;height:34px}.seat .jn{font-size:1rem}.seat .nm{font-size:.875rem}}
+html[data-motion=on].ready .smart .nap{display:grid}
+html[data-motion=on].ready .smart:not(.done) .seat{opacity:0}
+html[data-motion=on].ready .smart:not(.done) .seat .ic{opacity:0}
+html[data-motion=on].ready .row:not(:has(.smart.done)) .hlock .b{opacity:0}
+html[data-motion=on] .smart.done .nap{animation:flick .36s cubic-bezier(.5,0,.9,.45) 1.2s both}
+html[data-motion=on] .smart.done .nap-in{animation:crumple .7s cubic-bezier(.5,0,.4,1) .5s both}
+html[data-motion=on] .smart.done .nap svg{animation:squish .7s ease-in-out .5s both}
+html[data-motion=on] .smart.done .nap .facet{animation:facet .7s ease-in .5s both}
+html[data-motion=on] .smart.done .seat{animation:seat .7s var(--glide) both;animation-delay:calc(1.4s + var(--d) * 70ms)}
+html[data-motion=on] .smart.done .seat.up{animation:trade-up var(--t) both;animation-delay:1.5s}
+html[data-motion=on] .smart.done .seat.down{animation:trade-down var(--t) both;animation-delay:1.5s}
+html[data-motion=on] .smart.done .seat:is(.up,.down) .nm{animation:trade-name var(--t) both;animation-delay:1.5s}
+html[data-motion=on] .smart.done .seat .ic{animation:lock .4s cubic-bezier(.34,1.56,.64,1) 2.95s both}
+html[data-motion=on] .row:has(.smart.done) .hlock .b{animation:hbar .5s var(--glide) both;animation-delay:calc(3.15s + var(--h) * 120ms)}
+@keyframes seat{from{opacity:0;transform:translate(var(--fx),var(--fy))}}
+@keyframes trade-up{
+  0%{opacity:0;transform:translate(-36px,calc(var(--P) + 28px))}
+  30%{opacity:1;transform:translate(0,var(--P));animation-timing-function:ease-in-out}
+  45%{transform:translate(0,var(--P));animation-timing-function:cubic-bezier(.45,0,.3,1)}
+  72%{transform:translate(-26px,calc(var(--P) / 2))}
+  100%{transform:none}
 }
-@keyframes hone-change{from{transform:translateY(var(--start-y))}to{transform:translateY(0)}}
-@keyframes hone-pass{0%,100%{transform:translateX(0)}50%{transform:translateX(var(--lane))}}
-@keyframes hone-link{from{stroke-dashoffset:1;opacity:0}12%{opacity:1}to{stroke-dashoffset:0;opacity:1}}
+@keyframes trade-down{
+  0%{opacity:0;transform:translate(36px,calc(-1 * var(--P) - 28px))}
+  30%{opacity:1;transform:translate(0,calc(-1 * var(--P)));animation-timing-function:ease-in-out}
+  45%{transform:translate(0,calc(-1 * var(--P)));animation-timing-function:cubic-bezier(.45,0,.3,1)}
+  72%{transform:translate(26px,calc(var(--P) / -2))}
+  100%{transform:none}
+}
+@keyframes trade-name{0%{opacity:0}30%{opacity:1}44%{opacity:1}52%{opacity:0}90%{opacity:0}100%{opacity:1}}
+@keyframes lock{from{opacity:0;transform:scale(2.4)}to{opacity:1}}
+@keyframes hbar{from{opacity:0;transform:translateX(12px)}}
+@keyframes flick{
+  0%{transform:none;opacity:1;visibility:visible}
+  22%{transform:translate(-3%,5%) rotate(-12deg)}
+  99%{transform:translate(78%,-150%) rotate(210deg);opacity:1;visibility:visible}
+  100%{transform:translate(78%,-150%) rotate(210deg);opacity:0;visibility:hidden}
+}
+@keyframes crumple{
+  0%{transform:rotate(-9deg) scale(1);clip-path:polygon(0 0,33% 0,66% 0,100% 0,100% 33%,100% 66%,100% 100%,66% 100%,33% 100%,0 100%,0 66%,0 33%)}
+  22%{transform:rotate(-14deg) scale(.88);clip-path:polygon(3% 6%,30% 0,62% 8%,97% 2%,94% 36%,100% 64%,92% 97%,63% 90%,34% 100%,4% 94%,8% 64%,0 34%)}
+  45%{transform:rotate(12deg) scale(.64);clip-path:polygon(10% 12%,28% 4%,60% 18%,88% 8%,82% 40%,96% 60%,80% 90%,60% 82%,38% 98%,14% 84%,22% 60%,6% 38%)}
+  70%{transform:rotate(-8deg) scale(.46);clip-path:polygon(18% 16%,34% 6%,58% 20%,78% 12%,86% 38%,78% 58%,84% 82%,60% 86%,40% 94%,22% 80%,26% 58%,14% 36%)}
+  100%{transform:rotate(24deg) scale(.34);clip-path:polygon(22% 20%,38% 8%,56% 18%,76% 16%,88% 40%,74% 56%,80% 80%,58% 90%,42% 82%,24% 88%,20% 60%,12% 38%)}
+}
+@keyframes squish{
+  0%{transform:scale(1,1)}
+  22%{transform:scale(.9,1.14)}
+  45%{transform:scale(1.18,.78) skewX(8deg)}
+  70%{transform:scale(.86,1.2) skewX(-8deg)}
+  100%{transform:scale(1.05,.95)}
+}
+@keyframes facet{from{opacity:0}35%{opacity:.35}to{opacity:.8}}
 /* Web */
 .appwrap{container-type:inline-size;margin-top:clamp(40px,6vw,72px)}
 .web-copy{display:grid;gap:12px}
@@ -691,7 +747,7 @@ main{overflow-x:clip}
         </a></li>
         <li><a class="app-link" href="/apps/gameday" aria-labelledby="app-gameday" aria-describedby="for-gameday">
           <img src="/app-icons/gameday/mark.svg" width="56" height="56" alt="">
-          <div><h3 id="app-gameday">{{app:gameday}}</h3><p id="for-gameday">Captains and Alternates build lines with Hone, take roll call and post the score.</p></div>
+          <div><h3 id="app-gameday"><img class="bench-wordmark" src="/app-icons/gameday/wordmark.svg" width="208" height="65" alt="{{app:gameday}}"></h3><p id="for-gameday">Captains and Alternates build lines with Hone, take roll call and post the score.</p></div>
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
         </a></li>
         <li><a class="app-link" href="/apps/sharpening" aria-labelledby="app-sharpening" aria-describedby="for-sharpening">
@@ -931,76 +987,43 @@ main{overflow-x:clip}
 
       <div class="row half" id="hone">
         <div class="copy">
-          <p class="hlock"><svg class="hmk" viewBox="0 0 15 15" aria-hidden="true" focusable="false"><polygon points="6.1,2.25 14.4,2.25 11.9,4.75 3.6,4.75" fill="#F2F5F4" stroke="#F2F5F4" stroke-width="0.5" stroke-linejoin="round"/><polygon points="4.6,6.25 12.9,6.25 10.4,8.75 2.1,8.75" fill="#F2F5F4" stroke="#F2F5F4" stroke-width="0.5" stroke-linejoin="round"/><polygon points="3.1,10.25 11.4,10.25 8.9,12.75 0.6,12.75" fill="#169B88" stroke="#169B88" stroke-width="0.5" stroke-linejoin="round"/></svg><span class="word">Hone</span></p>
+          <p class="hlock"><svg class="hmk" viewBox="0 0 15 15" aria-hidden="true" focusable="false"><polygon class="b" style="--h:0" points="6.1,2.25 14.4,2.25 11.9,4.75 3.6,4.75" fill="#F2F5F4" stroke="#F2F5F4" stroke-width="0.5" stroke-linejoin="round"/><polygon class="b" style="--h:1" points="4.6,6.25 12.9,6.25 10.4,8.75 2.1,8.75" fill="#F2F5F4" stroke="#F2F5F4" stroke-width="0.5" stroke-linejoin="round"/><polygon class="b" style="--h:2" points="3.1,10.25 11.4,10.25 8.9,12.75 0.6,12.75" fill="#169B88" stroke="#169B88" stroke-width="0.5" stroke-linejoin="round"/></svg><span class="word">Hone</span></p>
           <h3>Lines that learn every game</h3>
           <p>Hone remembers who’s played together when it drafts your lines. With your league connected, each game sheet helps shape the next draft. The final call stays yours.</p>
         </div>
-        <figure class="fig hone-board" data-once role="img" aria-label="Kim and Moe played on the same line last game. Kim’s center spot stays locked while wings Moe and Tay trade lines. The draft puts Sam, Kim and Moe on Line 1, and Bo, Rae and Tay on Line 2.">
-          <svg viewBox="0 0 480 314" aria-hidden="true" focusable="false">
-            <defs>
-              <g id="hone-magnet">
-                <circle cy="3" r="25" fill="var(--glass-strong)"/>
-                <circle cy="-1" r="24" fill="currentColor"/>
-                <circle cy="-1" r="20.5" fill="none" stroke="var(--rafters)" stroke-opacity=".24"/>
-              </g>
-              <g id="hone-slot" fill="none" stroke="var(--glass-strong)">
-                <circle r="21" stroke-dasharray="3 5"/><path d="M-5 0H5M0-5V5"/>
-              </g>
-            </defs>
-            <path d="M0 0h480v62H0z" fill="var(--bench)"/>
-            <g class="hone-mate">
-              <text class="hone-title" x="22" y="39">Last game’s linemates</text>
-              <circle cx="250" cy="31" r="16" fill="currentColor"/>
-              <text class="hone-small-number" x="250" y="39">19</text>
-              <text class="hone-name" x="293" y="37">Kim</text>
-              <path class="hone-link hone-history" d="M321 31h18" pathLength="1"/>
-              <circle cx="362" cy="31" r="16" fill="currentColor"/>
-              <text class="hone-small-number" x="362" y="39">88</text>
-              <text class="hone-name" x="407" y="37">Moe</text>
+        <!-- hone:napkin --><figure class="fig smart" data-once role="img" aria-label="Two lines drafted from the players who answered In. Line 1: 7 Sam, 19 Kim with a locked seat, 88 Moe. Line 2: 12 Bo, 9 Rae, 44 Tay.">
+          <div class="nap" aria-hidden="true"><div class="nap-in"><svg viewBox="0 0 360 300" focusable="false">
+            <defs><filter id="nap-wob" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.5" xChannelSelector="R" yChannelSelector="G"/></filter><filter id="nap-edge" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".06" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G"/></filter></defs>
+            <path class="paper" d="M10 8a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a10 5 0 0 1 20 0a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a5 10.15 0 0 1 0 20.3a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a10 5 0 0 1 -20 0a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3a5 10.15 0 0 1 0 -20.3Z" filter="url(#nap-edge)"/>
+            <rect class="emb" x="26" y="26" width="308" height="248" rx="14" filter="url(#nap-wob)"/>
+            <path class="fold" d="M6 162C100 154 250 160 354 148"/><path class="fold lt" d="M6 165C100 157 250 163 354 151"/>
+            <circle class="ring" cx="70" cy="258" r="28" stroke-width="5"/>
+            <circle class="ring" cx="73" cy="261" r="25" stroke-width="2"/>
+            <g class="ink" filter="url(#nap-wob)" transform="translate(9 0)">
+              <text class="num" x="26" y="120" font-size="28" transform="rotate(-4 26 120) skewX(-6)">7<tspan class="nm2" font-size="24" dx="6" dy="4">Sam</tspan></text>
+              <text class="num" x="122" y="114" font-size="27" transform="rotate(3 122 114) skewX(-10)">19<tspan class="nm2" font-size="23" dx="6" dy="-3">Kim</tspan></text>
+              <text class="num" x="218" y="122" font-size="29" transform="rotate(-5 218 122) skewX(-4)">88<tspan class="nm2" font-size="25" dx="6" dy="5">Moe</tspan></text>
+              <text class="num" x="26" y="202" font-size="26" transform="rotate(2 26 202) skewX(-9)">12<tspan class="nm2" font-size="24" dx="6" dy="-2">Bo</tspan></text>
+              <text class="num" x="122" y="208" font-size="28" transform="rotate(-6 122 208) skewX(-5)">9<tspan class="nm2" font-size="22" dx="6" dy="6">Rae</tspan></text>
+              <text class="num" x="218" y="198" font-size="27" transform="rotate(4 218 198) skewX(-11)">44<tspan class="nm2" font-size="25" dx="6" dy="-4">Tay</tspan></text>
+              <text class="nm2 re" x="150" y="88" transform="rotate(-10 150 88) skewX(-8)">Kim</text>
+              <text class="nm2 re" x="150" y="238" transform="rotate(7 150 238) skewX(-8)">Rae</text>
             </g>
-            <path d="M0 62h480M20 212h440" fill="none" stroke="var(--glass)"/>
-            <text class="hone-title" x="22" y="98">Next draft</text>
-            <g text-anchor="middle">
-              <text class="hone-label" x="151" y="98">Wing</text>
-              <text class="hone-label" x="264" y="98">Center</text>
-              <text class="hone-label" x="381" y="98">Wing</text>
+            <g class="pen" filter="url(#nap-wob)">
+              <path d="M158 116C170 108 184 114 198 106M160 123C172 117 186 121 200 113"/>
+              <path d="M141 205C154 199 168 206 184 197M143 212C156 207 170 211 185 204"/>
+              <path transform="translate(4 0)" d="M312 104C348 124 348 172 316 192M306 114L312 103L325 108M307 180L316 193L327 184"/>
             </g>
-            <text class="hone-title" x="22" y="160">Line 1</text>
-            <text class="hone-title" x="22" y="258">Line 2</text>
-            <use href="#hone-slot" x="381" y="153"/><use href="#hone-slot" x="381" y="251"/>
-            <path class="hone-link hone-pair" d="M286 153h73" pathLength="1"/>
-            <g transform="translate(151 153)">
-              <use href="#hone-magnet"/><text class="hone-number" y="12">7</text>
-              <text class="hone-name" y="47">Sam</text>
-            </g>
-            <g class="hone-mate hone-locked" transform="translate(264 153)">
-              <use href="#hone-magnet"/><text class="hone-number" y="12">19</text>
-              <circle cx="22" cy="-20" r="11" fill="var(--ice)" stroke="var(--boards)" stroke-width="2"/>
-              <use href="#i-lock" x="15" y="-27" width="14" height="14" color="var(--rafters)"/>
-              <text class="hone-name" y="47">Kim</text>
-            </g>
-            <g transform="translate(151 251)">
-              <use href="#hone-magnet"/><text class="hone-number" y="12">12</text>
-              <text class="hone-name" y="47">Bo</text>
-            </g>
-            <g transform="translate(264 251)">
-              <use href="#hone-magnet"/><text class="hone-number" y="12">9</text>
-              <text class="hone-name" y="47">Rae</text>
-            </g>
-            <g transform="translate(381 251)">
-              <g class="hone-wing hone-wing-down"><g class="hone-pass">
-                <use href="#hone-magnet"/><text class="hone-number" y="12">44</text>
-                <text class="hone-name" y="47">Tay</text>
-              </g></g>
-            </g>
-            <g transform="translate(381 153)">
-              <g class="hone-mate hone-wing hone-wing-up"><g class="hone-pass">
-                <use href="#hone-magnet"/><text class="hone-number" y="12">88</text>
-                <text class="hone-name" y="47">Moe</text>
-              </g></g>
-            </g>
-          </svg>
-        </figure>
+            <polygon class="facet" points="0,0 130,0 60,100"/>
+            <polygon class="facet dk" points="360,0 360,120 220,70"/>
+            <polygon class="facet" points="0,300 140,300 70,180"/>
+            <polygon class="facet dk" points="210,300 360,300 300,180"/>
+            <polygon class="facet" points="120,70 260,60 200,170"/>
+            <polygon class="facet dk" points="50,110 180,140 80,240"/>
+          </svg></div></div>
+          <div class="sline"><span class="bl">Line 1</span><span class="bp"><span class="seat" style="--d:0;--fx:0px;--fy:76px"><span class="disc"><b class="jn">7</b></span><span class="nm">Sam</span></span><span class="seat" style="--d:1;--fx:0px;--fy:0px"><span class="disc"><b class="jn">19</b><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg></span><span class="nm">Kim</span></span><span class="seat up" style="--d:2;--fx:-88px;--fy:76px"><span class="disc"><b class="jn">88</b></span><span class="nm">Moe</span></span></span></div>
+          <div class="sline"><span class="bl">Line 2</span><span class="bp"><span class="seat" style="--d:3;--fx:0px;--fy:-76px"><span class="disc"><b class="jn">12</b></span><span class="nm">Bo</span></span><span class="seat" style="--d:4;--fx:88px;--fy:-76px"><span class="disc"><b class="jn">9</b></span><span class="nm">Rae</span></span><span class="seat down" style="--d:5;--fx:0px;--fy:0px"><span class="disc"><b class="jn">44</b></span><span class="nm">Tay</span></span></span></div>
+        </figure><!-- /hone:napkin -->
       </div>
 
       <div class="row half">

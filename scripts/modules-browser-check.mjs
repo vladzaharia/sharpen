@@ -110,6 +110,9 @@ try {
         captain: false,
         alternate: false,
       };
+      await page.route(`${origin}/api/setup?*`, (r) =>
+        r.fulfill({ json: { offered: false } }),
+      );
       await page.route(`${origin}/api/settings**`, (r) =>
         r.fulfill({
           json: who.manager
@@ -233,7 +236,15 @@ try {
           await page.keyboard.press("Escape");
         return links.map((text) => text.trim());
       };
-      await body({ page, shot, menuLinks, who });
+      const openHome = async (path) => {
+        const brand = page.locator(".brand:visible, .utility-brand:visible");
+        await brand.and(page.locator(`[href^="${path}?"]`)).click();
+        await page.waitForURL(
+          (url) =>
+            url.pathname === path && url.searchParams.get("guild") === guild,
+        );
+      };
+      await body({ page, shot, menuLinks, who, openHome });
       assert.deepEqual(failures, [], `${size} ${label}: page errors`);
       await context.close();
     }
@@ -284,22 +295,25 @@ try {
     });
 
     // The brand link goes to the first page this manager may use.
-    await scenario("manager-home", "manager", ALL, async ({ page }) => {
-      await page.goto(`${origin}/profile?guild=${guild}`);
-      await page.locator(".brand").first().dispatchEvent("click");
-      await page.waitForURL((url) => url.pathname === "/");
-      await page
-        .getByRole("heading", { name: "Overview", exact: true })
-        .waitFor();
-    });
+    await scenario(
+      "manager-home",
+      "manager",
+      ALL,
+      async ({ page, openHome }) => {
+        await page.goto(`${origin}/profile?guild=${guild}`);
+        await openHome("/dashboard");
+        await page
+          .getByRole("heading", { name: "Overview", exact: true })
+          .waitFor();
+      },
+    );
     await scenario(
       "manager-home-teams-off",
       "manager",
       ["sharpening"],
-      async ({ page }) => {
+      async ({ page, openHome }) => {
         await page.goto(`${origin}/profile?guild=${guild}`);
-        await page.locator(".brand").first().dispatchEvent("click");
-        await page.waitForURL((url) => url.pathname === "/settings");
+        await openHome("/settings");
       },
     );
 
@@ -425,7 +439,7 @@ try {
         `${role}-sharpening-off`,
         role,
         ["team", "stick-puck"],
-        async ({ page, shot, menuLinks }) => {
+        async ({ page, shot, menuLinks, openHome }) => {
           for (const path of sharpeningPages) {
             await page.goto(
               `${origin}${path}${path.includes("?") ? "&" : "?"}guild=${guild}`,
@@ -442,8 +456,7 @@ try {
           }
           // The brand link goes to the first module that is on.
           await page.goto(`${origin}/dashboard?guild=${guild}`);
-          await page.locator(".brand").first().dispatchEvent("click");
-          await page.waitForURL((url) => url.pathname === "/games");
+          await openHome("/games");
           const links = await menuLinks();
           for (const name of [
             "Overview",
@@ -465,10 +478,9 @@ try {
       "administrator-all-off",
       "administrator",
       [],
-      async ({ page, shot }) => {
+      async ({ page, shot, openHome }) => {
         await page.goto(`${origin}/dashboard?guild=${guild}`);
-        await page.locator(".brand").first().dispatchEvent("click");
-        await page.waitForURL((url) => url.pathname === "/settings");
+        await openHome("/settings");
         await shot("home");
       },
     );

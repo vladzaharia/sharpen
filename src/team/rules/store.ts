@@ -1,3 +1,4 @@
+import { federationName, type RuleLink } from "./catalogue";
 import { KHL_2026_09_15 } from "./seed/khl-2026-09-15";
 import { RULE_TOPICS, type SeedSet } from "./seed/types";
 import { USAH_2025_29 } from "./seed/usah-2025-29";
@@ -33,6 +34,9 @@ export type RuleEntry = {
   body: string;
   citation: string;
   page: number;
+  source_url?: string | null;
+  source_page_offset?: number | null;
+  variation_keys?: string | null;
   league_decides: number;
   overrides: string | null;
   sort: number;
@@ -53,6 +57,7 @@ export type RuleView = RuleEntry & {
   url: string;
   /** The USA Hockey rule a league entry replaces: its key, or its section ("401(b)"). */
   replaces: string | null;
+  related?: RuleLink[];
 };
 
 /** The tables come from the team migrations and are absent while the module could not migrate. */
@@ -76,25 +81,40 @@ const published = (
     .toArray()[0] ?? null;
 
 /**
- * Inserts each shipped set whose id is absent: published when its authority
- * has no published set, else a draft. A set already there, edited or not, is
- * never touched.
+ * Adds missing catalogue revisions and advances only stock publications.
+ * Custom publications and explicit season pins retain their revisions.
  */
-export function seedRules(storage: DurableObjectStorage, now = Date.now()) {
+export function seedRules(
+  storage: DurableObjectStorage,
+  now = Date.now(),
+  seeds: readonly SeedSet[] = SEED_SETS,
+) {
   const sql = storage.sql;
   if (!rulesReady(sql)) return;
-  for (const seed of SEED_SETS) {
+  for (const seed of seeds) {
     if (
       sql.exec("SELECT 1 FROM rule_sets WHERE id = ?", seed.id).toArray().length
     )
       continue;
     storage.transactionSync(() => {
-      const first = !published(
+      const current = published(
         sql,
         seed.authority,
         seed.provider,
         seed.leagueRef,
       );
+      // Only the previous stock publication advances automatically. Retired sets
+      // remain addressable by their season pins, and a custom publication stays active.
+      const advances =
+        current?.id === seed.previousId &&
+        current.seed === seed.previousId &&
+        current.created_by === "system";
+      if (advances)
+        sql.exec(
+          "UPDATE rule_sets SET state = 'retired' WHERE id = ?",
+          current.id,
+        );
+      const first = !current || advances;
       sql.exec(
         `INSERT INTO rule_sets (id, authority, provider, league_ref, title, revision_label, source_url, source_sha256, page_offset, state, seed, created_by, created_at, published_by, published_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'system', ?, ?, ?)`,
@@ -115,8 +135,8 @@ export function seedRules(storage: DurableObjectStorage, now = Date.now()) {
       );
       for (const [index, entry] of seed.entries.entries())
         sql.exec(
-          `INSERT INTO rule_entries (rule_set_id, key, topic, title, body, citation, page, league_decides, overrides, sort, seed_title, seed_body)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO rule_entries (rule_set_id, key, topic, title, body, citation, page, league_decides, overrides, sort, seed_title, seed_body, source_url, source_page_offset, variation_keys)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           seed.id,
           entry.key,
           entry.topic,
@@ -129,6 +149,9 @@ export function seedRules(storage: DurableObjectStorage, now = Date.now()) {
           (index + 1) * 10,
           entry.title,
           entry.body,
+          entry.source?.url ?? null,
+          entry.source?.pageOffset ?? null,
+          entry.varies?.length ? JSON.stringify(entry.varies) : null,
         );
       for (const value of seed.values)
         sql.exec(
@@ -165,6 +188,25 @@ export function parseSeason(season: string) {
 }
 
 export type Bound = { league: RuleSet | null; usah: RuleSet | null };
+
+/** Reader-visible publications, with each league identified under its national federation. */
+export function ruleGroups(sets: Bound) {
+  return [sets.league, sets.usah].flatMap((set) =>
+    set
+      ? [
+          {
+            id: set.id,
+            title: set.title,
+            url: set.source_url,
+            federation: federationName(
+              set.authority === "usah" ? "usah" : set.provider,
+              set.title,
+            ),
+          },
+        ]
+      : [],
+  );
+}
 
 /**
  * The sets that apply: the league set the season is bound to, else the
@@ -211,7 +253,7 @@ function view(set: RuleSet, group: "league" | "usah", e: RuleEntry): RuleView {
       e.seed_title !== null &&
       e.seed_body !== null &&
       (e.title !== e.seed_title || e.body !== e.seed_body),
-    url: `${set.source_url}#page=${e.page + set.page_offset}`,
+    url: `${e.source_url ?? set.source_url}#page=${e.page + (e.source_page_offset ?? set.page_offset)}`,
     replaces: e.overrides,
   };
 }
@@ -221,34 +263,62 @@ const entriesOf = (sql: Sql, id: string) =>
     .exec<RuleEntry>("SELECT * FROM rule_entries WHERE rule_set_id = ?", id)
     .toArray();
 
-/**
- * What a reader sees: the league set's entries by topic and sort, then USA
- * Hockey's, leaving out a USA Hockey entry a league entry replaces.
- */
-export function listRules(sql: Sql, sets: Bound): RuleView[] {
-  const league = sets.league
-    ? entriesOf(sql, sets.league.id)
-        .sort(
-          (a, b) =>
-            topicOrder(a.topic) - topicOrder(b.topic) || a.sort - b.sort,
-        )
-        .map((e) => view(sets.league as RuleSet, "league", e))
-    : [];
-  const replaced = new Set(
-    league.flatMap((e) => (e.overrides ? [e.overrides] : [])),
+/** Effective rules exclude replaced national entries. The reference library keeps both source texts and labels the applicable league rule. */
+export function listRules(
+  sql: Sql,
+  sets: Bound,
+  mode: "effective" | "reference" = "effective",
+): RuleView[] {
+  const from = (set: RuleSet | null, group: RuleView["group"]) =>
+    set
+      ? entriesOf(sql, set.id)
+          .sort(
+            (a, b) =>
+              topicOrder(a.topic) - topicOrder(b.topic) || a.sort - b.sort,
+          )
+          .map((entry) => view(set, group, entry))
+      : [];
+  const league = from(sets.league, "league");
+  const replacements = new Map(
+    league.flatMap((entry) =>
+      entry.overrides ? [[entry.overrides, entry] as const] : [],
+    ),
   );
-  const usah = sets.usah
-    ? entriesOf(sql, sets.usah.id)
-        .filter(
-          (e) => !replaced.has(e.key) && !replaced.has(section(e.citation)),
-        )
-        .sort(
-          (a, b) =>
-            topicOrder(a.topic) - topicOrder(b.topic) || a.sort - b.sort,
-        )
-        .map((e) => view(sets.usah as RuleSet, "usah", e))
-    : [];
-  return [...league, ...usah];
+  const national = from(sets.usah, "usah");
+  const nationalByKey = new Map(national.map((row) => [row.key, row]));
+  for (const local of league) {
+    if (!local.variation_keys) continue;
+    for (const key of JSON.parse(local.variation_keys) as string[]) {
+      const parent = nationalByKey.get(key);
+      if (!parent) continue;
+      local.related ??= [];
+      local.related.push({
+        label: "National rule",
+        title: parent.title,
+        url: parent.url,
+      });
+      parent.related ??= [];
+      parent.related.push({
+        label: "Local variation",
+        title: local.title,
+        url: local.url,
+      });
+    }
+  }
+  const visible = national.filter((entry) => {
+    const replacement =
+      replacements.get(entry.key) ?? replacements.get(section(entry.citation));
+    if (!replacement) return true;
+    if (mode === "effective") return false;
+    entry.related ??= [];
+    entry.related.unshift({
+      label: "League rule",
+      title: replacement.title,
+      url: replacement.url,
+    });
+    return true;
+  });
+  return [...league, ...visible];
 }
 
 /** The rule a check needs: the league's entry, else USA Hockey's, else none. */

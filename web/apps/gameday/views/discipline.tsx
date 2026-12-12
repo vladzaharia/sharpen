@@ -15,7 +15,6 @@ import {
   MARK_GAMES,
   NO_GAMES_TO_MARK,
   NO_SUSPENSIONS,
-  NO_SUSPENSIONS_CHIRP,
   servedCount,
 } from "../../../../src/copy";
 import { ApiError, post } from "../../../client";
@@ -163,12 +162,7 @@ export default function Discipline({ team, guild }: ViewProps) {
     );
   if (!read.data) return <Pending />;
   const { open } = read.data;
-  if (!open.length)
-    return (
-      <Empty>
-        {NO_SUSPENSIONS} {NO_SUSPENSIONS_CHIRP}
-      </Empty>
-    );
+  if (!open.length) return <Empty>{NO_SUSPENSIONS}</Empty>;
   const sheet = open.find((row) => row.id === marking);
   const recorded = open.find((row) => row.id === recording);
   const send = (payload: MarkOp | AppealOp) => {

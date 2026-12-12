@@ -172,6 +172,12 @@ try {
       });
     };
     await page.goto(`${origin}/rules?guild=${guild}`);
+    await page
+      .locator(".rule-book")
+      .first()
+      .locator("summary")
+      .filter({ hasText: "Penalties" })
+      .click();
     await page.getByText("Penalty lengths").first().waitFor();
     assert.equal(
       (await page.getByText("Edited", { exact: true }).count()) > 0,
@@ -193,6 +199,12 @@ try {
     await page.getByText("No rules found.").waitFor();
     await shot("empty");
     await page.getByRole("button", { name: "Clear" }).first().click();
+    await page
+      .locator(".rule-book")
+      .first()
+      .locator("summary")
+      .filter({ hasText: "Penalties" })
+      .click();
     await page.getByText("Penalty lengths").first().waitFor();
     await page.getByRole("button", { name: /^Edit/ }).first().click();
     await page.getByRole("dialog").waitFor();

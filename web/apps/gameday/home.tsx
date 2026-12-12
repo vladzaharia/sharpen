@@ -1,6 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { CA_ONLY, HOME_BASE } from "../../../src/copy";
+import { CA_ONLY, MY_APPS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { Crest } from "../../brand";
 import { ApiError } from "../../client";
@@ -47,7 +47,7 @@ export function ToApps() {
       to="/apps"
       search={scopedSearch(search, guild, { from: "app" })}
     >
-      {HOME_BASE}
+      {MY_APPS}
     </Link>
   );
 }

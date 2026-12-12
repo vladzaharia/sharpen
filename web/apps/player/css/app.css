@@ -69,7 +69,7 @@
     outline-offset: 2px;
   }
   .player-tab--gameday,
-  .player-tab--rules {
+  .player-reference {
     display: none;
   }
   [data-app="player"] .app-page {
@@ -99,13 +99,19 @@
       padding: 1.5rem 0.6rem 1rem;
       border: 0;
       border-inline-end: 1px solid var(--line);
-      display: block;
+      display: flex;
+      flex-flow: column nowrap;
+      align-items: stretch;
+      overflow-y: auto;
     }
     .player-brand {
       display: inline-flex;
+      align-self: flex-start;
+      flex: none;
       margin-block-end: 1rem;
     }
     .player-tabs {
+      flex: 1 0 auto;
       flex-direction: column;
       gap: 0.25rem;
     }
@@ -126,10 +132,16 @@
     .player-tab--rules {
       display: flex;
     }
-    .player-tab--rules {
-      margin-block-start: 1rem;
+    .player-reference {
+      display: grid;
+      margin-block-start: auto;
+      padding-block-start: var(--space);
+      gap: var(--space);
+    }
+    .player-reference::before {
+      content: "";
+      margin-inline: var(--space-sm);
       border-block-start: 1px solid var(--line);
-      border-radius: 0;
     }
     .player-header__rules {
       display: none;

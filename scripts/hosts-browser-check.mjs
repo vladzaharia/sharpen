@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 
 // The multi-host flow on *.sharpen.localhost names. Chromium resolves them to loopback and the Worker reads the Host header, so a preview runs in dev host mode.
-// It proves: an unsigned visit to Game Day ends at the auth host, and the Worker's /auth/discord starts Discord sign-in with the auth host's redirect_uri; one session cookie holds on the admin, player, home and Game Day hosts; signing out on home signs out on the others; the launcher sends a person with one app to that app's host and links each app of several to its own host.
+// It proves: an unsigned visit to Game Day ends at the auth host, and the Worker's /auth/discord starts Discord sign-in with the auth host's redirect_uri; one session cookie holds on the admin, player, home and Game Day hosts; signing out from My apps clears the session on the others; the launcher sends a person with one app to that app's host and links each app of several to its own host.
 // It does not run the real /auth/callback (that needs a Discord token exchange): the sign-in stub answers in its place with the cookie string the Worker sets in dev mode. The server's return path stays covered by test/one-sign-in.test.ts.
 // The app lists are stubbed at /api/apps, because the server's list needs Discord.
 // It starts its own preview with a random session secret, and stops it when it ends. SHARPEN_PREVIEW_URL is only a port to avoid.
@@ -161,7 +161,7 @@ try {
   // 3. Home shows the launcher to a person whose servers give no app, and sends a person with one app straight to it.
   await page.goto(at("go"));
   await page.waitForURL((url) => url.hostname === "home.sharpen.localhost");
-  await page.getByRole("heading", { name: "Home base", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "My apps", exact: true }).waitFor();
   for (const [name, apps] of [
     ["one app", [sharpening]],
     ["several apps", [gameday, sharpening, dashboard]],
@@ -186,7 +186,7 @@ try {
       );
     } else {
       await visit
-        .getByRole("heading", { name: "Home base", exact: true })
+        .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
       await visit
         .locator(".app-row")
@@ -209,13 +209,15 @@ try {
     await visit.close();
   }
 
-  // 4. Signing out on home signs out on Game Day and admin.
+  // 4. The account link on My apps signs out across Game Day and admin.
   await page.route(at("home", "/api/apps"), (route) =>
     route.fulfill({ json: { apps: [] } }),
   );
   await page.goto(at("home", "/?from=app"));
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("link", { name: "Account", exact: true }).click();
   await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   assert.equal(
     await page.evaluate(async () => (await fetch("/api/session")).status),
     401,

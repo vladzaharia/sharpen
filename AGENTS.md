@@ -33,7 +33,7 @@ These hold for every screen, message and diff. A change that breaks one does not
 ### Every surface
 
 - Each decoration must orient, show state or save a step. Delete any that does none of these.
-- No eyebrow labels, section numbers, taglines or product slogans. A chirp from the app voice may follow a fact on an empty state, receipt, result, gap, waitlist, duty, leaders or profile line. Never on a button, label, badge, error or permission message. One chirp per state; the fact comes first and is exact. A heading names the content (the session's name, "Hollows"), never the product.
+- No eyebrow labels, section numbers, taglines or product slogans. Empty states state the fact and use an action the reader can take. Omit canned jokes throughout the product. A heading names the content (the session's name, "Hollows"), never the product.
 - Copy is about the person's task. Never describe the system, its architecture, its queue or its storage, and never show an enum, field or option name.
 - One name per concept: "Walk-in" (never "Ad-hoc" or "Walk-up"), "passes" for blade work, "cycles" for ring life. Shared words live in `src/copy.ts`.
 - Sentence case everywhere, including promo art. The one exception is a menu group heading, which is small, uppercase and dimmed. No trailing period on a heading, no zero-padded numbers, real plurals ("1 pair", "2 pairs").
@@ -69,4 +69,3 @@ These hold for every screen, message and diff. A change that breaks one does not
 - A title carries an emoji only when it is the message's status.
 - Every message has controls that relate to it and that its reader may use. Never inject the same control into every message.
 - No thumbnail or image unless it shows what the message is about.
-- A message may end its facts with one short chirp. Never on errors, cancellations, permission problems or a Captain alert's action line.

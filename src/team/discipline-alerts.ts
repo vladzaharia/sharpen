@@ -900,8 +900,8 @@ export const dmAppealSent: TeamHandler = (context) => {
 
 /** `tm:dm:<guildId>:<suspensionId>:rules`: the suspension rule, privately. */
 export const dmRules: TeamHandler = (context) =>
-  ruleReply(context.core, "suspension");
+  ruleReply(context.core, "suspension", context.dm);
 
 /** `tm:dm:<guildId>:<suspensionId>:appeals`: the appeal rule, privately. */
 export const dmAppeals: TeamHandler = (context) =>
-  ruleReply(context.core, "appeal");
+  ruleReply(context.core, "appeal", context.dm);

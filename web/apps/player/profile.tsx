@@ -35,6 +35,7 @@ import {
   dateShort,
   opponentTeam,
   ownTeam,
+  PlayerEmpty,
   PlayerLoading,
   plural,
   useWrite,
@@ -148,34 +149,13 @@ const compact = (person: Person, line: StatsLine) =>
     ? `${line.goalieGames} in goal · ${line.savePct ?? "–"} · ${plural(line.shutouts, "shutout")}`
     : `${plural(line.games, "game")} · ${plural(line.goals, "goal")} · ${plural(line.assists, "assist")} · ${plural(line.points, "point")}`;
 
-/** One chirp under the stat tiles. */
-function chirp(person: Person, line: StatsLine) {
-  if (inGoal(person, line))
-    return line.shutouts > 0
-      ? "Nothing got past the pads."
-      : "The crease is home.";
-  return line.points > 0 ? "Top shelf." : "The shots were honest.";
-}
-
-function Season({ person }: { person: Person }) {
-  const teams = person.stats.filter((entry) => played(entry.line));
-  if (!teams.length)
-    return (
-      <Empty>
-        <span>
-          <b>No games played yet.</b> Fresh ice.
-        </span>
-      </Empty>
-    );
+function Season({ person, teams }: { person: Person; teams: Person["stats"] }) {
   const line = total(teams.map((entry) => entry.line));
   return (
     <>
       <IceSheet className="profile-season">
-        <h2 className="profile-season__title">
-          {teams.length === 1 ? teams[0]?.teamName : "Season"}
-        </h2>
+        <h2 className="profile-season__title">Season</h2>
         <Stats person={person} line={line} />
-        <p className="profile-chirp">{chirp(person, line)}</p>
       </IceSheet>
       {teams.length > 1 ? (
         <Panel title="By team" className="profile-panel">
@@ -397,13 +377,6 @@ function Discipline({ person }: { person: PlayerMe }) {
   );
 }
 
-const kindWord = (person: Person) =>
-  person.kind === "goalie"
-    ? POSITION_NAMES.G
-    : person.kind === "skater"
-      ? "Skater"
-      : null;
-
 function Header({
   person,
   mine,
@@ -414,66 +387,26 @@ function Header({
   onEdit?: () => void;
 }) {
   const { guild } = useWorkspace();
-  const kind = kindWord(person);
-  const positions =
+  const position =
     person.kind === "goalie"
-      ? []
-      : person.positions.map((position) => POSITION_NAMES[position]);
+      ? POSITION_NAMES.G
+      : person.positions.map((key) => POSITION_NAMES[key]).join(", ") ||
+        (person.kind === "skater" ? "Skater" : "");
   return (
     <header className="profile-head">
       <div className="profile-who">
         {person.numeral ? (
-          <span className="profile-disc">
-            <JerseyDisc
-              number={person.numeral}
-              size={92}
-              variant={mine ? "me" : "default"}
-            />
-          </span>
+          <JerseyDisc
+            number={person.numeral}
+            size={48}
+            variant={mine ? "me" : "default"}
+          />
         ) : null}
         <div className="profile-name">
-          <h2 className={mine ? "profile-name__me" : undefined}>
-            {person.name}
-          </h2>
-          {kind ? (
-            <p>
-              <b>{kind}</b>
-              {positions.length ? ` · ${positions.join(", ")}` : ""}
-            </p>
-          ) : null}
+          <h2>{person.name}</h2>
+          {position ? <p>{position}</p> : null}
         </div>
       </div>
-      {person.teams.length ? (
-        <ul className="profile-teams" aria-label="Teams">
-          {person.teams.map((team) => (
-            <li key={team.id}>
-              <Crest
-                team={{
-                  name: team.name,
-                  logoUrl: "logo" in team ? team.logo : null,
-                }}
-                size={22}
-                decorative
-              />
-              <b>{team.name}</b>
-              {"role" in team && (team.role || team.numeral) ? (
-                <span className="profile-teams__role">
-                  {[
-                    team.role === "captain"
-                      ? "Captain"
-                      : team.role === "alternate"
-                        ? "Alternate"
-                        : "",
-                    team.numeral ? `#${team.numeral}` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
       {mine ? (
         <div className="profile-actions">
           {onEdit ? (
@@ -496,15 +429,101 @@ function Header({
   );
 }
 
-function Body({
+function ProfileDetails({
   person,
-  mine,
-  onEdit,
+  self,
 }: {
   person: Person;
-  mine: boolean;
-  onEdit?: () => void;
+  self: PlayerMe | null;
 }) {
+  const customTeam = self?.registration.customTeam;
+  const extraTeam =
+    !!customTeam &&
+    !person.teams.some(
+      (team) => team.name.toLowerCase() === customTeam.toLowerCase(),
+    );
+  const skates = self?.skates;
+  const hasSkates = skates?.preferred || skates?.current;
+  if (!person.teams.length && !extraTeam && !hasSkates) return null;
+  return (
+    <aside className="profile-details" aria-label="Player details">
+      {person.teams.length || extraTeam ? (
+        <section>
+          <h2 className="profile-h">Teams</h2>
+          <ul className="profile-details__list">
+            {person.teams.map((team) => {
+              const role =
+                "role" in team && team.role === "captain"
+                  ? "Captain"
+                  : "role" in team && team.role === "alternate"
+                    ? "Alternate"
+                    : null;
+              const numeral =
+                "numeral" in team && team.numeral !== person.numeral
+                  ? team.numeral
+                  : null;
+              const facts = [role, numeral ? `#${numeral}` : null]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <li className="profile-team" key={team.id}>
+                  <Crest
+                    team={{
+                      name: team.name,
+                      logoUrl: "logo" in team ? team.logo : null,
+                    }}
+                    size={32}
+                    decorative
+                  />
+                  <div>
+                    <b>{team.name}</b>
+                    {facts ? (
+                      <p className="profile-teams__role">{facts}</p>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+            {extraTeam ? (
+              <li className="profile-team">
+                <Crest team={{ name: customTeam }} size={32} decorative />
+                <b>{customTeam}</b>
+              </li>
+            ) : null}
+          </ul>
+        </section>
+      ) : null}
+      {hasSkates ? (
+        <section>
+          <h2 className="profile-h">My skates</h2>
+          <dl className="profile-details__list">
+            {skates.current ? (
+              <div className="profile-skate">
+                <dt>On skates</dt>
+                <dd>{skates.current}</dd>
+              </div>
+            ) : null}
+            {skates.preferred ? (
+              <div className="profile-skate">
+                <dt>Preferred hollow</dt>
+                <dd>{skates.preferred}</dd>
+              </div>
+            ) : null}
+          </dl>
+        </section>
+      ) : null}
+    </aside>
+  );
+}
+
+function Body(
+  props:
+    | { person: PlayerMe; mine: true; onEdit?: () => void }
+    | { person: PlayerProfile; mine: false },
+) {
+  const { guild } = useWorkspace();
+  const { person, mine } = props;
+  const self = props.mine ? props.person : null;
   const next =
     "nextTogether" in person
       ? person.nextTogether
@@ -514,18 +533,44 @@ function Body({
             answer: person.nextGame.mine?.status ?? null,
           }
         : null;
+  const stats = person.stats.filter((team) => played(team.line));
   return (
     <div className="profile">
-      <div className="profile__lead">
-        <Header person={person} mine={mine} onEdit={onEdit} />
-        {mine ? <Claims person={person as PlayerMe} /> : null}
-        {next ? <NextTogether next={next} /> : null}
-        <Season person={person} />
-      </div>
-      <div className="profile__games">
-        <LastGames person={person} />
-        {mine ? <Record person={person as PlayerMe} /> : null}
-        {mine ? <Discipline person={person as PlayerMe} /> : null}
+      <Header
+        person={person}
+        mine={mine}
+        onEdit={props.mine ? props.onEdit : undefined}
+      />
+      <div className="profile__columns">
+        <ProfileDetails person={person} self={self} />
+        <div className="profile__activity">
+          {self ? <Claims person={self} /> : null}
+          {next ? <NextTogether next={next} /> : null}
+          {stats.length ? <Season person={person} teams={stats} /> : null}
+          <LastGames person={person} />
+          {!stats.length && !person.lastGames.length ? (
+            <section>
+              <h2 className="profile-h">Games</h2>
+              <PlayerEmpty
+                action={
+                  self?.registered && !next ? (
+                    <Link
+                      className="button button--secondary"
+                      to={playerPaths.games}
+                      search={scopedSearch({}, guild)}
+                    >
+                      Upcoming games
+                    </Link>
+                  ) : undefined
+                }
+              >
+                No games played yet.
+              </PlayerEmpty>
+            </section>
+          ) : null}
+          {self ? <Record person={self} /> : null}
+          {self ? <Discipline person={self} /> : null}
+        </div>
       </div>
     </div>
   );

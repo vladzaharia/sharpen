@@ -9,6 +9,7 @@ import {
   userId,
   workshop,
 } from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 // The real team module in both modes; broken mode's stub steps aside for this file.
@@ -31,7 +32,7 @@ const choose = (customId: string, key: string) =>
   interaction({
     type: 3,
     message: { id: "100000000000000050", flags: 64 },
-    data: { custom_id: customId, values: [key] },
+    data: { custom_id: customId, values: key ? [key] : undefined },
   });
 const setup = () =>
   workshop().mutate(admin, guildId, {
@@ -52,6 +53,75 @@ const flat = (value: unknown): Record<string, unknown>[] => {
   };
   walk(value);
   return found;
+};
+
+type Menu = { custom_id: string; options: { value: string; label: string }[] };
+function menu(response: unknown, placeholder: string) {
+  const node = flat(response).find((n) => n.placeholder === placeholder);
+  expect(node).toBeDefined();
+  return node as Menu;
+}
+const buttonId = (response: unknown, label: string) => {
+  const id = flat(response).find((n) => n.label === label)?.custom_id;
+  expect(typeof id).toBe("string");
+  return String(id);
+};
+const press = (id: string, value = "") => workshop().handle(choose(id, value));
+const pick = (m: Menu, label: string) => {
+  const opt = m.options.find((o) => o.label === label);
+  expect(opt).toBeDefined();
+  return press(m.custom_id, opt?.value);
+};
+const nationalFixture = async () => {
+  await workshop().handle(search(""));
+  return runInDurableObject(workshop(), async (_, state) => {
+    const sql = state.storage.sql;
+    const {
+      id,
+      source_url: url,
+      page_offset: offset,
+    } = sql
+      .exec<{ id: string; source_url: string; page_offset: number }>(
+        "SELECT id, source_url, page_offset FROM rule_sets WHERE authority='usah' AND state='published'",
+      )
+      .one();
+    const insert = (
+      key: string,
+      topic: string,
+      title: string,
+      body: string,
+      citation: string,
+      seq: number,
+    ) =>
+      sql.exec(
+        "INSERT OR REPLACE INTO rule_entries (rule_set_id, key, topic, title, body, citation, page, sort) VALUES (?,?,?,?,?,?,83,?)",
+        id,
+        key,
+        topic,
+        title,
+        body,
+        citation,
+        seq,
+      );
+    insert(
+      "appeals",
+      "appeals",
+      "Appeals",
+      "National publication fixture",
+      "999, p.83",
+      2,
+    );
+    for (let n = 1; n <= 29; n++)
+      insert(
+        `fixture-${n}`,
+        "conduct",
+        `Fixture ${n}`,
+        "Bench review procedure established under section twenty eight",
+        "999, p.83",
+        n - 100,
+      );
+    return { id, url, offset };
+  });
 };
 
 describe("/rules", () => {
@@ -99,12 +169,13 @@ describe("/rules", () => {
     const json = text(reply);
     expect(json).toContain("## Three penalties in a game");
     expect(json).toContain("KHL rules p.13");
-    expect(json).toContain("replaces USAH 401(b)");
+    expect(json).toContain("National rule");
+    expect(json).toContain("Casebook.pdf#page=117");
     expect(json).toContain(
       "KrakenLeagueGuidelinesandRules_v5.7.2026.pdf#page=13",
     );
     const nodes = flat(reply);
-    expect(nodes.some((n) => n.type === 3)).toBe(false);
+
     const link = nodes.find((n) => n.label === "All rules");
     expect(link?.style).toBe(5);
     expect(String(link?.url)).toBe(
@@ -146,8 +217,11 @@ describe("/rules", () => {
     const again = flat(next).find((n) => n.placeholder === "More…") as {
       options: { value: string }[];
     };
-    expect(again.options.map((o) => o.value)).toContain(
-      select.custom_id.split(":")[2],
+    const firstTitle = String(flat(first).find((n) => n.type === 10)?.content)
+      .split("\n")[0]
+      ?.slice(3);
+    expect(again.options).toContainEqual(
+      expect.objectContaining({ label: firstTitle }),
     );
     expect(again.options.map((o) => o.value)).not.toContain(pick?.value);
   });
@@ -160,9 +234,7 @@ describe("/rules", () => {
     };
     expect(reply.type).toBe(4);
     expect(text(reply)).toContain("## No rules found");
-    expect(
-      flat(reply).some((n) => n.label === "All rules" && n.style === 5),
-    ).toBe(true);
+    expect(flat(reply).some((n) => n.label === "Browse rules")).toBe(true);
     expect(flat(reply).some((n) => n.type === 3)).toBe(false);
   });
 
@@ -181,9 +253,7 @@ describe("/rules", () => {
     const nodes = flat(reply);
     expect((reply as unknown as { type: number }).type).toBe(7);
     expect(text(reply)).toContain("This rule is no longer listed");
-    expect(nodes.some((n) => n.label === "All rules" && n.style === 5)).toBe(
-      true,
-    );
+    expect(nodes.some((n) => n.label === "Browse rules")).toBe(true);
     expect(text(reply)).not.toContain("profile:");
   });
 
@@ -216,5 +286,175 @@ describe("/rules", () => {
     expect(options.length).toBeGreaterThan(0);
     for (const option of options)
       expect(String(option.description).length).toBeLessThanOrEqual(100);
+  });
+
+  it("browses federations, publications and topics and returns to the same rule page", async () => {
+    await setup();
+    const national = await nationalFixture();
+    const start = await workshop().handle(
+      interaction({ data: { name: "rules" } }),
+    );
+    expect(start).toMatchObject({ type: 4 });
+    expect((start as unknown as { data: Card }).data.flags & 64).toBe(64);
+    const list = await pick(menu(start, "Choose federation"), "USA Hockey");
+    const bookMenu = menu(list, "Choose book");
+    expect(bookMenu.options.map((o) => o.label)).toEqual([
+      "Kraken Hockey League guidelines",
+      "USA Hockey rules",
+    ]);
+    const topic = await pick(bookMenu, "USA Hockey rules");
+    const first = await pick(menu(topic, "Choose topic"), "Conduct");
+    const before = menu(first, "Choose rule");
+    expect(before.options).toHaveLength(25);
+    const second = await press(buttonId(first, "Next"));
+    const after = menu(second, "Choose rule");
+    expect(after.options[0]?.label).toBe("Fixture 26");
+    const selected = await pick(after, "Fixture 26");
+    expect(selected).toMatchObject({ type: 7 });
+    expect(text(selected)).toContain(
+      `${national.url}#page=${83 + national.offset}`,
+    );
+    expect(flat(selected).find((n) => n.label === "All rules")?.url).toBe(
+      national.url,
+    );
+    const back = await press(buttonId(selected, "Conduct"));
+    expect(menu(back, "Choose rule").options).toEqual(after.options);
+    expect(
+      menu(await press(buttonId(back, "Previous")), "Choose rule").options,
+    ).toEqual(before.options);
+    expect(
+      menu(await press(buttonId(back, "Topics")), "Choose topic").options,
+    ).toContainEqual({ label: "Conduct", value: "conduct" });
+    expect(
+      menu(await press(buttonId(topic, "Books")), "Choose book").options,
+    ).toEqual(bookMenu.options);
+  });
+
+  it("retains search ranking beyond 25, including a long query, when selecting and returning", async () => {
+    await setup();
+    await nationalFixture();
+    const query =
+      "bench review procedure established under section twenty eight";
+    const start = await workshop().handle(search(query));
+    expect(text(start)).toContain("## Fixture 1");
+    async function follow(reply: unknown, id: string, value = "") {
+      const i = choose(id, value);
+      const { data } = reply as { data: Card };
+      i.message = {
+        id: "100000000000000050",
+        flags: 64,
+        components: data.components.map((c) => ({ type: 17, ...c })),
+      };
+      return workshop().handle(i);
+    }
+    const first = await follow(start, buttonId(start, "Search results"));
+    expect(menu(first, "Choose rule").options).toHaveLength(25);
+    const second = await follow(first, buttonId(first, "Next"));
+    const m = menu(second, "Choose rule");
+    expect(m.options.map((o) => o.label)).toEqual([
+      "Fixture 26",
+      "Fixture 27",
+      "Fixture 28",
+      "Fixture 29",
+    ]);
+    const card = await follow(second, m.custom_id, m.options[3]?.value);
+    expect(text(card)).toContain("## Fixture 29");
+    expect(
+      menu(await follow(card, buttonId(card, "Search results")), "Choose rule")
+        .options,
+    ).toEqual(m.options);
+  });
+
+  it("distinguishes identical keys and titles across books while accepting issued legacy selects", async () => {
+    await setup();
+    const national = await nationalFixture();
+    const completion = (await workshop().handle(
+      search("Appeals", 4),
+    )) as unknown as { data: { choices: { name: string; value: string }[] } };
+    const choices = completion.data.choices.filter((c) =>
+      c.name.startsWith("Appeals ·"),
+    );
+    expect(choices).toHaveLength(2);
+    const nationalChoice = choices.find((c) => c.name.includes("USAH"));
+    expect(
+      text(await workshop().handle(search(nationalChoice?.value ?? ""))),
+    ).toContain("National publication fixture");
+    const local = await workshop().handle(search("Appeals"));
+    const m = menu(local, "More…");
+    const other = m.options.find((o) => o.value === `${national.id}/appeals`);
+    const card = await press(m.custom_id, other?.value);
+    expect(flat(card).find((n) => n.label === "All rules")?.url).toBe(
+      national.url,
+    );
+    expect(
+      text(await press("tm:rules:appeal-pending:more:appeal", "appeals")),
+    ).toContain("KHL rules");
+    const legacy = choose("tm:rules:appeal-pending:more:appeal", "appeals");
+    legacy.message = {
+      id: "100000000000000050",
+      flags: 64,
+      components: [
+        {
+          type: 17,
+          components: [
+            {
+              type: 1,
+              components: [
+                {
+                  type: 3,
+                  custom_id: legacy.data?.custom_id,
+                  options: [
+                    {
+                      label: "Appeals",
+                      value: "appeals",
+                      description: "USAH 999",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    expect(text(await workshop().handle(legacy))).toContain(
+      "National publication fixture",
+    );
+    const nationalCount = await workshop().handle(
+      search(`${national.id}/penalties-in-one-game`),
+    );
+    expect(text(nationalCount)).toContain(
+      "Local variation · [Three penalties in a game]",
+    );
+  });
+
+  it("keeps rule navigation from an appeal DM in that server and message", async () => {
+    await setup();
+    await nationalFixture();
+    outbound.mockImplementation(async () => Response.json({ roles: [] }));
+    const dm = (id: string, value = "") => {
+      const { guild_id: _g, member: _m, ...rest } = choose(id, value);
+      return workshop().handleDm({
+        ...rest,
+        user: { id: userId, username: "Skater" },
+      });
+    };
+    const initial = await dm(`tm:dm:${guildId}:s1:appeals`);
+    const m = menu(initial, "More…");
+    expect(m.custom_id).toContain(`tm:dm:${guildId}:`);
+    const next = await dm(m.custom_id, m.options[0]?.value);
+    expect(next).toMatchObject({ type: 7 });
+    const start = await dm(buttonId(next, "Browse rules"));
+    const federation = menu(start, "Choose federation");
+    const list = await dm(federation.custom_id, federation.options[0]?.value);
+    const book = menu(list, "Choose book");
+    const topics = await dm(book.custom_id, book.options[1]?.value);
+    const t = menu(topics, "Choose topic");
+    const result = await dm(t.custom_id, "conduct");
+    const page = await dm(buttonId(result, "Next"));
+    const rules = menu(page, "Choose rule");
+    expect(text(await dm(rules.custom_id, rules.options[0]?.value))).toContain(
+      "## Fixture 26",
+    );
   });
 });

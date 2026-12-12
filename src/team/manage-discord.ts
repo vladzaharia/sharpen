@@ -183,7 +183,7 @@ const update = (message: Message) => ({
   data: privateMessage(message).data,
 });
 
-/** A refused gate in words: each hard issue, and the rows with the button that passes it. A refusal carries no chirp. */
+/** A refused gate in words: each hard issue, and the rows with the button that passes it. */
 export function issuesPanel(
   core: Core,
   error: IssuesError,

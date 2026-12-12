@@ -2,7 +2,31 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [cloudflare()],
+  plugins: [
+    cloudflare(),
+    {
+      name: "reload-worker-modules",
+      apply: "serve",
+      hotUpdate({ modules, timestamp }) {
+        if (
+          !modules.length ||
+          !this.environment.config.resolve.conditions.includes("workerd")
+        )
+          return;
+        // The Worker registers table owners at module evaluation. Reloading the
+        // entire Worker keeps those owners and their registry in the same generation.
+        for (const mod of modules)
+          this.environment.moduleGraph.invalidateModule(
+            mod,
+            undefined,
+            timestamp,
+            true,
+          );
+        this.environment.hot.send({ type: "full-reload" });
+        return [];
+      },
+    },
+  ],
   build: {
     minify: true,
     rolldownOptions: {

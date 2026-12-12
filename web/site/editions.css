@@ -154,7 +154,20 @@ h3 {
   background: var(--clock-light);
 }
 .review-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 20px;
   padding: clamp(24px, 3.5vw, 50px) 0 clamp(18px, 2.4vw, 32px);
+}
+.review-title a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ctl);
+  color: var(--clock-light);
+  font-size: 0.9375rem;
+  font-weight: 650;
 }
 .review h1 {
   font-size: clamp(2.65rem, 5.1vw, 4.65rem);

@@ -38,7 +38,7 @@ export type RuleValues = {
   secondMajorMinimum: number | null;
   thirdMajorMinimum: number | null;
   gameMisconductGames: number | null;
-  match: { games: number; openEnded: boolean } | null;
+  match: { games: number; openEnded: boolean; ifSuspended?: true } | null;
   windowMonths: number | null;
   countGameMisconductWithMajor: boolean | null;
   countMatch: boolean | null;
@@ -264,8 +264,8 @@ export function evaluateDiscipline(input: EvaluateInput): {
               .length;
       // With no window the ordinal is unknown, and so is it after an earlier event that may not count.
       const unsure =
-        kind === "three-penalty" &&
-        (months === null ||
+        months === null ||
+        (kind === "three-penalty" &&
           inWindow.some((other) => !other.definite && other.id !== event.id));
       events.push(
         finish(
@@ -285,7 +285,7 @@ export function evaluateDiscipline(input: EvaluateInput): {
     const v = input.values(event.gameId).match;
     events.push(
       finish(event, 1, {
-        minimum: v?.games ?? null,
+        minimum: v?.ifSuspended ? null : (v?.games ?? null),
         openEnded: v?.openEnded ?? false,
       }),
     );
