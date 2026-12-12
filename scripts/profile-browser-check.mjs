@@ -1096,6 +1096,13 @@ try {
     const profileRequests = [];
     let profileFixture = structuredClone(profile);
     const inventory = structuredClone(labels);
+    const previousBatch = {
+      ...labels[1],
+      code: "ABC123456789",
+      batch_id: "previous",
+    };
+    const extraLabel = { ...labels[1], code: "9876543210AC" };
+    const heldBatch = Promise.withResolvers();
     let writeFailure = false;
     let writeError = null;
     // Logo tiles: the Teams module on, and the logo state the server would hold.
@@ -1466,18 +1473,44 @@ try {
         });
       if (u.pathname === "/api/label")
         return route.fulfill({ json: { guildId } });
-      if (u.pathname === "/api/labels")
+      if (u.pathname === "/api/labels") {
+        const batch = u.searchParams.get("batch");
+        const state = u.searchParams.get("state");
+        const needle = (u.searchParams.get("q") || "").toLowerCase();
+        if (batch === "previous") await heldBatch.promise;
+        const matches = inventory.filter((label) => {
+          const status = label.revoked_at
+            ? "revoked"
+            : label.profile_id
+              ? "assigned"
+              : "unassigned";
+          return (
+            (!batch || label.batch_id === batch) &&
+            (!state || state === status) &&
+            `${label.code} ${label.label} ${label.profile_id ? profileFixture.person.name : ""}`
+              .toLowerCase()
+              .includes(needle)
+          );
+        });
         return route.fulfill({
           json: {
             ...common,
-            labels: inventory,
+            labels: matches.map((label) => ({
+              ...label,
+              player_name: label.profile_id ? profileFixture.person.name : null,
+              player_number: label.profile_id
+                ? profileFixture.person.number
+                : null,
+            })),
             labelIcon,
-            total: inventory.length,
+            total: matches.length,
             batches: [
-              { batch_id: "batch", created_at: 1900000000000, count: 2 },
+              { batch_id: "batch", created_at: 1900000000000, count: 3 },
+              { batch_id: "previous", created_at: 1899900000000, count: 1 },
             ],
           },
         });
+      }
       if (u.pathname === "/api/label-details") {
         const label =
           inventory.find((l) => l.code === u.searchParams.get("code")) ||
@@ -2013,6 +2046,9 @@ try {
           };
         if (payload.action === "team-logo-remove")
           logoState = { ...logoState, source: "league", upload: null };
+        if (payload.action === "label-revoke")
+          inventory.find((l) => l.code === payload.code).revoked_at =
+            Date.now();
         if (payload.action === "label-assign") {
           const label = inventory.find((l) => l.code === payload.code);
           label.profile_id = payload.profileId;
@@ -3911,11 +3947,18 @@ try {
     await page.getByText("Offers: 3 sent, 1 reserved, 1 open").waitFor();
     await screenshot("event-offers");
     teamsOn = false;
+    inventory.push(previousBatch, extraLabel);
     await page.goto(`${origin}/labels?guild=${guildId}`);
     await page.getByRole("heading", { name: "Labels", exact: true }).waitFor();
     await page.evaluate(() => {
+      window.printedJobs = [];
       window.print = () => {
-        window.didPrint = true;
+        window.printedJobs.push(
+          Array.from(
+            document.querySelectorAll(".print-sheet img"),
+            (image) => image.alt,
+          ),
+        );
       };
     });
     await page
@@ -3927,7 +3970,7 @@ try {
     });
     await create
       .getByRole("spinbutton", { name: "Labels", exact: true })
-      .fill("2");
+      .fill("3");
     await assertLayerFits(create, "Create batch");
     await create
       .getByRole("button", { name: "Create batch", exact: true })
@@ -3937,13 +3980,47 @@ try {
         throw error;
       });
     await page.waitForURL((url) => url.searchParams.get("batch") === "batch");
+    const codeLink = (code) =>
+      page.getByRole("link", { name: code, exact: true });
+    await codeLink(extraLabel.code).click();
+    const extraEditor = page.getByRole("dialog", {
+      name: `Label ${extraLabel.code}`,
+      exact: true,
+    });
+    await extraEditor.getByRole("button", { name: "Label actions" }).click();
+    await page.getByRole("menuitem", { name: "Revoke code" }).click();
+    const revokeLabel = page.getByRole("dialog", {
+      name: "Revoke label code?",
+    });
+    const revocation = await written(() =>
+      revokeLabel.getByRole("button", { name: "Revoke code" }).click(),
+    );
+    assert.equal(revocation.code, extraLabel.code);
+    await page.getByText("Revoked", { exact: true }).waitFor();
+    await screenshot("labels");
+    await page.getByRole("combobox", { name: "Status", exact: true }).click();
+    await page.getByRole("option", { name: "Assigned", exact: true }).click();
+    const labelSearch = page.getByPlaceholder("Search code or player");
+    await labelSearch.fill("Alex");
+    await page.waitForURL(
+      (url) =>
+        url.searchParams.get("q") === "Alex" &&
+        url.searchParams.get("state") === "assigned",
+    );
+    await codeLink(labels[0].code).waitFor();
+    assert.equal(await codeLink(labels[1].code).count(), 0);
+    // The chosen batch also has an unassigned label and a revoked one.
     await page
       .getByRole("button", { name: "More actions", exact: true })
       .click();
     await page
       .getByRole("menuitem", { name: "Print batch", exact: true })
       .click();
-    await page.waitForFunction(() => window.didPrint === true);
+    await page.waitForFunction(() => window.printedJobs.length === 1);
+    assert.deepEqual(
+      await page.evaluate(() => window.printedJobs[0]),
+      labels.map((l) => `Skate label ${l.code}`),
+    );
     assert.equal(await page.locator(".print-sheet img").count(), 2);
     const source = await page
       .locator(".print-sheet img")
@@ -3966,8 +4043,10 @@ try {
     assert.equal(Math.round(bounds.width), 120);
     assert.equal(Math.round(bounds.height), 120);
     await page.emulateMedia({ media: "screen" });
-
-    await page.getByRole("link", { name: new RegExp(labels[1].code) }).click();
+    await page.getByRole("combobox", { name: "Status", exact: true }).click();
+    await page.getByRole("option", { name: "All labels", exact: true }).click();
+    await labelSearch.clear();
+    await codeLink(labels[1].code).click();
     const editor = page.getByRole("dialog", {
       name: `Label ${labels[1].code}`,
       exact: true,
@@ -3977,6 +4056,11 @@ try {
       .fill("87");
     await editor.getByRole("button", { name: /Alex Skater/ }).click();
     await editor.getByLabel("Name", { exact: true }).fill("Right skate");
+    const printOneButton = editor.getByRole("button", {
+      name: "Print label",
+      exact: true,
+    });
+    assert(await printOneButton.isDisabled());
     const assigned = await written(() =>
       editor.getByRole("button", { name: "Save", exact: true }).click(),
     );
@@ -3989,7 +4073,49 @@ try {
     await editor.getByLabel("Design", { exact: true }).selectOption("team");
     await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
     await assertLayerFits(editor, "Label editor");
+    await editor
+      .locator(".label-preview[aria-busy=false] img:not([data-stale])")
+      .waitFor();
     await screenshot("label-design");
+    const [labelDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      editor.getByRole("button", { name: "Download SVG" }).click(),
+    ]);
+    assert.equal(
+      labelDownload.suggestedFilename(),
+      `sharpen-${labels[1].code}.svg`,
+    );
+    assert.equal(await labelDownload.failure(), null);
+    const labelCopyInput = editor.getByLabel("Copies", { exact: true });
+    await labelCopyInput.fill("21");
+    await printOneButton.click();
+    await editor.getByText("Choose 1 to 20.", { exact: true }).waitFor();
+    await labelCopyInput.fill("2");
+    await printOneButton.click();
+    await page.waitForFunction(() => window.printedJobs.length === 2);
+    const printed = `Skate label ${labels[1].code}`;
+    assert.deepEqual(await page.evaluate(() => window.printedJobs[1]), [
+      printed,
+      printed,
+    ]);
+    await labelCopyInput.fill("1");
+    await printOneButton.click();
+    await page.waitForFunction(() => window.printedJobs.length === 3);
+    assert.deepEqual(await page.evaluate(() => window.printedJobs[2]), [
+      printed,
+    ]);
+    await editor.getByRole("button", { name: "Close", exact: true }).click();
+    await editor.waitFor({ state: "hidden" });
+    assert.equal(await page.locator(".print-sheet img").count(), 0);
+    await page.getByRole("combobox", { name: "Batch", exact: true }).click();
+    await page.getByRole("option", { name: /^1 ·/ }).click();
+    await page.waitForURL(
+      (url) => url.searchParams.get("batch") === "previous",
+    );
+    await codeLink(labels[0].code).waitFor({ state: "hidden" });
+    assert.equal(await page.locator(".print-sheet img").count(), 0);
+    heldBatch.resolve();
+    await codeLink(previousBatch.code).waitFor();
 
     async function chooseSession(eventId) {
       const title = upcoming.find((event) => event.id === eventId).description;

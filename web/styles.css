@@ -1959,20 +1959,6 @@
   .repeat-preview span {
     color: var(--muted);
   }
-  .label-preview img {
-    max-inline-size: 100%;
-    block-size: auto;
-    display: block;
-    margin-inline: auto;
-  }
-  .label-preview {
-    min-block-size: 11rem;
-    background: var(--input);
-    border-radius: var(--radius-panel);
-    display: grid;
-    place-items: center;
-    padding: 0.9rem;
-  }
   .print-sheet {
     display: none;
   }
@@ -3290,18 +3276,6 @@
       var(--weight-strong) var(--text-md) ui-monospace,
       monospace;
     letter-spacing: 0.035em;
-  }
-  .label-preview img {
-    max-block-size: 9rem;
-    inline-size: auto;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .label-preview img {
-      transition: opacity 0.15s;
-    }
-  }
-  .label-preview img[data-stale] {
-    opacity: 0.45;
   }
   .form-grid--top {
     align-items: start;

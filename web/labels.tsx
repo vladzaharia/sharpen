@@ -23,7 +23,8 @@ import {
 import { download, QueryContent } from "./dashboard";
 import { FilterBar, ListRow, PageActions, RowList } from "./list";
 import { Identity, PlayerPicker } from "./player";
-import { RowMenuItem } from "./row-menu";
+import { RowMenu, RowMenuItem } from "./row-menu";
+import { WorkStyles } from "./sharpening";
 import { imageData } from "./teams";
 import {
   Button,
@@ -61,22 +62,33 @@ function batchDate(ms: number, timeZone?: string) {
   }).format(ms);
 }
 
-function usePrint() {
+function usePrint(active = true) {
+  const host = useRef<HTMLDivElement>(null);
   const [stickers, setStickers] = useState<Sticker[]>([]);
   const [printing, setPrinting] = useState(false);
   const [error, setError] = useState("");
+  useEffect(() => {
+    const clear = () => setStickers([]);
+    if (!active) {
+      clear();
+      return;
+    }
+    window.addEventListener("afterprint", clear);
+    return () => window.removeEventListener("afterprint", clear);
+  }, [active]);
   async function print(build: () => Promise<Sticker[]>) {
+    const sheet = host.current;
+    if (!sheet) return;
     setPrinting(true);
     setError("");
     try {
       const next = await build();
+      if (sheet !== host.current) return;
       flushSync(() => setStickers(next));
       await Promise.all(
-        Array.from(
-          document.querySelectorAll<HTMLImageElement>(".print-sheet img"),
-        ).map((img) => img.decode()),
+        Array.from(sheet.querySelectorAll("img"), (img) => img.decode()),
       );
-      window.print();
+      if (sheet === host.current) window.print();
     } catch (failure) {
       setError(
         failure instanceof Error ? failure.message : "Unable to print labels.",
@@ -89,24 +101,31 @@ function usePrint() {
     print,
     printing,
     error,
-    sheet: createPortal(
-      <div className="print-sheet">
-        {stickers.map(({ key, code, source, width, height }) => (
-          <img
-            key={key}
-            alt={`Skate label ${code}`}
-            src={source}
-            style={{ width: `${width}mm`, height: `${height}mm` }}
-          />
-        ))}
-      </div>,
-      document.body,
-    ),
+    sheet:
+      active &&
+      createPortal(
+        <div className="print-sheet" ref={host}>
+          {stickers.map(({ key, code, source, width, height }) => (
+            <img
+              key={key}
+              alt={`Skate label ${code}`}
+              src={source}
+              style={{ width: `${width}mm`, height: `${height}mm` }}
+            />
+          ))}
+        </div>,
+        document.body,
+      ),
   };
 }
 
 export function Labels() {
   const { guild } = useWorkspace();
+  const { batch } = useSearch({ strict: false });
+  return <LabelInventoryPage key={`${guild}:${batch ?? ""}`} guild={guild} />;
+}
+
+function LabelInventoryPage({ guild }: { guild: string }) {
   const search = useSearch({ strict: false });
   const values = {
     q: search.q,
@@ -129,7 +148,12 @@ export function Labels() {
   return (
     <QueryContent query={inventory}>
       {(data) => (
-        <LabelList data={data} initialPlayer={initialPlayer} code={code} />
+        <LabelList
+          data={data}
+          pending={inventory.isPlaceholderData}
+          initialPlayer={initialPlayer}
+          code={code}
+        />
       )}
     </QueryContent>
   );
@@ -137,10 +161,12 @@ export function Labels() {
 
 function LabelList({
   data,
+  pending,
   initialPlayer,
   code,
 }: {
   data: LabelInventory;
+  pending: boolean;
   initialPlayer?: Profile;
   code?: string;
 }) {
@@ -148,13 +174,10 @@ function LabelList({
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const write = useWrite(guild, data.csrf, true);
-  const sheet = usePrint();
+  const sheet = usePrint(!code);
   const [creating, setCreating] = useState(false);
   const offset = Number(search.offset) || 0;
   const batch = search.batch;
-  const batchLabels = batch
-    ? data.labels.filter((label) => !label.revoked_at)
-    : [];
   const labelSearch = (values: Record<string, string | undefined>) =>
     scopedSearch(search, guild, {
       q: search.q,
@@ -206,7 +229,18 @@ function LabelList({
     } catch {}
   }
   async function printBatch() {
+    if (!batch) return;
     await sheet.print(async () => {
+      // Print a fresh complete batch, independent of the visible search or status.
+      const inventory = await get<LabelInventory>("/api/labels", {
+        guild,
+        values: { batch },
+      });
+      const batchLabels = inventory.labels.filter(
+        (label) => label.batch_id === batch && !label.revoked_at,
+      );
+      if (!batchLabels.length)
+        throw new Error("No active labels in this batch.");
       const [width, height] = labelSize("compact");
       return batchLabels.map((label) => ({
         key: label.code,
@@ -219,6 +253,7 @@ function LabelList({
   }
   return (
     <>
+      <WorkStyles />
       <PageHeading title="Labels">
         <PageActions
           primary={
@@ -234,7 +269,7 @@ function LabelList({
           }
         >
           <RowMenuItem
-            disabled={!batchLabels.length || sheet.printing}
+            disabled={!batch || sheet.printing}
             onClick={() => void printBatch()}
           >
             Print batch
@@ -274,7 +309,9 @@ function LabelList({
       />
       <Panel className="labels">
         {initialPlayer && <Identity profile={initialPlayer} />}
-        {data.labels.length === 0 ? (
+        {pending ? (
+          <Pending />
+        ) : data.labels.length === 0 ? (
           <Empty
             action={
               filtering ? (
@@ -300,8 +337,15 @@ function LabelList({
             {data.labels.map((label) => (
               <ListRow
                 key={label.code}
-                name={<code>{label.code}</code>}
-                meta={label.label || (label.profile_id ? "" : "Unassigned")}
+                name={<code className="label-code">{label.code}</code>}
+                meta={[
+                  label.label,
+                  label.player_name ||
+                    (!label.profile_id && !label.revoked_at && "Unassigned"),
+                  label.player_number && `#${label.player_number}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
                 open={
                   label.revoked_at ? undefined : (
                     <Link
@@ -322,7 +366,7 @@ function LabelList({
             ))}
           </RowList>
         )}
-        {!batch && (offset > 0 || offset + 100 < data.total) && (
+        {!pending && !batch && (offset > 0 || offset + 100 < data.total) && (
           <div className="actions pagination">
             {offset > 0 && (
               <Link
@@ -443,6 +487,7 @@ function LabelEditor({
 }) {
   const { guildId, csrf, label, profile } = data;
   const [player, setPlayer] = useState(profile || initialPlayer);
+  const [name, setName] = useState(label.label);
   const [variant, setVariant] = useState<LabelVariant>("compact");
   const [size, setSize] = useState<LabelHeight>(1.25);
   const [copies, setCopies] = useState("1");
@@ -471,12 +516,23 @@ function LabelEditor({
       active,
       size,
       label.profile_id,
+      label.label,
     ],
     queryFn: async ({ signal }) =>
       imageData(await (await request(url(), { signal })).blob()),
     placeholderData: keepPreviousData,
   });
-  const current = preview.data && !preview.isPlaceholderData;
+  const busy = write.isPending || sheet.printing;
+  const dirty =
+    name.trim() !== label.label ||
+    (player?.discord_id ?? null) !== label.profile_id;
+  const current =
+    preview.data &&
+    !preview.isPlaceholderData &&
+    !preview.isFetching &&
+    !preview.error &&
+    !dirty &&
+    !busy;
   async function assign(event: FormEvent<HTMLFormElement>) {
     const fields = formData(event);
     try {
@@ -487,6 +543,7 @@ function LabelEditor({
         label: fields.get("label"),
         expectedProfileId: label.profile_id,
       });
+      setName(name.trim());
       toast(player ? "Label assigned." : "Label saved.");
     } catch {}
   }
@@ -557,26 +614,35 @@ function LabelEditor({
     <Modal
       title={`Label ${label.code}`}
       onClose={onClose}
-      busy={write.isPending || sheet.printing}
+      busy={busy}
+      className="label-editor"
+      titleContent={
+        <div className="label-actions">
+          <h2>
+            Label <code className="label-code">{label.code}</code>
+          </h2>
+          <RowMenu label="Label actions" disabled={busy}>
+            <RowMenuItem
+              destructive
+              onClick={() => {
+                write.reset();
+                setRevoke(true);
+              }}
+            >
+              Revoke code
+            </RowMenuItem>
+          </RowMenu>
+        </div>
+      }
       wide
       footer={
         <>
-          <Button
-            variant="danger"
-            disabled={write.isPending}
-            onClick={() => {
-              write.reset();
-              setRevoke(true);
-            }}
-          >
-            Revoke code
-          </Button>
           <Button disabled={!current} onClick={() => void downloadOne()}>
             <Download size={16} aria-hidden /> Download SVG
           </Button>
           <Button
             variant="primary"
-            disabled={!current || sheet.printing}
+            disabled={!current}
             onClick={() => void printOne()}
           >
             <Printer size={16} aria-hidden /> Print label
@@ -584,38 +650,41 @@ function LabelEditor({
         </>
       }
     >
-      <div className="stack">
-        <div className="field">
-          <span className="field-label">Player</span>
-          {player ? (
-            <div className="record">
-              <Identity profile={player} />
-              <Button onClick={() => setPlayer(undefined)}>Clear</Button>
-            </div>
-          ) : (
-            <PlayerPicker guild={guildId} title="Player" onPick={setPlayer} />
-          )}
-        </div>
-        <Form className="inline-form" onSubmit={(e) => void assign(e)}>
-          <Field label="Name">
-            <input
-              name="label"
-              defaultValue={label.label}
-              maxLength={40}
-              required
-            />
-          </Field>
-          <Button type="submit" disabled={write.isPending}>
-            Save
-          </Button>
-        </Form>
-        {write.error && <Notice tone="error">{write.error.message}</Notice>}
+      <div className="label-design">
+        <fieldset className="label-assignment" disabled={busy}>
+          <div className="field">
+            <span className="field-label">Player</span>
+            {player ? (
+              <div className="record">
+                <Identity profile={player} />
+                <Button onClick={() => setPlayer(undefined)}>Clear</Button>
+              </div>
+            ) : (
+              <PlayerPicker guild={guildId} title="Player" onPick={setPlayer} />
+            )}
+          </div>
+          <Form className="inline-form" onSubmit={(e) => void assign(e)}>
+            <Field label="Name">
+              <input
+                name="label"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                maxLength={40}
+                required
+              />
+            </Field>
+            <Button type="submit" disabled={!dirty || !name.trim() || busy}>
+              Save
+            </Button>
+          </Form>
+          {write.error && <Notice tone="error">{write.error.message}</Notice>}
+        </fieldset>
         <div className="label-preview" aria-busy={preview.isFetching}>
           {preview.data && (
             <img
               src={preview.data}
               alt="Skate label preview"
-              data-stale={preview.isPlaceholderData || undefined}
+              data-stale={preview.isPlaceholderData || dirty || undefined}
             />
           )}
           {!preview.data && preview.isPending && <Pending />}
@@ -623,7 +692,7 @@ function LabelEditor({
             <Notice tone="error">{preview.error.message}</Notice>
           )}
         </div>
-        <div className="form-grid form-grid--top">
+        <fieldset className="label-options" disabled={busy}>
           <Field label="Design">
             <select
               value={active}
@@ -631,7 +700,7 @@ function LabelEditor({
             >
               <option value="compact">QR</option>
               <option value="player" disabled={!profile?.registered_at}>
-                Name / number
+                Player
               </option>
               <option
                 value="team"
@@ -639,7 +708,7 @@ function LabelEditor({
                   !profile?.registered_at || !profile?.team?.logo_emoji_id
                 }
               >
-                Team / name / number
+                Team logo
               </option>
             </select>
           </Field>
@@ -665,7 +734,7 @@ function LabelEditor({
               }}
             />
           </Field>
-        </div>
+        </fieldset>
         {(downloadError || sheet.error) && (
           <Notice tone="error">{downloadError || sheet.error}</Notice>
         )}
