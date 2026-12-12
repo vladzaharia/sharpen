@@ -85,16 +85,21 @@ export function Overview() {
   const area = packOf(schedule?.area);
   const selected = team.data?.teams?.find((t) => t.id === scope.team);
   const link = scopedSearch(search, guild);
-  const now = useSessionClock([
-    // Keep the game dial on the current minute, even on a screen left open.
-    ...(gamesAllowed && games.data?.games.length
-      ? [{ startsAt: (Math.floor(Date.now() / 60_000) + 1) * 60 }]
-      : []),
-    ...(work?.sessions.map((session) => ({
-      startsAt: workEndsAt(session),
-      cancelled: session.cancelled,
-    })) ?? []),
-  ]);
+  const zone = data?.settings.timeZone ?? DEFAULT_TIMEZONE;
+  const now = useSessionClock(
+    [
+      // Keep the game dial on the current minute, even on a screen left open.
+      ...(gamesAllowed && games.data?.games.length
+        ? [{ startsAt: (Math.floor(Date.now() / 60_000) + 1) * 60 }]
+        : []),
+      ...(work?.sessions.map((session) => ({
+        startsAt: session.startsAt,
+        endsAt: workEndsAt(session),
+        cancelled: session.cancelled,
+      })) ?? []),
+    ],
+    zone,
+  );
   const next = work?.sessions
     .filter((session) => !session.cancelled && workEndsAt(session) > now)
     .sort((a, b) => a.startsAt - b.startsAt)[0];
@@ -134,7 +139,7 @@ export function Overview() {
     <OverviewDay
       data={gamesAllowed && !games.error ? games.data : undefined}
       team={scope.team}
-      timeZone={data.settings.timeZone ?? DEFAULT_TIMEZONE}
+      timeZone={zone}
       now={now}
       link={(to, values) => linkSearch(search, guild, to, scope.team, values)}
       extra={{
