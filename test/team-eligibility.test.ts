@@ -48,6 +48,7 @@ import {
   suspendedAmong as waitlistSuspendedAmong,
 } from "../src/team/waitlist";
 import { channelId, guildId, workshop } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -369,6 +370,7 @@ describe("issues of a player", () => {
     ).not.toBeInstanceOf(Error);
     await inServer((sql, storage) => {
       seedRules(storage);
+      chooseBook(sql, "t1");
       applyRuleAction(
         sql,
         { administrator: true, manager: true },
@@ -568,7 +570,10 @@ describe("issues of a game", () => {
     await seed();
     const g = await game();
     const ids = await players(g, ...Array(6).fill(W));
-    await inServer((_, storage) => seedRules(storage));
+    await inServer((sql, storage) => {
+      seedRules(storage);
+      chooseBook(sql, "t1");
+    });
     expect(await inServer((sql) => gameIssues(sql, g))).toEqual([]);
     // One of the six is suspended: five can start.
     await suspend(ids[0] as string, 1);

@@ -418,7 +418,13 @@ export function detectDiscipline(core: Core, now: number) {
       if (
         !row.open_ended &&
         row.games !== null &&
-        servedCount(sql, row.id) >= row.games
+        servedCount(sql, row.id) >= row.games &&
+        !sql
+          .exec(
+            "SELECT 1 FROM suspension_rules WHERE suspension_id=? AND json_extract(resolved,'$.closedBy')='rules'",
+            row.id,
+          )
+          .toArray().length
       )
         send(`served:${row.id}`, personId, () => servedDm(sql, guildId, row));
     }

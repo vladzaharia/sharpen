@@ -30,10 +30,15 @@ import { teamRecord } from "./discipline-record";
 import { onGameMerged } from "./league/game-merged";
 import { sheetKeyOf, sheetRowOf } from "./league/sheet-key";
 import { SUSPENSION_NOTE_MAX } from "./limits";
-import { evaluateAll, evaluateLinked, settleWarnings } from "./penalties";
+import {
+  evaluateAll,
+  evaluateLinked,
+  evaluateTeamPenalties,
+  settleWarnings,
+} from "./penalties";
 import { isOnTeam } from "./ranks";
-import { boundSets, ruleValue } from "./rules/store";
-import { FIFO, SUSPENSION_KIND, standing } from "./standing";
+import { type Effective, resolvedValue, rulesAt } from "./rules/resolve";
+import { FIFO, SUSPENSION_KIND, servedCount, standing } from "./standing";
 
 export { type Standing, standing } from "./standing";
 
@@ -211,6 +216,15 @@ function update(
     before.id,
   );
   const after = suspension(sql, before.id) as SuspensionRow;
+  // An explicit edit to the suspension's terms or restoration opens a fresh decision.
+  if (
+    kind === "restored" ||
+    (kind === "edited" &&
+      ["on_date", "games", "open_ended", "team_id"].some((key) => key in set))
+  )
+    sql.exec("DELETE FROM suspension_rules WHERE suspension_id=?", before.id);
+  if (after.state !== "active" && !after.team_id)
+    freezeIfClosed(sql, after, now);
   audit(sql, after, before, actorId, now);
   emit(sql, { kind, suspension: after, before, actorId });
   return after;
@@ -932,6 +946,7 @@ export type RecountInput = {
     games: number | null;
     state: "active" | "lifted" | "replaced";
     liftedAt: number | null;
+    servedOnForfeit?: "served" | "not-served" | null;
   }[];
   /** The origin team's games, every season. */
   games: {
@@ -1006,7 +1021,10 @@ export function recountServed(input: RecountInput): { rows: ServedRow[] } {
       continue;
     }
     const [state, reason] = evidenceOf(game, {
-      servedOnForfeit: game.servedOnForfeit ?? input.values.servedOnForfeit,
+      servedOnForfeit:
+        owing.servedOnForfeit !== undefined
+          ? owing.servedOnForfeit
+          : (game.servedOnForfeit ?? input.values.servedOnForfeit),
     });
     row(state, reason);
     if (state === "served")
@@ -1071,38 +1089,104 @@ function sheetOf(
   return held ? "partial" : "complete";
 }
 
-/** The rules of a linked season; with no link no league's rules apply, never another league's latest. */
-function linkedSets(sql: Sql, season: string | null) {
-  return season ? boundSets(sql, season) : { league: null, usah: null };
+/** Suspension consequences are decided under the origin team's rule on the suspension date. */
+function currentSuspensionRules(sql: Sql, row: SuspensionRow) {
+  return rulesAt(sql, {
+    teamId: row.team_id,
+    date: row.on_date,
+    season: seasonOf(sql, row),
+    provider: row.provider,
+    leagueRef: row.league_ref,
+  });
+}
+/** Only claims used to decide a suspension are frozen. An unset value stays unset. */
+const suspensionKeys = [
+  "served_on_forfeit",
+  "appeal_days",
+  "appeal_minimum_games",
+  "served_across_teams",
+] as const;
+function suspensionRules(sql: Sql, row: SuspensionRow): Effective {
+  const frozen = sql
+    .exec<{ rulebook: Effective["book"]; resolved: string }>(
+      "SELECT rulebook, resolved FROM suspension_rules WHERE suspension_id = ?",
+      row.id,
+    )
+    .toArray()[0];
+  if (!frozen) return currentSuspensionRules(sql, row);
+  const saved: Partial<Record<string, ReturnType<Effective["claim"]>>> =
+    JSON.parse(frozen.resolved);
+  return {
+    active: true,
+    book: frozen.rulebook,
+    claim: (key) => saved[key] ?? null,
+  };
 }
 
-/** `served_on_forfeit` of the forfeit game's own season, while the team is linked to that league. */
-function forfeitValue(sql: Sql, game: GameRow): "served" | "not-served" | null {
-  const value = ruleValue<boolean>(
-    sql,
-    linkedSets(
-      sql,
-      game.provider &&
-        game.league_ref &&
-        game.season_ref &&
-        sql
-          .exec(
-            "SELECT 1 FROM team_league_links WHERE team_id = ? AND provider = ? AND league_ref = ? LIMIT 1",
-            game.team_id,
-            game.provider,
-            game.league_ref,
-          )
-          .toArray().length
-        ? `${game.provider}:${game.league_ref}:${game.season_ref}`
-        : null,
-    ),
+function freezeIfClosed(
+  sql: Sql,
+  row: SuspensionRow,
+  now: number,
+  actorId = "system",
+) {
+  if (
+    row.state === "active" &&
+    (row.open_ended ||
+      row.games === null ||
+      servedCount(sql, row.id) < row.games)
+  )
+    return;
+  if (
+    sql
+      .exec("SELECT 1 FROM suspension_rules WHERE suspension_id=?", row.id)
+      .toArray().length
+  )
+    return;
+  const rules = currentSuspensionRules(sql, row);
+  const values = Object.fromEntries(
+    suspensionKeys.map((key) => [key, rules.claim(key)]),
+  );
+  sql.exec(
+    "INSERT INTO suspension_rules (suspension_id,schema_version,rulebook,resolved,frozen_at) VALUES (?,1,?,?,?)",
+    row.id,
+    rules.book,
+    JSON.stringify({ ...values, closedBy: actorId }),
+    now,
+  );
+}
+
+/** Capture closures from before the first rules-aware deployment before a choice or legacy binding changes. */
+export function freezeClosedTeamRules(
+  sql: Sql,
+  teamId: string | null,
+  now: number,
+) {
+  for (const row of sql.exec<SuspensionRow>(
+    "SELECT s.* FROM suspensions s LEFT JOIN suspension_rules f ON f.suspension_id=s.id WHERE f.suspension_id IS NULL AND (?1 IS NULL OR s.team_id=?1)",
+    teamId,
+  ))
+    freezeIfClosed(sql, row, now);
+}
+
+function forfeitValue(
+  sql: Sql,
+  row: SuspensionRow,
+): "served" | "not-served" | null {
+  const value = resolvedValue<boolean>(
+    suspensionRules(sql, row),
     "served_on_forfeit",
   );
   return value === true ? "served" : value === false ? "not-served" : null;
 }
 
 /** Recounts one person on one origin team and diff-writes the system rows; returns how many rows changed. */
-function recountTeam(sql: Sql, personId: string, teamId: string, now: number) {
+function recountTeam(
+  sql: Sql,
+  personId: string,
+  teamId: string,
+  now: number,
+  actorId = "system",
+) {
   const suspensions = sql
     .exec<SuspensionRow>(
       "SELECT * FROM suspensions WHERE person_id = ? AND team_id = ?",
@@ -1135,35 +1219,52 @@ function recountTeam(sql: Sql, personId: string, teamId: string, now: number) {
     )
     .toArray();
   const existing = new Map(stored.map((row) => [row.game_id, row]));
+  const frozen =
+    actorId === "rules"
+      ? new Set(
+          sql
+            .exec<{ suspension_id: string }>(
+              "SELECT f.suspension_id FROM suspension_rules f JOIN suspensions s ON s.id=f.suspension_id WHERE s.team_id=? AND s.person_id=?",
+              teamId,
+              personId,
+            )
+            .toArray()
+            .map((row) => row.suspension_id),
+        )
+      : new Set<string>();
+  const fixed = (row: StoredServed | undefined) =>
+    !!row?.suspension_id && frozen.has(row.suspension_id);
   const { rows } = recountServed({
-    suspensions: suspensions.map((row) => ({
-      id: row.id,
-      teamId,
-      onDate: row.on_date,
-      createdAt: row.created_at,
-      games: row.open_ended ? null : row.games,
-      state: row.state,
-      liftedAt: row.lifted_at,
-    })),
-    games: games.map((game) => ({
-      id: game.id,
-      kind: game.kind,
-      localDate: game.local_date,
-      startsAt: game.starts_at,
-      status: game.status,
-      sheet: sheetOf(sql, game),
-      ...(game.status === "forfeit"
-        ? { servedOnForfeit: forfeitValue(sql, game) }
-        : {}),
-      onSheet: game.sheet_played === 1,
-      attendance:
-        game.attendance === "here" || game.attendance === "late"
-          ? game.attendance
-          : game.attendance
-            ? "absent"
-            : "unmarked",
-      confirmed: game.roll_call_confirmed_at !== null,
-    })),
+    suspensions: suspensions
+      .filter((row) => !frozen.has(row.id))
+      .map((row) => ({
+        id: row.id,
+        teamId,
+        onDate: row.on_date,
+        createdAt: row.created_at,
+        games: row.open_ended ? null : row.games,
+        state: row.state,
+        liftedAt: row.lifted_at,
+        servedOnForfeit: forfeitValue(sql, row),
+      })),
+    games: games
+      .filter((game) => !fixed(existing.get(game.id)))
+      .map((game) => ({
+        id: game.id,
+        kind: game.kind,
+        localDate: game.local_date,
+        startsAt: game.starts_at,
+        status: game.status,
+        sheet: sheetOf(sql, game),
+        onSheet: game.sheet_played === 1,
+        attendance:
+          game.attendance === "here" || game.attendance === "late"
+            ? game.attendance
+            : game.attendance
+              ? "absent"
+              : "unmarked",
+        confirmed: game.roll_call_confirmed_at !== null,
+      })),
     marks: stored.flatMap((row) =>
       row.source === "ca" && row.suspension_id
         ? [
@@ -1192,13 +1293,14 @@ function recountTeam(sql: Sql, personId: string, teamId: string, now: number) {
       kind: "served",
       suspension: row,
       before: row,
-      actorId: "system",
+      actorId,
       gameId,
       served: { before, after },
     });
   };
   for (const row of stored) {
-    if (row.source !== "system" || wanted.has(row.game_id)) continue;
+    if (fixed(row) || row.source !== "system" || wanted.has(row.game_id))
+      continue;
     sql.exec(
       "DELETE FROM suspension_games WHERE person_id = ? AND game_id = ?",
       personId,
@@ -1241,6 +1343,7 @@ function recountTeam(sql: Sql, personId: string, teamId: string, now: number) {
     );
     tell(row.suspensionId, row.gameId, before?.state ?? null, row.state);
   }
+  for (const row of suspensions) freezeIfClosed(sql, row, now, actorId);
   // Coverage is read from the schedule, so a cancelled or merged game moves it with no row written: the seats and the card settle here.
   const active = suspensions.find((row) => row.state === "active");
   if (active)
@@ -1248,7 +1351,7 @@ function recountTeam(sql: Sql, personId: string, teamId: string, now: number) {
       kind: "recounted",
       suspension: active,
       before: null,
-      actorId: "system",
+      actorId,
     });
   return changed;
 }
@@ -1305,6 +1408,29 @@ export function recountTeamPeople(sql: Sql, teamId: string, now: number) {
     .toArray())
     changed += recountTeam(sql, person_id, teamId, now);
   logRecount(changed);
+}
+
+function recountOpenSuspensions(sql: Sql, teamId: string | null, now: number) {
+  for (const { person_id, team_id } of sql.exec<{
+    person_id: string;
+    team_id: string;
+  }>(
+    "SELECT DISTINCT s.person_id,s.team_id FROM suspensions s LEFT JOIN suspension_rules f ON f.suspension_id=s.id WHERE s.team_id IS NOT NULL AND (?1 IS NULL OR s.team_id=?1) AND s.state='active' AND f.suspension_id IS NULL",
+    teamId,
+  ))
+    recountTeam(sql, person_id, team_id, now, "rules");
+}
+
+/** A catalogue action can affect more than one linked team. Stored decisions stay in their original scope. */
+export function recountChangedRules(sql: Sql, now: number) {
+  recountOpenSuspensions(sql, null, now);
+  evaluateAll(sql, now, true);
+}
+
+/** Re-evaluate the origin team's outstanding decisions inside the administrator's choice transaction. */
+export function recountRulebookTeam(sql: Sql, teamId: string, now: number) {
+  recountOpenSuspensions(sql, teamId, now);
+  evaluateTeamPenalties(sql, teamId, now);
 }
 
 // Served rows: a C/A mark follows the surviving game unless it has one; the recount in onChanged rebuilds the rest.
@@ -1387,13 +1513,12 @@ function recounting<T>(sql: Sql, now: number, write: () => T): T {
 
 /** The appeal deadline: the Date plus `appeal_days`, when the suspension is long enough to appeal; null otherwise. */
 export function appealOf(sql: Sql, row: SuspensionRow) {
-  const sets = linkedSets(sql, seasonOf(sql, row));
-  const minimum = ruleValue<{ games: number }>(
-    sql,
-    sets,
+  const rules = suspensionRules(sql, row);
+  const minimum = resolvedValue<{ games: number }>(
+    rules,
     "appeal_minimum_games",
   )?.games;
-  const days = ruleValue<{ days: number }>(sql, sets, "appeal_days")?.days;
+  const days = resolvedValue<{ days: number }>(rules, "appeal_days")?.days;
   const appealable =
     row.open_ended === 1 || minimum == null || (row.games ?? 0) >= minimum;
   return {

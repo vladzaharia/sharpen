@@ -20,6 +20,7 @@ import { nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
 import { playoffCounters } from "./playoff";
 import { restorable } from "./restorable";
+import { seasonKey } from "./rules/resolve";
 
 const CALLED_OFF = ["cancelled", "postponed"];
 
@@ -345,6 +346,10 @@ export const unseenGame = () => new GamedayRefusal(CA_REFUSAL, "not-captain");
 
 type Game = {
   id: string;
+  provider: string | null;
+  league_ref: string | null;
+  season_ref: string | null;
+  local_date: string;
   team_id: string;
   status: string;
   starts_at: number;
@@ -1126,7 +1131,13 @@ export function gamedaySnapshot(
     .toArray()[0];
   const ids = gamePeople(sql, game);
   const suspended = suspendedPeople(sql, ids, game.team_id);
-  const counters = playoffCounters(sql, game.team_id, ids);
+  const counters = playoffCounters(
+    sql,
+    game.team_id,
+    ids,
+    game.local_date,
+    seasonKey(game),
+  );
   const people = ids
     .map(
       (id) =>

@@ -21,6 +21,8 @@ export type PenaltySource = "league" | "upload" | "ca";
 
 /** The typed rule values the evaluator reads (design 18.4); null is unset. */
 export type RuleValues = {
+  /** Only games governed by the same authority contribute to a progressive sanction. */
+  scope?: string | null;
   /** `three_penalty_limit`. */
   limit: {
     limit: number;
@@ -254,6 +256,7 @@ export function evaluateDiscipline(input: EvaluateInput): {
           ? []
           : same.filter(
               (other) =>
+                input.values(other.gameId).scope === values.scope &&
                 chrono(other, event) <= 0 &&
                 within(other.localDate, event.localDate, months),
             );

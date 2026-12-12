@@ -3,8 +3,7 @@ import { escapeMarkdown } from "../markdown";
 import { registeredAnswers } from "./availability";
 import type { Who } from "./games";
 import { onGameMerged } from "./league/game-merged";
-import { ruleSource } from "./rules/search";
-import { boundSets, ruleFor, ruleValue } from "./rules/store";
+import { resolvedValue, rulesAt, seasonKey } from "./rules/resolve";
 import { standing } from "./standing";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -47,12 +46,15 @@ type GameRow = {
   season_ref: string | null;
   opponent: string;
   starts_at: number;
+  local_date: string;
+  provider: string | null;
+  league_ref: string | null;
 };
 
 function gameRow(sql: Sql, gameId: string): GameRow {
   const game = sql
     .exec<GameRow>(
-      "SELECT id, team_id, season_ref, opponent, starts_at FROM games WHERE id = ?",
+      "SELECT id, team_id, season_ref, provider, league_ref, opponent, starts_at, local_date FROM games WHERE id = ?",
       gameId,
     )
     .toArray()[0];
@@ -74,11 +76,15 @@ function linkOf(sql: Sql, game: GameRow) {
         league_team_ref: string;
       }>(
         `SELECT provider, league_ref, season_ref, league_team_ref FROM team_league_links
-         WHERE team_id = ? AND conflict IS NULL AND (? IS NULL OR season_ref = ?)
+         WHERE team_id = ? AND conflict IS NULL AND (? IS NULL OR season_ref = ?) AND (? IS NULL OR provider=?) AND (? IS NULL OR league_ref=?)
          ORDER BY confirmed_at DESC LIMIT 1`,
         game.team_id,
         game.season_ref,
         game.season_ref,
+        game.provider,
+        game.provider,
+        game.league_ref,
+        game.league_ref,
       )
       .toArray()[0] ?? null
   );
@@ -208,12 +214,12 @@ export function eligibility(
   );
   if (
     elsewhere &&
-    ruleValue(
-      sql,
-      boundSets(
-        sql,
-        link ? `${link.provider}:${link.league_ref}:${link.season_ref}` : null,
-      ),
+    resolvedValue(
+      rulesAt(sql, {
+        teamId: game.team_id,
+        date: game.local_date,
+        season: seasonKey(game) ?? (link && seasonKey(link)),
+      }),
       "served_across_teams",
     ) === null
   )
@@ -292,33 +298,23 @@ function dressed(sql: Sql, gameId: string) {
     .toArray();
 }
 
-/** How many eligible players the rulebook asks for to start, or null when no rule says. */
-export function startMinimum(sql: Sql, gameId: string): number | null {
-  const link = linkOf(sql, gameRow(sql, gameId));
-  return (
-    ruleValue<{ players: number }>(
-      sql,
-      boundSets(
-        sql,
-        link ? `${link.provider}:${link.league_ref}:${link.season_ref}` : null,
-      ),
-      "start_minimum",
-    )?.players ?? null
-  );
+function startClaim(sql: Sql, gameId: string) {
+  const game = gameRow(sql, gameId);
+  const link = linkOf(sql, game);
+  return rulesAt(sql, {
+    teamId: game.team_id,
+    date: game.local_date,
+    season: seasonKey(game) ?? (link && seasonKey(link)),
+  }).claim("start_minimum");
 }
 
-/** The short citation of the rule `startMinimum` reads ("KHL rules p.15", "USAH 201(a)"), or null when no rule is bound. */
+export function startMinimum(sql: Sql, gameId: string): number | null {
+  const claim = startClaim(sql, gameId);
+  return (claim?.value as { players: number } | undefined)?.players ?? null;
+}
+
 export function startSource(sql: Sql, gameId: string): string | null {
-  const link = linkOf(sql, gameRow(sql, gameId));
-  const entry = ruleFor(
-    sql,
-    boundSets(
-      sql,
-      link ? `${link.provider}:${link.league_ref}:${link.season_ref}` : null,
-    ),
-    "start-minimum",
-  );
-  return entry ? ruleSource(entry) : null;
+  return startClaim(sql, gameId)?.source ?? null;
 }
 
 /** The issues of the game itself: too few eligible players In, and two skaters on one number. */

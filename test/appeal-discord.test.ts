@@ -5,6 +5,7 @@ import { applyDisciplineAction } from "../src/team/discipline";
 import { teamModule } from "../src/team/module";
 import { seedRules } from "../src/team/rules/store";
 import { guildId, interaction, nextId, userId, workshop } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -36,6 +37,7 @@ const seed = async () => {
   const id = await inServer((core, sql) => {
     seedRules(core.storage);
     sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
+    chooseBook(sql, "t1");
     sql.exec(
       "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
       role,

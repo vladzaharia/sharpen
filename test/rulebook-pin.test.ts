@@ -16,6 +16,7 @@ import {
   seedRules,
 } from "../src/team/rules/store";
 import { admin, guildId, workshop } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -102,6 +103,7 @@ const linked = () =>
     seedRules(state.storage);
     const sql = state.storage.sql;
     const team = new Profiles(sql).saveTeam({ name: "Blue Team" });
+    chooseBook(sql, team);
     applyPlayerAction(
       { sql, who: manager, now: Date.now() / 1000 },
       { action: "season-link", teamId: team, url: URL },
@@ -174,6 +176,7 @@ describe("what a team linked to the Kraken Hockey League reads from the rules", 
       seedRules(state.storage);
       const sql = state.storage.sql;
       const team = new Profiles(sql).saveTeam({ name: "Blue Team" });
+      chooseBook(sql, team);
       applyPlayerAction(
         { sql, who: manager, now: Date.now() / 1000 },
         { action: "season-link", teamId: team, url: URL },
@@ -219,12 +222,13 @@ describe("what a team linked to the Kraken Hockey League reads from the rules", 
     });
   });
 
-  it("reads a suspension dated 2025-01-01 under the linked league's current rules, as there is no dating yet", async () => {
+  it("applies the first team book to a suspension dated before the choice", async () => {
     await setup();
     await runInDurableObject(workshop(), (_, state) => {
       seedRules(state.storage);
       const sql = state.storage.sql;
       const team = new Profiles(sql).saveTeam({ name: "Blue Team" });
+      chooseBook(sql, team);
       applyPlayerAction(
         { sql, who: manager, now: Date.now() / 1000 },
         { action: "season-link", teamId: team, url: URL },

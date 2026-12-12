@@ -24,6 +24,7 @@ import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import fixture from "./fixtures/khl/suspensions.html?raw";
 import { guildId, namespace, sessionCookie, userId, workshop } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -714,6 +715,7 @@ describe("suspension actions", () => {
         seedRules(state.storage);
         const sql = state.storage.sql;
         const blue = new Profiles(sql).saveTeam({ name: "Blue Team" });
+        chooseBook(sql, blue);
         linkTeam(sql, blue, "11260");
         sql.exec(
           "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
@@ -756,6 +758,7 @@ describe("suspension actions", () => {
         const teams = new Profiles(sql);
         const blue = teams.saveTeam({ name: "Blue Team" });
         const red = teams.saveTeam({ name: "Red Team" });
+        chooseBook(sql, blue);
         linkTeam(sql, blue, "11260");
         for (const [team, role] of [
           [blue, BLUE_ROLE],

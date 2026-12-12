@@ -57,9 +57,9 @@ type EventRow = {
 };
 
 /** The first date inside the window ending on `today`. */
-export const windowStart = (today: string) =>
+export const windowStart = (today: string, months = RECORD_MONTHS) =>
   Temporal.PlainDate.from(today)
-    .subtract({ months: RECORD_MONTHS })
+    .subtract({ months })
     .add({ days: 1 })
     .toString();
 
@@ -151,9 +151,10 @@ export function personCounts(sql: Sql, personId: string, today: string) {
   for (const row of sql
     .exec<{ kind: string; n: number }>(
       `SELECT kind, COUNT(*) n FROM discipline_events WHERE person_id = ? AND kind IN ('three-penalty','major')
-         AND (warning IS NULL OR warning <> 'withdrawn') AND local_date >= ? GROUP BY kind`,
+         AND (warning IS NULL OR warning <> 'withdrawn') AND local_date BETWEEN ? AND ? GROUP BY kind`,
       personId,
       windowStart(today),
+      today,
     )
     .toArray()) {
     if (row.kind === "three-penalty") counts.threePenalty = row.n;

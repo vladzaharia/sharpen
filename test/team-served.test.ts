@@ -5,19 +5,24 @@ import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
 import type { Actor } from "../src/settings";
 import {
+  appealOf,
   applyDisciplineAction,
   applySuspensions,
+  freezeClosedTeamRules,
   leagueLinkConfirmed,
   onSuspensionChanged,
   type RecountInput,
   recountGame,
   recountOnce,
   recountPerson,
+  recountRulebookTeam,
   recountServed,
   type SuspensionChange,
+  type SuspensionRow,
   standing,
 } from "../src/team/discipline";
 import { ownDiscipline } from "../src/team/discipline-own";
+import { startMinimum } from "../src/team/eligibility";
 import { applyGamedayOp } from "../src/team/gameday";
 import {
   deleteGame,
@@ -39,13 +44,16 @@ import { leagueSource } from "../src/team/league/source";
 import { decideReview } from "../src/team/league/sync";
 import { linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
+import { ruleValuesOf } from "../src/team/penalties";
 import { applyRuleAction } from "../src/team/rules/actions";
+import { rulesAt } from "../src/team/rules/resolve";
 import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { seasonTick } from "../src/team/season";
 import { servedCount } from "../src/team/standing";
 import { admin, guildId, namespace, workshop } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -814,6 +822,99 @@ describe("served counting in the Workshop", () => {
           reason: "forfeit",
         }),
       ]);
+    }));
+
+  it("keeps completed forfeits and appeal terms fixed when a backdated first choice changes open teammates' decisions", () =>
+    inServer(({ sql, blue }) => {
+      const grant = (value: boolean) =>
+        sql.exec(
+          "INSERT INTO rule_overrides (rulebook,key,from_date,state,value,schema_version,set_by,set_at,version) VALUES ('khl','served_on_forfeit','2026-01-01','value',?,2,'admin',1,1)",
+          JSON.stringify(value),
+        );
+      chooseBook(sql, blue);
+      grant(true);
+      addGame(sql, blue, "g2", 2, { status: "forfeit" });
+      const closed = enter(sql, blue, "p1", 1, 1);
+      const open = enter(sql, blue, "p2", 1, 3);
+      const before = sql
+        .exec("SELECT * FROM suspension_games WHERE suspension_id=?", closed)
+        .one();
+      const deadline = () =>
+        appealOf(
+          sql,
+          sql
+            .exec<SuspensionRow>("SELECT * FROM suspensions WHERE id=?", open)
+            .one(),
+        ).deadline;
+      expect(deadline()).toBe(day(8));
+      // Simulate a closed suspension from before snapshots existed.
+      sql.exec("DELETE FROM suspension_rules WHERE suspension_id=?", closed);
+      freezeClosedTeamRules(sql, blue, NOW);
+      sql.exec(
+        "UPDATE team_rulebooks SET rulebook='none' WHERE team_id=?",
+        blue,
+      );
+      recountRulebookTeam(sql, blue, NOW + 1);
+      recountRulebookTeam(sql, blue, NOW + 2);
+      expect(deadline()).toBeNull();
+      expect(
+        sql
+          .exec("SELECT * FROM suspension_games WHERE suspension_id=?", closed)
+          .one(),
+      ).toEqual(before);
+      expect(brief(sql)).toEqual(["p1 g2 served", "p2 g2 league-decides"]);
+      expect(
+        sql
+          .exec(
+            "SELECT rulebook FROM suspension_rules WHERE suspension_id=?",
+            closed,
+          )
+          .one().rulebook,
+      ).toBe("khl");
+    }));
+
+  it("resolves the game's own team and date across an imported season, a manual game and a later change", () =>
+    inServer(({ sql, storage, blue, red }) => {
+      seedRules(storage);
+      chooseBook(sql, blue, "khl", day(3));
+      chooseBook(sql, blue, "none", day(5));
+      chooseBook(sql, red, "usah", day(1));
+      for (const [team, id, n] of [
+        [blue, "old2", 2],
+        [blue, "new5", 5],
+        [red, "national", 2],
+      ] as const)
+        addGame(sql, team, id, n);
+      addGame(sql, red, "manual", 4, { source: "manual" });
+      const read = (id: string) =>
+        ruleValuesOf(sql, sql.exec("SELECT * FROM games WHERE id=?", id).one());
+      expect(read("old2").limit?.limit).toBe(3);
+      expect(read("old2").windowMonths).toBeNull();
+      expect(read("national").limit).toBeNull();
+      expect(read("new5").gameMisconductGames).toBeNull();
+      expect(
+        ["old2", "new5", "national", "manual"].map((id) =>
+          startMinimum(sql, id),
+        ),
+      ).toEqual([6, null, 6, 6]);
+      expect(
+        rulesAt(sql, {
+          teamId: null,
+          date: day(2),
+          provider: "khl",
+          leagueRef: "9941",
+        }).active,
+      ).toBe(true);
+      sql.exec("DELETE FROM rulebooks_enabled WHERE rulebook='khl'");
+      expect(
+        rulesAt(sql, {
+          teamId: null,
+          date: day(2),
+          provider: "khl",
+          leagueRef: "9941",
+        }).active,
+      ).toBe(false);
+      expect(read("old2").limit?.limit).toBe(3);
     }));
 
   it("a team with no league link gets League decides while a linked team follows the league", () =>

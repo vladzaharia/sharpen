@@ -1529,6 +1529,7 @@ export class Workshop extends DurableObject<Env> {
       settings.team.autoRollover,
       (teamId) =>
         teamPostChannel({ storage: this.ctx.storage }, teamId)?.channelId,
+      settings.timeZone,
     );
   }
   /** `/api/team/upload`: a schedule or roster file for a linked team, applied like a fetched page (5.8). */
@@ -3164,7 +3165,14 @@ export class Workshop extends DurableObject<Env> {
           throw error;
         }
       } else if (SEASON_ACTIONS.includes(action)) {
-        extra = seasonAction(sql, access, actor.id, payload, now);
+        extra = seasonAction(
+          sql,
+          access,
+          actor.id,
+          payload,
+          now,
+          settings.timeZone,
+        );
         // A newly linked team's games come with the next league plan (the feed keeps one request per page).
         if (action === "season-link" && Number(extra.linked) > 0)
           requestReplan(this.leagueCore(), now);
