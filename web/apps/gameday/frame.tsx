@@ -1,13 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, Compass } from "lucide-react";
+import { Compass } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { TOUR_COPY } from "../../../src/copy";
-import { APP_NAMES, appMarkPath } from "../../../src/core/app-names";
+import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../team/format";
 import { useTourHere } from "../../tour/context";
 import { IconButton } from "../../ui";
 import type { Op } from "../queue-store";
-import { AppShell } from "../shell";
+import { AppHeader, AppShell, type GameBack } from "../shell";
 import { useGameAlerts } from "./alerts";
 import { Dock, type DockLine } from "./dock";
 import { useGameActions } from "./game-actions";
@@ -54,31 +54,12 @@ export function GameHeader({
   title: string;
   /** Drawn between Back and the title, such as the team's crest. */
   lead?: ReactNode;
-  back: {
-    to: "/apps" | "/apps/gameday";
-    search: Record<string, string | undefined>;
-  };
+  back?: GameBack;
   children?: ReactNode;
 }) {
   const tour = useTourHere();
   return (
-    <header className="app-header gd-header" data-tour-clear>
-      <Link
-        className="button button--quiet icon-button"
-        aria-label="Back"
-        title="Back"
-        {...(back as { to: "/apps/gameday"; search: Record<string, string> })}
-      >
-        <ChevronLeft size={20} aria-hidden />
-      </Link>
-      <img
-        src={appMarkPath("gameday")}
-        width="28"
-        height="28"
-        alt={title === APP_NAMES.gameday ? "" : APP_NAMES.gameday}
-      />
-      {lead}
-      <h1>{title}</h1>
+    <AppHeader app="gameday" title={title} lead={lead} back={back}>
       {(children || tour) && (
         <div className="gd-header-end">
           {tour && (
@@ -94,7 +75,7 @@ export function GameHeader({
           {children}
         </div>
       )}
-    </header>
+    </AppHeader>
   );
 }
 

@@ -1322,6 +1322,12 @@ export async function mockPlayer(page, origin, initial = {}) {
         },
       });
     }
+    if (path === "/api/apps")
+      return route.fulfill({
+        json: {
+          apps: state.apps ?? [{ id: "player", servers: [{ guildId }] }],
+        },
+      });
     if (path === "/api/player/me")
       return route.fulfill({
         json: {

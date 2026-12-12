@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import { chromium } from "playwright";
 import { APP_NAMES } from "../src/core/app-names.ts";
 import { cleanServerName } from "../src/server-name.ts";
-import { signInPage } from "../src/web-routes.ts";
+import { signedInPage, signInPage } from "../src/web-routes.ts";
 import {
   assertToastClear,
   fixtureMedia,
@@ -1096,6 +1096,28 @@ try {
       ),
     );
     await page.screenshot({ path: `${output}/sign-in-server-${name}.png` });
+    await fixtureMedia(page);
+    const account = await signedInPage(
+      { id: server, name: "Morgan", csrf: "fixture" },
+      origin,
+      { guild: server, identity: { name: "Morgan Lee", number: "00" } },
+    ).text();
+    await page.route(`${origin}/signin`, (route) =>
+      route.fulfill({ contentType: "text/html", body: account }),
+    );
+    await page.goto(`${origin}/signin`);
+    await page.getByRole("heading", { name: "Morgan Lee #00" }).waitFor();
+    await page.getByRole("button", { name: "Sign out" }).waitFor();
+    const apps = await page
+      .getByRole("link", { name: "Open my apps" })
+      .getAttribute("href");
+    assert.equal(new URL(apps, origin).searchParams.get("guild"), server);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.screenshot({ path: `${output}/account-${name}.png` });
     await context.close();
   }
   // A signed link shows the server under the heading. The local preview stores no server, so the document is the one signInPage builds, served at the signed address.

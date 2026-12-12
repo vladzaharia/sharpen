@@ -12,10 +12,11 @@ import type { ReactNode } from "react";
 import { RULES } from "../../../src/copy";
 import { APP_NAMES, appMarkPath } from "../../../src/core/app-names";
 import { JerseyDisc } from "../../brand";
+import { appHref, appsQuery, embedded } from "../../client";
 import { playerPaths } from "../../routes";
 import { Avatar, Brand } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { AppShell } from "../shell";
+import { AppHeader, AppShell } from "../shell";
 import { meQuery } from "./api";
 import "./css/app.css";
 
@@ -36,6 +37,11 @@ export function PlayerApp({
   children: ReactNode;
 }) {
   const { guild, server } = useWorkspace();
+  const { data } = useQuery(appsQuery());
+  const only = data?.apps.length === 1 ? data.apps[0] : undefined;
+  const avatar = (
+    <Avatar name={server?.name ?? "Sharpen"} src={server?.icon} size={28} />
+  );
   const me = useQuery({ ...meQuery(guild), retry: false });
   const search = scopedSearch({}, guild);
   const path = useRouterState({ select: (state) => state.location.pathname });
@@ -106,49 +112,53 @@ export function PlayerApp({
           </nav>
         </>
       }
-    >
-      <header className="app-header player-header">
-        <img
-          className="player-header__logo"
-          src={appMarkPath("player")}
-          width="28"
-          height="28"
-          alt={APP_NAMES.player}
-        />
-        <h1>{title}</h1>
-        {gameDay ? (
+      header={
+        <AppHeader app="player" title={title}>
+          {gameDay ? (
+            <Link
+              to="/apps/gameday"
+              search={search}
+              className="button button--secondary player-header__gameday"
+            >
+              <img src={appMarkPath("gameday")} width="18" height="18" alt="" />
+              {APP_NAMES.gameday}
+            </Link>
+          ) : null}
           <Link
-            to="/apps/gameday"
+            to={playerPaths.rules}
             search={search}
-            className="button button--secondary player-header__gameday"
+            className="player-server player-header__rules"
+            aria-label={RULES}
+            title={RULES}
+            activeProps={{ "aria-current": "page" }}
           >
-            <img src={appMarkPath("gameday")} width="18" height="18" alt="" />
-            {APP_NAMES.gameday}
+            <BookOpen aria-hidden size={20} />
           </Link>
-        ) : null}
-        <Link
-          to={playerPaths.rules}
-          search={search}
-          className="player-server player-header__rules"
-          aria-label={RULES}
-          title={RULES}
-          activeProps={{ "aria-current": "page" }}
-        >
-          <BookOpen aria-hidden size={20} />
-        </Link>
-        <Link
-          to="/apps"
-          search={{ ...search, from: "app" }}
-          className="player-server"
-          aria-label={server?.name ? `${server.name}, all apps` : "All apps"}
-        >
-          <Avatar
-            name={server?.name ?? "Sharpen"}
-            src={server?.icon}
-            size={32}
-          />
-        </Link>
-      </header>
+          {only &&
+            !embedded &&
+            (only.servers.length > 1 ? (
+              <Link
+                className="player-server"
+                aria-label="Switch server"
+                title="Switch server"
+                to="/apps"
+                search={{ ...search, from: "app" }}
+              >
+                {avatar}
+              </Link>
+            ) : (
+              <a
+                className="player-server"
+                aria-label="Account"
+                title="Account"
+                href={appHref(`/signin?guild=${guild}`)}
+              >
+                {avatar}
+              </a>
+            ))}
+        </AppHeader>
+      }
+    >
       <div className="app-page">
         <div className="player-page">{children}</div>
       </div>

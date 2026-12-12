@@ -96,8 +96,29 @@ export default async function ({ browser, origin, output }) {
     ["started", {}],
     ["final", {}],
     ["quiet", {}],
-    ["empty", { empty: true }],
-    ["no-team", { empty: true, homeTeams: [] }],
+    [
+      "empty",
+      {
+        empty: true,
+        apps: [
+          { id: "player", servers: [{ guildId }] },
+          { id: "gameday", servers: [{ guildId }] },
+        ],
+      },
+    ],
+    [
+      "no-team",
+      {
+        empty: true,
+        homeTeams: [],
+        apps: [
+          {
+            id: "player",
+            servers: [{ guildId }, { guildId: "100000000000000003" }],
+          },
+        ],
+      },
+    ],
     ["loading", { slow: 4000 }],
     ["failure", { homeFail: true }],
   ];
@@ -152,13 +173,18 @@ export default async function ({ browser, origin, output }) {
       });
       if (name === "empty" || name === "no-team") {
         const rostered = name === "empty";
-        const launcher = await page
-          .getByRole("link", { name: /all apps/i })
-          .getAttribute("href");
-        assert.equal(
-          new URL(launcher, origin).searchParams.get("guild"),
-          guildId,
-        );
+        const launcher = page
+          .locator(".app-header")
+          .getByRole("link", { name: "My apps" });
+        if (rostered) {
+          const target = new URL(await launcher.getAttribute("href"), origin);
+          assert.equal(target.pathname, "/apps");
+          assert.equal(target.searchParams.get("guild"), guildId);
+          assert.equal(target.searchParams.get("from"), "app");
+        } else {
+          await page.getByRole("link", { name: "Switch server" }).waitFor();
+          assert.equal(await launcher.count(), 0);
+        }
         await page
           .getByRole("link", {
             name: rostered ? "View schedule" : "Open my profile",

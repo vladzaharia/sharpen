@@ -56,9 +56,22 @@ await sharp(Buffer.from(icon))
 // the central safe circle, even when Android applies a circular mask.
 for (const app of Object.keys(APP_NAMES)) {
   const dir = `public/app-icons/${app}`;
+  // Match Sharpen's transparent tab mark. Only the ink changes in dark tabs.
+  const mark = await readFile(path(`${dir}/mark.svg`), "utf8");
+  const favicon = mark
+    .replaceAll('="256"', '="32"')
+    .replaceAll('fill="#F2F5F4"', 'class="ink"')
+    .replace(
+      "</title>",
+      "</title><style>.ink{fill:#0F161C}@media (prefers-color-scheme:dark){.ink{fill:#F2F5F4}}</style>",
+    );
+  await writeFile(path(`${dir}/favicon.svg`), favicon);
+  for (const size of [16, 32])
+    await sharp(Buffer.from(favicon))
+      .resize(size, size)
+      .png()
+      .toFile(file(`${dir}/${size}.png`));
   for (const [name, size, drawing] of [
-    ["16", 16, 14],
-    ["32", 32, 28],
     ["180", 180, 120],
     ["192", 192, 128],
     ["512", 512, 342],
