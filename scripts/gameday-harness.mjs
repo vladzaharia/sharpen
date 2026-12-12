@@ -86,6 +86,15 @@ export async function open(size, setup) {
   await page.route(`${origin}/api/**`, async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
+    if (path === "/api/apps")
+      return route.fulfill({
+        json: {
+          apps: (server.apps ?? ["gameday"]).map((id) => ({
+            id,
+            servers: [{ guildId }],
+          })),
+        },
+      });
     if (path === "/api/servers" || path === "/api/profile-servers")
       return route.fulfill({
         json: {

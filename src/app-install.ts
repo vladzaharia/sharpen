@@ -113,6 +113,7 @@ export async function appInstallRoute(
         title.before(
           `<link rel="icon" type="image/png" sizes="16x16" href="${icons}/16.png">` +
             `<link rel="icon" type="image/png" sizes="32x32" href="${icons}/32.png">` +
+            `<link rel="icon" type="image/svg+xml" sizes="any" href="${icons}/favicon.svg">` +
             `<link rel="apple-touch-icon" sizes="180x180" href="${icons}/180.png">` +
             installHead(app, host?.id === app.id),
           { html: true },

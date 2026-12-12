@@ -35,6 +35,7 @@ import { MY_APPS, MY_PROFILE, SHARPENING_OFF } from "../src/copy";
 import { APP_NAMES, appMarkPath } from "../src/core/app-names";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { clearQueues } from "./apps/queue";
+import { AppHeader } from "./apps/shell";
 import { Crest } from "./brand";
 import {
   ApiError,
@@ -1364,7 +1365,7 @@ function DashboardShell({
         </nav>
         {resourceLinks}
       </aside>
-      <header className="utility">
+      <AppHeader app={app} utility>
         <Link
           className="utility-brand"
           to={brandPage}
@@ -1397,7 +1398,7 @@ function DashboardShell({
           />
           {signOutButton}
         </div>
-      </header>
+      </AppHeader>
       <main id="main" className="page" tabIndex={-1}>
         {children}
       </main>

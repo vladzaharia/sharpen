@@ -7,7 +7,7 @@ import { ApiError } from "../../client";
 import { stamp } from "../../team/format";
 import { Button, Empty, Failure, Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { AppShell } from "../shell";
+import { AppShell, type GameBack } from "../shell";
 import { readFailure, useHome, useToday } from "./data";
 import { GameHeader } from "./frame";
 import { useOnline } from "./gameday";
@@ -86,15 +86,10 @@ export function HomeFrame({
   /** What stays at the bottom of the screen. */
   dock?: ReactNode;
   /** Home leaves for the launcher; a game or a view comes back to Home. */
-  back?: {
-    to: "/apps" | "/apps/gameday";
-    search: Record<string, string | undefined>;
-  };
+  back?: GameBack;
   end?: ReactNode;
   children: ReactNode;
 }) {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
   return (
     <AppShell
       app="gameday"
@@ -102,16 +97,7 @@ export function HomeFrame({
       label={APP_NAMES.gameday}
       dock={dock}
       header={
-        <GameHeader
-          title={title}
-          lead={lead}
-          back={
-            back ?? {
-              to: "/apps",
-              search: scopedSearch(search, guild, { from: "app" }),
-            }
-          }
-        >
+        <GameHeader title={title} lead={lead} back={back}>
           {end}
         </GameHeader>
       }
