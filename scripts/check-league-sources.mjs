@@ -41,8 +41,6 @@ const SITE =
 // The rulebook files hold the KHL rulebook's stored id and its shipped rules until the rulebook packages (R05b, R06) move them to the source.
 const BASELINE = {
   "src/team/rules/books/books.ts": 1,
-  // One is the rulebook id; one names the league that suggests it, until R05b moves that to the source; one is the refs import path; four are the two refs constants, imported and used.
-  "src/team/rules/books/team.ts": 7,
   // The two source paths and the stored league reference that identifies the published edition.
   "src/team/rules/seed/khl-2026-09-15.ts": 5,
   "src/team/rules/store.ts": 1,

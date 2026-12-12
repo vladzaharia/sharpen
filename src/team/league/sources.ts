@@ -1,5 +1,6 @@
 import { LEAGUE_SOURCE_NAMES } from "../../copy";
 import { DEFAULT_TIMEZONE } from "../../zones";
+import type { BookId } from "../rules/books/books";
 import type { Capability } from "./provider";
 import { KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF } from "./sources/khl/refs";
 
@@ -29,6 +30,8 @@ export type SourceDescriptor = {
   name: (typeof LEAGUE_SOURCE_NAMES)[SourceId];
   link: "team-url" | "calendar-url";
   hosts: { fixed: readonly string[]; origin: string } | { perLink: true };
+  /** The league this source identifies, with its current reference first and earlier stored references after it. */
+  league?: { refs: readonly [string, ...string[]]; rulebook?: BookId };
   zone: string;
   scopes: Partial<Record<"schedule" | "full", readonly Capability[]>>;
   politeness: {
@@ -94,6 +97,7 @@ export const LEAGUE_SOURCES: Readonly<Record<SourceId, SourceDescriptor>> = {
   khl: {
     id: "khl",
     name: LEAGUE_SOURCE_NAMES.khl,
+    league: { refs: [KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF], rulebook: "khl" },
     link: "team-url",
     hosts: {
       fixed: ["krakenhockeyleague.com", "www.krakenhockeyleague.com"],
@@ -218,10 +222,10 @@ export const unknownSourcesOff = (env: { LEAGUE_SOURCES_OFF?: string }) =>
   offIds(env).filter((id) => !sourceOf(id));
 
 /** The references links of that league were stored under before today's one: what a record keyed by an old one still means. */
-export const legacyLeagueRefs = (
+export function legacyLeagueRefs(
   provider: string,
   leagueRef: string,
-): string[] =>
-  provider === "khl" && leagueRef === KHL_LEAGUE_REF
-    ? [KHL_LEGACY_LEAGUE_REF]
-    : [];
+): string[] {
+  const league = sourceOf(provider)?.league;
+  return league?.refs[0] === leagueRef ? league.refs.slice(1) : [];
+}

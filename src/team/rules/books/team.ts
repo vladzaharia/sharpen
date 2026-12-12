@@ -1,8 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import {
-  KHL_LEAGUE_REF,
-  KHL_LEGACY_LEAGUE_REF,
-} from "../../league/sources/khl/refs";
+import { sourceOf } from "../../league/sources";
 import { BOOK_IDS, type BookId } from "./books";
 
 /**
@@ -73,8 +70,8 @@ export function leagueRulebook(
   provider: string | null,
   leagueRef: string | null,
 ): BookId | null {
-  return provider === "khl" &&
-    (leagueRef === KHL_LEAGUE_REF || leagueRef === KHL_LEGACY_LEAGUE_REF)
-    ? "khl"
+  const league = provider ? sourceOf(provider)?.league : undefined;
+  return leagueRef && league?.refs.includes(leagueRef)
+    ? (league.rulebook ?? null)
     : null;
 }
