@@ -15,24 +15,23 @@ type Sql = Pick<SqlStorage, "exec">;
 const NO_RANKS = { captainRoleId: "", alternateRoleId: "" };
 
 export type Person = { name: string; number: string };
-export function people(sql: Pick<SqlStorage, "exec">): Map<string, Person> {
+const NAMED_PEOPLE = `SELECT people.id, people.number,
+  COALESCE(NULLIF(people.name, ''), NULLIF(members.name, ''), 'Player') AS name
+  FROM people LEFT JOIN profiles ON profiles.person_id = people.id
+  LEFT JOIN members ON members.id = profiles.discord_id`;
+
+export const playerName = (sql: Sql, id: string) =>
+  sql.exec<Person>(`${NAMED_PEOPLE} WHERE people.id = ?`, id).toArray()[0]
+    ?.name ?? "Player";
+
+export function people(sql: Sql): Map<string, Person> {
   return new Map(
     sql
-      .exec<{
-        id: string;
-        name: string;
-        number: string;
-        member_name: string | null;
-      }>(
-        `SELECT people.id, people.name, people.number, members.name AS member_name
-         FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
-         WHERE people.merged_into IS NULL`,
+      .exec<Person & { id: string }>(
+        `${NAMED_PEOPLE} WHERE people.merged_into IS NULL`,
       )
       .toArray()
-      .map((row) => [
-        row.id,
-        { name: row.name || row.member_name || "Player", number: row.number },
-      ]),
+      .map(({ id, name, number }) => [id, { name, number }]),
   );
 }
 

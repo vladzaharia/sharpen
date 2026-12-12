@@ -15,18 +15,7 @@ export type Team = {
   logo_emoji_name: string | null;
   label_color: string;
 };
-/** What a manager who is not an operator may read of a person: no label codes, bookings, sharpening history or hollows. */
-export function managerView<T extends Profile>(profile: T): T {
-  return {
-    ...profile,
-    preferred_hollow: null,
-    current_hollow: null,
-    codes: [],
-    reservations: [],
-    history: [],
-    used_hollows: [],
-  };
-}
+type ProfileDetail = "identity" | "sharpening";
 export type Person = {
   id: string;
   name: string;
@@ -71,6 +60,27 @@ export type Profile = {
   }[];
   used_hollows: { hollow_id: string; completed: number; last_used: number }[];
 };
+type ProfileRow = Omit<Person, "id"> &
+  Pick<
+    Profile,
+    | "registered_at"
+    | "preferred_hollow"
+    | "current_hollow"
+    | "discord_id"
+    | "discord_name"
+  > & {
+    avatar: string | null;
+    person_id: string;
+    roles: string;
+  };
+const profileTables = `FROM profiles JOIN people ON people.id=profiles.person_id
+  JOIN members ON members.id=profiles.discord_id`;
+const profileColumns = (
+  detail: ProfileDetail,
+) => `profiles.discord_id, profiles.person_id, profiles.registered_at, profiles.roles,
+  ${detail === "identity" ? "NULL AS preferred_hollow, NULL AS current_hollow" : "profiles.preferred_hollow, profiles.current_hollow"},
+  members.name AS discord_name, members.avatar, people.name, people.number, people.team_id, people.team_override`;
+
 export type GuildMember = {
   user: {
     id: string;
@@ -380,58 +390,52 @@ export class Profiles {
     this.sql.exec("DELETE FROM teams WHERE id=?", id);
     pruneDivisionRows(this.sql);
   }
-  list(query = "", offset = 0) {
+  list(query = "", offset = 0, detail: ProfileDetail = "sharpening") {
+    const matches = `${profileTables} LEFT JOIN teams ON teams.id=people.team_id
+      WHERE instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0`;
+    const term = query.slice(0, 100);
     const rows = this.sql
-      .exec<{ discord_id: string }>(
-        `SELECT profiles.discord_id FROM profiles
-      JOIN members ON members.id=profiles.discord_id JOIN people ON people.id=profiles.person_id
-      LEFT JOIN teams ON teams.id=people.team_id
-      WHERE instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0
-      ORDER BY COALESCE(NULLIF(people.name, ''), members.name) COLLATE NOCASE LIMIT 100 OFFSET ?`,
-        query.slice(0, 100),
+      .exec<ProfileRow>(
+        `SELECT ${profileColumns(detail)} ${matches}
+       ORDER BY COALESCE(NULLIF(people.name, ''), members.name) COLLATE NOCASE, profiles.discord_id LIMIT 100 OFFSET ?`,
+        term,
         Math.max(0, Math.floor(offset)),
       )
       .toArray();
+    const teams = this.teams();
     return {
-      profiles: rows.map((row) => this.read(row.discord_id)),
+      teams,
+      profiles: rows.map((row) => this.profile(row, detail, teams)),
       total: this.sql
-        .exec<{ total: number }>("SELECT COUNT(*) AS total FROM profiles")
+        .exec<{ total: number }>(`SELECT COUNT(*) AS total ${matches}`, term)
         .one().total,
     };
   }
-  read(id: string): Profile {
+  read(id: string, detail: ProfileDetail = "sharpening"): Profile {
     const row = this.sql
-      .exec<{
-        discord_id: string;
-        discord_name: string;
-        avatar: string | null;
-        person_id: string;
-        name: string;
-        number: string;
-        team_id: string | null;
-        team_override: string;
-        preferred_hollow: string | null;
-        current_hollow: string | null;
-        registered_at: number | null;
-        roles: string;
-      }>(
-        `SELECT profiles.*, members.name AS discord_name, members.avatar, people.name, people.number, people.team_id, people.team_override
-      FROM profiles JOIN people ON people.id=profiles.person_id JOIN members ON members.id=profiles.discord_id WHERE discord_id=?`,
+      .exec<ProfileRow>(
+        `SELECT ${profileColumns(detail)} ${profileTables} WHERE profiles.discord_id=?`,
         id,
       )
       .toArray()[0];
     if (!row) throw new InputError("Profile not found.");
-    const teams = this.teams();
-    const matches = teams.filter((t) =>
-      t.role_ids.some((role) =>
-        (JSON.parse(row.roles) as string[]).includes(role),
-      ),
-    );
-    const team =
-      teams.find((t) => t.id === row.team_id) ??
-      (!row.registered_at && matches.length === 1 ? matches[0] : null) ??
-      null;
-    return {
+    return this.profile(row, detail, this.teams());
+  }
+  private profile(
+    row: ProfileRow,
+    detail: ProfileDetail,
+    teams: Team[],
+  ): Profile {
+    const id = row.discord_id;
+    let team = teams.find((candidate) => candidate.id === row.team_id);
+    if (!team && !row.registered_at) {
+      const roles = new Set<string>(JSON.parse(row.roles));
+      const matches = teams.filter((candidate) =>
+        candidate.role_ids.some((role) => roles.has(role)),
+      );
+      if (matches.length === 1) team = matches[0];
+    }
+    const identity = {
       discord_id: row.discord_id,
       discord_name: row.discord_name,
       avatar: row.avatar,
@@ -445,8 +449,19 @@ export class Profiles {
       registered_at: row.registered_at,
       preferred_hollow: row.preferred_hollow,
       current_hollow: row.current_hollow,
-      team,
+      team: team ?? null,
       team_name: row.team_override || team?.name || "",
+    };
+    if (detail === "identity")
+      return {
+        ...identity,
+        codes: [],
+        reservations: [],
+        history: [],
+        used_hollows: [],
+      };
+    return {
+      ...identity,
       codes: this.sql
         .exec<Profile["codes"][number]>(
           "SELECT id, code, label, created_at FROM skate_labels WHERE profile_id=? AND revoked_at IS NULL ORDER BY created_at, code",
@@ -482,7 +497,7 @@ export class Profiles {
         .toArray(),
     };
   }
-  byCode(code: string) {
+  profileIdForCode(code: string) {
     const row = this.sql
       .exec<{ profile_id: string | null }>(
         "SELECT profile_id FROM skate_labels WHERE code=? AND revoked_at IS NULL",
@@ -491,7 +506,7 @@ export class Profiles {
       .toArray()[0];
     if (!row) throw new InputError("QR code not found.");
     if (!row.profile_id) throw new InputError("QR code is unassigned.");
-    return this.read(row.profile_id);
+    return row.profile_id;
   }
   register(id: string, input: Record<string, unknown>) {
     const profile = this.read(id);

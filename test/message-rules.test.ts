@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { actionEmoji, linkEmoji } from "../src/discord-layout";
+import { actionEmoji, COMPONENTS_V2, linkEmoji } from "../src/discord-layout";
 import { componentEmoji, textEmoji } from "../src/emojis";
+import { noMentions } from "../src/protocol";
 import { PACKS } from "../src/stick-puck/packs/index";
 import { errorControls } from "../src/workshop";
-import { messageViolations, titleCase } from "./message-rules";
+import {
+  discordRequestMessages,
+  interactionMessages,
+  messageViolations,
+  titleCase,
+} from "./message-rules";
 
 const message = (text: string, label = "Open") => ({
-  flags: 32768,
+  flags: COMPONENTS_V2,
+  allowed_mentions: noMentions,
   components: [
     {
       type: 17,
@@ -19,6 +26,46 @@ const message = (text: string, label = "Open") => ({
 });
 
 describe("message rules", () => {
+  it("checks legacy replies and edits, and ignores defers and modals", () => {
+    const withoutFlag = { ...message("Try again"), flags: undefined };
+    const legacy = { content: "Try again", flags: 64 };
+    expect(interactionMessages({ type: 4, data: legacy })).toEqual([legacy]);
+    const messages = interactionMessages({ type: 7, data: withoutFlag });
+    expect(messages.flatMap(messageViolations)).toEqual([
+      "missing Components V2 flag: Try again",
+    ]);
+    expect(interactionMessages({ type: 5, data: { flags: 64 } })).toEqual([]);
+    expect(interactionMessages({ type: 9, data: { components: [] } })).toEqual(
+      [],
+    );
+  });
+
+  it("checks Discord message writes even when the body lacks the flag", async () => {
+    const withoutFlag = { ...message("Try again"), flags: undefined };
+    const post = { method: "POST", body: JSON.stringify(withoutFlag) };
+    const discord = "https://discord.com/api/v10";
+    const sent = await discordRequestMessages(
+      `${discord}/channels/1/messages`,
+      post,
+    );
+    expect(sent.flatMap(messageViolations)).toEqual([
+      "missing Components V2 flag: Try again",
+    ]);
+    const cleared = { ...message("Try again"), content: null, embeds: [] };
+    const edited = await discordRequestMessages(
+      `${discord}/webhooks/1/token/messages/@original`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(cleared),
+      },
+    );
+    expect(edited).toEqual([cleared]);
+    expect(edited.flatMap(messageViolations)).toEqual([]);
+    expect(
+      await discordRequestMessages(`${discord}/users/@me/channels`, post),
+    ).toEqual([]);
+  });
+
   it("rejects an emoji beside two timestamps and nothing else", () => {
     const line = "<:sharpen_game:1> <t:1894161600:F> · <t:1894161600:R>";
     expect(messageViolations(message(line)).join()).toContain("bare value");
@@ -123,7 +170,8 @@ describe("message rules", () => {
   });
   it("sends Open dashboard to the dashboard only", () => {
     const link = (url: string, label: string) => ({
-      flags: 32768,
+      flags: COMPONENTS_V2,
+      allowed_mentions: noMentions,
       components: [
         {
           type: 17,

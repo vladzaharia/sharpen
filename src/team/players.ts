@@ -24,6 +24,7 @@ import { sourceOf } from "./league/sources";
 import { addManualPlayer, removeManualPlayer } from "./manual-player";
 import { activeMerges, teamText } from "./merge";
 import { playerKind, rankedPositions, skaterPositions } from "./positions";
+import { playerName } from "./whos-in";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -808,15 +809,6 @@ const openSuggestions = (sql: Sql, personId: string) =>
     )
     .toArray()
     .map((row) => row.target_ref);
-
-const playerName = (sql: Sql, personId: string) =>
-  sql
-    .exec<{ name: string; member: string | null }>(
-      "SELECT people.name, members.name AS member FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id WHERE people.id = ?",
-      personId,
-    )
-    .toArray()
-    .map((row) => row.name || row.member || "Player")[0] ?? "Player";
 
 /** The open claims on a league player other than `except`'s, with the outcome they will get. */
 const claimOutcomes = (

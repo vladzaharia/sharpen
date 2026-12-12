@@ -285,6 +285,17 @@ export type GamedayCaller = {
 /** How the caller may open a team: through a seat, or as a manager acting without one. */
 export type GamedayAccess = "captain" | "alternate" | "manager";
 
+type TeamAccessRow = { id: string; archived_at: number | null };
+
+function accessForTeam(
+  caller: Pick<GamedayCaller, "rank" | "manager">,
+  team: TeamAccessRow,
+): GamedayAccess | null {
+  const rank = caller.rank(team.id);
+  if (rank === "captain" || rank === "alternate") return rank;
+  return caller.manager === true && !team.archived_at ? "manager" : null;
+}
+
 /**
  * The one access check of Game Day, for every read and every action: Captains and Alternates
  * of the team, and for a manager or administrator any team that exists and is not archived (the
@@ -298,15 +309,12 @@ export function gamedayAccess(
 ): GamedayAccess | null {
   if (typeof teamId !== "string") return null;
   const team = sql
-    .exec<{ archived_at: number | null }>(
-      "SELECT archived_at FROM teams WHERE id = ?",
+    .exec<TeamAccessRow>(
+      "SELECT id, archived_at FROM teams WHERE id = ?",
       teamId,
     )
     .toArray()[0];
-  if (!team) return null;
-  const rank = caller.rank(teamId);
-  if (rank === "captain" || rank === "alternate") return rank;
-  return caller.manager === true && !team.archived_at ? "manager" : null;
+  return team ? accessForTeam(caller, team) : null;
 }
 
 /** A manager acting for one team has its Captain's rank for this action only. */
@@ -974,15 +982,12 @@ export function gamedayTeams(
   scope: "seats" | "all",
 ): string[] {
   return sql
-    .exec<{ id: string; archived_at: number | null }>(
-      "SELECT id, archived_at FROM teams ORDER BY name, id",
-    )
+    .exec<TeamAccessRow>("SELECT id, archived_at FROM teams ORDER BY name, id")
     .toArray()
-    .filter(
-      (row) =>
-        isCa(caller.rank(row.id)) ||
-        (scope === "all" && caller.manager === true && !row.archived_at),
-    )
+    .filter((team) => {
+      const access = accessForTeam(caller, team);
+      return access !== null && (scope === "all" || access !== "manager");
+    })
     .map((row) => row.id);
 }
 

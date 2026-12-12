@@ -32,7 +32,7 @@ import {
   rankOffers,
   shareOffers,
 } from "./offers";
-import { cardPostId, gameSeasonStarted } from "./posts";
+import { gameSeasonStarted } from "./posts";
 import { levelSends } from "./reminders";
 import { publishedSpot, slotKind } from "./roster";
 import { gameSettings } from "./settings";
@@ -425,22 +425,6 @@ export function dropOutSpot(
   if (answerOf(sql, gameId, personId)?.status !== "in") return null;
   const spot = publishedSpot(sql, gameId, personId);
   return spot && slotKind(spot.slot) !== "scratch" ? spot : null;
-}
-
-/** An answer from a player on any surface: the answer with its offer, and the game card's revision bumped when it changed. */
-export function answerAndRevise(
-  storage: Storage,
-  who: Answerer,
-  now: number,
-  input: AnswerInput,
-) {
-  const result = answerWithOffer(storage, who, now, input);
-  if (result.changed)
-    storage.sql.exec(
-      "UPDATE posts SET revision = revision + 1 WHERE id = ?",
-      cardPostId(input.gameId),
-    );
-  return result;
 }
 
 /**

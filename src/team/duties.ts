@@ -25,8 +25,8 @@ export type Duty = (typeof DUTIES)[number];
 export const DUTY_ASSIGN_BEFORE = 7;
 const ZONE = "America/Los_Angeles";
 
-const isDuty = (value: string): value is Duty =>
-  (DUTIES as readonly string[]).includes(value);
+export const isDuty = (value: unknown): value is Duty =>
+  DUTIES.some((duty) => duty === value);
 const inOrder = (duties: Iterable<Duty>) => {
   const set = new Set(duties);
   return DUTIES.filter((duty) => set.has(duty));
@@ -179,43 +179,53 @@ export function dutyOptIns(
   }));
 }
 
-/** Replaces the duties a person is in the rotation for on a team; one already held keeps its date. */
+/** Changes one duty or replaces the team's selection inside the caller's transaction. */
 export function saveDutyOptIns(
   sql: Sql,
   personId: string,
   teamId: string,
-  duties: Duty[],
+  selection: string[] | { duty: Duty; on: boolean },
   now: number,
 ) {
-  const next = checked(duties);
-  if (
-    next.length &&
-    !teamMembership(sql, teamId).some((m) => m.personId === personId)
-  )
-    throw new InputError("That player is not on this team.");
-  const kept = new Map(
+  const held = new Set(
     sql
-      .exec<{ duty: Duty; at: number }>(
-        "SELECT duty, at FROM duty_optins WHERE team_id = ? AND person_id = ?",
+      .exec<{ duty: Duty }>(
+        "SELECT duty FROM duty_optins WHERE team_id = ? AND person_id = ?",
         teamId,
         personId,
       )
       .toArray()
-      .map((row) => [row.duty, row.at]),
+      .map((row) => row.duty),
   );
-  sql.exec(
-    "DELETE FROM duty_optins WHERE team_id = ? AND person_id = ?",
-    teamId,
-    personId,
-  );
+  const next = new Set(Array.isArray(selection) ? checked(selection) : held);
+  if (!Array.isArray(selection)) {
+    if (selection.on) next.add(selection.duty);
+    else next.delete(selection.duty);
+  }
+  if (
+    next.size &&
+    !teamMembership(sql, teamId).some((m) => m.personId === personId)
+  )
+    throw new InputError("That player is not on this team.");
+
+  // Keeping an existing row preserves its place in the rotation.
+  for (const duty of held)
+    if (!next.has(duty))
+      sql.exec(
+        "DELETE FROM duty_optins WHERE team_id = ? AND person_id = ? AND duty = ?",
+        teamId,
+        personId,
+        duty,
+      );
   for (const duty of next)
-    sql.exec(
-      "INSERT INTO duty_optins (team_id, person_id, duty, at) VALUES (?, ?, ?, ?)",
-      teamId,
-      personId,
-      duty,
-      kept.get(duty) ?? now,
-    );
+    if (!held.has(duty))
+      sql.exec(
+        "INSERT INTO duty_optins (team_id, person_id, duty, at) VALUES (?, ?, ?, ?)",
+        teamId,
+        personId,
+        duty,
+        now,
+      );
 }
 
 type Game = {

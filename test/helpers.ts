@@ -2,15 +2,31 @@ import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { SESSION_COOKIE } from "../src/auth";
 import { recordVerified, storedChannels } from "../src/core/slots";
+import { richMessage } from "../src/discord-layout";
 import type { Interaction } from "../src/protocol";
 import type { Actor } from "../src/settings";
 import type { Workshop } from "../src/workshop";
+import { checkInteraction } from "./setup";
 
 export const guildId = "100000000000000002";
 export const channelId = "100000000000000003";
 export const userId = "100000000000000004";
 let sequence = 1000n;
 export const nextId = () => (100000000000000000n + sequence++).toString();
+/** A valid message for tests concerned with delivery rather than rendering. */
+export const deliveryMessage = (text: string) =>
+  richMessage(
+    "Notice",
+    [text],
+    [
+      {
+        type: 1,
+        components: [
+          { type: 2, style: 2, label: "View notice", custom_id: "notice:view" },
+        ],
+      },
+    ],
+  );
 export function interaction(overrides: Partial<Interaction> = {}): Interaction {
   return {
     id: nextId(),
@@ -118,7 +134,7 @@ export async function registeredHandle(input: Interaction) {
       await registerPlayer(actor.id, hollow);
     }
   }
-  return workshop().handle(input);
+  return checkInteraction(await workshop().handle(input));
 }
 export async function reservations(id: string) {
   return runInDurableObject(workshop(), (_instance, state) =>

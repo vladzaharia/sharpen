@@ -85,7 +85,10 @@ jobs:
         with:
           ref: ${{ steps.commit.outputs.sha }}
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
       - id: current
         name: Choose deployment or verification
         env:
@@ -116,9 +119,40 @@ jobs:
             *) echo "::error::Unknown deployment verdict"; exit 1 ;;
           esac
           echo "action=$verdict" >> "$GITHUB_OUTPUT"
-      - name: Build the selected commit
+      - name: Require the checked Worker for this push
+        if: steps.current.outputs.action == 'deploy' && github.event_name == 'push'
+        env:
+          ARTIFACT_ID: ${{ needs.checks.outputs.worker-artifact-id }}
+        run: |
+          if ! [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Check did not provide a validated Worker artifact for this push."
+            exit 1
+          fi
+      - name: Install the selected commit's dependencies
         if: steps.current.outputs.action == 'deploy'
+        run: npm ci --no-audit --no-fund
+      - name: Download the checked Worker from this run
+        if: steps.current.outputs.action == 'deploy' && github.event_name == 'push'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.checks.outputs.worker-artifact-id }}
+          path: .cloudflare/output/v1
+      - name: Build the selected commit for a manual deploy
+        if: steps.current.outputs.action == 'deploy' && github.event_name == 'workflow_dispatch'
         run: PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --build-only
+      - name: Check the Worker commit and validate the final assets
+        if: steps.current.outputs.action == 'deploy'
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! jq -e --arg sha "$SHA" '.env.COMMIT == {type: "text", value: $sha}' \
+            .cloudflare/output/v1/workers/default/worker.config.json >/dev/null; then
+            echo "::error::The Worker does not report the selected commit $SHA."
+            exit 1
+          fi
+          PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --carry-only
+          npx cf deploy --prebuilt --dry-run
       - name: Upload the prebuilt Worker
         if: steps.current.outputs.action == 'deploy'
         env:

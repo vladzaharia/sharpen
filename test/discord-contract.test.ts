@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
+import { discordRequest } from "../src/discord";
 import {
   ACTION_EMOJI,
   actionEmoji,
@@ -22,7 +23,7 @@ import {
   userId,
   workshop,
 } from "./helpers";
-import { allowNoControl } from "./setup";
+import { allowNoControl, outbound } from "./setup";
 
 const entrypoints = commands.flatMap((command) => {
   const subcommands = command.options?.filter((o) => o.type === 1) ?? [];
@@ -326,8 +327,6 @@ describe("emoji carry meaning", () => {
   });
 });
 
-beforeEach(allowNoControl);
-
 describe("linkedMessage", () => {
   const link = { label: "Arena site", url: "https://example.com/arena" };
   it("passes expectRich, with the heading accessory counted and checked like a link button", () => {
@@ -356,6 +355,7 @@ describe("linkedMessage", () => {
       ],
     );
     expectRich(going);
+    allowNoControl();
     expect(() =>
       expectRich({ ...linkedMessage("Kraken", null, ["one"]) }),
     ).toThrow();
@@ -384,4 +384,41 @@ describe("linkedMessage", () => {
       components: 7,
     });
   });
+});
+
+it("sends once when a rate listener throws after Discord has accepted the message", async () => {
+  const payload = linkedMessage(
+    "Kraken",
+    {
+      label: "Arena site",
+      url: "https://example.com/arena",
+    },
+    ["Game at noon"],
+  );
+  outbound.mockResolvedValue(
+    Response.json(
+      { id: "1" },
+      {
+        headers: {
+          "X-RateLimit-Remaining": "0",
+          "X-RateLimit-Reset-After": "1",
+        },
+      },
+    ),
+  );
+  let observed: unknown;
+  const result = await discordRequest<{ id: string }>(
+    "POST",
+    "/channels/1/messages",
+    payload,
+    "token",
+    undefined,
+    (rate) => {
+      observed = rate;
+      throw new Error("listener");
+    },
+  );
+  expect(observed).toEqual({ remaining: 0, resetAfterMs: 1000 });
+  expect(result).toEqual({ id: "1" });
+  expect(outbound).toHaveBeenCalledTimes(1);
 });

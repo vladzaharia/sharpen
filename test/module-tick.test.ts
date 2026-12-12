@@ -19,9 +19,9 @@ import {
 } from "../src/core/delivery";
 import type { Core, Module, PostKind } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
-import { noMentions } from "../src/protocol";
 import {
   creation,
+  deliveryMessage,
   due,
   nextId,
   registeredHandle,
@@ -40,7 +40,7 @@ const control = {
   mentions: undefined as string[] | undefined,
 };
 const kind: PostKind = {
-  render: () => ({ flags: 0, content: "card", allowed_mentions: noMentions }),
+  render: () => deliveryMessage("Card"),
   phase: () => control.phase,
   edges: () => [],
   mentions: () =>
@@ -469,8 +469,7 @@ describe("mentions without a mentions hook", () => {
     discord();
     const render = kind.render;
     kind.render = () => ({
-      flags: 0,
-      content: "<@&100000000000000009>",
+      ...deliveryMessage("<@&100000000000000009>"),
       allowed_mentions: { parse: [], roles: ["100000000000000009"] },
     });
     try {

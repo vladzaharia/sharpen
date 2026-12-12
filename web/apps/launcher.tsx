@@ -4,7 +4,7 @@ import { CircleUser } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MY_APPS } from "../../src/copy";
 import { appMarkPath } from "../../src/core/app-names";
-import { pickServer } from "../../src/core/app-selection";
+import { directAppPath, pickServer } from "../../src/core/app-selection";
 import { hostMode, publicUrl } from "../../src/hosts";
 import {
   ApiError,
@@ -24,15 +24,6 @@ import { AppShell } from "./shell";
 type Entry = AppList["apps"][number];
 type Server = Entry["servers"][number];
 
-/** Where the person goes straight away: the only app, in a frame the Activity can show or in the browser. */
-function directTarget(list: AppList, named?: string) {
-  const app = list.apps[0];
-  if (list.apps.length !== 1 || !app || (embedded && app.embedded !== "frame"))
-    return undefined;
-  const server = pickServer(app.servers, rememberedServer(), named);
-  return server && `${app.route}?guild=${server.guildId}`;
-}
-
 export function Launcher() {
   const search = useSearch({ strict: false });
   const router = useRouter();
@@ -40,7 +31,12 @@ export function Launcher() {
   const [chosen, setChosen] = useState<string>();
   const target =
     apps.data && search.from !== "app"
-      ? directTarget(apps.data, search.guild)
+      ? directAppPath(
+          apps.data.apps,
+          rememberedServer(),
+          search.guild,
+          embedded,
+        )
       : undefined;
   useEffect(() => {
     if (!target) return;

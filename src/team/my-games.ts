@@ -23,7 +23,6 @@ import { type CardGame, GAME_SQL, gameName, versus } from "./card";
 import { refusalRows } from "./dm";
 import { spotLine } from "./dm-messages";
 import { placeLine } from "./place";
-import { cardPostId } from "./posts";
 import { dmBlocked } from "./profile";
 import type { Rank } from "./ranks";
 import { reminderLevel } from "./reminders";
@@ -348,17 +347,12 @@ export function skipGames(
   let message = "";
   for (const gameId of ids) {
     try {
-      const result = answer(sql, who, now, {
+      answer(sql, who, now, {
         gameId,
         status: "out",
         source: "away",
       });
       skipped++;
-      if (result.changed)
-        sql.exec(
-          "UPDATE posts SET revision = revision + 1 WHERE id = ?",
-          cardPostId(gameId),
-        );
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
       message = error.message;

@@ -1,19 +1,17 @@
 import { expect } from "vitest";
-import { actionEmoji, COMPONENTS_V2 } from "../src/discord-layout";
+import { actionEmoji } from "../src/discord-layout";
 import { componentEmoji } from "../src/emojis";
 import type { Message } from "../src/protocol";
+import { messageViolations } from "./message-rules";
 
 export function expectRich(message: Message) {
-  expect((message.flags ?? 0) & COMPONENTS_V2).toBe(COMPONENTS_V2);
-  expect(message.content).toBeUndefined();
-  expect(message.embeds).toBeUndefined();
+  expect(messageViolations(message), "Discord message rules").toEqual([]);
   expect(message.components?.[0]?.type).toBe(17);
   expect(message.allowed_mentions.parse).toEqual([]);
   expect(
     JSON.stringify(message).match(/"custom_id":"profile:activity"/g)?.length ??
       0,
   ).toBeLessThanOrEqual(1);
-  let controls = 0;
   for (const container of message.components ?? []) {
     if (container.type !== 17) continue;
     let external = false;
@@ -21,7 +19,6 @@ export function expectRich(message: Message) {
       if (row.type === 9 && row.accessory.type === 2) {
         // A heading's accessory is checked like a button in a row.
         const button = row.accessory;
-        controls++;
         if ("custom_id" in button)
           expect(button.emoji, button.custom_id).toEqual(
             actionEmoji(button.custom_id)
@@ -33,7 +30,6 @@ export function expectRich(message: Message) {
       }
       if (row.type !== 1) continue;
       expect(row.components.length).toBeLessThanOrEqual(5);
-      controls += row.components.length;
       for (const button of row.components) {
         if (button.type !== 2 || !("label" in button)) continue;
         // A control's emoji comes only from its action, never from its label.
@@ -57,5 +53,4 @@ export function expectRich(message: Message) {
       }
     }
   }
-  expect(controls, "Every message has a contextual control").toBeGreaterThan(0);
 }

@@ -199,9 +199,9 @@ export function SignIn() {
   ) : (
     <a
       className="button button--primary"
-      href={`/auth/discord?next=${encodeURIComponent(pathname + searchStr)}`}
+      href={signInUrl(pathname + searchStr)}
     >
-      Sign in with Discord
+      Sign in
     </a>
   );
 }

@@ -261,7 +261,6 @@ import { playerRead } from "./player/home";
 import type { PlayerReply, PlayerView } from "./player/views";
 import {
   type GuildMember,
-  managerView,
   newLabelCode,
   Profiles,
   type SkateLabel,
@@ -1281,19 +1280,17 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async profile(actor: Actor, id = actor.id, code?: string, _guildId?: string) {
-    const profile = this.ctx.storage.transactionSync(() => {
+    return this.ctx.storage.transactionSync(() => {
       this.profiles.ensure(actor);
-      const profile = code
-        ? this.profiles.byCode(code)
-        : this.profiles.read(id);
-      if (profile.discord_id === actor.id) return profile;
-      if (isOperator(actor, this.settings(), this.sharpeningOn()))
-        return profile;
-      // A manager who is not an operator reads a person to fill in their phone number, and nothing of sharpening.
+      const target = code ? this.profiles.profileIdForCode(code) : id;
+      if (
+        target === actor.id ||
+        isOperator(actor, this.settings(), this.sharpeningOn())
+      )
+        return this.profiles.read(target);
       if (code || !this.managerReads(actor)) this.operator(actor);
-      return managerView(profile);
+      return this.profiles.read(target, "identity");
     });
-    return profile;
   }
   /** The member's own Skater or Goalie and ranking for the web profile; undefined while the team module is off. */
   async profilePositions(actor: Actor) {
@@ -1310,11 +1307,12 @@ export class Workshop extends DurableObject<Env> {
   async profileDirectory(actor: Actor, query = "", offset = 0) {
     const operator = isOperator(actor, this.settings(), this.sharpeningOn());
     if (!operator && !this.managerReads(actor)) this.operator(actor);
-    const list = this.profiles.list(query, offset);
     return {
-      ...list,
-      profiles: operator ? list.profiles : list.profiles.map(managerView),
-      teams: this.profiles.teams(),
+      ...this.profiles.list(
+        query,
+        offset,
+        operator ? "sharpening" : "identity",
+      ),
       sync: operator ? (this.ctx.storage.kv.get("member-sync") ?? null) : null,
     };
   }
