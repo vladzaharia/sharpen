@@ -3,11 +3,11 @@ import { useState } from "react";
 import { type Choice, serversQuery } from "../client";
 import { fetchLeague } from "../team/league";
 import {
-  Badge,
   Button,
   Field,
   Form,
   formData,
+  InFlight,
   Modal,
   Notice,
   Options,
@@ -103,7 +103,7 @@ export function ServicePanel({
               {post.last_error ? (
                 <StatusBadge status="post-failed" />
               ) : !post.message_id ? (
-                <Badge>Posting</Badge>
+                <InFlight>Posting</InFlight>
               ) : post.pin === -1 ? (
                 <StatusBadge status="pin-failed" />
               ) : null}

@@ -4,20 +4,21 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronRight, LogOut, Pause, Play, RotateCw } from "lucide-react";
+import { History, LogOut, Pause, Play, RotateCw, Server } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { MODULE_NAMES, POST_FAILED_LABEL, SLOT_BADGE } from "../src/copy";
-
+import { counted, MODULE_NAMES, SLOT_BADGE } from "../src/copy";
+import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names";
 import type {
   PlatformAudit,
   PlatformServer,
   PlatformSummary,
 } from "../src/core/platform";
-import { ApiError, get, post, signOut } from "./client";
+import { AppNav } from "./apps/shell";
+import { Crest, useChangeMotion } from "./brand";
+import { ApiError, appHref, get, post, signOut } from "./client";
 import { signedOutHref } from "./hosts";
-import { plural } from "./team-links";
+import { ListRow, RowList } from "./list";
 import {
-  Avatar,
   Badge,
   Button,
   ConfirmDialog,
@@ -28,13 +29,15 @@ import {
   PageHeading,
   Panel,
   Pending,
+  STATUS,
   StatusBadge,
   toast,
   when,
 } from "./ui";
 
 const moduleName = (id: string) =>
-  (MODULE_NAMES as Record<string, string>)[id] ?? id;
+  (MODULE_NAMES as Record<string, string>)[id] ?? "Unknown module";
+const serverHref = (id: string) => appHref(`/platform/servers/${id}`);
 
 type Servers = {
   csrf: string;
@@ -96,23 +99,53 @@ function Query<T>({
   return <>{children(query.data as T)}</>;
 }
 
-/** The exceptions a server shows, and only those. */
-function Exceptions({ server }: { server: PlatformServer }) {
+function serverState(
+  server: PlatformServer,
+  paused = server.suspendedAt !== null,
+) {
+  const flags = [];
+  if (server.removedAt !== null)
+    flags.push({ label: "Removed", tone: "neutral" as const });
+  if (paused) flags.push(STATUS.paused);
+  return flags;
+}
+
+/** The row keeps secondary issues in its description. Details have a dedicated Problems panel. */
+function serverFlags(server: PlatformServer) {
+  const flags = serverState(server);
   const summary = server.summary;
+  if (summary?.modulesBroken.length) flags.push(STATUS["module-broken"]);
+  if (summary?.failedPosts)
+    flags.push({
+      label: counted(summary.failedPosts, "failed post"),
+      tone: STATUS["post-failed"].tone,
+    });
+  if (summary?.cantPost) flags.push(STATUS["cant-post"]);
+  return flags;
+}
+
+function ServerRow({ server }: { server: PlatformServer }) {
+  const [flag, ...other] = serverFlags(server);
+  const name = nameOf(server);
+  const meta = [
+    server.summary &&
+      `${counted(server.summary.modulesOn.length, "module")} on`,
+    server.lastActivityAt && `Active ${when(server.lastActivityAt / 1000)}`,
+    ...other.map((item) => item.label),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <>
-      {server.removedAt && <Badge>Removed</Badge>}
-      {server.suspendedAt && <StatusBadge status="paused" />}
-      {summary && summary.modulesBroken.length > 0 && (
-        <StatusBadge status="module-broken" />
-      )}
-      {summary && summary.failedPosts > 0 && (
-        <StatusBadge status="post-failed">
-          {POST_FAILED_LABEL} {summary.failedPosts}
-        </StatusBadge>
-      )}
-      {summary && summary.cantPost > 0 && <StatusBadge status="cant-post" />}
-    </>
+    <ListRow
+      name={name}
+      className="list-row--wrap"
+      meta={meta}
+      lead={
+        <Crest team={{ name, logoUrl: server.icon }} size={32} decorative />
+      }
+      badge={flag && <Badge tone={flag.tone}>{flag.label}</Badge>}
+      open={<a href={serverHref(server.id)}>{null}</a>}
+    />
   );
 }
 
@@ -128,37 +161,17 @@ function ServerList() {
             <Empty>No servers yet.</Empty>
           ) : (
             <>
-              <Panel>
-                <div className="record-list">
-                  {servers.map((server) => (
-                    <a
-                      key={server.id}
-                      className="record record--link record--server"
-                      href={`/platform/servers/${server.id}`}
-                    >
-                      <Avatar name={nameOf(server)} src={server.icon} />
-                      <span className="record-label">
-                        <strong>{nameOf(server)}</strong>
-                        {server.summary && (
-                          <span>
-                            {plural(server.summary.modulesOn.length, "module")}{" "}
-                            on
-                            {server.lastActivityAt
-                              ? `, active ${when(server.lastActivityAt / 1000)}`
-                              : ""}
-                          </span>
-                        )}
-                        <span className="actions">
-                          <Exceptions server={server} />
-                        </span>
-                      </span>
-                      <ChevronRight size={17} aria-hidden />
-                    </a>
-                  ))}
-                </div>
-              </Panel>
+              <RowList
+                label="Servers"
+                cells={{ lead: true, badge: true, last: true }}
+              >
+                {servers.map((server) => (
+                  <ServerRow key={server.id} server={server} />
+                ))}
+              </RowList>
               {query.hasNextPage && (
                 <Button
+                  className="platform-more"
                   disabled={query.isFetchingNextPage}
                   onClick={() => void query.fetchNextPage()}
                 >
@@ -211,7 +224,10 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function ServerDetail({ id }: { id: string }) {
   const query = useQuery(detailQuery(id));
   return (
-    <Query query={query}>{(detail) => <DetailView detail={detail} />}</Query>
+    <>
+      {!query.data && <PageHeading title="Server" />}
+      <Query query={query}>{(detail) => <DetailView detail={detail} />}</Query>
+    </>
   );
 }
 
@@ -224,6 +240,8 @@ function DetailView({ detail }: { detail: Detail }) {
   const name = nameOf(server);
   const summary = live ?? server.summary;
   const paused = live ? live.suspended : server.suspendedAt !== null;
+  const status = useChangeMotion<HTMLDivElement>(Number(paused), "receipt");
+  const flags = serverState(server, paused);
   const write = useMutation({
     mutationFn: (action: string) =>
       post<unknown>(
@@ -236,7 +254,7 @@ function DetailView({ detail }: { detail: Detail }) {
       ),
     onSuccess: (_, action) => {
       void queryClient.invalidateQueries({ queryKey: ["platform"] });
-      if (action.startsWith("retry")) toast("Queued again.");
+      if (action.startsWith("retry")) toast("Retry requested.");
       else {
         toast(COPY[action as Step].done);
         close();
@@ -263,57 +281,54 @@ function DetailView({ detail }: { detail: Detail }) {
   const text = step && COPY[step];
   return (
     <>
-      <PageHeading
-        title={name}
-        leading={<Avatar name={name} src={server.icon} size={32} />}
-      />
-      <div className="platform-status">
-        <Exceptions server={{ ...server, suspendedAt: paused ? 1 : null }} />
-      </div>
-      <div className="platform-actions">
-        {paused ? (
-          <Button onClick={() => setStep("resume")}>
-            <Play size={16} aria-hidden /> Resume
+      <div className="platform-server">
+        <PageHeading
+          title={name}
+          leading={
+            <Crest team={{ name, logoUrl: server.icon }} size={48} decorative />
+          }
+        />
+        <div ref={status} className="platform-status" aria-live="polite">
+          {flags.map((flag) => (
+            <Badge key={flag.label} tone={flag.tone}>
+              {flag.label}
+            </Badge>
+          ))}
+        </div>
+        <div className="platform-actions">
+          <Button
+            disabled={write.isPending}
+            onClick={() => {
+              write.reset();
+              setStep(paused ? "resume" : "suspend");
+            }}
+          >
+            {paused ? (
+              <>
+                <Play size={16} aria-hidden /> Resume
+              </>
+            ) : (
+              <>
+                <Pause size={16} aria-hidden /> Pause
+              </>
+            )}
           </Button>
-        ) : (
-          <Button onClick={() => setStep("suspend")}>
-            <Pause size={16} aria-hidden /> Pause
-          </Button>
-        )}
-        {!server.removedAt && (
-          <Button variant="danger" onClick={() => setStep("remove")}>
-            <LogOut size={16} aria-hidden /> Remove
-          </Button>
-        )}
+          {!server.removedAt && (
+            <Button
+              variant="danger"
+              disabled={write.isPending}
+              onClick={() => {
+                write.reset();
+                setStep("remove");
+              }}
+            >
+              <LogOut size={16} aria-hidden /> Remove
+            </Button>
+          )}
+        </div>
       </div>
       {summary ? (
-        <>
-          <Panel title="Summary">
-            <div className="record-list">
-              <Row label="Teams">{summary.teams}</Row>
-              <Row label="Sessions">{summary.sessions}</Row>
-              <Row label="Last activity">
-                {summary.lastInteractionAt
-                  ? when(summary.lastInteractionAt / 1000)
-                  : "—"}
-              </Row>
-              {league.map((source) => (
-                <Row key={source.id} label={`${source.name} requests today`}>
-                  {source.sent} of {source.budget}
-                </Row>
-              ))}
-              <Row label="Modules on">
-                <span className="actions">
-                  {summary.modulesOn.map((id) => moduleName(id)).join(", ")}
-                  {summary.modulesBroken.map((id) => (
-                    <StatusBadge key={id} status="module-broken">
-                      {moduleName(id)} broken
-                    </StatusBadge>
-                  ))}
-                </span>
-              </Row>
-            </div>
-          </Panel>
+        <div className="platform-panels">
           {(summary.failedPosts > 0 ||
             summary.noticesRetrying > 0 ||
             summary.cantPost > 0 ||
@@ -326,6 +341,7 @@ function DetailView({ detail }: { detail: Detail }) {
                       {summary.failedPosts}
                       <Button
                         disabled={write.isPending}
+                        aria-label="Retry failed posts"
                         onClick={() => write.mutate("retry/posts")}
                       >
                         <RotateCw size={16} aria-hidden /> Retry
@@ -339,6 +355,7 @@ function DetailView({ detail }: { detail: Detail }) {
                       {summary.noticesRetrying}
                       <Button
                         disabled={write.isPending}
+                        aria-label="Retry notices"
                         onClick={() => write.mutate("retry/notices")}
                       >
                         <RotateCw size={16} aria-hidden /> Retry
@@ -357,7 +374,33 @@ function DetailView({ detail }: { detail: Detail }) {
               </div>
             </Panel>
           )}
-        </>
+          <Panel title="Summary">
+            <div className="record-list">
+              <Row label="Teams">{summary.teams}</Row>
+              <Row label="Sessions">{summary.sessions}</Row>
+              <Row label="Last activity">
+                {summary.lastInteractionAt
+                  ? when(summary.lastInteractionAt / 1000)
+                  : "—"}
+              </Row>
+              {league.map((source) => (
+                <Row key={source.id} label={`${source.name} requests today`}>
+                  {source.sent} of {source.budget}
+                </Row>
+              ))}
+              <Row label="Modules on">
+                <span className="actions">
+                  {summary.modulesOn.map(moduleName).join(", ") || "None"}
+                  {summary.modulesBroken.map((id) => (
+                    <StatusBadge key={id} status="module-broken">
+                      {moduleName(id)} broken
+                    </StatusBadge>
+                  ))}
+                </span>
+              </Row>
+            </div>
+          </Panel>
+        </div>
       ) : (
         <Empty>Nothing reported yet.</Empty>
       )}
@@ -409,25 +452,22 @@ function AuditList() {
           audit.length === 0 ? (
             <Empty>No actions yet.</Empty>
           ) : (
-            <Panel>
-              <div className="record-list">
-                {audit.map((entry) => (
-                  <div key={entry.id} className="record">
-                    <span className="record-label">
-                      <strong>{ACTIONS[entry.action] ?? entry.action}</strong>
-                      <span>
-                        <a href={`/platform/servers/${entry.guildId}`}>
-                          {entry.name ?? entry.guildId}
-                        </a>
-                        {" · "}
-                        {entry.operatorId}
-                      </span>
-                    </span>
-                    <span>{when(entry.at / 1000)}</span>
-                  </div>
-                ))}
-              </div>
-            </Panel>
+            <RowList label="Audit" cells={{ last: true }}>
+              {audit.map((entry) => (
+                <ListRow
+                  key={entry.id}
+                  className="list-row--wrap"
+                  name={
+                    <>
+                      {entry.name ?? entry.guildId} ·{" "}
+                      <span>{ACTIONS[entry.action] ?? "Unknown action"}</span>
+                    </>
+                  }
+                  meta={`${when(entry.at / 1000)} · Operator ${entry.operatorId}`}
+                  open={<a href={serverHref(entry.guildId)}>{null}</a>}
+                />
+              ))}
+            </RowList>
           )
         }
       </Query>
@@ -456,42 +496,51 @@ export function PlatformApp() {
     }
   }
   return (
-    <div className="app-shell app-shell--member app-shell--bare">
+    <div className="office platform">
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <header className="utility member-header">
-        <a className="brand" href="/platform">
-          <img src="/brand/four-reverse.svg" width="28" height="28" alt="" />
-          <span className="sr-only">Sharpen</span>
+      <header className="app-header">
+        <a
+          className="app-wordmark"
+          href={appHref("/platform")}
+          aria-label={APP_NAMES.dashboard}
+        >
+          <img
+            className="app-header-mark"
+            src={interfaceMarkPath("dashboard", "snow")}
+            width="28"
+            height="28"
+            alt=""
+          />
+          <strong>{APP_NAMES.dashboard}</strong>
         </a>
-        <nav className="member-links" aria-label="Pages">
+        <AppNav label="Pages">
           <a
-            className="nav-link"
-            href="/platform"
+            href={appHref("/platform")}
             aria-current={!audit ? "page" : undefined}
           >
-            <span>Servers</span>
+            <Server size={18} aria-hidden /> Servers
           </a>
           <a
-            className="nav-link"
-            href="/platform/audit"
+            href={appHref("/platform/audit")}
             aria-current={audit ? "page" : undefined}
           >
-            <span>Audit</span>
+            <History size={18} aria-hidden /> Audit
           </a>
-        </nav>
-        <IconButton
-          className="utility-signout"
-          label="Sign out"
-          variant="quiet"
-          disabled={leaving}
-          onClick={() => void leave()}
-        >
-          <LogOut size={18} aria-hidden />
-        </IconButton>
+        </AppNav>
+        <div className="app-identity">
+          <IconButton
+            label="Sign out"
+            variant="quiet"
+            disabled={leaving}
+            onClick={() => void leave()}
+          >
+            <LogOut size={18} aria-hidden />
+          </IconButton>
+        </div>
       </header>
-      <main id="main" className="page" tabIndex={-1}>
+      <main id="main" className="app-content" tabIndex={-1}>
         {detail ? (
           <ServerDetail id={detail} />
         ) : audit ? (

@@ -6,6 +6,8 @@ export type Placement = {
   side: "below" | "above" | "right" | "left" | "dock";
   /** Where the arrow meets the card's edge, from its left; absent when docked or beside. */
   arrow?: number;
+  /** When the card cannot fit beside a control, allow it to scroll. */
+  maxHeight?: number;
 };
 
 const MARGIN = 12;
@@ -29,7 +31,12 @@ const clamp = (value: number, low: number, high: number) =>
  * lane. The card never leaves it, is never wider than it, and covers the anchor only when no
  * place avoids it, then as little as possible.
  */
-export function placeCard(area: Box, anchor: Box, height: number): Placement {
+export function placeCard(
+  area: Box,
+  anchor: Box,
+  height: number,
+  preferredWidth = CARD,
+): Placement {
   const right = area.left + area.width - MARGIN;
   const bottom = area.top + area.height - MARGIN;
   // A card taller than the room keeps its top on screen; it scrolls inside.
@@ -58,7 +65,7 @@ export function placeCard(area: Box, anchor: Box, height: number): Placement {
       { left, top: area.top + MARGIN, width, side: "dock" },
     );
   } else {
-    const width = Math.min(CARD, area.width - 2 * MARGIN);
+    const width = Math.min(preferredWidth, area.width - 2 * MARGIN);
     const left = clamp(
       anchor.left + anchor.width - width,
       area.left + MARGIN,
@@ -93,7 +100,24 @@ export function placeCard(area: Box, anchor: Box, height: number): Placement {
   }
   const covered = (p: Placement) =>
     overlap({ left: p.left, top: p.top, width: p.width, height }, seen);
-  return candidates.reduce((best, next) =>
+  const best = candidates.reduce((best, next) =>
     covered(next) < covered(best) ? next : best,
   );
+  const top = area.top + MARGIN;
+  const room = Math.max(0, bottom - top);
+  if (!covered(best) && height <= room) return best;
+
+  // A phone with enlarged text may have room for only part of the coach.
+  // Keep the highlighted action operable while the person reads the step.
+  const above = seen.top - GAP - top;
+  const below = bottom - seen.top - seen.height - GAP;
+  const side = Math.max(above, below);
+  const maxHeight = Math.min(room, side >= 48 && covered(best) ? side : room);
+  return {
+    left: best.left,
+    top: below >= above ? bottom - maxHeight : top,
+    width: best.width,
+    side: "dock",
+    maxHeight,
+  };
 }

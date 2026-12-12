@@ -25,6 +25,12 @@ export function pageEnv(): FollowEnv {
     resize: (callback) => new ResizeObserver(callback),
     mutations: (callback) => {
       const observer = new MutationObserver(callback);
+      // A bottom bar writes its clearance on the root inside ResizeObserver.
+      // Follow the write on the next frame, outside the bar's resize cycle.
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["style", "data-toast"],
+      });
       observer.observe(document.body, {
         childList: true,
         subtree: true,

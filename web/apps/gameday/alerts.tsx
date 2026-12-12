@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { Bell } from "lucide-react";
 import { useRef, useState } from "react";
 import {
@@ -113,7 +113,8 @@ export function useGameAlerts({
   const bell = count > 0 && (
     <Button variant="quiet" data-tour="gd-alerts" onClick={() => setOpen(true)}>
       <Bell size={16} aria-hidden />
-      {alertsLabel(count)}
+      {count}
+      <span>{alertsLabel(count).slice(String(count).length)}</span>
     </Button>
   );
   const sheet = open && (
@@ -233,6 +234,7 @@ export function NeedRows({
   guild: string;
   online: boolean;
 }) {
+  const scope = useSearch({ strict: false });
   const needs = useNeeds(game);
   const run = useListSend(guild);
   const client = useQueryClient();
@@ -290,7 +292,7 @@ export function NeedRows({
                 className="button button--secondary"
                 to="/apps/gameday/$gameId"
                 params={{ gameId: game.id }}
-                search={scopedSearch({}, guild, { tab: need.go.tab })}
+                search={scopedSearch(scope, guild, { tab: need.go.tab })}
               >
                 {need.go.label}
               </Link>

@@ -1,29 +1,27 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
+import { ArrowRight, Goal, TriangleAlert } from "lucide-react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { findWho, NO_GOALIE } from "../../../src/copy";
 import { slotKind, slotTitle } from "../../../src/team/lineup-slots";
+import { useChangeMotion } from "../../brand";
+import { Button, Pending, Sheet } from "../../ui";
 import { scopedSearch } from "../../workspace";
+import type { ScreenProps } from "./frame";
 import { useNow } from "./hero";
+import { moveOp } from "./lineup-model";
 import type { Game } from "./ops";
-import { Alert } from "./parts";
 import { askingNow, askWindow } from "./sub-parts";
 import { useSubsRead } from "./sub-queue";
 
-type ChangeGame = Pick<
-  Game,
-  | "id"
-  | "teamId"
-  | "startsAt"
-  | "timeZone"
-  | "status"
-  | "roster"
-  | "alerts"
-  | "people"
-  | "answers"
->;
+const FindSubPanel = lazy(() =>
+  import("./views/find-sub").then(({ FindSubPanel }) => ({
+    default: FindSubPanel,
+  })),
+);
 
 /** A person saying yes and a captain publishing their place are separate decisions. */
 export function placementChanges(
-  game: Pick<ChangeGame, "roster" | "answers" | "people">,
+  game: Pick<Game, "roster" | "answers" | "people">,
 ) {
   const roster = game.roster;
   return game.answers.flatMap(({ sub, personId, status }) => {
@@ -41,18 +39,61 @@ export function placementChanges(
   });
 }
 
+function Decision({
+  title,
+  note,
+  accepted,
+  children,
+}: {
+  title: string;
+  note?: string;
+  accepted?: boolean;
+  children: ReactNode;
+}) {
+  const change = useChangeMotion<HTMLDivElement>(title, "receipt");
+  const Icon = accepted ? Goal : TriangleAlert;
+  return (
+    <div className="gd-decision">
+      <Icon aria-hidden size={26} />
+      <div ref={change}>
+        <h2>{title}</h2>
+        {note && <span>{note}</span>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Review({ game }: { game: Game }) {
+  const search = useSearch({ strict: false });
+  return (
+    <Link
+      className="button button--secondary"
+      to="/apps/gameday/$gameId"
+      params={{ gameId: game.id }}
+      search={scopedSearch(search, game.guildId, {
+        team: game.teamId,
+        tab: "lineup",
+      })}
+    >
+      Review lineup <ArrowRight size={18} aria-hidden />
+    </Link>
+  );
+}
+
 /** Only a vacant goal needs to poll the list of candidates and current turns. */
 function GoalieChange({
   game,
-  guild,
   name,
+  onOpen,
 }: {
-  game: ChangeGame;
-  guild: string;
+  game: Game;
   name?: string;
+  onOpen: () => void;
 }) {
-  const { data, error } = useSubsRead(guild, game.teamId, game.id);
+  const { data, error } = useSubsRead(game.guildId, game.teamId, game.id);
   const now = Math.floor(useNow(1000) / 1000);
+  const search = useSearch({ strict: false });
   const window = askWindow(
     data?.game?.startsAt ?? game.startsAt,
     now,
@@ -71,95 +112,70 @@ function GoalieChange({
     )
   )
     return (
-      <LineupChange
-        game={game}
-        guild={guild}
+      <Decision
         title={`${winner.name} accepted`}
-      />
+        note="Goal still open"
+        accepted
+      >
+        <Review game={game} />
+      </Decision>
     );
-  const availability = board?.candidates.goalie.filter(
-    (who) => !who.off,
-  ).length;
-  const title = name ? `Goalie out · ${name}` : NO_GOALIE;
-  if (window.closed)
-    return (
-      <LineupChange
-        game={game}
-        guild={guild}
-        title={title}
-        note={window.left}
-      />
-    );
+  const eligible = board?.candidates.goalie.filter((who) => !who.off).length;
+  const title = name ? "Goalie out" : NO_GOALIE;
+  const note = [
+    name,
+    !window.closed &&
+      (live
+        ? askingNow(live, window.stops, game.timeZone, now)
+        : eligible === undefined
+          ? null
+          : `${eligible} eligible`),
+    window.left,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <Alert
-      title={title}
-      note={[
-        live
-          ? askingNow(live, window.stops, game.timeZone, now)
-          : availability === undefined
-            ? null
-            : `${availability} available`,
-        window.left,
-      ]
-        .filter(Boolean)
-        .join(" · ")}
-      action={
+    <Decision title={title} note={note}>
+      {window.closed ? (
+        <Review game={game} />
+      ) : (
         <Link
           className="button button--primary"
           to="/apps/gameday/team/$view"
           params={{ view: "find-sub" }}
-          search={scopedSearch({}, guild, {
+          search={scopedSearch(search, game.guildId, {
             team: game.teamId,
             game: game.id,
             kind: "goalie",
           })}
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            if (
+              event.ctrlKey ||
+              event.metaKey ||
+              event.altKey ||
+              event.shiftKey ||
+              event.button !== 0
+            )
+              return;
+            event.preventDefault();
+            onOpen();
+          }}
         >
-          {live ? "View ask" : findWho("goalie", null)}
+          {live ? "View ask" : findWho("goalie", null)}{" "}
+          <ArrowRight size={18} aria-hidden />
         </Link>
-      }
-    />
+      )}
+    </Decision>
   );
 }
 
-function LineupChange({
-  game,
-  guild,
-  title,
-  note,
-}: {
-  game: ChangeGame;
-  guild: string;
-  title: string;
-  note?: string;
-}) {
-  return (
-    <Alert
-      title={title}
-      note={note}
-      action={
-        <Link
-          className="button button--secondary"
-          to="/apps/gameday/$gameId"
-          params={{ gameId: game.id }}
-          search={scopedSearch({}, guild, { team: game.teamId, tab: "lineup" })}
-        >
-          Review lineup
-        </Link>
-      }
-    />
-  );
-}
-
-/** These need attention before puck drop, even when Roll call was the first step opened. */
-export function GameChanges({
-  game,
-  guild,
-}: {
-  game: ChangeGame;
-  guild: string;
-}) {
+/** The window can close while the captain is reviewing an ask. Keep the sheet
+ * open to show its outcome, and only offer a move from an actual unplaced seat. */
+export function GameChanges({ props }: { props: ScreenProps }) {
+  const { game, guild, online, ops, conflicts, send } = props;
   const now = useNow();
-  if (game.status !== "scheduled" || now >= game.startsAt * 1000) return null;
+  const [asking, setAsking] = useState(false);
   const slots = game.roster?.slots ?? [];
   const open = slots.find((s) => slotKind(s.slot) === "goal" && !s.personId);
   const goalie = game.alerts.find((a) => a.kind === "goalie-out");
@@ -170,34 +186,97 @@ export function GameChanges({
   const scratches = game.alerts.filter(
     (a) => a.kind === "late-out" && !a.slot?.startsWith("G"),
   );
-  if (!needsGoalie && !scratches.length && !placements.length) return null;
   const name = (personId?: string | null) =>
     game.people.find((person) => person.id === personId)?.name;
+  const active = game.status === "scheduled" && now < game.startsAt * 1000;
+  const moving = ops.some(
+    (op) => (op.payload as { action: string }).action === "roster-move",
+  );
+  const blocked =
+    !online ||
+    moving ||
+    conflicts.some((c) => c.kind === "roster" || c.kind === "answer");
+  const show =
+    active && (needsGoalie || scratches.length > 0 || placements.length > 0);
   return (
-    <div className="alert-list" aria-live="polite">
-      {needsGoalie && (
-        <GoalieChange game={game} guild={guild} name={name(previous)} />
+    <>
+      {show && (
+        <div className="gd-decisions" aria-live="polite">
+          {needsGoalie && (
+            <GoalieChange
+              game={game}
+              name={name(previous)}
+              onOpen={() => setAsking(true)}
+            />
+          )}
+          {placements.map((sub) => {
+            const from = sub.slot;
+            const place =
+              sub.kind === "goalie" && open && from?.startsWith("UN");
+            return (
+              <Decision
+                key={from ?? sub.name}
+                title={`${sub.name} accepted`}
+                accepted
+                note={
+                  sub.unplaced || !from
+                    ? "Not placed"
+                    : `${slotTitle(from)} · Lineup update needed`
+                }
+              >
+                {place && from && open ? (
+                  <Button
+                    variant="primary"
+                    disabled={blocked}
+                    aria-label={`Place in goal, ${sub.name}`}
+                    onClick={() => {
+                      if (Date.now() < game.startsAt * 1000)
+                        void send(moveOp(game, from, open.slot));
+                    }}
+                  >
+                    Place in goal <ArrowRight size={18} aria-hidden />
+                  </Button>
+                ) : (
+                  <Review game={game} />
+                )}
+              </Decision>
+            );
+          })}
+          {scratches.length > 0 && (
+            <Decision
+              title="Late out"
+              note={scratches
+                .map((a) => name(a.personId))
+                .filter(Boolean)
+                .join(", ")}
+            >
+              <Review game={game} />
+            </Decision>
+          )}
+        </div>
       )}
-      {(scratches.length > 0 || placements.length > 0) && (
-        <LineupChange
-          game={game}
-          guild={guild}
-          title={[
-            ...placements.map(
-              (sub) =>
-                `${sub.name} accepted · ${sub.unplaced || !sub.slot ? "Not placed" : slotTitle(sub.slot)}`,
-            ),
-            ...scratches.map((a) =>
-              ["Late out", name(a.personId)].filter(Boolean).join(" · "),
-            ),
-          ].join(", ")}
-          note={
-            placements.some((sub) => !sub.unplaced)
-              ? "Lineup update needed"
-              : undefined
+      {asking && (
+        <Suspense
+          fallback={
+            <Sheet
+              title={findWho("goalie", null)}
+              onClose={() => setAsking(false)}
+            >
+              <Pending />
+            </Sheet>
           }
-        />
+        >
+          <FindSubPanel
+            onClose={() => setAsking(false)}
+            guild={guild}
+            team={game.teamId}
+            gameId={game.id}
+            startsAt={game.startsAt}
+            kind="goalie"
+            position={null}
+          />
+        </Suspense>
       )}
-    </div>
+    </>
   );
 }

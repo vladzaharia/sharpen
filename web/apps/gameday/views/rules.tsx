@@ -1,20 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  GAME_LEAGUE_DECIDES,
   RULES_CLEAR,
-  RULES_EDITED,
   RULES_NONE,
   RULES_NONE_FOUND,
   RULES_OFFLINE,
-  RULES_SEARCH,
   RULES_TITLE,
 } from "../../../../src/copy";
 import type { rulesView } from "../../../../src/team/rules/api";
 import { searchRules } from "../../../../src/team/rules/search";
 import { ApiError, get } from "../../../client";
-import { RuleLibrary, RuleTopicFilter } from "../../../team/rule-library";
-import { Badge, Button, Empty, Field, Pending } from "../../../ui";
+import { RuleLibrary, RuleLookup } from "../../../team/rule-library";
+import { Button, Empty, Pending } from "../../../ui";
 import { retryRead } from "../data";
 import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
@@ -88,18 +85,14 @@ export default function Rules({ team, guild }: ViewProps) {
   );
   if (read.data.groups.length === 0) return <Empty>{RULES_NONE}</Empty>;
   return (
-    <div className="gd-rules">
-      <div className="gd-rule-filters">
-        <Field label={RULES_SEARCH}>
-          <input
-            ref={search}
-            type="search"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </Field>
-        <RuleTopicFilter topics={topics} value={topic} onChange={setTopic} />
-      </div>
+    <RuleLookup
+      inputRef={search}
+      search={text}
+      onSearch={setText}
+      topics={topics}
+      topic={topic}
+      onTopic={setTopic}
+    >
       {found.length === 0 ? (
         <Empty
           action={
@@ -120,28 +113,9 @@ export default function Rules({ team, guild }: ViewProps) {
           groups={read.data.groups}
           entries={found}
           expanded={!!(text.trim() || topic)}
-          renderRule={(rule) => (
-            <article className="gd-rule">
-              <div className="gd-rule-head">
-                <strong>{rule.title}</strong>
-                {rule.league_decides === 1 && (
-                  <Badge>{GAME_LEAGUE_DECIDES}</Badge>
-                )}
-                {rule.edited && <Badge>{RULES_EDITED}</Badge>}
-              </div>
-              <p>{rule.body}</p>
-              <a
-                className="gd-rule-cite"
-                href={rule.url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {rule.citation}
-              </a>
-            </article>
-          )}
+          entryClassName="gd-rule"
         />
       )}
-    </div>
+    </RuleLookup>
   );
 }

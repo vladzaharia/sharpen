@@ -1,4 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
+import { Send } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   ASK_ALL,
@@ -29,7 +30,7 @@ import {
   SUB_WAITLIST,
 } from "../../../../src/copy";
 import { Segmented } from "../../../team/segmented";
-import { Badge, Button, Empty, Failure, Pending } from "../../../ui";
+import { Badge, Button, Empty, Failure, Pending, Sheet } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
 import { readFailure, useGameRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
@@ -78,6 +79,7 @@ export function FindSubPanel({
   kind,
   position,
   placement,
+  onClose,
 }: {
   guild: string;
   team: string;
@@ -85,8 +87,10 @@ export function FindSubPanel({
   startsAt: number;
   kind: "skater" | "goalie";
   position: string | null;
+  onClose?: () => void;
   placement?: (personId: string) => ReactNode;
 }) {
+  const scope = useSearch({ strict: false });
   const online = useOnline();
   const read = useSubsRead(guild, team, gameId);
   const { subs: queue } = useRallyQueues();
@@ -112,14 +116,33 @@ export function FindSubPanel({
     return () => clearTimeout(timer);
   }, [busy]);
 
+  const surface = (children: ReactNode, footer?: ReactNode) =>
+    onClose ? (
+      <Sheet
+        title={findWho(kind, position)}
+        onClose={onClose}
+        footer={footer}
+        className="gd-find-sheet"
+      >
+        <div className="gd-find">{children}</div>
+      </Sheet>
+    ) : (
+      <section className="player-panel gd-panel gd-find">
+        <header className="gd-panel-head">
+          <h2>{findWho(kind, position)}</h2>
+        </header>
+        {children}
+        {footer && <footer className="gd-find-foot">{footer}</footer>}
+      </section>
+    );
   if (read.error || (!read.data && read.isPaused))
-    return (
+    return surface(
       <Failure
         error={readFailure(read.error, online)}
         retry={() => void read.refetch()}
-      />
+      />,
     );
-  if (!read.data) return <Pending />;
+  if (!read.data) return surface(<Pending />);
 
   const zone = read.data.timeZone;
   const { step, until, stops, left, lastTurn, closed } = askWindow(
@@ -169,13 +192,11 @@ export function FindSubPanel({
     void queue.run({ action: "ask-stop", askId: ask.askId });
 
   const asking = closed ? null : live;
-  return (
-    <section className="player-panel gd-panel gd-find">
-      <header className="gd-panel-head">
-        <h2>{findWho(kind, position)}</h2>
-      </header>
+  return surface(
+    <>
       {!accepted && !closed && (
         <div className="gd-find-mode">
+          {lastTurn && <strong>Ask by {until}</strong>}
           <Segmented label={ASK_MODE_LABEL} hideLabel fill>
             <Button
               variant={shownMode === "all" ? "primary" : "secondary"}
@@ -243,75 +264,64 @@ export function FindSubPanel({
           );
         })
       )}
-      {accepted?.acceptedBy && (
-        <footer className="gd-find-foot">
-          {placement ? (
-            placement(accepted.acceptedBy.personId)
-          ) : (
-            <Link
-              className="button button--primary"
-              to="/apps/gameday/$gameId"
-              params={{ gameId }}
-              search={scopedSearch({}, guild, { team, tab: "lineup" })}
-            >
-              Review lineup
-            </Link>
-          )}
-        </footer>
-      )}
       {queue.legacy && <UnclaimedSubs />}
       <HeldNotice
         ops={mine}
         held={queue.held}
         discard={(ids) => void queue.queue.remove(ids).then(queue.refresh)}
       />
-      {!accepted && (
-        <footer className="gd-find-foot">
-          {asking ? (
-            <>
-              <span className="gd-ask-line">
-                <strong>{askingNow(asking, stops, zone, now)}</strong>
-                <small>
-                  {askedOf(asking.asked, asking.of, kind, position)}
-                </small>
-              </span>
-              <Button
-                variant="secondary"
-                disabled={stopping}
-                onClick={() => stop(asking)}
-              >
-                {ASK_STOP}
-              </Button>
-              {stopping && (
-                <span className="gd-find-closed">{SUB_NOT_SAVED}</span>
-              )}
-            </>
-          ) : (
-            <>
-              <Button
-                variant="primary"
-                disabled={closed || askable.length === 0 || busy || starting}
-                onClick={start}
-              >
-                {ASK_START}
-              </Button>
-              {starting ? (
-                <span className="gd-find-closed">{SUB_NOT_SAVED}</span>
-              ) : closed ? (
-                <span className="gd-find-closed">{ASK_CLOSED}</span>
-              ) : ended ? (
-                <span className="gd-find-closed">
-                  <Badge tone="neutral">
-                    {SUB_ASK_ENDED[ended.state as "stopped" | "ended"]}
-                  </Badge>{" "}
-                  {askedOf(ended.asked, ended.of, kind, position)}
-                </span>
-              ) : null}
-            </>
-          )}
-        </footer>
-      )}
-    </section>
+    </>,
+    accepted?.acceptedBy ? (
+      placement ? (
+        placement(accepted.acceptedBy.personId)
+      ) : (
+        <Link
+          className="button button--primary"
+          to="/apps/gameday/$gameId"
+          params={{ gameId }}
+          search={scopedSearch(scope, guild, { team, tab: "lineup" })}
+        >
+          Review lineup
+        </Link>
+      )
+    ) : accepted ? undefined : asking ? (
+      <>
+        <span className="gd-ask-line">
+          <strong>{askingNow(asking, stops, zone, now)}</strong>
+          <small>{askedOf(asking.asked, asking.of, kind, position)}</small>
+        </span>
+        <Button
+          variant="secondary"
+          disabled={stopping}
+          onClick={() => stop(asking)}
+        >
+          {ASK_STOP}
+        </Button>
+        {stopping && <span className="gd-find-closed">{SUB_NOT_SAVED}</span>}
+      </>
+    ) : (
+      <>
+        <Button
+          variant="primary"
+          disabled={closed || askable.length === 0 || busy || starting}
+          onClick={start}
+        >
+          {ASK_START} {onClose && <Send size={18} aria-hidden />}
+        </Button>
+        {starting ? (
+          <span className="gd-find-closed">{SUB_NOT_SAVED}</span>
+        ) : closed ? (
+          <span className="gd-find-closed">{ASK_CLOSED}</span>
+        ) : ended ? (
+          <span className="gd-find-closed">
+            <Badge tone="neutral">
+              {SUB_ASK_ENDED[ended.state as "stopped" | "ended"]}
+            </Badge>{" "}
+            {askedOf(ended.asked, ended.of, kind, position)}
+          </span>
+        ) : null}
+      </>
+    ),
   );
 }
 

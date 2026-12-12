@@ -206,14 +206,18 @@ try {
       true,
     );
     await shot("list");
-    await page.getByRole("searchbox").first().fill("captain");
+    await page
+      .getByRole("searchbox", { name: "Search rules", exact: true })
+      .fill("captain");
     await page
       .getByText("Penalty lengths")
       .first()
       .waitFor({ state: "hidden" });
     assert.equal((await page.getByText("Captains").count()) > 0, true);
     await shot("search");
-    await page.getByRole("searchbox").first().fill("zzzz");
+    await page
+      .getByRole("searchbox", { name: "Search rules", exact: true })
+      .fill("zzzz");
     await page.getByText("No rules found.").waitFor();
     await shot("empty");
     await page.getByRole("button", { name: "Clear" }).first().click();

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import {
@@ -147,12 +147,11 @@ export default function Players({ team, guild, today }: ViewProps) {
                     <span className="gd-count">{group.players.length}</span>
                   </h4>
                 )}
-                <ul className="player-rows gd-stagger">
-                  {group.players.map((player, at) => (
+                <ul className="player-rows">
+                  {group.players.map((player) => (
                     <Row
                       key={player.personId}
                       player={player}
-                      at={at}
                       me={
                         Boolean(viewer?.personId) &&
                         viewer?.personId === player.personId
@@ -175,14 +174,12 @@ export default function Players({ team, guild, today }: ViewProps) {
 
 function Row({
   player,
-  at,
   me,
   onOpen,
   guild,
   team,
 }: {
   player: GamedayPlayer;
-  at: number;
   me: boolean;
   onOpen: () => void;
   guild: string;
@@ -204,11 +201,7 @@ function Row({
     </>
   );
   return (
-    <li
-      className="player-row gd-player"
-      data-me={me || undefined}
-      style={{ "--at": Math.min(at, 8) } as React.CSSProperties}
-    >
+    <li className="player-row gd-player" data-me={me || undefined}>
       <button type="button" className="player-row-label" onClick={onOpen}>
         {label}
       </button>
@@ -228,6 +221,7 @@ function Marks({
   team: string;
   onFollow?: () => void;
 }) {
+  const scope = useSearch({ strict: false });
   if (player.hasContact && !player.suspended) return null;
   return (
     <span className="gd-marks">
@@ -237,7 +231,7 @@ function Marks({
           onClick={onFollow}
           to="/apps/gameday/team/$view"
           params={{ view: "discipline" }}
-          search={scopedSearch({}, guild, { team })}
+          search={scopedSearch(scope, guild, { team })}
         >
           <Badge tone="warning">{SUSPENDED}</Badge>
         </Link>

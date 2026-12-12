@@ -1,90 +1,65 @@
 /* Game Day Home: the game day grid, the team chooser and the Games rows. */
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .gd-home--wide {
-    inline-size: min(78rem, 100%);
+  .gd-decisions {
+    background: var(--snow);
+    border-radius: var(--radius-panel);
   }
-
-  /* A game day: one column on a phone, two on a tablet, three on a desktop. */
-  .gd-day {
+  .gd-decision {
     display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 14px clamp(14px, 2dvw, 24px);
     gap: var(--space);
-    align-content: start;
   }
-  .gd-day > * {
-    min-inline-size: 0;
+  .gd-decision + .gd-decision {
+    border-block-start: 1px solid var(--rule);
   }
-  .gd-day-hero {
-    display: grid;
-    gap: var(--space-sm);
+  .gd-decision > svg {
+    color: var(--warning);
   }
-  .gd-day-hero > .gd-hero {
-    grid-area: auto;
+  .gd-decision h2 {
+    margin: 0 0 3px;
+    font-size: clamp(1.375rem, 1.25rem + 0.6dvw, 1.625rem);
   }
-  @media (min-width: 720px) {
-    .gd-day {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      align-items: start;
+  .gd-decision span {
+    font-size: var(--text-action);
+    color: var(--muted);
+  }
+  .gd-decision > .button {
+    min-inline-size: min(100%, 11rem);
+  }
+  @container rally (inline-size < 38rem) {
+    .gd-decision {
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 12px;
     }
-    .gd-day-hero,
-    .gd-day-steps,
-    .gd-day > .gd-lineup {
+    .gd-decision > .button {
       grid-column: 1 / -1;
     }
-  }
-  @media (min-width: 1100px) {
-    .gd-day {
-      grid-template-columns: minmax(0, 24rem) minmax(0, 1fr) minmax(0, 22rem);
-      grid-template-areas:
-        "hero lineup needs"
-        "steps lineup needs"
-        "nav lineup needs";
-    }
-    .gd-day-hero {
-      grid-area: hero;
-      grid-column: auto;
-    }
-    .gd-day-steps {
-      grid-area: steps;
-      grid-column: auto;
-    }
-    .gd-day > .gd-lineup {
-      grid-area: lineup;
-      grid-column: auto;
-    }
-    .gd-day > .gd-side {
-      grid-area: needs;
-    }
-    .gd-day > .gd-nav {
-      grid-area: nav;
+    .gd-decision span {
+      font-size: var(--text-sm);
     }
   }
-
-  /* The lineup, to read: a label, then the players on that line. */
-  .gd-lines,
+  .gd-lineup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .gd-lineup .tactical-rink {
+    inline-size: 100%;
+  }
+  .gd-lineup footer > span {
+    font-size: var(--text-sm);
+  }
   .gd-need-rows,
   .gd-game-list {
     list-style: none;
     margin: 0;
     padding: 0;
   }
-  .gd-line {
-    display: grid;
-    grid-template-columns: 4rem repeat(3, minmax(0, 1fr));
-    align-items: center;
-    gap: 0.25rem var(--space-sm);
-    padding: 0.5rem 0.85rem;
-    min-block-size: 3rem;
-  }
-  .gd-line + .gd-line,
   .gd-game-list > li + li {
-    border-block-start: 1px solid var(--line);
-  }
-  .gd-line[data-kind="D"] .gd-cell[data-pair="l"] {
-    grid-column: 2;
-  }
-  .gd-line[data-kind="D"] .gd-cell[data-pair="r"] {
-    grid-column: 4;
+    border-block-start: 1px solid var(--rule);
   }
   .gd-line-label {
     color: var(--muted);
@@ -99,9 +74,7 @@
   }
   .gd-cell > span:last-child {
     min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .gd-cell > .gd-open {
     color: var(--dim);
@@ -157,50 +130,17 @@
     grid-column: 1;
   }
 
-  /* The links under the game: one panel, rows with dividers. */
-  .gd-nav {
-    display: grid;
-  }
-  .gd-nav-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-block-size: 3.25rem;
-    padding-inline: 0.85rem 0.6rem;
-    color: inherit;
-    text-decoration: none;
-    cursor: pointer;
-  }
-  .gd-nav-row > strong {
-    flex: 1;
-  }
-  .gd-nav-row > svg {
-    color: var(--dim);
-  }
-  .gd-nav-row:hover {
-    background: var(--raised);
-  }
-  .gd-nav-row + .gd-nav-row,
-  .gd-nav-row--foot {
-    border-block-start: 1px solid var(--line);
-  }
-
-  /* No game today. */
-  .gd-quiet h2 {
-    margin: 0;
-    font-size: var(--text-lg, 1.25rem);
-  }
-
   /* Games: date, game, then the row's own actions. */
   .gd-game {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-sm);
     min-block-size: 4rem;
     padding-inline-end: 0.5rem;
   }
   .gd-game-main {
-    flex: 1;
+    flex: 1 1 10rem;
     display: flex;
     align-items: center;
     gap: var(--space-sm);
@@ -225,7 +165,9 @@
   }
   .gd-game-end {
     display: flex;
-    flex: none;
+    flex-wrap: wrap;
+    margin-inline-start: auto;
+    max-inline-size: 100%;
     align-items: center;
     gap: 0.4rem;
   }
@@ -265,70 +207,5 @@
     gap: 0.4rem;
     margin: var(--space-sm) 0 0;
     color: var(--muted);
-  }
-
-  /* The team chooser: one choice per team, the next game under its name. */
-  .gd-chooser {
-    display: grid;
-    gap: var(--space-sm);
-    margin: 0;
-    padding: 0;
-    border: 0;
-    min-inline-size: 0;
-  }
-  @media (min-width: 720px) {
-    .gd-chooser {
-      grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    }
-  }
-  .gd-choice {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-block-size: 3.5rem;
-    padding: 0.5rem 0.85rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-  }
-  .gd-choice small {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .gd-choice[aria-pressed="true"] {
-    border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .gd-choice {
-      transition: border-color 0.15s;
-    }
-  }
-}
-
-@layer features {
-  /* The status line and the way into the game: in the dock below desktop width, in the header from it. */
-  .gd-head-open {
-    display: none;
-  }
-  @media (min-width: 1100px) {
-    .gd-head-open {
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm);
-    }
-    .gd-head-words {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      color: var(--muted);
-    }
-    .app-dock:has([data-home]) {
-      display: none;
-    }
   }
 }

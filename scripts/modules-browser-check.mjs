@@ -25,7 +25,7 @@ fixture.equipment ??= {
   exclusive: false,
 };
 const guild = "100000000000000002";
-const server = { id: guild, name: "North Shore" };
+const longClub = "International Hockey Academy of the Pacific Northwest";
 const second = { id: "100000000000000009", name: "Harbor Hockey" };
 const ALL = ["team", "sharpening", "stick-puck"];
 await fs.mkdir(output, { recursive: true });
@@ -66,7 +66,14 @@ try {
     ["desktop", 1440, 1000],
   ]) {
     const compact = width <= 850;
-    async function scenario(label, role, enabledModules, body) {
+    async function scenario(
+      label,
+      role,
+      enabledModules,
+      body,
+      name = "North Shore",
+    ) {
+      const server = { id: guild, name };
       let who = roles[role];
       const context = await browser.newContext({
         viewport: { width, height },
@@ -893,8 +900,45 @@ try {
       "manager",
       [],
       async ({ page, reads, shot, menuLinks }) => {
+        if (size === "phone") {
+          await page.setViewportSize({ width: 320, height: 568 });
+          await page.route(`${origin}/api/apps**`, (route) =>
+            route.fulfill({
+              json: {
+                apps: [
+                  {
+                    id: "player",
+                    servers: [{ guildId: guild, identity: { number: "00" } }],
+                  },
+                ],
+              },
+            }),
+          );
+        }
         await page.goto(`${origin}/dashboard?guild=${guild}`);
         await page.getByText("No modules enabled.", { exact: true }).waitFor();
+        if (size === "phone") {
+          await page
+            .locator(".app-identity")
+            .getByText("00", { exact: true })
+            .waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          const name = page.locator(".header-team > span");
+          assert.equal(await name.textContent(), longClub);
+          assert.ok(
+            await name.evaluate((node) => {
+              const word = document.createRange();
+              word.setStart(node.firstChild, 0);
+              word.setEnd(node.firstChild, node.textContent.indexOf(" "));
+              const bounds = word.getBoundingClientRect();
+              return (
+                word.getClientRects().length === 1 &&
+                bounds.width <= node.clientWidth
+              );
+            }),
+            "The first word fits beside jersey 00",
+          );
+        }
         assert.deepEqual((await menuLinks()).sort(), [
           "Settings",
           "Sync history",
@@ -911,6 +955,7 @@ try {
         assert.ok(await enable.isDisabled());
         assert.equal(reads.includes("/api/dashboard"), false);
       },
+      longClub,
     );
     await scenario(
       "administrator-all-off",

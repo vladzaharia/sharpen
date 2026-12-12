@@ -102,14 +102,10 @@ export default function Discipline({ team, guild }: ViewProps) {
           </h2>
         </header>
         <ul className="gd-discipline-rows">
-          {open.map((row, at) => {
+          {open.map((row) => {
             const appealing = waiting.appeals.has(row.id);
             return (
-              <li
-                key={row.id}
-                className="gd-susp"
-                style={{ "--at": Math.min(at, 8) } as React.CSSProperties}
-              >
+              <li key={row.id} className="gd-susp">
                 <div className="gd-susp-head">
                   <strong>{row.name}</strong>
                   <span className="gd-susp-left">

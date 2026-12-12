@@ -100,7 +100,7 @@ export const SECTION_NAMES = {
 export const SETTING_GROUP_NAMES = {
   ranks: RANKS,
   access: "Sharpening roles",
-  channels: "Channels",
+  channels: "Server channels",
   "team-channels": "Team channels",
   time: "Time",
   teams: "Teams",

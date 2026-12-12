@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -55,6 +55,7 @@ import { Jersey } from "./parts";
 import { PhoneRow } from "./phone";
 import { PlayoffLine } from "./playoff-line";
 import { FindPlayer, samePosition } from "./roll-call";
+import { Tactics } from "./tactics";
 
 const FindSubPanel = lazy(() =>
   import("./views/find-sub").then(({ FindSubPanel }) => ({
@@ -417,6 +418,19 @@ export function Lineup(props: ScreenProps) {
     <GameFrame
       props={props}
       status={status}
+      aside={
+        roster && (
+          <Tactics
+            props={props}
+            lineup={lineup.groups}
+            onSelect={(row) => {
+              const person = row.personId && people.get(row.personId);
+              if (person) setSheet({ person, slot: row.slot });
+              else if (!frozen) setFill(row.slot);
+            }}
+          />
+        )
+      }
       actions={actions}
       tools={
         roster && (
@@ -458,57 +472,15 @@ export function Lineup(props: ScreenProps) {
               onClose={() => setSheet(null)}
             />
           )}
-          {fill && (
-            <Sheet title={slotTitle(fill)} onClose={() => setFill(null)}>
-              <Link
-                className="button button--secondary"
-                to="/apps/gameday/team/$view"
-                params={{ view: "find-sub" }}
-                search={scopedSearch({}, game.guildId, {
-                  team: game.teamId,
-                  game: game.id,
-                  kind: fill.startsWith("G") ? "goalie" : "skater",
-                  position:
-                    lineup.groups
-                      .flatMap((group) => group.rows)
-                      .find((row) => row.slot === fill)?.position ?? "",
-                })}
-              >
-                {FIND_SUB}
-              </Link>
-              {(() => {
-                const from = lineup.groups
-                  .flatMap((group) => group.rows)
-                  .filter((row) => row.personId && !OPEN_KINDS.test(row.slot));
-                return from.length === 0 ? (
-                  <Empty>Nobody to move in.</Empty>
-                ) : (
-                  <ul className="player-rows">
-                    {from.map((row) => {
-                      const person = people.get(row.personId as string);
-                      return (
-                        <li className="player-row" key={row.slot}>
-                          <button
-                            type="button"
-                            className="player-row-label"
-                            onClick={() => {
-                              move(row.slot, fill);
-                              setFill(null);
-                            }}
-                          >
-                            <Jersey number={person?.number} />
-                            <span className="player-name">
-                              <strong>{person?.name}</strong>
-                              <small>{slotTitle(row.slot)}</small>
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                );
-              })()}
-            </Sheet>
+          {fill && !frozen && open.some((row) => row.slot === fill) && (
+            <FillSlot
+              game={game}
+              people={people}
+              lineup={lineup.groups}
+              fill={fill}
+              move={move}
+              onClose={() => setFill(null)}
+            />
           )}
           {find && (
             <FindPlayer
@@ -524,6 +496,7 @@ export function Lineup(props: ScreenProps) {
         </>
       }
     >
+      <h2 className="sr-only">Lineup</h2>
       {roster && method && (
         <MethodSwitch
           method={method.method}
@@ -730,8 +703,78 @@ export function Lineup(props: ScreenProps) {
   );
 }
 
+export function FillSlot({
+  game,
+  fill,
+  lineup,
+  people,
+  move,
+  onClose,
+}: {
+  game: Game;
+  fill: string;
+  lineup: ReturnType<typeof effectiveLineup>["groups"];
+  people: Map<string, Person>;
+  move: (from: string, to: string) => void;
+  onClose: () => void;
+}) {
+  const scope = useSearch({ strict: false });
+  return (
+    <Sheet title={slotTitle(fill)} onClose={onClose}>
+      <Link
+        className="button button--secondary"
+        to="/apps/gameday/team/$view"
+        params={{ view: "find-sub" }}
+        search={scopedSearch(scope, game.guildId, {
+          team: game.teamId,
+          game: game.id,
+          kind: fill.startsWith("G") ? "goalie" : "skater",
+          position:
+            lineup
+              .flatMap((group) => group.rows)
+              .find((row) => row.slot === fill)?.position ?? "",
+        })}
+      >
+        {FIND_SUB}
+      </Link>
+      {(() => {
+        const from = lineup
+          .flatMap((group) => group.rows)
+          .filter((row) => row.personId && !OPEN_KINDS.test(row.slot));
+        return from.length === 0 ? (
+          <Empty>Nobody to move in.</Empty>
+        ) : (
+          <ul className="player-rows">
+            {from.map((row) => {
+              const person = people.get(row.personId as string);
+              return (
+                <li className="player-row" key={row.slot}>
+                  <button
+                    type="button"
+                    className="player-row-label"
+                    onClick={() => {
+                      move(row.slot, fill);
+                      onClose();
+                    }}
+                  >
+                    <Jersey number={person?.number} />
+                    <span className="player-name">
+                      <strong>{person?.name}</strong>
+                      <small>{slotTitle(row.slot)}</small>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        );
+      })()}
+    </Sheet>
+  );
+}
+
 /** A player: their answer, their place tonight, and a message. */
-function PlayerSheet({
+export function PlayerSheet({
   game,
   ops,
   lineup,

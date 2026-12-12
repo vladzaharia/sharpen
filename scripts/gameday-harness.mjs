@@ -22,10 +22,11 @@ export const sizes = [
 const calledOff = (item) => ["cancelled", "postponed"].includes(item.status);
 export const browser = await chromium.launch({ headless: true });
 
-export async function open(size, setup) {
+export async function open(size, setup, { hasTouch = false } = {}) {
   const [, width, height] = size;
   const context = await browser.newContext({
     viewport: { width, height },
+    hasTouch,
     reducedMotion: "reduce",
   });
   const page = await context.newPage();
@@ -83,6 +84,18 @@ export async function open(size, setup) {
         })
       : route.fallback(),
   );
+  // Home and the focused game reflect the same captain's marks and revision.
+  const gameSnapshot = (found) => {
+    const rows = [...server.attendance.values()].filter(
+      (row) => !server.unseen.has(row.personId),
+    );
+    return {
+      ...found,
+      rollCall: server.rollCall ?? found.rollCall,
+      attendance: [...found.attendance, ...rows],
+      revision: server.revision,
+    };
+  };
   await page.route(`${origin}/api/**`, async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -175,7 +188,9 @@ export async function open(size, setup) {
           date: "2026-12-09",
           team: { ...team, minDressed: 6 },
           teams: server.teams,
-          today: isToday ? { ...live[0], standing: standing(live[0]) } : null,
+          today: isToday
+            ? { ...gameSnapshot(live[0]), standing: standing(live[0]) }
+            : null,
           upcoming: upcoming.map((item) => ({
             ...item,
             standing: standing(item),
@@ -205,15 +220,7 @@ export async function open(size, setup) {
           status: 404,
           json: { error: "Game not found.", code: "unknown-game" },
         });
-      const rows = [...server.attendance.values()].filter(
-        (row) => !server.unseen.has(row.personId),
-      );
-      const snapshot = {
-        ...found,
-        rollCall: server.rollCall ?? found.rollCall,
-        attendance: [...found.attendance, ...rows],
-        revision: server.revision,
-      };
+      const snapshot = gameSnapshot(found);
       if (url.searchParams.get("since") === String(server.revision))
         return route.fulfill({
           json: {

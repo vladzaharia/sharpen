@@ -14,6 +14,87 @@
   .work-option-label small {
     color: var(--muted);
   }
+  /* Three stages. The small track under the choices advances with the selected step. */
+  .gd-steps {
+    inline-size: 100%;
+    max-inline-size: 42rem;
+    margin-inline: auto;
+  }
+  .gd-steps > ol {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    list-style: none;
+    inline-size: 100%;
+    margin: 0;
+    padding: 3px;
+    border-radius: calc(var(--radius-control) + 3px);
+    background: var(--well);
+  }
+  .gd-steps > ol::before,
+  .gd-steps > ol::after {
+    content: "";
+    position: absolute;
+    inset-inline: calc(100% / 6);
+    inset-block-end: 0;
+    block-size: 3px;
+    background: var(--line);
+    pointer-events: none;
+    z-index: 1;
+  }
+  .gd-steps > ol::after {
+    background: var(--accent);
+    transform-origin: left center;
+    scale: calc(var(--at, 0) / 2) 1;
+  }
+  .gd-steps:dir(rtl) > ol::after {
+    transform-origin: right center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .gd-steps > ol::after {
+      transition: scale var(--gd-slow) var(--gd-ease);
+    }
+  }
+  .gd-steps button {
+    display: grid;
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: var(--control-height);
+    text-align: center;
+    align-content: center;
+    gap: 2px;
+    padding: 0.32rem 0.22rem;
+    border: 0;
+    border-radius: var(--radius-control);
+    color: var(--muted);
+    background: transparent;
+    font: inherit;
+  }
+  .gd-steps :where(button) strong {
+    font-size: var(--text-action);
+  }
+  .gd-steps :where(button) small {
+    font-size: var(--text-xs);
+  }
+  .gd-steps button:hover {
+    color: var(--ink);
+  }
+  .gd-steps button[aria-current] {
+    background: var(--ink);
+    color: var(--snow);
+  }
+  .gd-steps :where(button[aria-current]) small {
+    color: var(--silver);
+  }
+  @container rally (inline-size < 17rem) {
+    .gd-steps button {
+      font-size: var(--text-sm);
+    }
+    .gd-steps :where(button) strong {
+      font-size: inherit;
+    }
+  }
+
   .filter-chips {
     margin: 0;
     padding: 0;
@@ -21,22 +102,29 @@
     min-inline-size: 0;
   }
   .filter-chips .segmented {
+    gap: 4px;
     display: flex;
-    gap: 0.3rem;
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
   }
-  .filter-chips .segmented::-webkit-scrollbar {
-    display: none;
+  .filter-chips :where(.segmented) > .button {
+    gap: 0.25em;
+    font-size: var(--text-sm);
+    padding-inline: clamp(6px, 0.65rem, 12px);
+  }
+  .filter-chips:where(:not(.gd-lines, .gd-roll-filters))
+    :where(.segmented)
+    > .button:where(:has(b)) {
+    flex: 1 1 4.5rem;
+    flex-direction: column;
+    gap: 0;
   }
   .filter-chips .segmented > .button > b {
     font-variant-numeric: tabular-nums;
   }
   .player-panel {
-    border: 1px solid var(--line);
+    min-inline-size: 0;
     border-radius: var(--radius-panel);
     background: var(--surface);
-    overflow: clip;
   }
   .player-section + .player-section {
     border-block-start: 1px solid var(--line);
@@ -44,13 +132,13 @@
   .player-group {
     display: block;
     margin: 0;
-    padding: 0.35rem 0.85rem;
-    background: var(--raised);
+    padding: 0.65rem 1rem;
     color: var(--muted);
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
   }
   summary.player-group {
+    display: list-item;
     cursor: pointer;
     min-block-size: var(--control-height);
     align-content: center;
@@ -62,75 +150,53 @@
   }
   .player-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-sm);
-    padding-inline-end: 0.35rem;
+    padding-inline-end: 0.5rem;
     min-inline-size: 0;
+    min-block-size: max(var(--control-height), 4rem);
   }
   .player-row + .player-row {
     border-block-start: 1px solid var(--line);
   }
   .player-row-label {
-    flex: 1;
+    flex: 1 1 9rem;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.7rem;
-    min-block-size: 3.5rem;
+    gap: 0.75rem;
+    min-block-size: max(var(--control-height), 4rem);
     min-inline-size: 0;
-    padding: 0.4rem 0.35rem 0.4rem 0.85rem;
+    padding: 0.5rem 0.25rem 0.5rem 1rem;
     border: 0;
     background: none;
     color: inherit;
     font: inherit;
     text-align: start;
-    cursor: pointer;
   }
-  .player-row-label .jersey-number {
-    flex: none;
-    min-inline-size: 2.6rem;
-    justify-content: center;
+  button.player-row-label:hover:not(:disabled) .player-name strong {
+    text-decoration: underline;
   }
   .player-name {
     display: grid;
-    flex: 1;
+    gap: 3px;
+    flex: 1 1 6.5rem;
     min-inline-size: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
   }
   .player-name small {
     color: var(--muted);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
+  }
+  :where(.player-row-label) .player-name small {
     display: -webkit-box;
-    -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-  }
-  /* The wrap-up row's mark: filled by the saved state. */
-  .roll-mark {
-    flex: none;
-    inline-size: 2.15rem;
-    block-size: 2.15rem;
-    border: 2px solid var(--line-strong);
-    border-radius: 50%;
-  }
-  .player-row--here .roll-mark {
-    border-color: var(--accent);
-    background: var(--accent);
-  }
-  .player-row--late .roll-mark {
-    border-color: var(--warning);
-    background: var(--warning);
-  }
-  .player-row--none .roll-mark {
-    border-color: transparent;
-  }
-  .player-row--no_show .roll-mark,
-  .player-row--excused .roll-mark {
-    border-color: var(--muted);
-  }
-  .player-row.is-queued .roll-mark {
-    border-style: dashed;
-    background: transparent;
   }
   .alert-list {
     list-style: none;
@@ -139,7 +205,7 @@
     display: grid;
     gap: var(--space-sm);
   }
-  .filter-chips .button.is-warning b {
+  .filter-chips .button.is-warning:not([aria-pressed="true"]) b {
     color: var(--warning);
   }
   .jersey-number-gap {
@@ -263,238 +329,213 @@
     gap: var(--space-xs, 0.25rem);
   }
 
-  /* Motion: three durations and one curve, only on a change of state or work in flight. */
   .app[data-app="gameday"] {
-    --gd-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-    --gd-fast: 150ms;
-    --gd-slow: 420ms;
-    --dock-space: calc(var(--control-height) * 2 + 2.75rem);
+    --gd-ease: var(--motion-ease);
+    --gd-fast: var(--motion-enter);
+    --gd-slow: var(--motion-count);
+    overflow-wrap: anywhere;
   }
-  @keyframes gd-rise {
-    from {
-      opacity: 0;
-      translate: 0 0.5rem;
-    }
-  }
-  @keyframes gd-pulse {
-    50% {
-      opacity: 0.55;
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .gd-rise {
-      animation: gd-rise var(--gd-slow) var(--gd-ease) both;
-    }
-    .gd-pulse {
-      animation: gd-pulse 1.2s ease-in-out infinite;
-    }
-  }
-
-  /* The page: the date in the header, then the frame under it. */
-  .app .app-page.gd-page {
-    padding-block-end: calc(var(--dock-space) + env(safe-area-inset-bottom));
-  }
-  .gd-header-end {
+  .app[data-app="gameday"] [data-tour="gd-alerts"] {
     flex: none;
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-  }
-  .gd-team-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    max-inline-size: 11rem;
-    min-block-size: var(--control-height);
-    padding-inline: 0.5rem 0.75rem;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-control);
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-weight: var(--weight-strong);
-    cursor: pointer;
-  }
-  .gd-team-chip > span {
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    padding-inline: 0.5rem;
     white-space: nowrap;
+    font-size: var(--text-sm);
   }
-  .gd-team-option {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
+  @container app-header (inline-size < 38rem) {
+    .app[data-app="gameday"] [data-tour="gd-alerts"] {
+      gap: 4px;
+      padding-inline: 3px;
+      min-inline-size: 44px;
+    }
+    .app[data-app="gameday"] [data-tour="gd-alerts"] > span {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .app[data-app="gameday"]
+      .app-header:has([data-tour="gd-alerts"])
+      .app-wordmark
+      > strong {
+      display: none;
+    }
   }
-
-  /* The frame: stacked on a phone; the hero beside the steps from tablet width. */
-  .gd-frame {
-    inline-size: min(64rem, 100%);
-    min-inline-size: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    align-content: start;
-    padding-block-start: var(--space-sm);
+  .gd-page {
+    container: rally / inline-size;
+    scroll-padding-block-start: calc(var(--control-height) + var(--space));
   }
-  .gd-frame > * {
-    min-inline-size: 0;
+  /* No toast, no phantom scroll when a nearby disc receives focus. */
+  body:not(:has(.toast)) .app > .gd-page {
+    scroll-padding-block-end: var(--space-sm);
   }
-  .gd-main {
-    display: grid;
-    gap: var(--space);
-    align-content: start;
-    inline-size: min(39rem, 100%);
-    justify-self: center;
+  .gd-home {
+    --content-width: 54rem;
   }
+  .gd-frame,
+  .gd-main,
   .gd-aside {
     display: grid;
     gap: var(--space);
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
-  }
-  .gd-rail {
-    display: grid;
-    gap: var(--space-sm);
-    align-content: start;
-  }
-  @media (min-width: 720px) {
-    .gd-frame {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
-      grid-template-areas:
-        "hero rail"
-        "main main";
-    }
-    .gd-frame[data-aside] {
-      grid-template-areas:
-        "hero rail"
-        "main aside";
-    }
-    .gd-frame > .gd-hero {
-      grid-area: hero;
-    }
-    .gd-rail {
-      grid-area: rail;
-      align-content: center;
-    }
-    .gd-main {
-      grid-area: main;
-      inline-size: 100%;
-      justify-self: stretch;
-    }
-    .gd-aside {
-      grid-area: aside;
-    }
-  }
-
-  /* The hero: the kit's game hero in a panel. */
-  .gd-hero {
-    padding: var(--space) var(--space-sm);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-  }
-  /* The line is reserved even when empty, so the hero keeps its height. */
-  .gd-countdown {
-    display: block;
-    white-space: nowrap;
-    min-block-size: 1.3em;
-    color: var(--warning);
-    font-weight: var(--weight-strong);
-  }
-  @media (min-width: 720px) {
-    .gd-hero {
-      padding-block: calc(var(--space) * 1.25);
-    }
-  }
-
-  /* The steps track: a line through three dots, filled up to the current step. */
-  .gd-steps > ol {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .gd-steps > ol::before,
-  .gd-steps > ol::after {
-    content: "";
-    position: absolute;
-    inset-block-start: 0.95rem;
-    inset-inline: calc(100% / 6);
-    block-size: 2px;
-    background: var(--line-strong);
-  }
-  .gd-steps > ol::after {
-    background: var(--accent);
-    transform-origin: left center;
-    scale: calc(var(--at, 0) / 2) 1;
-  }
-  .gd-steps:dir(rtl) > ol::after {
-    transform-origin: right center;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .gd-steps > ol::after {
-      transition: scale var(--gd-slow) var(--gd-ease);
-    }
-  }
-  .gd-steps > ol > li {
-    position: relative;
     min-inline-size: 0;
   }
-  .gd-steps button {
-    position: relative;
-    display: grid;
-    justify-items: center;
-    align-content: start;
-    gap: 0.1rem;
-    inline-size: 100%;
+  .gd-frame {
+    gap: clamp(22px, 3.25dvw, 48px);
+    align-items: start;
+  }
+  .gd-main,
+  .gd-aside {
+    container: play / inline-size;
+  }
+  .gd-main:empty,
+  .gd-aside:empty {
+    display: none;
+  }
+  .gd-work:not(:has(.gd-frame[data-aside])),
+  .gd-work:has(.gd-aside:empty) {
+    --content-width: 54rem;
+  }
+  @container rally (inline-size >= 62rem) {
+    .gd-frame[data-aside]:not(:has(> .gd-aside:empty)) {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    }
+  }
+  .gd-title,
+  .gd-day-open,
+  .gd-lineup footer {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-sm);
     min-block-size: var(--control-height);
-    padding: 0 0.25rem 0.35rem;
-    border: 0;
-    background: none;
+  }
+  .gd-title > span,
+  .gd-lineup footer > span {
+    font-size: var(--text-action);
+    font-weight: var(--weight-strong);
     color: var(--muted);
-    font: inherit;
-    text-align: center;
-    cursor: pointer;
+    font-variant-numeric: tabular-nums;
   }
-  .gd-steps button::before {
-    content: "";
-    inline-size: 0.8rem;
-    block-size: 0.8rem;
-    margin-block: 0.6rem 0.35rem;
-    border: 2px solid var(--line-strong);
-    border-radius: 50%;
-    background: var(--background);
-    z-index: 1;
+  .gd-title h1,
+  .gd-title h2,
+  .gd-day-open h2,
+  .gd-panel-head :is(h1, h2, h3) {
+    margin: 0;
   }
-  .gd-steps button strong {
-    font-size: var(--text-sm);
+  .gd-title a {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    gap: var(--space-sm);
+    text-decoration: none;
   }
-  .gd-steps button small {
-    font-size: var(--text-xs);
-    color: var(--dim);
-    line-height: var(--leading-tight);
+  .gd-title a:hover {
+    text-decoration: underline;
   }
-  .gd-steps button:focus-visible {
-    outline-offset: -2px;
+  .gd-short {
+    display: inline-block;
+    color: var(--accent);
   }
-  .gd-steps li[data-state="done"] button::before {
-    border-color: var(--accent);
-    background: var(--accent);
+  .gd-short::first-letter {
+    text-transform: uppercase;
   }
-  .gd-steps li[data-state="now"] button {
+  .gd-server .server-switch {
+    display: flex;
+    align-items: center;
+    gap: var(--space);
+    background: var(--raised);
     color: var(--ink);
+    border: none;
+    border-radius: var(--radius);
+    padding: var(--control-padding);
+    min-block-size: var(--control-height);
+    font: inherit;
   }
-  .gd-steps li[data-state="now"] button::before {
-    border-color: var(--accent);
-    background: var(--accent);
-    box-shadow: none;
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+  .gd-server :where(.server-switch) > svg {
+    color: var(--muted);
+  }
+  @container app-header (inline-size < 64rem) {
+    .app[data-app="gameday"]:has(.app-dock) .app-nav {
+      display: none;
+    }
+  }
+  @container app-header (inline-size < 24rem) {
+    .app[data-app="gameday"] .app-nav > a {
+      padding-inline: 1px;
+    }
+    .app[data-app="gameday"]
+      .app-header:has([aria-label="Back"])
+      .app-wordmark
+      > strong {
+      display: none;
+    }
+  }
+  @container app-header (inline-size < 21rem) {
+    .app[data-app="gameday"] .app-context > span,
+    .app[data-app="gameday"] .gd-team-chip {
+      font-size: var(--text-xs);
+    }
+  }
+  @container app-header (17rem <= inline-size < 20rem) {
+    .app[data-app="gameday"]
+      .app-header:not(:has([aria-label="Back"]))
+      .app-wordmark
+      > strong {
+      position: static;
+      clip-path: none;
+      inline-size: auto;
+      block-size: auto;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 28rem) {
+    .app[data-app="gameday"] .app-nav > a {
+      flex-direction: row;
+      min-block-size: var(--control-height);
+    }
+    .gd-page .sport-stage {
+      min-block-size: 7rem;
+      grid-template-columns: minmax(0, 1fr) 11rem;
+      --cut-top: calc(100% - var(--edge) - 10.7rem);
+      --cut-bottom: calc(100% - var(--edge) - 13rem);
+    }
+    .gd-page .sport-matchup {
+      font-size: 1.85rem;
+      gap: 4px;
+      padding-block: 8px;
+    }
+    .gd-page .game-hero__when {
+      --reading: 1.9rem;
+      gap: 1px;
+      max-inline-size: 7rem;
+      font-size: 0.75rem;
+      justify-self: center;
+    }
+    .gd-page .game-hero > .facts-row {
+      min-block-size: 2.45rem;
+      padding-block: 5px;
+    }
+    .gd-page .gd-work {
+      padding-block: var(--space-sm);
+      gap: var(--space-sm);
+    }
   }
 
   /* The dock: one line that keeps its height, then the buttons in one row. */
+  .app[data-app="gameday"] .app-dock {
+    z-index: 3;
+    max-inline-size: none;
+    border: none;
+    border-block-start: 1px solid var(--rule);
+    border-radius: 0;
+    padding-inline: max(var(--gutter), env(safe-area-inset-left))
+      max(var(--gutter), env(safe-area-inset-right));
+    gap: 0;
+    max-block-size: 40dvh;
+    overflow-y: auto;
+  }
   .gd-dock-line {
     flex: 1 1 100%;
     display: flex;
@@ -540,6 +581,24 @@
     display: grid;
     min-inline-size: 0;
   }
+  @media (min-width: 46rem) {
+    .app[data-app="gameday"] .app-dock {
+      flex-wrap: nowrap;
+      gap: var(--space);
+    }
+    .app[data-app="gameday"] .app-dock .scan-footer {
+      flex: 0 0 auto;
+      max-inline-size: 56%;
+    }
+    .app[data-app="gameday"] .app-dock .scan-primary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+    }
+    .app[data-app="gameday"] .app-dock .scan-primary:empty {
+      display: none;
+    }
+  }
   .app-dock .scan-primary > .button {
     min-inline-size: 0;
   }
@@ -560,10 +619,10 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: var(--space-sm);
     min-block-size: var(--control-height);
-    padding-inline: 0.85rem 0.35rem;
-    background: var(--raised);
+    padding: 0.5rem 1rem;
   }
   .gd-panel-head h3 {
     display: flex;
@@ -608,43 +667,5 @@
   .gd-alert[data-dealt] .gd-alert-actions > :not(.button--quiet) {
     visibility: hidden;
     position: absolute;
-  }
-
-  /* Home: a list of the day's games, one panel with dividers. */
-  .gd-home {
-    inline-size: min(39rem, 100%);
-    min-inline-size: 0;
-    display: grid;
-    gap: var(--space);
-    align-content: start;
-    padding-block-start: var(--space-sm);
-  }
-  .filter-chips .segmented > .button {
-    flex: 1 0 auto;
-    flex-direction: column;
-    gap: 0;
-    min-inline-size: 0;
-    block-size: auto;
-    padding-block: 0.2rem;
-    padding-inline: 0.4rem;
-    line-height: 1.2;
-    white-space: nowrap;
-    text-align: center;
-  }
-  .player-row--running .player-name small {
-    color: var(--warning);
-  }
-  .player-row.is-exception .player-name small {
-    color: var(--warning);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .player-panel {
-      animation: lineup-redraw 0.28s ease-out;
-    }
-  }
-  @keyframes lineup-redraw {
-    from {
-      opacity: 0.35;
-    }
   }
 }

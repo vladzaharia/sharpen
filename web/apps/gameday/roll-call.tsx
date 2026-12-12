@@ -1,6 +1,7 @@
-import { Link } from "@tanstack/react-router";
-import { Search } from "lucide-react";
+import { Link, useSearch } from "@tanstack/react-router";
+import { ArrowUpRight, Search } from "lucide-react";
 import { useEffect, useState } from "react";
+import { rinkPositionForSlot, useChangeMotion } from "../../brand";
 import { plural } from "../../team/format";
 import {
   Badge,
@@ -10,8 +11,9 @@ import {
   IconButton,
   Sheet,
 } from "../../ui";
+import { scopedSearch } from "../../workspace";
 import { useAttendance } from "./attendance";
-import type { DockLine } from "./dock";
+import { type DockLine, DockStatus } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { useGameActions } from "./game-actions";
 import { GameChanges } from "./game-changes";
@@ -26,6 +28,7 @@ import {
   type RowState,
 } from "./ops";
 import { Jersey } from "./parts";
+import { ConflictReview } from "./review";
 import {
   eligibleAmong,
   inStartWindow,
@@ -33,18 +36,21 @@ import {
   shortBy,
 } from "./roll-bar";
 import { RollDisc } from "./roll-disc";
+import { RinkPanel } from "./tactics";
 
 type Filter = "all" | "missing" | "here" | "late";
 const FILTERS: [Filter, string][] = [
+  ["all", "All"],
   ["missing", "Not marked"],
   ["here", "Here"],
   ["late", "Late"],
-  ["all", "All"],
 ];
 
 /** Roll call: who is here, one tap each, then confirm. */
 export function RollCall(props: ScreenProps) {
   const { game, guild, online, send, sendInOrder, change } = props;
+  const search = useSearch({ strict: false });
+  const [review, setReview] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [find, setFind] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -138,7 +144,7 @@ export function RollCall(props: ScreenProps) {
   const shown = lineup
     .map((group) => ({
       ...group,
-      same: samePosition(group.rows),
+
       rows: group.rows.filter(visible),
     }))
     .filter((group) => group.rows.length);
@@ -149,6 +155,7 @@ export function RollCall(props: ScreenProps) {
     online,
     viewer: game.viewer?.discordId ?? null,
     onTap: tap,
+    onHere: (row) => request(row, "here", true),
     onMore: edit,
   };
   const status: DockLine | undefined =
@@ -231,18 +238,143 @@ export function RollCall(props: ScreenProps) {
     </>
   );
 
+  const present = count("here");
+  const countRef = useChangeMotion<HTMLSpanElement>(present, "count");
+  const finder = !closed && (
+    <IconButton
+      label="Find player"
+      variant="quiet"
+      onClick={() => setFind(true)}
+    >
+      <Search size={20} aria-hidden />
+    </IconButton>
+  );
+  const list = (
+    <div className="gd-roll">
+      <header
+        className="gd-title gd-roll-head"
+        data-board={props.home ? "" : undefined}
+        data-tour={props.home ? "gd-who" : undefined}
+      >
+        <h2>
+          {props.home ? (
+            <Link
+              to="/apps/gameday/$gameId"
+              params={{ gameId: game.id }}
+              aria-label="Open roll call"
+              search={scopedSearch(search, guild, { tab: "roll" })}
+            >
+              Roll call <ArrowUpRight size={18} aria-hidden />
+            </Link>
+          ) : (
+            "Attendance"
+          )}
+        </h2>
+        <span ref={countRef}>
+          {present} of {ids.length} here
+        </span>
+        {props.home && (
+          <DockStatus
+            home
+            sync={{ ...props, onReview: () => setReview(true) }}
+            status={receipt}
+          />
+        )}
+      </header>
+      <div className="gd-roll-tools">
+        <fieldset
+          className="filter-chips gd-roll-filters"
+          data-board={props.home || undefined}
+        >
+          <legend className="sr-only">Show</legend>
+          <div className="segmented">
+            {FILTERS.filter(([value]) => !props.home || value !== "late").map(
+              ([value, label]) => (
+                <Button
+                  key={value}
+                  variant="secondary"
+                  aria-pressed={filter === value}
+                  onClick={() => setFilter(value)}
+                >
+                  {props.home && value === "missing" ? "Expected" : label}{" "}
+                  {!props.home && (
+                    <b>
+                      {value === "missing"
+                        ? missing.length
+                        : value === "all"
+                          ? ids.length
+                          : count(value)}
+                    </b>
+                  )}
+                </Button>
+              ),
+            )}
+          </div>
+        </fieldset>
+        {props.home && finder}
+      </div>
+      {ids.length === 0 ? (
+        <Empty
+          action={
+            !props.home && (
+              <Link className="button button--secondary" {...change}>
+                Change game
+              </Link>
+            )
+          }
+        >
+          No lineup for this game.
+        </Empty>
+      ) : shown.length === 0 && filter !== "all" ? (
+        <Empty>
+          {filter === "missing"
+            ? "Everyone is marked."
+            : `Nobody ${filter === "here" ? "here" : "late"} yet.`}
+        </Empty>
+      ) : (
+        <div className="player-panel">
+          {shown.map((group) => (
+            <section key={group.title} className="player-section">
+              <Rows rows={group.rows} group={group.title} {...rowProps} />
+            </section>
+          ))}
+          {filter === "all" &&
+            others.map((group) => (
+              <details className="player-section" key={group.title}>
+                <summary className="player-group">
+                  {group.title} · {group.rows.length}
+                </summary>
+                <Rows rows={group.rows} group={group.title} {...rowProps} />
+              </details>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+  if (props.home)
+    return (
+      <>
+        {closed ? <Empty>{closed}</Empty> : list}
+        {!closed && actions}
+        {layers}
+        {review && props.conflicts.length > 0 && (
+          <ConflictReview
+            game={game}
+            conflicts={props.conflicts}
+            resolve={props.resolve}
+            onClose={() => setReview(false)}
+          />
+        )}
+      </>
+    );
   return (
     <GameFrame
       props={props}
       status={closed ? undefined : status}
       actions={actions}
-      tools={
-        !closed && (
-          <IconButton label="Find player" onClick={() => setFind(true)}>
-            <Search size={17} aria-hidden />
-          </IconButton>
-        )
-      }
+      priority={!closed && <GameChanges props={props} />}
+      aside={!closed && game.roster && <RinkPanel props={props} />}
+      tools={finder}
       options={
         !closed && (
           <Button
@@ -269,66 +401,7 @@ export function RollCall(props: ScreenProps) {
           {closed}
         </Empty>
       ) : (
-        <>
-          <GameChanges game={game} guild={guild} />
-          <fieldset className="filter-chips">
-            <legend className="sr-only">Show</legend>
-            <div className="segmented">
-              {FILTERS.map(([value, label]) => (
-                <Button
-                  key={value}
-                  variant="secondary"
-                  aria-pressed={filter === value}
-                  onClick={() => setFilter(value)}
-                >
-                  {label}{" "}
-                  <b>
-                    {value === "missing"
-                      ? missing.length
-                      : value === "all"
-                        ? ids.length
-                        : count(value)}
-                  </b>
-                </Button>
-              ))}
-            </div>
-          </fieldset>
-          {ids.length === 0 ? (
-            <Empty
-              action={
-                <Link className="button button--secondary" {...change}>
-                  Change game
-                </Link>
-              }
-            >
-              No lineup for this game.
-            </Empty>
-          ) : shown.length === 0 && filter !== "all" ? (
-            <Empty>
-              {filter === "missing"
-                ? "Everyone is marked."
-                : `Nobody ${filter === "here" ? "here" : "late"} yet.`}
-            </Empty>
-          ) : (
-            <div className="player-panel">
-              {shown.map((group) => (
-                <section key={group.title} className="player-section">
-                  <h3 className="player-group">{group.title}</h3>
-                  <Rows rows={group.rows} same={group.same} {...rowProps} />
-                </section>
-              ))}
-              {filter === "all" &&
-                others.map((group) => (
-                  <details className="player-section" key={group.title}>
-                    <summary className="player-group">
-                      {group.title} · {group.rows.length}
-                    </summary>
-                    <Rows rows={group.rows} same={false} {...rowProps} />
-                  </details>
-                ))}
-            </div>
-          )}
-        </>
+        list
       )}
     </GameFrame>
   );
@@ -340,6 +413,7 @@ type RowProps = {
   online: boolean;
   viewer: string | null;
   onTap: (row: RollRow) => void;
+  onHere: (row: RollRow) => void;
   onMore: (row: RollRow) => void;
 };
 
@@ -349,13 +423,14 @@ export const samePosition = (rows: { position: string | null }[]) =>
 
 function Rows({
   rows,
-  same,
+  group,
   marks,
   game,
   viewer,
   onTap,
+  onHere,
   onMore,
-}: RowProps & { rows: RollRow[]; same: boolean }) {
+}: RowProps & { rows: RollRow[]; group: string }) {
   return (
     <ul className="player-rows">
       {rows.map((row, at) => {
@@ -383,7 +458,21 @@ function Rows({
                 saved.byId !== viewer
               ? `Marked by ${saved.by}`
               : undefined;
-        const position = same ? null : row.position;
+        const slot = game.roster?.slots.find(
+          (slot) => slot.personId === person.id,
+        )?.slot;
+        const place = slot && rinkPositionForSlot(slot);
+        const position =
+          place && place !== "G"
+            ? {
+                LW: "Left wing",
+                C: "Center",
+                RW: "Right wing",
+                LD: "Left defense",
+                RD: "Right defense",
+              }[place]
+            : null;
+        const timing = note && row.timing ? note : null;
         const noteId = `note-${person.id}`;
         return (
           <li
@@ -401,23 +490,52 @@ function Rows({
             />
             <div className="player-name roll-name">
               <strong>{person.name}</strong>
-              {(position || note) && (
-                <small>{[position, note].filter(Boolean).join(" · ")}</small>
-              )}
+              <small>
+                {[group, position, !timing && note].filter(Boolean).join(" · ")}
+              </small>
+
               <span className="sr-only" id={noteId}>
                 {exception ?? (waiting ? "To send" : "saved")}
               </span>
             </div>
-            {exception ? (
-              <Badge tone="warning">{exception}</Badge>
-            ) : (
-              <>
-                {sync === "queued" && <Badge tone="neutral">To send</Badge>}
-                {badge && <Badge tone={badge[1]}>{badge[0]}</Badge>}
-              </>
+            {row.timing && (
+              <span
+                className="gd-late"
+                data-marked={!timing || undefined}
+                aria-hidden={!timing}
+              >
+                {row.timing}
+              </span>
             )}
+            <div className="gd-mark">
+              {exception ? (
+                <Badge tone="warning">{exception}</Badge>
+              ) : (
+                <>
+                  {sync === "queued" && <Badge tone="neutral">To send</Badge>}
+                  {badge && <Badge tone={badge[1]}>{badge[0]}</Badge>}
+                  {status === "here" && <span>Here</span>}
+                  {!status && (
+                    <Button
+                      aria-label={`Mark here for ${person.name}`}
+                      onClick={(event) => {
+                        if (event.currentTarget.matches(":focus-visible"))
+                          event.currentTarget
+                            .closest("li")
+                            ?.querySelector<HTMLButtonElement>(".roll-disc")
+                            ?.focus({ preventScroll: true });
+                        onHere(row);
+                      }}
+                    >
+                      Mark here
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
             <Button
               variant="quiet"
+              className="gd-row-more"
               aria-label={`More for ${person.name}`}
               data-tour={at === 0 ? "gd-player" : undefined}
               onClick={() => onMore(row)}

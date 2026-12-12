@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import {
   appealSent,
   GAME_LEAGUE_DECIDES,
@@ -31,6 +31,7 @@ export function PlayerDiscipline({
   team: string;
   personId: string;
 }) {
+  const scope = useSearch({ strict: false });
   const read = useQuery(disciplineQuery(guild, team));
   const rows = (read.data?.open ?? []).filter(
     (row) => row.personId === personId,
@@ -76,7 +77,7 @@ export function PlayerDiscipline({
         className="button button--secondary"
         to="/apps/gameday/team/$view"
         params={{ view: "discipline" }}
-        search={scopedSearch({}, guild, { team })}
+        search={scopedSearch(scope, guild, { team })}
       >
         {SUSPENSIONS_TITLE}
       </Link>
@@ -102,6 +103,7 @@ export function GameSuspensions({
     }[];
   };
 }) {
+  const scope = useSearch({ strict: false });
   const rows = game.people.flatMap((person) => {
     const tags = person.issues
       .filter((issue) => SUSPENSION_KINDS.includes(issue.kind))
@@ -133,7 +135,7 @@ export function GameSuspensions({
         className="button button--secondary"
         to="/apps/gameday/team/$view"
         params={{ view: "discipline" }}
-        search={scopedSearch({}, guild, { team: game.teamId })}
+        search={scopedSearch(scope, guild, { team: game.teamId })}
       >
         {SUSPENSIONS_TITLE}
       </Link>

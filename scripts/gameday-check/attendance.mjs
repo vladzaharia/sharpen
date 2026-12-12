@@ -241,7 +241,13 @@ export async function run(h, size) {
     await p.clock.fastForward(11_000);
     await p.getByText("Cancelled.").waitFor();
     await allClosed(p);
-    assert.equal(await p.getByText(/Puck drop in/).count(), 0);
+    assert.equal(
+      await p
+        .locator(".game-hero")
+        .getByText(/^In \d+ min$/)
+        .count(),
+      0,
+    );
     await step(t, "after").click();
     await p.getByText("Cancelled.").waitFor();
     await allClosed(p);
