@@ -6,7 +6,7 @@ import {
   MARK_HERE_ANYWAY,
   rollSuspendedTitle,
 } from "../../../src/copy";
-import { clock, plural } from "../../team/format";
+import { plural } from "../../team/format";
 import {
   Badge,
   Button,
@@ -19,6 +19,7 @@ import { ApprovedControl } from "./approval";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { useGameActions } from "./game-actions";
+import { GameChanges } from "./game-changes";
 import { answerPhrase } from "./lineup-model";
 import {
   effectiveMarks,
@@ -132,11 +133,10 @@ export function RollCall(props: ScreenProps) {
   const closed = game.status === "cancelled" || game.status === "postponed";
   const gameActions = useGameActions({ game, guild, sendInOrder, online });
   const people = new Map(game.people.map((person) => [person.id, person]));
-  const runningLate = new Set(
+  const timing = new Map(
     lineup
       .flatMap((group) => group.rows)
-      .filter((row) => row.runningLateAt)
-      .map((row) => row.person.id),
+      .map((row) => [row.person.id, row.timing]),
   );
 
   const mark = (row: RollRow, status: Mark, settles = false) => {
@@ -406,9 +406,8 @@ export function RollCall(props: ScreenProps) {
             {missing
               .map((id) => {
                 const name = people.get(id)?.name;
-                return name && runningLate.has(id)
-                  ? `${name} (running late)`
-                  : name;
+                const note = timing.get(id);
+                return name && note ? `${name} (${note.toLowerCase()})` : name;
               })
               .filter(Boolean)
               .join(", ")}
@@ -454,6 +453,7 @@ export function RollCall(props: ScreenProps) {
         </Empty>
       ) : (
         <>
+          <GameChanges game={game} guild={guild} />
           <fieldset className="filter-chips">
             <legend className="sr-only">Show</legend>
             <div className="segmented">
@@ -557,8 +557,8 @@ function Rows({
           status && status !== "here" ? MARK_BADGE[status] : undefined;
         const waiting = sync === "queued" || sync === "sending";
         const note =
-          row.runningLateAt && !status
-            ? `Running late · ${clock(row.runningLateAt, game.timeZone)}`
+          row.timing && (!status || status === "late")
+            ? row.timing
             : !waiting &&
                 saved?.by &&
                 status &&
@@ -661,10 +661,13 @@ export function FindPlayer({
                   <Jersey number={row.person.number} />
                   <span className="player-name">
                     <strong>{row.person.name}</strong>
-                    {(row.position || marks.get(row.person.id)?.status) && (
+                    {(row.position ||
+                      row.timing ||
+                      marks.get(row.person.id)?.status) && (
                       <small>
                         {[
                           row.position,
+                          row.timing,
                           marks.get(row.person.id)?.status
                             ? markWord(marks.get(row.person.id)?.status ?? null)
                             : null,

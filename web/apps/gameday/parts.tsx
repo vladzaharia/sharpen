@@ -114,7 +114,8 @@ export type Fix = {
  */
 export function Alert({
   title,
-  fixes,
+  fixes = [],
+  action,
   claim,
   dealt = false,
   tone = "warning",
@@ -129,7 +130,8 @@ export function Alert({
   note?: ReactNode;
   /** The line under the title once it is dealt with. */
   done?: ReactNode;
-  fixes: Fix[];
+  fixes?: Fix[];
+  action?: ReactNode;
   claim?: {
     /** Who is on it; nobody yet when empty. */
     by?: string | null;
@@ -166,6 +168,7 @@ export function Alert({
         )}
       </span>
       <span className="gd-alert-actions">
+        {action}
         {fixes.map((fix) => (
           <Button
             key={fix.label}

@@ -191,7 +191,7 @@ export function Home() {
     guild,
     list.data?.timeZone,
   );
-  const home = useHome(guild, list.error ? undefined : team?.id);
+  const home = useHome(guild, list.error ? undefined : team?.id, online);
   const today = home.data?.today ?? null;
   const frame = (
     children: ReactNode,

@@ -8,7 +8,6 @@ import {
   LINEUP_METHOD_HELD_CLOSED,
   LINEUP_METHOD_HELD_SAVING,
   noteWords,
-  timingWords,
 } from "../../../src/copy";
 import { clock } from "../../team/format";
 import {
@@ -27,6 +26,7 @@ import { DisciplineLine } from "./discipline-line";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { NudgeButton } from "./game-actions";
+import { useNow } from "./hero";
 import {
   type AnswerState,
   answerWord,
@@ -44,6 +44,7 @@ import {
 import { MethodSwitch } from "./method-switch";
 import {
   type AnswerStatus,
+  arrival,
   effectiveMarks,
   type Game,
   markWord,
@@ -160,10 +161,7 @@ export function Lineup(props: ScreenProps) {
   /** What a player said with their answer: how they arrive or leave, and their note. Nothing for on time. */
   const said = (personId: string | null | undefined) => {
     const saved = game.answers.find((item) => item.personId === personId);
-    return [
-      timingWords(saved?.timing, saved?.runningLateMinutes),
-      noteWords(saved?.note),
-    ].filter(Boolean) as string[];
+    return [arrival(saved), noteWords(saved?.note)].filter(Boolean) as string[];
   };
   const placed = new Map<string, LineupRow>();
   for (const group of lineup.groups)
@@ -177,7 +175,7 @@ export function Lineup(props: ScreenProps) {
   );
   const roster = game.roster;
   const closed = game.status !== "scheduled";
-  const started = Date.now() >= game.startsAt * 1000;
+  const started = useNow() >= game.startsAt * 1000;
   const frozen = closed || started;
   const staged = roster?.staged ?? 0;
   const isPublished = roster?.state === "published";
@@ -409,6 +407,9 @@ export function Lineup(props: ScreenProps) {
     person,
     position: null,
     runningLateAt: null,
+    timing: arrival(
+      game.answers.find((answer) => answer.personId === person.id),
+    ),
     answer: answers.get(person.id)?.status ?? null,
   }));
 
@@ -698,6 +699,20 @@ export function Lineup(props: ScreenProps) {
                     startsAt={game.startsAt}
                     kind="goalie"
                     position={null}
+                    placement={(id) => {
+                      const from = placed.get(id);
+                      const goal = open.find((row) => row.slot.startsWith("G"));
+                      if (!from?.slot.startsWith("UN") || !goal) return null;
+                      return (
+                        <Button
+                          variant="primary"
+                          disabled={disabled || from.queued || goal.queued}
+                          onClick={() => move(from.slot, goal.slot)}
+                        >
+                          Place {people.get(id)?.name} in goal
+                        </Button>
+                      );
+                    }}
                   />
                 </Suspense>
               )}

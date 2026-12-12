@@ -90,6 +90,15 @@ export async function run(h, size) {
     assert.equal(edited.rink, undefined, "only what changed is sent");
     await edit.waitFor({ state: "detached" });
 
+    const receipt = t.page.locator(".toast", { hasText: "Game saved." });
+    await receipt.waitFor();
+    const box = await receipt.boundingBox();
+    const dock = await t.page.locator(".app-dock").boundingBox();
+    assert.ok(
+      box.y + box.height <= dock.y,
+      "Game saved leaves Options reachable",
+    );
+    await shot(t, "edit-game-saved");
     await t.page.getByRole("button", { name: "Options" }).click();
     await t.page.getByRole("button", { name: "Cancel game" }).click();
     const confirm = t.page.getByRole("dialog", {

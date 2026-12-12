@@ -1,5 +1,5 @@
-import { useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { Link, useSearch } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   ASK_ALL,
   ASK_ALL_GETS,
@@ -11,9 +11,7 @@ import {
   ASK_REQUESTS_OFF,
   ASK_START,
   ASK_STOP,
-  ASKING_EVERYONE,
   askedOf,
-  askingWho,
   askOrderGets,
   askStepWords,
   findWho,
@@ -30,15 +28,22 @@ import {
   SUB_UP_NOW,
   SUB_WAITLIST,
 } from "../../../../src/copy";
-import { ASK_STOP_BEFORE, askStep } from "../../../../src/team/timing";
 import { Segmented } from "../../../team/segmented";
 import { Badge, Button, Empty, Failure, Pending } from "../../../ui";
+import { scopedSearch } from "../../../workspace";
 import { readFailure, useGameRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
+import { useNow } from "../hero";
 import { ListFailure, ToHome } from "../home";
 import { Jersey } from "../parts";
 import { useRallyQueues } from "../queues";
-import { HeldNotice, UnclaimedSubs, whenWords } from "../sub-parts";
+import {
+  askingNow,
+  askWindow,
+  HeldNotice,
+  UnclaimedSubs,
+  whenWords,
+} from "../sub-parts";
 import {
   type AskedPerson,
   type AskLine,
@@ -58,21 +63,6 @@ const SOURCES = [
   { source: "server", name: SUB_SERVER_LIST },
 ] as const;
 
-/** Whole seconds now, ticking again when `until` passes, so a cutoff takes effect on screen. */
-function useSeconds(until: number) {
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
-  useEffect(() => {
-    const wait = until * 1000 - Date.now();
-    if (wait <= 0) return;
-    const timer = setTimeout(
-      () => setNow(Math.floor(Date.now() / 1000)),
-      Math.min(wait + 250, 2 ** 31 - 1),
-    );
-    return () => clearTimeout(timer);
-  }, [until]);
-  return now;
-}
-
 /** A person's own numeral: the lists carry it, a candidate does not. */
 const numerals = (read: SubsRead) =>
   new Map<string, string>(
@@ -87,6 +77,7 @@ export function FindSubPanel({
   startsAt,
   kind,
   position,
+  placement,
 }: {
   guild: string;
   team: string;
@@ -94,19 +85,20 @@ export function FindSubPanel({
   startsAt: number;
   kind: "skater" | "goalie";
   position: string | null;
+  placement?: (personId: string) => ReactNode;
 }) {
   const online = useOnline();
   const read = useSubsRead(guild, team, gameId);
   const { subs: queue } = useRallyQueues();
   const [mode, setMode] = useState<Mode>("all");
   const [busy, setBusy] = useState(false);
-  const stops = startsAt - ASK_STOP_BEFORE;
-  const now = useSeconds(stops);
+  const now = Math.floor(useNow(1000) / 1000);
+  const startTime = read.data?.game?.startsAt ?? startsAt;
   const seat = (ask: AskLine) =>
     ask.kind === kind &&
     (kind === "goalie" || (ask.position ?? null) === position);
   const asks = read.data?.asks.filter(seat) ?? [];
-  const accepted = asks.find((ask) => ask.state === "filled");
+  const accepted = asks.findLast((ask) => ask.state === "filled");
   const live = asks.find((ask) => ask.state === "asking");
   const last = asks.at(-1);
   const ended = !accepted && !live && last ? last : null;
@@ -130,7 +122,12 @@ export function FindSubPanel({
   if (!read.data) return <Pending />;
 
   const zone = read.data.timeZone;
-  const closed = now >= stops;
+  const { step, until, stops, left, lastTurn, closed } = askWindow(
+    startTime,
+    now,
+    zone,
+    read.data.game?.scheduled,
+  );
   const pool = read.data.candidates[kind].filter(
     (who) => !position || !who.position || who.position === position,
   );
@@ -153,7 +150,7 @@ export function FindSubPanel({
   const numeral = numerals(read.data);
 
   const start = () => {
-    if (busy || starting) return;
+    if (busy || starting || closed || Date.now() >= stops * 1000) return;
     setBusy(true);
     void queue
       .run({
@@ -171,13 +168,13 @@ export function FindSubPanel({
   const stop = (ask: AskLine) =>
     void queue.run({ action: "ask-stop", askId: ask.askId });
 
-  const asking = live ?? null;
+  const asking = closed ? null : live;
   return (
     <section className="player-panel gd-panel gd-find">
       <header className="gd-panel-head">
         <h2>{findWho(kind, position)}</h2>
       </header>
-      {!accepted && (
+      {!accepted && !closed && (
         <div className="gd-find-mode">
           <Segmented label={ASK_MODE_LABEL} hideLabel fill>
             <Button
@@ -199,11 +196,10 @@ export function FindSubPanel({
           </Segmented>
           <p className="gd-find-gets">
             {shownMode === "all"
-              ? ASK_ALL_GETS
-              : askOrderGets(
-                  askStepWords(askStep(startsAt, now)),
-                  whenWords(stops, zone, now),
-                )}
+              ? `${ASK_ALL_GETS} ${left}`
+              : lastTurn || asking
+                ? `One at a time. ${left}`
+                : askOrderGets(askStepWords(step), until)}
           </p>
         </div>
       )}
@@ -247,6 +243,22 @@ export function FindSubPanel({
           );
         })
       )}
+      {accepted?.acceptedBy && (
+        <footer className="gd-find-foot">
+          {placement ? (
+            placement(accepted.acceptedBy.personId)
+          ) : (
+            <Link
+              className="button button--primary"
+              to="/apps/gameday/$gameId"
+              params={{ gameId }}
+              search={scopedSearch({}, guild, { team, tab: "lineup" })}
+            >
+              Review lineup
+            </Link>
+          )}
+        </footer>
+      )}
       {queue.legacy && <UnclaimedSubs />}
       <HeldNotice
         ops={mine}
@@ -258,14 +270,7 @@ export function FindSubPanel({
           {asking ? (
             <>
               <span className="gd-ask-line">
-                <strong>
-                  {asking.current
-                    ? askingWho(
-                        asking.current.name,
-                        whenWords(asking.current.until, zone, now),
-                      )
-                    : ASKING_EVERYONE}
-                </strong>
+                <strong>{askingNow(asking, stops, zone, now)}</strong>
                 <small>
                   {askedOf(asking.asked, asking.of, kind, position)}
                 </small>
@@ -329,7 +334,11 @@ function AskRows({
           <Badge tone="success">{SUB_ACCEPTED}</Badge>
         </span>
       );
-    if (who.personId === ask.upPersonId && ask.current)
+    if (
+      who.personId === ask.upPersonId &&
+      ask.current &&
+      ask.current.until > now
+    )
       return <span className="gd-ask-end">{SUB_UP_NOW}</span>;
     return (
       <span className="gd-ask-end">
@@ -342,7 +351,12 @@ function AskRows({
     <li
       key={who.personId}
       className="player-row gd-who"
-      data-up={who.personId === ask.upPersonId || undefined}
+      data-up={
+        (who.personId === ask.upPersonId &&
+          ask.current &&
+          ask.current.until > now) ||
+        undefined
+      }
     >
       <span className="player-row-label">
         <Jersey number={who.numeral || numeral.get(who.personId)} />

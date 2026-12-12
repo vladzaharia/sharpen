@@ -43,7 +43,7 @@ const mate = (personId, name, numeral, positions = []) => ({
 });
 
 /** A server for the sub list and the asks: it keeps what was saved, counts versions, and answers the way the real one does. */
-function server(h) {
+export function server(h) {
   const state = {
     list: [...LIST],
     version: 0,

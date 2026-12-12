@@ -10,12 +10,7 @@ import {
   CircleUserRound,
   LayoutGrid,
 } from "lucide-react";
-import {
-  type ComponentProps,
-  type ReactNode,
-  useLayoutEffect,
-  useRef,
-} from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { MY_APPS } from "../../src/copy";
 import {
   APP_NAMES,
@@ -35,6 +30,39 @@ export type HeaderTeam = { name: string; logo?: string | null };
 type Interface = AppId | "launcher";
 type Destination = Pick<LinkComponentProps<"a">, "to" | "search">;
 
+// A header can also have navigation while a screen has its own action dock.
+// One hidden bar or side rail must never reset the other bar's clearance.
+const bottomBars = new Set<HTMLElement>();
+function measureBottomBars() {
+  let height = 0;
+  for (const bar of bottomBars) {
+    const style = getComputedStyle(bar);
+    if (
+      (style.position === "fixed" || style.position === "absolute") &&
+      style.bottom === "0px" &&
+      style.visibility === "visible" &&
+      !style.flexDirection.startsWith("column")
+    )
+      height = Math.max(height, bar.offsetHeight);
+  }
+  const root = document.documentElement.style;
+  if (height) root.setProperty("--app-nav-clearance", `${height}px`);
+  else root.removeProperty("--app-nav-clearance");
+}
+
+function observeBottomBar(bar: HTMLElement | null) {
+  if (!bar) return;
+  bottomBars.add(bar);
+  const observer = new ResizeObserver(measureBottomBars);
+  observer.observe(bar, { box: "border-box" });
+  measureBottomBars();
+  return () => {
+    observer.disconnect();
+    bottomBars.delete(bar);
+    measureBottomBars();
+  };
+}
+
 /** One set of links, in the header when it fits and at the foot on smaller screens. */
 export function AppNav({
   label,
@@ -43,29 +71,8 @@ export function AppNav({
   label: string;
   children: ReactNode;
 }) {
-  const nav = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const element = nav.current;
-    if (!element) return;
-    // The actual height includes the safe area and any line wraps at larger text sizes.
-    const root = document.documentElement;
-    const measure = () => {
-      const height =
-        getComputedStyle(element).position === "fixed"
-          ? element.offsetHeight
-          : 0;
-      root.style.setProperty("--app-nav-clearance", `${height}px`);
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    measure();
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty("--app-nav-clearance");
-    };
-  }, []);
   return (
-    <nav className="app-nav" aria-label={label} ref={nav}>
+    <nav className="app-nav" aria-label={label} ref={observeBottomBar}>
       {children}
     </nav>
   );
@@ -320,7 +327,11 @@ export function AppShell({
     <main className="app" id="main" data-app={app} aria-label={label}>
       {header ?? (app !== "launcher" && <AppHeader app={app} title={title} />)}
       {children}
-      {dock && <div className="app-dock">{dock}</div>}
+      {dock && (
+        <div className="app-dock" ref={observeBottomBar}>
+          {dock}
+        </div>
+      )}
       {options && (
         <Sheet
           title={options.title}

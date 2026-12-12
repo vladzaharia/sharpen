@@ -56,6 +56,7 @@ import {
   withoutSub,
   withSub,
 } from "./subs";
+import { ASK_STOP_BEFORE } from "./timing";
 import {
   benchCount,
   moveIn,
@@ -266,6 +267,12 @@ export function subs(
   }));
   return {
     ...subListView(sql, team),
+    game: game
+      ? {
+          startsAt: game.starts_at,
+          scheduled: game.status === "scheduled" && !game.archived_at,
+        }
+      : null,
     addable,
     candidates: game
       ? {
@@ -279,19 +286,29 @@ export function subs(
       : { skater: [], goalie: [] },
     asks: game
       ? askStatus(sql, game.id).map((ask) => {
-          const roster = askRoster(sql, ask.askId);
+          // Read the real cutoff even before the alarm has closed the ask.
+          const ended =
+            ask.state === "asking" &&
+            (!answersOpen(game, now) ||
+              now >= game.starts_at - ASK_STOP_BEFORE);
+          const roster = askRoster(sql, ask.askId, ended);
           return {
             ...ask,
-            current: ask.current
-              ? { ...ask.current, name: nameOrEmpty(sql, ask.current.personId) }
-              : null,
+            state: ended ? "ended" : ask.state,
+            current:
+              !ended && ask.current
+                ? {
+                    ...ask.current,
+                    name: nameOrEmpty(sql, ask.current.personId),
+                  }
+                : null,
             askedPeople: roster.asked.map((entry) => ({
               ...person(entry.personId),
               state: entry.state,
               at: entry.at,
             })),
             upPersonId:
-              ask.current && ask.current.until > now
+              !ended && ask.current && ask.current.until > now
                 ? ask.current.personId
                 : null,
             skipped: roster.skipped.map(person),

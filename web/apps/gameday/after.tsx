@@ -271,6 +271,7 @@ export function After(props: ScreenProps) {
                   const by = saved.get(row.person.id)?.by;
                   const note = [
                     mvpId === row.person.id ? "MVP" : null,
+                    !value || value === "late" ? row.timing : null,
                     value && by && !state?.queued
                       ? `${markWord(value)} · ${by}`
                       : null,

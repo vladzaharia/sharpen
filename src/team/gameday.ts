@@ -30,6 +30,7 @@ import { readRoster, slotKind, stagedChanges } from "./roster";
 import { gameSettings } from "./settings";
 import { methodOf, wireOf } from "./smartmatch/method";
 import { markGameDirty } from "./smartmatch/store";
+import { acceptedSpot } from "./sub-seat";
 import { watchOf } from "./watch";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -1061,6 +1062,7 @@ export function teamAlertViews(sql: Sql, teamId: string, now: number) {
 
 type AnswerViewRow = {
   person_id: string;
+  guest: number;
   status: string;
   timing: string;
   note: string;
@@ -1266,7 +1268,12 @@ export function gamedaySnapshot(
         gameId,
       )
       .toArray()
-      .map(answerView),
+      .map((row) => ({
+        ...answerView(row),
+        ...(row.guest && row.status === "in"
+          ? { sub: acceptedSpot(sql, gameId, row.person_id) }
+          : {}),
+      })),
     attendance: sql
       .exec<AttendanceRow>(
         "SELECT * FROM attendance WHERE game_id = ? ORDER BY person_id",
