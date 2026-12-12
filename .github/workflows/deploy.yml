@@ -135,6 +135,7 @@ jobs:
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
           PLATFORM_OPERATORS: ${{ secrets.PLATFORM_OPERATORS }}
           LEAGUE_LINK_KEY: ${{ secrets.LEAGUE_LINK_KEY }}
+          LEAGUE_LINK_KEYS: ${{ secrets.LEAGUE_LINK_KEYS }}
           LEAGUE_URL_SERVERS: ${{ secrets.LEAGUE_URL_SERVERS }}
           LEAGUE_URL_DENY: ${{ secrets.LEAGUE_URL_DENY }}
         run: |
@@ -142,6 +143,7 @@ jobs:
           [ -n "$SESSION_SECRET" ] || unset SESSION_SECRET
           [ -n "$PLATFORM_OPERATORS" ] || unset PLATFORM_OPERATORS
           [ -n "$LEAGUE_LINK_KEY" ] || unset LEAGUE_LINK_KEY
+          [ -n "$LEAGUE_LINK_KEYS" ] || unset LEAGUE_LINK_KEYS
           [ -n "$LEAGUE_URL_SERVERS" ] || unset LEAGUE_URL_SERVERS
           [ -n "$LEAGUE_URL_DENY" ] || unset LEAGUE_URL_DENY
           npm run deploy

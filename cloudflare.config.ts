@@ -58,6 +58,8 @@ export default defineConfig({
       PLATFORM_OPERATORS: bindings.secret(),
       // Seals a team's calendar link at rest (32 or more random characters). Empty or short: no calendar link can be saved.
       LEAGUE_LINK_KEY: bindings.secret(),
+      // Ordered [id, key] pairs for rotation. Old keys can read ciphertext until it is re-sealed.
+      LEAGUE_LINK_KEYS: bindings.secret(),
       // Server ids a platform operator has allowed to use calendar links, comma separated. Empty or unset means none.
       LEAGUE_URL_SERVERS: bindings.secret(),
       // Hosts (and their subdomains) no calendar link may name, comma or space separated: names that lead back into the product.

@@ -27,7 +27,7 @@ import {
   seasonOpen,
 } from "./division";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
-import { linkAad, linkHash, linkServers, openLink } from "./link-secret";
+import { linkHash, linkKeys, linkServers } from "./link-secret";
 import { offers, teamOffers } from "./offer";
 import { autoPlanned, stagedMissing } from "./plan";
 import {
@@ -53,6 +53,7 @@ import {
 } from "./source";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./sources";
 import { forgetDue, KEPT_DONE, settleFeed } from "./stop";
+import { readStoredLink } from "./stored-link";
 import {
   type ApplyResult,
   applyBatch,
@@ -316,25 +317,17 @@ async function requestFor(
   // A server taken off the operator's allow list stops being read at once; its stored link stays sealed.
   if (source.guard && !linkServers(core.env ?? {}).includes(guildId))
     return null;
-  // The team's link, opened here and nowhere else; absent or unopenable (key changed): no request.
+  let stored: Awaited<ReturnType<typeof readStoredLink>> = null;
   const secret = async () => {
-    if (!row.team_id) return null;
-    const stored = core.storage.sql
-      .exec<{ secret: ArrayBuffer | null; secret_iv: ArrayBuffer | null }>(
-        "SELECT secret, secret_iv FROM team_league_sources WHERE team_id = ? AND source = ?",
-        row.team_id,
-        provider,
-      )
-      .toArray()[0];
-    if (!stored?.secret || !stored.secret_iv) return null;
-    return openLink(
-      core.env?.LEAGUE_LINK_KEY,
-      { secret: stored.secret, iv: stored.secret_iv },
-      linkAad(row.team_id, provider),
-    );
+    stored = row.team_id
+      ? await readStoredLink(core.storage.sql, core.env, row.team_id, provider)
+      : null;
+    return stored?.url ?? null;
   };
-  const linkName = (url: string) =>
-    linkHash(core.env?.LEAGUE_LINK_KEY, guildId, url);
+  const linkName = async (url: string) =>
+    stored?.url === url && stored.hash
+      ? stored.hash
+      : linkHash(linkKeys(core.env)?.active, guildId, url);
   return source.request(sourceJob(row), { scope, guildId, secret, linkName });
 }
 

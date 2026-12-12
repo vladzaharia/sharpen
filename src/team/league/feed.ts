@@ -14,6 +14,8 @@ import {
 } from "./images.ts";
 import {
   denyHosts,
+  LEGACY_LINK_KEY,
+  linkKeys,
   linkServers,
   openLink,
   queueAad,
@@ -46,7 +48,11 @@ import {
 
 export type FeedClass = 0 | 1 | 2 | 3 | 4 | 5;
 /** `sealed` holds a per-link request's url, encrypted: the stored row carries only the host. */
-export type QueuedRequest = FeedRequest & { cls: FeedClass; sealed?: string };
+export type QueuedRequest = FeedRequest & {
+  cls: FeedClass;
+  sealed?: string;
+  keyId?: string;
+};
 export type FeedStatus = {
   day: string;
   fetch: Scope;
@@ -324,17 +330,19 @@ export class LeagueFeed extends DurableObject<Env> {
     // A link a person supplies is never stored in clear: the queued row keeps its host and the url sealed.
     let stored: QueuedRequest = request;
     if (this.perLink) {
+      const ring = linkKeys(this.env);
       const sealed = await sealLink(
-        this.env.LEAGUE_LINK_KEY,
+        ring?.active,
         request.url,
         queueAad(request.key),
       );
       const host = this.hostOf(request.url);
-      if (!sealed || !host) throw new Error("Invalid league request.");
+      if (!ring || !sealed || !host) throw new Error("Invalid league request.");
       stored = {
         ...request,
         url: `https://${host}/`,
         sealed: btoa(String.fromCharCode(...sealed.iv, ...sealed.secret)),
+        keyId: ring.id,
       };
     }
     this.ctx.storage.transactionSync(() => {
@@ -1088,7 +1096,7 @@ export class LeagueFeed extends DurableObject<Env> {
     try {
       const raw = Uint8Array.from(atob(request.sealed), (c) => c.charCodeAt(0));
       const url = await openLink(
-        this.env.LEAGUE_LINK_KEY,
+        linkKeys(this.env)?.keys.get(request.keyId ?? LEGACY_LINK_KEY),
         { iv: raw.slice(0, 12), secret: raw.slice(12) },
         queueAad(request.key),
       );

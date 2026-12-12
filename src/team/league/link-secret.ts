@@ -1,6 +1,8 @@
+import { hex } from "../../bytes";
+
 /**
  * A link a person supplies is a secret: it is held only as AES-GCM ciphertext (design 5.2), sealed with a key derived
- * from the `LEAGUE_LINK_KEY` Worker secret. The additional data binds a ciphertext to where it lives, so a copy moved to
+ * from the configured calendar key. The additional data binds a ciphertext to where it lives, so a copy moved to
  * another team or queue row does not open. A missing or short key seals nothing: the calendar cannot be saved.
  */
 
@@ -35,6 +37,47 @@ async function keyOf(raw: string | undefined, usage: "encrypt" | "decrypt") {
 /** Whether links can be sealed with this key. */
 export function linkKeyReady(raw: string | undefined): boolean {
   return !!raw && raw.length >= MIN_KEY;
+}
+
+export type LinkKeyConfig = {
+  LEAGUE_LINK_KEY?: string;
+  LEAGUE_LINK_KEYS?: string;
+};
+export const LEGACY_LINK_KEY = "legacy";
+
+/** An ordered list of named encryption keys. The first writes new links. The original binding opens unversioned rows. */
+export function linkKeys(env: LinkKeyConfig | undefined) {
+  const keys = new Map<string, string>();
+  if (env?.LEAGUE_LINK_KEYS) {
+    let entries: unknown;
+    try {
+      entries = JSON.parse(env.LEAGUE_LINK_KEYS);
+    } catch {
+      return null;
+    }
+    if (!Array.isArray(entries) || !entries.length) return null;
+    for (const entry of entries) {
+      if (
+        !Array.isArray(entry) ||
+        entry.length !== 2 ||
+        typeof entry[0] !== "string" ||
+        !/^[a-zA-Z0-9_-]{1,40}$/.test(entry[0]) ||
+        typeof entry[1] !== "string" ||
+        !linkKeyReady(entry[1]) ||
+        keys.has(entry[0])
+      )
+        return null;
+      keys.set(entry[0], entry[1]);
+    }
+  }
+  if (
+    !keys.has(LEGACY_LINK_KEY) &&
+    env?.LEAGUE_LINK_KEY &&
+    linkKeyReady(env.LEAGUE_LINK_KEY)
+  )
+    keys.set(LEGACY_LINK_KEY, env.LEAGUE_LINK_KEY);
+  const current = keys.entries().next().value;
+  return current ? { id: current[0], active: current[1], keys } : null;
 }
 
 /** The ciphertext and IV of a link, bound to `aad`; null without a usable key. */
@@ -118,7 +161,7 @@ export async function linkHash(
   const signed = new Uint8Array(
     await crypto.subtle.sign("HMAC", mac, enc.encode(url)),
   );
-  return [...signed].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return hex(signed);
 }
 
 /** Where a team's link is bound. */

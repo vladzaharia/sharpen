@@ -30,6 +30,7 @@ export default defineConfig(({ mode }) => ({
           DISCORD_BOT_TOKEN: "test-only",
           PLATFORM_OPERATORS: "100000000000000900",
           LEAGUE_LINK_KEY: "test-only-league-link-key-32-characters-long",
+          LEAGUE_LINK_KEYS: "",
           LEAGUE_URL_SERVERS: "100000000000000001 100000000000000002",
           LEAGUE_URL_DENY: "",
           RINK_FETCH: "off",

@@ -540,6 +540,42 @@ describe("hosts of a per-link source", () => {
     );
     expect(urls).toEqual([{ url: null }]);
   });
+
+  it("delivers both unversioned and current queue rows across a calendar key rotation", async () => {
+    const guild = await server();
+    const feed = linka();
+    const older = linkRequest(guild, "a.test", "/older.ics");
+    const newer = linkRequest(guild, "a.test", "/newer.ics");
+    const current = "test-only-replacement-calendar-key-0001";
+    await feed.request(guild, "older", older);
+    await runInDurableObject(feed, (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE queue SET request=json_remove(request, '$.keyId') WHERE key=?",
+        older.key,
+      );
+    });
+    await setEnv(feed, {
+      LEAGUE_LINK_KEYS: JSON.stringify([["spring", current]]),
+    });
+    await feed.request(guild, "newer", newer);
+    const versions = await runInDurableObject(feed, (_, state) =>
+      state.storage.sql
+        .exec(
+          "SELECT job_id, json_extract(request, '$.keyId') AS id FROM queue ORDER BY job_id",
+        )
+        .toArray(),
+    );
+    expect(versions).toEqual([
+      { job_id: "newer", id: "spring" },
+      { job_id: "older", id: null },
+    ]);
+    await drain(feed);
+    expect(
+      pages()
+        .map((call) => call.url)
+        .sort(),
+    ).toEqual([newer.url, older.url]);
+  });
 });
 
 describe("a per-link source that sets no limits of its own", () => {

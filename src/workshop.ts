@@ -383,9 +383,10 @@ import {
 } from "./team/league/jobs";
 import {
   denyHosts,
+  LEGACY_LINK_KEY,
   linkAad,
   linkHash,
-  linkKeyReady,
+  linkKeys,
   linkServers,
   sealLink,
 } from "./team/league/link-secret";
@@ -407,6 +408,7 @@ import {
 } from "./team/league/sources";
 import { SOURCE_RUNTIMES } from "./team/league/sources/runtimes";
 import { resetLinkRead, setTeamSource, settleFeed } from "./team/league/stop";
+import { readStoredLink } from "./team/league/stored-link";
 import { decideReview } from "./team/league/sync";
 import {
   applyMergeAction,
@@ -1667,6 +1669,8 @@ export class Workshop extends DurableObject<Env> {
       permitted();
       let checked: { url: string; host: string } | null = null;
       let sealed: Awaited<ReturnType<typeof sealLink>> = null;
+      const keys = linkKeys(this.env);
+      let savedHash: string | null = null;
       let urlHash: string | null = null;
       if (!clear) {
         const link = guard.check(payload.url, denyHosts(this.env));
@@ -1678,15 +1682,21 @@ export class Workshop extends DurableObject<Env> {
                 ? CAL_LINK_REFUSED.host
                 : CAL_LINK_REFUSED.link,
           );
-        if (!linkKeyReady(this.env.LEAGUE_LINK_KEY))
-          throw new InputError(CAL_LINK_REFUSED.unavailable);
+        if (!keys) throw new InputError(CAL_LINK_REFUSED.unavailable);
+        const existing = await readStoredLink(
+          this.ctx.storage.sql,
+          this.env,
+          teamId,
+          source.id,
+        );
+        if (existing?.url === link.url) savedHash = existing.hash;
         urlHash = await linkHash(
-          this.env.LEAGUE_LINK_KEY,
+          keys.active,
           this.serverIdOrNull() ?? "",
           link.url,
         );
         sealed = await sealLink(
-          this.env.LEAGUE_LINK_KEY,
+          keys.active,
           link.url,
           linkAad(teamId, source.id),
         );
@@ -1752,7 +1762,10 @@ export class Workshop extends DurableObject<Env> {
           const previous = before
             ? (JSON.parse(before) as { leagueRef?: string; urlHash?: string })
             : null;
-          const same = previous?.urlHash === urlHash && previous.leagueRef;
+          const same =
+            previous?.urlHash &&
+            (previous.urlHash === urlHash || previous.urlHash === savedHash) &&
+            previous.leagueRef;
           const leagueRef =
             same ||
             `cal-${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
@@ -1772,7 +1785,14 @@ export class Workshop extends DurableObject<Env> {
           setTeamSource(core, teamId, source.id, actor.id, now);
           sql.exec(
             "UPDATE team_league_sources SET link_json = ?, secret = ?, secret_iv = ? WHERE team_id = ?",
-            JSON.stringify({ leagueRef, urlHash, host: checked.host }),
+            JSON.stringify({
+              leagueRef,
+              urlHash: same ? previous?.urlHash : urlHash,
+              host: checked.host,
+              ...(keys && keys.id !== LEGACY_LINK_KEY
+                ? { keyId: keys.id }
+                : {}),
+            }),
             sealed.secret,
             sealed.iv,
             teamId,
