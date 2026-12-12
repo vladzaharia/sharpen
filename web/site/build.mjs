@@ -1,6 +1,6 @@
 // Assembles page.html into web/generated/site.html: inlines the custom emoji
 // the page uses (already Night rink coloured in assets/emojis) and draws the
-// scoreboard numerals. The Worker fills {{install}} per request.
+// scoreboard numerals. The Worker fills the install and account links per request.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -177,13 +177,14 @@ html = html.replace(
 );
 
 const left = (html.match(/\{\{[^}]*\}\}/g) ?? []).filter(
-  (token) => token !== "{{install}}",
+  (token) =>
+    !["{{install}}", "{{account-path}}", "{{account-label}}"].includes(token),
 );
 if (left.length) throw new Error(`Unexpanded placeholders: ${left.join(", ")}`);
 
 mkdirSync(join(DIR, "../generated"), { recursive: true });
-// The Worker's policy admits exactly these inline blocks, by hash. {{install}}
-// only appears in href attributes, never inside a script or style block.
+// The Worker's policy admits exactly these inline blocks, by hash.
+// Per-request links only change markup outside script and style blocks.
 const hashes = (page, tag) => {
   const bodies = [
     ...page.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),

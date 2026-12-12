@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
+import { APP_NAMES, appMarkPath } from "../src/core/app-names.ts";
 import { checkHomepageMotion } from "./motion-browser-check.mjs";
 
 // The signed-out marketing page at /: no overflow, no console errors, no request
@@ -175,6 +176,26 @@ try {
         () => document.documentElement.scrollWidth - innerWidth,
       );
       assert.ok(overflow <= 0, `${label}: horizontal overflow ${overflow}px`);
+      const apps = page.getByRole("navigation", { name: "Explore the apps" });
+      for (const [id, name] of Object.entries(APP_NAMES)) {
+        const link = apps.getByRole("link", { name, exact: true });
+        const mark = link.locator("img");
+        assert.equal(await mark.getAttribute("src"), appMarkPath(id));
+        const box = await link.boundingBox();
+        assert.ok(
+          box && box.y >= 0 && box.y + box.height <= page.viewportSize().height,
+          `${label}: ${name} in the first screen`,
+        );
+        const target = await link.getAttribute("href");
+        assert.ok(target.startsWith("#"));
+        assert.equal(
+          await page
+            .locator(target)
+            .getByRole("link", { name, exact: true })
+            .count(),
+          1,
+        );
+      }
       assert.equal(
         await page
           .locator('a.add[href^="https://discord.com/oauth2/authorize"]')

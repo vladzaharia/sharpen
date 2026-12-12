@@ -143,7 +143,8 @@ h3{font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.05}
 .apps-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 24px;margin-bottom:clamp(20px,3vw,40px)}
 .app-spread{display:grid;align-items:center;gap:clamp(24px,4vw,72px)}
 .app-family{list-style:none;margin:0;padding:0;border-top:1px solid var(--glass-strong)}
-.app-family li{border-bottom:1px solid var(--glass-strong)}
+.app-family li{border-bottom:1px solid var(--glass-strong);scroll-margin-top:24px}
+.app-family li:target h3{color:var(--clock-light)}
 .app-link{display:grid;grid-template-columns:clamp(38px,4.6vw,58px) minmax(0,1fr) 20px;align-items:center;gap:clamp(14px,2vw,26px);padding:clamp(16px,1.7vw,24px) 2px;text-decoration:none;color:var(--ice)}
 .app-link>img{display:block;width:100%;height:auto}
 .app-link h3{font:800 clamp(1.75rem,2.8vw,2.6rem)/1.06 var(--display)}
@@ -164,6 +165,10 @@ h3{font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.05}
 .hero{padding:clamp(40px,7vw,104px) 0 clamp(72px,9vw,128px)}
 .hero .wrap{display:grid;gap:56px;align-items:center}
 .hero .lede{margin-top:24px}
+.hero-apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(max-content,1fr);max-width:28rem;margin-top:24px;border-block:1px solid var(--glass-strong)}
+.hero-apps a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 2px;color:var(--ice);font:750 clamp(1.125rem,2vw,1.5rem)/1.1 var(--display);text-decoration:none;white-space:nowrap}
+.hero-apps a:hover,.hero-apps a:focus-visible{color:var(--clock-light)}
+.hero-apps img{width:clamp(34px,4vw,44px);height:auto}
 .cta{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:32px}
 .free{color:var(--frost);font-size:.9375rem}
 .stage{max-width:600px;width:100%}
@@ -707,7 +712,7 @@ main{overflow-x:clip}
       <a class="edge-link" href="#lineup">Lineups</a>
       <a class="edge-link" href="/docs">Guides</a>
     </nav>
-    <a class="signin" href="/signin">Sign in</a>
+    <a class="signin" href="{{account-path}}">{{account-label}}</a>
     <a class="add" href="{{install}}">Add to Discord</a>
   </div>
 </header>
@@ -720,9 +725,14 @@ main{overflow-x:clip}
       <h1 id="hero-h">Who’s skating this week?</h1>
       <script>if (document.documentElement.dataset.motion === "on") { const h = document.getElementById("hero-h"); h.replaceChildren(...h.textContent.split(" ").flatMap((word, i) => { const w = document.createElement("span"); w.className = "w"; w.style.setProperty("--i", i); w.textContent = word; return i ? [" ", w] : [w]; })); }</script>
       <p class="lede"><!-- motion:bench:copy -->Take attendance in Discord, find open ice nearby and see who’s bringing pucks before you leave for the rink.<!-- /motion --></p>
+      <nav class="hero-apps" aria-label="Explore the apps">
+        <a href="#stride"><img src="/app-icons/player/mark.svg" width="44" height="44" alt="">{{app:player}}</a>
+        <a href="#rally"><img src="/app-icons/gameday/mark.svg" width="44" height="44" alt="">{{app:gameday}}</a>
+        <a href="#grind"><img src="/app-icons/sharpening/mark.svg" width="44" height="44" alt="">{{app:sharpening}}</a>
+        <a href="#front-office"><img src="/app-icons/dashboard/mark.svg" width="44" height="44" alt="">{{app:dashboard}}</a>
+      </nav>
       <div class="cta">
         <a class="add" href="{{install}}">Add to Discord</a>
-        <a class="text-link" href="#mobile-apps">See the apps</a>
       </div>
     </div>
 
@@ -738,22 +748,22 @@ main{overflow-x:clip}
     </div>
     <div class="app-spread">
       <ul class="app-family">
-        <li><a class="app-link" href="/apps/player" aria-labelledby="app-player" aria-describedby="for-player">
+        <li id="stride"><a class="app-link" href="/apps/player" aria-labelledby="app-player" aria-describedby="for-player">
           <img src="/app-icons/player/mark.svg" width="56" height="56" alt="">
           <div><h3 id="app-player">{{app:player}}</h3><p id="for-player">Playing tonight? RSVP, check your locker room and jersey colour, and see who’s on your line.</p></div>
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
         </a></li>
-        <li><a class="app-link" href="/apps/gameday" aria-labelledby="app-gameday" aria-describedby="for-gameday">
+        <li id="rally"><a class="app-link" href="/apps/gameday" aria-labelledby="app-gameday" aria-describedby="for-gameday">
           <img src="/app-icons/gameday/mark.svg" width="56" height="56" alt="">
           <div><h3 id="app-gameday">{{app:gameday}}</h3><p id="for-gameday">Captains and assistant captains call up subs, draft lines with Hone, take roll call and post the score.</p></div>
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
         </a></li>
-        <li><a class="app-link" href="/apps/sharpening" aria-labelledby="app-sharpening" aria-describedby="for-sharpening">
+        <li id="grind"><a class="app-link" href="/apps/sharpening" aria-labelledby="app-sharpening" aria-describedby="for-sharpening">
           <img src="/app-icons/sharpening/mark.svg" width="56" height="56" alt="">
           <div><h3 id="app-sharpening">{{app:sharpening}}</h3><p id="for-sharpening">Sharpeners scan the label on a pair of skates, check the hollow and log passes for a booking or a walk-in.</p></div>
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>
         </a></li>
-        <li><a class="app-link" href="/dashboard" aria-labelledby="app-dashboard" aria-describedby="for-dashboard">
+        <li id="front-office"><a class="app-link" href="/dashboard" aria-labelledby="app-dashboard" aria-describedby="for-dashboard">
           <img src="/app-icons/dashboard/mark.svg" width="56" height="56" alt="">
           <div><h3 id="app-dashboard">{{app:dashboard}}</h3><p id="for-dashboard">Managers and administrators set up teams, connect league rosters and schedules, and choose who runs the sharpening room.</p></div>
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg>

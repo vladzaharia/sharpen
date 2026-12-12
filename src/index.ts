@@ -162,17 +162,23 @@ function hashedPage(
 function marketingPage(
   env: Env,
   origin: string,
-  edition = currentHomepage,
-  preview = false,
+  {
+    preview,
+    signedIn = false,
+  }: { preview?: typeof currentHomepage; signedIn?: boolean } = {},
 ) {
+  const edition = preview ?? currentHomepage;
   const install = installUrl(env.DISCORD_APPLICATION_ID)
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;");
   return hashedPage(
-    edition.html.replaceAll("{{install}}", install),
+    edition.html
+      .replaceAll("{{install}}", install)
+      .replace("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
+      .replace("{{account-label}}", signedIn ? "My apps" : "Sign in"),
     edition.hashes,
     origin,
-    preview,
+    Boolean(preview),
   );
 }
 
@@ -398,10 +404,8 @@ async function route(
   }
   if (request.method === "GET" && role === "apex") {
     if (url.pathname === "/motion/hone")
-      return marketingPage(
-        env,
-        url.origin,
-        {
+      return marketingPage(env, url.origin, {
+        preview: {
           html: napkinPreview(
             sitePage,
             napkinParts,
@@ -409,10 +413,9 @@ async function route(
           ),
           hashes: napkinHashes,
         },
-        true,
-      );
+      });
     const preview = motionPreviews.get(url.pathname);
-    if (preview) return marketingPage(env, url.origin, preview, true);
+    if (preview) return marketingPage(env, url.origin, { preview });
   }
   if (
     request.method === "GET" &&
@@ -456,37 +459,27 @@ async function route(
         !url.searchParams.has("frame_id")))
   ) {
     // Where hosts are split, an old link to the apex that names a server or a destination goes to go, which signs the person in when needed.
-    const split = hostMode(url.hostname) !== "single";
-    if (
-      split &&
-      url.pathname === "/" &&
-      (url.searchParams.has("guild") || url.searchParams.has("next"))
-    )
+    const homepage = url.pathname === "/";
+    const directed =
+      url.searchParams.has("guild") || url.searchParams.has("next");
+    if (homepage && directed && hostMode(url.hostname) !== "single")
       return Response.redirect(
         `${originOf(url.origin, "go")}/${url.search}`,
         302,
       );
-    // A signed-in person never sees the sign-in screen.
-    // Checked against the directory, not the isolate's cache, so a revoked session cannot bounce between this screen and the app.
-    if (await loginSession(request, env, true).catch(() => null))
+    const session = await loginSession(request, env, true).catch(() => null);
+    if (homepage && !directed)
+      return marketingPage(env, url.origin, { signedIn: Boolean(session) });
+    if (session)
       return Response.redirect(
-        split && url.pathname === "/"
-          ? `${originOf(url.origin, "go")}/${url.search}`
-          : new URL(
-              url.pathname === "/signin"
-                ? signInDestination(url.searchParams)
-                : safeReturnPath(`/${url.search}`),
-              url,
-            ).href,
+        new URL(
+          homepage
+            ? safeReturnPath(`/${url.search}`)
+            : signInDestination(url.searchParams),
+          url,
+        ).href,
         302,
       );
-    // A bare / is the marketing page; a link naming a server or a destination still gets the sign-in screen.
-    if (
-      url.pathname === "/" &&
-      !url.searchParams.has("guild") &&
-      !url.searchParams.has("next")
-    )
-      return marketingPage(env, url.origin);
     const next = signInDestination(url.searchParams);
     return signInPage(next, await signedServer(env, next), url.origin);
   }
