@@ -22,10 +22,11 @@ export const sizes = [
 const calledOff = (item) => ["cancelled", "postponed"].includes(item.status);
 export const browser = await chromium.launch({ headless: true });
 
-export async function open(size, setup) {
+export async function open(size, setup, { hasTouch = false } = {}) {
   const [, width, height] = size;
   const context = await browser.newContext({
     viewport: { width, height },
+    hasTouch,
     reducedMotion: "reduce",
   });
   const page = await context.newPage();

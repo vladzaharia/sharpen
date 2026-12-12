@@ -65,7 +65,10 @@ export function Steps({
   step,
   onStep,
   game,
+  home,
 }: {
+  /** The tour leaves the board for the other anchors. */
+  home?: boolean;
   step: GameStep;
   onStep: (step: GameStep) => void;
   game: StepGame;
@@ -110,9 +113,11 @@ export function Steps({
               data-tour={
                 key === "lineup"
                   ? "gd-step-lineup"
-                  : key === "roll"
-                    ? "gd-step-roll"
-                    : "gd-step-after"
+                  : home
+                    ? undefined
+                    : key === "roll"
+                      ? "gd-step-roll"
+                      : "gd-step-after"
               }
               aria-current={key === step ? "step" : undefined}
               onClick={() => onStep(key)}
