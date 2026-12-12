@@ -1,5 +1,10 @@
 import type { Choice } from "./client";
+import styles from "./session-work.css?url";
 import { Field, Options } from "./ui";
+
+export function WorkStyles() {
+  return <link rel="stylesheet" href={styles} precedence="work" />;
+}
 
 export type WorkTarget = { kind: "adhoc" } | { kind: "event"; id: string };
 

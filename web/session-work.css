@@ -1,0 +1,150 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  .session-work {
+    container: session-work / inline-size;
+  }
+  .session-work__columns,
+  .session-work__roster {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+    min-inline-size: 0;
+    gap: var(--space);
+  }
+  .session-work__columns {
+    row-gap: 24px;
+  }
+  .session-work__roster {
+    gap: clamp(10px, 1dvw, 14px);
+  }
+  .session-work__heading,
+  .ring-usage footer,
+  .ring-usage dl div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-sm);
+    overflow-wrap: anywhere;
+  }
+  .session-work__heading .button--quiet,
+  .ring-usage :where(footer) .button {
+    padding-inline: var(--space-sm);
+    margin-inline-end: calc(-1 * var(--space-sm));
+  }
+  .session-work .filter-bar {
+    margin: 0;
+    gap: var(--space);
+  }
+  .skate-actions {
+    display: grid;
+    gap: clamp(8px, 1dvw, 14px);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  }
+  .skate-actions .button {
+    padding-inline: var(--space-sm);
+  }
+
+  /* The roster uses the same row as Sessions, without the extra action cell. */
+  .roster-skates {
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+    padding-inline: clamp(10px, 3dvw, 16px);
+  }
+  :is(.session-skates, .roster-skates) .list-row__badge {
+    pointer-events: none;
+  }
+  .roster-skates .list-rows .list-row {
+    min-block-size: max(68px, var(--control-height));
+    padding-inline: 0;
+  }
+  .roster-skates .list-rows > ul {
+    column-gap: clamp(6px, 2.2dvw, 14px);
+    grid-template-columns: 2rem minmax(0, 1fr) 16px;
+  }
+  .roster-skates .list-row__last {
+    grid-column: -2;
+  }
+  .session-skates .list-row__lead .jersey-disc {
+    --plate: 32px;
+  }
+  @container list-rows (min-width: 18rem) {
+    .roster-skates .list-rows > ul {
+      grid-template-columns: 2rem minmax(0, 1fr) auto 16px;
+    }
+    .roster-skates .list-row__end {
+      display: contents;
+    }
+    .roster-skates .list-row__badge {
+      display: flex;
+      justify-content: flex-end;
+      grid-row: 1;
+    }
+  }
+
+  .ring-usage {
+    min-inline-size: 0;
+    font-size: var(--text-action);
+    font-variant-numeric: tabular-nums;
+  }
+  .ring-usage > .session-work__heading {
+    padding-block-end: var(--space-sm);
+  }
+  .ring-usage__group,
+  .ring-usage footer {
+    border-block-start: 1px solid var(--line);
+  }
+  .ring-usage__group {
+    padding-block: var(--space-sm);
+  }
+  .ring-usage__group header {
+    padding-block: var(--space-sm);
+    font-size: var(--text-md);
+  }
+  .ring-usage__group h3 {
+    font-size: 1.5rem;
+    font-stretch: var(--display-width);
+    font-weight: var(--display-weight);
+    font-family: var(--font-display);
+  }
+  .ring-usage dl,
+  .ring-usage dd {
+    margin: 0;
+  }
+  .ring-usage dl div {
+    min-block-size: calc(var(--control-height) - 4px);
+    padding-block: var(--space-sm);
+  }
+  .ring-usage dt {
+    font-weight: var(--weight-strong);
+  }
+  .ring-usage dd {
+    color: var(--dim);
+  }
+  .ring-usage footer {
+    padding-block-start: var(--space-sm);
+    font-size: var(--text-sm);
+  }
+  @container session-work (min-width: 58rem) {
+    .session-work__columns {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      column-gap: clamp(24px, 3.2dvw, 46px);
+    }
+    .ring-usage {
+      border-radius: var(--radius-panel);
+      padding: 24px;
+      background: var(--surface);
+    }
+    .ring-usage > .session-work__heading {
+      padding-block-end: 14px;
+    }
+    .ring-usage__group {
+      padding-block: var(--space);
+    }
+    .ring-usage footer {
+      padding-block-start: var(--space);
+    }
+  }
+}

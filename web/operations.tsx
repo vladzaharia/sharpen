@@ -21,13 +21,14 @@ import { packOf } from "../src/stick-puck/packs";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, dashboardQuery, settingsQuery } from "./client";
 import { DashboardContent, download } from "./dashboard";
-import { BookingRow, WalkInRow } from "./event-reservations";
+import { BookingRow, SkateList, WalkInRow } from "./event-reservations";
 import { PageActions } from "./list";
 import { DateOverview } from "./overview";
 import { RepeatFields } from "./repeat";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { useSessionClock } from "./session-clock";
 import { ownOf } from "./settings/data";
+import { WorkStyles } from "./sharpening";
 import { Segmented } from "./team/segmented";
 import {
   Button,
@@ -509,51 +510,60 @@ function SessionsContent({ data }: { data: Dashboard }) {
         <div className="session-body stack">
           {session.reservations.length === 0 &&
             !session.unreservedWork?.length && <Empty>No reservations.</Empty>}
-          {session.reservations.map((booking) => {
-            const done = Boolean(booking.completed_at);
-            return (
-              <div className="session-booking" key={booking.slot}>
-                <BookingRow
-                  booking={{
-                    ...booking,
-                    name: booking.player_name ?? booking.name,
-                    number: booking.player_number,
-                  }}
-                  render={workLink(booking.user_id)}
-                />
-                {done ? (
-                  <Button
-                    variant="quiet"
-                    onClick={() =>
-                      show({
-                        kind: "complete",
-                        session,
-                        booking,
-                        correct: true,
-                      })
+          {(session.reservations.length > 0 ||
+            Boolean(session.unreservedWork?.length)) && (
+            <SkateList actions>
+              {session.reservations.map((booking) => {
+                const done = Boolean(booking.completed_at);
+                return (
+                  <BookingRow
+                    key={booking.slot}
+                    booking={{
+                      ...booking,
+                      name: booking.player_name ?? booking.name,
+                      number: booking.player_number,
+                    }}
+                    open={workLink(booking.user_id)}
+                    time={`Slot ${booking.slot + 1}`}
+                    action={
+                      done ? (
+                        <Button
+                          variant="quiet"
+                          onClick={() =>
+                            show({
+                              kind: "complete",
+                              session,
+                              booking,
+                              correct: true,
+                            })
+                          }
+                        >
+                          Correct
+                        </Button>
+                      ) : (
+                        !session.cancelled && (
+                          <Button
+                            onClick={() =>
+                              show({ kind: "complete", session, booking })
+                            }
+                          >
+                            Complete
+                          </Button>
+                        )
+                      )
                     }
-                  >
-                    Correct
-                  </Button>
-                ) : (
-                  !session.cancelled && (
-                    <Button
-                      onClick={() =>
-                        show({ kind: "complete", session, booking })
-                      }
-                    >
-                      Complete
-                    </Button>
-                  )
-                )}
-              </div>
-            );
-          })}
-          {session.unreservedWork?.map((entry) => (
-            <div className="session-booking" key={entry.user_id}>
-              <WalkInRow work={entry} render={workLink(entry.user_id)} />
-            </div>
-          ))}
+                  />
+                );
+              })}
+              {session.unreservedWork?.map((entry) => (
+                <WalkInRow
+                  key={entry.user_id}
+                  work={entry}
+                  open={workLink(entry.user_id)}
+                />
+              ))}
+            </SkateList>
+          )}
           {(delivery === "failed" || delivery === "retrying") && (
             <Notice tone={delivery === "retrying" ? "warning" : "error"}>
               {delivery === "retrying"
@@ -638,6 +648,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
   };
   return (
     <>
+      <WorkStyles />
       <PageHeading title="Sessions">
         {scheduler && (
           <PageActions
