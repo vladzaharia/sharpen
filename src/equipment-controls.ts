@@ -23,7 +23,12 @@ export async function connectEquipment(
   if (sourceGuildId && sourceGuildId !== "own") {
     if (!isSnowflake(sourceGuildId) || sourceGuildId === guildId)
       throw new InputError("Choose another server or own equipment.");
-    const sourceActor = await guildActor({ id: actor.id }, sourceGuildId, env);
+    const sourceActor = await guildActor(
+      { id: actor.id },
+      sourceGuildId,
+      env,
+      true,
+    );
     if (!sourceActor || !isAdmin(sourceActor))
       throw new InputError("You must manage both servers to share equipment.");
     const descriptor = await env.WORKSHOPS.getByName(

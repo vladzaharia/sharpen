@@ -31,6 +31,7 @@ import {
   leagueJobResponse,
   runLeagueJobs,
   syncNow,
+  uploadFile,
 } from "../src/team/league/jobs";
 import type { FeedResponse } from "../src/team/league/provider";
 import { takeDressed } from "../src/team/league/sheet";
@@ -589,6 +590,18 @@ describe("served counting in the Workshop", () => {
       stop();
     }));
 
+  it("applies the local date boundary to a game at midnight", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g1", 1, { confirmed: true });
+      addGame(sql, blue, "g2", 2, { confirmed: true });
+      sql.exec(
+        "UPDATE games SET starts_at = ?, local_time = '00:00' WHERE id = 'g2'",
+        Date.UTC(2026, 11, 2, 8) / 1000,
+      );
+      enter(sql, blue, "p1", 1, 1);
+      expect(brief(sql)).toEqual(["p1 g1 league-decides", "p1 g2 served"]);
+    }));
+
   it("recounts on a game change, only for the people of that game's team", () =>
     inServer(({ sql, blue, red }) => {
       bystander(sql, red);
@@ -627,6 +640,29 @@ describe("served counting in the Workshop", () => {
           reason: "absent",
         }),
       ]);
+    }));
+
+  it("recounts immediately when an uploaded manual sheet identifies a suspended player", () =>
+    inServer(({ sql, storage, blue }) => {
+      addGame(sql, blue, "g2", 2, { source: "manual" });
+      enter(sql, blue, "p1", 1, 1);
+      enter(sql, blue, "p2", 1, 1);
+      expect(brief(sql)).toEqual([
+        "p1 g2 league-decides",
+        "p2 g2 league-decides",
+      ]);
+      uploadFile(
+        { storage },
+        manager,
+        {
+          teamId: blue,
+          kind: "sheet",
+          gameId: "g2",
+          text: "player,Skater 1,,0,0,0",
+        },
+        NOW * 1000,
+      );
+      expect(brief(sql)).toEqual(["p1 g2 not-served", "p2 g2 served"]);
     }));
 
   it("recounts on a Game Day mark and confirmation", () =>

@@ -135,7 +135,12 @@ function linesOf(sheet: LeagueSheetRecord, side: Side) {
     );
   for (const g of sheet.goalies.filter((g) => g.side === side))
     if (!lines.has(normalizeName(g.name)))
-      lines.set(normalizeName(g.name), `${name(g.name)} ${g.goalsAgainst} GA`);
+      lines.set(
+        normalizeName(g.name),
+        g.goalsAgainst === null
+          ? name(g.name)
+          : `${name(g.name)} ${g.goalsAgainst} GA`,
+      );
   const names = new Map<string, string>();
   for (const p of [...sheet.players, ...sheet.goalies])
     names.set(p.playerRef, p.name);
@@ -740,6 +745,7 @@ export function applySheet(
   // A hand-made game has no league roster and no attendance to change: its lines are matched to the team's own players.
   if (game.provider === LOCAL) {
     matchLocalLines(sql, game, sheet, refs.side);
+    recountGame(sql, game.id, now);
     return result;
   }
   const { people, unmatched, count } = matchDressed(

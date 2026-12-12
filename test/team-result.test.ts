@@ -527,6 +527,73 @@ describe("result post through the alarm", () => {
 });
 
 describe("a game that is already final and posted", () => {
+  it("edits the original published message once when a withdrawn result returns, even after a day", async () => {
+    const message = nextId();
+    const newChannel = nextId();
+    await inServer((core, sql) => {
+      recordVerified(core.storage, [channelId, newChannel]);
+      sql.exec("UPDATE teams SET channel_id = ? WHERE id = 't1'", newChannel);
+      sql.exec(
+        "UPDATE games SET status = 'scheduled', final_at = ? WHERE id = 'g1'",
+        NOW - 2 * 86400,
+      );
+      sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, revision, published_revision, published_phase, next_attempt, module, subject) VALUES (?, 'game-result', ?, ?, 0, 0, 1, 0, 'final', 0, 'team', 'g1')",
+        resultPostId("g1"),
+        channelId,
+        message,
+      );
+    });
+    const edits: Array<{ path: string; method: string; mentions: unknown }> =
+      [];
+    outbound.mockImplementation(async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      if (path.includes("/channels/") && init?.body) {
+        edits.push({
+          path,
+          method: String(init.method),
+          mentions: JSON.parse(String(init.body)).allowed_mentions,
+        });
+      }
+      return Response.json({ id: message });
+    });
+    await alarm();
+    expect(
+      await inServer(
+        (_, sql) =>
+          sql
+            .exec("SELECT active FROM posts WHERE id = ?", resultPostId("g1"))
+            .one().active,
+      ),
+    ).toBe(0);
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE games SET status = 'final', goals_for = 4 WHERE id = 'g1'",
+      ),
+    );
+    await evictDurableObject(workshop());
+    await alarm();
+    await alarm();
+    expect(edits).toEqual([
+      {
+        path: expect.stringContaining(
+          `/channels/${channelId}/messages/${message}`,
+        ),
+        method: "PATCH",
+        mentions: { parse: [] },
+      },
+    ]);
+    // A permanent Discord error (including deletion) stays retired.
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE posts SET active = 0, last_error = 'Announcement was deleted.' WHERE id = ?",
+        resultPostId("g1"),
+      ),
+    );
+    await alarm();
+    expect(edits).toHaveLength(1);
+  });
+
   it("keeps its final_at and sends no second post when a league re-sync changes it", async () => {
     const at = await inServer(() => Math.floor(Date.now() / 1000));
     const stamped = at - 2 * HOUR;

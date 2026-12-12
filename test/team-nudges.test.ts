@@ -817,6 +817,36 @@ describe("DM answer buttons", () => {
     expect(left).toBeNull();
   });
 
+  it("accepts a DM attendance change only after screening and timeouts clear", async () => {
+    expectLogs("dm_interaction_refused");
+    await seed();
+    const g = await game(nowSeconds() + 86400);
+    for (const state of [
+      { pending: true },
+      {
+        communication_disabled_until: new Date(
+          Date.now() + 60000,
+        ).toISOString(),
+      },
+    ]) {
+      outbound.mockImplementation(async () =>
+        Response.json({ roles: [role], ...state }),
+      );
+      expect(text(await workshop().handleDm(press("in", g)))).toContain(
+        "Discord server access required",
+      );
+      expect(await status(g, pa.id)).toBeUndefined();
+    }
+    outbound.mockImplementation(async () =>
+      Response.json({
+        roles: [role],
+        communication_disabled_until: new Date(Date.now() - 1000).toISOString(),
+      }),
+    );
+    await workshop().handleDm(press("in", g));
+    expect((await status(g, pa.id))?.status).toBe("in");
+  });
+
   it("refuses someone who is not on the team and a game from another server", async () => {
     expectLogs("dm_interaction_refused");
     await seed();

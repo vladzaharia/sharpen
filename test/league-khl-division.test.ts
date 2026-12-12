@@ -21,6 +21,8 @@ import { type PlanGate, planJobs } from "../src/team/league/sync";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import standings10a from "./fixtures/khl/division_standings_10a.html?raw";
 import standings10b from "./fixtures/khl/division_standings_10b.html?raw";
+import schedule from "./fixtures/khl/division_team_schedule.html?raw";
+import otherSchedule from "./fixtures/khl/division_team_schedule_24005.html?raw";
 import stats10a from "./fixtures/khl/division_team_stats_22824.html?raw";
 import stats10b from "./fixtures/khl/division_team_stats_24004.html?raw";
 import statsEmpty from "./fixtures/khl/division_team_stats_empty.synth.html?raw";
@@ -150,6 +152,7 @@ describe("the division pages", () => {
     for (const path of [
       "/standings/5033/?season=2143",
       "/team/24004/stats/?season=2143",
+      "/team/24004/schedule/?season=2143",
     ])
       expect(allowed(rules, path)).toBe(true);
   });
@@ -283,7 +286,11 @@ async function readDivision(run: Run, now = NOW) {
           ? path.includes("/2421/")
             ? standings10a
             : standings10b
-          : (answers[path.slice(0, 12)] ?? stats10a),
+          : path.includes("/schedule/")
+            ? path.includes("/24005/")
+              ? otherSchedule
+              : schedule
+            : (answers[path.slice(0, 12)] ?? stats10a),
         now + round * 20,
       );
     }
@@ -304,8 +311,24 @@ describe("the division read of the league", () => {
         "https://krakenhockeyleague.com/team/24004/stats/?season=2143",
         "https://krakenhockeyleague.com/team/24005/stats/?season=2143",
       ]);
+      expect(asked.slice(4, 6)).toEqual([
+        "https://krakenhockeyleague.com/team/24004/schedule/?season=2143",
+        "https://krakenhockeyleague.com/team/24005/schedule/?season=2143",
+      ]);
+      expect(
+        run.sql
+          .exec(
+            "SELECT home_ref, away_ref, home_score, away_score FROM division_results WHERE division_ref = '10B' AND game_ref = '57325'",
+          )
+          .one(),
+      ).toMatchObject({
+        home_ref: "24004",
+        away_ref: "20923",
+        home_score: 0,
+        away_score: 14,
+      });
       // Thin, so the nearest neighbour is read next, straight at the standings page the menu stored for it.
-      expect(asked[4]).toBe(
+      expect(asked[6]).toBe(
         "https://krakenhockeyleague.com/standings/2421/?season=2143",
       );
       expect(count(run.sql, "division_pages")).toBeGreaterThan(20);
@@ -354,7 +377,7 @@ describe("the division read of the league", () => {
           .map((row) => row.team_id);
       run.sql.exec("DELETE FROM lineup_dirty");
       run.answer(team as string, stats10b, NOW + 40);
-      expect(dirty()).toEqual(["t1"]);
+      expect(dirty()).toEqual([]);
       run.sql.exec("DELETE FROM lineup_dirty");
       run.answer(team as string, stats10b, NOW + 40);
       expect(dirty()).toEqual([]);
@@ -398,7 +421,7 @@ describe("the division read of the league", () => {
       expect(count(run.sql, "division_reads")).toBe(0);
     }));
 
-  it("counts a team stats page that is not there as a read of the division", () =>
+  it("leaves a division unread when its team stats page is missing", () =>
     inServer(async (run) => {
       seed(run.sql);
       run.plan();
@@ -423,7 +446,7 @@ describe("the division read of the league", () => {
         } as FeedResponse,
         NOW + 40,
       );
-      expect(count(run.sql, "division_reads")).toBe(1);
+      expect(count(run.sql, "division_reads")).toBe(0);
     }));
 
   it("keeps a team that has played no games without rows", () =>

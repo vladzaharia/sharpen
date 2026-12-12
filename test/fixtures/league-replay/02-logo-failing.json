@@ -193,6 +193,72 @@
       "requested_by": null
     },
     {
+      "id": "sheet-backfill:game-56740#1:1893528000:scoresheet",
+      "team_id": "t1",
+      "kind": "sheet-backfill",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-56740#1",
+        "gameRef": "56740",
+        "page": "scoresheet",
+        "round": "backfill"
+      },
+      "due_at": 1893530220,
+      "cls": 0,
+      "state": "done",
+      "request_key": null,
+      "attempts": 0,
+      "last_error": "not published",
+      "requested_by": null
+    },
+    {
+      "id": "sheet-backfill:game-56740#1:1893528000:summary",
+      "team_id": "t1",
+      "kind": "sheet-backfill",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-56740#1",
+        "gameRef": "56740",
+        "page": "summary",
+        "round": "backfill"
+      },
+      "due_at": 1893530220,
+      "cls": 0,
+      "state": "done",
+      "request_key": null,
+      "attempts": 0,
+      "last_error": "not published",
+      "requested_by": null
+    },
+    {
+      "id": "sheet-backfill:game-56740#1:1893528000:team-stats",
+      "team_id": "t1",
+      "kind": "sheet-backfill",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-56740#1",
+        "gameRef": "56740",
+        "page": "team-stats",
+        "round": "backfill"
+      },
+      "due_at": 1893530220,
+      "cls": 0,
+      "state": "done",
+      "request_key": null,
+      "attempts": 0,
+      "last_error": "not published",
+      "requested_by": null
+    },
+    {
       "id": "suspensions:khl:9941:d2030-01-02:p1",
       "team_id": "t1",
       "kind": "suspensions",
@@ -294,8 +360,8 @@
         "name": "",
         "kind": "regular",
         "state": "imported",
-        "started_at": null,
-        "started_by": null,
+        "started_at": 1893529800,
+        "started_by": "100000000000000004",
         "first_game_at": 1892512800,
         "last_game_at": 1895619600,
         "discovered_at": 1893528010,
@@ -701,6 +767,33 @@
       },
       {
         "id": 12,
+        "job_id": "sheet-backfill:game-56740#1:1893528000:scoresheet",
+        "team_id": "t1",
+        "kind": "sheet-backfill",
+        "outcome": "applied",
+        "detail": "{\"error\":\"not published\"}",
+        "at": 1893530460
+      },
+      {
+        "id": 13,
+        "job_id": "sheet-backfill:game-56740#1:1893528000:summary",
+        "team_id": "t1",
+        "kind": "sheet-backfill",
+        "outcome": "applied",
+        "detail": "{\"error\":\"not published\"}",
+        "at": 1893530470
+      },
+      {
+        "id": 14,
+        "job_id": "sheet-backfill:game-56740#1:1893528000:team-stats",
+        "team_id": "t1",
+        "kind": "sheet-backfill",
+        "outcome": "applied",
+        "detail": "{\"error\":\"not published\"}",
+        "at": 1893530480
+      },
+      {
+        "id": 15,
         "job_id": "logo:khl:9941:15309:Orcas-Logo.png",
         "team_id": "t1",
         "kind": "logo",
@@ -718,9 +811,9 @@
   "feed": {
     "kv": {
       "hold": {
-        "until": 1893533100000,
+        "until": 1893532680000,
         "reason": "error",
-        "step": 4
+        "step": 1
       },
       "lastSent": 1893532620000,
       "robots": {
@@ -777,6 +870,28 @@
         "expires_at": 1893531610100
       },
       {
+        "key": "khl:scoresheet:56740",
+        "url": "https://krakenhockeyleague.com/scoresheet-complete/56740",
+        "status": 404,
+        "etag": null,
+        "last_modified": null,
+        "body_bytes": null,
+        "body_hash": null,
+        "fetched_at": 1893530460000,
+        "expires_at": 1893534060000
+      },
+      {
+        "key": "khl:summary:56740",
+        "url": "https://krakenhockeyleague.com/game/56740/summary",
+        "status": 404,
+        "etag": null,
+        "last_modified": null,
+        "body_bytes": null,
+        "body_hash": null,
+        "fetched_at": 1893530470000,
+        "expires_at": 1893534070000
+      },
+      {
         "key": "khl:suspensions:1",
         "url": "https://krakenhockeyleague.com/suspensions/?page=1",
         "status": 200,
@@ -797,6 +912,17 @@
         "body_hash": "57bfb692f33f2248e4a7b0211d49097dabf4b40ab8124eb7e2262d9f7aac0c91",
         "fetched_at": 1893528190100,
         "expires_at": 1893531790100
+      },
+      {
+        "key": "khl:team-stats:56740",
+        "url": "https://krakenhockeyleague.com/game/56740/team-stats",
+        "status": 404,
+        "etag": null,
+        "last_modified": null,
+        "body_bytes": null,
+        "body_hash": null,
+        "fetched_at": 1893530480000,
+        "expires_at": 1893534080000
       }
     ],
     "deliveries": [],
@@ -818,6 +944,12 @@
         "guild_id": "*",
         "cls": 5,
         "count": 1
+      },
+      {
+        "day": "2030-01-01",
+        "guild_id": "100000000000000002",
+        "cls": 0,
+        "count": 3
       },
       {
         "day": "2030-01-01",
@@ -866,6 +998,42 @@
         }
       },
       {
+        "jobId": "sheet-backfill:game-56740#1:1893528000:scoresheet",
+        "response": {
+          "key": "khl:scoresheet:56740",
+          "status": 404,
+          "fetchedAt": 1893530460000,
+          "fromCache": false,
+          "body": {
+            "chars": 0
+          }
+        }
+      },
+      {
+        "jobId": "sheet-backfill:game-56740#1:1893528000:summary",
+        "response": {
+          "key": "khl:summary:56740",
+          "status": 404,
+          "fetchedAt": 1893530470000,
+          "fromCache": false,
+          "body": {
+            "chars": 0
+          }
+        }
+      },
+      {
+        "jobId": "sheet-backfill:game-56740#1:1893528000:team-stats",
+        "response": {
+          "key": "khl:team-stats:56740",
+          "status": 404,
+          "fetchedAt": 1893530480000,
+          "fromCache": false,
+          "body": {
+            "chars": 0
+          }
+        }
+      },
+      {
         "jobId": "logo:khl:9941:15309:Orcas-Logo.png",
         "response": {
           "key": "khl:logo:Orcas-Logo.png",
@@ -881,8 +1049,15 @@
     "robots": 1,
     "fetched": [
       "/hockey/images/teamlogos100/Orcas-Logo.png",
+      "/scoresheet-complete/56740",
+      "/game/56740/summary",
+      "/game/56740/team-stats",
       "/hockey/images/teamlogos100/Orcas-Logo.png"
     ],
-    "unrouted": []
+    "unrouted": [
+      "/scoresheet-complete/56740",
+      "/game/56740/summary",
+      "/game/56740/team-stats"
+    ]
   }
 }

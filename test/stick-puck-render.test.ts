@@ -581,7 +581,7 @@ describe("continuation split", () => {
     expect(() => splitDays(broken, 2)).toThrow("boom");
   });
 
-  it("throws when one day alone breaks a limit", () => {
+  it("continues a busy day between sessions and keeps every time and its names together", () => {
     const week = arenaWeek("snoking-renton", 3, 97);
     const huge = {
       ...week,
@@ -593,7 +593,19 @@ describe("continuation split", () => {
       })),
     };
     for (const s of huge.sessions) huge.going.set(sessionKey(s), goerIds(3));
-    expect(() => partsFor(huge, 1)).toThrow("stick-puck arena does not fit");
+    const parts = partsFor(huge, 1);
+    expect(parts).toBeGreaterThan(1);
+    const messages = parted(huge, parts);
+    for (const [index, message] of messages.entries()) {
+      within(message);
+      expect(hasButton(message)).toBe(index === messages.length - 1);
+      expect(texts(message).join("\n")).toContain("**Mon, Dec 14**");
+    }
+    const rendered = messages.flatMap(texts).join("\n");
+    const starts = [...rendered.matchAll(/<t:(\d+):t> to/g)].map((match) =>
+      Number(match[1]),
+    );
+    expect(starts).toEqual(huge.sessions.map((session) => session.startsAt));
   });
 });
 

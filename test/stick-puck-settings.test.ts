@@ -606,14 +606,15 @@ describe("what a save starts", () => {
     vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
     const sessions = RINKS.flatMap((id) => arenaWeek(id, 0).sessions);
     const base = sessions.find((x) => x.rinkId === "snoking-renton") as Session;
-    // Enough sessions on one day to break the message limits; each more only adds layout time.
-    const huge = Array.from({ length: 90 }, (_, i) => ({
+    // A day can paginate, but a single surface label longer than a Discord message cannot.
+    const oversized = {
       ...base,
-      ref: `huge-${i}`,
-    }));
+      ref: "oversized-surface",
+      surface: "A".repeat(4100),
+    };
     const snapshot = {
       from: "2026-12-14",
-      sessions: [...sessions, ...huge],
+      sessions: [...sessions, oversized],
       version: "huge",
       rinks: RINKS.map((id) => ({
         id,

@@ -1517,6 +1517,85 @@ describe("Player API routes", () => {
       { headers: { Cookie: cookie } },
     );
 
+  it("applies the viewer's team and sub access before limiting games", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    const now = Math.floor(Date.now() / 1000);
+    const tomorrow = now + 86400;
+    const upcoming = await addGame(tomorrow + 3600, "t1");
+    const last = await addGame(now - 7 * 86400, "t1", {
+      status: "final",
+      goals: [3, 2],
+    });
+    const sub = await addGame(tomorrow + 1800, "t2");
+    await inServer((sql) => {
+      sql.exec("UPDATE profiles SET registered_at = 1 WHERE person_id = 'me'");
+      // More than one page of earlier upcoming games and newer results on another team.
+      for (const [status, start] of [
+        ["scheduled", tomorrow],
+        ["final", now - 3 * 86400],
+      ] as const)
+        sql.exec(
+          `WITH RECURSIVE nums(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM nums WHERE n < 61)
+           INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+           SELECT ? || n, 't2', ? + n, ? + n + 3600, ?, '2030-01-01', '12:00', 'Wolves', 'manual', ?, 0, 0 FROM nums`,
+          status,
+          start,
+          start,
+          ZONE,
+          status,
+        );
+      sql.exec(
+        `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, person_id, sheet_name, goals, assists, source, sheet_hash, fetched_at)
+         SELECT 'team', team_id, id, 'mate', team_id, 'mate', 'Mate', 1, 0, 'upload', 'h', 0 FROM games WHERE status = 'final'`,
+      );
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('s', ?, 'skater', 'all', 'asking', 'mate', 0)",
+        sub,
+      );
+      sql.exec(
+        "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, asked_at, until) VALUES ('s', 'me', 0, 'asked', 0, ?)",
+        tomorrow,
+      );
+    });
+    const cookie = await login([PLAYER_ROLE]);
+    const upcomingGames = async (signed: string) => {
+      const response = await get("/api/player/games?segment=upcoming", signed);
+      expect(response.status).toBe(200);
+      return ((await response.json()) as PlayerGames).games.map((g) => g.id);
+    };
+    expect(await upcomingGames(cookie)).toEqual([sub, upcoming]);
+    const results = await get("/api/player/games?segment=results", cookie);
+    expect(
+      ((await results.json()) as PlayerGames).games.map((g) => g.id),
+    ).toEqual([last]);
+    const home = (await (
+      await get("/api/player", cookie)
+    ).json()) as PlayerHome;
+    expect(home.hero?.game.id).toBe(upcoming);
+    expect(home.lastGame?.id).toBe(last);
+    const me = (await (await get("/api/player/me", cookie)).json()) as PlayerMe;
+    expect(me.nextGame?.id).toBe(upcoming);
+    const other = (await (
+      await get("/api/player/players/mate", cookie)
+    ).json()) as PlayerProfile;
+    expect(other.nextTogether?.game.id).toBe(upcoming);
+    expect(other.lastGames.map((game) => game.gameId)).toEqual([last]);
+    const noRoles = await login([]);
+    expect(await upcomingGames(noRoles)).toEqual([sub]);
+    expect((await get(`/api/player/games/${upcoming}`, noRoles)).status).toBe(
+      404,
+    );
+    expect((await get(`/api/player/games/${sub}`, noRoles)).status).toBe(200);
+    await inServer((sql) =>
+      sql
+        .exec("UPDATE sub_ask_people SET state = 'declined' WHERE ask_id = 's'")
+        .toArray(),
+    );
+    expect(await upcomingGames(noRoles)).toEqual([]);
+    expect((await get(`/api/player/games/${sub}`, noRoles)).status).toBe(404);
+  });
+
   it("phone and skate details appear only in the authenticated player's own read", async () => {
     await workshop().bootstrap(guildId);
     await seed();

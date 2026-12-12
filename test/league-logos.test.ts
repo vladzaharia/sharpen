@@ -17,7 +17,7 @@ import {
   retryLogo,
   syncLeagueLogos,
 } from "../src/team/league/logos";
-import type { FeedResponse, PageKind } from "../src/team/league/provider";
+import type { FeedResponse } from "../src/team/league/provider";
 import { khlProvider } from "../src/team/league/sources/khl/khl";
 import { planJobs } from "../src/team/league/sync";
 import { imageProblem } from "../src/team/league/util";
@@ -43,7 +43,7 @@ const LEAGUE = "9941";
 const SEASON = "77";
 const OURS = "990001";
 const THEIRS = "990002";
-const FULL = { scope: "full" as const, disallowed: [] as PageKind[] };
+const FULL = { scope: "full" as const, disallowed: [] as string[] };
 
 // Images are built here, never fetched: a PNG, a JPEG and a GIF with real headers.
 const png = (width: number, height: number, ...rest: (number | number[])[]) =>

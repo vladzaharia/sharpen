@@ -10,6 +10,7 @@ import {
   GamedayRefusal,
   gamedayTeam,
   type OpResult,
+  refusing,
   resolveGame,
   revisionOf,
   touchGame,
@@ -21,9 +22,9 @@ import {
   decideOp,
   type GameCaller,
   ownGame,
-  refusing,
 } from "./gameday-games";
 import { retryGamePost } from "./games";
+import { personOf } from "./positions";
 import { adoptMethod } from "./roster";
 import { seedRules } from "./rules/store";
 import { answerSchedule } from "./schedule-alerts";
@@ -50,8 +51,6 @@ export const CAPTAIN_ACTIONS = [
 export type CaptainAction = (typeof CAPTAIN_ACTIONS)[number];
 export const isCaptainAction = (action: unknown): action is CaptainAction =>
   CAPTAIN_ACTIONS.includes(action as CaptainAction);
-
-type Sql = GameCaller["core"]["storage"]["sql"];
 
 function retry(
   caller: GameCaller,
@@ -136,14 +135,6 @@ function decide(
     revision: revisionOf(sql, stands.id),
   };
 }
-
-const personOf = (sql: Sql, discordId: string) =>
-  sql
-    .exec<{ person_id: string }>(
-      "SELECT person_id FROM profiles WHERE discord_id = ?",
-      discordId,
-    )
-    .toArray()[0]?.person_id;
 
 /** The `susp-*` call as the team's Captain: the dashboard's function, its rules and refusals. */
 function suspension(

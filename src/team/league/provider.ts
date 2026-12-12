@@ -14,43 +14,9 @@ export type Capability =
   | "playerHome"
   | "restricted"
   | "divisionStats";
-export type PageKind =
-  | "robots"
-  | "schedule"
-  | "ticker"
-  | "logo"
-  | "rules-file"
-  | "roster"
-  | "preview"
-  | "summary"
-  | "scoresheet"
-  | "team-stats"
-  | "suspensions"
-  | "player-home"
-  | "restricted"
-  | "division";
-
-export type JobKind =
-  | "robots"
-  | "season-import"
-  | "schedule-check"
-  | "results"
-  | "season-probe"
-  | "logo"
-  | "rules-file"
-  | "roster"
-  | "preview"
-  | "game-sheet"
-  | "sheet-backfill"
-  | "suspensions"
-  | "player-home"
-  | "restricted-list"
-  | "division-stats"
-  | "upload";
-
 /** One unit of league work (5.5). The refs are the provider's own ids as strings. */
 export type SyncJob = {
-  kind: JobKind;
+  kind: string;
   seasonRef?: string;
   leagueTeamRef?: string;
   gameRef?: string;
@@ -89,7 +55,7 @@ export interface LeagueProvider {
 export type FeedRequest = {
   key: string;
   url: string;
-  page: PageKind;
+  page: string;
   accept: "csv" | "json" | "html" | "text" | "image" | "pdf";
   ttlMs: number;
   maxBytes: number;
@@ -227,10 +193,11 @@ export type LeagueSheetRecord = {
     playerRef: string;
     name: string;
     number: string;
-    shotsAgainst: number;
-    goalsAgainst: number;
-    saves: number;
-    minutes: string;
+    /** Null when the publisher only supplies a team total. */
+    shotsAgainst: number | null;
+    goalsAgainst: number | null;
+    saves: number | null;
+    minutes: string | null;
   }[];
   goals: {
     seq: number;
@@ -279,7 +246,7 @@ export type LeagueDivisionRecord = {
     savePct: number | null;
     goalsAgainst: number;
   }[];
-  /** Final games. A source may supply none (the KHL does not yet): an empty list is "not read", never "no games". */
+  /** Final games with identified home and away teams. A source can omit results when its page covers only players. */
   results?: {
     gameRef: string;
     homeRef: string;

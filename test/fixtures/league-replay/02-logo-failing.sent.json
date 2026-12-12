@@ -193,6 +193,72 @@
       "requested_by": null
     },
     {
+      "id": "sheet-backfill:game-56740#1:1893528000:scoresheet",
+      "team_id": "t1",
+      "kind": "sheet-backfill",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-56740#1",
+        "gameRef": "56740",
+        "page": "scoresheet",
+        "round": "backfill"
+      },
+      "due_at": 1893530220,
+      "cls": 0,
+      "state": "waiting",
+      "request_key": "khl:scoresheet:56740",
+      "attempts": 0,
+      "last_error": null,
+      "requested_by": null
+    },
+    {
+      "id": "sheet-backfill:game-56740#1:1893528000:summary",
+      "team_id": "t1",
+      "kind": "sheet-backfill",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-56740#1",
+        "gameRef": "56740",
+        "page": "summary",
+        "round": "backfill"
+      },
+      "due_at": 1893530220,
+      "cls": 0,
+      "state": "waiting",
+      "request_key": "khl:summary:56740",
+      "attempts": 0,
+      "last_error": null,
+      "requested_by": null
+    },
+    {
+      "id": "sheet-backfill:game-56740#1:1893528000:team-stats",
+      "team_id": "t1",
+      "kind": "sheet-backfill",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-56740#1",
+        "gameRef": "56740",
+        "page": "team-stats",
+        "round": "backfill"
+      },
+      "due_at": 1893530220,
+      "cls": 0,
+      "state": "waiting",
+      "request_key": "khl:team-stats:56740",
+      "attempts": 0,
+      "last_error": null,
+      "requested_by": null
+    },
+    {
       "id": "suspensions:khl:9941:d2030-01-02:p1",
       "team_id": "t1",
       "kind": "suspensions",
@@ -294,8 +360,8 @@
         "name": "",
         "kind": "regular",
         "state": "imported",
-        "started_at": null,
-        "started_by": null,
+        "started_at": 1893529800,
+        "started_by": "100000000000000004",
         "first_game_at": 1892512800,
         "last_game_at": 1895619600,
         "discovered_at": 1893528010,
@@ -725,6 +791,60 @@
           "cls": 1
         },
         "cls": 1,
+        "due_at": 1893530220000,
+        "enqueued_at": 1893530220000,
+        "held": 0
+      },
+      {
+        "guild_id": "100000000000000002",
+        "key": "khl:scoresheet:56740",
+        "job_id": "sheet-backfill:game-56740#1:1893528000:scoresheet",
+        "request": {
+          "key": "khl:scoresheet:56740",
+          "url": "https://krakenhockeyleague.com/scoresheet-complete/56740",
+          "page": "scoresheet",
+          "accept": "html",
+          "ttlMs": 3600000,
+          "maxBytes": 1000000,
+          "cls": 0
+        },
+        "cls": 0,
+        "due_at": 1893530220000,
+        "enqueued_at": 1893530220000,
+        "held": 0
+      },
+      {
+        "guild_id": "100000000000000002",
+        "key": "khl:summary:56740",
+        "job_id": "sheet-backfill:game-56740#1:1893528000:summary",
+        "request": {
+          "key": "khl:summary:56740",
+          "url": "https://krakenhockeyleague.com/game/56740/summary",
+          "page": "summary",
+          "accept": "html",
+          "ttlMs": 3600000,
+          "maxBytes": 1000000,
+          "cls": 0
+        },
+        "cls": 0,
+        "due_at": 1893530220000,
+        "enqueued_at": 1893530220000,
+        "held": 0
+      },
+      {
+        "guild_id": "100000000000000002",
+        "key": "khl:team-stats:56740",
+        "job_id": "sheet-backfill:game-56740#1:1893528000:team-stats",
+        "request": {
+          "key": "khl:team-stats:56740",
+          "url": "https://krakenhockeyleague.com/game/56740/team-stats",
+          "page": "team-stats",
+          "accept": "html",
+          "ttlMs": 3600000,
+          "maxBytes": 1000000,
+          "cls": 0
+        },
+        "cls": 0,
         "due_at": 1893530220000,
         "enqueued_at": 1893530220000,
         "held": 0

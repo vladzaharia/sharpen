@@ -6,11 +6,11 @@ import {
   subChange,
   subsNotSaved,
 } from "../../../src/copy";
-import { ApiError, get, post } from "../../client";
+import { get, post } from "../../client";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import type { Op } from "../queue-store";
-import { useHome } from "./data";
+import { retryRead, useHome } from "./data";
 import { loadToday, todayKey } from "./game-actions";
 import { useOnline } from "./gameday";
 import { classifyGameday, sendFresh } from "./ops";
@@ -98,7 +98,7 @@ export function useSubsRead(guild: string, team: string, game: string | null) {
       }),
     refetchOnMount: "always",
     refetchInterval: online ? 10_000 : false,
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
+    retry: retryRead,
   });
 }
 

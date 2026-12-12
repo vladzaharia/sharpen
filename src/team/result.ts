@@ -8,7 +8,7 @@ import {
 } from "../copy";
 import { runModuleStep } from "../core/delivery";
 import type { Core, PostKind } from "../core/module";
-import { teamPostChannel } from "../core/slots";
+import { teamPostChannel, verifiedChannels } from "../core/slots";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { jerseyEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -31,7 +31,6 @@ import { quietAdjust } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
 const GREEN = 0x28a07c;
-const GREY = 0x747f8d;
 const HOUR = 3600;
 /** The result post waits for the first sheet attempt, never longer than this (8.3). */
 export const RESULT_WAIT = 3 * HOUR;
@@ -388,10 +387,8 @@ export function resultMessage(
       : []),
   ].join(" · ");
   const lines = [head];
-  let more = 0;
   if (sheet) {
     const goals = goalLines(game, sheet, (ref) => names.who(ref));
-    more = goals.more;
     lines.push(...goals.lines);
     if (goals.more)
       lines.push(
@@ -405,9 +402,8 @@ export function resultMessage(
     lines,
     finishedRow(withSheet(sql, game.id)),
     [],
-    isFinal(game) ? GREEN : GREY,
+    GREEN,
   );
-  void more;
   // Only the people the final text names: a cut ladder step leaves none behind.
   const content = JSON.stringify(message);
   return {
@@ -554,21 +550,38 @@ export function planResultPosts(core: Core, now: number): number {
       time.team.quietStart,
       time.team.quietEnd,
     );
+  const verified = verifiedChannels(core.storage);
   let planned = 0;
-  for (const row of sql
-    .exec<{ id: string; team_id: string; final_at: number }>(
-      `SELECT g.id, g.team_id, g.final_at FROM games g JOIN teams t ON t.id = g.team_id
-       WHERE g.status IN ('final', 'forfeit') AND g.archived_at IS NULL AND t.archived_at IS NULL
-         AND g.final_at > ?`,
+  const games = sql
+    .exec<{
+      id: string;
+      team_id: string;
+      final_at: number;
+      message_id: string | null;
+      channel_id: string | null;
+      publish_at: number | null;
+    }>(
+      `SELECT g.id, g.team_id, g.final_at, p.message_id, p.channel_id, p.publish_at
+     FROM games g JOIN teams t ON t.id = g.team_id LEFT JOIN posts p ON p.id = 'game:' || g.id || ':result'
+     WHERE g.status IN ('final', 'forfeit') AND g.archived_at IS NULL AND t.archived_at IS NULL
+       AND ((g.final_at > ? AND p.message_id IS NULL)
+         OR (p.message_id IS NOT NULL AND p.active = 0 AND p.last_error IS NULL))`,
       now - POST_WINDOW,
     )
-    .toArray()
-    .map((row) => ({
-      ...row,
-      channel_id: teamPostChannel(core, row.team_id)?.channelId,
-    }))
-    .filter((row) => row.channel_id)) {
+    .toArray();
+  for (const row of games) {
     if (!gameSeasonStarted(sql, row.id)) continue;
+    // A retired result Discord already has stays in its original channel, even after the first-post window.
+    if (row.message_id !== null) {
+      if (row.channel_id && verified.has(row.channel_id))
+        sql.exec(
+          "UPDATE posts SET active = 1, revision = revision + 1 WHERE id = ?",
+          resultPostId(row.id),
+        );
+      continue;
+    }
+    const channel = teamPostChannel(core, row.team_id)?.channelId;
+    if (!channel) continue;
     const game = resultGame(sql, row.id);
     if (!game) continue;
     // The wait for the first sheet attempt counts from when the game became final, not from this tick.
@@ -577,24 +590,18 @@ export function planResultPosts(core: Core, now: number): number {
         ? now
         : Math.max(now, row.final_at + RESULT_WAIT),
     );
-    const existing = sql
-      .exec<{ message_id: string | null; publish_at: number }>(
-        "SELECT message_id, publish_at FROM posts WHERE id = ?",
-        resultPostId(row.id),
-      )
-      .toArray()[0];
-    if (!existing) {
+    if (row.publish_at === null) {
       sql.exec(
         "INSERT OR IGNORE INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject) VALUES (?, ?, ?, ?, ?, 0, 'team', ?)",
         resultPostId(row.id),
         KIND,
-        row.channel_id,
+        channel,
         now * 1000 + SEVEN_DAYS_MS,
         at * 1000,
         row.id,
       );
       planned++;
-    } else if (!existing.message_id && existing.publish_at > at * 1000) {
+    } else if (row.publish_at > at * 1000) {
       // The first sheet attempt ended before the 3 h deadline: publish now.
       sql.exec(
         "UPDATE posts SET publish_at = ? WHERE id = ? AND message_id IS NULL",
@@ -605,7 +612,7 @@ export function planResultPosts(core: Core, now: number): number {
     // A team that had nowhere to post and has one again gets its stopped result post back.
     sql.exec(
       "UPDATE posts SET active = 1, channel_id = ?, revision = revision + 1 WHERE id = ? AND active = 0 AND message_id IS NULL AND last_error IS NULL",
-      row.channel_id,
+      channel,
       resultPostId(row.id),
     );
   }

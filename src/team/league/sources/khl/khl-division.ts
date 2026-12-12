@@ -103,6 +103,60 @@ const tableOf = (html: string, id: string) =>
     html,
   )?.[0];
 
+/** A team's final games. The league prints the winner's score first regardless of which team was home. */
+export function parseDivisionResults(html: string, teamRef: string) {
+  const results: NonNullable<LeagueDivisionRecord["results"]> = [];
+  const warnings: string[] = [];
+  let found = false;
+  for (const table of html.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/gi)) {
+    const headers = [...table[0].matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gi)].map(
+      (cell) => htmlText(cell[1] ?? ""),
+    );
+    const columns = ["H/A", "Opponent", "Result", "Score", "Status"].map(
+      (name) => headers.indexOf(name),
+    );
+    if (columns.includes(-1)) continue;
+    found = true;
+    for (const row of rowsOf(table[0])) {
+      const [side, opponent, outcome, score, status] = columns.map(
+        (i) => row[i] ?? "",
+      );
+      if (!/^final\b/i.test(htmlText(status ?? ""))) continue;
+      const home = htmlText(side ?? "");
+      const result = htmlText(outcome ?? "");
+      const opponentRef = /href="\/team\/(\d+)\/home\b/i.exec(
+        opponent ?? "",
+      )?.[1];
+      const gameRef = /href="\/game\/(\d+)\/summary\b/i.exec(status ?? "")?.[1];
+      const scores = /^(\d+)\s*-\s*(\d+)$/.exec(htmlText(score ?? ""));
+      const high = Number(scores?.[1]),
+        low = Number(scores?.[2]);
+      if (
+        !gameRef ||
+        !opponentRef ||
+        !scores ||
+        !["HOME", "AWAY"].includes(home) ||
+        !["W", "L", "T"].includes(result) ||
+        high < low ||
+        (high === low) !== (result === "T")
+      ) {
+        warnings.push("schedule: unreadable final result");
+        continue;
+      }
+      const homeWon = (home === "HOME") === (result === "W");
+      results.push({
+        gameRef,
+        homeRef: home === "HOME" ? teamRef : opponentRef,
+        awayRef: home === "AWAY" ? teamRef : opponentRef,
+        homeScore: homeWon ? high : low,
+        awayScore: homeWon ? low : high,
+      });
+    }
+  }
+  if (!found) warnings.push("schedule: no results table");
+  return { results, warnings };
+}
+
 export type TeamSeasonStats = Required<
   Pick<LeagueDivisionRecord, "skaters" | "goalies">
 >;

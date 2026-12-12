@@ -109,6 +109,7 @@ function missingParts(
   link: ActiveLink,
   source: LeagueSource,
   game: PlanGame,
+  readSheet: boolean,
 ): PostPart[] {
   const missing: PostPart[] = [];
   const score =
@@ -122,7 +123,7 @@ function missingParts(
       .toArray().length > 0;
   if (!score) missing.push("score");
   // A game played before the link has its sheet from the backfill.
-  if (!source.sheet || !game.game_ref || game.ends_at <= link.confirmed_at)
+  if (!readSheet || !game.game_ref || game.ends_at <= link.confirmed_at)
     return missing;
   return [...missing, ...stagedMissing(p.kv, link, source, game.game_ref)];
 }
@@ -452,6 +453,9 @@ export function planLink(
       now,
       true,
     );
+  const readSheet =
+    Boolean(source.sheet) &&
+    seasonStarted(sql, link.provider, link.league_ref, link.season_ref);
   for (const game of games) {
     if (
       preGame &&
@@ -485,7 +489,7 @@ export function planLink(
     const last = postGame.after.at(-1) ?? 0;
     if (round === undefined || now > game.ends_at + last * HOUR_S + POST_GRACE)
       continue;
-    const missing = missingParts(p, link, source, game);
+    const missing = missingParts(p, link, source, game, readSheet);
     if (!missing.length) continue;
     const post = (hours: number, parts: PostPart[]) =>
       resolve({
@@ -536,7 +540,7 @@ export function sheetBackfill(p: Planner) {
   const today = p.dayStart(DEFAULT_ZONE);
   let used = sql
     .exec<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM league_jobs WHERE kind = 'sheet-backfill' AND (state IN ('due', 'waiting') OR updated_at >= ?)",
+      "SELECT COUNT(*) AS n FROM league_jobs WHERE COALESCE(json_extract(payload, '$.round') = 'backfill', kind = 'sheet-backfill') AND (state IN ('due', 'waiting') OR updated_at >= ?)",
       today / 1000,
     )
     .one().n;
@@ -619,7 +623,10 @@ export function planSheets(
         if (!backfill.take()) continue;
         p.retry(id, zone);
       }
-      p.add(link, id, job.spec.kind, p.now, job.spec.cls, job.payload);
+      p.add(link, id, job.spec.kind, p.now, job.spec.cls, {
+        ...job.payload,
+        round: "backfill",
+      });
     }
   }
 }

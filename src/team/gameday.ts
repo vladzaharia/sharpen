@@ -262,6 +262,17 @@ export class GamedayRefusal extends InputError {
   }
 }
 
+/** A domain refusal is a bad-input refusal that keeps the field the form shows it on. */
+export function refusing<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    if (error instanceof InputError && !(error instanceof GamedayRefusal))
+      throw new GamedayRefusal(error.message, "bad-input", error.field);
+    throw error;
+  }
+}
+
 /** The verified caller, its rank read live when the op is applied. */
 export type GamedayCaller = {
   discordId: string;
@@ -295,6 +306,22 @@ export function gamedayAccess(
   const rank = caller.rank(teamId);
   if (rank === "captain" || rank === "alternate") return rank;
   return caller.manager === true && !team.archived_at ? "manager" : null;
+}
+
+/** A manager acting for one team has its Captain's rank for this action only. */
+export function captainForTeam(
+  caller: GamedayCaller,
+  teamId: string,
+  access: GamedayAccess | null,
+) {
+  return {
+    access: { manager: false },
+    rank: (id: string) =>
+      access === "manager" && id === teamId
+        ? ("captain" as const)
+        : caller.rank(id),
+    actorId: caller.discordId,
+  };
 }
 
 /**

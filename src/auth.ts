@@ -9,7 +9,12 @@ import {
   oauthHost,
   publicUrl,
 } from "./hosts";
-import { avatarHash, isSnowflake } from "./protocol";
+import {
+  avatarHash,
+  canInteract,
+  isSnowflake,
+  type MemberStatus,
+} from "./protocol";
 import { bodyText, isJsonRequest } from "./request-body";
 import { SERVER_SIGNATURE } from "./server-link";
 import type { Actor } from "./settings";
@@ -262,6 +267,8 @@ export const signIns = (env: Env, key: string) =>
 // takes effect here within NOT_REVOKED_MS, and at once in this isolate.
 const NOT_REVOKED_MS = 10_000;
 const notRevoked = new Map<string, number>();
+const writes = (request: Request) =>
+  request.method !== "GET" && request.method !== "HEAD";
 async function revoked(env: Env, key: string, fresh = false) {
   if (!fresh && (notRevoked.get(key) ?? 0) > Date.now()) return false;
   if (await signIns(env, key).sessionRevoked(key)) return true;
@@ -279,7 +286,7 @@ export async function revokeSession(
 export async function loginSession(
   request: Request,
   env: Env,
-  fresh = false,
+  fresh = writes(request),
 ): Promise<SignedIn | null> {
   const bearer = request.headers
     .get("Authorization")
@@ -387,12 +394,11 @@ export async function activityLogin(
 }
 type GuildDetails = Awaited<ReturnType<typeof fetchGuildDetails>>;
 const GUILD_DETAILS_MS = 60_000;
-// Roles and owner change rarely and every request needs them: cached for 60 seconds per guild.
-// The member fetch in guildActor stays live, so a member's role loss applies on the next request.
-export async function guildDetails(guildId: string, env: Env) {
+// Reads share role definitions and guild details briefly. Writes refresh both before checking authority.
+export async function guildDetails(guildId: string, env: Env, fresh = false) {
   const key = new Request(`https://guild-details.sharpen.internal/${guildId}`);
   const cache = await caches.open("guild-details").catch(() => null);
-  const hit = await cache?.match(key).catch(() => undefined);
+  const hit = !fresh && (await cache?.match(key).catch(() => undefined));
   if (hit) {
     const stored = await hit
       .json<{ at: number; details: GuildDetails }>()
@@ -434,37 +440,31 @@ export async function guildActor(
   session: Pick<LoginSession, "id">,
   guildId: string,
   env: Env,
+  fresh = false,
 ): Promise<
   (Actor & { server: { id: string; name: string; icon: string | null } }) | null
 > {
   if (!isSnowflake(guildId)) return null;
   try {
-    const member = await discordRequest<{
-      roles: string[];
-      nick?: string;
-      pending?: boolean;
-      communication_disabled_until?: string | null;
-      user: {
-        username: string;
-        global_name?: string;
-        bot?: boolean;
-        avatar?: string | null;
-      };
-    }>(
+    const member = await discordRequest<
+      MemberStatus & {
+        roles: string[];
+        nick?: string;
+        user: {
+          username: string;
+          global_name?: string;
+          bot?: boolean;
+          avatar?: string | null;
+        };
+      }
+    >(
       "GET",
       `/guilds/${guildId}/members/${session.id}`,
       undefined,
       env.DISCORD_BOT_TOKEN,
     );
-    // Discord blocks timed-out members and those yet to pass membership screening.
-    if (
-      !member ||
-      member.user.bot ||
-      member.pending ||
-      Date.parse(member.communication_disabled_until ?? "") > Date.now()
-    )
-      return null;
-    const [roles, guild] = await guildDetails(guildId, env);
+    if (!member || !canInteract(member)) return null;
+    const [roles, guild] = await guildDetails(guildId, env, fresh);
     if (!roles || !guild) return null;
     const permissions =
       guild.owner_id === session.id
@@ -629,7 +629,8 @@ export async function authenticate(request: Request, env: Env, url?: URL) {
       return Response.json({ error: "Sign in with Discord." }, { status: 401 });
     // A revoked membership must also disappear from this session's cached server list.
     const actor =
-      isSnowflake(guildId) && (await guildActor(session, guildId, env));
+      isSnowflake(guildId) &&
+      (await guildActor(session, guildId, env, writes(request)));
     if (actor) return { actor, csrf: session.csrf, guildId, session };
     await forgetServers(session, env);
     return Response.json(

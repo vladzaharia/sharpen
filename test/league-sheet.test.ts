@@ -14,8 +14,13 @@ import {
   runLeagueJobs,
   uploadFile,
 } from "../src/team/league/jobs";
-import type { FeedResponse } from "../src/team/league/provider";
+import { refreshPlayerSuggestions } from "../src/team/league/matching";
+import type {
+  FeedResponse,
+  LeagueSheetRecord,
+} from "../src/team/league/provider";
 import {
+  applySheet,
   chooseSheet,
   sheetAlertText,
   sheetGame,
@@ -27,7 +32,7 @@ import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import scoresheet from "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw";
 import summary from "./fixtures/khl/g53470_game_53470_summary.html?raw";
-import teamStats from "./fixtures/khl/g53470_game_53470_team_stats.synth.html?raw";
+import teamStats from "./fixtures/khl/g53470_game_53470_team_stats.html?raw";
 import { namespace, turnTeamsOff } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
@@ -365,6 +370,20 @@ describe("game sheet fetch plan", () => {
     });
   });
 
+  it("uses a sheet published at 12 hours after all three pages were missing", async () => {
+    await inServer(async (ctx) => {
+      await ctx.night(NOW, {
+        summary: null,
+        scoresheet: null,
+        "team-stats": null,
+      });
+      expect(ctx.stats()).toEqual([]);
+      expect(await ctx.night(NOW + 9 * HOUR)).toHaveLength(3);
+      expect(ctx.stats().length).toBeGreaterThan(0);
+      expect(await ctx.night(NOW + 21 * HOUR)).toEqual([]);
+    });
+  });
+
   it("reads nothing after 3 h once the sheet and stats are in", async () => {
     await inServer(async (ctx) => {
       expect(await ctx.night(NOW)).toHaveLength(3);
@@ -411,6 +430,11 @@ describe("game sheet apply", () => {
       ctx.person("a", "Ann", "900019");
       ctx.person("b", "Bea", "900003");
       ctx.person("c", "Cy");
+      ctx.person("d", "Dee", "900006");
+      ctx.person("e", "Eli", "900021");
+      ctx.sql.exec(
+        "UPDATE people SET number = '0' WHERE id IN ('a', 'c', 'd', 'e')",
+      );
       await ctx.night(NOW);
       const stats = ctx.stats();
       // Both sides, the two goalies of ours by ref, every line from team stats.
@@ -424,9 +448,38 @@ describe("game sheet apply", () => {
         assists: 1,
         pim: 4,
       });
+      const goalies = stats.filter(
+        (r) => r.goalie === 1 && r.league_team_ref === OURS,
+      );
+      expect(goalies).toHaveLength(2);
       expect(
-        stats.filter((r) => r.goalie === 1 && r.league_team_ref === OURS),
-      ).toHaveLength(2);
+        goalies.every((g) => g.goals_against === null && g.saves === null),
+      ).toBe(true);
+      expect(
+        stats.find((r) => r.goalie === 1 && r.league_team_ref !== OURS),
+      ).toMatchObject({ goals_against: 2, saves: 19 });
+      // The captured away team dressed one goalie and two skaters with jersey 0.
+      const zeros = ctx.sql
+        .exec(
+          "SELECT player_ref, goalie FROM game_player_stats WHERE game_ref = ? AND league_team_ref = ? AND sheet_number = '0' ORDER BY player_ref",
+          GAME_REF,
+          OURS,
+        )
+        .toArray();
+      expect(zeros).toEqual([
+        { player_ref: "900006", goalie: 1 },
+        { player_ref: "900019", goalie: 0 },
+        { player_ref: "900021", goalie: 0 },
+      ]);
+      expect(
+        ctx.sql
+          .exec(
+            "SELECT scorer_ref FROM game_goals WHERE game_ref = ? AND league_team_ref = ? ORDER BY scorer_ref",
+            GAME_REF,
+            OURS,
+          )
+          .toArray(),
+      ).toEqual([{ scorer_ref: "900003" }, { scorer_ref: "900019" }]);
       const goals = ctx.sql
         .exec<{ league_team_ref: string; strength: string }>(
           "SELECT league_team_ref, strength FROM game_goals ORDER BY seq",
@@ -448,14 +501,41 @@ describe("game sheet apply", () => {
           source: "game-sheet",
           sheet_played: 1,
         },
+        {
+          person_id: "d",
+          status: "here",
+          source: "game-sheet",
+          sheet_played: 1,
+        },
+        {
+          person_id: "e",
+          status: "here",
+          source: "game-sheet",
+          sheet_played: 1,
+        },
       ]);
       expect(ctx.review("dressed")).toEqual([]);
-      // Unlinked dressed players are league players, for player matching to suggest.
+      const candidate = ctx.sql
+        .exec<{ name: string }>(
+          "SELECT name FROM league_players WHERE player_ref = '900028'",
+        )
+        .one();
+      ctx.person("unlinked", candidate.name);
+      refreshPlayerSuggestions(ctx.sql);
       expect(
         ctx.sql
-          .exec("SELECT 1 FROM league_players WHERE player_ref = '900028'")
+          .exec(
+            "SELECT target_ref FROM link_suggestions WHERE subject_id = 'unlinked' AND kind = 'player-league'",
+          )
           .toArray(),
-      ).toHaveLength(1);
+      ).toContainEqual({ target_ref: `khl:${LEAGUE}:900028` });
+      expect(
+        ctx.sql
+          .exec(
+            "SELECT 1 FROM player_league_links WHERE person_id = 'unlinked'",
+          )
+          .toArray(),
+      ).toEqual([]);
     });
   });
 
@@ -527,6 +607,9 @@ describe("game sheet apply", () => {
   it("cuts a long name on a whole character, never inside an emoji", () => {
     const name = `${"A".repeat(14)}\u{1F3D2}\u{1F3D2}\u{1F3D2}`;
     const { title } = sheetAlertText(name, "here", "sheet-played");
+    expect([...new Intl.Segmenter().segment(title)].length).toBeLessThanOrEqual(
+      40,
+    );
     expect(title.endsWith(`${"A".repeat(14)}\u{1F3D2}\u2026`)).toBe(true);
   });
 
@@ -535,9 +618,13 @@ describe("game sheet apply", () => {
       await inServer(async (ctx) => {
         ctx.person("b", "Bea", "900003");
         ctx.mark("b", "no_show");
-        await ctx.night(NOW);
+        const pages = await ctx.night(NOW);
+        if (options.started === false) expect(pages).toEqual([]);
         expect(ctx.attendance()).toMatchObject([
-          { person_id: "b", disagreement: "sheet-played" },
+          {
+            person_id: "b",
+            disagreement: options.started === false ? null : "sheet-played",
+          },
         ]);
         expect(ctx.alerts()).toEqual([]);
       }, options);
@@ -855,6 +942,14 @@ describe("a game both teams of this server play", () => {
         OURS,
       );
       await ctx.night(NOW);
+      const home = ctx
+        .stats()
+        .find((line) => line.league_team_ref === THEIRS && !line.goalie);
+      ctx.person(
+        "home-player",
+        String(home?.sheet_name),
+        String(home?.player_ref),
+      );
       // A Check again that reads the summary, which came back changed, asks for the other two pages of both games.
       await ctx.again(
         NOW + 48 * HOUR,
@@ -873,6 +968,14 @@ describe("a game both teams of this server play", () => {
         "game-sheet:g9:again-1:scoresheet",
         "game-sheet:g9:again-1:team-stats",
       ]);
+      await ctx.night(NOW + 48 * HOUR + 1000);
+      expect(
+        ctx.sql
+          .exec(
+            "SELECT game_id, status FROM attendance WHERE person_id = 'home-player'",
+          )
+          .toArray(),
+      ).toEqual([{ game_id: "g9", status: "here" }]);
     });
   });
 });
@@ -990,7 +1093,24 @@ describe("uploads", () => {
       expect(() => upload(player)).toThrow(
         "Only a Captain or Alternate can upload a sheet.",
       );
+      ctx.sql.exec(
+        "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at) VALUES ('susp', 'b', ?, 'entered', 'active', '2029-12-30', 1, 'manager', 0)",
+        ctx.team,
+      );
+      ctx.sql.exec(
+        "UPDATE games SET roll_call_confirmed_at = ? WHERE id = ?",
+        s(NOW),
+        GAME,
+      );
+      const served = () =>
+        ctx.sql
+          .exec<{ state: string }>(
+            "SELECT state FROM suspension_games WHERE suspension_id = 'susp' AND game_id = ?",
+            GAME,
+          )
+          .one().state;
       expect(upload(captain).complete).toBe(true);
+      expect(served()).toBe("served");
       expect(ctx.stats().map((r) => r.source)).toEqual([
         "upload",
         "upload",
@@ -1020,6 +1140,7 @@ describe("uploads", () => {
         undefined,
         ctx.core,
       );
+      expect(served()).toBe("not-served");
       expect(ctx.stats().every((r) => r.source === "league")).toBe(true);
       expect(ctx.stats().length).toBeGreaterThan(20);
       // The whole sheet came in: goals, and attendance for the players it lists.
@@ -1053,6 +1174,80 @@ describe("uploads", () => {
           NOW,
         ),
       ).toThrow("The league's sheet is already in.");
+    });
+  });
+
+  it("updates an open sheet change in place and closes it when the league agrees with the upload", async () => {
+    await inServer(async (ctx) => {
+      const game = {
+        id: GAME,
+        team_id: ctx.team,
+        provider: "khl",
+        league_ref: LEAGUE,
+        season_ref: SEASON,
+        game_ref: GAME_REF,
+        home: 0,
+        opponent_ref: THEIRS,
+        roll_call_confirmed_at: null,
+      };
+      const sheet = (goals: number): LeagueSheetRecord => ({
+        gameRef: GAME_REF,
+        complete: true,
+        sections: {
+          dressed: false,
+          goals: false,
+          stats: true,
+          penalties: false,
+        },
+        teams: [],
+        dressed: [],
+        goalies: [],
+        goals: [],
+        penalties: [],
+        players: [
+          {
+            side: "away",
+            playerRef: "900019",
+            name: "Player 19",
+            number: "0",
+            goals,
+            assists: 0,
+            pim: 0,
+          },
+        ],
+      });
+      applySheet(ctx.core, game, sheet(1), "upload", s(NOW));
+      const league = (goals: number) =>
+        applySheet(ctx.core, game, sheet(goals), "league", s(NOW) + goals);
+      league(2);
+      const [held] = ctx.review("sheet");
+      expect(held?.decision).toBeNull();
+      league(3);
+      expect(ctx.review("sheet")).toMatchObject([
+        { id: held?.id, decision: null },
+      ]);
+      expect(ctx.review("sheet")[0]?.detail).toContain("3 G");
+      const decide = (who: Who) =>
+        decideReview(ctx.sql, who, s(NOW), held?.id as string, "keep");
+      expect(() => decide(player)).toThrow(/Captain/);
+      expect(() =>
+        decide({
+          ...captain,
+          rank: (id) => (id === ctx.team ? null : "captain"),
+        }),
+      ).toThrow(/Captain/);
+      decide({ ...captain, rank: () => "alternate" });
+      league(3);
+      expect(ctx.review("sheet")).toMatchObject([{ decision: "keep" }]);
+      league(4);
+      expect(
+        ctx.review("sheet").filter((row) => row.decision === null),
+      ).toHaveLength(1);
+      league(1);
+      expect(
+        ctx.review("sheet").filter((row) => row.decision === null),
+      ).toHaveLength(0);
+      expect(ctx.stats()).toMatchObject([{ goals: 1, source: "league" }]);
     });
   });
 

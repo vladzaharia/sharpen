@@ -23,7 +23,7 @@ import {
 import { dutyLine } from "./duties-discord";
 import { IMAGE_EXTENSION, type ImageMime } from "./league/images";
 import { buildLineup, type LineupPlayer } from "./lineup";
-import { placeLine } from "./place";
+import { gameKitLine, placeLine } from "./place";
 import { lineupRanks, POSITIONS, type Position } from "./positions";
 import { effectiveRank } from "./ranks";
 import {
@@ -369,24 +369,6 @@ const toolsRow = (): MessageRows[number] => ({
   components: [...positionsRow().components, ...myGamesRow().components],
 });
 
-/** Where and in what: the rink, home or away, and the jerseys, only for what is known. */
-function detailLine(game: CardGame): string | null {
-  const parts = [
-    placeLine(game),
-    game.home === 1
-      ? `${textEmoji("game_home")} Home`
-      : game.home === 0
-        ? `${textEmoji("game_away")} Away`
-        : "",
-    game.jersey === "dark"
-      ? `${textEmoji("jersey_dark")} Dark jerseys`
-      : game.jersey === "light"
-        ? `${textEmoji("jersey_light")} Light jerseys`
-        : "",
-  ].filter(Boolean);
-  return parts.length ? parts.join(" · ") : null;
-}
-
 /** The word for a game the league or a person called off. */
 export const calledOffWord = (game: Pick<CardGame, "status">) =>
   game.status === "postponed" ? "Postponed" : "Cancelled";
@@ -431,7 +413,9 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
     lines.push(
       `${textEmoji("game_moved")} Moved from <t:${game.previous_starts_at}:f>`,
     );
-  const detail = detailLine(game);
+  const detail = [placeLine(game), gameKitLine(game)]
+    .filter(Boolean)
+    .join(" · ");
   if (detail) lines.push(detail);
   let color = open ? GREEN : GREY;
   const roster = readRoster(sql, game.id);

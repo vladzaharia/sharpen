@@ -28,7 +28,7 @@ export * from "./evaluate";
 
 import { teamRecord } from "./discipline-record";
 import { onGameMerged } from "./league/game-merged";
-import { sheetKeyOf } from "./league/sheet-key";
+import { sheetKeyOf, sheetRowOf } from "./league/sheet-key";
 import { SUSPENSION_NOTE_MAX } from "./limits";
 import { evaluateAll, evaluateLinked, settleWarnings } from "./penalties";
 import { isOnTeam } from "./ranks";
@@ -1114,9 +1114,11 @@ function recountTeam(sql: Sql, personId: string, teamId: string, now: number) {
   const games = sql
     .exec<GameRow>(
       `SELECT games.id, games.team_id, kind, local_date, starts_at, games.status, provider, league_ref, season_ref, game_ref, roll_call_confirmed_at,
-              attendance.status attendance, attendance.sheet_played
-         FROM games LEFT JOIN attendance ON attendance.game_id = games.id AND attendance.person_id = ?
-        WHERE games.team_id = ? AND kind IN ('game','playoff')`,
+              attendance.status attendance, CASE WHEN games.provider IS NULL THEN EXISTS (
+                SELECT 1 FROM game_player_stats s WHERE ${sheetRowOf("s", "games")} AND s.person_id = ?1
+              ) ELSE attendance.sheet_played END AS sheet_played
+         FROM games LEFT JOIN attendance ON attendance.game_id = games.id AND attendance.person_id = ?1
+        WHERE games.team_id = ?2 AND kind IN ('game','playoff')`,
       personId,
       teamId,
     )

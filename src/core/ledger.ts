@@ -1,3 +1,7 @@
+/** Request ids accepted by the original browser mutation endpoints. */
+export const isMutationId = (value: unknown): value is string =>
+  typeof value === "string" && /^[a-f\d-]{36}$/i.test(value);
+
 /**
  * Runs `fn` once per key in one transaction: a replay of the key returns the
  * stored result and writes nothing. A throw rolls back, so a refused request

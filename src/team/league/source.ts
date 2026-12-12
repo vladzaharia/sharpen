@@ -2,9 +2,7 @@ import type { PenaltyClass } from "../evaluate";
 import type {
   FeedRequest,
   FeedResponse,
-  JobKind,
   LeagueSheetRecord,
-  PageKind,
   ParseContext,
   Scope,
   SyncBatch,
@@ -109,7 +107,7 @@ export type PlanCtx = { scope: Scope };
 
 /** One job a need takes. The engine names it with `jobId` and stores it with the link's payload. */
 export type JobSpec = {
-  kind: JobKind;
+  kind: string;
   /** Stable subject, no timing. */
   key: string;
   /** One request of a need that takes several. */
@@ -139,7 +137,7 @@ export type SourceJob = {
 /** The page a job reads, as `pageOf` names it. */
 export type JobPage = {
   /** The engine holds back a page robots.txt disallows, and counts a page's failures together. */
-  page: PageKind;
+  page: string;
   /** Read for the whole league: charged to the source's ceiling, not the server's budget. */
   leagueWide: boolean;
 };
@@ -180,17 +178,21 @@ export type UploadTemplate = {
 /** What the feed knows of a source's pages: the kinds a request may name, which of them each scope allows, and the paths the source never fetches. */
 export type FeedRules = {
   /** Every page kind a request may name. */
-  kinds: readonly PageKind[];
+  kinds: readonly string[];
   /** The kinds a server at schedule scope may fetch. */
-  schedule: readonly PageKind[];
+  schedule: readonly string[];
   /** Read for the whole source: charged to its ceiling, not the server's budget. */
-  leagueWide: readonly PageKind[];
+  leagueWide: readonly string[];
+  /** Pages that can be unpublished. A 404 or 410 is shared for the requested TTL. */
+  cacheMissing?: readonly string[];
+  /** The minimum time between reads of each page, including explicit refreshes. */
+  minimumAgeMs?: Readonly<Record<string, number>>;
   /** Paths and URLs that are never fetched, whatever robots.txt says. */
   neverFetched(url: string): boolean;
   /** Full-scope pages by path, so a request cannot claim schedule scope for them. */
-  fullPage?(path: string): PageKind | null;
+  fullPage?(path: string): string | null;
   /** One path per kind, to report what robots.txt disallows. */
-  samples: Partial<Record<PageKind, string>>;
+  samples: Readonly<Record<string, string>>;
 };
 
 /**

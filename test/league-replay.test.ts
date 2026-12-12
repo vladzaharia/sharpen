@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import preview from "./fixtures/khl/g53470_game_53470_preview.html?raw";
 import scoresheet from "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw";
 import summary from "./fixtures/khl/g53470_game_53470_summary.html?raw";
-import teamStats from "./fixtures/khl/g53470_game_53470_team_stats.synth.html?raw";
+import teamStats from "./fixtures/khl/g53470_game_53470_team_stats.html?raw";
 import roster from "./fixtures/khl/team_roster.sample.html?raw";
 import corrected from "./fixtures/league-replay/site/schedule-corrected.csv?raw";
 import final from "./fixtures/league-replay/site/schedule-final.csv?raw";
@@ -11,6 +11,7 @@ import suspensions1 from "./fixtures/league-replay/site/suspensions-p1.html?raw"
 import suspensions2 from "./fixtures/league-replay/site/suspensions-p2.html?raw";
 import ticker from "./fixtures/league-replay/site/ticker-final.json?raw";
 import tickerOpen from "./fixtures/league-replay/site/ticker-open.json?raw";
+import { admin, workshop } from "./helpers";
 import {
   type Delivery,
   printed,
@@ -82,7 +83,19 @@ const steps: Step[] = [
       await t.link({ leagueRef: "9941", seasonRef: "2132", teamRef: "9939" });
     },
   },
-  { name: "logo-failing", until: at("2030-01-02T06:00:00Z") },
+  {
+    name: "logo-failing",
+    until: at("2030-01-02T06:00:00Z"),
+    async setup() {
+      expect(
+        await workshop().submitTeam(admin, {
+          action: "season-start",
+          season: "2132",
+          requestId: "00000000-0000-4000-8000-000000000099",
+        }),
+      ).toMatchObject({ result: { started: true } });
+    },
+  },
   {
     name: "morning-check",
     until: at("2030-01-02T14:30:00Z"),

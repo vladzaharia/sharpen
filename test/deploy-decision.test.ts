@@ -7,19 +7,19 @@ const c = "c".repeat(40);
 
 describe("deploy decision", () => {
   it.each([
-    ["live is an ancestor", a, b, "ahead", c, true],
-    ["live is the same commit", b, b, "identical", b, false],
-    ["live is the same commit, status unreadable", b, b, "", b, false],
-    ["live is newer", c, b, "behind", c, false],
-    ["histories diverged, run is head", a, b, "diverged", b, true],
-    ["histories diverged, run is not head", a, b, "diverged", c, false],
-    ["live unknown to the repository, run is head", a, b, "", b, true],
-    ["live unknown to the repository, run is not head", a, b, "", c, false],
-    ["live unreadable, run is head", "", b, "", b, true],
-    ["live unreadable, run is not head", "", b, "", c, false],
-    ["live is not a sha, run is not head", "../x", b, "ahead", c, false],
-    ["live is short, run is not head", "abc1234", b, "ahead", c, false],
-  ])("%s", (_name, live, sha, status, head, deploy) => {
-    expect(decide(live, sha, status, head).deploy).toBe(deploy);
+    ["live is an ancestor", a, b, "ahead", c, "deploy"],
+    ["live is the same commit", b, b, "identical", b, "verify"],
+    ["live is the same commit, status unreadable", b, b, "", b, "verify"],
+    ["live is newer", c, b, "behind", c, "skip"],
+    ["histories diverged, run is head", a, b, "diverged", b, "deploy"],
+    ["histories diverged, run is not head", a, b, "diverged", c, "skip"],
+    ["live unknown to the repository, run is head", a, b, "", b, "deploy"],
+    ["live unknown to the repository, run is not head", a, b, "", c, "skip"],
+    ["live unreadable, run is head", "", b, "", b, "deploy"],
+    ["live unreadable, run is not head", "", b, "", c, "skip"],
+    ["live is not a sha, run is not head", "../x", b, "ahead", c, "skip"],
+    ["live is short, run is not head", "abc1234", b, "ahead", c, "skip"],
+  ])("%s", (_name, live, sha, status, head, action) => {
+    expect(decide(live, sha, status, head).action).toBe(action);
   });
 });

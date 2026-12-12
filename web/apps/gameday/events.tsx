@@ -32,7 +32,7 @@ import {
 } from "../../../src/copy";
 import type { TeamEvent } from "../../../src/team/events";
 import { DayBlock } from "../../brand";
-import { ApiError, get, post } from "../../client";
+import { get, post } from "../../client";
 import { clock, dayLabel, zoneLabel } from "../../team/format";
 import {
   Badge,
@@ -46,7 +46,7 @@ import {
 } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import type { Op } from "../queue-store";
-import { useToday } from "./data";
+import { retryRead, useToday } from "./data";
 import { todayKey } from "./game-actions";
 import { classifyGameday, sendFresh } from "./ops";
 
@@ -515,7 +515,7 @@ export function useTeamEvents({
       });
     },
     refetchOnMount: "always",
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
+    retry: retryRead,
   });
   const csrf = useRef("");
   const token = read.data?.csrf ?? today.data?.csrf;

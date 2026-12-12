@@ -22,6 +22,7 @@ import type {
 import { ApiError, get, post } from "../../client";
 import { Button, Failure, InFlight, Pending, Sheet, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
+import { retryRead } from "./data";
 import { todayKey } from "./game-actions";
 import { classifyGameday, sendFresh } from "./ops";
 import { Jersey } from "./parts";
@@ -83,7 +84,7 @@ export function DutiesPanel({
         signal,
       }),
     refetchOnMount: "always",
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
+    retry: retryRead,
   });
   const csrf = useRef("");
   if (read.data?.csrf) csrf.current = read.data.csrf;

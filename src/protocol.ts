@@ -1,3 +1,18 @@
+export type MemberStatus = {
+  pending?: boolean;
+  communication_disabled_until?: string | null;
+  user?: { bot?: boolean };
+};
+
+/** Discord permits interaction once membership screening and any timeout have ended. */
+export function canInteract(member: MemberStatus) {
+  return (
+    !member.user?.bot &&
+    !member.pending &&
+    !(Date.parse(member.communication_disabled_until ?? "") > Date.now())
+  );
+}
+
 export interface Interaction {
   id: string;
   application_id: string;
@@ -6,7 +21,7 @@ export interface Interaction {
   guild_id?: string;
   channel_id?: string;
   app_permissions?: string;
-  member?: {
+  member?: MemberStatus & {
     user: {
       id: string;
       username?: string;

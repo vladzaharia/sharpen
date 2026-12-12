@@ -2,7 +2,7 @@ import type { FeedRules } from "../../source";
 import { neverFetched } from "./khl";
 
 /** The KHL pages the feed knows: kinds, what schedule scope may fetch, league-wide pages and the full-scope paths. */
-export const khlFeedRules: FeedRules = {
+export const khlFeedRules = {
   kinds: [
     "robots",
     "schedule",
@@ -19,6 +19,8 @@ export const khlFeedRules: FeedRules = {
     "restricted",
     "division",
   ],
+  cacheMissing: ["summary", "scoresheet", "team-stats"],
+  minimumAgeMs: { suspensions: 3600_000, division: 7 * 24 * 3600_000 },
   schedule: ["robots", "schedule", "ticker", "logo", "rules-file"],
   leagueWide: [
     "robots",
@@ -30,7 +32,10 @@ export const khlFeedRules: FeedRules = {
   ],
   neverFetched,
   fullPage(path) {
-    if (/^\/standings/.test(path) || /^\/team\/\d+\/stats/.test(path))
+    if (
+      /^\/standings/.test(path) ||
+      /^\/team\/\d+\/(?:stats|schedule)/.test(path)
+    )
       return "division";
     if (/^\/team\/\d+\/roster/.test(path)) return "roster";
     if (/^\/game\/\d+\/preview/.test(path)) return "preview";
@@ -57,4 +62,4 @@ export const khlFeedRules: FeedRules = {
     restricted: "/player-restricted-list",
     division: "/team/1/stats/?season=1",
   },
-};
+} as const satisfies FeedRules;

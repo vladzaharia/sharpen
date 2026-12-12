@@ -1,4 +1,4 @@
-import { type JobKind, type PageKind, ROLLING_WINDOW } from "../../provider";
+import { ROLLING_WINDOW } from "../../provider";
 import type { LeagueSource, SourceJob, SourceResult } from "../../source";
 import { LEAGUE_SOURCES } from "../../sources";
 import { khlFeedRules } from "./feed-rules";
@@ -12,6 +12,7 @@ import {
   khlDivisionNeighbours,
   khlDivisionRank,
   parseDivisionDirectory,
+  parseDivisionResults,
   parseDivisionStandings,
   parseTeamSeasonStats,
 } from "./khl-division";
@@ -34,16 +35,17 @@ const isRef = (value: string | undefined): value is string =>
 /**
  * The pages of one division's read, in order: the division's standings page (its teams and their games played, and the menu
  * of every division's standings page, which the engine keeps so later weeks go straight here), then the season stats page of
- * each team that has played. A team with no games is not asked for. A season whose menu is not stored yet starts at the seed
- * standings page: 2 + N pages for the first division, 1 + N for each later one and for each later week.
+ * each team that has played and its schedule of results. A team with no games is not asked for. A season whose menu is not stored yet starts at the seed
+ * standings page: 2 + 2N pages for the first division, 1 + 2N for each later one and for each later week.
  */
 function divisionRequest({ payload }: Pick<SourceJob, "payload">) {
   const { seasonRef, leagueTeamRef, standingsRef } = payload;
   if (!isRef(seasonRef)) return null;
+  const teamPage = payload.page === "results" ? "schedule" : "stats";
   const [key, path, maxBytes] = isRef(leagueTeamRef)
     ? ([
-        `division:stats:${seasonRef}:${leagueTeamRef}`,
-        `/team/${leagueTeamRef}/stats/?season=${seasonRef}`,
+        `division:${teamPage}:${seasonRef}:${leagueTeamRef}`,
+        `/team/${leagueTeamRef}/${teamPage}/?season=${seasonRef}`,
         1_000_000,
       ] as const)
     : ([
@@ -69,11 +71,24 @@ function divisionParse(
   const divisionRef = payload.divisionRef ?? "";
   const { leagueTeamRef, standingsRef, seasonRef } = payload;
   const coverage = { season: seasonRef, complete: true };
+  if (leagueTeamRef && payload.page === "results") {
+    const { results, warnings } = parseDivisionResults(html, leagueTeamRef);
+    return {
+      batch: {
+        coverage: { ...coverage, complete: !warnings.length },
+        warnings,
+        division: { divisionRef, results },
+      },
+    };
+  }
   if (leagueTeamRef) {
     const stats = parseTeamSeasonStats(html, leagueTeamRef);
     return {
       batch: {
-        coverage: { ...coverage, complete: stats.found },
+        coverage: {
+          ...coverage,
+          complete: stats.found && !stats.warnings.length,
+        },
         warnings: stats.warnings,
         division: {
           divisionRef,
@@ -82,6 +97,15 @@ function divisionParse(
           goalies: stats.goalies,
         },
       },
+      next: [
+        {
+          kind: "division-stats",
+          key: leagueTeamRef,
+          part: `results-${leagueTeamRef}`,
+          cls: 1,
+          payload: { leagueTeamRef, page: "results" },
+        },
+      ],
     };
   }
   if (standingsRef) {
@@ -139,7 +163,7 @@ function divisionParse(
 function pageOf({
   kind,
   payload,
-}: Pick<SourceJob, "kind" | "payload">): PageKind {
+}: Pick<SourceJob, "kind" | "payload">): (typeof khlFeedRules.kinds)[number] {
   if (kind === "roster") return "roster";
   if (kind === "logo") return "logo";
   if (kind === "preview") return "preview";
@@ -192,7 +216,7 @@ export const khlSource: LeagueSource = {
     const plan = khlProvider.plan(
       {
         // A backfill job sends the same game-sheet page, at class 0.
-        kind: (kind === "sheet-backfill" ? "game-sheet" : kind) as JobKind,
+        kind: kind === "sheet-backfill" ? "game-sheet" : kind,
         seasonRef: payload.seasonRef,
         leagueTeamRef: payload.leagueTeamRef,
         file: payload.file,

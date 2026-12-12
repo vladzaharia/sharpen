@@ -461,14 +461,46 @@ describe("the weekly division read: storing", () => {
   it("skips a division page that is not there, and does not count the division as read", () =>
     inServer(async ({ sql, plan, send, answer }) => {
       seed(sql);
+      sql.exec(
+        "INSERT INTO division_pages VALUES ('divfake', 'L1', '77', 'B', 'obsolete')",
+      );
       plan();
       const [first] = await send(NOW);
       answer(first as string, {}, NOW, 404);
+      expect(count(sql, "division_pages")).toBe(0);
+      plan(NOW + DAY);
+      expect(await send(NOW + DAY)).toEqual([]);
       expect(count(sql, "division_reads")).toBe(0);
       expect(count(sql, "division_skaters")).toBe(0);
       expect(jobs(sql).map((job) => [job.id.split(":")[4], job.state])).toEqual(
         [["B", "skipped"]],
       );
+      plan(WEEK_LATER);
+      const [next] = await send(WEEK_LATER);
+      expect(next).toBeDefined();
+      expect(
+        sql
+          .exec(
+            "SELECT json_extract(payload, '$.standingsRef') AS ref FROM league_jobs WHERE id = ?",
+            next,
+          )
+          .one(),
+      ).toEqual({ ref: null });
+    }));
+
+  it("does not count a missing team page as an empty division or borrow a neighbour", () =>
+    inServer(async ({ sql, plan, send, answer }) => {
+      seed(sql);
+      plan();
+      const [first] = await send(NOW);
+      answer(first as string, { teams: [], next: ["team"] });
+      expect(count(sql, "division_reads")).toBe(0);
+      const [teamPage] = await send(NOW + 1);
+      answer(teamPage as string, {}, NOW + 1, 404);
+      expect(count(sql, "division_reads")).toBe(0);
+      plan(NOW + DAY);
+      expect(await send(NOW + DAY)).toEqual([]);
+      expect(planned(sql)).toEqual(["B"]);
     }));
 
   it("leaves out a person who asked to be forgotten, when storing and when reading", () =>
@@ -485,6 +517,8 @@ describe("the weekly division read: storing", () => {
       expect(divisionSkaters(sql, SEASON, "B")).toHaveLength(1);
       sql.exec("INSERT INTO lineup_excluded (person_id, at) VALUES ('pp', 0)");
       expect(divisionSkaters(sql, SEASON, "B")).toEqual([]);
+      sql.exec("DELETE FROM player_league_links WHERE person_id = 'pp'");
+      expect(count(sql, "division_skaters")).toBe(0);
       plan(WEEK_LATER);
       const first = (await send(WEEK_LATER)).find((id) => id.includes(":B:"));
       answer(first as string, page("B"), WEEK_LATER);

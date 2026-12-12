@@ -14,6 +14,8 @@ import {
 } from "./images.ts";
 import {
   denyHosts,
+  LEGACY_LINK_KEY,
+  linkKeys,
   linkServers,
   openLink,
   queueAad,
@@ -23,7 +25,6 @@ import type {
   FeedRequest,
   FeedResponse,
   LinkFailure,
-  PageKind,
   Scope,
 } from "./provider.ts";
 import {
@@ -46,7 +47,11 @@ import {
 
 export type FeedClass = 0 | 1 | 2 | 3 | 4 | 5;
 /** `sealed` holds a per-link request's url, encrypted: the stored row carries only the host. */
-export type QueuedRequest = FeedRequest & { cls: FeedClass; sealed?: string };
+export type QueuedRequest = FeedRequest & {
+  cls: FeedClass;
+  sealed?: string;
+  keyId?: string;
+};
 export type FeedStatus = {
   day: string;
   fetch: Scope;
@@ -56,7 +61,7 @@ export type FeedStatus = {
   /** Protected requests waiting for 00:00 league time. */
   paused: boolean;
   /** Page kinds robots.txt disallows. */
-  disallowed: PageKind[];
+  disallowed: string[];
   robotsReadAt: number | null;
 };
 type HoldReason = "refused" | "retry-after" | "error";
@@ -122,12 +127,6 @@ export const DEFAULT_GLOBAL_BUDGET = 2000;
 /** Backfill's share of a server's day: 40 of 150. */
 const BACKFILL_SHARE = 4 / 15;
 const SYNC_NOW_CACHE_MS = 10 * MINUTE;
-/** Game sheet pages: a 404 or 410 means "not published yet", and is shared across servers like a page for its TTL. */
-const SHEET_PAGES = new Set<PageKind>(["summary", "scoresheet", "team-stats"]);
-const NOT_PUBLISHED = new Set([404, 410]);
-const SUSPENSIONS_EVERY_MS = HOUR;
-/** A division page is fetched once a week whatever asks, so every server in a division shares one fetch. */
-const DIVISION_EVERY_MS = 7 * 24 * HOUR;
 const DELIVERY_ATTEMPTS = 12;
 const SCOPES: Scope[] = ["off", "schedule", "full"];
 const BINARY = new Set<FeedRequest["accept"]>(["image", "pdf"]);
@@ -324,17 +323,19 @@ export class LeagueFeed extends DurableObject<Env> {
     // A link a person supplies is never stored in clear: the queued row keeps its host and the url sealed.
     let stored: QueuedRequest = request;
     if (this.perLink) {
+      const ring = linkKeys(this.env);
       const sealed = await sealLink(
-        this.env.LEAGUE_LINK_KEY,
+        ring?.active,
         request.url,
         queueAad(request.key),
       );
       const host = this.hostOf(request.url);
-      if (!sealed || !host) throw new Error("Invalid league request.");
+      if (!ring || !sealed || !host) throw new Error("Invalid league request.");
       stored = {
         ...request,
         url: `https://${host}/`,
         sealed: btoa(String.fromCharCode(...sealed.iv, ...sealed.secret)),
+        keyId: ring.id,
       };
     }
     this.ctx.storage.transactionSync(() => {
@@ -442,12 +443,7 @@ export class LeagueFeed extends DurableObject<Env> {
           )
           .toArray().length > 0,
       disallowed: robots
-        ? (
-            Object.entries(this.source?.feed.samples ?? {}) as [
-              PageKind,
-              string,
-            ][]
-          )
+        ? Object.entries(this.source?.feed.samples ?? {})
             .filter(([, path]) => !allowed(robots, path))
             .map(([kind]) => kind)
         : [],
@@ -541,7 +537,7 @@ export class LeagueFeed extends DurableObject<Env> {
     return `${parsed.pathname}${parsed.search}`;
   }
 
-  private pageOf(request: FeedRequest, path: string): PageKind {
+  private pageOf(request: FeedRequest, path: string): string {
     return (
       this.source?.feed.fullPage?.(normalizePath(path.split("?")[0] ?? "")) ??
       request.page
@@ -612,6 +608,13 @@ export class LeagueFeed extends DurableObject<Env> {
     });
   }
 
+  private cacheMissing(page: string, status: number) {
+    return (
+      (status === 404 || status === 410) &&
+      this.source?.feed.cacheMissing?.includes(page)
+    );
+  }
+
   private cachedRow(key: string): ResponseRow | undefined {
     return this.sql
       .exec<ResponseRow>(
@@ -629,15 +632,13 @@ export class LeagueFeed extends DurableObject<Env> {
     now: number,
   ): boolean {
     const row = this.cachedRow(request.key);
-    const missing =
-      row && SHEET_PAGES.has(request.page) && NOT_PUBLISHED.has(row.status);
+    const missing = row && this.cacheMissing(request.page, row.status);
     if (!row || (!missing && (row.status !== 200 || row.body === null)))
       return false;
     const age = now - row.fetched_at;
     const minInterval = this.minInterval;
     const fresh =
-      (request.page === "suspensions" && age < SUSPENSIONS_EVERY_MS) ||
-      (request.page === "division" && age < DIVISION_EVERY_MS) ||
+      age < (this.source?.feed.minimumAgeMs?.[request.page] ?? 0) ||
       (minInterval > 0 && age < minInterval) ||
       (request.bypassTtl ? age < SYNC_NOW_CACHE_MS : age < request.ttlMs);
     if (!fresh) return false;
@@ -1088,7 +1089,7 @@ export class LeagueFeed extends DurableObject<Env> {
     try {
       const raw = Uint8Array.from(atob(request.sealed), (c) => c.charCodeAt(0));
       const url = await openLink(
-        this.env.LEAGUE_LINK_KEY,
+        linkKeys(this.env)?.keys.get(request.keyId ?? LEGACY_LINK_KEY),
         { iv: raw.slice(0, 12), secret: raw.slice(12) },
         queueAad(request.key),
       );
@@ -1387,7 +1388,7 @@ export class LeagueFeed extends DurableObject<Env> {
           );
           storeImage(this.sql, this.providerId, file, bytes, etag, now);
         }
-      } else if (SHEET_PAGES.has(request.page) && NOT_PUBLISHED.has(status)) {
+      } else if (this.cacheMissing(request.page, status)) {
         this.sql.exec(
           "INSERT INTO responses(key,url,status,etag,last_modified,body,body_hash,fetched_at,expires_at) VALUES (?,?,?,NULL,NULL,NULL,NULL,?,?) ON CONFLICT(key) DO UPDATE SET url=excluded.url,status=excluded.status,etag=NULL,last_modified=NULL,body=NULL,body_hash=NULL,fetched_at=excluded.fetched_at,expires_at=excluded.expires_at",
           request.key,
@@ -1421,18 +1422,6 @@ export class LeagueFeed extends DurableObject<Env> {
             ? { lastModified: fresh.last_modified }
             : {}),
         });
-        // Every other server waiting for the same page is served by this copy.
-        for (const other of this.sql
-          .exec<QueueRow>(
-            "SELECT * FROM queue WHERE key=? AND guild_id<>?",
-            request.key,
-            row.guild_id,
-          )
-          .toArray()) {
-          const otherRequest = JSON.parse(other.request) as QueuedRequest;
-          if (this.serveCached(other.guild_id, other.job_id, otherRequest, now))
-            this.dequeue(other);
-        }
       } else {
         this.enqueueDelivery(row.guild_id, row.job_id, {
           key: request.key,
@@ -1444,21 +1433,20 @@ export class LeagueFeed extends DurableObject<Env> {
           ...(etag ? { etag } : {}),
           ...(lastModified ? { lastModified } : {}),
         });
-        // Every other server waiting for the same missing page is told so from the stored answer.
-        if (SHEET_PAGES.has(request.page) && NOT_PUBLISHED.has(status))
-          for (const other of this.sql
-            .exec<QueueRow>(
-              "SELECT * FROM queue WHERE key=? AND guild_id<>?",
-              request.key,
-              row.guild_id,
-            )
-            .toArray()) {
-            const otherRequest = JSON.parse(other.request) as QueuedRequest;
-            if (
-              this.serveCached(other.guild_id, other.job_id, otherRequest, now)
-            )
-              this.dequeue(other);
-          }
+      }
+      // Reuse the same cached outcome for every server waiting on this page.
+      if (servedFromStore || this.cacheMissing(request.page, status)) {
+        for (const other of this.sql
+          .exec<QueueRow>(
+            "SELECT * FROM queue WHERE key=? AND guild_id<>?",
+            request.key,
+            row.guild_id,
+          )
+          .toArray()) {
+          const otherRequest = JSON.parse(other.request) as QueuedRequest;
+          if (this.serveCached(other.guild_id, other.job_id, otherRequest, now))
+            this.dequeue(other);
+        }
       }
     });
   }

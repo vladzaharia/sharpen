@@ -79,11 +79,14 @@ afterEach(async ({ task }) => {
       } catch {}
   task.meta.messages = controlless ? [] : [...collected];
   task.meta.violations = [...broken];
-  expect([...broken].sort(), "Discord message rules").toEqual([]);
-  await reset();
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
-  vi.restoreAllMocks();
+  try {
+    await reset();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  }
+  expect([...task.meta.violations].sort(), "Discord message rules").toEqual([]);
   expect(
     [...new Set(logged.splice(0).map(eventOf))]
       .filter((event) => !stubEvents.has(event))

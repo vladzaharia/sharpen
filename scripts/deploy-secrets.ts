@@ -21,6 +21,7 @@ export function deploymentSecrets(
   for (const name of [
     "PLATFORM_OPERATORS",
     "LEAGUE_LINK_KEY",
+    "LEAGUE_LINK_KEYS",
     "LEAGUE_URL_SERVERS",
     "LEAGUE_URL_DENY",
   ]) {

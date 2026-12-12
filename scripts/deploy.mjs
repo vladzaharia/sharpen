@@ -1,73 +1,92 @@
-import { execFile, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
+import { parseEnv } from "node:util";
 
 import { deploymentSecrets, discordSecrets } from "./deploy-secrets.ts";
 
-const missing = discordSecrets.filter((name) => !process.env[name]);
-if (missing.length) {
-  console.error(`Missing deployment values in .env: ${missing.join(", ")}.`);
-  process.exitCode = 1;
-} else if (
-  !/^[a-f\d]{64}$/i.test(process.env.DISCORD_PUBLIC_KEY) ||
-  !/^\d{17,20}$/.test(process.env.DISCORD_APPLICATION_ID)
-) {
-  console.error(
-    "Check the Discord IDs, public key, and session secret format in .env.",
-  );
-  process.exitCode = 1;
-} else {
+// The client bundler, cf build and asset carry must never inherit deploy credentials.
+const buildEnv = {
+  PATH: process.env.PATH,
+  CF_SEND_TELEMETRY: "false",
+};
+const run = (command, args, env) =>
+  execFileSync(command, args, { env, stdio: "inherit" });
+
+function build() {
+  const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+    env: buildEnv,
+    encoding: "utf8",
+  }).trim();
+  run(process.execPath, ["scripts/build-client.mjs"], buildEnv);
+  run("cf", ["build"], { ...buildEnv, SHARPEN_COMMIT: commit });
+  try {
+    run(
+      process.execPath,
+      [
+        "scripts/carry-assets.ts",
+        ".cloudflare/output/v1/workers/default/assets",
+      ],
+      buildEnv,
+    );
+  } catch {
+    console.warn("Shipping without assets from the previous build.");
+  }
+}
+
+async function upload() {
+  // Read the local deploy file only after the build. Exported variables take precedence.
+  const local = await fs.readFile(".env", "utf8").catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+    return "";
+  });
+  const values = { ...parseEnv(local), ...process.env };
+  const missing = discordSecrets.filter((name) => !values[name]);
+  if (missing.length)
+    throw new Error(`Missing deployment values: ${missing.join(", ")}.`);
+  if (
+    !/^[a-f\d]{64}$/i.test(values.DISCORD_PUBLIC_KEY) ||
+    !/^\d{17,20}$/.test(values.DISCORD_APPLICATION_ID)
+  )
+    throw new Error("Check the Discord application ID and public key.");
+
+  // Local operators may also use cf's saved login. Worker secrets travel only in the 0600 file.
+  const cfEnv = {
+    ...buildEnv,
+    HOME: process.env.HOME,
+    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+    CLOUDFLARE_ACCOUNT_ID: values.CLOUDFLARE_ACCOUNT_ID,
+    CLOUDFLARE_API_TOKEN: values.CLOUDFLARE_API_TOKEN,
+  };
   let existing = [];
   try {
-    const { stdout } = await promisify(execFile)("cf", [
-      "workers",
-      "secrets",
-      "list",
-      "--worker",
-      "sharpen",
-      "--quiet",
-    ]);
-    existing = JSON.parse(stdout);
+    existing = JSON.parse(
+      execFileSync(
+        "cf",
+        ["workers", "secrets", "list", "--worker", "sharpen", "--quiet"],
+        { env: cfEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      ),
+    );
   } catch (error) {
     if (!/404|not found/i.test(String(error.stderr ?? "")))
       throw new Error("Unable to inspect deployed secret names.");
   }
-  const secrets = deploymentSecrets(process.env, existing);
+  const secrets = deploymentSecrets(values, existing);
   const temporary = await fs.mkdtemp(
     path.join(os.tmpdir(), "sharpen-secrets-"),
   );
   const file = path.join(temporary, "secrets.json");
   try {
     await fs.writeFile(file, JSON.stringify(secrets), { mode: 0o600 });
-    // The checked-out commit; a manual redeploy checks out an older commit than GITHUB_SHA.
-    const commit = await promisify(execFile)("git", ["rev-parse", "HEAD"])
-      .then(({ stdout }) => stdout.trim())
-      .catch(() => process.env.GITHUB_SHA || "dev");
-    const env = { ...process.env, SHARPEN_COMMIT: commit };
-    const run = (command, args, childEnv = env) =>
-      new Promise((resolve, reject) => {
-        const child = spawn(command, args, { stdio: "inherit", env: childEnv });
-        child.once("error", reject);
-        child.once("exit", (code) => resolve(code ?? 1));
-      });
-    // The build, then the live build's hashed files added to it (see scripts/asset-generations.ts), then the upload.
-    const built = await run("cf", ["build"]);
-    // The carry step reaches the network and needs none of the deploy's secrets. Its outcome never decides the deploy.
-    if (!built)
-      await run(
-        "node",
-        [
-          "scripts/carry-assets.ts",
-          ".cloudflare/output/v1/workers/default/assets",
-        ],
-        { PATH: process.env.PATH },
-      ).catch(() => {});
-    process.exitCode =
-      built ||
-      (await run("cf", ["deploy", "--prebuilt", "--secrets-file", file]));
+    run("cf", ["deploy", "--prebuilt", "--secrets-file", file], cfEnv);
   } finally {
     await fs.rm(temporary, { recursive: true, force: true });
   }
 }
+
+const mode = process.argv[2];
+if (mode !== undefined && mode !== "--build-only" && mode !== "--upload-only")
+  throw new Error("Expected --build-only, --upload-only, or no argument.");
+if (mode !== "--upload-only") build();
+if (mode !== "--build-only") await upload();

@@ -103,6 +103,8 @@ export type SourceRequest = {
   maxBytes: number;
   /** The plan's last date (`range.to`), which `next` compares against; set by the adapter in `plan`. Not part of `key`; the feed ignores it. */
   until?: string;
+  /** One calendar lookup for recurring activities found across a paged search. */
+  seriesCalendar?: { id: number; activities: number[] };
   /** League games of one DaySmart company; the feed stores events, not sessions. */
   games?: { company: string };
   /** A team search of one DaySmart company; the feed caches the teams. */
@@ -124,7 +126,11 @@ export type WeekSnapshot = {
   version: string;
 };
 /** The rinks a server follows, as it tells the feed when it reads a week. */
-export type Interest = { serverId: string; rinks: readonly string[] };
+export type Interest = {
+  serverId: string;
+  rinks: readonly string[];
+  revision?: number;
+};
 export interface RinkWeekSource {
   /** With interest: records it and returns only those rinks' sessions and statuses. Without: every rink (tests, tools). */
   week(from: string, interest?: Interest): Promise<WeekSnapshot>;

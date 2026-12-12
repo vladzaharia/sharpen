@@ -29,7 +29,7 @@ import type { Duty } from "./duties";
 import { dutyWord } from "./duties-discord";
 import { myGamesId } from "./my-games";
 import { phoneChangeRow, phoneClearRow } from "./phone-controls";
-import { placeLine } from "./place";
+import { gameKitLine, placeLine } from "./place";
 import { reminderIds } from "./reminders";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
 
@@ -177,23 +177,6 @@ export function testDmMessage(guildId: string): Message {
   );
 }
 
-/** Home or away and the jerseys: only what is set. */
-function details(game: DmGame): string | null {
-  const parts = [
-    game.home === 1
-      ? `${textEmoji("game_home")} Home`
-      : game.home === 0
-        ? `${textEmoji("game_away")} Away`
-        : "",
-    game.jersey === "dark"
-      ? `${textEmoji("jersey_dark")} Dark jerseys`
-      : game.jersey === "light"
-        ? `${textEmoji("jersey_light")} Light jerseys`
-        : "",
-  ].filter(Boolean);
-  return parts.length ? parts.join(" · ") : null;
-}
-
 /**
  * The nudge (design 8.7): why it arrived leads, then when and where, then the
  * answer buttons. Also the form a DM answer edits the message into.
@@ -290,7 +273,7 @@ export function gameDayMessage(
   ];
   const place = placeLine(game);
   if (place) lines.push(place);
-  const detail = details(game);
+  const detail = gameKitLine(game);
   if (detail) lines.push(detail);
   if (mine?.status !== "out")
     lines.push(spot === undefined ? "Lineup not out yet" : spotLine(spot));

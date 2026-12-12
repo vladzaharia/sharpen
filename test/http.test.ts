@@ -129,6 +129,27 @@ const write = (headers: Record<string, string>, body: object) =>
   });
 
 describe("signed Discord HTTP interactions", () => {
+  it("honors membership screening on signed guild commands and autocomplete", async () => {
+    const member = {
+      user: { id: userId, username: "Skater" },
+      roles: [],
+      permissions: "32",
+      pending: true,
+    };
+    const send = async (type: number) =>
+      (
+        await SELF.fetch(
+          await signed(
+            interaction({ type, data: { name: "sharpen" }, member }),
+          ),
+        )
+      ).json();
+    expect(JSON.stringify(await send(2))).toContain(
+      "Discord server access required",
+    );
+    expect(await send(4)).toEqual({ type: 8, data: { choices: [] } });
+    expect((await workshop().dashboard(admin)).sessions).toHaveLength(0);
+  });
   it("opens /sharpen privately without creating a session, then validates and schedules the form submission", async () => {
     const member = {
       user: { id: userId, username: "Skater" },
@@ -524,6 +545,28 @@ describe("dashboard access control", () => {
     });
     expect((await dashboard({ Cookie: cookie })).status).toBe(200);
   });
+  it("rechecks Discord role permissions before recording equipment usage", async () => {
+    const cookie = await operatorCookie();
+    membership([], true);
+    expect((await dashboard({ Cookie: cookie })).status).toBe(200);
+    membership([], false);
+    const response = await write(
+      { Cookie: cookie },
+      { action: "usage", hollow: "radius-1_2", uses: 1 },
+    );
+    expect(response.ok).toBe(false);
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
+    membership([], true);
+    expect(
+      (
+        await write(
+          { Cookie: cookie },
+          { action: "usage", hollow: "radius-1_2", uses: 1 },
+        )
+      ).status,
+    ).toBe(200);
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(1);
+  });
   it("applies the /sharpen organizer gate to dashboard scheduling", async () => {
     expectLogs("request_failed:input");
     const organizer = nextId();
@@ -651,6 +694,14 @@ describe("dashboard access control", () => {
     await namespace()
       .getByName(`session-directory:${otherKey.slice(0, 2)}`)
       .revokeSession(otherKey, Date.now() + 600000);
+    expect(
+      (
+        await write(
+          { Cookie: other },
+          { action: "usage", hollow: "radius-1_2", uses: 1 },
+        )
+      ).status,
+    ).toBe(401);
     vi.setSystemTime(Date.now() + 10_001);
     expect((await dashboard({ Cookie: other })).status).toBe(401);
   });
