@@ -950,6 +950,12 @@ describe("logo requests", () => {
 });
 
 describe("deliveries", () => {
+  const previousDeliverySchema = `
+    DROP TRIGGER retain_delivery_body;
+    DROP TRIGGER retain_pruned_delivery_body;
+    ALTER TABLE deliveries DROP COLUMN saved_body;
+  `;
+
   it("retries a failing Workshop with backoff and delivers once", async () => {
     expectLogs("league_delivery_retry", "module_league_failed");
     const guild = await server();
@@ -1001,11 +1007,7 @@ describe("deliveries", () => {
     expect(responses(guild)).toEqual([]);
 
     await runInDurableObject(feed(), (_instance, state) => {
-      state.storage.sql.exec(`
-        DROP TRIGGER retain_delivery_body;
-        DROP TRIGGER retain_pruned_delivery_body;
-        ALTER TABLE deliveries DROP COLUMN saved_body;
-      `);
+      state.storage.sql.exec(previousDeliverySchema);
       state.storage.sql.exec(
         "UPDATE responses SET fetched_at=0 WHERE key=?",
         page.key,
@@ -1026,6 +1028,33 @@ describe("deliveries", () => {
       { status: 200, body: "date,home,away\n", etag: '"v1"' },
     ]);
     expect(pages()).toHaveLength(1);
+  });
+
+  it("lets a waiting Workshop request fresh bytes when a pre-upgrade cache entry no longer matches", async () => {
+    expectLogs("league_delivery_retry", "module_league_failed");
+    const guild = await server();
+    const page = schedule("replaced");
+    control.failures = 1;
+    await feed().request(guild, "pending", page);
+    await drain(Date.now() + 30 * SECOND);
+    await runInDurableObject(feed(), (_instance, state) => {
+      state.storage.sql.exec(previousDeliverySchema);
+      state.storage.sql.exec(
+        "UPDATE responses SET body=?,etag=?,fetched_at=? WHERE key=?",
+        new TextEncoder().encode("updated sheet").buffer,
+        '"v2"',
+        Date.now(),
+        page.key,
+      );
+    });
+    await evictDurableObject(feed());
+    await drain();
+    expect(responses(guild)).toEqual([]);
+    await feed().request(guild, "pending", page);
+    await drain();
+    expect(responses(guild)).toMatchObject([
+      { status: 200, body: "updated sheet", etag: '"v2"' },
+    ]);
   });
 
   it("acknowledges only the response sent if a pending job is replaced during delivery", async () => {

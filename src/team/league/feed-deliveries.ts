@@ -44,7 +44,17 @@ export class FeedDeliveries {
         )
         .toArray().length
     )
-      sql.exec("ALTER TABLE deliveries ADD COLUMN saved_body BLOB");
+      // Older outboxes referenced the current cache by key. A waiting Workshop requests
+      // its page again if we can no longer identify the bytes its job originally received.
+      sql.exec(`
+        ALTER TABLE deliveries ADD COLUMN saved_body BLOB;
+        DELETE FROM deliveries WHERE json_extract(response, '$.cached') = 1 AND NOT EXISTS (
+          SELECT 1 FROM responses r WHERE r.key = deliveries.key AND r.body IS NOT NULL
+            AND r.etag IS json_extract(response, '$.etag')
+            AND r.last_modified IS json_extract(response, '$.lastModified')
+            AND (r.fetched_at = json_extract(response, '$.fetchedAt') OR r.etag GLOB '"*"')
+        );
+      `);
 
     // Outstanding deliveries share the cache until their version is replaced or pruned.
     const retain = `UPDATE deliveries SET saved_body=OLD.body
