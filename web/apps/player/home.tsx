@@ -33,7 +33,9 @@ import {
   clock,
   DutyLine,
   dateShort,
+  GameClock,
   GameStatusBadge,
+  GuestGame,
   LastGameRow,
   LateControl,
   myLineWords,
@@ -101,7 +103,7 @@ function IceCard({ hero }: { hero: Hero }) {
   const lineup = hero.lineup ?? null;
   const dutyLine = dutyFact(row);
   const lateButton =
-    day && value === "in" ? (
+    !row.guest && day && value === "in" ? (
       <LateControl
         row={row}
         busy={isBusy("running-late")}
@@ -114,8 +116,13 @@ function IceCard({ hero }: { hero: Hero }) {
     if (receipt && receiptNode.current) play(receiptNode.current, "receipt");
   }, [receipt]);
   return (
-    <section className="player-ice" aria-label="Your answer">
-      {row.reconfirm ? (
+    <section
+      className="player-ice"
+      aria-label={row.guest ? "Your spot" : "Your answer"}
+    >
+      {row.guest ? (
+        <GuestGame row={row} />
+      ) : row.reconfirm ? (
         <Reconfirm row={row} />
       ) : hero.stage === "started" ? null : (
         <fieldset className="player-answer" disabled={busy !== null}>
@@ -149,7 +156,7 @@ function IceCard({ hero }: { hero: Hero }) {
         <DutyLine className="player-count" duty={duty} key={duty} />
       ))}
       {dutyLine ? <p className="player-count">{dutyLine}</p> : null}
-      {row.spot || lineup ? (
+      {!row.guest && (row.spot || lineup) ? (
         <div className="player-lineup">
           <div className="player-lineup__row">
             <span className={`player-lineup__who ${motionClass.enter}`}>
@@ -475,7 +482,9 @@ export function HomePage() {
       ) : home.isError ? (
         <Failure error={home.error} retry={() => void home.refetch()} />
       ) : (
-        <HomeBody data={home.data} />
+        <GameClock value={home.data.now}>
+          <HomeBody data={home.data} />
+        </GameClock>
       )}
     </PlayerApp>
   );

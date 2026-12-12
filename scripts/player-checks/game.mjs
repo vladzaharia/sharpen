@@ -296,7 +296,9 @@ function payload(name, now) {
           game: g,
           seat: "skater",
           position: "Wing",
-          until: now + 6 * HOUR,
+          until: g.startsAt - 1800,
+          closesAt: g.startsAt - 1800,
+          turnEnded: false,
         },
       });
     }

@@ -37,6 +37,8 @@ import {
   clock,
   DutyLine,
   dateShort,
+  GameClock,
+  GuestGame,
   myLineWords,
   NoShowBadge,
   needsAnswer,
@@ -200,7 +202,9 @@ function UpcomingRow({
           ))}
         </div>
       ) : null}
-      {!compact && row.state === "scheduled" ? (
+      {row.guest ? (
+        <GuestGame row={row} />
+      ) : !compact && row.state === "scheduled" ? (
         row.reconfirm ? (
           <Reconfirm row={row} />
         ) : (
@@ -561,7 +565,9 @@ export function GamesPage() {
           ) : null}
           {segment === "upcoming" &&
           known.current?.segment === segment &&
-          known.current.games.length ? (
+          known.current.games.some(
+            (row) => row.state === "scheduled" && !row.guest,
+          ) ? (
             <Button disabled={!data} onClick={() => setSkipping(true)}>
               Skip games
             </Button>
@@ -572,7 +578,9 @@ export function GamesPage() {
         ) : games.isError ? (
           <Failure error={games.error} retry={() => void games.refetch()} />
         ) : segment === "upcoming" ? (
-          <Upcoming data={games.data} />
+          <GameClock value={games.data.now}>
+            <Upcoming data={games.data} />
+          </GameClock>
         ) : segment === "results" ? (
           <Results data={games.data} />
         ) : (

@@ -1,10 +1,18 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import {
+  useIsFetching,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, type Clock, Timer } from "lucide-react";
 import {
+  createContext,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -57,9 +65,11 @@ import {
   type Actions,
   type AnswerStatus,
   arrivedAt,
+  gameQuery,
   type IceSession,
   type Outcome,
   type PlayerGameRow,
+  type PlayerInvitation,
   type PlayerMe,
   playerKey,
   type SharpeningOffer,
@@ -719,11 +729,14 @@ export function splitClock(text: string) {
 /** The one rule for the green bar: this game waits on my answer (unanswered, or a changed time awaiting Still in or Out), or this event can be answered and I have not. */
 export function needsAnswer(
   row:
-    | Pick<PlayerGameRow, "state" | "mine" | "reconfirm">
+    | Pick<PlayerGameRow, "state" | "mine" | "reconfirm" | "guest">
     | Pick<TeamEvent, "canAnswer" | "myAnswer">,
 ): boolean {
   if ("canAnswer" in row) return row.canAnswer && row.myAnswer === null;
-  return row.state === "scheduled" && (!row.mine || row.reconfirm);
+  return (
+    row.state === "scheduled" &&
+    (row.guest ? row.guest.state === "asked" : !row.mine || row.reconfirm)
+  );
 }
 
 export function Row({
@@ -888,7 +901,7 @@ export function GameStreamRow({
   now?: number;
   title?: string;
 }) {
-  const unanswered = !row.mine && row.state === "scheduled";
+  const unanswered = !row.guest && !row.mine && row.state === "scheduled";
   const reconfirm = row.reconfirm;
   const waitlist = waitlistWords(row);
   return (
@@ -896,7 +909,7 @@ export function GameStreamRow({
       day={{ ...row, now }}
       rail={needsAnswer(row)}
       action={
-        !unanswered && !reconfirm && row.state === "scheduled" ? (
+        !row.guest && !unanswered && !reconfirm && row.state === "scheduled" ? (
           <AnswerChip row={row} />
         ) : undefined
       }
@@ -909,65 +922,141 @@ export function GameStreamRow({
       {row.duties.map((duty) => (
         <DutyLine className="player-row__note" duty={duty} key={duty} />
       ))}
-      {reconfirm ? <Reconfirm row={row} /> : null}
+      {row.guest ? (
+        <GuestGame row={row} />
+      ) : reconfirm ? (
+        <Reconfirm row={row} />
+      ) : null}
       {unanswered && !reconfirm ? <AnswerBlock row={row} /> : null}
     </Row>
   );
 }
 
-/** Sub ask: I'm in or Can't, from Home. */
-export function SubAskRow({
-  askId,
-  game,
+/** The instant the server read this screen, shared by its time-sensitive controls. */
+export const GameClock = createContext<number | undefined>(undefined);
+
+const subSeat = ({
   seat,
   position,
-  until,
-  now,
-}: {
-  askId: string;
-  game: PlayerGameRow;
-  seat: "skater" | "goalie";
-  position: string | null;
-  until: number;
-  now: number;
-}) {
-  const { isBusy, write } = useWrite();
-  const reply = async (answer: "accept" | "decline") => {
-    const outcome = await write(answer, "sub-reply", { askId, reply: answer });
-    if (outcome.ok)
-      toast(
-        answer === "accept"
-          ? `Subbing ${weekdayLong(game.startsAt, game.timeZone)}.`
-          : `Passed on ${weekdayLong(game.startsAt, game.timeZone)}.`,
-      );
-  };
+}: Pick<PlayerInvitation, "seat" | "position">) => {
+  if (seat === "goalie") return "Goalie";
+  if (position === "C") return "Center";
+  if (position === "W") return "Wing";
+  if (position === "D") return "Defense";
+  return position || "Skater";
+};
+
+export function GuestGame({ row }: { row: PlayerGameRow }) {
+  const guest = row.guest;
+  if (!guest) return null;
+  if (guest.state === "asked") return <SubReply row={row} ask={guest} />;
+  if (guest.state === "closed")
+    return <p className="player-note">Invitation closed.</p>;
   return (
-    <Row day={{ ...game, now }} rail>
+    <p className="player-note">
+      <b>Subbing · {subSeat(guest)}</b>
+      {row.spot ? ` · ${row.spot}` : ""}
+    </p>
+  );
+}
+
+/** Both buttons decide one invitation, even if the player opens another screen
+ * while a reply is in flight. Only the returned decision says who won the seat. */
+export function SubReply({
+  row,
+  ask,
+}: {
+  row: PlayerGameRow;
+  ask: PlayerInvitation;
+}) {
+  const { guild } = useWorkspace();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const act = useAct(guild);
+  const mutationKey = [...playerKey(guild), "sub-reply", ask.askId];
+  const busy = useIsMutating({ mutationKey }) > 0;
+  const serverNow = useContext(GameClock);
+  const now = useNow(serverNow, 1000);
+  const refresh = useCallback(
+    () => client.invalidateQueries({ queryKey: playerKey(guild) }),
+    [client, guild],
+  );
+  const passed = now >= ask.until;
+  useEffect(() => {
+    if (passed) void refresh();
+  }, [passed, refresh]);
+  const decision = useMutation({
+    mutationKey,
+    retry: false,
+    mutationFn: async (reply: "accept" | "decline") => {
+      const outcome = await act(ask.askId, "sub-reply", {
+        askId: ask.askId,
+        reply,
+      });
+      if (!outcome.ok) {
+        toast(outcome.message, "error");
+        return;
+      }
+      const { state } = outcome.data;
+      const day = weekdayLong(row.startsAt, row.timeZone);
+      const words = {
+        subbing: `Subbing ${day}.`,
+        passed: `Passed on ${day}.`,
+        taken: "Spot already filled.",
+        closed: "Invitation closed.",
+      };
+      toast(
+        words[state],
+        state === "subbing" || state === "passed" ? "success" : "neutral",
+      );
+      // A declined or lost invitation no longer grants access. Leave the detail
+      // before invalidating it, and don't move someone who already navigated away.
+      if (state === "passed" || state === "taken") {
+        const queryKey = gameQuery(guild, row.id).queryKey;
+        if (client.getQueryCache().find({ queryKey })?.isActive())
+          await navigate({
+            to: playerPaths.games,
+            search: scopedSearch({}, guild),
+            replace: true,
+          });
+        client.removeQueries({ queryKey, exact: true });
+      }
+      await refresh();
+    },
+  });
+  const respond = (reply: "accept" | "decline") => {
+    if (!passed && !client.isMutating({ mutationKey })) decision.mutate(reply);
+  };
+  if (passed)
+    return (
+      <p className="player-note">
+        {now >= ask.closesAt ? "Invitation closed." : "Your turn ended."}
+      </p>
+    );
+  return (
+    <>
       <p className="player-row__title">Can you sub?</p>
-      <TeamsLine row={game} />
       <p className="player-facts">
+        <Fact>{subSeat(ask)}</Fact>
+        {ask.turnEnded ? <Fact>Turn ended · Spot still open</Fact> : null}
         <Fact>
-          <b>{clock(game.startsAt, game.timeZone)}</b>
+          {ask.until < ask.closesAt ? "Your turn until" : "Answer by"}{" "}
+          {deadline(ask.until, row.timeZone)}
         </Fact>
-        <Fact>{position ?? (seat === "goalie" ? "Goalie" : "Skater")}</Fact>
-        <Fact>Answer by {deadline(until, game.timeZone)}</Fact>
       </p>
       <div className="player-pair">
         <Button
-          className="player-accept"
-          disabled={isBusy("accept")}
-          onClick={() => void reply("accept")}
+          variant="primary"
+          disabled={busy}
+          onClick={() => respond("accept")}
         >
           I'm in
         </Button>
-        <Button
-          disabled={isBusy("decline")}
-          onClick={() => void reply("decline")}
-        >
+        <Button disabled={busy} onClick={() => respond("decline")}>
           Can't
         </Button>
       </div>
-    </Row>
+    </>
   );
 }
 
@@ -1434,14 +1523,11 @@ export function StreamRow({
   switch (item.kind) {
     case "ask":
       return (
-        <SubAskRow
-          askId={item.ask.askId}
-          game={item.ask.game}
-          seat={item.ask.seat}
-          position={item.ask.position}
-          until={item.ask.until}
-          now={now}
-        />
+        <Row day={{ ...item.ask.game, now }} rail>
+          <TeamsLine row={item.ask.game} />
+          <GameFacts row={item.ask.game} />
+          <SubReply row={item.ask.game} ask={item.ask} />
+        </Row>
       );
     case "time-changed":
     case "unanswered":

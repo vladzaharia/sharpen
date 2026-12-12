@@ -199,7 +199,7 @@ export type Actions = {
   };
   "sub-reply": {
     body: { askId: string; reply: "accept" | "decline" };
-    result: { state: string };
+    result: { state: "subbing" | "taken" | "closed" | "passed" };
   };
   "duty-opt-in": {
     body: { teamId: string; duty: Duty; on: boolean };

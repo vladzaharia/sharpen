@@ -172,11 +172,6 @@
   .player-chip {
     min-inline-size: 5rem;
   }
-  .player-accept {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-ink);
-  }
   .player-answer {
     border: 0;
     margin: 0;
