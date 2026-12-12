@@ -4243,8 +4243,11 @@ try {
       await page.setViewportSize({ width, height });
     }
     await preferredField.click();
+    const preferredList = page.getByRole("listbox");
+    await preferredList.getByRole("option").first().waitFor();
     await screenshot("scan-edit-hollows");
     await page.keyboard.press("Escape");
+    await preferredList.waitFor({ state: "hidden" });
     await review.getByText("20 cycles", { exact: true }).waitFor();
     assert.equal(
       await review.getByLabel("Passes per blade").inputValue(),
