@@ -4163,6 +4163,16 @@ try {
     assert.equal(booked.cyclesPerBlade, 10);
     assert.equal(booked.hollowChangeConfirmed, true);
     assert.equal(booked.requestId, failedBooking.requestId);
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/apps/sharpening" &&
+        url.searchParams.get("guild") === guildId &&
+        url.searchParams.get("event") === friday,
+    );
+    await page
+      .getByRole("list", { name: "Reservations" })
+      .getByRole("button", { name: /Alex Skater.*Sharpened/ })
+      .waitFor();
     const afterBooking = writes.length;
     profileFixture.reservations.push({
       ...profile.reservations[0],
@@ -4382,6 +4392,12 @@ try {
     assert.equal(sharpened.action, "profile-sharpen");
 
     assert.equal(sharpened.eventId, undefined);
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/apps/sharpening" &&
+        url.searchParams.get("walkin") === "1",
+    );
+    await page.getByRole("heading", { name: "Walk-in", exact: true }).waitFor();
     await page.goto(`${origin}/apps/sharpening?guild=${guildId}`);
     await chooseRun("Event", sunday, "Options");
     await page.goto(`${origin}/s/${labels[0].code}`);
@@ -4394,6 +4410,14 @@ try {
     await review.waitFor({ state: "hidden" });
     assert.equal(recorded.eventId, "100000000000000085");
     assert.equal(recorded.sessionId, undefined);
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/apps/sharpening" &&
+        url.searchParams.get("event") === sunday,
+    );
+    await page
+      .getByRole("heading", { name: "Sunday practice", exact: true })
+      .waitFor();
 
     profileFixture = structuredClone(profile);
     profileFixture.reservations.push({
