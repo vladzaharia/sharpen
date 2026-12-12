@@ -343,7 +343,8 @@ describe("dashboard authentication", () => {
     });
     expect(denied.status).toBe(403);
     expect(await denied.json()).toEqual({
-      error: "Discord server access required.",
+      error:
+        "You don’t have access to this server. Check your Discord account or ask a server admin.",
     });
   });
   it("revokes dashboard access when an operator loses their Discord role", async () => {
@@ -544,7 +545,8 @@ describe("dashboard access control", () => {
     const timedOut = await dashboard({ Cookie: cookie });
     expect(timedOut.status).toBe(403);
     expect(await timedOut.json()).toEqual({
-      error: "Discord server access required.",
+      error:
+        "You don’t have access to this server. Check your Discord account or ask a server admin.",
     });
     expect((await profile()).status).toBe(403);
     membership([], true, { pending: true });
@@ -856,6 +858,16 @@ describe("dashboard access control", () => {
     vi.setSystemTime(Date.now() + 60_000);
     expect(await listing(cookie)).toEqual([]);
   });
+  it("distinguishes a temporary access check failure from denied access", async () => {
+    outbound.mockImplementation(
+      async () => new Response(null, { status: 502 }),
+    );
+    const response = await dashboard({ Cookie: await operatorCookie() });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: "We couldn’t check your Discord access. Try again in a moment.",
+    });
+  });
   it("answers 503 when the server list cannot be checked", async () => {
     const cookie = await operatorCookie();
     outbound.mockResolvedValue(new Response("Unavailable", { status: 502 }));
@@ -864,6 +876,9 @@ describe("dashboard access control", () => {
         headers: { Cookie: cookie },
       });
       expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({
+        error: "We couldn’t load your Discord servers. Try again in a moment.",
+      });
     }
   });
 });

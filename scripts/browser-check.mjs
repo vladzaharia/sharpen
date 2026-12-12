@@ -1225,10 +1225,17 @@ try {
   await page.getByRole("heading", { name: "No Sharpen servers" }).waitFor();
   await page.screenshot({ path: `${output}/phone-no-servers.png` });
   await page.route(`${origin}/api/servers`, (route) =>
-    route.fulfill({ status: 503, json: { error: "Unable to load servers." } }),
+    route.fulfill({
+      status: 503,
+      json: {
+        error: "We couldn’t load your Discord servers. Try again in a moment.",
+      },
+    }),
   );
   await page.reload();
-  await page.getByRole("heading", { name: "Sharpen is unavailable" }).waitFor();
+  await page
+    .getByRole("heading", { name: "Couldn’t open this page" })
+    .waitFor();
   await page.screenshot({ path: `${output}/phone-unavailable.png` });
   await context.close();
   await checkActivity(browser, origin, fixture, output);

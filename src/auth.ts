@@ -1,4 +1,5 @@
 import { base64url, hex } from "./bytes";
+import { ACCESS_ERRORS } from "./copy";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import {
@@ -602,17 +603,26 @@ export async function managedServers(
 }
 export const tooManyRequests = () =>
   Response.json(
-    { error: "Too many requests. Try again in a minute." },
+    { error: ACCESS_ERRORS.limited },
     { status: 429, headers: { "Retry-After": "60" } },
   );
 export async function forgetServers(session: Pick<SignedIn, "key">, env: Env) {
   await signIns(env, session.key).forgetSessionServers(session.key);
 }
-export const membershipUnavailable = () =>
-  Response.json(
-    { error: "Unable to verify current Discord membership." },
-    { status: 503 },
-  );
+export const accessUnavailable = (
+  task: "session" | "logout" | "servers" | "apps" | "membership",
+) => Response.json({ error: ACCESS_ERRORS[task] }, { status: 503 });
+
+export async function apiSession(request: Request, env: Env) {
+  try {
+    return (
+      (await loginSession(request, env)) ??
+      Response.json({ error: "Sign in with Discord." }, { status: 401 })
+    );
+  } catch {
+    return accessUnavailable("session");
+  }
+}
 
 export function requestedGuild(request: Request, url?: URL) {
   return (
@@ -628,10 +638,9 @@ export async function authenticate(request: Request, env: Env, url?: URL) {
       { error: "Choose a Discord server." },
       { status: 400 },
     );
+  const session = await apiSession(request, env);
+  if (session instanceof Response) return session;
   try {
-    const session = await loginSession(request, env);
-    if (!session)
-      return Response.json({ error: "Sign in with Discord." }, { status: 401 });
     // A revoked membership must also disappear from this session's cached server list.
     const actor =
       isSnowflake(guildId) &&
@@ -640,12 +649,9 @@ export async function authenticate(request: Request, env: Env, url?: URL) {
         : await signIns(env, session.key).readGuildActor(session.id, guildId));
     if (actor) return { actor, csrf: session.csrf, guildId, session };
     await forgetServers(session, env);
-    return Response.json(
-      { error: "Discord server access required." },
-      { status: 403 },
-    );
+    return Response.json({ error: ACCESS_ERRORS.denied }, { status: 403 });
   } catch {
-    return membershipUnavailable();
+    return accessUnavailable("membership");
   }
 }
 // A server-rendered access page offers Sign out only while the browser holds a live session.
@@ -668,12 +674,11 @@ export async function accessPage(
   );
 }
 async function formLogout(request: Request, env: Env): Promise<Response> {
-  const invalid = () =>
-    new Response("Invalid request origin or token.", { status: 403 });
+  const invalid = () => new Response(ACCESS_ERRORS.stale, { status: 403 });
   if (!validOrigin(request, env)) return invalid();
   const session = await loginSession(request, env).catch(() => undefined);
   if (session === undefined)
-    return new Response("Unable to verify the session.", { status: 503 });
+    return new Response(ACCESS_ERRORS.session, { status: 503 });
   if (!session) return invalid();
   let form: FormData;
   try {
@@ -689,7 +694,7 @@ async function formLogout(request: Request, env: Env): Promise<Response> {
   try {
     await revokeSession(session, env);
   } catch {
-    return new Response("Unable to sign out. Try again.", { status: 503 });
+    return new Response(ACCESS_ERRORS.logout, { status: 503 });
   }
   const headers = new Headers({ Location: "/", "Cache-Control": "no-store" });
   endSession(headers, new URL(request.url));
