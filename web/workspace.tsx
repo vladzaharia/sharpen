@@ -34,12 +34,12 @@ import {
 import { MY_APPS, MY_PROFILE, SHARPENING_OFF } from "../src/copy";
 import { APP_NAMES, appMarkPath } from "../src/core/app-names";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
-import { CANONICAL_ORIGIN } from "../src/origin";
 import { clearQueues } from "./apps/queue";
 import { Crest } from "./brand";
 import {
   ApiError,
   activityStage,
+  appHref,
   appsQuery,
   embedded,
   get,
@@ -55,7 +55,7 @@ import {
   subscribeStage,
   workspaceKey,
 } from "./client";
-import { appHref, signedOutHref, signInHref } from "./hosts";
+import { signedOutHref, signInHref } from "./hosts";
 import { LegacyHostNotice } from "./legacy-host";
 import {
   games,
@@ -1334,10 +1334,8 @@ function DashboardShell({
       <a href={`/emojis?${galleryParams}`}>Emojis</a>
       {embedded ? (
         <>
-          <ExternalLink href={`${CANONICAL_ORIGIN}/terms`}>Terms</ExternalLink>
-          <ExternalLink href={`${CANONICAL_ORIGIN}/privacy`}>
-            Privacy
-          </ExternalLink>
+          <ExternalLink href={appHref("/terms")}>Terms</ExternalLink>
+          <ExternalLink href={appHref("/privacy")}>Privacy</ExternalLink>
         </>
       ) : (
         <>

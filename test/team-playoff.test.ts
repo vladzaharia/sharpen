@@ -498,7 +498,7 @@ describe("roster and forfeit alerts", () => {
       expect(alerts(sql, "roster-size")).toHaveLength(2);
     }));
 
-  it("gives the roster and forfeit alerts Game Day and Rule, and no other link", () =>
+  it("gives the roster and forfeit alerts Rally and Rule, and no other link", () =>
     inServer((sql, storage) => {
       setup(sql, storage);
       rosterRows(sql, 5, 1);
@@ -516,7 +516,7 @@ describe("roster and forfeit alerts", () => {
         const buttons = JSON.stringify(message?.components);
         expect(buttons).toContain('"label":"Rally"');
         expect(buttons).toContain('"label":"Rule"');
-        expect(buttons).toMatch(/gameday/);
+        expect(buttons).toContain("https://rally.sharpen.here/");
         expect(buttons).toContain(":rules");
         expect(buttons).not.toContain(":manage");
       }

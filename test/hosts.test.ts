@@ -2,31 +2,17 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import {
   cookieDomain,
-  type HostRole,
   hostMode,
   hostRole,
   internalPath,
-  oauthHost,
   originOf,
   ownerOf,
-  PAGE_HOSTS,
   publicUrl,
 } from "../src/hosts";
 import { hostRedirect } from "../src/index";
 import { dashboardPage } from "../src/web-routes";
 
 const GAME = "123e4567-e89b-42d3-a456-426614174000";
-const ALL_ROLES: HostRole[] = [
-  "apex",
-  "go",
-  "auth",
-  "home",
-  "admin",
-  "gameday",
-  "player",
-  "sharpening",
-  "docs",
-];
 const HOSTS = [
   "sharpen.here",
   "go.sharpen.here",
@@ -95,57 +81,31 @@ describe("host table", () => {
     expect(cookieDomain("sharpen.example")).toBeUndefined();
   });
 
-  it("runs OAuth on auth only", () => {
-    expect(
-      (
-        [
-          "apex",
-          "go",
-          "auth",
-          "home",
-          "admin",
-          "gameday",
-          "player",
-          "sharpening",
-          "docs",
-        ] as const
-      ).filter(oauthHost),
-    ).toEqual(["auth"]);
-  });
-
   it("covers every route the router and the server know", () => {
     for (const path of ROUTES)
       if (path !== "/") expect(dashboardPage(path), path).toBe(true);
   });
 
   it("round trips every route and query once every host serves its pages", () => {
-    const every = new Set<HostRole>(ALL_ROLES);
     for (const path of [...ROUTES, "/docs", "/docs/admin/games"]) {
       for (const tail of ["", "?guild=1&sig=ab", "?from=app#top"]) {
         const full = `${path}${tail}`;
-        const url = new URL(publicUrl(full, "https://sharpen.here", every));
+        const url = new URL(publicUrl(full, "https://sharpen.here"));
         expect(`${internalPath(url)}${url.search}${url.hash}`, full).toBe(full);
         expect(url.hostname, full).toBe(
           new URL(originOf("https://sharpen.here", ownerOf(path))).hostname,
         );
       }
     }
-    expect(publicUrl("/go", "https://sharpen.here", every)).toBe(
+    expect(publicUrl("/go", "https://sharpen.here")).toBe(
       "https://go.sharpen.here/",
     );
-    expect(
-      publicUrl("/apps/gameday?guild=1", "https://sharpen.here", every),
-    ).toBe("https://rally.sharpen.here/?guild=1");
+    expect(publicUrl("/apps/gameday?guild=1", "https://sharpen.here")).toBe(
+      "https://rally.sharpen.here/?guild=1",
+    );
   });
 
-  it("leaves pages on the apex while only the apex serves them", () => {
-    expect(
-      publicUrl(
-        "/apps/gameday?guild=1",
-        "https://sharpen.here",
-        new Set<HostRole>(["apex"]),
-      ),
-    ).toBe("https://sharpen.here/apps/gameday?guild=1");
+  it("keeps single-host paths relative and identifies the app that owns a link", () => {
     expect(publicUrl("/apps", "https://sharpen.example")).toBe("/apps");
     expect(ownerOf("/apps/gameday?guild=1")).toBe("gameday");
     expect(ownerOf("/profile#x")).toBe("player");
@@ -168,10 +128,6 @@ describe("host table", () => {
     expect(at("rally.sharpen.here", "/apps")).toBe("/apps");
     expect(at("rally.sharpen.here", `/${GAME}`)).toBe(`/apps/gameday/${GAME}`);
     expect(at("go.sharpen.here", "/")).toBe("/go");
-  });
-
-  it("serves pages from every host", () => {
-    expect([...PAGE_HOSTS]).toEqual([...ALL_ROLES]);
   });
 });
 

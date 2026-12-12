@@ -7,6 +7,7 @@ import { APP_NAMES } from "../src/core/app-names";
 import type { Team } from "../src/profiles";
 import { Crest } from "./brand";
 import {
+  appHref,
   type Choice,
   embedded,
   endpoint,
@@ -19,7 +20,6 @@ import {
   workspaceKey,
 } from "./client";
 import { QueryContent } from "./dashboard";
-import { appHref } from "./hosts";
 import { ListRow, PageActions, RowList } from "./list";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { diverted } from "./team-badges";

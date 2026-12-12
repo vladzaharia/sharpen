@@ -7,6 +7,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { EquipmentOperation, EquipmentPool } from "../src/equipment";
 import { freshEquipment } from "../src/equipment";
+import { queueEquipmentChange } from "../src/sharpening/equipment-outbox";
 import {
   action,
   admin,
@@ -253,6 +254,217 @@ describe("shared and separate equipment", () => {
         state.storage.sql.exec("SELECT * FROM equipment_jobs").toArray(),
       ),
     ).toHaveLength(0);
+  });
+
+  it("keeps a confirmed booking charge and its saved response after repeated lost acknowledgements", async () => {
+    const session = creation();
+    await workshop().handle(session);
+    await registeredHandle(action(session.id, "book"));
+    const { id } = await workshop().equipmentDescriptor(admin, guildId);
+    const finish = change("profile-complete", {
+      sessionId: session.id,
+      slot: 0,
+      profileId: admin.id,
+      cyclesPerBlade: 4,
+      hollow: "radius-1_2",
+    });
+    await runInDurableObject(pool(id), (instance) => {
+      // Drop each acknowledgement after the pool's operation transaction commits.
+      Object.assign(instance, {
+        arm: async () => {
+          throw new Error("lost acknowledgement");
+        },
+      });
+    });
+    await workshop().profileMutation(admin, finish);
+    await runInDurableObject(workshop(), (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE equipment_jobs SET attempts=8,next_attempt=0",
+      );
+    });
+    expect(
+      await rejected(workshop(), (instance) => instance.refreshEquipment()),
+    ).toContain("still saving");
+    expect(
+      await runInDurableObject(
+        workshop(),
+        (_instance, state) =>
+          state.storage.sql.exec("SELECT attempts FROM equipment_jobs").one()
+            .attempts,
+      ),
+    ).toBe(9);
+    await evictDurableObject(workshop());
+    await evictDurableObject(pool(id));
+    await runInDurableObject(workshop(), (_instance, state) => {
+      state.storage.sql.exec("UPDATE equipment_jobs SET next_attempt=0");
+    });
+    expect(await workshop().profileMutation(admin, finish)).toMatchObject({
+      saved: true,
+    });
+    const snapshot = await workshop().dashboard(admin);
+    expect(snapshot.stats.completed).toBe(1);
+    expect(snapshot.hollows.find((r) => r.id === "radius-1_2")).toMatchObject({
+      uses: 1,
+      cycles_used: 8,
+    });
+  });
+
+  it("keeps a backed-off change ahead of later ring edits and preserves the local counters until delivery", async () => {
+    const stub = workshop();
+    const { id } = await stub.equipmentDescriptor(admin, guildId);
+    const hollow = "radius-1_2";
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.transactionSync(() => {
+        queueEquipmentChange(
+          state.storage.sql,
+          id,
+          "remaining",
+          { hollow, remaining: 300, generation: 1 },
+          "adjust",
+        );
+        queueEquipmentChange(
+          state.storage.sql,
+          id,
+          "usage",
+          { hollow, generation: 1, uses: 1, cycles: 8 },
+          "charge",
+        );
+        state.storage.sql.exec(
+          "UPDATE equipment_jobs SET next_attempt=? WHERE id='adjust'",
+          Date.now() + 60_000,
+        );
+      });
+    });
+    expect(
+      await rejected(stub, (instance) => instance.refreshEquipment()),
+    ).toContain("still saving");
+    expect(
+      (await pool(id).snapshot(guildId)).rings.find((r) => r.id === hollow)
+        ?.cycles_used,
+    ).toBe(0);
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE equipment_jobs SET next_attempt=CASE id WHEN 'adjust' THEN 0 ELSE ? END",
+        Date.now() + 60_000,
+      );
+    });
+    expect(
+      await rejected(stub, (instance) => instance.refreshEquipment()),
+    ).toContain("still saving");
+    expect(
+      (await pool(id).snapshot(guildId)).rings.find((r) => r.id === hollow)
+        ?.cycles_used,
+    ).toBe(20);
+    const local = await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec("UPDATE equipment_jobs SET next_attempt=0");
+      return state.storage.sql
+        .exec("SELECT uses,cycles_used FROM hollows WHERE id=?", hollow)
+        .one();
+    });
+    expect(local).toEqual({ uses: 1, cycles_used: 28 });
+    await Promise.all([stub.refreshEquipment(), stub.refreshEquipment()]);
+    expect(
+      (await pool(id).snapshot(guildId)).rings.find((r) => r.id === hollow),
+    ).toMatchObject(local);
+  });
+
+  it("keeps the old pool connected until every queued charge has been acknowledged", async () => {
+    const stub = workshop(),
+      otherGuild = nextId();
+    const old = await stub.equipmentDescriptor(admin, guildId);
+    const target = await namespace()
+      .getByName(otherGuild)
+      .equipmentDescriptor(admin, otherGuild);
+    const hollow = "radius-1_2";
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.transactionSync(() => {
+        for (let i = 0; i < 51; i++)
+          queueEquipmentChange(state.storage.sql, old.id, "usage", {
+            hollow,
+            generation: 1,
+            uses: 1,
+            cycles: 8,
+          });
+      });
+    });
+    expect(
+      await rejected(stub, (instance) =>
+        instance.connectEquipment(admin, guildId, target),
+      ),
+    ).toContain("still saving");
+    const beforeSwitch = await pool(old.id).snapshot(guildId);
+    expect(beforeSwitch.members).toContain(guildId);
+    expect(beforeSwitch.rings.find((r) => r.id === hollow)?.uses).toBe(50);
+    await evictDurableObject(stub);
+    await stub.connectEquipment(admin, guildId, target);
+    expect(
+      (await pool(target.id).snapshot(guildId)).rings.find(
+        (r) => r.id === hollow,
+      )?.uses,
+    ).toBe(0);
+    expect(
+      await runInDurableObject(pool(old.id), (_instance, state) =>
+        state.storage.sql
+          .exec("SELECT uses,cycles_used FROM rings WHERE id=?", hollow)
+          .one(),
+      ),
+    ).toEqual({ uses: 51, cycles_used: 408 });
+  });
+
+  it("retains a legacy undelivered replacement for its departed pool without assigning it to a new request", async () => {
+    const stub = workshop(),
+      otherGuild = nextId(),
+      keeperGuild = nextId();
+    const old = await stub.equipmentDescriptor(admin, guildId);
+    const keeper = namespace().getByName(keeperGuild);
+    await keeper.connectEquipment(admin, keeperGuild, old);
+    const target = await namespace()
+      .getByName(otherGuild)
+      .equipmentDescriptor(admin, otherGuild);
+    await stub.connectEquipment(admin, guildId, target);
+    const hollow = "radius-1_2",
+      legacyId = `replace:${hollow}:1`;
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO equipment_jobs(id,pool_id,kind,payload) VALUES (?,?,'replace',?)",
+        legacyId,
+        old.id,
+        JSON.stringify({
+          hollow,
+          generation: 1,
+          actorId: admin.id,
+          at: Date.now(),
+        }),
+      );
+    });
+    const replace = change("replace-ring", { hollow, generation: 1 });
+    expect(await stub.mutate(admin, guildId, replace)).toMatchObject({
+      saved: true,
+    });
+    expect(
+      await runInDurableObject(stub, (_instance, state) =>
+        state.storage.sql.exec("SELECT id,reply_id FROM equipment_jobs").one(),
+      ),
+    ).toEqual({ id: legacyId, reply_id: null });
+    expect(
+      (await pool(old.id).snapshot(keeperGuild)).rings.find(
+        (r) => r.id === hollow,
+      )?.generation,
+    ).toBe(1);
+    await stub.connectEquipment(
+      admin,
+      guildId,
+      await keeper.equipmentDescriptor(admin, keeperGuild),
+    );
+    expect(
+      (await pool(old.id).snapshot(guildId)).rings.find((r) => r.id === hollow)
+        ?.generation,
+    ).toBe(2);
+    expect(
+      (await pool(target.id).snapshot(otherGuild)).rings.find(
+        (r) => r.id === hollow,
+      )?.generation,
+    ).toBe(2);
   });
 
   it("charges delayed usage to the replaced ring generation and refreshes linked servers durably", async () => {

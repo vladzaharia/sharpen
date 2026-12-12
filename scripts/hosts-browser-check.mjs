@@ -86,6 +86,7 @@ const app = (id, name, route, context) => ({
   servers: [{ ...server, context, today: false }],
 });
 const sharpening = app("sharpening", "Grind", "/apps/sharpening", "Walk-in");
+const player = app("player", "Stride", "/apps/player", "Next game");
 const gameday = app("gameday", "Rally", "/apps/gameday", "Blue Team");
 const dashboard = app("dashboard", "Front Office", "/dashboard", "Manager");
 
@@ -167,7 +168,7 @@ try {
   await page.getByRole("heading", { name: "My apps", exact: true }).waitFor();
   for (const [name, apps] of [
     ["one app", [sharpening]],
-    ["several apps", [gameday, sharpening, dashboard]],
+    ["several apps", [player, gameday, sharpening, dashboard]],
   ]) {
     const visit = await context.newPage();
     visit.on("pageerror", (error) => failures.push(error.message));
@@ -197,13 +198,21 @@ try {
         .waitFor();
       assert.equal(hostOf(visit), "home.sharpen.localhost");
       assert.equal(await visit.locator(".app-row").count(), apps.length);
+      for (const { id, name } of apps) {
+        const row = visit.getByRole("link", { name: new RegExp(name) });
+        assert.equal(
+          await row.locator("img").getAttribute("src"),
+          `/app-icons/${id}/mark.svg`,
+        );
+      }
       const links = await visit
         .locator("a.app-row")
         .evaluateAll((items) =>
           items.map((item) => new URL(item.href).hostname),
         );
       assert.ok(
-        links.includes("rally.sharpen.localhost") &&
+        links.includes("stride.sharpen.localhost") &&
+          links.includes("rally.sharpen.localhost") &&
           links.includes("grind.sharpen.localhost") &&
           links.includes("frontoffice.sharpen.localhost"),
         `launcher links ${links}`,

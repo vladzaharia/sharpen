@@ -13,9 +13,10 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useState } from "react";
-import { APP_NAMES, appMarkPath } from "../../../src/core/app-names";
+import { APP_NAMES } from "../../../src/core/app-names";
 import {
   ApiError,
+  appHref,
   embedded,
   get,
   rememberServer,
@@ -25,7 +26,6 @@ import {
 } from "../../client";
 import { QueryContent } from "../../dashboard";
 import { ReservationRows, useEventRoster } from "../../event-reservations";
-import { appHref } from "../../hosts";
 import { useSessionClock } from "../../session-clock";
 import { WorkChoice, type WorkTarget } from "../../sharpening";
 import {
@@ -47,7 +47,7 @@ import {
   useWorkspace,
 } from "../../workspace";
 import { rememberRun, runKey, storedRun } from "../run";
-import { AppShell } from "../shell";
+import { AppSheetTitle, AppShell } from "../shell";
 import { type EntryMode, type Run, ScannerExperience } from "./scanner";
 
 function acceptRun(
@@ -212,17 +212,7 @@ function RunSetup({
         title="Scan setup"
         onClose={exit}
         className="sheet--setup"
-        titleContent={
-          <div className="app-sheet-title">
-            <img
-              src={appMarkPath("sharpening")}
-              width="28"
-              height="28"
-              alt={APP_NAMES.sharpening}
-            />
-            <strong>Scan setup</strong>
-          </div>
-        }
+        titleContent={<AppSheetTitle app="sharpening" title="Scan setup" />}
       >
         {servers.length > 1 && !directCode && (
           <Field label="Server">

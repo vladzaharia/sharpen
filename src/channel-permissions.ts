@@ -18,6 +18,7 @@ import {
   SEND_MESSAGES,
   VIEW_CHANNEL,
 } from "./install-permissions.ts";
+import type { Actor } from "./settings";
 
 export { INSTALL_PERMISSIONS };
 
@@ -118,6 +119,51 @@ export const roleFits = (
   role: { id: string; managed?: boolean } | null | undefined,
   guildId: string,
 ) => !!role && role.id !== guildId && !role.managed;
+
+/** Read one Discord snapshot for channel visibility and selectable roles across the operator forms. */
+export async function guildChoices(
+  env: Pick<Env, "DISCORD_BOT_TOKEN">,
+  guildId: string,
+  actor: Pick<Actor, "id" | "roles">,
+  manager: boolean,
+) {
+  type Choice = { id: string; name: string };
+  const [channels, roles] = await Promise.all([
+    discordRequest<(ChannelInfo & Choice)[]>(
+      "GET",
+      `/guilds/${guildId}/channels`,
+      undefined,
+      env.DISCORD_BOT_TOKEN,
+    ),
+    discordRequest<(GuildRole & Choice & { managed?: boolean })[]>(
+      "GET",
+      `/guilds/${guildId}/roles`,
+      undefined,
+      env.DISCORD_BOT_TOKEN,
+    ),
+  ]);
+  const choice = ({ id, name }: Choice) => ({ id, name });
+  const guildRoles = roles ?? [];
+  return {
+    channels: (channels ?? [])
+      .filter(
+        (channel) =>
+          (channel.type === 0 || channel.type === 5) &&
+          (manager ||
+            canViewChannel(
+              channelPermissions(
+                guildId,
+                actor.id,
+                actor.roles,
+                guildRoles,
+                channel.permission_overwrites ?? [],
+              ),
+            )),
+      )
+      .map(choice),
+    roles: guildRoles.filter((role) => roleFits(role, guildId)).map(choice),
+  };
+}
 
 /**
  * The one check of a channel chosen for a slot, wherever it is saved (web or Discord): it is in

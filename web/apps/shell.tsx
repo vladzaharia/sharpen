@@ -5,6 +5,15 @@ import { MY_APPS } from "../../src/copy";
 import { APP_NAMES, type AppId, appMarkPath } from "../../src/core/app-names";
 import { Sheet } from "../ui";
 
+export function AppSheetTitle({ app, title }: { app: AppId; title: string }) {
+  return (
+    <div className="app-sheet-title">
+      <img src={appMarkPath(app)} width="28" height="28" alt={APP_NAMES[app]} />
+      <strong>{title}</strong>
+    </div>
+  );
+}
+
 /** The full-screen app frame: header, content, dock, and the bottom sheets. */
 export function AppShell({
   app,
@@ -19,7 +28,7 @@ export function AppShell({
   app: AppId | "launcher";
   title: string;
   label: string;
-  /** The logo and title header, for the launcher and Game Day; the Sharpening camera has none. */
+  /** Show the app mark with the page title. */
   brand?: boolean;
   /** An app's own header, in place of the brand header. */
   header?: ReactNode;
@@ -56,7 +65,15 @@ export function AppShell({
       {children}
       {dock && <div className="app-dock">{dock}</div>}
       {options && (
-        <Sheet title={options.title} onClose={options.onClose}>
+        <Sheet
+          title={options.title}
+          onClose={options.onClose}
+          titleContent={
+            app !== "launcher" && (
+              <AppSheetTitle app={app} title={options.title} />
+            )
+          }
+        >
           {options.children}
           <Link
             className="button button--secondary"

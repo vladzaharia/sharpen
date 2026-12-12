@@ -7,7 +7,6 @@ import {
   hostMode,
   hostRole,
   loginReturnUrl,
-  oauthHost,
 } from "./hosts";
 import {
   avatarHash,
@@ -700,12 +699,10 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
   // Only the auth host starts or finishes OAuth, whatever the method or framing.
   if (
     (url.pathname === "/auth/discord" || url.pathname === "/auth/callback") &&
-    hostMode(url.hostname) !== "single"
-  ) {
-    const role = hostRole(url.hostname);
-    if (!role || !oauthHost(role))
-      return new Response("Not found", { status: 404 });
-  }
+    hostMode(url.hostname) !== "single" &&
+    hostRole(url.hostname) !== "auth"
+  )
+    return new Response("Not found", { status: 404 });
   if (
     !env.SESSION_SECRET ||
     env.SESSION_SECRET.length < 32 ||

@@ -5,7 +5,6 @@ import {
   lazyRouteComponent,
   redirect,
 } from "@tanstack/react-router";
-import { PAGE_HOSTS } from "../src/hosts";
 import { embedded } from "./client";
 import { hostRewrite, installedWindow } from "./hosts";
 import { queryClient } from "./query-client";
@@ -305,12 +304,7 @@ export const router = createRouter({
   defaultErrorComponent: Crashed,
   defaultPreload: "intent",
   scrollRestoration: true,
-  rewrite: hostRewrite(
-    new URL(location.href),
-    embedded,
-    PAGE_HOSTS,
-    installedWindow(),
-  ),
+  rewrite: hostRewrite(new URL(location.href), embedded, installedWindow()),
 });
 
 declare module "@tanstack/react-router" {

@@ -322,7 +322,7 @@ describe("Discord links", () => {
     // Without an actor to ask, the refusal offers the profile and no dashboard link.
     const unknown = JSON.stringify(errorControls("tm:alert:abc:apply"));
     expect(unknown).toContain("profile:view");
-    expect(unknown).not.toMatch(/gameday\.sharpen|\/league/);
+    expect(unknown).not.toMatch(/rally\.sharpen|\/league/);
   });
 });
 

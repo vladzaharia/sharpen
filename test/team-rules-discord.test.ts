@@ -159,6 +159,18 @@ describe("/rules", () => {
     expect(none.data.choices).toEqual([]);
   });
 
+  it("opens the printed paragraph and offers the same rule in autocomplete", async () => {
+    await setup();
+    const query = "USA Hockey rule 205(c)";
+    const reply = await workshop().handle(search(query));
+    expect(text(reply)).toContain("## Visiting the bench during a stoppage");
+    expect(text(reply)).toContain("Casebook.pdf#page=53");
+    const suggestions = await workshop().handle(search(query, 4));
+    expect(suggestions).toMatchObject({
+      data: { choices: [{ name: "Visiting the bench during a stoppage" }] },
+    });
+  });
+
   it("answers a title with a private card: source link and a way to the full list", async () => {
     await setup();
     const reply = (await workshop().handle(
