@@ -88,8 +88,14 @@ export async function drainEquipment(
       return false;
     }
     storage.transactionSync(() => {
-      if (sql.exec("DELETE FROM equipment_jobs WHERE id=?", job.id).rowsWritten)
-        settle(result.snapshot, job.reply_id, result.error);
+      if (
+        !sql.exec("DELETE FROM equipment_jobs WHERE id=?", job.id).rowsWritten
+      )
+        return;
+      // A replacement can win after the Workshop checked the generation.
+      if (result.error && job.kind === "remaining" && job.reply_id)
+        sql.exec("DELETE FROM ring_adjustments WHERE id=?", job.reply_id);
+      settle(result.snapshot, job.reply_id, result.error);
     });
   }
   return nextEquipmentAttempt(sql, poolId) === undefined;

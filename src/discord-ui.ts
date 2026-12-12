@@ -196,9 +196,13 @@ export function usageModal(
   return { type: 9, data: modal.toJSON() };
 }
 
-export function remainingModal(ring: HollowStock) {
+// Before the first equipment move, the original generation-only controls are still safe.
+const ringTarget = (ring: HollowStock, epoch: number) =>
+  `${ring.id}:${ring.generation}${epoch ? `:e${epoch}` : ""}`;
+
+export function remainingModal(ring: HollowStock, epoch = 0) {
   const modal = new ModalBuilder()
-    .setCustomId(`hollows:remaining-submit:${ring.id}:${ring.generation}`)
+    .setCustomId(`hollows:remaining-submit:${ringTarget(ring, epoch)}`)
     .setTitle("Set ring life")
     .addLabelComponents(
       new LabelBuilder()
@@ -222,6 +226,7 @@ export function ringMessage(
   ring: HollowStock,
   cycles: number,
   lowRingPercent: number,
+  epoch = 0,
 ): Message {
   const remaining = Math.max(0, ring.cycle_capacity - ring.cycles_used);
   const percent = ringPercent(remaining, ring.cycle_capacity);
@@ -280,7 +285,7 @@ export function ringMessage(
             type: 2,
             style: 2,
             label: "Set ring life",
-            custom_id: `hollows:remaining:${ring.id}:${ring.generation}`,
+            custom_id: `hollows:remaining:${ringTarget(ring, epoch)}`,
           },
           {
             type: 2,
