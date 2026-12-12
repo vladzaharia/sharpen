@@ -727,9 +727,10 @@ describe("player actions", () => {
   it("register round trip: the profile is saved, the me read says so, an edit keeps the first date", async () => {
     const before = await readMe("player");
     expect(before.registered).toBe(false);
-    expect(before.registration.teams).toEqual([
-      { id: "t1", name: "Blue Team" },
+    expect(before.registration.memberships).toEqual([
+      { id: "t1", name: "Blue Team", numeral: "" },
     ]);
+    expect(before.registration.teams).toEqual([]);
     expect(before.registration.hollows.map((h) => h.id)).toContain(
       "radius-1_2",
     );
@@ -754,7 +755,7 @@ describe("player actions", () => {
       customTeam: "",
       hollow: "radius-1_2",
     });
-    // Edit: same action; a custom team and no hollow, as the Discord form saves them.
+    // A stale form cannot override an active membership.
     await act("player", {
       action: "register",
       name: "Rick",
@@ -765,14 +766,61 @@ describe("player actions", () => {
     expect(await stored("player")).toMatchObject({
       name: "Rick",
       number: "7",
-      team_id: null,
-      team_override: "Pickup Kings",
+      team_id: "t1",
+      team_override: "",
       preferred_hollow: null,
       registered_at: first.registered_at,
     });
-    await act("player", { ...registerBody, teamId: "custom" });
-    expect(await stored("player")).toMatchObject({
+    await act("stranger", { ...registerBody, teamId: "custom" });
+    expect(await stored("stranger")).toMatchObject({
       team_override: "Independent",
+    });
+  });
+
+  it("reads current jerseys per team and ignores submitted replacements", async () => {
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('player','fixture','l','p','admin',1)",
+      );
+      sql.exec("INSERT INTO teams (id,name) VALUES ('t2','White Team')");
+      for (const [team, number] of [
+        ["t1", "00"],
+        ["t2", "0"],
+      ] as const) {
+        sql.exec(
+          "INSERT INTO team_league_links (team_id,provider,league_ref,season_ref,league_team_ref,confirmed_by,confirmed_at) VALUES (?,'fixture','l','s',?,'admin',1)",
+          team,
+          team,
+        );
+        sql.exec(
+          "INSERT INTO league_roster (provider,league_ref,season_ref,league_team_ref,player_ref,roster_number,first_seen,last_seen) VALUES ('fixture','l','s',?,'p',?,1,1)",
+          team,
+          number,
+        );
+      }
+    });
+    expect(await act("player", { action: "register", name: "Rookie" })).toEqual(
+      { result: { saved: true } },
+    );
+    const me = await readMe("player");
+    expect(me.numeral).toBe("");
+    expect(me.registration.memberships.map((t) => t.numeral)).toEqual([
+      "00",
+      "0",
+    ]);
+    expect(me.teams.map((t) => t.id)).toEqual(["t1"]);
+    await inServer((sql) =>
+      sql
+        .exec(
+          "UPDATE league_roster SET removed_at=2 WHERE league_team_ref='t2'",
+        )
+        .toArray(),
+    );
+    expect((await readMe("player")).numeral).toBe("00");
+    await act("player", registerBody);
+    expect(await stored("player")).toMatchObject({
+      number: "00",
+      team_id: "t1",
     });
   });
 
@@ -793,7 +841,7 @@ describe("player actions", () => {
 
   it("register refuses bad input with Discord's words and writes nothing", async () => {
     const was = await stored("player");
-    for (const bad of [{ name: "" }, { number: "ab" }, { teamId: "nope" }])
+    for (const bad of [{ name: "" }, { number: "ab" }])
       expect(await refusal("player", { ...registerBody, ...bad })).toBe(
         REGISTER_WORDS,
       );

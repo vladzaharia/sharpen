@@ -30,6 +30,7 @@ import {
   hollowLabel,
   playerHollow,
 } from "./hollows";
+import type { Membership } from "./player/registration";
 import type { Profile, Team } from "./profiles";
 import type { Message, MessageRows } from "./protocol";
 import { WORK_GRACE_SECONDS } from "./session-state";
@@ -62,6 +63,7 @@ export function registrationModal(
   profile: Profile,
   continuation = "",
   teams: Team[] = [],
+  memberships: Membership[] = [],
 ) {
   const hollow = new StringSelectMenuBuilder()
     .setCustomId("preferred_hollow")
@@ -105,15 +107,23 @@ export function registrationModal(
       .setTitle(profile.registered_at ? "Edit profile" : "Register")
       .addLabelComponents(
         input("name", "Name", profile.person.name, 80),
-        input("number", "Jersey number", profile.person.number, 2),
-        new LabelBuilder().setLabel("Team").setStringSelectMenuComponent(team),
-        input(
-          "team_override",
-          "Custom team",
-          profile.person.team_override,
-          80,
-          false,
-        ),
+        ...(!memberships.length || memberships.some((team) => !team.numeral)
+          ? [input("number", "Jersey number", profile.person.number, 2)]
+          : []),
+        ...(memberships.length
+          ? []
+          : [
+              new LabelBuilder()
+                .setLabel("Team")
+                .setStringSelectMenuComponent(team),
+              input(
+                "team_override",
+                "Custom team",
+                profile.person.team_override,
+                80,
+                false,
+              ),
+            ]),
         new LabelBuilder()
           .setLabel("Hollow")
           .setStringSelectMenuComponent(hollow),

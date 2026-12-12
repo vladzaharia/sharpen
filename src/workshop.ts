@@ -258,6 +258,7 @@ import {
   SHARPENING_ACTIONS,
 } from "./player/actions";
 import { playerRead } from "./player/home";
+import { registrationTeams } from "./player/registration";
 import type { PlayerReply, PlayerView } from "./player/views";
 import {
   type GuildMember,
@@ -2285,6 +2286,12 @@ export class Workshop extends DurableObject<Env> {
       now: Math.floor(Date.now() / 1000),
     };
   }
+  private registrationTeams(actor: Actor) {
+    const sql = this.ctx.storage.sql;
+    return this.teamOff()
+      ? []
+      : registrationTeams(sql, personOf(sql, actor.id), actor.roles);
+  }
   /** Register and edit: the Discord form's values into the same `profiles.register`, for the session's own profile only. */
   private playerRegister(
     actor: Actor,
@@ -2295,17 +2302,22 @@ export class Workshop extends DurableObject<Env> {
   ) {
     this.profiles.ensure(actor);
     const override = action.customTeam.trim();
-    this.profiles.register(actor.id, {
-      name: action.name,
-      number: action.number,
-      team:
-        override ||
-        (action.teamId === "custom"
-          ? "Independent"
-          : this.profiles.teams().find((t) => t.id === action.teamId)?.name) ||
-        "",
-      preferredHollow: action.hollow,
-    });
+    this.profiles.register(
+      actor.id,
+      {
+        name: action.name,
+        number: action.number,
+        team:
+          override ||
+          (action.teamId === "custom"
+            ? "Independent"
+            : this.profiles.teams().find((t) => t.id === action.teamId)
+                ?.name) ||
+          "",
+        preferredHollow: action.hollow,
+      },
+      this.registrationTeams(actor),
+    );
     return { saved: true };
   }
   /** The appeal sent for the session's own suspension: the same own-only write Discord's Record appeal button makes. */
@@ -5289,12 +5301,17 @@ export class Workshop extends DurableObject<Env> {
           : this.profiles.teams().find((t) => t.id === teamId)?.name) ||
         modalValue(i, "team")?.value ||
         "";
-      this.profiles.register(actor.id, {
-        name: modalValue(i, "name")?.value ?? "",
-        number: modalValue(i, "number")?.value ?? "",
-        team,
-        preferredHollow: modalValue(i, "preferred_hollow")?.values?.[0] ?? null,
-      });
+      this.profiles.register(
+        actor.id,
+        {
+          name: modalValue(i, "name")?.value ?? "",
+          number: modalValue(i, "number")?.value ?? "",
+          team,
+          preferredHollow:
+            modalValue(i, "preferred_hollow")?.values?.[0] ?? null,
+        },
+        this.registrationTeams(actor),
+      );
       return this.queue(
         i,
         profileMessage(
@@ -5311,6 +5328,7 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.read(actor.id),
         "",
         this.profiles.teams(),
+        this.registrationTeams(actor),
       );
     if (
       (i.type === 2 && name === "profile") ||
@@ -5374,6 +5392,7 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.read(actor.id),
         "request",
         this.profiles.teams(),
+        this.registrationTeams(actor),
       );
     if (i.type === 3 && custom === "profile:activity") return { type: 12 };
     if (i.type === 3 && custom === "sharpen:activity") {
@@ -5894,6 +5913,7 @@ export class Workshop extends DurableObject<Env> {
           this.profiles.read(actor.id),
           `reserve:${config.id}`,
           this.profiles.teams(),
+          this.registrationTeams(actor),
         );
       return hollowModal(
         `sharpen:book:${config.id}`,

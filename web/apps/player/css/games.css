@@ -2,7 +2,8 @@
   .player-games {
     display: grid;
     gap: 1rem;
-    max-inline-size: 48rem;
+    inline-size: min(100%, 48rem);
+    margin-inline: auto;
   }
   .player-games__bar {
     display: flex;
@@ -16,6 +17,13 @@
     min-inline-size: 9rem;
   }
   @media (max-width: 47.99rem) {
+    .player-games__bar > .field:first-child,
+    .player-games__bar .segmented {
+      inline-size: 100%;
+    }
+    .player-games__team {
+      max-inline-size: none;
+    }
     /* Holds the room the selects take once the lists arrive. */
     .player-games__bar--pending {
       min-block-size: calc(2 * var(--control-height) + 0.5rem);

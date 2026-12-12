@@ -768,6 +768,7 @@ export function gamesPayload(segment, now, team, season) {
 
 /** The register form's saved values and choices, as the `me` read carries them. */
 export const registration = {
+  memberships: [],
   name: "Kim Lee",
   number: "19",
   teamId: "t1",
@@ -1262,7 +1263,7 @@ export async function mockPlayer(page, origin, initial = {}) {
           json: {
             ...base,
             segment,
-            teams,
+            teams: state.homeTeams ?? teams,
             timeZone: zone,
             games: [],
             divider: null,

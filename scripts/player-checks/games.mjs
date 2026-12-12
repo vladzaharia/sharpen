@@ -23,6 +23,15 @@ export default async function ({ browser, origin, output }) {
       ["upcoming", "Upcoming", {}],
       ["results", "Results", {}],
       ["leaders", "Leaders", {}],
+      [
+        "no-team",
+        "Upcoming",
+        {
+          empty: true,
+          homeTeams: [],
+          meFields: { teams: [], gameDay: false, numeral: "" },
+        },
+      ],
       ["empty", "Upcoming", { empty: true }],
       ["failure", "Upcoming", { gamesFail: true }],
       ["loading", "Upcoming", { slow: 4000 }],
@@ -34,7 +43,14 @@ export default async function ({ browser, origin, output }) {
       if (name === "loading") await page.locator(".player-loading").waitFor();
       else if (name === "failure")
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
-      else {
+      else if (name === "no-team") {
+        await page.getByText("No team on this server.").waitFor();
+        await page.getByRole("link", { name: "Open my profile" }).waitFor();
+        assert.equal(
+          await page.getByRole("group", { name: "Games" }).count(),
+          0,
+        );
+      } else {
         await page.getByRole("group", { name: "Games" }).waitFor();
         if (segment !== "Upcoming")
           await page
