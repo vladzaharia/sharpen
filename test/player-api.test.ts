@@ -1559,18 +1559,21 @@ describe("Player API routes", () => {
         admin.id,
         Date.now(),
       );
-      const byWeek = Map.groupBy(starts, (seconds) =>
-        mondayOf(localDate(seconds, SEATTLE.timeZone)),
-      );
-      const fetchedAt = Date.parse(outsideBefore);
-      for (const [week, instants] of byWeek) {
-        const sessions: Session[] = instants.map((startsAt) => ({
+      const byWeek = new Map<string, Session[]>();
+      for (const startsAt of starts) {
+        const week = mondayOf(localDate(startsAt, SEATTLE.timeZone));
+        const sessions = byWeek.get(week) ?? [];
+        sessions.push({
           ref: String(startsAt),
           rinkId: "kraken",
           kind: "stick-puck",
           startsAt,
           endsAt: startsAt + 3600,
-        }));
+        });
+        byWeek.set(week, sessions);
+      }
+      const fetchedAt = Date.parse(outsideBefore);
+      for (const [week, sessions] of byWeek) {
         const snapshot = {
           from: week,
           sessions,
