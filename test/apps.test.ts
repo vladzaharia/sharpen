@@ -4,6 +4,8 @@ import { signCookie } from "../src/auth";
 import { type AppContext, type AppGrant, appGrants } from "../src/core/apps";
 import { confirm } from "../src/core/links";
 import { runMigrations } from "../src/core/migrations";
+import { publicUrl } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import { ownPlayerIdentity } from "../src/player/registration";
 import { Profiles } from "../src/profiles";
 import { signServer } from "../src/server-link";
@@ -352,14 +354,14 @@ describe("apps over HTTP", () => {
     await namespace().getByName(other).bootstrap(other);
     const cookie = await login({ [other]: "32" }, [guildId, other]);
     const entry = await SELF.fetch(
-      `https://go.sharpen.here/?guild=${guildId}`,
+      publicUrl(`/go?guild=${guildId}`, CANONICAL_ORIGIN),
       {
         headers: { Cookie: `${cookie}; sharpen_server=${other}` },
         redirect: "manual",
       },
     );
     expect(entry.headers.get("Location")).toBe(
-      `https://player.sharpen.here/?guild=${guildId}`,
+      publicUrl(`/apps/player?guild=${guildId}`, CANONICAL_ORIGIN),
     );
   });
 

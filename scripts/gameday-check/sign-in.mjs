@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { APP_NAMES } from "../../src/core/app-names.ts";
 
 export async function run({ open, url, shot }, size) {
   let expired = true;
@@ -24,8 +25,13 @@ export async function run({ open, url, shot }, size) {
       game.pathname + game.search,
     );
     await signIn.click();
-    await t.page.getByRole("heading", { name: "Sign in to Bench" }).waitFor();
-    await shot(t, "sign-in-to-bench");
+    await t.page
+      .getByRole("heading", {
+        name: `Sign in to ${APP_NAMES.gameday}`,
+        exact: true,
+      })
+      .waitFor();
+    await shot(t, "gameday-sign-in");
 
     // Stand in for Discord, returning the captain to the destination on the real sign-in page.
     await t.page.route(`${game.origin}/auth/discord?*`, (route) => {
