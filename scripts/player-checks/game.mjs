@@ -107,7 +107,7 @@ const hero = (stage, g, extra = {}) => ({
   ...extra,
 });
 
-function payload(name, now) {
+export function payload(name, now) {
   const dayGame = (o = {}) =>
     game("g1", now, {
       startsAt: now + 2 * DAY,
