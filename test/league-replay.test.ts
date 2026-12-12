@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import preview from "./fixtures/khl/g53470_game_53470_preview.html?raw";
 import scoresheet from "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw";
 import summary from "./fixtures/khl/g53470_game_53470_summary.html?raw";
-import teamStats from "./fixtures/khl/g53470_game_53470_team_stats.synth.html?raw";
+import teamStats from "./fixtures/khl/g53470_game_53470_team_stats.html?raw";
 import roster from "./fixtures/khl/team_roster.sample.html?raw";
 import corrected from "./fixtures/league-replay/site/schedule-corrected.csv?raw";
 import final from "./fixtures/league-replay/site/schedule-final.csv?raw";

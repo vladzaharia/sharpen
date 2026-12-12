@@ -12,8 +12,7 @@ import {
  * it prints twice for two screen sizes. A side comes from a team link or a "HOME TEAM" or "AWAY TEAM" header, never
  * from the order a page lists the teams in.
  *
- * `coverage.complete` is false when a row or block was missing or dropped. `coverage.confirmed` is false for a shape
- * never seen on a live page (team-stats): the parser follows the research notes and nothing more.
+ * `coverage.complete` records missing or dropped data. All supported page layouts have league captures.
  */
 export type PageCoverage = { complete: boolean; confirmed: boolean };
 export type PageResult = { coverage: PageCoverage; warnings: string[] };
@@ -584,15 +583,10 @@ export function parseScoresheet(html: string): ScoresheetPage {
     problem(page, "score: only one total row read");
   for (const s of ["home", "away"] as const) {
     const own = lines.filter((l) => l.side === s);
-    const same =
-      own.length > 1 &&
-      own.every(
-        (l) =>
-          l.minutes === own[0]?.minutes &&
-          l.goalsAgainst === own[0]?.goalsAgainst &&
-          l.shotsAgainst === own[0]?.shotsAgainst &&
-          l.saves === own[0]?.saves,
-      );
+    const same = repeatedGoalieTotals(
+      own,
+      page.score?.[s === "home" ? "away" : "home"],
+    );
     for (const l of own) page.goalies.push({ ...l, repeatsTeamTotals: same });
   }
   if (page.teams.length !== 2)
@@ -602,17 +596,38 @@ export function parseScoresheet(html: string): ScoresheetPage {
   return page;
 }
 
-/**
- * `/game/{id}/team-stats`. No live page has been captured: the shape follows the research notes (a "{team} Players" and a
- * "{team} Goalies" table per team, player links with `?team=`), so `coverage.confirmed` is false. The page names no home or
- * away side: pass the refs from the summary, or each side stays null.
- */
+type GoalieTotals = Pick<
+  ScoresheetPage["goalies"][number],
+  "minutes" | "goalsAgainst" | "shotsAgainst" | "saves"
+>;
+
+/** A league page can repeat the whole team's line for every dressed goalie. */
+export function repeatedGoalieTotals(
+  lines: GoalieTotals[],
+  goalsAgainst: number | undefined,
+) {
+  const first = lines[0];
+  return (
+    lines.length > 1 &&
+    !!first &&
+    (goalsAgainst === undefined || goalsAgainst === first.goalsAgainst) &&
+    lines.every(
+      (g) =>
+        g.minutes === first.minutes &&
+        g.goalsAgainst === first.goalsAgainst &&
+        g.shotsAgainst === first.shotsAgainst &&
+        g.saves === first.saves,
+    )
+  );
+}
+
+/** The player and goalie tables list team refs. The summary supplies their home and away sides. */
 export function parseTeamStats(
   html: string,
   sides: { home?: string; away?: string } = {},
 ): TeamStatsPage {
   const page = {
-    ...result(false),
+    ...result(),
     teams: [],
     players: [],
     goalies: [],

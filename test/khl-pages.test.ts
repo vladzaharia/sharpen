@@ -6,12 +6,13 @@ import {
   parseSummary,
   parseSuspensions,
   parseTeamStats,
+  repeatedGoalieTotals,
 } from "../src/team/league/sources/khl/khl-pages.ts";
 import preview from "./fixtures/khl/g53470_game_53470_preview.html?raw";
 import scoresheet from "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw";
 import summary from "./fixtures/khl/g53470_game_53470_summary.html?raw";
 import benchSummary from "./fixtures/khl/g53470_game_53470_summary_bench_minor.synth.html?raw";
-import teamStats from "./fixtures/khl/g53470_game_53470_team_stats.synth.html?raw";
+import teamStats from "./fixtures/khl/g53470_game_53470_team_stats.html?raw";
 import suspensions from "./fixtures/khl/suspensions.html?raw";
 
 const AWAY = "9939";
@@ -281,18 +282,18 @@ describe("completed scoresheet", () => {
 });
 
 describe("team-stats", () => {
-  it("reads every player and goalie, and is marked unconfirmed", () => {
+  it("reads the player and goalie tables in the captured game", () => {
     const page = parseTeamStats(teamStats, { home: HOME, away: AWAY });
-    expect(page.coverage).toEqual({ complete: true, confirmed: false });
+    expect(page.coverage).toEqual({ complete: true, confirmed: true });
     expect(page.teams).toEqual([
       { leagueTeamRef: AWAY, name: "Scrooge McPuck", side: "away" },
       { leagueTeamRef: HOME, name: "Orcas", side: "home" },
     ]);
-    expect(page.players.filter((p) => p.side === "away")).toHaveLength(13);
-    expect(page.players.filter((p) => p.side === "home")).toHaveLength(14);
+    expect(page.players.filter((p) => p.side === "away")).toHaveLength(15);
+    expect(page.players.filter((p) => p.side === "home")).toHaveLength(15);
     expect(
       page.players.filter((p) => p.side === "away" && p.number === "0"),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
     expect(new Set(page.players.map((p) => p.playerRef)).size).toBe(
       page.players.length,
     );
@@ -303,22 +304,35 @@ describe("team-stats", () => {
     expect(page.players.filter((p) => p.pim > 0)).toHaveLength(2);
   });
 
-  it("keeps each goalie's own line when two dressed", () => {
+  it("reads the repeated team totals exactly as the publisher lists them", () => {
     const page = parseTeamStats(teamStats, { home: HOME, away: AWAY });
     const away = page.goalies.filter((g) => g.side === "away");
     expect(
       away.map((g) => [g.shotsAgainst, g.goalsAgainst, g.saves, g.minutes]),
     ).toEqual([
-      [18, 5, 13, "27:00"],
-      [15, 3, 12, "27:00"],
+      [33, 8, 25, "54:00"],
+      [33, 8, 25, "54:00"],
     ]);
     expect(page.goalies.filter((g) => g.side === "home")).toHaveLength(1);
+  });
+
+  it("preserves individual goalie splits even when their lines are identical", () => {
+    const half = {
+      minutes: "27:00",
+      goalsAgainst: 4,
+      shotsAgainst: 16,
+      saves: 12,
+    };
+    expect(repeatedGoalieTotals([half, half], 8)).toBe(false);
+    expect(
+      repeatedGoalieTotals([half, { ...half, shotsAgainst: 17, saves: 13 }], 8),
+    ).toBe(false);
   });
 
   it("leaves the side open and says so when the refs are not given", () => {
     const page = parseTeamStats(teamStats);
     expect(page.teams.map((t) => t.side)).toEqual([null, null]);
-    expect(page.coverage).toEqual({ complete: false, confirmed: false });
+    expect(page.coverage).toEqual({ complete: false, confirmed: true });
   });
 
   it("keeps all-zero lines", () => {
@@ -334,7 +348,7 @@ describe("team-stats", () => {
   it("flags a page without tables", () => {
     expect(parseTeamStats("<div></div>").coverage).toEqual({
       complete: false,
-      confirmed: false,
+      confirmed: true,
     });
   });
 });

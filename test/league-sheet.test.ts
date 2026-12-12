@@ -27,7 +27,7 @@ import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import scoresheet from "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw";
 import summary from "./fixtures/khl/g53470_game_53470_summary.html?raw";
-import teamStats from "./fixtures/khl/g53470_game_53470_team_stats.synth.html?raw";
+import teamStats from "./fixtures/khl/g53470_game_53470_team_stats.html?raw";
 import { namespace, turnTeamsOff } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
@@ -424,9 +424,16 @@ describe("game sheet apply", () => {
         assists: 1,
         pim: 4,
       });
+      const goalies = stats.filter(
+        (r) => r.goalie === 1 && r.league_team_ref === OURS,
+      );
+      expect(goalies).toHaveLength(2);
       expect(
-        stats.filter((r) => r.goalie === 1 && r.league_team_ref === OURS),
-      ).toHaveLength(2);
+        goalies.every((g) => g.goals_against === null && g.saves === null),
+      ).toBe(true);
+      expect(
+        stats.find((r) => r.goalie === 1 && r.league_team_ref !== OURS),
+      ).toMatchObject({ goals_against: 2, saves: 19 });
       const goals = ctx.sql
         .exec<{ league_team_ref: string; strength: string }>(
           "SELECT league_team_ref, strength FROM game_goals ORDER BY seq",

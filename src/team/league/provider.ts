@@ -227,10 +227,11 @@ export type LeagueSheetRecord = {
     playerRef: string;
     name: string;
     number: string;
-    shotsAgainst: number;
-    goalsAgainst: number;
-    saves: number;
-    minutes: string;
+    /** Null when the publisher only supplies a team total. */
+    shotsAgainst: number | null;
+    goalsAgainst: number | null;
+    saves: number | null;
+    minutes: string | null;
   }[];
   goals: {
     seq: number;
