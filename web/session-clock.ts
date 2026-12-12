@@ -41,6 +41,24 @@ export function useSessionClock(
   return now;
 }
 
+const sessionTime = (at: number, zone: string) =>
+  clock(at, zone).replace(":00", "");
+
+export const sessionZone = (seconds: number, timeZone: string) =>
+  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
+    .formatToParts(seconds * 1000)
+    .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
+
+/** Pair the calendar tile with the weekday and clock, without repeating the date. */
+export function sessionStamp(seconds: number, zone = DEFAULT_TIMEZONE) {
+  const date = gameDateTime(seconds, zone);
+  return {
+    month: date.toLocaleString("en-US", { month: "short" }),
+    date: date.day,
+    time: `${date.toLocaleString("en-US", { weekday: "short" })} · ${sessionTime(seconds, zone)} ${sessionZone(seconds, zone)}`,
+  };
+}
+
 /** The service window excludes the additional time allowed for recording work. */
 export function sessionWhen(
   event: {
@@ -52,11 +70,11 @@ export function sessionWhen(
   now: number,
   zone = event.timeZone ?? DEFAULT_TIMEZONE,
 ) {
-  const time = (at: number) => clock(at, zone).replace(":00", "");
-  const start = time(event.startsAt);
+  const start = sessionTime(event.startsAt, zone);
   const day = gameDay(event.startsAt, now, zone);
-  if (!event.capacity || !event.slotMinutes) return `${day} · ${start}`;
-  const end = time(workEndsAt(event) - WORK_GRACE_SECONDS);
+  if (!event.capacity || !event.slotMinutes)
+    return `${day} · ${start} ${sessionZone(event.startsAt, zone)}`;
+  const end = sessionTime(workEndsAt(event) - WORK_GRACE_SECONDS, zone);
   const from = start.slice(-2) === end.slice(-2) ? start.slice(0, -3) : start;
   return `${day} · ${from}–${end}`;
 }
