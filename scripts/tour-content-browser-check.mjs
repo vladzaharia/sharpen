@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 // Runs the Sharpening tour as an administrator: the offer on Sessions, Not now (recorded, not
 // offered again), the header Tour button, every step through to the Settings menu, a version bump
@@ -55,6 +56,7 @@ try {
             {
               id: "100000000000000009",
               name: "Harbor Hockey",
+              ...administrator,
               icon: serverIcon,
             },
           ],
@@ -136,7 +138,7 @@ try {
       }),
     );
     await page.route(`${origin}/api/profile?*`, (route) =>
-      route.fulfill({ status: 403, json: { error: "Profile unavailable." } }),
+      staffProfile(route, fixture.enabledModules),
     );
     await page.route(`${origin}/api/tours**`, async (route) => {
       if (route.request().method() === "GET")

@@ -2,6 +2,7 @@ import {
   accessUnavailable,
   apiSession,
   authenticate,
+  forgetServers,
   loginSession,
   managedServers,
   requestedGuild,
@@ -183,11 +184,18 @@ export async function profileRoute(
     const session = await apiSession(request, env);
     if (session instanceof Response) return session;
     try {
+      if (url.searchParams.get("refresh") === "1")
+        await forgetServers(session, env);
       servers = await managedServers(session, env, true);
     } catch {
       return accessUnavailable("servers");
     }
-    return servers ? Response.json({ servers }) : tooManyRequests();
+    return servers
+      ? Response.json({
+          servers,
+          installUrl: installUrl(env.DISCORD_APPLICATION_ID),
+        })
+      : tooManyRequests();
   }
   const paths = [
     "/api/profile",
@@ -555,7 +563,6 @@ export async function profileRoute(
             : undefined,
         hollows: HOLLOW_CATALOG,
         csrf: auth.csrf,
-        operator,
         guildId,
         server: auth.actor.server,
       });

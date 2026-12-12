@@ -24,27 +24,25 @@ const server = { id: guild, name: "North Shore" };
 const ALL = ["team", "sharpening", "stick-puck"];
 await fs.mkdir(output, { recursive: true });
 
-// Who is asking: an administrator is an operator; a manager or sharpener without
-// the Sharpener role reaches Settings through their own profile.
+const member = {
+  administrator: false,
+  manager: false,
+  operator: false,
+  scheduler: false,
+};
 const roles = {
-  administrator: { member: false, admin: true, manager: true, switch: true },
-  manager: { member: true, admin: false, manager: true, switch: false },
-  sharpener: { member: true, admin: false, manager: false, switch: false },
-  player: {
-    member: true,
-    admin: false,
-    manager: false,
-    switch: false,
-    settings: false,
+  administrator: {
+    administrator: true,
+    manager: true,
+    operator: true,
+    scheduler: true,
   },
-  captain: {
-    member: true,
-    admin: false,
-    manager: false,
-    switch: false,
-    settings: false,
-    captain: true,
-  },
+  manager: { ...member, manager: true, scheduler: true },
+  sharpener: { ...member, operator: true },
+  organizer: { ...member, scheduler: true },
+  mixed: { ...member, manager: true, operator: true, scheduler: true },
+  player: member,
+  captain: member,
 };
 const sharpeningPages = [
   "/sessions",
@@ -63,7 +61,7 @@ try {
   ]) {
     const compact = width <= 850;
     async function scenario(label, role, enabledModules, body) {
-      const who = roles[role];
+      let who = roles[role];
       const context = await browser.newContext({
         viewport: { width, height },
         reducedMotion: "reduce",
@@ -72,50 +70,165 @@ try {
       const page = await context.newPage();
       const failures = [];
       page.on("pageerror", (error) => failures.push(error.message));
-      const listed = {
-        servers: [who.member ? { ...server, member: true } : server],
-      };
-      const actor = {
-        id: "100000000000000010",
-        name: "Vlad",
-        admin: who.admin,
-        manager: who.manager,
-        canSwitchModules: who.switch,
-      };
-      await page.route(`${origin}/api/servers`, (r) =>
-        r.fulfill({ json: listed }),
+      page.on("console", (message) => {
+        if (
+          message.type() === "error" &&
+          message.text().includes("conditional-use-of-use")
+        )
+          failures.push(message.text());
+      });
+      const writes = [];
+      const reads = [];
+      const grants = () => ({
+        ...who,
+        operator:
+          who.administrator ||
+          (who.operator && enabledModules.includes("sharpening")),
+        scheduler: who.scheduler && enabledModules.includes("sharpening"),
+      });
+      const staff = grants();
+      const listing = label.startsWith("legacy-")
+        ? [{ ...server, manager: false, scheduler: true }]
+        : staff.manager || staff.operator || staff.scheduler
+          ? [{ ...server, ...staff }]
+          : role === "captain"
+            ? [{ ...server, ...staff, member: true }]
+            : [];
+      const actor = { id: "100000000000000010", name: "Vlad" };
+      page.on("request", (request) => {
+        const { pathname } = new URL(request.url());
+        if (!pathname.startsWith("/api/")) return;
+        reads.push(pathname);
+        const { manager, operator, scheduler } = grants();
+        if (
+          (pathname === "/api/setup" && !manager) ||
+          (pathname.startsWith("/api/team/") &&
+            (!manager || !enabledModules.includes("team"))) ||
+          (["/api/settings", "/api/tours"].includes(pathname) &&
+            !manager &&
+            !operator) ||
+          (pathname === "/api/dashboard" &&
+            (!enabledModules.includes("sharpening") ||
+              (!operator && !scheduler))) ||
+          ([
+            "/api/labels",
+            "/api/sharpening-events",
+            "/api/event-roster",
+          ].includes(pathname) &&
+            !operator)
+        ) {
+          failures.push(`Forbidden request ${pathname}`);
+        }
+      });
+      await page.route(`${origin}/api/servers**`, (r) =>
+        r.fulfill({ json: { servers: listing } }),
       );
-      await page.route(`${origin}/api/profile-servers`, (r) =>
-        r.fulfill({ json: listed }),
+      await page.route(`${origin}/api/profile-servers**`, (r) =>
+        r.fulfill({ json: { servers: [server] } }),
       );
-      await page.route(`${origin}/api/dashboard**`, (r) =>
-        who.member
-          ? r.fulfill({
-              status: 403,
-              json: { error: "Operator access required." },
-            })
-          : r.fulfill({ json: { ...fixture, enabledModules } }),
+      await page.route(`${origin}/api/tours**`, (r) =>
+        r.fulfill({
+          json: { progress: {}, available: [], csrf: fixture.csrf },
+        }),
       );
-      const access = {
-        tier: who.admin
-          ? "administrator"
-          : who.manager
-            ? "manager"
-            : "sharpener",
-        administrator: who.admin,
-        manager: who.manager,
-        sharpener: true,
-        organizer: false,
-        captain: false,
-        alternate: false,
-      };
+      await page.route(`${origin}/api/apps**`, (r) =>
+        r.fulfill({ json: { apps: [] } }),
+      );
+      await page.route(`${origin}/api/dashboard**`, (r) => {
+        if (grants().operator)
+          return r.fulfill({ json: { ...fixture, enabledModules } });
+        if (!grants().scheduler)
+          return r.fulfill({
+            status: 403,
+            json: { error: "Operator access required." },
+          });
+        const {
+          timeZone,
+          maxSlots,
+          announcementChannelId,
+          announcementDaysBefore,
+          priorityRoleId,
+        } = fixture.settings;
+        return r.fulfill({
+          json: {
+            schedulingOnly: true,
+            csrf: fixture.csrf,
+            settings: {
+              timeZone,
+              maxSlots,
+              announcementChannelId,
+              announcementDaysBefore,
+              priorityRoleId,
+            },
+            actor,
+            channels: fixture.channels,
+            roles: fixture.roles,
+            sessions: [],
+            hollows: [],
+            people: [],
+            panels: [],
+            ringHistory: [],
+            requests: [],
+            stats: {
+              reservations: 0,
+              cancellations: 0,
+              completed: 0,
+              ringUses: 0,
+              lowRings: 0,
+            },
+          },
+        });
+      });
+      await page.route(`${origin}/api/action**`, (r) => {
+        const payload = r.request().postDataJSON();
+        if (!grants().scheduler || payload.action !== "schedule") {
+          failures.push(`Forbidden write ${payload.action}`);
+          return r.fulfill({
+            status: 403,
+            json: { error: "Operator access required." },
+          });
+        }
+        writes.push(payload);
+        return r.fulfill({ json: { created: payload.sessions.length } });
+      });
       await page.route(`${origin}/api/setup?*`, (r) =>
         r.fulfill({ json: { offered: false } }),
       );
-      await page.route(`${origin}/api/settings**`, (r) =>
-        r.fulfill({
-          json: who.manager
-            ? { ...fixture, scope: "manager", access, actor, enabledModules }
+      await page.route(`${origin}/api/settings**`, (r) => {
+        const { administrator, manager, operator, scheduler } = grants();
+        if (!manager && !operator)
+          return r.fulfill({
+            status: 403,
+            json: { error: "Settings unavailable." },
+          });
+        const access = {
+          tier: administrator
+            ? "administrator"
+            : manager
+              ? "manager"
+              : "sharpener",
+          administrator,
+          manager,
+          sharpener: operator,
+          organizer: scheduler,
+          captain: false,
+          alternate: false,
+        };
+        const viewer = {
+          ...actor,
+          admin: administrator,
+          manager,
+          canSwitchModules: administrator,
+        };
+        return r.fulfill({
+          json: manager
+            ? {
+                ...fixture,
+                scope: "manager",
+                access,
+                actor: viewer,
+                enabledModules,
+              }
             : {
                 scope: "posts",
                 access,
@@ -125,47 +238,44 @@ try {
                   announcementDaysBefore: 1,
                 },
                 enabledModules,
-                actor,
+                actor: viewer,
                 panels: [],
                 channels: fixture.channels,
                 csrf: fixture.csrf,
               },
-        }),
-      );
+        });
+      });
       await page.route(`${origin}/api/profile?*`, (r) =>
-        who.member
-          ? r.fulfill({
-              json: {
-                enabledModules,
-                settings: who.settings !== false,
-                operator: false,
-                manager: who.manager,
-                guildId: guild,
-                server,
-                csrf: fixture.csrf,
-                teams: [],
-                hollows: [],
-                profile: {
-                  id: actor.id,
-                  name: "Vlad",
-                  discord_id: actor.id,
-                  discord_name: "Vlad",
-                  person: {
-                    id: "431ea52a-0001-4000-8000-000000000001",
-                    name: "Vlad",
-                    number: "",
-                    team_id: null,
-                    team_override: "",
-                  },
-                  registered_at: 1893499200000,
-                  codes: [],
-                  reservations: [],
-                  history: [],
-                  used_hollows: [],
-                },
+        r.fulfill({
+          json: {
+            enabledModules,
+            ...grants(),
+            settings: grants().operator || grants().manager,
+            guildId: guild,
+            server,
+            csrf: fixture.csrf,
+            teams: [],
+            hollows: [],
+            gameday: role === "captain",
+            player: false,
+            profile: {
+              discord_id: actor.id,
+              discord_name: actor.name,
+              person: {
+                id: "431ea52a-0001-4000-8000-000000000001",
+                name: actor.name,
+                number: "",
+                team_id: null,
+                team_override: "",
               },
-            })
-          : r.fulfill({ status: 403, json: { error: "Profile unavailable." } }),
+              registered_at: 1893499200000,
+              codes: [],
+              reservations: [],
+              history: [],
+              used_hollows: [],
+            },
+          },
+        }),
       );
       await page.route(`${origin}/api/team/overview**`, (r) =>
         !who.manager
@@ -243,9 +353,229 @@ try {
             url.pathname === path && url.searchParams.get("guild") === guild,
         );
       };
-      await body({ page, shot, menuLinks, who, openHome });
+      await body({
+        page,
+        shot,
+        menuLinks,
+        openHome,
+        writes,
+        reads,
+        changeRole: (next) => {
+          who = roles[next];
+        },
+      });
       assert.deepEqual(failures, [], `${size} ${label}: page errors`);
       await context.close();
+    }
+
+    if (size === "desktop")
+      await scenario("cold-routes", "administrator", ALL, async ({ page }) => {
+        for (const [path, heading] of [
+          ["dashboard", "Overview"],
+          ["hollows", "Hollows"],
+          ["sessions", "Sessions"],
+        ]) {
+          await page.goto(`${origin}/${path}?guild=${guild}`);
+          await page
+            .getByRole("heading", { name: heading, exact: true })
+            .waitFor();
+        }
+      });
+
+    const scheduleButton = (page) =>
+      page.getByRole("button", { name: "Schedule", exact: true });
+    const noPrivateWork = async (page) => {
+      assert.equal(
+        await page.locator(".session-list,.session-row,.metric").count(),
+        0,
+      );
+      assert.equal(
+        await page
+          .getByText(
+            /No sessions scheduled|No reservations|0 reservations|0 requests/,
+          )
+          .count(),
+        0,
+      );
+    };
+    for (const role of ["manager", "organizer"]) {
+      await scenario(
+        `${role}-schedule`,
+        role,
+        ALL,
+        async ({ page, reads, writes, shot, menuLinks }) => {
+          await page.goto(`${origin}/dashboard?guild=${guild}`);
+          if (role === "manager") {
+            await page
+              .getByRole("heading", { name: "Overview", exact: true })
+              .waitFor();
+            await page.getByText("No game scheduled.").waitFor();
+            assert.equal(reads.includes("/api/dashboard"), false);
+            const links = await menuLinks();
+            for (const name of [
+              "Games",
+              "Players",
+              "People",
+              "Settings",
+              "Sync history",
+              "Sessions",
+            ])
+              assert.ok(
+                links.includes(name),
+                `${size} manager is missing ${name}`,
+              );
+            for (const name of ["Scan", "Hollows", "Labels", "Requests"])
+              assert.equal(
+                links.includes(name),
+                false,
+                `${size} manager sees ${name}`,
+              );
+            await page
+              .getByRole("navigation", { name: "Dashboard", exact: true })
+              .getByRole("link", { name: "Sessions", exact: true })
+              .click();
+          }
+          await scheduleButton(page).waitFor();
+          assert.equal(new URL(page.url()).pathname, "/sessions");
+          assert.equal(new URL(page.url()).searchParams.get("guild"), guild);
+          await noPrivateWork(page);
+          if (role === "organizer") {
+            const links = await menuLinks();
+            assert.ok(links.includes("Sessions"));
+            for (const name of [
+              "Overview",
+              "Settings",
+              "Sync history",
+              "Games",
+              "Scan",
+              "Labels",
+            ])
+              assert.equal(
+                links.includes(name),
+                false,
+                `${size} organizer sees ${name}`,
+              );
+          }
+          await scheduleButton(page).click();
+          const dialog = page.getByRole("dialog", { name: "Schedule session" });
+          await dialog.locator('[name="description"]').fill("Open skate");
+          await dialog.locator('[name="date"]').fill("2030-02-03");
+          await dialog.locator('[name="time"]').fill("18:00");
+          await dialog.locator('[name="slots"]').fill("5");
+          const refreshed = page.waitForResponse(
+            (response) => new URL(response.url()).pathname === "/api/dashboard",
+          );
+          await scheduleButton(dialog).click();
+          await refreshed;
+          await dialog.waitFor({ state: "hidden" });
+          await page
+            .getByRole("status")
+            .filter({ hasText: "1 session scheduled." })
+            .waitFor();
+          assert.equal(writes.length, 1);
+          assert.equal(writes[0].sessions[0].slots, 5);
+          await noPrivateWork(page);
+          await shot("receipt");
+        },
+      );
+    }
+    if (size === "desktop") {
+      await scenario(
+        "legacy-mixed",
+        "mixed",
+        ALL,
+        async ({ page, changeRole, reads, shot }) => {
+          // An old scheduler-only listing must not override the mixed grants on the profile.
+          await page.goto(`${origin}/sessions?guild=${guild}`);
+          await scheduleButton(page).waitFor();
+          await page.locator(".session-row").first().waitFor();
+          const menu = page.getByRole("navigation", {
+            name: "Dashboard",
+            exact: true,
+          });
+          for (const name of ["Settings", "Games", "Scan"])
+            await menu.getByRole("link", { name, exact: true }).waitFor();
+          await shot("sessions");
+          const refresh = page.getByRole("button", {
+            name: "Refresh",
+            exact: true,
+          });
+          changeRole("sharpener");
+          await refresh.click();
+          await scheduleButton(page).waitFor({ state: "detached" });
+          await page.locator(".session-row").first().waitFor();
+          assert.equal(
+            await menu
+              .getByRole("link", { name: "Games", exact: true })
+              .count(),
+            0,
+          );
+          changeRole("organizer");
+          await refresh.click();
+          await scheduleButton(page).waitFor();
+          await noPrivateWork(page);
+          await shot("revoked");
+          changeRole("player");
+          const before = reads.length;
+          await refresh.click();
+          await page
+            .getByRole("heading", { name: "My profile", exact: true })
+            .waitFor();
+          assert.equal(reads.slice(before).includes("/api/dashboard"), false);
+          assert.equal(await menu.count(), 0);
+        },
+      );
+      await scenario(
+        "legacy-manager-off",
+        "manager",
+        ["team", "stick-puck"],
+        async ({ page, reads }) => {
+          await page.goto(`${origin}/dashboard?guild=${guild}`);
+          await page.getByText("No game scheduled.").waitFor();
+          const menu = page.getByRole("navigation", {
+            name: "Dashboard",
+            exact: true,
+          });
+          await menu
+            .getByRole("link", { name: "Settings", exact: true })
+            .click();
+          await page
+            .getByRole("button", { name: "Turn on Sharpening" })
+            .waitFor();
+          await menu
+            .getByRole("link", { name: "Overview", exact: true })
+            .click();
+          await page
+            .getByRole("heading", { name: "Overview", exact: true })
+            .waitFor();
+          assert.equal(
+            await menu
+              .getByRole("link", { name: "Sessions", exact: true })
+              .count(),
+            0,
+          );
+          assert.equal(reads.includes("/api/dashboard"), false);
+        },
+      );
+      await scenario("restricted-links", "organizer", ALL, async ({ page }) => {
+        for (const path of [
+          "settings",
+          "setup",
+          "sync-history",
+          "profiles",
+          "hollows",
+          "labels",
+          "games",
+          "events/e1",
+          "apps/sharpening",
+        ]) {
+          await page.goto(`${origin}/${path}?guild=${guild}`);
+          await page
+            .getByRole("heading", { name: "My profile", exact: true })
+            .waitFor();
+          assert.equal(new URL(page.url()).pathname, "/profile");
+        }
+      });
     }
 
     await scenario("manager", "manager", ALL, async ({ page, shot }) => {

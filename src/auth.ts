@@ -1,5 +1,6 @@
 import { base64url, hex } from "./bytes";
 import { ACCESS_ERRORS } from "./copy";
+import { type StaffGrants, staffGrants } from "./core/access";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import {
@@ -18,7 +19,6 @@ import {
 import { bodyText, isJsonRequest } from "./request-body";
 import { SERVER_SIGNATURE } from "./server-link";
 import type { Actor } from "./settings";
-import { isAdmin } from "./settings";
 import {
   accessError,
   DEFAULT_RETURN,
@@ -181,16 +181,13 @@ export interface LoginSession {
   audience?: "activity";
 }
 export type SignedIn = LoginSession & { key: string };
-export type ServerList = {
+export type ServerList = (Partial<StaffGrants> & {
   id: string;
   name: string;
   icon: string | null;
-  manager: boolean;
-  // Holds only the organizer role: the dashboard offers scheduling alone.
-  scheduler?: true;
-  // Reaches Teams only: no sharpening access.
+  // Reaches Teams only: no dashboard access.
   member?: true;
-}[];
+})[];
 const SERVER_LIST_MS = 30_000;
 const LISTING_WINDOW_MS = 60_000;
 const LISTINGS_PER_WINDOW = 10;
@@ -554,43 +551,27 @@ export async function managedServers(
       installed.slice(offset, offset + 4).map(async (guild) => {
         const actor = await guildActor(session, guild.id, env);
         if (!actor) return null;
-        if (includeMembers)
-          return { ...guild, manager: isAdmin(actor), scheduler: false };
-        const workshop = env.WORKSHOPS.getByName(guild.id);
-        const access = await workshop.access(actor);
-        if (access === "operator" || access === "organizer")
-          return {
-            ...guild,
-            manager: isAdmin(actor),
-            scheduler: access === "organizer",
-          };
-        // Managers, Captains and Alternates reach Teams in servers where they hold no sharpening access.
-        const tiers = await workshop.accessTiers(actor);
-        return tiers.manager || tiers.captain || tiers.alternate
-          ? {
-              ...guild,
-              manager: isAdmin(actor),
-              scheduler: false,
-              member: true,
-            }
-          : null;
-      }),
-    );
-    for (const guild of checked)
-      if (guild)
-        result.push({
+        const server = {
           id: guild.id,
           name: guild.name,
           icon:
             guild.icon && /^(a_)?[a-f\d]{32}$/.test(guild.icon)
               ? `/guild-icons/${guild.id}/${guild.icon}.png`
               : null,
-          manager: guild.manager,
-          ...(guild.scheduler ? { scheduler: true as const } : {}),
-          ...("member" in guild && guild.member
-            ? { member: true as const }
-            : {}),
-        });
+        };
+        if (includeMembers) return server;
+        const access = await env.WORKSHOPS.getByName(guild.id).accessTiers(
+          actor,
+        );
+        const grants = staffGrants(access);
+        if (grants.manager || grants.operator || grants.scheduler)
+          return { ...server, ...grants };
+        return access.captain || access.alternate
+          ? { ...server, ...grants, member: true as const }
+          : null;
+      }),
+    );
+    for (const server of checked) if (server) result.push(server);
   }
   result.sort((a, b) => a.name.localeCompare(b.name));
   if (session.key)

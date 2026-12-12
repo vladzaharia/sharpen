@@ -654,7 +654,14 @@ describe("dashboard access control", () => {
       error: SCHEDULE_REFUSED,
     });
     membership([organizer], false);
-    expect((await write({ Cookie: cookie }, schedule)).status).toBe(200);
+    const submission = { ...schedule, requestId: crypto.randomUUID() };
+    const first = await write({ Cookie: cookie }, submission);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ created: 1 });
+    await evictDurableObject(workshop());
+    const replay = await write({ Cookie: cookie }, submission);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toMatchObject({ created: 1 });
     expect(
       (
         await write(
@@ -674,6 +681,7 @@ describe("dashboard access control", () => {
     ).toHaveLength(1);
     const form = await view.json<Record<string, Record<string, unknown>>>();
     expect(form).toMatchObject({
+      schedulingOnly: true,
       sessions: [],
       people: [],
       requests: [],

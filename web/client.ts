@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { AppList } from "../src/apps";
+import type { StaffGrants } from "../src/core/access";
 import type { ModuleId } from "../src/core/module-registry";
 import type { LogoState } from "../src/core/team-logos";
 import type { HOLLOW_CATALOG } from "../src/hollows";
@@ -16,12 +17,11 @@ export type SharpeningEvents = {
   events: Rpc<"sharpeningSessions">;
 };
 export type EventRoster = Rpc<"eventRoster">;
-export type Server = Choice & {
-  icon?: string | null;
-  manager?: boolean;
-  scheduler?: true;
-  member?: true;
-};
+export type Server = Choice &
+  Partial<StaffGrants> & {
+    icon?: string | null;
+    member?: true;
+  };
 type Rpc<Key extends keyof Workshop> = Workshop[Key] extends (
   ...args: never[]
 ) => infer Result
@@ -29,6 +29,7 @@ type Rpc<Key extends keyof Workshop> = Workshop[Key] extends (
   : never;
 /** `GET /api/dashboard` as every rank with the dashboard reads it: a manager's read has more keys, which no page reading this type may rely on. */
 export type Dashboard = Omit<Rpc<"sharpenerDashboard">, "ringHistory"> & {
+  schedulingOnly?: true;
   channels: Choice[];
   roles: Choice[];
   csrf: string;
@@ -50,14 +51,12 @@ export type SettingsData = Rpc<"settingsRead"> & {
 export type ManagerSettings = Extract<SettingsData, { scope: "manager" }> & {
   roles: Choice[];
 };
-export type ProfileContext = {
+export type ProfileContext = StaffGrants & {
   timeZone?: string;
   /** The modules that are on; Sharpening's sections leave the profile while it is off. */
   enabledModules: ModuleId[];
   /** Whether this person may open Settings. */
   settings: boolean;
-  /** A manager or administrator: the dashboard's shell is theirs, with or without a Sharpener role. */
-  manager: boolean;
   /** Holds Game Day, where a Captain or Alternate with no dashboard tier works. */
   gameday: boolean;
   /** Holds the Player app, whose Profile page is the member's own. */
@@ -72,7 +71,6 @@ export type ProfileContext = {
   hollows: Hollow[];
   equipment?: Rpc<"equipmentDescriptor">;
   csrf: string;
-  operator: boolean;
   guildId: string;
   server?: Server;
 };
@@ -397,17 +395,32 @@ export async function signOut() {
 export const serversQuery = (member = false) =>
   queryOptions({
     queryKey: ["servers", member],
-    queryFn: ({ signal }) =>
+    queryFn: ({ signal, client, queryKey }) =>
       get<{ servers: Server[]; installUrl?: string }>(
         member ? "/api/profile-servers" : "/api/servers",
-        { signal },
+        {
+          signal,
+          values: {
+            refresh: client.getQueryState(queryKey)?.isInvalidated
+              ? "1"
+              : undefined,
+          },
+        },
       ),
   });
 export type { AppList };
 export const appsQuery = () =>
   queryOptions({
     queryKey: ["apps"],
-    queryFn: ({ signal }) => get<AppList>("/api/apps", { signal }),
+    queryFn: ({ signal, client, queryKey }) =>
+      get<AppList>("/api/apps", {
+        signal,
+        values: {
+          refresh: client.getQueryState(queryKey)?.isInvalidated
+            ? "1"
+            : undefined,
+        },
+      }),
   });
 export const workspaceKey = (guild: string) => ["workshop", guild] as const;
 export const dashboardQuery = (guild: string) =>
@@ -422,11 +435,51 @@ export const settingsQuery = (guild: string) =>
     queryFn: ({ signal }) =>
       get<SettingsData>("/api/settings", { guild, signal }),
   });
+/** A change of viewer, grants or modules retires pages and cached reads from the previous access. */
+export const profileAccessKey = (viewer: ProfileContext) =>
+  [
+    viewer.guildId,
+    viewer.profile.discord_id,
+    viewer.administrator,
+    viewer.manager,
+    viewer.operator,
+    viewer.scheduler,
+    viewer.gameday,
+    viewer.player,
+    ...viewer.enabledModules,
+  ].join(":");
 export const profileQuery = (guild: string, id?: string) =>
   queryOptions({
     queryKey: [...workspaceKey(guild), "profile", id || "self"],
-    queryFn: ({ signal }) =>
-      get<ProfileContext>("/api/profile", { guild, values: { id }, signal }),
+    queryFn: async ({ signal, client, queryKey }) => {
+      const viewer = await get<ProfileContext>("/api/profile", {
+        guild,
+        values: { id },
+        signal,
+      });
+      if (!id) {
+        const previous = client.getQueryData<ProfileContext>(queryKey);
+        if (
+          previous &&
+          profileAccessKey(previous) !== profileAccessKey(viewer)
+        ) {
+          client.removeQueries({
+            queryKey: workspaceKey(guild),
+            predicate: ({ queryKey: key }) =>
+              key[2] !== "profile" || key[3] !== "self",
+          });
+          void client.invalidateQueries({
+            queryKey: ["apps"],
+            refetchType: "none",
+          });
+          void client.invalidateQueries({
+            queryKey: ["servers"],
+            refetchType: "none",
+          });
+        }
+      }
+      return viewer;
+    },
   });
 /** A manager or administrator's view of a person's phone number; `edit` is false for anyone else. */
 export const personPhoneQuery = (guild: string, person: string) =>

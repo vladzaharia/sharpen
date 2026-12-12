@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TEAM_MANAGEMENT } from "../src/copy";
 import {
+  dashboardOpens,
   hasDashboardShell,
   isCurrent,
   managerLands,
@@ -8,7 +9,6 @@ import {
   operatorGroups,
   phoneTabs,
   resolveTeamScope,
-  staysOnPage,
   teamScoped,
 } from "../web/navigation";
 
@@ -110,9 +110,47 @@ describe("operator menu groups", () => {
   });
 
   it("gives an organizer Sessions alone", () => {
-    expect(names(operatorGroups({ scheduler: true, teams: on }))).toEqual([
-      [null, ["Sessions"]],
-    ]);
+    expect(
+      names(
+        operatorGroups({
+          scheduler: true,
+          manager: false,
+          operator: false,
+          teams: on,
+        }),
+      ),
+    ).toEqual([[null, ["Sessions"]]]);
+  });
+
+  it("keeps the manager's menu independent from scheduling and overview cache state", () => {
+    for (const populated of [false, true]) {
+      const teams = { ...on, manager: populated };
+      const manager = {
+        manager: true,
+        operator: false,
+        scheduler: true,
+        teams,
+      };
+      expect(names(operatorGroups(manager))).toEqual([
+        [null, ["Overview"]],
+        ["Teams", ["Games", "Players", "People", "Teams", "League", "Rules"]],
+        ["Sharpening", ["Sessions"]],
+        [null, ["Sync history", "Settings"]],
+      ]);
+      expect(
+        names(
+          operatorGroups({ ...manager, sharpening: false, scheduler: false }),
+        ),
+      ).toEqual([
+        [null, ["Overview"]],
+        ["Teams", ["Games", "Players", "People", "Teams", "League", "Rules"]],
+        [null, ["Sync history", "Settings"]],
+      ]);
+      expect(names(operatorGroups({ ...manager, operator: true }))[2]).toEqual([
+        "Sharpening",
+        ["Scan", "Sessions", "Hollows", "Requests", "Labels"],
+      ]);
+    }
   });
 
   it("gives no two items the same icon", () => {
@@ -214,6 +252,13 @@ describe("current destination", () => {
 });
 
 describe("who has the dashboard shell", () => {
+  const member: Parameters<typeof dashboardOpens>[1] = {
+    administrator: false,
+    operator: false,
+    manager: false,
+    scheduler: false,
+    enabledModules: ["team", "sharpening"],
+  };
   const who = {
     manager: { operator: false, manager: true },
     sharpener: { operator: true, manager: false },
@@ -255,11 +300,13 @@ describe("who has the dashboard shell", () => {
 
   it("lets a manager stay on Overview at its own path only", () => {
     expect(managerOpens("/dashboard")).toBe(true);
-    expect(staysOnPage("/dashboard", true)).toBe(true);
-    expect(staysOnPage("/dashboard", false)).toBe(false);
+    expect(dashboardOpens("/dashboard", { ...member, manager: true })).toBe(
+      true,
+    );
+    expect(dashboardOpens("/dashboard", member)).toBe(false);
     // `/` keeps its old landing for everyone: in the Activity it is My profile.
     expect(managerOpens("/")).toBe(false);
-    expect(staysOnPage("/", true)).toBe(false);
+    expect(dashboardOpens("/", { ...member, manager: true })).toBe(false);
   });
 
   it("starts a manager at Overview on `/` in the browser with Teams on, and nobody else", () => {
@@ -297,13 +344,62 @@ describe("who has the dashboard shell", () => {
     expect(managerOpens("/hollows")).toBe(false);
   });
 
-  it("sends a plain member on a manager's page to their profile, as before", () => {
-    for (const path of ["/teams", "/league", "/profiles", "/profile"])
-      expect(staysOnPage(path, false), path).toBe(false);
-    for (const path of ["/teams", "/league", "/profiles", "/profile"])
-      expect(staysOnPage(path, true), path).toBe(true);
-    expect(staysOnPage("/teams/abc", false)).toBe(true);
-    expect(staysOnPage("/games/g1", false)).toBe(true);
+  it("opens direct links only within the current grants and active modules", () => {
+    const manager = { ...member, manager: true, scheduler: true };
+    const organizer = { ...member, scheduler: true };
+    const sharpener = { ...member, operator: true };
+    for (const path of [
+      "/teams",
+      "/teams/abc",
+      "/games/g1",
+      "/league",
+      "/rules",
+      "/setup",
+      "/sync-history",
+    ]) {
+      expect(dashboardOpens(path, member), path).toBe(false);
+      expect(dashboardOpens(path, organizer), path).toBe(false);
+      expect(dashboardOpens(path, sharpener), path).toBe(false);
+      expect(dashboardOpens(path, manager), path).toBe(true);
+    }
+    for (const path of [
+      "/profiles",
+      "/profile",
+      "/settings",
+      "/settings/sharpening",
+    ]) {
+      expect(dashboardOpens(path, member), path).toBe(false);
+      expect(dashboardOpens(path, organizer), path).toBe(false);
+      expect(dashboardOpens(path, sharpener), path).toBe(true);
+      expect(dashboardOpens(path, manager), path).toBe(true);
+    }
+    for (const path of [
+      "/hollows",
+      "/events/e1",
+      "/requests",
+      "/labels",
+      "/apps/sharpening",
+    ]) {
+      expect(dashboardOpens(path, organizer), path).toBe(false);
+      expect(dashboardOpens(path, manager), path).toBe(false);
+      expect(dashboardOpens(path, sharpener), path).toBe(true);
+    }
+    for (const viewer of [manager, organizer, sharpener]) {
+      expect(hasDashboardShell(viewer)).toBe(true);
+      expect(dashboardOpens("/sessions", viewer)).toBe(true);
+    }
+    expect(
+      dashboardOpens("/profiles", { ...manager, enabledModules: [] }),
+    ).toBe(false);
+    expect(dashboardOpens("/teams", { ...manager, enabledModules: [] })).toBe(
+      true,
+    );
+    expect(
+      dashboardOpens("/teams/t1", { ...manager, enabledModules: [] }),
+    ).toBe(false);
+    expect(dashboardOpens("/games", { ...manager, enabledModules: [] })).toBe(
+      false,
+    );
   });
 
   it("gives a Sharpener who is not a manager Sharpening and Settings, no Teams group", () => {

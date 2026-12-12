@@ -163,6 +163,9 @@ async function checkActivityAt(
                 ? rosterPlayer
                 : own,
             operator,
+            administrator: operator,
+            manager: operator,
+            scheduler: operator,
             enabledModules: fixture.enabledModules,
             settings: operator,
             guildId: "100000000000000009",

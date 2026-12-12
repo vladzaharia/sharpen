@@ -70,7 +70,8 @@ export function Overview() {
   const team = useTeamOverview(guild, teams);
   const scope = useTeamScope();
   const dashboard = useQuery({ ...dashboardQuery(guild), enabled: sharpening });
-  const work = sharpening ? dashboard.data : undefined;
+  const work =
+    sharpening && !dashboard.data?.schedulingOnly ? dashboard.data : undefined;
   const schedule = ice && data ? ownOf(data)["ice-times"] : undefined;
   const area = packOf(schedule?.area);
   const selected = team.data?.teams?.find((t) => t.id === scope.team);
@@ -426,7 +427,9 @@ function SessionsContent({ data }: { data: Dashboard }) {
   const [action, setAction] = useState<SessionAction>();
   const [cancelScope, setCancelScope] = useState("one");
   const now = useSessionClock(data.sessions);
-  const { guild } = useWorkspace();
+  const { guild, operator, scheduler } = useWorkspace();
+  const privateSessions = operator && !data.schedulingOnly;
+  const [receipt, setReceipt] = useState<number>();
   const write = useWrite(guild, data.csrf);
   const zone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
   const show = (next?: SessionAction) => {
@@ -443,8 +446,10 @@ function SessionsContent({ data }: { data: Dashboard }) {
     .sort((a, b) => b.startsAt - a.startsAt);
   const save = async (payload: object, message: string) => {
     try {
-      await write.mutateAsync(payload);
-      toast(message);
+      const result = await write.mutateAsync(payload);
+      if (!privateSessions && result.created !== undefined)
+        setReceipt(result.created);
+      else toast(message);
       show();
     } catch {}
   };
@@ -634,37 +639,43 @@ function SessionsContent({ data }: { data: Dashboard }) {
   return (
     <>
       <PageHeading title="Sessions">
-        <PageActions
-          primary={
-            <Button
-              variant="primary"
-              data-tour="sessions-schedule"
-              onClick={() => show({ kind: "schedule" })}
-            >
-              <Plus size={18} aria-hidden /> Schedule
-            </Button>
-          }
-        >
-          <RowMenuItem onClick={() => show({ kind: "import" })}>
-            Import
-          </RowMenuItem>
-        </PageActions>
+        {scheduler && (
+          <PageActions
+            primary={
+              <Button
+                variant="primary"
+                data-tour="sessions-schedule"
+                onClick={() => show({ kind: "schedule" })}
+              >
+                <Plus size={18} aria-hidden /> Schedule
+              </Button>
+            }
+          >
+            <RowMenuItem onClick={() => show({ kind: "import" })}>
+              Import
+            </RowMenuItem>
+          </PageActions>
+        )}
       </PageHeading>
-      {data.sessions.length === 0 ? (
-        <Panel>
-          <Empty>No sessions scheduled.</Empty>
-        </Panel>
-      ) : (
-        <Panel className="session-list">
-          {upcoming.map(renderSession)}
-          {past.length > 0 && (
-            <>
-              {upcoming.length > 0 && <h2 className="session-group">Past</h2>}
-              {past.map(renderSession)}
-            </>
-          )}
-        </Panel>
+      {!privateSessions && receipt !== undefined && (
+        <Notice tone="success">{counted(receipt, "session")} scheduled.</Notice>
       )}
+      {privateSessions &&
+        (data.sessions.length === 0 ? (
+          <Panel>
+            <Empty>No sessions scheduled.</Empty>
+          </Panel>
+        ) : (
+          <Panel className="session-list">
+            {upcoming.map(renderSession)}
+            {past.length > 0 && (
+              <>
+                {upcoming.length > 0 && <h2 className="session-group">Past</h2>}
+                {past.map(renderSession)}
+              </>
+            )}
+          </Panel>
+        ))}
       {action?.kind === "cancel" && (
         <ConfirmDialog
           title="Cancel session"

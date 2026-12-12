@@ -12,6 +12,7 @@ import {
   serverIcon,
 } from "./browser-media.mjs";
 import { checkActivity } from "./check-activity.mjs";
+import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-review";
@@ -87,10 +88,11 @@ try {
       route.fulfill({
         json: {
           servers: [
-            { id: "100000000000000002", name: "North Shore" },
+            { id: "100000000000000002", name: "North Shore", ...administrator },
             {
               id: "100000000000000009",
               name: "Harbor Hockey",
+              ...administrator,
               icon: serverIcon,
             },
           ],
@@ -250,7 +252,7 @@ try {
     await page.route(`${origin}/api/action**`, act);
     await page.route(`${origin}/api/settings**`, act);
     await page.route(`${origin}/api/profile?*`, (route) =>
-      route.fulfill({ status: 403, json: { error: "Profile unavailable." } }),
+      staffProfile(route, enabledModules),
     );
     await page.goto(`${origin}/dashboard`);
     await page

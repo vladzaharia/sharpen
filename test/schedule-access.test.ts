@@ -6,6 +6,7 @@ import type { Settings } from "../src/settings";
 import {
   admin,
   channelId,
+  creation,
   guildId,
   interaction,
   nextId,
@@ -75,7 +76,7 @@ const upcoming = (who: Who) =>
       },
     }),
   );
-async function web(who: Who) {
+async function signIn(who: Who) {
   // Role permission bits are cached for a minute.
   vi.setSystemTime(Date.now() + 61_000);
   outbound.mockImplementation(async (input) => {
@@ -99,12 +100,16 @@ async function web(who: Who) {
       return Response.json({ guild_id: guildId, type: 0 });
     throw new Error("Unexpected network request");
   });
-  const cookie = sessionCookie(
+  return sessionCookie(
     await signCookie(
       { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
       secret,
     ),
   );
+}
+
+async function web(who: Who) {
+  const cookie = await signIn(who);
   const schedule = await SELF.fetch("https://sharpen.example/api/action", {
     method: "POST",
     headers: {
@@ -136,6 +141,131 @@ async function web(who: Who) {
     .servers;
   return { status: schedule.status, listed };
 }
+
+describe("dashboard grants", () => {
+  const read = async (cookie: string, path: string) => {
+    const response = await SELF.fetch(`https://sharpen.example/api/${path}`, {
+      headers: { Cookie: cookie, "X-Sharpen-Guild": guildId },
+    });
+    expect(response.status, path).toBe(200);
+    return response;
+  };
+  const servers = async (cookie: string, refresh = false) =>
+    (
+      await (
+        await read(cookie, refresh ? "servers?refresh=1" : "servers")
+      ).json<{ servers: object[] }>()
+    ).servers;
+  const profile = async (cookie: string) =>
+    (await read(cookie, "profile")).json();
+  const home = async (cookie: string) =>
+    (
+      await (
+        await read(cookie, "apps")
+      ).json<{ apps: { id: string; servers: { context: string }[] }[] }>()
+    ).apps.find((item) => item.id === "dashboard")?.servers[0]?.context;
+  it.each([
+    [people.administrator, "Administrator", true, true, true, true],
+    [people.serverManager, "Administrator", true, true, true, true],
+    [people.manager, "Manager", false, true, false, true],
+    [people.organizer, "Organizer", false, false, false, true],
+    [people.sharpener, "Sharpener", false, false, true, false],
+    [
+      { roles: [roles.sharpener, roles.manager], permissions: "0" },
+      "Manager",
+      false,
+      true,
+      true,
+      true,
+    ],
+    [
+      { roles: [roles.sharpener, roles.organizer], permissions: "0" },
+      "Sharpener",
+      false,
+      false,
+      true,
+      true,
+    ],
+  ] as const)(
+    "agrees on independent grants for %j",
+    async (who, tier, administrator, manager, operator, scheduler) => {
+      await configure(roles.organizer);
+      const cookie = await signIn({ ...who, roles: [...who.roles] });
+      const grants = { administrator, manager, operator, scheduler };
+      expect(await servers(cookie)).toMatchObject([{ id: guildId, ...grants }]);
+      expect(await profile(cookie)).toMatchObject({
+        ...grants,
+        settings: manager || operator,
+      });
+      expect(await home(cookie)).toBe(tier);
+    },
+  );
+  it("keeps public scheduling separate from a dashboard grant on Home", async () => {
+    await configure(roles.organizer);
+    await everyoneCanCreate(true);
+    const cookie = await signIn(people.member);
+    const grants = {
+      administrator: false,
+      manager: false,
+      operator: false,
+      scheduler: true,
+    };
+    expect(await servers(cookie)).toMatchObject([grants]);
+    expect(await profile(cookie)).toMatchObject(grants);
+    expect(await home(cookie)).toBeUndefined();
+  });
+  it("retires live roster access when the server picker refreshes after a role loss", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    await configure(roles.organizer);
+    const actor = { roles: [roles.sharpener, roles.manager], permissions: "0" };
+    const cookie = await signIn(actor);
+    const headers = { Cookie: cookie, "X-Sharpen-Guild": guildId };
+    const poll = () =>
+      SELF.fetch(
+        `https://sharpen.example/api/event-roster?guild=${guildId}&event=${session.id}&live=1`,
+        { headers },
+      );
+    expect(await servers(cookie)).toMatchObject([{ operator: true }]);
+    expect((await poll()).status).toBe(200);
+    const verified = outbound.mock.calls.length;
+    expect((await poll()).status).toBe(200);
+    expect(outbound.mock.calls.length).toBe(verified);
+
+    actor.roles = [];
+    expect(await servers(cookie, true)).toEqual([]);
+    expect((await poll()).status).toBe(403);
+    expect(
+      (await SELF.fetch("https://sharpen.example/api/settings", { headers }))
+        .status,
+    ).toBe(403);
+  });
+  it("checks live access despite a warm server list and refreshes after module and role loss", async () => {
+    await configure(roles.organizer);
+    const actor = { roles: [roles.sharpener, roles.manager], permissions: "0" };
+    const cookie = await signIn(actor);
+    expect(await servers(cookie)).toMatchObject([
+      { operator: true, manager: true, scheduler: true },
+    ]);
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "module-state",
+      module: "sharpening",
+      on: false,
+    });
+    const management = { manager: true, operator: false, scheduler: false };
+    expect(await profile(cookie)).toMatchObject(management);
+    expect(await servers(cookie, true)).toMatchObject([management]);
+    expect(await home(cookie)).toBe("Manager");
+    actor.roles = [];
+    expect(await profile(cookie)).toMatchObject({
+      ...management,
+      manager: false,
+    });
+    expect(await servers(cookie, true)).toEqual([]);
+    expect(await home(cookie)).toBeUndefined();
+  });
+});
 
 describe("who may schedule", () => {
   describe("no organizer role stored", () => {
