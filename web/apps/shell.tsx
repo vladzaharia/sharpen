@@ -18,9 +18,11 @@ import {
   interfaceMarkPath,
 } from "../../src/core/app-names";
 import { Crest, JerseyDisc } from "../brand";
-import { appsQuery } from "../client";
+import { appHref, appsQuery, embedded, type Server } from "../client";
+import { useOwnProfilePath } from "../own-profile";
 import { Sheet } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
+import { ServerChoice } from "./server-choice";
 
 export type GameBack = {
   to: "/apps/gameday";
@@ -105,6 +107,69 @@ export function HeaderIdentity({ number }: { number?: string | null }) {
     <JerseyDisc number={number} size={32} />
   ) : (
     <CircleUserRound size={22} aria-hidden />
+  );
+}
+
+/** Server-wide surfaces use the number agreed across current teams. */
+function useRegistrations() {
+  const { data } = useQuery(appsQuery());
+  return data?.apps.find((app) => app.id === "player")?.servers;
+}
+
+export function StaffIdentity() {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const profile = useOwnProfilePath(guild);
+  const selected = useRegistrations()?.find((item) => item.guildId === guild);
+  const identity = <HeaderIdentity number={selected?.identity?.number} />;
+  return embedded ? (
+    <Link
+      aria-label="My profile"
+      to={profile}
+      search={scopedSearch(search, guild)}
+    >
+      {identity}
+    </Link>
+  ) : (
+    <a
+      aria-label="Account"
+      title="Account"
+      href={appHref(`/signin?guild=${guild}`)}
+    >
+      {identity}
+    </a>
+  );
+}
+
+/** The caller supplies only servers this workspace admits, never all player memberships. */
+export function StaffServer({
+  servers,
+  onSelect,
+}: {
+  servers: readonly Server[];
+  onSelect: (id: string) => void;
+}) {
+  const { guild, server } = useWorkspace();
+  const registrations = useRegistrations();
+  const current = server ?? servers.find((item) => item.id === guild);
+  if (!current) return null;
+  const label = (
+    <HeaderTeamLabel team={{ name: current.name, logo: current.icon }} />
+  );
+  if (embedded || servers.length < 2) return label;
+  const choices = servers.map(({ id, name, icon }) => ({
+    guildId: id,
+    name,
+    icon: icon ?? null,
+    identity: registrations?.find((item) => item.guildId === id)?.identity,
+  }));
+  return (
+    <ServerChoice
+      servers={choices}
+      selected={choices.find((item) => item.guildId === guild)}
+      label={label}
+      onChange={onSelect}
+    />
   );
 }
 
