@@ -5,7 +5,6 @@ import { ChevronRight, Download, Pencil, Plus } from "lucide-react";
 import { type FormEvent, Fragment, useState } from "react";
 import {
   CYCLES_LEFT,
-  confirmPasses,
   counted,
   HOLLOW_CHANGE_PASSES,
   MODULE_NAMES,
@@ -15,6 +14,7 @@ import {
 } from "../src/copy";
 import { moduleOn } from "../src/core/module-registry";
 import { postDelivery } from "../src/core/post-state";
+import { hollowLabel } from "../src/hollows";
 import { parseRepeat, type RepeatRule } from "../src/recurrence";
 import { sessionStatus, workEndsAt } from "../src/session-state";
 import { packOf } from "../src/stick-puck/packs";
@@ -28,7 +28,12 @@ import { RepeatFields } from "./repeat";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { useSessionClock } from "./session-clock";
 import { ownOf } from "./settings/data";
-import { WorkStyles } from "./sharpening";
+import {
+  HollowConfirmation,
+  WorkControls,
+  WorkPlayer,
+  WorkStyles,
+} from "./sharpening";
 import { Segmented } from "./team/segmented";
 import {
   Button,
@@ -38,7 +43,6 @@ import {
   Field,
   Form,
   formData,
-  HollowSelect,
   HollowValue,
   Modal,
   Notice,
@@ -1024,13 +1028,12 @@ function Completion({
     cyclesPerBlade: number;
   }>();
   const [equipmentEpoch] = useState(data.equipment?.epoch);
-  const name = [
-    booking.player_number && `Jersey ${booking.player_number}`,
-    booking.player_name ?? booking.name,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const name = booking.player_name || booking.name;
   const changed = pairs > 0 && hollow !== booking.hollow_id;
+  const minimum = changed || booking.hollow_change ? HOLLOW_CHANGE_PASSES : 1;
+  const [draft, setDraft] = useState<string>();
+  const passes =
+    draft ?? String(Math.max(data.settings.cyclesPerBlade, minimum));
   function submit(event: FormEvent<HTMLFormElement>) {
     const values = formData(event);
     const payload = {
@@ -1042,9 +1045,9 @@ function Completion({
       equipmentEpoch,
       actualHollow: hollow,
       pairs,
-      cyclesPerBlade: changed
-        ? Math.max(Number(values.get("cyclesPerBlade")), HOLLOW_CHANGE_PASSES)
-        : Number(values.get("cyclesPerBlade")),
+      cyclesPerBlade: pairs
+        ? Math.max(Number(values.get("cyclesPerBlade")), minimum)
+        : 0,
       note: values.get("note"),
       hollowChangeConfirmed: changed,
     };
@@ -1067,65 +1070,59 @@ function Completion({
         </Button>
       }
     >
-      <div className="record">
-        <strong>{name}</strong>
-        <HollowValue id={booking.hollow_id} catalog={data.hollows} />
-      </div>
+      <WorkPlayer
+        name={name}
+        number={booking.player_number}
+        detail={booking.hollow_id && `${hollowLabel(booking.hollow_id)} booked`}
+      />
       <Form id="completion-form" className="stack" onSubmit={submit}>
-        <HollowSelect
-          label="Actual hollow"
-          catalog={data.hollows}
-          value={hollow}
-          onChange={setHollow}
-          disabled={busy}
-          required={pairs > 0}
-        />
-        <div className="form-grid completion-grid">
-          <Field label="Result">
-            <select
-              name="pairs"
-              value={pairs}
-              onChange={(e) => setPairs(Number(e.target.value))}
-            >
-              <option value="1">Sharpened</option>
-              <option value="0">Not sharpened</option>
-            </select>
-          </Field>
-          <Field label="Passes" suffix="per blade">
-            <input
-              name="cyclesPerBlade"
-              type="number"
-              min="1"
-              max="20"
-              defaultValue={
-                booking.hollow_change
-                  ? HOLLOW_CHANGE_PASSES
-                  : data.settings.cyclesPerBlade
-              }
-              required
-            />
-          </Field>
-        </div>
+        <Field label="Result">
+          <select
+            name="pairs"
+            value={pairs}
+            onChange={(e) => setPairs(Number(e.target.value))}
+            disabled={busy || correct}
+          >
+            <option value="1">Sharpened</option>
+            <option value="0">Not sharpened</option>
+          </select>
+        </Field>
+        {pairs > 0 && (
+          <WorkControls
+            catalog={data.hollows}
+            hollow={hollow}
+            busy={busy}
+            onHollow={(value) => {
+              setHollow(value);
+              if (
+                value !== booking.hollow_id &&
+                Number(passes) > 0 &&
+                Number(passes) < HOLLOW_CHANGE_PASSES
+              )
+                setDraft(String(HOLLOW_CHANGE_PASSES));
+            }}
+            minimum={minimum}
+            value={passes}
+            onPasses={setDraft}
+          />
+        )}
         <Field label="Note">
           <input name="note" maxLength={200} />
         </Field>
         {error && !confirm && <Notice tone="error">{error.message}</Notice>}
       </Form>
       {confirm && (
-        <ConfirmDialog
-          title="Hollow changed"
-          confirm={confirmPasses(confirm.cyclesPerBlade)}
-          cancel="Back"
+        <HollowConfirmation
+          name={name}
+          number={booking.player_number}
+          booked={booking.hollow_id}
+          actual={confirm.actualHollow}
+          passes={confirm.cyclesPerBlade}
           busy={busy}
           error={error}
           onClose={() => setConfirm(undefined)}
           onConfirm={() => void save(confirm)}
-        >
-          <div className="record">
-            <strong>{name}</strong>
-            <HollowValue id={confirm.actualHollow} catalog={data.hollows} />
-          </div>
-        </ConfirmDialog>
+        />
       )}
     </Modal>
   );

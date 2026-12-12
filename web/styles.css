@@ -1478,8 +1478,9 @@
   .scan-instructions strong {
     display: block;
     font-family: var(--font-display);
-    font-size: var(--text-display);
-    font-weight: 800;
+    font-size: 2.5rem;
+    font-weight: var(--display-weight);
+    font-stretch: var(--display-width);
     line-height: 1.05;
     letter-spacing: 0;
     overflow-wrap: anywhere;
@@ -2072,10 +2073,6 @@
   .ring-guide meter {
     flex: 1;
     min-inline-size: 3rem;
-  }
-  .scan-identity .avatar {
-    inline-size: 3.4rem;
-    block-size: 3.4rem;
   }
   .profile-hollows {
     display: flex;
@@ -2801,12 +2798,6 @@
   .scanner-status svg {
     color: var(--accent-ink);
   }
-  .scan-identity {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-  }
   .warning.check-row {
     min-block-size: var(--control-height);
     border-radius: var(--radius-control);
@@ -2988,22 +2979,6 @@
   }
 }
 @layer features {
-  .jersey-plate {
-    font-family: var(--font-jersey);
-    font-stretch: var(--display-width);
-    font-weight: var(--display-weight);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.02em;
-    line-height: 1;
-  }
-  .jersey-pill {
-    padding: 0.05rem 0.3rem;
-    font-size: calc(var(--text-md) * 1.2);
-    border-radius: calc(var(--radius-control) - 0.2rem);
-    background: var(--raised);
-    vertical-align: middle;
-    font-variant-numeric: tabular-nums;
-  }
   .utility-context .select-trigger {
     min-width: 12rem;
   }
@@ -3015,29 +2990,6 @@
     align-items: center;
     gap: var(--space-sm);
     font-size: var(--text-lg);
-  }
-  .layer-heading .scan-identity {
-    flex: 1 1 12rem;
-    min-width: 0;
-  }
-  .identity--scan {
-    gap: 0.55rem;
-  }
-  .scan-jersey {
-    flex: none;
-    color: var(--accent-ink);
-    font-size: var(--text-display);
-    line-height: 1;
-    letter-spacing: 0.02em;
-  }
-  .jersey-number {
-    display: inline-flex;
-    align-items: center;
-    font-variant-numeric: tabular-nums;
-  }
-  .identity--scan .avatar {
-    inline-size: 2.15rem;
-    block-size: 2.15rem;
   }
 }
 
@@ -3214,8 +3166,7 @@
   .scan-primary {
     grid-column: 1 / -1;
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-sm);
   }
   .scan-primary:empty {
@@ -3264,7 +3215,7 @@
     gap: var(--space-sm);
     min-inline-size: 0;
   }
-  .scan-title .scan-identity {
+  .scan-title h2 {
     flex: 1 1 auto;
     min-inline-size: 0;
   }
@@ -3284,9 +3235,6 @@
     position: absolute;
     inset-block: 0;
     inset-inline-end: 0;
-  }
-  .lookup-results .record {
-    min-block-size: 3.5rem;
   }
   .work-choice {
     min-inline-size: 0;
@@ -3565,9 +3513,6 @@
     .priority .disclosure-icon {
       transition: rotate 0.15s;
     }
-  }
-  .completion-grid {
-    align-items: start;
   }
   .priority > summary {
     display: flex;

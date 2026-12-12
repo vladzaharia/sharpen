@@ -4037,11 +4037,28 @@ try {
     await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
     await screenshot("label-design");
 
+    async function chooseSession(eventId) {
+      await page.getByRole("button", { name: "Session", exact: true }).click();
+      const list = page.getByRole("dialog", { name: "Sessions", exact: true });
+      const title = upcoming.find((event) => event.id === eventId).description;
+      await list.getByRole("button", { name: title, exact: true }).click();
+      await page.getByRole("heading", { name: title, exact: true }).waitFor();
+    }
     async function chooseRun(kind, eventId, entry, capture) {
-      const setup = page.getByRole("dialog", {
-        name: "Scan setup",
-        exact: true,
-      });
+      if (entry !== "Open label") {
+        await chooseSession(eventId);
+        if (capture) await screenshot(capture);
+        await page
+          .getByRole("button", {
+            name: entry === "Options" ? "Walk-in" : "Scan label",
+            exact: true,
+          })
+          .click();
+        if (entry === "Options")
+          await page.getByRole("dialog", { name: "Scan skates" }).waitFor();
+        return;
+      }
+      const setup = page.getByRole("form", { name: "Open label", exact: true });
       await setup.getByRole("radio", { name: kind, exact: true }).check();
       if (kind === "Event")
         await setup
@@ -4066,9 +4083,9 @@ try {
     });
     const displayedRing = instructions.locator("img");
     const displayedPasses = instructions.locator(".scan-passes dd");
-    const jersey = review.locator(".jersey-number", { hasText: "87" });
-    await assertReadable(page, ".scan-jersey > [aria-hidden]", "jersey number");
-    assert.equal(await jersey.getByText("Jersey 87").count(), 1);
+    const jersey = review.getByRole("img", { name: "Jersey 87", exact: true });
+    await assertReadable(page, ".work-player .jersey-disc", "jersey number");
+    assert.equal(await jersey.textContent(), "87");
     assert.equal(
       await review.getByText("Left skate", { exact: true }).count(),
       0,
@@ -4114,7 +4131,7 @@ try {
     await preferredField.click();
     await screenshot("scan-edit-hollows");
     await page.keyboard.press("Escape");
-    await review.getByText("Sharpening details", { exact: true }).click();
+    await review.getByText("20 cycles", { exact: true }).waitFor();
     assert.equal(
       await review.getByLabel("Passes per blade").inputValue(),
       "10",
@@ -4167,7 +4184,9 @@ try {
     });
     await page.goto(`${origin}/s/${labels[1].code}`);
     await review.getByText(/^Already recorded at /).waitFor();
-    assert.equal(await displayedPasses.textContent(), "10");
+    await review.getByText("Work receipt", { exact: true }).waitFor();
+    await review.getByText("20 cycles", { exact: true }).waitFor();
+    await review.getByText("10", { exact: true }).waitFor();
     assert.equal(
       await review.getByText("Right skate", { exact: true }).count(),
       0,
@@ -4297,13 +4316,17 @@ try {
       await page
         .getByRole("link", { name: "My apps", exact: true })
         .getAttribute("href"),
-      "/apps?from=app",
+      `/apps?guild=${guildId}&from=app`,
     );
     await screenshot("scanner-options-apps");
     await page
       .getByRole("button", { name: "Exit scanner", exact: true })
       .click();
-    await page.waitForURL((url) => url.pathname === "/dashboard");
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/events/${friday}` &&
+        url.searchParams.get("guild") === guildId,
+    );
     assert.equal(
       await page.evaluate(() => window.testCamera.getTracks()[0].readyState),
       "ended",
@@ -4381,17 +4404,8 @@ try {
       hollow_id: "fire-1_2",
     });
     await page.goto(`${origin}/apps/sharpening?guild=${guildId}`);
-    const runSetup = page.getByRole("dialog", {
-      name: "Scan setup",
-      exact: true,
-    });
-    await runSetup.getByRole("radio", { name: "Event", exact: true }).check();
-    const selector = runSetup.getByRole("combobox", {
-      name: "Event",
-      exact: true,
-    });
-    await selector.selectOption(friday);
-    const runRoster = runSetup.getByRole("list", { name: "Reservations" });
+    await chooseSession(friday);
+    const runRoster = page.getByRole("list", { name: "Reservations" });
     await runRoster.getByRole("button", { name: /Alex Skater/ }).waitFor();
     assert.equal(
       await runRoster.getByRole("button", { name: /Jordan Reed/ }).count(),
@@ -4402,28 +4416,36 @@ try {
       actual_hollow_id: "radius-5_8",
       actual_cycles_per_blade: 13,
     });
-    await selector.selectOption(sunday);
+    await chooseSession(sunday);
     await runRoster.getByRole("button", { name: /Jordan Reed/ }).waitFor();
     assert.deepEqual(
       (
         await runRoster
-          .locator("li .person-name > span:last-child")
-          .allTextContents()
+          .locator("li .list-row__name")
+          .evaluateAll((elements) =>
+            elements.map((el) => el.firstChild.textContent),
+          )
       ).map((name) => name.trim()),
       ["Sam Chen", "Alex Skater", "Jordan Reed", "Morgan Li"],
     );
-    const completedRow = runRoster.getByRole("button", { name: /Jordan Reed/ });
+    const completedRow = runRoster
+      .getByRole("listitem")
+      .filter({ hasText: "Jordan Reed" });
     await completedRow
-      .getByText('13 passes · Was 1/2"', { exact: true })
+      .getByText('5/8" · 13 passes · Was 1/2"', { exact: true })
       .waitFor();
-    await completedRow.getByText('5/8"', { exact: true }).waitFor();
+    const usage = page.getByRole("region", { name: "Ring usage", exact: true });
+    await usage.getByText("44 cycles", { exact: true }).waitFor();
+    await usage.getByText("13 passes · 26 cycles", { exact: true }).waitFor();
     await screenshot("event-reservation-picker");
     const beforePick = writes.length;
     await runRoster.getByRole("button", { name: /Morgan Li/ }).click();
     const receipt = page.getByRole("dialog", { name: "Jersey 00 · Morgan Li" });
-    await receipt.getByText("9 passes per blade", { exact: true }).waitFor();
+    await receipt.getByText("Passes per blade", { exact: true }).waitFor();
+    await receipt.getByText("9", { exact: true }).waitFor();
     await receipt.getByText("18 cycles", { exact: true }).waitFor();
-    assert.equal(await receipt.getByRole("button").count(), 1);
+    assert.equal(await receipt.getByRole("button").count(), 2);
+    await receipt.getByRole("button", { name: "Done", exact: true }).waitFor();
     assert.equal(
       profileRequests.some((u) => u.searchParams.get("id") === walkIn.user_id),
       false,
@@ -4431,12 +4453,15 @@ try {
     await screenshot("event-walk-in");
     await receipt.getByRole("button", { name: "Close", exact: true }).click();
     await receipt.waitFor({ state: "hidden" });
-    await page.getByRole("button", { name: /Jordan Reed.*13 passes/ }).click();
+    await page.getByRole("button", { name: /Jordan Reed.*Sharpened/ }).click();
     const jordanSheet = page.getByRole("dialog", {
       name: "Jersey 12 · Jordan Reed",
       exact: true,
     });
     await jordanSheet.getByText("Sunday practice", { exact: true }).waitFor();
+    await jordanSheet.getByText("26 cycles", { exact: true }).waitFor();
+    await jordanSheet.getByText("13", { exact: true }).waitFor();
+    await screenshot("event-booked-receipt");
     assert.equal(
       await jordanSheet
         .getByRole("button", { name: "Complete reservation" })
@@ -4455,10 +4480,10 @@ try {
     await screenshot("event-view");
     await page.getByRole("button", { name: /Alex Skater/ }).click();
     await review.getByText("Sunday practice", { exact: true }).waitFor();
-    assert.equal(
-      await displayedRing.getAttribute("src"),
-      "/ring-icons/fire-1_2.webp",
-    );
+    await review
+      .getByRole("combobox", { name: "Actual hollow" })
+      .getByText('1/2" FIRE', { exact: true })
+      .waitFor();
     assert.equal(await review.getByRole("radio").count(), 0);
     await screenshot("event-view-sheet");
     await review

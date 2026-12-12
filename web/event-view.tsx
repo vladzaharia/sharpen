@@ -14,9 +14,9 @@ import {
   Search,
 } from "lucide-react";
 import { useState } from "react";
-import { cycles, pairs, passes, passesPerBlade, WALK_IN } from "../src/copy";
+import { cycles, pairs, passes, WALK_IN } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
-import { HOLLOW_CATALOG, hollowLabel } from "../src/hollows";
+import { hollowLabel } from "../src/hollows";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../src/session-state";
 import { sessionReview } from "../src/sharpening/work";
 import { DEFAULT_TIMEZONE } from "../src/zones";
@@ -33,12 +33,11 @@ import { PageActions } from "./list";
 import { PlayerWorkSheet } from "./player";
 import { RowMenuItem } from "./row-menu";
 import { useSessionClock } from "./session-clock";
-import { WorkStyles } from "./sharpening";
+import { WorkFacts, WorkPlayer, WorkStyles } from "./sharpening";
 import { clock } from "./team/format";
 import {
   Button,
   Failure,
-  HollowValue,
   Notice,
   PageHeading,
   Pending,
@@ -421,36 +420,30 @@ function WalkInReceipt({
     .filter(Boolean)
     .join(" · ");
   return (
-    <Sheet title={title} onClose={onClose}>
-      <div className="record-list">
-        <div className="record">
-          <span className="record-label">
-            <strong>{event.description}</strong>
-            <span>{when(event.startsAt, event.timeZone)}</span>
-          </span>
-          {event.status === "cancelled" && <StatusBadge status="cancelled" />}
-        </div>
-        <div className="record">
-          <span className="record-label">
-            <strong>{WALK_IN}</strong>
-            {work.created_at && (
-              <span>
-                Recorded {when(work.created_at / 1000, event.timeZone)}
-              </span>
-            )}
-          </span>
-          <StatusBadge status="sharpened" />
-        </div>
-        <div className="record">
-          <HollowValue id={work.hollow_id} catalog={HOLLOW_CATALOG} />
-          {work.passes_per_blade ? (
-            <span>{passesPerBlade(work.passes_per_blade)}</span>
-          ) : null}
-          {work.cycles > 0 && (
-            <span className="muted">{cycles(work.cycles)}</span>
-          )}
-        </div>
+    <Sheet
+      title={title}
+      titleContent={<h2>Work receipt</h2>}
+      onClose={onClose}
+      footer={<Button onClick={onClose}>Done</Button>}
+    >
+      <WorkPlayer
+        name={work.name}
+        number={work.number}
+        detail={WALK_IN}
+        outcome="sharpened"
+      />
+      <div className="work-context">
+        <strong>{event.description}</strong>
+        {work.created_at && (
+          <span>Recorded {when(work.created_at / 1000, event.timeZone)}</span>
+        )}
+        {event.status === "cancelled" && <StatusBadge status="cancelled" />}
       </div>
+      <WorkFacts
+        actual={work.hollow_id}
+        passes={work.passes_per_blade}
+        usage={work.cycles}
+      />
     </Sheet>
   );
 }

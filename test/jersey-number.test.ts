@@ -6,20 +6,20 @@ vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.example/"));
 });
 
-import { JerseyNumber } from "../web/player";
+import { WorkPlayer } from "../web/sharpening";
 
 afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-describe("JerseyNumber", () => {
+describe("Work receipt jersey", () => {
   it("shows the number exactly as stored", () => {
-    for (const number of ["00", "07"]) {
+    for (const number of ["0", "00", "07"]) {
       const html = renderToStaticMarkup(
-        createElement(JerseyNumber, { number }),
+        createElement(WorkPlayer, { number, name: "Kim Lee" }),
       );
-      expect(html).toContain(`<span aria-hidden="true">${number}</span>`);
-      expect(html).toContain(`Jersey ${number}<`);
+      expect(html).toContain(`>${number}</span>`);
+      expect(html).toContain(`aria-label="Jersey ${number}"`);
     }
   });
 });
