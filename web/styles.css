@@ -2912,7 +2912,7 @@
   .app-row:is(:hover, :focus-visible) {
     background: var(--raised);
   }
-  @media (max-width: 23rem) {
+  @media (max-width: 23rem), (min-width: 34rem) and (max-height: 32rem) {
     .wardrobe :is(.app-wordmark, .site-lockup) {
       font-size: 1.25rem;
       gap: 5px;
@@ -2925,10 +2925,6 @@
     .wardrobe .app-context > .server-switch,
     .wardrobe .entry-server {
       font-size: var(--text-sm);
-    }
-    .wardrobe .app-context > .server-switch {
-      padding-inline: 0;
-      gap: 4px;
     }
   }
   @media (max-width: 23rem) and (max-height: 43rem) {
@@ -2949,7 +2945,7 @@
       padding-block-start: var(--space-sm);
     }
   }
-  @media (min-width: 34rem) {
+  @media (min-width: 34rem) and (height > 32rem) {
     .sweater {
       block-size: clamp(225px, 33dvh, 440px);
     }
@@ -2972,7 +2968,7 @@
       font-size: var(--text-action);
     }
   }
-  @media (min-width: 56rem) {
+  @media (min-width: 56rem) and (height > 32rem) {
     .access-surface,
     .launcher-screen {
       grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
@@ -3029,6 +3025,65 @@
     }
     .entry-server + .access-actions {
       margin-block-start: 36px;
+    }
+  }
+  /* A short landscape viewport puts the next action alongside the sweater. */
+  @media (min-width: 34rem) and (max-height: 32rem) {
+    .launcher-screen,
+    .access-surface {
+      --pad: clamp(14px, 2.4dvw, 24px);
+      --entry-display: 2.25rem;
+      grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+      grid-template-rows: auto;
+    }
+    .wardrobe {
+      align-self: start;
+      min-block-size: 100dvh;
+      position: sticky;
+      inset-block-start: 0;
+    }
+    .sweater-rack {
+      padding-block: 6px max(12px, env(safe-area-inset-bottom));
+    }
+    .wardrobe .sweater {
+      inline-size: min(32dvw, 52dvh);
+      block-size: auto;
+    }
+    .entry-content {
+      padding-block-start: env(safe-area-inset-top);
+    }
+    .entry-body {
+      padding-block: 6px;
+    }
+    .launcher-screen .entry-body {
+      margin-block-start: auto;
+    }
+    .launcher-title {
+      margin-block-end: 4px;
+    }
+    .app-row {
+      grid-template-columns: 32px minmax(0, max-content) minmax(0, 1fr);
+      min-block-size: clamp(54px, 14dvh, 68px);
+      gap: 4px 12px;
+      padding-block: 8px;
+    }
+    .app-row img {
+      inline-size: 32px;
+      block-size: 32px;
+    }
+    .app-row .display {
+      font-size: 1.33rem;
+    }
+    .app-row small {
+      font-size: var(--text-sm);
+    }
+    .launcher-profile {
+      min-block-size: var(--control-height);
+      padding-block: 0;
+      margin-block-start: 4px;
+    }
+    .entry-body > h1:has(> span) {
+      font-size: 2.4rem;
     }
   }
   @container entry (max-width: 20rem) {
