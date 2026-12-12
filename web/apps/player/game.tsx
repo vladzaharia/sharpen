@@ -57,6 +57,7 @@ import {
 } from "./api";
 import { PlayerApp } from "./app";
 import {
+  answerScope,
   ClashLine,
   clock,
   DutyLine,
@@ -299,7 +300,7 @@ function NoteModal({
           });
           if (outcome.ok) {
             onClose();
-            toast("Note saved.");
+            outcome.notify("Note saved.");
           } else if (outcome.kind === "changed") onClose();
         }}
       >
@@ -399,7 +400,8 @@ function MyBar({ data }: { data: PlayerGame }) {
                   gameId: row.id,
                   duty: duty.duty,
                 });
-                if (outcome.ok) toast(`${dutyName(duty.duty)} passed.`);
+                if (outcome.ok)
+                  outcome.notify(`${dutyName(duty.duty)} passed.`);
               }}
             >
               Can't do it
@@ -1169,11 +1171,15 @@ function GameBody({ data }: { data: PlayerGame }) {
     lastPlace.current = place;
     if (before === null || before === place) return;
     if (place === null && row.mine?.status === "in") {
-      toast("Moved in.");
+      toast("Moved in.", "success", answerScope(guild, row.id));
       setFresh(true);
     } else if (place !== null && place < before)
-      toast(`${ordinal(place)} on the waitlist.`);
-  }, [place, row.mine?.status]);
+      toast(
+        `${ordinal(place)} on the waitlist.`,
+        "success",
+        answerScope(guild, row.id),
+      );
+  }, [place, row.mine?.status, row.id, guild]);
   useEffect(() => {
     if (!fresh) return;
     const timer = setTimeout(() => setFresh(false), 2400);

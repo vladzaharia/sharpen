@@ -1,13 +1,5 @@
 import { useState } from "react";
-import {
-  Button,
-  Field,
-  Form,
-  Modal,
-  SelectField,
-  Sheet,
-  toast,
-} from "../../ui";
+import { Button, Field, Form, Modal, SelectField, Sheet } from "../../ui";
 import type { PlayerMe } from "./api";
 import { useTabletUp, useWrite } from "./shared";
 import "./css/register.css";
@@ -68,7 +60,7 @@ export function RegisterDialog({
           hollow: hollow === NONE ? null : hollow,
         });
         if (outcome.ok) {
-          toast(me.registered ? "Profile saved." : "Registered.");
+          outcome.notify(me.registered ? "Profile saved." : "Registered.");
           onClose();
         }
       }}

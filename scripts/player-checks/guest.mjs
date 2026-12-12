@@ -275,6 +275,9 @@ export default async function ({ browser, origin, output }) {
     await button("I'm in").tap();
     await page.getByText(/You're the starting goalie/).waitFor();
     assert.equal(state.actions[0].requestId, state.actions[1].requestId);
+    await page.clock.fastForward(6000);
+    await page.locator(".toast--success:visible").waitFor({ state: "hidden" });
+    assert.equal(await page.getByText("Try again.").count(), 0);
     await context.close();
   }
   {
