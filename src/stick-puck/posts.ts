@@ -5,7 +5,12 @@ import type { Message } from "../protocol";
 import { forgetMessage } from "./cleanup";
 import { partsFor, splitDays } from "./layout";
 import { followedRinks, PACKS, packOf, rinkSource } from "./packs/index";
-import { type ArenaWeek, arenaMessage, horizonOf } from "./render";
+import {
+  type ArenaWeek,
+  arenaMessage,
+  horizonOf,
+  listedSessions,
+} from "./render";
 import { dueWeeks, publishAt } from "./schedule";
 import {
   followTimes,
@@ -399,16 +404,9 @@ const hashed = (s: Session) => ({
 export function arenaHash(week: ArenaWeek): string {
   // What the horizon shows, not the date it moves to each day: a fully listed week hashes as one with no horizon.
   const horizon = horizonOf(week.status, week.monday, week.today);
-  // Sessions past the horizon are not shown, so they do not edit the message.
-  const shown = week.sessions.filter(
-    (s) =>
-      horizon.state === "listed" ||
-      (horizon.state === "partial" &&
-        localDate(s.startsAt, week.pack.timeZone) <= horizon.through),
-  );
   return fnv(
     JSON.stringify([
-      shown.map(hashed),
+      listedSessions(week, horizon).map(hashed),
       week.status.fetchedAt !== null,
       week.status.stale,
       ...(horizon.state === "listed" ? [] : [horizon]),

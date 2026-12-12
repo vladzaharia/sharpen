@@ -15,6 +15,7 @@ import {
 import type { Core } from "../src/core/module";
 import { setModule } from "../src/core/module-registry";
 import type { Interaction } from "../src/protocol";
+import { iceTimes } from "../src/stick-puck/ice-times";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs/index";
 import { saveSpSettings } from "../src/stick-puck/settings";
@@ -39,17 +40,23 @@ const THEO = "100000000000000502";
 const actor = (id: string) => ({ ...admin, id, permissions: "0" });
 const requestId = () => crypto.randomUUID();
 
-const feed = { sessions: [] as Session[] };
+const feed = {
+  sessions: [] as Session[],
+  listedTo: undefined as string | undefined,
+};
 const snapshot = (from: string): WeekSnapshot => ({
   from,
   sessions: from === WEEK ? feed.sessions : [],
-  version: `${from}:${feed.sessions.length}`,
+  version: `${from}:${feed.sessions.length}:${feed.listedTo ?? ""}`,
   rinks: RINKS.flatMap((id) =>
     (["stick-puck", "drop-in"] as const).map((kind) => ({
       id,
       kind,
       fetchedAt: 1_700_000_000_000,
       stale: false,
+      ...(id === "kraken" && kind === "drop-in" && feed.listedTo
+        ? { listedTo: feed.listedTo }
+        : {}),
     })),
   ),
 });
@@ -109,6 +116,7 @@ beforeEach(async () => {
     ...arenaWeek(id, 0).sessions,
     ...dropInWeek(id, 0).sessions,
   ]);
+  feed.listedTo = undefined;
   calls.length = 0;
   vi.setSystemTime(Date.parse(SUNDAY));
   outbound.mockImplementation(async (url, init) => {
@@ -164,16 +172,26 @@ const press = (custom_id: string, user: string, values?: string[]) =>
     },
     data: { custom_id, ...(values && { values }) },
   } as Partial<Interaction>);
-const selected = async (id: string, user: string) => {
+const pickerOptions = async (id: string, user: string) => {
   const reply = (await workshop().handle(press(id, user))) as unknown as Reply;
   return flat({ type: 0, components: (reply.data.components ?? []) as Part[] })
     .filter((p) => p.type === 3)
-    .flatMap((s) => s.options ?? [])
-    .filter((o) => o.default)
-    .map((o) => o.value);
+    .flatMap((s) => s.options ?? []);
 };
+const selected = async (id: string, user: string) =>
+  (await pickerOptions(id, user)).filter((o) => o.default).map((o) => o.value);
 const BUTTON = `sp:dropin:${WEEK}:kraken`;
 const PICK = `sp:dropin-pick:${WEEK}:kraken`;
+const lastDrop = () => dropInWeek("kraken", 0).sessions.at(-1) as Session;
+
+const readTimes = (mine: boolean, userId = MAYA) =>
+  runInDurableObject(workshop(), (_instance, state) =>
+    iceTimes(
+      { storage: state.storage },
+      { from: WEEK, to: "2026-12-20", userId, mine },
+      Date.now(),
+    ).arenas.flatMap((arena) => arena.sessions),
+  );
 
 describe("icePick", () => {
   it("picks, then unpicks, and returns the session's going list", async () => {
@@ -239,20 +257,56 @@ describe("icePick", () => {
     expect(await pick(MAYA, other, true)).toEqual({
       result: { going: [THEO, MAYA], goalies: [], mine: true, as: "skater" },
     });
-    const times = await runInDurableObject(workshop(), async (instance) => {
-      const { iceTimes } = await import("../src/stick-puck/ice-times");
-      return iceTimes(
-        {
-          storage: (instance as unknown as { ctx: DurableObjectState }).ctx
-            .storage,
-        },
-        { from: WEEK, to: "2026-12-20", userId: THEO, mine: true },
-        Date.now(),
-      );
-    });
-    expect(times.arenas.flatMap((a) => a.sessions).map((s) => s.key)).toEqual([
+    expect((await readTimes(true, THEO)).map((s) => s.key)).toEqual([
       sessionKey(other),
     ]);
+  });
+
+  it("hides cached sessions past a shortened listing and restores picks when listed again", async () => {
+    const later = lastDrop();
+    const key = sessionKey(later);
+    const request = { as: "goalie", requestId: requestId() };
+    const first = await pick(MAYA, later, true, request);
+    expect(first).toHaveProperty("result");
+    expect(await selected(BUTTON, MAYA)).toEqual([key]);
+
+    feed.listedTo = WEEK;
+    await pass();
+    const listed = (await readTimes(false)).map((s) => s.key);
+    expect(listed).toContain(sessionKey(drop()));
+    expect(listed).not.toContain(key);
+    expect(await readTimes(true)).toEqual([]);
+    expect(await selected(BUTTON, MAYA)).toEqual([]);
+    expect(await rows()).toEqual([{ session_key: key, user_id: MAYA }]);
+    const post = patches().findLast((call) => call.url.includes(DI_CHANNEL));
+    expect(JSON.stringify(post?.body)).toContain(`<t:${drop().startsAt}:t>`);
+    expect(JSON.stringify(post?.body)).not.toContain(`<t:${later.startsAt}:t>`);
+    expect(await pick(MAYA, later, true, request)).toEqual(first);
+
+    await evictDurableObject(workshop());
+    feed.listedTo = "2026-12-20";
+    await pass();
+    expect(await readTimes(true)).toMatchObject([{ key, as: "goalie" }]);
+    expect(await selected(BUTTON, MAYA)).toEqual([key]);
+  });
+
+  it("refuses picks from an older Player schedule and Discord picker after the listing shortens", async () => {
+    const later = lastDrop();
+    const key = sessionKey(later);
+    const web = (await readTimes(false)).find((s) => s.key === key);
+    expect(web?.state).toBe("open");
+    expect((await pickerOptions(BUTTON, THEO)).map((o) => o.value)).toContain(
+      key,
+    );
+
+    feed.listedTo = WEEK;
+    await pass();
+    const fromWeb = await pick(MAYA, later, true);
+    const fromDiscord = await workshop().handle(press(PICK, THEO, [key]));
+    expect(fromWeb).toEqual({ error: "This has expired" });
+    expect(fromDiscord).toHaveProperty("type", 7);
+    expect(JSON.stringify(fromDiscord)).toContain("No longer scheduled");
+    expect(await rows()).toEqual([]);
   });
 
   it("two members picking the same session both end up in the list", async () => {

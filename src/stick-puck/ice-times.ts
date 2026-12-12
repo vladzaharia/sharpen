@@ -6,7 +6,7 @@ import { InputError } from "../errors";
 import { arenaOptions } from "./going";
 import { followedRinks, PACKS, rinkSource } from "./packs/index";
 import { goaliesFor, goingFor, spSnapshot } from "./posts";
-import { type ArenaWeek, horizonOf, loaded } from "./render";
+import { type ArenaWeek, horizonOf, listedSessions, loaded } from "./render";
 import { groupOn, kindChannel, sharedChannel, spSettings } from "./settings";
 import {
   addDays,
@@ -209,8 +209,9 @@ export function iceTimes(
             FEED_HORIZON_DAYS,
           );
           // The listed day caps the read only where the arena message names it.
+          const horizon = horizonOf(week.status, monday, today);
           const listed =
-            horizonOf(week.status, monday, today).state === "listed"
+            horizon.state === "listed"
               ? reach
               : (week.status.listedTo ?? reach);
           through = [reach, addDays(monday, 6), listed].sort()[0] ?? reach;
@@ -218,7 +219,7 @@ export function iceTimes(
             arenaOptions(week, now).map((o) => [o.key, o]),
           );
           const seen = new Set<string>();
-          const ordered = week.sessions.toSorted(
+          const ordered = listedSessions(week, horizon).sort(
             (a, b) =>
               a.startsAt - b.startsAt ||
               a.endsAt - b.endsAt ||

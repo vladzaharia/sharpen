@@ -21,7 +21,7 @@ import { escapeMarkdown, linkedMessage } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import type { Message } from "../protocol";
 import { groupWords } from "./packs/index";
-import { addDays, localDate } from "./time";
+import { addDays, dayStart, localDate } from "./time";
 import {
   type Pack,
   type Rink,
@@ -177,6 +177,21 @@ export function horizonOf(
     : { state: "partial", through: listedTo };
 }
 
+/** The feed retains cached rows past a shortened listing. Only offer sessions within the listing. */
+export function listedSessions(
+  week: ArenaWeek,
+  horizon = horizonOf(week.status, week.monday, week.today),
+): Session[] {
+  if (horizon.state === "not-listed") return [];
+  const end =
+    horizon.state === "partial"
+      ? dayStart(addDays(horizon.through, 1), week.pack.timeZone)
+      : Infinity;
+  return week.sessions.filter(
+    (session) => session.rinkId === week.rink.id && session.startsAt < end,
+  );
+}
+
 export const BUDGET = { text: 3900, components: 40 } as const;
 type DayBlock = { date: string; key: string; text: string };
 /** Keep a session together with its spots and names, repeating the date on a continuation. */
@@ -184,12 +199,9 @@ export function dayBlocks(week: ArenaWeek): DayBlock[] {
   if (!loaded(week)) return [];
   const first = [week.today, week.monday].sort().at(-1) ?? week.monday;
   const horizon = horizonOf(week.status, week.monday, week.today);
-  // Rows kept from an earlier, longer listing lie past the day the source lists to now.
-  const last =
-    horizon.state === "partial" ? horizon.through : addDays(week.monday, 6);
+  const last = addDays(week.monday, 6);
   const byDay = new Map<string, Session[]>();
-  for (const session of week.sessions) {
-    if (session.rinkId !== week.rink.id) continue;
+  for (const session of listedSessions(week, horizon)) {
     const date = localDate(session.startsAt, week.pack.timeZone);
     if (date < first || date > last) continue;
     byDay.set(date, [...(byDay.get(date) ?? []), session]);

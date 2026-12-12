@@ -15,6 +15,7 @@ import {
   type ArenaWeek,
   dayLabel,
   dropInSpotsLabel,
+  listedSessions,
   loaded,
   spotsLabel,
 } from "./render";
@@ -53,7 +54,7 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
   if (!loaded(week)) return [];
   const zone = week.pack.timeZone;
   const sheets = new Map<string, Set<string>>();
-  const mine = week.sessions.filter((s) => s.rinkId === week.rink.id);
+  const mine = listedSessions(week);
   for (const s of mine) {
     const date = localDate(s.startsAt, zone);
     sheets.set(date, (sheets.get(date) ?? new Set()).add(s.surface ?? ""));
