@@ -1,15 +1,13 @@
 import type { Access } from "../../../core/access";
 import { InputError } from "../../../errors";
 import { freezeClosedTeamRules, recountRulebookTeam } from "../../discipline";
-import { SEED_SETS } from "../store";
+import { seedForBook } from "../store";
 import { BOOKS } from "./books";
 import { rulebooksOn, teamRulebook } from "./team";
 
 /** Offer the registered books with a published catalogue. The registry also contains future books. */
 const publishedBooks = BOOKS.flatMap((book) => {
-  const edition = SEED_SETS.find(
-    (set) => (set.provider ?? set.authority) === book.id,
-  );
+  const edition = seedForBook(book.id);
   return edition
     ? [{ id: book.id, name: book.name, edition: edition.revisionLabel }]
     : [];

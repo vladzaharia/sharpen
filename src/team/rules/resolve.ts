@@ -82,10 +82,9 @@ export function rulesAt(sql: Sql, context: Context): Effective {
   const league = !teamId
     ? leagueRulebook(context.provider ?? null, context.leagueRef ?? null)
     : null;
-  const book: BookId | null =
-    choice ??
-    legacyBook ??
-    (league && rulebooksOn(sql).includes(league) ? league : null);
+  const enabledLeague =
+    league && rulebooksOn(sql).includes(league) ? league : null;
+  const book: BookId | null = choice ?? legacyBook ?? enabledLeague;
   const local = legacy && (!choice || legacyBook === choice) ? legacy : null;
   // Copying/publishing or pinning a set chose the whole revision. Editing a single stock value chose only that key.
   const fullSet =
@@ -93,8 +92,7 @@ export function rulesAt(sql: Sql, context: Context): Effective {
     (local.pinned === 1 ||
       local.created_by !== "system" ||
       (local.published_by !== null && local.published_by !== "system"));
-  const useBook =
-    !!choice || (!teamId && !!league && rulebooksOn(sql).includes(league));
+  const useBook = !!(choice ?? enabledLeague);
   if (!book && !local) return empty;
   type Override = {
     key: RuleKey;
