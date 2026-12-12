@@ -59,6 +59,7 @@ import { useWrite } from "./use-write";
 import {
   ExternalLink,
   scopedSearch,
+  TeamControl,
   useTeamOverview,
   useTeamScope,
   useWorkspace,
@@ -91,7 +92,11 @@ export function Overview() {
   const likely = teams ? (team.data?.likelySuspensions ?? 0) : 0;
   return (
     <>
-      <PageHeading title="Overview" />
+      <PageHeading title="Overview">
+        {teams && team.data?.manager && team.data.teams.length > 1 && (
+          <TeamControl teams={team.data.teams} />
+        )}
+      </PageHeading>
       {!(teams || ice || sharpening) ? (
         <Empty
           action={

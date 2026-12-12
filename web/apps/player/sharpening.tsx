@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { WALK_IN } from "../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
-import { Crest, motionClass, play } from "../../brand";
+import { Crest, SegmentTime, useChangeMotion } from "../../brand";
 import type { Hollow } from "../../client";
 import { playerPaths } from "../../routes";
 import {
@@ -42,6 +42,7 @@ import {
   useTabletUp,
   useWrite,
   weekday,
+  weekdayLong,
 } from "./shared";
 import "./css/sharpening.css";
 
@@ -63,49 +64,37 @@ function NextSlot({
   timeZone,
   onChange,
   onCancel,
-  fresh,
 }: {
   mine: SharpeningReservation | undefined;
   timeZone: string;
   onChange: (target: Target) => void;
   onCancel: (reservation: SharpeningReservation) => void;
-  fresh: boolean;
 }) {
-  const card = useRef<HTMLElement>(null);
-  const first = useRef(true);
-  const key = mine ? `${mine.sessionId}:${mine.slot}` : "";
-  // A booking that just landed pops in; the first paint is the page's own entrance.
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    if (key && card.current && fresh) play(card.current, "pop");
-  }, [key, fresh]);
+  const slot = useChangeMotion<HTMLDivElement>(
+    mine ? `${mine.sessionId}:${mine.slot}:${mine.hollowId}` : undefined,
+    "receipt",
+  );
   if (!mine) return null;
   return (
-    <div className={motionClass.enter}>
-      <section
-        ref={card}
-        className="player-sharp__next"
-        aria-label="My next slot"
-      >
-        <div className="player-sharp__when">
+    <section className="player-sharp__next" aria-label="My next slot">
+      <div className="player-sharp__when" ref={slot}>
+        <div>
+          <h2>Slot {mine.slot}</h2>
           <p>{dateShort(mine.at, timeZone)}</p>
-          <p className="player-sharp__clock">{clock(mine.at, timeZone)}</p>
         </div>
-        <ul className="player-sharp__facts">
-          <li>Slot {mine.slot}</li>
-          <li>Hollow {mine.hollow}</li>
-          {mine.change ? <li>Hollow change, sharpened last</li> : null}
-        </ul>
-        <SlotButtons
-          reservation={mine}
-          onChange={onChange}
-          onCancel={onCancel}
+        <SegmentTime
+          time={clock(mine.at, timeZone)}
+          dateTime={new Date(mine.at * 1000).toISOString()}
         />
-      </section>
-    </div>
+      </div>
+      <ul className="player-sharp__facts">
+        <li>
+          Hollow <b>{mine.hollow}</b>
+        </li>
+        {mine.change ? <li>Hollow change, sharpened last</li> : null}
+      </ul>
+      <SlotButtons reservation={mine} onChange={onChange} onCancel={onCancel} />
+    </section>
   );
 }
 
@@ -146,10 +135,7 @@ function AlsoBooked({
   );
   if (rows.length === 1) return list;
   return (
-    <Panel
-      title="Also booked"
-      className={`${motionClass.enter} player-sharp__panel`}
-    >
+    <Panel title="Also booked" className="player-sharp__panel">
       {list}
     </Panel>
   );
@@ -169,6 +155,7 @@ function SlotButtons({
     <div className="player-actions">
       {reservation.canChange ? (
         <Button
+          variant="ink"
           onClick={() =>
             onChange({
               sessionId: reservation.sessionId,
@@ -206,7 +193,10 @@ function SessionRow({
   const game = session.game;
   const facts = [
     game ? clock(session.startsAt, timeZone) : null,
-    session.description,
+    session.description === weekday(session.startsAt, timeZone) ||
+    session.description === weekdayLong(session.startsAt, timeZone)
+      ? null
+      : session.description,
     waiting && session.opensAt
       ? `Opens ${weekday(session.opensAt, timeZone)} ${clock(session.opensAt, timeZone)}`
       : session.closed || session.full
@@ -216,9 +206,11 @@ function SessionRow({
   return (
     <Row
       day={{ startsAt: session.startsAt, timeZone, now }}
+      className="player-sharp__opening"
       muted={blocked}
       action={
         <Button
+          variant="ink"
           disabled={blocked}
           onClick={() =>
             onReserve({
@@ -428,7 +420,6 @@ function Body({ data }: { data: PlayerSharpening }) {
     null,
   );
   const [requesting, setRequesting] = useState(false);
-  const [fresh, setFresh] = useState(false);
   const [refusal, setRefusal] = useState<Error | null>(null);
   const reservations = [...data.reservations].sort((a, b) => a.at - b.at);
   const [mine, ...later] = reservations;
@@ -491,7 +482,6 @@ function Body({ data }: { data: PlayerSharpening }) {
               setRefusal(null);
               setCancelling(row);
             }}
-            fresh={fresh}
           />
         ) : (
           <PlayerEmpty
@@ -523,7 +513,7 @@ function Body({ data }: { data: PlayerSharpening }) {
         {data.registered ? (
           <Panel
             title="My skates"
-            className={`${motionClass.enter} player-sharp__panel player-sharp__skates`}
+            className="player-sharp__panel player-sharp__skates"
             actions={
               requestable.length ? (
                 <Button onClick={() => setRequesting(true)}>
@@ -558,10 +548,7 @@ function Body({ data }: { data: PlayerSharpening }) {
       </div>
       <div className="player-sharp__main">
         {sessions.length ? (
-          <Panel
-            title="Sessions"
-            className={`${motionClass.enter} player-sharp__panel`}
-          >
+          <Panel title="Sessions" className="player-sharp__panel">
             <ul className="player-rows">
               {sessions.map((session) => (
                 <SessionRow
@@ -581,7 +568,7 @@ function Body({ data }: { data: PlayerSharpening }) {
         {data.history.length ? (
           <Panel
             title="History"
-            className={`${motionClass.enter} player-sharp__panel player-sharp__history`}
+            className="player-sharp__panel player-sharp__history"
           >
             <ul className="player-rows">
               {data.history.slice(0, 12).map((row) => (
@@ -604,7 +591,6 @@ function Body({ data }: { data: PlayerSharpening }) {
           timeZone={zone}
           onClose={() => setTarget(null)}
           onReserved={(startsAt, notify) => {
-            setFresh(true);
             notify(
               `Reserved ${weekday(startsAt, zone)} ${clock(startsAt, zone)}.`,
             );

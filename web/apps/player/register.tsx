@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { JerseyDisc } from "../../brand";
 import { Button, Field, Form, Modal, SelectField, Sheet } from "../../ui";
 import type { PlayerMe } from "./api";
 import { useTabletUp, useWrite } from "./shared";
@@ -65,38 +66,42 @@ export function RegisterDialog({
         }
       }}
     >
-      <Field label="Name">
-        <input
-          name="name"
-          autoComplete="name"
-          maxLength={80}
-          required
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </Field>
+      <div className="player-register__name">
+        <Field label="Name">
+          <input
+            name="name"
+            autoComplete="name"
+            maxLength={80}
+            required
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
+        {needsNumber ? (
+          <Field label="Jersey number">
+            <input
+              name="number"
+              inputMode="numeric"
+              maxLength={2}
+              pattern="\d{1,2}"
+              required
+              value={number}
+              onChange={(event) => setNumber(event.target.value)}
+            />
+          </Field>
+        ) : null}
+      </div>
       {memberships.length ? (
         <ul className="player-register__teams" aria-label="My teams">
           {memberships.map((team) => (
             <li key={team.id}>
               <b>{team.name}</b>
-              {team.numeral ? <span>#{team.numeral}</span> : null}
+              {team.numeral ? (
+                <JerseyDisc number={team.numeral} size={32} />
+              ) : null}
             </li>
           ))}
         </ul>
-      ) : null}
-      {needsNumber ? (
-        <Field label="Jersey number">
-          <input
-            name="number"
-            inputMode="numeric"
-            maxLength={2}
-            pattern="\d{1,2}"
-            required
-            value={number}
-            onChange={(event) => setNumber(event.target.value)}
-          />
-        </Field>
       ) : null}
       {needsTeam ? (
         <SelectField

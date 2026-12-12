@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import net from "node:net";
 import { chromium } from "playwright";
+import { interfaceMarkPath } from "../src/core/app-names.ts";
 import { legacyAppOrigin, loginReturnUrl, originOf } from "../src/hosts.ts";
 
 // The multi-host flow on *.sharpen.localhost names. Chromium resolves them to loopback and the Worker reads the Host header, so a preview runs in dev host mode.
@@ -151,6 +152,11 @@ try {
       : at(role, path);
     await visit.goto(destination, { waitUntil: "commit" });
     await visit.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
+    assert.equal(
+      await visit.locator(".sweater-stitches image").getAttribute("href"),
+      interfaceMarkPath(role === "admin" ? "dashboard" : role, "snow"),
+      destination,
+    );
     await visit.locator('a[href^="/auth/discord"]').first().click();
     await visit.waitForURL(destination);
     await visit.close();
@@ -217,7 +223,7 @@ try {
         const row = visit.getByRole("link", { name: new RegExp(name) });
         assert.equal(
           await row.locator("img").getAttribute("src"),
-          `/app-icons/${id}/mark.svg`,
+          interfaceMarkPath(id),
         );
       }
       const links = await visit

@@ -6,7 +6,7 @@ import {
   LEADERS_GOALIES,
   LEADERS_SKATERS,
 } from "../../../src/copy";
-import { Crest, JerseyDisc, motionClass } from "../../brand";
+import { Crest, DayBlock, JerseyDisc, motionClass } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Segmented } from "../../team/segmented";
 import {
@@ -39,8 +39,10 @@ import {
   DutyLine,
   dateShort,
   dayKey,
+  dayNumber,
   GameClock,
   GuestGame,
+  monthName,
   myLineWords,
   NoShowBadge,
   needsAnswer,
@@ -54,7 +56,8 @@ import {
   Reconfirm,
   TimeChangedBadge,
   useWrite,
-  waitlistWords,
+  WaitlistLine,
+  weekday,
 } from "./shared";
 import "./css/games.css";
 
@@ -261,26 +264,37 @@ function GameItem({
         params={{ gameId: row.id }}
         search={playerSearch(guild)}
       >
-        <span className="player-tv__when">
-          <b>{date}</b>
-          {!score && !cancelled ? (
-            <span>{clock(row.startsAt, row.timeZone)}</span>
-          ) : null}
-        </span>
+        <time
+          className="player-tv__day"
+          dateTime={dayKey(row.startsAt, row.timeZone)}
+          title={date}
+        >
+          <DayBlock
+            weekday={weekday(row.startsAt, row.timeZone)}
+            date={dayNumber(row.startsAt, row.timeZone)}
+          />
+          {monthName(row.startsAt, row.timeZone)}
+        </time>
         <span className="player-tv__match">
           <span className="player-tv__side">
-            <Crest team={ownTeam(row)} size={32} decorative />
+            <Crest team={ownTeam(row)} size={22} decorative />
             <b>{row.teamName}</b>
           </span>
-          <span className="player-tv__mid">{score ?? "vs"}</span>
-          <span className="player-tv__side player-tv__side--right">
+          <span className="player-tv__vs">vs</span>
+          <span className="player-tv__side">
+            <Crest team={opponentTeam(row)} size={22} decorative />
             <b>{row.opponent}</b>
-            <Crest team={opponentTeam(row)} size={32} decorative />
           </span>
         </span>
-        {row.place ? (
-          <span className="player-tv__place">{row.place}</span>
-        ) : null}
+        <span className="player-tv__when">
+          {score ??
+            (cancelled ? (
+              <s>{clock(row.startsAt, row.timeZone)}</s>
+            ) : (
+              <b>{clock(row.startsAt, row.timeZone)}</b>
+            ))}
+          {row.place && <span className="player-tv__place">{row.place}</span>}
+        </span>
       </Link>
       {cancelled ? (
         <Badge>{row.state === "cancelled" ? "Cancelled" : "Postponed"}</Badge>
@@ -298,16 +312,18 @@ function UpcomingRow({
   row: PlayerGameRow;
   compact: boolean;
 }) {
-  const waitlist = waitlistWords(row);
   const showNotes =
-    row.reconfirm || row.previousStartsAt || waitlist || row.duties.length > 0;
+    row.reconfirm ||
+    row.previousStartsAt ||
+    row.waitlist ||
+    row.duties.length > 0;
   return (
     <GameItem row={row} compact={compact}>
       {!compact && showNotes ? (
         <div className="player-game__notes">
           {row.reconfirm ? <TimeChangedBadge /> : null}
           {row.previousStartsAt ? <s>was {previousTime(row)}</s> : null}
-          {waitlist ? <span>{waitlist}</span> : null}
+          <WaitlistLine row={row} />
           {row.duties.map((duty) => (
             <DutyLine duty={duty} key={duty} as="span" />
           ))}
@@ -439,23 +455,19 @@ function Who({
 }) {
   const { guild } = useWorkspace();
   return (
-    <span className="player-who">
-      {numeral ? (
-        <JerseyDisc
-          number={numeral}
-          size={32}
-          variant={mine ? "me" : "default"}
-        />
-      ) : null}
-      <Link
-        className="player-who__name"
-        to={playerPaths.person}
-        params={{ personId }}
-        search={playerSearch(guild)}
-      >
-        {name}
-      </Link>
-    </span>
+    <Link
+      className="player-who"
+      to={playerPaths.person}
+      params={{ personId }}
+      search={playerSearch(guild)}
+    >
+      <JerseyDisc
+        number={numeral}
+        size={32}
+        variant={mine ? "me" : "default"}
+      />
+      <span className="player-who__name">{name}</span>
+    </Link>
   );
 }
 
@@ -489,10 +501,18 @@ function Leaders({ data }: { data: PlayerGames }) {
                 <th scope="col" className="player-table__title">
                   <h2>{LEADERS_SKATERS}</h2>
                 </th>
-                <th scope="col">GP</th>
-                <th scope="col">G</th>
-                <th scope="col">A</th>
-                <th scope="col">P</th>
+                <th scope="col" title="Games played">
+                  GP
+                </th>
+                <th scope="col" title="Goals">
+                  G
+                </th>
+                <th scope="col" title="Assists">
+                  A
+                </th>
+                <th scope="col" title="Points">
+                  P
+                </th>
               </tr>
               {goalLeader ? (
                 <tr className="player-table__summary">
@@ -542,15 +562,23 @@ function Leaders({ data }: { data: PlayerGames }) {
       ) : null}
       {goalies.length ? (
         <Panel className={motionClass.enter}>
-          <table className="player-table">
+          <table className="player-table player-table--goalies">
             <thead>
               <tr>
                 <th scope="col" className="player-table__title">
                   <h2>{LEADERS_GOALIES}</h2>
                 </th>
-                <th scope="col">GP</th>
-                <th scope="col">Sv%</th>
-                {shutouts ? <th scope="col">SO</th> : null}
+                <th scope="col" title="Games played">
+                  GP
+                </th>
+                <th scope="col" title="Save percentage">
+                  Sv%
+                </th>
+                {shutouts ? (
+                  <th scope="col" title="Shutouts">
+                    SO
+                  </th>
+                ) : null}
               </tr>
               {shutoutLeader ? (
                 <tr className="player-table__summary">
@@ -616,6 +644,11 @@ export function GamesPage() {
   const pickedSeason = season || data?.season || seasons[0]?.id || "";
   // A team that left the list (or a new server) falls back to all.
   const picked = teams.some((entry) => entry.id === team) ? team : ALL;
+  const selected =
+    teams.find((entry) => entry.id === picked) ??
+    (leaders
+      ? (teams.find((entry) => entry.id === data?.leaders?.teamId) ?? teams[0])
+      : undefined);
   if (
     data &&
     !games.isError &&
@@ -629,7 +662,19 @@ export function GamesPage() {
       </PlayerApp>
     );
   return (
-    <PlayerApp title="Games">
+    <PlayerApp
+      title="Games"
+      team={selected}
+      actions={
+        segment === "upcoming" &&
+        known.current?.segment === segment &&
+        known.current.skip?.length ? (
+          <Button disabled={!data} onClick={() => setSkipping(true)}>
+            Skip games
+          </Button>
+        ) : null
+      }
+    >
       <div className="player-games">
         <div
           className={`player-games__bar${data ? "" : " player-games__bar--pending"}`}
@@ -650,7 +695,7 @@ export function GamesPage() {
               label="Team"
               hideLabel
               className="player-games__team"
-              value={leaders && picked === ALL ? (teams[0]?.id ?? ALL) : picked}
+              value={selected?.id ?? ALL}
               onValueChange={setTeam}
               options={[
                 ...(leaders ? [] : [{ value: ALL, label: "All teams" }]),
@@ -673,13 +718,6 @@ export function GamesPage() {
                 label: entry.name,
               }))}
             />
-          ) : null}
-          {segment === "upcoming" &&
-          known.current?.segment === segment &&
-          known.current.skip?.length ? (
-            <Button disabled={!data} onClick={() => setSkipping(true)}>
-              Skip games
-            </Button>
           ) : null}
         </div>
         {games.isPending ? (

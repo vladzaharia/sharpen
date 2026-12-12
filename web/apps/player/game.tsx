@@ -57,7 +57,7 @@ import {
   useGameStarted,
   useNow,
   useWrite,
-  waitlistWords,
+  WaitlistLine,
 } from "./shared";
 import "./css/game.css";
 
@@ -196,23 +196,6 @@ function NoteModal({
   );
 }
 
-function WaitlistLine({ row }: { row: PlayerGameRow }) {
-  const words = waitlistWords(row);
-  const node = useRef<HTMLParagraphElement>(null);
-  const place = row.waitlist?.place;
-  const last = useRef(place);
-  useEffect(() => {
-    if (node.current && last.current !== place) play(node.current, "pop");
-    last.current = place;
-  }, [place]);
-  if (!words || !row.waitlist) return null;
-  return (
-    <p className="pgame-line" ref={node}>
-      <b>{words}.</b>
-    </p>
-  );
-}
-
 function MyBar({ data }: { data: PlayerGame }) {
   const row = data.game;
   const { value, busy, receipt, answer, runningLate, onTime, dialog } =
@@ -250,6 +233,7 @@ function MyBar({ data }: { data: PlayerGame }) {
           />
         )}
       </PlayerPlace>
+      {open && !started && <WaitlistLine row={row} />}
       {open && !started ? (
         row.reconfirm ? (
           <Reconfirm row={row} />
@@ -290,16 +274,10 @@ function MyBar({ data }: { data: PlayerGame }) {
           ) : null}
         </p>
       ))}
-      {open && !started ? (
-        <div className="pgame-mine__status">
-          {receipt ? (
-            <p className="pgame-line" ref={receiptNode} aria-live="polite">
-              <b>{receipt}</b>
-            </p>
-          ) : (
-            <WaitlistLine row={row} />
-          )}
-        </div>
+      {open && !started && receipt ? (
+        <p className="pgame-line" ref={receiptNode} aria-live="polite">
+          <b>{receipt}</b>
+        </p>
       ) : null}
       {noting && open && !started ? (
         <NoteModal row={row} onClose={() => setNoting(false)} />

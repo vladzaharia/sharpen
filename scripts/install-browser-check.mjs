@@ -18,7 +18,8 @@ try {
   });
   for (const { id, name } of apps) {
     const page = await context.newPage();
-    await page.goto(`${origin}/apps/${id}`, { waitUntil: "commit" });
+    const url = `${origin}/apps/${id}?guild=100000000000000009&from=app`;
+    await page.goto(url, { waitUntil: "commit" });
     const attribute = (selector, name) =>
       page.locator(selector).getAttribute(name, { timeout: 5000 });
     const manifest = await attribute('link[rel="manifest"]', "href");
@@ -42,6 +43,18 @@ try {
     const json = await response.json();
     assert.equal(json.start_url, `/apps/${id}`);
     assert.ok(json.start_url.startsWith(json.scope), `${id}: scope`);
+    await page.getByRole("heading", { name: "JavaScript required" }).waitFor();
+    const reload = page.getByRole("link", { name: "Reload" });
+    assert.equal(await reload.evaluate((link) => link.href), url);
+    const navigation = page.waitForRequest((request) =>
+      request.isNavigationRequest(),
+    );
+    await reload.click();
+    assert.equal(
+      (await navigation).url(),
+      url,
+      `${id}: retry keeps the selected server and page`,
+    );
     await page.close();
   }
   console.log("install: ok");

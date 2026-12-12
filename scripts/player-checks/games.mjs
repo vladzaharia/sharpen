@@ -86,6 +86,16 @@ export default async function ({ browser, origin, output }) {
     waitUntil: "domcontentloaded",
   });
   await page.locator(".player-rows").waitFor();
+  const skipButton = page.getByRole("button", {
+    name: "Skip games",
+    exact: true,
+  });
+  const bounds = await skipButton.boundingBox();
+  assert.ok(
+    bounds.y + bounds.height <=
+      (await page.locator(".segmented").boundingBox()).y,
+  );
+  await skipButton.click({ trial: true });
   // The segmented control is as tall as the selects beside it.
   const segmentedBox = await page.locator(".segmented").boundingBox();
   const selectBox = await page.getByRole("combobox").first().boundingBox();
@@ -125,10 +135,21 @@ export default async function ({ browser, origin, output }) {
   );
   await larger.evaluate((style) => style.remove());
   await settle(page);
+  const waiting = page.locator(".player-game", {
+    hasText: "2nd on the skater waitlist",
+  });
+  assert.equal(
+    await waiting.getByRole("radio", { name: "In", exact: true }).isChecked(),
+    true,
+  );
+  assert.equal(
+    await waiting.getByRole("radio", { name: "Out", exact: true }).isEnabled(),
+    true,
+  );
   // The divider and the dimmed rows beyond it; the cancelled game is badged.
   await page.getByText(/^After /).waitFor();
   await page.getByText("Cancelled").waitFor();
-  // The green bar marks exactly what waits on my answer: Bears and the moved Hawks, not Owls.
+  // The urgent stripe marks exactly what waits on my answer: Bears and the moved Hawks, not Owls.
   const bears = page.locator(".player-game", { hasText: "Bears" });
   assert.equal(
     await bears.evaluate((el) => el.matches(".player-game--rail")),

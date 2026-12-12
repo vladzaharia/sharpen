@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -10,7 +11,8 @@ import {
   useState,
 } from "react";
 import { KIND_NAMES, MODULE_NAMES } from "../../../src/copy";
-import { Crest, DayBlock } from "../../brand";
+import { Crest, DayBlock, useChangeMotion } from "../../brand";
+import { playerPaths } from "../../routes";
 import { Segmented } from "../../team/segmented";
 import { Badge, Button, Failure, IconButton, Sheet } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -24,8 +26,9 @@ import {
 } from "./api";
 import { PlayerApp } from "./app";
 import {
-  AnswerChip,
+  AnswerBlock,
   clock,
+  dateShort,
   EventAnswerBlock,
   eventCountsWords,
   GameClock,
@@ -36,10 +39,13 @@ import {
   needsAnswer,
   opponentTeam,
   PlayerEmpty,
+  PlayerLoading,
+  playerSearch,
   previousTime,
   Reconfirm,
   TeamsLine,
   useNow,
+  WaitlistLine,
 } from "./shared";
 import "./css/schedule.css";
 
@@ -187,24 +193,20 @@ function GameBody({ row, zone }: { row: PlayerGameRow; zone: string }) {
           <span> · {row.result.score}</span>
         ) : null}
       </p>
-      {status || row.waitlist ? (
+      {status ? (
         <p className="sched-flags">
           <GameStatusBadge row={row} />
-          {row.waitlist ? <Badge>Waitlist {row.waitlist.place}</Badge> : null}
         </p>
       ) : null}
       {row.guest && !called && row.state !== "final" ? (
         <GuestGame row={row} />
-      ) : row.reconfirm && !called ? (
-        <div className="sched-reconfirm">
-          <Reconfirm row={row} />
-        </div>
       ) : null}
     </>
   );
 }
 
 function IceBody({ session, zone }: { session: IceSession; zone: string }) {
+  const countMotion = useChangeMotion<HTMLElement>(session.goingCount, "count");
   return (
     <>
       <p className="sched-title">
@@ -216,7 +218,7 @@ function IceBody({ session, zone }: { session: IceSession; zone: string }) {
         {session.name ? <span> · {session.name}</span> : null}
       </p>
       <p className="sched-meta">
-        <b key={session.goingCount} className="sched-count">
+        <b ref={countMotion} className="sched-count">
           {session.goingCount}
         </b>{" "}
         going
@@ -238,9 +240,16 @@ function SharpeningBody({
   item: Extract<ScheduleItem, { type: "sharpening" }>;
   zone: string;
 }) {
+  const { guild } = useWorkspace();
   return (
     <>
-      <p className="sched-title">Sharpening</p>
+      <Link
+        className="sched-title"
+        to={playerPaths.sharpening}
+        search={playerSearch(guild)}
+      >
+        Sharpening
+      </Link>
       <p className="sched-meta">
         <span>{clock(item.startsAt, zone)}</span>
         <span> · Slot {item.slot}</span>
@@ -251,6 +260,11 @@ function SharpeningBody({
 }
 
 function EventBody({ event, zone }: { event: TeamEvent; zone: string }) {
+  const counts = eventCountsWords(event.counts);
+  const changed = useChangeMotion<HTMLParagraphElement>(
+    counts || undefined,
+    "count",
+  );
   return (
     <>
       <p className="sched-title">{event.title}</p>
@@ -259,15 +273,16 @@ function EventBody({ event, zone }: { event: TeamEvent; zone: string }) {
         {event.place ? <span> · {event.place}</span> : null}
       </p>
       {event.note ? <p className="sched-meta">{event.note}</p> : null}
-      {eventCountsWords(event.counts) ? (
-        <p className="sched-meta">{eventCountsWords(event.counts)}</p>
+      {counts ? (
+        <p className="sched-meta" ref={changed}>
+          {counts}
+        </p>
       ) : null}
       {event.cancelled ? (
         <p className="sched-flags">
           <Badge>Cancelled</Badge>
         </p>
       ) : null}
-      <EventAnswerBlock event={event} />
     </>
   );
 }
@@ -276,13 +291,11 @@ function ItemRow({
   item,
   zone,
   day,
-  index,
 }: {
   item: ScheduleItem;
   zone: string;
   /** The day block, on the first row of a day; `null` leaves the column empty, `false` has no column. */
   day: ReactNode | false;
-  index: number;
 }) {
   const muted =
     (item.type === "game" &&
@@ -291,7 +304,6 @@ function ItemRow({
   return (
     <li
       className={`sched-row${day === false ? " sched-row--bare" : ""}${(item.type === "game" && needsAnswer(item.game)) || (item.type === "event" && needsAnswer(item.event)) ? " sched-row--rail" : ""}${muted ? " sched-row--muted" : ""}`}
-      style={{ "--i": Math.min(index, 8) } as React.CSSProperties}
     >
       {day === false ? null : <span className="sched-day">{day}</span>}
       <div className="sched-body">
@@ -306,11 +318,20 @@ function ItemRow({
         )}
       </div>
       <div className="sched-act">
+        {item.type === "game" && <WaitlistLine row={item.game} />}
         {item.type === "game" &&
         !item.game.guest &&
-        !item.game.reconfirm &&
         item.game.state === "scheduled" ? (
-          <AnswerChip row={item.game} />
+          item.game.reconfirm ? (
+            <Reconfirm row={item.game} />
+          ) : (
+            <AnswerBlock
+              row={item.game}
+              label={`Your answer for ${item.game.teamName} vs ${item.game.opponent}, ${dateShort(item.game.startsAt, zone)}`}
+            />
+          )
+        ) : item.type === "event" ? (
+          <EventAnswerBlock event={item.event} />
         ) : item.type === "ice" ? (
           <IceGoing session={item.session} />
         ) : null}
@@ -622,6 +643,7 @@ function MonthView({
       inMonth(selected),
   );
 
+  const dayMotion = useChangeMotion<HTMLHeadingElement>(selected, "receipt");
   return (
     <div className="sched-month">
       <section className="sched-cal">
@@ -683,19 +705,20 @@ function MonthView({
           </p>
         ) : null}
       </section>
-      <section className="sched-daysec" key={selected}>
-        <h2>{dateWords(chosen)}</h2>
+      <section className="sched-daysec">
+        <h2 ref={dayMotion} aria-live="polite">
+          {dateWords(chosen)}
+        </h2>
         {dayItems.length || lateArenas.length ? (
           <ul
             className={`sched-list${dayItems.length + lateArenas.length === 1 ? " sched-list--plain" : ""}`}
           >
-            {dayItems.map((item, index) => (
+            {dayItems.map((item) => (
               <ItemRow
                 key={itemKey(item)}
                 item={item}
                 zone={zone}
                 day={false}
-                index={index}
               />
             ))}
             {lateArenas.map((arena) => (
@@ -734,7 +757,6 @@ function Agenda({
   label: string;
   more: (() => void) | null;
 }) {
-  let index = 0;
   return (
     <ul className="sched-list sched-list--agenda" aria-label={label}>
       {[...groups.entries()].flatMap(([key, list]) => {
@@ -744,7 +766,6 @@ function Agenda({
             key={itemKey(item)}
             item={item}
             zone={zone}
-            index={index++}
             day={
               n === 0 ? (
                 <DayBlock
@@ -851,6 +872,8 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
     [shownItems, zone],
   );
 
+  const currentRead =
+    prefs.view === "month" ? monthRead : days > BASE_DAYS ? extended : null;
   const filterProps: FilterProps = {
     prefs,
     counts,
@@ -921,11 +944,19 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
         ) : null}
       </div>
       <GameClock value={read.now}>
-        <div className="sched-main">
+        <div className="sched-main" aria-busy={currentRead?.isFetching}>
           {prefs.view === "agenda" && groups.size > 0 ? (
             <h2 className="sched-range">{label}</h2>
           ) : null}
-          {filteredEmpty ? (
+          {currentRead?.isError ? (
+            <Failure
+              error={currentRead.error}
+              retry={() => void currentRead.refetch()}
+            />
+          ) : null}
+          {filteredEmpty &&
+          !currentRead?.isError &&
+          !currentRead?.isPlaceholderData ? (
             <PlayerEmpty
               action={
                 <Button onClick={() => update(clear)}>Clear filters</Button>
@@ -952,7 +983,7 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
               label={label}
               more={more}
             />
-          ) : !filteredEmpty ? (
+          ) : !filteredEmpty && !currentRead?.isError ? (
             <PlayerEmpty
               action={
                 more ? (
@@ -992,32 +1023,19 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
   );
 }
 
-function ScheduleLoading() {
-  return (
-    <div className="sched-loading" aria-busy="true" role="status">
-      <span className="sr-only">Loading</span>
-      <div className="sched-loading__bar" />
-      <div className="sched-loading__list">
-        {Array.from({ length: 6 }, (_, row) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
-          <div key={row} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export function SchedulePage() {
   const { guild } = useWorkspace();
   const base = useQuery(scheduleQuery(guild, {}));
   return (
     <PlayerApp title="Schedule">
       {base.isPending ? (
-        <ScheduleLoading />
+        <div className="sched-loading">
+          <PlayerLoading rows={6} hero={false} />
+        </div>
       ) : base.isError ? (
         <Failure error={base.error} retry={() => void base.refetch()} />
       ) : (
-        <ScheduleBody base={base.data} />
+        <ScheduleBody key={guild} base={base.data} />
       )}
     </PlayerApp>
   );

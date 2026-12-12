@@ -3,7 +3,7 @@ import { fixtureMedia } from "../browser-media.mjs";
 import { mockPlayer, playerUrl } from "./fixture.mjs";
 
 const widths = [390, 820, 1440];
-const heights = { 390: 844, 820: 1180, 1440: 900 };
+const heights = { 320: 568, 390: 844, 820: 1180, 1440: 900 };
 // Thursday Dec 10 2026, noon in Los Angeles. The browser sits in Auckland, so a page that used the device's zone would be a day ahead.
 const NOW = new Date("2026-12-10T20:00:00Z");
 
@@ -64,6 +64,75 @@ const settled = (page) =>
   );
 
 export default async function ({ browser, origin, output }) {
+  // Large text must reflow inside the page, even while the viewport itself is fixed.
+  {
+    const { page, context } = await open(browser, origin, 320, {
+      events: true,
+      waitlistSeat: "goalie",
+    });
+    await page.goto(playerUrl(origin, "/schedule"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.locator(".sched-list--agenda").waitFor();
+    await page.addStyleTag({ content: "html {font-size: 150% !important}" });
+    const waiting = page.locator(".sched-row", {
+      hasText: "2nd on the goalie waitlist",
+    });
+    await waiting.waitFor();
+    assert.equal(
+      await waiting.getByRole("radio", { name: "In", exact: true }).isChecked(),
+      true,
+    );
+    assert.equal(
+      await waiting
+        .getByRole("radio", { name: "Out", exact: true })
+        .isEnabled(),
+      true,
+    );
+    assert.ok(
+      await waiting.evaluate(
+        (node) => node.scrollWidth <= node.clientWidth + 1,
+      ),
+    );
+    await waiting.scrollIntoViewIfNeeded();
+    await shot(page, output, "goalie-waitlist", 320);
+    await page.locator(".player-page").evaluate((node) => node.scrollTo(0, 0));
+    const filter = page.getByRole("button", { name: "Filter", exact: true });
+    const bar = page.locator(".sched-bar");
+    await shot(page, output, "large", 320);
+    assert.ok(
+      await bar.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+    );
+    await filter.click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Done" })
+      .click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Month", exact: true }).click();
+    const selected = page.locator('.sched-cell[aria-pressed="true"]');
+    await selected.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.getByRole("heading", { name: "Mon Dec 14" }).waitFor();
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("data-day") === "2026-12-14",
+    );
+    await shot(page, output, "large-month", 320);
+    assert.ok(
+      await page
+        .locator(".sched-cell")
+        .evaluateAll(
+          (nodes) =>
+            nodes.length === 31 &&
+            nodes.every(
+              (node) =>
+                node.getBoundingClientRect().right <= innerWidth &&
+                node.scrollWidth <= node.clientWidth + 1,
+            ),
+        ),
+    );
+    await context.close();
+  }
   // Sharpening reservations sit in the agenda, with the slot and hollow.
   for (const width of widths) {
     const { page, context, errors } = await open(browser, origin, width, {
@@ -159,7 +228,9 @@ export default async function ({ browser, origin, output }) {
     assert.equal(await list.getAttribute("aria-label"), "Dec 10 to Dec 16");
     assert.equal(await page.locator(".sched-row").count(), 5);
     assert.equal(
-      await page.getByText("Waitlist 2", { exact: true }).count(),
+      await page
+        .getByText("2nd on the skater waitlist", { exact: true })
+        .count(),
       1,
       "waitlist place",
     );
@@ -464,7 +535,10 @@ export default async function ({ browser, origin, output }) {
 
   // Answering a game from its row: the version rides along.
   const game = page.locator(".sched-row", { hasText: "Owls" }).first();
-  await game.getByRole("button", { name: "In" }).click();
+  assert.equal(
+    await game.getByRole("radio", { name: "In", exact: true }).isChecked(),
+    true,
+  );
   await game.getByText("Maybe", { exact: true }).click();
   await page
     .getByText(/Maybe for Sunday\./)
@@ -510,13 +584,21 @@ export default async function ({ browser, origin, output }) {
 
   // A refused write says so and leaves the control usable.
   state.refuse = "fail";
-  await game
-    .getByRole("button", { name: /In|Maybe/ })
-    .first()
-    .click();
+  assert.equal(
+    await game.getByRole("radio", { name: "Maybe", exact: true }).isChecked(),
+    true,
+  );
   await game.getByText("Out", { exact: true }).click();
   await page.getByText("Couldn’t save that.").first().waitFor();
-  assert.equal(await game.locator("button").first().isDisabled(), false);
+  await game.locator("fieldset.player-answer[aria-disabled=false]").waitFor();
+  assert.equal(
+    await game.getByRole("radio", { name: "Maybe", exact: true }).isChecked(),
+    true,
+  );
+  assert.equal(
+    await game.getByRole("radio", { name: "Out", exact: true }).isEnabled(),
+    true,
+  );
 
   // The row opens its game.
   await game.getByRole("link", { name: /vs Owls/ }).click();

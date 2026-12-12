@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { Pencil, Settings } from "lucide-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   APPEAL_RECORD,
   APPEAL_RECORD_CONFIRM,
@@ -41,6 +41,7 @@ import {
   plural,
   profileTeams,
   useWrite,
+  WaitlistLine,
 } from "./shared";
 import "./css/profile.css";
 
@@ -86,12 +87,10 @@ function Stat({
   value,
   label,
   lit,
-  at,
 }: {
   value: string;
   label: string;
   lit?: boolean;
-  at: number;
 }) {
   const node = useRef<HTMLElement>(null);
   const before = useRef(0);
@@ -111,9 +110,10 @@ function Stat({
       <b
         ref={node}
         className={`profile-stamp${lit ? " profile-stat--lit" : ""}`}
-        style={{ "--at": `${at}s` } as CSSProperties}
         aria-hidden
-      />
+      >
+        {value}
+      </b>
       <span aria-hidden>{label}</span>
       <span className="sr-only">{`${value} ${label}`}</span>
     </div>
@@ -126,20 +126,16 @@ function Stats({ person, line }: { person: Person; line: StatsLine }) {
     <div className="profile-stats">
       {goalie ? (
         <>
-          <Stat
-            value={String(line.goalieGames)}
-            label="Games in goal"
-            at={0.1}
-          />
-          <Stat value={line.savePct ?? "–"} label="Save %" at={0.18} />
-          <Stat value={String(line.shutouts)} label="Shutouts" at={0.26} lit />
+          <Stat value={String(line.goalieGames)} label="Games in goal" />
+          <Stat value={line.savePct ?? "–"} label="Save %" />
+          <Stat value={String(line.shutouts)} label="Shutouts" lit />
         </>
       ) : (
         <>
-          <Stat value={String(line.games)} label="Games" at={0.1} />
-          <Stat value={String(line.goals)} label="Goals" at={0.18} />
-          <Stat value={String(line.assists)} label="Assists" at={0.26} />
-          <Stat value={String(line.points)} label="Points" at={0.34} lit />
+          <Stat value={String(line.games)} label="Games" />
+          <Stat value={String(line.goals)} label="Goals" />
+          <Stat value={String(line.assists)} label="Assists" />
+          <Stat value={String(line.points)} label="Points" lit />
         </>
       )}
     </div>
@@ -198,15 +194,17 @@ function LastGames({ person }: { person: Person }) {
                 />
                 vs {game.opponent}
               </b>
-              <span>
-                {game.score ? `${game.score} · ` : ""}
+              <span className="profile-last__score">
+                {game.score && <b>{game.score}</b>}
                 {game.goalie
                   ? plural(game.saves, "save")
                   : game.points
                     ? plural(game.points, "point")
                     : "No points"}
               </span>
-              <time>{dateShort(game.startsAt, zone)}</time>
+              <time dateTime={new Date(game.startsAt * 1000).toISOString()}>
+                {dateShort(game.startsAt, zone)}
+              </time>
             </Link>
           </li>
         ))}
@@ -217,8 +215,10 @@ function LastGames({ person }: { person: Person }) {
 
 function NextTogether({
   next,
+  mine,
 }: {
   next: NonNullable<PlayerProfile["nextTogether"]>;
+  mine: boolean;
 }) {
   const { guild } = useWorkspace();
   const { game, answer } = next;
@@ -241,11 +241,15 @@ function NextTogether({
             {clock(game.startsAt, game.timeZone)}
           </b>
           <span>
-            {game.opponent}
+            {game.teamName} vs {game.opponent}
             {game.place ? ` · ${game.place}` : ""}
           </span>
         </span>
-        <b>{answer ? ANSWER_WORDS[answer] : "No answer"}</b>
+        {mine && game.waitlist ? (
+          <WaitlistLine row={game} />
+        ) : (
+          <b>{answer ? ANSWER_WORDS[answer] : "No answer"}</b>
+        )}
       </Link>
     </section>
   );
@@ -405,14 +409,14 @@ function Header({
           />
         ) : null}
         <div className="profile-name">
-          <h2>{person.name}</h2>
+          <h1>{person.name}</h1>
           {position ? <p>{position}</p> : null}
         </div>
       </div>
       {mine ? (
         <div className="player-actions">
           {onEdit ? (
-            <Button onClick={onEdit}>
+            <Button variant="ink" onClick={onEdit}>
               <Pencil aria-hidden size={16} />
               Edit
             </Button>
@@ -496,47 +500,47 @@ function Body(
   const stats = person.stats.filter((team) => played(team.line));
   return (
     <div className="profile">
-      <div className="profile-summary">
-        <Panel className="profile-identity">
-          <Header
-            person={person}
-            mine={mine}
-            onEdit={props.mine ? props.onEdit : undefined}
-          />
+      <Header
+        person={person}
+        mine={mine}
+        onEdit={props.mine ? props.onEdit : undefined}
+      />
+      <div className="player-columns profile-columns">
+        <div className="profile-summary">
+          {self ? <Claims person={self} /> : null}
           <ProfileDetails person={person} self={self} />
-        </Panel>
-        {self ? <Record person={self} /> : null}
-      </div>
-      <div className="profile__activity">
-        {self ? <Claims person={self} /> : null}
-        {next ? <NextTogether next={next} /> : null}
-        {stats.length ? <Season person={person} teams={stats} /> : null}
-        <LastGames person={person} />
-        {!stats.length && !person.lastGames.length ? (
-          <section className="profile-games">
-            <h2 className="profile-h">Games</h2>
-            <PlayerEmpty
-              action={
-                self?.registered && !next ? (
-                  <Link
-                    className="button button--secondary"
-                    to={
-                      self.teams.length
-                        ? playerPaths.games
-                        : playerPaths.schedule
-                    }
-                    search={playerSearch(guild)}
-                  >
-                    {self.teams.length ? "Upcoming games" : "View schedule"}
-                  </Link>
-                ) : undefined
-              }
-            >
-              No games played yet.
-            </PlayerEmpty>
-          </section>
-        ) : null}
-        {self ? <Discipline person={self} /> : null}
+          {self ? <Record person={self} /> : null}
+          {self ? <Discipline person={self} /> : null}
+        </div>
+        <div className="profile__activity">
+          {next ? <NextTogether next={next} mine={mine} /> : null}
+          {stats.length ? <Season person={person} teams={stats} /> : null}
+          <LastGames person={person} />
+          {!stats.length && !person.lastGames.length ? (
+            <section className="profile-games">
+              <h2 className="profile-h">Games</h2>
+              <PlayerEmpty
+                action={
+                  self?.registered && !next ? (
+                    <Link
+                      className="button button--secondary"
+                      to={
+                        self.teams.length
+                          ? playerPaths.games
+                          : playerPaths.schedule
+                      }
+                      search={playerSearch(guild)}
+                    >
+                      {self.teams.length ? "Upcoming games" : "View schedule"}
+                    </Link>
+                  ) : undefined
+                }
+              >
+                No games played yet.
+              </PlayerEmpty>
+            </section>
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -546,12 +550,24 @@ function Mine() {
   const { guild } = useWorkspace();
   const me = useQuery(meQuery(guild));
   const [editing, setEditing] = useState(false);
-  if (me.isPending) return <PlayerLoading />;
+  if (me.isPending)
+    return (
+      <>
+        <h1>Profile</h1>
+        <PlayerLoading />
+      </>
+    );
   if (me.isError)
-    return <Failure error={me.error} retry={() => void me.refetch()} />;
+    return (
+      <>
+        <h1>Profile</h1>
+        <Failure error={me.error} retry={() => void me.refetch()} />
+      </>
+    );
   const data = me.data;
   return (
     <>
+      {!data.personId && <h1>Profile</h1>}
       {data.registered ? null : (
         <PlayerEmpty
           action={
@@ -581,9 +597,15 @@ function Theirs({ id }: { id: string }) {
   const { guild } = useWorkspace();
   const person = useQuery(personQuery(guild, id));
   return person.isPending ? (
-    <PlayerLoading />
+    <>
+      <h1>Player</h1>
+      <PlayerLoading />
+    </>
   ) : person.isError ? (
-    <Failure error={person.error} retry={() => void person.refetch()} />
+    <>
+      <h1>Player</h1>
+      <Failure error={person.error} retry={() => void person.refetch()} />
+    </>
   ) : (
     <Body person={person.data} mine={false} />
   );
@@ -592,7 +614,7 @@ function Theirs({ id }: { id: string }) {
 export function ProfilePage() {
   const { personId } = useParams({ strict: false }) as { personId?: string };
   return (
-    <PlayerApp title={personId ? "Player" : "Profile"}>
+    <PlayerApp title={personId ? "Player" : "Profile"} customHeading>
       {personId ? <Theirs id={personId} /> : <Mine />}
     </PlayerApp>
   );

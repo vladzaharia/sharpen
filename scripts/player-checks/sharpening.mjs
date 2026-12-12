@@ -128,7 +128,7 @@ export default async function ({ browser, origin, output }) {
         await page.locator(".player-sharp__when").first().waitFor();
         // Every open session shows; the one I hold is the card above, not a row.
         assert.equal(await page.getByText("Blue Team vs Wolves").count(), 1);
-        assert.equal(await page.getByText("Tuesday").count(), 1);
+        assert.equal(await page.getByText("Open skate").count(), 1);
         assert.equal(await page.getByText("1 slot left").count(), 1);
         assert.equal(await page.getByText("3 slots left").count(), 1);
         assert.equal(await page.getByText("Full", { exact: true }).count(), 1);
@@ -138,11 +138,20 @@ export default async function ({ browser, origin, output }) {
         );
         const reserve = page.getByRole("button", { name: "Reserve" });
         assert.equal(await reserve.count(), 4);
-        // Soonest first: Closed, the game's session, Tuesday, Full.
+        // Soonest first: Closed, the game's session, Open skate, Full.
         assert.equal(await reserve.nth(0).isDisabled(), true);
         assert.equal(await reserve.nth(1).isEnabled(), true);
         assert.equal(await reserve.nth(2).isEnabled(), true);
         assert.equal(await reserve.nth(3).isDisabled(), true);
+        const next = page.getByRole("region", { name: "My next slot" });
+        assert.equal(
+          await next.getByRole("img", { name: "12:10 PM" }).count(),
+          1,
+        );
+        assert.equal(
+          await next.evaluate((node) => getComputedStyle(node).borderTopWidth),
+          "0px",
+        );
         // My slot: number, hollow, Change and Cancel.
         await page.getByText("Slot 3").waitFor();
         await page.getByText("Sharpened last").waitFor();

@@ -3,14 +3,210 @@ import { fixtureMedia } from "../browser-media.mjs";
 import {
   guildId,
   homePayload,
+  meFields,
   mockPlayer,
   PINNED_NOW,
   playerUrl,
   settle,
   teams,
 } from "./fixture.mjs";
+import { payload } from "./game.mjs";
+
+async function switchClub(browser, origin, output) {
+  const context = await browser.newContext({
+    bypassCSP: true,
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  await fixtureMedia(page);
+  const other = "100000000000000016";
+  const servers = [
+    { guildId, name: "Ice Owls", identity: { name: "Kim Lee", number: "19" } },
+    {
+      guildId: other,
+      name: "Northshore",
+      identity: { name: "Kim Moreno", number: "00" },
+    },
+  ];
+  await mockPlayer(page, origin, {
+    apps: [{ id: "player", name: "Stride", route: "/apps/player", servers }],
+  });
+  const reads = [];
+  await page.route(`${origin}/api/**`, (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    const guild = searchParams.get("guild");
+    if (pathname === "/api/profile-servers")
+      return route.fulfill({
+        json: {
+          servers: servers.map(({ guildId, name }) => ({ id: guildId, name })),
+        },
+      });
+    if (pathname.startsWith("/api/player")) reads.push([guild, pathname]);
+    if (pathname === "/api/player/games/g1" && guild === guildId)
+      return route.fulfill({
+        json: { ...payload("day", PINNED_NOW), csrf: "first", guildId },
+      });
+    if (guild !== other) return route.fallback();
+    const base = { csrf: "new", guildId: other };
+    if (pathname === "/api/profile")
+      return route.fulfill({
+        json: {
+          ...base,
+          operator: false,
+          settings: false,
+          enabledModules: ["team"],
+          server: { id: other, name: "Northshore" },
+          profile: { name: "Kim Moreno", display_name: "Kim Moreno" },
+          teams: [],
+          events: [],
+          hollows: [],
+        },
+      });
+    const team = {
+      id: "t52",
+      name: "Surge",
+      numeral: "00",
+      role: null,
+      logo: null,
+    };
+    if (pathname === "/api/player/me")
+      return route.fulfill({
+        json: {
+          ...base,
+          ...meFields(PINNED_NOW, {
+            teams: [team],
+            name: "Kim Moreno",
+            numeral: "00",
+            gameDay: false,
+          }),
+        },
+      });
+    if (pathname === "/api/player") {
+      const home = homePayload("week", PINNED_NOW);
+      home.hero.game = {
+        ...home.hero.game,
+        teamId: team.id,
+        teamName: team.name,
+        id: "new-game",
+        opponent: "Rapids",
+      };
+      return route.fulfill({
+        json: {
+          ...base,
+          ...home,
+          stream: [],
+          sharpening: [],
+          lastGame: null,
+          teams: [team],
+        },
+      });
+    }
+    return route.fulfill({ status: 404, json: { error: "No game here." } });
+  });
+  await page.goto(`${playerUrl(origin, "/games/g1")}&team=t1&game=g1`, {
+    waitUntil: "domcontentloaded",
+  });
+  await page.locator(".pgame").waitFor();
+  const trigger = page.getByRole("button", {
+    name: "Switch server, Ice Owls",
+    exact: true,
+  });
+  const header = page.locator(".app-header");
+  await header.getByRole("link", { name: "Rally" }).waitFor();
+  await settle(page);
+  for (const text of [
+    header.locator(".app-wordmark > strong"),
+    trigger.locator(".header-team > span:not(.crest)"),
+  ])
+    assert.ok(
+      await text.evaluate(
+        (node) =>
+          getComputedStyle(node).clipPath === "none" &&
+          node.clientWidth > 1 &&
+          node.scrollWidth <= node.clientWidth + 1,
+      ),
+      "Both Stride and club name fit at 390px with the two shortcuts",
+    );
+  assert.ok(await trigger.locator(".crest").isVisible());
+  const controls = await header
+    .locator("button, a")
+    .evaluateAll((nodes) =>
+      nodes
+        .map((node) => node.getBoundingClientRect().toJSON())
+        .filter((box) => box.width),
+    );
+  assert.ok(controls.every((box) => box.width >= 44 && box.height >= 44));
+  await page.screenshot({ path: `${output}/player-header-390.png` });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const picker = page.getByRole("dialog", { name: "Switch server" });
+  await picker.waitFor();
+  await picker
+    .getByRole("button", { name: /Ice Owls.*Kim Lee.*#19/, pressed: true })
+    .waitFor();
+  await picker
+    .getByRole("button", {
+      name: /Northshore.*Kim Moreno.*#00/,
+      pressed: false,
+    })
+    .waitFor();
+  await settle(page);
+  await page.screenshot({ path: `${output}/player-switch-server-390.png` });
+  await page.keyboard.press("ArrowDown");
+  assert.ok(
+    await picker
+      .getByRole("button", { name: /Northshore/ })
+      .evaluate((node) => node === document.activeElement),
+  );
+  reads.length = 0;
+  await page.keyboard.press("Enter");
+  await page.waitForURL(`${origin}/apps/player?guild=${other}`);
+  await page
+    .getByRole("heading", { level: 1, name: "Surge vs Rapids" })
+    .waitFor();
+  await page.locator(".player-place").getByText("Kim Moreno").waitFor();
+  assert.equal(
+    await page.locator(".app-identity .jersey-disc").textContent(),
+    "00",
+  );
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Switch server, Northshore" })
+      .locator(".header-team > span:not(.crest)")
+      .textContent(),
+    "Surge",
+  );
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("sharpen-server")),
+    other,
+  );
+  assert.equal(
+    await page
+      .locator(".app-nav")
+      .getByRole("link", { name: "Sharpening" })
+      .count(),
+    0,
+  );
+  assert.equal(
+    await page
+      .locator(".player-page")
+      .getByText("Kim Lee", { exact: true })
+      .count(),
+    0,
+  );
+  assert.ok(
+    reads.length >= 2 &&
+      reads.every(
+        ([guild, path]) =>
+          guild === other && ["/api/player", "/api/player/me"].includes(path),
+      ),
+    JSON.stringify(reads),
+  );
+  await context.close();
+}
 
 export default async function ({ browser, origin, output }) {
+  await switchClub(browser, origin, output);
   for (const width of [320, 390, 820, 1440]) {
     const context = await browser.newContext({
       bypassCSP: true,
@@ -49,6 +245,7 @@ export default async function ({ browser, origin, output }) {
     home.hero.game.startsAt = PINNED_NOW + 38 * 60;
     home.hero.game.endsAt = home.hero.game.startsAt + 3600;
     home.hero.game.place = "Iceplex Rink 2 · Locker room 3";
+    home.hero.lineup.goalie = null;
     await page.route(`${origin}/api/player?*`, (route) =>
       route.fulfill({ json: { ...home, csrf: "csrf", guildId } }),
     );
@@ -89,6 +286,15 @@ export default async function ({ browser, origin, output }) {
         .locator(".line-diagram [data-active]")
         .getAttribute("data-place"),
       "LW",
+    );
+    const noGoalie = ice.getByText("No goalie", { exact: true });
+    assert.ok(
+      await noGoalie.evaluate((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getClientRects().length === 1;
+      }),
+      "No goalie stays together on small phones",
     );
     const bottom =
       width >= 1024 ? page.viewportSize().height : (await dock.boundingBox()).y;
