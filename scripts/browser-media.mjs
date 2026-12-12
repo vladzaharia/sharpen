@@ -231,9 +231,17 @@ export const headerTeam = { id: "t1", name: "Ice Owls", logo: null };
 /** All four app bars start at the viewport edge, including above a sidebar. */
 export async function assertAppHeader(page, team) {
   const header = page.locator(".app-header");
-  const switcher = header
-    .locator(".app-switcher")
-    .getByLabel("My apps", { exact: true });
+  const picker = header.locator(".app-switcher");
+  const brand = picker.locator(".app-wordmark");
+  await brand.waitFor();
+  const standalone = await picker.locator(".app-switch").count();
+  const expected = standalone
+    ? "My apps"
+    : `${await brand.locator("strong").textContent()}, My apps`;
+  const label = { name: expected, exact: true };
+  const switcher = picker
+    .getByRole("link", label)
+    .or(picker.getByRole("button", label));
   await switcher.waitFor();
   assert.ok(
     await switcher.evaluate(

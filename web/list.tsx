@@ -53,19 +53,23 @@ export function RowList({
   cells: RowCells;
   children: ReactNode;
 }) {
-  const wide = [
-    cells.check && "44px",
-    cells.lead && "32px",
+  // Subgrid charges row padding to the outer tracks. Let each track
+  // reserve its content as well, including a plate at larger text sizes.
+  const columns = [
+    cells.check && "minmax(44px, max-content)",
+    cells.lead && "minmax(32px, max-content)",
     "minmax(0, 1fr)",
+  ];
+  const wide = [
+    ...columns,
     cells.badge && "auto",
     cells.action && "auto",
-    cells.last && "var(--control-height)",
+    cells.last && "minmax(var(--control-height), max-content)",
   ].filter(Boolean);
   const narrow = [
-    cells.check && "44px",
-    cells.lead && "32px",
-    "minmax(0, 1fr)",
-    cells.last && "var(--list-end-width, var(--control-height))",
+    ...columns,
+    cells.last &&
+      "minmax(var(--list-end-width, var(--control-height)), max-content)",
   ].filter(Boolean);
   const textColumn = 1 + (cells.check ? 1 : 0) + (cells.lead ? 1 : 0);
   return (

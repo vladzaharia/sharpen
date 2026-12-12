@@ -17,16 +17,16 @@ import type { ReactNode } from "react";
 import { RULES } from "../../../src/copy";
 import { APP_NAMES, interfaceMarkPath } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
-import { appHref, appsQuery, embedded, rememberServer } from "../../client";
+import { appsQuery, embedded, rememberServer } from "../../client";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { ServerChoice } from "../server-choice";
 import {
+  AccountLink,
   AppHeader,
   AppNav,
   AppPage,
   AppShell,
-  HeaderIdentity,
   type HeaderTeam,
   HeaderTeamLabel,
 } from "../shell";
@@ -87,7 +87,6 @@ export function PlayerApp({
         ? moduleOn(scope, "sharpening")
         : true,
   );
-  const identity = <HeaderIdentity number={me.data?.numeral} />;
   return (
     <AppShell
       app="player"
@@ -122,6 +121,7 @@ export function PlayerApp({
                 servers={clubs}
                 selected={clubs.find((club) => club.guildId === guild)}
                 label={<HeaderTeamLabel team={team} />}
+                teamName={team.name}
                 onChange={(id) => {
                   rememberServer(id);
                   void navigate({
@@ -136,23 +136,10 @@ export function PlayerApp({
             ))
           }
           identity={
-            embedded ? (
-              <Link
-                aria-label="My profile"
-                to={playerPaths.profile}
-                search={search}
-              >
-                {identity}
-              </Link>
-            ) : (
-              <a
-                aria-label="Account"
-                title="Account"
-                href={appHref(`/signin?guild=${guild}`)}
-              >
-                {identity}
-              </a>
-            )
+            <AccountLink
+              profile={playerPaths.profile}
+              number={me.data?.numeral}
+            />
           }
         >
           {teamOn && me.data?.gameDay && (

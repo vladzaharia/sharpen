@@ -199,7 +199,7 @@ try {
         if (name === "several") {
           await jersey(page, "LEE", "00");
           const profile = page.getByRole("link", {
-            name: "My profile, Morgan Lee, number 00",
+            name: "Jersey 00 Morgan Lee My profile",
             exact: true,
           });
           await profile.waitFor();
@@ -268,7 +268,8 @@ try {
         await page.keyboard.press("End");
         await page.keyboard.press("Enter");
         const profile = page.getByRole("link", {
-          name: "My profile, Morgan Bennett, number 0",
+          name: "Jersey 0 Morgan Bennett My profile",
+          exact: true,
         });
         await profile.waitFor();
         await page.waitForURL(
@@ -292,7 +293,10 @@ try {
           .getByRole("button", { name: /North Shore/ })
           .click();
         await page
-          .getByRole("link", { name: "My profile, Morgan Lee, number 00" })
+          .getByRole("link", {
+            name: "Jersey 00 Morgan Lee My profile",
+            exact: true,
+          })
           .waitFor();
         await jersey(page, "LEE", "00");
         assert.equal(await stitches(page).getAttribute("data-changed"), "true");
@@ -345,7 +349,10 @@ try {
           await page.evaluate(() => window.dispatchEvent(new Event("focus")));
         await refreshed;
         await page
-          .getByRole("link", { name: "My profile, Morgan Lee, number 00" })
+          .getByRole("link", {
+            name: "Jersey 00 Morgan Lee My profile",
+            exact: true,
+          })
           .waitFor();
       }
       await context.close();
@@ -373,7 +380,10 @@ try {
     await page.screenshot({ path: `${output}/launcher-error-${size}.png` });
     await page.getByRole("button", { name: "Retry" }).click();
     await page
-      .getByRole("link", { name: "My profile, Morgan Lee, number 00" })
+      .getByRole("link", {
+        name: "Jersey 00 Morgan Lee My profile",
+        exact: true,
+      })
       .waitFor();
     await context.close();
   }
@@ -486,7 +496,10 @@ async function checkMembership() {
   await page.waitForURL((url) => url.searchParams.get("guild") === second);
   assert.equal(new URL(page.url()).searchParams.has("sig"), false);
   await page
-    .getByRole("link", { name: "My profile, Morgan Bennett, number 0" })
+    .getByRole("link", {
+      name: "Jersey 0 Morgan Bennett My profile",
+      exact: true,
+    })
     .waitFor();
   for (const path of ["/league", "/apps/player/games/old"]) {
     await page.goto(`${origin}${path}?guild=${first}&team=old`);

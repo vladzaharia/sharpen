@@ -151,7 +151,7 @@ try {
   const heading = (event) => by("heading", event.description).waitFor();
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
   await heading(current);
-  await by("img", "Jersey 00", by("link", "Account")).waitFor();
+  await by("img", "Jersey 00", by("link", "Account Jersey 00")).waitFor();
   assert.equal(await page.getByRole("dialog").count(), 0);
   await click("Scan label");
   await page.waitForFunction(() => !!window.grantCamera);
@@ -204,7 +204,7 @@ try {
   await by("dialog", "Switch server")
     .getByRole("button", { name: /Blue Ice/ })
     .click();
-  await by("img", "Jersey 0", by("link", "Account")).waitFor();
+  await by("img", "Jersey 0", by("link", "Account Jersey 0")).waitFor();
   await page.getByText("No upcoming sessions.", { exact: true }).waitFor();
   const switched = new URL(page.url()).searchParams;
   assert.equal(switched.get("guild"), other);
@@ -216,7 +216,7 @@ try {
   );
   await page.goBack();
   await heading(next);
-  await by("img", "Jersey 00", by("link", "Account")).waitFor();
+  await by("img", "Jersey 00", by("link", "Account Jersey 00")).waitFor();
   // A shift board stays open overnight in the rink's time zone. At midnight,
   // pick the first eligible shift, but preserve an explicit choice and search.
   gone = false;
@@ -327,7 +327,7 @@ try {
     }
     await page.goBack();
     await heading(current);
-    await by("img", "Jersey 00", by("link", "Account")).waitFor();
+    await by("img", "Jersey 00", by("link", "Account Jersey 00")).waitFor();
   }
   assert.deepEqual(failures, []);
 } finally {
