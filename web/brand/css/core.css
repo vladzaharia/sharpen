@@ -295,7 +295,7 @@
       min-block-size: 11rem;
     }
     .sport-ice svg {
-      inline-size: 62.5rem;
+      inline-size: min(100%, 62.5rem);
     }
     .sport-matchup,
     .sport-session {
