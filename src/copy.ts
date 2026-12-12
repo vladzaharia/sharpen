@@ -9,6 +9,19 @@ import type { BookId } from "./team/rules/books/books";
 export const GAME_DAY = APP_NAMES.gameday;
 /** A player's ask for access to a team, as the Captain DM and the Captains alert read. */
 export const accessAskTitle = (name: string) => `${name} asks for access`;
+export const ACCESS_ERRORS = {
+  setup: "Only managers and server admins can set up this server.",
+  settings: "Only sharpeners, managers and server admins can open settings.",
+  session: "We couldn’t check your sign-in. Try again in a moment.",
+  logout: "We couldn’t sign you out. Try again.",
+  servers: "We couldn’t load your Discord servers. Try again in a moment.",
+  apps: "We couldn’t load your apps. Try again in a moment.",
+  membership: "We couldn’t check your Discord access. Try again in a moment.",
+  denied:
+    "You don’t have access to this server. Check your Discord account or ask a server admin.",
+  limited: "Please wait a minute before refreshing again.",
+  stale: "This page is out of date.",
+};
 export const CHOOSE_GAME = "Choose a game.";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";

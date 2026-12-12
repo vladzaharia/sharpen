@@ -3,6 +3,21 @@
     display: grid;
     gap: 1rem;
   }
+  .player-register__teams {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .player-register__teams li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding-block: var(--space-sm);
+    overflow-wrap: anywhere;
+  }
+  .player-register__teams li + li {
+    border-block-start: 1px solid var(--line);
+  }
   .player-register__who {
     margin: 0;
     color: var(--muted);

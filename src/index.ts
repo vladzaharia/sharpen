@@ -21,7 +21,9 @@ import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
 import { landing, listApps, signedInAccount } from "./apps";
 import {
   accessPage,
+  accessUnavailable,
   activityLogin,
+  apiSession,
   authenticate,
   authRoute,
   clearPlantedSession,
@@ -29,7 +31,6 @@ import {
   forgetServers,
   loginSession,
   managedServers,
-  membershipUnavailable,
   revokeSession,
   type ServerList,
   safeReturnPath,
@@ -44,11 +45,7 @@ import {
   validateSlotChannel,
   validateSlotRole,
 } from "./channel-permissions";
-import {
-  EDITOR_REFUSED,
-  SLOT_CHANNEL_REFUSED,
-  SLOT_ROLE_REFUSED,
-} from "./copy";
+import { ACCESS_ERRORS, SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
 import {
   CHANNEL_SLOTS,
   ROLE_SLOTS,
@@ -653,51 +650,36 @@ async function route(
   if (url.pathname.startsWith("/auth/")) return authRoute(request, env);
   if (url.pathname.startsWith("/api/")) {
     if (url.pathname === "/api/logout" && request.method === "POST") {
-      const session = await loginSession(request, env).catch(() => undefined);
-      if (session === undefined) return membershipUnavailable();
-      if (!session)
-        return Response.json(
-          { error: "Sign in with Discord." },
-          { status: 401 },
-        );
+      const session = await apiSession(request, env);
+      if (session instanceof Response) return session;
+
       if (!(await validJsonWrite(request, env, session.csrf)))
-        return Response.json(
-          { error: "Invalid request origin or CSRF token." },
-          { status: 403 },
-        );
+        return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
       try {
         await revokeSession(session, env);
       } catch {
-        return membershipUnavailable();
+        return accessUnavailable("logout");
       }
       const headers = new Headers();
       endSession(headers, url);
       return Response.json({ signedOut: true }, { headers });
     }
     if (url.pathname === "/api/session" && request.method === "GET") {
-      const session = await loginSession(request, env).catch(() => undefined);
-      if (session === undefined) return membershipUnavailable();
-      if (!session)
-        return Response.json(
-          { error: "Sign in with Discord." },
-          { status: 401 },
-        );
+      const session = await apiSession(request, env);
+      if (session instanceof Response) return session;
+
       return Response.json({ csrf: session.csrf });
     }
     if (url.pathname === "/api/servers" && request.method === "GET") {
+      const session = await apiSession(request, env);
+      if (session instanceof Response) return session;
       let servers: ServerList | null;
       try {
-        const session = await loginSession(request, env);
-        if (!session)
-          return Response.json(
-            { error: "Sign in with Discord." },
-            { status: 401 },
-          );
         if (url.searchParams.get("refresh") === "1")
           await forgetServers(session, env);
         servers = await managedServers(session, env);
       } catch {
-        return membershipUnavailable();
+        return accessUnavailable("servers");
       }
       if (!servers) return tooManyRequests();
       return Response.json({
@@ -711,17 +693,13 @@ async function route(
       });
     }
     if (url.pathname === "/api/apps" && request.method === "GET") {
+      const session = await apiSession(request, env);
+      if (session instanceof Response) return session;
       let list: Awaited<ReturnType<typeof listApps>>;
       try {
-        const session = await loginSession(request, env);
-        if (!session)
-          return Response.json(
-            { error: "Sign in with Discord." },
-            { status: 401 },
-          );
         list = await listApps(session, env);
       } catch {
-        return membershipUnavailable();
+        return accessUnavailable("apps");
       }
       return list ? Response.json(list) : tooManyRequests();
     }
@@ -748,12 +726,12 @@ async function route(
       // Still a member: their server list stays.
       if (!tiers.manager && !tiers.sharpener)
         return Response.json(
-          { error: "Operator access required." },
+          { error: setupRoute ? ACCESS_ERRORS.setup : ACCESS_ERRORS.settings },
           { status: 403 },
         );
       // Setting a server up is for managers; the one rank check, before any check in Discord.
       if (setupRoute && !tiers.manager)
-        throw new InputError(EDITOR_REFUSED.manager);
+        throw new InputError(ACCESS_ERRORS.setup);
     }
     // Members who may create sessions may post the schedule action (mutate applies that gate);
     // holders of a configured organizer role also get the schedule form's data.
@@ -812,10 +790,7 @@ async function route(
     if (request.method !== "POST")
       return Response.json({ error: "Method not allowed." }, { status: 405 });
     if (!(await validJsonWrite(request, env, auth.csrf)))
-      return Response.json(
-        { error: "Invalid request origin or CSRF token." },
-        { status: 403 },
-      );
+      return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
     if (url.pathname !== "/api/action" && !settingsRoute && !setupRoute)
       return Response.json({ error: "Not found." }, { status: 404 });
     let payload: Record<string, unknown>;

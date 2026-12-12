@@ -1,4 +1,6 @@
 import {
+  accessUnavailable,
+  apiSession,
   authenticate,
   loginSession,
   managedServers,
@@ -178,12 +180,12 @@ export async function profileRoute(
   }
   if (url.pathname === "/api/profile-servers" && request.method === "GET") {
     let servers: ServerList | null;
+    const session = await apiSession(request, env);
+    if (session instanceof Response) return session;
     try {
-      const session = await loginSession(request, env);
-      if (!session) return jsonError("Sign in with Discord.", 401);
       servers = await managedServers(session, env, true);
     } catch {
-      return jsonError("Unable to verify current Discord membership.", 503);
+      return accessUnavailable("servers");
     }
     return servers ? Response.json({ servers }) : tooManyRequests();
   }

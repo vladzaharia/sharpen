@@ -59,7 +59,8 @@ describe("profile and label HTTP boundaries", () => {
     );
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({
-      error: "Discord server access required.",
+      error:
+        "You don’t have access to this server. Check your Discord account or ask a server admin.",
     });
   });
   it("tries automatic Discord authorization and falls back once when consent is required", async () => {

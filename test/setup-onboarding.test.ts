@@ -3,7 +3,6 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
 import {
-  EDITOR_REFUSED,
   MODULE_OFF,
   SERVER_PAUSED,
   SETTINGS_STALE,
@@ -856,8 +855,9 @@ describe("the panel step", () => {
 });
 
 describe("POST and GET /api/setup", () => {
-  const refusal = { error: "Operator access required." };
-  const managerOnly = { error: EDITOR_REFUSED.manager };
+  const managerOnly = {
+    error: "Only managers and server admins can set up this server.",
+  };
 
   const ready = async () => {
     await begin();
@@ -930,7 +930,7 @@ describe("POST and GET /api/setup", () => {
     member(roles);
     const refused = await get();
     expect(refused.status).toBe(403);
-    expect(await refused.json()).toEqual(refusal);
+    expect(await refused.json()).toEqual(managerOnly);
   });
 
   it("saves and initialises for a manager", async () => {
@@ -974,7 +974,7 @@ describe("POST and GET /api/setup", () => {
       member(roles);
       const refused = await post(body);
       expect(refused.status).toBe(403);
-      expect(await refused.json()).toEqual(refusal);
+      expect(await refused.json()).toEqual(managerOnly);
     }
   });
 
@@ -987,7 +987,8 @@ describe("POST and GET /api/setup", () => {
     });
     expect(other.status).toBe(403);
     expect(await other.json()).toEqual({
-      error: "Discord server access required.",
+      error:
+        "You don’t have access to this server. Check your Discord account or ask a server admin.",
     });
   });
 

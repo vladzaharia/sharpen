@@ -15,7 +15,7 @@ import {
   SegmentTime,
 } from "../../brand";
 import { playerPaths } from "../../routes";
-import { Badge, Empty, Failure, Panel } from "../../ui";
+import { Badge, Failure, Panel } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
   type AnswerStatus,
@@ -26,6 +26,7 @@ import {
   type StreamItem,
 } from "./api";
 import { PlayerApp } from "./app";
+import { NoGames } from "./no-games";
 import {
   ANSWER_OPTIONS,
   ClashLine,
@@ -400,41 +401,15 @@ function HomeBody({ data }: { data: PlayerHome }) {
   const rest = acts.filter((item) => item.actBy === null);
   const offers = data.sharpening;
   const last = hero?.stage === "final" ? null : data.lastGame;
-  const empty = !hero && !acts.length && !offers.length && !last;
-  if (empty) {
-    const rostered = data.teams.length > 0;
-    return (
-      <section className="player-home__empty">
-        <Empty
-          heading={
-            rostered ? "No upcoming activity" : "You’re not on a team here"
-          }
-          action={
-            <Link
-              className="button button--primary"
-              to={rostered ? playerPaths.schedule : playerPaths.profile}
-              search={scopedSearch({}, guild)}
-            >
-              {rostered ? "View schedule" : "Open my profile"}
-            </Link>
-          }
-        >
-          {rostered &&
-            new Intl.ListFormat("en").format(
-              data.teams.map((team) => team.name),
-            )}
-        </Empty>
-      </section>
-    );
-  }
+  const hasStream = acts.length > 0 || offers.length > 0 || !!last;
+  if (!hero && !hasStream) return <NoGames teams={data.teams} />;
   const quiet = !hero || hero.stage === "far";
   const iceOnly =
     quiet &&
-    urgent.length === 0 &&
-    offers.length === 0 &&
-    rest.some((item) => item.kind === "ice");
-  const hasStream =
-    urgent.length + rest.length + offers.length + (last ? 1 : 0) > 0;
+    !last &&
+    !offers.length &&
+    acts.length > 0 &&
+    acts.every((item) => item.kind === "ice");
   const rows = (items: StreamItem[]) =>
     items.map((item) => (
       <StreamRow
@@ -446,17 +421,20 @@ function HomeBody({ data }: { data: PlayerHome }) {
     ));
   return (
     <div className="player-home">
-      <div className="player-home__hero">
-        {hero ? <HeroBlock hero={hero} now={now} serverNow={data.now} /> : null}
-        {!hero || hero.stage === "far" ? (
-          <p className="player-note">No games this week.</p>
-        ) : null}
-      </div>
-      {hasStream || quiet ? (
+      {hero ? (
+        <div className="player-home__hero">
+          <HeroBlock hero={hero} now={now} serverNow={data.now} />
+        </div>
+      ) : null}
+      {hasStream ? (
         <div className="player-home__side">
-          {iceOnly ? <h2 className="player-home__heading">Ice times</h2> : null}
+          {!hero || iceOnly ? (
+            <h2 className="player-home__heading">
+              {iceOnly ? "Ice times" : "Activity"}
+            </h2>
+          ) : null}
           <Panel className="player-home__stream">
-            <ul className="player-rows" aria-label="Next 7 days">
+            <ul className="player-rows" aria-label="Activity">
               {rows(urgent)}
               <OfferRows offers={offers} now={now} timeZone={data.timeZone} />
               {rows(rest)}
@@ -475,6 +453,14 @@ function HomeBody({ data }: { data: PlayerHome }) {
             </ul>
           </Panel>
         </div>
+      ) : quiet ? (
+        <Link
+          className="button button--secondary"
+          to={playerPaths.schedule}
+          search={scopedSearch({}, guild)}
+        >
+          View schedule
+        </Link>
       ) : null}
     </div>
   );

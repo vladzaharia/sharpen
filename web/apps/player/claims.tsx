@@ -7,12 +7,11 @@ import {
   CLAIM_PROMPT,
   CLAIM_TAKEN,
   CLAIM_WAITING,
-  NO_ACCESS,
   NOT_ME,
   THATS_ME,
 } from "../../../src/copy";
 import { Crest, prefersReducedMotion } from "../../brand";
-import { Button, Panel, toast } from "../../ui";
+import { Button, toast } from "../../ui";
 import type { AccessAsk, LeagueSuggestion, PlayerMe } from "./api";
 import { useWrite } from "./shared";
 
@@ -98,10 +97,10 @@ export function Claims({ person }: { person: PlayerMe }) {
   };
 
   return (
-    <Panel
-      title={out.shown.length ? CLAIM_PROMPT : NO_ACCESS}
-      className="profile-panel"
-    >
+    <section className="profile-claims">
+      <h2 className="profile-h">
+        {out.shown.length ? CLAIM_PROMPT : "Team access"}
+      </h2>
       <ul className="profile-list claims">
         {out.shown.map((row) => (
           <Row
@@ -170,6 +169,6 @@ export function Claims({ person }: { person: PlayerMe }) {
           </Row>
         ))}
       </ul>
-    </Panel>
+    </section>
   );
 }

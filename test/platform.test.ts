@@ -620,6 +620,7 @@ describe("a paused server", () => {
     storedSettings: "read",
     dashboard: "read",
     sharpenerDashboard: "read",
+    readGuildActor: "read",
     sessionRevoked: "read",
     sessionServers: "read",
     bootstrap: "platform: records the server's own id and name",

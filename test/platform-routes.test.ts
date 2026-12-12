@@ -453,7 +453,7 @@ describe("an operator's writes", () => {
     ]) {
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({
-        error: "Invalid request origin or CSRF token.",
+        error: "This page is out of date.",
       });
     }
     expect(await auditRows()).toEqual([]);

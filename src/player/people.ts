@@ -26,7 +26,11 @@ import {
   type PlayerCtx,
   playerTeams,
 } from "./games";
-import { savedRegistration } from "./registration";
+import {
+  agreedNumber,
+  registrationTeams,
+  savedRegistration,
+} from "./registration";
 import type {
   MyTeam,
   PlayerMe,
@@ -171,11 +175,19 @@ const nextGame = (ctx: PlayerCtx, teams: readonly PlayerTeam[]) => {
   return next ? gameRow(ctx, next) : null;
 };
 
-/** The registration form's saved values and choices: every team and every hollow, as Discord's form lists them. */
+/** Only players without a membership choose their own team. */
 function registrationOf(
   ctx: PlayerCtx,
 ): Pick<PlayerMe, "registered" | "registration" | "skates"> {
   const row = savedRegistration(ctx.sql, ctx.actorId);
+  const memberships =
+    ctx.teamOn === false
+      ? []
+      : registrationTeams(ctx.sql, ctx.personId, ctx.roles ?? []);
+
+  const savedTeam = row?.team_override ? null : (row?.team_id ?? null);
+  const teamId =
+    memberships.length > 1 ? null : (memberships[0]?.id ?? savedTeam);
   return {
     registered: Boolean(row?.registered_at),
     skates:
@@ -189,15 +201,18 @@ function registrationOf(
         : undefined,
     registration: {
       name: row?.name || ctx.actorName,
+      memberships,
       number: row?.number ?? "",
-      teamId: row?.team_override ? null : (row?.team_id ?? null),
-      customTeam: row?.team_override ?? "",
+      teamId,
+      customTeam: memberships.length ? "" : (row?.team_override ?? ""),
       hollow: row?.preferred_hollow ?? null,
-      teams: ctx.sql
-        .exec<{ id: string; name: string }>(
-          "SELECT id, name FROM teams ORDER BY name COLLATE NOCASE",
-        )
-        .toArray(),
+      teams: memberships.length
+        ? []
+        : ctx.sql
+            .exec<{ id: string; name: string }>(
+              "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
+            )
+            .toArray(),
       hollows: HOLLOW_CATALOG.map((h) => ({
         id: h.id,
         label: hollowSize(h.id),
@@ -335,6 +350,11 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       dutyOptIns: [],
     };
   const known = namesOf(ctx.sql).get(me);
+  const memberships = form.registration.memberships;
+  const fallback = known?.number ?? "";
+  const numeral = memberships.length
+    ? agreedNumber(memberships.map((t) => t.numeral || fallback))
+    : fallback;
   const ids = new Set(teams.map((t) => t.id));
   return {
     ...form,
@@ -344,14 +364,15 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
     ),
     personId: me,
     name: known?.name ?? ctx.actorName,
-    numeral: known?.number ?? "",
+    numeral,
     kind: playerKind(ctx.sql, me, null),
     positions: skaterPositions(ctx.sql, me, null),
     ...claimsOf(ctx, me),
     teams: teams.map((t) => ({
       ...t,
       role: roleOn(ctx, t.id),
-      numeral: known?.number ?? "",
+      numeral:
+        memberships.find((team) => team.id === t.id)?.numeral || fallback,
       logo: logos.get(t.id) ?? null,
     })),
     phone: phoneFor(ctx.sql, me, me, NO_ROLES),
