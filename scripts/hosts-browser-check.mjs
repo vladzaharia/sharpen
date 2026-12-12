@@ -142,13 +142,18 @@ try {
     ["gameday", `/123e4567-e89b-42d3-a456-426614174000?guild=${guild}`, true],
   ]) {
     await context.clearCookies();
+    // Close each app before clearing its cookie. A late session check on the
+    // previous page could otherwise redirect the next visit back to that app.
+    const visit = await context.newPage();
+    visit.on("pageerror", (error) => failures.push(error.message));
     const destination = legacy
       ? legacyAppOrigin(at(role), role) + path
       : at(role, path);
-    await page.goto(destination, { waitUntil: "commit" });
-    await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
-    await page.locator('a[href^="/auth/discord"]').first().click();
-    await page.waitForURL(destination);
+    await visit.goto(destination, { waitUntil: "commit" });
+    await visit.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
+    await visit.locator('a[href^="/auth/discord"]').first().click();
+    await visit.waitForURL(destination);
+    await visit.close();
   }
 
   // 2. The session holds on the admin, player, home and Game Day hosts with no second sign-in.
