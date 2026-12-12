@@ -14,6 +14,9 @@
     gap: 0.25rem 0.6rem;
     min-inline-size: 0;
   }
+  .gd-result-line h2 {
+    margin: 0;
+  }
   .gd-result-line small {
     color: var(--muted);
   }
@@ -23,6 +26,11 @@
   }
 }
 @layer features {
+  @container play (inline-size < 17rem) {
+    .gd-result {
+      flex-wrap: wrap;
+    }
+  }
   .gd-remove {
     display: flex;
     align-items: center;

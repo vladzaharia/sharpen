@@ -57,6 +57,10 @@ export async function run(h, size) {
     await servers.getByText("Kim Lee #19").waitFor();
     await servers.getByText("Kim Lee #88").waitFor();
     assert.equal(await servers.getByText("Player only").count(), 0);
+    await servers
+      .getByRole("button", { name: /Pacific Hockey/, pressed: true })
+      .and(p.locator(":focus"))
+      .waitFor();
     await p.keyboard.press("ArrowDown");
     assert.ok(
       await servers
@@ -176,7 +180,10 @@ export async function run(h, size) {
   }
 
   // A persistent status must never displace the count or the touch target.
-  for (const state of ["offline", "held", "expired", "conflict"]) {
+  const states = ["offline", "held", "expired", "conflict"];
+  if (size[0] === "phone") states.push("offline-large");
+  for (const scenario of states) {
+    const state = scenario === "offline-large" ? "offline" : scenario;
     const t = await open(
       size,
       (s) => {
@@ -197,6 +204,10 @@ export async function run(h, size) {
     try {
       const p = t.page;
       await p.goto(url());
+      if (scenario === "offline-large")
+        await p.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
       const board = p.locator(".gd-roll");
       const link = board.getByRole("link", { name: "Open roll call" });
       await board.getByText("0 of 6 here").waitFor();
@@ -236,7 +247,7 @@ export async function run(h, size) {
         await status.getByRole("button", { name: "Review" }).waitFor();
       assert.deepEqual(await geometry(), before, state);
       await header.getByText(/of 6 here/).waitFor();
-      await shot(t, `board-${state}`);
+      await shot(t, `board-${scenario}`);
       await link.tap();
       await p.waitForURL(/gameday\/g1\?.*tab=roll/);
       await p.getByRole("heading", { name: "Attendance" }).waitFor();

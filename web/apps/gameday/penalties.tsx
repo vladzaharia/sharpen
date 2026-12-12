@@ -5,7 +5,6 @@ import {
   Badge,
   Button,
   ConfirmDialog,
-  Empty,
   Field,
   Form,
   SelectField,
@@ -87,6 +86,7 @@ export function Penalties({
   );
   const shown = rows.filter((row) => !gone.has(row.id) && !heldIds.has(row.id));
   const person = (id: string) => game.people.find((item) => item.id === id);
+  const empty = shown.length === 0 && queued.length === 0 && !held;
   const canAdd = !closed && !league && isFinal(game.status);
   const add = (
     <Button disabled={!canAdd} onClick={() => setAdding(true)}>
@@ -96,15 +96,11 @@ export function Penalties({
 
   return (
     <section className="penalty-section" aria-labelledby="penalties-heading">
-      <header className="penalty-heading">
-        <h3 id="penalties-heading" className="player-group">
-          Penalties
-        </h3>
-        {(shown.length > 0 || queued.length > 0) && canAdd && add}
+      <header className="gd-title">
+        <h2 id="penalties-heading">{empty ? "No penalties" : "Penalties"}</h2>
+        {(empty || shown.length > 0 || queued.length > 0) && canAdd && add}
       </header>
-      {shown.length === 0 && queued.length === 0 && !held ? (
-        <Empty action={canAdd ? add : undefined}>No penalties.</Empty>
-      ) : (
+      {!empty && (
         <div className="player-panel">
           {held && !decided && (
             <div className="penalty-held">
@@ -116,7 +112,7 @@ export function Penalties({
                   ] as const
                 ).map(([title, lines]) => (
                   <div key={title}>
-                    <h4>{title}</h4>
+                    <h3>{title}</h3>
                     {lines.length === 0 ? (
                       <p className="penalty-none">None</p>
                     ) : (

@@ -44,7 +44,7 @@ export function Hero({
       state={
         game.status === "cancelled" || game.status === "postponed"
           ? game.status
-          : score
+          : score || game.status === "final" || game.status === "forfeit"
             ? "final"
             : "scheduled"
       }

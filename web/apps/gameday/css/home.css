@@ -58,6 +58,14 @@
     margin: 0;
     padding: 0;
   }
+  .gd-games-panel[data-empty] .gd-panel-head {
+    padding: 0;
+  }
+  .gd-games-panel[data-empty]
+    .gd-panel-head:not(:has(.gd-sync-state))
+    .gd-panel-actions {
+    justify-content: start;
+  }
   .gd-game-list > li + li {
     border-block-start: 1px solid var(--rule);
   }
