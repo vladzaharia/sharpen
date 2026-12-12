@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { type HostRole, OAUTH_START } from "../src/hosts";
+import {
+  type HostRole,
+  loginReturnUrl,
+  OAUTH_START,
+  originOf,
+} from "../src/hosts";
 import {
   appHref,
   hostRewrite,
@@ -72,31 +77,31 @@ describe("client host rewrite", () => {
 
   it("maps an app that owns its host, both ways", () => {
     const rewrite = hostRewrite(
-      at("gameday.sharpen.here", "/"),
+      at("rally.sharpen.here", "/"),
       false,
       GAMEDAY_OWNS,
     );
     const input = (host: string, path: string) =>
       urlOf(rewrite?.input?.({ url: at(host, path) }));
-    expect(input("gameday.sharpen.here", "/?guild=1").pathname).toBe(
+    expect(input("rally.sharpen.here", "/?guild=1").pathname).toBe(
       "/apps/gameday",
     );
-    expect(input("gameday.sharpen.here", `/${GAME}`).pathname).toBe(
+    expect(input("rally.sharpen.here", `/${GAME}`).pathname).toBe(
       `/apps/gameday/${GAME}`,
     );
     const output = (path: string) =>
-      urlOf(rewrite?.output?.({ url: at("gameday.sharpen.here", path) })).href;
+      urlOf(rewrite?.output?.({ url: at("rally.sharpen.here", path) })).href;
     expect(output("/apps/gameday?guild=1")).toBe(
-      "https://gameday.sharpen.here/?guild=1",
+      "https://rally.sharpen.here/?guild=1",
     );
     expect(output(`/apps/gameday/${GAME}`)).toBe(
-      `https://gameday.sharpen.here/${GAME}`,
+      `https://rally.sharpen.here/${GAME}`,
     );
     // Not owned by a page host: stays on the apex.
     expect(output("/dashboard")).toBe("https://sharpen.here/dashboard");
     // A path that cannot map back keeps its internal form on its owner.
     expect(output("/apps/gameday/team/lineup")).toBe(
-      "https://gameday.sharpen.here/apps/gameday/team/lineup",
+      "https://rally.sharpen.here/apps/gameday/team/lineup",
     );
   });
 
@@ -104,20 +109,20 @@ describe("client host rewrite", () => {
     const rewrite = hostRewrite(at("sharpen.here", "/"), false, ALL);
     const expected: Record<string, string> = {
       "/": "https://sharpen.here/",
-      "/dashboard": "https://admin.sharpen.here/",
-      "/settings/team": "https://admin.sharpen.here/settings/team",
-      "/profile": "https://player.sharpen.here/profile",
+      "/dashboard": "https://frontoffice.sharpen.here/",
+      "/settings/team": "https://frontoffice.sharpen.here/settings/team",
+      "/profile": "https://stride.sharpen.here/profile",
       "/apps": "https://home.sharpen.here/",
-      "/apps/gameday": "https://gameday.sharpen.here/",
+      "/apps/gameday": "https://rally.sharpen.here/",
       "/apps/gameday/team/lineup":
-        "https://gameday.sharpen.here/apps/gameday/team/lineup",
-      [`/apps/gameday/${GAME}`]: `https://gameday.sharpen.here/${GAME}`,
-      "/apps/sharpening": "https://sharpening.sharpen.here/",
-      "/apps/player": "https://player.sharpen.here/",
+        "https://rally.sharpen.here/apps/gameday/team/lineup",
+      [`/apps/gameday/${GAME}`]: `https://rally.sharpen.here/${GAME}`,
+      "/apps/sharpening": "https://grind.sharpen.here/",
+      "/apps/player": "https://stride.sharpen.here/",
       "/apps/player/schedule":
-        "https://player.sharpen.here/apps/player/schedule",
-      "/s/0123456789AB": "https://sharpening.sharpen.here/s/0123456789AB",
-      "/events/e1": "https://admin.sharpen.here/events/e1",
+        "https://stride.sharpen.here/apps/player/schedule",
+      "/s/0123456789AB": "https://grind.sharpen.here/s/0123456789AB",
+      "/events/e1": "https://frontoffice.sharpen.here/events/e1",
     };
     for (const [path, href] of Object.entries(expected)) {
       const out = urlOf(rewrite?.output?.({ url: at("sharpen.here", path) }));
@@ -146,9 +151,11 @@ describe("client host rewrite", () => {
       "https://sharpen.here/apps/player/schedule",
     );
     expect(out(tab, "/apps/gameday?guild=1#x")).toBe(
-      "https://gameday.sharpen.here/?guild=1#x",
+      "https://rally.sharpen.here/?guild=1#x",
     );
-    expect(out(installed, "/dashboard")).toBe("https://admin.sharpen.here/");
+    expect(out(installed, "/dashboard")).toBe(
+      "https://frontoffice.sharpen.here/",
+    );
   });
 
   it("works on dev hosts with a port", () => {
@@ -156,16 +163,16 @@ describe("client host rewrite", () => {
     const out = urlOf(
       rewrite?.output?.({ url: at("sharpen.localhost:8787", "/apps/gameday") }),
     );
-    expect(out.href).toBe("https://gameday.sharpen.localhost:8787/");
+    expect(out.href).toBe("https://rally.sharpen.localhost:8787/");
     expect(urlOf(rewrite?.input?.({ url: out })).href).toBe(
-      "https://gameday.sharpen.localhost:8787/apps/gameday",
+      "https://rally.sharpen.localhost:8787/apps/gameday",
     );
     expect(
       legacyAppUrl(
         at("sharpen.localhost:8787", "/apps/gameday?guild=1"),
         GAMEDAY_OWNS,
       )?.href,
-    ).toBe("https://gameday.sharpen.localhost:8787/?guild=1");
+    ).toBe("https://rally.sharpen.localhost:8787/?guild=1");
   });
 });
 
@@ -175,10 +182,10 @@ describe("client host links", () => {
       "https://sharpen.here/apps/sharpening?guild=1",
     );
     expect(appHref("/apps/sharpening?guild=1")).toBe(
-      "https://sharpening.sharpen.here/?guild=1",
+      "https://grind.sharpen.here/?guild=1",
     );
     expect(appHref("/apps/gameday?guild=1", GAMEDAY_OWNS)).toBe(
-      "https://gameday.sharpen.here/?guild=1",
+      "https://rally.sharpen.here/?guild=1",
     );
   });
 
@@ -223,8 +230,7 @@ describe("client host links", () => {
 
   it("sends every role to auth, never to its own /auth/discord", () => {
     for (const role of Object.keys(OAUTH_START) as HostRole[]) {
-      const hostname =
-        role === "apex" ? "sharpen.here" : `${role}.sharpen.here`;
+      const hostname = new URL(originOf("https://sharpen.here", role)).hostname;
       const loc = { origin: `https://${hostname}`, hostname };
       expect(signInHref("/x", loc, ALL), role).toBe(
         "https://auth.sharpen.here/?next=%2Fx",
@@ -232,17 +238,46 @@ describe("client host links", () => {
     }
   });
 
+  it("returns to the same install for sign-in and local navigation, and opens other apps at their branded addresses", () => {
+    for (const [old, path, local] of [
+      ["gameday", `/apps/gameday/${GAME}`, `/${GAME}`],
+      ["player", "/apps/player/schedule", "/apps/player/schedule"],
+      ["sharpening", "/s/0123456789AB", "/s/0123456789AB"],
+      ["admin", "/sessions", "/sessions"],
+    ] as const) {
+      const install = at(`${old}.sharpen.here`, "/");
+      const signIn = new URL(signInHref(path + "?guild=1", install));
+      expect(signIn.hostname).toBe("auth.sharpen.here");
+      expect(
+        loginReturnUrl(signIn.searchParams.get("next") ?? "", signIn.origin),
+      ).toBe(install.origin + local + "?guild=1");
+      const router = hostRewrite(install, false, ALL);
+      expect(
+        urlOf(
+          router?.output?.({ url: new URL(path + "?guild=1#ice", install) }),
+        ).href,
+      ).toBe(install.origin + local + "?guild=1#ice");
+      const other = old === "player" ? "/apps/gameday" : "/apps/player";
+      expect(
+        urlOf(router?.output?.({ url: new URL(other, install) })).hostname,
+      ).toBe(old === "player" ? "rally.sharpen.here" : "stride.sharpen.here");
+    }
+    expect(
+      loginReturnUrl("/apps?legacyInstall=1", "https://auth.sharpen.here"),
+    ).toBe("https://home.sharpen.here/");
+  });
+
   it("signs in on the auth host once auth serves", () => {
     const game = {
-      origin: "https://gameday.sharpen.here",
-      hostname: "gameday.sharpen.here",
+      origin: "https://rally.sharpen.here",
+      hostname: "rally.sharpen.here",
     };
     expect(signInHref("/apps/gameday", game, ALL)).toBe(
       "https://auth.sharpen.here/?next=%2Fapps%2Fgameday",
     );
     const admin = {
-      origin: "https://admin.sharpen.here",
-      hostname: "admin.sharpen.here",
+      origin: "https://frontoffice.sharpen.here",
+      hostname: "frontoffice.sharpen.here",
     };
     expect(signInHref("/dashboard", admin, ALL)).toBe(
       "https://auth.sharpen.here/?next=%2Fdashboard",
@@ -263,13 +298,13 @@ describe("legacy app paths on the apex", () => {
         at("sharpen.here", "/apps/gameday/team/lineup?guild=1"),
         GAMEDAY_OWNS,
       )?.href,
-    ).toBe("https://gameday.sharpen.here/apps/gameday/team/lineup?guild=1");
+    ).toBe("https://rally.sharpen.here/apps/gameday/team/lineup?guild=1");
     const player = new Set<HostRole>(["apex", "player"]);
     expect(
       legacyAppUrl(at("sharpen.here", "/apps/player/schedule"), player)?.href,
-    ).toBe("https://player.sharpen.here/apps/player/schedule");
+    ).toBe("https://stride.sharpen.here/apps/player/schedule");
     expect(legacyAppUrl(at("sharpen.here", "/apps/player"), player)?.href).toBe(
-      "https://player.sharpen.here/",
+      "https://stride.sharpen.here/",
     );
     expect(
       legacyAppUrl(at("sharpen.here", "/apps/player"), APEX_ONLY),
@@ -289,12 +324,12 @@ describe("legacy app paths on the apex", () => {
         at("sharpen.here", `/apps/gameday/${GAME}?guild=1`),
         GAMEDAY_OWNS,
       )?.href,
-    ).toBe(`https://gameday.sharpen.here/${GAME}?guild=1`);
+    ).toBe(`https://rally.sharpen.here/${GAME}?guild=1`);
     expect(
       legacyAppUrl(at("sharpen.here", "/apps/sharpening"), GAMEDAY_OWNS),
     ).toBeNull();
     expect(
-      legacyAppUrl(at("gameday.sharpen.here", "/apps/gameday"), GAMEDAY_OWNS),
+      legacyAppUrl(at("rally.sharpen.here", "/apps/gameday"), GAMEDAY_OWNS),
     ).toBeNull();
     expect(
       legacyAppUrl(at("sharpen.example", "/apps/gameday"), ALL),
@@ -308,12 +343,12 @@ describe("legacy notice", () => {
     const tab = legacyNotice(old, false, false, GAMEDAY_OWNS);
     expect(tab.action).toBe("redirect");
     expect(tab.action === "redirect" && tab.target.href).toBe(
-      "https://gameday.sharpen.here/apps/gameday/team/lineup",
+      "https://rally.sharpen.here/apps/gameday/team/lineup",
     );
     const installed = legacyNotice(old, false, true, GAMEDAY_OWNS);
-    expect(installed.action === "notice" && installed.name).toBe("Bench");
+    expect(installed.action === "notice" && installed.name).toBe("Rally");
     expect(installed.action === "notice" && installed.target.href).toBe(
-      "https://gameday.sharpen.here/apps/gameday/team/lineup",
+      "https://rally.sharpen.here/apps/gameday/team/lineup",
     );
     expect(legacyNotice(old, true, false, GAMEDAY_OWNS).action).toBe("none");
     expect(legacyNotice(old, true, true, GAMEDAY_OWNS).action).toBe("none");
@@ -327,14 +362,14 @@ describe("legacy notice", () => {
     );
     expect(notice.action === "notice" && notice.name).toBe("Stride");
     expect(notice.action === "notice" && notice.target.hostname).toBe(
-      "player.sharpen.here",
+      "stride.sharpen.here",
     );
   });
   it("does nothing today, on the app's own host, or in single-host mode", () => {
     expect(legacyNotice(old, false, false, APEX_ONLY).action).toBe("none");
     expect(
       legacyNotice(
-        "https://gameday.sharpen.here/apps/gameday/team/lineup",
+        "https://rally.sharpen.here/apps/gameday/team/lineup",
         false,
         false,
         ALL,

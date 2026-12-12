@@ -1,4 +1,4 @@
-import { APP_NAMES } from "./core/app-names.ts";
+import { APP_NAMES, appMarkPath } from "./core/app-names.ts";
 import { ownerOf, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { avatarUrl } from "./protocol.ts";
@@ -118,15 +118,18 @@ export function signInPage(
   const role = ownerOf(next);
   const app =
     role === "admin"
-      ? APP_NAMES.dashboard
+      ? "dashboard"
       : role === "player" || role === "gameday" || role === "sharpening"
-        ? APP_NAMES[role]
+        ? role
         : undefined;
+  const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
   return shell(
-    app ? `Sign in to ${app}` : "Sign in",
+    title,
     `${entryServer(server)}<div class="access-actions">${signInMethods.map((action) => action(next)).join("")}</div>`,
     200,
-    undefined,
+    app
+      ? `<div class="entry-person"><img src="${appMarkPath(app)}" alt="" width="36" height="36"><h1>${title}</h1></div>`
+      : undefined,
     origin,
   );
 }

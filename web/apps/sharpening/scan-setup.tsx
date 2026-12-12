@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useState } from "react";
+import { APP_NAMES, appMarkPath } from "../../../src/core/app-names";
 import {
   ApiError,
   embedded,
@@ -76,7 +77,12 @@ export function Scanner() {
   });
   if (embedded || !events.data)
     return (
-      <AppShell app="sharpening" title="Sharpening" label="Sharpening">
+      <AppShell
+        app="sharpening"
+        title={APP_NAMES.sharpening}
+        label={APP_NAMES.sharpening}
+        brand
+      >
         <div className="scan-state">
           {embedded ? (
             <ExternalLink
@@ -197,8 +203,27 @@ function RunSetup({
       />
     );
   return (
-    <AppShell app="sharpening" title="Sharpening" label="Skate label scanner">
-      <Sheet title="Scan setup" onClose={exit} className="sheet--setup">
+    <AppShell
+      app="sharpening"
+      title={APP_NAMES.sharpening}
+      label="Skate label scanner"
+    >
+      <Sheet
+        title="Scan setup"
+        onClose={exit}
+        className="sheet--setup"
+        titleContent={
+          <div className="app-sheet-title">
+            <img
+              src={appMarkPath("sharpening")}
+              width="28"
+              height="28"
+              alt={APP_NAMES.sharpening}
+            />
+            <strong>Scan setup</strong>
+          </div>
+        }
+      >
         {servers.length > 1 && !directCode && (
           <Field label="Server">
             <Options

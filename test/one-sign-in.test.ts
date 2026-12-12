@@ -17,10 +17,10 @@ const HOSTS = [
   "go.sharpen.here",
   "auth.sharpen.here",
   "home.sharpen.here",
-  "admin.sharpen.here",
-  "gameday.sharpen.here",
-  "player.sharpen.here",
-  "sharpening.sharpen.here",
+  "frontoffice.sharpen.here",
+  "rally.sharpen.here",
+  "stride.sharpen.here",
+  "grind.sharpen.here",
   "docs.sharpen.here",
 ];
 const at = (host: string, path: string) => `https://${host}${path}`;
@@ -100,7 +100,7 @@ describe("one sign-in on every host", () => {
       "sharpen_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
       "__Host-sharpen_login=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
     ]);
-    expect(done.headers.get("Location")).toBe("https://gameday.sharpen.here/");
+    expect(done.headers.get("Location")).toBe("https://rally.sharpen.here/");
   });
 
   it("starts on auth from every host but auth, the apex included, query kept", async () => {
@@ -134,8 +134,8 @@ describe("one sign-in on every host", () => {
   it("refuses OAuth on a non-auth host however the request is framed or sent", async () => {
     const hosts = [
       "sharpen.here",
-      "gameday.sharpen.here",
-      "gameday.sharpen.localhost:8787",
+      "rally.sharpen.here",
+      "rally.sharpen.localhost:8787",
     ];
     for (const host of hosts)
       for (const path of [
@@ -177,19 +177,19 @@ describe("one sign-in on every host", () => {
 
   it("ends a round trip on the host and page that asked", async () => {
     const asked: Record<string, string> = {
-      "gameday.sharpen.here": "/apps/gameday?guild=100000000000000001",
-      "player.sharpen.here": "/apps/player",
-      "sharpening.sharpen.here": "/apps/sharpening",
-      "admin.sharpen.here": "/dashboard",
+      "rally.sharpen.here": "/apps/gameday?guild=100000000000000001",
+      "stride.sharpen.here": "/apps/player",
+      "grind.sharpen.here": "/apps/sharpening",
+      "frontoffice.sharpen.here": "/dashboard",
       "home.sharpen.here": "/apps",
       "go.sharpen.here": "/go",
     };
     const landed: Record<string, string> = {
-      "gameday.sharpen.here":
-        "https://gameday.sharpen.here/?guild=100000000000000001",
-      "player.sharpen.here": "https://player.sharpen.here/",
-      "sharpening.sharpen.here": "https://sharpening.sharpen.here/",
-      "admin.sharpen.here": "https://admin.sharpen.here/",
+      "rally.sharpen.here":
+        "https://rally.sharpen.here/?guild=100000000000000001",
+      "stride.sharpen.here": "https://stride.sharpen.here/",
+      "grind.sharpen.here": "https://grind.sharpen.here/",
+      "frontoffice.sharpen.here": "https://frontoffice.sharpen.here/",
       "home.sharpen.here": "https://home.sharpen.here/",
       "go.sharpen.here": "https://go.sharpen.here/",
     };
@@ -208,17 +208,17 @@ describe("one sign-in on every host", () => {
     for (const [next, landed] of [
       [
         `/apps/gameday/${game}?${server}`,
-        `https://gameday.sharpen.here/${game}?${server}`,
+        `https://rally.sharpen.here/${game}?${server}`,
       ],
       [
         `/apps/player/profile?${server}`,
-        `https://player.sharpen.here/apps/player/profile?${server}`,
+        `https://stride.sharpen.here/apps/player/profile?${server}`,
       ],
       [
         `/profile?id=${USER}&${server}`,
-        `https://admin.sharpen.here/profile?id=${USER}&${server}`,
+        `https://frontoffice.sharpen.here/profile?id=${USER}&${server}`,
       ],
-      [`/rules?${server}`, `https://admin.sharpen.here/rules?${server}`],
+      [`/rules?${server}`, `https://frontoffice.sharpen.here/rules?${server}`],
     ] as const) {
       const { done } = await signIn("auth.sharpen.here", next);
       expect(done.headers.get("Location"), next).toBe(landed);
@@ -226,7 +226,7 @@ describe("one sign-in on every host", () => {
   });
 
   it("is accepted on every host, then ended on all by one sign-out", async () => {
-    const { done } = await signIn("gameday.sharpen.here", "/apps/gameday");
+    const { done } = await signIn("rally.sharpen.here", "/apps/gameday");
     const token = sessionOf(done);
     const cookie = sessionCookie(token);
     const domain = /Domain=([^;]+)/.exec(cookies(done)[0] ?? "")?.[1] ?? "";
@@ -239,11 +239,11 @@ describe("one sign-in on every host", () => {
       expect(response.status, host).toBe(200);
       csrf = ((await response.json()) as { csrf: string }).csrf;
     }
-    const out = await SELF.fetch(at("gameday.sharpen.here", "/api/logout"), {
+    const out = await SELF.fetch(at("rally.sharpen.here", "/api/logout"), {
       method: "POST",
       headers: {
         Cookie: cookie,
-        Origin: "https://gameday.sharpen.here",
+        Origin: "https://rally.sharpen.here",
         "Sec-Fetch-Site": "same-origin",
         "X-CSRF-Token": csrf,
         "Content-Type": "application/json",
@@ -285,9 +285,12 @@ describe("one sign-in on every host", () => {
     expect(cookies(out)[0]).toBe(
       "__Secure-sharpen_session=; Domain=sharpen.here; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
     );
-    const after = await SELF.fetch(at("admin.sharpen.here", "/api/session"), {
-      headers: { Cookie: cookie },
-    });
+    const after = await SELF.fetch(
+      at("frontoffice.sharpen.here", "/api/session"),
+      {
+        headers: { Cookie: cookie },
+      },
+    );
     expect(after.status).toBe(401);
   });
 
@@ -315,7 +318,7 @@ describe("one sign-in on every host", () => {
       `__Secure-sharpen_session=${sessionOf(dev.done)}; Domain=sharpen.localhost; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Lax`,
     );
     expect(dev.done.headers.get("Location")).toBe(
-      "https://gameday.sharpen.localhost/",
+      "https://rally.sharpen.localhost/",
     );
   });
 });
@@ -388,10 +391,10 @@ describe("writes must be same-origin", () => {
     );
     for (const headers of [
       { Origin: "https://home.sharpen.here" } as Record<string, string>,
-      { Origin: "https://gameday.sharpen.here", "Sec-Fetch-Site": "same-site" },
+      { Origin: "https://rally.sharpen.here", "Sec-Fetch-Site": "same-site" },
     ]) {
       const response = await SELF.fetch(
-        at("gameday.sharpen.here", "/auth/logout"),
+        at("rally.sharpen.here", "/auth/logout"),
         {
           method: "POST",
           headers: {
@@ -422,7 +425,7 @@ describe("writes must be same-origin", () => {
 describe("next never leaves the host table", () => {
   const hostile = [
     "https://evil.example/",
-    "https://gameday.sharpen.here/x",
+    "https://rally.sharpen.here/x",
     "//evil.example",
     "//home.sharpen.here/x",
     "/\\evil.example",
@@ -452,7 +455,7 @@ describe("next never leaves the host table", () => {
     const next = "/apps/gameday?guild=100000000000000001";
     const { done } = await signIn("sharpen.here", next);
     expect(done.headers.get("Location")).toBe(
-      "https://gameday.sharpen.here/?guild=100000000000000001",
+      "https://rally.sharpen.here/?guild=100000000000000001",
     );
   });
 });
@@ -460,7 +463,7 @@ describe("next never leaves the host table", () => {
 describe("a signed-out visit to an app host returns to the exact page", () => {
   it("goes through sign-in and comes back to the page asked for", async () => {
     const asked = "/apps/gameday?guild=100000000000000001";
-    for (const host of ["gameday.sharpen.here", "sharpen.here"]) {
+    for (const host of ["rally.sharpen.here", "sharpen.here"]) {
       const first = await SELF.fetch(
         at(host, `/signin?next=${encodeURIComponent(asked)}`),
         {
@@ -482,12 +485,12 @@ describe("a signed-out visit to an app host returns to the exact page", () => {
       );
       const { done } = await signIn(host, asked);
       expect(done.headers.get("Location"), host).toBe(
-        "https://gameday.sharpen.here/?guild=100000000000000001",
+        "https://rally.sharpen.here/?guild=100000000000000001",
       );
     }
   });
   it("serves an app host's own address as the page it stands for", async () => {
-    const response = await SELF.fetch(at("gameday.sharpen.here", "/"), {
+    const response = await SELF.fetch(at("rally.sharpen.here", "/"), {
       redirect: "manual",
     });
     expect(response.status).toBe(200);
@@ -532,25 +535,22 @@ describe("a planted second session cookie", () => {
   it("signs the request out when another person's valid session comes first", async () => {
     const mine = await token(USER, "mine");
     const theirs = await token("100000000000000042", "theirs");
-    const alone = await SELF.fetch(at("gameday.sharpen.here", "/api/session"), {
+    const alone = await SELF.fetch(at("rally.sharpen.here", "/api/session"), {
       headers: { Cookie: sessionCookie(theirs) },
     });
     expect(alone.status).toBe(200);
-    const planted = await SELF.fetch(
-      at("gameday.sharpen.here", "/api/session"),
-      {
-        headers: {
-          Cookie: `${sessionCookie(theirs)}; ${sessionCookie(mine)}`,
-        },
+    const planted = await SELF.fetch(at("rally.sharpen.here", "/api/session"), {
+      headers: {
+        Cookie: `${sessionCookie(theirs)}; ${sessionCookie(mine)}`,
       },
-    );
+    });
     expect(planted.status).toBe(401);
   });
   it("expires every copy: at /, each parent and the path itself", async () => {
     const a = await token(USER, "a");
     const b = await token(USER, "b");
     const planted = await SELF.fetch(
-      at("gameday.sharpen.here", "/api/team/game"),
+      at("rally.sharpen.here", "/api/team/game"),
       { headers: { Cookie: `${sessionCookie(a)}; ${sessionCookie(b)}` } },
     );
     const domain = "Domain=sharpen.here; ";
@@ -568,7 +568,7 @@ describe("a planted second session cookie", () => {
   });
   it("keeps duplicates signed out when full cleanup exceeds its budget", async () => {
     const response = await SELF.fetch(
-      at("gameday.sharpen.here", `/api/${"parent/".repeat(256)}`),
+      at("rally.sharpen.here", `/api/${"parent/".repeat(256)}`),
       { headers: { Cookie: `${sessionCookie("a")}; ${sessionCookie("b")}` } },
     );
     expect(cookies(response)).toEqual([]);
@@ -576,7 +576,7 @@ describe("a planted second session cookie", () => {
   it("writes no path that could end the attribute", async () => {
     const a = await token(USER, "a");
     const response = await SELF.fetch(
-      at("gameday.sharpen.here", "/api/x;evil=1/y"),
+      at("rally.sharpen.here", "/api/x;evil=1/y"),
       { headers: { Cookie: `${sessionCookie(a)}; ${sessionCookie(a)}` } },
     );
     for (const c of cookies(response)) expect(c).not.toContain("evil");

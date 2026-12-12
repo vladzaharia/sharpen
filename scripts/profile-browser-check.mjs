@@ -2304,11 +2304,11 @@ try {
           .click();
         const gameDay = new URL(
           await page
-            .getByRole("menuitem", { name: "Bench", exact: true })
+            .getByRole("menuitem", { name: "Rally", exact: true })
             .getAttribute("href"),
         );
         // Game Day lives on its own host, at the root.
-        assert.equal(gameDay.hostname.split(".")[0], "gameday");
+        assert.equal(gameDay.hostname.split(".")[0], "rally");
         assert.equal(gameDay.pathname, "/");
         assert.equal(gameDay.searchParams.get("team"), team.id);
         assert.equal(gameDay.searchParams.get("guild"), guildId);

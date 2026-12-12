@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { LayoutGrid } from "lucide-react";
 import type { ReactNode } from "react";
 import { MY_APPS } from "../../src/copy";
-import type { AppId } from "../../src/core/app-names";
+import { APP_NAMES, type AppId, appMarkPath } from "../../src/core/app-names";
 import { Sheet } from "../ui";
 
 /** The full-screen app frame: header, content, dock, and the bottom sheets. */
@@ -35,10 +35,20 @@ export function AppShell({
         (brand && (
           <header className="app-header">
             <img
-              src="/brand/four-reverse.svg"
+              src={
+                app === "launcher"
+                  ? "/brand/four-reverse.svg"
+                  : appMarkPath(app)
+              }
               width="28"
               height="28"
-              alt="Sharpen"
+              alt={
+                app === "launcher"
+                  ? "Sharpen"
+                  : title === APP_NAMES[app]
+                    ? ""
+                    : APP_NAMES[app]
+              }
             />
             <h1>{title}</h1>
           </header>

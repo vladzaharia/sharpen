@@ -615,10 +615,10 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("Line 2, left wing").waitFor();
   // The shell carries the Game Day link; the page adds none of its own.
   assert.equal(
-    await page.locator(".pgame").getByRole("link", { name: "Bench" }).count(),
+    await page.locator(".pgame").getByRole("link", { name: "Rally" }).count(),
     0,
   );
-  await page.locator("header").getByRole("link", { name: "Bench" }).waitFor();
+  await page.locator("header").getByRole("link", { name: "Rally" }).waitFor();
   await page.getByText("No goalie").waitFor();
 
   // Answer: version rides along.

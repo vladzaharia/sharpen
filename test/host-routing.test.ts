@@ -11,10 +11,10 @@ const HOSTS = [
   "go.sharpen.here",
   "auth.sharpen.here",
   "home.sharpen.here",
-  "admin.sharpen.here",
-  "gameday.sharpen.here",
-  "player.sharpen.here",
-  "sharpening.sharpen.here",
+  "frontoffice.sharpen.here",
+  "rally.sharpen.here",
+  "stride.sharpen.here",
+  "grind.sharpen.here",
 ];
 const GAME = "123e4567-e89b-42d3-a456-426614174000";
 const LABEL = "0123456789AB";
@@ -51,8 +51,8 @@ describe("production HTTPS", () => {
       expect(location, host).toBe(`https://${host}/`);
     }
     const path = "//other.example/game?guild=100000000000000001";
-    expect((await answer(`http://gameday.sharpen.here${path}`)).location).toBe(
-      `https://gameday.sharpen.here${path}`,
+    expect((await answer(`http://rally.sharpen.here${path}`)).location).toBe(
+      `https://rally.sharpen.here${path}`,
     );
   });
 
@@ -67,7 +67,7 @@ describe("production HTTPS", () => {
   });
 
   it("upgrades a write before consuming its body or cleaning up cookies", async () => {
-    const request = new Request("http://player.sharpen.here/api/logout", {
+    const request = new Request("http://stride.sharpen.here/api/logout", {
       method: "POST",
       headers: {
         Cookie: `${sessionCookie("first")}; ${sessionCookie("second")}`,
@@ -81,25 +81,25 @@ describe("production HTTPS", () => {
     );
     expect(response.status).toBe(308);
     expect(response.headers.get("Location")).toBe(
-      "https://player.sharpen.here/api/logout",
+      "https://stride.sharpen.here/api/logout",
     );
     expect(response.headers.getSetCookie()).toEqual([]);
     expect(request.bodyUsed).toBe(false);
   });
 
   it("upgrades production health, preserves local HTTP, and refuses unowned hosts", async () => {
-    const secure = "https://gameday.sharpen.here/health";
-    const plaintext = await answer("http://gameday.sharpen.here/health");
+    const secure = "https://rally.sharpen.here/health";
+    const plaintext = await answer("http://rally.sharpen.here/health");
     expect(plaintext.status).toBe(308);
     expect(plaintext.location).toBe(secure);
     expect(
       (
-        await answer("https://gameday.sharpen.here/", {
+        await answer("https://rally.sharpen.here/", {
           headers: { "X-Forwarded-Proto": "http" },
         })
       ).status,
     ).toBe(200);
-    for (const host of ["gameday.sharpen.localhost:8787", "127.0.0.1:8787"])
+    for (const host of ["rally.sharpen.localhost:8787", "127.0.0.1:8787"])
       expect((await answer(`http://${host}/`)).status, host).toBe(200);
     const unknown = await answer("http://app.sharpen.here/");
     expect(unknown.status).toBe(404);
@@ -123,13 +123,13 @@ describe("redirect table", () => {
       "go signin",
     ],
     [
-      "https://gameday.sharpen.here/signin?next=%2Fapps%2Fgameday",
+      "https://rally.sharpen.here/signin?next=%2Fapps%2Fgameday",
       "https://auth.sharpen.here/?next=%2Fapps%2Fgameday",
       301,
       "gameday signin",
     ],
     [
-      "https://admin.sharpen.here/signin",
+      "https://frontoffice.sharpen.here/signin",
       "https://auth.sharpen.here/",
       301,
       "admin signin",
@@ -150,55 +150,55 @@ describe("redirect table", () => {
     // dashboard paths
     [
       "https://sharpen.here/dashboard",
-      "https://admin.sharpen.here/",
+      "https://frontoffice.sharpen.here/",
       301,
       "apex dashboard",
     ],
     [
       "https://sharpen.here/sessions?x=1",
-      "https://admin.sharpen.here/sessions?x=1",
+      "https://frontoffice.sharpen.here/sessions?x=1",
       301,
       "apex sessions",
     ],
     [
       "https://sharpen.here/settings/team",
-      "https://admin.sharpen.here/settings/team",
+      "https://frontoffice.sharpen.here/settings/team",
       301,
       "apex settings",
     ],
     [
       "https://sharpen.here/teams/abc",
-      "https://admin.sharpen.here/teams/abc",
+      "https://frontoffice.sharpen.here/teams/abc",
       301,
       "apex team",
     ],
     [
       "https://sharpen.here/platform",
-      "https://admin.sharpen.here/platform",
+      "https://frontoffice.sharpen.here/platform",
       301,
       "apex platform",
     ],
     [
       "https://sharpen.here/setup",
-      "https://admin.sharpen.here/setup",
+      "https://frontoffice.sharpen.here/setup",
       301,
       "apex setup",
     ],
     [
-      "https://admin.sharpen.here/dashboard",
-      "https://admin.sharpen.here/",
+      "https://frontoffice.sharpen.here/dashboard",
+      "https://frontoffice.sharpen.here/",
       301,
       "admin dashboard",
     ],
     [
       "https://sharpen.here/rules?guild=100000000000000002",
-      "https://admin.sharpen.here/rules?guild=100000000000000002",
+      "https://frontoffice.sharpen.here/rules?guild=100000000000000002",
       301,
       "apex rulebook editor",
     ],
     [
-      "https://player.sharpen.here/profile?guild=100000000000000002&id=100000000000000041",
-      "https://admin.sharpen.here/profile?guild=100000000000000002&id=100000000000000041",
+      "https://stride.sharpen.here/profile?guild=100000000000000002&id=100000000000000041",
+      "https://frontoffice.sharpen.here/profile?guild=100000000000000002&id=100000000000000041",
       302,
       "dashboard person",
     ],
@@ -218,38 +218,38 @@ describe("redirect table", () => {
     // /apps/<id> on home or admin
     [
       "https://home.sharpen.here/apps/gameday?guild=1",
-      "https://gameday.sharpen.here/?guild=1",
+      "https://rally.sharpen.here/?guild=1",
       301,
       "home gameday",
     ],
     [
-      "https://admin.sharpen.here/apps/sharpening",
-      "https://sharpening.sharpen.here/",
+      "https://frontoffice.sharpen.here/apps/sharpening",
+      "https://grind.sharpen.here/",
       301,
       "admin sharpening",
     ],
     [
       "https://home.sharpen.here/apps/player",
-      "https://player.sharpen.here/",
+      "https://stride.sharpen.here/",
       301,
       "home player",
     ],
     [
-      `https://admin.sharpen.here/apps/gameday/${GAME}`,
-      `https://gameday.sharpen.here/${GAME}`,
+      `https://frontoffice.sharpen.here/apps/gameday/${GAME}`,
+      `https://rally.sharpen.here/${GAME}`,
       301,
       "admin game",
     ],
     // profile and labels
     [
       "https://sharpen.here/profile",
-      "https://player.sharpen.here/",
+      "https://stride.sharpen.here/",
       301,
       "apex profile",
     ],
     [
       `https://sharpen.here/s/${LABEL}`,
-      `https://sharpening.sharpen.here/s/${LABEL}`,
+      `https://grind.sharpen.here/s/${LABEL}`,
       302,
       "label",
     ],
@@ -267,7 +267,7 @@ describe("redirect table", () => {
       "home auth",
     ],
     [
-      "https://admin.sharpen.here/auth/callback?code=1",
+      "https://frontoffice.sharpen.here/auth/callback?code=1",
       "https://auth.sharpen.here/auth/callback?code=1",
       302,
       "admin auth",
@@ -280,12 +280,17 @@ describe("redirect table", () => {
       "terms",
     ],
     [
-      "https://gameday.sharpen.here/privacy",
+      "https://rally.sharpen.here/privacy",
       "https://sharpen.here/privacy",
       301,
       "privacy",
     ],
-    ["https://admin.sharpen.here/bot", "https://sharpen.here/bot", 301, "bot"],
+    [
+      "https://frontoffice.sharpen.here/bot",
+      "https://sharpen.here/bot",
+      301,
+      "bot",
+    ],
     // /index.html
     [
       "https://sharpen.here/index.html",
@@ -294,39 +299,39 @@ describe("redirect table", () => {
       "apex index",
     ],
     [
-      "https://gameday.sharpen.here/index.html?x=1",
-      "https://gameday.sharpen.here/?x=1",
+      "https://rally.sharpen.here/index.html?x=1",
+      "https://rally.sharpen.here/?x=1",
       302,
       "gameday index",
     ],
     // a path a host does not own
     [
-      "https://gameday.sharpen.here/settings",
-      "https://admin.sharpen.here/settings",
+      "https://rally.sharpen.here/settings",
+      "https://frontoffice.sharpen.here/settings",
       302,
       "gameday settings",
     ],
     [
-      "https://player.sharpen.here/sessions",
-      "https://admin.sharpen.here/sessions",
+      "https://stride.sharpen.here/sessions",
+      "https://frontoffice.sharpen.here/sessions",
       302,
       "player sessions",
     ],
     [
-      `https://admin.sharpen.here/s/${LABEL}`,
-      `https://sharpening.sharpen.here/s/${LABEL}`,
+      `https://frontoffice.sharpen.here/s/${LABEL}`,
+      `https://grind.sharpen.here/s/${LABEL}`,
       302,
       "admin label",
     ],
     [
       "https://auth.sharpen.here/dashboard?x=1",
-      "https://admin.sharpen.here/?x=1",
+      "https://frontoffice.sharpen.here/?x=1",
       302,
       "auth dashboard",
     ],
     [
-      "https://gameday.sharpen.localhost/settings?guild=1",
-      "https://admin.sharpen.localhost/settings?guild=1",
+      "https://rally.sharpen.localhost/settings?guild=1",
+      "https://frontoffice.sharpen.localhost/settings?guild=1",
       302,
       "dev host",
     ],
@@ -378,14 +383,18 @@ describe("the apex keeps the old app paths", () => {
 
 describe("each app is served on its own host", () => {
   for (const [host, path] of [
-    ["admin.sharpen.here", "/"],
-    ["admin.sharpen.here", "/sessions"],
-    ["gameday.sharpen.here", "/"],
-    ["gameday.sharpen.here", `/${GAME}`],
-    ["player.sharpen.here", "/"],
-    ["sharpening.sharpen.here", "/"],
-    ["sharpening.sharpen.here", `/s/${LABEL}`],
+    ["frontoffice.sharpen.here", "/"],
+    ["frontoffice.sharpen.here", "/sessions"],
+    ["rally.sharpen.here", "/"],
+    ["rally.sharpen.here", `/${GAME}`],
+    ["stride.sharpen.here", "/"],
+    ["grind.sharpen.here", "/"],
+    ["grind.sharpen.here", `/s/${LABEL}`],
     ["home.sharpen.here", "/?from=app"],
+    ["admin.sharpen.here", "/sessions"],
+    ["gameday.sharpen.here", `/${GAME}`],
+    ["player.sharpen.here", "/apps/player/schedule"],
+    ["sharpening.sharpen.here", `/s/${LABEL}`],
   ])
     it(`${host}${path}`, async () => {
       const { status, location, response } = await answer(
@@ -399,7 +408,7 @@ describe("each app is served on its own host", () => {
     });
 
   it("player root is the player app, not a redirect to the apex", async () => {
-    const { status, location } = await answer("https://player.sharpen.here/");
+    const { status, location } = await answer("https://stride.sharpen.here/");
     expect(status).toBe(200);
     expect(location).toBeNull();
   });
@@ -408,15 +417,15 @@ describe("each app is served on its own host", () => {
 describe("exemptions", () => {
   it("never redirects frame_id or iframe requests", async () => {
     for (const url of [
-      "https://admin.sharpen.here/settings?frame_id=1",
-      "https://gameday.sharpen.here/sessions?frame_id=1",
+      "https://frontoffice.sharpen.here/settings?frame_id=1",
+      "https://rally.sharpen.here/sessions?frame_id=1",
       "https://sharpen.here/dashboard?frame_id=1",
       "https://home.sharpen.here/terms?frame_id=1",
     ])
       expect((await answer(url)).location, url).toBeNull();
     for (const url of [
       "https://sharpen.here/dashboard",
-      "https://gameday.sharpen.here/settings",
+      "https://rally.sharpen.here/settings",
       "https://home.sharpen.here/apps/gameday",
     ])
       expect(
@@ -463,7 +472,7 @@ describe("exemptions", () => {
 
   it("leaves a POST alone on any host", async () => {
     const { status, location } = await answer(
-      "https://gameday.sharpen.here/signin",
+      "https://rally.sharpen.here/signin",
       {
         method: "POST",
         body: "{}",
@@ -501,7 +510,7 @@ describe("sign-in round trip through auth and back", () => {
   const asked = "/apps/gameday?guild=100000000000000001";
   it("an app host sends a signed-out visitor to auth with the page it asked for", async () => {
     const { location } = await answer(
-      `https://gameday.sharpen.here/signin?next=${encodeURIComponent(asked)}`,
+      `https://rally.sharpen.here/signin?next=${encodeURIComponent(asked)}`,
     );
     expect(location).toBe(
       `https://auth.sharpen.here/?next=${encodeURIComponent(asked)}`,
@@ -519,14 +528,14 @@ describe("sign-in round trip through auth and back", () => {
       { headers: { Cookie: await signedIn() } },
     );
     expect(location).toBe(
-      "https://gameday.sharpen.here/?guild=100000000000000001",
+      "https://rally.sharpen.here/?guild=100000000000000001",
     );
   });
 
   it("never sends a person to a host outside the table", async () => {
     const hostile = [
       "https://evil.example/",
-      "https://gameday.sharpen.here/x",
+      "https://rally.sharpen.here/x",
       "//evil.example",
       "//home.sharpen.here/x",
       "https://sharpen.here.evil.example/",
@@ -611,26 +620,26 @@ describe("host variants", () => {
     for (const host of [
       "go.sharpen.here.",
       "GO.Sharpen.Here",
-      "gameday.sharpen.here.",
+      "rally.sharpen.here.",
     ]) {
       const { status } = await answer(`https://${host}/no-such-page`);
       expect(status, host).toBe(404);
     }
     const dotted = await answer("https://sharpen.here./dashboard");
-    expect(dotted.location).toBe("https://admin.sharpen.here/");
+    expect(dotted.location).toBe("https://frontoffice.sharpen.here/");
     const upper = await answer("https://SHARPEN.HERE/dashboard");
-    expect(upper.location).toBe("https://admin.sharpen.here/");
+    expect(upper.location).toBe("https://frontoffice.sharpen.here/");
   });
 
   it("keeps the port out of the decision", async () => {
     const { location } = await answer("https://sharpen.here:8443/dashboard");
-    expect(location).toBe("https://admin.sharpen.here:8443/");
+    expect(location).toBe("https://frontoffice.sharpen.here:8443/");
   });
 
   it("answers 404 for a subdomain of a role, on every path", async () => {
     for (const path of ["/", "/go", "/signin", "/dashboard", "/no-such-page"]) {
       const { status, location } = await answer(
-        `https://x.gameday.sharpen.here${path}`,
+        `https://x.rally.sharpen.here${path}`,
       );
       expect(status, path).toBe(404);
       expect(location, path).toBeNull();
@@ -651,8 +660,8 @@ describe("redirect chains end", () => {
     "https://home.sharpen.here/apps",
     "https://auth.sharpen.here/",
     "https://auth.sharpen.here/signin",
-    "https://gameday.sharpen.here/signin",
-    "https://gameday.sharpen.here/settings",
+    "https://rally.sharpen.here/signin",
+    "https://rally.sharpen.here/settings",
   ];
   const states = {
     "signed in": signedIn,

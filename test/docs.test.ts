@@ -289,7 +289,7 @@ describe("the guides under /docs", () => {
       "/start/apps",
       "http://docs.sharpen.localhost:8787",
     );
-    expect(dev.html).toContain('href="http://player.sharpen.localhost:8787/"');
+    expect(dev.html).toContain('href="http://stride.sharpen.localhost:8787/"');
     expect(dev.html).toContain(
       'href="http://docs.sharpen.localhost:8787/player"',
     );
@@ -299,7 +299,7 @@ describe("the guides under /docs", () => {
     const base = "https://docs.sharpen.here";
     for (const host of [
       "sharpen.here",
-      "admin.sharpen.here",
+      "frontoffice.sharpen.here",
       "auth.sharpen.here",
       "docs.sharpen.here",
     ]) {

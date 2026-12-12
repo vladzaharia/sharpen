@@ -21,7 +21,7 @@
 ## Surface by role
 
 - Players work in Discord. Every player action works there.
-- Captains and Alternates work in Discord and the Game Day app. Dashboard pages are not for them.
+- Captains and Alternates work in Discord and Rally. Dashboard pages are not for them.
 - Sharpeners work in Discord or the dashboard.
 - Managers and administrators work on the dashboard only. No settings, module switches, setup or other administration in Discord. A Discord refusal may link to the dashboard.
 - Before adding a Discord control, name the role it serves. If it is a manager or administrator action, build it on the dashboard only.

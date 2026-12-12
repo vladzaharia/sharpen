@@ -1,8 +1,8 @@
 # Sharpen
 
-Hockey team schedules, lineups, ice times and duties in Discord, with Stride for players, Bench for captains, Grind for sharpening and Front Office for administration.
+Hockey team schedules, lineups, ice times and duties in Discord, with Stride for players, Rally for captains and assistant captains, Grind for sharpening and Front Office for administration.
 
-Guides: [docs.sharpen.here](https://docs.sharpen.here/). Front Office: [admin.sharpen.here](https://admin.sharpen.here). [Emoji gallery](https://sharpen.here/emojis), [Terms](https://sharpen.here/terms), and [Privacy](https://sharpen.here/privacy) are public.
+Open [Stride](https://stride.sharpen.here/), [Rally](https://rally.sharpen.here/), [Grind](https://grind.sharpen.here/) or [Front Office](https://frontoffice.sharpen.here/). Read the [guides](https://docs.sharpen.here/). [Emoji gallery](https://sharpen.here/emojis), [Terms](https://sharpen.here/terms), and [Privacy](https://sharpen.here/privacy) are public.
 
 The emoji gallery includes service icons, ring photos, hollow sizes, jersey numbers, and team logos as they are added. Search or filter the collection, download PNGs (GIFs for animated emojis), or copy a registered emoji for Discord. New application emojis appear automatically; local assets are discovered during builds.
 

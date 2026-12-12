@@ -19,6 +19,7 @@ import {
   useState,
 } from "react";
 import { APP_NAMES } from "../../../src/core/app-names";
+import { legacyAppOrigin, originOf } from "../../../src/hosts";
 import { labelCode } from "../../../src/labels";
 import { CANONICAL_ORIGIN } from "../../../src/origin";
 import type { Profile } from "../../../src/profiles";
@@ -62,7 +63,13 @@ function parseCode(input: string) {
   const text = input.trim();
   if (!text) throw new Error(CODE_ERROR);
   if (/^https?:/i.test(text)) {
-    const code = labelCode(text, [location.origin, CANONICAL_ORIGIN]);
+    const legacy = legacyAppOrigin(location.origin, "sharpening");
+    const code = labelCode(text, [
+      location.origin,
+      CANONICAL_ORIGIN,
+      originOf(location.origin, "sharpening"),
+      ...(legacy ? [legacy] : []),
+    ]);
     if (!code) throw new Error(SCAN_ERROR);
     return code;
   }

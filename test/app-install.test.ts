@@ -2,6 +2,7 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { appManifest } from "../src/app-install";
 import { APPS as ALL_APPS } from "../src/core/apps";
+import { originOf } from "../src/hosts";
 
 /** The apps that pin to a home screen. */
 const APPS = ALL_APPS.flatMap((app) =>
@@ -23,8 +24,8 @@ describe("app manifests", () => {
     expect(response.headers.get("cache-control")).toBe("public, max-age=3600");
     expect(await response.json()).toEqual({
       id: "/apps/gameday",
-      name: "Bench",
-      short_name: "Bench",
+      name: "Rally",
+      short_name: "Rally",
       start_url: "/apps/gameday",
       scope: "/apps/gameday",
       display: "standalone",
@@ -85,11 +86,11 @@ describe("app manifests", () => {
 
 describe("app document head", () => {
   it.each([
-    ["https://player.sharpen.here/profile", "player", "Stride"],
-    ["https://gameday.sharpen.here/", "gameday", "Bench"],
-    ["https://sharpening.sharpen.here/", "sharpening", "Grind"],
-    ["https://admin.sharpen.here/", "dashboard", "Front Office"],
-    ["https://admin.sharpen.here/settings", "dashboard", "Front Office"],
+    ["https://stride.sharpen.here/profile", "player", "Stride"],
+    ["https://rally.sharpen.here/", "gameday", "Rally"],
+    ["https://grind.sharpen.here/", "sharpening", "Grind"],
+    ["https://frontoffice.sharpen.here/", "dashboard", "Front Office"],
+    ["https://frontoffice.sharpen.here/settings", "dashboard", "Front Office"],
   ])("%s shows its own mark in a tab or bookmark", async (url, id, name) => {
     const html = await (await SELF.fetch(url)).text();
     expect(html).toContain(`<title>${name}</title>`);
@@ -101,7 +102,7 @@ describe("app document head", () => {
     "/apps/gameday",
     "/apps/gameday/abc",
     "/apps/gameday/team/players?team=x",
-  ])("%s carries the Bench head", async (path) => {
+  ])("%s carries the Rally head", async (path) => {
     const response = await get(path);
     expect(response.headers.get("content-type")).toContain("text/html");
     const html = await response.text();
@@ -112,7 +113,7 @@ describe("app document head", () => {
       '<link rel="apple-touch-icon" sizes="180x180" href="/app-icons/gameday/180.png">',
     );
     expect(html).toContain(
-      '<meta name="apple-mobile-web-app-title" content="Bench">',
+      '<meta name="apple-mobile-web-app-title" content="Rally">',
     );
     expect(html).toContain(
       '<meta name="mobile-web-app-capable" content="yes">',
@@ -123,7 +124,7 @@ describe("app document head", () => {
     expect(html).toContain(
       '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
     );
-    expect(html).toContain("<title>Bench</title>");
+    expect(html).toContain("<title>Rally</title>");
   });
 
   it.each([
@@ -208,8 +209,11 @@ describe("app document head", () => {
 });
 
 describe("host-rooted manifests", () => {
-  const hosted = (id: string, path: string) =>
-    SELF.fetch(`https://${id}.sharpen.here${path}`, { redirect: "manual" });
+  const hosted = (id: (typeof APPS)[number]["id"], path: string) =>
+    SELF.fetch(
+      `${originOf("https://sharpen.here", id === "dashboard" ? "admin" : id)}${path}`,
+      { redirect: "manual" },
+    );
 
   it.each(APPS.map(({ id }) => id))(
     "%s serves a manifest rooted at its host",
@@ -244,7 +248,7 @@ describe("host-rooted manifests", () => {
     },
   );
 
-  it.each(["sharpen.here", "go", "auth", "home", "admin"])(
+  it.each(["sharpen.here", "go", "auth", "home", "frontoffice", "admin"])(
     "%s has no host manifest",
     async (name) => {
       const host = name === "sharpen.here" ? name : `${name}.sharpen.here`;

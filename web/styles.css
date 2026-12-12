@@ -2502,6 +2502,12 @@
   .menu-account .select-trigger {
     flex: 1 1 100%;
   }
+  .app-sheet-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: var(--text-lg);
+  }
   .layer-heading .scan-identity {
     flex: 1 1 12rem;
     min-width: 0;

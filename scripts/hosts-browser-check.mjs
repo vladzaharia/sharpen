@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import net from "node:net";
 import { chromium } from "playwright";
-import { publicUrl } from "../src/hosts.ts";
+import { legacyAppOrigin, loginReturnUrl, originOf } from "../src/hosts.ts";
 
 // The multi-host flow on *.sharpen.localhost names. Chromium resolves them to loopback and the Worker reads the Host header, so a preview runs in dev host mode.
 // It proves: an unsigned visit to Game Day ends at the auth host, and the Worker's /auth/discord starts Discord sign-in with the auth host's redirect_uri; one session cookie holds on the admin, player, home and Game Day hosts; signing out from My apps clears the session on the others; the launcher sends a person with one app to that app's host and links each app of several to its own host.
@@ -69,7 +69,7 @@ for (let tries = 0; ; tries++) {
   await new Promise((resolve) => setTimeout(resolve, 1000));
 }
 const at = (role, path = "/") =>
-  `${preview.protocol}//${role}.sharpen.localhost:${preview.port}${path}`;
+  `${originOf(`${preview.protocol}//sharpen.localhost:${preview.port}`, role)}${path}`;
 const sign = (payload) => {
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
@@ -86,7 +86,7 @@ const app = (id, name, route, context) => ({
   servers: [{ ...server, context, today: false }],
 });
 const sharpening = app("sharpening", "Grind", "/apps/sharpening", "Walk-in");
-const gameday = app("gameday", "Bench", "/apps/gameday", "Blue Team");
+const gameday = app("gameday", "Rally", "/apps/gameday", "Blue Team");
 const dashboard = app("dashboard", "Front Office", "/dashboard", "Manager");
 
 const browser = await chromium.launch({ headless: true });
@@ -121,7 +121,7 @@ try {
       return route.fulfill({
         status: 302,
         headers: {
-          Location: publicUrl(
+          Location: loginReturnUrl(
             url.searchParams.get("next") || "/go",
             url.origin,
           ),
@@ -132,15 +132,18 @@ try {
   );
 
   // An unsigned visit returns through auth to the same app, page and server.
-  for (const [role, path] of [
+  for (const [role, path, legacy] of [
     ["gameday", "/"],
     ["gameday", `/123e4567-e89b-42d3-a456-426614174000?guild=${guild}`],
     ["player", `/apps/player/profile?guild=${guild}`],
     ["admin", `/profile?guild=${guild}&id=100000000000000041`],
     ["admin", `/rules?guild=${guild}`],
+    ["gameday", `/123e4567-e89b-42d3-a456-426614174000?guild=${guild}`, true],
   ]) {
     await context.clearCookies();
-    const destination = at(role, path);
+    const destination = legacy
+      ? legacyAppOrigin(at(role), role) + path
+      : at(role, path);
     await page.goto(destination, { waitUntil: "commit" });
     await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
     await page.locator('a[href^="/auth/discord"]').first().click();
@@ -151,7 +154,7 @@ try {
   for (const role of ["admin", "player", "home", "gameday"]) {
     await page.goto(at(role, "/?from=app"));
     await page.waitForLoadState("networkidle");
-    assert.equal(hostOf(page), `${role}.sharpen.localhost`, `${role} stayed`);
+    assert.equal(hostOf(page), new URL(at(role)).hostname, `${role} stayed`);
     const status = await page.evaluate(
       async () => (await fetch("/api/session")).status,
     );
@@ -181,7 +184,7 @@ try {
     if (name === "one app") {
       await visit.waitForURL(
         (url) =>
-          url.hostname === "sharpening.sharpen.localhost" &&
+          url.hostname === "grind.sharpen.localhost" &&
           url.searchParams.get("guild") === guild,
       );
     } else {
@@ -200,9 +203,9 @@ try {
           items.map((item) => new URL(item.href).hostname),
         );
       assert.ok(
-        links.includes("gameday.sharpen.localhost") &&
-          links.includes("sharpening.sharpen.localhost") &&
-          links.includes("admin.sharpen.localhost"),
+        links.includes("rally.sharpen.localhost") &&
+          links.includes("grind.sharpen.localhost") &&
+          links.includes("frontoffice.sharpen.localhost"),
         `launcher links ${links}`,
       );
     }

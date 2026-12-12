@@ -514,7 +514,7 @@ describe("roster and forfeit alerts", () => {
           id: `ca:${id}`,
         } as never);
         const buttons = JSON.stringify(message?.components);
-        expect(buttons).toContain('"label":"Bench"');
+        expect(buttons).toContain('"label":"Rally"');
         expect(buttons).toContain('"label":"Rule"');
         expect(buttons).toMatch(/gameday/);
         expect(buttons).toContain(":rules");

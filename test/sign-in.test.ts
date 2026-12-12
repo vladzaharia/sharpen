@@ -177,7 +177,7 @@ describe("return destination", () => {
       "/%5cevil.example",
       "/apps%0d%0aX:y",
       `/dashboard?${"a".repeat(300)}`,
-      "https://gameday.sharpen.here/x",
+      "https://rally.sharpen.here/x",
       "//home.sharpen.here/x",
       "https://sharpen.here.evil.example/",
       "/%2F%2Fevil.example",

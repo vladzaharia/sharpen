@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const apps = [
   { id: "player", name: "Stride" },
-  { id: "gameday", name: "Bench" },
+  { id: "gameday", name: "Rally" },
   { id: "sharpening", name: "Grind" },
 ];
 

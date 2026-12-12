@@ -18,12 +18,26 @@ const SUBDOMAINS: Record<Exclude<HostRole, "apex">, string> = {
   go: "go",
   auth: "auth",
   home: "home",
-  admin: "admin",
-  gameday: "gameday",
-  player: "player",
-  sharpening: "sharpening",
+  admin: "frontoffice",
+  gameday: "rally",
+  player: "stride",
+  sharpening: "grind",
   docs: "docs",
 };
+
+/** Existing installs keep their origin, including their offline work and push subscription. */
+export const LEGACY_APP_HOSTS = [
+  "admin",
+  "gameday",
+  "player",
+  "sharpening",
+] as const;
+export const PRODUCTION_DOMAINS = [
+  APEX,
+  ...[...Object.values(SUBDOMAINS), ...LEGACY_APP_HOSTS].map(
+    (label) => `${label}.${APEX}`,
+  ),
+];
 
 /** A hostname in lower case without one trailing dot, so `go.sharpen.here.` is `go.sharpen.here`. */
 const bareHost = (hostname: string) =>
@@ -49,7 +63,7 @@ export function hostRole(hostname: string): HostRole | null {
   const role = (Object.keys(SUBDOMAINS) as (keyof typeof SUBDOMAINS)[]).find(
     (key) => SUBDOMAINS[key] === label,
   );
-  return role ?? null;
+  return role ?? LEGACY_APP_HOSTS.find((legacy) => legacy === label) ?? null;
 }
 
 /** Every role, apex first. */
@@ -157,6 +171,19 @@ export function originOf(origin: string, role: HostRole): string {
   return url.origin;
 }
 
+/** The original app origin, shared by old home-screen installs and their local data. */
+export function legacyAppOrigin(
+  origin: string,
+  role: HostRole,
+): string | undefined {
+  const url = new URL(origin);
+  const mode = hostMode(url.hostname);
+  if (mode === "single" || !LEGACY_APP_HOSTS.some((legacy) => legacy === role))
+    return undefined;
+  url.hostname = `${role}.${rootOf(mode)}`;
+  return url.origin;
+}
+
 /** The redirect URI for a sign-in asked on `origin`: always the auth host's callback, or the one origin in single-host mode. The host comes from the fixed table, never from the request. */
 export function callbackUrl(origin: string): string {
   return `${originOf(origin, "auth")}/auth/callback`;
@@ -203,7 +230,27 @@ export function authUrl(
   const named = server
     ? `&guild=${server.guild}${server.sig ? `&sig=${server.sig}` : ""}`
     : "";
+  if (legacyAppOrigin(origin, ownerOf(next)) === origin) {
+    const returnPath = new URL(next, origin);
+    returnPath.searchParams.set("legacyInstall", "1");
+    next = returnPath.pathname + returnPath.search;
+  }
   return `${originOf(origin, "auth")}${path}?next=${encodeURIComponent(next)}${named}`;
+}
+
+/** Finish sign-in on the originating install when it uses the former address of this same app. */
+export function loginReturnUrl(next: string, origin: string): string {
+  const path = new URL(next, origin);
+  if (!path.searchParams.has("legacyInstall")) return publicUrl(next, origin);
+  const legacy =
+    path.searchParams.get("legacyInstall") === "1"
+      ? legacyAppOrigin(origin, ownerOf(next))
+      : undefined;
+  path.searchParams.delete("legacyInstall");
+  const target = publicUrl(path.pathname + path.search, origin);
+  if (!legacy) return target;
+  const local = new URL(target, origin);
+  return legacy + local.pathname + local.search;
 }
 
 /** The address an app opens at, in one server when `guild` is given. Apps are served where `publicUrl` puts them; when an app moves to its own host, this is the one place that follows. */

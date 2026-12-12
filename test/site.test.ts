@@ -89,18 +89,17 @@ describe("the marketing page at /", () => {
   it("pairs all four app marks with their names and links to their own hosts", async () => {
     const html = await (await SELF.fetch("https://sharpen.here/")).text();
     for (const [id, name, host] of [
-      ["player", "Stride", "player"],
-      ["gameday", "Bench", "gameday"],
-      ["sharpening", "Grind", "sharpening"],
-      ["dashboard", "Front Office", "admin"],
+      ["player", "Stride", "stride"],
+      ["gameday", "Rally", "rally"],
+      ["sharpening", "Grind", "grind"],
+      ["dashboard", "Front Office", "frontoffice"],
     ]) {
       const row = html.match(
         new RegExp(
           `<a class="app-link" href="https://${host}\\.sharpen\\.here/"[^>]*>[\\s\\S]*?</a>`,
         ),
       )?.[0];
-      const mark = id === "gameday" ? "alternate" : "mark";
-      expect(row).toContain(`src="/app-icons/${id}/${mark}.svg"`);
+      expect(row).toContain(`src="/app-icons/${id}/mark.svg"`);
       expect(row).toContain(`>${name}</h3>`);
     }
     for (const url of [

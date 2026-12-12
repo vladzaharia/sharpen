@@ -16,7 +16,7 @@ describe("canonical origin", () => {
       "https://sharpen.here/s/0123456789AB",
     );
     expect(webUrl("/apps/sharpening", "100000000000000555")).toBe(
-      `https://sharpening.sharpen.here/?guild=100000000000000555&sig=${signServer(env.SESSION_SECRET, "100000000000000555")}`,
+      `https://grind.sharpen.here/?guild=100000000000000555&sig=${signServer(env.SESSION_SECRET, "100000000000000555")}`,
     );
   });
   it("accepts label URLs on allowed origins and refuses other hosts", () => {
@@ -40,7 +40,7 @@ describe("links the bot posts carry the server", () => {
   const signed = `?guild=${guild}&sig=${signServer(env.SESSION_SECRET, guild)}`;
   it("through the one link function, in a server and in a direct message", () => {
     expect(withWebOrigin(undefined, guild, () => webUrl("/dashboard"))).toBe(
-      `https://admin.sharpen.here/${signed}`,
+      `https://frontoffice.sharpen.here/${signed}`,
     );
     const link = withWebOrigin(undefined, guild, () => dmRows())[0]
       ?.components[0];
@@ -58,11 +58,11 @@ describe("links the bot posts carry the server", () => {
     await runInDurableObject(stub, async (_, state) => {
       state.storage.kv.put("guild-id", guild);
       expect(forServer(state.storage, () => webUrl("/games/g1"))).toBe(
-        `https://admin.sharpen.here/games/g1${signed}`,
+        `https://frontoffice.sharpen.here/games/g1${signed}`,
       );
       state.storage.kv.put("guild-id", "not-a-server");
       expect(forServer(state.storage, () => webUrl("/games/g1"))).toBe(
-        "https://admin.sharpen.here/games/g1",
+        "https://frontoffice.sharpen.here/games/g1",
       );
     });
   });
@@ -70,7 +70,7 @@ describe("links the bot posts carry the server", () => {
     const stub = namespace().getByName("member-directory");
     await runInDurableObject(stub, async (_, state) => {
       expect(forServer(state.storage, () => webUrl("/games/g1"))).toBe(
-        "https://admin.sharpen.here/games/g1",
+        "https://frontoffice.sharpen.here/games/g1",
       );
     });
   });
@@ -80,7 +80,7 @@ describe("links the bot posts carry the server", () => {
       async (_, state) => {
         expect(state.storage.kv.get("guild-id")).toBeUndefined();
         expect(forServer(state.storage, () => webUrl("/games/g1"))).toBe(
-          "https://admin.sharpen.here/games/g1",
+          "https://frontoffice.sharpen.here/games/g1",
         );
       },
     );
@@ -91,12 +91,12 @@ describe("every Discord link kind", () => {
   const guild = "100000000000000555";
   const game = "0b1e4f0a-1c2d-4e3f-8a9b-0123456789ab";
   const kinds: [string, string, string][] = [
-    ["dashboard page", "/league", "admin.sharpen.here"],
-    ["dashboard home", "/dashboard", "admin.sharpen.here"],
-    ["Game Day game", `/apps/gameday/${game}`, "gameday.sharpen.here"],
-    ["Game Day", "/apps/gameday", "gameday.sharpen.here"],
-    ["Player app", "/apps/player/profile", "player.sharpen.here"],
-    ["Sharpening", "/apps/sharpening", "sharpening.sharpen.here"],
+    ["dashboard page", "/league", "frontoffice.sharpen.here"],
+    ["dashboard home", "/dashboard", "frontoffice.sharpen.here"],
+    ["Game Day game", `/apps/gameday/${game}`, "rally.sharpen.here"],
+    ["Game Day", "/apps/gameday", "rally.sharpen.here"],
+    ["Player app", "/apps/player/profile", "stride.sharpen.here"],
+    ["Sharpening", "/apps/sharpening", "grind.sharpen.here"],
     ["home and launcher", "/", "go.sharpen.here"],
     ["sign-in", "/signin", "auth.sharpen.here"],
   ];
@@ -110,7 +110,7 @@ describe("every Discord link kind", () => {
   );
   it("a scanner label's address lands on its owning host and is not redirected", () => {
     const url = publicUrl("/s/0123456789AB", CANONICAL_ORIGIN);
-    expect(new URL(url).host).toBe("sharpening.sharpen.here");
+    expect(new URL(url).host).toBe("grind.sharpen.here");
     expect(hostRedirect(new Request(url), new URL(url))).toBeNull();
   });
   it("one origin keeps every link as it is", () => {
