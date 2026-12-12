@@ -54,7 +54,7 @@ export function RowList({
   children: ReactNode;
 }) {
   const wide = [
-    cells.check && "1.1rem",
+    cells.check && "44px",
     cells.lead && "32px",
     "minmax(0, 1fr)",
     cells.badge && "auto",
@@ -62,10 +62,10 @@ export function RowList({
     cells.last && "var(--control-height)",
   ].filter(Boolean);
   const narrow = [
-    cells.check && "1.1rem",
+    cells.check && "44px",
     cells.lead && "32px",
     "minmax(0, 1fr)",
-    cells.last && "var(--control-height)",
+    cells.last && "var(--list-end-width, var(--control-height))",
   ].filter(Boolean);
   const textColumn = 1 + (cells.check ? 1 : 0) + (cells.lead ? 1 : 0);
   return (
@@ -109,8 +109,12 @@ export function ListRow({
   name: ReactNode;
   /** The one dim line under the name. */
   meta?: ReactNode;
-  open?: ReactElement<{ className?: string; children?: ReactNode }>;
-  check?: ReactNode;
+  open?: ReactElement<{
+    className?: string;
+    children?: ReactNode;
+    "aria-describedby"?: string;
+  }>;
+  check?: ReactElement<{ id?: string }>;
   lead?: ReactNode;
   badge?: ReactNode;
   action?: ReactNode;
@@ -121,20 +125,33 @@ export function ListRow({
 }) {
   const cells = useContext(Cells);
   const metaId = useId();
+  const checkId = check?.props.id ?? `${metaId}-check`;
   const title = <span className="list-row__name">{name}</span>;
   return (
     // biome-ignore lint/a11y/noRedundantRoles: list-style none drops list semantics in Safari
     <li role="listitem" className={`list-row ${className}`} data-tour={tour}>
-      {cells.check && <span className="list-row__check">{check}</span>}
+      {cells.check &&
+        (check ? (
+          <label className="list-row__check" htmlFor={checkId}>
+            {cloneElement(check, { id: checkId })}
+          </label>
+        ) : (
+          <span className="list-row__check" />
+        ))}
       {cells.lead && <span className="list-row__lead">{lead}</span>}
       <span className="list-row__text">
         {open
           ? cloneElement(
               open,
               {
-                className: "list-row__open",
-                ...(meta ? { "aria-describedby": metaId } : {}),
-              } as { className: string },
+                className: ["list-row__open", open.props.className]
+                  .filter(Boolean)
+                  .join(" "),
+                "aria-describedby":
+                  [open.props["aria-describedby"], meta && metaId]
+                    .filter(Boolean)
+                    .join(" ") || undefined,
+              },
               title,
             )
           : title}
