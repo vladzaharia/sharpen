@@ -27,6 +27,7 @@ export {
   LineDiagram,
   type RinkPosition,
   type RinkSlot,
+  rinkLines,
   rinkPositionForSlot,
   TacticalRink,
 } from "./rink";

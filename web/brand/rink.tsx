@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react";
 import { runningLateWords } from "../../src/copy";
+import { slotKind, slotLine } from "../../src/team/lineup-slots";
 import { JerseyDisc } from "./jersey-disc";
 import { useChangeMotion } from "./motion";
 
@@ -23,6 +24,42 @@ export function rinkPositionForSlot(slot: string): RinkPosition | null {
   if (/^P\d+R$/.test(slot)) return "RD";
   if (/^G\d+$/.test(slot)) return "G";
   return null;
+}
+
+/** A shared goalie appears on each line. A second goalie or pair only
+ * belongs to its own line, even when the next line has a vacancy. */
+export function rinkLines(slots: readonly string[], choice?: number) {
+  const ice = slots.filter((slot) => rinkPositionForSlot(slot) !== null);
+  const goalies = ice.filter((slot) => slotKind(slot) === "goal");
+  const numbered = ice.filter(
+    (slot) => slotKind(slot) !== "goal" || goalies.length > 1,
+  );
+  const numbers = [...new Set(numbered.map(slotLine))].sort((a, b) => a - b);
+  const line = choice && numbers.includes(choice) ? choice : numbers[0];
+  return {
+    line,
+    options: numbers.map((number) => {
+      const unit = numbered.filter((slot) => slotLine(slot) === number);
+      const label = unit.some((slot) => slotKind(slot) === "line")
+        ? "Line"
+        : unit.some((slot) => slotKind(slot) === "pair")
+          ? "Pair"
+          : "Goalie";
+      return { number, label: `${label} ${number}` };
+    }),
+    positions: new Map(
+      ice.flatMap((slot) => {
+        const position = rinkPositionForSlot(slot);
+        if (
+          !position ||
+          (slotLine(slot) !== line &&
+            !(position === "G" && goalies.length === 1))
+        )
+          return [];
+        return [[slot, position] as const];
+      }),
+    ),
+  };
 }
 
 /** Beside a written position. If only the role is known, highlight both

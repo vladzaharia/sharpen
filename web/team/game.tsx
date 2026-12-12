@@ -3,20 +3,15 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import {
   CalendarDays,
   ClipboardPen,
-  DoorOpen,
-  MapPin,
   Pencil,
   RefreshCw,
-  Shirt,
   Star,
   Trophy,
-  X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   LEAGUE_CHECK_AGAIN,
   LEAGUE_CHECKING_AGAIN,
-  lockerRoomName,
   OPEN_IN_DISCORD,
   RESULT_SAVE,
   RESULT_SAVED,
@@ -25,31 +20,29 @@ import {
 import { APP_NAMES } from "../../src/core/app-names";
 import type { readGame } from "../../src/team/games";
 import { restorable } from "../../src/team/restorable";
-import {
-  type Fact,
-  FactsRow,
-  GameHero,
-  motionClass,
-  SegmentScore,
-  SegmentTime,
-} from "../brand";
+import { type Fact, GameHero, gameDay } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
+import { ListRow, PageActions, RowList } from "../list";
 import { useOwnProfilePath } from "../own-profile";
+import { RowMenuItem } from "../row-menu";
+import { useSessionClock } from "../session-clock";
 import {
   Button,
   ConfirmDialog,
+  Empty,
   Failure,
   Form,
   Modal,
-  PageHeading,
+  Notice,
   Panel,
+  Pending,
   StatusBadge,
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
-import { calledOffKey, clock, dayLabel, stamp } from "./format";
+import { calledOffKey, dayLabel, stamp } from "./format";
 import { EditGameForm, type ScheduleError } from "./game-form";
 import { LineupEmpty, LineupSheet, WhosIn } from "./game-roster";
 import { ResultFields, readResult, resultDefaults } from "./result-form";
@@ -70,7 +63,7 @@ const KINDS: Record<string, string> = {
 
 export function GamePage() {
   const { gameId } = useParams({ from: "/games/$gameId" });
-  const { guild, operator } = useWorkspace();
+  const { guild, manager } = useWorkspace();
   const mine = useOwnProfilePath(guild);
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team-game", gameId],
@@ -79,25 +72,52 @@ export function GamePage() {
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
+  const start = query.data?.starts_at;
+  const scheduled = query.data?.status === "scheduled";
+  const now = useSessionClock(
+    scheduled && start !== undefined
+      ? [
+          { startsAt: start },
+          { startsAt: (Math.floor(Date.now() / 60_000) + 1) * 60 },
+        ]
+      : [],
+    query.data?.timeZone,
+  );
+  // A page left open through puck drop needs a fresh result grant from the server.
+  const { refetch } = query;
+  const before = scheduled && start !== undefined && !started(start, now);
+  const waiting = useRef<string | null>(null);
+  useEffect(() => {
+    if (!before && scheduled && waiting.current === gameId) void refetch();
+    waiting.current = before ? gameId : null;
+  }, [before, gameId, refetch, scheduled]);
+  if (query.isPending)
+    return (
+      <div className="app-content">
+        <Pending page />
+      </div>
+    );
   if (query.isError && query.data === undefined)
     return (
-      <Failure
-        error={query.error}
-        retry={() => void query.refetch()}
-        action={
-          <Link
-            className="button"
-            to={operator ? "/games" : mine}
-            search={scopedSearch({}, guild)}
-          >
-            {operator ? "Games" : "My profile"}
-          </Link>
-        }
-      />
+      <div className="app-content">
+        <Failure
+          error={query.error}
+          retry={() => void query.refetch()}
+          action={
+            <Link
+              className="button"
+              to={manager ? "/games" : mine}
+              search={scopedSearch({}, guild)}
+            >
+              {manager ? "Games" : "My profile"}
+            </Link>
+          }
+        />
+      </div>
     );
   return (
     <QueryContent query={query}>
-      {(data) => <GameView data={data} />}
+      {(data) => <GameView key={data.id} data={data} now={now} />}
     </QueryContent>
   );
 }
@@ -110,7 +130,7 @@ const opponentName = (data: Game) =>
   data.opponent ||
   (data.kind === "practice" ? "practice" : "TBD");
 
-function GameView({ data }: { data: Game }) {
+function GameView({ data, now }: { data: Game; now: number }) {
   const { guild } = useWorkspace();
   const navigate = useNavigate();
   const write = useWrite(guild, data.csrf, "team");
@@ -121,8 +141,6 @@ function GameView({ data }: { data: Game }) {
   const cancelled = calledOffStatus !== null;
   const postponed = data.status === "postponed";
   const canRestore = restorable(data);
-  // One reading of the clock decides "started" for the hero and for the Enter result button.
-  const [now] = useState(() => Math.floor(Date.now() / 1000));
   const live = !cancelled && data.status !== "final";
   const mayEnter =
     data.mayEnterResult &&
@@ -132,10 +150,13 @@ function GameView({ data }: { data: Game }) {
   // A called-off game and a practice have no result to show.
   const scored = !cancelled && data.kind !== "practice";
   const goals = scored ? (data.resultInfo.goals ?? []) : [];
+  const teamName = data.team?.name ?? "Team";
   const title =
     data.kind === "practice"
-      ? `${data.team?.name ?? "Team"} practice`
-      : `${data.team?.name ?? "Team"} vs ${opponentName(data)}`;
+      ? `${teamName} practice`
+      : data.home === 0
+        ? `${opponentName(data)} vs ${teamName}`
+        : `${teamName} vs ${opponentName(data)}`;
   const heading = `${dayLabel(data.starts_at, data.timeZone)} ${
     data.kind === "practice" ? "practice" : `vs ${opponentName(data)}`
   }`;
@@ -153,93 +174,166 @@ function GameView({ data }: { data: Game }) {
   const cardPosted = data.posts.some(
     (post) => post.key !== "result" && post.state === "posted",
   );
-  const act = (payload: object, done: string, close = true) =>
+  const feedback = `${guild}:game:${data.id}`;
+  const act = (
+    payload: { action: string; key?: string },
+    done: string,
+    close = true,
+  ) => {
+    const scope = `${feedback}:${payload.key ?? payload.action}`;
     write.mutate(
       { id: data.id, ...payload },
       {
         onSuccess: () => {
           if (close) setDialog(undefined);
-          toast(done);
+          toast(done, close ? "success" : "neutral", scope);
         },
-        onError: (error) => toast(error.message, "error"),
+        onError: (error) => {
+          if (!close) toast(error.message, "error", scope);
+        },
       },
     );
+  };
+  const check = () =>
+    act({ action: "game-check-again" }, LEAGUE_CHECKING_AGAIN, false);
+  const open = (next: NonNullable<typeof dialog>) => {
+    write.reset();
+    setDialog(next);
+  };
+  const note = [
+    data.kind === "scrimmage" || data.kind === "playoff"
+      ? KINDS[data.kind]
+      : null,
+    data.home == null || data.kind === "practice"
+      ? null
+      : data.home
+        ? "Home"
+        : "Away",
+    data.season,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <>
-      <PageHeading title={title}>
-        {calledOffStatus && <StatusBadge status={calledOffStatus} />}
-        <div className="game-actions">
-          {mayEnter && (
-            <Button onClick={() => setDialog("result")}>
-              <ClipboardPen size={16} aria-hidden />
-              {resultAction(data.goals_for !== null)}
-            </Button>
-          )}
-          {data.checkable && (
-            <Button
-              disabled={write.isPending || data.checkedToday}
-              onClick={() =>
-                act(
-                  { action: "game-check-again" },
-                  LEAGUE_CHECKING_AGAIN,
-                  false,
-                )
+      <GameSummary data={data} cancelled={cancelled} now={now} />
+      <div className="app-content game-work">
+        <div className="game-toolbar">
+          {note && <strong>{note}</strong>}
+          <div className="actions">
+            <PageActions
+              menuLabel="Game actions"
+              primary={
+                mayEnter ? (
+                  <Button
+                    variant="primary"
+                    disabled={write.isPending}
+                    onClick={() => open("result")}
+                  >
+                    <ClipboardPen size={16} aria-hidden />
+                    {resultAction(data.goals_for !== null)}
+                  </Button>
+                ) : live ? (
+                  <Button
+                    variant="primary"
+                    disabled={write.isPending}
+                    onClick={() => open("edit")}
+                  >
+                    <Pencil size={16} aria-hidden />
+                    Edit
+                  </Button>
+                ) : canRestore ? (
+                  <Button
+                    variant="primary"
+                    disabled={write.isPending}
+                    onClick={() => open("restore")}
+                  >
+                    Restore game
+                  </Button>
+                ) : data.checkable ? (
+                  <Button
+                    variant="primary"
+                    disabled={write.isPending || data.checkedToday}
+                    onClick={check}
+                  >
+                    <RefreshCw size={16} aria-hidden />
+                    {LEAGUE_CHECK_AGAIN}
+                  </Button>
+                ) : null
               }
             >
-              <RefreshCw size={16} aria-hidden />
-              {LEAGUE_CHECK_AGAIN}
-            </Button>
-          )}
-          {live && (
-            <>
-              <Button onClick={() => setDialog("edit")}>
-                <Pencil size={16} aria-hidden />
-                Edit
-              </Button>
-              <Button variant="danger" onClick={() => setDialog("cancel")}>
-                <X size={16} aria-hidden />
-                Cancel game
-              </Button>
-            </>
-          )}
-          {canRestore && (
-            <Button variant="primary" onClick={() => setDialog("restore")}>
-              Restore game
-            </Button>
-          )}
+              {mayEnter && live && (
+                <RowMenuItem
+                  disabled={write.isPending}
+                  onClick={() => open("edit")}
+                >
+                  Edit
+                </RowMenuItem>
+              )}
+              {data.checkable && mayEnter && (
+                <RowMenuItem
+                  disabled={write.isPending || data.checkedToday}
+                  onClick={check}
+                >
+                  {LEAGUE_CHECK_AGAIN}
+                </RowMenuItem>
+              )}
+              {live && (
+                <RowMenuItem
+                  destructive
+                  disabled={write.isPending}
+                  onClick={() => open("cancel")}
+                >
+                  Cancel game
+                </RowMenuItem>
+              )}
+            </PageActions>
+          </div>
         </div>
-      </PageHeading>
-      <GameSummary data={data} cancelled={cancelled} now={now} />
-      <div className="game-panels">
-        <WhosIn roster={data.roster} counts={data.counts} open={live} />
-        <div className="game-side">
-          {data.lineup ? (
-            <LineupSheet lineup={data.lineup} roster={data.roster} />
-          ) : cancelled || data.status === "final" ? null : (
-            <LineupEmpty />
-          )}
-          <Panel title="Posts">
-            {visible.length === 0 ? (
-              <p className="empty">No posts.</p>
-            ) : (
-              <div className="record-list">
-                {visible.map((post) => (
-                  <div className="record" key={post.key}>
-                    <span className="record-label">
-                      <strong>{post.label}</strong>
-                      <span className="muted">
-                        {post.state === "failed" && post.error
+        <div className="game-panels">
+          <WhosIn roster={data.roster} counts={data.counts} open={live} />
+          <div className="game-side">
+            {data.lineup ? (
+              <LineupSheet lineup={data.lineup} roster={data.roster} />
+            ) : cancelled || data.status === "final" ? null : (
+              <LineupEmpty />
+            )}
+            {goals.length > 0 && (
+              <Panel title="Goals">
+                <ol className="game-goals">
+                  {goals.map((line, index) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: goal lines repeat and keep the sheet's order
+                    <li key={index}>{line}</li>
+                  ))}
+                </ol>
+              </Panel>
+            )}
+            <Panel title="Posts">
+              {visible.length === 0 ? (
+                <Empty>No posts.</Empty>
+              ) : (
+                <RowList label="Posts" cells={{ badge: true, action: true }}>
+                  {visible.map((post) => (
+                    <ListRow
+                      key={post.key}
+                      name={post.label}
+                      meta={
+                        post.state === "failed" && post.error
                           ? post.error
                           : post.at === null
                             ? "After final"
-                            : stamp(post.at, data.timeZone)}
-                      </span>
-                    </span>
-                    {post.state === "failed" && (
-                      <span className="actions">
-                        <StatusBadge status="post-failed" />
-                        {mayRetry && (
+                            : stamp(post.at, data.timeZone)
+                      }
+                      badge={
+                        post.state === "failed" ? (
+                          <StatusBadge status="post-failed" />
+                        ) : post.state === "retrying" ? (
+                          <StatusBadge status="retrying" />
+                        ) : null
+                      }
+                      action={
+                        post.state === "failed" && mayRetry ? (
                           <Button
+                            variant="primary"
                             disabled={write.isPending}
                             onClick={() =>
                               act(
@@ -251,41 +345,25 @@ function GameView({ data }: { data: Game }) {
                           >
                             Retry
                           </Button>
-                        )}
-                      </span>
-                    )}
-                    {post.state === "retrying" && (
-                      <StatusBadge status="retrying" />
-                    )}
-                    {post.state === "posted" &&
-                      post.channelId &&
-                      post.messageId && (
-                        <a
-                          className="button"
-                          href={`https://discord.com/channels/${data.guildId}/${post.channelId}/${post.messageId}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {OPEN_IN_DISCORD}
-                        </a>
-                      )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-          {goals.length > 0 && (
-            <Panel title="Goals">
-              <div className="record-list">
-                {goals.map((line, index) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: goal lines repeat and keep the sheet's order
-                  <div className="record" key={index}>
-                    {line}
-                  </div>
-                ))}
-              </div>
+                        ) : post.state === "posted" &&
+                          post.channelId &&
+                          post.messageId ? (
+                          <a
+                            className="button"
+                            href={`https://discord.com/channels/${data.guildId}/${post.channelId}/${post.messageId}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {OPEN_IN_DISCORD}
+                          </a>
+                        ) : null
+                      }
+                    />
+                  ))}
+                </RowList>
+              )}
             </Panel>
-          )}
+          </div>
         </div>
       </div>
       {dialog === "result" && (
@@ -356,100 +434,82 @@ export function GameSummary({
 }) {
   const us = {
     name: data.team?.name ?? "Team",
+    colour: data.colours?.team,
     logoUrl: data.team?.logo_emoji_id
       ? `/team-logos/${data.team.logo_emoji_id}.png`
       : null,
   };
   const them = {
     name: opponentName(data),
+    colour: data.colours?.opponent,
     logoUrl: data.opponentTeam?.logo_emoji_id
       ? `/team-logos/${data.opponentTeam.logo_emoji_id}.png`
       : data.opponentLogo,
   };
-  const away = data.home === 0;
-  const scored = data.goals_for !== null && data.goals_against !== null;
+  const practice = data.kind === "practice";
+  const away = !practice && data.home === 0;
+  const calledOff =
+    calledOffKey(data.status) ?? (cancelled ? "cancelled" : null);
+  const scored =
+    !calledOff &&
+    !practice &&
+    data.goals_for !== null &&
+    data.goals_against !== null;
+  const state = calledOff ?? (scored ? "final" : "scheduled");
   const day = dayLabel(data.starts_at, data.timeZone);
-  const today = !scored && !cancelled && day === dayLabel(now, data.timeZone);
-  const [time = "", period] = clock(data.starts_at, data.timeZone).split(/\s/);
-  const note = [
-    ...(data.kind === "scrimmage" || data.kind === "playoff"
-      ? [KINDS[data.kind]]
-      : []),
-    ...(data.home === null ? [] : [data.home ? "Home" : "Away"]),
-  ].join(" · ");
-  const top = scored
-    ? ["Final", ENDED_IN[data.decided_in ?? ""]].filter(Boolean).join(" · ")
-    : today
-      ? "Today"
-      : ((note || KINDS[data.kind]) ?? "Game");
-  const facts: Fact[] = [
-    { icon: CalendarDays, text: day },
-    ...(data.rink.trim() ? [{ icon: MapPin, text: data.rink.trim() }] : []),
-    ...(data.locker_room.trim()
-      ? [{ icon: DoorOpen, text: lockerRoomName(data.locker_room) }]
-      : []),
-    ...(data.jersey
-      ? [
-          {
-            icon: Shirt,
-            text: `${data.jersey === "dark" ? "Dark" : "Light"} jersey`,
-          },
-        ]
-      : []),
-    ...(data.season ? [{ icon: Trophy, text: data.season }] : []),
-    ...(data.resultInfo.mvp && !cancelled && data.kind !== "practice"
-      ? [{ icon: Star, text: `MVP ${data.resultInfo.mvp}` }]
-      : []),
-  ];
-  // Left and right follow the sides; with no side known (data.home null) it reads us, then them.
-  const homeScore = away ? data.goals_against : data.goals_for;
-  const awayScore = away ? data.goals_for : data.goals_against;
-  const moved = data.previous_starts_at !== null && !cancelled && !scored;
+  const facts: Fact[] = [];
+  // Relative dates on the dial still need an unambiguous calendar date.
+  if (
+    state === "scheduled" &&
+    !started(data.starts_at, now) &&
+    gameDay(data.starts_at, now, data.timeZone) !== day
+  )
+    facts.push({ icon: CalendarDays, text: day });
+  const endedIn = ENDED_IN[data.decided_in ?? ""];
+  if (scored && endedIn) facts.push({ icon: Trophy, text: endedIn });
+  if (data.resultInfo.mvp && !calledOff && !practice)
+    facts.push({ icon: Star, text: `MVP ${data.resultInfo.mvp}` });
+  const moved = data.previous_starts_at !== null && !calledOff && !scored;
   const unreported =
-    !scored &&
-    !cancelled &&
-    data.kind !== "practice" &&
-    started(data.starts_at, now) &&
-    !moved;
+    !scored && !calledOff && !practice && started(data.starts_at, now);
   return (
-    <section
-      className={`panel game-summary ${motionClass.enter}${cancelled ? " game-summary--off" : ""}`}
-    >
-      <GameHero
-        left={away ? them : us}
-        right={away ? us : them}
-        top={{ text: top }}
-        under={
-          scored ? (
-            <>
-              {data.resultInfo.score?.outcome}
-              {data.resultInfo.score?.unofficial && (
-                <>
-                  {data.resultInfo.score.outcome ? " · " : ""}
-                  <span className="muted">Unofficial</span>
-                </>
-              )}
-            </>
-          ) : moved && data.previous_starts_at !== null ? (
-            `Moved from ${stamp(data.previous_starts_at, data.timeZone)}`
-          ) : unreported ? (
-            "No result"
-          ) : undefined
-        }
-      >
-        {scored && homeScore !== null && awayScore !== null ? (
-          <span className={motionClass.pop}>
-            <SegmentScore home={homeScore} away={awayScore} />
-          </span>
-        ) : (
-          <SegmentTime
-            time={time}
-            period={period === "AM" || period === "PM" ? period : undefined}
-          />
-        )}
-      </GameHero>
-      <FactsRow items={facts} />
-    </section>
+    <GameHero
+      left={away ? them : us}
+      right={practice ? null : away ? us : them}
+      startsAt={data.starts_at}
+      now={now}
+      timeZone={data.timeZone}
+      state={state}
+      score={
+        scored
+          ? {
+              left: away ? data.goals_against : data.goals_for,
+              right: away ? data.goals_for : data.goals_against,
+            }
+          : null
+      }
+      rink={data.rink}
+      lockerRoom={data.locker_room}
+      jersey={data.jersey}
+      facts={facts}
+      under={
+        scored && data.resultInfo.score ? (
+          <>
+            <strong>{data.resultInfo.score.outcome}</strong>
+            {data.resultInfo.score.unofficial && (
+              <>
+                {data.resultInfo.score.outcome ? " · " : ""}
+                <span>Unofficial</span>
+              </>
+            )}
+          </>
+        ) : moved && data.previous_starts_at !== null ? (
+          `Moved from ${stamp(data.previous_starts_at, data.timeZone)}`
+        ) : unreported ? (
+          "No result"
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -459,7 +519,7 @@ function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
   const write = useWrite(guild, data.csrf, "team");
   return (
     <Modal
-      title="Enter result"
+      title={resultAction(data.goals_for !== null)}
       onClose={onClose}
       busy={write.isPending}
       footer={
@@ -489,11 +549,11 @@ function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
                 toast(RESULT_SAVED);
                 onClose();
               },
-              onError: (error) => toast(error.message, "error"),
             },
           );
         }}
       >
+        {write.error && <Notice tone="error">{write.error.message}</Notice>}
         <ResultFields
           us={data.team?.name ?? "Our goals"}
           them={opponentName(data)}

@@ -22,7 +22,8 @@ type HeroProps = {
 
 type MatchupProps = HeroProps & {
   left: CrestTeam;
-  right: CrestTeam;
+  /** Practices have a team and a clock, without an opponent. */
+  right: CrestTeam | null;
   lockerRoom?: string | null;
   jersey?: string | null;
 };
@@ -95,10 +96,15 @@ function Hero({
 export function GameHero(props: GameHeroProps) {
   const { left, right, rink, lockerRoom, jersey, headingId, under } = props;
   const Heading = props.heading ?? ("top" in props ? "h2" : "h1");
-  const teams = [
-    { ...left, name: left.name.trim() || "Team" },
-    { ...right, name: right.name.trim() || OPPONENT_FALLBACK },
-  ] as const;
+  const first = { ...left, name: left.name.trim() || "Team" };
+  const second = right && {
+    ...right,
+    name: right.name.trim() || OPPONENT_FALLBACK,
+  };
+  const teams = second ? [first, second] : [first];
+  const title = second
+    ? `${first.name} vs ${second.name}`
+    : `${first.name} practice`;
   const facts: Fact[] = [];
   if (lockerRoom?.trim())
     facts.push({ icon: DoorOpen, text: lockerRoomName(lockerRoom) });
@@ -122,7 +128,7 @@ export function GameHero(props: GameHeroProps) {
           data-long={teams.some((team) => team.name.length > 13) || undefined}
           id={headingId}
           tabIndex={headingId ? -1 : undefined}
-          aria-label={`${teams[0].name} vs ${teams[1].name}`}
+          aria-label={title}
         >
           {teams.map((team, i) => (
             <span
@@ -130,7 +136,10 @@ export function GameHero(props: GameHeroProps) {
               key={i === 0 ? "left" : "right"}
             >
               <Crest team={team} size={48} decorative />
-              <span className="game-hero__name">{team.name}</span>
+              <span className="game-hero__name">
+                {team.name}
+                {!second && " practice"}
+              </span>
             </span>
           ))}
         </Heading>

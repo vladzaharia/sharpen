@@ -1319,6 +1319,7 @@ function DashboardShell({
   const fullWidth =
     shell &&
     (teamScoped(pathname) ||
+      (pathname.startsWith("/games/") && on("team")) ||
       (pathname.startsWith("/events/") && on("sharpening")));
   const serverPicker = (
     <StaffServer servers={servers} onSelect={selectServer} />

@@ -1,8 +1,8 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { useMemo, useState } from "react";
-import { slotKind, slotLine } from "../../../src/team/lineup-slots";
-import { type RinkSlot, rinkPositionForSlot, TacticalRink } from "../../brand";
+import { slotKind } from "../../../src/team/lineup-slots";
+import { type RinkSlot, rinkLines, TacticalRink } from "../../brand";
 import { plural } from "../../team/format";
 import { Button } from "../../ui";
 import { scopedSearch } from "../../workspace";
@@ -34,24 +34,15 @@ export function Tactics({
   const skaters = rows.filter((row) =>
     ["line", "pair"].includes(slotKind(row.slot)),
   );
-  const goals = rows.filter((row) => slotKind(row.slot) === "goal");
-  const lines = [
-    ...new Set(
-      [...skaters, ...(goals.length > 1 ? goals : [])].map((row) =>
-        slotLine(row.slot),
-      ),
-    ),
-  ].sort((a, b) => a - b);
-  const line = choice && lines.includes(choice) ? choice : lines[0];
+  const { line, options, positions } = rinkLines(
+    rows.map((row) => row.slot),
+    choice,
+  );
   const now = useNow();
   const frozen = game.status !== "scheduled" || now >= game.startsAt * 1000;
   const slots = rows.flatMap((row): RinkSlot[] => {
-    const position = rinkPositionForSlot(row.slot);
-    if (
-      !position ||
-      ((position !== "G" || goals.length > 1) && slotLine(row.slot) !== line)
-    )
-      return [];
+    const position = positions.get(row.slot);
+    if (!position) return [];
     const player = game.people.find((person) => person.id === row.personId);
     if (row.personId && !player) return [];
     const arrival =
@@ -79,25 +70,17 @@ export function Tactics({
           {plural(skaters.filter((row) => row.personId).length, "skater")}
         </span>
       </header>
-      {lines.length > 1 && (
+      {options.length > 1 && (
         <fieldset className="filter-chips gd-lines">
           <legend className="sr-only">Show line</legend>
           <div className="segmented segmented--fill">
-            {lines.map((n) => (
+            {options.map(({ number, label }) => (
               <Button
-                key={n}
-                aria-pressed={line === n}
-                onClick={() => setChoice(n)}
+                key={number}
+                aria-pressed={line === number}
+                onClick={() => setChoice(number)}
               >
-                {skaters.some(
-                  (row) =>
-                    slotKind(row.slot) === "line" && slotLine(row.slot) === n,
-                )
-                  ? "Line"
-                  : skaters.some((row) => slotLine(row.slot) === n)
-                    ? "Pair"
-                    : "Goalie"}{" "}
-                {n}
+                {label}
               </Button>
             ))}
           </div>

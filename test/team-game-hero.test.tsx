@@ -45,9 +45,46 @@ describe("game summary", () => {
     expect(html).toContain("Dark jersey");
     expect(html).not.toContain("Today");
   });
-  it("says Today on the day", () => {
-    expect(render(game(), STARTS - 3600)).toContain("Today");
+  it("uses the shared game clock and one heading for tonight's game", () => {
+    const html = render(game(), STARTS - 38 * 60);
+    expect(html).toContain("Tonight");
+    expect(html).toContain("Sat Dec 12");
+    expect(html).toContain("In 38 min");
+    expect(html.match(/data-lit="true"/g)).toHaveLength(38);
+    expect(html).toContain('aria-label="Ice Owls vs Northshore"');
+    expect(html.match(/<h[1-6] /g)).toHaveLength(1);
+    expect(html).toContain("<h1 ");
+    expect(
+      render(game({ starts_at: STARTS - 8 * 3600 }), STARTS - 9 * 3600),
+    ).toContain("Today");
   });
+  it("shows a practice with one team and a time, and no opponent or stale result", () => {
+    const html = render(
+      game({ kind: "practice", goals_for: 5, goals_against: 1 }),
+      STARTS - 1800,
+    );
+    expect(html).toContain('aria-label="Ice Owls practice"');
+    expect(html).not.toContain("Northshore");
+    expect(html).not.toContain("Final");
+    expect(html).toContain("In 30 min");
+  });
+  it.each(["cancelled", "postponed"])(
+    "strikes the time and hides a stale sheet when %s",
+    (status) => {
+      const html = render(
+        game({
+          status,
+          goals_for: 1,
+          goals_against: 4,
+          decided_in: "OT",
+          resultInfo: { mvp: "Old name", score: { outcome: "Lost" } },
+        }),
+        STARTS - 1800,
+      );
+      expect(html).toContain("<s>");
+      expect(html).not.toMatch(/Old name|Lost|Overtime|Final|In 30 min/);
+    },
+  );
   it("shows the score in segments once the game is final", () => {
     const html = render(
       game({

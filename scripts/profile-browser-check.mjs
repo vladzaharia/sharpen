@@ -3727,7 +3727,7 @@ try {
     // A scrimmage with a score and no league result: Edit result sends the score as the app does.
     // Under the digits: the outcome the digits do not say, and Unofficial only because the shared isUnofficial says so.
     await page
-      .locator(".game-summary", { hasText: /Lost · Unofficial/ })
+      .locator(".game-hero", { hasText: /Lost · Unofficial/ })
       .waitFor();
     assert.equal(await page.getByText("Lost 1–3").count(), 0);
     assert.equal(
@@ -3772,6 +3772,28 @@ try {
       })
       .waitFor();
     assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
+    assert.equal(
+      await page
+        .getByRole("heading", { name: "Ice Owls vs Fog Hawks", exact: true })
+        .count(),
+      1,
+    );
+    const matchup = page.locator("main .game-hero");
+    await matchup
+      .getByRole("heading", {
+        name: "Ice Owls vs Fog Hawks",
+        level: 1,
+        exact: true,
+      })
+      .waitFor();
+    const heroBox = await matchup.boundingBox();
+    const barBox = await page.locator(".office > .app-header").boundingBox();
+    assert.ok(Math.abs(heroBox.y - (barBox.y + barBox.height)) < 1);
+    assert.equal(heroBox.x, 0);
+    assert.equal(
+      heroBox.width,
+      await page.evaluate(() => document.documentElement.clientWidth),
+    );
     await page.getByRole("link", { name: "Open in Discord" }).waitFor();
     assert.equal(
       await page.locator("img.crest[src*='/league-logos/']").count(),
@@ -3806,12 +3828,23 @@ try {
     // The lineup by line and pair, with the open place shown.
     const ice = page.locator(".game-lineup");
     await ice.waitFor();
-    assert.deepEqual(await ice.locator(".game-line > h3").allTextContents(), [
-      "Line 1",
-      "Line 2",
-      "Pair 1",
-      "Goalies",
-    ]);
+    const rink = ice.locator(".tactical-rink");
+    await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
+    assert.equal(await rink.getByRole("button").count(), 0);
+    await ice.getByRole("button", { name: "Line 2", exact: true }).click();
+    await rink
+      .locator('[data-place="RW"][data-open]')
+      .getByText("Open", { exact: true })
+      .waitFor();
+    assert.equal(await rink.locator('[data-place="RD"]').count(), 0);
+    await rink.locator('[data-place="G"]').getByText("Vic Hart").waitFor();
+    await screenshot("game-line-two");
+    await ice.getByRole("button", { name: "Full lineup", exact: true }).click();
+    await ice.locator(".game-seat--open").waitFor();
+    assert.deepEqual(
+      await ice.locator(".game-line:visible > h3").allTextContents(),
+      ["Line 1", "Line 2", "Pair 1", "Goalies"],
+    );
     assert.equal(await ice.locator(".game-seat--open").count(), 1);
     assert.equal(await ice.locator(".jersey-disc--gap").count(), 1);
     // Who's in comes first, the lineup next, posts last; the two sit side by side only on a wide screen.
@@ -3825,6 +3858,29 @@ try {
         Math.abs(boxes[0].y - boxes[1].y) < 4 && boxes[0].x < boxes[1].x,
       );
     else assert.ok(boxes[0].y < boxes[1].y && boxes[1].y < boxes[2].y);
+    // A tab reopened at puck drop refreshes its result permission before showing the action.
+    const drop = gameDetail("g-next");
+    assert.equal(drop.mayEnterResult, false);
+    const grantAtDrop = (route) =>
+      route.fulfill({
+        json: {
+          ...drop,
+          mayEnterResult: true,
+          timeZone: "America/Los_Angeles",
+          csrf: "fixture-csrf",
+          guildId,
+        },
+      });
+    await page.route("**/api/team/game?*", grantAtDrop);
+    await page.evaluate((starts) => {
+      Date.now = () => starts * 1000;
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, drop.starts_at);
+    await page.locator(".game-hero__top", { hasText: /^Started$/ }).waitFor();
+    await page
+      .getByRole("button", { name: "Enter result", exact: true })
+      .waitFor();
+    await page.unroute("**/api/team/game?*", grantAtDrop);
     // Nobody has answered: one group, no In, a dimmed bar of No reply.
     await page.goto(`${origin}/games/g-held?guild=${guildId}`);
     await page.getByRole("heading", { name: /^No reply 15$/ }).waitFor();
@@ -3861,7 +3917,10 @@ try {
     assert.equal(gameEdited.rink, "Rink 4");
     assert.equal("date" in gameEdited, false);
     await page
-      .getByRole("button", { name: "Cancel game", exact: true })
+      .getByRole("button", { name: "Game actions", exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Cancel game", exact: true })
       .click();
     const cancelling = page.getByRole("dialog", {
       name: "Cancel Ice Owls vs Fog Hawks?",
@@ -3874,6 +3933,16 @@ try {
     await cancelling.waitFor({ state: "hidden" });
     assert.equal(gameCancelled.action, "game-cancel");
     await page.goto(`${origin}/games/g-cancelled?guild=${guildId}`);
+    // The dial names a cancelled game once. Its old time is struck, the stale sheet hidden.
+    await page.locator(".game-hero__top", { hasText: /^Cancelled$/ }).waitFor();
+    assert.equal(await page.getByText("Cancelled", { exact: true }).count(), 1);
+    await page.locator(".game-hero s time").waitFor();
+    assert.equal(await page.getByText("MVP Jane Doe").count(), 0);
+    assert.equal(
+      await page.getByRole("heading", { name: "Goals", exact: true }).count(),
+      0,
+    );
+    await page.goto(`${origin}/games?guild=${guildId}`);
     // One label and one tone per state: Cancelled is neutral, Post failed is an error.
     assert.match(
       (await page
@@ -3881,7 +3950,6 @@ try {
         .getAttribute("class")) ?? "",
       /badge--neutral/,
     );
-    await page.goto(`${origin}/games?guild=${guildId}`);
     assert.match(
       (await page
         .locator(".badge", { hasText: /^Post failed$/ })
@@ -4851,7 +4919,10 @@ try {
     await screenshot("manager-navigation");
     // A manager with no Sharpener role checks a finished league game again, as the dashboard sends it.
     await page.goto(`${origin}/games/g-last?guild=${guildId}`);
-    const again = page.getByRole("button", {
+    await page
+      .getByRole("button", { name: "Game actions", exact: true })
+      .click();
+    const again = page.getByRole("menuitem", {
       name: "Check again",
       exact: true,
     });
@@ -5079,6 +5150,12 @@ try {
       await links.getByRole("link", { name: "Games", exact: true }).count(),
       0,
     );
+    await page.goto(`${origin}/games/g-next?guild=${guildId}`);
+    await page
+      .locator(".app-content")
+      .getByText("Teams are off", { exact: true })
+      .waitFor();
+    assert.equal(await page.locator(".game-hero").count(), 0);
     managerSettings = false;
     await page.close();
   }
