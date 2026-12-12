@@ -441,12 +441,23 @@ try {
         bar.y >= 0 && bar.y + bar.height <= header.height,
         "every tab sits inside the header",
       );
-      await page.setViewportSize({ width: 820, height });
-      await screenshot("tablet-dock");
-      await page.setViewportSize({ width, height });
+      for (const next of [1100, 820, width]) {
+        await page.setViewportSize({ width: next, height });
+        await tabBar.getByRole("link", { name: "Settings" }).waitFor({
+          state: next === 820 ? "hidden" : "visible",
+        });
+        await screenshot(next === 820 ? "tablet-dock" : `header-${next}`);
+      }
     }
     const tabs = await tabBar.locator("a,button").all();
-    assert.equal(tabs.length, 5, "four destinations and More");
+    assert.deepEqual(await tabBar.locator("a, button").allTextContents(), [
+      "Overview",
+      "Games",
+      "Sessions",
+      ...(width > 820 ? ["Teams", "People", "Settings"] : []),
+      "Scan",
+      "More",
+    ]);
     for (const tab of tabs) {
       const box = await tab.boundingBox();
       assert.ok(box.height >= 44 && box.width >= 44, "tab tap target");

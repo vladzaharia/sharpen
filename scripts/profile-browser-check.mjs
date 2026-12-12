@@ -3462,10 +3462,12 @@ try {
         await sheet.getByRole("button", { name: "Close", exact: true }).click();
         await sheet.waitFor({ state: "hidden" });
       };
+      const wide = device === "desktop";
       assert.deepEqual(await bar.locator("a, button").allTextContents(), [
         "Overview",
         "Games",
         "Sessions",
+        ...(wide ? ["Teams", "People", "Settings"] : []),
         "Scan",
         "More",
       ]);
@@ -3473,8 +3475,7 @@ try {
       const more = await openMore();
       assert.deepEqual(await groupLinks(more, "Teams"), [
         "Players",
-        "People",
-        "Teams",
+        ...(wide ? [] : ["People", "Teams"]),
         "League",
         "Rules",
       ]);
@@ -3501,7 +3502,8 @@ try {
       const order = await more.locator(".nav-heading, a").allTextContents();
       assert.equal(order.at(0), "Teams");
       assert.ok(order.indexOf("Hollows") > order.indexOf("Sharpening"));
-      assert.ok(order.indexOf("Settings") > order.indexOf("Labels"));
+      assert.ok(order.indexOf("Sync history") > order.indexOf("Labels"));
+      assert.equal(order.includes("Settings"), !wide);
       assert.equal(await more.locator("a[aria-current=page]").count(), 0);
       await screenshot("navigation");
       await closeMore();
@@ -3514,8 +3516,10 @@ try {
       assert.deepEqual(await bar.locator("a, button").allTextContents(), [
         "Overview",
         "Sessions",
+        ...(wide ? ["People", "Settings"] : []),
         "Scan",
         "Hollows",
+        ...(wide ? ["Requests"] : []),
         "More",
       ]);
       assert.equal(await currentDestination(page), "Overview");
@@ -3671,7 +3675,11 @@ try {
     await screenshot("game-result");
     await page.goto(`${origin}/games/g-next?guild=${guildId}`);
     await page
-      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", exact: true })
+      .getByRole("heading", {
+        name: "Ice Owls vs Fog Hawks",
+        exact: true,
+        level: 1,
+      })
       .waitFor();
     assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
     await page.getByRole("link", { name: "Open in Discord" }).waitFor();
@@ -4681,7 +4689,7 @@ try {
       await page.goto(`${origin}${path}?guild=${guildId}`);
       await page
         .locator("main")
-        .getByRole("heading", { name: heading, exact: true })
+        .getByRole("heading", { name: heading, exact: true, level: 1 })
         .waitFor()
         .catch((error) => {
           throw new Error(`${device} ${path} did not show ${heading}`, {

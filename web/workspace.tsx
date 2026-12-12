@@ -1256,7 +1256,19 @@ function DashboardShell({
     });
   }
   const [refreshing, setRefreshing] = useState(false);
-  const { tabs, rest } = dashboardTabs(navigation);
+  // Read the actual location of the shared bar so text scaling and insets change
+  // the link count at precisely the same point as the container query.
+  const [wide, setWide] = useState(false);
+  const observeBar = useCallback((office: HTMLDivElement | null) => {
+    const bar = office?.querySelector(".app-nav");
+    if (!bar) return;
+    const measure = () => setWide(getComputedStyle(bar).position === "static");
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  const { tabs, rest } = dashboardTabs(navigation, wide);
   // The sheet opens on its list, not on a destination, so no page looks selected.
   const moreNav = useRef<HTMLElement>(null);
   const { pending: signingOut, signOut } = useSignOut();
@@ -1314,7 +1326,10 @@ function DashboardShell({
     if (value) galleryParams.set(key, value);
   const gallery = `/emojis?${galleryParams}`;
   return (
-    <div className={shell ? "office" : "office office-member"}>
+    <div
+      className={shell ? "office" : "office office-member"}
+      ref={shell ? observeBar : undefined}
+    >
       <a className="skip-link" href="#main">
         Skip to content
       </a>

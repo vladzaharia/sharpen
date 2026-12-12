@@ -217,6 +217,32 @@ describe("dashboard navigation", () => {
     expect(labels(tabs)).toEqual(["Overview", "Sessions", "Scan", "Hollows"]);
   });
 
+  it("gives administrators direct management links in the header and never duplicates them in More", () => {
+    const groups = operatorGroups({ scheduler: true, teams: on });
+    const { tabs, rest } = dashboardTabs(groups, true);
+    expect(labels(tabs)).toEqual([
+      "Overview",
+      "Games",
+      "Sessions",
+      "Teams",
+      "People",
+      "Settings",
+      "Scan",
+    ]);
+    expect(names(rest)).toEqual([
+      ["Teams", ["Players", "League", "Rules"]],
+      ["Sharpening", ["Hollows", "Requests", "Labels"]],
+      [null, ["Sync history"]],
+    ]);
+    const organizer = operatorGroups({
+      scheduler: true,
+      operator: false,
+      manager: false,
+      teams: on,
+    });
+    expect(labels(dashboardTabs(organizer, true).tabs)).toEqual(["Sessions"]);
+  });
+
   it("never lists a destination twice", () => {
     const groups = operatorGroups({ scheduler: false, teams: on });
     const { tabs, rest } = dashboardTabs(groups);

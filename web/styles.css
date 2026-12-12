@@ -4814,6 +4814,24 @@
   .office .app-nav > :is(a, button) {
     white-space: nowrap;
   }
+  @container app-header (min-width: 64rem) {
+    .office .app-nav {
+      gap: 0;
+      margin-inline-start: clamp(0px, 8cqi - 5rem, 1.5rem);
+    }
+    .office .app-nav > :is(a, button) {
+      padding-inline: clamp(6px, 4cqi - 2.5rem, 12px);
+      gap: 6px;
+    }
+  }
+  @container app-header (64rem <= inline-size < 73rem) {
+    .office .app-nav:has(> :nth-child(7)) > :is(a, button) {
+      padding-inline: 0.8rem;
+    }
+    .office .app-nav:has(> :nth-child(7)) > :is(a, button) > svg {
+      display: none;
+    }
+  }
   .office .header-team {
     max-inline-size: min(17rem, 100%);
   }
