@@ -239,6 +239,39 @@ describe("a number is forgotten when its owner is gone from the server", () => {
     expect(await phones()).toEqual(["x0"]);
   });
 
+  it("removes rink intentions only after a nonempty complete member pass", async () => {
+    await workshop().bootstrap(guildId);
+    const rows = (sql: SqlStorage) =>
+      sql
+        .exec<{ user_id: string }>(
+          "SELECT user_id FROM sp_going ORDER BY user_id",
+        )
+        .toArray()
+        .map((r) => r.user_id);
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO sp_arenas (pack_id, week_start, rink_id) VALUES ('seattle', '2026-12-14', 'kraken')",
+      );
+      for (const id of SNOW)
+        sql.exec(
+          "INSERT INTO sp_going (pack_id, week_start, rink_id, session_key, user_id, joined_at) VALUES ('seattle','2026-12-14','kraken','s',?,1)",
+          id,
+        );
+    });
+    await sync([]);
+    expect(await inServer(rows)).toEqual(SNOW);
+    await sync([SNOW[0] as string]);
+    expect(await inServer(rows)).toEqual(SNOW.slice(0, 1));
+    expect(
+      await inServer(
+        (sql) =>
+          sql
+            .exec<{ going_rev: number }>("SELECT going_rev FROM sp_arenas")
+            .one().going_rev,
+      ),
+    ).toBe(1);
+  });
+
   /** Pages of 1000 ids that follow the `after` cursor; the last page is short. */
   const BASE = 400000000000000000n;
   const pages = (total: number) => {

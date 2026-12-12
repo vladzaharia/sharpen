@@ -1,6 +1,13 @@
 import { runModuleStep } from "../core/delivery";
 import type { Core, Post } from "../core/module";
+import { moduleOn, modulesOf } from "../core/module-registry";
 import { cleanupWake, collectRetired, deleteNoted } from "./cleanup";
+import {
+  interestRevision,
+  registerInterest,
+  withdrawalWake,
+  withdrawInterest,
+} from "./interest";
 import { followedRinks, packOf, rinkSource } from "./packs/index";
 import { DI_KIND, diWeek, spSnapshot, spWeek, syncArenaPosts } from "./posts";
 import { dueWeeks, publishAt, pullWeeks, weekStarts } from "./schedule";
@@ -25,8 +32,6 @@ const LATE_MS = 15 * 60_000;
 const SNAPSHOT_LARGE = 1_000_000;
 /** A newly followed rink is looked for again this often while its first fetch is awaited, for an hour after the follow changed. */
 const COLD_WAKE_MS = 5 * 60_000;
-/** The area whose feed was last told what this server follows. */
-const TOLD = "sp-interest-pack";
 const DISCORD_EPOCH = 1_420_070_400_000;
 /** Discord sends an interaction again only within minutes; a stored reply older than this is never read. */
 const REPLAY_MS = 15 * 60_000;
@@ -35,12 +40,15 @@ const REPLAY_MS = 15 * 60_000;
 export async function stickPuckTick(core: Core): Promise<void> {
   const s = spSettings(core.storage.sql);
   const pack = packOf(s.area);
-  if (pack && SESSION_KINDS.some((kind) => kindChannel(core, kind)))
-    await work(core, s, pack);
-  else
-    await runModuleStep(core.storage, "stick-puck", "tick:withdraw", () =>
-      withdrawInterest(core),
-    );
+  const active =
+    pack &&
+    canPull(core) &&
+    SESSION_KINDS.some((kind) => kindChannel(core, kind));
+  await Promise.all([
+    withdrawInterest(core, active ? pack.id : undefined),
+    active ? work(core, s, pack) : undefined,
+  ]);
+  if (!canPull(core)) return;
   if (pack)
     await runModuleStep(core.storage, "stick-puck", "tick:prune", async () => {
       const current = mondayOf(
@@ -66,6 +74,11 @@ export async function stickPuckTick(core: Core): Promise<void> {
   });
 }
 
+const canPull = (core: Core) =>
+  core.storage.kv.get("suspended") === undefined &&
+  core.storage.kv.get("module-broken:stick-puck") === undefined &&
+  moduleOn(modulesOf(core.storage), "stick-puck");
+
 const retired = (core: Core, post: Post) =>
   (post.kind === DI_KIND ? diWeek : spWeek).render(core, post) === null;
 
@@ -79,15 +92,27 @@ async function work(
     if (!core.rinks) return;
     const now = Date.now();
     const pulled: WeekSnapshot[] = [];
-    await withdrawInterest(core, pack.id);
+    const rinks = followedRinks(pack, s).map((r) => r.id);
     const interest = core.rinks.serverId
       ? {
           serverId: core.rinks.serverId,
-          rinks: followedRinks(pack, s).map((r) => r.id),
+          rinks,
+          revision: registerInterest(core, pack.id, rinks),
         }
       : undefined;
-    for (const monday of pullWeeks(now, s, pack, serverZone(core)))
+    for (const monday of pullWeeks(now, s, pack, serverZone(core))) {
       pulled.push(await core.rinks.feed(pack.id).week(monday, interest));
+      const current = spSettings(sql);
+      if (
+        !canPull(core) ||
+        current.area !== pack.id ||
+        !SESSION_KINDS.some((kind) => kindChannel(core, kind)) ||
+        (interest && interestRevision(core, pack.id) !== interest.revision) ||
+        JSON.stringify(followedRinks(pack, current).map((rink) => rink.id)) !==
+          JSON.stringify(rinks)
+      )
+        return;
+    }
     core.storage.transactionSync(() => {
       for (const snapshot of pulled) {
         const stored = sql
@@ -118,7 +143,6 @@ async function work(
           now,
         );
       }
-      if (interest) core.storage.kv.put(TOLD, pack.id);
       // The feed has been told what is followed now; a follow that changed while it was asked stays unsynced.
       if (interest)
         sql.exec(
@@ -127,6 +151,7 @@ async function work(
         );
     });
   });
+  if (!canPull(core)) return;
   await runModuleStep(core.storage, "stick-puck", "tick:post", async () => {
     core.storage.transactionSync(() => syncArenaPosts(core, Date.now()));
   });
@@ -140,7 +165,7 @@ export function stickPuckWake(core: Core): number[] {
   if (!pack || !SESSION_KINDS.some((kind) => kindChannel(core, kind))) {
     const times = clean === null ? [] : [clean || Date.now()];
     // A feed still holding this server's follows is told it follows nothing.
-    if (core.storage.kv.get(TOLD) !== undefined) times.push(Date.now());
+    times.push(...withdrawalWake(core));
     return times;
   }
   const now = Date.now();
@@ -164,8 +189,7 @@ export function stickPuckWake(core: Core): number[] {
   )
     times.push(now);
   const { changedAt, syncedAt } = followTimes(core.storage.sql);
-  const told = core.storage.kv.get(TOLD);
-  if (told !== undefined && told !== pack.id) times.push(now);
+  times.push(...withdrawalWake(core, pack.id));
   for (const monday of dueWeeks(now, s, pack, zone)) {
     const sql = core.storage.sql;
     // Each kind with a channel and a rink listing it has a row per arena once posted.
@@ -236,22 +260,4 @@ function coldRinks(
       )
     );
   });
-}
-
-/** Tells the feed this server last spoke to that it follows nothing, once the area has moved on or nothing is posted; the feed then stops fetching for it. Safe to repeat. */
-export async function withdrawInterest(
-  core: Core,
-  keep?: PackId,
-): Promise<void> {
-  const told = core.storage.kv.get<PackId>(TOLD);
-  if (told === undefined || told === keep) return;
-  const old = packOf(told);
-  const serverId = core.rinks?.serverId;
-  if (old && core.rinks && serverId) {
-    const monday = mondayOf(
-      localDate(Math.floor(Date.now() / 1000), old.timeZone),
-    );
-    await core.rinks.feed(old.id).week(monday, { serverId, rinks: [] });
-  }
-  core.storage.kv.delete(TOLD);
 }

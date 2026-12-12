@@ -305,8 +305,8 @@ import {
 } from "./settings";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
 import { applyRingChange } from "./sharpening/ring-store";
-import { icePick as pickIce } from "./stick-puck/going";
-import { withdrawInterest } from "./stick-puck/tick";
+import { forgetDepartedGoing, icePick as pickIce } from "./stick-puck/going";
+import { withdrawalWake, withdrawInterest } from "./stick-puck/interest";
 import type { SessionKind } from "./stick-puck/types";
 import {
   caThreadNote,
@@ -1128,6 +1128,7 @@ export class Workshop extends DurableObject<Env> {
       // A maximum saved while paused moved nobody; the seats settle now.
       if (!on) this.ctx.storage.transactionSync(() => this.settleTeams());
       // A paused server is let go at the rink feed; a resumed one is told again.
+      if (on) await withdrawInterest(this.leagueCore());
       await this.tellRinks();
       await this.schedule();
     }
@@ -1157,6 +1158,7 @@ export class Workshop extends DurableObject<Env> {
     });
     if (outcome === "unknown") throw new InputError("Choose a Discord server.");
     if (outcome === "busy") return false;
+    await withdrawInterest(this.leagueCore());
     await this.tellRinks();
     await this.schedule();
     return true;
@@ -3750,6 +3752,11 @@ export class Workshop extends DurableObject<Env> {
           });
         else {
           // The bot hears no leave event: whoever a whole pass did not list has left, and their number goes.
+          if (
+            full &&
+            this.ctx.storage.kv.get("module-broken:stick-puck") === undefined
+          )
+            forgetDepartedGoing(this.ctx.storage.sql);
           const gone = this.profiles.finishMemberPass(full);
           if (
             gone.length &&
@@ -8784,6 +8791,7 @@ export class Workshop extends DurableObject<Env> {
   async alarm(): Promise<void> {
     // A paused server does no ticks; its alarm only lets the rink feed go, until that is done.
     if (this.suspended()) {
+      await withdrawInterest(this.leagueCore());
       await this.tellRinks();
       return this.schedule();
     }
@@ -8820,6 +8828,8 @@ export class Workshop extends DurableObject<Env> {
     const enabled = this.enabledModules();
     // With Teams off or broken its tick does not run, and the rink feed is still let go.
     if (!enabled.has("team")) await this.tellRinks();
+    if (!this.enabledModules().has("stick-puck"))
+      await withdrawInterest(this.leagueCore());
     // Sharpening's tick runs first, so a session it adds publishes in this pass; while it is off, series and requests wait.
     const sharpening = this.modules.find(({ id }) => id === "sharpening");
     if (sharpening && enabled.has("sharpening"))
@@ -9151,7 +9161,7 @@ export class Workshop extends DurableObject<Env> {
   }
   private async afterModuleSwitch(guildId: string) {
     if (!this.enabledModules().has("stick-puck"))
-      await withdrawInterest(this.leagueCore()).catch(() => {});
+      await withdrawInterest(this.leagueCore());
     if (this.enabledModules().has("team")) return;
     this.ctx.storage.kv.delete("league-plan");
     await this.tellRinks();
@@ -9843,7 +9853,8 @@ export class Workshop extends DurableObject<Env> {
   }
   private async schedule(): Promise<void> {
     if (this.suspended()) {
-      const wake = rinkWake({ storage: this.ctx.storage });
+      const core = { storage: this.ctx.storage };
+      const wake = [...rinkWake(core), ...withdrawalWake(core)];
       if (wake.length)
         return this.ctx.storage.setAlarm(
           Math.max(Date.now() + 100, Math.min(...wake)),
@@ -9918,6 +9929,8 @@ export class Workshop extends DurableObject<Env> {
       if (enabled.has(module.id))
         for (const time of moduleWake(this.ctx.storage, module))
           times.push(Math.max(now + 100, time));
+    if (!enabled.has("stick-puck"))
+      times.push(...withdrawalWake({ storage: this.ctx.storage }));
     // The rink feed is let go while Teams is off or broken, which no module wake covers.
     if (!enabled.has("team"))
       for (const time of rinkWake({ storage: this.ctx.storage }))

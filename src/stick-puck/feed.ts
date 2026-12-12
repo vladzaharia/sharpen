@@ -172,6 +172,15 @@ export class RinkFeed extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS interest (server_id TEXT NOT NULL, rink_id TEXT NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (server_id, rink_id));
       CREATE TABLE IF NOT EXISTS interest_servers (server_id TEXT PRIMARY KEY, seen_at INTEGER NOT NULL, digest TEXT NOT NULL);
     `);
+    if (
+      !ctx.storage.sql
+        .exec<{ name: string }>("PRAGMA table_info(interest_servers)")
+        .toArray()
+        .some(({ name }) => name === "revision")
+    )
+      ctx.storage.sql.exec(
+        "ALTER TABLE interest_servers ADD COLUMN revision INTEGER NOT NULL DEFAULT 0",
+      );
     // Tables made before spots or drop-ins lack the columns.
     const columns = ctx.storage.sql
       .exec<{ name: string }>("PRAGMA table_info(sessions)")
@@ -311,13 +320,16 @@ export class RinkFeed extends DurableObject<Env> {
     rinks.sort();
     const digest = sha256Hex(new TextEncoder().encode(JSON.stringify(rinks)));
     const stored = this.sql
-      .exec<{ seen_at: number; digest: string }>(
-        "SELECT seen_at, digest FROM interest_servers WHERE server_id = ?",
+      .exec<{ seen_at: number; digest: string; revision: number }>(
+        "SELECT seen_at, digest, revision FROM interest_servers WHERE server_id = ?",
         interest.serverId,
       )
       .toArray()[0];
+    const revision = interest.revision ?? 0;
+    if (stored && revision < stored.revision) return false;
     const changed = stored?.digest !== digest;
-    if (!changed && now - (stored?.seen_at ?? 0) < DAY) return false;
+    if (!changed && revision === stored?.revision && now - stored.seen_at < DAY)
+      return false;
     this.ctx.storage.transactionSync(() => {
       if (changed) {
         this.sql.exec(
@@ -338,10 +350,11 @@ export class RinkFeed extends DurableObject<Env> {
           interest.serverId,
         );
       this.sql.exec(
-        "INSERT INTO interest_servers (server_id, seen_at, digest) VALUES (?, ?, ?) ON CONFLICT(server_id) DO UPDATE SET seen_at = excluded.seen_at, digest = excluded.digest",
+        "INSERT INTO interest_servers (server_id, seen_at, digest, revision) VALUES (?, ?, ?, ?) ON CONFLICT(server_id) DO UPDATE SET seen_at = excluded.seen_at, digest = excluded.digest, revision = excluded.revision",
         interest.serverId,
         now,
         digest,
+        revision,
       );
       this.kv.put("registered", true);
     });
@@ -380,13 +393,13 @@ export class RinkFeed extends DurableObject<Env> {
     if (!pack) throw new Error("unknown pack");
     const { start, end } = weekBounds(from, pack.timeZone);
     const now = Date.now();
-    const followed = interest ? new Set(interest.rinks) : undefined;
-    // Newly wanted rinks are fetched without waiting for the alarm that was set before they were; the wake honours the spacing, the caps and the budget like any other.
-    const widened = interest ? this.record(pack, interest, now) : false;
     const today = localDate(Math.floor(now / 1000), pack.timeZone);
     const away = Temporal.PlainDate.from(from).since(mondayOf(today)).days;
     if (Math.abs(away) > WINDOW_WEEKS * 7)
       throw new Error(`too far from today: ${from}`);
+    const followed = interest ? new Set(interest.rinks) : undefined;
+    // Newly wanted rinks are fetched without waiting for the alarm that was set before they were; the wake honours the spacing, the caps and the budget like any other.
+    const widened = interest ? this.record(pack, interest, now) : false;
     const fetched =
       from <= this.range(pack, now).to &&
       end > Math.floor((now - PRUNE_MS) / 1000);

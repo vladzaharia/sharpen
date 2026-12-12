@@ -177,8 +177,10 @@ export function horizonOf(
     : { state: "partial", through: listedTo };
 }
 
-/** The shown days, or [] for the empty and unavailable states. */
-export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
+export const BUDGET = { text: 3900, components: 40 } as const;
+type DayBlock = { date: string; key: string; text: string };
+/** Keep a session together with its spots and names, repeating the date on a continuation. */
+export function dayBlocks(week: ArenaWeek): DayBlock[] {
   if (!loaded(week)) return [];
   const first = [week.today, week.monday].sort().at(-1) ?? week.monday;
   const horizon = horizonOf(week.status, week.monday, week.today);
@@ -192,7 +194,11 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
     if (date < first || date > last) continue;
     byDay.set(date, [...(byDay.get(date) ?? []), session]);
   }
-  return [...byDay.keys()].sort().map((date) => {
+  const header = `### ${escapeMarkdown(arenaHeading(week))} · ${CONTINUED}`;
+  const footer =
+    horizon.state === "partial" ? listedThrough(dayLabel(horizon.through)) : "";
+  const maxText = BUDGET.text - header.length - footer.length;
+  return [...byDay.keys()].sort().flatMap((date) => {
     const sessions = (byDay.get(date) ?? []).toSorted(
       (a, b) =>
         a.startsAt - b.startsAt ||
@@ -201,8 +207,11 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
         (a.name ?? "").localeCompare(b.name ?? ""),
     );
     const surfaces = new Set(sessions.map((s) => s.surface ?? ""));
-    const lines = [`**${dayLabel(date)}**`];
+    const blocks: DayBlock[] = [];
+    const heading = `**${dayLabel(date)}**`;
+    let block = { date, key: date, text: heading };
     for (const session of sessions) {
+      const lines: string[] = [];
       const surface =
         surfaces.size > 1 && session.surface
           ? ` · ${escapeMarkdown(session.surface)}`
@@ -226,8 +235,18 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
       const users = week.going.get(sessionKey(session)) ?? [];
       const goalies = week.goalies.get(sessionKey(session)) ?? [];
       if (users.length) lines.push(goingLine(users, goalies));
+      const entry = lines.join("\n");
+      if (
+        block.text !== heading &&
+        block.text.length + 1 + entry.length > maxText
+      ) {
+        blocks.push(block);
+        block = { date, key: `${date}/${blocks.length + 1}`, text: heading };
+      }
+      block.text += `\n${entry}`;
     }
-    return { date, text: lines.join("\n") };
+    blocks.push(block);
+    return blocks;
   });
 }
 
@@ -238,6 +257,7 @@ export function arenaMessage(
   part: number,
   _total: number,
   days: string[],
+  blocks = dayBlocks(week),
 ): Message | null {
   const name = escapeMarkdown(arenaHeading(week));
   const link = {
@@ -257,7 +277,6 @@ export function arenaMessage(
     return lowest
       ? linkedMessage(name, link, [NOT_LISTED_YET], [], GREY)
       : null;
-  const blocks = dayBlocks(week);
   if (!blocks.length)
     return lowest
       ? linkedMessage(
@@ -276,12 +295,12 @@ export function arenaMessage(
           GREY,
         )
       : null;
-  const shown = blocks.filter((b) => days.includes(b.date));
+  const shown = blocks.filter((b) => days.includes(b.key));
   const first = shown[0];
   const last = shown.at(-1);
   if (!first || !last) return null;
-  const earlier = blocks.some((b) => b.date < first.date);
-  const later = blocks.some((b) => b.date > last.date);
+  const earlier = blocks[0] !== first;
+  const later = blocks.at(-1) !== last;
   return linkedMessage(
     earlier ? `${name} · ${CONTINUED}` : name,
     link,
