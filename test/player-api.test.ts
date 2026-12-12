@@ -17,6 +17,8 @@ import type {
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE, VANCOUVER } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
+import { localDate, mondayOf } from "../src/stick-puck/time";
+import type { Session } from "../src/stick-puck/types";
 import { type CardGame, GAME_SQL } from "../src/team/card";
 import { saveDutiesOn } from "../src/team/duties";
 import { confirmation } from "../src/team/game-discord";
@@ -33,7 +35,7 @@ import {
   verifyStored,
   workshop,
 } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
 import { swapModule, useTeamModule } from "./team-stub";
 
@@ -1282,7 +1284,7 @@ describe("Player app fields", () => {
           {},
         )) as PlayerGames
       ).games.find((game) => game.id === target)?.clashWith?.id;
-      const discord = await inServer((sql, core) => {
+      const discord = await inServer((sql) => {
         const rank = (teamId: string) =>
           effectiveRank(
             sql,
@@ -1516,6 +1518,107 @@ describe("Player API routes", () => {
       `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
       { headers: { Cookie: cookie } },
     );
+
+  it.each([
+    {
+      zone: "America/New_York",
+      day: "2027-03-14",
+      outsideBefore: "2027-03-14T04:59:59Z",
+      start: "2027-03-14T05:00:00Z",
+      last: "2027-03-15T03:59:59Z",
+      outsideAfter: "2027-03-15T04:00:00Z",
+    },
+    {
+      zone: "Pacific/Honolulu",
+      day: "2027-11-07",
+      outsideBefore: "2027-11-07T09:59:59Z",
+      start: "2027-11-07T10:00:00Z",
+      last: "2027-11-08T09:59:59Z",
+      outsideAfter: "2027-11-08T10:00:00Z",
+    },
+    {
+      zone: "America/New_York",
+      day: "2027-11-07",
+      outsideBefore: "2027-11-07T03:59:59Z",
+      start: "2027-11-07T04:00:00Z",
+      last: "2027-11-08T04:59:59Z",
+      outsideAfter: "2027-11-08T05:00:00Z",
+    },
+  ])("fits the entire $day calendar day in $zone", async (boundary) => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    const { zone, day, outsideBefore, start, last, outsideAfter } = boundary;
+    const starts = [outsideBefore, start, last, outsideAfter].map(
+      (iso) => Date.parse(iso) / 1000,
+    );
+    await inServer((sql, core) => {
+      core.storage.kv.put("settings", { timeZone: zone });
+      saveSpSettings(
+        sql,
+        { area: "seattle", channelId: "100000000000000777" },
+        admin.id,
+        Date.now(),
+      );
+      const byWeek = Map.groupBy(starts, (seconds) =>
+        mondayOf(localDate(seconds, SEATTLE.timeZone)),
+      );
+      const fetchedAt = Date.parse(outsideBefore);
+      for (const [week, instants] of byWeek) {
+        const sessions: Session[] = instants.map((startsAt) => ({
+          ref: String(startsAt),
+          rinkId: "kraken",
+          kind: "stick-puck",
+          startsAt,
+          endsAt: startsAt + 3600,
+        }));
+        const snapshot = {
+          from: week,
+          sessions,
+          version: `${week}:boundary`,
+          rinks: [
+            { id: "kraken", kind: "stick-puck", fetchedAt, stale: false },
+          ],
+        };
+        sql.exec(
+          "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, ?, ?)",
+          week,
+          JSON.stringify(snapshot),
+          snapshot.version,
+          fetchedAt,
+        );
+      }
+    });
+    await verifyStored();
+    const cookie = await login([PLAYER_ROLE]);
+    const response = await get(
+      `/api/player/schedule?types=stick-puck&from=${day}&to=${day}`,
+      cookie,
+    );
+    expect(response.status).toBe(200);
+    const schedule = (await response.json()) as PlayerSchedule;
+    expect(schedule).toMatchObject({
+      from: day,
+      to: day,
+      timeZone: zone,
+      iceTimeZone: SEATTLE.timeZone,
+    });
+    expect(schedule.items.map(({ startsAt }) => startsAt)).toEqual(
+      starts.slice(1, 3),
+    );
+    expect(
+      schedule.arenas.find(({ rinkId }) => rinkId === "kraken")?.count,
+    ).toBe(2);
+
+    const lastDay = Temporal.PlainDate.from(day).add({ days: 55 });
+    expectLogs("request_failed:input");
+    for (const [to, status] of [
+      [lastDay, 200],
+      [lastDay.add({ days: 1 }), 400],
+    ] as const)
+      expect(
+        (await get(`/api/player/schedule?from=${day}&to=${to}`, cookie)).status,
+      ).toBe(status);
+  });
 
   it("applies the viewer's team and sub access before limiting games", async () => {
     await workshop().bootstrap(guildId);
