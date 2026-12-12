@@ -14,10 +14,10 @@ import {
   SlidersHorizontal,
   UserRoundPlus,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { WALK_IN } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
-import { dayLabel, gameDateTime, gameDay } from "../../../src/core/game-clock";
+import { dayLabel, gameDay } from "../../../src/core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { DayBlock, SessionHero } from "../../brand";
 import {
@@ -33,7 +33,12 @@ import { useEventRoster } from "../../event-reservations";
 import { SessionWork } from "../../event-view";
 import { ListRow, RowList } from "../../list";
 import { PlayerPicker } from "../../player";
-import { nextRinkDay, sessionWhen, useSessionClock } from "../../session-clock";
+import {
+  nextRinkDay,
+  sessionStamp,
+  sessionWhen,
+  useSessionClock,
+} from "../../session-clock";
 import { WorkChoice, WorkStyles, type WorkTarget } from "../../sharpening";
 import {
   Button,
@@ -247,20 +252,31 @@ function SessionList({
   zone?: string;
   onChoose: (id: string) => void;
 }) {
+  const listId = useId();
   if (!events.length) return <Empty>No upcoming sessions.</Empty>;
   return (
     <div className="shift-list">
       <RowList label="Upcoming sessions" cells={{ lead: true, last: true }}>
         {events.map((item) => {
-          const local = gameDateTime(item.startsAt, zone ?? DEFAULT_TIMEZONE);
-          const weekday = local.toLocaleString("en-US", { weekday: "short" });
+          const stamp = sessionStamp(item.startsAt, zone);
+          const dateId = `${listId}-${item.id}`;
           return (
             <ListRow
               key={item.id}
               name={item.description}
-              lead={<DayBlock weekday={weekday} date={local.day} />}
-              meta={when(item.startsAt, zone)}
-              open={<button type="button" onClick={() => onChoose(item.id)} />}
+              lead={
+                <span id={dateId}>
+                  <DayBlock weekday={stamp.month} date={stamp.date} />
+                </span>
+              }
+              meta={stamp.time}
+              open={
+                <button
+                  type="button"
+                  aria-describedby={dateId}
+                  onClick={() => onChoose(item.id)}
+                />
+              }
             />
           );
         })}

@@ -28,7 +28,7 @@ import { FilterBar, PageActions } from "./list";
 import { Metric, OverviewDay, useOverviewGames } from "./overview";
 import { RepeatFields } from "./repeat";
 import { RowMenu, RowMenuItem } from "./row-menu";
-import { useSessionClock } from "./session-clock";
+import { sessionStamp, sessionZone, useSessionClock } from "./session-clock";
 import { ownOf } from "./settings/data";
 import {
   HollowConfirmation,
@@ -387,11 +387,6 @@ export function Sessions() {
   );
 }
 
-const zoneLabel = (timeZone: string, seconds = Date.now() / 1000) =>
-  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
-    .formatToParts(seconds * 1000)
-    .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
-
 const day = (seconds: number, timeZone: string) =>
   new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -513,6 +508,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
         aria-haspopup="dialog"
       />
     );
+    const stamp = sessionStamp(session.startsAt, zone);
     const scheduled = sessionStatus(session, now) === "scheduled";
     const delivery = pendingPost(session, now);
     const failed = delivery === "failed";
@@ -527,11 +523,12 @@ function SessionsContent({ data }: { data: Dashboard }) {
         open={session.id === search.session || undefined}
       >
         <summary className="session-row">
+          <DayBlock weekday={stamp.month} date={stamp.date} />
           <span className="session-line">
             <strong>{session.description}</strong>
             <span className="session-meta">
               {[
-                when(session.startsAt, zone),
+                stamp.time,
                 channel && `#${channel}`,
                 pendingPost(session, now) === "waiting" &&
                   `Posts ${day(session.publishAt ?? session.startsAt, zone)}`,
@@ -1004,7 +1001,7 @@ function EditSession({
             required
           />
         </Field>
-        <Field label={`Time (${zoneLabel(zone, session.startsAt)})`}>
+        <Field label={`Time (${sessionZone(session.startsAt, zone)})`}>
           <input
             name="time"
             type="time"
