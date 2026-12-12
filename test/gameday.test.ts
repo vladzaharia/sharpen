@@ -1497,6 +1497,40 @@ describe("triggers and the ledger", () => {
 });
 
 describe("the MVP candidates in the snapshot", () => {
+  it("completes wrap-up without an award when nobody showed and advances to the next game", async () => {
+    await seed();
+    const first = await game(nowSeconds() - 2 * HOUR);
+    const second = await game(nowSeconds() + HOUR);
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, set_by, set_at, first_set_at, source) VALUES (?, 'me', 'in', 'me', 0, 0, 'web')",
+        first,
+      ),
+    );
+    expect(
+      (await workshop().gamedayHome(alternate, "t1")).view?.today?.id,
+    ).toBe(first);
+    await result(
+      op(captain, {
+        action: "attendance-all-showed",
+        gameId: first,
+        noShow: ["me"],
+      }),
+    );
+    const home = (await workshop().gamedayHome(alternate, "t1")).view;
+    expect(home?.today?.id).toBe(second);
+    expect(home?.played.find((game) => game.id === first)?.wrapUp).toBe(false);
+    expect(
+      (await workshop().gamedayToday(alternate)).view?.games.map(
+        (game) => game.id,
+      ),
+    ).toEqual([second]);
+    await result(op(captain, mark(first, "me", "late", 0)));
+    expect(
+      (await workshop().gamedayHome(alternate, "t1")).view?.today?.id,
+    ).toBe(first);
+  });
+
   const candidates = async (marks: [string, string][]) => {
     await seed();
     const g = await game(nowSeconds() - HOUR);
