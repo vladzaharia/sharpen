@@ -80,16 +80,16 @@ describe("the routing rule", () => {
     const cookie = await login("32");
     for (const host of HOMES) {
       expect(await where(at(host, "/?next=%2Fhollows"), cookie), host).toBe(
-        "https://admin.sharpen.here/hollows",
+        "https://frontoffice.sharpen.here/hollows",
       );
       expect(
         await where(at(host, "/?next=https%3A%2F%2Fevil.example"), cookie),
         host,
-      ).toBe(`https://admin.sharpen.here/?guild=${guildId}`);
+      ).toBe(`https://frontoffice.sharpen.here/?guild=${guildId}`);
       expect(
         await where(at(host, "/?next=%2F%2Fevil.example"), cookie),
         host,
-      ).toBe(`https://admin.sharpen.here/?guild=${guildId}`);
+      ).toBe(`https://frontoffice.sharpen.here/?guild=${guildId}`);
     }
   });
 
@@ -98,7 +98,7 @@ describe("the routing rule", () => {
     const cookie = await login("32");
     for (const host of [...HOMES, "sharpen.here"])
       expect(await where(at(host, "/go"), cookie), host).toBe(
-        `https://admin.sharpen.here/?guild=${guildId}`,
+        `https://frontoffice.sharpen.here/?guild=${guildId}`,
       );
   });
 
@@ -131,7 +131,7 @@ describe("the routing rule", () => {
     const cookie = await login("0");
     for (const host of HOMES)
       expect(await where(at(host, "/"), cookie), host).toBe(
-        `https://player.sharpen.here/?guild=${guildId}`,
+        `https://stride.sharpen.here/?guild=${guildId}`,
       );
   });
 
@@ -261,9 +261,13 @@ describe("the auth page", () => {
   it("names the requested app on sign-in and returns a signed-in person there", async () => {
     const cookie = await login("0");
     for (const [path, name, destination] of [
-      ["/apps/player", APP_NAMES.player, "https://player.sharpen.here/"],
-      ["/apps/gameday", APP_NAMES.gameday, "https://gameday.sharpen.here/"],
-      ["/settings", APP_NAMES.dashboard, "https://admin.sharpen.here/settings"],
+      ["/apps/player", APP_NAMES.player, "https://stride.sharpen.here/"],
+      ["/apps/gameday", APP_NAMES.gameday, "https://rally.sharpen.here/"],
+      [
+        "/settings",
+        APP_NAMES.dashboard,
+        "https://frontoffice.sharpen.here/settings",
+      ],
     ] as const) {
       const url = at("auth.sharpen.here", `/?next=${encodeURIComponent(path)}`);
       expect(await (await SELF.fetch(url)).text()).toContain(
@@ -281,7 +285,7 @@ describe("the auth page", () => {
 
   it("sends every other path to the page that owns it", async () => {
     expect(await where(at("auth.sharpen.here", "/hollows?x=1"))).toBe(
-      "https://admin.sharpen.here/hollows?x=1",
+      "https://frontoffice.sharpen.here/hollows?x=1",
     );
   });
 
@@ -337,7 +341,7 @@ describe("the auth page", () => {
     const cookie = await login("0");
     expect(
       await where(at("auth.sharpen.here", "/?next=%2Fhollows"), cookie),
-    ).toBe("https://admin.sharpen.here/hollows");
+    ).toBe("https://frontoffice.sharpen.here/hollows");
     expect(
       await where(at("sharpen.here", "/signin?next=%2Fhollows"), cookie),
     ).toBe("https://auth.sharpen.here/?next=%2Fhollows");
@@ -376,7 +380,15 @@ describe("avatar URL", () => {
 
 describe("the redirect URI", () => {
   it("is the auth callback for every asking host", () => {
-    for (const host of ["", "auth.", "gameday.", "go.", "admin."])
+    for (const host of [
+      "",
+      "auth.",
+      "rally.",
+      "go.",
+      "frontoffice.",
+      "gameday.",
+      "admin.",
+    ])
       expect(callbackUrl(`https://${host}sharpen.here`)).toBe(
         "https://auth.sharpen.here/auth/callback",
       );

@@ -83,7 +83,12 @@ export function PlayerApp({
                 search={search}
                 className="player-tab player-tab--gameday"
               >
-                <Swords aria-hidden />
+                <img
+                  src={appMarkPath("gameday")}
+                  width="22"
+                  height="22"
+                  alt=""
+                />
                 <span>{APP_NAMES.gameday}</span>
               </Link>
             ) : null}
@@ -117,6 +122,7 @@ export function PlayerApp({
             search={search}
             className="button button--secondary player-header__gameday"
           >
+            <img src={appMarkPath("gameday")} width="18" height="18" alt="" />
             {APP_NAMES.gameday}
           </Link>
         ) : null}

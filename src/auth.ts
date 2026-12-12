@@ -6,7 +6,7 @@ import {
   cookieDomain,
   hostMode,
   hostRole,
-  publicUrl,
+  loginReturnUrl,
 } from "./hosts";
 import {
   avatarHash,
@@ -830,7 +830,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       env.SESSION_SECRET,
     );
     const headers = new Headers({
-      Location: publicUrl(safeReturnPath(login.next), url.origin),
+      Location: loginReturnUrl(safeReturnPath(login.next), url.origin),
       "Cache-Control": "no-store",
     });
     startSession(headers, url, signed);

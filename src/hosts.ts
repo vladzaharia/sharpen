@@ -19,6 +19,18 @@ export const HOST_ROLES: readonly HostRole[] = [
   ...(Object.keys(HOST_ROOT) as Subdomain[]),
 ];
 
+const APP_SUBDOMAINS = {
+  admin: "frontoffice",
+  gameday: "rally",
+  player: "stride",
+  sharpening: "grind",
+} as const satisfies Partial<Record<Subdomain, string>>;
+
+type AppHost = keyof typeof APP_SUBDOMAINS;
+const isAppHost = (role: string): role is AppHost =>
+  Object.hasOwn(APP_SUBDOMAINS, role);
+export const LEGACY_APP_HOSTS = Object.keys(APP_SUBDOMAINS) as AppHost[];
+
 const APEX = new URL(CANONICAL_ORIGIN).hostname;
 const DEV_APEX = "sharpen.localhost";
 
@@ -43,7 +55,10 @@ export function hostRole(hostname: string): HostRole | null {
   const root = rootOf(mode);
   if (host === root) return "apex";
   const label = host.slice(0, -root.length - 1);
-  return Object.hasOwn(HOST_ROOT, label) ? (label as Subdomain) : null;
+  if (Object.hasOwn(HOST_ROOT, label)) return label as Subdomain;
+  return (
+    LEGACY_APP_HOSTS.find((role) => APP_SUBDOMAINS[role] === label) ?? null
+  );
 }
 
 /** The Domain of the session cookie, or undefined where the cookie stays host-only. */
@@ -102,12 +117,27 @@ export function originOf(origin: string, role: HostRole): string {
   const mode = hostMode(url.hostname);
   if (mode === "single") return url.origin;
   const root = rootOf(mode);
-  url.hostname = role === "apex" ? root : `${role}.${root}`;
+  const label = isAppHost(role) ? APP_SUBDOMAINS[role] : role;
+  url.hostname = role === "apex" ? root : `${label}.${root}`;
   return url.origin;
 }
 
-export const productionOrigins = () =>
-  HOST_ROLES.map((role) => originOf(CANONICAL_ORIGIN, role));
+/** The original app origin, shared by old home-screen installs and their local data. */
+export function legacyAppOrigin(
+  origin: string,
+  role: HostRole,
+): string | undefined {
+  const url = new URL(origin);
+  const mode = hostMode(url.hostname);
+  if (mode === "single" || !isAppHost(role)) return undefined;
+  url.hostname = `${role}.${rootOf(mode)}`;
+  return url.origin;
+}
+
+export const productionOrigins = () => [
+  ...HOST_ROLES.map((role) => originOf(CANONICAL_ORIGIN, role)),
+  ...LEGACY_APP_HOSTS.map((role) => `https://${role}.${APEX}`),
+];
 
 /** The redirect URI for a sign-in asked on `origin`: always the auth host's callback, or the one origin in single-host mode. The host comes from the fixed table, never from the request. */
 export function callbackUrl(origin: string): string {
@@ -153,5 +183,25 @@ export function authUrl(
   const named = server
     ? `&guild=${server.guild}${server.sig ? `&sig=${server.sig}` : ""}`
     : "";
+  if (legacyAppOrigin(origin, ownerOf(next)) === origin) {
+    const returnPath = new URL(next, origin);
+    returnPath.searchParams.set("legacyInstall", "1");
+    next = returnPath.pathname + returnPath.search;
+  }
   return `${originOf(origin, "auth")}${path}?next=${encodeURIComponent(next)}${named}`;
+}
+
+/** Finish sign-in on the originating install when it uses the former address of this same app. */
+export function loginReturnUrl(next: string, origin: string): string {
+  const path = new URL(next, origin);
+  if (!path.searchParams.has("legacyInstall")) return publicUrl(next, origin);
+  const legacy =
+    path.searchParams.get("legacyInstall") === "1"
+      ? legacyAppOrigin(origin, ownerOf(next))
+      : undefined;
+  path.searchParams.delete("legacyInstall");
+  const target = publicUrl(path.pathname + path.search, origin);
+  if (!legacy) return target;
+  const local = new URL(target, origin);
+  return legacy + local.pathname + local.search;
 }

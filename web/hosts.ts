@@ -32,6 +32,9 @@ export function hostRewrite(
       )
         return from;
       const target = new URL(publicUrl(full, from.origin));
+      // Keep in-app navigation on the origin that owns this install’s offline work.
+      if (hostRole(from.hostname) === hostRole(target.hostname))
+        target.host = from.host;
       // A path the host cannot map back keeps its internal form on its owner.
       if (internalPath(target) === from.pathname) return target;
       return new URL(`${target.origin}${full}`);

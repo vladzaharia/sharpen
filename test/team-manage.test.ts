@@ -217,7 +217,7 @@ describe("Manage game on a game that was called off", () => {
     const panel = text(await send(click(`tm:game:${id}:manage`)));
     expect(panel).toContain("Cancelled");
     expect(panel).toContain("Restore game");
-    expect(panel).toContain("Bench");
+    expect(panel).toContain("Rally");
     expect(panel).not.toContain(`tm:game:${id}:lineup`);
     const ask = text(await send(click(`tm:game:${id}:restore`)));
     expect(ask).toContain("restore-confirm");

@@ -188,7 +188,7 @@ try {
             await player.getAttribute("href"),
             `/apps/player?guild=${first}`,
           );
-          await page.getByRole("link", { name: /Bench/ }).waitFor();
+          await page.getByRole("link", { name: /Rally/ }).waitFor();
           await page.getByRole("link", { name: "Front Office" }).waitFor();
         }
       }

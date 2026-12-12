@@ -1,7 +1,7 @@
 /** What each app is called. No server imports, so the client can read it. */
 export const APP_NAMES = {
   player: "Stride",
-  gameday: "Bench",
+  gameday: "Rally",
   sharpening: "Grind",
   dashboard: "Front Office",
 } as const;

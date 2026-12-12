@@ -78,6 +78,7 @@ import {
   hostRole,
   internalPath,
   legacyAppRole,
+  loginReturnUrl,
   originOf,
   ownerOf,
   publicUrl,
@@ -422,8 +423,10 @@ async function route(
     // An old /signin?next= link goes on to its page; without one the page says who is signed in.
     if (session && url.searchParams.has("next"))
       return Response.redirect(
-        new URL(publicUrl(signInDestination(url.searchParams), url.origin), url)
-          .href,
+        new URL(
+          loginReturnUrl(signInDestination(url.searchParams), url.origin),
+          url,
+        ).href,
         302,
       );
     if (session)

@@ -175,7 +175,7 @@ export const scenes = [
     name: "Skate sharpening",
     rinkside: {
       title: "Skate sharpening",
-      copy: "Players choose a hollow to book in Discord. At the sharpener, the skate label identifies the pair and the operator records the work.",
+      copy: "Book a slot and pick your hollow in Stride or Discord. At the rink, the sharpener scans your label in Grind and logs the passes.",
       description:
         "The wheel spins up under Jo’s skate, travels along the blade and back four times, then parks. Each completed pass lights one mark.",
     },

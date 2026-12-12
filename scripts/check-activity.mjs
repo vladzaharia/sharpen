@@ -137,7 +137,7 @@ async function checkActivityAt(
             apps: [
               {
                 id: "gameday",
-                name: "Bench",
+                name: "Rally",
                 route: "/apps/gameday",
                 embedded: "frame",
                 servers: [
@@ -523,7 +523,7 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "My apps", exact: true })
       .waitFor();
-    await frame.getByRole("link", { name: /Bench/ }).waitFor();
+    await frame.getByRole("link", { name: /Rally/ }).waitFor();
     await page.screenshot({ path: `${output}/activity-apps-${name}.png` });
     assert.deepEqual(errors, []);
     console.log(

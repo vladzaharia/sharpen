@@ -177,7 +177,7 @@ describe("return destination", () => {
       "/%5cevil.example",
       "/apps%0d%0aX:y",
       `/dashboard?${"a".repeat(300)}`,
-      "https://gameday.sharpen.here/x",
+      "https://rally.sharpen.here/x",
       "//home.sharpen.here/x",
       "https://sharpen.here.evil.example/",
       "/%2F%2Fevil.example",
@@ -227,6 +227,20 @@ describe("return destination", () => {
 });
 
 describe("sign-in screen", () => {
+  it.each([
+    ["/apps/player", "player", "Stride"],
+    ["/apps/gameday", "gameday", "Rally"],
+    ["/apps/sharpening", "sharpening", "Grind"],
+    ["/dashboard", "dashboard", "Front Office"],
+  ])("uses the app identity for sign-in to %s", async (path, app, name) => {
+    const response = await SELF.fetch(
+      `https://auth.sharpen.here/?next=${encodeURIComponent(path)}`,
+    );
+    const html = await response.text();
+    expect(html).toContain(`<h1>Sign in to ${name}</h1>`);
+    expect(html).toContain(`src="/app-icons/${app}/mark.svg"`);
+  });
+
   it("offers the primary action alone, then the legal links", async () => {
     const response = await SELF.fetch(`${origin}/signin`);
     expect(response.status).toBe(200);

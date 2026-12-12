@@ -2304,7 +2304,7 @@ try {
           .getByRole("button", { name: `Actions for ${team.name}` })
           .click();
         const gameDay = await page
-          .getByRole("menuitem", { name: "Bench", exact: true })
+          .getByRole("menuitem", { name: "Rally", exact: true })
           .evaluate((link) => link.href);
         const teamGameDay = publicUrl(
           `/apps/gameday?guild=${guildId}&team=${team.id}`,

@@ -237,17 +237,19 @@ describe("team action emoji", () => {
     expect(linkEmoji("https://sharpen.here/apps/gameday/g1")).toBe("game_day");
     expect(linkEmoji("https://sharpen.here/rules")).toBe("rules");
     expect(linkEmoji("https://sharpen.here/")).toBe("sharpen");
-    expect(linkEmoji("https://admin.sharpen.here/?guild=1")).toBe("dashboard");
-    expect(linkEmoji("https://admin.sharpen.here/games/g1")).toBe("game");
-    expect(linkEmoji("https://admin.sharpen.here/teams")).toBe("team");
-    expect(linkEmoji("https://admin.sharpen.here/league")).toBe("league");
-    expect(linkEmoji("https://gameday.sharpen.here/?guild=1")).toBe("game_day");
+    expect(linkEmoji("https://frontoffice.sharpen.here/?guild=1")).toBe(
+      "dashboard",
+    );
+    expect(linkEmoji("https://frontoffice.sharpen.here/games/g1")).toBe("game");
+    expect(linkEmoji("https://frontoffice.sharpen.here/teams")).toBe("team");
+    expect(linkEmoji("https://frontoffice.sharpen.here/league")).toBe("league");
+    expect(linkEmoji("https://rally.sharpen.here/?guild=1")).toBe("game_day");
     expect(
       linkEmoji(
-        "https://gameday.sharpen.here/0b1e4f0a-1c2d-4e3f-8a9b-0123456789ab",
+        "https://rally.sharpen.here/0b1e4f0a-1c2d-4e3f-8a9b-0123456789ab",
       ),
     ).toBe("game_day");
-    expect(linkEmoji("https://player.sharpen.here/?guild=1")).toBe("sharpen");
+    expect(linkEmoji("https://stride.sharpen.here/?guild=1")).toBe("sharpen");
     expect(linkEmoji("https://go.sharpen.here/?guild=1")).toBe("sharpen");
     expect(linkEmoji("https://discord.com/channels/1/2/3")).toBe("servers");
     expect(linkEmoji("https://league.example/game/9")).toBe("league");

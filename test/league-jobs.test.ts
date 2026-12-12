@@ -1523,7 +1523,7 @@ describe("league alerts", () => {
       expect(message).toContain(`tm:alert:${ctx.team}:sync`);
       expect(message).toContain("Ice Owls");
       expect(message).toContain("League sync failed <t:");
-      expect(message).toContain("Bench");
+      expect(message).toContain("Rally");
       expect(message).not.toContain("Open league");
       expect(leagueAlert.phase(ctx.core, post)).toBe("failed");
       // Sync now revives the page: the same message turns into a recovery, never a second post.
@@ -1609,7 +1609,7 @@ describe("league alerts", () => {
       expect(text).toContain("Open league");
       expect(text).not.toContain("Open dashboard");
       expect(text).toContain(`"label":"${GAME_DAY}"`);
-      expect(text).toContain("https://gameday.sharpen.here/");
+      expect(text).toContain("https://rally.sharpen.here/");
       const copy = (reason: string) =>
         JSON.stringify(
           leagueAlert.render(
@@ -1666,7 +1666,7 @@ describe("league alerts", () => {
       );
       expect(text).not.toContain("/teams/");
       expect(text).toContain("Open league");
-      expect(text).toContain("https://gameday.sharpen.here/");
+      expect(text).toContain("https://rally.sharpen.here/");
     });
   });
 

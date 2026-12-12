@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useState } from "react";
+import { APP_NAMES } from "../../../src/core/app-names";
 import {
   ApiError,
   appHref,
@@ -46,7 +47,7 @@ import {
   useWorkspace,
 } from "../../workspace";
 import { rememberRun, runKey, storedRun } from "../run";
-import { AppShell } from "../shell";
+import { AppSheetTitle, AppShell } from "../shell";
 import { type EntryMode, type Run, ScannerExperience } from "./scanner";
 
 function acceptRun(
@@ -76,7 +77,12 @@ export function Scanner() {
   });
   if (embedded || !events.data)
     return (
-      <AppShell app="sharpening" title="Sharpening" label="Sharpening">
+      <AppShell
+        app="sharpening"
+        title={APP_NAMES.sharpening}
+        label={APP_NAMES.sharpening}
+        brand
+      >
         <div className="scan-state">
           {embedded ? (
             <ExternalLink
@@ -197,8 +203,17 @@ function RunSetup({
       />
     );
   return (
-    <AppShell app="sharpening" title="Sharpening" label="Skate label scanner">
-      <Sheet title="Scan setup" onClose={exit} className="sheet--setup">
+    <AppShell
+      app="sharpening"
+      title={APP_NAMES.sharpening}
+      label="Skate label scanner"
+    >
+      <Sheet
+        title="Scan setup"
+        onClose={exit}
+        className="sheet--setup"
+        titleContent={<AppSheetTitle app="sharpening" title="Scan setup" />}
+      >
         {servers.length > 1 && !directCode && (
           <Field label="Server">
             <Options

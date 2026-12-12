@@ -777,7 +777,7 @@ describe("the Captains thread", () => {
       (c) => text(c.body).match(/https:\/\/[a-z.]*sharpen\.here\/[^"]*/g) ?? [],
     );
     expect(links).toEqual([
-      `https://gameday.sharpen.here/?guild=${guildId}&sig=${signServer(env.SESSION_SECRET, guildId)}`,
+      `https://rally.sharpen.here/?guild=${guildId}&sig=${signServer(env.SESSION_SECRET, guildId)}`,
     ]);
   });
 

@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Compass } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { TOUR_COPY } from "../../../src/copy";
-import { APP_NAMES } from "../../../src/core/app-names";
+import { APP_NAMES, appMarkPath } from "../../../src/core/app-names";
 import { dayLabel } from "../../team/format";
 import { useTourHere } from "../../tour/context";
 import { IconButton } from "../../ui";
@@ -71,6 +71,12 @@ export function GameHeader({
       >
         <ChevronLeft size={20} aria-hidden />
       </Link>
+      <img
+        src={appMarkPath("gameday")}
+        width="28"
+        height="28"
+        alt={title === APP_NAMES.gameday ? "" : APP_NAMES.gameday}
+      />
       {lead}
       <h1>{title}</h1>
       {(children || tour) && (

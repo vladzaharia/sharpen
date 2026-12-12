@@ -1550,7 +1550,7 @@ describe("Use sheet and Keep ours", () => {
       expect(shown).toContain(":use-sheet");
       expect(shown).toContain(":keep-mine");
       expect(shown).toContain(`/apps/gameday/${GAME}`);
-      expect(shown).toContain('"label":"Bench"');
+      expect(shown).toContain('"label":"Rally"');
       expect(shown).toContain("sharpen_game_day");
       expect(shown).not.toContain("Open game");
       expect(shown).toContain("Marked no-show");

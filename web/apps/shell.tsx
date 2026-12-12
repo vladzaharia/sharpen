@@ -2,8 +2,17 @@ import { Link } from "@tanstack/react-router";
 import { LayoutGrid } from "lucide-react";
 import type { ReactNode } from "react";
 import { MY_APPS } from "../../src/copy";
-import type { AppId } from "../../src/core/app-names";
+import { APP_NAMES, type AppId, appMarkPath } from "../../src/core/app-names";
 import { Sheet } from "../ui";
+
+export function AppSheetTitle({ app, title }: { app: AppId; title: string }) {
+  return (
+    <div className="app-sheet-title">
+      <img src={appMarkPath(app)} width="28" height="28" alt={APP_NAMES[app]} />
+      <strong>{title}</strong>
+    </div>
+  );
+}
 
 /** The full-screen app frame: header, content, dock, and the bottom sheets. */
 export function AppShell({
@@ -19,7 +28,7 @@ export function AppShell({
   app: AppId | "launcher";
   title: string;
   label: string;
-  /** The logo and title header, for the launcher and Game Day; the Sharpening camera has none. */
+  /** Show the app mark with the page title. */
   brand?: boolean;
   /** An app's own header, in place of the brand header. */
   header?: ReactNode;
@@ -35,10 +44,20 @@ export function AppShell({
         (brand && (
           <header className="app-header">
             <img
-              src="/brand/four-reverse.svg"
+              src={
+                app === "launcher"
+                  ? "/brand/four-reverse.svg"
+                  : appMarkPath(app)
+              }
               width="28"
               height="28"
-              alt="Sharpen"
+              alt={
+                app === "launcher"
+                  ? "Sharpen"
+                  : title === APP_NAMES[app]
+                    ? ""
+                    : APP_NAMES[app]
+              }
             />
             <h1>{title}</h1>
           </header>
@@ -46,7 +65,15 @@ export function AppShell({
       {children}
       {dock && <div className="app-dock">{dock}</div>}
       {options && (
-        <Sheet title={options.title} onClose={options.onClose}>
+        <Sheet
+          title={options.title}
+          onClose={options.onClose}
+          titleContent={
+            app !== "launcher" && (
+              <AppSheetTitle app={app} title={options.title} />
+            )
+          }
+        >
           {options.children}
           <Link
             className="button button--secondary"
