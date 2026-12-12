@@ -1,5 +1,6 @@
-import { Temporal } from "@js-temporal/polyfill";
-import { clock, dayLabel } from "../team/format";
+import { clock, dayLabel, gameDay } from "../../src/core/game-clock";
+
+export { gameDay };
 
 export type GameState =
   | "scheduled"
@@ -20,18 +21,6 @@ function duration(minutes: number) {
   return [hours && `${hours} h`, rest && `${rest} min`]
     .filter(Boolean)
     .join(" ");
-}
-
-export function gameDay(startsAt: number, now: number, timeZone: string) {
-  const local = (seconds: number) =>
-    Temporal.Instant.fromEpochMilliseconds(
-      Math.floor(seconds * 1000),
-    ).toZonedDateTimeISO(timeZone);
-  const game = local(startsAt);
-  const days = local(now).toPlainDate().until(game.toPlainDate()).days;
-  if (days === 0) return game.hour >= 18 ? "Tonight" : "Today";
-  if (days === 1) return "Tomorrow";
-  return dayLabel(startsAt, timeZone);
 }
 
 export type GameTime = {
