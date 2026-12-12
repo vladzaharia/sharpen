@@ -417,7 +417,9 @@ window.addEventListener('message', (event) => {
     );
     await go("Emojis");
     await frame.locator("#emoji-grid li").first().waitFor();
-    await frame.getByRole("link", { name: "Dashboard", exact: true }).click();
+    await frame
+      .getByRole("link", { name: "Front Office", exact: true })
+      .click();
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();

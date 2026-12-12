@@ -11,6 +11,7 @@ import {
   passes,
   passesPerBlade,
 } from "../src/copy";
+import { APP_NAMES } from "../src/core/app-names";
 import { moduleOn } from "../src/core/module-registry";
 import { playerHollow } from "../src/hollows";
 import type { Profile } from "../src/profiles";
@@ -360,7 +361,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
             to="/dashboard"
             search={scopedSearch(search, guildId)}
           >
-            Dashboard
+            {APP_NAMES.dashboard}
           </Link>
         )}
         {data.operator && sharpening && (
