@@ -2333,6 +2333,13 @@
       font-size: 1.25rem;
     }
   }
+  @container app-header (max-width: 26rem) {
+    .app-context > .server-switch {
+      min-inline-size: 44px;
+      padding-inline: 0;
+      gap: 4px;
+    }
+  }
   @container app-header (max-width: 20rem) {
     .header-team > .crest {
       display: none;
