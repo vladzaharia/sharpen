@@ -61,7 +61,7 @@ function inServer<T>(
       sql.exec("DELETE FROM _migrations WHERE name = ?", NAME);
       const historicalSets = SEED_SETS.map((seed) => ({
         ...seed,
-        id: seed.previousId,
+        id: seed.previousIds[0],
         values: seed.values.map((entry) => {
           if (entry.key === "window_months")
             return { ...entry, value: { months: 12, rolling: true } };

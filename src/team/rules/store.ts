@@ -106,8 +106,9 @@ export function seedRules(
       // Only the previous stock publication advances automatically. Retired sets
       // remain addressable by their season pins, and a custom publication stays active.
       const advances =
-        current?.id === seed.previousId &&
-        current.seed === seed.previousId &&
+        current &&
+        seed.previousIds.includes(current.id) &&
+        current.seed === current.id &&
         current.created_by === "system";
       if (advances)
         sql.exec(

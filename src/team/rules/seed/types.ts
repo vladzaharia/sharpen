@@ -43,8 +43,8 @@ export type SeedValue = { key: string; value: unknown; entryKey: string };
 
 export type SeedSet = {
   id: string;
-  /** Previous built-in catalogue for the same edition. An explicit season pin remains on it. */
-  previousId: string;
+  /** Earlier built-in catalogues for the same edition, oldest first. An explicit season pin remains on its original version. */
+  previousIds: readonly [string, ...string[]];
   authority: "league" | "usah";
   provider: string | null;
   leagueRef: string | null;
