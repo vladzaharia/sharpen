@@ -199,7 +199,7 @@ function NoteModal({
 function MyBar({ data }: { data: PlayerGame }) {
   const row = data.game;
   const { value, busy, receipt, answer, runningLate, onTime, dialog } =
-    useAnswerer(row);
+    useAnswerer(row, "inline");
   const { busy: dutyBusy, write } = useWrite();
   const [noting, setNoting] = useState(false);
   const receiptNode = useRef<HTMLParagraphElement>(null);
