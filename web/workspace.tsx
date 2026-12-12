@@ -32,7 +32,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { MY_APPS, MY_PROFILE, SHARPENING_OFF } from "../src/copy";
+import { MY_APPS, MY_PROFILE, SHARPENING_OFF, TEAMS_OFF } from "../src/copy";
+import type { StaffGrants } from "../src/core/access";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { isSnowflake } from "../src/protocol";
 import { clearQueues } from "./apps/queue";
@@ -47,12 +48,13 @@ import {
   get,
   hostSession,
   openOutside,
+  type ProfileContext,
+  profileAccessKey,
   profileQuery,
   rememberedServer,
   rememberServer,
   type Server,
   serversQuery,
-  settingsQuery,
   signOut as signOutRequest,
   subscribeStage,
   workspaceKey,
@@ -60,11 +62,11 @@ import {
 import { signedOutHref, signInHref } from "./hosts";
 import { LegacyHostNotice } from "./legacy-host";
 import {
+  dashboardOpens,
   games,
   hasDashboardShell,
   isCurrent,
   managerLands,
-  managerOpens,
   type NavGroup,
   type NavItem,
   operatorGroups,
@@ -74,7 +76,7 @@ import {
   resolveTeamScope,
   scan,
   settings,
-  staysOnPage,
+  teamPage,
   teamScoped,
 } from "./navigation";
 import { ownProfilePath } from "./own-profile";
@@ -101,18 +103,19 @@ import {
 const MemberProfile = lazy(async () => ({
   default: (await import("./people")).PlayerProfile,
 }));
-type Scope = {
+type Scope = StaffGrants & {
   guild: string;
-  operator: boolean;
-  /** A manager or administrator: the dashboard is theirs, with or without a Sharpener role. */
-  manager: boolean;
+  enabledModules: ModuleId[];
   server?: Server;
   servers?: Server[];
 };
 const WorkspaceContext = createContext<Scope>({
   guild: "",
+  enabledModules: [],
   operator: false,
   manager: false,
+  administrator: false,
+  scheduler: false,
 });
 export const useWorkspace = () => useContext(WorkspaceContext);
 
@@ -503,14 +506,20 @@ function OwnProfileRedirect({
   to = "/profile",
 }: {
   guild: string;
-  to?: "/profile" | "/games" | "/settings" | typeof playerPaths.profile;
+  to?:
+    | "/profile"
+    | "/games"
+    | "/settings"
+    | "/sessions"
+    | typeof playerPaths.profile;
 }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
-  const redirected = useRef(false);
+  const redirected = useRef("");
   useEffect(() => {
-    if (redirected.current) return;
-    redirected.current = true;
+    const target = `${guild}:${to}`;
+    if (redirected.current === target) return;
+    redirected.current = target;
     void navigate({
       to,
       search: scopedSearch(search, guild),
@@ -602,7 +611,7 @@ function WorkspaceScope() {
   const needMembers =
     !embedded &&
     (self ||
-      (operators.isSuccess &&
+      (operators.data !== undefined &&
         (!servers.length ||
           Boolean(wanted && !servers.some((item) => item.id === wanted)))));
   const members = useQuery({ ...serversQuery(true), enabled: needMembers });
@@ -621,15 +630,36 @@ function WorkspaceScope() {
     "servers",
     !guild && needMembers && members.isSuccess,
   );
-  const needOwn =
-    Boolean(guild) &&
-    (embedded || self || !servers.some((item) => item.id === guild));
-  const own = useQuery({ ...profileQuery(guild), enabled: needOwn });
+  // A staff listing can predate a role change. Verify this viewer before opening a page.
+  const own = useQuery({
+    ...profileQuery(guild),
+    enabled: Boolean(guild),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
+  // An already-open game keeps its offline queue mounted through a network outage.
+  // A fresh denial or a different server always goes through access recovery.
+  const verified = useRef("");
+  useEffect(() => {
+    if (!gameday || !guild) verified.current = "";
+    else if (own.isSuccess && !own.isFetching) verified.current = guild;
+  }, [gameday, guild, own.isSuccess, own.isFetching]);
+  const blocking = (error: Error | null) =>
+    error &&
+    (!gameday ||
+      !guild ||
+      guild !== verified.current ||
+      (error instanceof ApiError &&
+        error.status < 500 &&
+        error.status !== 408 &&
+        error.status !== 429))
+      ? error
+      : null;
   const error =
-    host.error ||
-    (!embedded && !self && operators.error) ||
-    (needMembers && members.error) ||
-    (needOwn && own.error);
+    blocking(host.error) ||
+    (!embedded && !self && blocking(operators.error)) ||
+    (needMembers && blocking(members.error)) ||
+    (guild && blocking(own.error));
   const retry = () => {
     if (host.error) void host.refetch();
     if (operators.error) void operators.refetch();
@@ -637,14 +667,6 @@ function WorkspaceScope() {
     if (own.error) void own.refetch();
   };
   const server = own.data?.server?.name ? own.data.server : selected;
-  const operator = needOwn
-    ? own.data?.operator === true
-    : servers.some((item) => item.id === guild);
-  // A manager who holds no Sharpener role still has the dashboard's shell and opens Settings.
-  const manager = needOwn && own.data?.manager === true;
-  const settingsOpen = operator || (needOwn && own.data?.settings === true);
-  // Holds Game Day and nothing on the dashboard.
-  const gamedayOnly = needOwn && !settingsOpen && own.data?.gameday === true;
 
   useEffect(() => {
     if (self && !embedded && error instanceof ApiError && error.status === 401)
@@ -664,7 +686,7 @@ function WorkspaceScope() {
     (!embedded && !self && operators.isPending) ||
     (needMembers && members.isPending) ||
     (directScan && !embedded && label.isPending) ||
-    (needOwn && own.isPending)
+    (guild && (own.isPending || (own.isFetching && !own.isFetchedAfterMount)))
   ) {
     if (embedded && host.isSuccess && !host.data)
       return (
@@ -698,6 +720,22 @@ function WorkspaceScope() {
         available={available}
       />
     );
+  if (!own.data) return <Pending page />;
+  const { administrator, manager, operator, scheduler, enabledModules } =
+    own.data;
+  const settingsOpen = operator || manager;
+  const gamedayOnly = !settingsOpen && !scheduler && own.data.gameday;
+  const scope: Scope = {
+    guild,
+    administrator,
+    manager,
+    operator,
+    scheduler,
+    enabledModules,
+    server,
+    servers: servers.filter((item) => item.operator),
+  };
+  const key = profileAccessKey(own.data);
   // My own profile is the Player app's Profile, for anyone who holds the app.
   if (self && own.data?.player)
     return <OwnProfileRedirect guild={guild} to={playerPaths.profile} />;
@@ -710,13 +748,10 @@ function WorkspaceScope() {
     !moduleOn(own.data, "sharpening")
   )
     return (
-      <WorkspaceContext.Provider
-        value={{ guild, operator, manager, server, servers }}
-      >
+      <WorkspaceContext.Provider key={key} value={scope}>
         <DashboardShell
-          key={guild}
           servers={available}
-          viewer={own.data.profile}
+          viewer={own.data}
           settingsOpen={settingsOpen}
         >
           <Empty
@@ -768,28 +803,37 @@ function WorkspaceScope() {
     teamOn: moduleOn(own.data, "team"),
     iceOn: moduleOn(own.data, "stick-puck"),
   });
-  // Anyone who may open Settings, and not the Sharpener's pages, starts at the first page they may use.
-  if (pathname === "/" && !operator && !managerHome && !self && settingsOpen)
-    return (
-      <OwnProfileRedirect
-        guild={guild}
-        to={moduleOn(own.data, "team") ? "/games" : "/settings"}
-      />
-    );
-  // The launcher is every signed-in person's, and a team page is open to its Captain and Alternates; the server decides who may read which team.
+  // Scheduling is a complete destination even without private session or management access.
   if (
-    pathname !== "/apps" &&
-    !gameday &&
-    !staysOnPage(pathname, settingsOpen) &&
+    !operator &&
+    scheduler &&
+    !embedded &&
+    (pathname === "/dashboard" || pathname === "/") &&
+    (!manager || (!moduleOn(scope, "team") && !moduleOn(scope, "stick-puck")))
+  )
+    return <OwnProfileRedirect guild={guild} to="/sessions" />;
+  if (
+    pathname === "/" &&
+    !operator &&
     !managerHome &&
-    !(settingsOpen && managerPage(pathname)) &&
-    ((!operator && !self) || (embedded && pathname === "/"))
+    settingsOpen &&
+    !embedded
+  )
+    return <OwnProfileRedirect guild={guild} to="/settings" />;
+  const disabledTeam =
+    manager && !moduleOn(scope, "team") && teamPage(pathname);
+  if (
+    !self &&
+    !gameday &&
+    pathname !== "/apps" &&
+    !managerHome &&
+    !disabledTeam &&
+    ((embedded && pathname === "/") || !dashboardOpens(pathname, scope))
   )
     return <OwnProfileRedirect guild={guild} />;
-  const scope = { guild, operator, manager, server, servers };
   if (scanner)
     return (
-      <WorkspaceContext.Provider value={scope}>
+      <WorkspaceContext.Provider key={key} value={scope}>
         {/^\/apps\/gameday(\/|$)/.test(pathname) ? (
           <GamedayTours guild={guild}>
             <Outlet />
@@ -800,23 +844,37 @@ function WorkspaceScope() {
       </WorkspaceContext.Provider>
     );
   return (
-    <WorkspaceContext.Provider value={scope}>
-      <Tours guild={guild} operator={operator} manager={settingsOpen}>
+    <WorkspaceContext.Provider key={key} value={scope}>
+      <Tours>
         <DashboardShell
-          key={guild}
           servers={available}
-          viewer={own.data?.profile}
+          viewer={own.data}
           settingsOpen={settingsOpen}
           gameday={gamedayOnly}
         >
-          {pageOpen(pathname, operator, settingsOpen) ||
-          managerHome ||
-          (settingsOpen && managerPage(pathname)) ? (
-            <Outlet />
-          ) : (
+          {disabledTeam ? (
+            <>
+              <PageHeading title={disabledTeam.label} />
+              <Empty
+                action={
+                  <Link
+                    className="button"
+                    to="/settings"
+                    search={scopedSearch(search, guild)}
+                  >
+                    Open settings
+                  </Link>
+                }
+              >
+                {TEAMS_OFF}
+              </Empty>
+            </>
+          ) : self ? (
             <Suspense fallback={<Pending page />}>
               <MemberProfile selfOnly />
             </Suspense>
+          ) : (
+            <Outlet />
           )}
         </DashboardShell>
       </Tours>
@@ -824,38 +882,22 @@ function WorkspaceScope() {
   );
 }
 
-/** Settings and setup open for anyone who manages the server. */
-const managerPage = (pathname: string) =>
-  pathname.startsWith("/settings") || pathname === "/setup";
-/** Whether the page shows its own content to this person, rather than their profile. */
-const pageOpen = (pathname: string, operator: boolean, manager: boolean) =>
-  operator || (manager && managerOpens(pathname));
-
 /** A running tour stays mounted across the pages it visits. */
-function Tours({
-  guild,
-  operator,
-  manager,
-  children,
-}: {
-  guild: string;
-  operator: boolean;
-  manager: boolean;
-  children: ReactNode;
-}) {
+function Tours({ children }: { children: ReactNode }) {
+  const scope = useWorkspace();
+  const { guild, administrator, operator, scheduler, manager } = scope;
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Search;
   const { team } = useTeamScope();
+  if (!operator && !manager) return <>{children}</>;
   return (
     <TourProvider
       guild={guild}
+      administrator={administrator}
       operator={operator}
       manager={manager}
-      reach={(path) =>
-        path.startsWith("/settings")
-          ? manager
-          : pageOpen(path, operator, manager)
-      }
+      scheduler={scheduler}
+      reach={(path) => dashboardOpens(path, scope)}
       open={(to) =>
         navigate({ to, search: linkSearch(search, guild, to, team) })
       }
@@ -1010,7 +1052,11 @@ export const teamOverviewQuery = (guild: string) => ({
 
 /** The team module's overview: what the menu offers and the counts managers act on. */
 export function useTeamOverview(guild: string, enabled = true) {
-  return useQuery({ ...teamOverviewQuery(guild), enabled });
+  const scope = useWorkspace();
+  return useQuery({
+    ...teamOverviewQuery(guild),
+    enabled: enabled && scope.manager && moduleOn(scope, "team"),
+  });
 }
 
 /**
@@ -1021,12 +1067,9 @@ export function useTeamOverview(guild: string, enabled = true) {
  * and building every in-dashboard link with `linkSearch`.
  */
 export function useTeamScope(): { ready: boolean; team: "all" | string } {
-  const { guild, operator, manager } = useWorkspace();
+  const { guild } = useWorkspace();
   const { team } = useSearch({ strict: false });
-  const overview = useTeamOverview(
-    guild,
-    hasDashboardShell({ operator, manager }),
-  );
+  const overview = useTeamOverview(guild);
   return {
     // A query that is not running (no dashboard shell) is not one to wait for.
     ready: !(overview.isPending && overview.fetchStatus !== "idle"),
@@ -1136,27 +1179,20 @@ function DashboardShell({
   children: ReactNode;
   settingsOpen: boolean;
   gameday?: boolean;
-  viewer?: { discord_id: string; discord_name: string; avatar?: string | null };
+  viewer: ProfileContext;
 }) {
-  const { guild, operator, manager, server } = useWorkspace();
-  // Sharpeners, administrators and managers have the dashboard's shell; everyone else has the member's.
-  const shell = hasDashboardShell({ operator, manager });
+  const scope = useWorkspace();
+  const { guild, operator, manager, scheduler, server } = scope;
+  const shell = hasDashboardShell(scope);
   const { team } = useTeamScope();
-  // Organizer-only members may schedule and nothing else.
-  // Games appear only while Teams is on: the server refuses the read otherwise.
-  const teamsOn = useTeamOverview(guild, shell || settingsOpen);
-  // The menu and Settings read the same modules from the same endpoint.
-  const modules = useQuery({
-    ...settingsQuery(guild),
-    enabled: shell && !server?.scheduler,
-  });
-  const on = (id: ModuleId) => moduleOn(modules.data, id);
+  const teamsOn = useTeamOverview(guild);
+  const on = (id: ModuleId) => moduleOn(scope, id);
   const navigation = operatorGroups({
-    scheduler: !!server?.scheduler,
-    manager: modules.data?.scope === "manager",
+    scheduler,
+    manager,
     operator,
     sharpening: on("sharpening"),
-    ice: modules.data?.scope === "manager" && on("stick-puck"),
+    ice: on("stick-puck"),
     teams: {
       on: on("team"),
       players: !!teamsOn.data?.players,
@@ -1189,12 +1225,8 @@ function DashboardShell({
   // The sheet opens on its list, not on a destination, so no page looks selected.
   const moreNav = useRef<HTMLElement>(null);
   const { pending: signingOut, signOut } = useSignOut();
-  const viewerAccount = useQuery({ ...profileQuery(guild), enabled: shell });
-  const user = viewer ?? viewerAccount.data?.profile;
-  const mine = {
-    ...profile,
-    to: ownProfilePath(viewerAccount.data?.player),
-  };
+  const user = viewer.profile;
+  const mine = { ...profile, to: ownProfilePath(viewer.player) };
   // In the Activity the apps are one tap from the navigation, for anyone who has one.
   const appList = useQuery({ ...appsQuery(), enabled: embedded });
   // Someone who holds Game Day and no dashboard page gets there from the navigation.
@@ -1207,20 +1239,30 @@ function DashboardShell({
   async function refresh() {
     setRefreshing(true);
     try {
-      await queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
+      // Check access first. Refreshing all queries in parallel could replay a now-private read.
+      const own = profileQuery(guild);
+      const current = await queryClient.fetchQuery({ ...own, staleTime: 0 });
+      if (profileAccessKey(current) !== profileAccessKey(viewer)) return;
+      await queryClient.invalidateQueries({
+        queryKey: workspaceKey(guild),
+        predicate: ({ queryKey }) =>
+          queryKey[2] !== "profile" || queryKey[3] !== "self",
+      });
       toast("Updated.");
+    } catch {
+      // The active profile observer renders the failure and retry.
     } finally {
       setRefreshing(false);
     }
   }
-  const app =
-    shell || settingsOpen || server?.scheduler ? "dashboard" : "player";
-  const brandPage = shell
-    ? (navigation[0]?.items.find((item) => item.to !== "/sync-history")?.to ??
-      mine.to)
-    : settingsOpen
+  const app = shell ? "dashboard" : "player";
+  const brandPage =
+    manager && !operator && !on("team") && !on("stick-puck")
       ? "/settings"
-      : mine.to;
+      : shell
+        ? (navigation[0]?.items.find((item) => item.to !== "/sync-history")
+            ?.to ?? mine.to)
+        : mine.to;
   const brand = (
     <Brand
       app={app}

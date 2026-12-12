@@ -7,6 +7,7 @@ import { clearToasts } from "./ui";
 
 type Saved = {
   saved: boolean;
+  created?: number;
   batchId?: string;
   teamId?: string;
   started?: boolean;

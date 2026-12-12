@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { chromium } from "playwright";
+import { administrator } from "./staff-fixture.mjs";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
 registerHooks({
@@ -156,13 +157,19 @@ try {
       page.on("pageerror", (error) =>
         failures.push(`${label}: ${error.message}`),
       );
-      const listed = { servers: [{ ...server, member: true }] };
+      const grants = {
+        administrator: admin,
+        manager: !sharpener,
+        operator: sharpener || admin,
+        scheduler: enabled.includes("sharpening") && !sharpener,
+      };
+      const listed = { servers: [{ ...server, ...grants }] };
       await page.route(`${origin}/api/servers`, (r) =>
         r.fulfill({
           json: {
             servers: [
               ...listed.servers,
-              { id: OTHER, name: "Rink B", member: true, manager: true },
+              { id: OTHER, name: "Rink B", ...administrator },
             ],
           },
         }),
@@ -186,7 +193,7 @@ try {
           json: {
             enabledModules: enabled,
             settings: true,
-            operator: !sharpener,
+            ...grants,
             guildId: guild,
             server,
             csrf: "fixture-csrf",

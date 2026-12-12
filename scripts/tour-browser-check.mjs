@@ -6,6 +6,7 @@ import {
   fixtureMedia,
   serverIcon,
 } from "./browser-media.mjs";
+import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 // Runs the internal demo tour from Hollows to Requests: a missing anchor, Back, a do step that
 // opens a dialog, a step inside that dialog, a dialog opened mid-tour, a toast while the card
@@ -62,10 +63,11 @@ try {
       route.fulfill({
         json: {
           servers: [
-            { id: "100000000000000002", name: "North Shore" },
+            { id: "100000000000000002", name: "North Shore", ...administrator },
             {
               id: "100000000000000009",
               name: "Harbor Hockey",
+              ...administrator,
               icon: serverIcon,
             },
           ],
@@ -79,7 +81,7 @@ try {
       route.fulfill({ json: { saved: true } }),
     );
     await page.route(`${origin}/api/profile?*`, (route) =>
-      route.fulfill({ status: 403, json: { error: "Profile unavailable." } }),
+      staffProfile(route, fixture.enabledModules),
     );
     await page.route(`${origin}/api/tours**`, async (route) => {
       if (route.request().method() === "GET")

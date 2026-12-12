@@ -38,10 +38,10 @@ type Server = Entry["servers"][number];
 export function Launcher() {
   const search = useSearch({ strict: false });
   const router = useRouter();
-  const apps = useQuery(appsQuery());
+  const apps = useQuery({ ...appsQuery(), refetchOnMount: "always" });
   const navigate = useNavigate();
   const target =
-    apps.isSuccess && search.from !== "app"
+    apps.isSuccess && apps.isFetchedAfterMount && search.from !== "app"
       ? directAppPath(
           apps.data.apps,
           rememberedServer(),
@@ -65,7 +65,8 @@ export function Launcher() {
       location.replace(signInUrl(`/apps${location.search}`));
   }, [apps.error]);
 
-  const list = apps.data;
+  const list =
+    apps.isSuccess && apps.isFetchedAfterMount ? apps.data : undefined;
   const servers = new Map<string, Server>();
   for (const app of list?.apps ?? [])
     for (const server of app.servers)
@@ -73,10 +74,7 @@ export function Launcher() {
         servers.set(server.guildId, server);
   const all = [...servers.values()];
   const guild = pickServer(all, rememberedServer(), search.guild)?.guildId;
-  const refreshMembership = useMembershipRefresh(
-    "apps",
-    apps.isSuccess && !guild,
-  );
+  const refreshMembership = useMembershipRefresh("apps", !!list && !guild);
   const rows =
     list?.apps.flatMap((app) => {
       const server = app.servers.find((item) => item.guildId === guild);

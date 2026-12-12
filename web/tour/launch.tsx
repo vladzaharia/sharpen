@@ -80,14 +80,18 @@ export function TourProvider({
   guild,
   reach,
   open,
+  administrator = false,
   operator,
   manager,
+  scheduler = false,
   surface,
   children,
 }: {
   guild: string;
   /** The app the tours belong to; the dashboard's when absent. */
   surface?: "gameday";
+  administrator?: boolean;
+  scheduler?: boolean;
   /** Whether this person works the Sharpening pages. */
   operator: boolean;
   /** Whether this person is a manager or administrator. */
@@ -115,7 +119,7 @@ export function TourProvider({
   });
   const modules = useQuery({
     ...dashboardQuery(guild),
-    enabled: !!running && !surface,
+    enabled: !!running && !surface && operator,
   });
   const progress = tours.data?.progress;
   const mine = useMemo(
@@ -141,7 +145,8 @@ export function TourProvider({
     enabled: !surface,
   });
   const ranks = new Set<TourRank>();
-  if (manager) ranks.add("administrator").add("manager");
+  if (administrator) ranks.add("administrator");
+  if (manager) ranks.add("manager");
   if (operator) ranks.add("sharpener");
   const eligible = surface
     ? ready
@@ -191,7 +196,10 @@ export function TourProvider({
   function begin(tour: TourDescriptor, at: number) {
     setHandled((was) => new Set(was).add(tour.id));
     // A page this person cannot open drops out of the tour.
-    const steps = tour.steps.filter((step) => reach(step.route));
+    const steps = tour.steps.filter(
+      (step) =>
+        reach(step.route) && (step.anchor !== "sessions-schedule" || scheduler),
+    );
     if (steps.length) setRunning({ tour: { ...tour, steps }, at });
   }
   useEffect(() => {
@@ -243,8 +251,11 @@ export function TourProvider({
   const start = here
     ? { tour: here, running: !!running, start: () => begin(here, 0) }
     : null;
+  const activeModules = operator ? modules.data : settings.data;
   const ending =
-    !!running && !!modules.data && !moduleOn(modules.data, running.tour.module);
+    !!running &&
+    !!activeModules &&
+    !moduleOn(activeModules, running.tour.module);
   useEffect(() => {
     // Unmounting the engine ends the tour quietly.
     if (ending) setRunning(null);

@@ -1197,10 +1197,16 @@ try {
     );
     await page.route(`${origin}/api/**`, async (route) => {
       const u = new URL(route.request().url());
+      const grants = {
+        operator,
+        manager: managerSettings || (operator && teamsManager),
+        administrator: operator && teamsManager,
+        scheduler: managerSettings || (operator && teamsManager),
+      };
       const common = {
         csrf: "fixture-csrf",
         guildId,
-        operator,
+        ...grants,
         settings: operator || managerSettings,
         gameday: captainOnly,
         player: playerApp,
@@ -1217,15 +1223,25 @@ try {
           json: signedIn
             ? {
                 servers:
-                  operator || u.pathname === "/api/profile-servers"
-                    ? [{ id: guildId, name: "Ice Owls", icon: serverIcon }]
+                  operator ||
+                  managerSettings ||
+                  u.pathname === "/api/profile-servers"
+                    ? [
+                        {
+                          id: guildId,
+                          name: "Ice Owls",
+                          icon: serverIcon,
+                          ...(u.pathname === "/api/servers" ? grants : {}),
+                        },
+                      ]
                     : [],
               }
             : { error: "Sign in with Discord." },
         });
       if (u.pathname === "/api/apps") {
         const ids = ["player"];
-        if (operator) ids.push("dashboard", "sharpening");
+        if (grants.manager || operator) ids.push("dashboard");
+        if (operator) ids.push("sharpening");
         if (captainOnly) ids.push("gameday");
         return route.fulfill({
           status: signedIn ? 200 : 401,
@@ -4578,10 +4594,10 @@ try {
     await page
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
-    // At phone width the links live in the Menu sheet.
-    const links = width <= 850 ? page.getByRole("dialog") : header;
-    if (width <= 850)
-      await header.getByRole("button", { name: "Menu" }).click();
+    const links = page.getByRole("navigation", {
+      name: "Dashboard",
+      exact: true,
+    });
     for (const name of ["Games", "Players"])
       await links.getByRole("link", { name, exact: true }).waitFor();
     await screenshot("manager-navigation");
@@ -4603,16 +4619,16 @@ try {
     await page
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
-    if (width <= 850)
-      await header.getByRole("button", { name: "Menu" }).click();
     await links.getByRole("link", { name: "Players", exact: true }).click();
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
     // A manager who is not an operator lists people and fills in a phone number, and nothing else.
     managerPhone = true;
     managerPhoneSaved = "";
-    if (width <= 850)
-      await header.getByRole("button", { name: "Menu" }).click();
-    await links.getByRole("link", { name: "People", exact: true }).click();
+    if (device === "phone")
+      await page.getByRole("button", { name: "More", exact: true }).click();
+    const menu =
+      device === "phone" ? page.getByRole("dialog", { name: "More" }) : links;
+    await menu.getByRole("link", { name: "People", exact: true }).click();
     await page
       .getByRole("heading", { name: "People", exact: true })
       .waitFor({ timeout: 8000 });
@@ -4716,7 +4732,7 @@ try {
     const goalieSaved = await written(() => save.click());
     assert.equal(goalieSaved.positions.kind, "goalie");
     await screenshot("positions-goalie");
-    // A manager with no Sharpener role opens the team pages in the member shell.
+    // A manager with no Sharpener role opens team pages in the dashboard shell.
     managerSettings = true;
     teamsOn = true;
     teamsManager = true;
@@ -4731,12 +4747,7 @@ try {
         );
       });
     assert.equal(new URL(page.url()).pathname, `/teams/${team.id}`);
-    assert.equal(
-      await page
-        .getByRole("navigation", { name: "Dashboard", exact: true })
-        .count(),
-      0,
-    );
+    await links.getByRole("link", { name: "Games", exact: true }).waitFor();
     await screenshot("team-manager");
     for (const [path, heading] of [
       ["/games", "Games"],
@@ -4768,10 +4779,10 @@ try {
     teamsOn = false;
     await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    await page.getByText("Teams are off", { exact: true }).waitFor();
+    await links.waitFor();
     assert.equal(
-      await page
-        .getByRole("navigation", { name: "Dashboard", exact: true })
-        .count(),
+      await links.getByRole("link", { name: "Games", exact: true }).count(),
       0,
     );
     managerSettings = false;

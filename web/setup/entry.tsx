@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
-import { get, profileQuery, workspaceKey } from "../client";
+import { get, workspaceKey } from "../client";
 import { Pending } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 
@@ -14,15 +14,15 @@ const offeredQuery = (guild: string) => ({
 
 /** Sends a manager to setup while the server offers it; everyone else sees the page as it is. */
 export function SetupEntry({ children }: { children: ReactNode }) {
-  const { guild } = useWorkspace();
+  const { guild, manager } = useWorkspace();
   const search = useSearch({ strict: false });
-  const own = useQuery(profileQuery(guild));
   const query = useQuery({
     ...offeredQuery(guild),
-    enabled: own.data?.settings === true,
+    enabled: manager,
     retry: false,
   });
-  const offered = query.isSuccess && !query.isFetching && query.data.offered;
+  const offered =
+    manager && query.isSuccess && !query.isFetching && query.data.offered;
   const navigate = useNavigate();
   const redirected = useRef("");
   useEffect(() => {
