@@ -124,7 +124,7 @@ export function useEquipmentPool(data: PageData, editable: boolean) {
   const shown = !!equipment && !equipment.exclusive;
   const members = equipment?.members ?? [];
   const sources = (servers.data?.servers ?? []).filter(
-    (server) => server.id !== guild && server.manager !== false,
+    (server) => server.id !== guild && server.administrator === true,
   );
   const source = sources.find((server) => members.includes(server.id));
   const current = source?.id ?? (members.length > 1 ? "" : "own");

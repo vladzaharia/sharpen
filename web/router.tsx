@@ -155,7 +155,9 @@ const scan = createRoute({
 const eventView = createRoute({
   getParentRoute: () => root,
   path: "/events/$eventId",
-  component: lazyRouteComponent(() => import("./event-view"), "EventView"),
+  component: gated(
+    nested(async () => (await import("./event-view")).EventView),
+  ),
 });
 const labelScan = createRoute({
   getParentRoute: () => root,

@@ -15,7 +15,8 @@ import {
   Users,
 } from "lucide-react";
 import { SHARPENING_MODULE, TEAM_MANAGEMENT } from "../src/copy";
-import type { ModuleId } from "../src/core/module-registry";
+import type { StaffGrants } from "../src/core/access";
+import { type ModuleId, moduleOn } from "../src/core/module-registry";
 
 export const overview = {
   to: "/dashboard",
@@ -105,11 +106,12 @@ export type TeamsState = {
   league: boolean;
 };
 
-/** Whether someone has the dashboard's shell: Sharpeners and administrators (operators) and managers, with or without a Sharpener role. Everyone else has the member's. */
+/** A scheduler's dashboard contains just Sessions unless they hold other grants. */
 export const hasDashboardShell = (who: {
   operator: boolean;
   manager: boolean;
-}) => who.operator || who.manager;
+  scheduler?: boolean;
+}) => who.operator || who.manager || !!who.scheduler;
 
 /** The pages a manager opens on the dashboard, with or without a Sharpener role: the Teams group. The menu and the route guard both read this list. */
 const MANAGER_PAGES: readonly NavItem[] = [
@@ -121,6 +123,16 @@ const MANAGER_PAGES: readonly NavItem[] = [
   league,
   rules,
 ];
+
+/** A disabled team destination can explain why it is unavailable without fetching its data. */
+export const teamPage = (pathname: string) =>
+  MANAGER_PAGES.find(
+    (item) =>
+      item !== overview &&
+      item !== people &&
+      pathname !== teams.to &&
+      isCurrent(item.to, pathname),
+  );
 
 /** Whether the path is one of the manager's pages (or under one), or a person's own profile, which a manager opens to fill in a phone number. */
 export const managerOpens = (pathname: string) =>
@@ -145,17 +157,38 @@ export const managerLands = (who: {
   !who.embedded &&
   (who.teamOn || !!who.iceOn);
 
-// The games and players pages are the dashboard's, for managers: a Captain or Alternate works in Discord and Game Day.
-const teamGames = (pathname: string) =>
-  pathname === "/games" ||
-  pathname === "/players" ||
-  pathname.startsWith("/games/");
-
-/** Whether someone with no Sharpener standing keeps the page instead of being sent to their profile: a team page and the games pages are left to the server, and the manager's pages open for anyone who may open Settings. */
-export const staysOnPage = (pathname: string, settingsOpen: boolean) =>
-  pathname.startsWith("/teams/") ||
-  teamGames(pathname) ||
-  (settingsOpen && managerOpens(pathname));
+/** Check a direct link before mounting the page or starting any of its reads.
+ * Sharpening pages also use SharpeningGate to explain a disabled module. */
+export function dashboardOpens(
+  pathname: string,
+  who: StaffGrants & { enabledModules: ModuleId[] },
+) {
+  const { operator, manager, scheduler } = who;
+  if (pathname === overview.to || isCurrent(settings.to, pathname))
+    return operator || manager;
+  // Linking and setting up teams remains available to managers even if the module is off.
+  if (
+    pathname === "/setup" ||
+    pathname === syncHistory.to ||
+    pathname === teams.to
+  )
+    return manager;
+  if (pathname === sessions.to)
+    return operator || scheduler || (manager && !moduleOn(who, "sharpening"));
+  if (pathname === "/profile" || pathname === people.to)
+    return (
+      (manager && moduleOn(who, "team")) ||
+      (operator && moduleOn(who, "sharpening"))
+    );
+  if (managerOpens(pathname)) return manager && moduleOn(who, "team");
+  return (
+    operator &&
+    (pathname === "/" ||
+      pathname.startsWith("/events/") ||
+      /^\/s\//i.test(pathname) ||
+      [scan, labels, hollows, requests].some((item) => pathname === item.to))
+  );
+}
 
 /** An operator's menu: Teams before Sharpening; a module that is off drops its whole group. */
 export function operatorGroups({
@@ -168,18 +201,19 @@ export function operatorGroups({
 }: {
   scheduler: boolean;
   manager?: boolean;
-  /** Whether the API treats this person as a Sharpener or administrator; a manager without that gets the Teams pages, People and Settings only. */
+  /** May read sharpening work and reservations, independently of scheduling. */
   operator?: boolean;
   /** Whether Sharpening is on; off, its group is gone and Teams stays. */
   sharpening?: boolean;
   ice?: boolean;
   teams: TeamsState;
 }): NavGroup[] {
-  // Organizer-only members may schedule and nothing else.
-  if (scheduler)
-    return sharpening ? [{ module: "server", items: [sessions] }] : [];
+  if (!operator && !manager)
+    return scheduler && sharpening
+      ? [{ module: "server", items: [sessions] }]
+      : [];
   // Games, players and teams are the dashboard's pages for managers: everyone else works in Discord and Game Day.
-  const teamGroup = state.on && state.manager;
+  const teamGroup = state.on && manager;
   const teamItems = MANAGER_PAGES.filter(
     (item) =>
       item !== overview &&
@@ -197,7 +231,7 @@ export function operatorGroups({
   ];
   const groups: NavGroup[] = [];
   // Overview leads the menu on its own, above the modules.
-  if ((sharpening && operator) || teamGroup || ice)
+  if ((sharpening && operator) || teamGroup || (manager && ice))
     groups.push({ module: "server", items: [overview] });
   if (teamGroup)
     groups.push({
@@ -205,11 +239,11 @@ export function operatorGroups({
       heading: TEAM_MANAGEMENT,
       items: teamItems,
     });
-  if (sharpening && operator)
+  if (sharpening && (operator || scheduler))
     groups.push({
       module: "sharpening",
       heading: SHARPENING_MODULE,
-      items: sharpeningItems,
+      items: operator ? sharpeningItems : [sessions],
     });
   groups.push({
     module: "server",

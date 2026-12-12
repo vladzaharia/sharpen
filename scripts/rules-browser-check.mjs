@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -137,11 +138,14 @@ try {
       administrator: true,
       manager: true,
       sharpener: true,
-      organizer: false,
+      organizer: true,
       captain: false,
       alternate: false,
     };
-    const listed = { servers: [server] };
+    const listed = { servers: [{ ...server, ...administrator }] };
+    await page.route(`${origin}/api/profile?*`, (r) =>
+      staffProfile(r, enabledModules),
+    );
     await page.route(`${origin}/api/servers`, (r) =>
       r.fulfill({ json: listed }),
     );

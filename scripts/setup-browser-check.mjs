@@ -8,6 +8,7 @@ import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { administrator } from "./staff-fixture.mjs";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
 registerHooks({
@@ -137,24 +138,22 @@ try {
       r.fulfill({
         json: {
           servers: [
-            { ...server, member: true, manager: true },
-            ...(lone
-              ? []
-              : [{ id: OTHER, name: "Rink B", member: true, manager: true }]),
+            { ...server, ...administrator },
+            ...(lone ? [] : [{ id: OTHER, name: "Rink B", ...administrator }]),
           ],
           installUrl: "https://discord.com/oauth2/authorize?client_id=1",
         },
       }),
     );
     await page.route(`${origin}/api/profile-servers`, (r) =>
-      r.fulfill({ json: { servers: [{ ...server, member: true }] } }),
+      r.fulfill({ json: { servers: [server] } }),
     );
     await page.route(`${origin}/api/profile?*`, (r) =>
       r.fulfill({
         json: {
           enabledModules: MODULES.map((item) => item.id),
           settings: true,
-          operator: true,
+          ...administrator,
           guildId: guild,
           server,
           csrf: "fixture-csrf",

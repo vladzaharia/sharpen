@@ -6,6 +6,7 @@ import { ApiError, post, workspaceKey } from "./client";
 
 type Saved = {
   saved: boolean;
+  created?: number;
   batchId?: string;
   teamId?: string;
   started?: boolean;
