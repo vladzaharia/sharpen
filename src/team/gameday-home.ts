@@ -11,6 +11,7 @@ import {
   gamedaySnapshot,
   gamedayTeam,
   gamedayTeams,
+  needsWrapUp,
   teamAlertViews,
   teamRef,
   todaysGame,
@@ -398,11 +399,12 @@ export function gamedayHome(
   const wrapUp = new Set(
     played.length
       ? sql
-          .exec<{ id: string }>(
-            `SELECT g.id FROM games g WHERE g.id IN (${played.map(() => "?").join(",")}) AND ${WRAP_UP_OPEN}`,
+          .exec<{ id: string; confirmed: number | null }>(
+            `SELECT g.id, g.roll_call_confirmed_at AS confirmed FROM games g WHERE g.id IN (${played.map(() => "?").join(",")}) AND ${WRAP_UP_OPEN}`,
             ...played.map((row) => row.id),
           )
           .toArray()
+          .filter((game) => needsWrapUp(sql, game))
           .map((row) => row.id)
       : [],
   );

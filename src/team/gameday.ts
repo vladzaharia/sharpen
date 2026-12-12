@@ -1409,9 +1409,14 @@ export function gamedayGame(
   return gamedaySnapshot(sql, gameId, zone, now, links);
 }
 
-/** A game of alias `g` whose wrap-up is not done: roll call unconfirmed or no MVP; the current game and Home's played list share it. */
+/** Candidates for unfinished wrap-up. A confirmed game only needs an MVP if someone can receive it. */
 export const WRAP_UP_OPEN = `(g.roll_call_confirmed_at IS NULL OR NOT EXISTS (
   SELECT 1 FROM game_awards a WHERE a.game_id = g.id AND a.award = 'mvp' AND a.person_id IS NOT NULL))`;
+
+export const needsWrapUp = (
+  sql: Sql,
+  game: { id: string; confirmed: number | null },
+) => game.confirmed === null || mvpCandidates(sql, game.id).length > 0;
 
 /**
  * The current game of a team (design 10.5): one that started in the last 18 hours with roll call
@@ -1420,16 +1425,17 @@ export const WRAP_UP_OPEN = `(g.roll_call_confirmed_at IS NULL OR NOT EXISTS (
  */
 function currentPick(sql: Sql, teamId: string, now: number, zone: string) {
   const started = sql
-    .exec<{ id: string; starts_at: number }>(
-      `SELECT g.id, g.starts_at FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL AND g.status NOT IN ('cancelled','postponed')
+    .exec<{ id: string; starts_at: number; confirmed: number | null }>(
+      `SELECT g.id, g.starts_at, g.roll_call_confirmed_at AS confirmed FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL AND g.status NOT IN ('cancelled','postponed')
          AND g.starts_at <= ? AND g.starts_at > ?
          AND ${WRAP_UP_OPEN}
-       ORDER BY g.starts_at DESC LIMIT 1`,
+       ORDER BY g.starts_at DESC, g.id`,
       teamId,
       now,
       now - CURRENT_SECONDS,
     )
-    .toArray()[0];
+    .toArray()
+    .find((game) => needsWrapUp(sql, game));
   if (started)
     return { id: started.id, startsAt: started.starts_at, started: true };
   const upcoming = sql
