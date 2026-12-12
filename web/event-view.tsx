@@ -169,9 +169,10 @@ export function SessionWork({
       (r) =>
         r.session_id === event.id && r.slot === selected?.slot && !r.cancelled,
     );
-  const now = useSessionClock([
-    { startsAt: event.startsAt, endsAt: workEndsAt(event) },
-  ]);
+  const now = useSessionClock(
+    [{ startsAt: event.startsAt, endsAt: workEndsAt(event) }],
+    event.timeZone,
+  );
   const review = sessionReview(event);
   const scanButton = (
     <>

@@ -424,7 +424,14 @@ function SessionsContent({ data }: { data: Dashboard }) {
   const navigate = useNavigate();
   const client = useQueryClient();
   const [cancelScope, setCancelScope] = useState("one");
-  const now = useSessionClock(data.sessions);
+  const now = useSessionClock(
+    data.sessions.map((session) => ({
+      startsAt: session.startsAt,
+      endsAt: workEndsAt(session),
+      cancelled: session.cancelled,
+    })),
+    data.settings.timeZone,
+  );
   const { guild, operator, scheduler } = useWorkspace();
   const privateSessions = operator && !data.schedulingOnly;
   const [receipt, setReceipt] = useState<number>();
