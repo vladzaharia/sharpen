@@ -2,7 +2,6 @@ import { useState } from "react";
 
 export type CrestSize = 22 | 32 | 48 | 56;
 
-/** A team as the kit draws it. `colour` is any CSS colour from team data; without it the plate is Glass. */
 export type CrestTeam = {
   name: string;
   logoUrl?: string | null;
@@ -10,18 +9,89 @@ export type CrestTeam = {
   colour?: string | null;
 };
 
-const PLATE = "M9 2H31L38 9V31L31 38H9L2 31V9Z";
-
-/** Dark ink on a light plate, light ink otherwise; anything that is not #rrggbb gets light ink. */
-function inkOn(colour: string): string {
-  const m = /^#([0-9a-f]{6})$/i.exec(colour);
-  if (!m?.[1]) return "var(--ink)";
-  const n = Number.parseInt(m[1], 16);
-  const luma = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
-  return luma > 150 ? "var(--canvas)" : "var(--ink)";
+/** A real team colour can be very dark or very light. Compare in linear
+ * space so green and blue plates get legible initials too. */
+function crestInk(colour: string) {
+  const linear = (offset: number) => {
+    const channel = Number.parseInt(colour.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  const light = 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5);
+  return light > 0.19 ? "var(--ink)" : "var(--snow)";
 }
 
-/** The team logo plain, or without one (or when it fails to load) an angular plate with a keyline and its initials in the display font. Size 22 inline, 32 in a list row, 48 on a detail page, 56 hero. `decorative` hides it from assistive tech when the name sits beside it. */
+function CrestImage({
+  team,
+  size,
+  decorative,
+}: {
+  team: CrestTeam;
+  size: CrestSize;
+  decorative: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+  const name = team.name.trim();
+  if (team.logoUrl && !failed)
+    return (
+      <img
+        className="crest crest--logo"
+        src={team.logoUrl}
+        width={size}
+        height={size}
+        alt={decorative ? "" : name}
+        aria-hidden={decorative || undefined}
+        onError={() => setFailed(true)}
+      />
+    );
+  if (!name && !team.initials?.trim())
+    return (
+      <span
+        style={{ width: size, height: size }}
+        aria-hidden="true"
+        className="crest"
+      />
+    );
+  const colour =
+    team.colour && /^#[0-9a-f]{6}$/i.test(team.colour) ? team.colour : null;
+  const letters =
+    team.initials?.trim() ||
+    name
+      .split(/\s+/)
+      .map((word) => Array.from(word)[0])
+      .join("");
+  const initials = Array.from(letters.toUpperCase()).slice(0, 2).join("");
+  return (
+    <svg
+      className="crest"
+      width={size}
+      height={size}
+      viewBox="0 0 40 40"
+      role={decorative ? undefined : "img"}
+      aria-label={decorative ? undefined : name || initials}
+      aria-hidden={decorative || undefined}
+    >
+      <path
+        d="M3 3H37V23Q37 32 20 39Q3 32 3 23Z"
+        fill={colour ?? "var(--ink)"}
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <text
+        className="crest__initials"
+        x="20"
+        y="26"
+        fontSize={initials.length > 1 ? 18 : 22}
+        fill={colour ? crestInk(colour) : "var(--snow)"}
+      >
+        {initials}
+      </text>
+    </svg>
+  );
+}
+
+/** Keep the original logo's aspect ratio. Reset a failed image when changing clubs. */
 export function Crest({
   team,
   size = 48,
@@ -31,53 +101,12 @@ export function Crest({
   size?: CrestSize;
   decorative?: boolean;
 }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  const fill = team.colour || "var(--raised)";
-  const initials = (
-    team.initials ??
-    Array.from(team.name)[0] ??
-    ""
-  ).toUpperCase();
-  if (team.logoUrl && failed !== team.logoUrl)
-    return (
-      <img
-        className="crest crest--logo"
-        src={team.logoUrl}
-        width={size}
-        height={size}
-        alt={decorative ? "" : team.name}
-        aria-hidden={decorative || undefined}
-        onError={() => setFailed(team.logoUrl ?? null)}
-      />
-    );
   return (
-    <svg
-      className="crest"
-      width={size}
-      height={size}
-      viewBox="0 0 40 40"
-      role={decorative ? undefined : "img"}
-      aria-label={decorative ? undefined : team.name}
-      aria-hidden={decorative || undefined}
-    >
-      <path d={PLATE} fill={fill} />
-      <text
-        className="crest__initials"
-        x="20"
-        y="27.6"
-        fontSize="22"
-        fill={team.colour ? inkOn(team.colour) : "var(--ink)"}
-      >
-        {initials}
-      </text>
-      <path
-        d={PLATE}
-        fill="none"
-        strokeWidth="1.6"
-        className="crest__keyline"
-        style={{ stroke: `color-mix(in srgb, ${fill} 55%, var(--ink))` }}
-        transform="translate(20 20) scale(.8) translate(-20 -20)"
-      />
-    </svg>
+    <CrestImage
+      key={team.logoUrl}
+      team={team}
+      size={size}
+      decorative={decorative}
+    />
   );
 }

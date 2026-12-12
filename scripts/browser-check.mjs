@@ -386,9 +386,7 @@ try {
       const loaded = [...document.fonts]
         .filter((face) => face.status === "loaded")
         .map((face) => face.family.replaceAll('"', ""));
-      return ["Public Sans", "Big Shoulders"].map((family) =>
-        loaded.includes(family),
-      );
+      return ["Inter", "Archivo"].map((family) => loaded.includes(family));
     });
     assert.deepEqual(faces, [true, true], `${name}: brand fonts loaded`);
     // Phone: a tab bar and a More sheet. Tablet and desktop: the sidebar.

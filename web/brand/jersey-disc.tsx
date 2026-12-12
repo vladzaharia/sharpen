@@ -1,14 +1,11 @@
-import { Check, Clock, Minus, X } from "lucide-react";
-import type { ComponentType } from "react";
+import { Check, Clock, type LucideIcon, Minus, X } from "lucide-react";
+import { useChangeMotion } from "./motion";
 
 export type JerseySize = 24 | 32 | 40 | 44 | 48 | 92;
 export type JerseyVariant = "default" | "me" | "gap";
 export type RollCall = "notMarked" | "here" | "late" | "noShow" | "excused";
 
-const STATES: Record<
-  RollCall,
-  { word: string; Glyph: ComponentType<{ "aria-hidden"?: boolean }> | null }
-> = {
+const STATES: Record<RollCall, { word: string; Glyph: LucideIcon | null }> = {
   notMarked: { word: "not marked", Glyph: null },
   here: { word: "here", Glyph: Check },
   late: { word: "late", Glyph: Clock },
@@ -16,38 +13,52 @@ const STATES: Record<
   excused: { word: "excused", Glyph: Minus },
 };
 
-/** Round jersey number, shown exactly as given ("00" and "7" both survive). `rollCall` colours it and adds a 16 px glyph chip; `me` keeps its Clock fill and ", you" beside a roll-call state; `gap` is a dashed empty seat and wins over any roll-call state (no chip). Named "Jersey N" plus the state in words. */
+/** Keep "0", "00" and missing numbers distinct. An unnumbered player
+ * keeps the same space in a list. Only an explicit gap is an open seat. */
 export function JerseyDisc({
   number,
   size = 32,
   variant = "default",
   rollCall,
 }: {
-  number: string;
+  number?: string | number | null;
   size?: JerseySize;
   variant?: JerseyVariant;
   rollCall?: RollCall;
 }) {
   const gap = variant === "gap";
+  const digits = gap ? "" : String(number ?? "").trim();
   const state = rollCall && !gap ? STATES[rollCall] : null;
-  const me = variant === "me" ? ", you" : "";
+  const Glyph = state?.Glyph;
+  const vacant = !digits && !gap && !state;
   const label = gap
     ? "Open spot"
-    : `Jersey ${number}${me}${state ? `, ${state.word}` : ""}`;
-  const Glyph = state?.Glyph;
-  const kind =
-    state && rollCall
-      ? variant === "me"
-        ? `jersey-disc--me jersey-disc--${rollCall}`
-        : `jersey-disc--${rollCall}`
-      : `jersey-disc--${variant}`;
+    : [
+        digits ? `Jersey ${digits}` : "No jersey number",
+        variant === "me" && "you",
+        state?.word,
+      ]
+        .filter(Boolean)
+        .join(", ");
+  const ref = useChangeMotion<HTMLSpanElement>(label, "pop");
   return (
     <span
-      className={`jersey-disc jersey-disc--${size} ${kind}${number.length > 2 ? " jersey-disc--long" : ""}`}
+      ref={ref}
+      className={[
+        "jersey-disc",
+        `jersey-disc--${size}`,
+        `jersey-disc--${variant}`,
+        state && `jersey-disc--${rollCall}`,
+        digits.length > 2 && "jersey-disc--long",
+        vacant && "jersey-disc--blank",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       role="img"
-      aria-label={label}
+      aria-label={vacant ? undefined : label}
+      aria-hidden={vacant || undefined}
     >
-      {gap ? null : number}
+      {digits}
       {Glyph ? (
         <i className="jersey-disc__glyph">
           <Glyph aria-hidden />
