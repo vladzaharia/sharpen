@@ -563,7 +563,6 @@ export async function profileRoute(
             : undefined,
         hollows: HOLLOW_CATALOG,
         csrf: auth.csrf,
-        operator,
         guildId,
         server: auth.actor.server,
       });

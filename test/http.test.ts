@@ -674,6 +674,7 @@ describe("dashboard access control", () => {
     ).toHaveLength(1);
     const form = await view.json<Record<string, Record<string, unknown>>>();
     expect(form).toMatchObject({
+      schedulingOnly: true,
       sessions: [],
       people: [],
       requests: [],
