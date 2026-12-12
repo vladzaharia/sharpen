@@ -470,6 +470,18 @@ describe("a manager's People reads", () => {
       expect(profile.used_hollows).toEqual([]);
     }
     expect(list.sync).toBeNull();
+    await registerPlayer("200000000000000088");
+    const match = await workshop().profileDirectory(
+      manager,
+      `Skater ${target.slice(-3)}`,
+    );
+    expect(match.profiles.map((profile) => profile.discord_id)).toEqual([
+      target,
+    ]);
+    expect(match.total).toBe(1);
+    expect(
+      (await workshop().profileDirectory(manager, "absent name", 100)).total,
+    ).toBe(0);
     const operatorList = await workshop().profileDirectory(admin);
     expect(
       operatorList.profiles.find((p) => p.discord_id === target)?.codes,

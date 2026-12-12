@@ -60,6 +60,27 @@ export type Profile = {
   }[];
   used_hollows: { hollow_id: string; completed: number; last_used: number }[];
 };
+type ProfileRow = Omit<Person, "id"> &
+  Pick<
+    Profile,
+    | "registered_at"
+    | "preferred_hollow"
+    | "current_hollow"
+    | "discord_id"
+    | "discord_name"
+  > & {
+    avatar: string | null;
+    person_id: string;
+    roles: string;
+  };
+const profileTables = `FROM profiles JOIN people ON people.id=profiles.person_id
+  JOIN members ON members.id=profiles.discord_id`;
+const profileColumns = (
+  detail: ProfileDetail,
+) => `profiles.discord_id, profiles.person_id, profiles.registered_at, profiles.roles,
+  ${detail === "identity" ? "NULL AS preferred_hollow, NULL AS current_hollow" : "profiles.preferred_hollow, profiles.current_hollow"},
+  members.name AS discord_name, members.avatar, people.name, people.number, people.team_id, people.team_override`;
+
 export type GuildMember = {
   user: {
     id: string;
@@ -370,67 +391,50 @@ export class Profiles {
     pruneDivisionRows(this.sql);
   }
   list(query = "", offset = 0, detail: ProfileDetail = "sharpening") {
+    const matches = `${profileTables} LEFT JOIN teams ON teams.id=people.team_id
+      WHERE instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0`;
+    const term = query.slice(0, 100);
     const rows = this.sql
-      .exec<{ discord_id: string }>(
-        `SELECT profiles.discord_id FROM profiles
-      JOIN members ON members.id=profiles.discord_id JOIN people ON people.id=profiles.person_id
-      LEFT JOIN teams ON teams.id=people.team_id
-      WHERE instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0
-      ORDER BY COALESCE(NULLIF(people.name, ''), members.name) COLLATE NOCASE LIMIT 100 OFFSET ?`,
-        query.slice(0, 100),
+      .exec<ProfileRow>(
+        `SELECT ${profileColumns(detail)} ${matches}
+       ORDER BY COALESCE(NULLIF(people.name, ''), members.name) COLLATE NOCASE, profiles.discord_id LIMIT 100 OFFSET ?`,
+        term,
         Math.max(0, Math.floor(offset)),
       )
       .toArray();
     const teams = this.teams();
     return {
       teams,
-      profiles: rows.map((row) => this.read(row.discord_id, detail, teams)),
+      profiles: rows.map((row) => this.profile(row, detail, teams)),
       total: this.sql
-        .exec<{ total: number }>("SELECT COUNT(*) AS total FROM profiles")
+        .exec<{ total: number }>(`SELECT COUNT(*) AS total ${matches}`, term)
         .one().total,
     };
   }
-  read(
-    id: string,
-    detail: ProfileDetail = "sharpening",
-    teams?: Team[],
-  ): Profile {
-    const hollows =
-      detail === "identity"
-        ? "NULL AS preferred_hollow, NULL AS current_hollow"
-        : "profiles.preferred_hollow, profiles.current_hollow";
+  read(id: string, detail: ProfileDetail = "sharpening"): Profile {
     const row = this.sql
-      .exec<{
-        discord_id: string;
-        discord_name: string;
-        avatar: string | null;
-        person_id: string;
-        name: string;
-        number: string;
-        team_id: string | null;
-        team_override: string;
-        preferred_hollow: string | null;
-        current_hollow: string | null;
-        registered_at: number | null;
-        roles: string;
-      }>(
-        `SELECT profiles.discord_id, profiles.person_id, profiles.registered_at, profiles.roles,
-        ${hollows}, members.name AS discord_name, members.avatar, people.name, people.number, people.team_id, people.team_override
-      FROM profiles JOIN people ON people.id=profiles.person_id JOIN members ON members.id=profiles.discord_id WHERE discord_id=?`,
+      .exec<ProfileRow>(
+        `SELECT ${profileColumns(detail)} ${profileTables} WHERE profiles.discord_id=?`,
         id,
       )
       .toArray()[0];
     if (!row) throw new InputError("Profile not found.");
-    const availableTeams = teams ?? this.teams();
-    const matches = availableTeams.filter((t) =>
-      t.role_ids.some((role) =>
-        (JSON.parse(row.roles) as string[]).includes(role),
-      ),
-    );
-    const team =
-      availableTeams.find((t) => t.id === row.team_id) ??
-      (!row.registered_at && matches.length === 1 ? matches[0] : null) ??
-      null;
+    return this.profile(row, detail, this.teams());
+  }
+  private profile(
+    row: ProfileRow,
+    detail: ProfileDetail,
+    teams: Team[],
+  ): Profile {
+    const id = row.discord_id;
+    let team = teams.find((candidate) => candidate.id === row.team_id);
+    if (!team && !row.registered_at) {
+      const roles = new Set<string>(JSON.parse(row.roles));
+      const matches = teams.filter((candidate) =>
+        candidate.role_ids.some((role) => roles.has(role)),
+      );
+      if (matches.length === 1) team = matches[0];
+    }
     const identity = {
       discord_id: row.discord_id,
       discord_name: row.discord_name,
@@ -445,7 +449,7 @@ export class Profiles {
       registered_at: row.registered_at,
       preferred_hollow: row.preferred_hollow,
       current_hollow: row.current_hollow,
-      team,
+      team: team ?? null,
       team_name: row.team_override || team?.name || "",
     };
     if (detail === "identity")
