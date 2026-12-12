@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import { useCallback } from "react";
 import type {
   GamesSegment,
   IceSession,
@@ -12,8 +13,8 @@ import type {
   PlayerSharpening,
   SharpeningOffer,
 } from "../../../src/player/views";
-import { ApiError, get, post, workspaceKey } from "../../client";
-import { useWorkspace } from "../../workspace";
+import { ApiError, get, workspaceKey } from "../../client";
+import { useMutationPost } from "../../use-write";
 
 export type * from "../../../src/player/views";
 
@@ -287,39 +288,37 @@ export type Outcome<T> =
 
 export const ANSWERS_CHANGED = "Answers changed.";
 
-/** One write: a fresh request id every time, the server's answer back as a typed result. */
-export async function act<A extends ActionName>(
-  guild: string,
-  action: A,
-  body: Actions[A]["body"],
-): Promise<Outcome<Actions[A]["result"]>> {
-  try {
-    const data = await post<Actions[A]["result"]>(
-      "/api/player/action",
-      guild,
-      csrfFor.get(guild) ?? "",
-      { ...body, action, requestId: crypto.randomUUID() },
-    );
-    return { ok: true, data };
-  } catch (error) {
-    if (!(error instanceof ApiError))
-      return { ok: false, kind: "failed", message: "Couldn’t save that." };
-    if (error.field === "confirmed")
-      return { ok: false, kind: "confirm", message: error.message };
-    if (error.message === ANSWERS_CHANGED && !error.field)
-      return { ok: false, kind: "changed", message: error.message };
-    return {
-      ok: false,
-      kind: "failed",
-      message: error.message,
-      field: error.field,
-    };
-  }
-}
-
-/** `act` for the open server. */
-export function useAct() {
-  const { guild } = useWorkspace();
-  return <A extends ActionName>(action: A, body: Actions[A]["body"]) =>
-    act(guild, action, body);
+/** Submit an action for the open server and translate its domain refusals. */
+export function useAct(guild: string) {
+  const send = useMutationPost(
+    "/api/player/action",
+    guild,
+    csrfFor.get(guild) ?? "",
+  );
+  return useCallback(
+    async <A extends ActionName>(
+      key: string,
+      action: A,
+      body: Actions[A]["body"],
+    ): Promise<Outcome<Actions[A]["result"]>> => {
+      try {
+        const data = await send<Actions[A]["result"]>({ ...body, action }, key);
+        return { ok: true, data };
+      } catch (error) {
+        if (!(error instanceof ApiError))
+          return { ok: false, kind: "failed", message: "Couldn’t save that." };
+        if (error.field === "confirmed")
+          return { ok: false, kind: "confirm", message: error.message };
+        if (error.message === ANSWERS_CHANGED && !error.field)
+          return { ok: false, kind: "changed", message: error.message };
+        return {
+          ok: false,
+          kind: "failed",
+          message: error.message,
+          field: error.field,
+        };
+      }
+    },
+    [send],
+  );
 }

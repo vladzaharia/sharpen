@@ -247,16 +247,60 @@ export default async function ({ browser, origin, output }) {
   assert.equal(state.actions.at(-1).phone, "");
   assert.equal(await phone.inputValue(), "");
 
+  // A gateway failure is also ambiguous. Editing the form starts a different write.
+  const actionUrl = `${origin}/api/player/action*`;
+  const phoneAttempts = [];
+  const unavailable = (route) => {
+    phoneAttempts.push(route.request().postDataJSON());
+    return route.fulfill({ status: 503, json: { error: "Please retry." } });
+  };
+  await page.route(actionUrl, unavailable);
+  for (const digits of ["2065550141", "2065550141", "2065550142"]) {
+    await phone.fill(digits);
+    const posted = actionDone(page, (body) => body.action === "phone-save");
+    await save.click();
+    await posted;
+  }
+  await page.unroute(actionUrl, unavailable);
+  assert.equal(phoneAttempts[0].requestId, phoneAttempts[1].requestId);
+  assert.notEqual(phoneAttempts[1].requestId, phoneAttempts[2].requestId);
+
   // The Test DM queues one DM and says so.
   const testDm = page.getByRole("button", { name: "Test DM", exact: true });
   await testDm.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${output}/settings-test-dm-390.png` });
+  // The server accepted the first press, but the connection dropped before the receipt.
+  const receipts = new Set();
+  const requests = [];
+  const sendDm = async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action !== "test-dm") return route.fallback();
+    requests.push(body.requestId);
+    receipts.add(body.requestId);
+    if (requests.length === 1) return route.abort("connectionreset");
+    return route.fulfill({ json: { sent: true } });
+  };
+  await page.route(actionUrl, sendDm);
+  await testDm.click();
+  await page
+    .getByText("Couldn’t save that.", { exact: true })
+    .first()
+    .waitFor();
   const sent = actionDone(page, (body) => body.action === "test-dm");
   await testDm.click();
   await sent;
   await page.getByText("Test DM sent", { exact: true }).waitFor();
-  const dm = state.actions.findLast((a) => a.action === "test-dm");
-  assert.match(dm.requestId, /^[0-9a-f-]{36}$/);
+  assert.match(requests[0], /^[0-9a-f-]{36}$/);
+  assert.equal(receipts.size, 1, "the retry replays the accepted test DM");
+  const another = actionDone(page, (body) => body.action === "test-dm");
+  await testDm.click();
+  await another;
+  assert.equal(
+    receipts.size,
+    2,
+    "a new press after the receipt sends a new DM",
+  );
+  await page.unroute(actionUrl, sendDm);
   assert.equal(await testDm.isDisabled(), false, "ready for another press");
 
   // Positions: move Center up, then switch to Goalie.
@@ -275,9 +319,38 @@ export default async function ({ browser, origin, output }) {
   // A duty switch writes the team's whole list.
   const pucks = page.getByRole("switch", { name: "Pucks" }).first();
   assert.equal(await pucks.isChecked(), false);
+  const received = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const hold = async (route) => {
+    received.resolve();
+    await release.promise;
+    await route.fallback();
+  };
+  await page.route(actionUrl, hold);
   await pucks.click();
+  await received.promise;
+  try {
+    assert.equal(
+      await pucks.isChecked(),
+      true,
+      "the pending choice is visible",
+    );
+    assert.equal(
+      await page.getByRole("switch", { name: "Beer" }).first().isDisabled(),
+      true,
+      "all switches saving the same team's list wait for the write",
+    );
+    assert.equal(
+      await page.getByRole("switch", { name: "Beer" }).last().isEnabled(),
+      true,
+      "a separate team's duties stay editable",
+    );
+  } finally {
+    release.resolve();
+  }
   await page.getByText(/Pucks on\./).waitFor();
   const duty = state.actions.at(-1);
+  await page.unroute(actionUrl, hold);
   assert.equal(duty.dutyOptIns[0].teamId, "t1");
   assert.deepEqual(duty.dutyOptIns[0].duties, ["beer", "pucks", "water"]);
   assert.equal(await pucks.isChecked(), true);

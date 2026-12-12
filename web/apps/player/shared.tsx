@@ -56,7 +56,6 @@ import {
   type ActionName,
   type Actions,
   type AnswerStatus,
-  act,
   arrivedAt,
   type IceSession,
   type Outcome,
@@ -66,6 +65,7 @@ import {
   type StreamItem,
   sharpeningQuery,
   type TeamEvent,
+  useAct,
 } from "./api";
 
 export function PlayerEmpty({
@@ -349,11 +349,12 @@ export function myLineWords(line: PlayerGameRow["myLine"] | undefined) {
   return parts.length ? parts.join(", ") : "No points";
 }
 
-/* One write: a fresh request id, the control in flight disabled, the server's answer applied. */
+/* A write keeps its control busy and refreshes this server’s Player views. */
 
 export function useWrite() {
   const { guild } = useWorkspace();
   const queryClient = useQueryClient();
+  const act = useAct(guild);
   // Every write in flight, by key: two at once never clear each other.
   const [flying, setFlying] = useState<string[]>([]);
   const reload = useCallback(
@@ -369,7 +370,7 @@ export function useWrite() {
     ): Promise<Outcome<Actions[A]["result"]>> => {
       setFlying((was) => [...was, key]);
       try {
-        const outcome = await act(guild, action, body);
+        const outcome = await act(key, action, body);
         if (outcome.ok) void reload();
         else if (outcome.kind === "changed") {
           // Somebody moved the answers: show what they are now. A caller that names the change says it itself.
@@ -387,7 +388,7 @@ export function useWrite() {
         });
       }
     },
-    [reload, guild],
+    [reload, act],
   );
   const isBusy = useCallback((key: string) => flying.includes(key), [flying]);
   // `busy` is the latest write still in flight, or null.

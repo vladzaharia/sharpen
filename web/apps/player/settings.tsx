@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronUp } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
@@ -391,10 +391,10 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
 const DUTIES = Object.keys(DUTY_NAMES) as (keyof typeof DUTY_NAMES)[];
 
 function DutiesSection({ data }: { data: PlayerMe }) {
+  const { guild } = useWorkspace();
+  const client = useQueryClient();
   const { isBusy, write } = useWrite();
   const [pending, setPending] = useState<Record<string, boolean>>({});
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh read is the trigger
-  useEffect(() => setPending({}), [data]);
   const held = (teamId: string) =>
     data.dutyOptIns.find((row) => row.teamId === teamId)?.duties ?? [];
   if (!data.teams.length) return null;
@@ -403,6 +403,34 @@ function DutiesSection({ data }: { data: PlayerMe }) {
       {data.teams.map((team) => {
         const on = (duty: string) =>
           pending[`${team.id}:${duty}`] ?? held(team.id).includes(duty);
+        const toggle = async (duty: keyof typeof DUTY_NAMES, next: boolean) => {
+          const key = `${team.id}:${duty}`;
+          setPending((was) => ({ ...was, [key]: next }));
+          const selection = {
+            teamId: team.id,
+            duties: DUTIES.filter((d) => (d === duty ? next : on(d))),
+          };
+          const outcome = await write(team.id, "settings-save", {
+            dutyOptIns: [selection],
+          });
+          if (outcome.ok) {
+            // The next switch can use the saved list before the refresh arrives.
+            client.setQueryData(
+              meQuery(guild).queryKey,
+              (me) =>
+                me && {
+                  ...me,
+                  dutyOptIns: [
+                    ...me.dutyOptIns.filter((row) => row.teamId !== team.id),
+                    selection,
+                  ],
+                },
+            );
+            const label = DUTY_NAMES[duty];
+            toast(next ? `${label} on. ${DUTY_ON_WORDS}` : `${label} off.`);
+          }
+          setPending(({ [key]: _gone, ...rest }) => rest);
+        };
         return (
           <Panel
             key={team.id}
@@ -412,7 +440,6 @@ function DutiesSection({ data }: { data: PlayerMe }) {
             <ul className="settings-list">
               {DUTIES.map((duty) => {
                 const key = `${team.id}:${duty}`;
-                const writeKey = `duty:${key}`;
                 const label = DUTY_NAMES[duty];
                 return (
                   <li key={duty} className="settings-row">
@@ -426,29 +453,10 @@ function DutiesSection({ data }: { data: PlayerMe }) {
                         role="switch"
                         aria-checked={on(duty)}
                         checked={on(duty)}
-                        disabled={isBusy(writeKey)}
-                        onChange={async (event) => {
-                          const next = event.target.checked;
-                          setPending((was) => ({ ...was, [key]: next }));
-                          const duties = DUTIES.filter((d) =>
-                            d === duty ? next : on(d),
-                          );
-                          const outcome = await write(
-                            writeKey,
-                            "settings-save",
-                            {
-                              dutyOptIns: [{ teamId: team.id, duties }],
-                            },
-                          );
-                          if (!outcome.ok)
-                            setPending(({ [key]: _gone, ...rest }) => rest);
-                          else
-                            toast(
-                              next
-                                ? `${label} on. ${DUTY_ON_WORDS}`
-                                : `${label} off.`,
-                            );
-                        }}
+                        disabled={isBusy(team.id)}
+                        onChange={(event) =>
+                          void toggle(duty, event.target.checked)
+                        }
                       />
                     </span>
                   </li>
