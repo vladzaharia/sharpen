@@ -6,6 +6,7 @@ import {
   mockPlayer,
   PINNED_NOW,
   playerUrl,
+  settle,
 } from "./fixture.mjs";
 import { payload } from "./game.mjs";
 
@@ -20,6 +21,9 @@ export default async function decisions({ browser, origin, output }) {
   const now = PINNED_NOW;
   const detail = payload("day", now);
   const row = detail.game;
+  // The detail fixture deliberately includes a legacy Discord place. The
+  // current Worker sends plain text on Home.
+  row.place = detail.rink;
   const initial = { ...row.mine };
   row.startsAt = now + 300;
   row.endsAt = row.startsAt + 3600;
@@ -144,6 +148,7 @@ export default async function decisions({ browser, origin, output }) {
   );
   await goto();
   await button("Running late").waitFor();
+  await settle(page);
   await page.screenshot({ path: `${output}/decisions-before-1440.png` });
   state.now = row.startsAt;
   row.state = "started";
