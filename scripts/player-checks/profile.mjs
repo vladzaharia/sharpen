@@ -807,6 +807,7 @@ async function claimsChecks(browser, origin, output) {
     });
     const ask = page.getByRole("button", { name: "Ask for access" });
     await ask.waitFor();
+    await settled(page);
     await page.screenshot({
       path: `${output}/profile-access-${width}.png`,
       fullPage: true,
