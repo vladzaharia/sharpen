@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { gamedayDiscipline } from "../../../src/team/gameday-captain";
 import type { GamedayHome } from "../../../src/team/gameday-home";
@@ -30,7 +31,7 @@ export function useToday(guild: string, enabled = true) {
 export type Home = GamedayHome & { timeZone: string; csrf: string };
 
 /** One team's Home: today's game, the upcoming ones and the games called off. Refreshed with the day's games. */
-export function useHome(guild: string, team: string | undefined) {
+export function useHome(guild: string, team: string | undefined, poll = false) {
   return useQuery({
     queryKey: [...todayKey(guild), "home", team],
     queryFn: ({ signal }) =>
@@ -41,6 +42,15 @@ export function useHome(guild: string, team: string | undefined) {
       }),
     enabled: Boolean(team),
     refetchOnMount: "always",
+    refetchInterval: ({ state }) => {
+      if (!poll || !state.data) return false;
+      if (state.data.today) return 10_000;
+      // An off-day can become a game day while Home is still open.
+      const local = Temporal.Now.zonedDateTimeISO(state.data.timeZone);
+      const next = local.add({ days: 1 }).startOfDay();
+      return Math.max(1000, next.epochMilliseconds - local.epochMilliseconds);
+    },
+    refetchIntervalInBackground: false,
     retry: retryRead,
   });
 }

@@ -1,4 +1,8 @@
-import { resultChanged, WAITLIST_CHANGED } from "../../../src/copy";
+import {
+  resultChanged,
+  timingWords,
+  WAITLIST_CHANGED,
+} from "../../../src/copy";
 import type {
   Attendance,
   GamedaySnapshot,
@@ -1202,9 +1206,26 @@ export type RollRow = {
   person: Person;
   position: string | null;
   runningLateAt: number | null;
+  timing: string | null;
   answer: string | null;
 };
 export type RollGroup = { title: string; rows: RollRow[] };
+
+/** The report time records when the player tapped. Only the duration describes their arrival. */
+export const arrival = (
+  answer?: Pick<
+    Game["answers"][number],
+    "timing" | "runningLateMinutes" | "runningLateAt"
+  >,
+) =>
+  answer
+    ? timingWords(
+        answer.runningLateAt && answer.timing !== "late_early"
+          ? "late"
+          : answer.timing,
+        answer.runningLateMinutes,
+      )
+    : null;
 
 /** Goalie, lines, pairs, Spare and Not placed, then everyone else by their answer. Rows never move when a mark changes. */
 export function rollGroups(game: GamedaySnapshot) {
@@ -1218,6 +1239,7 @@ export function rollGroups(game: GamedaySnapshot) {
       person,
       position,
       runningLateAt: answer?.runningLateAt ?? null,
+      timing: arrival(answer),
       answer: answer?.status ?? null,
     };
   };

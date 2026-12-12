@@ -1,7 +1,54 @@
-import { SUB_DISCARD, SUB_HELD } from "../../../src/copy";
+import {
+  ASKING_EVERYONE,
+  askingWho,
+  SUB_ASK_GONE,
+  SUB_DISCARD,
+  SUB_HELD,
+} from "../../../src/copy";
+import { ASK_STOP_BEFORE, askStep } from "../../../src/team/timing";
+import { deadlineMinutes } from "../../brand";
 import { clock, dayLabel } from "../../team/format";
 import { Button, Notice } from "../../ui";
 import type { Op } from "../queue-store";
+import type { AskLine } from "./sub-queue";
+
+/** The last ordered turn can be shorter than the normal step. Both modes close together. */
+export function askWindow(
+  startsAt: number,
+  now: number,
+  zone: string,
+  scheduled = true,
+) {
+  const stops = startsAt - ASK_STOP_BEFORE;
+  const minutes = scheduled ? deadlineMinutes(stops, now) : 0;
+  const step = askStep(startsAt, now);
+  const until = whenWords(stops, zone, now);
+  const left =
+    minutes <= 60
+      ? `${minutes} minute${minutes === 1 ? "" : "s"} left to ask`
+      : `Ask until ${until}`;
+  return {
+    stops,
+    step,
+    lastTurn: stops - now <= step,
+    until,
+    closed: minutes === 0,
+    left: minutes ? left : SUB_ASK_GONE,
+  };
+}
+
+export function askingNow(
+  { current }: AskLine,
+  stops: number,
+  zone: string,
+  now: number,
+) {
+  if (!current) return ASKING_EVERYONE;
+  const until = Math.min(stops, current.until);
+  return until > now
+    ? askingWho(current.name, whenWords(until, zone, now))
+    : "Turn ended";
+}
 
 /** "9:40 AM" today, "Thu 9:45 PM" on another day, in the server's zone. */
 export function whenWords(seconds: number, zone: string, now: number) {

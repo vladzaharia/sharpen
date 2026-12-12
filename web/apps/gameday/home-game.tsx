@@ -3,16 +3,16 @@ import { ChevronRight, Clock } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { RULES_TITLE, SUBS, SUSPENDED } from "../../../src/copy";
 import { CapacityTicks } from "../../brand";
-import { clock } from "../../team/format";
 import { scopedSearch } from "../../workspace";
 import { hasNeeds, NeedRows } from "./alerts";
 import type { Home } from "./data";
 import { DutiesPanel } from "./duties";
 import { ListNudge } from "./game-actions";
+import { GameChanges } from "./game-changes";
 import { gameTitle } from "./gameday";
 import { Facts, Hero, useNow } from "./hero";
 import { effectiveLineup } from "./lineup-model";
-import type { Game } from "./ops";
+import { arrival, type Game } from "./ops";
 import { Jersey } from "./parts";
 import { defaultStep, type GameStep, Steps, stepStarts } from "./steps";
 import { WatchPanel } from "./watch-panel";
@@ -213,9 +213,8 @@ function NeedsPanel({
   });
   const late = game.answers.flatMap((answer) => {
     const person = people.get(answer.personId);
-    return answer.runningLateAt && person
-      ? [{ person, at: answer.runningLateAt }]
-      : [];
+    const timing = arrival(answer);
+    return timing && person ? [{ person, timing }] : [];
   });
   const { nudge } = game.standing;
   // Once an alert has been here, the panel stays while it is answered, so the page never jumps.
@@ -298,15 +297,14 @@ function NeedsPanel({
             </Link>
           </li>
         )}
-        {late.map(({ person, at }) => (
+        {late.map(({ person, timing }) => (
           <li key={person.id} className="gd-need">
-            <span className="gd-line-label">Running late</span>
+            <span className="gd-line-label">{timing}</span>
             <span className="gd-cells">
               <span className="gd-cell">
                 <Jersey number={person.number} size={24} />
                 <span>{person.name}</span>
               </span>
-              <span className="gd-more">{clock(at, game.timeZone)}</span>
             </span>
           </li>
         ))}
@@ -346,6 +344,7 @@ export function HomeGame({
           <Hero game={game} />
         </div>
         <Facts game={game} />
+        <GameChanges game={game} guild={guild} />
       </div>
       <div className="gd-day-steps">
         <Steps step={step} onStep={open} game={game} />

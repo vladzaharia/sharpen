@@ -79,12 +79,14 @@ export function useGameAlerts({
   ops,
   send,
   onStep,
+  step,
 }: {
   game: Game;
   online: boolean;
   ops: { payload: object }[];
   send: (payload: Payload) => Promise<void>;
   onStep: (step: GameStep) => void;
+  step: GameStep;
 }) {
   inPlace(game, "");
   const needs = useNeeds(game);
@@ -97,7 +99,9 @@ export function useGameAlerts({
   const [dismissed, setDismissed] = useState(new Set<string>());
   const waiting = pendingKeys(ops, game.id);
   const later = [
-    ...bannerAlerts(game).filter((alert) => !inPlace(game, alert.id)),
+    ...bannerAlerts(game).filter(
+      (alert) => step !== "lineup" || !inPlace(game, alert.id),
+    ),
     ...[...acted.values()].filter(
       (alert) => !game.alerts.some((item) => item.id === alert.id),
     ),

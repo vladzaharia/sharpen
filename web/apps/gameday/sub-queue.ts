@@ -51,6 +51,7 @@ export type AskLine = {
   acceptedBy: { personId: string; name: string; numeral: string } | null;
 };
 export type SubsRead = ListView & {
+  game?: { startsAt: number; scheduled: boolean } | null;
   addable: Mate[];
   candidates: { skater: Candidate[]; goalie: Candidate[] };
   asks: AskLine[];
