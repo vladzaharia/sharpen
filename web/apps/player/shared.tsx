@@ -486,7 +486,10 @@ export function useWrite() {
 }
 
 /** Answering one game: the server's answer is what shows, a lineup drop-out asks first, and the version rides along. */
-export function useAnswerer(row: PlayerGameRow) {
+export function useAnswerer(
+  row: PlayerGameRow,
+  feedback: "inline" | "toast" = "toast",
+) {
   const { busy, isBusy, write } = useWrite();
   const { guild } = useWorkspace();
   const fetching = useIsFetching({ queryKey: playerKey(guild) });
@@ -495,7 +498,19 @@ export function useAnswerer(row: PlayerGameRow) {
     answer: NonNullable<Actions["answer"]["result"]["answer"]>;
     previous: number | null;
     startsAt: number;
+    showReceipt: boolean;
   } | null>(null);
+  // Match the shared success toast lifetime without losing the saved version
+  // when a fresh read has not arrived yet.
+  useEffect(() => {
+    if (!saved?.showReceipt) return;
+    const timer = setTimeout(() => {
+      setSaved((latest) =>
+        latest === saved ? { ...latest, showReceipt: false } : latest,
+      );
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [saved]);
   const version = row.mine?.version ?? null;
   const current =
     saved?.answer.gameId === row.id &&
@@ -513,7 +528,7 @@ export function useAnswerer(row: PlayerGameRow) {
       : null;
   const answerNow = ahead ?? row.mine;
   const receipt =
-    current &&
+    current?.showReceipt &&
     (ahead ||
       (current.answer.version === version &&
         current.answer.status === row.mine?.status &&
@@ -580,15 +595,17 @@ export function useAnswerer(row: PlayerGameRow) {
         answer: reply,
         previous: choice.expectedVersion,
         startsAt: choice.expectedStartsAt,
+        showReceipt: feedback === "inline",
       });
-      outcome.notify(
-        answerReceipt(
-          reply.status,
-          choice.expectedStartsAt,
-          row.timeZone,
-          reply.waitlisted,
-        ),
-      );
+      if (feedback === "toast")
+        outcome.notify(
+          answerReceipt(
+            reply.status,
+            choice.expectedStartsAt,
+            row.timeZone,
+            reply.waitlisted,
+          ),
+        );
     } else if (outcome.kind === "confirm") setAsking(choice);
     else if (outcome.kind === "changed" && options.saysChanged) {
       setSaved(null);

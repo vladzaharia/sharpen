@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { clock } from "../src/core/game-clock";
 import {
-  clock,
   dayState,
   OverviewDay,
   type OverviewGame,
@@ -48,7 +48,10 @@ vi.mock("../web/workspace", () => ({
 const game = (id: string, extra: Partial<OverviewGame> = {}): OverviewGame => ({
   id,
   teamId: "t1",
-  startsAt: 0,
+  startsAt:
+    Date.parse(
+      `${extra.date ?? "2030-01-01"}T${extra.time ?? "21:30"}:00-08:00`,
+    ) / 1000,
   date: "2030-01-01",
   time: "21:30",
   opponent: "Northshore",
@@ -72,14 +75,22 @@ const base = (games: OverviewGame[]): OverviewGames => ({
 const none = { lowRings: 0, requests: 0, likely: 0 };
 const render = (data: OverviewGames, team = "all", extra = none) =>
   renderToStaticMarkup(
-    <OverviewDay data={data} team={team} link={() => ({})} extra={extra} />,
+    <OverviewDay
+      data={data}
+      team={team}
+      link={() => ({})}
+      extra={extra}
+      now={Date.parse("2030-01-01T20:45:00-08:00") / 1000}
+    />,
   );
 
-describe("clock", () => {
-  it("reads 24-hour time as numerals and a period", () => {
-    expect(clock("21:30")).toEqual({ digits: "9:30", period: "PM" });
-    expect(clock("00:05")).toEqual({ digits: "12:05", period: "AM" });
-    expect(clock("12:00")).toEqual({ digits: "12:00", period: "PM" });
+describe("club clock", () => {
+  it("keeps the correct period across midnight and noon", () => {
+    const at = (local: string) =>
+      clock(Date.parse(`2030-01-01T${local}:00-08:00`) / 1000);
+    expect(at("21:30")).toEqual("9:30\u00a0PM");
+    expect(at("00:05")).toEqual("12:05\u00a0AM");
+    expect(at("12:00")).toEqual("12:00\u00a0PM");
   });
 });
 
@@ -87,6 +98,9 @@ describe("Overview follows the date", () => {
   it("shows a game today with segment time, facts and the headcount in words", () => {
     const out = render(base([game("g1")]));
     expect(out).toContain('aria-label="9:30 PM"');
+    expect(out).toContain("Tonight");
+    expect(out).toContain("In 45 min");
+    expect(out.match(/data-lit=/g)).toHaveLength(45);
     expect(out).toContain("Kirkland · Rink 2");
     expect(out).toContain("Locker room 3");
     expect(out).toContain("Dark jersey");
@@ -95,13 +109,16 @@ describe("Overview follows the date", () => {
     expect(out).toContain('href="/games/g1"');
   });
 
-  it("lists tonight's games of every team in one panel", () => {
+  it("leads with the first game and lists the rest of tonight together", () => {
     const data = base([
       game("g1"),
       game("g2", { teamId: "t2", opponent: "Wolves", time: "20:15" }),
     ]);
     const out = render(data);
-    expect(out.match(/<section/g)?.length).toBe(1 + 1); // tonight and to do
+    expect(out.match(/class="game-hero"/g)).toHaveLength(1);
+    expect(out).toContain("Also today");
+    expect(out).toContain("4 players with no reply · Ice Owls vs Northshore");
+    expect(out).toContain("4 players with no reply · Night Owls vs Wolves");
     expect(out).toContain("Ice Owls vs Northshore");
     expect(out).toContain("Night Owls vs Wolves");
   });
@@ -117,8 +134,10 @@ describe("Overview follows the date", () => {
   it("shows the next game with a date and the days to go", () => {
     const out = render(base([game("g1", { date: "2030-01-07" })]));
     expect(out).toContain("Ice Owls vs Northshore");
-    expect(out).toContain("Monday, January 7 · 9:30 PM · in 6 days");
-    expect(out).not.toContain("nr-seg");
+    expect(out).toContain("Mon Jan 7");
+    expect(out).toContain("In 6 days");
+    expect(out).toContain('aria-label="9:30 PM"');
+    expect(out).not.toContain("sport-dial");
   });
 
   it("says plainly when no game is scheduled", () => {

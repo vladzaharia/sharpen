@@ -1,20 +1,36 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarDays, DoorOpen, MapPin, Shirt } from "lucide-react";
-import { counted, POST_FAILED_LABEL } from "../src/copy";
-import { Crest, type CrestTeam, type Fact, FactsRow, GameHero } from "./brand";
-import { HeadcountBar, motionClass, SegmentTime } from "./brand/data";
-import { ApiError, get, workspaceKey } from "./client";
+import { Link } from "@tanstack/react-router";
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronRight,
+  Clock3,
+  DoorOpen,
+  MapPin,
+  Shirt,
+} from "lucide-react";
+import type { ReactElement, ReactNode } from "react";
+import { counted, lockerRoomName, POST_FAILED_LABEL } from "../src/copy";
+import { clock, gameDateTime } from "../src/core/game-clock";
+import { sessionReview } from "../src/sharpening/work";
+import { DEFAULT_TIMEZONE } from "../src/zones";
+import {
+  CapacityTicks,
+  Crest,
+  type CrestTeam,
+  type Fact,
+  FactsRow,
+  GameHero,
+  HeadcountBar,
+  SessionHero,
+  useChangeMotion,
+} from "./brand";
+import { type Dashboard, get, workspaceKey } from "./client";
 import { ListRow, RowList } from "./list";
 import type { Search } from "./router";
-import { Empty, Failure, Panel, Pending } from "./ui";
-import {
-  linkSearch,
-  useTeamOverview,
-  useTeamScope,
-  useWorkspace,
-} from "./workspace";
+import { sessionWhen } from "./session-clock";
+import { Empty, PageHeading, StatusBadge } from "./ui";
 
 export type OverviewGame = {
   id: string;
@@ -39,16 +55,6 @@ export type OverviewGames = {
 /** The search of a link from the Overview: the server, and the team in view where the page uses it. */
 type LinkSearch = (to: string, values?: Search) => Search;
 
-/** A 24-hour "21:30" as the numerals and period of a game time. */
-export function clock(time: string): { digits: string; period: "AM" | "PM" } {
-  const [hours = 0, minutes = "00"] = time.split(":");
-  const hour = Number(hours);
-  return {
-    digits: `${hour % 12 || 12}:${minutes}`,
-    period: hour >= 12 ? "PM" : "AM",
-  };
-}
-
 /** Tonight's games when there are any, else the next one, else none: the Overview follows the date. `team` is the validated scope: 'all' or a team id. */
 export function dayState(data: OverviewGames, team: string) {
   const games = data.games.filter(
@@ -67,38 +73,6 @@ export function dayState(data: OverviewGames, team: string) {
   };
 }
 
-const daysUntil = (today: string, date: string) =>
-  Temporal.PlainDate.from(today).until(date, { largestUnit: "days" }).days;
-
-export function whenLabel(game: OverviewGame, today: string) {
-  const { digits, period } = clock(game.time);
-  const day = Temporal.PlainDate.from(game.date).toLocaleString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-  const days = daysUntil(today, game.date);
-  return `${day} · ${digits} ${period}${days === 1 ? " · tomorrow" : days > 1 ? ` · in ${days} days` : ""}`;
-}
-
-function facts(game: OverviewGame, when?: string): Fact[] {
-  return [
-    ...(when ? [{ icon: CalendarDays, text: when }] : []),
-    ...(game.rink ? [{ icon: MapPin, text: game.rink }] : []),
-    ...(game.lockerRoom
-      ? [{ icon: DoorOpen, text: `Locker room ${game.lockerRoom}` }]
-      : []),
-    ...(game.jersey
-      ? [
-          {
-            icon: Shirt,
-            text: game.jersey === "dark" ? "Dark jersey" : "Light jersey",
-          },
-        ]
-      : []),
-  ];
-}
-
 export type Todo = {
   key: string;
   text: string;
@@ -111,14 +85,14 @@ export type Todo = {
 
 /** One row per thing an admin can fix now, and one per game however many things are wrong with it. Each reads data the server already sent. */
 export function todoRows(
-  state: ReturnType<typeof dayState>,
-  data: OverviewGames,
+  state: ReturnType<typeof dayState> | undefined,
+  data: OverviewGames | undefined,
   extra: { lowRings: number; requests: number; likely: number },
 ): Todo[] {
   const name = (game: OverviewGame) =>
-    `${data.teams.find((t) => t.id === game.teamId)?.name ?? ""} vs ${game.opponent}`;
+    `${data?.teams.find((t) => t.id === game.teamId)?.name ?? ""} vs ${game.opponent}`;
   const reasons = (game: OverviewGame) => {
-    const focus = state.focus.includes(game);
+    const focus = state?.focus.includes(game);
     return [
       ...(focus && game.counts.noReply > 0
         ? [`${counted(game.counts.noReply, "player")} with no reply`]
@@ -128,16 +102,17 @@ export function todoRows(
     ];
   };
   return [
-    ...state.games.flatMap((g) => {
+    ...(state?.games ?? []).flatMap((g) => {
       const why = reasons(g);
       if (!why.length) return [];
       return [
         {
           key: `game:${g.id}`,
-          // The game in the hero above is not named again.
-          text: state.focus.includes(g)
-            ? why.join(" · ")
-            : `${why.join(" · ")} · ${name(g)}`,
+          // Match a task to its game whenever several teams play tonight.
+          text:
+            state?.focus.length === 1 && state.focus[0] === g
+              ? why.join(" · ")
+              : `${why.join(" · ")} · ${name(g)}`,
           action: {
             to: "/games/$gameId",
             params: { gameId: g.id },
@@ -192,208 +167,316 @@ function crestOf(
   ];
 }
 
-function OpenGame({ game, link }: { game: OverviewGame; link: LinkSearch }) {
+/** The club schedule belongs to managers with Teams and the game list. */
+export function useOverviewGames(guild: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...workspaceKey(guild), "overview-games"],
+    queryFn: ({ signal }) =>
+      get<OverviewGames>("/api/team/overview-games", { guild, signal }),
+    enabled,
+    retry: false,
+  });
+}
+
+export function Metric({
+  label,
+  value,
+}: {
+  label: ReactElement;
+  value: string | number;
+}) {
+  const ref = useChangeMotion<HTMLElement>(value, "count");
+  return (
+    <div className="metric">
+      <dt>{label}</dt>
+      <dd>
+        <strong ref={ref}>{value}</strong>
+        <ChevronRight size={16} aria-hidden />
+      </dd>
+    </div>
+  );
+}
+
+type Session = Dashboard["sessions"][number];
+
+function WorkHero({
+  session,
+  now,
+  timeZone,
+}: {
+  session: Session;
+  now: number;
+  timeZone: string;
+}) {
+  const review = sessionReview({
+    reservations: session.reservations.map((item) => ({
+      ...item,
+      number: item.player_number ?? "",
+    })),
+    walkups: session.unreservedWork ?? [],
+  });
+  const facts: Fact[] = [];
+  if (session.capacity)
+    facts.push({
+      icon: CalendarDays,
+      text: `${session.reservations.length} of ${session.capacity} booked`,
+    });
+  if (session.slotMinutes)
+    facts.push({ icon: Clock3, text: `${session.slotMinutes} min slots` });
+  return (
+    <SessionHero
+      heading="h2"
+      title={session.description}
+      when={sessionWhen(session, now, timeZone)}
+      reviewed={review.reviewed}
+      total={review.total}
+      facts={facts}
+    />
+  );
+}
+
+function SessionLink({
+  session,
+  link,
+  primary,
+}: {
+  session: Session;
+  link: LinkSearch;
+  primary?: boolean;
+}) {
   return (
     <Link
-      className="button"
-      to="/games/$gameId"
-      params={{ gameId: game.id }}
-      search={link("/games/$gameId")}
+      className={primary ? "button button--primary" : "button"}
+      to="/events/$eventId"
+      params={{ eventId: session.id }}
+      search={link("/events/$eventId")}
     >
-      Open game
+      Open session <ArrowRight size={17} aria-hidden />
     </Link>
   );
 }
 
-function GameDay({
-  data,
+function OpenGame({
   game,
   link,
+  primary,
 }: {
-  data: OverviewGames;
   game: OverviewGame;
   link: LinkSearch;
+  primary?: boolean;
 }) {
-  const [left, right] = crestOf(data, game);
-  const { digits, period } = clock(game.time);
   return (
-    <Panel className={`overview-day ${motionClass.enter}`}>
-      <GameHero
-        left={left}
-        right={right}
-        top={{ icon: CalendarDays, text: "Today" }}
-        under={<OpenGame game={game} link={link} />}
-      >
-        <SegmentTime time={digits} period={period} />
-      </GameHero>
-      <FactsRow items={facts(game)} />
-      <HeadcountBar counts={game.counts} roll />
-    </Panel>
+    <Link
+      className={primary ? "button button--primary" : "button"}
+      to="/games/$gameId"
+      params={{ gameId: game.id }}
+      search={link("/games/$gameId")}
+    >
+      Open game <ArrowRight size={17} aria-hidden />
+    </Link>
   );
 }
 
-function Tonight({
+function OtherGames({
   data,
   games,
   link,
+  timeZone,
 }: {
   data: OverviewGames;
   games: OverviewGame[];
   link: LinkSearch;
+  timeZone: string;
 }) {
   return (
-    <Panel title="Today" className={motionClass.enter}>
+    <section>
+      <h2>Also today</h2>
       <ul className="overview-list">
         {games.map((game) => {
           const [left] = crestOf(data, game);
-          const { digits, period } = clock(game.time);
+          const facts: Fact[] = [];
+          if (game.rink) facts.push({ icon: MapPin, text: game.rink });
+          if (game.lockerRoom)
+            facts.push({
+              icon: DoorOpen,
+              text: lockerRoomName(game.lockerRoom),
+            });
+          if (game.jersey)
+            facts.push({
+              icon: Shirt,
+              text: game.jersey === "dark" ? "Dark jersey" : "Light jersey",
+            });
           return (
             <li key={game.id}>
-              <span className="overview-list__game">
+              <header>
                 <Crest team={left} size={22} decorative />
                 <strong>
                   {left.name} vs {game.opponent}
                 </strong>
-                <span className="muted">
-                  {digits} {period}
-                </span>
-              </span>
-              <FactsRow items={facts(game)} />
+                <span>{clock(game.startsAt, timeZone)}</span>
+              </header>
+              <FactsRow items={facts} />
               <HeadcountBar counts={game.counts} roll />
               <OpenGame game={game} link={link} />
             </li>
           );
         })}
       </ul>
-    </Panel>
+    </section>
   );
 }
 
-function NextGame({
-  data,
-  game,
-  link,
-}: {
-  data: OverviewGames;
-  game: OverviewGame;
-  link: LinkSearch;
-}) {
-  const [left] = crestOf(data, game);
-  return (
-    <Panel className={`overview-next ${motionClass.enter}`}>
-      <header className="panel-heading">
-        <h2 className="overview-next__title">
-          <Crest team={left} size={22} decorative />
-          {left.name} vs {game.opponent}
-        </h2>
-        <OpenGame game={game} link={link} />
-      </header>
-      <FactsRow items={facts(game, whenLabel(game, data.today))} />
-      <HeadcountBar counts={game.counts} roll />
-    </Panel>
-  );
-}
-
-/** The date-following part of the Overview: tonight, the next game or an empty day, then what to do. */
+/** The most urgent game leads. Without one, staff can go straight into session work. */
 export function OverviewDay({
   data,
   team,
   link,
   extra,
+  timeZone = DEFAULT_TIMEZONE,
+  now = Date.now() / 1000,
+  control,
+  session,
+  metrics,
+  children,
 }: {
-  data: OverviewGames;
+  data?: OverviewGames;
   team: string;
   link: LinkSearch;
   extra: { lowRings: number; requests: number; likely: number };
+  timeZone?: string;
+  now?: number;
+  control?: ReactNode;
+  session?: Session;
+  metrics?: ReactNode;
+  children?: ReactNode;
 }) {
-  const state = dayState(data, team);
-  const todo = todoRows(state, data, extra);
+  const state = data && dayState(data, team);
+  const tasks = todoRows(state, data, extra);
+  const first = state?.focus[0];
+  const others = state?.focus.slice(1) ?? [];
+  const sides = first && data && crestOf(data, first);
+  const days =
+    first &&
+    gameDateTime(now, timeZone)
+      .toPlainDate()
+      .until(Temporal.PlainDate.from(first.date)).days;
+  const hero = first || session;
+  const showSession = session && first;
   return (
     <>
-      {state.kind === "today" &&
-        (state.focus.length === 1 && state.focus[0] ? (
-          <GameDay data={data} game={state.focus[0]} link={link} />
-        ) : (
-          <Tonight data={data} games={state.focus} link={link} />
-        ))}
-      {state.kind === "next" && state.focus[0] && (
-        <NextGame data={data} game={state.focus[0]} link={link} />
-      )}
-      {state.kind === "none" && (
-        <Empty
-          heading="Next game"
-          action={
-            <Link className="button" to="/games" search={link("/games")}>
-              Games
-            </Link>
+      {hero && <h1 className="sr-only">Overview</h1>}
+      {first && sides ? (
+        <GameHero
+          heading="h2"
+          left={sides[0]}
+          right={sides[1]}
+          startsAt={first.startsAt}
+          timeZone={timeZone}
+          now={now}
+          rink={first.rink}
+          lockerRoom={first.lockerRoom}
+          jersey={first.jersey}
+          facts={
+            days && days > 1
+              ? [{ icon: CalendarDays, text: `In ${days} days` }]
+              : undefined
           }
-        >
-          No game scheduled.
-        </Empty>
+        />
+      ) : (
+        session && <WorkHero session={session} now={now} timeZone={timeZone} />
       )}
-      {todo.length > 0 && (
-        <Panel title="To do">
-          <RowList label="To do" cells={{ last: true }}>
-            {todo.map((row) => (
-              <ListRow
-                key={row.key}
-                className="list-row--wrap"
-                name={row.text}
-                open={
-                  <Link
-                    to={row.action.to}
-                    params={row.action.params}
-                    search={link(row.action.to, row.action.search)}
+      <div className="app-content overview">
+        {hero ? (
+          <div className="overview-lead">
+            {control}
+            {first && <HeadcountBar counts={first.counts} roll />}
+            {first ? (
+              <OpenGame game={first} link={link} primary />
+            ) : (
+              session && <SessionLink session={session} link={link} primary />
+            )}
+          </div>
+        ) : (
+          <PageHeading title="Overview">{control}</PageHeading>
+        )}
+        <div className="overview-columns">
+          {(state?.kind === "none" || !!others.length || !!tasks.length) && (
+            <div className="overview-agenda">
+              {state?.kind === "none" && (
+                <Empty
+                  heading="Next game"
+                  action={
+                    <Link
+                      className="button"
+                      to="/games"
+                      search={link("/games")}
+                    >
+                      Games
+                    </Link>
+                  }
+                >
+                  No game scheduled.
+                </Empty>
+              )}
+              {tasks.length > 0 && (
+                <section>
+                  <h2>To do</h2>
+                  <RowList label="To do" cells={{ last: true }}>
+                    {tasks.map((row) => (
+                      <ListRow
+                        key={row.key}
+                        className="list-row--wrap"
+                        name={row.text}
+                        open={
+                          <Link
+                            to={row.action.to}
+                            params={row.action.params}
+                            search={link(row.action.to, row.action.search)}
+                          />
+                        }
+                      />
+                    ))}
+                  </RowList>
+                </section>
+              )}
+              {data && !!others.length && (
+                <OtherGames
+                  data={data}
+                  games={others}
+                  timeZone={timeZone}
+                  link={link}
+                />
+              )}
+            </div>
+          )}
+          {(metrics || showSession) && (
+            <div className="overview-summary">
+              {showSession && (
+                <section className="next-session">
+                  <div>
+                    <h2>{session.description}</h2>
+                    <span>{sessionWhen(session, now, timeZone)}</span>
+                  </div>
+                  <div className="actions">
+                    {session.capacity > 0 &&
+                      session.reservations.length >= session.capacity && (
+                        <StatusBadge status="full" />
+                      )}
+                    <SessionLink session={session} link={link} />
+                  </div>
+                  <CapacityTicks
+                    label="Booked"
+                    filled={session.reservations.length}
+                    capacity={session.capacity}
                   />
-                }
-              />
-            ))}
-          </RowList>
-        </Panel>
-      )}
+                </section>
+              )}
+              {metrics}
+            </div>
+          )}
+        </div>
+        {children}
+      </div>
     </>
-  );
-}
-
-/** Reads the games for managers and administrators while Teams is on; nothing otherwise. */
-export function DateOverview(extra: {
-  lowRings: number;
-  requests: number;
-  likely: number;
-}) {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const { ready, team } = useTeamScope();
-  const overview = useTeamOverview(guild);
-  const games = useQuery({
-    queryKey: [...workspaceKey(guild), "overview-games"],
-    queryFn: ({ signal }) =>
-      get<OverviewGames>("/api/team/overview-games", { guild, signal }),
-    enabled: ready && !!overview.data?.manager && !!overview.data.games,
-    retry: false,
-  });
-  // Teams off or no Teams access is a refusal, not a failure: there is just no game list.
-  const refused =
-    overview.error instanceof ApiError && overview.error.status < 500;
-  const error = (refused ? null : overview.error) ?? games.error;
-  if (error)
-    return (
-      <Failure
-        error={error}
-        retry={() => {
-          if (overview.error) void overview.refetch();
-          if (games.error) void games.refetch();
-        }}
-      />
-    );
-  if (!ready || games.isLoading) return <Pending page />;
-  if (!games.data) return null;
-  return (
-    <OverviewDay
-      data={games.data}
-      team={team}
-      link={(to, values) => linkSearch(search, guild, to, team, values)}
-      extra={extra}
-    />
   );
 }

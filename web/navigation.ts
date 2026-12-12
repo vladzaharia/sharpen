@@ -265,12 +265,32 @@ const TAB_ORDER: readonly NavItem[] = [
   syncHistory,
 ];
 
-export function dashboardTabs(groups: readonly NavGroup[]): {
+/** The full header makes the club directory and settings directly available. */
+const HEADER_ORDER: readonly NavItem[] = [
+  overview,
+  games,
+  sessions,
+  teams,
+  people,
+  settings,
+  scan,
+  players,
+  hollows,
+  requests,
+  syncHistory,
+];
+
+export function dashboardTabs(
+  groups: readonly NavGroup[],
+  wide = false,
+): {
   tabs: NavItem[];
   rest: NavGroup[];
 } {
   const present = new Set(groups.flatMap((group) => group.items));
-  const tabs = TAB_ORDER.filter((item) => present.has(item)).slice(0, 4);
+  const tabs = (wide ? HEADER_ORDER : TAB_ORDER)
+    .filter((item) => present.has(item))
+    .slice(0, wide ? 7 : 4);
   const rest = groups
     .map((group) => ({
       ...group,

@@ -139,11 +139,11 @@ try {
             json: { error: "Teams are off." },
           }),
     );
-    // Overview (DB2): the games the date-following panels read.
+    // Pacific time, with a known 45 minutes to go in the single-game case.
     const overviewGame = (id, teamId, opponent, date, time, extra = {}) => ({
       id,
       teamId,
-      startsAt: 0,
+      startsAt: Date.parse(`${date}T${time}:00-08:00`) / 1000,
       date,
       time,
       opponent,
@@ -293,6 +293,7 @@ try {
     if (enabledModules.includes("team")) {
       const phoneTablet = name === "tablet";
       if (phoneTablet) await page.setViewportSize({ width: 820, height: 1024 });
+      await page.clock.setFixedTime(new Date("2030-01-01T20:45:00-08:00"));
       const days = [
         [
           "next",
@@ -301,8 +302,9 @@ try {
             await page
               .getByRole("heading", { name: "Ice Owls vs Northshore" })
               .waitFor();
-            await page.getByText("in 6 days").waitFor();
-            assert.equal(await page.locator(".nr-seg").count(), 0);
+            await page.getByText("In 6 days").waitFor();
+            await page.getByRole("img", { name: "9:30 PM" }).waitFor();
+            assert.equal(await page.locator(".sport-dial").count(), 0);
           },
         ],
         [
@@ -311,22 +313,24 @@ try {
             ...overviewGames,
             games: [
               overviewGame("g1", "t1", "Northshore", "2030-01-01", "21:30"),
-              overviewGame("g2", "t2", "Wolves", "2030-01-01", "20:15", {
+              overviewGame("g2", "t2", "Wolves", "2030-01-01", "22:15", {
                 lineup: "published",
                 postFailed: true,
               }),
+              overviewGame("g3", "t2", "Titans", "2030-01-01", "23:30"),
             ],
           },
           async () => {
             await page
               .locator("strong", { hasText: "Night Owls vs Wolves" })
               .waitFor();
-            assert.equal(
-              (await page
-                .locator("section.panel", { hasText: "Ice Owls vs Northshore" })
-                .count()) >= 1,
-              true,
-            );
+            await page
+              .getByRole("heading", { name: "Ice Owls vs Northshore" })
+              .waitFor();
+            assert.equal(await page.locator(".overview-list > li").count(), 2);
+            await page
+              .getByRole("link", { name: /Post failed.+Night Owls vs Wolves/ })
+              .waitFor();
             // Wide: facts and headcount columns line up from game to game.
             if ((page.viewportSize()?.width ?? 0) >= 1000) {
               for (const column of [".facts-row", ".nr-headcount"]) {
@@ -351,6 +355,22 @@ try {
           async () => {
             await page.locator(".nr-seg").waitFor();
             await page.getByText("Locker room 3").waitFor();
+            await page.getByText("In 45 min").waitFor();
+            assert.equal(
+              await page.locator(".sport-dial [data-lit]").count(),
+              45,
+            );
+            const open = page.getByRole("link", { name: "Open session" });
+            assert.match(
+              await open.getAttribute("href"),
+              new RegExp(`/events/${fixture.sessions[0].id}`),
+            );
+            for (const link of await page.locator(".metric a").all()) {
+              assert.ok(
+                (await link.boundingBox()).height >= 44,
+                "full-height module link",
+              );
+            }
           },
         ],
         [
@@ -385,6 +405,7 @@ try {
           fullPage: true,
         });
       }
+      await page.clock.setFixedTime(new Date());
       overviewGames = {
         today: "2030-01-01",
         teams: overviewTeams,
@@ -441,12 +462,23 @@ try {
         bar.y >= 0 && bar.y + bar.height <= header.height,
         "every tab sits inside the header",
       );
-      await page.setViewportSize({ width: 820, height });
-      await screenshot("tablet-dock");
-      await page.setViewportSize({ width, height });
+      for (const next of [1100, 820, width]) {
+        await page.setViewportSize({ width: next, height });
+        await tabBar.getByRole("link", { name: "Settings" }).waitFor({
+          state: next === 820 ? "hidden" : "visible",
+        });
+        await screenshot(next === 820 ? "tablet-dock" : `header-${next}`);
+      }
     }
     const tabs = await tabBar.locator("a,button").all();
-    assert.equal(tabs.length, 5, "four destinations and More");
+    assert.deepEqual(await tabBar.locator("a, button").allTextContents(), [
+      "Overview",
+      "Games",
+      "Sessions",
+      ...(width > 820 ? ["Teams", "People", "Settings"] : []),
+      "Scan",
+      "More",
+    ]);
     for (const tab of tabs) {
       const box = await tab.boundingBox();
       assert.ok(box.height >= 44 && box.width >= 44, "tab tap target");

@@ -2142,12 +2142,18 @@ try {
         assert.equal(ownAppeal.expectedVersion, 2);
         await page.evaluate(() => window.scrollTo(0, 0));
         {
-          assert.equal(
-            await page
-              .getByRole("link", { name: "Labels", exact: true })
-              .count(),
-            0,
-          );
+          const direct = page
+            .locator("main")
+            .getByRole("link", { name: "Labels", exact: true });
+          assert.equal(await direct.count(), device === "desktop" ? 1 : 0);
+          if (device === "desktop")
+            assert.equal(
+              new URL(
+                await direct.getAttribute("href"),
+                origin,
+              ).searchParams.get("id"),
+              profile.discord_id,
+            );
           await page.getByRole("button", { name: "More", exact: true }).click();
           const menu = page.getByRole("dialog", { name: "More" });
           const target = await menu
@@ -3462,10 +3468,12 @@ try {
         await sheet.getByRole("button", { name: "Close", exact: true }).click();
         await sheet.waitFor({ state: "hidden" });
       };
+      const wide = device === "desktop";
       assert.deepEqual(await bar.locator("a, button").allTextContents(), [
         "Overview",
         "Games",
         "Sessions",
+        ...(wide ? ["Teams", "People", "Settings"] : []),
         "Scan",
         "More",
       ]);
@@ -3473,8 +3481,7 @@ try {
       const more = await openMore();
       assert.deepEqual(await groupLinks(more, "Teams"), [
         "Players",
-        "People",
-        "Teams",
+        ...(wide ? [] : ["People", "Teams"]),
         "League",
         "Rules",
       ]);
@@ -3501,7 +3508,8 @@ try {
       const order = await more.locator(".nav-heading, a").allTextContents();
       assert.equal(order.at(0), "Teams");
       assert.ok(order.indexOf("Hollows") > order.indexOf("Sharpening"));
-      assert.ok(order.indexOf("Settings") > order.indexOf("Labels"));
+      assert.ok(order.indexOf("Sync history") > order.indexOf("Labels"));
+      assert.equal(order.includes("Settings"), !wide);
       assert.equal(await more.locator("a[aria-current=page]").count(), 0);
       await screenshot("navigation");
       await closeMore();
@@ -3514,8 +3522,10 @@ try {
       assert.deepEqual(await bar.locator("a, button").allTextContents(), [
         "Overview",
         "Sessions",
+        ...(wide ? ["People", "Settings"] : []),
         "Scan",
         "Hollows",
+        ...(wide ? ["Requests"] : []),
         "More",
       ]);
       assert.equal(await currentDestination(page), "Overview");
@@ -3671,7 +3681,11 @@ try {
     await screenshot("game-result");
     await page.goto(`${origin}/games/g-next?guild=${guildId}`);
     await page
-      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", exact: true })
+      .getByRole("heading", {
+        name: "Ice Owls vs Fog Hawks",
+        exact: true,
+        level: 1,
+      })
       .waitFor();
     assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
     await page.getByRole("link", { name: "Open in Discord" }).waitFor();
@@ -4563,6 +4577,7 @@ try {
         path === "/games/g-next"
           ? page.getByRole("heading", {
               name: "Ice Owls vs Fog Hawks",
+              level: 1,
               exact: true,
             })
           : page.getByRole("heading", { name: "Games", level: 3, exact: true });
@@ -4737,7 +4752,7 @@ try {
       await page.goto(`${origin}${path}?guild=${guildId}`);
       await page
         .locator("main")
-        .getByRole("heading", { name: heading, exact: true })
+        .getByRole("heading", { name: heading, exact: true, level: 1 })
         .waitFor()
         .catch((error) => {
           throw new Error(`${device} ${path} did not show ${heading}`, {

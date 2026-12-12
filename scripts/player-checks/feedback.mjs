@@ -66,7 +66,15 @@ export default async function feedback({ browser, origin }) {
     await reject(out);
     await out.tap();
     await ice.locator("input[value=out]:checked").waitFor();
+    const receipt = page.getByText(/^Out for \w+\.$/);
+    await ice.getByText(/^Out for \w+\.$/).waitFor();
+    assert.equal(await receipt.count(), 1, "one live receipt for the answer");
     await settled();
+    await ice.getByText("15 of 15 skaters").waitFor();
+    assert.equal(await receipt.count(), 0, "counts return after the receipt");
+    assert.ok(
+      await ice.getByRole("radio", { name: "Out", exact: true }).isChecked(),
+    );
 
     await open("/sharpening");
     const row = page.locator(".player-row", { hasText: "Blue Team vs Wolves" });

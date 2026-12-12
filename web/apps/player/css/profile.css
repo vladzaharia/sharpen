@@ -31,6 +31,12 @@
     gap: 8px 12px;
     min-inline-size: 0;
   }
+  @container player (width < 16rem) {
+    .profile-who,
+    .player-quiet__identity {
+      flex-wrap: wrap;
+    }
+  }
   .profile-name,
   .player-quiet__identity > div {
     display: grid;
