@@ -202,9 +202,31 @@ describe("seed", () => {
     });
   });
 
+  it.each(USAH_2025_29.previousIds)(
+    "advances national stock %s to the linked casebooks and goalie bench rule",
+    async (previous) => {
+      await inServer((storage, sql) => {
+        seedRules(storage, 1, [{ ...USAH_2025_29, id: previous, entries: [] }]);
+        seedRules(storage, 2);
+        const reference = rulesView(sql, root, {});
+        expect(reference.usah?.id).toBe(USAH_2025_29.id);
+        expect(
+          reference.entries.find(
+            (entry) => entry.key === "goalie-visiting-bench",
+          )?.url,
+        ).toMatch(/#page=53$/);
+        expect(
+          reference.entries
+            .filter((entry) => entry.key.startsWith("casebook-"))
+            .map((entry) => entry.page),
+        ).toEqual([8, 21, 55, 97, 161, 212]);
+      });
+    },
+  );
+
   it("updates a stock publication while retaining its season's pinned version", async () => {
     await inServer((storage, sql) => {
-      const prior = KHL_2026_09_15.previousId;
+      const prior = KHL_2026_09_15.previousIds[0];
       sql.exec(
         `INSERT INTO rule_sets (id,authority,provider,league_ref,title,revision_label,source_url,source_sha256,state,seed,created_by,created_at,published_at)
         VALUES (?,'league','khl','9941','Stock','Original','https://example.test/rules','hash','published',?,'system',1,1)`,

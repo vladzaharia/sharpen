@@ -23,6 +23,7 @@ import { DM_HANDLERS, type TeamContext } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
 import { seedRules } from "../src/team/rules/store";
 import { guildId, interaction, nextId, workshop } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -358,6 +359,7 @@ describe("discipline messages", () => {
     });
     const deadline = await inServer((core, sql) => {
       seedRules(core.storage);
+      chooseBook(sql, "t1");
       return appealOf(
         sql,
         sql.exec<SuspensionRow>("SELECT * FROM suspensions").one(),

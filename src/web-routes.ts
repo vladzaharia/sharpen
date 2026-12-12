@@ -139,17 +139,21 @@ export function signedInPage(
     csrf: string;
   },
   origin: string,
-  identity?: PlayerIdentity,
+  account?: { identity?: PlayerIdentity; guild?: string },
 ) {
+  const { identity, guild } = account ?? {};
   const name = escapeHtml(identity?.name || session.name);
   const jersey = identity?.number
     ? ` <span class="entry-number">#${escapeHtml(identity.number)}</span>`
     : "";
+  const apps = escapeHtml(
+    publicUrl(withGuild("/apps?from=app", guild), origin),
+  );
   return shell(
     `Signed in as ${name}`,
-    `<a class="button button--primary" href="${publicUrl("/apps?from=app", origin)}">Open my apps</a>${signOut(session.csrf)}`,
+    `<a class="button button--primary" href="${apps}">Open my apps</a>${signOut(session.csrf)}`,
     200,
-    `<div class="entry-person"><img class="entry-avatar" src="${avatarUrl(session.id, session.avatar)}" width="44" height="44" alt=""><div><p class="entry-lead">Signed in as</p><h1>${name}${jersey}</h1></div></div>`,
+    `<div class="entry-person"><img class="entry-avatar" src="${avatarUrl(session.id, session.avatar)}" width="44" height="44" alt=""><h1>${name}${jersey}</h1></div>`,
     origin,
   );
 }

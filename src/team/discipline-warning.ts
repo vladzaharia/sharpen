@@ -45,7 +45,7 @@ export function decideWarning(
   answer: WarningAnswer,
 ) {
   const sql = core.storage.sql;
-  const { who, now, zone } = ctx;
+  const { who, now } = ctx;
   if (warning.warning !== "open") throw new InputError(DISC_DECIDED);
   if (answer.decision === "keep") {
     const reason = answer.reason;

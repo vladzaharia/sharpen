@@ -132,7 +132,7 @@ export function PlayerApp({
         </Link>
         <Link
           to="/apps"
-          search={{ from: "app" }}
+          search={{ ...search, from: "app" }}
           className="player-server"
           aria-label={server?.name ? `${server.name}, all apps` : "All apps"}
         >

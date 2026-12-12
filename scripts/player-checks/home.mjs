@@ -3,6 +3,7 @@ import { appMarkPath } from "../../src/core/app-names.ts";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
+  guildId,
   homePayload,
   mockPlayer,
   PINNED_NOW,
@@ -151,6 +152,13 @@ export default async function ({ browser, origin, output }) {
       });
       if (name === "empty" || name === "no-team") {
         const rostered = name === "empty";
+        const launcher = await page
+          .getByRole("link", { name: /all apps/i })
+          .getAttribute("href");
+        assert.equal(
+          new URL(launcher, origin).searchParams.get("guild"),
+          guildId,
+        );
         await page
           .getByRole("link", {
             name: rostered ? "View schedule" : "Open my profile",

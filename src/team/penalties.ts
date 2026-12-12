@@ -15,7 +15,8 @@ import { leagueSource, reviveSheet } from "./league/source";
 import { type Run, review } from "./league/sync";
 import { normalizeName } from "./league/util";
 import { isOnTeam } from "./ranks";
-import { boundSets, ruleValue } from "./rules/store";
+import { resolvedValue, rulesAt, seasonKey } from "./rules/resolve";
+import type { RuleKey } from "./rules/values";
 
 /**
  * Penalties (design 18.5) and the early warnings they feed (18.6 item 3): the rows of a game's penalties from the
@@ -179,13 +180,17 @@ type PenaltyRow = {
 /** One query for every row asked for; `person` and `game` narrow it, and a superseded row is left out unless `all`. */
 function penaltyRows(
   sql: Sql,
-  where: { person?: string; game?: string; all?: boolean } = {},
+  where: { person?: string; game?: string; team?: string; all?: boolean } = {},
 ): PenaltyRow[] {
   const bound: string[] = [];
   const conditions = [where.all ? "1" : "p.superseded_at IS NULL"];
   if (where.person !== undefined) {
     conditions.push("COALESCE(p.person_id, l.person_id) = ?");
     bound.push(where.person);
+  }
+  if (where.team !== undefined) {
+    conditions.push("g.team_id = ?");
+    bound.push(where.team);
   }
   if (where.game !== undefined) {
     conditions.push("p.game_id = ?");
@@ -487,20 +492,23 @@ export const unknownPenalties = (sql: Sql, gameId: string) =>
 
 // Evaluation (18.6 item 3).
 
-type Values = Parameters<typeof ruleValue>[2];
-const seasonKey = (row: {
-  provider: string | null;
-  league_ref: string | null;
-  season_ref: string | null;
-}) =>
-  row.provider && row.league_ref && row.season_ref
-    ? `${row.provider}:${row.league_ref}:${row.season_ref}`
-    : null;
-
-/** The typed values the evaluator reads, for a linked season; with no link every value is unset. */
-export function ruleValuesOf(sql: Sql, season: string | null): RuleValues {
-  const sets = season ? boundSets(sql, season) : { league: null, usah: null };
-  const value = <T>(key: Values) => ruleValue<T>(sql, sets, key);
+/** The rules that applied when the penalty occurred, also shared with the Game Day view. */
+export function ruleValuesOf(
+  sql: Sql,
+  row: {
+    team_id?: unknown;
+    local_date?: unknown;
+    provider?: unknown;
+    league_ref?: unknown;
+    season_ref?: unknown;
+  },
+): RuleValues {
+  const rules = rulesAt(sql, {
+    teamId: typeof row.team_id === "string" ? row.team_id : null,
+    date: String(row.local_date ?? ""),
+    season: seasonKey(row),
+  });
+  const value = <T>(key: RuleKey) => resolvedValue<T>(rules, key);
   const limit = value<{
     limit: number;
     counts: {
@@ -515,6 +523,9 @@ export function ruleValuesOf(sql: Sql, season: string | null): RuleValues {
   );
   const match = value<NonNullable<RuleValues["match"]>>("match_minimum");
   return {
+    scope: rules.active
+      ? (rules.book ?? seasonKey(row)?.split(":").slice(0, 2).join(":") ?? null)
+      : null,
     limit: limit ? { limit: limit.limit, ...limit.counts } : null,
     ladder: value("three_penalty_ladder"),
     majorMinimum: value<{ games: number }>("major_minimum")?.games ?? null,
@@ -579,16 +590,17 @@ export function evaluatePerson(
   personId: string,
   now: number,
   rows = penaltyRows(sql, { person: personId }),
+  preserveDecided = false,
 ) {
-  const seasons = new Map<string, RuleValues>();
+  const byGame = new Map(rows.map((row) => [row.game_id, row]));
+  const resolved = new Map<string, RuleValues>();
   const valuesOf = (gameId: string) => {
-    const row = rows.find((r) => r.game_id === gameId);
-    const season = row ? seasonKey(row) : null;
-    const key = season ?? "";
-    let values = seasons.get(key);
+    let values = resolved.get(gameId);
     if (!values) {
-      values = ruleValuesOf(sql, season);
-      seasons.set(key, values);
+      const row = byGame.get(gameId);
+      if (!row) throw new Error("Penalty game missing");
+      values = ruleValuesOf(sql, row);
+      resolved.set(gameId, values);
     }
     return values;
   };
@@ -619,6 +631,12 @@ export function evaluatePerson(
   for (const event of events) {
     const row = stored.get(event.id);
     stored.delete(event.id);
+    if (
+      preserveDecided &&
+      row?.warning &&
+      ["dismissed", "published", "expired"].includes(row.warning)
+    )
+      continue;
     const game = rows.find((r) => r.game_id === event.gameId);
     upsert(sql, personId, event, row, now, !!game && pastWindow(now, game));
   }
@@ -771,7 +789,7 @@ export function settleWarnings(sql: Sql, personId: string) {
 }
 
 /** Evaluates everyone with penalties or events: a rule value changed. */
-export function evaluateAll(sql: Sql, now: number) {
+export function evaluateAll(sql: Sql, now: number, preserveDecided = false) {
   const byPerson = new Map<string, PenaltyRow[]>();
   for (const row of penaltyRows(sql))
     if (row.person)
@@ -786,9 +804,26 @@ export function evaluateAll(sql: Sql, now: number) {
       .map((row) => row.person_id),
   ]);
   for (const person of [...people].sort())
-    evaluatePerson(sql, person, now, byPerson.get(person) ?? []);
+    evaluatePerson(
+      sql,
+      person,
+      now,
+      byPerson.get(person) ?? [],
+      preserveDecided,
+    );
 }
 
+/** Include stale warnings as well as remaining penalties, then evaluate each player's full dated history. */
+export function evaluateTeamPenalties(sql: Sql, teamId: string, now: number) {
+  const people = new Set(peopleOf(penaltyRows(sql, { team: teamId })));
+  for (const { person_id } of sql.exec<{ person_id: string }>(
+    "SELECT DISTINCT person_id FROM discipline_events WHERE team_id=? AND kind <> 'ineligible-forfeit'",
+    teamId,
+  ))
+    people.add(person_id);
+  for (const person of people)
+    evaluatePerson(sql, person, now, undefined, true);
+}
 /** Evaluates the people with a stored penalty from this league player: their link was confirmed. */
 export function evaluateLinked(
   sql: Sql,

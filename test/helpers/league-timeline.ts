@@ -507,7 +507,3 @@ const sortKeys = (record: Record<string, unknown>) =>
   Object.fromEntries(
     Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );
-
-/** A snapshot as the committed fixture holds it. */
-export const printed = (snapshot: Snapshot) =>
-  `${JSON.stringify(snapshot, null, 2)}\n`;

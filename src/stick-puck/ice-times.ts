@@ -8,8 +8,15 @@ import { followedRinks, PACKS, rinkSource } from "./packs/index";
 import { goaliesFor, goingFor, spSnapshot } from "./posts";
 import { type ArenaWeek, horizonOf, loaded } from "./render";
 import { groupOn, kindChannel, sharedChannel, spSettings } from "./settings";
-import { addDays, FEED_HORIZON_DAYS, localDate, mondayOf } from "./time";
 import {
+  addDays,
+  dayStart,
+  FEED_HORIZON_DAYS,
+  localDate,
+  mondayOf,
+} from "./time";
+import {
+  type DateRange,
   type PackId,
   SESSION_KINDS,
   type SessionGroup,
@@ -18,9 +25,8 @@ import {
   sessionKey,
 } from "./types";
 
-export type IceTimesQuery = {
-  from: string; // pack-local ISO dates, inclusive; from <= to
-  to: string;
+type InstantRange = { start: number; end: number }; // epoch seconds, [start, end)
+export type IceTimesQuery = (DateRange | InstantRange) & {
   kinds?: SessionKind[]; // default both
   rinkIds?: string[]; // default every rink of the area; unknown ids ignored
   mine?: boolean; // only the sessions the member picked; arenas with none are omitted
@@ -78,6 +84,19 @@ const date = (value: unknown) => {
 
 /** Longest range, in weeks (Mondays). */
 const MOST_WEEKS = 8;
+function packWeeks(range: DateRange) {
+  const from = date(range.from);
+  const to = date(range.to);
+  const first = mondayOf(from);
+  const last = mondayOf(to);
+  if (
+    from > to ||
+    Temporal.PlainDate.from(first).until(last, { largestUnit: "days" }).days >=
+      MOST_WEEKS * 7
+  )
+    throw new InputError(ICE_DATE_RANGE);
+  return { first, last };
+}
 const byStart = (a: IceTimesSession, b: IceTimesSession) =>
   a.startsAt - b.startsAt ||
   a.endsAt - b.endsAt ||
@@ -89,16 +108,7 @@ export function iceTimes(
   query: IceTimesQuery,
   now: number,
 ): IceTimes {
-  const from = date(query.from);
-  const to = date(query.to);
-  const first = mondayOf(from);
-  const last = mondayOf(to);
-  if (
-    from > to ||
-    Temporal.PlainDate.from(first).until(last, { largestUnit: "days" }).days >=
-      MOST_WEEKS * 7
-  )
-    throw new InputError(ICE_DATE_RANGE);
+  const weeks = "from" in query ? packWeeks(query) : null;
   const { kinds: askedKinds, rinkIds: wanted } = query;
   const isStrings = (x: unknown): x is string[] =>
     Array.isArray(x) && x.every((v) => typeof v === "string");
@@ -119,6 +129,19 @@ export function iceTimes(
   if (!area || !pack || !moduleOn(modulesOf(core.storage), "stick-puck"))
     return { area: null, timeZone: null, regions: [], arenas: [] };
   const zone = pack.timeZone;
+  const { start, end } =
+    "start" in query
+      ? query
+      : {
+          start: dayStart(query.from, zone),
+          end: dayStart(addDays(query.to, 1), zone),
+        };
+  // Stored weeks are rink-local. A bounded calendar range can touch another
+  // rink week without adding any days to the range the player selected.
+  const { first, last } = weeks ?? {
+    first: mondayOf(localDate(start, zone)),
+    last: mondayOf(localDate(end - 1, zone)),
+  };
   const kinds = SESSION_KINDS.filter(
     (kind) => asked.includes(kind) && kindChannel(core, kind),
   );
@@ -203,8 +226,8 @@ export function iceTimes(
           );
           for (const s of ordered) {
             const key = sessionKey(s);
-            const day = localDate(s.startsAt, zone);
-            if (seen.has(key) || day < from || day > to) continue;
+            if (seen.has(key) || s.startsAt < start || s.startsAt >= end)
+              continue;
             seen.add(key);
             const going = week.going.get(key) ?? [];
             const goalies = week.goalies.get(key) ?? [];

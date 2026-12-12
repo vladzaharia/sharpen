@@ -19,6 +19,7 @@ import { teamModule } from "../src/team/module";
 import { ensureRoster, publishRoster } from "../src/team/roster";
 import { seedRules } from "../src/team/rules/store";
 import { channelId, guildId, interaction, userId, workshop } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -411,6 +412,7 @@ describe("eligibility in Discord", () => {
     const g = await game();
     await inServer((sql, core) => {
       seedRules(core.storage);
+      chooseBook(sql, "t1");
       for (let n = 0; n < 7; n++)
         sql.exec(
           "INSERT INTO people (id, name, number) VALUES (?, ?, '')",
@@ -474,6 +476,7 @@ describe("eligibility in Discord", () => {
     const g = await game();
     await inServer((sql, core) => {
       seedRules(core.storage);
+      chooseBook(sql, "t1");
       sql.exec("DELETE FROM posts WHERE id = ?", `game:${g}:card`);
       detectAlerts(core, nowSeconds());
     });

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ImagePlus, Plus, Trash2, Upload } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../src/copy";
@@ -185,10 +185,14 @@ function LinkCell({
 }
 
 function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
-  const [dialog, setDialog] = useState<Dialog>();
+  const [localDialog, setDialog] = useState<Dialog>();
   const { act, busy } = useLinkAction(data);
   const search = useSearch({ strict: false });
   const { guild } = useWorkspace();
+  const navigate = useNavigate();
+  const addingFromSettings = search.action === "add-team" && data.manager;
+  const dialog: Dialog | undefined =
+    localDialog ?? (addingFromSettings ? { kind: "edit" } : undefined);
   const threadCheck = useWrite(guild, data.csrf, "team");
   const acceptWrite = useWrite(guild, data.csrf, true);
   const [accepting, setAccepting] = useState(false);
@@ -261,7 +265,15 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
             : channelName(data, item.targetRef)),
       )
     : [];
-  const close = () => setDialog(undefined);
+  const close = () => {
+    setDialog(undefined);
+    if (addingFromSettings)
+      void navigate({
+        to: "/teams",
+        search: scopedSearch(search, guild),
+        replace: true,
+      });
+  };
   const withRole = data.teams.filter((team) => team.role_ids.length > 0).length;
   const rank = (id: string) => {
     const name = roleName(data, id);

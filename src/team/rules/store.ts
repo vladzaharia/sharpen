@@ -8,6 +8,9 @@ type Sql = Pick<SqlStorage, "exec">;
 
 export const SEED_SETS: SeedSet[] = [KHL_2026_09_15, USAH_2025_29];
 
+export const seedForBook = (book: string) =>
+  SEED_SETS.find((set) => (set.provider ?? set.authority) === book);
+
 export type RuleSet = {
   id: string;
   authority: "league" | "usah";
@@ -106,8 +109,9 @@ export function seedRules(
       // Only the previous stock publication advances automatically. Retired sets
       // remain addressable by their season pins, and a custom publication stays active.
       const advances =
-        current?.id === seed.previousId &&
-        current.seed === seed.previousId &&
+        current &&
+        seed.previousIds.includes(current.id) &&
+        current.seed === current.id &&
         current.created_by === "system";
       if (advances)
         sql.exec(

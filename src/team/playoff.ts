@@ -1,10 +1,12 @@
 import { ordinal } from "../copy";
 import type { Core } from "../core/module";
 import { textEmoji } from "../emojis";
+import { localDate } from "../local-time";
+import { DEFAULT_TIMEZONE } from "../zones";
 import { raiseAlert, resolveAlert } from "./alerts";
 import { plural } from "./league/upload-team";
-import { boundSets, ruleFor, ruleValue } from "./rules/store";
-import { type SeasonRow, seasonName } from "./season";
+import { resolvedValue, rulesAt } from "./rules/resolve";
+import { findSeason, type SeasonRow, seasonName } from "./season";
 import { playoffGames } from "./stats";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -14,16 +16,17 @@ const key = (row: SeasonRow) =>
   `${row.provider}:${row.league_ref}:${row.season_ref}`;
 
 /** The values a season's rulebooks give: each null while no rulebook is enabled for it or the league has not set it. */
-function rules(sql: Sql, row: SeasonRow) {
-  const sets = boundSets(sql, key(row));
+const seasonDate = (row: SeasonRow, now: number, zone = DEFAULT_TIMEZONE) =>
+  localDate(row.archived_at ?? now, zone);
+function rules(sql: Sql, row: SeasonRow, teamId: string, date: string) {
+  const sets = rulesAt(sql, { teamId, date, season: key(row) });
   return {
     sets,
-    skaters: ruleValue<Range>(sql, sets, "roster_skaters"),
-    goalies: ruleValue<Range>(sql, sets, "roster_goalies"),
-    risk: ruleValue<{ forfeits: number }>(sql, sets, "forfeit_playoff_risk")
+    skaters: resolvedValue<Range>(sets, "roster_skaters"),
+    goalies: resolvedValue<Range>(sets, "roster_goalies"),
+    risk: resolvedValue<{ forfeits: number }>(sets, "forfeit_playoff_risk")
       ?.forfeits,
-    playoff: ruleValue<{ fallWinter: number; summer: number }>(
-      sql,
+    playoff: resolvedValue<{ fallWinter: number; summer: number }>(
       sets,
       "playoff_minimum_games",
     ),
@@ -114,44 +117,59 @@ function countedSeason(
  * the league roster against its size, and each player's regular-season games against the minimum. Null while no rulebook
  * is enabled for the season; a number the rulebook or the season type leaves unset is null.
  */
-export function playoffView(sql: Sql, row: SeasonRow) {
-  const { sets, risk, skaters, goalies, playoff } = rules(sql, row);
-  if (!sets.league) return null;
-  const { seasonType, minimum, counted } = countedSeason(sql, row, playoff);
-  return {
-    seasonType,
-    countedSeason: counted.season_ref,
-    minimumGames: minimum,
-    teams: linkedTeams(sql, row).map((team) => {
-      const roster = rosterCounts(sql, row, team.league_team_ref);
-      const exempt = new Map(
-        sql
-          .exec<{ person_id: string; by: string | null }>(
-            `SELECT e.person_id, (SELECT name FROM people WHERE id = e.noted_by) AS by
+export function playoffView(
+  sql: Sql,
+  row: SeasonRow,
+  now = Math.floor(Date.now() / 1000),
+  zone = DEFAULT_TIMEZONE,
+) {
+  const date = seasonDate(row, now, zone);
+  const { seasonType, counted } = countedSeason(sql, row, null);
+  const teams = linkedTeams(sql, row).flatMap((team) => {
+    const { sets, risk, skaters, goalies, playoff } = rules(
+      sql,
+      row,
+      team.team_id,
+      date,
+    );
+    if (!sets.active) return [];
+    const minimum =
+      !playoff || !seasonType
+        ? null
+        : seasonType === "summer"
+          ? playoff.summer
+          : playoff.fallWinter;
+    const roster = rosterCounts(sql, row, team.league_team_ref);
+    const exempt = new Map(
+      sql
+        .exec<{ person_id: string; by: string | null }>(
+          `SELECT e.person_id, (SELECT name FROM people WHERE id = e.noted_by) AS by
              FROM playoff_exemptions e WHERE e.team_id = ? AND e.season_ref = ?`,
-            team.team_id,
-            counted.season_ref,
-          )
-          .toArray()
-          .map((e) => [e.person_id, e.by]),
-      );
-      const people = sql
-        .exec<{ id: string; name: string; number: string | null }>(
-          `SELECT DISTINCT p.id, p.name, p.number FROM people p
+          team.team_id,
+          counted.season_ref,
+        )
+        .toArray()
+        .map((e) => [e.person_id, e.by]),
+    );
+    const people = sql
+      .exec<{ id: string; name: string; number: string | null }>(
+        `SELECT DISTINCT p.id, p.name, p.number FROM people p
            WHERE p.id IN (SELECT person_id FROM attendance a JOIN games g ON g.id = a.game_id WHERE g.team_id = ? AND g.provider = ? AND g.league_ref = ? AND g.season_ref = ?)
               OR p.id IN (SELECT pl.person_id FROM player_league_links pl JOIN game_player_stats s ON s.provider = pl.provider AND s.league_ref = pl.league_ref AND s.player_ref = pl.player_ref
                           JOIN games g ON g.provider = s.provider AND g.league_ref = s.league_ref AND g.game_ref = s.game_ref
                           WHERE g.team_id = ? AND g.season_ref = ? AND pl.conflict IS NULL)
            ORDER BY p.name COLLATE NOCASE`,
-          team.team_id,
-          counted.provider,
-          counted.league_ref,
-          counted.season_ref,
-          team.team_id,
-          counted.season_ref,
-        )
-        .toArray();
-      return {
+        team.team_id,
+        counted.provider,
+        counted.league_ref,
+        counted.season_ref,
+        team.team_id,
+        counted.season_ref,
+      )
+      .toArray();
+    return [
+      {
+        minimumGames: minimum,
         teamId: team.team_id,
         name: team.name,
         forfeits: forfeitsOf(sql, row, team.team_id),
@@ -177,8 +195,16 @@ export function playoffView(sql: Sql, row: SeasonRow) {
                 : games.skater < minimum,
           };
         }),
-      };
-    }),
+      },
+    ];
+  });
+  if (!teams.length) return null;
+  const first = teams[0]?.minimumGames ?? null;
+  return {
+    seasonType,
+    countedSeason: counted.season_ref,
+    minimumGames: teams.every((t) => t.minimumGames === first) ? first : null,
+    teams,
   };
 }
 
@@ -240,8 +266,17 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
   const sql = core.storage.sql;
   for (const { row, link } of currentSeasons(sql)) {
     if (onlyTeam && link.team_id !== onlyTeam) continue;
-    const { sets, skaters, goalies, risk } = rules(sql, row);
-    if (!sets.league) {
+    const { sets, skaters, goalies, risk } = rules(
+      sql,
+      row,
+      link.team_id,
+      seasonDate(
+        row,
+        now,
+        core.storage.kv.get<{ timeZone: string }>("settings")?.timeZone,
+      ),
+    );
+    if (!sets.active) {
       endAlerts(core, link.team_id, now);
       continue;
     }
@@ -280,7 +315,7 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
         state.out = true;
         core.storage.kv.put(stretch, state);
       }
-      const citation = ruleFor(sql, sets, "roster-size")?.citation;
+      const citation = sets.claim("roster_skaters")?.source;
       raiseAlert(core, {
         kind: "roster-size",
         teamId: link.team_id,
@@ -325,12 +360,28 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
  * gives the season a minimum; a player who has met it is not listed, and a player with an exemption is listed as such
  * whatever the count. It reads the same counts and exemptions as the Season page's `playoffView`.
  */
-export function playoffCounters(sql: Sql, teamId: string, personIds: string[]) {
-  const current = currentSeasons(sql).find((s) => s.link.team_id === teamId);
-  if (!current) return null;
-  const { row } = current;
-  const { sets, playoff } = rules(sql, row);
-  if (!sets.league) return null;
+export function playoffCounters(
+  sql: Sql,
+  teamId: string,
+  personIds: string[],
+  date?: string,
+  season?: string | null,
+) {
+  const row = season
+    ? findSeason(sql, season)
+    : currentSeasons(sql).find((s) => s.link.team_id === teamId)?.row;
+  if (
+    !row ||
+    (season && !linkedTeams(sql, row).some((team) => team.team_id === teamId))
+  )
+    return null;
+  const { sets, playoff } = rules(
+    sql,
+    row,
+    teamId,
+    date ?? seasonDate(row, Math.floor(Date.now() / 1000)),
+  );
+  if (!sets.active) return null;
   const { minimum, counted } = countedSeason(sql, row, playoff);
   if (minimum === null) return null;
   const exempt = new Set(

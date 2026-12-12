@@ -29,6 +29,7 @@ import {
   userId,
   workshop,
 } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { messageViolations } from "./message-rules";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -1422,6 +1423,7 @@ describe("forfeit and discipline counts in the Game Day snapshot", () => {
   const bind = (gameId: string) =>
     inServer((sql, core) => {
       seedRules(core.storage);
+      chooseBook(sql, "t1");
       sql.exec(
         "INSERT INTO league_seasons (provider, league_ref, season_ref, name, state, started_at, started_by, discovered_at) VALUES ('khl', '9941', '2143', 'Fall 2030', 'imported', 1, 'm', 1)",
       );

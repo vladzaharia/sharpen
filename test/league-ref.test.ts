@@ -11,6 +11,7 @@ import { applyPlayerAction } from "../src/team/players";
 import { boundSets, ruleValue, seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -118,6 +119,8 @@ describe("the league reference of a linked team", () => {
       );
       migration?.run(sql);
       migration?.run(sql);
+      expect(deadlines()).toEqual({ 2: null, 3: null });
+      chooseBook(sql, team);
       expect(deadlines()).toEqual({ 2: null, 3: "2026-12-15" });
       expect(stored(sql)).toEqual([{ league_ref: KHL_LEAGUE_REF }]);
       expect(appeal(sql, `khl:${KHL_LEAGUE_REF}:2143`)).toEqual({

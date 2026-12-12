@@ -11,7 +11,7 @@ const previousId = `${KRAKEN_BOOK}:${KHL_LEAGUE_REF}:2026-09-15`;
 
 export const KHL_2026_09_15: SeedSet = {
   id: `${previousId}:reference-2`,
-  previousId,
+  previousIds: [previousId],
   authority: "league",
   provider: KRAKEN_BOOK,
   leagueRef: KHL_LEAGUE_REF,

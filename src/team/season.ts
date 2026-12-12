@@ -353,6 +353,7 @@ export function seasonAction(
   actorId: string,
   payload: Payload,
   now: number,
+  zone?: string,
 ): Record<string, unknown> {
   if (!access.manager) throw new InputError("Only a manager can change this.");
   const row = findSeason(sql, String(payload.season ?? ""));
@@ -414,7 +415,7 @@ export function seasonAction(
     if (row.state === "archived") throw new InputError("This season is over.");
     const teamId = String(payload.teamId ?? "");
     const personId = String(payload.personId ?? "");
-    const onTeam = playoffView(sql, row)
+    const onTeam = playoffView(sql, row, now, zone)
       ?.teams.find((team) => team.teamId === teamId)
       ?.players.some((player) => player.personId === personId);
     if (!onTeam) throw new InputError("Player not found.");
@@ -521,6 +522,7 @@ export function seasonView(
   now: number,
   auto: boolean,
   channelOf: ChannelOf = () => undefined,
+  zone?: string,
 ) {
   const row = findSeason(sql, ref);
   if (!row) return null;
@@ -647,7 +649,7 @@ export function seasonView(
       })),
       value: bound ?? null,
     },
-    playoff: playoffView(sql, row),
+    playoff: playoffView(sql, row, now, zone),
   };
 }
 export type SeasonView = NonNullable<ReturnType<typeof seasonView>>;

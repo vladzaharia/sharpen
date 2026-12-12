@@ -17,6 +17,7 @@ import {
   rulebooksOn,
   teamRulebook,
 } from "../src/team/rules/books/team";
+import { rulesAt } from "../src/team/rules/resolve";
 import { SEED_SETS, seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
@@ -61,7 +62,7 @@ function inServer<T>(
       sql.exec("DELETE FROM _migrations WHERE name = ?", NAME);
       const historicalSets = SEED_SETS.map((seed) => ({
         ...seed,
-        id: seed.previousId,
+        id: seed.previousIds[0],
         values: seed.values.map((entry) => {
           if (entry.key === "window_months")
             return { ...entry, value: { months: 12, rolling: true } };
@@ -857,33 +858,31 @@ describe("team-0019-rulebooks carries what each server reads today", () => {
     });
   });
 
-  it("reads none of the new tables anywhere that runs", () => {
-    const sources = import.meta.glob("../src/**/*.{ts,tsx}", {
-      query: "?raw",
-      import: "default",
-      eager: true,
-    }) as Record<string, string>;
-    expect(Object.keys(sources).length).toBeGreaterThan(50);
-    const readers = Object.entries(sources)
-      .filter(([, text]) =>
-        NEW_TABLES.some((table) => new RegExp(`\\b${table}\\b`).test(text)),
-      )
-      .map(([path]) => path)
-      .sort();
-    // The migration writes them; the two readers there are called by nothing but tests.
-    expect(readers).toEqual([
-      "../src/team/rules/books/team.ts",
-      "../src/team/schema.ts",
-    ]);
-    const callers = Object.entries(sources)
-      .filter(
-        ([path, text]) =>
-          path !== "../src/team/rules/books/team.ts" &&
-          /\b(teamRulebook|rulebooksOn|leagueRulebook)\b/.test(text),
-      )
-      .map(([path]) => path);
-    expect(callers).toEqual([]);
-  });
+  it("keeps the reference publication available without enforcing it for an unassigned team", () =>
+    inServer((sql, storage) => {
+      migrate(storage);
+      const blue = team(sql, "Blue Team");
+      const season = `khl:${KHL_LEAGUE_REF}:2143`;
+      const rules = () =>
+        rulesAt(sql, { teamId: blue, date: "2026-12-08", season });
+      expect(rules().active).toBe(false);
+      expect(rules().claim("start_minimum")).toBeNull();
+      sql.exec("INSERT INTO rulebooks_enabled VALUES ('khl','admin',1)");
+      expect(rules().active).toBe(false);
+      sql.exec(
+        "INSERT INTO team_rulebooks VALUES (?, 'khl', '2026-12-10','admin',1,1)",
+        blue,
+      );
+      expect(rules().claim("start_minimum")?.value).toEqual({ players: 6 });
+      sql.exec(
+        "INSERT INTO team_rulebooks VALUES (?, 'none', '2026-12-11','admin',2,1)",
+        blue,
+      );
+      expect(rules().active).toBe(true);
+      expect(
+        rulesAt(sql, { teamId: blue, date: "2026-12-11", season }).active,
+      ).toBe(false);
+    }));
 });
 
 describe("leagueRulebook", () => {

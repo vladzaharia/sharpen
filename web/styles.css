@@ -2247,8 +2247,14 @@
     .launcher-bar .brand {
       gap: 0.25rem;
     }
+    .launcher-bar nav {
+      gap: 0;
+    }
     .launcher-bar .button {
       padding-inline: 0.5rem;
+    }
+    .launcher-profile > svg {
+      display: none;
     }
     .app-row {
       padding-inline: var(--space-sm);
@@ -4092,7 +4098,7 @@
     gap: var(--space);
     min-inline-size: 0;
   }
-  .entry-person > div {
+  .entry-person > h1 {
     min-inline-size: 0;
   }
   .entry-person > .entry-avatar {
@@ -4104,10 +4110,6 @@
   .entry-number {
     color: var(--accent);
     white-space: nowrap;
-  }
-  .entry-lead {
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
   .access-surface .site-foot nav {
     gap: 0 1rem;

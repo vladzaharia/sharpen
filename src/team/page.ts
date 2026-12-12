@@ -180,9 +180,11 @@ export function teamPage(
               ? "Roles changed"
               : row.subject === "link:team-channel"
                 ? "Channel changed"
-                : row.subject === "lineup-method"
-                  ? "Lineup method changed"
-                  : "Changed",
+                : row.subject.startsWith("team-rulebook:")
+                  ? "Rulebook changed"
+                  : row.subject === "lineup-method"
+                    ? "Lineup method changed"
+                    : "Changed",
       };
     });
   return {

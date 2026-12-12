@@ -214,6 +214,10 @@ describe("the auth page", () => {
       ).text();
       expect(html).toContain("Sam &#38; Jo");
       expect(html).toContain("#00");
+      if (path)
+        expect(html).toContain(
+          `href="https://home.sharpen.here/?from=app&#38;guild=${guildId}"`,
+        );
     }
     const foreign = await (
       await SELF.fetch(url + "?guild=100000000000000888", {
@@ -222,6 +226,7 @@ describe("the auth page", () => {
     ).text();
     expect(foreign).toContain("Skater &#60;b&#62;");
     expect(foreign).not.toContain("Sam &#38; Jo");
+    expect(foreign).toContain('href="https://home.sharpen.here/?from=app"');
     const list = (await (
       await SELF.fetch(at("home.sharpen.here", "/api/apps"), {
         headers: { Cookie: cookie },

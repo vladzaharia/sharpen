@@ -1,5 +1,4 @@
 {
-  "step": "sheet-r12",
   "now": "2030-01-03T13:00:00.000Z",
   "alarms": {
     "shop": "2030-01-03T14:00:00.000Z",
@@ -512,19 +511,6 @@
     }
   ],
   "kv": {
-    "league-emoji:t1": {
-      "hash": "1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647",
-      "at": 1893528180200
-    },
-    "league-logo-mime:1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647": "image/png",
-    "league-logo-mime:ec1ce2e42f72bdfba82bf1611a476341eba3fdcd52c6bbf6face32a90689c84a": "image/png",
-    "league-logo-try:logo:khl:9941:15309:Orcas-Logo.png": "2030-01-02",
-    "league-plan": {
-      "scope": "full",
-      "disallowed": [],
-      "day": "2030-01-03"
-    },
-    "league-reserve": "2030-01-03:0",
     "sheet-pages:khl:9941:53470": {
       "scoresheet": {
         "hash": "bf5157e8e5cb1d3c07eeefd410e255457e75c29793852e5940d7761894dd67b2",
@@ -1464,71 +1450,6 @@
     }
   },
   "domain": {
-    "teams": [
-      {
-        "id": "t1",
-        "name": "Pucks",
-        "role_id": null,
-        "logo_emoji_id": "900000000000000003",
-        "logo_emoji_name": null,
-        "label_color": "#C3E8DE",
-        "channel_id": null,
-        "channel_confirmed_by": null,
-        "channel_confirmed_at": null,
-        "channel_conflict": null,
-        "archived_at": null,
-        "upload_image": null,
-        "league_image": "1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647",
-        "logo_source": "league"
-      }
-    ],
-    "league_seasons": [
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "name": "",
-        "kind": "regular",
-        "state": "imported",
-        "started_at": 1893529800,
-        "started_by": "100000000000000004",
-        "first_game_at": 1892512800,
-        "last_game_at": 1895619600,
-        "discovered_at": 1893528010,
-        "archived_at": null,
-        "season_type": null,
-        "regular_ref": null,
-        "roster_locked_on": null
-      }
-    ],
-    "league_teams": [
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "15309",
-        "name": "Orcas",
-        "division": "",
-        "logo_file": "Orcas-Logo.png",
-        "logo_hash": "ec1ce2e42f72bdfba82bf1611a476341eba3fdcd52c6bbf6face32a90689c84a",
-        "seen_at": 1893640510,
-        "division_number": null,
-        "division_number_by": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "name": "Scrooge McPuck",
-        "division": "",
-        "logo_file": "McPucks24.png",
-        "logo_hash": "1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647",
-        "seen_at": 1893640510,
-        "division_number": null,
-        "division_number_by": null
-      }
-    ],
     "league_players": [
       {
         "provider": "khl",
@@ -1776,70 +1697,6 @@
         "seen_at": 1893528020
       }
     ],
-    "league_roster": [
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "7530",
-        "roster_number": "3",
-        "position": "S",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "910001",
-        "roster_number": "0",
-        "position": "G",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "910002",
-        "roster_number": "0",
-        "position": "S",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "910003",
-        "roster_number": "1",
-        "position": "G",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "910005",
-        "roster_number": "4",
-        "position": "S",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      }
-    ],
-    "player_league_links": [],
-    "link_suggestions": [],
     "games": [
       {
         "id": "game-56740#1",
@@ -1996,28 +1853,6 @@
         "rink_at": null,
         "locker_by": "league",
         "locker_at": null
-      }
-    ],
-    "game_changes": [
-      {
-        "id": 1,
-        "game_id": "game-53470#1",
-        "at": 1893640510,
-        "source": "league",
-        "field": "status",
-        "before": "scheduled",
-        "after": "final",
-        "actor_id": null
-      },
-      {
-        "id": 2,
-        "game_id": "game-53470#1",
-        "at": 1893640510,
-        "source": "league",
-        "field": "result",
-        "before": null,
-        "after": "4-2",
-        "actor_id": null
       }
     ],
     "game_player_stats": [
@@ -2794,10 +2629,6 @@
         "source": "league"
       }
     ],
-    "league_review": [],
-    "league_suspension_rows": [],
-    "suspensions": [],
-    "suspension_games": [],
     "league_sync_log": [
       {
         "id": 1,
@@ -3033,10 +2864,8 @@
         "detail": "{}",
         "at": 1893672920
       }
-    ],
-    "logo_images": []
+    ]
   },
-  "alerts": [],
   "discord": [
     "GET guilds/100000000000000002/members?limit=1000&after=0"
   ],
@@ -3050,7 +2879,6 @@
         "failed": false
       }
     },
-    "queue": [],
     "responses": [
       {
         "key": "khl:logo:McPucks24.png",
@@ -3207,7 +3035,6 @@
         "expires_at": 1893640810000
       }
     ],
-    "deliveries": [],
     "budget": [
       {
         "day": "2030-01-01",
@@ -3282,23 +3109,6 @@
         "count": 3
       }
     ],
-    "reserves": [
-      {
-        "day": "2030-01-01",
-        "guild_id": "100000000000000002",
-        "count": 0
-      },
-      {
-        "day": "2030-01-02",
-        "guild_id": "100000000000000002",
-        "count": 0
-      },
-      {
-        "day": "2030-01-03",
-        "guild_id": "100000000000000002",
-        "count": 0
-      }
-    ],
     "servers": [
       {
         "guild_id": "100000000000000002",
@@ -3344,12 +3154,10 @@
         }
       }
     ],
-    "robots": 2,
     "fetched": [
       "/scoresheet-complete/53470",
       "/game/53470/summary",
       "/game/53470/team-stats"
-    ],
-    "unrouted": []
+    ]
   }
 }

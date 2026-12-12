@@ -5,8 +5,8 @@ import type { SeedSet } from "./types";
 
 const previousId = "usah:2025-29";
 export const USAH_2025_29: SeedSet = {
-  id: `${previousId}:reference-2`,
-  previousId,
+  id: `${previousId}:reference-3`,
+  previousIds: [previousId, `${previousId}:reference-2`],
   authority: "usah",
   provider: null,
   leagueRef: null,

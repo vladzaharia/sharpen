@@ -97,15 +97,14 @@ function Season({ data }: { data: View }) {
   const before = data.previous?.name ?? null;
   const logoOf = (id: string) =>
     data.teams.find((team) => team.id === id)?.logo ?? null;
-  const minimum = data.playoff?.minimumGames ?? null;
-  const listed =
-    minimum === null
+  const listed = (data.playoff?.teams ?? []).flatMap((team) => {
+    const minimum = team.minimumGames;
+    return minimum === null
       ? []
-      : (data.playoff?.teams ?? []).flatMap((team) =>
-          team.players
-            .filter((player) => player.short || player.exempt !== null)
-            .map((player) => ({ ...player, team })),
-        );
+      : team.players
+          .filter((player) => player.short || player.exempt !== null)
+          .map((player) => ({ ...player, team, minimum }));
+  });
   const short = [
     ...listed.filter((player) => player.exempt === null),
     ...listed.filter((player) => player.exempt !== null),
@@ -287,7 +286,7 @@ function Season({ data }: { data: View }) {
             </RowList>
           )}
         </Panel>
-        {short.length > 0 && minimum !== null && (
+        {short.length > 0 && (
           <Panel title={SHORT_FOR_PLAYOFFS}>
             <RowList
               label={SHORT_FOR_PLAYOFFS}
@@ -315,7 +314,7 @@ function Season({ data }: { data: View }) {
                     data.playoff && data.playoff.teams.length > 1
                       ? `${player.team.name} · `
                       : ""
-                  }${gamesOfMinimum(player.skaterGames, minimum)}`}
+                  }${gamesOfMinimum(player.skaterGames, player.minimum)}`}
                   badge={
                     player.exempt !== null ? <Badge>{EXEMPT}</Badge> : null
                   }

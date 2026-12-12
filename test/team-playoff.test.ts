@@ -14,6 +14,7 @@ import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { seasonAction, seasonView } from "../src/team/season";
 import { playoffGames } from "../src/team/stats";
 import { namespace } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { swapModule } from "./team-stub";
 
 let restore = () => {};
@@ -54,6 +55,7 @@ const core = (storage: DurableObjectStorage) =>
 function setup(sql: SqlStorage, storage: DurableObjectStorage, rules = true) {
   if (rules) seedRules(storage);
   sql.exec("INSERT INTO teams (id, name) VALUES ('blue', 'Blue Team')");
+  if (rules) chooseBook(sql, "blue");
   sql.exec(
     "INSERT INTO league_seasons (provider, league_ref, season_ref, name, state, started_at, started_by, discovered_at) VALUES (?, ?, ?, 'Fall 2030', 'imported', 1, 'm', 1)",
     ...SEASON_ARGS,
@@ -466,10 +468,7 @@ describe("roster and forfeit alerts", () => {
       playoffAlerts(core(storage), NOW);
       expect(alerts(sql, "roster-size")[0]?.resolved).toBe(false);
       expect(alerts(sql, "forfeits")[0]?.resolved).toBe(false);
-      sql.exec("DELETE FROM season_rule_sets");
-      sql.exec(
-        "UPDATE rule_sets SET state = 'draft' WHERE authority = 'league'",
-      );
+      chooseBook(sql, "blue", "none", "2026-01-02");
       playoffAlerts(core(storage), NOW + 60);
       expect(alerts(sql, "roster-size")[0]?.resolved).toBe(true);
       expect(alerts(sql, "forfeits")[0]?.resolved).toBe(true);
@@ -604,6 +603,23 @@ describe("the Game Day player sheet counter", () => {
         minimum: 8,
       });
       expect(playoffCounters(sql, "other", ["pa"])).toBeNull();
+    }));
+
+  it("reads a past game's own league season when the team has since rolled over", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      type(sql, "summer");
+      person(sql, "pa", "ref-a");
+      sheet(sql, game(sql), "ref-a");
+      sql.exec(
+        "UPDATE league_seasons SET state='archived',archived_at=? WHERE season_ref=?",
+        NOW,
+        SEASON_ARGS[2],
+      );
+      expect(playoffCounters(sql, "blue", ["pa"])).toBeNull();
+      expect(
+        playoffCounters(sql, "blue", ["pa"], "2030-01-05", SEASON)?.get("pa"),
+      ).toEqual({ games: 1, minimum: 4 });
     }));
 
   it("says exempt for an exempt player and keeps that after the count is met", () =>

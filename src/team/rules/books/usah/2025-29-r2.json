@@ -238,9 +238,17 @@
       "key": "goalie-change-at-stoppage",
       "topic": "goaltending",
       "title": "Changing goalies at a stoppage",
-      "summary": "Change within the line change window. A replacement goalie gets warm-up time only if either team uses its time-out. The original goalie waits for the next stoppage to return. If a skater was sent on instead, the goalie can return on a legal change once play resumes.",
+      "summary": "Change within the line change window. A replacement goalie can warm up if either team takes its time-out. A goalie replaced by another goalie must wait for the next stoppage to return. A tactical switch to an extra skater permits a legal change back once play resumes.",
       "rule": "205(b)",
       "page": 18
+    },
+    {
+      "key": "goalie-visiting-bench",
+      "topic": "goaltending",
+      "title": "Visiting the bench during a stoppage",
+      "summary": "Outside a time-out, get the referee’s permission to visit the bench or have a teammate replace you. Going without either costs a bench minor. After a replacement under this rule, wait for the next stoppage to return unless a penalty is imposed.",
+      "rule": "205(c)",
+      "page": 19
     },
     {
       "key": "injury-stoppage",
@@ -2747,6 +2755,54 @@
       "summary": "A goalie can compete for the puck through legal competitive contact. Stepping into an unsuspecting opponent to deliver a body check without trying to win the puck is roughing.",
       "rule": "640, Situation 7",
       "page": 342
+    },
+    {
+      "key": "casebook-rink",
+      "topic": "reference",
+      "title": "Rink casebook",
+      "summary": "Ice markings, nets, benches and signals. Open the official situations and rulings for this section.",
+      "rule": "101–109, Casebook",
+      "page": 8
+    },
+    {
+      "key": "casebook-teams",
+      "topic": "reference",
+      "title": "Team casebook",
+      "summary": "Lineups, captains, player changes and injuries. Open the official situations and rulings for this section.",
+      "rule": "201–206, Casebook",
+      "page": 21
+    },
+    {
+      "key": "casebook-equipment",
+      "topic": "reference",
+      "title": "Equipment casebook",
+      "summary": "Sticks, skates, protective gear, goalie equipment and measurement requests. Open the official situations and rulings for this section.",
+      "rule": "301–309, Casebook",
+      "page": 55
+    },
+    {
+      "key": "casebook-penalties",
+      "topic": "reference",
+      "title": "Penalty casebook",
+      "summary": "Penalty service, coincidental calls, penalty shots and discipline. Open the official situations and rulings for this section.",
+      "rule": "401–411, Casebook",
+      "page": 97
+    },
+    {
+      "key": "casebook-officials",
+      "topic": "reference",
+      "title": "Officials casebook",
+      "summary": "Decisions by referees, linespersons and off-ice officials. Open the official situations and rulings for this section.",
+      "rule": "501–508, Casebook",
+      "page": 161
+    },
+    {
+      "key": "casebook-play",
+      "topic": "reference",
+      "title": "Playing rules casebook",
+      "summary": "Face-offs, goals, offside, icing, fouls and contact. Open the official situations and rulings for this section.",
+      "rule": "601–640, Casebook",
+      "page": 212
     }
   ],
   "gaps": [],

@@ -1,4 +1,4 @@
-import { personCounts, RECORD_MONTHS } from "./discipline-record";
+import { personCounts, RECORD_MONTHS, windowStart } from "./discipline-record";
 import { ladder } from "./evaluate";
 import { ruleValuesOf } from "./penalties";
 import { forfeitsOf } from "./playoff";
@@ -34,7 +34,7 @@ export function forfeitConsequence(
     typeof game.season_ref !== "string"
   )
     return null;
-  const steps = ruleValuesOf(sql, game.season_ref).ineligible;
+  const steps = ruleValuesOf(sql, game).ineligible;
   const first = steps?.find((step) => step.occurrence === 1);
   if (!steps || !first) return null;
   const prior = forfeitsOf(
@@ -72,16 +72,45 @@ export function disciplineCounts(
 ) {
   const counts = personCounts(sql, personId, today);
   if (!counts.threePenalty && !counts.majors) return null;
-  const length = ladder(
-    counts.threePenalty + 1,
-    ruleValuesOf(
-      sql,
-      typeof game.season_ref === "string" ? game.season_ref : null,
-    ),
-  );
+  const rules = ruleValuesOf(sql, game);
+  // The record is visible even when the league has not defined how its window is counted.
+  const next =
+    rules.windowMonths === null || !rules.ladder
+      ? null
+      : nextThreePenalty(sql, personId, today, rules);
   return {
     ...counts,
     months: RECORD_MONTHS,
-    next: length.minimum === null ? null : length,
+    next,
   };
+}
+
+function nextThreePenalty(
+  sql: Sql,
+  personId: string,
+  today: string,
+  rules: ReturnType<typeof ruleValuesOf>,
+) {
+  if (rules.windowMonths === null) return null;
+  const from = windowStart(today, rules.windowMonths);
+  const events = sql
+    .exec<{
+      team_id: string;
+      provider: string | null;
+      league_ref: string | null;
+      season_ref: string | null;
+      local_date: string;
+      league_decides: number;
+    }>(
+      `SELECT e.team_id,g.provider,g.league_ref,g.season_ref,e.local_date,e.league_decides FROM discipline_events e JOIN games g ON g.id=e.game_id
+     WHERE e.person_id=? AND e.kind='three-penalty' AND e.warning IS NOT 'withdrawn' AND e.local_date BETWEEN ? AND ?`,
+      personId,
+      from,
+      today,
+    )
+    .toArray()
+    .filter((event) => ruleValuesOf(sql, event).scope === rules.scope);
+  if (events.some((event) => event.league_decides)) return null;
+  const length = ladder(events.length + 1, rules);
+  return length.minimum === null && !length.openEnded ? null : length;
 }

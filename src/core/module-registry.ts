@@ -369,6 +369,8 @@ const WRITES: Record<string, Owner> = {
   ]),
   ...owned("team", [
     "positions-save",
+    "rulebooks-set",
+    "team-rulebook-set",
     "team-save",
     "team-delete",
     "team-rank-set",

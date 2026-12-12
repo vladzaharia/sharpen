@@ -60,7 +60,9 @@ describe("rulebook revision files", () => {
     const numbered = new Set<number>();
     const appendices = new Set<string>();
     for (const { rule } of usah.entries) {
-      const numbers = /^(\d{3})(?:–(\d{3}))?/.exec(rule);
+      const numbers = /(?:Casebook|Situation)/.test(rule)
+        ? null
+        : /^(\d{3})(?:–(\d{3}))?/.exec(rule);
       if (numbers) {
         const last = Number(numbers[2] ?? numbers[1]);
         for (let n = Number(numbers[1]); n <= last; n++) numbered.add(n);

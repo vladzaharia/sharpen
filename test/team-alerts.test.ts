@@ -36,6 +36,7 @@ import {
 import type { TeamContext } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
 import { guildId, interaction, nextId, workshop } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -1507,6 +1508,7 @@ describe("a cause that comes back", () => {
 describe("the tick", () => {
   it("raises, posts and stops waking when nothing is pending, across a restart", async () => {
     await seed();
+    await inServer((_, sql) => chooseBook(sql, "t1"));
     await inServer((_, sql) =>
       sql.exec(
         "UPDATE team_game_settings SET min_dressed = 10 WHERE team_id = '*'",
@@ -1534,6 +1536,7 @@ describe("with Teams off", () => {
 
   it("raises and posts nothing, keeps no alarm due, and resumes once when on again", async () => {
     await seed();
+    await inServer((_, sql) => chooseBook(sql, "t1"));
     await inServer((_, sql) =>
       sql.exec(
         "UPDATE team_game_settings SET min_dressed = 10 WHERE team_id = '*'",

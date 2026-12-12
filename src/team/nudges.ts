@@ -708,10 +708,9 @@ export function noticeReady(
   const kind: Kind = nudge ? "nudge" : "gameday";
   const sql = core.storage.sql;
   const now = Math.floor(nowMs / 1000);
-  const game = findGame(sql, gameId);
-  const guildId = guildOf(core);
-  if (!game || !guildId || !live(game, now) || !gameSeasonStarted(sql, game.id))
-    return "drop";
+  const open = gameForNotice(core, gameId, now);
+  if (!open) return "drop";
+  const { game, guildId } = open;
   // A move retires the notices of the old start time; the planner queues new ones.
   if (startsAt !== undefined && Number(startsAt) !== game.starts_at)
     return "drop";
@@ -832,10 +831,9 @@ function lineupReady(core: Core, match: RegExpExecArray, nowMs: number) {
   const [noticeId, gameId = "", startsAt, discordId = ""] = match;
   const sql = core.storage.sql;
   const now = Math.floor(nowMs / 1000);
-  const game = findGame(sql, gameId);
-  const guildId = guildOf(core);
-  if (!game || !guildId || !live(game, now)) return "drop";
-  if (!gameSeasonStarted(sql, game.id)) return "drop";
+  const open = gameForNotice(core, gameId, now);
+  if (!open) return "drop";
+  const { game, guildId } = open;
   if (Number(startsAt) !== game.starts_at) return "drop";
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
   if (!who) return "drop";
@@ -919,6 +917,16 @@ export function queueMoved(sql: Sql, gameId: string, reask: boolean): number {
   return to.length;
 }
 
+/** A team DM about a live game needs its server and a started season when it is delivered. */
+function gameForNotice(core: Core, gameId: string, now: number) {
+  const sql = core.storage.sql;
+  const game = findGame(sql, gameId);
+  const guildId = guildOf(core);
+  return game && guildId && live(game, now) && gameSeasonStarted(sql, game.id)
+    ? { game, guildId }
+    : null;
+}
+
 /**
  * The Moved up DM (queued by the waitlist) goes only while the game is on, to a team member whose
  * DMs are open and whose level hears of changes, and who still plays from that move.
@@ -931,15 +939,9 @@ function movedUpReady(
 ): "send" | "drop" {
   const [, gameId = "", at, discordId = ""] = match;
   const sql = core.storage.sql;
-  const game = findGame(sql, gameId);
-  const guildId = guildOf(core);
-  if (
-    !game ||
-    !guildId ||
-    !live(game, Math.floor(nowMs / 1000)) ||
-    !gameSeasonStarted(sql, game.id)
-  )
-    return "drop";
+  const open = gameForNotice(core, gameId, Math.floor(nowMs / 1000));
+  if (!open) return "drop";
+  const { game, guildId } = open;
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
   const mine = who ? answerOf(sql, game.id, who.personId) : null;
   if (
@@ -975,15 +977,9 @@ function dutyReady(
 ): "send" | "drop" {
   const [, gameId = "", duty = "", version, discordId = ""] = match;
   const sql = core.storage.sql;
-  const game = findGame(sql, gameId);
-  const guildId = guildOf(core);
-  if (
-    !game ||
-    !guildId ||
-    !live(game, Math.floor(nowMs / 1000)) ||
-    !gameSeasonStarted(sql, game.id)
-  )
-    return "drop";
+  const open = gameForNotice(core, gameId, Math.floor(nowMs / 1000));
+  if (!open) return "drop";
+  const { game, guildId } = open;
   const holder = sql
     .exec<{ discord_id: string }>(
       `SELECT p.discord_id FROM game_duties d JOIN profiles p ON p.person_id = d.person_id

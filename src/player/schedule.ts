@@ -120,10 +120,7 @@ const dateOf = (epoch: number, zone: string) =>
     .toPlainDate();
 
 const instantOf = (date: Temporal.PlainDate, zone: string) =>
-  Math.floor(
-    date.toZonedDateTime({ timeZone: zone, plainTime: "00:00" })
-      .epochMilliseconds / 1000,
-  );
+  Math.floor(date.toZonedDateTime(zone).epochMilliseconds / 1000);
 
 const plain = (value: string) => {
   try {
@@ -199,8 +196,8 @@ export function scheduleView(
     const ice = iceOrOff(
       ctx.core,
       {
-        from: from.toString(),
-        to: to.toString(),
+        start,
+        end,
         kinds: [...kinds],
         userId: ctx.actorId,
       },

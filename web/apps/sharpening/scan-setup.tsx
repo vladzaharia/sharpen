@@ -65,7 +65,6 @@ function acceptRun(
 export function Scanner() {
   const { guild, servers = [] } = useWorkspace();
   const search = useSearch({ strict: false });
-  const navigate = useNavigate();
   const { pathname, searchStr } = useLocation();
   const code = /^\/s\/([0-9A-HJKMNP-TV-Z]{12})$/i.exec(pathname)?.[1];
   const events = useQuery({
@@ -75,11 +74,6 @@ export function Scanner() {
     enabled: !embedded,
     refetchOnMount: "always",
   });
-  const exit = () =>
-    void navigate({
-      to: code ? "/apps/sharpening" : "/dashboard",
-      search: scopedSearch(search, guild),
-    });
   if (embedded || !events.data)
     return (
       <AppShell app="sharpening" title="Sharpening" label="Sharpening">

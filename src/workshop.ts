@@ -482,6 +482,7 @@ import {
 import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
+import { changeRulebook, rulebookSettings } from "./team/rules/books/settings";
 import { gamedayRules } from "./team/rules/gameday";
 import { seedRules } from "./team/rules/store";
 import { SEASON_ACTIONS, seasonAction, seasonView } from "./team/season";
@@ -1528,6 +1529,7 @@ export class Workshop extends DurableObject<Env> {
       settings.team.autoRollover,
       (teamId) =>
         teamPostChannel({ storage: this.ctx.storage }, teamId)?.channelId,
+      settings.timeZone,
     );
   }
   /** `/api/team/upload`: a schedule or roster file for a linked team, applied like a fetched page (5.8). */
@@ -1923,10 +1925,19 @@ export class Workshop extends DurableObject<Env> {
     if (!access.manager) return null;
     // A link source is offered, with each link's host and zone, to administrators of a server that may use them.
     const links = await this.teamLeagueLinks(actor);
-    return leagueSourceView(
-      this.leagueCore(),
-      links && (links.allowed || links.links.length) ? links.links : null,
-    );
+    return {
+      ...leagueSourceView(
+        this.leagueCore(),
+        links && (links.allowed || links.links.length) ? links.links : null,
+      ),
+      rulebooks: rulebookSettings(
+        this.ctx.storage.sql,
+        todayIn(
+          Math.floor(Date.now() / 1000),
+          this.settings().timeZone,
+        ).toString(),
+      ),
+    };
   }
   /** Stops syncing a team with its league (design 3.3): the source `none`. */
   async teamLeagueStop(
@@ -3154,7 +3165,14 @@ export class Workshop extends DurableObject<Env> {
           throw error;
         }
       } else if (SEASON_ACTIONS.includes(action)) {
-        extra = seasonAction(sql, access, actor.id, payload, now);
+        extra = seasonAction(
+          sql,
+          access,
+          actor.id,
+          payload,
+          now,
+          settings.timeZone,
+        );
         // A newly linked team's games come with the next league plan (the feed keeps one request per page).
         if (action === "season-link" && Number(extra.linked) > 0)
           requestReplan(this.leagueCore(), now);
@@ -3180,7 +3198,16 @@ export class Workshop extends DurableObject<Env> {
           feedStatus,
           settings.timeZone,
         );
-      else if (isRuleAction(action)) {
+      else if (action === "rulebooks-set" || action === "team-rulebook-set") {
+        changeRulebook(
+          sql,
+          access,
+          actor.id,
+          payload,
+          todayIn(now, settings.timeZone).toString(),
+          now,
+        );
+      } else if (isRuleAction(action)) {
         seedRules(this.ctx.storage);
         extra = applyRuleAction(
           sql,
@@ -3903,6 +3930,10 @@ export class Workshop extends DurableObject<Env> {
     return this.ctx.storage.sql
       .exec<HollowStock>("SELECT * FROM hollows")
       .toArray();
+  }
+  private ringDetails(stock: HollowStock[], ring: HollowStock) {
+    const { cyclesPerBlade, lowRingPercent } = this.settings();
+    return ringMessage(stock, ring, cyclesPerBlade, lowRingPercent);
   }
   private saveSettings(settings: Settings): void {
     const previous = this.settings();
@@ -5619,12 +5650,7 @@ export class Workshop extends DurableObject<Env> {
       );
       if (!ring) throw new InputError("Choose a valid ring.");
       if (i.type === 3 && action === "ring") {
-        const message = ringMessage(
-          stock,
-          ring,
-          this.settings().cyclesPerBlade,
-          this.settings().lowRingPercent,
-        );
+        const message = this.ringDetails(stock, ring);
         return (i.message?.flags ?? 0) & 64
           ? { type: 7, data: message }
           : privateMessage(message);
@@ -5672,43 +5698,27 @@ export class Workshop extends DurableObject<Env> {
           actor.id,
           i.id,
         );
-        return this.queue(
-          i,
-          ringMessage(
-            this.stock(),
-            this.stock().find((h) => h.id === ring.id) ?? ring,
-            this.settings().cyclesPerBlade,
-            this.settings().lowRingPercent,
-          ),
-        );
-      }
-      if (i.type !== 3)
-        throw new InputError(
-          "This control is no longer available.",
-          undefined,
-          "This button expired",
-        );
-      if (action === "replace-confirm")
+      } else if (i.type === 3 && action === "replace-confirm") {
         this.replaceRing(ring.id, actor.id, ring.generation);
-      if (action === "toggle")
+      } else if (i.type === 3 && action === "toggle") {
         this.setInventory(
           stock
             .filter((h) => (h.id === ring.id ? !h.enabled : h.enabled))
             .map((h) => h.id),
         );
-      if (!["replace-confirm", "toggle", "ring"].includes(action ?? ""))
+      } else {
         throw new InputError(
           "This control is no longer available.",
           undefined,
           "This button expired",
         );
+      }
+      const updated = this.stock();
       return this.queue(
         i,
-        ringMessage(
-          this.stock(),
-          this.stock().find((h) => h.id === ring.id) ?? ring,
-          this.settings().cyclesPerBlade,
-          this.settings().lowRingPercent,
+        this.ringDetails(
+          updated,
+          updated.find((h) => h.id === ring.id) ?? ring,
         ),
       );
     }
@@ -5820,14 +5830,7 @@ export class Workshop extends DurableObject<Env> {
         const stock = this.stock();
         const ring = stock.find((h) => h.enabled) ?? stock[0];
         if (!ring) throw new InputError("No rings configured.");
-        return privateMessage(
-          ringMessage(
-            stock,
-            ring,
-            this.settings().cyclesPerBlade,
-            this.settings().lowRingPercent,
-          ),
-        );
+        return privateMessage(this.ringDetails(stock, ring));
       }
       if (sub?.name === "configure")
         return hollowModal(

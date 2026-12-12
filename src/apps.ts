@@ -113,7 +113,7 @@ export function accountIdentity(
   return { name: first.name, number };
 }
 
-export async function signedInIdentity(
+export async function signedInAccount(
   request: Request,
   session: SignedIn,
   env: Env,
@@ -123,9 +123,11 @@ export async function signedInIdentity(
     cookie(request, "sharpen_server");
   if (guild !== undefined && !isSnowflake(guild)) return undefined;
   const list = await listApps(session, env, guild).catch(() => null);
-  return accountIdentity(
-    list?.apps.find((app) => app.id === "player")?.servers ?? [],
-  );
+  const servers = list?.apps.find((app) => app.id === "player")?.servers ?? [];
+  return {
+    identity: accountIdentity(servers),
+    guild: servers.find((server) => server.guildId === guild)?.guildId,
+  };
 }
 
 /**

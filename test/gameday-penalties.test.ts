@@ -4,6 +4,7 @@ import type { Core } from "../src/core/module";
 import { teamModule } from "../src/team/module";
 import { seedRules } from "../src/team/rules/store";
 import { guildId, teamsOff, userId, workshop } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -188,7 +189,10 @@ const hold = (gameId: string) =>
 
 const setup = async () => {
   await seed();
-  await runInDurableObject(workshop(), (_, state) => seedRules(state.storage));
+  await runInDurableObject(workshop(), (_, state) => {
+    seedRules(state.storage);
+    chooseBook(state.storage.sql, "t1");
+  });
   await inServer((sql) =>
     sql.exec(
       "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'mem', 'm', 0)",

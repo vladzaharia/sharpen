@@ -1,15 +1,12 @@
 import { Temporal } from "@js-temporal/polyfill";
-import {
-  KHL_LEAGUE_REF,
-  KHL_LEGACY_LEAGUE_REF,
-} from "../../league/sources/khl/refs";
+import { sourceOf } from "../../league/sources";
 import { BOOK_IDS, type BookId } from "./books";
 
 /**
  * Which rulebooks a server has enabled and which one each team plays under
- * (rulebook design 3.1, 3.2). Nothing reads these yet; the resolver does.
+ * (rulebook design 3.1, 3.2). The dated choice remains available after a book is disabled for new choices.
  */
-type Sql = SqlStorage;
+type Sql = Pick<SqlStorage, "exec">;
 const isBook = (id: unknown): id is BookId => BOOK_IDS.includes(id as BookId);
 
 /**
@@ -20,11 +17,11 @@ const isBook = (id: unknown): id is BookId => BOOK_IDS.includes(id as BookId);
  * choice applies to its whole history (design 2.3), so a date before it reads
  * that choice.
  */
-export function teamRulebook(
+export function teamChoiceAt(
   sql: Sql,
   teamId: string,
   date: string,
-): BookId | null {
+): BookId | "none" | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("A date is needed.");
   Temporal.PlainDate.from(date, { overflow: "reject" });
   const row =
@@ -41,7 +38,16 @@ export function teamRulebook(
         teamId,
       )
       .toArray()[0];
-  return row && isBook(row.rulebook) ? row.rulebook : null;
+  return row ? (isBook(row.rulebook) ? row.rulebook : "none") : undefined;
+}
+
+export function teamRulebook(
+  sql: Sql,
+  teamId: string,
+  date: string,
+): BookId | null {
+  const book = teamChoiceAt(sql, teamId, date);
+  return book && book !== "none" ? book : null;
 }
 
 /** The rulebooks an administrator has enabled, in registry order; none on a new server. A stored book this build does not know is left out. */
@@ -64,8 +70,8 @@ export function leagueRulebook(
   provider: string | null,
   leagueRef: string | null,
 ): BookId | null {
-  return provider === "khl" &&
-    (leagueRef === KHL_LEAGUE_REF || leagueRef === KHL_LEGACY_LEAGUE_REF)
-    ? "khl"
+  const league = provider ? sourceOf(provider)?.league : undefined;
+  return leagueRef && league?.refs.includes(leagueRef)
+    ? (league.rulebook ?? null)
     : null;
 }

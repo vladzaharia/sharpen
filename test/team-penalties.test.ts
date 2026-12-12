@@ -7,6 +7,7 @@ import {
   applyDisciplineAction,
   leagueLinkConfirmed,
   recountAll,
+  recountRulebookTeam,
 } from "../src/team/discipline";
 import { addGame, deleteGame, type Who } from "../src/team/games";
 import type { LeagueSheetRecord, Side } from "../src/team/league/provider";
@@ -24,6 +25,7 @@ import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -88,6 +90,7 @@ async function inServer<T>(body: (ctx: Ctx) => Promise<T> | T): Promise<T> {
       KHL_2026_09_15.id,
     );
     const team = new Profiles(sql).saveTeam({ name: "Ice Owls" });
+    chooseBook(sql, team);
     sql.exec(
       "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES (?, 'khl', ?, ?, ?, 'm', 0, 'auto')",
       team,
@@ -517,7 +520,7 @@ describe("early warnings", () => {
     await inServer((c) => {
       c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
       c.sql.exec(
-        "UPDATE rule_values SET value = '{\"games\":3}' WHERE key = 'major_minimum'",
+        "UPDATE rule_values SET value = '{\"games\":3}' ,set_by='admin' WHERE key = 'major_minimum'",
       );
       recountAll(c.sql, NOW);
       expect(c.events()).toMatchObject([{ minimum: 3, version: 1 }]);
@@ -848,12 +851,12 @@ describe("a game more than 14 days past", () => {
   it("a rule value set late stores it expired and plans no fetch", async () => {
     await inServer((c) => {
       c.sql.exec(
-        "UPDATE rule_values SET value = NULL WHERE key = 'major_minimum'",
+        "UPDATE rule_values SET value = NULL ,set_by='admin' WHERE key = 'major_minimum'",
       );
       c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
       expect(c.events()).toMatchObject([{ minimum: null, warning: null }]);
       c.sql.exec(
-        "UPDATE rule_values SET value = '{\"games\":2}' WHERE key = 'major_minimum'",
+        "UPDATE rule_values SET value = '{\"games\":2}' ,set_by='admin' WHERE key = 'major_minimum'",
       );
       recountAll(c.sql, OLD);
       expect(c.events()).toMatchObject([{ minimum: 2, warning: "expired" }]);
@@ -1071,9 +1074,38 @@ describe("a game that has penalties", () => {
     });
   });
 
+  it("does not count a major under another team's book toward a repeat, and keeps a dismissed decision when the team changes books", async () => {
+    await inServer((c) => {
+      const other = new Profiles(c.sql).saveTeam({ name: "Orcas" });
+      chooseBook(c.sql, other, "usah");
+      const national = c.game("g1", "2030-01-03");
+      c.sql.exec("UPDATE games SET team_id=? WHERE id=?", other, national.id);
+      c.apply({ ...national, team_id: other }, "league", FIGHT);
+      c.apply(c.game("g2", "2030-01-04"), "league", FIGHT);
+      const e = () =>
+        c.sql
+          .exec(
+            "SELECT ordinal,minimum,warning,version FROM discipline_events WHERE game_id='g2' AND kind='major'",
+          )
+          .one();
+      expect(e()).toMatchObject({ ordinal: 1, minimum: 2 });
+      c.sql.exec(
+        "UPDATE discipline_events SET warning='dismissed' WHERE game_id='g2'",
+      );
+      const decided = e();
+      c.sql.exec(
+        "UPDATE team_rulebooks SET rulebook='none' WHERE team_id=?",
+        c.team,
+      );
+      recountRulebookTeam(c.sql, c.team, NOW);
+      expect(e()).toEqual(decided);
+    });
+  });
+
   it("deleting a team gives the same people's warnings in another team a lower count", async () => {
     await inServer((c) => {
       const other = new Profiles(c.sql).saveTeam({ name: "Orcas" });
+      chooseBook(c.sql, other);
       c.apply(c.game("g1", "2030-01-05"), "league", THREE);
       for (const [id, date] of [
         ["g2", "2030-02-05"],
@@ -1297,6 +1329,7 @@ describe("two server teams in one league game", () => {
     await inServer((c) => {
       const g = c.game("g1", "2030-01-05");
       const other = new Profiles(c.sql).saveTeam({ name: "Orcas" });
+      chooseBook(c.sql, other);
       c.sql.exec(
         `INSERT INTO games (id, team_id, provider, league_ref, season_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time, opponent, opponent_ref, home, source, status, created_at, updated_at)
          VALUES ('g1b', ?, 'khl', ?, ?, ?, 1, 2, 'America/Los_Angeles', '2030-01-05', '10:00', 'Owls', '9939', 1, 'league', 'final', 0, 0)`,

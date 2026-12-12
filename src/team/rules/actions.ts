@@ -1,7 +1,7 @@
 import { RULES_PUBLISHED_LOCKED } from "../../copy";
 import type { Access } from "../../core/access";
 import { InputError } from "../../errors";
-import { recountAll } from "../discipline";
+import { freezeClosedTeamRules, recountChangedRules } from "../discipline";
 import { fileChangedKey } from "../league/rules-file";
 import {
   getSet,
@@ -93,8 +93,9 @@ export function applyRuleAction(
   if (action === "season-rules") {
     if (!access.manager)
       throw new InputError("Only a manager can choose a season's rules.");
+    freezeClosedTeamRules(sql, null, Math.floor(now / 1000));
     const result = seasonRules(sql, actorId, payload, now);
-    recountAll(sql, Math.floor(now / 1000));
+    recountChangedRules(sql, Math.floor(now / 1000));
     return result;
   }
   if (!access.administrator)
@@ -193,6 +194,7 @@ export function applyRuleAction(
         "Choose the rule this value comes from.",
         "entryKey",
       );
+    freezeClosedTeamRules(sql, null, Math.floor(now / 1000));
     sql.exec(
       `INSERT INTO rule_values (rule_set_id, key, value, entry_key, set_by, set_at, version) VALUES (?, ?, ?, ?, ?, ?, 1)
        ON CONFLICT(rule_set_id, key) DO UPDATE SET value = excluded.value, entry_key = excluded.entry_key, set_by = excluded.set_by, set_at = excluded.set_at, version = version + 1`,
@@ -212,7 +214,7 @@ export function applyRuleAction(
       now,
     );
     // What a forfeit counts as changes what every suspended player has served (design 18.6).
-    if (key === "served_on_forfeit") recountAll(sql, Math.floor(now / 1000));
+    recountChangedRules(sql, Math.floor(now / 1000));
     return {};
   }
   if (action === "rule-set-copy") {
@@ -260,6 +262,7 @@ export function applyRuleAction(
     expect(set.version, payload);
     if (set.state !== "draft")
       throw new InputError("Only a draft can be published.");
+    freezeClosedTeamRules(sql, null, Math.floor(now / 1000));
     const before = sql
       .exec<{ id: string }>(
         "SELECT id FROM rule_sets WHERE state = 'published' AND authority = ? AND provider IS ? AND league_ref IS ?",
@@ -293,7 +296,7 @@ export function applyRuleAction(
     }
     kv?.delete(fileChangedKey(set.id));
     audit(sql, `rule-set:${set.id}`, set.state, "published", actorId, now);
-    recountAll(sql, Math.floor(now / 1000));
+    recountChangedRules(sql, Math.floor(now / 1000));
     return { setId: set.id };
   }
   throw new InputError("Choose a rule action.");

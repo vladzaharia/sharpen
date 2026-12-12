@@ -323,17 +323,15 @@ function GameRow({
         )
       }
       badge={
-        <>
-          {problem ? (
-            <StatusBadge status={problem} />
-          ) : calledOff ? (
-            <StatusBadge status={calledOff} />
-          ) : scored ? (
-            <span className="result">
-              {game.result ?? ""} {game.goals_for}–{game.goals_against}
-            </span>
-          ) : null}
-        </>
+        problem ? (
+          <StatusBadge status={problem} />
+        ) : calledOff ? (
+          <StatusBadge status={calledOff} />
+        ) : scored ? (
+          <span className="result">
+            {game.result ?? ""} {game.goals_for}–{game.goals_against}
+          </span>
+        ) : null
       }
     />
   );
