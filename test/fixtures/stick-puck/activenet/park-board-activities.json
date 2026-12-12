@@ -1,0 +1,237 @@
+{
+  "headers": {
+    "response_code": "0000"
+  },
+  "body": {
+    "activity_items": [
+      {
+        "id": 635962,
+        "name": "West End Arena - Stick, Puck & Ring - Saturday 4:00pm",
+        "only_one_day": true,
+        "date_range_start": "2026-12-12",
+        "date_range_end": "",
+        "days_of_week": "Sat",
+        "time_range": "4:00 PM - 5:15 PM",
+        "location": {
+          "label": "*West End Rink"
+        }
+      },
+      {
+        "id": 635192,
+        "name": "Killarney Arena - Stick, Puck & Ring - Thursday 10:00am",
+        "only_one_day": true,
+        "date_range_start": "2026-12-17",
+        "date_range_end": "",
+        "days_of_week": "Thu",
+        "time_range": "10:00 AM - 11:30 AM",
+        "location": {
+          "label": "*Killarney Rink"
+        }
+      },
+      {
+        "id": 645001,
+        "name": "Killarney Arena - Family Stick, Puck & Ring - Sat 2:15pm",
+        "only_one_day": true,
+        "date_range_start": "2026-12-19",
+        "date_range_end": "",
+        "days_of_week": "Sat",
+        "time_range": "1:00 PM - 2:30 PM",
+        "location": {
+          "label": "*Killarney Rink"
+        }
+      },
+      {
+        "id": 645009,
+        "name": "Killarney Arena - Family Stick, Puck & Ring - Sun 2:30pm",
+        "only_one_day": true,
+        "date_range_start": "2026-12-20",
+        "date_range_end": "",
+        "days_of_week": "Sun",
+        "time_range": "2:30 PM - 4:00 PM",
+        "location": {
+          "label": "*Killarney Rink"
+        }
+      },
+      {
+        "id": 626594,
+        "name": "|Family Fun Hockey|",
+        "only_one_day": false,
+        "date_range_start": "2026-09-06",
+        "date_range_end": "2026-12-13",
+        "days_of_week": "Sun",
+        "time_range": "12:45 PM - 2:00 PM",
+        "location": {
+          "label": "*Britannia Rink"
+        }
+      },
+      {
+        "id": 635211,
+        "name": "|Family Fun Hockey|",
+        "only_one_day": false,
+        "date_range_start": "2026-09-26",
+        "date_range_end": "2026-12-12",
+        "days_of_week": "Sat",
+        "time_range": "2:30 PM - 3:30 PM",
+        "location": {
+          "label": "*Trout Lake Rink"
+        }
+      },
+      {
+        "id": 635076,
+        "name": "|Family Fun Hockey|",
+        "only_one_day": false,
+        "date_range_start": "2026-09-27",
+        "date_range_end": "2026-12-13",
+        "days_of_week": "Sun",
+        "time_range": "11:45 AM - 12:45 PM",
+        "location": {
+          "label": "*Kitsilano Rink"
+        }
+      },
+      {
+        "id": 635353,
+        "name": "|Family Fun Hockey|",
+        "only_one_day": false,
+        "date_range_start": "2026-09-27",
+        "date_range_end": "2026-12-13",
+        "days_of_week": "Sun",
+        "time_range": "4:30 PM - 5:30 PM",
+        "location": {
+          "label": "*Sunset Rink"
+        }
+      },
+      {
+        "id": 635006,
+        "name": "|Family Fun Hockey|",
+        "only_one_day": false,
+        "date_range_start": "2026-09-28",
+        "date_range_end": "2026-12-14",
+        "days_of_week": "Mon",
+        "time_range": "3:00 PM - 3:45 PM",
+        "location": {
+          "label": "*Kerrisdale Cyclone Taylor Arena"
+        }
+      },
+      {
+        "id": 635140,
+        "name": "|Family Fun Hockey|",
+        "only_one_day": false,
+        "date_range_start": "2026-09-30",
+        "date_range_end": "2026-12-16",
+        "days_of_week": "Wed",
+        "time_range": "7:00 PM - 7:45 PM",
+        "location": {
+          "label": "*Kitsilano Rink"
+        }
+      },
+      {
+        "id": 641222,
+        "name": "|Adult Fun Hockey|",
+        "only_one_day": false,
+        "date_range_start": "2026-10-01",
+        "date_range_end": "2026-12-17",
+        "days_of_week": "Thu",
+        "time_range": "7:15 PM - 8:00 PM",
+        "location": {
+          "label": "*Sunset Rink"
+        }
+      },
+      {
+        "id": 637944,
+        "name": "|Family Fun Hockey|",
+        "only_one_day": false,
+        "date_range_start": "2026-10-02",
+        "date_range_end": "2026-12-18",
+        "days_of_week": "Fri",
+        "time_range": "3:30 PM - 5:15 PM",
+        "location": {
+          "label": "*West End Rink"
+        }
+      },
+      {
+        "id": 635208,
+        "name": "|Family Fun Hockey|",
+        "only_one_day": false,
+        "date_range_start": "2026-10-02",
+        "date_range_end": "2026-12-18",
+        "days_of_week": "Fri",
+        "time_range": "5:00 PM - 6:15 PM",
+        "location": {
+          "label": "*Killarney Rink"
+        }
+      },
+      {
+        "id": 635974,
+        "name": "West End Arena - Public Hockey - Saturday 10:15pm",
+        "only_one_day": true,
+        "date_range_start": "2026-12-12",
+        "date_range_end": "",
+        "days_of_week": "Sat",
+        "time_range": "10:15 PM - 11:45 PM",
+        "location": {
+          "label": "*West End Rink"
+        }
+      },
+      {
+        "id": 635986,
+        "name": "West End Arena - Public Hockey GOALIES - Saturday 10:15pm",
+        "only_one_day": true,
+        "date_range_start": "2026-12-12",
+        "date_range_end": "",
+        "days_of_week": "Sat",
+        "time_range": "10:15 PM - 11:45 PM",
+        "location": {
+          "label": "*West End Rink"
+        }
+      },
+      {
+        "id": 644540,
+        "name": "|Family Fun Hockey|",
+        "only_one_day": true,
+        "date_range_start": "2026-12-19",
+        "date_range_end": "",
+        "days_of_week": "Sat",
+        "time_range": "3:00 PM - 4:00 PM",
+        "location": {
+          "label": "*Trout Lake Rink"
+        }
+      },
+      {
+        "id": 645007,
+        "name": "|Family Fun Hockey|",
+        "only_one_day": false,
+        "date_range_start": "2026-12-20",
+        "date_range_end": "2027-01-03",
+        "days_of_week": "Sun",
+        "time_range": "1:15 PM - 2:15 PM",
+        "location": {
+          "label": "*Killarney Rink"
+        }
+      },
+      {
+        "id": 644749,
+        "name": "|Family Fun Hockey|",
+        "only_one_day": false,
+        "date_range_start": "2026-12-20",
+        "date_range_end": "2027-01-03",
+        "days_of_week": "Sun",
+        "time_range": "4:30 PM - 5:30 PM",
+        "location": {
+          "label": "*Sunset Rink"
+        }
+      },
+      {
+        "id": 644924,
+        "name": "|Family Fun Hockey|",
+        "only_one_day": false,
+        "date_range_start": "2026-12-26",
+        "date_range_end": "2027-01-02",
+        "days_of_week": "Sat",
+        "time_range": "10:00 AM - 11:00 AM",
+        "location": {
+          "label": "*Trout Lake Rink"
+        }
+      }
+    ]
+  }
+}

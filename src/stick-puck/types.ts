@@ -103,6 +103,8 @@ export type SourceRequest = {
   maxBytes: number;
   /** The plan's last date (`range.to`), which `next` compares against; set by the adapter in `plan`. Not part of `key`; the feed ignores it. */
   until?: string;
+  /** One calendar lookup for recurring activities found across a paged search. */
+  seriesCalendar?: { id: number; activities: number[] };
   /** League games of one DaySmart company; the feed stores events, not sessions. */
   games?: { company: string };
   /** A team search of one DaySmart company; the feed caches the teams. */

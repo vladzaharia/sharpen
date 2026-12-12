@@ -438,7 +438,7 @@
     ],
     "method": "POST",
     "url": "https://anc.ca.apm.activecommunities.com/vancouver/rest/activities/list?locale=en-US",
-    "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"activity_keyword\":\"puck\",\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[],\"center_ids\":[],\"site_ids\":[],\"activity_type_ids\":[],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
+    "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"activity_keyword\":\"puck\",\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[],\"center_ids\":[9,22,23,24,25,26,27,28],\"site_ids\":[],\"activity_type_ids\":[],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
     "headers": {
       "content-type": "application/json;charset=utf-8",
       "accept": "application/json",
@@ -517,7 +517,9 @@
     "rinkIds": [
       "britannia-arena",
       "hillcrest-arena",
+      "killarney-arena",
       "kitsilano-arena",
+      "kerrisdale-arena",
       "sunset-arena",
       "trout-lake-arena",
       "west-end-arena"
@@ -527,14 +529,18 @@
     ],
     "method": "POST",
     "url": "https://anc.ca.apm.activecommunities.com/vancouver/rest/activities/list?locale=en-US",
-    "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"activity_keyword\":\"hockey\",\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[],\"center_ids\":[],\"site_ids\":[],\"activity_type_ids\":[],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
+    "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"activity_keyword\":\"hockey\",\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[],\"center_ids\":[9,22,23,24,25,26,27,28],\"site_ids\":[],\"activity_type_ids\":[],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
     "headers": {
       "content-type": "application/json;charset=utf-8",
       "accept": "application/json",
       "page_info": "{\"order_by\":\"Date range\",\"page_number\":1,\"total_records_per_page\":50}"
     },
     "maxBytes": 1000000,
-    "until": "2026-12-27"
+    "until": "2026-12-27",
+    "seriesCalendar": {
+      "id": 3,
+      "activities": []
+    }
   },
   {
     "key": "activenet:westvanrec:drop-in",
