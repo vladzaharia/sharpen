@@ -661,7 +661,7 @@ const suggestion = (target, name, numeral, o = {}) => ({
   ...o,
 });
 
-// League claims and access: That's me, Not me, Ask for access and the empty state, each as one write.
+// League claims and access: That's me, Not me, Request Discord role and the empty state, each as one write.
 async function claimsChecks(browser, origin, output) {
   const first = suggestion("khl:1:900001", "Jane Doe", "17");
   const second = suggestion("khl:1:900002", "Jane Doh", "4");
@@ -777,7 +777,7 @@ async function claimsChecks(browser, origin, output) {
     await context.close();
   }
 
-  // Ask for access: one write, then the asked state in words and no button.
+  // Request Discord role: one write, then the asked state in words and no button.
   for (const width of widths) {
     const { page, context, state } = await open(
       browser,
@@ -805,7 +805,7 @@ async function claimsChecks(browser, origin, output) {
     await page.goto(playerUrl(origin, "/profile"), {
       waitUntil: "domcontentloaded",
     });
-    const ask = page.getByRole("button", { name: "Ask for access" });
+    const ask = page.getByRole("button", { name: "Request Discord role" });
     await ask.waitFor();
     await settled(page);
     await page.screenshot({
@@ -816,7 +816,7 @@ async function claimsChecks(browser, origin, output) {
     assert.equal(await team.count(), 1);
     const before = await team.boundingBox();
     await ask.click();
-    await team.getByText("Game access requested").waitFor();
+    await team.getByText("Discord role requested").waitFor();
     assert.equal(await ask.count(), 0);
     const after = await team.boundingBox();
     assert.equal(after.height, before.height);

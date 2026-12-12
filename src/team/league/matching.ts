@@ -316,7 +316,8 @@ export function leagueRoster(sql: Sql): LeagueRoster {
     sql
       .exec(
         `SELECT 1 FROM player_league_links pl
-         JOIN team_league_links l ON l.team_id = ? AND l.provider = pl.provider AND l.league_ref = pl.league_ref AND l.conflict IS NULL
+         JOIN teams t ON t.id = ? AND t.archived_at IS NULL
+         JOIN team_league_links l ON l.team_id = t.id AND l.provider = pl.provider AND l.league_ref = pl.league_ref AND l.conflict IS NULL
            AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM team_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)
          JOIN league_roster r ON r.provider = l.provider AND r.league_ref = l.league_ref AND r.season_ref = l.season_ref AND r.league_team_ref = l.league_team_ref AND r.player_ref = pl.player_ref AND r.removed_at IS NULL
          WHERE pl.person_id = ? AND pl.conflict IS NULL LIMIT 1`,
@@ -332,7 +333,7 @@ export type Membership = {
   discord: boolean;
   /** The linked league player is on the team's current league roster: eligibility, rosters, statistics. */
   league: boolean;
-  /** A `team_players` row (no Discord account). */
+  /** A manually added roster entry, including after account linking. */
   manual: boolean;
 };
 

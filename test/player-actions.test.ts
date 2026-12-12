@@ -808,7 +808,7 @@ describe("player actions", () => {
       "00",
       "0",
     ]);
-    expect(me.teams.map((t) => t.id)).toEqual(["t1"]);
+    expect(me.teams.map((t) => t.id)).toEqual(["t1", "t2"]);
     await inServer((sql) =>
       sql
         .exec(

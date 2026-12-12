@@ -8,7 +8,8 @@ import type { BookId } from "./team/rules/books/books";
 /** The captain app's label on Discord links and in the tour. */
 export const GAME_DAY = APP_NAMES.gameday;
 /** A player's ask for access to a team, as the Captain DM and the Captains alert read. */
-export const accessAskTitle = (name: string) => `${name} asks for access`;
+export const accessAskTitle = (name: string) =>
+  `${name} requests the Discord team role`;
 export const ACCESS_ERRORS = {
   setup: "Only managers and server admins can set up this server.",
   settings: "Only sharpeners, managers and server admins can open settings.",
@@ -1066,7 +1067,7 @@ export const PHONE_CHANGE_LABEL = "Change";
 /** League claims and access, as the Discord profile card and the Player app's Profile say them. */
 export const THATS_ME = "That's me";
 export const NOT_ME = "Not me";
-export const ASK_FOR_ACCESS = "Ask for access";
+export const ASK_FOR_ACCESS = "Request Discord role";
 export const ACCESS_ASKED = "Access asked";
 export const CLAIM_WAITING = "Waiting for a Captain";
 export const CLAIM_CONTESTED = "A Captain or manager will sort it out";

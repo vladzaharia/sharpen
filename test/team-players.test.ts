@@ -436,10 +436,12 @@ describe("D17 membership", () => {
         { storage: { sql } } as unknown as Core,
         "pa",
       );
-      expect(section.lines.join("\n")).toContain("Blue Team · No access");
+      expect(section.lines.join("\n")).toContain(
+        "Blue Team · No Discord team role",
+      );
       expect(section.buttons).toEqual([
         expect.objectContaining({
-          label: "Ask for access",
+          label: "Request Discord role",
           custom_id: "tm:me:blue:ask-access",
         }),
       ]);

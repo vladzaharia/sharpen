@@ -176,7 +176,7 @@ describe("app grants", () => {
     const skater = await grants(member(["b"]));
     expect(ids(skater)).toEqual(["player"]);
     expect(skater.apps[0]?.grant).toEqual({
-      context: "No games yet",
+      context: "Blue Team",
       today: false,
     });
     const administrator = {
@@ -193,7 +193,7 @@ describe("app grants", () => {
   });
 
   it("gives Player App to a member with a team, with their next game", async () => {
-    const result = await grants(member(["b"]), {
+    const result = await grants(member([]), {
       playsFor: true,
       games: [["blue", "2030-03-19", "19:00", "Wolves"]],
     });

@@ -392,6 +392,39 @@ describe("league claims in the Player app", () => {
     expect(await accessAlerts()).toBe(0);
   });
 
+  it("gives confirmed players Stride access without roles and revokes it when removed", async () => {
+    await inServer((sql) => {
+      sql.exec("DELETE FROM team_roles");
+      sql.exec(
+        `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+        VALUES('game1','t1',?,?,'America/Los_Angeles','2027-01-16','00:00','Wolves','manual','scheduled',0,0)`,
+        NOW + 3600,
+        NOW + 7200,
+      );
+    });
+    const teams = [{ id: "t1", name: "Blue Team" }];
+    for (const view of ["home", "games"] as const) {
+      expect(await workshop().player(actor("linked"), view)).toMatchObject({
+        teams,
+      });
+    }
+    expect(await workshop().player(actor("linked"), "schedule")).toMatchObject({
+      items: [{ type: "game", game: { id: "game1" } }],
+    });
+    expect(await workshop().player(actor("linked"), "me")).toMatchObject({
+      accessAsks: [],
+    });
+    expect(await workshop().player(actor("rookie"), "home")).toMatchObject({
+      teams: [],
+    });
+    await inServer((sql) => {
+      sql.exec("UPDATE league_roster SET removed_at=2");
+    });
+    expect(await workshop().player(actor("linked"), "home")).toMatchObject({
+      teams: [],
+    });
+  });
+
   it("ask for access alerts the Captains once and shows as asked", async () => {
     const requestId = crypto.randomUUID();
     const first = await act(
