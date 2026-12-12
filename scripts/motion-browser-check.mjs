@@ -128,3 +128,69 @@ export async function checkHomepageMotion(browser, origin, output) {
   assert.equal(await staticPage.locator("[data-replay]").isVisible(), false);
   await staticPage.close();
 }
+
+/** Inspect the committed frame directly. No waiting on playback duration or
+ * assuming a fast machine can catch a moving element with a screenshot. */
+export async function checkHockeyMotion(page) {
+  for (const reducedMotion of ["no-preference", "reduce"]) {
+    await page.emulateMedia({ reducedMotion });
+    await page.reload();
+    await page.locator("[data-match] .sport-dial").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const [selector, changed, result] of [
+      ["[data-tick]", ".sport-dial", "In 37 min"],
+      [
+        '[data-section="sport"] input[value="out"]',
+        ".answer-control__segment",
+        "Out",
+      ],
+      [".rink-line button", ".rink-plate", "Cole Reed"],
+      ["[data-review]", ".sport-reading", "0 left"],
+      ["[data-final]", ".sport-reading", "1–0"],
+      ["[data-final]", ".nr-seg", "2–0"],
+    ]) {
+      const observed = await page.evaluate(
+        async ({ selector, changed }) => {
+          const root = document.querySelector('[data-section="sport"]');
+          const action = root.querySelector(selector);
+          const target = action.closest("label") || action;
+          const rect = () => JSON.stringify(target.getBoundingClientRect());
+          action.focus({ preventScroll: true });
+          const before = rect();
+          action.click();
+          await Promise.resolve();
+          const stable = rect() === before;
+          const animations = root.getAnimations({ subtree: true });
+          const animated = animations.some((a) =>
+            a.effect.target.closest(changed),
+          );
+          const movedControl = animations.some((a) =>
+            a.effect.target.matches("button, input, label, a"),
+          );
+          for (const animation of animations) animation.finish();
+          return {
+            animated,
+            count: animations.length,
+            stable,
+            focused: document.activeElement === action,
+            movedControl,
+            output: root.textContent,
+            selected: root.querySelector(".is-chosen input").value,
+          };
+        },
+        { selector, changed },
+      );
+      assert.ok(
+        observed.output.includes(result),
+        `${selector} missing ${result}`,
+      );
+      if (result === "Out") assert.equal(observed.selected, "out");
+      assert.ok(observed.focused, `${selector} focus lost`);
+      assert.ok(observed.stable && !observed.movedControl, `${selector} moved`);
+      if (reducedMotion === "reduce")
+        assert.equal(observed.count, 0, `${selector} reduced motion`);
+      else
+        assert.ok(observed.animated, `${selector} did not animate ${changed}`);
+    }
+  }
+}

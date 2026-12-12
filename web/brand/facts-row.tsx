@@ -2,18 +2,20 @@ import type { LucideIcon } from "lucide-react";
 
 export type Fact = { icon: LucideIcon; text: string };
 
-/** Icon and text facts (date, rink, locker room, jersey). Each stays whole; the row wraps by item. */
+/** Keep each fact together. Allow a very long venue to wrap inside its item. */
 export function FactsRow({ items }: { items: readonly Fact[] }) {
+  const facts = items.filter((item) => item.text.trim());
+  if (!facts.length) return null;
   return (
     <ul className="facts-row">
-      {items.map(({ icon: Icon, text }, i) => (
+      {facts.map(({ icon: Icon, text }, i) => (
         <li
           className="facts-row__item"
-          // biome-ignore lint/suspicious/noArrayIndexKey: index plus text, so duplicate facts do not collide
+          // biome-ignore lint/suspicious/noArrayIndexKey: duplicate facts can share text and a glyph
           key={`${i}-${text}`}
         >
           <Icon aria-hidden />
-          {text}
+          <span>{text}</span>
         </li>
       ))}
     </ul>

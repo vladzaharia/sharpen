@@ -1,5 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
-import { countRoll } from "./motion";
+import { useChangeMotion } from "./motion";
 
 export type Headcount = {
   in: number;
@@ -37,15 +36,8 @@ export function headcountLegend(counts: Headcount) {
   );
 }
 
-/** A count that rolls from its previous value, or from zero when it appears; reduced motion shows it at once, and unmounting cancels the roll. The layout effect runs before paint, so the final value never shows first. */
 function RollCount({ value }: { value: number }) {
-  const ref = useRef<HTMLElement>(null);
-  const previous = useRef(0);
-  useLayoutEffect(() => {
-    const from = previous.current;
-    previous.current = value;
-    return ref.current ? countRoll(ref.current, value, from) : undefined;
-  }, [value]);
+  const ref = useChangeMotion<HTMLElement>(value, "count");
   return <b ref={ref}>{value}</b>;
 }
 
