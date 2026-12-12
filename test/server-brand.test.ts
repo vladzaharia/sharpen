@@ -7,18 +7,17 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { forServer, webUrl } from "../src/discord-layout";
 import type { Env } from "../src/env";
-import {
-  BRAND_CACHE_SECONDS,
-  BRAND_WAIT_MS,
-  brandKey,
-  signedServer,
-} from "../src/index";
+import { brandKey, signedServer } from "../src/index";
 import {
   linkSignature,
   signServer,
   validServerSignature,
 } from "../src/server-link";
-import { cleanServerName } from "../src/server-name";
+import {
+  BRAND_CACHE_SECONDS,
+  BRAND_WAIT_MS,
+  cleanServerName,
+} from "../src/server-name";
 import { signInPage } from "../src/web-routes";
 import { namespace } from "./helpers";
 import { outbound } from "./setup";

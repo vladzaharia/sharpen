@@ -90,6 +90,7 @@ import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
 import { validServerSignature } from "./server-link";
+import { BRAND_CACHE_SECONDS, BRAND_WAIT_MS } from "./server-name";
 import { botLines } from "./stick-puck/adapters/index";
 import { rinkLimits } from "./stick-puck/packs/index";
 import { dmGuild } from "./team/dm";
@@ -187,9 +188,6 @@ const security = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "Cache-Control": "no-store",
 };
-/** How long the sign-in page waits for a server's name, and how long a name is kept per server. */
-export const BRAND_WAIT_MS = 800;
-export const BRAND_CACHE_SECONDS = 180;
 /** One cache entry per server: the key never carries the signature. */
 export const brandKey = (guild: string) =>
   new Request(`https://sharpen.invalid/server-brand/${guild}`);

@@ -1,3 +1,7 @@
+/** How long the sign-in page waits for a server's name, and how long a name is kept per server. */
+export const BRAND_WAIT_MS = 800;
+export const BRAND_CACHE_SECONDS = 180;
+
 const SHOWN_NAME = 40;
 // A scheme, `www.`, an address, a dotted host ending in a common top-level domain, or an invite.
 const LINK_LIKE = [
