@@ -3,6 +3,7 @@ import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { CircleUser } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MY_APPS } from "../../src/copy";
+import { appMarkPath } from "../../src/core/app-names";
 import { pickServer } from "../../src/core/app-selection";
 import { hostMode, publicUrl } from "../../src/hosts";
 import { CANONICAL_ORIGIN } from "../../src/origin";
@@ -18,7 +19,7 @@ import { appHref } from "../hosts";
 import { ownProfilePath } from "../own-profile";
 import { Avatar, Brand, Empty, Failure, Pending, SelectField } from "../ui";
 import { ExternalLink, signInUrl } from "../workspace";
-import { APP_REGISTRY } from "./registry";
+import { APP_PRELOAD } from "./registry";
 import { AppShell } from "./shell";
 
 type Entry = AppList["apps"][number];
@@ -176,11 +177,16 @@ export function Launcher() {
           ) : (
             <ul className="app-list" aria-label="Available apps">
               {rows.map(({ app, server }) => {
-                const { icon: Icon, preload } = APP_REGISTRY[app.id];
+                const preload = APP_PRELOAD[app.id];
                 const content = (
                   <>
                     <span className="app-icon">
-                      <Icon size={22} aria-hidden />
+                      <img
+                        src={appMarkPath(app.id)}
+                        width={26}
+                        height={26}
+                        alt=""
+                      />
                     </span>
                     <span className="app-row-copy">
                       <strong>{app.name}</strong>

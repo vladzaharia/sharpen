@@ -371,7 +371,7 @@ describe("eligibility in Discord", () => {
     const body = await inServer((_, core) =>
       text(ALERT_POSTS["ca-alert"].render(core, { id: `ca:${id}` } as Post)),
     );
-    for (const want of ["Manage game", "Game day", "Rule", ":rules"])
+    for (const want of ["Manage game", "Bench", "Rule", ":rules"])
       expect(body).toContain(want);
     expect(body).not.toContain("Find sub");
     expect(body).not.toContain("/dashboard");

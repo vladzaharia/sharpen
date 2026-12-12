@@ -32,6 +32,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { MY_APPS, MY_PROFILE, SHARPENING_OFF } from "../src/copy";
+import { APP_NAMES, appMarkPath } from "../src/core/app-names";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import { clearQueues } from "./apps/queue";
@@ -1137,13 +1138,19 @@ function DashboardShell({
       setRefreshing(false);
     }
   }
+  const app =
+    shell || settingsOpen || server?.scheduler ? "dashboard" : "player";
   const brandPage = shell
     ? (navigation[0]?.items[0]?.to ?? mine.to)
     : settingsOpen
       ? "/settings"
       : mine.to;
   const brand = (
-    <Brand to={brandPage} search={linkSearch(search, guild, brandPage, team)} />
+    <Brand
+      app={app}
+      to={brandPage}
+      search={linkSearch(search, guild, brandPage, team)}
+    />
   );
   const selectServer = (id: string) => {
     rememberServer(id);
@@ -1372,8 +1379,8 @@ function DashboardShell({
           to={brandPage}
           search={linkSearch(search, guild, brandPage, team)}
         >
-          <img src="/brand/four-reverse.svg" width="28" height="28" alt="" />
-          <span className="sr-only">Sharpen</span>
+          <img src={appMarkPath(app)} width="28" height="28" alt="" />
+          <span className="sr-only">{APP_NAMES[app]}</span>
           {server && (
             <>
               <Avatar name={server.name} src={server.icon} size={24} />

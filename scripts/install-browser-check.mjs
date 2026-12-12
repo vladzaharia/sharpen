@@ -4,9 +4,9 @@ import { chromium } from "playwright";
 // Each app route at phone width: the manifest and home-screen icon are in the served document, and the manifest is JSON.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const apps = [
-  { id: "player", name: "Sharpen" },
-  { id: "gameday", name: "Game Day" },
-  { id: "sharpening", name: "Sharpening" },
+  { id: "player", name: "Stride" },
+  { id: "gameday", name: "Bench" },
+  { id: "sharpening", name: "Grind" },
 ];
 
 const browser = await chromium.launch();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
-import { APP_NAMES } from "../src/core/app-names.ts";
+import { APP_NAMES, appMarkPath } from "../src/core/app-names.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -146,6 +146,13 @@ try {
           .waitFor();
         const rows = await page.locator(".app-row").count();
         assert.equal(rows, list.apps.length);
+        for (const app of list.apps) {
+          const mark = page.locator(
+            `.app-row img[src="${appMarkPath(app.id)}"]`,
+          );
+          assert.equal(await mark.count(), 1, app.name);
+          await mark.evaluate((img) => img.decode());
+        }
         const select = await page
           .getByRole("combobox", { name: "Server" })
           .count();
@@ -165,13 +172,13 @@ try {
               exact: true,
             })
             .waitFor();
-          const player = page.getByRole("link", { name: /^Player App / });
+          const player = page.getByRole("link", { name: /^Stride / });
           assert.equal(
             await player.getAttribute("href"),
             `/apps/player?guild=${first}`,
           );
-          await page.getByRole("link", { name: /Game Day/ }).waitFor();
-          await page.getByRole("link", { name: "Dashboard" }).waitFor();
+          await page.getByRole("link", { name: /Bench/ }).waitFor();
+          await page.getByRole("link", { name: "Front Office" }).waitFor();
         }
       }
       const overflow = await page.evaluate(

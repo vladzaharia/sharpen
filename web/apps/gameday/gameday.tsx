@@ -9,6 +9,7 @@
  * - Browser checks are `scripts/gameday-check/<name>.mjs`. `scripts/gameday-browser-check.mjs` runs
  *   every file in that folder, each exporting `run(harness, size)`.
  */
+
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useLocation,
@@ -26,6 +27,7 @@ import {
   useState,
 } from "react";
 import { LINEUP_METHOD_FAILED } from "../../../src/copy";
+import { APP_NAMES } from "../../../src/core/app-names";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { dayLabel, plural } from "../../team/format";
 import {
@@ -183,7 +185,7 @@ function TeamView({ view }: { view: string }) {
     retry: false,
   });
   const View = loaded.data?.default;
-  const frame = (children: ReactNode, title = "Game Day") => (
+  const frame = (children: ReactNode, title: string = APP_NAMES.gameday) => (
     <HomeFrame
       title={title}
       back={{ to: "/apps/gameday", search: scopedSearch(search, guild) }}

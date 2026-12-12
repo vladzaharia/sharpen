@@ -137,7 +137,7 @@ async function checkActivityAt(
             apps: [
               {
                 id: "gameday",
-                name: "Game Day",
+                name: "Bench",
                 route: "/apps/gameday",
                 embedded: "frame",
                 servers: [
@@ -417,7 +417,9 @@ window.addEventListener('message', (event) => {
     );
     await go("Emojis");
     await frame.locator("#emoji-grid li").first().waitFor();
-    await frame.getByRole("link", { name: "Dashboard", exact: true }).click();
+    await frame
+      .getByRole("link", { name: "Front Office", exact: true })
+      .click();
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
@@ -521,7 +523,7 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "My apps", exact: true })
       .waitFor();
-    await frame.getByRole("link", { name: /Game Day/ }).waitFor();
+    await frame.getByRole("link", { name: /Bench/ }).waitFor();
     await page.screenshot({ path: `${output}/activity-apps-${name}.png` });
     assert.deepEqual(errors, []);
     console.log(

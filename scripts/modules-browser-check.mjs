@@ -252,7 +252,7 @@ try {
     await scenario("manager", "manager", ALL, async ({ page, shot }) => {
       // From the profile page the manager has no URL to type: the menu leads to Settings.
       await page.goto(`${origin}/profile?guild=${guild}`);
-      await page.getByRole("link", { name: "Sharpen" }).first().waitFor();
+      await page.getByRole("link", { name: "Front Office" }).first().waitFor();
       // A phone opens More or Menu, by shell.
       for (const label of ["More", "Menu"]) {
         const trigger = page.getByRole("button", { name: label, exact: true });

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { APP_NAMES } from "../src/core/app-names";
 
-const sizes = { "180": 180, "192": 192, "512": 512, "512-maskable": 512 };
+const sizes = {
+  "16": 16,
+  "32": 32,
+  "180": 180,
+  "192": 192,
+  "512": 512,
+  "512-maskable": 512,
+};
 // Static assets are served from public/, so a file there is a served file.
 const icons = import.meta.glob("../public/app-icons/*/*.png", {
   eager: true,
@@ -9,7 +17,7 @@ const icons = import.meta.glob("../public/app-icons/*/*.png", {
 }) as Record<string, string>;
 
 describe("app icons", () => {
-  for (const app of ["player", "gameday", "sharpening"])
+  for (const app of Object.keys(APP_NAMES))
     for (const [name, size] of Object.entries(sizes))
       it(`${app}/${name}.png is a ${size} px PNG`, () => {
         const uri = icons[`../public/app-icons/${app}/${name}.png`];

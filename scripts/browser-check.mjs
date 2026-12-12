@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { APP_NAMES } from "../src/core/app-names.ts";
 import { cleanServerName } from "../src/server-name.ts";
 import { signInPage } from "../src/web-routes.ts";
 import {
@@ -1018,7 +1019,10 @@ try {
       }
       await page
         .getByRole("heading", {
-          name: primary === "/dashboard" ? "Sign in to Dashboard" : "Sign in",
+          name:
+            primary === "/dashboard"
+              ? `Sign in to ${APP_NAMES.dashboard}`
+              : "Sign in",
           exact: true,
         })
         .waitFor();

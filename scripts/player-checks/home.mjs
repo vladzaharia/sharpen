@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { appMarkPath } from "../../src/core/app-names.ts";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
@@ -133,22 +134,17 @@ export default async function ({ browser, origin, output }) {
           .waitFor();
       await settle(page);
       await noOverflow(page, `home ${name} ${width}`);
-      const logos = await page
-        .locator('img[src="/brand/four-reverse.svg"]')
-        .evaluateAll(
-          (all) =>
-            all.filter((img) => {
-              const box = img.getBoundingClientRect();
-              return (
-                box.width > 0 && getComputedStyle(img).visibility !== "hidden"
-              );
-            }).length,
+      if (name !== "loading" && name !== "failure") {
+        const marks = page.locator(
+          `img[src="${appMarkPath("player")}"]:visible`,
         );
-      assert.equal(
-        logos,
-        name === "loading" || name === "failure" ? logos : 1,
-        `home ${name} ${width}: one logo`,
-      );
+        assert.equal(
+          await marks.count(),
+          1,
+          `home ${name} ${width}: one Stride mark`,
+        );
+        await marks.evaluate((mark) => mark.decode());
+      }
       await page.screenshot({
         path: `${output}/home-${name}-${width}.png`,
         fullPage: true,

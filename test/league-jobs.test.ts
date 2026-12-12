@@ -1523,7 +1523,7 @@ describe("league alerts", () => {
       expect(message).toContain(`tm:alert:${ctx.team}:sync`);
       expect(message).toContain("Ice Owls");
       expect(message).toContain("League sync failed <t:");
-      expect(message).toContain("Game day");
+      expect(message).toContain("Bench");
       expect(message).not.toContain("Open league");
       expect(leagueAlert.phase(ctx.core, post)).toBe("failed");
       // Sync now revives the page: the same message turns into a recovery, never a second post.

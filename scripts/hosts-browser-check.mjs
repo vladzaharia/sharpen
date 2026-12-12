@@ -85,14 +85,9 @@ const app = (id, name, route, context) => ({
   embedded: "browser",
   servers: [{ ...server, context, today: false }],
 });
-const sharpening = app(
-  "sharpening",
-  "Sharpening",
-  "/apps/sharpening",
-  "Walk-in",
-);
-const gameday = app("gameday", "Game Day", "/apps/gameday", "Blue Team");
-const dashboard = app("dashboard", "Dashboard", "/dashboard", "Manager");
+const sharpening = app("sharpening", "Grind", "/apps/sharpening", "Walk-in");
+const gameday = app("gameday", "Bench", "/apps/gameday", "Blue Team");
+const dashboard = app("dashboard", "Front Office", "/dashboard", "Manager");
 
 const browser = await chromium.launch({ headless: true });
 try {

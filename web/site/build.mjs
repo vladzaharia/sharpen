@@ -1,11 +1,13 @@
 // Assembles page.html into web/generated/site.html: inlines the custom emoji
 // the page uses (already Night rink coloured in assets/emojis) and draws the
 // scoreboard numerals. The Worker fills {{install}} per request.
+
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
+import { APP_NAMES } from "../../src/core/app-names.ts";
 import { napkinPreview } from "../../src/napkin-preview.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
@@ -17,6 +19,8 @@ const { html: featuredPage, parts: napkinParts } = prepareNapkins(
   readFileSync(join(DIR, "page.html"), "utf8"),
 );
 let html = featuredPage.replace("{{night-rink-palette}}", () => palette);
+for (const [id, name] of Object.entries(APP_NAMES))
+  html = html.replaceAll(`{{app:${id}}}`, name);
 
 /* ---------- Custom emoji ---------- */
 const used = new Set();
@@ -155,6 +159,19 @@ html = html.replace(
     .map(
       ([d, fill], i) =>
         `<path class="bar bar-${i + 1}" d="${d}" fill="${fill}"/>`,
+    )
+    .join(""),
+);
+
+const honeMark = readFileSync(
+  join(DIR, "../../public/brand/hone-reverse.svg"),
+  "utf8",
+);
+html = html.replace(
+  "{{hone-mark}}",
+  [...honeMark.matchAll(/<path [^>]+\/>/g)]
+    .map(([bar], i) =>
+      bar.replace("<path ", `<path class="b" style="--h:${i}" `),
     )
     .join(""),
 );

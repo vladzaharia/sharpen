@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Compass } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { TOUR_COPY } from "../../../src/copy";
+import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../team/format";
 import { useTourHere } from "../../tour/context";
 import { IconButton } from "../../ui";
@@ -126,8 +127,8 @@ export function GameFrame({
   return (
     <AppShell
       app="gameday"
-      title="Game Day"
-      label="Game Day"
+      title={APP_NAMES.gameday}
+      label={APP_NAMES.gameday}
       header={
         <GameHeader
           title={dayLabel(game.startsAt, game.timeZone)}

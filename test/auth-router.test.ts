@@ -2,6 +2,7 @@ import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { type AppServer, accountIdentity } from "../src/apps";
 import { signCookie } from "../src/auth";
+import { APP_NAMES } from "../src/core/app-names";
 import { setModule } from "../src/core/module-registry";
 import { callbackUrl } from "../src/hosts";
 import { Profiles } from "../src/profiles";
@@ -255,9 +256,9 @@ describe("the auth page", () => {
   it("names the requested app on sign-in and returns a signed-in person there", async () => {
     const cookie = await login("0");
     for (const [path, name, destination] of [
-      ["/apps/player", "Player App", "https://player.sharpen.here/"],
-      ["/apps/gameday", "Game Day", "https://gameday.sharpen.here/"],
-      ["/settings", "Dashboard", "https://admin.sharpen.here/settings"],
+      ["/apps/player", APP_NAMES.player, "https://player.sharpen.here/"],
+      ["/apps/gameday", APP_NAMES.gameday, "https://gameday.sharpen.here/"],
+      ["/settings", APP_NAMES.dashboard, "https://admin.sharpen.here/settings"],
     ] as const) {
       const url = at("auth.sharpen.here", `/?next=${encodeURIComponent(path)}`);
       expect(await (await SELF.fetch(url)).text()).toContain(

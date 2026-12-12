@@ -19,18 +19,14 @@ const bar = (points: string, fill: string) => (
 /** The brand's drawings of the two methods; the one place the app draws its own marks. */
 function HoneMark() {
   return (
-    <svg
+    <img
       className="method-switch-mark"
+      src="/brand/hone-reverse.svg"
       width="20"
       height="20"
-      viewBox="0 0 15 15"
+      alt=""
       aria-hidden="true"
-      focusable="false"
-    >
-      {bar("6.1,2.25 14.4,2.25 11.9,4.75 3.6,4.75", "var(--ice)")}
-      {bar("4.6,6.25 12.9,6.25 10.4,8.75 2.1,8.75", "var(--ice)")}
-      {bar("3.1,10.25 11.4,10.25 8.9,12.75 0.6,12.75", "var(--brand)")}
-    </svg>
+    />
   );
 }
 

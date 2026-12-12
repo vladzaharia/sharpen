@@ -19,7 +19,7 @@ order: 2
 
 <h2>A game's page</h2>
 <figure class="shot"><img src="/docs/img/admin-game-desktop.webp" alt="The page for Ice Owls vs Northshore with Who's in, the lineup and a Posts panel with Who's in, Game day and Result"><figcaption>A game's page</figcaption></figure>
-<p>The page shows who answered, the lineup and the <strong>Posts</strong> panel. Lineup, answers, nudges and roll call are read-only here: Captains and Alternates handle them in Game Day. A post that failed shows <strong>Post failed</strong> and a <strong>Retry</strong> button.</p>
+<p>The page shows who answered, the lineup and the <strong>Posts</strong> panel. Lineup, answers, nudges and roll call are read-only here: Captains and Alternates handle them in Bench. A post that failed shows <strong>Post failed</strong> and a <strong>Retry</strong> button.</p>
 <p>Buttons: <strong>Enter result</strong> or <strong>Edit result</strong> once the game has started, <strong>Edit</strong> and <strong>Cancel game</strong> while the game is live, and <strong>Restore game</strong> after a cancel. The <strong>Edit</strong> form also has <strong>Delete game</strong>.</p>
 
 <h3>Enter a result</h3>
@@ -68,7 +68,7 @@ order: 2
 </tbody>
 </table>
 <figure class="shot"><img src="/docs/img/admin-league-rink-desktop.webp" alt="The League page with Changes to review: a time of 9:30 PM from the rink schedule against 9:15 PM yours, and a locker room of 3 against 1, each with Use rink schedule and Keep ours"><figcaption>Changes to review</figcaption></figure>
-<p>A time, rink or locker room that differs is also asked of the team's Captains and Alternates in Discord and Game Day, and the first answer settles it. You answer here or in Game Day, never in Discord.</p>
+<p>A time, rink or locker room that differs is also asked of the team's Captains and Alternates in Discord and Bench, and the first answer settles it. You answer here or in Bench, never in Discord.</p>
 <p>If you remove a team's rink link in <a href="/docs/admin/settings#rink-schedule">Settings</a>, its open rink questions here close. Replacing a link with another keeps them.</p>
 <p>When a league game takes the place of one you made by hand, <strong>Merge</strong> keeps the hand-made game's game sheet.</p>
 
@@ -76,7 +76,7 @@ order: 2
 <p>Each league feature shows only for a team whose league provides it: the League page and <strong>Update all</strong>, the league statuses and filters on Players, and the <strong>League</strong> choice for a team's logo. A team with no league shows none of them. Asking for something a team's league does not provide says <strong>This team’s league does not provide that.</strong> A <strong>Sync now</strong> pressed for a team that no longer follows a league says <strong>This team is not following a league.</strong></p>
 
 <h3>Problems</h3>
-<p>A team row can show <strong>Update failed</strong>, <strong>Retrying</strong> with a time, or <strong>Stale</strong>. A banner <strong>Can't read league games today. Try again tomorrow</strong> means the league's page could not be read. When a league stops answering, one alert for the whole server goes to the League alerts channel with <strong>Open league</strong> (<strong>Open teams</strong> when no team's league has a League page) and <strong>Game day</strong>, which opens Game Day's home.</p>
+<p>A team row can show <strong>Update failed</strong>, <strong>Retrying</strong> with a time, or <strong>Stale</strong>. A banner <strong>Can't read league games today. Try again tomorrow</strong> means the league's page could not be read. When a league stops answering, one alert for the whole server goes to the League alerts channel with <strong>Open league</strong> (<strong>Open teams</strong> when no team's league has a League page) and <strong>Bench</strong>, which opens Bench's home.</p>
 
 <h2>Seasons</h2>
 <p>A running season shows <strong>Current</strong>, an ended one <strong>Ended</strong>, and an upcoming one nothing. When a new one appears you see <strong>New season found</strong> with <strong>Set up season</strong>. Open a season to <strong>Rename</strong> it (40 characters at most) and choose <strong>Start season</strong>, which is disabled while the season has no games. Starting asks you to confirm with the counts of games, teams, posts and channels. Until a season starts, no card, nudge or alert is sent for it. <strong>Accept N matches</strong> takes suggested team links. An ended season says <strong>This season is over.</strong></p>
@@ -86,7 +86,7 @@ order: 2
 <p>When a rulebook is on for the season (see <strong>Rules</strong>), a season's page also covers the playoffs. The <strong>Schedule</strong> panel gets a <strong>Season type</strong> select, <strong>Fall and winter</strong> or <strong>Summer</strong>. The type sets the minimum number of regular-season games a player needs to play in the playoffs. Changing it after games exist asks <strong>Change to</strong> the new type, with <strong>Who counts as short will change.</strong> Choose <strong>Change</strong> to confirm: <strong>Season type saved.</strong></p>
 <p>Once the type is set, a <strong>Playoff minimum</strong> panel lists each player who is short, as <strong>3 of 5 games</strong>, with a team name when the server has more than one team. Each row has <strong>Mark exempt</strong>, which asks <strong>Mark Kim exempt?</strong> A player marked exempt stays in the list with an <strong>Exempt</strong> badge and a <strong>Remove exemption</strong> button that takes it back. Exempt players are not counted as short. Both buttons are greyed out on an ended season. The Season page also shows each team's logo.</p>
 <figure class="shot"><img src="/docs/img/admin-playoffs-desktop.webp" alt="A season page with a Playoff minimum panel: Moe at 5 of 8 games and Bo at 3 of 8 games with Mark exempt, and Lu marked Exempt with Remove exemption"></figure>
-<p>Captain alerts go out when a team's league roster goes over or under the rulebook's size, or has too few goalies, and when a team is one forfeit from the number that may remove it from the playoffs. Each alert has a <strong>Game day</strong> button and a <strong>Rule</strong> button that opens the rule it cites. An alert ends by itself once the cause is gone.</p>
+<p>Captain alerts go out when a team's league roster goes over or under the rulebook's size, or has too few goalies, and when a team is one forfeit from the number that may remove it from the playoffs. Each alert has a <strong>Bench</strong> button and a <strong>Rule</strong> button that opens the rule it cites. An alert ends by itself once the cause is gone.</p>
 
 <h2>Server-wide league setting</h2>
 <p>An administrator chooses how much the league feeds in, under Settings, League and messages, <strong>League</strong>: <strong>Off</strong>, <strong>Schedule only</strong> or <strong>Schedule, rosters and results</strong>. The default is the last. The choice appears only once a team follows a league that can be read in two ways. When league updates are paused for every server, that page says <strong>League updates are off</strong>. See <a href="/docs/admin/settings">Settings and modules</a>.</p>

@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { RULES } from "../../../src/copy";
-import { APP_NAMES } from "../../../src/core/app-names";
+import { APP_NAMES, appMarkPath } from "../../../src/core/app-names";
 import { JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Avatar, Brand } from "../../ui";
@@ -51,6 +51,7 @@ export function PlayerApp({
       dock={
         <>
           <Brand
+            app="player"
             to={playerPaths.home}
             search={search}
             className="player-brand"
@@ -83,7 +84,7 @@ export function PlayerApp({
                 className="player-tab player-tab--gameday"
               >
                 <Swords aria-hidden />
-                <span>Game Day</span>
+                <span>{APP_NAMES.gameday}</span>
               </Link>
             ) : null}
             <div className="player-reference">
@@ -104,10 +105,10 @@ export function PlayerApp({
       <header className="app-header player-header">
         <img
           className="player-header__logo"
-          src="/brand/four-reverse.svg"
+          src={appMarkPath("player")}
           width="28"
           height="28"
-          alt="Sharpen"
+          alt={APP_NAMES.player}
         />
         <h1>{title}</h1>
         {gameDay ? (
@@ -116,7 +117,7 @@ export function PlayerApp({
             search={search}
             className="button button--secondary player-header__gameday"
           >
-            Game Day
+            {APP_NAMES.gameday}
           </Link>
         ) : null}
         <Link

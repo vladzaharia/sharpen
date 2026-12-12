@@ -1,12 +1,12 @@
 /** Shared wording for the web client and the Discord messages. */
 
 import { Temporal } from "@js-temporal/polyfill";
+import { APP_NAMES } from "./core/app-names.ts";
 import type { Timing } from "./team/availability";
 import type { BookId } from "./team/rules/books/books";
 
-/** The one unit for blade work. Ring life is counted in cycles elsewhere. */
-/** The Game Day app: the label of every link to it. */
-export const GAME_DAY = "Game day";
+/** The captain app's label on Discord links and in the tour. */
+export const GAME_DAY = APP_NAMES.gameday;
 /** A player's ask for access to a team, as the Captain DM and the Captains alert read. */
 export const accessAskTitle = (name: string) => `${name} asks for access`;
 export const CHOOSE_GAME = "Choose a game.";
