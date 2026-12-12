@@ -855,7 +855,10 @@ describe("the dashboard row over HTTP", () => {
     const read = await route.get();
     expect([read.status, await read.json()]).toEqual([
       403,
-      { error: "Discord server access required." },
+      {
+        error:
+          "You don’t have access to this server. Check your Discord account or ask a server admin.",
+      },
     ]);
     expect(current.state.looks).toBe(0);
   });
