@@ -253,6 +253,7 @@ export function RollCall(props: ScreenProps) {
     <div className="gd-roll">
       <header
         className="gd-title gd-roll-head"
+        data-board={props.home ? "" : undefined}
         data-tour={props.home ? "gd-who" : undefined}
       >
         <h2>
