@@ -24,7 +24,7 @@ import {
 import { answerEvent, eventAnswerCounts } from "../team/event-answers";
 import { SKIP_GAMES, skipGames, upcomingGames } from "../team/my-games";
 import {
-  answerAndRevise,
+  answerWithOffer,
   DROP_OUT_ASKED,
   dropOutSpot,
 } from "../team/offer-store";
@@ -443,7 +443,7 @@ function answerGame(
   const { confirmed, ...input } = change;
   if (dropOutSpot(sql, game.id, env.personId, input.status, confirmed))
     throw new InputError(DROP_OUT_ASKED, "confirmed");
-  const result = answerAndRevise(env.storage, answerer(env), env.now, {
+  const result = answerWithOffer(env.storage, answerer(env), env.now, {
     gameId: game.id,
     ...input,
     source: "web",
