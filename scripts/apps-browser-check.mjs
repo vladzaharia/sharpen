@@ -50,7 +50,7 @@ const cases = {
   none: { apps: [], installUrl: "https://discord.invalid/install" },
   "one-app-one-server": {
     apps: [
-      player(server(first, "North Shore", "No games yet")),
+      player(server(first, "North Shore", "")),
       sharpening(server(first, "North Shore", "Walk-in")),
     ],
   },
@@ -66,11 +66,11 @@ const cases = {
     apps: [
       player(
         {
-          ...server(first, "North Shore", "No games yet"),
+          ...server(first, "North Shore", "Blue Team"),
           identity: { name: "Morgan Lee", number: "00" },
         },
         {
-          ...server(second, "Harbor Hockey", "No games yet"),
+          ...server(second, "Harbor Hockey", "Ice Owls"),
           identity: { name: "Morgan Bennett", number: "0" },
         },
       ),
@@ -183,6 +183,12 @@ try {
             .locator(".server-current")
             .filter({ hasText: "North Shore" })
             .waitFor();
+        if (name === "one-app-one-server") {
+          await page
+            .getByRole("link", { name: "Stride", exact: true })
+            .waitFor();
+          assert.equal(await page.getByText("No games yet").count(), 0);
+        }
         if (name !== "several") {
           assert.equal(
             await stitches(page).locator("image").getAttribute("href"),
@@ -404,7 +410,7 @@ async function checkMembership() {
         json: {
           apps: [
             player({
-              ...server(second, harbor.name, "No games yet"),
+              ...server(second, harbor.name, ""),
               identity: { name: "Morgan Bennett", number: "0" },
             }),
           ],

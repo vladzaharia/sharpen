@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { WALK_IN } from "../copy";
 import {
   ownPlayerIdentity,
@@ -11,6 +10,7 @@ import type { Actor, Settings } from "../settings";
 import { effectiveRank } from "../team/ranks";
 import type { Access } from "./access";
 import { APP_BACKGROUND, APP_NAMES, APP_THEME, type AppId } from "./app-names";
+import { clock, gameDateTime, gameDay } from "./game-clock";
 import { teamLogoPath } from "./team-logos";
 
 export type { AppId } from "./app-names";
@@ -19,7 +19,7 @@ export type AppTeam = { id: string; name: string; logo: string | null };
 export type AppGrant = {
   identity?: PlayerIdentity;
   teams?: AppTeam[];
-  /** The one line the launcher shows under the app's name. */
+  /** The app row’s context, empty when no detail is known. */
   context: string;
   /** A game or session is on today in this server. */
   today: boolean;
@@ -54,18 +54,9 @@ export interface AppDefinition {
   allowed(context: AppContext): AppGrant | null;
 }
 
-const clock = (seconds: number, timeZone: string) =>
-  new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(seconds * 1000);
-
 /** The first session today whose work window has not closed. */
 function sessionToday({ sql, settings, now }: AppContext) {
-  const day = Temporal.Instant.fromEpochMilliseconds(now * 1000)
-    .toZonedDateTimeISO(settings.timeZone)
-    .startOfDay();
+  const day = gameDateTime(now, settings.timeZone).startOfDay();
   const from = Math.floor(day.epochMilliseconds / 1000);
   const until = Math.floor(day.add({ days: 1 }).epochMilliseconds / 1000);
   return sql
@@ -135,45 +126,27 @@ function gameLine(
       `SELECT teams.name AS team, games.opponent AS opponent, games.starts_at AS startsAt
         FROM games JOIN teams ON teams.id = games.team_id
         WHERE games.team_id IN (${marks}) AND games.archived_at IS NULL
-        AND games.status IN ('scheduled','postponed') AND games.ends_at >= ?
+        AND games.status = 'scheduled' AND games.ends_at >= ?
         ORDER BY games.starts_at, teams.name COLLATE NOCASE LIMIT 20`,
       ...teams.map((team) => team.id),
       now,
     )
     .toArray();
-  const zone = settings.timeZone;
-  const day = (seconds: number) =>
-    Temporal.Instant.fromEpochMilliseconds(seconds * 1000)
-      .toZonedDateTimeISO(zone)
-      .toPlainDate();
-  const today = day(now);
   const next = games[0];
   if (!next) return { context: names, today: false };
+  const zone = settings.timeZone;
+  const day = (seconds: number) => gameDateTime(seconds, zone).toPlainDate();
+  const today = day(now);
   const onToday = games.filter((game) => day(game.startsAt).equals(today));
   if (onToday.length > 1)
     return {
       context: `${[...new Set(onToday.map((game) => game.team))].join(" · ")} · ${plural(onToday.length, "game")} today`,
       today: true,
     };
-  const date = day(next.startsAt);
-  const hour = Temporal.Instant.fromEpochMilliseconds(
-    next.startsAt * 1000,
-  ).toZonedDateTimeISO(zone).hour;
-  const when = date.equals(today)
-    ? hour >= 17
-      ? "Tonight"
-      : "Today"
-    : date.equals(today.add({ days: 1 }))
-      ? "Tomorrow"
-      : new Intl.DateTimeFormat("en-US", {
-          timeZone: zone,
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-        }).format(next.startsAt * 1000);
+  const when = gameDay(next.startsAt, now, zone, "context");
   return {
-    context: `${next.team} vs ${next.opponent} · ${when} ${clock(next.startsAt, zone)}`,
-    today: date.equals(today),
+    context: `${next.team} vs ${next.opponent} · ${when} ${clock(next.startsAt, zone, "context")}`,
+    today: day(next.startsAt).equals(today),
   };
 }
 
@@ -195,9 +168,10 @@ export const APPS: AppDefinition[] = [
     // Every member of a server holds it, with or without a team.
     allowed(context) {
       const teams = context.modules.has("team") ? ranked(context, false) : [];
+      // An unranked player may still have a sub invitation or have accepted one.
       const game = teams.length
         ? gameLine(context, teams)
-        : { context: "No games yet", today: false };
+        : { context: "", today: false };
       const identity = ownPlayerIdentity(
         context.sql,
         context.actor,
@@ -244,7 +218,7 @@ export const APPS: AppDefinition[] = [
       const session = sessionToday(context);
       return {
         context: session
-          ? `Session ${clock(session.startsAt, context.settings.timeZone)}`
+          ? `Session ${clock(session.startsAt, context.settings.timeZone, "context")}`
           : WALK_IN,
         today: Boolean(session),
       };

@@ -12,6 +12,9 @@ import { signServer } from "../src/server-link";
 import type { Actor, Settings } from "../src/settings";
 import { addGame } from "../src/team/games";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { replyAsk } from "../src/team/sub-asks";
+import { localInstant } from "../src/team/timing";
+import { gameTime } from "../web/brand/clock";
 import {
   admin,
   guildId,
@@ -38,6 +41,7 @@ const member = (roles: string[], id = "100000000000000050"): Actor => ({
   permissions: "0",
 });
 let sequence = 0;
+type GameFixture = [string, string, string, string, "postponed"?];
 
 /** A bare server with Blue (role b) and an archived-free team list, for rank grants. */
 function grants(
@@ -46,8 +50,9 @@ function grants(
     modules = ["team"],
     sharpener = false,
     manager = false,
-    games = [] as [string, string, string, string][],
+    games = [] as GameFixture[],
     playsFor = false,
+    sub = "none" as "none" | "asked" | "accepted",
   } = {},
 ) {
   return runInDurableObject(
@@ -55,6 +60,7 @@ function grants(
     async (_, state) => {
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       const sql = state.storage.sql;
+      const now = 1_900_000_000;
       const profiles = new Profiles(sql);
       const blue = profiles.saveTeam({ name: "Blue Team" });
       const purple = profiles.saveTeam({ name: "Purple Team" });
@@ -68,12 +74,12 @@ function grants(
           actor.id,
           actor.id,
         );
-      for (const [team, date, time, opponent] of games)
-        addGame(
+      for (const [team, date, time, opponent, status] of games) {
+        const game = addGame(
           sql,
           { access: { manager: true }, rank: () => null, actorId: actor.id },
           settings.timeZone,
-          1_900_000_000,
+          now,
           {
             teamId: team === "blue" ? blue : purple,
             date,
@@ -81,6 +87,30 @@ function grants(
             opponent,
           },
         );
+        if (status)
+          sql.exec("UPDATE games SET status = ? WHERE id = ?", status, game.id);
+        if (sub !== "none") {
+          const person = profiles.read(actor.id).person.id;
+          sql.exec(
+            "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('ask', ?, 'skater', 'all', 'asking', 'cap', ?)",
+            game.id,
+            now - 2,
+          );
+          sql.exec(
+            "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, asked_at, until) VALUES ('ask', ?, 1, 'asked', ?, ?)",
+            person,
+            now - 2,
+            now + 3600,
+          );
+          if (sub === "accepted") {
+            const reply = replyAsk(sql, "ask", person, "accept", now - 1, {
+              timeZone: settings.timeZone,
+              team: { quietStart: "22:00", quietEnd: "08:00" },
+            });
+            expect(reply.state).toBe("subbing");
+          }
+        }
+      }
       return appGrants({
         sql,
         settings,
@@ -91,7 +121,7 @@ function grants(
           tier: manager ? "manager" : sharpener ? "sharpener" : "member",
         },
         modules: new Set(modules),
-        now: 1_900_000_000,
+        now,
       } as unknown as AppContext);
     },
   );
@@ -139,6 +169,69 @@ describe("app grants", () => {
       today: true,
     });
   });
+
+  it.each([
+    ["2030-03-17", "17:30", "Today", "5:30"],
+    ["2030-03-17", "18:00", "Tonight", "6:00"],
+    ["2030-03-18", "17:30", "Tomorrow", "5:30"],
+  ])(
+    "agrees with the app clock on %s at %s in the server zone",
+    async (date, time, label, hour) => {
+      const result = await grants(member(["b", "cap"]), {
+        games: [["blue", date, time, "Wolves"]],
+      });
+      expect(ids(result)).toEqual(["player", "gameday"]);
+      const current = gameTime({
+        startsAt: localInstant(date, time, settings.timeZone),
+        now: 1_900_000_000,
+        timeZone: settings.timeZone,
+      });
+      expect(current.label).toBe(label);
+      expect(current.time).toBe(`${hour}\u00a0PM`);
+      for (const { grant } of result.apps)
+        expect(grant).toMatchObject({
+          context: `Blue Team vs Wolves · ${label} ${hour} PM`,
+          today: date === "2030-03-17",
+        });
+    },
+  );
+
+  it("skips postponed games for the next puck drop and today's count", async () => {
+    const postponed: GameFixture = [
+      "blue",
+      "2030-03-17",
+      "17:30",
+      "Wolves",
+      "postponed",
+    ];
+    const actor = member(["b", "cap"]);
+    const off = await grants(actor, { games: [postponed] });
+    expect(ids(off)).toEqual(["player", "gameday"]);
+    for (const { grant } of off.apps)
+      expect(grant).toMatchObject({ context: "Blue Team", today: false });
+    const next = await grants(actor, {
+      games: [postponed, ["blue", "2030-03-17", "20:00", "Owls"]],
+    });
+    expect(ids(next)).toEqual(["player", "gameday"]);
+    for (const { grant } of next.apps)
+      expect(grant).toMatchObject({
+        context: "Blue Team vs Owls · Tonight 8:00 PM",
+        today: true,
+      });
+  });
+
+  it.each(["none", "asked", "accepted"] as const)(
+    "keeps Stride available without assuming there are no games when the sub invitation is %s",
+    async (sub) => {
+      const result = await grants(member([]), {
+        sub,
+        games: [["blue", "2030-03-17", "17:30", "Wolves"]],
+      });
+      expect(result.apps).toEqual([
+        { id: "player", grant: { context: "", today: false } },
+      ]);
+    },
+  );
 
   it("shows the registered name without a number when the player's current team numbers differ", async () => {
     await runInDurableObject(workshop(), (_, state) => {

@@ -40,6 +40,7 @@ type Server = Entry["servers"][number];
 /** Game and session times stay together when a long context wraps. At large
  * text sizes the time itself may wrap if the line cannot contain it. */
 function AppContext({ text }: { text: string }) {
+  if (!text) return null;
   const time = /\b\d{1,2}:\d{2}\s+[ap]m$/i.exec(text);
   return (
     <small>
