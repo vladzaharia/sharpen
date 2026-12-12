@@ -14,6 +14,7 @@ import {
   channelPermissions,
   hasPostPermissions,
   installUrl,
+  roleFits,
 } from "./channel-permissions";
 import {
   CA_ONLY,
@@ -653,7 +654,7 @@ export async function profileRoute(
         ...links,
         suggestions: links.manager ? links.suggestions : [],
         roles: guildRoles
-          .filter((r) => !r.managed && r.id !== guildId)
+          .filter((r) => roleFits(r, guildId))
           .map((r) => ({
             id: r.id,
             name: r.name,

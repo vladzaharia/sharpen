@@ -606,8 +606,15 @@ describe("dashboard access control", () => {
         )
       ).status,
     ).toBe(403);
+    const beforeListing = outbound.mock.calls.length;
     const view = await dashboard({ Cookie: cookie });
     expect(view.status).toBe(200);
+    // One Discord role snapshot serves both channel visibility and the role picker.
+    expect(
+      outbound.mock.calls
+        .slice(beforeListing)
+        .filter(([url]) => String(url).endsWith(`/guilds/${guildId}/roles`)),
+    ).toHaveLength(1);
     const form = await view.json<Record<string, Record<string, unknown>>>();
     expect(form).toMatchObject({
       sessions: [],

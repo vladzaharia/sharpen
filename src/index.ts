@@ -39,9 +39,7 @@ import {
   validOrigin,
 } from "./auth";
 import {
-  type ChannelOverwrite,
-  canViewChannel,
-  channelPermissions,
+  guildChoices,
   installUrl,
   validateSlotChannel,
   validateSlotRole,
@@ -65,7 +63,7 @@ import {
   type SectionId,
   valueAt,
 } from "./core/sections";
-import { discordRequest, verifyDiscordRequest } from "./discord";
+import { verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
 import { docsHashes, docsHtml, docsSitemap } from "./docs";
@@ -344,48 +342,6 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     publicUrl(`${path}${url.search}`, url.origin),
     final ? 301 : 302,
   );
-}
-/** The text and announcement channels this person can see in Discord; a manager sees them all. */
-async function channelsFor(
-  env: Env,
-  guildId: string,
-  actor: { id: string; roles: string[] },
-  manager: boolean,
-) {
-  const [channels, roles] = await Promise.all([
-    discordRequest<
-      {
-        id: string;
-        name: string;
-        type: number;
-        permission_overwrites?: ChannelOverwrite[];
-      }[]
-    >("GET", `/guilds/${guildId}/channels`, undefined, env.DISCORD_BOT_TOKEN),
-    manager
-      ? Promise.resolve(null)
-      : discordRequest<{ id: string; permissions: string }[]>(
-          "GET",
-          `/guilds/${guildId}/roles`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ),
-  ]);
-  return (channels ?? [])
-    .filter(
-      (c) =>
-        (c.type === 0 || c.type === 5) &&
-        (manager ||
-          canViewChannel(
-            channelPermissions(
-              guildId,
-              actor.id,
-              actor.roles,
-              roles ?? [],
-              c.permission_overwrites ?? [],
-            ),
-          )),
-    )
-    .map((c) => ({ id: c.id, name: c.name }));
 }
 async function route(
   request: Request,
@@ -819,83 +775,33 @@ async function route(
         : manager
           ? await workshop.dashboard(auth.actor, guildId)
           : await workshop.sharpenerDashboard(auth.actor, guildId);
-      const [channels, roles] = await Promise.all([
-        channelsFor(env, guildId, auth.actor, manager),
-        discordRequest<{ id: string; name: string; managed: boolean }[]>(
-          "GET",
-          `/guilds/${guildId}/roles`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ),
-      ]);
-      return Response.json({
-        ...dashboard,
-        csrf: auth.csrf,
-        channels,
-        roles:
-          roles
-            ?.filter((r) => !r.managed && r.id !== guildId)
-            .map((r) => ({ id: r.id, name: r.name })) ?? [],
-      });
+      const choices = await guildChoices(env, guildId, auth.actor, manager);
+      return Response.json({ ...dashboard, csrf: auth.csrf, ...choices });
     }
     if (request.method === "GET" && setupRoute) {
       const view = await workshop.setupRead(auth.actor);
-      // The page polls while it initialises; the channel and role lists are read only when asked for.
-      if (url.searchParams.get("lists") !== "1")
-        return Response.json({ ...view, csrf: auth.csrf });
-      const [channels, roles] = await Promise.all([
-        discordRequest<{ id: string; name: string; type: number }[]>(
-          "GET",
-          `/guilds/${guildId}/channels`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ),
-        discordRequest<{ id: string; name: string; managed: boolean }[]>(
-          "GET",
-          `/guilds/${guildId}/roles`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ),
-      ]);
-      return Response.json({
-        ...view,
-        csrf: auth.csrf,
-        channels:
-          channels
-            ?.filter((c) => c.type === 0 || c.type === 5)
-            .map((c) => ({ id: c.id, name: c.name })) ?? [],
-        roles:
-          roles
-            ?.filter((r) => !r.managed && r.id !== guildId)
-            .map((r) => ({ id: r.id, name: r.name })) ?? [],
-      });
+      // Ordinary onboarding polls do not need Discord's pick lists.
+      const choices =
+        url.searchParams.get("lists") === "1"
+          ? await guildChoices(env, guildId, auth.actor, true)
+          : {};
+      return Response.json({ ...view, csrf: auth.csrf, ...choices });
     }
     if (request.method === "GET" && settingsRoute) {
       const view = await workshop.settingsRead(auth.actor, guildId);
-      const channelList = await channelsFor(
+      const manager = view.scope === "manager";
+      const { channels, roles } = await guildChoices(
         env,
         guildId,
         auth.actor,
-        view.scope === "manager",
+        manager,
       );
-      // Roles are for the manager's sections; a sharpener's Posts need channels only.
-      if (view.scope !== "manager")
-        return Response.json({
-          ...view,
-          csrf: auth.csrf,
-          channels: channelList,
-        });
-      const roles = await discordRequest<
-        { id: string; name: string; managed: boolean }[]
-      >("GET", `/guilds/${guildId}/roles`, undefined, env.DISCORD_BOT_TOKEN);
+      // Only a manager can edit the role fields.
       return Response.json({
         ...view,
         csrf: auth.csrf,
-        channels: channelList,
-        roles:
-          roles
-            ?.filter((r) => !r.managed && r.id !== guildId)
-            .map((r) => ({ id: r.id, name: r.name })) ?? [],
+        channels,
+        ...(manager && { roles }),
       });
     }
     if (request.method !== "POST")
@@ -984,23 +890,13 @@ async function route(
     // checks only what it changes: a stored value Discord no longer has never blocks it.
     const stored: Record<string, unknown> =
       payload.action === "settings" ? await workshop.storedSettings() : {};
-    const at = (root: unknown, path: string) =>
-      path
-        .split(".")
-        .reduce<unknown>(
-          (node, key) =>
-            node && typeof node === "object"
-              ? (node as Record<string, unknown>)[key]
-              : undefined,
-          root,
-        );
     const destinations: [SlotId, unknown][] =
       payload.action === "settings"
         ? CHANNEL_SLOTS.flatMap((slot): [SlotId, unknown][] =>
             "settings" in slot.stored &&
-            at(payload.settings, slot.stored.settings) !==
-              at(stored, slot.stored.settings)
-              ? [[slot.id, at(payload.settings, slot.stored.settings)]]
+            valueAt(payload.settings, slot.stored.settings) !==
+              valueAt(stored, slot.stored.settings)
+              ? [[slot.id, valueAt(payload.settings, slot.stored.settings)]]
               : [],
           ).filter(([, id]) => typeof id === "string" && isSnowflake(id))
         : payload.action === "panel" || payload.action === "post-channel"
