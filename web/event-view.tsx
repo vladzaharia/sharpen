@@ -103,6 +103,22 @@ type GrindActions = {
   onWalkIn: () => void;
 };
 
+function SkateActions({
+  onScan,
+  onFind,
+}: Pick<GrindActions, "onScan" | "onFind">) {
+  return (
+    <div className="skate-actions">
+      <Button variant="primary" onClick={onScan}>
+        <ScanLine size={18} aria-hidden /> Scan label
+      </Button>
+      <Button onClick={onFind}>
+        <Search size={18} aria-hidden /> Find player
+      </Button>
+    </div>
+  );
+}
+
 export function SessionWork({
   event,
   grind,
@@ -266,16 +282,7 @@ export function SessionWork({
                 reserved, {event.offers.open} open
               </div>
             )}
-            {grind && canScan && (
-              <div className="skate-actions">
-                <Button variant="primary" onClick={grind.onScan}>
-                  <ScanLine size={18} aria-hidden /> Scan label
-                </Button>
-                <Button onClick={grind.onFind}>
-                  <Search size={18} aria-hidden /> Find player
-                </Button>
-              </div>
-            )}
+            {grind && canScan && <SkateActions {...grind} />}
             <ReservationRows
               event={event}
               expanded={expanded}

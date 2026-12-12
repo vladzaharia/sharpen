@@ -1,6 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Download, Pencil, Plus } from "lucide-react";
 import { type FormEvent, Fragment, useState } from "react";
 import {
@@ -22,7 +22,7 @@ import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, dashboardQuery, settingsQuery } from "./client";
 import { DashboardContent, download } from "./dashboard";
 import { BookingRow, SkateList, WalkInRow } from "./event-reservations";
-import { PageActions } from "./list";
+import { FilterBar, PageActions } from "./list";
 import { DateOverview } from "./overview";
 import { RepeatFields } from "./repeat";
 import { RowMenu, RowMenuItem } from "./row-menu";
@@ -426,6 +426,13 @@ function SessionState({ session, now }: { session: Session; now: number }) {
 function SessionsContent({ data }: { data: Dashboard }) {
   const search = useSearch({ strict: false });
   const [action, setAction] = useState<SessionAction>();
+  const [term, setTerm] = useState("");
+  const range =
+    search.range === "past" || search.range === "upcoming"
+      ? search.range
+      : "all";
+  const navigate = useNavigate();
+  const client = useQueryClient();
   const [cancelScope, setCancelScope] = useState("one");
   const now = useSessionClock(data.sessions);
   const { guild, operator, scheduler } = useWorkspace();
@@ -439,11 +446,16 @@ function SessionsContent({ data }: { data: Dashboard }) {
     setCancelScope("one");
   };
   const isUpcoming = (session: Session) => workEndsAt(session) > now;
-  const upcoming = data.sessions
-    .filter(isUpcoming)
+  const matching = data.sessions.filter((session) =>
+    session.description
+      .toLocaleLowerCase()
+      .includes(term.trim().toLocaleLowerCase()),
+  );
+  const upcoming = matching
+    .filter((session) => range !== "past" && isUpcoming(session))
     .sort((a, b) => a.startsAt - b.startsAt);
-  const past = data.sessions
-    .filter((session) => !isUpcoming(session))
+  const past = matching
+    .filter((session) => range !== "upcoming" && !isUpcoming(session))
     .sort((a, b) => b.startsAt - a.startsAt);
   const save = async (payload: object, message: string) => {
     try {
@@ -452,8 +464,20 @@ function SessionsContent({ data }: { data: Dashboard }) {
         setReceipt(result.created);
       else toast(message);
       show();
-    } catch {}
+    } catch {
+      if ("action" in payload && payload.action === "post-repost")
+        void client.invalidateQueries({
+          queryKey: dashboardQuery(guild).queryKey,
+        });
+    }
   };
+  const refused =
+    write.isError &&
+    "action" in write.variables &&
+    write.variables.action === "post-repost" &&
+    "sessionId" in write.variables
+      ? { session: write.variables.sessionId, message: write.error.message }
+      : undefined;
   const renderSession = (session: Session) => {
     const workLink = (reservation: string) => (
       <Link
@@ -564,12 +588,16 @@ function SessionsContent({ data }: { data: Dashboard }) {
               ))}
             </SkateList>
           )}
-          {(delivery === "failed" || delivery === "retrying") && (
-            <Notice tone={delivery === "retrying" ? "warning" : "error"}>
-              {delivery === "retrying"
-                ? postRetryingIn(channel ? `#${channel}` : "the channel")
-                : sessionPostFailed(channel)}
-            </Notice>
+          {refused?.session === session.id ? (
+            <Notice tone="error">{refused.message}</Notice>
+          ) : (
+            (delivery === "failed" || delivery === "retrying") && (
+              <Notice tone={delivery === "retrying" ? "warning" : "error"}>
+                {delivery === "retrying"
+                  ? postRetryingIn(channel ? `#${channel}` : "the channel")
+                  : sessionPostFailed(channel)}
+              </Notice>
+            )
           )}
           {!session.cancelled && (
             <div className="actions session-actions">
@@ -671,22 +699,64 @@ function SessionsContent({ data }: { data: Dashboard }) {
       {!privateSessions && receipt !== undefined && (
         <Notice tone="success">{counted(receipt, "session")} scheduled.</Notice>
       )}
-      {privateSessions &&
-        (data.sessions.length === 0 ? (
-          <Panel>
-            <Empty>No sessions scheduled.</Empty>
-          </Panel>
-        ) : (
-          <Panel className="session-list">
-            {upcoming.map(renderSession)}
-            {past.length > 0 && (
-              <>
-                {upcoming.length > 0 && <h2 className="session-group">Past</h2>}
-                {past.map(renderSession)}
-              </>
-            )}
-          </Panel>
-        ))}
+      {privateSessions && (
+        <>
+          {data.sessions.length > 0 && (
+            <FilterBar
+              search={{
+                value: term,
+                onChange: setTerm,
+                placeholder: "Search sessions",
+              }}
+              segment={{
+                label: "Session dates",
+                value: range,
+                onChange: (value) =>
+                  void navigate({
+                    to: "/sessions",
+                    search: scopedSearch(search, guild, {
+                      range: value === "all" ? undefined : value,
+                    }),
+                    replace: true,
+                    resetScroll: false,
+                  }),
+                options: [
+                  { value: "all", label: "All" },
+                  { value: "upcoming", label: "Upcoming" },
+                  { value: "past", label: "Past" },
+                ],
+              }}
+            />
+          )}
+          {refused &&
+            !data.sessions.some(
+              (session) => session.id === refused.session,
+            ) && <Notice tone="error">{refused.message}</Notice>}
+          {!upcoming.length && !past.length ? (
+            <Empty>
+              {term.trim()
+                ? "No matching sessions."
+                : range === "past"
+                  ? "No past sessions."
+                  : range === "upcoming"
+                    ? "No upcoming sessions."
+                    : "No sessions scheduled."}
+            </Empty>
+          ) : (
+            <Panel className="session-list">
+              {upcoming.map(renderSession)}
+              {past.length > 0 && (
+                <>
+                  {upcoming.length > 0 && (
+                    <h2 className="session-group">Past</h2>
+                  )}
+                  {past.map(renderSession)}
+                </>
+              )}
+            </Panel>
+          )}
+        </>
+      )}
       {action?.kind === "cancel" && (
         <ConfirmDialog
           title="Cancel session"
