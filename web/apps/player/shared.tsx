@@ -366,13 +366,15 @@ export function useWrite() {
       key: string,
       action: A,
       body: Actions[A]["body"],
-      options: { saysChanged?: boolean } = {},
+      options: { saysChanged?: boolean; waitForRead?: boolean } = {},
     ): Promise<Outcome<Actions[A]["result"]>> => {
       setFlying((was) => [...was, key]);
       try {
         const outcome = await act(key, action, body);
-        if (outcome.ok) void reload();
-        else if (outcome.kind === "changed") {
+        if (outcome.ok) {
+          if (options.waitForRead) await reload();
+          else void reload();
+        } else if (outcome.kind === "changed") {
           // Somebody moved the answers: show what they are now. A caller that names the change says it itself.
           if (options.saysChanged) await reload();
           else {

@@ -53,13 +53,16 @@ async function open(browser, origin, width, payload, refusing) {
           field: "phone",
         },
       });
-    if (body.action === "settings-save" && body.dutyOptIns)
+    if (body.action === "duty-opt-in") {
+      const row = saved.dutyOptIns.find((r) => r.teamId === body.teamId);
+      const duties = new Set(row?.duties);
+      if (body.on) duties.add(body.duty);
+      else duties.delete(body.duty);
       saved.dutyOptIns = [
-        ...saved.dutyOptIns.filter(
-          (d) => d.teamId !== body.dutyOptIns[0].teamId,
-        ),
-        ...body.dutyOptIns,
+        ...saved.dutyOptIns.filter((r) => r.teamId !== body.teamId),
+        { teamId: body.teamId, duties: [...duties] },
       ];
+    }
     if (body.action === "settings-save" && body.positions) {
       const p = body.positions;
       saved.kind = p.kind;
@@ -316,12 +319,14 @@ export default async function ({ browser, origin, output }) {
     0,
   );
 
-  // A duty switch writes the team's whole list.
+  // Hold the first change while another switch on the same team saves independently.
   const pucks = page.getByRole("switch", { name: "Pucks" }).first();
   assert.equal(await pucks.isChecked(), false);
   const received = Promise.withResolvers();
   const release = Promise.withResolvers();
   const hold = async (route) => {
+    if (route.request().postDataJSON().duty !== "pucks")
+      return route.fallback();
     received.resolve();
     await release.promise;
     await route.fallback();
@@ -335,15 +340,15 @@ export default async function ({ browser, origin, output }) {
       true,
       "the pending choice is visible",
     );
+    assert.equal(await pucks.isDisabled(), true);
+    const beer = page.getByRole("switch", { name: "Beer" }).first();
+    await beer.click();
+    await page.getByText("Beer off.").waitFor();
+    assert.equal(await beer.isChecked(), false);
     assert.equal(
-      await page.getByRole("switch", { name: "Beer" }).first().isDisabled(),
+      await pucks.isChecked(),
       true,
-      "all switches saving the same team's list wait for the write",
-    );
-    assert.equal(
-      await page.getByRole("switch", { name: "Beer" }).last().isEnabled(),
-      true,
-      "a separate team's duties stay editable",
+      "the other read preserves the pending pick",
     );
   } finally {
     release.resolve();
@@ -351,15 +356,15 @@ export default async function ({ browser, origin, output }) {
   await page.getByText(/Pucks on\./).waitFor();
   const duty = state.actions.at(-1);
   await page.unroute(actionUrl, hold);
-  assert.equal(duty.dutyOptIns[0].teamId, "t1");
-  assert.deepEqual(duty.dutyOptIns[0].duties, ["beer", "pucks", "water"]);
+  assert.equal(duty.action, "duty-opt-in");
+  assert.equal(duty.teamId, "t1");
+  assert.equal(duty.duty, "pucks");
+  assert.equal(duty.on, true);
   assert.equal(await pucks.isChecked(), true);
-  await page.getByRole("switch", { name: "Beer" }).first().click();
-  await page.getByText("Beer off.").waitFor();
-  assert.deepEqual(state.actions.at(-1).dutyOptIns[0].duties, [
-    "pucks",
-    "water",
-  ]);
+  assert.equal(
+    await page.getByRole("switch", { name: "Beer" }).first().isChecked(),
+    false,
+  );
 
   // Reminders and sub requests say what they bring and write one value.
   await page.getByText("Game day", { exact: true }).click();

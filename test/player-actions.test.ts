@@ -22,6 +22,7 @@ import { SEATTLE } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { answer, answerOf } from "../src/team/availability";
 import { applyDisciplineAction } from "../src/team/discipline";
+import { dutyOptIns } from "../src/team/duties";
 import { teamModule } from "../src/team/module";
 import { cardPostId } from "../src/team/posts";
 import { saveGameSettings } from "../src/team/settings";
@@ -933,6 +934,60 @@ describe("player actions", () => {
         .map((row) => row.user_id),
     );
     expect(going).toEqual([people.player.id]);
+  });
+
+  it("independent devices edit one duty each and a replay after restart preserves later choices", async () => {
+    const read = () => inServer((sql) => dutyOptIns(sql, "player"));
+    const whole = {
+      action: "settings-save",
+      dutyOptIns: [{ teamId: "t1", duties: ["water", "beer"] }],
+    };
+    expect(await act("player", whole)).toEqual({ result: { saved: true } });
+    const changed = {
+      action: "duty-opt-in",
+      teamId: "t1",
+      duty: "pucks",
+      on: true,
+    };
+    const id = crypto.randomUUID();
+    const results = await Promise.all([
+      act("player", changed, id),
+      act("player", { ...changed, duty: "beer", on: false }),
+    ]);
+    expect(results).toEqual([
+      { result: { saved: true } },
+      { result: { saved: true } },
+    ]);
+    expect(await read()).toEqual([
+      { teamId: "t1", duties: ["pucks", "water"] },
+    ]);
+    expect(await act("player", { ...changed, on: false })).toEqual({
+      result: { saved: true },
+    });
+    await evictDurableObject(workshop());
+    expect(await act("player", changed, id)).toEqual(results[0]);
+    expect(await read()).toEqual([{ teamId: "t1", duties: ["water"] }]);
+    expect(await refusal("player", { ...changed, duty: "laundry" }, id)).toBe(
+      REQUEST_OUT_OF_DATE,
+    );
+  });
+
+  it("validates the single duty, team membership and desired state", async () => {
+    const edit = {
+      action: "duty-opt-in",
+      teamId: "t1",
+      duty: "beer",
+      on: true,
+    };
+    expect(await refusal("stranger", edit)).toBe(
+      "That player is not on this team.",
+    );
+    expect(await refusal("player", { ...edit, on: "false" })).toBe(
+      "Choose a duty.",
+    );
+    expect(
+      await refusal("player", { ...edit, duty: "invalid", on: false }),
+    ).toBe("Choose a duty.");
   });
 
   it("settings-save refuses an empty save", async () => {

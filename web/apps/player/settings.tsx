@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronUp } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
@@ -391,8 +391,6 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
 const DUTIES = Object.keys(DUTY_NAMES) as (keyof typeof DUTY_NAMES)[];
 
 function DutiesSection({ data }: { data: PlayerMe }) {
-  const { guild } = useWorkspace();
-  const client = useQueryClient();
   const { isBusy, write } = useWrite();
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const held = (teamId: string) =>
@@ -406,26 +404,13 @@ function DutiesSection({ data }: { data: PlayerMe }) {
         const toggle = async (duty: keyof typeof DUTY_NAMES, next: boolean) => {
           const key = `${team.id}:${duty}`;
           setPending((was) => ({ ...was, [key]: next }));
-          const selection = {
-            teamId: team.id,
-            duties: DUTIES.filter((d) => (d === duty ? next : on(d))),
-          };
-          const outcome = await write(team.id, "settings-save", {
-            dutyOptIns: [selection],
-          });
+          const outcome = await write(
+            key,
+            "duty-opt-in",
+            { teamId: team.id, duty, on: next },
+            { waitForRead: true },
+          );
           if (outcome.ok) {
-            // The next switch can use the saved list before the refresh arrives.
-            client.setQueryData(
-              meQuery(guild).queryKey,
-              (me) =>
-                me && {
-                  ...me,
-                  dutyOptIns: [
-                    ...me.dutyOptIns.filter((row) => row.teamId !== team.id),
-                    selection,
-                  ],
-                },
-            );
             const label = DUTY_NAMES[duty];
             toast(next ? `${label} on. ${DUTY_ON_WORDS}` : `${label} off.`);
           }
@@ -453,7 +438,7 @@ function DutiesSection({ data }: { data: PlayerMe }) {
                         role="switch"
                         aria-checked={on(duty)}
                         checked={on(duty)}
-                        disabled={isBusy(team.id)}
+                        disabled={isBusy(key)}
                         onChange={(event) =>
                           void toggle(duty, event.target.checked)
                         }

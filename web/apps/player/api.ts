@@ -13,6 +13,7 @@ import type {
   PlayerSharpening,
   SharpeningOffer,
 } from "../../../src/player/views";
+import type { Duty } from "../../../src/team/duties";
 import { ApiError, get, workspaceKey } from "../../client";
 import { useMutationPost } from "../../use-write";
 
@@ -200,6 +201,10 @@ export type Actions = {
     body: { askId: string; reply: "accept" | "decline" };
     result: { state: string };
   };
+  "duty-opt-in": {
+    body: { teamId: string; duty: Duty; on: boolean };
+    result: { saved: true };
+  };
   "settings-save": {
     body: {
       positions?: {
@@ -208,7 +213,6 @@ export type Actions = {
         W?: number;
         D?: number;
       };
-      dutyOptIns?: { teamId: string; duties: string[] }[];
       subRequests?: string;
       subPositions?: string[];
       reminders?: string;
