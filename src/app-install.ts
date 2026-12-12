@@ -1,3 +1,4 @@
+import { APP_THEME } from "./core/app-names";
 import { APPS, type AppDefinition } from "./core/apps";
 import { hostMode, hostRole, internalPath, ownerOf } from "./hosts";
 import { dashboardPage } from "./web-routes";
@@ -103,15 +104,16 @@ export async function appInstallRoute(
   const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
   const icons = `/app-icons/${app.id}`;
   return new HTMLRewriter()
-    .on('link[rel="icon"]', {
-      element(link) {
-        link.remove();
+    .on('link[rel="icon"], meta[name="theme-color"]', {
+      element(tag) {
+        tag.remove();
       },
     })
     .on("title", {
       element(title) {
         title.before(
-          `<link rel="icon" type="image/png" sizes="16x16" href="${icons}/16.png">` +
+          `<meta name="theme-color" content="${app.install?.themeColor ?? APP_THEME}">` +
+            `<link rel="icon" type="image/png" sizes="16x16" href="${icons}/16.png">` +
             `<link rel="icon" type="image/png" sizes="32x32" href="${icons}/32.png">` +
             `<link rel="icon" type="image/svg+xml" sizes="any" href="${icons}/favicon.svg">` +
             `<link rel="apple-touch-icon" sizes="180x180" href="${icons}/180.png">` +

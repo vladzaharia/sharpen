@@ -10,7 +10,7 @@ import { workEndsAt } from "../session-state";
 import type { Actor, Settings } from "../settings";
 import { effectiveRank } from "../team/ranks";
 import type { Access } from "./access";
-import { APP_NAMES, type AppId } from "./app-names";
+import { APP_BACKGROUND, APP_NAMES, APP_THEME, type AppId } from "./app-names";
 import { teamLogoPath } from "./team-logos";
 
 export type { AppId } from "./app-names";
@@ -187,8 +187,8 @@ export const APPS: AppDefinition[] = [
       name: APP_NAMES.player,
       shortName: APP_NAMES.player,
       icons: "/app-icons/player",
-      themeColor: "#0f161c",
-      backgroundColor: "#0f161c",
+      themeColor: APP_THEME,
+      backgroundColor: APP_BACKGROUND,
     },
     embedded: "browser",
     fallback: true,
@@ -214,8 +214,8 @@ export const APPS: AppDefinition[] = [
       name: APP_NAMES.gameday,
       shortName: APP_NAMES.gameday,
       icons: "/app-icons/gameday",
-      themeColor: "#0f161c",
-      backgroundColor: "#0f161c",
+      themeColor: APP_THEME,
+      backgroundColor: APP_BACKGROUND,
     },
     embedded: "frame",
     // Administrators and managers without a Captain or Alternate rank get none.
@@ -234,8 +234,8 @@ export const APPS: AppDefinition[] = [
       name: APP_NAMES.sharpening,
       shortName: APP_NAMES.sharpening,
       icons: "/app-icons/sharpening",
-      themeColor: "#0f161c",
-      backgroundColor: "#0f161c",
+      themeColor: APP_THEME,
+      backgroundColor: APP_BACKGROUND,
     },
     embedded: "browser",
     allowed(context) {
