@@ -309,6 +309,25 @@ try {
           await page.getByText("Morgan Lee", { exact: true }).count(),
           0,
         );
+        // A short phone must show the task beside the sweater before scrolling.
+        const checkLandscape = async (action) => {
+          for (const [width, height] of [
+            [667, 375],
+            [844, 390],
+          ]) {
+            await page.setViewportSize({ width, height });
+            const box = await action.boundingBox();
+            assert.ok(
+              box && box.y >= 0 && box.y + box.height <= height,
+              `${action} at ${width}`,
+            );
+          }
+        };
+        await checkLandscape(page.locator(".app-row").nth(1));
+        await page.goto(`${origin}/signin?next=%2Fapps%2Fplayer`);
+        await checkLandscape(
+          page.getByRole("link", { name: "Continue with Discord" }),
+        );
       }
       if (name === "none") {
         await page.getByRole("link", { name: "Add Sharpen" }).waitFor();
