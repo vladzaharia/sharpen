@@ -14,7 +14,6 @@ import { payload } from "./game.mjs";
 
 async function switchClub(browser, origin, output) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width: 390, height: 844 },
   });
   const page = await context.newPage();
@@ -209,7 +208,6 @@ export default async function ({ browser, origin, output }) {
   await switchClub(browser, origin, output);
   for (const width of [320, 390, 820, 1440]) {
     const context = await browser.newContext({
-      bypassCSP: true,
       viewport: { width, height: width === 320 ? 568 : 844 },
       reducedMotion: "reduce",
     });

@@ -9,7 +9,6 @@ import {
 
 export default async function feedback({ browser, origin }) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     reducedMotion: "reduce",

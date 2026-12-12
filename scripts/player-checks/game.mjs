@@ -407,7 +407,6 @@ export function payload(name, now) {
 
 async function open(browser, origin, width, scenario, extra = {}) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
   });
   const page = await context.newPage();

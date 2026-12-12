@@ -59,7 +59,6 @@ import {
   useWrite,
   WaitlistLine,
 } from "./shared";
-import "./css/game.css";
 
 type WhosIn = PlayerGame["whoIsIn"];
 type WhosInRow = WhosIn["groups"][number]["rows"][number];

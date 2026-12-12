@@ -10,10 +10,8 @@ import {
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
 
-// bypassCSP: the preview is a Vite dev server, which injects imported CSS as style elements the page policy refuses.
 async function open(browser, origin, width, initial) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
   });
   const page = await context.newPage();

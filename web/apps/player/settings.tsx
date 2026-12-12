@@ -26,7 +26,6 @@ import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerMe } from "./api";
 import { PlayerApp } from "./app";
 import { PlayerEmpty, PlayerLoading, playerSearch, useWrite } from "./shared";
-import "./css/settings.css";
 
 type Position = "C" | "W" | "D";
 const SKATING: readonly Position[] = ["C", "W", "D"];

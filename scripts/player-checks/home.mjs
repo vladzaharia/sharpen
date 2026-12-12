@@ -16,7 +16,6 @@ import {
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
 
-// bypassCSP: the preview is a Vite dev server, which injects imported CSS as style elements the page policy refuses.
 // Toasts sit over the controls on a phone; take them off the page before the next click.
 async function clearToasts(page) {
   await page.evaluate(() => {
@@ -27,7 +26,6 @@ async function clearToasts(page) {
 
 async function open(browser, origin, width, initial) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
   });
   const page = await context.newPage();

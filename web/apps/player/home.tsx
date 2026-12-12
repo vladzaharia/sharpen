@@ -38,7 +38,6 @@ import {
   useNow,
   WaitlistLine,
 } from "./shared";
-import "./css/home.css";
 
 type Lineup = NonNullable<Hero["lineup"]>;
 

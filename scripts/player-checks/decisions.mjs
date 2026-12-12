@@ -12,7 +12,6 @@ import { payload } from "./game.mjs";
 
 export default async function decisions({ browser, origin, output }) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width: 1440, height: 900 },
   });
   const page = await context.newPage();
