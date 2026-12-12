@@ -81,21 +81,34 @@ const POSITION_KEYS = [
   "subPositions",
 ];
 
+type ObservedAnswer = {
+  expectedVersion?: number | null;
+  expectedStartsAt?: number;
+};
+
 export type PlayerAction =
-  | {
+  | (ObservedAnswer & {
       action: "answer";
       gameId: string;
       status: Answer;
       timing?: Timing;
       note?: string;
-      expectedVersion?: number | null;
       confirmed: boolean;
-    }
+    })
   | { action: "test-dm" }
-  | { action: "still-in"; gameId: string }
-  | { action: "note"; gameId: string; note: string; timing?: Timing }
-  | { action: "running-late"; gameId: string; minutes?: number }
-  | { action: "on-time"; gameId: string }
+  | (ObservedAnswer & { action: "still-in"; gameId: string })
+  | (ObservedAnswer & {
+      action: "note";
+      gameId: string;
+      note: string;
+      timing?: Timing;
+    })
+  | (ObservedAnswer & {
+      action: "running-late";
+      gameId: string;
+      minutes?: number;
+    })
+  | (ObservedAnswer & { action: "on-time"; gameId: string })
   | {
       action: "skip-games";
       gameIds?: string[];
@@ -160,6 +173,31 @@ const text = (value: unknown, field: string, max = 200): string => {
   return value;
 };
 
+function observedAnswer(body: Record<string, unknown>): ObservedAnswer {
+  const { expectedVersion, expectedStartsAt } = body;
+  if (
+    expectedVersion !== undefined &&
+    expectedVersion !== null &&
+    !(
+      typeof expectedVersion === "number" &&
+      Number.isSafeInteger(expectedVersion)
+    )
+  )
+    throw new InputError(REQUEST_OUT_OF_DATE, "expectedVersion");
+  if (
+    expectedStartsAt !== undefined &&
+    !(
+      typeof expectedStartsAt === "number" &&
+      Number.isSafeInteger(expectedStartsAt)
+    )
+  )
+    throw new InputError(REQUEST_OUT_OF_DATE, "expectedStartsAt");
+  return {
+    ...(expectedVersion === undefined ? {} : { expectedVersion }),
+    ...(expectedStartsAt === undefined ? {} : { expectedStartsAt }),
+  };
+}
+
 /** The actor and the server come from the session; the body names only the thing acted on. */
 export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
   const action = body.action;
@@ -175,20 +213,13 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         throw new InputError("Choose In, Maybe or Out.", "status");
       if (body.timing !== undefined && !TIMINGS.includes(body.timing as Timing))
         throw new InputError(REQUEST_OUT_OF_DATE, "timing");
-      const version = body.expectedVersion;
-      if (
-        version !== undefined &&
-        version !== null &&
-        !(typeof version === "number" && Number.isInteger(version))
-      )
-        throw new InputError(REQUEST_OUT_OF_DATE, "expectedVersion");
       return {
         action: name,
         gameId: text(body.gameId, "gameId"),
         status: body.status as Answer,
         ...(body.timing === undefined ? {} : { timing: body.timing as Timing }),
         ...(body.note === undefined ? {} : { note: String(body.note) }),
-        ...(version === undefined ? {} : { expectedVersion: version }),
+        ...observedAnswer(body),
         confirmed: body.confirmed === true,
       } as PlayerAction;
     }
@@ -203,6 +234,7 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         action: name,
         gameId: text(body.gameId, "gameId"),
         ...(minutes === undefined ? {} : { minutes: minutes as number }),
+        ...observedAnswer(body),
       };
     }
     case "on-time":
@@ -210,7 +242,8 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
       return {
         action: name,
         gameId: text(body.gameId, "gameId"),
-      } as PlayerAction;
+        ...observedAnswer(body),
+      };
     case "note":
       if (body.timing !== undefined && !TIMINGS.includes(body.timing as Timing))
         throw new InputError(REQUEST_OUT_OF_DATE, "timing");
@@ -219,6 +252,7 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         gameId: text(body.gameId, "gameId"),
         note: typeof body.note === "string" ? body.note : "",
         ...(body.timing === undefined ? {} : { timing: body.timing as Timing }),
+        ...observedAnswer(body),
       };
     case "skip-games": {
       const ids = body.gameIds;
@@ -429,18 +463,21 @@ const answerer = (env: PlayerEnv): Answerer => ({
 function answerGame(
   env: PlayerEnv,
   game: CardGame,
-  change: {
+  change: ObservedAnswer & {
     status: Answer;
     late?: boolean;
     early?: boolean;
     lateMinutes?: number | null;
     note?: string;
-    expectedVersion?: number | null;
     confirmed?: boolean;
   },
 ) {
   const sql = env.storage.sql;
-  const { confirmed, ...input } = change;
+  const { confirmed, expectedStartsAt, ...input } = change;
+  // Moving the game does not change the answer version. Check the time inside
+  // the mutation so an acknowledged reply still replays after another move.
+  if (expectedStartsAt !== undefined && expectedStartsAt !== game.starts_at)
+    throw new InputError("Answers changed.");
   if (dropOutSpot(sql, game.id, env.personId, input.status, confirmed))
     throw new InputError(DROP_OUT_ASKED, "confirmed");
   const result = answerWithOffer(env.storage, answerer(env), env.now, {
@@ -486,9 +523,8 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
           ? {}
           : { late: isLate(timing), early: leavesEarly(timing) }),
         ...(action.note === undefined ? {} : { note: action.note }),
-        ...(action.expectedVersion === undefined
-          ? {}
-          : { expectedVersion: action.expectedVersion }),
+        expectedVersion: action.expectedVersion,
+        expectedStartsAt: action.expectedStartsAt,
         confirmed: action.confirmed,
       });
     }
@@ -499,13 +535,19 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
         answerOf(sql, game.id, env.personId)?.status === "maybe"
           ? "maybe"
           : "in";
-      return answerGame(env, game, { status: kept });
+      return answerGame(env, game, {
+        status: kept,
+        expectedVersion: action.expectedVersion,
+        expectedStartsAt: action.expectedStartsAt,
+      });
     }
     case "note": {
       const game = gameOf(env, action.gameId);
       const mine = answerOf(sql, game.id, env.personId);
       if (!mine) throw new InputError("Answer first", "gameId");
       return answerGame(env, game, {
+        expectedVersion: action.expectedVersion,
+        expectedStartsAt: action.expectedStartsAt,
         status: mine.status,
         note: action.note,
         ...(action.timing === undefined
@@ -521,6 +563,8 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       if (!runningLateOpen(game, env.now))
         throw new InputError(RUNNING_LATE_GAME_DAY, "gameId");
       return answerGame(env, game, {
+        expectedVersion: action.expectedVersion,
+        expectedStartsAt: action.expectedStartsAt,
         status: "in",
         late: true,
         ...(action.minutes === undefined
@@ -535,6 +579,8 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       if (!runningLateOpen(game, env.now))
         throw new InputError(RUNNING_LATE_GAME_DAY, "gameId");
       return answerGame(env, game, {
+        expectedVersion: action.expectedVersion,
+        expectedStartsAt: action.expectedStartsAt,
         status: "in",
         late: false,
         lateMinutes: null,
