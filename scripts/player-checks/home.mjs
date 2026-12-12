@@ -157,7 +157,10 @@ export default async function ({ browser, origin, output }) {
         apps: [
           {
             id: "player",
-            servers: [{ guildId }, { guildId: "100000000000000003" }],
+            servers: [
+              { guildId, name: "Ice Owls" },
+              { guildId: "100000000000000003", name: "Steelhawks" },
+            ],
           },
         ],
         meFields: {
@@ -313,13 +316,16 @@ export default async function ({ browser, origin, output }) {
           await page
             .getByRole("button", { name: "Request Discord role" })
             .waitFor();
-          const server = page.getByRole("link", {
-            name: "Switch server, Blue Team",
+          const server = page.getByRole("button", {
+            name: "Switch server, Ice Owls",
             exact: true,
           });
+          assert.equal(await server.getAttribute("aria-haspopup"), "dialog");
           assert.equal(
-            await server.getAttribute("href"),
-            await launcher.getAttribute("href"),
+            await server
+              .locator(".header-team > span:not(.crest)")
+              .textContent(),
+            "Blue Team",
           );
           assert.equal(
             await account.locator(".jersey-disc").textContent(),

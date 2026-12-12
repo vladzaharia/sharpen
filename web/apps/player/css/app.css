@@ -64,9 +64,6 @@
     [data-app="player"] :is(.app-wordmark, .header-team) {
       gap: 4px;
     }
-    [data-app="player"] .header-team > svg:last-child {
-      inline-size: 12px;
-    }
     [data-app="player"] .app-context {
       font-size: var(--text-xs);
     }
