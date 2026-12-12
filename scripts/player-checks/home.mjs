@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appMarkPath } from "../../src/core/app-names.ts";
+import { interfaceMarkPath } from "../../src/core/app-names.ts";
 import { assertAppHeader, fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
@@ -242,28 +242,44 @@ export default async function ({ browser, origin, output }) {
       await settle(page);
       if (["week", "empty", "no-team", "unaffiliated"].includes(name)) {
         const single = name === "week" || name === "no-team";
-        const bar = page.locator(".app-header");
-        await bar
+        await assertAppHeader(page, single ? teams[0] : { name: "Ice Owls" });
+        await page
           .getByRole("heading", {
-            name: single ? teams[0].name : "Home",
+            level: 1,
+            name: name === "week" ? "Blue Team vs Ice Hogs" : "Home",
             exact: true,
           })
           .waitFor();
-        assert.equal(await bar.locator(".crest").count(), single ? 1 : 0);
+        assert.equal(await page.locator(".app-header .crest").count(), 1);
       }
       if (name === "quiet") {
-        assert.equal(await page.locator(".player-home__hero").count(), 0);
-        const stream = await page.locator(".player-home__side").boundingBox();
-        const body = await page.locator(".player-page").boundingBox();
-        assert.ok(
-          Math.abs(stream.x + stream.width / 2 - body.x - body.width / 2) < 2,
+        const { ask } = homePayload("quiet", PINNED_NOW).stream.find(
+          (item) => item.kind === "ask",
         );
+        await page
+          .getByRole("heading", {
+            level: 1,
+            name: `${ask.game.teamName} vs ${ask.game.opponent}`,
+          })
+          .waitFor();
+        const section = page.locator(".player-ice");
+        await section
+          .getByRole("button", { name: "I'm in", exact: true })
+          .waitFor();
+        await section
+          .getByRole("button", { name: "Can't", exact: true })
+          .waitFor();
+        assert.equal(
+          await page.getByText("Can you sub?", { exact: true }).count(),
+          1,
+        );
+        await page.locator(".player-home__stream").waitFor();
       }
       if (name === "day") await assertNav(page, width);
       await noOverflow(page, `home ${name} ${width}`);
       if (name !== "loading" && name !== "failure") {
         const marks = page.locator(
-          `img[src="${appMarkPath("player")}"]:visible`,
+          `img[src="${interfaceMarkPath("player", "snow")}"]:visible`,
         );
         assert.equal(
           await marks.count(),
@@ -281,18 +297,34 @@ export default async function ({ browser, origin, output }) {
         const launcher = page
           .locator(".app-header")
           .getByRole("link", { name: "My apps" });
-        if (multipleApps) {
-          await assertAppHeader(page);
-          const target = new URL(await launcher.getAttribute("href"), origin);
-          assert.equal(target.pathname, "/apps");
-          assert.equal(target.searchParams.get("guild"), guildId);
-          assert.equal(target.searchParams.get("from"), "app");
-        } else {
+        await assertAppHeader(page);
+        const target = new URL(await launcher.getAttribute("href"), origin);
+        assert.equal(target.pathname, "/apps");
+        assert.equal(target.searchParams.get("guild"), guildId);
+        assert.equal(target.searchParams.get("from"), "app");
+        const account = page.getByRole("link", {
+          name: "Account",
+          exact: true,
+        });
+        const url = new URL(await account.getAttribute("href"), origin);
+        assert.equal(url.pathname, "/signin");
+        assert.equal(url.searchParams.get("guild"), guildId);
+        if (!multipleApps) {
           await page
             .getByRole("button", { name: "Request Discord role" })
             .waitFor();
-          await page.getByRole("link", { name: "Switch server" }).waitFor();
-          assert.equal(await launcher.count(), 0);
+          const server = page.getByRole("link", {
+            name: "Switch server, Blue Team",
+            exact: true,
+          });
+          assert.equal(
+            await server.getAttribute("href"),
+            await launcher.getAttribute("href"),
+          );
+          assert.equal(
+            await account.locator(".jersey-disc").textContent(),
+            "00",
+          );
         }
         await page
           .getByRole("link", {
@@ -455,7 +487,9 @@ export default async function ({ browser, origin, output }) {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
   await page.locator(".player-ice").waitFor();
-  assert.equal(await page.locator("h1").textContent(), "Home");
+  await page
+    .getByRole("heading", { level: 1, name: "Blue Team vs Ice Hogs" })
+    .waitFor();
   // The hero shows the game, the facts and the countdown.
   await page.getByText(/Puck drop in \d+:\d\d/).waitFor();
   assert.equal(
@@ -481,7 +515,7 @@ export default async function ({ browser, origin, output }) {
   }, "home");
   await page.getByText("Locker room 3").waitFor();
   // The line card: my spot with teammates, the goalie, the duty summary, both crests.
-  await page.locator(".player-lineup").getByText("Your spot").waitFor();
+  await page.locator(".player-place").getByText("Line 2 · Left wing").waitFor();
   await page.locator(".player-lineup").getByText("In goal").waitFor();
   await page.locator(".player-lineup").getByText("Remy Boucher").waitFor();
   await page.getByText("All duties covered.").first().waitFor();
@@ -501,7 +535,7 @@ export default async function ({ browser, origin, output }) {
   );
   assert.ok((await page.locator("img.crest--logo").count()) >= 2);
 
-  // The green bar marks exactly what waits on my answer: the sub ask, the moved game, the unanswered game.
+  // The urgent rows mark exactly what waits on my answer: the sub ask, the moved game, the unanswered game.
   const rails = page.locator(".player-row--rail");
   assert.equal(await rails.count(), 3);
   for (const text of ["Can you sub?", "Hawks", "Bears"])

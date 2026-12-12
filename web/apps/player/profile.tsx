@@ -18,7 +18,7 @@ import { Crest, countRoll, IceSheet, JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
 import { dateLabel } from "../../team/format";
 import { Button, ConfirmDialog, Failure, Panel } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { useWorkspace } from "../../workspace";
 import {
   meQuery,
   type PlayerMe,
@@ -37,6 +37,7 @@ import {
   ownTeam,
   PlayerEmpty,
   PlayerLoading,
+  playerSearch,
   plural,
   profileTeams,
   useWrite,
@@ -187,7 +188,7 @@ function LastGames({ person }: { person: Person }) {
               className="profile-last"
               to={playerPaths.game}
               params={{ gameId: game.gameId }}
-              search={scopedSearch({}, guild)}
+              search={playerSearch(guild)}
             >
               <b className="profile-last__vs">
                 <Crest
@@ -228,7 +229,7 @@ function NextTogether({
         className="profile-nx"
         to={playerPaths.game}
         params={{ gameId: game.id }}
-        search={scopedSearch({}, guild)}
+        search={playerSearch(guild)}
       >
         <span className="profile-nx__pair">
           <Crest team={ownTeam(game)} size={22} decorative />
@@ -418,7 +419,7 @@ function Header({
           ) : null}
           <Link
             to={playerPaths.settings}
-            search={scopedSearch({}, guild)}
+            search={playerSearch(guild)}
             className="button button--secondary profile-settings"
           >
             <Settings aria-hidden size={16} />
@@ -524,7 +525,7 @@ function Body(
                         ? playerPaths.games
                         : playerPaths.schedule
                     }
-                    search={scopedSearch({}, guild)}
+                    search={playerSearch(guild)}
                   >
                     {self.teams.length ? "Upcoming games" : "View schedule"}
                   </Link>

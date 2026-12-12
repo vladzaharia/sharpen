@@ -18,7 +18,7 @@ import {
   SelectField,
   Sheet,
 } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { useWorkspace } from "../../workspace";
 import {
   type PlayerSharpening,
   type SharpeningHistoryRow,
@@ -34,6 +34,7 @@ import {
   Fact,
   PlayerEmpty,
   PlayerLoading,
+  playerSearch,
   plural,
   ReserveLayer,
   Row,
@@ -235,7 +236,7 @@ function SessionRow({
           className="player-teams"
           to={playerPaths.game}
           params={{ gameId: game.id }}
-          search={scopedSearch({}, guild)}
+          search={playerSearch(guild)}
         >
           <Crest
             team={{ name: game.teamName, logoUrl: game.teamLogo }}
@@ -498,7 +499,7 @@ function Body({ data }: { data: PlayerSharpening }) {
               <Link
                 className="button button--primary"
                 to={playerPaths.profile}
-                search={scopedSearch({}, guild)}
+                search={playerSearch(guild)}
               >
                 Register
               </Link>

@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, type Clock, Timer } from "lucide-react";
+import { ArrowRight, Clock } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -41,11 +41,14 @@ import {
   Crest,
   type CrestTeam,
   DayBlock,
+  LineDiagram,
   MOTION,
   motionClass,
   prefersReducedMotion,
+  useChangeMotion,
 } from "../../brand";
 import type { Hollow } from "../../client";
+import type { Search } from "../../router";
 import {
   Badge,
   Button,
@@ -80,6 +83,10 @@ import {
   type TeamEvent,
   useAct,
 } from "./api";
+
+/** Retain only the embedded activity context and this club, never another game's filters. */
+export const playerSearch = (guild: string) => (current: Search) =>
+  scopedSearch(current, guild);
 
 /** Roster identity may be available before the player has access to team games. */
 export function profileTeams(me: PlayerMe): PlayerMe["teams"] {
@@ -240,24 +247,6 @@ export function countdown(seconds: number) {
   return hours
     ? `${hours}:${two(minutes)}:${two(rest)}`
     : `${minutes}:${two(rest)}`;
-}
-
-/** The ticking countdown lives here, so only this line re-renders each second. */
-export function PuckDrop({
-  startsAt,
-  serverNow,
-}: {
-  startsAt: number;
-  serverNow?: number;
-}) {
-  const now = useNow(serverNow, 1000);
-  const until = startsAt - now;
-  if (until <= 0) return null;
-  return (
-    <span className="player-until">
-      <Timer aria-hidden /> Puck drop in {countdown(until)}
-    </span>
-  );
 }
 
 /* Words. */
@@ -653,10 +642,13 @@ export function LateControl({
     <>
       <Button
         className="player-late"
+        variant={set ? "secondary" : "ink"}
+        data-late={set || undefined}
         disabled={busy}
         aria-haspopup="dialog"
         onClick={() => setChoosing(true)}
       >
+        <Clock size={19} aria-hidden />
         {set ? runningLateWords(minutes) : RUNNING_LATE}
       </Button>
       {choosing ? (
@@ -664,18 +656,6 @@ export function LateControl({
           title={RUNNING_LATE}
           busy={busy}
           onClose={() => setChoosing(false)}
-          footer={
-            set ? (
-              <Button
-                disabled={busy}
-                onClick={async () => {
-                  if (await onTime()) setChoosing(false);
-                }}
-              >
-                {ON_TIME}
-              </Button>
-            ) : undefined
-          }
         >
           <fieldset className="player-late__choices">
             <legend className="sr-only">How late</legend>
@@ -683,15 +663,27 @@ export function LateControl({
               <Button
                 key={choice}
                 variant={set && minutes === choice ? "primary" : "secondary"}
+                aria-label={lateMinutesWords(choice)}
                 aria-pressed={set && minutes === choice}
                 disabled={busy}
                 onClick={async () => {
                   if (await runningLate(choice)) setChoosing(false);
                 }}
               >
-                {lateMinutesWords(choice)}
+                {choice === 30 ? "30+" : choice} min
               </Button>
             ))}
+            {set && (
+              <Button
+                variant="ink"
+                disabled={busy}
+                onClick={async () => {
+                  if (await onTime()) setChoosing(false);
+                }}
+              >
+                {ON_TIME}
+              </Button>
+            )}
           </fieldset>
         </Sheet>
       ) : null}
@@ -776,14 +768,7 @@ export function EventAnswerBlock({ event }: { event: TeamEvent }) {
   const { value, busy, answer } = useEventAnswerer(event);
   if (!event.canAnswer) return null;
   return (
-    <fieldset className="player-answer" disabled={busy}>
-      <AnswerControl
-        label="Your answer"
-        options={ANSWER_OPTIONS}
-        value={value}
-        onChange={(next) => void answer(next as AnswerStatus)}
-      />
-    </fieldset>
+    <GameAnswer value={value} busy={busy ? "event" : null} answer={answer} />
   );
 }
 
@@ -839,15 +824,9 @@ export function GameStatusBadge({
   }
 }
 
-/** Split a clock reading such as "7:30 PM" into its time and period. */
-export function splitClock(text: string) {
-  const [time = "", period = "PM"] = text.split(" ");
-  return { time, period: period === "AM" ? ("AM" as const) : ("PM" as const) };
-}
-
 /* Rows. */
 
-/** The one rule for the green bar: this game waits on my answer (unanswered, or a changed time awaiting Still in or Out), or this event can be answered and I have not. */
+/** The one rule for the action stripe: this game waits on my answer (unanswered, or a changed time awaiting Still in or Out), or this event can be answered and I have not. */
 export function needsAnswer(
   row:
     | Pick<PlayerGameRow, "state" | "mine" | "reconfirm" | "guest">
@@ -905,13 +884,11 @@ export function TeamsLine({ row }: { row: PlayerGameRow }) {
       className="player-teams"
       to={playerPaths.game}
       params={{ gameId: row.id }}
-      search={scopedSearch({}, guild)}
+      search={playerSearch(guild)}
     >
-      <Crest team={ownTeam(row)} size={22} decorative />
       <b>
         {row.teamName} vs {row.opponent}
       </b>
-      <Crest team={opponentTeam(row)} size={22} decorative />
     </Link>
   );
 }
@@ -1135,7 +1112,7 @@ export function GuestGame({ row }: { row: PlayerGameRow }) {
   if (guest.state === "closed")
     return <p className="player-note">Invitation closed.</p>;
   return (
-    <p className="player-note">
+    <p className="player-guest" role="status">
       <b>Subbing</b> · {row.spot ?? subSeat(guest)}
     </p>
   );
@@ -1146,9 +1123,11 @@ export function GuestGame({ row }: { row: PlayerGameRow }) {
 export function SubReply({
   row,
   ask,
+  showGame = false,
 }: {
   row: PlayerGameRow;
   ask: PlayerInvitation;
+  showGame?: boolean;
 }) {
   const { guild } = useWorkspace();
   const navigate = useNavigate();
@@ -1163,6 +1142,7 @@ export function SubReply({
     [client, guild],
   );
   const passed = now >= ask.until;
+  const deadlineMotion = useChangeMotion<HTMLSpanElement>(ask.until, "count");
   useEffect(() => {
     if (passed) void refresh();
   }, [passed, refresh]);
@@ -1197,7 +1177,7 @@ export function SubReply({
         if (client.getQueryCache().find({ queryKey })?.isActive())
           await navigate({
             to: playerPaths.games,
-            search: scopedSearch({}, guild),
+            search: playerSearch(guild),
             replace: true,
           });
         client.removeQueries({ queryKey, exact: true });
@@ -1214,30 +1194,61 @@ export function SubReply({
         {now >= ask.closesAt ? "Invitation closed." : "Your turn ended."}
       </p>
     );
+  const position =
+    ask.seat === "goalie"
+      ? "G"
+      : ask.position === "C" || ask.position === "D" || ask.position === "W"
+        ? ask.position
+        : null;
   return (
-    <>
-      <p className="player-row__title">Can you sub?</p>
-      <p className="player-facts">
-        <Fact>{subSeat(ask)}</Fact>
-        {ask.turnEnded ? <Fact>Turn ended · Spot still open</Fact> : null}
-        <Fact>
+    <div className="player-ask">
+      <div className="player-ask__heading">
+        <h2>Can you sub?</h2>
+        <span ref={deadlineMotion}>
           {ask.until < ask.closesAt ? "Your turn until" : "Answer by"}{" "}
-          {deadline(ask.until, row.timeZone)}
-        </Fact>
-      </p>
-      <div className="player-pair">
-        <Button
-          variant="primary"
-          disabled={busy}
-          onClick={() => respond("accept")}
+          {ask.until < ask.closesAt &&
+          dayKey(ask.until, row.timeZone) === dayKey(now, row.timeZone)
+            ? clock(ask.until, row.timeZone)
+            : deadline(ask.until, row.timeZone)}
+        </span>
+      </div>
+      {showGame ? (
+        <Link
+          className="player-ask__game"
+          to={playerPaths.game}
+          params={{ gameId: row.id }}
+          search={playerSearch(guild)}
         >
+          <Crest team={ownTeam(row)} size={32} decorative />
+          <span>
+            <b>
+              {row.teamName} vs {row.opponent}
+            </b>
+            <span>
+              {dateShort(row.startsAt, row.timeZone)} ·{" "}
+              {clock(row.startsAt, row.timeZone)} · {subSeat(ask)}
+            </span>
+            {row.place && <span>{row.place}</span>}
+          </span>
+        </Link>
+      ) : (
+        <div className="player-ask__position">
+          <LineDiagram position={position} />
+          {subSeat(ask)}
+        </div>
+      )}
+      {ask.turnEnded && (
+        <p className="player-note">Turn ended · Spot still open</p>
+      )}
+      <div className="player-pair">
+        <Button variant="ink" disabled={busy} onClick={() => respond("accept")}>
           I'm in
         </Button>
         <Button disabled={busy} onClick={() => respond("decline")}>
           Can't
         </Button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -1706,11 +1717,9 @@ export function StreamRow({
   switch (item.kind) {
     case "ask":
       return (
-        <Row day={{ ...item.ask.game, now }} rail>
-          <TeamsLine row={item.ask.game} />
-          <GameFacts row={item.ask.game} />
-          <SubReply row={item.ask.game} ask={item.ask} />
-        </Row>
+        <li className="player-row player-row--rail player-row--ask">
+          <SubReply row={item.ask.game} ask={item.ask} showGame />
+        </li>
       );
     case "time-changed":
     case "unanswered":

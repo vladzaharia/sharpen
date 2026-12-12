@@ -787,7 +787,7 @@ export default async function ({ browser, origin, output }) {
   // A cancelled game: struck time, no countdown, no lineup, the status beside the teams.
   const cancelled = await open(browser, origin, 390, "cancelled");
   await cancelled.page.goto(url(origin), { waitUntil: "domcontentloaded" });
-  await cancelled.page.locator(".pgame-struck").waitFor();
+  await cancelled.page.locator(".game-hero .sport-reading s").waitFor();
   await cancelled.page.getByText("Cancelled").first().waitFor();
   assert.equal(await cancelled.page.getByText(/Puck drop in/).count(), 0);
   assert.equal(await cancelled.page.locator(".pgame__who").count(), 0);

@@ -12,11 +12,15 @@
   .player-row {
     position: relative;
     display: grid;
-    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
     align-items: center;
-    column-gap: 0.75rem;
-    padding: 0.875rem 1rem;
-    min-block-size: 3.5rem;
+    column-gap: var(--control-gap);
+    padding: 14px var(--space);
+    min-block-size: 64px;
+  }
+  .player-row > .nr-day {
+    align-self: start;
+    padding-block-start: 3px;
   }
   .player-row + .player-row {
     border-block-start: 1px solid var(--line);
@@ -34,8 +38,9 @@
   }
   .player-row__body {
     display: grid;
-    gap: 0.35rem;
+    gap: 4px;
     min-inline-size: 0;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: start;
   }
   .player-row--stack .player-row__body {
@@ -53,7 +58,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    color: var(--muted);
+    color: var(--silver);
     font-size: var(--text-sm);
   }
   .player-until > svg {
@@ -63,6 +68,7 @@
   }
   .player-clash {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
@@ -88,13 +94,13 @@
     min-inline-size: 0;
   }
   .player-row__action > .button {
-    min-inline-size: 5rem;
+    min-inline-size: min(100%, 5rem);
   }
   .player-row:has(.player-answer--open) .player-row__action,
   .player-row:has(.player-row__buttons, .player-pair--compact)
     .player-row__action {
     display: grid;
-    grid-column: 2 / -1;
+    grid-column: 1 / -1;
     justify-self: stretch;
     gap: var(--space-sm);
     margin-block-start: var(--space-sm);
@@ -117,6 +123,7 @@
     min-inline-size: 0;
     max-inline-size: 100%;
     font-size: var(--text-md);
+    min-block-size: 44px;
   }
   .player-teams > .crest {
     flex: none;
@@ -134,6 +141,7 @@
     margin-inline-start: -0.9rem;
     /* A separator that wraps to the start of a line falls in the clipped gutter. */
     clip-path: inset(0 0 0 0.9rem);
+    min-inline-size: 0;
     color: var(--muted);
     font-size: var(--text-sm);
   }
@@ -141,6 +149,7 @@
     position: relative;
     padding-inline-start: 0.9rem;
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
     min-inline-size: 0;
@@ -170,7 +179,7 @@
     flex: 1 1 6rem;
   }
   .player-chip {
-    min-inline-size: 5rem;
+    min-inline-size: min(100%, 5rem);
   }
   .player-answer {
     border: 0;
@@ -246,11 +255,40 @@
       inline-size: 100%;
     }
   }
-  @media (max-width: 24rem) {
+  .player-rows {
+    container: player-rows / inline-size;
+  }
+  @container player-rows (max-width: 23rem) {
     .player-row {
-      grid-template-columns: 2.25rem minmax(0, 1fr) auto;
-      padding-inline: 0.75rem;
-      column-gap: 0.5rem;
+      grid-template-columns: 2.2rem minmax(0, 1fr) auto;
+      padding-inline: 10px;
+      column-gap: 8px;
+    }
+    .player-row:has(.player-answer, .player-pair, .player-ask)
+      .player-row__body {
+      display: contents;
+    }
+    .player-row:has(.player-answer, .player-pair, .player-ask)
+      .player-row__body
+      > * {
+      grid-column: 2 / -1;
+    }
+    .player-row:has(.player-answer, .player-pair, .player-ask)
+      .player-row__body
+      > :is(.player-answer, .player-pair, .player-ask) {
+      grid-column: 1 / -1;
+    }
+  }
+  @container player-rows (max-width: 17rem) {
+    .player-row {
+      grid-template-columns: auto minmax(0, 1fr);
+      padding-inline: 8px;
+    }
+    .player-row .player-row__action {
+      grid-column: 1 / -1;
+      margin-block-start: var(--space-sm);
+      justify-self: stretch;
+      display: grid;
     }
   }
   .player-note {
@@ -288,10 +326,60 @@
       }
     }
   }
+  .player-place,
+  .player-place__person {
+    display: flex;
+    gap: clamp(8px, 1dvw, 14px);
+    align-items: center;
+    min-inline-size: 0;
+  }
+  .player-place {
+    justify-content: space-between;
+    min-block-size: var(--control-height);
+    container: place / inline-size;
+  }
+  .player-place__person > div {
+    display: grid;
+    gap: 3px;
+    min-inline-size: 0;
+  }
+  .player-place__person b {
+    font-size: calc(var(--text-lg) * 1.18);
+  }
+  .player-place__person :where(span:not(.jersey-disc)) {
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .player-place .line-diagram {
+    flex: none;
+  }
   .player-late {
-    max-inline-size: 100%;
-    block-size: auto;
-    white-space: normal;
+    flex: none;
+    padding-inline: clamp(10px, 1.1dvw, 16px);
+  }
+  .player-late[data-late] {
+    background: var(--tone-warning);
+    color: var(--warning);
+  }
+  @container place (max-width: 26rem) {
+    .player-place:has(.player-late) .line-diagram {
+      display: none;
+    }
+  }
+  @container place (max-width: 20rem) {
+    .player-late > svg {
+      display: none;
+    }
+  }
+  .player-ice,
+  .pgame-mine {
+    container: self / inline-size;
+  }
+  @container self (max-width: 17.5rem) {
+    .player-place {
+      flex-direction: column;
+      align-items: stretch;
+    }
   }
   .player-late__choices {
     margin: 0;
@@ -299,7 +387,73 @@
     border: 0;
     min-inline-size: 0;
     display: grid;
-    gap: 0.5rem;
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, max(5.4rem, 29%)), 1fr)
+      );
+    gap: var(--space-sm);
+  }
+  .player-late__choices .button {
+    padding-inline: 4px;
+  }
+  .player-moved {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    color: var(--snow);
+    font-size: var(--text-sm);
+  }
+  .player-row.player-row--ask {
+    display: block;
+    padding-block: 18px;
+  }
+  .player-ask {
+    display: grid;
+    gap: 14px;
+    inline-size: 100%;
+    min-inline-size: 0;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .player-ask__heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px var(--space-sm);
+  }
+  .player-ask__heading > span {
+    font-size: var(--text-sm);
+    color: var(--warning);
+    font-weight: var(--label-weight);
+  }
+  .player-ask__game,
+  .player-ask__position {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: var(--control-height);
+    text-decoration: none;
+  }
+  .player-ask__game > span {
+    display: grid;
+    gap: 2px;
+  }
+  .player-ask__game > span > span {
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .player-guest {
+    font-size: var(--text-lg);
+  }
+  .player-guest b {
+    font-weight: var(--weight-strong);
+  }
+  @media (hover: hover) {
+    :is(.player-ask__game, .player-teams):hover b {
+      text-decoration: underline;
+    }
   }
   @media (prefers-reduced-motion: no-preference) {
     .player-row--leaving {
