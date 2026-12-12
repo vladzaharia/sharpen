@@ -23,11 +23,13 @@ export function ServerChoice({
   servers,
   selected,
   label,
+  teamName,
   onChange,
 }: {
   servers: readonly Server[];
   selected?: Server;
   label?: ReactNode;
+  teamName?: string;
   onChange: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -48,13 +50,16 @@ export function ServerChoice({
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={
-          activeServer
-            ? `Switch server, ${activeServer.name}`
-            : "Choose a server"
-        }
         onClick={() => setOpen(true)}
       >
+        {activeServer && (
+          <span className="sr-only">
+            Switch server,
+            {teamName &&
+              teamName !== activeServer.name &&
+              ` ${activeServer.name},`}
+          </span>
+        )}
         {trigger}
         <ChevronsUpDown size={16} aria-hidden />
       </button>

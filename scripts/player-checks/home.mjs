@@ -297,14 +297,14 @@ export default async function ({ browser, origin, output }) {
         const multipleApps = name === "empty";
         const launcher = page
           .locator(".app-header")
-          .getByRole("link", { name: "My apps" });
+          .getByRole("link", { name: "Stride, My apps", exact: true });
         await assertAppHeader(page);
         const target = new URL(await launcher.getAttribute("href"), origin);
         assert.equal(target.pathname, "/apps");
         assert.equal(target.searchParams.get("guild"), guildId);
         assert.equal(target.searchParams.get("from"), "app");
-        const account = page.getByRole("link", {
-          name: "Account",
+        const account = page.locator(".app-identity").getByRole("link", {
+          name: `Account Jersey ${multipleApps ? "19" : "00"}`,
           exact: true,
         });
         const url = new URL(await account.getAttribute("href"), origin);
@@ -315,7 +315,7 @@ export default async function ({ browser, origin, output }) {
             .getByRole("button", { name: "Request Discord role" })
             .waitFor();
           const server = page.getByRole("button", {
-            name: "Switch server, Ice Owls",
+            name: "Switch server, Ice Owls, Blue Team",
             exact: true,
           });
           assert.equal(await server.getAttribute("aria-haspopup"), "dialog");

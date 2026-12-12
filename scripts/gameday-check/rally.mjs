@@ -47,7 +47,7 @@ export async function run(h, size) {
     const tactics = p.getByRole("region", { name: "Lineup", exact: true });
     await board.getByText("0 of 6 here").waitFor();
     await p
-      .getByRole("link", { name: "Account" })
+      .getByRole("link", { name: "Account Jersey 19", exact: true })
       .getByRole("img", { name: "Jersey 19" })
       .waitFor();
     await p

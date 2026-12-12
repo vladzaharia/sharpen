@@ -11,7 +11,7 @@ import {
   LayoutGrid,
 } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
-import { MY_APPS } from "../../src/copy";
+import { MY_APPS, MY_PROFILE } from "../../src/copy";
 import {
   APP_NAMES,
   type AppId,
@@ -116,29 +116,39 @@ function useRegistrations() {
   return data?.apps.find((app) => app.id === "player")?.servers;
 }
 
-export function StaffIdentity() {
+/** Voice control can use the destination or the exact jersey shown. */
+export function AccountLink({
+  number,
+  profile,
+}: {
+  number?: string | null;
+  profile: ReturnType<typeof useOwnProfilePath>;
+}) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const profile = useOwnProfilePath(guild);
-  const selected = useRegistrations()?.find((item) => item.guildId === guild);
-  const identity = <HeaderIdentity number={selected?.identity?.number} />;
+  const destination = embedded ? MY_PROFILE : "Account";
+  const identity = (
+    <>
+      <span className="sr-only">{destination}</span>
+      <HeaderIdentity number={number} />
+    </>
+  );
   return embedded ? (
-    <Link
-      aria-label="My profile"
-      to={profile}
-      search={scopedSearch(search, guild)}
-    >
+    <Link title={destination} to={profile} search={scopedSearch(search, guild)}>
       {identity}
     </Link>
   ) : (
-    <a
-      aria-label="Account"
-      title="Account"
-      href={appHref(`/signin?guild=${guild}`)}
-    >
+    <a title={destination} href={appHref(`/signin?guild=${guild}`)}>
       {identity}
     </a>
   );
+}
+
+export function StaffIdentity() {
+  const { guild } = useWorkspace();
+  const profile = useOwnProfilePath(guild);
+  const selected = useRegistrations()?.find((item) => item.guildId === guild);
+  return <AccountLink profile={profile} number={selected?.identity?.number} />;
 }
 
 /** The caller supplies only servers this workspace admits, never all player memberships. */
@@ -173,6 +183,24 @@ export function StaffServer({
   );
 }
 
+const appName = (app: Interface) =>
+  app === "launcher" ? "Sharpen" : APP_NAMES[app];
+
+export function AppMark({ app }: { app: Interface }) {
+  return (
+    <>
+      <img
+        className="app-header-mark"
+        src={interfaceMarkPath(app, "snow")}
+        width="28"
+        height="28"
+        alt=""
+      />
+      <strong>{appName(app)}</strong>
+    </>
+  );
+}
+
 function AppSwitcher({
   app,
   home,
@@ -186,24 +214,14 @@ function AppSwitcher({
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const name = app === "launcher" ? "Sharpen" : APP_NAMES[app];
-  const mark = (
-    <>
-      <img
-        className="app-header-mark"
-        src={interfaceMarkPath(app, "snow")}
-        width="28"
-        height="28"
-        alt=""
-      />
-      <strong>{name}</strong>
-    </>
-  );
+  const name = appName(app);
+  const mark = <AppMark app={app} />;
+  const label = home ? MY_APPS : `${name}, ${MY_APPS}`;
   const caret = <ChevronDown size={15} aria-hidden />;
   const appsLink = (
     <Link
       className={home ? "app-switch" : "app-wordmark"}
-      aria-label={MY_APPS}
+      aria-label={label}
       title={MY_APPS}
       to="/apps"
       search={scopedSearch(search, guild, { from: "app" })}
@@ -227,7 +245,7 @@ function AppSwitcher({
         <button
           type="button"
           className={home ? "app-switch" : "app-wordmark"}
-          aria-label={MY_APPS}
+          aria-label={label}
           title={MY_APPS}
           aria-haspopup="dialog"
           onClick={onSwitch}

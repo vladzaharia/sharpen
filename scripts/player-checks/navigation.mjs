@@ -107,7 +107,7 @@ async function switchClub(browser, origin, output) {
   });
   await page.locator(".pgame").waitFor();
   const trigger = page.getByRole("button", {
-    name: "Switch server, Ice Owls",
+    name: "Switch server, Ice Owls, Blue Team",
     exact: true,
   });
   const header = page.locator(".app-header");
@@ -170,7 +170,10 @@ async function switchClub(browser, origin, output) {
   );
   assert.equal(
     await page
-      .getByRole("button", { name: "Switch server, Northshore" })
+      .getByRole("button", {
+        name: "Switch server, Northshore, Surge",
+        exact: true,
+      })
       .locator(".header-team > span:not(.crest)")
       .textContent(),
     "Surge",
@@ -306,12 +309,18 @@ export default async function ({ browser, origin, output }) {
         `Visible decisions at ${width}`,
       );
     }
-    const launch = header.getByRole("link", { name: "My apps" });
+    const launch = header.getByRole("link", {
+      name: "Stride, My apps",
+      exact: true,
+    });
     const rules = header.getByRole("link", { name: "Rules" });
     for (const trigger of [
       launch,
       rules,
-      header.getByRole("link", { name: "Account" }),
+      header.getByRole("link", {
+        name: `Account Jersey ${numeral}`,
+        exact: true,
+      }),
     ]) {
       const box = await trigger.boundingBox();
       assert.ok(box.width >= 44 && box.height >= 44);

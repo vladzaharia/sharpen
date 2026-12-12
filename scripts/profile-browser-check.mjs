@@ -2732,6 +2732,25 @@ try {
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
     const players = page.getByRole("list", { name: "Players" });
     await players.waitFor();
+    // A number plate doubles with the text and must stay inside its own cell.
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    assert.ok(
+      await players.locator(".list-row__lead > .jersey-disc").evaluateAll(
+        (plates) =>
+          plates.length > 0 &&
+          plates.every((plate) => {
+            const cell = plate.parentElement.getBoundingClientRect();
+            const disc = plate.getBoundingClientRect();
+            return disc.left >= cell.left - 1 && disc.right <= cell.right + 1;
+          }),
+      ),
+      `${device}: a jersey overlaps another column at double text size`,
+    );
+    await page.evaluate(() => {
+      document.documentElement.style.removeProperty("font-size");
+    });
     assert.equal(
       await players.getByRole("listitem").count(),
       playersFixture.players.length,
