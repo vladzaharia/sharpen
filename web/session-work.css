@@ -405,3 +405,117 @@
     padding-inline: var(--space-sm);
   }
 }
+
+@layer features {
+  .schedule-start {
+    display: flex;
+    flex-wrap: wrap;
+    gap: max(24px, var(--space));
+    align-items: start;
+  }
+  .schedule-start > .panel {
+    flex: 1.5 1 26rem;
+  }
+  .schedule-posting {
+    container: schedule-post / inline-size;
+    flex: 1 1 18rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  @container (min-width: 20.125rem) {
+    .schedule-start .repeat-fields:has(> .field:only-child) {
+      grid-column: 2;
+    }
+  }
+  @container (min-width: 20.125rem) and (max-width: 24rem) {
+    .schedule-start .repeat-fields select {
+      padding-inline: var(--space-sm) 1.6rem;
+      background-position: right 4px center;
+    }
+  }
+  @container schedule-post (min-width: 20rem) and (max-width: 25rem) {
+    .schedule-options.stack {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .schedule-options > details {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 48rem) {
+    .schedule-start {
+      gap: 14px;
+    }
+    .schedule-start > .panel,
+    .schedule-start .sched-grid,
+    .schedule-posting.stack {
+      gap: 10px;
+    }
+    .schedule-posting > h2 {
+      display: none;
+    }
+    .schedule-start .schedule-days .button {
+      padding-block: 5px;
+    }
+  }
+  .schedule-posting .sched-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .schedule-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .schedule-days .button {
+    padding: var(--space-sm) 0;
+    min-inline-size: 0;
+  }
+  .schedule-days .button[aria-pressed="true"] {
+    background: var(--ink);
+  }
+  .schedule-days .button[aria-pressed="true"] :is(.nr-day, b) {
+    color: var(--surface);
+  }
+  .schedule-start .field-suffix,
+  #schedule-form .field-suffix,
+  #import-form .field-suffix {
+    white-space: normal;
+    padding-inline: var(--space-sm);
+    max-inline-size: 60%;
+  }
+  #schedule-form .schedule-posting .field-suffix {
+    font-size: var(--text-sm);
+  }
+  @container (width < 326px) or (width < 20.375rem) {
+    .schedule-days {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  @container (max-width: 12rem) {
+    .schedule-days {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 2.75rem), 1fr));
+    }
+  }
+  @container (width < 20.125rem) {
+    .schedule-start .sched-grid,
+    .schedule-start .repeat-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .schedule-start .sched-grid .repeat-fields {
+      grid-column: 1 / -1;
+    }
+    .schedule-start .repeat-days {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 2.75rem), 1fr));
+    }
+  }
+  @container layer-screen (max-width: 22rem) {
+    :is(#schedule-form, #import-form, #edit-session-form)
+      :is(.repeat-fields, .sched-grid),
+    :is(#schedule-form, #import-form, #edit-session-form).sched-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    #schedule-form .repeat-days {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 2.75rem), 1fr));
+    }
+  }
+}
