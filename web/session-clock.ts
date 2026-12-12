@@ -1,32 +1,43 @@
 import { useEffect, useState } from "react";
+import { clock, gameDateTime, gameDay } from "../src/core/game-clock";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
-import { gameDay } from "./brand/clock";
-import { clock } from "./team/format";
+
+/** A rink's next calendar day can be 23 or 25 hours away. */
+export function nextRinkDay(now: number, zone = DEFAULT_TIMEZONE) {
+  return (
+    gameDateTime(now, zone).add({ days: 1 }).startOfDay().epochMilliseconds /
+    1000
+  );
+}
 
 export function useSessionClock(
   sessions: { startsAt: number; endsAt?: number; cancelled?: boolean }[],
+  zone = DEFAULT_TIMEZONE,
 ) {
   const [now, setNow] = useState(() => Date.now() / 1000);
+  const next = sessions.reduce(
+    (next, session) => {
+      if (session.cancelled) return next;
+      if (session.startsAt > now) next = Math.min(next, session.startsAt);
+      if (session.endsAt && session.endsAt > now)
+        next = Math.min(next, session.endsAt);
+      return next;
+    },
+    nextRinkDay(now, zone),
+  );
   useEffect(() => {
     const update = () => setNow(Date.now() / 1000);
-    const next = Math.min(
-      ...sessions
-        .map((s) => s.endsAt ?? s.startsAt)
-        .filter((end, i) => !sessions[i]?.cancelled && end > now),
+    const timer = window.setTimeout(
+      update,
+      Math.max(1, next * 1000 - Date.now()),
     );
-    const timer = Number.isFinite(next)
-      ? window.setTimeout(
-          update,
-          Math.min(2_147_483_647, Math.max(1, next * 1000 - Date.now())),
-        )
-      : undefined;
     document.addEventListener("visibilitychange", update);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [sessions, now]);
+  }, [next]);
   return now;
 }
 

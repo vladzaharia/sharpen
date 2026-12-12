@@ -1043,6 +1043,7 @@ export function HollowSelect({
   required,
   disabled,
   empty = "Choose hollow",
+  renderValue,
 }: {
   label: string;
   catalog: Hollow[];
@@ -1052,6 +1053,7 @@ export function HollowSelect({
   required?: boolean;
   disabled?: boolean;
   empty?: string;
+  renderValue?: (id: string) => ReactNode;
 }) {
   return (
     <SelectField
@@ -1063,9 +1065,10 @@ export function HollowSelect({
       }))}
       value={value}
       onValueChange={onChange}
-      renderValue={(id) => (
-        <HollowValue id={id} catalog={catalog} empty={empty} />
-      )}
+      renderValue={
+        renderValue ??
+        ((id) => <HollowValue id={id} catalog={catalog} empty={empty} />)
+      }
       name={name}
       required={required}
       disabled={disabled}

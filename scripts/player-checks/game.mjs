@@ -626,9 +626,10 @@ export default async function ({ browser, origin, output }) {
   // Answer: version rides along.
   await page.locator(".pgame-mine").getByText("Maybe", { exact: true }).click();
   await page
-    .getByText(/Maybe for \w+\./)
-    .first()
+    .locator(".pgame-mine")
+    .getByText(/^Maybe for \w+\.$/)
     .waitFor();
+  assert.equal(await page.getByText(/^Maybe for \w+\.$/).count(), 1);
   const answered = state.actions.at(-1);
   assert.equal(answered.action, "answer");
   assert.equal(answered.status, "maybe");

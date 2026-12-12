@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
@@ -15,10 +14,12 @@ import {
   SlidersHorizontal,
   UserRoundPlus,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { WALK_IN } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
+import { dayLabel, gameDateTime, gameDay } from "../../../src/core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import { DayBlock, SessionHero } from "../../brand";
 import {
   ApiError,
   appHref,
@@ -32,7 +33,7 @@ import { useEventRoster } from "../../event-reservations";
 import { SessionWork } from "../../event-view";
 import { ListRow, RowList } from "../../list";
 import { PlayerPicker } from "../../player";
-import { useSessionClock } from "../../session-clock";
+import { nextRinkDay, sessionWhen, useSessionClock } from "../../session-clock";
 import { WorkChoice, WorkStyles, type WorkTarget } from "../../sharpening";
 import {
   Button,
@@ -72,23 +73,13 @@ function savedTarget(saved: unknown): WorkTarget | undefined {
     return { kind: "event", id: value.id };
 }
 
-/** Keep a shift that crosses midnight. Never retarget an open form as the next shift begins. */
-function todaysSession(data: SharpeningEvents): WorkTarget | undefined {
-  const now = Temporal.Now.zonedDateTimeISO(data.timeZone ?? DEFAULT_TIMEZONE);
-  const tomorrow = now.startOfDay().add({ days: 1 }).epochMilliseconds;
-  const next = data.events.find(
-    (item) =>
-      item.startsAt * 1000 < tomorrow &&
-      item.endsAt * 1000 > now.epochMilliseconds,
-  );
-  return next ? { kind: "event", id: next.id } : undefined;
-}
-
 function GrindHeader({
   direct,
   onSessions,
   walkIn,
+  listing,
 }: {
+  listing?: boolean;
   direct?: boolean;
   onSessions?: () => void;
   walkIn?: boolean;
@@ -115,15 +106,27 @@ function GrindHeader({
       nav={
         onSessions && (
           <AppNav label={APP_NAMES.sharpening}>
-            <button
-              type="button"
-              aria-current={walkIn ? undefined : "page"}
-              aria-haspopup="dialog"
-              onClick={onSessions}
-            >
-              <ClipboardList aria-hidden />
-              <span>Session</span>
-            </button>
+            {listing ? (
+              <Link
+                to="/apps/sharpening"
+                aria-current="page"
+                search={scopedSearch(search, guild)}
+                onClick={onSessions}
+              >
+                <ClipboardList aria-hidden />
+                <span>Session</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                aria-current={walkIn ? undefined : "page"}
+                aria-haspopup="dialog"
+                onClick={onSessions}
+              >
+                <ClipboardList aria-hidden />
+                <span>Session</span>
+              </button>
+            )}
             <Link
               to="/apps/sharpening"
               activeOptions={{ exact: true, includeSearch: true }}
@@ -246,16 +249,86 @@ function SessionList({
 }) {
   if (!events.length) return <Empty>No upcoming sessions.</Empty>;
   return (
-    <RowList label="Upcoming sessions" cells={{ last: true }}>
-      {events.map((item) => (
-        <ListRow
-          key={item.id}
-          name={item.description}
-          meta={when(item.startsAt, zone)}
-          open={<button type="button" onClick={() => onChoose(item.id)} />}
-        />
-      ))}
-    </RowList>
+    <div className="shift-list">
+      <RowList label="Upcoming sessions" cells={{ lead: true, last: true }}>
+        {events.map((item) => {
+          const local = gameDateTime(item.startsAt, zone ?? DEFAULT_TIMEZONE);
+          const weekday = local.toLocaleString("en-US", { weekday: "short" });
+          return (
+            <ListRow
+              key={item.id}
+              name={item.description}
+              lead={<DayBlock weekday={weekday} date={local.day} />}
+              meta={when(item.startsAt, zone)}
+              open={<button type="button" onClick={() => onChoose(item.id)} />}
+            />
+          );
+        })}
+      </RowList>
+    </div>
+  );
+}
+
+function UpcomingSessions({
+  header,
+  events,
+  zone = DEFAULT_TIMEZONE,
+  now,
+  warning,
+  onChoose,
+}: {
+  header: ReactNode;
+  events: Sessions;
+  zone?: string;
+  now: number;
+  warning: ReactNode;
+  onChoose: (id: string) => void;
+}) {
+  const [first, ...later] = events;
+  const date = first && dayLabel(first.startsAt, zone);
+  return (
+    <AppShell
+      app="sharpening"
+      title={APP_NAMES.sharpening}
+      label={APP_NAMES.sharpening}
+      header={header}
+    >
+      <WorkStyles />
+      <AppPage>
+        {first ? (
+          <SessionHero
+            title={first.description}
+            when={sessionWhen(first, now, zone)}
+            under={
+              <div className="grind-next">
+                <span>
+                  <CalendarDays size={18} aria-hidden />
+                  {gameDay(first.startsAt, now, zone) === date
+                    ? "Next session"
+                    : date}
+                </span>
+                <Button variant="primary" onClick={() => onChoose(first.id)}>
+                  Open session
+                </Button>
+              </div>
+            }
+          />
+        ) : (
+          <SessionHero title="Sessions" when="No upcoming sessions." />
+        )}
+        {(warning || later.length > 0) && (
+          <div className="app-content grind-later">
+            {warning}
+            {later.length > 0 && (
+              <>
+                <h2>Later sessions</h2>
+                <SessionList events={later} zone={zone} onChoose={onChoose} />
+              </>
+            )}
+          </div>
+        )}
+      </AppPage>
+    </AppShell>
   );
 }
 
@@ -272,14 +345,44 @@ function WorkSurface({
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const storeKey = runKey("sharpening", data.operatorId, guild);
-  const now = useSessionClock(data.events);
-  const upcoming = data.events.filter((item) => item.endsAt > now);
+  const now = useSessionClock(data.events, data.timeZone);
+  const tomorrow = nextRinkDay(now, data.timeZone);
+  const day = useRef(tomorrow);
+  const upcoming = data.events
+    .filter((item) => item.endsAt > now)
+    .sort((a, b) => a.startsAt - b.startsAt);
+  const today = upcoming.find((item) => item.startsAt < tomorrow)?.id;
   const [sessions, setSessions] = useState(false);
   const [initial, setTarget] = useState<WorkTarget | undefined>(() => {
     if (directCode) return storedRun(storeKey, savedTarget, data.timeZone);
     if (search.walkin === "1") return { kind: "adhoc" };
-    return todaysSession(data);
+    return today ? { kind: "event", id: today } : undefined;
   });
+  // Bind automatic opening to the first eligible shift. Never retarget a selected session or edit.
+  useEffect(() => {
+    if (day.current !== tomorrow) {
+      day.current = tomorrow;
+      refresh();
+    }
+    if (
+      !initial &&
+      !directCode &&
+      !search.event &&
+      !search.walkin &&
+      today &&
+      !sessions
+    )
+      setTarget({ kind: "event", id: today });
+  }, [
+    today,
+    tomorrow,
+    refresh,
+    initial,
+    directCode,
+    search.event,
+    search.walkin,
+    sessions,
+  ]);
   const target: WorkTarget | undefined =
     !directCode && search.event ? { kind: "event", id: search.event } : initial;
   const [choice, setChoice] = useState<WorkTarget | undefined>();
@@ -302,13 +405,16 @@ function WorkSurface({
   const header = (
     <GrindHeader
       direct={Boolean(directCode)}
+      listing={!target || Boolean(unavailable)}
       onSessions={
         directCode
           ? undefined
-          : () => {
-              refresh();
-              setSessions(true);
-            }
+          : !target || unavailable
+            ? refresh
+            : () => {
+                refresh();
+                setSessions(true);
+              }
       }
       walkIn={target?.kind === "adhoc"}
     />
@@ -345,55 +451,46 @@ function WorkSurface({
     <Notice tone="warning">This session is no longer available.</Notice>
   );
   if (!target || unavailable) {
+    if (!directCode)
+      return (
+        <UpcomingSessions
+          header={header}
+          events={available}
+          zone={data.timeZone}
+          now={now}
+          warning={warning}
+          onChoose={choose}
+        />
+      );
     const valid =
       choice?.kind === "adhoc" ||
       (choice?.kind === "event" && available.some((e) => e.id === choice.id));
     return (
       <GrindPage header={header}>
-        {directCode ? (
-          <>
-            <PageHeading title="Skate label" />
-            {warning}
-            <Form
-              className="stack"
-              aria-label="Open label"
-              onSubmit={(submit) => {
-                formData(submit);
-                if (!valid || !choice) return;
-                rememberRun(storeKey, choice, data.timeZone);
-                setTarget(choice);
-              }}
-            >
-              <WorkChoice
-                target={choice}
-                events={available.map((e) => ({
-                  id: e.id,
-                  name: `${e.description} · ${when(e.startsAt, data.timeZone)}`,
-                }))}
-                onChange={setChoice}
-              />
-              <Button variant="primary" type="submit" disabled={!valid}>
-                <ScanLine size={18} aria-hidden /> Open label
-              </Button>
-            </Form>
-          </>
-        ) : (
-          <>
-            <PageHeading title="Sessions">
-              <Link
-                className="button button--primary"
-                to="/apps/sharpening"
-                search={scopedSearch(search, guild, { walkin: "1" })}
-              >
-                <UserRoundPlus size={18} aria-hidden />
-                {WALK_IN}
-              </Link>
-            </PageHeading>
-            {warning}
-            {list}
-            {chooser}
-          </>
-        )}
+        <PageHeading title="Skate label" />
+        {warning}
+        <Form
+          className="stack"
+          aria-label="Open label"
+          onSubmit={(submit) => {
+            formData(submit);
+            if (!valid || !choice) return;
+            rememberRun(storeKey, choice, data.timeZone);
+            setTarget(choice);
+          }}
+        >
+          <WorkChoice
+            target={choice}
+            events={available.map((e) => ({
+              id: e.id,
+              name: `${e.description} · ${when(e.startsAt, data.timeZone)}`,
+            }))}
+            onChange={setChoice}
+          />
+          <Button variant="primary" type="submit" disabled={!valid}>
+            <ScanLine size={18} aria-hidden /> Open label
+          </Button>
+        </Form>
       </GrindPage>
     );
   }

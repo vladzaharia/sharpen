@@ -3969,11 +3969,30 @@ try {
     await screenshot("label-design");
 
     async function chooseSession(eventId) {
-      await page.getByRole("button", { name: "Session", exact: true }).click();
-      const list = page.getByRole("dialog", { name: "Sessions", exact: true });
       const title = upcoming.find((event) => event.id === eventId).description;
-      await list.getByRole("button", { name: title, exact: true }).click();
+      const nav = page.getByRole("navigation", { name: "Grind", exact: true });
+      await nav.waitFor();
+      const session = nav.getByRole("button", { name: "Session", exact: true });
+      if (await session.count()) {
+        await session.click();
+        const list = page.getByRole("dialog", {
+          name: "Sessions",
+          exact: true,
+        });
+        await list.getByRole("button", { name: title, exact: true }).click();
+      } else if (
+        await page.getByRole("heading", { name: title, exact: true }).count()
+      ) {
+        await page
+          .getByRole("button", { name: "Open session", exact: true })
+          .click();
+      } else {
+        await page.getByRole("button", { name: title, exact: true }).click();
+      }
       await page.getByRole("heading", { name: title, exact: true }).waitFor();
+      await page
+        .getByRole("heading", { name: "Skates", exact: true })
+        .waitFor();
     }
     async function chooseRun(kind, eventId, entry, capture) {
       if (entry !== "Open label") {
@@ -4013,7 +4032,10 @@ try {
       name: "Sharpening instructions",
     });
     const displayedRing = instructions.locator("img");
-    const displayedPasses = instructions.locator(".scan-passes dd");
+    const displayedPasses = instructions.getByRole("spinbutton", {
+      name: "Passes per blade",
+      exact: true,
+    });
     const jersey = review.getByRole("img", { name: "Jersey 87", exact: true });
     await assertReadable(page, ".work-player .jersey-disc", "jersey number");
     assert.equal(await jersey.textContent(), "87");
@@ -4025,17 +4047,28 @@ try {
       await displayedRing.getAttribute("src"),
       "/ring-icons/radius-5_8.webp",
     );
-    assert.equal(await displayedPasses.textContent(), "10");
-    assert.equal(
-      await instructions.locator(".scan-ring dt").textContent(),
-      "Hollow",
-    );
+    assert.equal(await displayedPasses.inputValue(), "10");
+    await instructions
+      .getByRole("combobox", { name: "Actual hollow", exact: true })
+      .waitFor();
     const size = await instructions
       .locator(".scan-ring strong")
       .evaluate((text) => parseFloat(getComputedStyle(text).fontSize));
     assert.ok(size >= 39);
     assert.ok((await displayedRing.boundingBox()).width >= 55);
     await screenshot("scan-booking");
+    assert.equal(await review.getByRole("combobox").count(), 1);
+    const completeBox = await review
+      .getByRole("button", { name: "Complete reservation", exact: true })
+      .boundingBox();
+    const skipBox = await review
+      .getByRole("button", { name: "Not sharpened", exact: true })
+      .boundingBox();
+    assert.ok(
+      skipBox.y >= completeBox.y + completeBox.height &&
+        skipBox.y + skipBox.height <= height,
+    );
+    await review.getByText("Player hollows", { exact: true }).click();
     const preferredField = review.getByRole("combobox", {
       name: "Preferred hollow",
       exact: true,
@@ -4078,10 +4111,9 @@ try {
       await displayedRing.getAttribute("src"),
       "/ring-icons/fire-1_2.webp",
     );
-    assert.equal(
-      await instructions.locator(".scan-ring dt").textContent(),
-      "Hollow",
-    );
+    await instructions
+      .getByRole("combobox", { name: "Actual hollow", exact: true })
+      .waitFor();
     const before = writes.length;
     assert.equal(await review.getByRole("radio").count(), 0);
     await review.getByRole("button", { name: "Complete reservation" }).click();
@@ -4294,11 +4326,10 @@ try {
     assert.equal(hollowsSaved.action, "profile-hollows");
     assert.equal(hollowsSaved.currentHollow, "fire-1_2");
     assert(await recordWork.isEnabled());
-    assert.equal(await displayedPasses.textContent(), "6");
-    assert.equal(
-      await instructions.locator(".scan-ring dt").textContent(),
-      "Hollow",
-    );
+    assert.equal(await displayedPasses.inputValue(), "6");
+    await instructions
+      .getByRole("combobox", { name: "Actual hollow", exact: true })
+      .waitFor();
     await screenshot("scan-confirmed-walk-in");
     await preferredField.click();
     await page.getByRole("option", { name: '5/8"', exact: true }).click();
