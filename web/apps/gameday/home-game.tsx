@@ -1,220 +1,54 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, Clock } from "lucide-react";
-import { useMemo, useRef } from "react";
-import { RULES_TITLE, SUBS, SUSPENDED } from "../../../src/copy";
-import { CapacityTicks } from "../../brand";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
+import { useRef } from "react";
+import { SUSPENDED } from "../../../src/copy";
+import { plural } from "../../team/format";
 import { scopedSearch } from "../../workspace";
+import { AppPage } from "../shell";
 import { hasNeeds, NeedRows } from "./alerts";
-import type { Home } from "./data";
+import { type Home, useGameRead } from "./data";
 import { DutiesPanel } from "./duties";
+import type { ScreenProps } from "./frame";
 import { ListNudge } from "./game-actions";
 import { GameChanges } from "./game-changes";
-import { Facts, Hero, useNow } from "./hero";
-import { effectiveLineup } from "./lineup-model";
+import { OpenGame } from "./gameday";
+import { Hero, useNow } from "./hero";
+import { ListFailure, Page } from "./home";
 import { arrival, type Game } from "./ops";
 import { Jersey } from "./parts";
-import { defaultStep, type GameStep, Steps, stepStarts } from "./steps";
+import { RollCall } from "./roll-call";
+import { defaultStep, type GameStep, Steps } from "./steps";
+import { RinkPanel } from "./tactics";
 import { WatchPanel } from "./watch-panel";
 
 type Today = NonNullable<Home["today"]>;
-type DayGame = Today & { timeZone: string };
-
-const OPEN = {
-  lineup: "Open lineup",
-  roll: "Open roll call",
-  after: "Open wrap-up",
-};
-
-const countdown = (seconds: number) => {
-  const minutes = Math.max(1, Math.ceil(seconds / 60));
-  return minutes < 60
-    ? `${minutes} min`
-    : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
-};
-
-/** What the dock says on a game day: when the next step opens, or where the game stands. */
-function dockWords(game: DayGame, step: GameStep, now: number) {
-  const starts = stepStarts(game);
-  if (step === "lineup")
-    return `Roll call in ${countdown(starts.roll - now / 1000)}`;
-  if (step === "roll")
-    return `${game.standing.in} in · ${game.standing.noReply} no reply`;
-  const { result } = game;
-  return result?.result
-    ? `${result.result} ${result.goalsFor}–${result.goalsAgainst}`
-    : "Game over";
-}
-
-/** The way into the game at the step it is on, with one line on where it stands. */
-function useOpen(game: DayGame, guild: string) {
-  const now = useNow();
-  const step = defaultStep(game, now);
-  return {
-    words: dockWords(game, step, now),
-    link: (
-      <Link
-        className="button button--primary"
-        to="/apps/gameday/$gameId"
-        params={{ gameId: game.id }}
-        search={scopedSearch({}, guild, { tab: step })}
-      >
-        {OPEN[step]}
-      </Link>
-    ),
-  };
-}
-
-/** The dock of a game day on a phone or tablet: one line, then the way into the game. */
-export function HomeGameDock({
-  game,
-  guild,
-}: {
-  game: DayGame;
-  guild: string;
-}) {
-  const open = useOpen(game, guild);
-  return (
-    <>
-      <div
-        className="gd-dock-line"
-        data-line="quiet"
-        data-tour-clear
-        data-home
-        role="status"
-      >
-        <Clock size={16} aria-hidden />
-        <span className="gd-dock-text">{open.words}</span>
-      </div>
-      <div className="scan-footer">
-        <div className="scan-primary">{open.link}</div>
-      </div>
-    </>
-  );
-}
-
-/** The same line and button in the header, from desktop width. */
-export function HomeGameHead({
-  game,
-  guild,
-}: {
-  game: DayGame;
-  guild: string;
-}) {
-  const open = useOpen(game, guild);
-  return (
-    <div className="gd-head-open">
-      <span className="gd-head-words">
-        <Clock size={16} aria-hidden />
-        {open.words}
-      </span>
-      {open.link}
-    </div>
-  );
-}
-
-const TITLES: [RegExp, (n: string) => string][] = [
-  [/^Goalie$/, () => "In goal"],
-  [/^Line (\d+)$/, (n) => `L${n}`],
-  [/^Pair (\d+)$/, (n) => `D${n}`],
-];
-const rowLabel = (title: string) => {
-  for (const [pattern, words] of TITLES) {
-    const found = pattern.exec(title);
-    if (found) return words(found[1] ?? "");
-  }
-  return null;
-};
-
-/** The lineup as it stands, to read: lines and pairs with their players, and who is out. */
-function LineupPanel({ game }: { game: DayGame }) {
-  const view = game as unknown as Game;
-  const people = useMemo(
-    () => new Map(game.people.map((person) => [person.id, person])),
-    [game.people],
-  );
-  const groups = useMemo(() => effectiveLineup(view, []).groups, [view]);
-  const shown = groups.flatMap((group) => {
-    const label = rowLabel(group.title);
-    return label ? [{ ...group, label }] : [];
-  });
-  const skaters = shown.filter(({ title }) => !/^Goalie/.test(title));
-  const places = skaters.flatMap(({ rows }) => rows);
-  const out = game.answers.flatMap((answer) => {
-    const person = people.get(answer.personId);
-    return answer.status === "out" && person ? [person] : [];
-  });
-  return (
-    <section
-      className="player-panel gd-panel gd-lineup"
-      aria-label="Lineup"
-      data-tour="gd-who"
-    >
-      <header className="gd-panel-head">
-        <CapacityTicks
-          label="Skaters"
-          filled={places.filter((row) => row.personId).length}
-          capacity={places.length}
-        />
-      </header>
-      <ul className="gd-lines">
-        {shown.map((group) => (
-          <li key={group.title} className="gd-line" data-kind={group.label[0]}>
-            <span className="gd-line-label">{group.label}</span>
-            {group.rows.map((row, at) => {
-              const person = row.personId ? people.get(row.personId) : null;
-              return (
-                <span
-                  key={row.slot}
-                  className="gd-cell"
-                  data-pair={
-                    group.label[0] === "D" ? (at === 0 ? "l" : "r") : undefined
-                  }
-                >
-                  <Jersey number={person?.number} size={24} />
-                  <span className={person ? undefined : "gd-open"}>
-                    {person?.name ?? "Open"}
-                  </span>
-                </span>
-              );
-            })}
-          </li>
-        ))}
-        {out.length > 0 && (
-          <li className="gd-line gd-line--out">
-            <span className="gd-line-label">Out</span>
-            {out.map((person) => (
-              <span key={person.id} className="gd-cell">
-                <Jersey number={person.number} size={24} />
-                <span>{person.name}</span>
-              </span>
-            ))}
-          </li>
-        )}
-      </ul>
-    </section>
-  );
-}
+type DayGame = Game & { standing: Today["standing"] };
 
 /** Who the Captain still has to chase: maybes, players who have not replied, and who is running late. */
 function NeedsPanel({
   game,
   guild,
   online,
+  roll,
 }: {
+  roll: boolean;
   game: DayGame;
   guild: string;
   online: boolean;
 }) {
+  const search = useSearch({ strict: false });
   const people = new Map(game.people.map((person) => [person.id, person]));
   const maybe = game.answers.flatMap((answer) => {
     const person = people.get(answer.personId);
     return answer.status === "maybe" && person ? [person] : [];
   });
-  const late = game.answers.flatMap((answer) => {
-    const person = people.get(answer.personId);
-    const timing = arrival(answer);
-    return timing && person ? [{ person, timing }] : [];
-  });
+  const late = roll
+    ? []
+    : game.answers.flatMap((answer) => {
+        const person = people.get(answer.personId);
+        const timing = arrival(answer);
+        return timing && person ? [{ person, timing }] : [];
+      });
   const { nudge } = game.standing;
   // Once an alert has been here, the panel stays while it is answered, so the page never jumps.
   const alerted = useRef(false);
@@ -234,7 +68,7 @@ function NeedsPanel({
       aria-labelledby="needs-you"
     >
       <header className="gd-panel-head">
-        <h3 id="needs-you">Needs you</h3>
+        <h2 id="needs-you">Needs you</h2>
       </header>
       <ul className="gd-need-rows">
         <NeedRows game={game} guild={guild} online={online} />
@@ -282,7 +116,7 @@ function NeedsPanel({
               className="gd-need-link"
               to="/apps/gameday/team/$view"
               params={{ view: "discipline" }}
-              search={scopedSearch({}, guild, { team: game.teamId })}
+              search={scopedSearch(search, guild, { team: game.teamId })}
             >
               <span className="gd-line-label">{SUSPENDED}</span>
               <span className="gd-cells">
@@ -312,7 +146,8 @@ function NeedsPanel({
   );
 }
 
-/** Home on a game day: the game, its steps and lineup, who needs the Captain, and the way to Games and Players. */
+/** A current game is still Home. Poll Home once and let direct links, saves,
+ * offline replay and the captain's actions use the same game revision. */
 export function HomeGame({
   home,
   today,
@@ -324,88 +159,138 @@ export function HomeGame({
   guild: string;
   online: boolean;
 }) {
-  const game: DayGame = { ...today, timeZone: home.timeZone };
-  const now = useNow();
-  const navigate = useNavigate();
-  const step = defaultStep(game, now);
-  const open = (next: GameStep) =>
-    void navigate({
-      to: "/apps/gameday/$gameId",
-      params: { gameId: game.id },
-      search: scopedSearch({}, guild, { tab: next }),
-    });
-  const views = scopedSearch({}, guild, { team: home.team.id });
+  const search = useSearch({ strict: false });
+  const gameRead = useGameRead(guild, today.id, false, true);
+  const game = gameRead.data;
+  if (
+    gameRead.error &&
+    (!game ||
+      ("status" in gameRead.error &&
+        [401, 403, 404].includes(Number(gameRead.error.status))))
+  ) {
+    return (
+      <Page>
+        <ListFailure
+          online={online}
+          error={gameRead.error}
+          retry={() => void gameRead.refetch()}
+        />
+      </Page>
+    );
+  }
+  const current =
+    game &&
+    game.teamId === home.team.id &&
+    game.viewer.discordId === home.viewer.discordId &&
+    game.revision >= today.revision
+      ? game
+      : {
+          ...today,
+          guildId: guild,
+          viewer: home.viewer,
+          csrf: home.csrf,
+          timeZone: home.timeZone,
+        };
   return (
-    <div className="gd-day">
-      <div className="gd-day-hero">
-        <div className="gd-hero">
-          <Hero game={game} />
+    <OpenGame
+      game={current}
+      guild={guild}
+      online={online}
+      exit={{
+        to: "/apps/gameday",
+        search: scopedSearch(search, guild, { team: home.team.id }),
+      }}
+      renderHome={(props) => <Day props={props} standing={today.standing} />}
+    />
+  );
+}
+
+function Day({
+  props,
+  standing,
+}: {
+  props: ScreenProps;
+  standing: Today["standing"];
+}) {
+  const { game, guild, online } = props;
+  const now = useNow();
+  const step = defaultStep(game, now);
+  const roll = step === "roll";
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false });
+  const open = (tab: GameStep) => ({
+    to: "/apps/gameday/$gameId" as const,
+    params: { gameId: game.id },
+    search: scopedSearch(search, guild, { tab }),
+  });
+  const screen = {
+    ...props,
+    step,
+    onStep: (tab: GameStep) => void navigate(open(tab)),
+  };
+  const details = (
+    <>
+      <NeedsPanel
+        game={{ ...game, standing }}
+        guild={guild}
+        online={online}
+        roll={roll}
+      />
+      <DutiesPanel
+        guild={guild}
+        team={game.teamId}
+        gameId={game.id}
+        count={standing.duties}
+        people={game.people.map(({ id, name, number }) => ({
+          id,
+          name,
+          number,
+        }))}
+      />
+      <WatchPanel
+        players={game.watch}
+        before={now / 1000 < game.startsAt && game.status === "scheduled"}
+      />
+    </>
+  );
+  return (
+    <AppPage className="gd-page">
+      <Hero game={game} />
+      <div className="app-content gd-work">
+        <GameChanges props={screen} />
+        <div className="gd-frame" data-aside="">
+          <div className="gd-main">
+            {roll ? (
+              <RollCall {...screen} />
+            ) : (
+              <>
+                <div className="gd-day-open" data-tour="gd-who">
+                  <h2>
+                    {step === "after"
+                      ? game.result?.result || "Game over"
+                      : `${plural(standing.in, "player")} in`}
+                  </h2>
+                  <Link className="button button--primary" {...open(step)}>
+                    {step === "after" ? "Open wrap-up" : "Open lineup"}{" "}
+                    <ArrowRight aria-hidden size={18} />
+                  </Link>
+                </div>
+                <Steps step={step} onStep={screen.onStep} game={game} />
+                {details}
+              </>
+            )}
+          </div>
+          <aside className="gd-aside">
+            {game.roster && <RinkPanel props={screen} />}
+            {roll && (
+              <>
+                <Steps step={step} onStep={screen.onStep} game={game} />
+                {details}
+              </>
+            )}
+          </aside>
         </div>
-        <Facts game={game} />
-        <GameChanges game={game} guild={guild} />
       </div>
-      <div className="gd-day-steps">
-        <Steps step={step} onStep={open} game={game} />
-      </div>
-      {game.roster && <LineupPanel game={game} />}
-      <div className="gd-side">
-        <NeedsPanel game={game} guild={guild} online={online} />
-        <DutiesPanel
-          guild={guild}
-          team={home.team.id}
-          gameId={game.id}
-          count={game.standing.duties}
-          people={game.people.map((person) => ({
-            id: person.id,
-            name: person.name,
-            number: person.number,
-          }))}
-        />
-        <WatchPanel
-          players={game.watch}
-          before={now / 1000 < game.startsAt && game.status === "scheduled"}
-        />
-      </div>
-      <nav className="player-panel gd-nav" aria-label="Team">
-        <Link
-          className="gd-nav-row"
-          to="/apps/gameday/team/$view"
-          params={{ view: "games" }}
-          search={views}
-        >
-          <strong>Games</strong>
-          <ChevronRight size={18} aria-hidden />
-        </Link>
-        <Link
-          className="gd-nav-row"
-          to="/apps/gameday/team/$view"
-          params={{ view: "players" }}
-          search={views}
-        >
-          <strong>Players</strong>
-          <span className="gd-count">{home.players}</span>
-          <ChevronRight size={18} aria-hidden />
-        </Link>
-        <Link
-          className="gd-nav-row"
-          to="/apps/gameday/team/$view"
-          params={{ view: "subs" }}
-          search={views}
-        >
-          <strong>{SUBS}</strong>
-          <span className="gd-count">{home.subs}</span>
-          <ChevronRight size={18} aria-hidden />
-        </Link>
-        <Link
-          className="gd-nav-row"
-          to="/apps/gameday/team/$view"
-          params={{ view: "rules" }}
-          search={views}
-        >
-          <strong>{RULES_TITLE}</strong>
-          <ChevronRight size={18} aria-hidden />
-        </Link>
-      </nav>
-    </div>
+    </AppPage>
   );
 }

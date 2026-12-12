@@ -160,7 +160,7 @@ export async function run(h, size) {
       `${name}: the dock keeps its size and place in ${key} as in ${first[0]}`,
     );
 
-  // The states: a game that is gone and a view that is not there lead back to Home, never to Apps.
+  // The states: a game that is gone and a view that is not there offer a direct path Home and one app switcher.
   for (const [path, text] of [
     ["/nope", "Game not found."],
     ["/team/nope", "Page not found."],
@@ -171,7 +171,7 @@ export async function run(h, size) {
     await t.page.getByText(text).waitFor();
     assert.equal(
       await t.page.getByRole("link", { name: "My apps" }).count(),
-      0,
+      1,
     );
     await shot(t, `state-${path.split("/").pop()}`);
     await t.page.getByRole("link", { name: "Back to Home" }).click();
@@ -202,19 +202,23 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(url());
-    const choice = (name) => t.page.locator(".gd-choice", { hasText: name });
+    const choice = (name) =>
+      t.page.getByRole("button", { name: `Team: ${name}` });
     await choice("Blue Team").waitFor();
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     await noOverflow(t, "team switch");
     await shot(t, "team-blue");
-    await choice("Red Team").click();
+    await choice("Blue Team").click();
+    await t.page.getByRole("radio", { name: /Red Team/ }).click();
+    await t.page.waitForURL(/team=t2/);
     assert.match(t.page.url(), /team=t2/);
     await t.page.getByText("Hawks", { exact: true }).waitFor();
     await shot(t, "team-red");
     await t.page.goto(url());
+    await choice("Red Team").click();
     assert.equal(
-      await choice("Red Team").getAttribute("aria-pressed"),
-      "true",
+      await t.page.getByRole("radio", { name: /Red Team/ }).isChecked(),
+      true,
       "the pick is remembered",
     );
     await t.context.close();

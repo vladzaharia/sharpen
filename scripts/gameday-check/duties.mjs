@@ -107,17 +107,21 @@ export async function run(h, size) {
     const t = await open(size);
     await serve(t, { read: fresh(), gate });
     await t.page.goto(url());
-    const nav = t.page.getByRole("link", { name: /Games/ }).first();
+    const nav = t.page.locator(".gd-duties");
     await t.page.locator(".gd-duty[data-waiting]").first().waitFor();
     const spot = () =>
       nav.evaluate((el) => {
         const box = el.getBoundingClientRect();
-        return { x: box.x, y: box.y };
+        return { x: box.x, y: box.y, bottom: box.bottom };
       });
     const reserved = await spot();
     release();
     await t.page.locator(".gd-duty-name").first().waitFor();
-    assert.deepEqual(await spot(), reserved, "the nav does not move");
+    assert.deepEqual(
+      await spot(),
+      reserved,
+      "the duties panel reserves its space",
+    );
     await t.context.close();
   }
 
@@ -166,7 +170,7 @@ export async function run(h, size) {
         const { x, y, width, height } = el.getBoundingClientRect();
         return { x: x - top.x, y: y - top.y, width, height };
       });
-    const nav = t.page.getByRole("link", { name: /Games/ }).first();
+    const nav = t.page.locator(".gd-duties");
     const before = {
       button: await place(water.getByRole("button")),
       nav: await place(nav),
@@ -345,7 +349,7 @@ export async function run(h, size) {
     );
     await t.page.goto(url());
     await asked;
-    await t.page.locator(".gd-day").waitFor();
+    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     assert.equal(await t.page.locator(".gd-duties").count(), 0);
     assert.equal(
       await t.page.getByRole("heading", { name: "Duties" }).count(),

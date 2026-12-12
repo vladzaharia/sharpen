@@ -37,7 +37,7 @@ export async function run(h, size) {
       s.games = [game("g1", { watch: [] })];
     });
     await t.page.goto(url());
-    await t.page.locator(".gd-day").waitFor();
+    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     assert.equal(await t.page.getByText("Players to look out for").count(), 0);
     assert.equal(await t.page.locator(".gd-watch").count(), 0);
     await noOverflow(t, "watch none");

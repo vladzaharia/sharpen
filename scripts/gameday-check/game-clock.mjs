@@ -64,9 +64,16 @@ export async function run(h, size) {
     const find = p.getByRole("link", { name: "Find goalie" });
     await roll.waitFor();
     await find.waitFor();
-    await p.getByText("Goalie out · Dana Cruz").waitFor();
+    await p
+      .locator(".gd-decision")
+      .getByRole("heading", { name: "Goalie out" })
+      .waitFor();
+    await p
+      .locator(".gd-decision")
+      .getByText(/^Dana Cruz ·/)
+      .waitFor();
     await p.getByText("15 minutes late", { exact: true }).waitFor();
-    await p.getByText(/4 available · 8 minutes left to ask/).waitFor();
+    await p.getByText(/4 eligible · 8 minutes left to ask/).waitFor();
     const target = new URL(await find.getAttribute("href"), p.url());
     assert.equal(target.pathname, "/apps/gameday/team/find-sub");
     assert.deepEqual(
@@ -81,11 +88,21 @@ export async function run(h, size) {
       .getByText(/15 minutes late/)
       .waitFor();
     await p.getByRole("button", { name: "1 alert" }).waitFor();
-    await p.getByText("Goalie out · Dana Cruz").waitFor();
+    await p
+      .locator(".gd-decision")
+      .getByRole("heading", { name: "Goalie out" })
+      .waitFor();
+    await p
+      .locator(".gd-decision")
+      .getByText(/^Dana Cruz ·/)
+      .waitFor();
     await p.getByText(/8 minutes left to ask/).waitFor();
     await shot(t, "urgent-roll");
     await find.click();
-    await p.getByText(/8 minutes left to ask/).waitFor();
+    await p
+      .getByRole("dialog")
+      .getByText(/8 minutes left to ask/)
+      .waitFor();
     const order = p.getByRole("button", { name: "Ask in order" });
     await order.click();
     await order.hover();
@@ -105,14 +122,20 @@ export async function run(h, size) {
       true,
       "The selected mode keeps its contrast on hover",
     );
-    await p.getByText(/8 minutes left to ask/).waitFor();
+    await p
+      .getByRole("dialog")
+      .getByText(/8 minutes left to ask/)
+      .waitFor();
     assert.doesNotMatch(
       await p.locator(".gd-find-gets").textContent(),
       /20 minutes each/,
     );
     await shot(t, "urgent-order");
     await p.getByRole("button", { name: "Start asking" }).click();
-    await p.getByText(/^Asking Ann until/).waitFor();
+    await p
+      .getByRole("dialog")
+      .getByText(/^Asking Ann until/)
+      .waitFor();
     assert.equal(fake.state.posts.length, 1);
     const request = fake.state.posts[0];
     assert.deepEqual(
@@ -120,11 +143,14 @@ export async function run(h, size) {
       ["t1", "g1", "goalie", "order"],
     );
     await p.clock.fastForward(8 * minute * 1000);
-    await p.getByText("Too close to the game to ask.").waitFor();
+    await p
+      .getByRole("dialog")
+      .getByText("Too close to the game to ask.")
+      .waitFor();
     assert.ok(
       await p.getByRole("button", { name: "Start asking" }).isDisabled(),
     );
-    assert.equal(await p.getByText("Up now").count(), 0);
+    assert.equal(await p.getByRole("dialog").getByText("Up now").count(), 0);
     assert.equal(
       await p.getByRole("button", { name: "Stop asking" }).count(),
       0,
@@ -146,7 +172,10 @@ export async function run(h, size) {
     await p.getByText(/1 hour each/).waitFor();
     await p.clock.fastForward(4 * minute * 1000);
     await p.getByText(/20 minutes each/).waitFor();
-    await p.getByText(/15 minutes late/).waitFor();
+    await p
+      .locator(".player-row", { hasText: "Jo Park" })
+      .getByText(/15 minutes late/)
+      .waitFor();
     assert.equal(fake.state.posts.length, 0);
     await t.context.close();
   }
@@ -161,7 +190,10 @@ export async function run(h, size) {
     await p.goto(url());
     await p.getByRole("link", { name: "Find goalie" }).click();
     await p.getByRole("button", { name: "Start asking" }).click();
-    await p.getByText("Asking everyone").waitFor();
+    await p
+      .getByRole("dialog")
+      .getByText("Asking everyone", { exact: true })
+      .waitFor();
     const winner = fake.who("s1");
     const ask = fake.state.asks[0];
     ask.state = "filled";
@@ -190,15 +222,23 @@ export async function run(h, size) {
     t.server.revision++;
     await p.clock.fastForward(11_000);
     await p.getByText("Accepted", { exact: true }).waitFor();
-    await p.getByRole("link", { name: "Review lineup" }).click();
+    await p
+      .getByRole("dialog")
+      .getByRole("link", { name: "Review lineup" })
+      .click();
     const place = p.getByRole("button", { name: "Place Remy in goal" });
     await place.waitFor();
     await step(t, "roll").click();
-    await p.getByText("Remy accepted · Not placed").waitFor();
+    await p
+      .locator(".gd-decision")
+      .getByRole("heading", { name: "Remy accepted" })
+      .waitFor();
+    await p.locator(".gd-decision").getByText("Not placed").waitFor();
     await p.getByRole("button", { name: /Remy.*Mark here/ }).waitFor();
     assert.equal(await p.getByRole("link", { name: "Find goalie" }).count(), 0);
     await shot(t, "urgent-placement");
-    await p.getByRole("link", { name: "Review lineup" }).click();
+    await p.getByRole("button", { name: "Place in goal, Remy" }).waitFor();
+    await step(t, "lineup").click();
     assert.equal(t.writes.length, 0);
     const moved = t.answered((body) => body.action === "roster-move");
     await place.click();

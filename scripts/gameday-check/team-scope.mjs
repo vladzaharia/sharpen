@@ -61,10 +61,9 @@ export async function run(h, size) {
       });
     });
     await page.goto(home("t2"));
-    const red = page.locator(".gd-choice", { hasText: "Red Team" });
-    const blue = page.locator(".gd-choice", { hasText: "Blue Team" });
+    const red = page.getByRole("button", { name: "Team: Red Team" });
     await page.getByText("Hawks", { exact: true }).waitFor();
-    assert.equal(await red.getAttribute("aria-pressed"), "true");
+    await red.waitFor();
     assert.deepEqual(
       [...new Set(reads)],
       ["t2"],
@@ -78,7 +77,7 @@ export async function run(h, size) {
     await back(page).click();
     await page.waitForURL(home("t2"));
     await page.getByText("Hawks", { exact: true }).waitFor();
-    await blue.click();
+    await switchTo(page, "Blue Team");
     await page.getByText("Wolves", { exact: true }).waitFor();
     await page.goto(url("/g2"));
     await page.getByRole("heading", { name: "Red Team vs Hawks" }).waitFor();

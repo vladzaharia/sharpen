@@ -17,7 +17,7 @@ export async function run(h, size) {
     await t.page.goto(url("/g1"));
     const kim = disc(t.page, "Kim Lee");
     await kim.waitFor();
-    await t.page.getByText("Running late").waitFor();
+    await t.page.getByText("Running late", { exact: true }).waitFor();
     await assertReadable(t.page, ".jersey-disc", "jersey number");
     // The rink test: every disc is a named button of at least 44 px, its state in words.
     for (const name of ["Kim Lee", "Jo Park", "Dana Cruz"]) {

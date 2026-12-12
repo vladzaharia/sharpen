@@ -241,7 +241,7 @@ export async function run(h, size) {
       0,
     );
     assert.deepEqual(await names(t, /Goalies/), ["Remy", "Cole", "Ines"]);
-    assert.match(await t.page.locator(".gd-sub").first().innerText(), /30/);
+    assert.match(await t.page.locator(".gd-sub").first().textContent(), /30/);
     assert.equal(await t.page.locator(".gd-sub svg").count(), 0);
     await noOverflow(t, "subs");
     await shot(t, "subs-list");
@@ -269,7 +269,7 @@ export async function run(h, size) {
       true,
     );
     assert.match(
-      await t.page.locator(".sr-only[aria-live=polite]").innerText(),
+      await t.page.locator(".sr-only[aria-live=polite]").textContent(),
       /^Cole, 1st$/,
     );
     await shot(t, "subs-reorder");

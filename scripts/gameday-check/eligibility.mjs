@@ -105,8 +105,12 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
-    await t.page.getByText(/Puck drop in \d+ min · need 6 more/).waitFor();
-    const top = await t.page.locator(".filter-chips").boundingBox();
+    await t.page
+      .locator(".game-hero")
+      .getByText(/^In \d+ min$/)
+      .waitFor();
+    await t.page.locator(".sport-note").getByText("need 6 more").waitFor();
+    const top = await t.page.locator(".gd-roll-filters").boundingBox();
     // All showed asks first, naming the suspended player, before anyone is marked.
     await t.page.getByRole("button", { name: "Options" }).click();
     await t.page.getByRole("button", { name: "All showed" }).click();
@@ -133,8 +137,15 @@ export async function run(h, size) {
     );
     assert.equal(mark.status, "here");
     // A suspended player marked here does not count toward the start.
-    await t.page.getByText(/Puck drop in \d+ min · need 6 more/).waitFor();
-    assert.deepEqual(await t.page.locator(".filter-chips").boundingBox(), top);
+    await t.page
+      .locator(".game-hero")
+      .getByText(/^In \d+ min$/)
+      .waitFor();
+    await t.page.locator(".sport-note").getByText("need 6 more").waitFor();
+    assert.deepEqual(
+      await t.page.locator(".gd-roll-filters").boundingBox(),
+      top,
+    );
     await noOverflow(t, "elig-roll");
     await shot(t, "elig-roll");
     await t.context.close();
