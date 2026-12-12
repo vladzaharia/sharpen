@@ -25,6 +25,7 @@ function HoneMark() {
       width="20"
       height="20"
       alt=""
+      aria-hidden="true"
     />
   );
 }

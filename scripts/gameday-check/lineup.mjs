@@ -224,11 +224,14 @@ export async function run(h, size) {
       await control.locator(".method-switch-side").allTextContents(),
       ["Hone", "Traditional"],
     );
+    await control
+      .locator("img.method-switch-mark")
+      .evaluate((mark) => mark.decode());
     const geometry = await t.page.evaluate(() => {
       const box = (el) => el.getBoundingClientRect();
       const c = document.querySelector(".method-switch-control");
       const [a, b] = [...c.querySelectorAll(".method-switch-side")];
-      const marks = [...c.querySelectorAll("svg")].map((m) => [
+      const marks = [...c.querySelectorAll(".method-switch-mark")].map((m) => [
         m.getAttribute("aria-hidden"),
         box(m).width,
       ]);
