@@ -7,6 +7,7 @@ import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import {
+  assertAppHeader,
   assertReadable,
   assertToastClear,
   assertToastStable,
@@ -4140,6 +4141,7 @@ try {
         document.querySelector(".scanner-status[role=status]")?.textContent ===
           "",
     );
+    await assertAppHeader(page);
     await screenshot("scanner-camera");
     assert.deepEqual(
       await page.locator(".app video").evaluate((video) => {

@@ -118,6 +118,14 @@
     --layer-pad: 1rem;
     --sidebar-width: 12.75rem;
     --utility-height: 3.75rem;
+    --app-header-y: 0.75rem;
+    --app-header-x: clamp(1rem, 2vw, 1.5rem);
+    --app-header-height: calc(
+      var(--control-height) +
+      max(var(--app-header-y), env(safe-area-inset-top)) +
+      var(--app-header-y) +
+      1px
+    );
   }
   @media (max-height: 600px) {
     :root {
@@ -1483,7 +1491,7 @@
     display: grid;
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     grid-template-rows: auto 1fr;
-    grid-template-areas: "sidebar utility" "sidebar page";
+    grid-template-areas: "utility utility" "sidebar page";
     min-block-size: 100dvh;
   }
   .app-shell--member {
@@ -1497,7 +1505,7 @@
     gap: 1rem;
     background: var(--sidebar);
     border-inline-end: 1px solid var(--line);
-    padding: 1.5rem 0.85rem 0.65rem;
+    padding: 1rem 0.85rem 0.65rem;
   }
   .brand {
     display: inline-flex;
@@ -2107,27 +2115,34 @@
     height: 100%;
     object-fit: cover;
   }
+  .app-header {
+    block-size: var(--app-header-height);
+    min-inline-size: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: clamp(var(--space-sm), 1vw, 0.75rem);
+    padding: max(var(--app-header-y), env(safe-area-inset-top))
+      max(var(--app-header-x), env(safe-area-inset-right)) var(--app-header-y)
+      max(var(--app-header-x), env(safe-area-inset-left));
+    background: var(--surface);
+    border-block-end: 1px solid var(--line);
+  }
   .app > .app-header {
     position: absolute;
     inset: 0 0 auto;
     z-index: 1;
   }
-  .app-header {
-    min-block-size: calc(var(--control-height) + 1rem + 1px);
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: var(--space-sm);
-    padding: max(0.5rem, env(safe-area-inset-top))
-      max(0.65rem, env(safe-area-inset-right)) 0.5rem
-      max(0.65rem, env(safe-area-inset-left));
-    background: var(--surface);
-    border-block-end: 1px solid var(--line);
-  }
+  .app-header > .icon-button,
   .app-header-mark {
     flex: none;
   }
-  .app-header h1 {
+  .app-header h1,
+  .header-server > span:last-child {
+    line-height: var(--leading-tight);
+    letter-spacing: 0.005em;
+    font-family: var(--font-display);
+    font-weight: 700;
     flex: 1;
     min-inline-size: 0;
     overflow: hidden;
@@ -2142,8 +2157,7 @@
     display: grid;
     justify-items: center;
     align-content: start;
-    padding: calc(4rem + env(safe-area-inset-top))
-      max(1rem, env(safe-area-inset-right))
+    padding: var(--app-header-height) max(1rem, env(safe-area-inset-right))
       max(1rem, env(safe-area-inset-bottom))
       max(1rem, env(safe-area-inset-left));
   }
@@ -2957,21 +2971,20 @@
     }
   }
   .utility-brand {
-    display: none;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    cursor: pointer;
+  }
+  .header-server {
+    display: flex;
     align-items: center;
     gap: var(--space-sm);
-    margin-inline-end: auto;
     min-inline-size: 0;
-    color: var(--ink);
-    font-family: var(--font-display);
-    font-size: calc(var(--text-md) * var(--display-scale));
-    font-weight: 700;
-    text-decoration: none;
   }
-  .utility-brand-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .header-server--compact {
+    display: none;
   }
   .member-links {
     display: flex;
@@ -4273,19 +4286,22 @@
       display: none;
     }
   }
-  .sidebar {
+  .app-shell > .app-header {
     position: sticky;
     inset-block-start: 0;
+    z-index: 3;
+  }
+  .sidebar {
+    position: sticky;
+    inset-block-start: var(--app-header-height);
     align-self: start;
-    block-size: 100dvh;
+    block-size: calc(100dvh - var(--app-header-height));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .sidebar .brand {
-    block-size: calc(var(--control-height) + 0.25rem);
-  }
-  .sidebar .brand strong {
-    letter-spacing: 0.005em;
+  .sidebar-nav > ul:first-child {
+    padding-block-start: 0;
+    border-block-start: 0;
   }
   .sidebar .nav-group {
     border-block-start: 0;
@@ -4329,7 +4345,7 @@
   }
   /* Tablet: the header gives its room to the pickers. */
   @media (min-width: 721px) and (max-width: 1000px) {
-    .utility {
+    .utility:not(.app-header) {
       padding-inline: 1rem;
     }
     .utility-context .select-trigger,
@@ -4353,6 +4369,14 @@
   .tab-bar {
     display: none;
   }
+  @media (max-width: 28rem) {
+    .app-header .team-control .select-trigger {
+      padding-inline: var(--space-sm);
+    }
+    .app-header .team-control .select-trigger .crest-stack {
+      display: none;
+    }
+  }
   /* Tablet and desktop keep the sidebar; the phone gets the tab bar. */
   @media (max-width: 720px) {
     .app-shell:not(.app-shell--member) {
@@ -4364,15 +4388,12 @@
     .app-shell:not(.app-shell--member) > .utility .utility-actions {
       display: none;
     }
-    .app-shell:not(.app-shell--member) > .utility {
-      min-block-size: 3.5rem;
-      padding-inline: 0.8rem;
-    }
-    .app-shell:not(.app-shell--member) > .utility .utility-brand {
-      display: inline-flex;
+    .header-server {
+      display: flex;
+      margin-inline-end: auto;
     }
     .app-shell:not(.app-shell--member) > .utility .team-control {
-      flex: 0 1 12rem;
+      flex: 0 0 min(12rem, max(7.5rem, 29vw));
     }
     .app-shell:not(.app-shell--member)
       > .utility
