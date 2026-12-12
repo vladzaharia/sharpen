@@ -57,7 +57,13 @@ function mine(now, kind) {
     ...base,
     ...person,
     registered: true,
-    registration,
+    registration: {
+      ...registration,
+      memberships: teams.map((team, i) => ({
+        ...team,
+        numeral: i ? "00" : "19",
+      })),
+    },
     kind: "skater",
     positions: ["W", "C"],
     skates: { current: "1/2″", preferred: "5/8″" },
@@ -134,6 +140,7 @@ function mine(now, kind) {
     return {
       ...skater,
       personId: null,
+      teams: [],
       numeral: "",
       registered: false,
       registration: { ...registration, number: "", teamId: null, hollow: null },
@@ -558,6 +565,12 @@ async function registerRoundTrip(browser, origin, output) {
     await page.getByRole("button", { name: "Edit" }).click();
     await dialog.getByRole("heading", { name: "Edit profile" }).waitFor();
     await dialog.getByRole("button", { name: "Save" }).waitFor();
+    await dialog.getByText("#00").waitFor();
+    assert.equal(await dialog.getByLabel("Jersey number").count(), 0);
+    assert.equal(
+      await dialog.getByRole("combobox", { name: "Team" }).count(),
+      0,
+    );
     assert.equal(await dialog.getByLabel("Name").inputValue(), "Kim Lee");
     await page.screenshot({
       path: `${output}/profile-register-edit-${width}.png`,

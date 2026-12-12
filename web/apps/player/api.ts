@@ -233,9 +233,9 @@ export type Actions = {
   register: {
     body: {
       name: string;
-      number: string;
+      number?: string;
       /** A team's id, or "custom" for Other / Independent. */
-      teamId: string;
+      teamId?: string;
       customTeam?: string;
       hollow: string | null;
     };

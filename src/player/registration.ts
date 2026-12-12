@@ -45,3 +45,56 @@ export function ownPlayerIdentity(
   if (!row.name?.trim() && !number) return undefined;
   return { name: row.name?.trim() || actor.name, number };
 }
+
+export type Membership = { id: string; name: string; numeral: string };
+
+/** Membership supplies identity even when a league player still needs Discord access. */
+export function registrationTeams(
+  sql: SqlStorage,
+  personId: string | undefined,
+  roles: readonly string[],
+): Membership[] {
+  const roster = personId ? currentRoster(sql, personId) : [];
+  const held = new Set(roles);
+  const mapped = new Set(
+    sql
+      .exec<{ team_id: string; role_id: string }>(
+        "SELECT team_id, role_id FROM team_roles",
+      )
+      .toArray()
+      .filter((row) => held.has(row.role_id))
+      .map((row) => row.team_id),
+  );
+  const manual = new Map(
+    sql
+      .exec<{ team_id: string; number: string }>(
+        "SELECT tp.team_id, p.number FROM team_players tp JOIN people p ON p.id=tp.person_id WHERE tp.person_id=? AND p.merged_into IS NULL",
+        personId ?? null,
+      )
+      .toArray()
+      .map((row) => [row.team_id, row.number]),
+  );
+  return sql
+    .exec<{ id: string; name: string }>(
+      "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name, id",
+    )
+    .toArray()
+    .flatMap((team) => {
+      const rows = roster.filter((row) => row.team_id === team.id);
+      if (!rows.length && !mapped.has(team.id) && !manual.has(team.id))
+        return [];
+      const numbers = rows
+        .map((row) => row.roster_number)
+        .filter((number) => /^\d{1,2}$/.test(number));
+      const numeral = numbers.length
+        ? agreedNumber(numbers)
+        : (manual.get(team.id) ?? "");
+      return [{ ...team, numeral }];
+    });
+}
+
+export function agreedNumber(numbers: string[]) {
+  return numbers.every((number) => number === numbers[0])
+    ? (numbers[0] ?? "")
+    : "";
+}

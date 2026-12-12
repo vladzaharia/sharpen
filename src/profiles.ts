@@ -2,6 +2,7 @@ import { WALK_IN } from "./copy";
 import { logoEmoji, TeamLogos } from "./core/team-logos";
 import { HOLLOW_CATALOG } from "./hollows";
 import { InputError } from "./model";
+import { agreedNumber, type Membership } from "./player/registration";
 import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 import { removeTeamGames } from "./team/games";
@@ -508,12 +509,24 @@ export class Profiles {
     if (!row.profile_id) throw new InputError("QR code is unassigned.");
     return row.profile_id;
   }
-  register(id: string, input: Record<string, unknown>) {
+  register(
+    id: string,
+    input: Record<string, unknown>,
+    memberships: Membership[] = [],
+  ) {
     const profile = this.read(id);
     const name = text(input.name, 80);
-    const number = text(input.number, 2);
-    const teamName = text(input.team, 80);
-    if (!name || !/^\d{1,2}$/.test(number) || !teamName)
+    const needsNumber =
+      !memberships.length || memberships.some((team) => !team.numeral);
+    const number = needsNumber
+      ? text(input.number, 2)
+      : agreedNumber(memberships.map((team) => team.numeral));
+    const teamName = memberships.length ? "" : text(input.team, 80);
+    if (
+      !name ||
+      (needsNumber && !/^\d{1,2}$/.test(number)) ||
+      (!memberships.length && !teamName)
+    )
       throw new InputError("Enter your name, team, and number (0–99 or 00).");
     const hollow =
       input.preferredHollow === undefined
@@ -528,9 +541,13 @@ export class Profiles {
         current,
         id,
       );
-    const team = this.teams().find(
-      (t) => t.name.toLocaleLowerCase() === teamName.toLocaleLowerCase(),
-    );
+    const team = teamName
+      ? this.teams().find(
+          (t) => t.name.toLocaleLowerCase() === teamName.toLocaleLowerCase(),
+        )
+      : memberships.length === 1
+        ? memberships[0]
+        : undefined;
     this.sql.exec(
       "UPDATE people SET name=?, number=?, team_id=?, team_override=? WHERE id=?",
       name,

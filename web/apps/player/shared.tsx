@@ -60,6 +60,7 @@ import {
   type IceSession,
   type Outcome,
   type PlayerGameRow,
+  type PlayerMe,
   playerKey,
   type SharpeningOffer,
   type StreamItem,
@@ -67,6 +68,21 @@ import {
   type TeamEvent,
   useAct,
 } from "./api";
+
+/** Roster identity may be available before the player has access to team games. */
+export function profileTeams(me: PlayerMe): PlayerMe["teams"] {
+  const memberships = me.registration.memberships;
+  if (!memberships?.length) return me.teams;
+  return memberships.map(
+    (team) =>
+      me.teams.find((row) => row.id === team.id) ?? {
+        ...team,
+        numeral: team.numeral || me.registration.number,
+        logo: null,
+        role: null,
+      },
+  );
+}
 
 export function PlayerEmpty({
   children,

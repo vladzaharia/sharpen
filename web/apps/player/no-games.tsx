@@ -8,7 +8,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { meQuery, type PlayerHome } from "./api";
 import { Claims } from "./claims";
 import { RegisterDialog } from "./register";
-import { PlayerLoading } from "./shared";
+import { PlayerLoading, profileTeams } from "./shared";
 import "./css/profile.css";
 
 export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
@@ -17,6 +17,10 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
   const { data: me, isPending } = useQuery({ ...meQuery(guild), retry: false });
   if (isPending) return <PlayerLoading hero={false} />;
   const search = scopedSearch({}, guild);
+  const memberships = me?.registration?.memberships?.length
+    ? profileTeams(me)
+    : undefined;
+  const listed = memberships?.length ? memberships : teams;
   const rostered = teams.length > 0;
   const scheduleFirst = rostered && me?.registered !== false;
   return (
@@ -29,13 +33,18 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
         ) : null}
         <div>
           {me?.name ? <h2>{me.name}</h2> : null}
-          <p>{rostered ? "No games coming up." : "No team on this server."}</p>
+          <p>
+            {listed.length ? "No games coming up." : "No team on this server."}
+          </p>
         </div>
       </div>
-      {rostered ? (
+      {listed.length ? (
         <ul aria-label="My teams">
-          {teams.map((team) => {
-            const entry = me?.teams.find((row) => row.id === team.id);
+          {listed.map((team) => {
+            const entry = (memberships ?? me?.teams)?.find(
+              (row) => row.id === team.id,
+            );
+            const numeral = entry?.numeral;
             return (
               <li key={team.id}>
                 <Crest
@@ -44,8 +53,8 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
                   decorative
                 />
                 <b>{team.name}</b>
-                {entry?.numeral && entry.numeral !== me?.numeral ? (
-                  <JerseyDisc number={entry.numeral} size={32} />
+                {numeral && numeral !== me?.numeral ? (
+                  <JerseyDisc number={numeral} size={32} />
                 ) : null}
               </li>
             );
