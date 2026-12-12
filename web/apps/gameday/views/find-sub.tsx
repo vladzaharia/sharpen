@@ -33,8 +33,9 @@ import {
 import { ASK_STOP_BEFORE, askStep } from "../../../../src/team/timing";
 import { Segmented } from "../../../team/segmented";
 import { Badge, Button, Empty, Failure, Pending } from "../../../ui";
-import { readFailure } from "../data";
+import { readFailure, useGameRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
+import { ListFailure, ToHome } from "../home";
 import { Jersey } from "../parts";
 import { HeldNotice, whenWords } from "../sub-parts";
 import {
@@ -123,7 +124,7 @@ export function FindSubPanel({
     return () => clearTimeout(timer);
   }, [busy]);
 
-  if (read.error)
+  if (read.error || (!read.data && read.isPaused))
     return (
       <Failure
         error={readFailure(read.error, online)}
@@ -420,27 +421,48 @@ export default function FindSub({ team, guild, today }: ViewProps) {
     kind?: string;
     position?: string;
   };
+  const online = useOnline();
   const near = useSubGame(guild, team.id);
   const gameId = search.game ?? near.game?.id ?? null;
-  const startsAt = [
+  const listed = [
     near.home.data?.today,
     ...(near.home.data?.upcoming ?? []),
     ...(near.home.data?.calledOff ?? []),
     ...(near.home.data?.played ?? []),
-  ].find((game) => game?.id === gameId)?.startsAt;
+  ].find((game) => game?.id === gameId);
+  const outside = Boolean(
+    search.game && near.home.data && !listed && !near.home.error,
+  );
+  const detail = useGameRead(guild, outside ? search.game : undefined);
+  const startsAt =
+    listed?.startsAt ??
+    (outside && detail.data?.teamId === team.id
+      ? detail.data.startsAt
+      : undefined);
   const kind = search.kind === "goalie" ? "goalie" : "skater";
   const position =
     kind === "skater" && search.position && search.position !== "S"
       ? search.position
       : null;
-  if (near.home.error)
+  const read = outside ? detail : near.home;
+  if (read.error || (!read.data && read.isPaused))
     return (
-      <Failure error={near.home.error} retry={() => void near.home.refetch()} />
+      <ListFailure
+        error={read.error}
+        online={online}
+        retry={() => void read.refetch()}
+      />
     );
-  if (near.game === null && !search.game) return <Empty>{NO_SUB_GAME}</Empty>;
-  if (!gameId || startsAt === undefined) return <Pending />;
+  if (!read.data) return <Pending />;
+  if (!gameId || startsAt === undefined)
+    return (
+      <Empty action={<ToHome team={team.id} />}>
+        {search.game ? "Game not found." : NO_SUB_GAME}
+      </Empty>
+    );
   return (
     <FindSubPanel
+      key={gameId}
       guild={guild}
       team={team.id}
       gameId={gameId}

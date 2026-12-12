@@ -131,18 +131,19 @@ export function GamesSection({
             </Button>
             {home.leagueLinked ? (
               <RowMenu label="More games actions">
-                <RowMenuItem onClick={events.add}>
+                <RowMenuItem disabled={events.denied} onClick={events.add}>
                   <Plus size={16} aria-hidden /> {EVENT_ADD}
                 </RowMenuItem>
                 <SyncNowItem sync={sync} />
               </RowMenu>
             ) : (
-              <Button onClick={events.add}>
+              <Button disabled={events.denied} onClick={events.add}>
                 <Plus size={16} aria-hidden /> {EVENT_ADD}
               </Button>
             )}
           </span>
         </header>
+        {events.failure}
         {coming.length > 0 && (
           <ul className="gd-game-list">
             {coming.map((item) => {

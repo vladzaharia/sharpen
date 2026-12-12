@@ -32,12 +32,13 @@ import {
 } from "../../../src/copy";
 import type { TeamEvent } from "../../../src/team/events";
 import { DayBlock } from "../../brand";
-import { get, post } from "../../client";
+import { ApiError, get, post } from "../../client";
 import { clock, dayLabel, zoneLabel } from "../../team/format";
 import {
   Badge,
   Button,
   ConfirmDialog,
+  Failure,
   Field,
   Form,
   Notice,
@@ -624,7 +625,12 @@ export function useTeamEvents({
     [offline.queue],
   );
 
+  const denied =
+    read.error instanceof ApiError && read.error.status === 403
+      ? read.error
+      : null;
   const rows = useMemo(() => {
+    if (denied) return [];
     const now = Date.now() / 1000;
     return withQueued(
       read.data?.events ?? [],
@@ -632,7 +638,7 @@ export function useTeamEvents({
       timeZone,
       team,
     ).filter((row) => row.event.endsAt >= now);
-  }, [read.data, offline.ops, timeZone, team]);
+  }, [denied, read.data, offline.ops, timeZone, team]);
 
   const target = (id: string) => rows.find((row) => row.event.id === id)?.event;
   const event = layer && layer.kind !== "add" ? target(layer.id) : undefined;
@@ -691,8 +697,16 @@ export function useTeamEvents({
     );
   return {
     rows,
+    denied: Boolean(denied),
+    failure:
+      read.error || (!read.data && read.isPaused) ? (
+        <Failure
+          error={denied ?? new Error("Couldn’t load events.")}
+          retry={() => void read.refetch()}
+        />
+      ) : null,
     add: () => setLayer({ kind: "add" }),
     edit: (id: string) => setLayer({ kind: "edit", id }),
-    layers,
+    layers: denied ? null : layers,
   };
 }

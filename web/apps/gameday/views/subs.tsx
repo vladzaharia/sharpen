@@ -58,7 +58,7 @@ export default function Subs({ team, guild, today }: ViewProps) {
       mine.map((op) => op.payload as Parameters<typeof withQueued>[2][number]),
     [mine],
   );
-  if (read.error)
+  if (read.error || (!read.data && read.isPaused))
     return (
       <Failure
         error={readFailure(read.error, online)}

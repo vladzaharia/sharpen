@@ -28,7 +28,7 @@ import {
 } from "react";
 import { LINEUP_METHOD_FAILED } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
-import { ApiError, get, post, workspaceKey } from "../../client";
+import { ApiError, post } from "../../client";
 import { dayLabel, plural } from "../../team/format";
 import {
   Button,
@@ -44,13 +44,19 @@ import { useOfflineQueue } from "../queue";
 import { MAX_AGE, type QueueStore } from "../queue-store";
 import { After } from "./after";
 import { type Anyway, AnywayDialog, anywayOf } from "./anyway";
-import { readFailure, retryRead, useToday } from "./data";
+import {
+  askKey,
+  gameKey,
+  readFailure,
+  useGameRead,
+  useToday,
+  waitlistKey,
+} from "./data";
 import type { ScreenProps } from "./frame";
 import { todayKey } from "./game-actions";
 import { Home, HomeFrame, ListFailure, Page, refusal, ToHome } from "./home";
 import { Lineup } from "./lineup";
 import {
-  applyPoll,
   type Conflict,
   classifyGameday,
   conflictRows,
@@ -72,7 +78,6 @@ import {
   stampMark,
   submitOp,
   type Today,
-  type Viewer,
   volatileWarning,
   type WaitlistPayload,
 } from "./ops";
@@ -101,25 +106,6 @@ export type ViewProps = {
 };
 
 const REVIEW = ":review";
-export const gameKey = (guild: string, id: string) => [
-  ...workspaceKey(guild),
-  "gameday-game",
-  id,
-];
-
-/** The game's waitlist read; under the game's key, so a saved op that refreshes the game refreshes it too. */
-export const waitlistKey = (guild: string, id: string) => [
-  ...gameKey(guild, id),
-  "waitlist",
-];
-
-/** A move in the server held back because the seat is full; the waitlist panel asks, then resends it with `anyway`. */
-export const askKey = (guild: string, id: string) => [
-  ...workspaceKey(guild),
-  "gameday-waitlist-ask",
-  id,
-];
-
 /** Whether the browser has a network; the polling and the dock follow it. */
 export function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine);
@@ -181,6 +167,8 @@ function TeamView({ view }: { view: string }) {
     queryKey: ["gameday-view", view],
     queryFn: () => (load ? load() : Promise.reject(new Error("No view"))),
     enabled: Boolean(load),
+    // Resolve the bundled page even offline. React Query would wait for the network first.
+    networkMode: "always",
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
@@ -188,15 +176,22 @@ function TeamView({ view }: { view: string }) {
   const frame = (children: ReactNode, title: string = APP_NAMES.gameday) => (
     <HomeFrame
       title={title}
-      back={{ to: "/apps/gameday", search: scopedSearch(search, guild) }}
+      back={{
+        to: "/apps/gameday",
+        search: scopedSearch(search, guild, { team: team?.id }),
+      }}
       end={<TeamSwitch team={team} teams={teams} onSelect={select} />}
     >
       <Page>{children}</Page>
     </HomeFrame>
   );
   if (!load || loaded.isError)
-    return frame(<Empty action={<ToHome />}>Page not found.</Empty>);
-  if (list.error)
+    return frame(
+      <Empty action={<ToHome team={teams.length > 1 ? team?.id : undefined} />}>
+        Page not found.
+      </Empty>,
+    );
+  if (list.error || (!list.data && list.isPaused))
     return frame(
       <ListFailure
         error={list.error}
@@ -205,10 +200,14 @@ function TeamView({ view }: { view: string }) {
       />,
     );
   if (list.data && !team)
-    return frame(<Empty action={<ToHome />}>No teams.</Empty>);
+    return frame(
+      <Empty action={<ToHome />}>
+        {teams.length ? "Team not found." : "No teams."}
+      </Empty>,
+    );
   if (!View || !list.data || !team) return frame(<Pending page />);
   return frame(
-    <View team={team} guild={guild} today={list.data} />,
+    <View key={team.id} team={team} guild={guild} today={list.data} />,
     loaded.data?.title,
   );
 }
@@ -224,32 +223,7 @@ function GameScreen({ id }: { id: string }) {
   const { pathname, searchStr } = useLocation();
   const client = useQueryClient();
   const online = useOnline();
-  const key = gameKey(guild, id);
-  const query = useQuery({
-    queryKey: key,
-    queryFn: async ({ signal }) => {
-      const asked = client.getQueryData<Game>(key);
-      const next = await get<
-        | Game
-        | { unchanged: true; revision: number; csrf: string; viewer: Viewer }
-      >("/api/gameday/game", {
-        guild,
-        values: { id, ...(asked ? { since: asked.revision } : {}) },
-        signal,
-      });
-      // Read again: a save may have patched the cache while the poll was out.
-      const before = client.getQueryData<Game>(key);
-      if ("unchanged" in next)
-        return before
-          ? { ...before, csrf: next.csrf, viewer: next.viewer }
-          : (before as never);
-      return applyPoll(before, next);
-    },
-    // The poll stops with the tab; going offline or hidden costs nothing.
-    refetchInterval: online ? 10_000 : false,
-    refetchIntervalInBackground: false,
-    retry: retryRead,
-  });
+  const query = useGameRead(guild, id, online);
   const game = query.data;
   const denied = deniedBy(query.error);
   const csrf = useRef("");
@@ -574,11 +548,12 @@ function GameScreen({ id }: { id: string }) {
 
   const exit = {
     to: "/apps/gameday",
-    search: scopedSearch(search, guild),
+    search: scopedSearch(search, guild, { team: game?.teamId }),
   } as const;
 
   if (!game || gameScreen(game, query.error) !== "game") {
-    const error = query.error;
+    const error =
+      query.error ?? (query.isPaused ? new Error("You are offline.") : null);
     return (
       <HomeFrame title={dayLabel(Date.now() / 1000)} back={exit}>
         <Page>

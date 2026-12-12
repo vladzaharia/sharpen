@@ -146,7 +146,7 @@ export default function Discipline({ team, guild }: ViewProps) {
     return { marks, appeals };
   }, [offline.ops]);
 
-  if (read.error)
+  if (read.error || (!read.data && read.isPaused))
     return (
       <ListFailure
         error={readFailure(read.error, online)}
