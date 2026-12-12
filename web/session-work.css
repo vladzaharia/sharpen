@@ -316,21 +316,13 @@
     }
   }
   @container work-form (max-width: 19rem) {
-    .work-form .scan-ring img {
-      inline-size: 3.5rem;
-    }
     .work-form .scan-hollows .hollow-value img {
       display: none;
     }
   }
   @container work-form (max-width: 16rem) {
-    .work-form .form-grid.scan-hollows,
-    .work-form .scan-instructions {
+    .work-form .form-grid.scan-hollows {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .work-form .scan-passes {
-      border-inline-start: 0;
-      padding-inline-start: 0;
     }
     .work-form .scan-ring {
       flex-wrap: wrap;
@@ -343,5 +335,42 @@
     .pass-input input {
       grid-area: 1 / 1 / auto / -1;
     }
+  }
+}
+@layer features {
+  .scan-ring {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .scan-ring img {
+    flex: none;
+    inline-size: max(56px, 3.5rem);
+    block-size: auto;
+  }
+  .scan-ring strong {
+    display: block;
+    font: var(--display-weight) 2.5rem / 1 var(--font-display);
+    font-stretch: var(--display-width);
+    font-variant-numeric: tabular-nums;
+  }
+  .scan-ring > span > span {
+    display: block;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  @container work-form (min-width: 20rem) {
+    .work-controls:has(.scan-ring) > .field {
+      grid-template-columns: minmax(0, 1fr) minmax(12.5rem, 55%);
+    }
+  }
+  @container layer-screen (max-height: 42rem) {
+    .sheet:has(.work-form) .layer-footer {
+      position: static;
+    }
+  }
+  .work-form > fieldset.stack {
+    gap: 12px;
   }
 }

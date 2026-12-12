@@ -12,6 +12,7 @@ import {
   Field,
   HollowSelect,
   Options,
+  RingImage,
   StatusBadge,
 } from "./ui";
 
@@ -216,32 +217,55 @@ export function PassField(props: PassProps) {
   );
 }
 
+function ScanRing({ ring }: { ring?: Hollow }) {
+  const ref = useChangeMotion<HTMLElement>(ring?.id, "receipt");
+  if (!ring) return <span>Choose hollow</span>;
+  return (
+    <span className="scan-ring">
+      <RingImage ring={ring} size={56} />
+      <span>
+        <strong ref={ref}>{ring.label.replace(/"( FIRE)?$/, "″")}</strong>
+        <span>{ring.kind} ring</span>
+      </span>
+    </span>
+  );
+}
+
 export function WorkControls({
   catalog,
   hollow,
   onHollow,
+  identify = false,
+  ready = true,
   ...passes
 }: PassProps & {
   catalog: Hollow[];
   hollow: string;
   onHollow: (value: string) => void;
+  identify?: boolean;
+  ready?: boolean;
 }) {
   const count = Number(passes.value);
   const valid =
     Number.isInteger(count) && count >= passes.minimum && count <= 20;
   return (
-    <div className="work-controls">
+    <section className="work-controls" aria-label="Sharpening instructions">
       <HollowSelect
         label="Actual hollow"
         catalog={catalog}
         value={hollow}
         onChange={onHollow}
+        renderValue={
+          identify
+            ? (id) => <ScanRing ring={catalog.find((item) => item.id === id)} />
+            : undefined
+        }
         required
         disabled={passes.busy}
       />
-      <PassField {...passes} />
-      <WorkFacts usage={valid ? ringCycles(count) : null} />
-    </div>
+      {ready && <PassField {...passes} />}
+      {ready && <WorkFacts usage={valid ? ringCycles(count) : null} />}
+    </section>
   );
 }
 

@@ -20,7 +20,7 @@ import { hollowLabel, playerHollow } from "../src/hollows";
 import type { Profile } from "../src/profiles";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { bookedWork, bookingOutcome } from "../src/sharpening/work";
-import { JerseyDisc, useChangeMotion } from "./brand";
+import { JerseyDisc } from "./brand";
 import { directoryQuery, type Hollow, type ProfileContext } from "./client";
 import { ListRow, RowList } from "./list";
 import { ScanFooter } from "./scan-result";
@@ -43,7 +43,6 @@ import {
   IconButton,
   Notice,
   Pending,
-  RingImage,
   Sheet,
   toast,
   when,
@@ -274,47 +273,6 @@ function activeReservations(profile: Profile, rinkDay: Intl.DateTimeFormat) {
             rinkDay.format(now * 1000)),
     )
     .sort((a, b) => Math.abs(a.starts_at - now) - Math.abs(b.starts_at - now));
-}
-
-function ScanInstructions({
-  ring,
-  passes,
-}: {
-  ring?: Hollow;
-  passes?: number | null;
-}) {
-  const ringRef = useChangeMotion<HTMLElement>(ring?.id, "receipt");
-  const passesRef = useChangeMotion<HTMLElement>(passes ?? undefined, "count");
-  return (
-    <section className="scan-instructions" aria-label="Sharpening instructions">
-      <div className="scan-ring">
-        {ring && <RingImage ring={ring} size={72} />}
-        <dl>
-          <dt>Hollow</dt>
-          <dd>
-            {ring ? (
-              <>
-                <strong ref={ringRef}>
-                  {ring.label.replace(/"( FIRE)?$/, "″")}
-                </strong>
-                <span>{ring.kind} ring</span>
-              </>
-            ) : (
-              "Choose hollow"
-            )}
-          </dd>
-        </dl>
-      </div>
-      {passes != null && (
-        <dl className="scan-passes">
-          <dt>Passes</dt>
-          <dd>
-            <strong ref={passesRef}>{passes}</strong>
-          </dd>
-        </dl>
-      )}
-    </section>
-  );
 }
 
 type WorkMode = "receipt" | "edit" | "correct";
@@ -666,16 +624,10 @@ export function SharpenForm({
                 }}
               />
             )}
-            {onNext && (
-              <ScanInstructions
-                ring={hollows.find((ring) => ring.id === hollow)}
-                passes={
-                  hollow && (current || booking) && validPasses ? passes : null
-                }
-              />
-            )}
-            {(!booking || onNext || !scan) && playerHollows}
+            {(!booking || !scan) && playerHollows}
             <WorkControls
+              identify={Boolean(onNext)}
+              ready={canComplete || !scan}
               catalog={hollows}
               hollow={hollow}
               busy={write.isPending}
@@ -701,7 +653,7 @@ export function SharpenForm({
             )}
           </>
         )}
-        {scan && !reversing && (latest || (booking && !onNext)) && (
+        {scan && !reversing && (latest || booking) && (
           <details className="work-hollows">
             <summary>Player hollows</summary>
             <div className="stack">{playerHollows}</div>
@@ -716,7 +668,6 @@ export function SharpenForm({
             {notSharpened}
           </div>
         )}
-        {!latest && actionHost && onNext && !reversing && notSharpened}
         {correcting && (
           <Button onClick={() => onMode?.("receipt")}>Back</Button>
         )}
@@ -726,7 +677,7 @@ export function SharpenForm({
         createPortal(
           <>
             {resolving}
-            {!latest && !onNext && !reversing && notSharpened}
+            {!latest && !reversing && notSharpened}
           </>,
           actionHost,
         )}
