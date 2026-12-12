@@ -5,6 +5,7 @@ import { APP_NAMES } from "../src/core/app-names.ts";
 import { cleanServerName } from "../src/server-name.ts";
 import { signedInPage, signInPage } from "../src/web-routes.ts";
 import {
+  assertAppHeader,
   assertToastClear,
   fixtureMedia,
   serverIcon,
@@ -66,6 +67,11 @@ try {
       return landed;
     };
     page.on("pageerror", (error) => failures.push(error.message));
+    await page.route(`${origin}/api/apps`, (route) =>
+      route.fulfill({
+        json: { apps: [{ id: "dashboard" }, { id: "player" }] },
+      }),
+    );
     await page.route(`${origin}/api/servers`, (route) =>
       route.fulfill({
         json: {
@@ -217,6 +223,7 @@ try {
         throw error;
       });
     await page.locator(".metric").nth(2).waitFor();
+    await assertAppHeader(page);
     assert.deepEqual(await page.locator(".metric dt").allTextContents(), [
       "Teams",
       "Sharpening",
@@ -481,7 +488,7 @@ try {
           0,
           `${name}: no team control on Sessions`,
         );
-        await page.locator("a.brand").click();
+        await page.locator("a.utility-brand").click();
         await page.waitForURL((url) => url.pathname === "/dashboard");
         await teamControl.waitFor();
         await teamControl.click();

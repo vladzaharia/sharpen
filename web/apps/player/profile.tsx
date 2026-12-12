@@ -444,8 +444,7 @@ function ProfileDetails({
     !teams.some((team) => team.name.toLowerCase() === customTeam.toLowerCase());
   const skates = self?.skates;
   const hasSkates = skates?.preferred || skates?.current;
-  if (!teams.length && !extraTeam && !hasSkates && !self?.accessAsks.length)
-    return null;
+  if (!teams.length && !extraTeam && !hasSkates) return null;
   return (
     <aside className="profile-details" aria-label="Player details">
       <PlayerTeams

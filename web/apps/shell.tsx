@@ -1,5 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  type LinkComponentProps,
+  useSearch,
+} from "@tanstack/react-router";
 import { ChevronLeft, LayoutGrid } from "lucide-react";
 import type { ReactNode } from "react";
 import { MY_APPS } from "../../src/copy";
@@ -39,6 +43,7 @@ export function AppHeader({
   back,
   children,
   utility,
+  home,
 }: {
   app: AppId;
   title?: string;
@@ -46,7 +51,17 @@ export function AppHeader({
   back?: GameBack;
   children?: ReactNode;
   utility?: boolean;
+  home?: Pick<LinkComponentProps<"a">, "to" | "search">;
 }) {
+  const mark = (
+    <img
+      className="app-header-mark"
+      src={appMarkPath(app)}
+      width="28"
+      height="28"
+      alt={title === APP_NAMES[app] ? "" : APP_NAMES[app]}
+    />
+  );
   return (
     <header
       className={utility ? "app-header utility" : "app-header"}
@@ -64,19 +79,15 @@ export function AppHeader({
       ) : (
         <LauncherBack />
       )}
-      {title && (
-        <>
-          <img
-            className="app-header-mark"
-            src={appMarkPath(app)}
-            width="28"
-            height="28"
-            alt={title === APP_NAMES[app] ? "" : APP_NAMES[app]}
-          />
-          {lead}
-          <h1>{title}</h1>
-        </>
+      {home ? (
+        <Link className="utility-brand" aria-label={APP_NAMES[app]} {...home}>
+          {mark}
+        </Link>
+      ) : (
+        mark
       )}
+      {lead}
+      {title && <h1>{title}</h1>}
       {children}
     </header>
   );
