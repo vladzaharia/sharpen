@@ -7,6 +7,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
 import { installUrl } from "../src/channel-permissions";
+import { APP_NAMES, appMarkPath } from "../src/core/app-names";
 import type { Env } from "../src/env";
 import worker from "../src/index";
 import { sessionCookie, userId } from "./helpers";
@@ -86,22 +87,47 @@ describe("the marketing page at /", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
 
-  it("pairs all four app marks with their names and links to their own hosts", async () => {
-    const html = await (await SELF.fetch("https://sharpen.here/")).text();
-    for (const [id, name, host] of [
-      ["player", "Stride", "stride"],
-      ["gameday", "Rally", "rally"],
-      ["sharpening", "Grind", "grind"],
-      ["dashboard", "Front Office", "frontoffice"],
-    ]) {
-      const row = html.match(
-        new RegExp(
-          `<a class="app-link" href="https://${host}\\.sharpen\\.here/"[^>]*>[\\s\\S]*?</a>`,
-        ),
+  it("takes each opening mark to a public section and role guide", async () => {
+    const base = "https://sharpen.here";
+    const html = await (await SELF.fetch(base)).text();
+    const nav = html.match(
+      /<nav [^>]*aria-label="Explore the apps"[^>]*>([\s\S]*?)<\/nav>/,
+    )?.[1];
+    const guides = {
+      player: "player/app",
+      gameday: "captain/game-day",
+      sharpening: "player/sharpeners",
+      dashboard: "admin",
+    } as const;
+    for (const id of Object.keys(guides) as (keyof typeof guides)[]) {
+      const name = APP_NAMES[id];
+      const slug = name.toLowerCase().replaceAll(" ", "-");
+      expect(nav).toContain(`href="#${slug}"><img src="${appMarkPath(id)}"`);
+      const section = html.match(
+        new RegExp(`<section [^>]*id="${slug}"[^>]*>[\\s\\S]*?</section>`),
       )?.[0];
-      expect(row).toContain(`src="/app-icons/${id}/mark.svg"`);
-      expect(row).toContain(`>${name}</h3>`);
+      expect(section).toContain(`aria-labelledby="${slug}-h"`);
+      expect(section).toContain(
+        `<h2 id="${slug}-h"><img src="${appMarkPath(id)}"`,
+      );
+      expect(section).toContain(`>${name}</h2>`);
+      expect(section?.match(/<dt>/g)).toHaveLength(3);
+      expect(section).toContain(
+        `href="https://docs.sharpen.here/${guides[id]}"`,
+      );
     }
+    const destinations = [...html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)].map(
+      ([, href]) => new URL(href ?? "", base).hostname,
+    );
+    expect([...new Set(destinations)].sort()).toEqual(
+      [
+        "",
+        "auth.sharpen.here",
+        "discord.com",
+        "docs.sharpen.here",
+        "sharpen.here",
+      ].sort(),
+    );
     for (const url of [
       "https://docs.sharpen.here/",
       "https://docs.sharpen.here/admin/ice-times",

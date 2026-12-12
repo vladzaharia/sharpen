@@ -14,12 +14,13 @@ const output =
 await fs.mkdir(output, { recursive: true });
 const sections = [
   "top",
-  "mobile-apps",
+  "stride",
+  "rally",
+  "grind",
+  "front-office",
   "team-week",
   "week",
   "lineup",
-  "web",
-  "sharpening",
   "start",
 ];
 
@@ -188,13 +189,15 @@ try {
         );
         const target = await link.getAttribute("href");
         assert.ok(target.startsWith("#"));
+        const section = page.getByRole("region", { name, exact: true });
+        assert.equal(`#${await section.getAttribute("id")}`, target);
         assert.equal(
-          await page
-            .locator(target)
-            .getByRole("link", { name, exact: true })
+          await section
+            .getByRole("heading", { level: 2, name, exact: true })
             .count(),
           1,
         );
+        assert.equal(await section.getByRole("term").count(), 3);
       }
       assert.equal(
         await page
@@ -231,6 +234,22 @@ try {
         assert.equal(end.lit, "1", `${label}: end scene lit`);
         assert.equal(end.running, 0, `${label}: end scene still`);
       }
+      for (const link of await apps.getByRole("link").all()) {
+        const target = await link.getAttribute("href");
+        await link.click();
+        await page.locator(`section${target}:target`).waitFor();
+        assert.equal(new URL(page.url()).origin, new URL(origin).origin);
+        await page.waitForFunction((selector) => {
+          const heading = document
+            .querySelector(`${selector} h2`)
+            .getBoundingClientRect();
+          return (
+            heading.top >=
+              document.querySelector(".top").getBoundingClientRect().bottom &&
+            heading.bottom <= innerHeight
+          );
+        }, target);
+      }
       for (const id of sections) {
         const section = page.locator(`#${id}`);
         await section.scrollIntoViewIfNeeded();
@@ -259,7 +278,7 @@ try {
         await rinkScenes.evaluateAll((figures) =>
           figures.map((fig) => fig.dataset.scene),
         ),
-        ["phone", "bin", "locker", "faceoff", "net", "board", "sharpener"],
+        ["sharpener", "phone", "bin", "locker", "faceoff", "net", "board"],
       );
       for (const scene of await rinkScenes.all()) {
         await scene.scrollIntoViewIfNeeded();

@@ -213,11 +213,17 @@ function writeGenerated(name, contents) {
     writeFileSync(path, contents);
 }
 // Keep the inline homepage and its interactive review within the same page budget.
-const current = homepage(html, "current").replace(
-  /<script>([\s\S]*?)<\/script>/g,
-  (_, script) =>
-    `<script>${transformSync(script, { minifyWhitespace: true, target: "es2022" }).code}</script>`,
-);
+const current = homepage(html, "current")
+  .replace(
+    /<script>([\s\S]*?)<\/script>/g,
+    (_, script) =>
+      `<script>${transformSync(script, { minifyWhitespace: true, target: "es2022" }).code}</script>`,
+  )
+  .replace(
+    /<style>([\s\S]*?)<\/style>/g,
+    (_, css) =>
+      `<style>${transformSync(css, { loader: "css", minifyWhitespace: true }).code}</style>`,
+  );
 writeGenerated("napkin-parts.json", JSON.stringify(napkinParts));
 for (const [name, page] of [
   ["site", current],

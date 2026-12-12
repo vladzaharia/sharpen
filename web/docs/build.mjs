@@ -43,14 +43,6 @@ const GROUP_NAMES = new Map(GROUPS);
 const FIELDS = ["title", "description", "group", "order"];
 /** The pages outside /docs that a guide may link to. */
 const SITE_ROUTES = new Set(["/", "/terms", "/privacy", "/signin", "/bot"]);
-/** Links the Worker fills per request from src/docs.ts: sign-in on the auth host, each app on its own host. */
-const LINK_TOKENS = new Set([
-  "{{signin}}",
-  ...["admin", "gameday", "player", "sharpening"].map(
-    (app) => `{{host:${app}}}`,
-  ),
-]);
-
 const fail = (file, message) => {
   throw new Error(`${relative(ROOT, file)}: ${message}`);
 };
@@ -507,20 +499,15 @@ ${playback}
     if (!(key in fill)) throw new Error(`layout.html: unknown slot ${key}`);
     return fill[key];
   });
-  // Sign-in and app links are filled per request, and only ever as a whole link.
+  // The Worker fills these two public links per request.
   for (const [, before, token, after] of html.matchAll(
-    /(.{0,7})(\{\{(?:install|signin|host:[^}]*)\}\})(.?)/g,
+    /(.{0,7})(\{\{(?:install|signin)\}\})(.?)/g,
   )) {
-    if (token !== "{{install}}" && !LINK_TOKENS.has(token))
-      fail(
-        page.file,
-        `unknown link ${token}; use ${[...LINK_TOKENS].join(", ")}`,
-      );
     if (!before.endsWith(' href="') || after !== '"')
       fail(page.file, `${token} must be a whole href value: href="${token}"`);
   }
   const left = (html.match(/\{\{[^}]*\}\}/g) ?? []).filter(
-    (token) => token !== "{{install}}" && !LINK_TOKENS.has(token),
+    (token) => token !== "{{install}}" && token !== "{{signin}}",
   );
   if (left.length) fail(page.file, `unexpanded tokens: ${left.join(", ")}`);
   const limit = page.path === "/docs/kit" ? MAX_KIT : MAX_PAGE;
