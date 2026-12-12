@@ -3615,10 +3615,12 @@ export class Workshop extends DurableObject<Env> {
         hollow_id: string;
         hollow_change: number;
         completed_at: number | null;
+        actual_hollow_id: string | null;
+        actual_cycles_per_blade: number | null;
         outcome: string | null;
       }>(
         `SELECT r.user_id, COALESCE(NULLIF(p.name,''),m.name,r.user_id) AS name, COALESCE(p.number,'') AS number, m.avatar,
-      r.slot, r.hollow_id, r.hollow_change, r.completed_at, r.outcome FROM reservations r
+      r.slot, r.hollow_id, r.hollow_change, r.completed_at, r.actual_hollow_id, r.actual_cycles_per_blade, r.outcome FROM reservations r
       LEFT JOIN members m ON m.id=r.user_id LEFT JOIN profiles f ON f.discord_id=r.user_id LEFT JOIN people p ON p.id=f.person_id
       WHERE r.session_id=? ORDER BY r.slot`,
         eventId,
@@ -3634,22 +3636,32 @@ export class Workshop extends DurableObject<Env> {
       workOpen: workOpen(event),
       reservations,
       offers: offerCounts(this.ctx.storage.sql, event.id),
-      walkups: this.ctx.storage.sql
-        .exec<{
-          user_id: string;
-          name: string;
-          number: string;
-          avatar: string | null;
-          hollow_id: string;
-        }>(
-          `SELECT e.user_id, COALESCE(NULLIF(p.name,''),m.name,e.user_id) AS name, COALESCE(p.number,'') AS number, m.avatar, e.hollow_id
-          FROM events e JOIN usage_log u ON u.id = 'event:' || e.session_id || ':' || e.user_id
-          LEFT JOIN members m ON m.id=e.user_id LEFT JOIN profiles f ON f.discord_id=e.user_id LEFT JOIN people p ON p.id=f.person_id
-          WHERE e.kind='completed' AND e.session_id=? ORDER BY e.created_at`,
-          eventId,
-        )
-        .toArray(),
+      walkups: this.eventWalkIns(eventId),
     };
+  }
+
+  // Only completed work from this event belongs on the roster. A Walk-in
+  // receipt never needs the rest of the player's profile or equipment history.
+  private eventWalkIns(eventId: string) {
+    return this.ctx.storage.sql
+      .exec<{
+        user_id: string;
+        name: string;
+        number: string;
+        avatar: string | null;
+        hollow_id: string;
+        created_at: number;
+        cycles: number;
+        passes_per_blade: number | null;
+      }>(
+        `SELECT e.user_id, COALESCE(NULLIF(p.name,''),m.name,e.user_id) AS name, COALESCE(p.number,'') AS number, m.avatar,
+         e.hollow_id, e.created_at, u.cycles, u.cycles / NULLIF(2 * u.uses, 0) AS passes_per_blade
+         FROM events e JOIN usage_log u ON u.id = 'event:' || e.session_id || ':' || e.user_id
+         LEFT JOIN members m ON m.id=e.user_id LEFT JOIN profiles f ON f.discord_id=e.user_id LEFT JOIN people p ON p.id=f.person_id
+         WHERE e.kind='completed' AND e.session_id=? ORDER BY e.created_at, e.id`,
+        eventId,
+      )
+      .toArray();
   }
 
   private recordProfileSharpening(
@@ -3665,12 +3677,22 @@ export class Workshop extends DurableObject<Env> {
         ? `manual:${actor.id}:${payload.requestId}`
         : `event:${eventId}:${id}`;
     if (eventId !== undefined) {
-      if (
-        this.ctx.storage.sql
-          .exec("SELECT id FROM usage_log WHERE id=?", usageId)
-          .toArray().length
-      )
+      const prior = this.ctx.storage.sql
+        .exec<{ hollow_id: string; passes_per_blade: number | null }>(
+          "SELECT hollow_id, cycles / NULLIF(2 * uses, 0) AS passes_per_blade FROM usage_log WHERE id=?",
+          usageId,
+        )
+        .toArray()[0];
+      if (prior) {
+        if (
+          prior.hollow_id !== payload.hollow ||
+          prior.passes_per_blade !== cycles
+        )
+          throw new InputError(
+            `Already recorded · ${hollowSize(prior.hollow_id)}${prior.passes_per_blade ? ` · ${passesPerBlade(prior.passes_per_blade)}` : ""}.`,
+          );
         return;
+      }
       const event = this.config(eventId);
       if (!event || !workOpen(event))
         throw new InputError("Choose an upcoming event.");
@@ -8196,17 +8218,7 @@ export class Workshop extends DurableObject<Env> {
             ...r,
             name: r.user_name ?? r.user_id,
           })),
-          unreservedWork: this.ctx.storage.sql
-            .exec<{
-              user_id: string;
-              name: string;
-              hollow_id: string;
-              cycles: number;
-            }>(
-              `SELECT e.user_id, COALESCE(m.name, e.user_id) AS name, e.hollow_id, u.cycles FROM events e JOIN usage_log u ON u.id = 'event:' || e.session_id || ':' || e.user_id LEFT JOIN members m ON m.id=e.user_id WHERE e.kind='completed' AND e.session_id=? ORDER BY e.created_at`,
-              config.id,
-            )
-            .toArray(),
+          unreservedWork: this.eventWalkIns(config.id),
         };
       });
     const eventCounts = this.ctx.storage.sql
@@ -8696,6 +8708,12 @@ export class Workshop extends DurableObject<Env> {
         const booking = this.bookings(config.id).find(
           (r) => r.slot === Number(payload.slot),
         );
+        // A cancellation can free a slot for another person while the form is open.
+        if (
+          payload.profileId !== undefined &&
+          booking?.user_id !== payload.profileId
+        )
+          throw new InputError("That reservation is no longer available.");
         if (booking && payload.correct === true)
           this.reopenForCorrection(
             config,
