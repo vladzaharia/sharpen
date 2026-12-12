@@ -188,7 +188,7 @@ export default async function ({ browser, origin, output }) {
   }
 
   // Every write from the phone and from a desktop: reserve, cancel, request, withdraw.
-  for (const width of [390, 1440]) {
+  for (const width of widths) {
     const { page, state, context } = await open(browser, origin, width, {
       now,
       sharpening: sharpeningPayload(now),
