@@ -7,6 +7,7 @@ import { setModule } from "../src/core/module-registry";
 import { callbackUrl } from "../src/hosts";
 import { Profiles } from "../src/profiles";
 import { avatarUrl } from "../src/protocol";
+import { signedInPage } from "../src/web-routes";
 import { guildId, sessionCookie, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
 
@@ -214,18 +215,34 @@ describe("the auth page", () => {
       ).text();
       expect(html).toContain("Sam &#38; Jo");
       expect(html).toContain("#00");
-      if (path)
+      expect(html.match(/href="\/entry\/sweater.svg#digit-0"/g)).toHaveLength(
+        2,
+      );
+      if (path) {
         expect(html).toContain(
           `href="https://home.sharpen.here/?from=app&#38;guild=${guildId}"`,
         );
+        expect(html).toContain(
+          `href="https://stride.sharpen.here/apps/player/profile?guild=${guildId}"`,
+        );
+        expect(html).toContain(
+          '<div class="entry-server"><span>Harbor</span></div>',
+        );
+      } else {
+        expect(html).not.toContain("entry-server");
+        expect(html).not.toContain("My profile");
+      }
     }
     const foreign = await (
-      await SELF.fetch(url + "?guild=100000000000000888", {
+      await SELF.fetch(`${url}?guild=100000000000000888`, {
         headers: { Cookie: cookie },
       })
     ).text();
     expect(foreign).toContain("Skater &#60;b&#62;");
     expect(foreign).not.toContain("Sam &#38; Jo");
+    expect(foreign).not.toContain("entry-server");
+    expect(foreign).not.toContain("My profile");
+    expect(foreign).not.toContain("digit-0");
     expect(foreign).toContain('href="https://home.sharpen.here/?from=app"');
     const list = (await (
       await SELF.fetch(at("home.sharpen.here", "/api/apps"), {
@@ -235,6 +252,20 @@ describe("the auth page", () => {
     expect(
       list.apps.find((a) => a.id === "player")?.servers[0]?.identity,
     ).toEqual({ name: "Sam & Jo", number: "00" });
+  });
+
+  it("escapes the registration and CSRF token without changing a single zero", async () => {
+    const html = await signedInPage(
+      { id: userId, name: "Discord", csrf: '"><script>' },
+      "https://auth.sharpen.here",
+      { guild: guildId, identity: { name: "Jo <svg>", number: "0" } },
+    ).text();
+    expect(html).toContain("Jo &#60;svg&#62;");
+    expect(html).toContain("&#60;SVG&#62;</text>");
+    expect(html).toContain('value="&#34;&#62;&#60;script&#62;"');
+    expect(html).toContain('href="/entry/sweater.svg#back"');
+    expect(html.match(/href="\/entry\/sweater.svg#digit-0"/g)).toHaveLength(1);
+    expect(html).not.toContain("<script");
   });
 
   it("shows only unambiguous details across verified servers", () => {
@@ -271,7 +302,7 @@ describe("the auth page", () => {
     ] as const) {
       const url = at("auth.sharpen.here", `/?next=${encodeURIComponent(path)}`);
       expect(await (await SELF.fetch(url)).text()).toContain(
-        `<h1>Sign in to ${name}</h1>`,
+        `<h1>Sign in to <span>${name}</span></h1>`,
       );
       expect(await where(url, cookie)).toBe(destination);
     }
