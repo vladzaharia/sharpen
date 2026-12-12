@@ -1615,50 +1615,92 @@
   .nav-link[aria-current="page"] svg {
     color: var(--accent-ink);
   }
-  /* Settings: a section menu beside the section; on a phone the menu is the overview and a section drills in. */
-  .settings-layout {
+  /* The form comes first. Its section list moves into a sheet on small screens. */
+  .settings-layout,
+  .settings-main,
+  .settings-stack,
+  .settings-menu,
+  .settings-groups,
+  .settings-group {
     display: grid;
-    gap: var(--space);
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
     align-items: start;
     min-inline-size: 0;
+    gap: var(--space);
   }
   .settings-main,
-  .settings-stack {
-    display: grid;
-    gap: var(--space);
-    align-content: start;
-    min-inline-size: 0;
+  .settings-layout {
+    gap: clamp(16px, 2.2dvw, 24px);
+  }
+  .settings-main {
+    container: settings-main / inline-size;
   }
   .settings-menu {
-    display: grid;
-    gap: 0.25rem;
-    min-inline-size: 0;
+    gap: var(--space-sm);
   }
   .settings-menu ul {
     display: grid;
-    gap: 0.15rem;
+    gap: 2px;
+    min-inline-size: 0;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .settings-menu .nav-heading {
-    padding-inline: 0.7rem;
-  }
-  .settings-back {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    min-block-size: var(--control-height);
-    color: var(--muted);
-    text-decoration: none;
-    cursor: pointer;
-  }
-  .settings-groups,
-  .settings-group {
-    display: grid;
-    gap: var(--space);
-    align-content: start;
+  .settings-menu .nav-group {
     min-inline-size: 0;
+  }
+  .settings-menu .nav-group:first-child {
+    border-block-start: none;
+  }
+  .settings-menu .nav-link {
+    color: var(--ink);
+  }
+  .settings-menu .nav-heading {
+    padding: var(--space) 10px var(--space-xs);
+  }
+  .settings-layout--section > .settings-menu {
+    display: none;
+  }
+  .settings-picker .layer-body {
+    padding-block-start: 0;
+  }
+  @container office-page (inline-size >= 53rem) {
+    .settings-layout {
+      grid-template-columns: minmax(0, 1fr) minmax(13rem, 21%);
+      column-gap: var(--pad);
+    }
+    .settings-layout > .settings-menu {
+      position: sticky;
+      inset-block-start: calc(var(--app-header-height) + 16px);
+      max-block-size: calc(
+        100dvh -
+        var(--app-header-height) -
+        var(--app-nav-clearance, 0px) -
+        32px
+      );
+      scrollbar-width: thin;
+      overflow-y: auto;
+      padding-inline-start: var(--space);
+      border-inline-start: 1px solid var(--line);
+      display: grid;
+      scroll-padding-block: var(--space);
+    }
+    .settings-main .settings-sections {
+      display: none;
+    }
+  }
+  @container office-page (inline-size < 53rem) {
+    .settings-layout:not(.settings-layout--section) .settings-menu {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+      gap: var(--space);
+    }
+    .settings-menu .nav-group {
+      border-block-start: 1px solid var(--line);
+    }
+    .settings-menu .nav-link[aria-current] {
+      display: none;
+    }
   }
   .settings-group + .settings-group {
     border-block-start: 1px solid var(--line);
@@ -1667,37 +1709,80 @@
   .settings-wide {
     grid-column: 1 / -1;
   }
-  /* Role and channel names are long: a select is wide enough to read its value. */
   .settings-group .form-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    align-items: start;
+    gap: var(--space);
   }
-  /* Settings (DB3): module switches are rows, label left and the control right at control height. */
+  .settings-groups .field:has(> .field-control) {
+    container: setting-unit / inline-size;
+  }
+  .settings-groups .field-suffix {
+    max-inline-size: 62%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  @container setting-unit (inline-size < 16rem) {
+    .field-control {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-xs);
+    }
+    .field-control:has(> .field-suffix) > :first-child {
+      border-radius: var(--radius-control);
+    }
+    .settings-groups .field-suffix {
+      max-inline-size: none;
+      padding: 0;
+      border: 0;
+      font-size: var(--text-sm);
+    }
+  }
+  @container settings-main (inline-size < 12rem) {
+    .office .page-heading > h1 {
+      font-size: var(--text-xl);
+    }
+  }
+  .settings-main .settings-groups {
+    gap: clamp(16px, 2.4cqi, 24px);
+  }
+  .settings-main .settings-save {
+    justify-content: flex-end;
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space);
+    gap: var(--space);
+  }
+  .settings-save .button {
+    min-inline-size: min(100%, 7rem);
+  }
   .settings-switches .record {
-    flex-wrap: nowrap;
-    min-block-size: calc(var(--control-height) + 1.3rem);
+    justify-content: space-between;
+    min-block-size: calc(var(--control-height) + 1.5rem);
+    padding-block: var(--space);
+  }
+  .settings-switches .record-label {
+    flex: 1 1 auto;
+    font-size: var(--text-lg);
   }
   .settings-switches .record > .button {
+    min-inline-size: min(100%, 7rem);
+  }
+  .settings-main .check-row {
+    flex-wrap: nowrap;
+    gap: var(--space-sm);
+    overflow-wrap: anywhere;
+  }
+  .settings-main .check-row :is(input[type="checkbox"], input[type="radio"]) {
     flex: none;
-    min-block-size: var(--control-height);
-    white-space: nowrap;
   }
-  .settings-menu .nav-group + .nav-group {
-    margin-block-start: 0.25rem;
-  }
-  /* End of Settings (DB3) */
-  .settings-layout--section .settings-menu,
-  .settings-layout:not(.settings-layout--section) .settings-back {
-    display: none;
-  }
-  @media (min-width: 720px) {
-    .settings-layout {
-      grid-template-columns: 12.5rem minmax(0, 1fr);
+  @container settings-main (inline-size < 28rem) {
+    .settings-save .button {
+      flex: 1 1 8rem;
     }
-    .settings-layout--section .settings-menu {
-      display: grid;
-    }
-    .settings-back {
-      display: none;
+  }
+  @container settings-main (inline-size < 18rem) {
+    .settings-switches .record > .button {
+      flex: 1 1 100%;
     }
   }
   .utility {
@@ -1803,9 +1888,26 @@
   }
 }
 @layer features {
+  .sync-records > .record {
+    min-block-size: calc(var(--control-height) + var(--space));
+    padding-block: var(--space);
+  }
+  .sync-records .record-label {
+    gap: var(--space-sm);
+    font-size: var(--text-lg);
+  }
   .sync-log {
-    width: 100%;
-    min-width: 0;
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+  .sync-log summary {
+    min-block-size: var(--control-height);
+  }
+  .sync-log .record {
+    margin-block-start: var(--space-sm);
+    color: var(--muted);
+    border-block-start: 1px solid var(--line);
+    border-block-end: 0;
   }
   .session + .session {
     border-block-start: 1px solid var(--line);
@@ -4656,6 +4758,16 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: clip;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+  }
+  @container app-header (inline-size < 22rem) {
+    .office
+      .app-header:has(> .app-context > .header-team)
+      .app-wordmark
+      > strong {
+      display: none;
+    }
   }
   @container app-header (inline-size < 25rem) {
     .office .server-switch .header-team > span {
@@ -4666,7 +4778,10 @@
     }
   }
   @container app-header (inline-size < 19rem) {
-    .office:not(.office-member) .app-wordmark > strong {
+    .office:not(.office-member)
+      .app-header:has(.server-switch)
+      .app-wordmark
+      > strong {
       position: static;
       clip-path: none;
       inline-size: auto;

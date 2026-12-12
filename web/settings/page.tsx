@@ -5,8 +5,8 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { ChevronDown, History } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   LEAGUE_PANEL,
   MODULE_NAMES,
@@ -28,7 +28,7 @@ import {
 } from "../../src/core/sections";
 import type { ManagerSettings } from "../client";
 import { SettingsReadContent } from "../dashboard";
-import { Empty, PageHeading, Panel } from "../ui";
+import { Button, Empty, PageHeading, Panel, Sheet } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { ownOf, type PageData } from "./data";
 import { LeagueOffNotice, ServicePanel } from "./extras";
@@ -83,15 +83,27 @@ function menuOf(data: PageData): Menu {
   return menu;
 }
 
-function Menu({ data, active }: { data: PageData; active?: SectionId }) {
+function Menu({
+  data,
+  active,
+  onChoose,
+}: {
+  data: PageData;
+  active?: SectionId;
+  onChoose?: () => void;
+}) {
   const { guild } = useWorkspace();
   const search = scopedSearch(useSearch({ strict: false }), guild);
   return (
     <nav className="settings-menu" aria-label="Settings">
       {menuOf(data).map(({ heading, entries }) => (
         <div className="nav-group" key={heading}>
-          <p className="nav-heading">{heading}</p>
-          <ul>
+          {!entries.some((entry) => entry.label === heading) && (
+            <p className="nav-heading" aria-hidden>
+              {heading}
+            </p>
+          )}
+          <ul aria-label={heading}>
             {entries.map((entry) => (
               <li key={entry.label}>
                 <Link
@@ -103,6 +115,7 @@ function Menu({ data, active }: { data: PageData; active?: SectionId }) {
                         ? "settings-teams"
                         : undefined
                   }
+                  onClick={onChoose}
                   to={entry.to}
                   params={entry.id ? { section: entry.id } : undefined}
                   search={search}
@@ -165,27 +178,47 @@ function Shell({
 }) {
   const { guild } = useWorkspace();
   const search = scopedSearch(useSearch({ strict: false }), guild);
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const menu = (
+    <Menu data={data} active={active} onChoose={open ? close : undefined} />
+  );
   return (
     <div
       className={`settings-layout${active ? " settings-layout--section" : ""}`}
     >
-      <Menu data={data} active={active} />
       <div className="settings-main">
-        {active && (
-          <Link className="settings-back" to="/settings" search={search}>
-            <ChevronLeft size={16} aria-hidden /> Settings
-          </Link>
-        )}
         <PageHeading title={title}>
+          {active && (
+            <Button
+              className="settings-sections"
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              onClick={() => setOpen(true)}
+            >
+              Sections <ChevronDown size={16} aria-hidden />
+            </Button>
+          )}
           {data.scope === "manager" &&
             (active === "teams" || active === "ice-times") && (
-              <Link to="/sync-history" search={search}>
-                Sync history
+              <Link
+                to="/sync-history"
+                search={search}
+                className="button button--quiet"
+              >
+                <History size={16} aria-hidden /> Sync history
               </Link>
             )}
         </PageHeading>
         {children}
       </div>
+      {open ? (
+        <Sheet title="Settings" onClose={close} className="settings-picker">
+          {menu}
+        </Sheet>
+      ) : (
+        menu
+      )}
     </div>
   );
 }
@@ -282,7 +315,7 @@ function SectionPage({ data, id }: { data: PageData; id?: string }) {
             administrator={data.access.administrator}
           />
         )}
-      <Panel>
+      <Panel title={section.id === "teams" ? "Team defaults" : undefined}>
         <SettingsForm
           data={data}
           section={SECTION_REGISTRY[section.id]}

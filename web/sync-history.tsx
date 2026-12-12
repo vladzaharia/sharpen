@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, RotateCw } from "lucide-react";
 import type { Attempt, SyncSource } from "../src/sync-history";
 import { get, settingsQuery, workspaceKey } from "./client";
 import { QueryContent } from "./dashboard";
-import { Badge, Button, PageHeading, Panel, when } from "./ui";
+import { Badge, Button, Empty, PageHeading, when } from "./ui";
 import { useWorkspace } from "./workspace";
 
 function attemptLine(attempt: Attempt, zone?: string) {
@@ -59,13 +59,13 @@ export function SyncHistory() {
                 disabled={query.isFetching}
                 onClick={() => void query.refetch()}
               >
-                Refresh
+                <RotateCw size={16} aria-hidden /> Refresh
               </Button>
             </PageHeading>
             <QueryContent query={query}>
-              {(rows) => (
-                <Panel>
-                  <div className="record-list">
+              {(rows) =>
+                rows.length ? (
+                  <div className="record-list sync-records">
                     {[...rows]
                       .sort((a, b) => priority(a) - priority(b))
                       .map(({ id, name, task, attempts, unavailable }) => {
@@ -109,8 +109,10 @@ export function SyncHistory() {
                         );
                       })}
                   </div>
-                </Panel>
-              )}
+                ) : (
+                  <Empty>No sync history.</Empty>
+                )
+              }
             </QueryContent>
           </>
         )

@@ -3,7 +3,7 @@ import { type ReactNode, useRef, useState } from "react";
 import type { SectionDescriptor, SectionField } from "../../src/core/sections";
 import { mayEdit, sectionOff } from "../../src/core/sections";
 import { settingsQuery } from "../client";
-import { Button, ConfirmDialog, Failure, Form, toast } from "../ui";
+import { Button, ConfirmDialog, Failure, Form, InFlight, toast } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
 import type { PageData } from "./data";
@@ -248,7 +248,8 @@ export function SettingsForm({
           busy={busy}
         />
       )}
-      <div className="actions">
+      <div className="actions settings-save">
+        {busy && <InFlight>Saving</InFlight>}
         <Button
           type="submit"
           variant="primary"

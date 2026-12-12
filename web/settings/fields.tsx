@@ -553,16 +553,9 @@ function WeekdayControl({
   );
 }
 
-function MessagesControl({
-  label,
-  draft,
-  onChange,
-  disabled,
-  error,
-}: ControlProps) {
+function MessagesControl({ draft, onChange, disabled, error }: ControlProps) {
   return (
     <fieldset disabled={disabled} className="fieldset-plain">
-      <legend className="field-label">{label}</legend>
       <MessageFields
         values={draft as Values}
         onChange={onChange}
