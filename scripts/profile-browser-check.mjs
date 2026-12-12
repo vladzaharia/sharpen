@@ -2142,12 +2142,18 @@ try {
         assert.equal(ownAppeal.expectedVersion, 2);
         await page.evaluate(() => window.scrollTo(0, 0));
         {
-          assert.equal(
-            await page
-              .getByRole("link", { name: "Labels", exact: true })
-              .count(),
-            0,
-          );
+          const direct = page
+            .locator("main")
+            .getByRole("link", { name: "Labels", exact: true });
+          assert.equal(await direct.count(), device === "desktop" ? 1 : 0);
+          if (device === "desktop")
+            assert.equal(
+              new URL(
+                await direct.getAttribute("href"),
+                origin,
+              ).searchParams.get("id"),
+              profile.discord_id,
+            );
           await page.getByRole("button", { name: "More", exact: true }).click();
           const menu = page.getByRole("dialog", { name: "More" });
           const target = await menu
@@ -4540,6 +4546,7 @@ try {
         path === "/games/g-next"
           ? page.getByRole("heading", {
               name: "Ice Owls vs Fog Hawks",
+              level: 1,
               exact: true,
             })
           : page.getByRole("heading", { name: "Games", level: 3, exact: true });

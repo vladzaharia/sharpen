@@ -1850,67 +1850,9 @@
   }
 }
 @layer features {
-  .metrics {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    margin: 0;
-    border-block: 1px solid var(--line);
-  }
-  .metric {
-    position: relative;
-    container: metric / inline-size;
-    min-inline-size: 0;
-    display: grid;
-    gap: 0.3rem;
-    padding: 0.7rem 0.75rem;
-  }
-  .metric:first-child {
-    padding-inline-start: 0.4rem;
-  }
-  .metric + .metric {
-    border-inline-start: 1px solid var(--line);
-  }
-  .metric:hover {
-    background: var(--raised);
-  }
-  .metric:has(a:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-  .metric dt {
-    font-size: var(--text-sm);
-  }
-  .metric a {
-    color: var(--muted);
-    text-decoration: none;
-  }
-  .metric a:focus-visible {
-    outline: 0;
-  }
-  .metric a::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-  .metric dd {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
-    font-weight: 700;
-    overflow-wrap: anywhere;
-    line-height: 1.25;
-  }
   .sync-log {
     width: 100%;
     min-width: 0;
-  }
-  .next-session {
-    gap: 0.65rem;
-    border-radius: 0;
-  }
-  .next-session > .record-label {
-    flex: 1;
   }
   .session + .session {
     border-block-start: 1px solid var(--line);
@@ -3102,31 +3044,6 @@
   .panel-grid > .panel--wide,
   .panel-grid > .panel-grid-row {
     grid-column: 1 / -1;
-  }
-  @media (max-width: 600px) {
-    .metrics {
-      grid-auto-flow: row;
-    }
-    .metric {
-      grid-template-columns: auto minmax(0, 1fr);
-      align-items: center;
-      padding-inline-start: 0.4rem;
-    }
-    .metric dd {
-      text-align: end;
-      font-size: var(--text-md);
-    }
-    @container metric (max-width: 15rem) {
-      .metric dt,
-      .metric dd {
-        grid-column: 1 / -1;
-        text-align: start;
-      }
-    }
-    .metric + .metric {
-      border-inline-start: 0;
-      border-block-start: 1px solid var(--line);
-    }
   }
 }
 @layer print {
@@ -4892,69 +4809,241 @@
   }
 }
 
-/* overview: date-following panels (DB2) */
+/* The game and session share a full-width clock with the staff work page. */
 @layer features {
-  .overview-day,
-  .overview-next {
-    gap: var(--space);
+  .overview {
+    container: overview / inline-size;
   }
-  .overview-day > .panel-heading,
-  .overview-next > .panel-heading {
-    justify-content: flex-end;
-  }
-  .overview-next > .panel-heading {
-    justify-content: space-between;
-  }
-  .overview-next__title {
-    display: inline-flex;
+  .overview-lead {
+    display: flex;
     align-items: center;
-    gap: 0.6rem;
-    font-family: var(--font-display);
+    flex-wrap: wrap;
+    gap: var(--space) clamp(12px, 3cqi, 36px);
+    padding-block-end: clamp(16px, 2cqi, 24px);
+    border-block-end: 1px solid var(--line);
   }
+  .overview-lead .team-control {
+    flex: 0 1 auto;
+    max-inline-size: min(100%, 17rem);
+  }
+  .overview-lead .nr-headcount {
+    flex: 1 1 19rem;
+  }
+  .overview-lead .nr-headcount__legend {
+    font-size: var(--text-action);
+  }
+  .overview-columns,
+  .overview-agenda,
+  .overview-summary,
   .overview-list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: clamp(16px, 2cqi, 24px);
+    min-inline-size: 0;
+  }
+  .overview-columns > :only-child {
+    grid-column: 1 / -1;
+  }
+  .overview-agenda > section > h2 {
+    margin-block-end: var(--space-sm);
+  }
+  .overview-agenda .list-row__open {
+    min-block-size: var(--control-height);
+    display: inline-flex;
+    align-items: center;
+  }
+  .overview-reports {
+    border-block: 1px solid var(--line);
+  }
+  .overview-reports > summary {
+    min-block-size: var(--control-height);
+    padding-block: var(--space-sm);
+  }
+  .overview-reports[open] > .stack {
+    margin-block: var(--space);
+  }
+  .overview-list {
+    list-style: none;
     margin: 0;
     padding: 0;
-    list-style: none;
   }
-  .overview-list > li {
+  .overview-list li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    padding-block: var(--space);
+    border-block-start: 1px solid var(--line);
+  }
+  .overview-list header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    font-size: var(--text-lg);
+  }
+  .overview-list header span:last-child {
+    margin-inline-start: auto;
+  }
+  .overview-list .button {
+    justify-self: start;
+  }
+  .overview-summary {
+    container: summary / inline-size;
+    gap: 0;
+    padding: clamp(16px, 2cqi, 24px);
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+    align-self: start;
+  }
+  .overview-summary:has(.metrics > :only-child):not(:has(.next-session)) {
+    background: transparent;
+    padding: 0;
+  }
+  .next-session {
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: var(--space-sm) var(--space);
+    gap: var(--space) var(--space-sm);
+    padding-block-end: var(--space);
+    margin-block-end: var(--space-xs);
+    border-block-end: 1px solid var(--line);
   }
-  .overview-list > li {
-    padding-block: 0.7rem;
+  .next-session > div:first-child {
+    display: grid;
+    gap: var(--space-xs);
+    flex: 1 1 14rem;
+    min-inline-size: 0;
+  }
+  .next-session > div:first-child > span {
+    color: var(--muted);
+    font-size: var(--text-action);
+    font-weight: var(--weight-strong);
+  }
+  .next-session .nr-capacity {
+    flex: 1 1 100%;
+    font-size: var(--text-action);
+  }
+  .metrics {
+    min-inline-size: 0;
+  }
+  .metric {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    position: relative;
+    gap: 0 var(--space);
+  }
+  .metric + .metric {
     border-block-start: 1px solid var(--line);
   }
-  .overview-list > li:first-child {
-    border-block-start: 0;
-    padding-block-start: 0;
+  .metric:hover {
+    background: var(--raised);
   }
-  .overview-list > li:last-child {
-    padding-block-end: 0;
-  }
-  .overview-list__game {
-    display: inline-flex;
+  .metric a {
+    display: flex;
     align-items: center;
-    gap: 0.5rem;
+    min-block-size: var(--control-height);
+    text-decoration: none;
+    font-weight: var(--weight-strong);
   }
-  .overview-list .facts-row {
-    justify-content: flex-start;
+  .metric a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
   }
-  /* Wide: each column lines up from one game to the next. */
-  @media (min-width: 1000px) {
-    .overview-list > li {
+  .metric:has(a:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .metric a:focus-visible {
+    outline: 0;
+  }
+  .metric dd {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    font-size: var(--text-action);
+    text-align: end;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .metric dd svg {
+    flex: none;
+  }
+  @container summary (inline-size < 16rem) {
+    .metric {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .metric dd {
+      text-align: start;
+      justify-content: space-between;
+      padding-block-end: var(--space-sm);
+    }
+  }
+  @container overview (inline-size >= 48rem) {
+    .overview-columns {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      column-gap: clamp(24px, 3.5cqi, 44px);
+    }
+    .overview-summary:only-child:has(.next-session) {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: var(--pad);
+    }
+    .overview-summary:only-child:has(.next-session) .next-session {
+      border-block-end: none;
+      padding: 0;
+      margin: 0;
+    }
+    .overview-summary:only-child:not(:has(.next-session)) .metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space);
+    }
+    .overview-summary:only-child:not(:has(.next-session)) .metric {
+      border-block: 0;
+      flex: 1 1 13rem;
+    }
+  }
+  @container overview (inline-size < 44rem) {
+    .overview-lead {
+      justify-content: space-between;
+    }
+    .overview-lead .nr-headcount {
+      flex: 1 1 100%;
+      order: -1;
+    }
+    .overview-lead .nr-headcount__legend {
+      font-size: var(--text-sm);
+      justify-content: space-between;
+      gap: var(--space-sm);
+    }
+  }
+  @container overview (17rem <= inline-size < 21rem) {
+    .overview-lead .team-control {
+      flex: 1 1 7rem;
+    }
+    .overview-lead .team-control .select-trigger {
+      min-inline-size: 0;
+    }
+    .overview-lead .crest-stack {
+      display: none;
+    }
+  }
+  @container overview (inline-size < 17rem) {
+    .overview-lead > .button,
+    .overview-lead > .team-control {
+      flex: 1 1 100%;
+      max-inline-size: 100%;
+    }
+    .overview-lead .nr-headcount__legend {
       display: grid;
-      grid-template-columns:
-        minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 0.9fr)
-        auto;
+      grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
     }
   }
 }
-/* end overview */
-
 /* Setup: the steps of a new server */
 @layer features {
   .setup {
