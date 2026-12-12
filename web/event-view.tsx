@@ -17,10 +17,9 @@ import { useState } from "react";
 import { cycles, pairs, passes, WALK_IN } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { hollowLabel } from "../src/hollows";
-import { WORK_GRACE_SECONDS, workEndsAt } from "../src/session-state";
+import { workEndsAt } from "../src/session-state";
 import { sessionReview } from "../src/sharpening/work";
-import { DEFAULT_TIMEZONE } from "../src/zones";
-import { gameDay, SessionHero, useChangeMotion } from "./brand";
+import { SessionHero, useChangeMotion } from "./brand";
 import {
   ApiError,
   appHref,
@@ -32,9 +31,8 @@ import { ReservationRows, useEventRoster } from "./event-reservations";
 import { PageActions } from "./list";
 import { PlayerWorkSheet } from "./player";
 import { RowMenuItem } from "./row-menu";
-import { useSessionClock } from "./session-clock";
+import { sessionWhen, useSessionClock } from "./session-clock";
 import { WorkFacts, WorkPlayer, WorkStyles } from "./sharpening";
-import { clock } from "./team/format";
 import {
   Button,
   Failure,
@@ -83,17 +81,6 @@ export function EventView() {
       />
     </div>
   );
-}
-
-function sessionWhen(event: EventRoster, now: number) {
-  const zone = event.timeZone ?? DEFAULT_TIMEZONE;
-  const time = (at: number) => clock(at, zone).replace(":00", "");
-  const start = time(event.startsAt);
-  const day = gameDay(event.startsAt, now, zone);
-  if (!event.capacity || !event.slotMinutes) return `${day} · ${start}`;
-  const end = time(workEndsAt(event) - WORK_GRACE_SECONDS);
-  const from = start.slice(-2) === end.slice(-2) ? start.slice(0, -3) : start;
-  return `${day} · ${from}–${end}`;
 }
 
 type GrindActions = {
