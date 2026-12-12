@@ -5759,6 +5759,7 @@
     block-size: 29px;
   }
   .list-row__check {
+    min-inline-size: 44px;
     min-block-size: 44px;
   }
   .list-row__check > input {
