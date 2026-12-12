@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { appMarkPath } from "../../src/core/app-names.ts";
-import { fixtureMedia } from "../browser-media.mjs";
+import { assertAppHeader, fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
   guildId,
@@ -90,7 +90,14 @@ export default async function ({ browser, origin, output }) {
   // Every state at phone, tablet and desktop.
   const states = [
     ["far", {}],
-    ["week", {}],
+    [
+      "week",
+      {
+        meFields: {
+          teams: [{ ...teams[0], logo: null, role: null, numeral: "19" }],
+        },
+      },
+    ],
     ["day", {}],
     ["late", { scenario: "day", late: { "g-hero": { at: 0, minutes: 30 } } }],
     ["started", {}],
@@ -201,6 +208,17 @@ export default async function ({ browser, origin, output }) {
           .first()
           .waitFor();
       await settle(page);
+      if (["week", "empty", "no-team", "unaffiliated"].includes(name)) {
+        const single = name === "week" || name === "no-team";
+        const bar = page.locator(".app-header");
+        await bar
+          .getByRole("heading", {
+            name: single ? teams[0].name : "Home",
+            exact: true,
+          })
+          .waitFor();
+        assert.equal(await bar.locator(".crest").count(), single ? 1 : 0);
+      }
       if (name === "quiet") {
         assert.equal(await page.locator(".player-home__hero").count(), 0);
         const stream = await page.locator(".player-home__side").boundingBox();
@@ -231,6 +249,7 @@ export default async function ({ browser, origin, output }) {
           .locator(".app-header")
           .getByRole("link", { name: "My apps" });
         if (rostered) {
+          await assertAppHeader(page);
           const target = new URL(await launcher.getAttribute("href"), origin);
           assert.equal(target.pathname, "/apps");
           assert.equal(target.searchParams.get("guild"), guildId);

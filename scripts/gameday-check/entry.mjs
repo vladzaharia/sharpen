@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertAppHeader } from "../browser-media.mjs";
 
 /** Home and the states that stand in for a game: none, several, denied, offline, a game that is gone. */
 export async function run(h, size) {
@@ -22,7 +23,7 @@ export async function run(h, size) {
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     assert.equal(await t.page.getByRole("heading", { level: 1 }).count(), 1);
     const header = t.page.locator(".app-header");
-    await header.getByRole("link", { name: "My apps" }).waitFor();
+    await assertAppHeader(t.page);
     await noOverflow(t, "game day");
     await shot(t, "home-game-day");
     await t.page.getByRole("link", { name: "Open roll call" }).click();

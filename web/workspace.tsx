@@ -32,7 +32,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { MY_APPS, MY_PROFILE, SHARPENING_OFF } from "../src/copy";
-import { APP_NAMES, appMarkPath } from "../src/core/app-names";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { clearQueues } from "./apps/queue";
 import { AppHeader } from "./apps/shell";
@@ -1159,43 +1158,41 @@ function DashboardShell({
       replace: menu,
     });
   };
-  const serverPicker =
-    !embedded && servers.length > 1 ? (
-      <SelectField
-        className="server-picker"
-        label="Server"
-        hideLabel
-        value={guild}
-        onValueChange={(value) => {
-          if (value && value !== guild) selectServer(value);
-        }}
-        options={servers.map((item) => ({
-          value: item.id,
-          label: item.name,
-          content: (
-            <span className="actions">
-              <Avatar name={item.name} src={item.icon} size={26} />
-              {item.name}
-            </span>
-          ),
-        }))}
-        renderValue={() => (
+  const canSwitchServer = !embedded && servers.length > 1;
+  const serverPicker = canSwitchServer ? (
+    <SelectField
+      className="server-picker"
+      label="Server"
+      hideLabel
+      value={guild}
+      onValueChange={(value) => {
+        if (value && value !== guild) selectServer(value);
+      }}
+      options={servers.map((item) => ({
+        value: item.id,
+        label: item.name,
+        content: (
           <span className="actions">
-            {server && (
-              <Avatar name={server.name} src={server.icon} size={26} />
-            )}
-            <span>{server?.name ?? "Server"}</span>
+            <Avatar name={item.name} src={item.icon} size={26} />
+            {item.name}
           </span>
-        )}
-      />
-    ) : (
-      server && (
-        <span className="server-name actions">
-          <Avatar name={server.name} src={server.icon} size={24} />
-          <span>{server.name}</span>
+        ),
+      }))}
+      renderValue={() => (
+        <span className="actions">
+          {server && <Avatar name={server.name} src={server.icon} size={26} />}
+          <span>{server?.name ?? "Server"}</span>
         </span>
-      )
-    );
+      )}
+    />
+  ) : (
+    server && (
+      <span className="server-name actions">
+        <Avatar name={server.name} src={server.icon} size={24} />
+        <span>{server.name}</span>
+      </span>
+    )
+  );
   const signOutButton = !embedded && (
     <IconButton
       className="utility-signout"
@@ -1347,8 +1344,48 @@ function DashboardShell({
       <a className="skip-link" href="#main">
         Skip to content
       </a>
+      <AppHeader
+        app={app}
+        utility
+        home={{
+          to: brandPage,
+          search: linkSearch(search, guild, brandPage, team),
+        }}
+      >
+        {server && (
+          <div
+            className={
+              canSwitchServer
+                ? "header-server header-server--compact"
+                : "header-server"
+            }
+          >
+            <Avatar name={server.name} src={server.icon} size={22} />
+            <span>{server.name}</span>
+          </div>
+        )}
+        {canSwitchServer && (
+          <div className="utility-context">{serverPicker}</div>
+        )}
+        {teamControl}
+        <div className="utility-actions">
+          <IconButton
+            label="Refresh"
+            variant="quiet"
+            disabled={refreshing}
+            onClick={() => void refresh()}
+          >
+            <RotateCw size={18} aria-hidden />
+          </IconButton>
+          <NavigationLink
+            item={mine}
+            className="utility-profile"
+            photo={photo}
+          />
+          {signOutButton}
+        </div>
+      </AppHeader>
       <aside className="sidebar">
-        {brand}
         <nav aria-label="Dashboard" className="sidebar-nav">
           {appsLink && (
             <ul>
@@ -1368,40 +1405,6 @@ function DashboardShell({
         </nav>
         {resourceLinks}
       </aside>
-      <AppHeader app={app} utility>
-        <Link
-          className="utility-brand"
-          to={brandPage}
-          search={linkSearch(search, guild, brandPage, team)}
-        >
-          <img src={appMarkPath(app)} width="28" height="28" alt="" />
-          <span className="sr-only">{APP_NAMES[app]}</span>
-          {server && (
-            <>
-              <Avatar name={server.name} src={server.icon} size={24} />
-              <span className="utility-brand-name">{server.name}</span>
-            </>
-          )}
-        </Link>
-        <div className="utility-context">{serverPicker}</div>
-        {teamControl}
-        <div className="utility-actions">
-          <IconButton
-            label="Refresh"
-            variant="quiet"
-            disabled={refreshing}
-            onClick={() => void refresh()}
-          >
-            <RotateCw size={18} aria-hidden />
-          </IconButton>
-          <NavigationLink
-            item={mine}
-            className="utility-profile"
-            photo={photo}
-          />
-          {signOutButton}
-        </div>
-      </AppHeader>
       <main id="main" className="page" tabIndex={-1}>
         {children}
       </main>

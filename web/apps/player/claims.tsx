@@ -70,22 +70,12 @@ export function PlayerTeams({
 }) {
   const { isBusy, write } = useWrite();
   const requests = person?.accessAsks ?? [];
-  const listed = [...teams];
-  for (const request of requests) {
-    if (!listed.some((team) => team.id === request.teamId)) {
-      listed.push({
-        id: request.teamId,
-        name: request.teamName,
-        logo: request.logo,
-      });
-    }
-  }
-  if (!listed.length && !customTeam) return null;
+  if (!teams.length && !customTeam) return null;
   return (
     <section className="profile-teams">
       <h2 className="profile-h">Teams</h2>
       <ul className="profile-details__list">
-        {listed.map((team) => {
+        {teams.map((team) => {
           const request = requests.find((row) => row.teamId === team.id);
           const role =
             team.role === "captain"
@@ -101,7 +91,7 @@ export function PlayerTeams({
           return (
             <li className="profile-team" key={team.id}>
               <Crest
-                team={{ name: team.name, logoUrl: team.logo ?? request?.logo }}
+                team={{ name: team.name, logoUrl: team.logo }}
                 size={32}
                 decorative
               />
