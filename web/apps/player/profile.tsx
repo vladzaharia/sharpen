@@ -38,6 +38,7 @@ import {
   PlayerEmpty,
   PlayerLoading,
   plural,
+  profileTeams,
   useWrite,
 } from "./shared";
 import "./css/profile.css";
@@ -436,22 +437,21 @@ function ProfileDetails({
   person: Person;
   self: PlayerMe | null;
 }) {
+  const teams: Person["teams"] = self ? profileTeams(self) : person.teams;
   const customTeam = self?.registration.customTeam;
   const extraTeam =
     !!customTeam &&
-    !person.teams.some(
-      (team) => team.name.toLowerCase() === customTeam.toLowerCase(),
-    );
+    !teams.some((team) => team.name.toLowerCase() === customTeam.toLowerCase());
   const skates = self?.skates;
   const hasSkates = skates?.preferred || skates?.current;
-  if (!person.teams.length && !extraTeam && !hasSkates) return null;
+  if (!teams.length && !extraTeam && !hasSkates) return null;
   return (
     <aside className="profile-details" aria-label="Player details">
-      {person.teams.length || extraTeam ? (
+      {teams.length || extraTeam ? (
         <section>
           <h2 className="profile-h">Teams</h2>
           <ul className="profile-details__list">
-            {person.teams.map((team) => {
+            {teams.map((team) => {
               const role =
                 "role" in team && team.role === "captain"
                   ? "Captain"
@@ -470,7 +470,10 @@ function ProfileDetails({
                   <Crest
                     team={{
                       name: team.name,
-                      logoUrl: "logo" in team ? team.logo : null,
+                      logoUrl:
+                        "logo" in team && typeof team.logo === "string"
+                          ? team.logo
+                          : null,
                     }}
                     size={32}
                     decorative
@@ -556,10 +559,14 @@ function Body(
                   self?.registered && !next ? (
                     <Link
                       className="button button--secondary"
-                      to={playerPaths.games}
+                      to={
+                        self.teams.length
+                          ? playerPaths.games
+                          : playerPaths.schedule
+                      }
                       search={scopedSearch({}, guild)}
                     >
-                      Upcoming games
+                      {self.teams.length ? "Upcoming games" : "View schedule"}
                     </Link>
                   ) : undefined
                 }

@@ -26,6 +26,9 @@ export function RegisterDialog({
   const wide = useTabletUp();
   const { busy, write } = useWrite();
   const saved = me.registration;
+  const memberships = saved.memberships ?? [];
+  const needsTeam = !memberships.length;
+  const needsNumber = needsTeam || memberships.some((team) => !team.numeral);
   const [name, setName] = useState(saved.name);
   const [number, setNumber] = useState(saved.number);
   const [team, setTeam] = useState(
@@ -57,9 +60,11 @@ export function RegisterDialog({
         event.preventDefault();
         const outcome = await write("register", "register", {
           name: name.trim(),
-          number: number.trim(),
-          teamId: team,
-          ...(team === CUSTOM ? { customTeam: custom.trim() } : {}),
+          ...(needsNumber ? { number: number.trim() } : {}),
+          ...(needsTeam ? { teamId: team } : {}),
+          ...(needsTeam && team === CUSTOM
+            ? { customTeam: custom.trim() }
+            : {}),
           hollow: hollow === NONE ? null : hollow,
         });
         if (outcome.ok) {
@@ -78,31 +83,45 @@ export function RegisterDialog({
           onChange={(event) => setName(event.target.value)}
         />
       </Field>
-      <Field label="Jersey number">
-        <input
-          name="number"
-          inputMode="numeric"
-          maxLength={2}
-          pattern="\d{1,2}"
+      {memberships.length ? (
+        <ul className="player-register__teams" aria-label="My teams">
+          {memberships.map((team) => (
+            <li key={team.id}>
+              <b>{team.name}</b>
+              {team.numeral ? <span>#{team.numeral}</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {needsNumber ? (
+        <Field label="Jersey number">
+          <input
+            name="number"
+            inputMode="numeric"
+            maxLength={2}
+            pattern="\d{1,2}"
+            required
+            value={number}
+            onChange={(event) => setNumber(event.target.value)}
+          />
+        </Field>
+      ) : null}
+      {needsTeam ? (
+        <SelectField
+          label="Team"
+          options={[
+            ...saved.teams.map((entry) => ({
+              value: entry.id,
+              label: entry.name,
+            })),
+            { value: CUSTOM, label: "Other / Independent" },
+          ]}
+          value={team}
+          onValueChange={setTeam}
           required
-          value={number}
-          onChange={(event) => setNumber(event.target.value)}
         />
-      </Field>
-      <SelectField
-        label="Team"
-        options={[
-          ...saved.teams.map((entry) => ({
-            value: entry.id,
-            label: entry.name,
-          })),
-          { value: CUSTOM, label: "Other / Independent" },
-        ]}
-        value={team}
-        onValueChange={setTeam}
-        required
-      />
-      {team === CUSTOM ? (
+      ) : null}
+      {needsTeam && team === CUSTOM ? (
         <Field label="Custom team">
           <input
             name="customTeam"

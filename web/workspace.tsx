@@ -287,20 +287,17 @@ function Problem({
   const { pending, signOut } = useSignOut();
   const status = error instanceof ApiError ? error.status : 0;
   if (embedded) {
-    const [title, message] =
+    const title =
       status === 401
-        ? ["Sign-in failed", error.message]
+        ? "Sign-in failed"
         : status === 408
-          ? ["Can't connect", error.message]
+          ? "Can't connect"
           : status === 403
-            ? ["Access required", "You do not have access to this server."]
-            : ["Sharpen is unavailable", error.message];
+            ? "Access required"
+            : "Couldn’t open this page";
     return (
       <AccessCard title={title}>
-        <Failure
-          error={new Error(message)}
-          action={<Retry onClick={retry} />}
-        />
+        <Failure error={error} action={<Retry onClick={retry} />} />
       </AccessCard>
     );
   }
@@ -308,16 +305,12 @@ function Problem({
   const forbidden = status === 403;
   return (
     <AccessCard
-      title={forbidden ? "Access required" : "Sharpen is unavailable"}
+      title={forbidden ? "Access required" : "Couldn’t open this page"}
       onSignOut={signOut}
       signingOut={pending}
     >
       <Failure
-        error={
-          forbidden
-            ? new Error("You do not have access to this server.")
-            : error
-        }
+        error={error}
         action={
           forbidden && home ? (
             <Link className="button button--primary" to="/profile">

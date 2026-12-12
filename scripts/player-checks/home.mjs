@@ -117,6 +117,29 @@ export default async function ({ browser, origin, output }) {
             servers: [{ guildId }, { guildId: "100000000000000003" }],
           },
         ],
+        meFields: {
+          teams: [],
+          gameDay: false,
+          nextGame: null,
+          numeral: "00",
+          accessAsks: [
+            { teamId: "t1", teamName: "Blue Team", logo: null, asked: false },
+          ],
+        },
+      },
+    ],
+    [
+      "unregistered",
+      {
+        empty: true,
+        homeTeams: [],
+        meFields: {
+          personId: null,
+          registered: false,
+          teams: [],
+          numeral: "",
+          gameDay: false,
+        },
       },
     ],
     ["loading", { slow: 4000 }],
@@ -132,19 +155,22 @@ export default async function ({ browser, origin, output }) {
       if (name === "loading") await page.locator(".player-loading").waitFor();
       else if (name === "failure")
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
-      else if (name === "empty" || name === "no-team") {
-        await page
-          .getByRole("heading", {
-            name:
-              name === "empty"
-                ? "No upcoming activity"
-                : "You’re not on a team here",
-          })
+      else if (name === "unregistered") {
+        await page.getByRole("button", { name: "Register" }).waitFor();
+      } else if (name === "empty" || name === "no-team") {
+        const summary = page.locator(".player-quiet");
+        await summary.getByRole("heading", { name: "Kim Lee" }).waitFor();
+        await summary
+          .getByText(
+            name === "empty"
+              ? "No games coming up."
+              : "No team on this server.",
+          )
           .waitFor();
+        if (name === "no-team")
+          await summary.getByRole("img", { name: "Jersey 00, you" }).waitFor();
         if (name === "empty") {
-          const details = await page
-            .locator(".player-home__empty")
-            .textContent();
+          const details = await page.locator(".player-quiet").textContent();
           for (const team of teams) assert.ok(details.includes(team.name));
         }
       } else if (name === "late")
@@ -155,6 +181,14 @@ export default async function ({ browser, origin, output }) {
           .first()
           .waitFor();
       await settle(page);
+      if (name === "quiet") {
+        assert.equal(await page.locator(".player-home__hero").count(), 0);
+        const stream = await page.locator(".player-home__side").boundingBox();
+        const body = await page.locator(".player-page").boundingBox();
+        assert.ok(
+          Math.abs(stream.x + stream.width / 2 - body.x - body.width / 2) < 2,
+        );
+      }
       await noOverflow(page, `home ${name} ${width}`);
       if (name !== "loading" && name !== "failure") {
         const marks = page.locator(
@@ -182,6 +216,7 @@ export default async function ({ browser, origin, output }) {
           assert.equal(target.searchParams.get("guild"), guildId);
           assert.equal(target.searchParams.get("from"), "app");
         } else {
+          await page.getByRole("button", { name: "Ask for access" }).waitFor();
           await page.getByRole("link", { name: "Switch server" }).waitFor();
           assert.equal(await launcher.count(), 0);
         }
@@ -199,6 +234,11 @@ export default async function ({ browser, origin, output }) {
             name: rostered ? "Schedule" : "Profile",
           })
           .waitFor();
+      }
+      if (name === "unregistered") {
+        await page.getByRole("button", { name: "Register" }).click();
+        await page.getByRole("dialog").waitFor();
+        await noOverflow(page, `register ${width}`);
       }
       if (name === "late") {
         await page.getByRole("button", { name: "30+ minutes late" }).click();
@@ -243,7 +283,7 @@ export default async function ({ browser, origin, output }) {
       await page.getByText("2 goals, 1 assist").waitFor();
     });
     await check("quiet-ice", 390, async (page) => {
-      await page.getByRole("heading", { name: "Ice times" }).waitFor();
+      await page.getByRole("heading", { name: "Activity" }).waitFor();
       await page.locator(".player-more-link").waitFor();
     });
     await check("day", 1440, async (page) => {

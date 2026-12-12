@@ -1,4 +1,5 @@
 import { base64url, hex } from "./bytes";
+import { ACCESS_ERRORS } from "./copy";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import {
@@ -418,20 +419,35 @@ export async function guildDetails(guildId: string, env: Env, fresh = false) {
       .catch(() => undefined);
   return details;
 }
+// Setup refreshes several views together. Retry only Discord reads, never the
+// operation being authorized, and leave long rate limits to the caller.
+async function membershipGet<T>(path: string, env: Env) {
+  const read = () =>
+    discordRequest<T>("GET", path, undefined, env.DISCORD_BOT_TOKEN);
+  try {
+    return await read();
+  } catch (error) {
+    if (
+      !(error instanceof DiscordError) ||
+      error.status !== 429 ||
+      error.retryAfterMs > 2000
+    )
+      throw error;
+    await scheduler.wait(error.retryAfterMs);
+    return read();
+  }
+}
+
 // Membership is checked first so guilds the user is not in cost one request.
 function fetchGuildDetails(guildId: string, env: Env) {
   return Promise.all([
-    discordRequest<{ id: string; permissions: string; managed?: boolean }[]>(
-      "GET",
+    membershipGet<{ id: string; permissions: string; managed?: boolean }[]>(
       `/guilds/${guildId}/roles`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
+      env,
     ),
-    discordRequest<{ owner_id: string; name?: string; icon?: string | null }>(
-      "GET",
+    membershipGet<{ owner_id: string; name?: string; icon?: string | null }>(
       `/guilds/${guildId}`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
+      env,
     ),
   ]);
 }
@@ -445,7 +461,7 @@ export async function guildActor(
 > {
   if (!isSnowflake(guildId)) return null;
   try {
-    const member = await discordRequest<
+    const member = await membershipGet<
       MemberStatus & {
         roles: string[];
         nick?: string;
@@ -456,12 +472,7 @@ export async function guildActor(
           avatar?: string | null;
         };
       }
-    >(
-      "GET",
-      `/guilds/${guildId}/members/${session.id}`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
-    );
+    >(`/guilds/${guildId}/members/${session.id}`, env);
     if (!member || !canInteract(member)) return null;
     const [roles, guild] = await guildDetails(guildId, env, fresh);
     if (!roles || !guild) return null;
@@ -527,14 +538,10 @@ export async function managedServers(
   let after = "";
   while (true) {
     const page =
-      (await discordRequest<
+      (await membershipGet<
         { id: string; name: string; icon?: string | null }[]
-      >(
-        "GET",
-        `/users/@me/guilds?limit=200${after ? `&after=${after}` : ""}`,
-        undefined,
-        env.DISCORD_BOT_TOKEN,
-      )) ?? [];
+      >(`/users/@me/guilds?limit=200${after ? `&after=${after}` : ""}`, env)) ??
+      [];
     installed.push(...page);
     if (page.length < 200) break;
     const next = page.at(-1)?.id ?? "";
@@ -596,17 +603,26 @@ export async function managedServers(
 }
 export const tooManyRequests = () =>
   Response.json(
-    { error: "Too many requests. Try again in a minute." },
+    { error: ACCESS_ERRORS.limited },
     { status: 429, headers: { "Retry-After": "60" } },
   );
 export async function forgetServers(session: Pick<SignedIn, "key">, env: Env) {
   await signIns(env, session.key).forgetSessionServers(session.key);
 }
-export const membershipUnavailable = () =>
-  Response.json(
-    { error: "Unable to verify current Discord membership." },
-    { status: 503 },
-  );
+export const accessUnavailable = (
+  task: "session" | "logout" | "servers" | "apps" | "membership",
+) => Response.json({ error: ACCESS_ERRORS[task] }, { status: 503 });
+
+export async function apiSession(request: Request, env: Env) {
+  try {
+    return (
+      (await loginSession(request, env)) ??
+      Response.json({ error: "Sign in with Discord." }, { status: 401 })
+    );
+  } catch {
+    return accessUnavailable("session");
+  }
+}
 
 export function requestedGuild(request: Request, url?: URL) {
   return (
@@ -622,22 +638,20 @@ export async function authenticate(request: Request, env: Env, url?: URL) {
       { error: "Choose a Discord server." },
       { status: 400 },
     );
+  const session = await apiSession(request, env);
+  if (session instanceof Response) return session;
   try {
-    const session = await loginSession(request, env);
-    if (!session)
-      return Response.json({ error: "Sign in with Discord." }, { status: 401 });
     // A revoked membership must also disappear from this session's cached server list.
     const actor =
       isSnowflake(guildId) &&
-      (await guildActor(session, guildId, env, writes(request)));
+      (writes(request)
+        ? await guildActor(session, guildId, env, true)
+        : await signIns(env, session.key).readGuildActor(session.id, guildId));
     if (actor) return { actor, csrf: session.csrf, guildId, session };
     await forgetServers(session, env);
-    return Response.json(
-      { error: "Discord server access required." },
-      { status: 403 },
-    );
+    return Response.json({ error: ACCESS_ERRORS.denied }, { status: 403 });
   } catch {
-    return membershipUnavailable();
+    return accessUnavailable("membership");
   }
 }
 // A server-rendered access page offers Sign out only while the browser holds a live session.
@@ -660,12 +674,11 @@ export async function accessPage(
   );
 }
 async function formLogout(request: Request, env: Env): Promise<Response> {
-  const invalid = () =>
-    new Response("Invalid request origin or token.", { status: 403 });
+  const invalid = () => new Response(ACCESS_ERRORS.stale, { status: 403 });
   if (!validOrigin(request, env)) return invalid();
   const session = await loginSession(request, env).catch(() => undefined);
   if (session === undefined)
-    return new Response("Unable to verify the session.", { status: 503 });
+    return new Response(ACCESS_ERRORS.session, { status: 503 });
   if (!session) return invalid();
   let form: FormData;
   try {
@@ -681,7 +694,7 @@ async function formLogout(request: Request, env: Env): Promise<Response> {
   try {
     await revokeSession(session, env);
   } catch {
-    return new Response("Unable to sign out. Try again.", { status: 503 });
+    return new Response(ACCESS_ERRORS.logout, { status: 503 });
   }
   const headers = new Headers({ Location: "/", "Cache-Control": "no-store" });
   endSession(headers, new URL(request.url));

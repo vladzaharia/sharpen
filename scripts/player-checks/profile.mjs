@@ -57,7 +57,13 @@ function mine(now, kind) {
     ...base,
     ...person,
     registered: true,
-    registration,
+    registration: {
+      ...registration,
+      memberships: teams.map((team, i) => ({
+        ...team,
+        numeral: i ? "00" : "19",
+      })),
+    },
     kind: "skater",
     positions: ["W", "C"],
     skates: { current: "1/2″", preferred: "5/8″" },
@@ -134,6 +140,7 @@ function mine(now, kind) {
     return {
       ...skater,
       personId: null,
+      teams: [],
       numeral: "",
       registered: false,
       registration: { ...registration, number: "", teamId: null, hollow: null },
@@ -216,7 +223,7 @@ function theirs(now, kind) {
   };
 }
 
-async function open(browser, origin, width, kind, who) {
+async function open(browser, origin, width, kind) {
   const context = await browser.newContext({
     bypassCSP: true,
     viewport: { width, height: heights[width] },
@@ -367,10 +374,10 @@ export default async function ({ browser, origin, output }) {
         fullPage: true,
       });
       if (kind === "empty") {
-        await page.getByRole("link", { name: "Upcoming games" }).click();
-        await page.waitForURL(playerUrl(origin, "/games"));
+        await page.getByRole("link", { name: "View schedule" }).click();
+        await page.waitForURL(playerUrl(origin, "/schedule"));
         await page
-          .getByRole("button", { name: "Upcoming", exact: true })
+          .getByRole("heading", { name: "Schedule", exact: true })
           .waitFor();
       }
       assert.deepEqual(errors, []);
@@ -558,6 +565,12 @@ async function registerRoundTrip(browser, origin, output) {
     await page.getByRole("button", { name: "Edit" }).click();
     await dialog.getByRole("heading", { name: "Edit profile" }).waitFor();
     await dialog.getByRole("button", { name: "Save" }).waitFor();
+    await dialog.getByText("#00").waitFor();
+    assert.equal(await dialog.getByLabel("Jersey number").count(), 0);
+    assert.equal(
+      await dialog.getByRole("combobox", { name: "Team" }).count(),
+      0,
+    );
     assert.equal(await dialog.getByLabel("Name").inputValue(), "Kim Lee");
     await page.screenshot({
       path: `${output}/profile-register-edit-${width}.png`,
@@ -691,7 +704,7 @@ async function claimsChecks(browser, origin, output) {
     await page.goto(playerUrl(origin, "/profile"), {
       waitUntil: "domcontentloaded",
     });
-    const panel = page.locator(".profile-panel", {
+    const panel = page.locator(".profile-claims", {
       has: page.getByRole("heading", { name: "Is this you?" }),
     });
     const rows = panel.locator(".claim-row");

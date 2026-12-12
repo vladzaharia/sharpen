@@ -30,6 +30,7 @@ import {
   type PlayerGames,
 } from "./api";
 import { PlayerApp } from "./app";
+import { NoGames } from "./no-games";
 import {
   AnswerBlock,
   AnswerChip,
@@ -511,6 +512,18 @@ export function GamesPage() {
   const pickedSeason = season || data?.season || seasons[0]?.id || "";
   // A team that left the list (or a new server) falls back to all.
   const picked = teams.some((entry) => entry.id === team) ? team : ALL;
+  if (
+    data &&
+    !games.isError &&
+    !teams.length &&
+    !data.games.length &&
+    !data.leaders
+  )
+    return (
+      <PlayerApp title="Games">
+        <NoGames teams={teams} />
+      </PlayerApp>
+    );
   return (
     <PlayerApp title="Games">
       <div className="player-games">
