@@ -78,6 +78,42 @@ async function assertOffsetCountdown(openPage, label) {
   }
 }
 
+async function assertNav(page, width) {
+  const nav = page.locator(".app-nav");
+  const current = nav.locator('[aria-current="page"]');
+  assert.equal(await current.count(), 1);
+  assert.equal(await current.textContent(), "Home");
+  const marker = await current.evaluate((link) => {
+    const stripe = getComputedStyle(link, "::before");
+    const bar = getComputedStyle(link.parentElement);
+    return {
+      width: parseFloat(stripe.width),
+      height: parseFloat(stripe.height),
+      fg: stripe.backgroundColor,
+      bg:
+        bar.position === "fixed"
+          ? bar.backgroundColor
+          : getComputedStyle(link.closest(".app-header")).backgroundColor,
+      docked: bar.position === "fixed",
+    };
+  });
+  assert.equal(marker.docked, width < 1024);
+  assert.ok(marker.width > 0 && marker.height > 0);
+  const luminance = (color) => {
+    const [r, g, b] = color.match(/\d+/g).map((n) => {
+      const v = Number(n) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return r * 0.2126 + g * 0.7152 + b * 0.0722;
+  };
+  const light = luminance(marker.fg) + 0.05;
+  const dark = luminance(marker.bg) + 0.05;
+  assert.ok(
+    Math.max(light / dark, dark / light) >= 3,
+    `Active marker needs 3:1 contrast at ${width}: ${marker.fg} on ${marker.bg}`,
+  );
+}
+
 const noOverflow = async (page, label) =>
   assert.ok(
     await page.evaluate(
@@ -223,6 +259,7 @@ export default async function ({ browser, origin, output }) {
           Math.abs(stream.x + stream.width / 2 - body.x - body.width / 2) < 2,
         );
       }
+      if (name === "day") await assertNav(page, width);
       await noOverflow(page, `home ${name} ${width}`);
       if (name !== "loading" && name !== "failure") {
         const marks = page.locator(

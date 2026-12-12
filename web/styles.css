@@ -2494,7 +2494,7 @@
     margin-inline: auto;
     inline-size: min(32px, 60%);
     block-size: 4px;
-    background: var(--accent);
+    background: var(--action);
     border-radius: 0 0 4px 4px;
   }
   @container app-header (min-width: 64rem) {
@@ -2540,6 +2540,7 @@
       )::before {
       inset-block: auto 0;
       inline-size: 68%;
+      background: var(--accent);
       border-radius: 4px 4px 0 0;
     }
   }
