@@ -1,3 +1,4 @@
+@layer tokens, base, components, layout, features, print;
 @layer features {
   .rule-library,
   .rule-library > section,
@@ -15,7 +16,12 @@
   .rule-book h3 {
     margin-block-end: var(--space-sm);
   }
-  .rule-book h3 a {
+  .rule-library :is(h2, h3) a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
     color: var(--ink);
     text-underline-offset: 0.2em;
   }
@@ -25,6 +31,7 @@
   .rule-topic summary {
     display: list-item;
     padding: 0.8rem 0.25rem;
+    overflow-wrap: anywhere;
     min-height: var(--control-height);
     cursor: pointer;
     font-weight: var(--weight-strong);
@@ -39,6 +46,9 @@
     list-style: none;
     margin: 0 0 var(--space-sm);
     padding: 0;
+  }
+  .rule-topic li {
+    overflow-wrap: anywhere;
   }
   .rule-topic li + li {
     border-block-start: 1px solid var(--line);

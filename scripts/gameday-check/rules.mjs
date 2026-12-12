@@ -84,6 +84,19 @@ export async function run(h, size) {
   const rows = t.page.locator(".gd-rule");
   await rows.first().waitFor();
   assert.equal(await rows.count(), 4);
+  const library = t.page.locator(".rule-library");
+  assert.deepEqual(await library.getByRole("heading").allTextContents(), [
+    "League guidelines",
+    "USA Hockey",
+  ]);
+  await library.getByRole("link", { name: "League guidelines" }).waitFor();
+  assert.equal(
+    await library
+      .locator(".rule-topic ul")
+      .first()
+      .evaluate((list) => getComputedStyle(list).listStyleType),
+    "none",
+  );
   assert.match(await rows.first().textContent(), /Captains/);
   await t.page
     .locator(".rule-book")
