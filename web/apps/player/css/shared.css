@@ -49,6 +49,13 @@
   .player-row__title {
     font-weight: var(--weight-strong);
   }
+  .player-waitlist {
+    display: inline-block;
+    font-weight: var(--weight-strong);
+    font-size: var(--text-action);
+    color: var(--warning);
+    line-height: 1.35;
+  }
   .player-row__note {
     color: var(--muted);
     font-size: var(--text-sm);

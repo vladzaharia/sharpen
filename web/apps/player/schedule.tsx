@@ -45,6 +45,7 @@ import {
   Reconfirm,
   TeamsLine,
   useNow,
+  WaitlistLine,
 } from "./shared";
 import "./css/schedule.css";
 
@@ -192,10 +193,9 @@ function GameBody({ row, zone }: { row: PlayerGameRow; zone: string }) {
           <span> · {row.result.score}</span>
         ) : null}
       </p>
-      {status || row.waitlist ? (
+      {status ? (
         <p className="sched-flags">
           <GameStatusBadge row={row} />
-          {row.waitlist ? <Badge>Waitlist {row.waitlist.place}</Badge> : null}
         </p>
       ) : null}
       {row.guest && !called && row.state !== "final" ? (
@@ -318,6 +318,7 @@ function ItemRow({
         )}
       </div>
       <div className="sched-act">
+        {item.type === "game" && <WaitlistLine row={item.game} />}
         {item.type === "game" &&
         !item.game.guest &&
         item.game.state === "scheduled" ? (

@@ -135,6 +135,17 @@ export default async function ({ browser, origin, output }) {
   );
   await larger.evaluate((style) => style.remove());
   await settle(page);
+  const waiting = page.locator(".player-game", {
+    hasText: "2nd on the skater waitlist",
+  });
+  assert.equal(
+    await waiting.getByRole("radio", { name: "In", exact: true }).isChecked(),
+    true,
+  );
+  assert.equal(
+    await waiting.getByRole("radio", { name: "Out", exact: true }).isEnabled(),
+    true,
+  );
   // The divider and the dimmed rows beyond it; the cancelled game is badged.
   await page.getByText(/^After /).waitFor();
   await page.getByText("Cancelled").waitFor();

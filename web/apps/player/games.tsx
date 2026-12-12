@@ -56,7 +56,7 @@ import {
   Reconfirm,
   TimeChangedBadge,
   useWrite,
-  waitlistWords,
+  WaitlistLine,
   weekday,
 } from "./shared";
 import "./css/games.css";
@@ -312,16 +312,18 @@ function UpcomingRow({
   row: PlayerGameRow;
   compact: boolean;
 }) {
-  const waitlist = waitlistWords(row);
   const showNotes =
-    row.reconfirm || row.previousStartsAt || waitlist || row.duties.length > 0;
+    row.reconfirm ||
+    row.previousStartsAt ||
+    row.waitlist ||
+    row.duties.length > 0;
   return (
     <GameItem row={row} compact={compact}>
       {!compact && showNotes ? (
         <div className="player-game__notes">
           {row.reconfirm ? <TimeChangedBadge /> : null}
           {row.previousStartsAt ? <s>was {previousTime(row)}</s> : null}
-          {waitlist ? <span>{waitlist}</span> : null}
+          <WaitlistLine row={row} />
           {row.duties.map((duty) => (
             <DutyLine duty={duty} key={duty} as="span" />
           ))}
