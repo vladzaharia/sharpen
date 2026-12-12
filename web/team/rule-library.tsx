@@ -21,7 +21,6 @@ export function RuleTopicFilter({
   return (
     <SelectField
       label={RULES_TOPIC}
-      empty={RULES_ALL_TOPICS}
       value={value}
       options={[
         { value: "", label: RULES_ALL_TOPICS },

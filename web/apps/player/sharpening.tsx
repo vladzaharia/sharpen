@@ -166,7 +166,7 @@ function SlotButtons({
 }) {
   if (!reservation.canChange && !reservation.canCancel) return null;
   return (
-    <div className="player-sharp__buttons">
+    <div className="player-actions">
       {reservation.canChange ? (
         <Button
           onClick={() =>
@@ -218,24 +218,17 @@ function SessionRow({
       day={{ startsAt: session.startsAt, timeZone, now }}
       muted={blocked}
       action={
-        <span className="player-sharp__act">
-          {session.closed ? (
-            <Badge>Closed</Badge>
-          ) : session.full ? (
-            <Badge>Full</Badge>
-          ) : null}
-          <Button
-            disabled={blocked}
-            onClick={() =>
-              onReserve({
-                sessionId: session.id,
-                startsAt: session.startsAt,
-              })
-            }
-          >
-            Reserve
-          </Button>
-        </span>
+        <Button
+          disabled={blocked}
+          onClick={() =>
+            onReserve({
+              sessionId: session.id,
+              startsAt: session.startsAt,
+            })
+          }
+        >
+          Reserve
+        </Button>
       }
     >
       {game ? (
@@ -266,6 +259,11 @@ function SessionRow({
         {facts.map((fact) => (
           <Fact key={fact}>{fact}</Fact>
         ))}
+        {session.closed || session.full ? (
+          <Fact>
+            <Badge>{session.closed ? "Closed" : "Full"}</Badge>
+          </Fact>
+        ) : null}
       </p>
     </Row>
   );
@@ -438,6 +436,9 @@ function Body({ data }: { data: PlayerSharpening }) {
   const sessions = data.sessions
     .filter((session) => !booked.has(session.id) && !session.mine)
     .sort((a, b) => a.startsAt - b.startsAt);
+  const split =
+    data.registered &&
+    (sessions.length > 0 || (mine && data.history.length > 0));
   const requested = new Set(data.requests.map((row) => row.hollowId));
   const requestable = data.hollows.filter(
     (hollow) => !hollow.available && !requested.has(hollow.id),
@@ -477,7 +478,9 @@ function Body({ data }: { data: PlayerSharpening }) {
   }
 
   return (
-    <div className="player-sharp">
+    <div
+      className={split ? "player-sharp player-sharp--split" : "player-sharp"}
+    >
       <div className="player-sharp__side">
         {data.registered ? (
           <NextSlot
@@ -505,8 +508,6 @@ function Body({ data }: { data: PlayerSharpening }) {
             You’re not registered yet.
           </PlayerEmpty>
         )}
-      </div>
-      <div className="player-sharp__main">
         {later.length ? (
           <AlsoBooked
             rows={later}
@@ -519,31 +520,10 @@ function Body({ data }: { data: PlayerSharpening }) {
             }}
           />
         ) : null}
-        {sessions.length ? (
-          <Panel
-            title="Sessions"
-            className={`${motionClass.enter} player-sharp__panel`}
-          >
-            <ul className="player-rows">
-              {sessions.map((session) => (
-                <SessionRow
-                  key={session.id}
-                  session={session}
-                  now={now}
-                  timeZone={zone}
-                  registered={data.registered}
-                  onReserve={setTarget}
-                />
-              ))}
-            </ul>
-          </Panel>
-        ) : data.registered && !mine ? (
-          <PlayerEmpty>No sessions open.</PlayerEmpty>
-        ) : null}
         {data.registered ? (
           <Panel
             title="My skates"
-            className={`${motionClass.enter} player-sharp__panel`}
+            className={`${motionClass.enter} player-sharp__panel player-sharp__skates`}
             actions={
               requestable.length ? (
                 <Button onClick={() => setRequesting(true)}>
@@ -575,10 +555,33 @@ function Body({ data }: { data: PlayerSharpening }) {
             </ul>
           </Panel>
         ) : null}
+      </div>
+      <div className="player-sharp__main">
+        {sessions.length ? (
+          <Panel
+            title="Sessions"
+            className={`${motionClass.enter} player-sharp__panel`}
+          >
+            <ul className="player-rows">
+              {sessions.map((session) => (
+                <SessionRow
+                  key={session.id}
+                  session={session}
+                  now={now}
+                  timeZone={zone}
+                  registered={data.registered}
+                  onReserve={setTarget}
+                />
+              ))}
+            </ul>
+          </Panel>
+        ) : data.registered && !mine ? (
+          <PlayerEmpty>No sessions open.</PlayerEmpty>
+        ) : null}
         {data.history.length ? (
           <Panel
             title="History"
-            className={`${motionClass.enter} player-sharp__panel`}
+            className={`${motionClass.enter} player-sharp__panel player-sharp__history`}
           >
             <ul className="player-rows">
               {data.history.slice(0, 12).map((row) => (

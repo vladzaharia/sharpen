@@ -114,6 +114,22 @@ export default async function ({ browser, origin, output }) {
       },
     ],
     [
+      "unaffiliated",
+      {
+        empty: true,
+        homeTeams: [],
+        meFields: {
+          registered: true,
+          teams: [],
+          numeral: "",
+          nextGame: null,
+          gameDay: false,
+          accessAsks: [],
+          leagueSuggestions: [],
+        },
+      },
+    ],
+    [
       "unregistered",
       {
         empty: true,
@@ -142,14 +158,18 @@ export default async function ({ browser, origin, output }) {
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
       else if (name === "unregistered") {
         await page.getByRole("button", { name: "Register" }).waitFor();
+      } else if (name === "unaffiliated") {
+        const summary = page.locator(".player-quiet");
+        await summary.getByText("No team on this server.").waitFor();
+        assert.equal(await summary.locator(".profile-team").count(), 0);
+        await summary.getByRole("link", { name: "Open my profile" }).waitFor();
+        await summary.getByRole("link", { name: "View schedule" }).waitFor();
       } else if (name === "empty" || name === "no-team") {
         const summary = page.locator(".player-quiet");
         await summary.getByRole("heading", { name: "Kim Lee" }).waitFor();
         await summary
           .getByText(
-            name === "empty"
-              ? "No games coming up."
-              : "No team on this server.",
+            name === "empty" ? "No games coming up." : "No game access yet.",
           )
           .waitFor();
         if (name === "no-team")

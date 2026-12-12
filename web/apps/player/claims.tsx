@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  ACCESS_ASKED,
   ASK_FOR_ACCESS,
   CLAIM_CONTESTED,
   CLAIM_LINKED,
@@ -12,7 +11,7 @@ import {
 } from "../../../src/copy";
 import { Crest, prefersReducedMotion } from "../../brand";
 import { Button, toast } from "../../ui";
-import type { AccessAsk, LeagueSuggestion, PlayerMe } from "./api";
+import type { LeagueSuggestion, MyTeam, PlayerMe, PlayerTeam } from "./api";
 import { useWrite } from "./shared";
 
 /** A row that has been answered stays on screen until its exit has played. */
@@ -59,17 +58,100 @@ const meta = (row: LeagueSuggestion) =>
     .filter(Boolean)
     .join(" · ");
 
-/** Discord's Is this you? and Ask for access, on my profile: nothing shows when there is nothing to answer. */
+/** Show access on the same row as the player's jersey, including a linked team awaiting a Discord role. */
+export function PlayerTeams({
+  teams,
+  person,
+  customTeam,
+}: {
+  teams: (PlayerTeam & Partial<MyTeam>)[];
+  person?: PlayerMe | null;
+  customTeam?: string;
+}) {
+  const { isBusy, write } = useWrite();
+  const requests = person?.accessAsks ?? [];
+  const listed = [...teams];
+  for (const request of requests) {
+    if (!listed.some((team) => team.id === request.teamId)) {
+      listed.push({
+        id: request.teamId,
+        name: request.teamName,
+        logo: request.logo,
+      });
+    }
+  }
+  if (!listed.length && !customTeam) return null;
+  return (
+    <section className="profile-teams">
+      <h2 className="profile-h">Teams</h2>
+      <ul className="profile-details__list">
+        {listed.map((team) => {
+          const request = requests.find((row) => row.teamId === team.id);
+          const role =
+            team.role === "captain"
+              ? "Captain"
+              : team.role === "alternate"
+                ? "Alternate"
+                : null;
+          const number =
+            team.numeral && team.numeral !== person?.numeral
+              ? `#${team.numeral}`
+              : null;
+          const facts = [role, number].filter(Boolean).join(" · ");
+          return (
+            <li className="profile-team" key={team.id}>
+              <Crest
+                team={{ name: team.name, logoUrl: team.logo ?? request?.logo }}
+                size={32}
+                decorative
+              />
+              <div>
+                <b>{team.name}</b>
+                {facts ? <p className="profile-teams__role">{facts}</p> : null}
+              </div>
+              {request ? (
+                request.asked ? (
+                  <span className="profile-team__state">
+                    Game access requested
+                  </span>
+                ) : (
+                  <Button
+                    disabled={isBusy(team.id)}
+                    onClick={() =>
+                      void write(
+                        team.id,
+                        "access-ask",
+                        { teamId: team.id },
+                        { waitForRead: true },
+                      )
+                    }
+                  >
+                    {ASK_FOR_ACCESS}
+                  </Button>
+                )
+              ) : null}
+            </li>
+          );
+        })}
+        {customTeam ? (
+          <li className="profile-team">
+            <Crest team={{ name: customTeam }} size={32} decorative />
+            <b>{customTeam}</b>
+          </li>
+        ) : null}
+      </ul>
+    </section>
+  );
+}
+
 export function Claims({ person }: { person: PlayerMe }) {
   const { isBusy, write } = useWrite();
   const suggestions = person.leagueSuggestions.map((row) => ({
     ...row,
     key: row.target,
   }));
-  const asks = person.accessAsks.map((row) => ({ ...row, key: row.teamId }));
   const out = useLeaving<LeagueSuggestion & { key: string }>(suggestions);
-  const outAsks = useLeaving<AccessAsk & { key: string }>(asks);
-  if (!out.shown.length && !outAsks.shown.length) return null;
+  if (!out.shown.length) return null;
 
   const claim = async (row: LeagueSuggestion & { key: string }) => {
     const outcome = await write(row.target, "league-claim", {
@@ -89,18 +171,9 @@ export function Claims({ person }: { person: PlayerMe }) {
     });
     if (outcome.ok) out.leave(row);
   };
-  const ask = async (row: AccessAsk) => {
-    const outcome = await write(row.teamId, "access-ask", {
-      teamId: row.teamId,
-    });
-    if (outcome.ok) toast(ACCESS_ASKED);
-  };
-
   return (
     <section className="profile-claims">
-      <h2 className="profile-h">
-        {out.shown.length ? CLAIM_PROMPT : "Team access"}
-      </h2>
+      <h2 className="profile-h">{CLAIM_PROMPT}</h2>
       <ul className="profile-list claims">
         {out.shown.map((row) => (
           <Row
@@ -137,34 +210,6 @@ export function Claims({ person }: { person: PlayerMe }) {
               >
                 {NOT_ME}
               </Button>
-            </div>
-          </Row>
-        ))}
-        {outAsks.shown.map((row) => (
-          <Row
-            key={row.key}
-            leaving={outAsks.leaving.includes(row.key)}
-            onGone={() => outAsks.done(row.key)}
-          >
-            <Crest
-              team={{ name: row.teamName, logoUrl: row.logo }}
-              size={22}
-              decorative
-            />
-            <div className="claim-row__who">
-              <b>{row.teamName}</b>
-            </div>
-            <div className="claim-row__act">
-              {row.asked ? (
-                <span className="claim-row__state">{ACCESS_ASKED}</span>
-              ) : (
-                <Button
-                  disabled={isBusy(row.teamId)}
-                  onClick={() => void ask(row)}
-                >
-                  {ASK_FOR_ACCESS}
-                </Button>
-              )}
             </div>
           </Row>
         ))}

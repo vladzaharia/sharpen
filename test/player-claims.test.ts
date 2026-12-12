@@ -376,6 +376,22 @@ describe("league claims in the Player app", () => {
     );
   });
 
+  it("uses the active Discord roles for access prompts and requests before a member sync", async () => {
+    const member = { ...actor("linked"), roles: [TEAM_ROLE] };
+    const profile = (await workshop().player(member, "me")) as PlayerMe;
+    expect(profile.teams.map((team) => team.id)).toContain("t1");
+    expect(profile.accessAsks).toEqual([]);
+    const result = await workshop().playerAction(member, {
+      requestId: crypto.randomUUID(),
+      action: "access-ask",
+      teamId: "t1",
+    });
+    expect(result).toMatchObject({
+      error: "This control is no longer available.",
+    });
+    expect(await accessAlerts()).toBe(0);
+  });
+
   it("ask for access alerts the Captains once and shows as asked", async () => {
     const requestId = crypto.randomUUID();
     const first = await act(

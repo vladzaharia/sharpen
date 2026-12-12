@@ -828,6 +828,10 @@ export function Reconfirm({ row }: { row: PlayerGameRow }) {
 export function AnswerChip({ row }: { row: PlayerGameRow }) {
   const { value, busy, answer, dialog } = useAnswerer(row);
   const [open, setOpen] = useState(false);
+  const choices = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (open) choices.current?.scrollIntoView({ block: "nearest" });
+  }, [open]);
   return (
     <>
       <Button
@@ -841,6 +845,7 @@ export function AnswerChip({ row }: { row: PlayerGameRow }) {
       </Button>
       {open ? (
         <fieldset
+          ref={choices}
           className="player-answer player-answer--open"
           disabled={busy !== null}
         >

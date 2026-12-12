@@ -482,12 +482,14 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
 export function askAccess(
   core: Core,
   personId: string,
-  actor: { id: string; name: string },
+  actor: { id: string; name: string; roles?: readonly string[] },
   teamId: string,
 ) {
   const { storage } = core;
   const sql = storage.sql;
-  const match = noAccessTeams(sql, personId).find((t) => t.team.id === teamId);
+  const match = noAccessTeams(sql, personId, actor.roles).find(
+    (t) => t.team.id === teamId,
+  );
   if (!match) throw new InputError("This control is no longer available.");
   const marker = accessMarker(teamId, actor.id);
   const last = storage.kv.get<number>(marker);

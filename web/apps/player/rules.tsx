@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { RuleLibrary } from "../../team/rule-library";
+import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
+import { RuleLibrary, RuleTopicFilter } from "../../team/rule-library";
 import { Button, Failure, Field } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { type PlayerRule, rulesQuery } from "./api";
@@ -33,6 +34,7 @@ export function RulesPage() {
   const search = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
   const [asked, setAsked] = useState("");
+  const [topic, setTopic] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setAsked(typed.trim()), TYPING_MS);
     return () => clearTimeout(timer);
@@ -41,7 +43,17 @@ export function RulesPage() {
     ...rulesQuery(guild, asked),
     placeholderData: keepPreviousData,
   });
+  // Keep the full set of topics available as the search result narrows.
+  const catalogue = useQuery({ ...rulesQuery(guild, ""), enabled: false });
+  const available = new Set(
+    catalogue.data?.entries.map((entry) => entry.topic),
+  );
+  const topics = RULE_TOPICS.filter((value) => available.has(value));
+  const selected = topics.find((value) => value === topic);
   const data = read.data;
+  const entries = selected
+    ? data?.entries.filter((entry) => entry.topic === selected)
+    : data?.entries;
   return (
     <PlayerApp title="Rules">
       <div className="player-rules">
@@ -54,35 +66,43 @@ export function RulesPage() {
               onChange={(event) => setTyped(event.target.value)}
             />
           </Field>
+          {topics.length > 1 ? (
+            <RuleTopicFilter
+              topics={topics}
+              value={selected ?? ""}
+              onChange={setTopic}
+            />
+          ) : null}
         </div>
         {read.isPending ? (
           <PlayerLoading rows={5} hero={false} />
         ) : read.isError && !data ? (
           <Failure error={read.error} retry={() => void read.refetch()} />
-        ) : data && data.entries.length === 0 ? (
+        ) : entries?.length === 0 ? (
           <PlayerEmpty
             action={
-              typed && !read.isPlaceholderData ? (
+              (typed || selected) && !read.isPlaceholderData ? (
                 <Button
                   onClick={() => {
                     setTyped("");
                     setAsked("");
+                    setTopic("");
                     search.current?.focus();
                   }}
                 >
-                  Clear search
+                  {selected ? "Clear filters" : "Clear search"}
                 </Button>
               ) : undefined
             }
           >
             No rules found
           </PlayerEmpty>
-        ) : data ? (
+        ) : data && entries ? (
           <div aria-busy={read.isPlaceholderData}>
             <RuleLibrary
               groups={data.groups}
-              entries={data.entries}
-              expanded={!!asked}
+              entries={entries}
+              expanded={!!asked || !!selected}
               renderRule={(rule) => <RuleRow rule={rule} />}
             />
           </div>

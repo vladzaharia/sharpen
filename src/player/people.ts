@@ -292,7 +292,7 @@ function claimsOf(ctx: PlayerCtx, me: string) {
       accessAsks: [],
     };
   }
-  const asks = noAccessTeams(sql, me);
+  const asks = noAccessTeams(sql, me, ctx.roles);
   const logos = teamLogos(
     ctx,
     asks.map((a) => a.team.id),

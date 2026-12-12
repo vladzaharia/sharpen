@@ -73,8 +73,10 @@
     display: none;
   }
   [data-app="player"] .app-page {
-    padding: calc(4rem + env(safe-area-inset-top)) 0
-      calc(5.2rem + env(safe-area-inset-bottom));
+    inset-block: calc(4rem + env(safe-area-inset-top))
+      calc(4.2rem + env(safe-area-inset-bottom));
+    padding: 0;
+    scroll-padding-block: 1rem;
     justify-items: stretch;
   }
   .player-page {
@@ -150,7 +152,9 @@
       display: none;
     }
     [data-app="player"] .app-page {
-      padding: calc(4rem + env(safe-area-inset-top)) 0 1rem 14rem;
+      inset-block-end: 0;
+      inset-inline-start: 14rem;
+      padding-block-end: 1rem;
     }
     [data-app="player"] .app::before {
       content: none;
@@ -164,7 +168,51 @@
       display: inline-flex;
     }
   }
+  @media (max-width: 47.99rem) {
+    .player-tab {
+      position: relative;
+    }
+    .player-tab[data-active]::before {
+      content: "";
+      position: absolute;
+      inset: 0 20% auto;
+      block-size: 3px;
+      background: var(--accent);
+      border-radius: var(--radius-control);
+    }
+    html:has([data-app="player"]):not(:has(.scrim)) .toast-viewport {
+      inset-block-end: calc(4.2rem + env(safe-area-inset-bottom));
+      background: transparent;
+      pointer-events: none;
+    }
+  }
+  @media (max-width: 23rem) {
+    .player-header__gameday img {
+      display: none;
+    }
+  }
+  @media (max-width: 25rem) {
+    [data-app="player"] .app-header {
+      padding-inline: var(--space-sm);
+      gap: 0.25rem;
+    }
+    [data-app="player"] .app-header h1 {
+      padding-inline: 0.25rem;
+    }
+    .player-header__gameday {
+      padding-inline: var(--space-sm);
+    }
+    .player-page {
+      padding: 0.75rem;
+    }
+  }
   @media (min-width: 64rem) {
+    [data-app="player"] .app-header {
+      padding-inline: max(2rem, (100% - 82rem) / 2);
+    }
+    [data-app="player"] .app-header h1 {
+      padding-inline: 0;
+    }
     .player-page {
       inline-size: min(100%, 72rem);
       padding: 1.5rem 2rem;
