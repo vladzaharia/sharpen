@@ -216,55 +216,7 @@ describe("emoji carry meaning", () => {
         "tm:rules",
       ].sort(),
     );
-    expect(
-      Object.fromEntries(
-        [
-          "sharpen:reserve:s",
-          "sharpen:new",
-          "sharpen:view:s",
-          "sharpen:manage:s",
-          "sharpen:upcoming",
-          "sharpen:cancel:s",
-          "sharpen:close:s",
-          "sharpen:confirm-close:s",
-          "hollows:withdraw:radius-1_2",
-          "sharpen:confirm-hollow:p",
-          "sharpen:finish-confirm:p",
-          "hollows:usage:radius-1_2",
-          "hollows:replace:radius-1_2",
-          "hollows:replace-confirm:radius-1_2:1",
-          "hollows:remaining:radius-1_2",
-          "hollows:ring:radius-1_2",
-          "hollows:ring:fire-50",
-          "hollows:catalog:common",
-          "hollows:catalog:fire",
-          "hollows:catalog:radius",
-          "hollows:request",
-          "hollows:mine",
-          "hollows:requests",
-          "profile:view",
-          "profile:edit",
-          "profile:history:0",
-          "profile:activity",
-          "sp:going:2026-12-14:kraken",
-          "sp:going-day:2026-12-14:kraken",
-          "sp:going-pick:2026-12-14:kraken",
-          "sp:dropin:2026-12-14:kraken",
-          "sp:dropin-day:2026-12-14:kraken",
-          "sp:dropin-pick:2026-12-14:kraken",
-          "sp:dropin-goalie:2026-12-14:kraken",
-          "sharpen:stats:overview",
-          "sharpen:stats:hollows",
-          "sharpen:settings:access",
-          "sharpen:settings:booking",
-          "sharpen:change:s",
-          "hollows:list",
-          "hollows:manage",
-          "profile:history:1",
-          "hollows:review-page:radius-1_2:1",
-        ].map((id) => [id, actionEmoji(id) ?? null]),
-      ),
-    ).toEqual({
+    const examples = {
       "sharpen:reserve:s": "reserved",
       "sharpen:new": "calendar",
       "sharpen:view:s": "calendar",
@@ -308,7 +260,9 @@ describe("emoji carry meaning", () => {
       "hollows:manage": null,
       "profile:history:1": "history",
       "hollows:review-page:radius-1_2:1": null,
-    });
+    };
+    for (const [id, expected] of Object.entries(examples))
+      expect(actionEmoji(id) ?? null, id).toBe(expected);
   });
   it("never reads an emoji from a title or a label", () => {
     allowNoControl();
@@ -429,9 +383,5 @@ describe("linkedMessage", () => {
       text: "### Kraken".length + "body".length,
       components: 7,
     });
-  });
-  it("pins sp:going to answer_in", () => {
-    expect(Object.keys(ACTION_EMOJI)).toContain("sp:going");
-    expect(actionEmoji("sp:going:2026-12-14:kraken")).toBe("answer_in");
   });
 });
