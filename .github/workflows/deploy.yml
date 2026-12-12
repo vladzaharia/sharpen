@@ -72,23 +72,16 @@ jobs:
             fi
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      - name: Required secrets
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          DISCORD_APPLICATION_ID: ${{ secrets.DISCORD_APPLICATION_ID }}
-          DISCORD_PUBLIC_KEY: ${{ secrets.DISCORD_PUBLIC_KEY }}
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-        run: |
-          missing=
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DISCORD_APPLICATION_ID DISCORD_PUBLIC_KEY DISCORD_BOT_TOKEN; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing secret $name in the production environment"
-              missing=1
-            fi
-          done
-          [ -z "$missing" ]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Keep the release driver from this workflow revision
+        run: |
+          mkdir -p "$RUNNER_TEMP/sharpen-release"
+          cp scripts/{deploy.mjs,deploy-secrets.ts} "$RUNNER_TEMP/sharpen-release/"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.commit.outputs.sha != github.sha
         with:
           ref: ${{ steps.commit.outputs.sha }}
           persist-credentials: false
@@ -124,7 +117,10 @@ jobs:
             echo "deploy=false" >> "$GITHUB_OUTPUT"
             echo "Skipped: $reason" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
-      - name: npm run deploy
+      - name: Build the selected commit
+        if: steps.current.outputs.deploy == 'true'
+        run: PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --build-only
+      - name: Upload the prebuilt Worker
         if: steps.current.outputs.deploy == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -146,7 +142,9 @@ jobs:
           [ -n "$LEAGUE_LINK_KEYS" ] || unset LEAGUE_LINK_KEYS
           [ -n "$LEAGUE_URL_SERVERS" ] || unset LEAGUE_URL_SERVERS
           [ -n "$LEAGUE_URL_DENY" ] || unset LEAGUE_URL_DENY
-          npm run deploy
+          : "${CLOUDFLARE_API_TOKEN:?Missing production Cloudflare token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing production Cloudflare account ID}"
+          PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --upload-only
       - name: Verify /health on every host reports this commit
         if: steps.current.outputs.deploy == 'true'
         env:
