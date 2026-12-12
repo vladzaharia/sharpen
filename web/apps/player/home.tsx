@@ -4,7 +4,7 @@ import { ArrowUpRight, ChartNoAxesColumn } from "lucide-react";
 import { GAME_STATS, NO_GOALIE } from "../../../src/copy";
 import { JerseyDisc, motionClass, useChangeMotion } from "../../brand";
 import { playerPaths } from "../../routes";
-import { Failure } from "../../ui";
+import { Badge, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import {
   type Hero,
@@ -36,7 +36,7 @@ import {
   useAnswerer,
   useGameStarted,
   useNow,
-  waitlistWords,
+  WaitlistLine,
 } from "./shared";
 import "./css/home.css";
 
@@ -72,9 +72,8 @@ function IceCard({ hero }: { hero: Hero }) {
   const started = useGameStarted(row, true) || hero.stage === "started";
   const skaters = counts?.skaters;
   const noGoalie = counts?.goalies.in === 0 && !lineup?.goalie;
-  const waitlist = waitlistWords(row);
   const ref = useChangeMotion<HTMLParagraphElement>(
-    waitlist ?? receipt ?? undefined,
+    receipt ?? undefined,
     "receipt",
   );
   return (
@@ -99,6 +98,7 @@ function IceCard({ hero }: { hero: Hero }) {
             )}
         </PlayerPlace>
       )}
+      {!started && !row.guest && <WaitlistLine row={row} />}
       {!started &&
         !row.guest &&
         (row.reconfirm ? (
@@ -109,14 +109,13 @@ function IceCard({ hero }: { hero: Hero }) {
       {!started && !row.guest && <ClashLine row={row} />}
       <div className="player-ice__summary">
         <p className="player-count" ref={ref} aria-live="polite">
-          {waitlist ??
-            receipt ??
+          {receipt ??
             (skaters ? (
               <>
                 {skaters.max
                   ? `${skaters.in} of ${skaters.max} skaters`
                   : plural(skaters.in, "skater")}
-                {noGoalie && ` · ${NO_GOALIE}`}
+                {noGoalie && <Badge tone="warning">{NO_GOALIE}</Badge>}
               </>
             ) : null)}
         </p>

@@ -3,24 +3,22 @@ import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
   guildId,
+  mePayload,
   mockPlayer,
-  person,
   playerUrl,
   teams,
 } from "./fixture.mjs";
 
 const widths = [390, 820, 1440];
-const heights = { 390: 844, 820: 1180, 1440: 900 };
+const heights = { 320: 568, 390: 844, 820: 1180, 1440: 900 };
 
 const me = (o = {}) => ({
   csrf: "csrf",
   guildId,
-  ...person,
+  ...mePayload(),
   kind: "skater",
   positions: ["W", "C", "D"],
   teams,
-  stats: [],
-  lastGames: [],
   dutyOptIns: [{ teamId: "t1", duties: ["beer", "water"] }],
   gameDay: false,
   phone: "+12065550199",
@@ -175,6 +173,58 @@ export default async function ({ browser, origin, output }) {
     }
   }
 
+  // Large text, native radio navigation and thumb-sized switches.
+  {
+    const { page, context, state } = await open(browser, origin, 320, me());
+    await page.goto(playerUrl(origin, "/settings"), {
+      waitUntil: "domcontentloaded",
+    });
+    const all = page.getByRole("radio", { name: /^All/ });
+    await all.waitFor();
+    await page.addStyleTag({ content: "html {font-size: 150% !important}" });
+    await settled(page);
+    await noOverflow(page, "settings at 150%");
+    await page.screenshot({ path: `${output}/settings-large-320.png` });
+    const profile = page.locator('.app-nav [aria-current="page"]');
+    assert.equal(await profile.textContent(), "Profile");
+    assert.ok(
+      await page.getByRole("switch").evaluateAll((nodes) =>
+        nodes.every((node) => {
+          const box = node.getBoundingClientRect();
+          return box.height >= 44 && box.width >= 44 && box.right <= innerWidth;
+        }),
+      ),
+    );
+    await all.focus();
+    await page.keyboard.press("ArrowDown");
+    await page.getByText("Reminders: game day.").waitFor();
+    assert.equal(state.actions.at(-1).reminders, "gameday");
+    const gameDay = page.getByRole("radio", { name: /^Game day/ });
+    assert.ok(await gameDay.isChecked());
+    assert.ok(
+      await gameDay.evaluate((node) => node === document.activeElement),
+    );
+    await context.close();
+  }
+  {
+    const { page, context } = await open(
+      browser,
+      origin,
+      390,
+      me({ personId: null, registered: false, teams: [] }),
+    );
+    await page.goto(playerUrl(origin, "/settings"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.getByText("No profile yet.").waitFor();
+    const link = page.getByRole("link", { name: "Open my profile" });
+    assert.equal(
+      new URL(await link.getAttribute("href"), origin).href,
+      playerUrl(origin, "/profile"),
+    );
+    await context.close();
+  }
+
   // Writes, from the phone.
   const { page, state, context } = await open(
     browser,
@@ -306,14 +356,25 @@ export default async function ({ browser, origin, output }) {
   await page.unroute(actionUrl, sendDm);
   assert.equal(await testDm.isDisabled(), false, "ready for another press");
 
+  // The rink shows both possible wings until a specific first choice is made.
+  const spots = () =>
+    page
+      .locator(".settings .line-diagram [data-active]")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute("data-place")).sort(),
+      );
+  assert.deepEqual(await spots(), ["LW", "RW"]);
+
   // Positions: move Center up, then switch to Goalie.
   await page.getByRole("button", { name: "Move Center up" }).click();
   await page.getByText("Center first.").waitFor();
+  assert.deepEqual(await spots(), ["C"]);
   const ranked = state.actions.find((a) => a.positions);
   assert.deepEqual(ranked.positions, { kind: "skater", C: 1, W: 2, D: 3 });
   await page.getByText("Goalie", { exact: true }).first().click();
   await page.getByText("Goalie first.").waitFor();
   assert.deepEqual(state.actions.at(-1).positions, { kind: "goalie" });
+  assert.deepEqual(await spots(), ["G"]);
   assert.equal(
     await page.getByRole("button", { name: /Move .* up/ }).count(),
     0,

@@ -1,11 +1,10 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Download, Pencil, Plus } from "lucide-react";
 import { type FormEvent, Fragment, useState } from "react";
 import {
   CYCLES_LEFT,
-  confirmPasses,
   counted,
   HOLLOW_CHANGE_PASSES,
   MODULE_NAMES,
@@ -15,6 +14,7 @@ import {
 } from "../src/copy";
 import { moduleOn } from "../src/core/module-registry";
 import { postDelivery } from "../src/core/post-state";
+import { hollowLabel } from "../src/hollows";
 import { parseRepeat, type RepeatRule } from "../src/recurrence";
 import { sessionStatus, workEndsAt } from "../src/session-state";
 import { packOf } from "../src/stick-puck/packs";
@@ -22,13 +22,18 @@ import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, dashboardQuery, settingsQuery } from "./client";
 import { DashboardContent, download } from "./dashboard";
 import { BookingRow, SkateList, WalkInRow } from "./event-reservations";
-import { PageActions } from "./list";
+import { FilterBar, PageActions } from "./list";
 import { DateOverview } from "./overview";
 import { RepeatFields } from "./repeat";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { useSessionClock } from "./session-clock";
 import { ownOf } from "./settings/data";
-import { WorkStyles } from "./sharpening";
+import {
+  HollowConfirmation,
+  WorkControls,
+  WorkPlayer,
+  WorkStyles,
+} from "./sharpening";
 import { Segmented } from "./team/segmented";
 import {
   Button,
@@ -38,7 +43,6 @@ import {
   Field,
   Form,
   formData,
-  HollowSelect,
   HollowValue,
   Modal,
   Notice,
@@ -431,6 +435,13 @@ function SessionState({ session, now }: { session: Session; now: number }) {
 function SessionsContent({ data }: { data: Dashboard }) {
   const search = useSearch({ strict: false });
   const [action, setAction] = useState<SessionAction>();
+  const [term, setTerm] = useState("");
+  const range =
+    search.range === "past" || search.range === "upcoming"
+      ? search.range
+      : "all";
+  const navigate = useNavigate();
+  const client = useQueryClient();
   const [cancelScope, setCancelScope] = useState("one");
   const now = useSessionClock(data.sessions);
   const { guild, operator, scheduler } = useWorkspace();
@@ -444,11 +455,16 @@ function SessionsContent({ data }: { data: Dashboard }) {
     setCancelScope("one");
   };
   const isUpcoming = (session: Session) => workEndsAt(session) > now;
-  const upcoming = data.sessions
-    .filter(isUpcoming)
+  const matching = data.sessions.filter((session) =>
+    session.description
+      .toLocaleLowerCase()
+      .includes(term.trim().toLocaleLowerCase()),
+  );
+  const upcoming = matching
+    .filter((session) => range !== "past" && isUpcoming(session))
     .sort((a, b) => a.startsAt - b.startsAt);
-  const past = data.sessions
-    .filter((session) => !isUpcoming(session))
+  const past = matching
+    .filter((session) => range !== "upcoming" && !isUpcoming(session))
     .sort((a, b) => b.startsAt - a.startsAt);
   const save = async (payload: object, message: string) => {
     try {
@@ -457,8 +473,20 @@ function SessionsContent({ data }: { data: Dashboard }) {
         setReceipt(result.created);
       else toast(message);
       show();
-    } catch {}
+    } catch {
+      if ("action" in payload && payload.action === "post-repost")
+        void client.invalidateQueries({
+          queryKey: dashboardQuery(guild).queryKey,
+        });
+    }
   };
+  const refused =
+    write.isError &&
+    "action" in write.variables &&
+    write.variables.action === "post-repost" &&
+    "sessionId" in write.variables
+      ? { session: write.variables.sessionId, message: write.error.message }
+      : undefined;
   const renderSession = (session: Session) => {
     const workLink = (reservation: string) => (
       <Link
@@ -569,12 +597,16 @@ function SessionsContent({ data }: { data: Dashboard }) {
               ))}
             </SkateList>
           )}
-          {(delivery === "failed" || delivery === "retrying") && (
-            <Notice tone={delivery === "retrying" ? "warning" : "error"}>
-              {delivery === "retrying"
-                ? postRetryingIn(channel ? `#${channel}` : "the channel")
-                : sessionPostFailed(channel)}
-            </Notice>
+          {refused?.session === session.id ? (
+            <Notice tone="error">{refused.message}</Notice>
+          ) : (
+            (delivery === "failed" || delivery === "retrying") && (
+              <Notice tone={delivery === "retrying" ? "warning" : "error"}>
+                {delivery === "retrying"
+                  ? postRetryingIn(channel ? `#${channel}` : "the channel")
+                  : sessionPostFailed(channel)}
+              </Notice>
+            )
           )}
           {!session.cancelled && (
             <div className="actions session-actions">
@@ -676,22 +708,64 @@ function SessionsContent({ data }: { data: Dashboard }) {
       {!privateSessions && receipt !== undefined && (
         <Notice tone="success">{counted(receipt, "session")} scheduled.</Notice>
       )}
-      {privateSessions &&
-        (data.sessions.length === 0 ? (
-          <Panel>
-            <Empty>No sessions scheduled.</Empty>
-          </Panel>
-        ) : (
-          <Panel className="session-list">
-            {upcoming.map(renderSession)}
-            {past.length > 0 && (
-              <>
-                {upcoming.length > 0 && <h2 className="session-group">Past</h2>}
-                {past.map(renderSession)}
-              </>
-            )}
-          </Panel>
-        ))}
+      {privateSessions && (
+        <>
+          {data.sessions.length > 0 && (
+            <FilterBar
+              search={{
+                value: term,
+                onChange: setTerm,
+                placeholder: "Search sessions",
+              }}
+              segment={{
+                label: "Session dates",
+                value: range,
+                onChange: (value) =>
+                  void navigate({
+                    to: "/sessions",
+                    search: scopedSearch(search, guild, {
+                      range: value === "all" ? undefined : value,
+                    }),
+                    replace: true,
+                    resetScroll: false,
+                  }),
+                options: [
+                  { value: "all", label: "All" },
+                  { value: "upcoming", label: "Upcoming" },
+                  { value: "past", label: "Past" },
+                ],
+              }}
+            />
+          )}
+          {refused &&
+            !data.sessions.some(
+              (session) => session.id === refused.session,
+            ) && <Notice tone="error">{refused.message}</Notice>}
+          {!upcoming.length && !past.length ? (
+            <Empty>
+              {term.trim()
+                ? "No matching sessions."
+                : range === "past"
+                  ? "No past sessions."
+                  : range === "upcoming"
+                    ? "No upcoming sessions."
+                    : "No sessions scheduled."}
+            </Empty>
+          ) : (
+            <Panel className="session-list">
+              {upcoming.map(renderSession)}
+              {past.length > 0 && (
+                <>
+                  {upcoming.length > 0 && (
+                    <h2 className="session-group">Past</h2>
+                  )}
+                  {past.map(renderSession)}
+                </>
+              )}
+            </Panel>
+          )}
+        </>
+      )}
       {action?.kind === "cancel" && (
         <ConfirmDialog
           title="Cancel session"
@@ -959,13 +1033,12 @@ function Completion({
     cyclesPerBlade: number;
   }>();
   const [equipmentEpoch] = useState(data.equipment?.epoch);
-  const name = [
-    booking.player_number && `Jersey ${booking.player_number}`,
-    booking.player_name ?? booking.name,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const name = booking.player_name || booking.name;
   const changed = pairs > 0 && hollow !== booking.hollow_id;
+  const minimum = changed || booking.hollow_change ? HOLLOW_CHANGE_PASSES : 1;
+  const [draft, setDraft] = useState<string>();
+  const passes =
+    draft ?? String(Math.max(data.settings.cyclesPerBlade, minimum));
   function submit(event: FormEvent<HTMLFormElement>) {
     const values = formData(event);
     const payload = {
@@ -977,9 +1050,9 @@ function Completion({
       equipmentEpoch,
       actualHollow: hollow,
       pairs,
-      cyclesPerBlade: changed
-        ? Math.max(Number(values.get("cyclesPerBlade")), HOLLOW_CHANGE_PASSES)
-        : Number(values.get("cyclesPerBlade")),
+      cyclesPerBlade: pairs
+        ? Math.max(Number(values.get("cyclesPerBlade")), minimum)
+        : 0,
       note: values.get("note"),
       hollowChangeConfirmed: changed,
     };
@@ -1002,65 +1075,59 @@ function Completion({
         </Button>
       }
     >
-      <div className="record">
-        <strong>{name}</strong>
-        <HollowValue id={booking.hollow_id} catalog={data.hollows} />
-      </div>
+      <WorkPlayer
+        name={name}
+        number={booking.player_number}
+        detail={booking.hollow_id && `${hollowLabel(booking.hollow_id)} booked`}
+      />
       <Form id="completion-form" className="stack" onSubmit={submit}>
-        <HollowSelect
-          label="Actual hollow"
-          catalog={data.hollows}
-          value={hollow}
-          onChange={setHollow}
-          disabled={busy}
-          required={pairs > 0}
-        />
-        <div className="form-grid completion-grid">
-          <Field label="Result">
-            <select
-              name="pairs"
-              value={pairs}
-              onChange={(e) => setPairs(Number(e.target.value))}
-            >
-              <option value="1">Sharpened</option>
-              <option value="0">Not sharpened</option>
-            </select>
-          </Field>
-          <Field label="Passes" suffix="per blade">
-            <input
-              name="cyclesPerBlade"
-              type="number"
-              min="1"
-              max="20"
-              defaultValue={
-                booking.hollow_change
-                  ? HOLLOW_CHANGE_PASSES
-                  : data.settings.cyclesPerBlade
-              }
-              required
-            />
-          </Field>
-        </div>
+        <Field label="Result">
+          <select
+            name="pairs"
+            value={pairs}
+            onChange={(e) => setPairs(Number(e.target.value))}
+            disabled={busy || correct}
+          >
+            <option value="1">Sharpened</option>
+            <option value="0">Not sharpened</option>
+          </select>
+        </Field>
+        {pairs > 0 && (
+          <WorkControls
+            catalog={data.hollows}
+            hollow={hollow}
+            busy={busy}
+            onHollow={(value) => {
+              setHollow(value);
+              if (
+                value !== booking.hollow_id &&
+                Number(passes) > 0 &&
+                Number(passes) < HOLLOW_CHANGE_PASSES
+              )
+                setDraft(String(HOLLOW_CHANGE_PASSES));
+            }}
+            minimum={minimum}
+            value={passes}
+            onPasses={setDraft}
+          />
+        )}
         <Field label="Note">
           <input name="note" maxLength={200} />
         </Field>
         {error && !confirm && <Notice tone="error">{error.message}</Notice>}
       </Form>
       {confirm && (
-        <ConfirmDialog
-          title="Hollow changed"
-          confirm={confirmPasses(confirm.cyclesPerBlade)}
-          cancel="Back"
+        <HollowConfirmation
+          name={name}
+          number={booking.player_number}
+          booked={booking.hollow_id}
+          actual={confirm.actualHollow}
+          passes={confirm.cyclesPerBlade}
           busy={busy}
           error={error}
           onClose={() => setConfirm(undefined)}
           onConfirm={() => void save(confirm)}
-        >
-          <div className="record">
-            <strong>{name}</strong>
-            <HollowValue id={confirm.actualHollow} catalog={data.hollows} />
-          </div>
-        </ConfirmDialog>
+        />
       )}
     </Modal>
   );

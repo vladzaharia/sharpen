@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ChevronRight, ScanLine, UserRound, X } from "lucide-react";
+import { ScanLine, UserRound, X } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -12,23 +12,31 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  confirmPasses,
+  HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
-  HOLLOW_CHANGE_RULE,
-  PASSES_PER_BLADE,
+  WALK_IN,
 } from "../src/copy";
-import { playerHollow } from "../src/hollows";
+import { hollowLabel, playerHollow } from "../src/hollows";
 import type { Profile } from "../src/profiles";
 import { DEFAULT_SETTINGS } from "../src/settings";
+import { bookedWork, bookingOutcome } from "../src/sharpening/work";
+import { JerseyDisc, useChangeMotion } from "./brand";
 import { directoryQuery, type Hollow, type ProfileContext } from "./client";
+import { ListRow, RowList } from "./list";
 import { ScanFooter } from "./scan-result";
-import { WorkChoice, type WorkTarget } from "./sharpening";
+import {
+  HollowConfirmation,
+  WorkChoice,
+  WorkControls,
+  WorkFacts,
+  WorkPlayer,
+  WorkStyles,
+  type WorkTarget,
+} from "./sharpening";
 import {
   Avatar,
   Button,
-  ConfirmDialog,
   Empty,
-  Field,
   formData,
   HollowSelect,
   HollowValue,
@@ -43,57 +51,25 @@ import {
 import { useWrite } from "./use-write";
 import { scopedSearch } from "./workspace";
 
-/** A jersey number as text, so it always takes the colour of its surface. */
-export function JerseyNumber({
-  number,
-  large,
-}: {
-  number: string;
-  large?: boolean;
-}) {
-  return (
-    <span
-      className={
-        large
-          ? "jersey-plate jersey-number scan-jersey"
-          : "jersey-plate jersey-number jersey-pill"
-      }
-    >
-      <span aria-hidden>{number}</span>
-      <span className="sr-only">Jersey {number}</span>
-    </span>
-  );
-}
-
-export function Identity({
-  profile,
-  jerseyFirst = false,
-}: {
-  profile: Profile;
-  jerseyFirst?: boolean;
-}) {
+export function Identity({ profile }: { profile: Profile }) {
   const name = profile.person.name || profile.discord_name;
   return (
-    <span className={jerseyFirst ? "identity identity--scan" : "identity"}>
-      {jerseyFirst && profile.person.number && (
-        <JerseyNumber number={profile.person.number} large />
+    <span className="identity">
+      {profile.person.number ? (
+        <JerseyDisc number={profile.person.number} />
+      ) : (
+        <Avatar
+          name={name}
+          src={
+            profile.avatar
+              ? `/avatars/${profile.discord_id}/${profile.avatar}.png`
+              : undefined
+          }
+          size={32}
+        />
       )}
-      <Avatar
-        name={name}
-        src={
-          profile.avatar
-            ? `/avatars/${profile.discord_id}/${profile.avatar}.png`
-            : undefined
-        }
-        size={42}
-      />
       <span className="record-label">
-        <strong>
-          {name}{" "}
-          {!jerseyFirst && profile.person.number && (
-            <JerseyNumber number={profile.person.number} />
-          )}
-        </strong>
+        <strong>{name}</strong>
         <span className="team-name">
           {!profile.person.team_override && profile.team?.logo_emoji_id && (
             <img
@@ -222,22 +198,62 @@ export function PlayerPicker({
       {search.data &&
         q &&
         (list.length ? (
-          <div className="record-list lookup-results">
-            {list.map((person) => (
-              <button
-                type="button"
-                className="record record--link"
-                key={person.discord_id}
-                onClick={() => onPick(person)}
-              >
-                <Identity profile={person} />
-                <HollowValue
-                  id={playerHollow(person)}
-                  catalog={search.data.hollows}
-                />
-                <ChevronRight size={17} aria-hidden />
-              </button>
-            ))}
+          <div className="lookup-results">
+            <WorkStyles />
+            <RowList label="Players" cells={{ lead: true, last: true }}>
+              {list.map((person) => {
+                const name = person.person.name || person.discord_name;
+                const similar = list.some(
+                  (other) =>
+                    other.discord_id !== person.discord_id &&
+                    (other.person.name || other.discord_name) === name,
+                );
+                const ring = playerHollow(person);
+                return (
+                  <ListRow
+                    key={person.discord_id}
+                    open={
+                      <button type="button" onClick={() => onPick(person)} />
+                    }
+                    lead={
+                      person.person.number ? (
+                        <JerseyDisc number={person.person.number} />
+                      ) : (
+                        <Avatar
+                          name={name}
+                          src={
+                            person.avatar
+                              ? `/avatars/${person.discord_id}/${person.avatar}.png`
+                              : undefined
+                          }
+                          size={32}
+                        />
+                      )
+                    }
+                    name={
+                      <>
+                        {name}
+                        {person.person.number && (
+                          <span className="sr-only">
+                            , jersey {person.person.number}
+                          </span>
+                        )}
+                      </>
+                    }
+                    meta={[
+                      similar &&
+                        person.discord_name !== name &&
+                        person.discord_name,
+                      person.team_name ||
+                        (person.registered_at ? "No team" : "Unregistered"),
+                      ring && hollowLabel(ring),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                );
+              })}
+            </RowList>
           </div>
         ) : (
           <Empty>No matching players.</Empty>
@@ -267,6 +283,8 @@ function ScanInstructions({
   ring?: Hollow;
   passes?: number | null;
 }) {
+  const ringRef = useChangeMotion<HTMLElement>(ring?.id, "receipt");
+  const passesRef = useChangeMotion<HTMLElement>(passes ?? undefined, "count");
   return (
     <section className="scan-instructions" aria-label="Sharpening instructions">
       <div className="scan-ring">
@@ -276,7 +294,9 @@ function ScanInstructions({
           <dd>
             {ring ? (
               <>
-                <strong>{ring.label.replace(/"( FIRE)?$/, "″")}</strong>
+                <strong ref={ringRef}>
+                  {ring.label.replace(/"( FIRE)?$/, "″")}
+                </strong>
                 <span>{ring.kind} ring</span>
               </>
             ) : (
@@ -289,12 +309,71 @@ function ScanInstructions({
         <dl className="scan-passes">
           <dt>Passes</dt>
           <dd>
-            <strong>{passes}</strong>
+            <strong ref={passesRef}>{passes}</strong>
           </dd>
         </dl>
       )}
     </section>
   );
+}
+
+type WorkMode = "receipt" | "edit" | "correct";
+type Receipt = {
+  description: string;
+  completedAt: number;
+  booked?: string;
+  actual?: string;
+  passes?: number | null;
+  pairs?: number | null;
+  usage: number | null;
+  outcome: "sharpened" | "not-sharpened";
+};
+
+function priorWork(
+  profile: Profile,
+  target: WorkTarget,
+  zone: string,
+): Receipt | undefined {
+  if (target.kind === "event") {
+    const recorded = profile.reservations.find(
+      (r) => r.session_id === target.id && !r.cancelled && r.completed_at,
+    );
+    if (recorded?.completed_at) {
+      const cut = bookingOutcome(recorded) === "sharpened";
+      const work = bookedWork(recorded);
+      return {
+        description: recorded.description,
+        completedAt: recorded.completed_at,
+        booked: recorded.hollow_id,
+        outcome: cut ? "sharpened" : "not-sharpened",
+        actual: cut
+          ? (recorded.actual_hollow_id ?? recorded.hollow_id)
+          : undefined,
+        passes: cut ? work.passes : undefined,
+        pairs: cut ? work.pairs : undefined,
+        usage: cut ? work.cycles : 0,
+      };
+    }
+  }
+  const rinkDay = new Intl.DateTimeFormat("en-US", { timeZone: zone });
+  const today = rinkDay.format(Date.now());
+  const work = profile.history
+    .filter((r) =>
+      target.kind === "event"
+        ? r.session_id === target.id
+        : r.session_id.startsWith("manual:") &&
+          rinkDay.format(r.created_at) === today,
+    )
+    .sort((a, b) => b.created_at - a.created_at)[0];
+  if (work)
+    return {
+      description: work.description,
+      completedAt: work.created_at,
+      outcome: "sharpened",
+      actual: work.hollow_id,
+      passes: work.passes_per_blade ?? null,
+      usage: work.cycles,
+    };
 }
 
 export function SharpenForm({
@@ -305,9 +384,15 @@ export function SharpenForm({
   busyChange,
   actionHost,
   onNext,
+  receipt,
+  mode,
+  onMode,
 }: {
   context: ProfileContext;
   scanTarget?: WorkTarget;
+  receipt?: Receipt;
+  mode?: WorkMode;
+  onMode?: (mode: WorkMode) => void;
   eventName?: string;
   onSaved: (message: string) => void;
   busyChange?: (busy: boolean) => void;
@@ -341,8 +426,9 @@ export function SharpenForm({
     active[0] ? { kind: "event", id: active[0].session_id } : { kind: "adhoc" },
   );
   const target = scanTarget ?? chosen;
-  const [extra, setExtra] = useState(false);
-  const [correcting, setCorrecting] = useState(false);
+  const correcting = mode === "correct";
+  const latest = mode === "receipt" ? receipt : undefined;
+  const [equipment] = useState(context.equipment);
   const [override, setOverride] = useState<string>();
   const [cycles, setCycles] = useState<string>();
   const [confirming, setConfirming] = useState(false);
@@ -356,48 +442,7 @@ export function SharpenForm({
             (!entry.completed_at || correcting),
         )
       : undefined;
-  const recorded =
-    target.kind === "event"
-      ? profile.reservations.find(
-          (entry) =>
-            entry.session_id === target.id &&
-            !entry.cancelled &&
-            entry.completed_at,
-        )
-      : undefined;
-  const reversing = correcting && booking?.outcome === "sharpened";
-  const today = rinkDay.format(Date.now());
-  const completedBookings = profile.reservations
-    .filter((r) => !r.cancelled && r.completed_at)
-    .map((r) => ({
-      session_id: r.session_id,
-      description: r.description,
-      starts_at: r.starts_at,
-      completed_at: r.completed_at ?? 0,
-      hollow: r.actual_hollow_id || r.hollow_id,
-      passes: r.actual_cycles_per_blade,
-      outcome: r.outcome,
-    }));
-  const history = profile.history.map((r) => ({
-    session_id: r.session_id,
-    description: r.description,
-    starts_at: r.created_at / 1000,
-    completed_at: r.created_at,
-    hollow: r.hollow_id,
-    passes: r.passes_per_blade,
-    outcome: "sharpened",
-  }));
-  const latest =
-    scan && !extra && !correcting
-      ? [...completedBookings, ...history]
-          .filter((r) =>
-            target.kind === "event"
-              ? r.session_id === target.id
-              : r.session_id.startsWith("manual:") &&
-                rinkDay.format(r.completed_at) === today,
-          )
-          .sort((a, b) => b.completed_at - a.completed_at)[0]
-      : undefined;
+  const reversing = correcting && bookingOutcome(booking ?? {}) === "sharpened";
   const hollow = override ?? (booking?.hollow_id || preferred || "");
   const baseline = current;
   const corrected = current !== (profile.current_hollow || "");
@@ -414,9 +459,9 @@ export function SharpenForm({
   const minimumPasses = needsPasses ? HOLLOW_CHANGE_PASSES : 1;
   const defaultPasses = Math.max(
     minimumPasses,
-    context.equipment?.cyclesPerBlade ?? DEFAULT_SETTINGS.cyclesPerBlade,
+    equipment?.cyclesPerBlade ?? DEFAULT_SETTINGS.cyclesPerBlade,
   );
-  const passes = Number(cycles || defaultPasses);
+  const passes = Number(cycles ?? defaultPasses);
   const validPasses =
     Number.isInteger(passes) && passes >= minimumPasses && passes <= 20;
   const dirty = corrected || preferred !== (profile.preferred_hollow || "");
@@ -450,8 +495,8 @@ export function SharpenForm({
           hollow: skipped ? booking?.hollow_id : hollow,
           pairs: skipped ? 0 : undefined,
           correct: correcting || undefined,
-          equipmentEpoch: context.equipment?.epoch,
-          cyclesPerBlade: passes,
+          equipmentEpoch: equipment?.epoch,
+          cyclesPerBlade: skipped ? 0 : passes,
           hollowChangeConfirmed: changed,
           confirmProfileHollows: completeFields && !skipped,
           ...profileFields,
@@ -470,32 +515,6 @@ export function SharpenForm({
       busyChange?.(false);
     }
   }
-  const workFields = (
-    <div className="form-grid">
-      <HollowSelect
-        label="Actual hollow"
-        catalog={hollows}
-        value={hollow}
-        onChange={(value) => editHollow(setOverride, value)}
-        required
-        disabled={write.isPending}
-      />
-      <Field label={PASSES_PER_BLADE}>
-        <input
-          type="number"
-          inputMode="numeric"
-          min={minimumPasses}
-          max="20"
-          value={cycles ?? String(defaultPasses)}
-          onChange={(e) => {
-            setCycles(e.target.value);
-            setConfirming(false);
-          }}
-          placeholder={String(defaultPasses)}
-        />
-      </Field>
-    </div>
-  );
   function editHollow(set: (value: string) => void, value: string) {
     set(value);
     setConfirming(false);
@@ -507,7 +526,7 @@ export function SharpenForm({
         hour: "numeric",
         minute: "2-digit",
         timeZoneName: "short",
-      }).format(latest.completed_at)
+      }).format(latest.completedAt)
     : "";
   const notSharpened = booking && (!correcting || reversing) && (
     <Button
@@ -528,7 +547,6 @@ export function SharpenForm({
       {booking ? "Complete reservation" : "Record sharpening"}
     </Button>
   );
-  /** The resolving action. On a scan result it lives in the sheet footer. */
   const resolving = latest
     ? onNext && (
         <Button variant="primary" onClick={onNext}>
@@ -538,85 +556,102 @@ export function SharpenForm({
     : reversing
       ? notSharpened
       : complete;
+  const playerHollows = (
+    <>
+      <div className="form-grid scan-hollows">
+        <HollowSelect
+          label="Preferred hollow"
+          catalog={hollows}
+          value={preferred}
+          onChange={(value) => editHollow(setPreferred, value)}
+          required={!booking && !latest}
+          disabled={write.isPending}
+        />
+        <HollowSelect
+          label="Current hollow"
+          catalog={hollows}
+          value={current}
+          onChange={(value) => editHollow(setCurrent, value)}
+          required={!booking && !latest}
+          disabled={write.isPending}
+        />
+      </div>
+      {dirty && (
+        <Button
+          className="inline-action"
+          disabled={!completeFields || write.isPending}
+          onClick={() => void save(true)}
+        >
+          Save hollows
+        </Button>
+      )}
+    </>
+  );
+  const player = {
+    name: profile.person.name || profile.discord_name,
+    number: profile.person.number,
+  };
   return (
     <form
       id={formId}
-      className="stack"
-      onSubmit={(e) => {
-        formData(e);
-        if (!canComplete || !hollow || !validPasses || latest) return;
+      className="stack work-form"
+      onSubmit={(event) => {
+        formData(event);
+        if (
+          write.isPending ||
+          reversing ||
+          !canComplete ||
+          !hollow ||
+          !validPasses ||
+          latest
+        )
+          return;
         if (target.kind === "event" && !target.id) return;
         if (needsPasses) setConfirming(true);
         else void save();
       }}
     >
+      <WorkStyles />
       <fieldset disabled={write.isPending} className="stack">
-        {scan && latest?.outcome !== "not-sharpened" && (
-          <ScanInstructions
-            ring={hollows.find(
-              (ring) => ring.id === (latest ? latest.hollow : hollow),
-            )}
-            passes={
-              latest
-                ? latest.passes
-                : hollow && (current || booking) && validPasses
-                  ? passes
-                  : null
+        {scan && (
+          <WorkPlayer
+            {...player}
+            detail={
+              latest?.description ||
+              (booking?.hollow_id
+                ? `${hollowLabel(booking.hollow_id)} booked`
+                : target.kind === "adhoc"
+                  ? WALK_IN
+                  : eventName)
             }
+            outcome={latest?.outcome}
           />
         )}
-        <div className="form-grid scan-hollows">
-          <HollowSelect
-            label="Preferred hollow"
-            catalog={hollows}
-            value={preferred}
-            onChange={(value) => editHollow(setPreferred, value)}
-            required={!booking}
-            disabled={write.isPending}
-          />
-          <HollowSelect
-            label="Current hollow"
-            catalog={hollows}
-            value={current}
-            onChange={(value) => editHollow(setCurrent, value)}
-            required={!booking}
-            disabled={write.isPending}
-          />
-        </div>
-        {dirty && (
-          <Button
-            className="inline-action"
-            disabled={!completeFields || write.isPending}
-            onClick={() => void save(true)}
-          >
-            Save hollows
-          </Button>
+        {scan && booking && (
+          <div className="work-context">
+            <strong>{booking.description}</strong>
+            <span>{when(booking.starts_at, context.timeZone)}</span>
+          </div>
         )}
         {latest ? (
           <>
-            <Notice
-              tone={latest.outcome === "not-sharpened" ? "neutral" : "warning"}
-            >
+            <WorkFacts {...latest} />
+            <span className="muted">
               {latest.outcome === "not-sharpened"
                 ? `Not sharpened at ${recordedAt}`
                 : `Already recorded at ${recordedAt}`}
-            </Notice>
-            <div className="record">
-              <span className="record-label">
-                <strong>{latest.description}</strong>
-                <span>{when(latest.starts_at, context.timeZone)}</span>
-              </span>
-              {!scan && <HollowValue id={latest.hollow} catalog={hollows} />}
-            </div>
+            </span>
             {target.kind === "adhoc" && (
-              <Button onClick={() => setExtra(true)}>Sharpen again</Button>
+              <Button onClick={() => onMode?.("edit")}>Sharpen again</Button>
             )}
-            {recorded && (
-              <Button onClick={() => setCorrecting(true)}>
+            {latest.booked && (
+              <Button onClick={() => onMode?.("correct")}>
                 Correct outcome
               </Button>
             )}
           </>
+        ) : reversing ? (
+          <WorkFacts usage={0} />
         ) : (
           <>
             {!scan && (
@@ -631,70 +666,81 @@ export function SharpenForm({
                 }}
               />
             )}
-            {scan && !booking && (
-              <div className="record">
-                <strong>
-                  {target.kind === "adhoc" ? "Walk-in" : eventName}
-                </strong>
-              </div>
+            {onNext && (
+              <ScanInstructions
+                ring={hollows.find((ring) => ring.id === hollow)}
+                passes={
+                  hollow && (current || booking) && validPasses ? passes : null
+                }
+              />
             )}
-            {booking && scan && (
-              <div className="record">
-                <span className="record-label">
-                  <strong>{booking.description}</strong>
-                  <span>{when(booking.starts_at, context.timeZone)}</span>
-                </span>
-              </div>
-            )}
-            {scan ? (
-              <details className="scan-work-details">
-                <summary>Sharpening details</summary>
-                <div className="disclosure-body">{workFields}</div>
-              </details>
-            ) : (
-              workFields
-            )}
-            {needsPasses && canComplete && (
-              <Notice tone="warning">{HOLLOW_CHANGE_RULE}</Notice>
-            )}
-            {write.error && !confirming && (
-              <Notice tone="error">{write.error.message}</Notice>
-            )}
-            {!actionHost && (
-              <div className="scan-submit">
-                {complete}
-                {notSharpened}
-              </div>
-            )}
-            {actionHost && !reversing && notSharpened}
-            {correcting && (
-              <Button onClick={() => setCorrecting(false)}>Back</Button>
+            {(!booking || onNext || !scan) && playerHollows}
+            <WorkControls
+              catalog={hollows}
+              hollow={hollow}
+              busy={write.isPending}
+              onHollow={(value) => {
+                editHollow(setOverride, value);
+                if (
+                  value !== (booking?.hollow_id || current) &&
+                  passes > 0 &&
+                  passes < HOLLOW_CHANGE_PASSES
+                )
+                  setCycles(String(HOLLOW_CHANGE_PASSES));
+              }}
+              minimum={minimumPasses}
+              value={cycles ?? String(defaultPasses)}
+              onPasses={(value) => {
+                setCycles(value);
+                setConfirming(false);
+                write.reset();
+              }}
+            />
+            {needsPasses && !validPasses && passes < minimumPasses && (
+              <Notice tone="warning">{HOLLOW_CHANGE_NEEDS}</Notice>
             )}
           </>
         )}
-        {latest && write.error && (
+        {scan && !reversing && (latest || (booking && !onNext)) && (
+          <details className="work-hollows">
+            <summary>Player hollows</summary>
+            <div className="stack">{playerHollows}</div>
+          </details>
+        )}
+        {write.error && !confirming && (
           <Notice tone="error">{write.error.message}</Notice>
         )}
+        {!latest && !actionHost && (
+          <div className="scan-submit">
+            {complete}
+            {notSharpened}
+          </div>
+        )}
+        {!latest && actionHost && onNext && !reversing && notSharpened}
+        {correcting && (
+          <Button onClick={() => onMode?.("receipt")}>Back</Button>
+        )}
       </fieldset>
-      {actionHost && resolving && createPortal(resolving, actionHost)}
+      {actionHost &&
+        resolving &&
+        createPortal(
+          <>
+            {resolving}
+            {!latest && !onNext && !reversing && notSharpened}
+          </>,
+          actionHost,
+        )}
       {confirming && (
-        <ConfirmDialog
-          title="Hollow changed"
-          confirm={confirmPasses(passes)}
-          cancel="Back"
+        <HollowConfirmation
+          {...player}
+          booked={booking?.hollow_id}
+          actual={hollow}
+          passes={passes}
           onConfirm={() => void save()}
           onClose={() => setConfirming(false)}
           busy={write.isPending}
           error={write.error}
-        >
-          {!scan && (
-            <div className="record">
-              <strong>Sharpen to</strong>
-              <HollowValue id={hollow} catalog={hollows} />
-            </div>
-          )}
-          <Notice tone="warning">{HOLLOW_CHANGE_RULE}</Notice>
-        </ConfirmDialog>
+        />
       )}
     </form>
   );
@@ -724,6 +770,12 @@ export function PlayerWorkSheet({
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const search = useSearch({ strict: false });
   const { profile } = context;
+  const receipt = priorWork(
+    profile,
+    target,
+    context.timeZone ?? DEFAULT_SETTINGS.timeZone,
+  );
+  const [mode, setMode] = useState<WorkMode>(receipt ? "receipt" : "edit");
   const name = profile.person.name || profile.discord_name;
   const title = [
     profile.person.number && `Jersey ${profile.person.number}`,
@@ -738,9 +790,13 @@ export function PlayerWorkSheet({
       busy={busy}
       titleContent={
         <div className="scan-title">
-          <div className="scan-identity">
-            <Identity profile={profile} jerseyFirst />
-          </div>
+          <h2>
+            {mode === "receipt"
+              ? "Work receipt"
+              : mode === "correct"
+                ? "Correct outcome"
+                : "Sharpening"}
+          </h2>
           <Link
             className="button button--quiet icon-button"
             to="/profile"
@@ -761,6 +817,9 @@ export function PlayerWorkSheet({
       <SharpenForm
         context={context}
         scanTarget={target}
+        mode={mode}
+        receipt={receipt}
+        onMode={setMode}
         eventName={eventName}
         onSaved={(message) => onSaved(message, name)}
         busyChange={setBusy}

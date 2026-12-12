@@ -282,6 +282,7 @@ export function schedulePayload({
   ice = true,
   regions = false,
   sharpening = false,
+  waitlistSeat = "skater",
   events = false,
   eventAnswers = {},
   now,
@@ -373,7 +374,7 @@ export function schedulePayload({
                     away: false,
                     version: 1,
                   },
-          waitlist: date.day === 13 ? { place: 2, seat: "skater" } : null,
+          waitlist: date.day === 13 ? { place: 2, seat: waitlistSeat } : null,
         }),
       });
     }
@@ -1320,6 +1321,7 @@ export async function mockPlayer(page, origin, initial = {}) {
         ice: !state.scheduleNoIce,
         regions: state.scheduleRegions,
         sharpening: state.scheduleSharpening,
+        waitlistSeat: state.waitlistSeat,
         events: state.events,
         eventAnswers: state.eventAnswers,
         now: state.scheduleNow

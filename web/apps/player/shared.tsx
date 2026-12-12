@@ -285,6 +285,21 @@ export const waitlistWords = (row: Pick<PlayerGameRow, "waitlist">) =>
     ? `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`
     : null;
 
+/** The answer stays In while this player is waiting for a seat. */
+export function WaitlistLine({
+  row,
+}: {
+  row: Pick<PlayerGameRow, "waitlist">;
+}) {
+  const words = waitlistWords(row);
+  const ref = useChangeMotion<HTMLElement>(words ?? undefined, "receipt");
+  return words ? (
+    <strong className="player-waitlist" ref={ref} aria-live="polite">
+      {words}
+    </strong>
+  ) : null;
+}
+
 const dutyWords = (duty: string) =>
   `You're on ${(DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty).toLowerCase()}`;
 
@@ -1016,7 +1031,6 @@ export function GameStreamRow({
 }) {
   const unanswered = !row.guest && !row.mine && row.state === "scheduled";
   const reconfirm = row.reconfirm;
-  const waitlist = waitlistWords(row);
   return (
     <Row
       day={{ ...row, now }}
@@ -1029,7 +1043,7 @@ export function GameStreamRow({
     >
       <GameStatusBadge row={row} />
       {title ? <p className="player-row__title">{title}</p> : null}
-      {waitlist ? <p className="player-row__note">{waitlist}</p> : null}
+      <WaitlistLine row={row} />
       <TeamsLine row={row} />
       <GameFacts row={row} />
       {row.duties.map((duty) => (
@@ -1247,7 +1261,7 @@ export function SubReply({
           I'm in
         </Button>
         <Button disabled={busy} onClick={() => respond("decline")}>
-          Can't
+          Can't play
         </Button>
       </div>
     </div>

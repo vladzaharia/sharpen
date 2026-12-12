@@ -72,6 +72,35 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/games-${name}-${width}.png`,
         fullPage: true,
       });
+      if (name === "leaders") {
+        // Exercise a text-size change after table layout. In WebKit, stale
+        // column widths once made save percentage run into shutouts.
+        await page.addStyleTag({
+          content: "html { font-size: 150% !important }",
+        });
+        await settle(page);
+        const columns = page.locator(
+          ".player-table :is(th,td):not(:first-child)",
+        );
+        assert.ok((await columns.count()) > 0);
+        assert.ok(
+          await columns.evaluateAll((nodes) =>
+            nodes.every((node) => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              const value = range.getBoundingClientRect();
+              const cell = node.getBoundingClientRect();
+              return (
+                value.left >= cell.left + 2 && value.right <= cell.right - 2
+              );
+            }),
+          ),
+          `Leaders at ${width}px must keep every value inside its own column`,
+        );
+        await page.screenshot({
+          path: `${output}/games-leaders-large-${width}.png`,
+        });
+      }
       if (name === "empty") {
         await page.getByRole("link", { name: "View schedule" }).click();
         await page.waitForURL(playerUrl(origin, "/schedule"));
@@ -135,6 +164,17 @@ export default async function ({ browser, origin, output }) {
   );
   await larger.evaluate((style) => style.remove());
   await settle(page);
+  const waiting = page.locator(".player-game", {
+    hasText: "2nd on the skater waitlist",
+  });
+  assert.equal(
+    await waiting.getByRole("radio", { name: "In", exact: true }).isChecked(),
+    true,
+  );
+  assert.equal(
+    await waiting.getByRole("radio", { name: "Out", exact: true }).isEnabled(),
+    true,
+  );
   // The divider and the dimmed rows beyond it; the cancelled game is badged.
   await page.getByText(/^After /).waitFor();
   await page.getByText("Cancelled").waitFor();
