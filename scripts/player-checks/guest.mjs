@@ -76,7 +76,8 @@ const open = async (browser, origin, width, result = "subbing") => {
             startsAt,
             endsAt: startsAt + 3600,
             mine: accepted ? game(id, now).mine : null,
-            spot: accepted ? "You're the starting goalie" : null,
+            spot:
+              accepted && !state.unplaced ? "You're the starting goalie" : null,
           }),
         ];
     const row = games[0];
@@ -202,6 +203,7 @@ export default async function ({ browser, origin, output }) {
     }
     const { promise, resolve } = Promise.withResolvers();
     state.wait = promise;
+    state.unplaced = true;
     await button("I'm in").tap();
     await page.waitForFunction(
       () =>
@@ -211,7 +213,8 @@ export default async function ({ browser, origin, output }) {
     );
     await button("Can't").dispatchEvent("click");
     resolve();
-    await page.getByText(/You're the starting goalie/).waitFor();
+    await page.getByText(/Subbing · Goalie/).waitFor();
+    state.unplaced = false;
     assert.equal(state.actions.length, 1);
     assert.deepEqual(
       [state.actions[0].action, state.actions[0].reply, state.actions[0].askId],
@@ -220,7 +223,7 @@ export default async function ({ browser, origin, output }) {
     await noRoster();
     for (const path of ["", "/games", "/schedule", detail]) {
       await goto(path);
-      await page.getByText(/You're the starting goalie/).waitFor();
+      await page.getByText(/Subbing · You're the starting goalie/).waitFor();
       await noRoster();
       if (path === detail) {
         await settle(page);

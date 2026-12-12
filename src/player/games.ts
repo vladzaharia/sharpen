@@ -302,11 +302,11 @@ export function gameRow(
     waitlist: place,
     duties,
     spot:
-      guest?.state === "accepted"
-        ? spotLine(spot ?? undefined, false, "plain")
-        : spot === undefined
-          ? null
-          : spotLine(spot, false, "plain"),
+      spot === undefined ||
+      (guest?.state === "accepted" &&
+        (!spot || slotKind(spot.slot) === "unplaced"))
+        ? null
+        : spotLine(spot, false, "plain"),
     clash: clashing !== undefined,
     clashWith: clashing
       ? {

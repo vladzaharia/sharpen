@@ -954,8 +954,7 @@ export function GuestGame({ row }: { row: PlayerGameRow }) {
     return <p className="player-note">Invitation closed.</p>;
   return (
     <p className="player-note">
-      <b>Subbing · {subSeat(guest)}</b>
-      {row.spot ? ` · ${row.spot}` : ""}
+      <b>Subbing</b> · {row.spot ?? subSeat(guest)}
     </p>
   );
 }
