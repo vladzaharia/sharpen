@@ -3,6 +3,7 @@ import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
 import { noMentions } from "../protocol";
 import { type Answerer, answersOpen, seated } from "./availability";
+import { refreshGameCard } from "./card-post";
 import { suspendedAmong } from "./eligibility";
 import { onGameMerged } from "./league/game-merged";
 import { playerKind, skaterPositions } from "./positions";
@@ -269,12 +270,6 @@ function queueMovedUp(sql: Sql, gameId: string, personId: string, at: number) {
     );
 }
 
-const cardChanged = (sql: Sql, gameId: string) =>
-  sql.exec(
-    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id = ?",
-    `game:${gameId}:card`,
-  );
-
 /** One waiting player plays: a Spare at once when the lineup is out, else the draft takes them in; told by DM. */
 function moveUp(sql: Sql, game: Game, row: HeldRow, now: number): SeatMove {
   sql.exec(
@@ -285,7 +280,7 @@ function moveUp(sql: Sql, game: Game, row: HeldRow, now: number): SeatMove {
   );
   const spare = publishSpare(sql, game.id, row.person_id, now);
   if (!spare) rosterAnswered(sql, game.id, row.person_id, now);
-  cardChanged(sql, game.id);
+  refreshGameCard(sql, game.id);
   queueMovedUp(sql, game.id, row.person_id, now);
   return { personId: row.person_id, kind: row.seat, spare };
 }
@@ -389,7 +384,7 @@ export function toWaitlist(
     personId,
   );
   rosterAnswered(sql, game.id, personId, now);
-  cardChanged(sql, game.id);
+  refreshGameCard(sql, game.id);
 }
 
 /** Move up (-1) or down (1) one place on their seat's waitlist; at either end nothing changes. */
@@ -420,7 +415,7 @@ export function moveWaiter(
       game.id,
       row.person_id,
     );
-  cardChanged(sql, game.id);
+  refreshGameCard(sql, game.id);
 }
 
 /** After a team's maximum changed: every game still open settles. Lowering one moves nobody out. */

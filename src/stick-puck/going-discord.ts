@@ -22,10 +22,11 @@ import { privateMessage, privateReply, richMessage } from "../discord-ui";
 import { componentEmoji, textEmoji } from "../emojis";
 import type { Interaction, Message, MessageRows } from "../protocol";
 import { refusalRows } from "../team/dm";
+import { type ArenaWeek, pickState } from "./arena-week";
 import { arenaOptions, goingGate, type SessionOption, setPicks } from "./going";
 import { PACKS } from "./packs/index";
 import { arenaWeekOf } from "./posts";
-import { type ArenaWeek, dayLabel } from "./render";
+import { dayLabel } from "./render";
 import { spSettings } from "./settings";
 import { localDate } from "./time";
 import { type PackId, type SessionKind, sessionKey } from "./types";
@@ -240,7 +241,7 @@ export function routeGoing(core: Core, i: Interaction, userId: string): object {
     if (!values.every((key) => offered.includes(key))) {
       const started = values.some((key) =>
         week.sessions.some(
-          (s) => sessionKey(s) === key && s.startsAt * 1000 <= now,
+          (s) => sessionKey(s) === key && pickState(s, now) === "started",
         ),
       );
       return {

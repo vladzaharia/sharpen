@@ -1,5 +1,5 @@
 import docs from "../web/generated/docs.json";
-import { appUrl, authUrl, publicUrl } from "./hosts";
+import { authUrl, publicUrl } from "./hosts";
 import { CANONICAL_ORIGIN } from "./origin";
 
 /** The app each `{{host:<app>}}` token in a guide opens. A guide never names a host: the Worker fills it for the origin that asked. */
@@ -19,7 +19,7 @@ export function docsLinks(origin: string): Record<string, string> {
     "{{signin}}": authUrl(origin, "/apps"),
   };
   for (const app of DOCS_APPS)
-    links[`{{host:${app}}}`] = appUrl(APP_ROUTES[app], origin);
+    links[`{{host:${app}}}`] = publicUrl(APP_ROUTES[app], origin);
   return links;
 }
 

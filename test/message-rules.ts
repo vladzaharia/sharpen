@@ -1,5 +1,5 @@
 import registered from "../src/discord-emoji-ids.json" with { type: "json" };
-import { actionEmoji, linkEmoji } from "../src/discord-layout";
+import { actionEmoji, COMPONENTS_V2, linkEmoji } from "../src/discord-layout";
 import {
   componentEmoji,
   EMOJI_FAMILY_MEANING,
@@ -8,6 +8,7 @@ import {
 import { internalPath } from "../src/hosts";
 import { PACKS } from "../src/stick-puck/packs/index";
 import { BOOKS } from "../src/team/rules/books/books";
+import { partsOf } from "./message-aggregate";
 
 type Node = Record<string, unknown> & { type?: number };
 
@@ -95,23 +96,6 @@ export function titleCase(label: string): boolean {
   );
 }
 
-function texts(node: unknown, out: string[]) {
-  if (!node || typeof node !== "object") return;
-  const part = node as Node & { components?: unknown[]; accessory?: unknown };
-  if (part.type === 10) out.push(String(part.content ?? ""));
-  for (const child of part.components ?? []) texts(child, out);
-  texts(part.accessory, out);
-}
-
-function controls(node: unknown, out: Node[]) {
-  if (!node || typeof node !== "object") return;
-  const part = node as Node & { components?: unknown[]; accessory?: unknown };
-  if (part.type === 2 || (part.type && part.type >= 3 && part.type <= 8))
-    out.push(part);
-  for (const child of part.components ?? []) controls(child, out);
-  controls(part.accessory, out);
-}
-
 const KEY_OF_ID = new Map(
   Object.entries(registered.emojis).map(([key, emoji]) => [emoji.id, key]),
 );
@@ -166,18 +150,31 @@ const sameEmoji = (
 
 /** The rules every Discord message follows. Returns what this message breaks. */
 export function messageViolations(message: unknown): string[] {
+  if (!message || typeof message !== "object") return ["missing message body"];
   const found: string[] = [];
-  const root = message as { components?: unknown[]; flags?: number };
-  const lines: string[] = [];
-  const buttons: Node[] = [];
-  for (const component of root.components ?? []) {
-    texts(component, lines);
-    controls(component, buttons);
-  }
-  if (buttons.length === 0)
-    found.push(`no control: ${lines[0]?.split("\n")[0] ?? ""}`);
-  const all = lines.flatMap((text) => text.split("\n"));
-  all.forEach((line, at) => {
+  const root = message as {
+    components?: Node[];
+    flags?: number;
+    content?: unknown;
+    embeds?: unknown[];
+    allowed_mentions?: { parse?: unknown[] };
+  };
+  const { lines, controls: buttons } = partsOf(root);
+  const title = lines[0] ?? "";
+  if (typeof root.flags !== "number" || !(root.flags & COMPONENTS_V2))
+    found.push(`missing Components V2 flag: ${title}`);
+  if (
+    !Array.isArray(root.components) ||
+    !root.components.some((part) => part?.type === 17)
+  )
+    found.push(`missing Components V2 container: ${title}`);
+  // An edit may explicitly clear legacy content and embeds on the existing message.
+  if (root.content != null || (root.embeds?.length ?? 0) > 0)
+    found.push(`legacy content or embeds: ${title}`);
+  if (root.allowed_mentions?.parse?.length)
+    found.push(`mentions may only target explicit roles or users: ${title}`);
+  if (buttons.length === 0) found.push(`no control: ${title}`);
+  lines.forEach((line, at) => {
     const heading = /^#{1,3} /.test(line);
     const words = line
       .replace(CUSTOM_EMOJI, "")
@@ -200,7 +197,7 @@ export function messageViolations(message: unknown): string[] {
         (at === 1 && /<a?:\w+:\d+> <a?:\w+:\d+>/.test(line))) &&
       teamEmoji(line) &&
       // A list of several teams is a run of two or more lines that each carry a team's emoji.
-      !(teamEmoji(all[at - 1] ?? "") || teamEmoji(all[at + 1] ?? ""))
+      !(teamEmoji(lines[at - 1] ?? "") || teamEmoji(lines[at + 1] ?? ""))
     )
       found.push(`team emoji in a title: ${line}`);
     const bare = line
@@ -214,7 +211,7 @@ export function messageViolations(message: unknown): string[] {
     )
       found.push(`plural: ${line}`);
   });
-  for (const line of all) {
+  for (const line of lines) {
     if (GLYPHS.test(line)) found.push(`unicode glyph: ${line}`);
     // Each emoji sits beside the words that follow it, up to the next emoji.
     const parts = line.split(/(<a?:\w+:\d+>)/);
@@ -268,18 +265,42 @@ export function messageViolations(message: unknown): string[] {
   return found;
 }
 
-/** A message payload is any JSON with Components V2 and a container. */
-export function messagesIn(value: unknown, out: unknown[] = []) {
-  if (!value || typeof value !== "object") return out;
-  const part = value as { flags?: number; components?: Node[]; data?: unknown };
-  if (
-    typeof part.flags === "number" &&
-    part.flags & 32768 &&
-    Array.isArray(part.components)
-  )
-    out.push(part);
-  else if (part.data) messagesIn(part.data, out);
-  else if (Array.isArray(value))
-    for (const item of value) messagesIn(item, out);
-  return out;
+/** Replies and edits contain messages. Defers, modals and autocomplete do not. */
+export function interactionMessages(value: unknown): unknown[] {
+  if (!value || typeof value !== "object" || !("data" in value)) return [];
+  if (!("type" in value) || (value.type !== 4 && value.type !== 7)) return [];
+  return [value.data];
+}
+
+/** Inspect Discord writes by their endpoint, regardless of the payload flags. */
+export async function discordRequestMessages(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<unknown[]> {
+  const request = input instanceof Request ? input : undefined;
+  const target = request?.url ?? String(input);
+  if (!target.startsWith("https://discord.com/api/")) return [];
+  const method = init?.method ?? request?.method ?? "GET";
+  if (method !== "POST" && method !== "PATCH") return [];
+  const path = new URL(target).pathname.replace(/^\/api\/v\d+/, "");
+  const messageWrite =
+    method === "POST"
+      ? /^\/(?:channels\/[^/]+\/messages|webhooks\/[^/]+\/[^/]+)$/.test(path)
+      : /^\/(?:channels\/[^/]+|webhooks\/[^/]+\/[^/]+)\/messages\/[^/]+$/.test(
+          path,
+        );
+  const thread = method === "POST" && /^\/channels\/[^/]+\/threads$/.test(path);
+  if (!messageWrite && !thread) return [];
+
+  let body: unknown;
+  try {
+    const raw = init?.body ?? (await request?.clone().text());
+    if (typeof raw === "string") body = JSON.parse(raw);
+  } catch {
+    // A message endpoint without a JSON body fails validation below.
+  }
+  if (messageWrite) return [body];
+  return body && typeof body === "object" && "message" in body
+    ? [body.message]
+    : [];
 }

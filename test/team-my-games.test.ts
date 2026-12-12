@@ -1,4 +1,4 @@
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import { teamModule } from "../src/team/module";
@@ -419,11 +419,11 @@ describe("Test DM and the profile", () => {
     expect(blocked).toContain("tm:me:-:testdm");
   });
 
-  it("Test DM keeps the blocked mark, queues one DM per person and clears the mark only when Discord accepts it", async () => {
+  it("sends one Test DM per press and clears the blocked mark only when Discord accepts it", async () => {
     await seed();
     await block();
-    expect(await blockedAt()).toBe(5);
-    const press = click("tm:me:-:testdm", member, "100000000000000088");
+    vi.setSystemTime(new Date("2030-01-01T17:00:00Z"));
+    const press = click("tm:me:-:testdm");
     const first = text(await workshop().handle(press));
     expect(first).toContain("Test DM sent");
     expect(await blockedAt()).toBe(5);
@@ -437,6 +437,35 @@ describe("Test DM and the profile", () => {
     expect(await ids()).toEqual([`test:${userId}`]);
     expect(text(await workshop().handle(press))).toBe(first);
     expect(await blockedAt()).toBe(5);
+    expect(await ids()).toEqual([`test:${userId}`]);
+
+    const deliver = async (refused: boolean) => {
+      outbound.mockClear();
+      outbound.mockImplementation(async (url) =>
+        refused && String(url).endsWith("/messages")
+          ? Response.json({}, { status: 403 })
+          : Response.json({ id: "100000000000000090" }),
+      );
+      await runDurableObjectAlarm(workshop());
+      const sent = outbound.mock.calls.filter(([url]) =>
+        String(url).endsWith("/messages"),
+      );
+      expect(sent).toHaveLength(1);
+      expect(sent[0]?.[1]?.body).toContain(`tm:dm:${guildId}:-:my-games`);
+    };
+    await deliver(true);
+    const refusedAt = await blockedAt();
+    expect(refusedAt).toBe(Date.now());
+    expect(await ids()).toEqual([]);
+
+    vi.setSystemTime(new Date("2030-01-01T17:01:00Z"));
+    expect(text(await workshop().handle(click("tm:me:-:testdm")))).toContain(
+      "Test DM sent",
+    );
+    expect(await blockedAt()).toBe(refusedAt);
+    await deliver(false);
+    expect(await blockedAt()).toBeNull();
+    expect(await ids()).toEqual([]);
   });
 
   it("Test DM refuses a second press within a minute and allows one after", async () => {

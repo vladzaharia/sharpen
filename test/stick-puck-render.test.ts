@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { messageSize } from "../src/discord-layout";
 import type { Message } from "../src/protocol";
 import { daysmart } from "../src/stick-puck/adapters/daysmart";
+import type { ArenaWeek } from "../src/stick-puck/arena-week";
 import { BUDGET, LIMITS, partsFor, splitDays } from "../src/stick-puck/layout";
 import { SEATTLE } from "../src/stick-puck/packs/index";
 import {
-  type ArenaWeek,
   arenaHeading,
   arenaMessage,
   dayBlocks,

@@ -9,6 +9,7 @@ import { gameDuties, saveDutiesOn, saveDutyOptIns } from "../src/team/duties";
 import { addGame, deleteGame, removeTeamGames } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { saveTeamKind } from "../src/team/positions";
+import { cardPostId } from "../src/team/posts";
 import type { Rank } from "../src/team/ranks";
 import { ensureRoster, overMaximum } from "../src/team/roster";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -600,6 +601,16 @@ describe("sub asks", () => {
         now,
         QUIET,
       );
+      const card = cardPostId(gameId);
+      sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject, revision) VALUES (?, 'game-card', 'c', ?, 0, 0, 'team', ?, 5)",
+        card,
+        startsAt * 1000,
+        gameId,
+      );
+      const cardRevision = () =>
+        sql.exec("SELECT revision FROM posts WHERE id = ?", card).one()
+          .revision;
       // A redelivered sweep queues nothing twice.
       advanceAsks(sql, now, QUIET);
       advanceAsks(sql, now, QUIET);
@@ -607,6 +618,7 @@ describe("sub asks", () => {
       expect(replyAsk(sql, ask.id, "s1", "accept", now + 10, QUIET)).toEqual({
         state: "subbing",
       });
+      expect(cardRevision()).toBe(6);
       const first = sql
         .exec(
           "SELECT status, guest, version FROM availability WHERE person_id = 's1'",
@@ -615,6 +627,7 @@ describe("sub asks", () => {
       expect(replyAsk(sql, ask.id, "s1", "accept", now + 20, QUIET)).toEqual({
         state: "subbing",
       });
+      expect(cardRevision()).toBe(6);
       expect(
         sql
           .exec(

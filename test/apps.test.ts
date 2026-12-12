@@ -232,7 +232,10 @@ describe("Workshop.apps", () => {
 });
 
 describe("apps over HTTP", () => {
-  async function login(permissions: string, servers = [guildId]) {
+  async function login(
+    permissions: string | Record<string, string>,
+    servers = [guildId],
+  ) {
     // Role permission bits are cached for a minute.
     vi.setSystemTime(Date.now() + 61_000);
     const { outbound } = await import("./setup");
@@ -246,7 +249,16 @@ describe("apps over HTTP", () => {
         return Response.json({ roles: [], user: { username: "Skater" } });
       const roles = /\/guilds\/(\d+)\/roles$/.exec(url)?.[1];
       if (roles)
-        return Response.json([{ id: roles, name: "everyone", permissions }]);
+        return Response.json([
+          {
+            id: roles,
+            name: "everyone",
+            permissions:
+              typeof permissions === "string"
+                ? permissions
+                : (permissions[roles] ?? "0"),
+          },
+        ]);
       if (servers.some((id) => url.endsWith(`/guilds/${id}`)))
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
@@ -332,6 +344,23 @@ describe("apps over HTTP", () => {
       expect(await open(named, other), named).toBe(
         `https://sharpen.example/apps/player?guild=${other}`,
       );
+  });
+
+  it("opens the requested server’s player app even if the person manages another server", async () => {
+    const other = "100000000000000777";
+    await workshop().bootstrap(guildId);
+    await namespace().getByName(other).bootstrap(other);
+    const cookie = await login({ [other]: "32" }, [guildId, other]);
+    const entry = await SELF.fetch(
+      `https://go.sharpen.here/?guild=${guildId}`,
+      {
+        headers: { Cookie: `${cookie}; sharpen_server=${other}` },
+        redirect: "manual",
+      },
+    );
+    expect(entry.headers.get("Location")).toBe(
+      `https://player.sharpen.here/?guild=${guildId}`,
+    );
   });
 
   it("shows the list when arriving from an app, even for a member with one app", async () => {

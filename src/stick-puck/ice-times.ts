@@ -3,10 +3,17 @@ import { ICE_ARENA_CHOICE, ICE_DATE_RANGE, ICE_KIND_CHOICE } from "../copy";
 import type { Core } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { InputError } from "../errors";
-import { arenaOptions } from "./going";
+import {
+  type ArenaWeek,
+  compareSessions,
+  horizonOf,
+  type IceTimeState,
+  listedSessions,
+  loaded,
+  pickState,
+} from "./arena-week";
 import { followedRinks, PACKS, rinkSource } from "./packs/index";
 import { goaliesFor, goingFor, spSnapshot } from "./posts";
-import { type ArenaWeek, horizonOf, loaded } from "./render";
 import { groupOn, kindChannel, sharedChannel, spSettings } from "./settings";
 import {
   addDays,
@@ -32,9 +39,6 @@ export type IceTimesQuery = (DateRange | InstantRange) & {
   mine?: boolean; // only the sessions the member picked; arenas with none are omitted
   userId: string;
 };
-/** What a member may do now, from `arenaOptions`, the Discord picker's function:
- *  "open" pickable; "full" no skater (or Stick and Puck) spots left but still pickable, because I'm going is not registration; "started" not pickable. */
-export type IceTimeState = "open" | "started" | "full";
 export type IceTimesSession = {
   key: string; // sessionKey; the value setPicks takes
   kind: SessionKind;
@@ -97,11 +101,6 @@ function packWeeks(range: DateRange) {
     throw new InputError(ICE_DATE_RANGE);
   return { first, last };
 }
-const byStart = (a: IceTimesSession, b: IceTimesSession) =>
-  a.startsAt - b.startsAt ||
-  a.endsAt - b.endsAt ||
-  (a.surface ?? "").localeCompare(b.surface ?? "");
-
 /** The sessions of the posted kinds in a date range, from the stored weeks, as the Discord messages and picker show them. Reads only; nothing while the module is off. */
 export function iceTimes(
   core: Core,
@@ -209,21 +208,14 @@ export function iceTimes(
             FEED_HORIZON_DAYS,
           );
           // The listed day caps the read only where the arena message names it.
+          const horizon = horizonOf(week.status, monday, today);
           const listed =
-            horizonOf(week.status, monday, today).state === "listed"
+            horizon.state === "listed"
               ? reach
               : (week.status.listedTo ?? reach);
           through = [reach, addDays(monday, 6), listed].sort()[0] ?? reach;
-          const options = new Map(
-            arenaOptions(week, now).map((o) => [o.key, o]),
-          );
           const seen = new Set<string>();
-          const ordered = week.sessions.toSorted(
-            (a, b) =>
-              a.startsAt - b.startsAt ||
-              a.endsAt - b.endsAt ||
-              (a.surface ?? "").localeCompare(b.surface ?? ""),
-          );
+          const ordered = listedSessions(week, horizon).sort(compareSessions);
           for (const s of ordered) {
             const key = sessionKey(s);
             if (seen.has(key) || s.startsAt < start || s.startsAt >= end)
@@ -232,7 +224,6 @@ export function iceTimes(
             const going = week.going.get(key) ?? [];
             const goalies = week.goalies.get(key) ?? [];
             const mine = going.includes(query.userId);
-            const option = options.get(key);
             sessions.push({
               key,
               kind,
@@ -254,13 +245,13 @@ export function iceTimes(
                   : goalies.includes(query.userId)
                     ? "goalie"
                     : "skater",
-              state: !option ? "started" : option.full ? "full" : "open",
+              state: pickState(s, now),
             });
           }
         }
         known.push(through);
       }
-      sessions.sort(byStart);
+      sessions.sort(compareSessions);
       return {
         rinkId: rink.id,
         name: rink.name,

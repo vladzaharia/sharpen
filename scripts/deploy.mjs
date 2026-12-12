@@ -21,6 +21,9 @@ function build() {
   }).trim();
   run(process.execPath, ["scripts/build-client.mjs"], buildEnv);
   run("cf", ["build"], { ...buildEnv, SHARPEN_COMMIT: commit });
+}
+
+function carryAssets() {
   try {
     run(
       process.execPath,
@@ -85,8 +88,23 @@ async function upload() {
   }
 }
 
-const mode = process.argv[2];
-if (mode !== undefined && mode !== "--build-only" && mode !== "--upload-only")
-  throw new Error("Expected --build-only, --upload-only, or no argument.");
-if (mode !== "--upload-only") build();
-if (mode !== "--build-only") await upload();
+switch (process.argv[2]) {
+  case "--build-only":
+    build();
+    break;
+  case "--carry-only":
+    carryAssets();
+    break;
+  case "--upload-only":
+    await upload();
+    break;
+  case undefined:
+    build();
+    carryAssets();
+    await upload();
+    break;
+  default:
+    throw new Error(
+      "Expected --build-only, --carry-only, --upload-only, or no argument.",
+    );
+}

@@ -1,5 +1,6 @@
 import { messageSize } from "../discord-layout";
-import { type ArenaWeek, arenaMessage, BUDGET, dayBlocks } from "./render";
+import type { ArenaWeek } from "./arena-week";
+import { arenaMessage, BUDGET, dayBlocks } from "./render";
 
 export const LIMITS = { text: 4000, components: 40 } as const;
 

@@ -205,8 +205,3 @@ export function loginReturnUrl(next: string, origin: string): string {
   const local = new URL(target, origin);
   return legacy + local.pathname + local.search;
 }
-
-/** The address an app opens at, in one server when `guild` is given. Apps are served where `publicUrl` puts them; when an app moves to its own host, this is the one place that follows. */
-export function appUrl(route: string, origin: string, guild?: string): string {
-  return publicUrl(guild ? `${route}?guild=${guild}` : route, origin);
-}

@@ -39,7 +39,7 @@ import {
   Pending,
   toast,
 } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { useOfflineQueue } from "../queue";
 import { MAX_AGE, type QueueStore } from "../queue-store";
 import { After } from "./after";
@@ -221,7 +221,7 @@ const warnVolatile = volatileWarning((message) => toast_error(message));
 function GameScreen({ id }: { id: string }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const { pathname } = useLocation();
+  const { pathname, searchStr } = useLocation();
   const client = useQueryClient();
   const online = useOnline();
   const key = gameKey(guild, id);
@@ -605,7 +605,7 @@ function GameScreen({ id }: { id: string }) {
       </HomeFrame>
     );
   }
-  const signIn = `/auth/discord?next=${encodeURIComponent(pathname)}`;
+  const signIn = signInUrl(pathname + searchStr);
   const count = offline.ops.length;
   const props: ScreenProps = {
     game,

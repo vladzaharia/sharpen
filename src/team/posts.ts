@@ -9,6 +9,7 @@ import {
   cardMessage,
   MOVED_SECONDS,
 } from "./card";
+import { cardPostId } from "./card-post";
 import { finalCard } from "./result";
 import { gameSettings } from "./settings";
 import { quietAdjust } from "./timing";
@@ -21,7 +22,7 @@ const LATEST_BEFORE = 60 * 60;
 const TEAM_KEY = "team";
 const KIND = "game-card";
 
-export const cardPostId = (gameId: string) => `game:${gameId}:card`;
+export { cardPostId };
 
 type Settings = {
   timeZone?: string;

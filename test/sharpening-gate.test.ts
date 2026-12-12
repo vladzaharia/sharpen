@@ -25,13 +25,13 @@ import {
 } from "../src/core/module-registry";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import type { Interaction } from "../src/protocol";
-import { noMentions } from "../src/protocol";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
 import {
   admin,
   channelId,
   creation,
+  deliveryMessage,
   failure,
   guildId,
   interaction,
@@ -40,6 +40,7 @@ import {
   userId,
   workshop,
 } from "./helpers";
+import { partsOf } from "./message-aggregate";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -104,7 +105,7 @@ const enqueue = (id: string, module = "sharpening", user = userId) =>
       id,
       userId: user,
       module,
-      message: { flags: 0, content: id, allowed_mentions: noMentions },
+      message: deliveryMessage(id),
       at: 0,
     });
     await (instance as unknown as { schedule(): Promise<void> }).schedule();
@@ -862,7 +863,7 @@ describe("held notices and a restart", () => {
       await evictDurableObject(workshop());
     }
     expect(await notices()).toEqual([]);
-    const sent = dms().map((call) => String(call.body.content));
+    const sent = dms().map((call) => partsOf(call.body).lines[1]);
     expect([...sent].sort()).toEqual([...ids].sort());
   });
 });

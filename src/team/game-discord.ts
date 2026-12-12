@@ -86,7 +86,7 @@ import {
 } from "./my-games";
 import { cardUrl, isToday } from "./nudges";
 import { withOffer } from "./offer-discord";
-import { answerAndRevise, DROP_OUT_ASKED, dropOutSpot } from "./offer-store";
+import { answerWithOffer, DROP_OUT_ASKED, dropOutSpot } from "./offer-store";
 import { personOf, playerKind, skaterPositions } from "./positions";
 import { effectiveRank, isOnTeam, type Rank } from "./ranks";
 import { publishedSpot, readRoster, slotKind } from "./roster";
@@ -383,7 +383,7 @@ function record(
     const checked = check(context, gameId, now);
     if ("error" in checked) return checked.error;
     const { game, seat } = checked;
-    let result: ReturnType<typeof answerAndRevise> | undefined;
+    let result: ReturnType<typeof answerWithOffer> | undefined;
     try {
       // The offer is written in this transaction and shown below the answer.
       const { requires, gameDay, confirmed, ...answer } = change;
@@ -419,7 +419,7 @@ function record(
         confirmed,
       );
       if (spot) return dropConfirm(context, game, spot, change.status);
-      result = answerAndRevise(core.storage, seat.who, now, {
+      result = answerWithOffer(core.storage, seat.who, now, {
         gameId,
         ...answer,
         ...(context.dm ? { source: "dm" as const } : {}),

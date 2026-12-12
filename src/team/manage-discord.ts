@@ -55,10 +55,10 @@ import { componentEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE, zoneName } from "../zones";
+import { answerForPlayer } from "./answer-for";
 import {
   ANSWERS,
   type Answer,
-  answer,
   answerCounts,
   answersFor,
   noReply,
@@ -119,7 +119,6 @@ import {
 import {
   lastNudges,
   nudgeable,
-  queueAnsweredFor,
   queueLineupChanged,
   queueNudge,
 } from "./nudges";
@@ -1899,35 +1898,12 @@ export const answerForHandler =
       try {
         const key = anywayKey(game.id, context.actor.id, target.arg ?? "");
         const shown = anyway ? core.storage.kv.get<string>(key) : undefined;
-        const result = answer(sql, seat.who, now, {
-          gameId: game.id,
+        const result = answerForPlayer(core, seat.who, game, now, {
           personId: target.arg,
           status,
           ...(typeof shown === "string" ? { anyway: true, hash: shown } : {}),
         });
         core.storage.kv.delete(key);
-        if (result.changed && target.arg) {
-          queueAnsweredFor(
-            core,
-            game.id,
-            target.arg,
-            status,
-            {
-              name:
-                names(sql, [seat.personId]).get(seat.personId)?.label ??
-                "A captain",
-              rank:
-                seat.who.rank(game.team_id) === "captain"
-                  ? "captain"
-                  : "alternate",
-            },
-            now,
-          );
-          sql.exec(
-            "UPDATE posts SET revision = revision + 1 WHERE id = ?",
-            cardPostId(game.id),
-          );
-        }
         const who = target.arg
           ? (names(sql, [target.arg]).get(target.arg)?.mark ?? "Player")
           : "Player";

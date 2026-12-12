@@ -14,11 +14,17 @@ import {
 } from "../team/availability";
 import { type CardGame, GAME_SQL } from "../team/card";
 import { queueTestDm } from "../team/dm-messages";
-import { cantDoIt, gameDuties, saveDutyOptIns } from "../team/duties";
+import {
+  cantDoIt,
+  type Duty,
+  gameDuties,
+  isDuty,
+  saveDutyOptIns,
+} from "../team/duties";
 import { answerEvent, eventAnswerCounts } from "../team/event-answers";
 import { SKIP_GAMES, skipGames, upcomingGames } from "../team/my-games";
 import {
-  answerAndRevise,
+  answerWithOffer,
   DROP_OUT_ASKED,
   dropOutSpot,
 } from "../team/offer-store";
@@ -48,6 +54,7 @@ export const PLAYER_ACTIONS = [
   "cant-do-it",
   "sub-reply",
   "settings-save",
+  "duty-opt-in",
   "phone-save",
   "reserve",
   "ice-pick",
@@ -105,6 +112,7 @@ export type PlayerAction =
       subPositions?: unknown;
       reminders?: unknown;
     }
+  | { action: "duty-opt-in"; teamId: string; duty: Duty; on: boolean }
   | { action: "phone-save"; phone: string }
   | { action: "appeal"; id: string; expectedVersion: number }
   | { action: "league-claim"; target: string }
@@ -242,6 +250,15 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         action: name,
         askId: text(body.askId, "askId"),
         reply: body.reply,
+      };
+    case "duty-opt-in":
+      if (!isDuty(body.duty) || typeof body.on !== "boolean")
+        throw new InputError("Choose a duty.");
+      return {
+        action: name,
+        teamId: text(body.teamId, "teamId"),
+        duty: body.duty,
+        on: body.on,
       };
     case "settings-save": {
       const keys = [...POSITION_KEYS, "reminders"].filter(
@@ -426,7 +443,7 @@ function answerGame(
   const { confirmed, ...input } = change;
   if (dropOutSpot(sql, game.id, env.personId, input.status, confirmed))
     throw new InputError(DROP_OUT_ASKED, "confirmed");
-  const result = answerAndRevise(env.storage, answerer(env), env.now, {
+  const result = answerWithOffer(env.storage, answerer(env), env.now, {
     gameId: game.id,
     ...input,
     source: "web",
@@ -566,6 +583,9 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
         env.quiet,
       );
     }
+    case "duty-opt-in":
+      saveDutyOptIns(sql, env.personId, action.teamId, action, env.now);
+      return { saved: true };
     case "settings-save": {
       if (action.positions !== undefined) {
         const person = positionsPerson(sql, {
@@ -575,13 +595,7 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
         savePositions(sql, person, action.positions, "self", env.actorId);
       }
       for (const row of action.dutyOptIns ?? [])
-        saveDutyOptIns(
-          sql,
-          env.personId,
-          row.teamId,
-          row.duties as never,
-          env.now,
-        );
+        saveDutyOptIns(sql, env.personId, row.teamId, row.duties, env.now);
       if (action.subRequests !== undefined || action.subPositions !== undefined)
         savePlayerPrefs(sql, env.personId, {
           ...(action.subRequests === undefined

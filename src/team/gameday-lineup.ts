@@ -1,11 +1,11 @@
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import { alertById, claimAlert, lateAction, offerToken } from "./alerts";
+import { answerForPlayer } from "./answer-for";
 import {
   ANSWERS,
   type Answer,
   AnswersClosedError,
-  answer,
   answerOf,
   NotOnTeamError,
 } from "./availability";
@@ -22,8 +22,6 @@ import {
 } from "./gameday";
 import { issuesDetail } from "./issues-view";
 import { publishLineup } from "./manage-discord";
-import { queueAnsweredFor } from "./nudges";
-import { cardPostId } from "./posts";
 import {
   ensureRoster,
   moveSlot,
@@ -301,17 +299,17 @@ function answerForOp(
       revision: revisionOf(sql, game.id),
     };
   try {
-    const result = answer(
-      sql,
+    const result = answerForPlayer(
+      caller.core,
       {
         personId: caller.personId,
         rank: caller.rank,
         onTeam: caller.onTeam,
         actingManager: access === "manager",
       },
+      game,
       now,
       {
-        gameId: game.id,
         personId,
         status,
         ...(payload.anyway === true
@@ -319,26 +317,6 @@ function answerForOp(
           : {}),
       },
     );
-    if (result.changed) {
-      const rank =
-        access === "manager"
-          ? "manager"
-          : access === "captain"
-            ? "captain"
-            : "alternate";
-      queueAnsweredFor(
-        caller.core,
-        game.id,
-        personId,
-        status,
-        { name: personNameOf(sql, caller.personId) ?? "A captain", rank },
-        now,
-      );
-      sql.exec(
-        "UPDATE posts SET revision = revision + 1 WHERE id = ?",
-        cardPostId(game.id),
-      );
-    }
     return {
       saved: true,
       changed: result.changed,

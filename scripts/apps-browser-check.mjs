@@ -17,6 +17,14 @@ const server = (guildId, name, context, today = false) => ({
   context,
   today,
 });
+const player = (...servers) => ({
+  id: "player",
+  name: APP_NAMES.player,
+  route: "/apps/player",
+  embedded: "browser",
+  fallback: true,
+  servers,
+});
 const gameday = (...servers) => ({
   id: "gameday",
   name: APP_NAMES.gameday,
@@ -41,7 +49,10 @@ const dashboard = (...servers) => ({
 const cases = {
   none: { apps: [] },
   "one-app-one-server": {
-    apps: [sharpening(server(first, "North Shore", "Walk-in"))],
+    apps: [
+      player(server(first, "North Shore", "No games yet")),
+      sharpening(server(first, "North Shore", "Walk-in")),
+    ],
   },
   "one-app-two-servers": {
     apps: [
@@ -53,22 +64,16 @@ const cases = {
   },
   several: {
     apps: [
-      {
-        id: "player",
-        name: APP_NAMES.player,
-        route: "/apps/player",
-        embedded: "browser",
-        servers: [
-          {
-            ...server(first, "North Shore", "No games yet"),
-            identity: { name: "Morgan Lee", number: "00" },
-          },
-          {
-            ...server(second, "Harbor Hockey", "No games yet"),
-            identity: { name: "Morgan Bennett", number: "17" },
-          },
-        ],
-      },
+      player(
+        {
+          ...server(first, "North Shore", "No games yet"),
+          identity: { name: "Morgan Lee", number: "00" },
+        },
+        {
+          ...server(second, "Harbor Hockey", "No games yet"),
+          identity: { name: "Morgan Bennett", number: "17" },
+        },
+      ),
       gameday(
         server(
           first,

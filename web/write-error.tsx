@@ -3,6 +3,7 @@ import { useLocation } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ApiError, embedded, workspaceKey } from "./client";
 import { Button, Notice } from "./ui";
+import { signInUrl } from "./workspace";
 
 /**
  * A failed save. An expired session offers Sign in in a new tab, so the open
@@ -51,7 +52,7 @@ export function WriteError({
       ) : (
         <a
           className="button button--primary"
-          href={`/auth/discord?next=${encodeURIComponent(pathname + searchStr)}`}
+          href={signInUrl(pathname + searchStr)}
           target="_blank"
           rel="noreferrer"
         >
