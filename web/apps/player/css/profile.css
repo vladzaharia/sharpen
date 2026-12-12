@@ -1,388 +1,299 @@
-/* My profile and another player's page. */
 @layer features {
-  .profile {
-    display: grid;
-    gap: 1rem;
-    align-items: start;
-  }
+  .profile,
   .profile-summary,
   .profile__activity,
-  .profile-details {
+  .profile-details,
+  .player-quiet {
     display: grid;
-    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(20px, 2.4dvw, 30px);
     align-content: start;
     min-inline-size: 0;
   }
-  .profile-identity {
-    display: grid;
-    padding: 1rem;
-    gap: 1rem;
-  }
   .profile-head {
-    display: grid;
-    gap: 1rem;
-    min-inline-size: 0;
-  }
-  .profile-details > section {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: 0.875rem;
-  }
-  .profile-who {
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    min-inline-size: 0;
-  }
-  .profile-who > .jersey-disc {
-    flex: none;
-  }
-  .profile-name {
-    display: grid;
-    gap: 0.125rem;
-    min-inline-size: 0;
-  }
-  .profile-name h2 {
-    margin: 0;
-    font-size: var(--text-xl);
-    line-height: var(--leading-tight);
-    overflow-wrap: anywhere;
-  }
-  .profile-name p {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .profile-details > section {
-    display: grid;
-    gap: 0.25rem;
-  }
-  .profile-details__list {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .profile-details__list > * + * {
-    border-block-start: 1px solid var(--line);
-  }
-  .profile-team,
-  .profile-skate {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    min-block-size: var(--control-height);
-    padding-block: 0.375rem;
-  }
-  .profile-team b {
-    overflow-wrap: anywhere;
-  }
-  .profile-skate {
-    justify-content: space-between;
     flex-wrap: wrap;
-  }
-  .profile-teams__role,
-  .profile-skate dt {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .profile-skate dd {
-    margin: 0;
-    font-weight: var(--weight-strong);
-  }
-  .profile-h {
-    margin: 0;
-    font-size: var(--text-lg);
-  }
-  .profile-team > div {
-    min-inline-size: 0;
-    flex: 1;
-  }
-  .profile-team > .crest,
-  .profile-team > .button {
-    flex: none;
-  }
-  .profile-team__state {
-    color: var(--muted);
-    text-align: end;
-    font-size: var(--text-sm);
-    max-inline-size: 9rem;
-    text-wrap: balance;
-  }
-  .profile-team:has(.profile-team__state, .button) {
-    min-block-size: calc(var(--control-height) + 0.75rem);
-  }
-  .profile-games {
-    display: grid;
-    gap: var(--space-sm);
-  }
-  .profile-games .profile-h {
-    border-block-end: 1px solid var(--line);
-    padding-block-end: var(--space-sm);
-  }
-  .profile-next {
-    display: grid;
-    gap: 0.5rem;
-  }
-  .profile-nx {
-    display: flex;
+    justify-content: space-between;
     align-items: center;
-    gap: 0.75rem;
-    min-block-size: 4rem;
-    padding-block: 0.5rem;
-    border-block: 1px solid var(--line);
-    color: inherit;
-    text-decoration: none;
-    cursor: pointer;
+    gap: 16px;
+    padding-block-end: clamp(16px, 2dvw, 24px);
+    border-block-end: 1px solid var(--line);
   }
-  .profile-nx:focus-visible,
-  .profile-nx__pair {
-    display: flex;
-    gap: 0.25rem;
-  }
-  .profile-nx__when {
-    flex: 1;
-    display: grid;
-    min-inline-size: 0;
-  }
-  .profile-nx__when > span {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .profile-nx b {
-    font-weight: var(--weight-strong);
-  }
-  .profile-season {
-    display: grid;
-    gap: 0.25rem;
-    padding-block-end: 1rem;
-  }
-  .profile-season__title {
-    margin: 0;
-    padding: 1.1rem 1rem 0;
-    font-size: var(--text-md);
-    font-weight: var(--weight-strong);
-  }
-  .profile-stats {
-    display: flex;
-    padding: 0.5rem 1rem;
-  }
-  .profile-stat {
-    flex: 1;
-    display: grid;
-    gap: 0.15rem;
-    min-inline-size: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .profile-stat b {
-    font: 800 var(--text-display) / 1 var(--font-display);
-    color: var(--ink);
-    font-variant-numeric: tabular-nums;
-  }
-  .profile-stat .profile-stat--lit {
-    color: var(--accent);
-  }
-  .profile-panel {
-    padding: 0;
-    gap: 0;
-    overflow: hidden;
-  }
-  .profile-panel .panel-heading {
-    padding: 0.75rem 1rem 0.25rem;
-  }
-  .profile-list {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .profile-list > li + li,
-  .profile-list > div + div {
-    border-block-start: 1px solid var(--line);
-  }
+  .profile-who,
+  .player-quiet__identity,
+  .profile-team,
+  .profile-nx,
+  .profile-last,
+  .profile-skate,
   .profile-line {
     display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0.25rem 1rem;
-    min-block-size: 3rem;
-    padding: 0.75rem 1rem;
+    align-items: center;
+    gap: 8px 12px;
+    min-inline-size: 0;
   }
-  .profile-line b,
-  .profile-record dd {
-    font-weight: var(--weight-strong);
+  .profile-name,
+  .player-quiet__identity > div {
+    display: grid;
+    gap: 4px;
+    min-inline-size: 0;
   }
-  .profile-line span {
+  .profile-name p,
+  .player-quiet__identity p,
+  .profile-line span,
+  .profile-last time,
+  .profile-last__score,
+  .profile-stat span,
+  .profile-record dt,
+  .profile-teams__role,
+  .profile-team__state,
+  .profile-skate dt,
+  .profile-nx__when > span,
+  .claim-row__who span,
+  .claim-row__state {
     color: var(--muted);
-    font-size: var(--text-sm);
+    font-size: var(--text-action);
   }
-  .profile-record dt {
-    color: var(--ink);
+  .profile-head .player-actions {
+    flex: 0 1 16rem;
   }
-  .profile-record dd {
+  @container player (width < 33rem) {
+    .profile-head .player-actions {
+      flex: 1 0 100%;
+    }
+  }
+
+  /* Player details and personal records share one column. */
+  @container player (width < 46rem) {
+    .profile-summary:not(:empty),
+    .profile__activity {
+      display: contents;
+    }
+    .profile-panel:has(.profile-record) {
+      order: 1;
+    }
+  }
+  .profile-summary:empty {
+    display: none;
+  }
+  .profile-columns:has(.profile-summary:empty) > .profile__activity {
+    grid-column: 1 / -1;
+  }
+  .profile-h,
+  .profile-season__title {
+    margin-block-end: 10px;
+  }
+  .profile-details__list,
+  .profile-list {
     margin: 0;
-    font-variant-numeric: tabular-nums;
+    padding: 0;
+    list-style: none;
+    container: profile-list / inline-size;
   }
-  .profile-discipline .profile-line {
+  .profile-team,
+  .profile-skate,
+  .profile-line,
+  .profile-last {
+    min-block-size: 56px;
+    padding-block: 10px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .profile-team > div {
+    flex: 1 1 5.5rem;
+    min-inline-size: 0;
+  }
+  .profile-team > :is(.button, .profile-team__state) {
+    flex: 0 0 min(100%, 12rem);
+    min-block-size: var(--control-height);
+    display: inline-flex;
+    justify-content: center;
     align-items: center;
   }
-  .profile-discipline .profile-discipline__label {
-    color: var(--ink);
-    font-size: inherit;
+  @container profile-list (width < 22rem) {
+    .profile-team > :is(.button, .profile-team__state) {
+      flex-basis: 100%;
+    }
+  }
+  .profile-team:only-child,
+  .profile-skate:only-child,
+  .profile-list > :only-child.profile-line {
+    min-block-size: var(--control-height);
+    padding-block: 4px;
+  }
+  .profile-skate dd,
+  .profile-record dd {
+    margin: 0;
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+  }
+  .profile-details__list > * + *,
+  .profile-list > * + * {
+    border-block-start: 1px solid var(--line);
+  }
+  .profile-panel,
+  .profile-season {
+    padding: 0;
+    background: transparent;
+    gap: 10px;
+  }
+  .profile-panel .profile-list:has(> :nth-child(2)) {
+    padding-inline: var(--space);
+    background: var(--surface);
+    border-radius: var(--radius-panel);
   }
   .profile-appeal {
     display: flex;
-    align-items: center;
     flex-wrap: wrap;
-    gap: 0.5rem 0.75rem;
-  }
-  .profile-appeal__passed {
-    color: var(--muted);
-  }
-  .profile-last {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: 0.75rem;
-    min-block-size: 3.25rem;
-    padding: 0.5rem 1rem;
-    color: inherit;
-    text-decoration: none;
-    cursor: pointer;
+    gap: var(--space-sm);
   }
-  .profile-last b {
-    font-weight: var(--weight-strong);
-    overflow-wrap: anywhere;
+  .profile-appeal .profile-appeal__passed {
+    color: var(--warning);
+  }
+
+  .profile-nx,
+  .profile-last {
+    min-block-size: var(--control-height);
+    text-decoration: none;
+    color: inherit;
+  }
+  .profile-nx {
+    padding-block: 8px;
+    flex-wrap: wrap;
+  }
+  .profile-nx__pair {
+    display: flex;
+    gap: 4px;
+  }
+  .profile-nx__when {
+    display: grid;
+    gap: 4px;
+    flex: 1 1 10rem;
+  }
+  .profile-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.25rem), 1fr));
+    gap: 12px 4px;
+    padding-block: 6px;
+    max-inline-size: 42rem;
+  }
+  .profile-stat {
+    display: grid;
+    gap: 6px;
+    justify-items: start;
+    align-content: start;
+  }
+  .profile-stat b {
+    font: var(--display-weight) var(--text-display) / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+    font-stretch: var(--display-width);
+    letter-spacing: var(--display-tracking);
+  }
+  .profile-stat .profile-stat--lit {
+    color: var(--accent-ink);
+  }
+  .profile-stat:has(b:empty) {
+    min-block-size: var(--text-display);
+  }
+  .profile-last__vs,
+  .profile-last__score {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
   }
   .profile-last__vs {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
+    flex: 1 1 7rem;
+    flex-wrap: nowrap;
   }
-  .profile-last span,
+  .profile-last__score b {
+    color: var(--ink);
+  }
   .profile-last time {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
+  @container profile-list (width < 24rem) {
+    .profile-last {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) fit-content(42%);
+      row-gap: 4px;
+    }
+    .profile-last time {
+      text-align: end;
+      grid-area: 1 / 2;
+      font-size: var(--text-sm);
+    }
+    .profile-last__score {
+      grid-column: 1 / -1;
+      padding-inline-start: 30px;
+    }
+  }
+  @container profile-list (width < 16rem) {
+    .profile-last {
+      display: flex;
+      align-items: start;
+      flex-direction: column;
+    }
+    .profile-last__vs {
+      flex-basis: auto;
+    }
+    .profile-last__score {
+      padding-inline-start: 0;
+    }
+  }
+  .player-quiet {
+    max-inline-size: 36rem;
+  }
+  .player-quiet__identity h2 {
+    font-size: var(--text-xl);
+  }
+
+  /* A matched roster entry and both of its choices are one reading group. */
   .claim-row {
     display: grid;
     grid-template-rows: 1fr;
   }
   .claim-row__inner {
     display: flex;
-    align-items: center;
     flex-wrap: wrap;
-    gap: 0.5rem 0.75rem;
-    padding-block: 0.5rem;
-    overflow: hidden;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 0;
+    padding-block: 12px;
   }
   .claim-row__who {
+    flex: 1 1 9rem;
     display: grid;
-    flex: 1 1 10rem;
+    gap: 3px;
     min-inline-size: 0;
   }
-  .claim-row__who b {
-    font-weight: var(--weight-strong);
-    overflow-wrap: anywhere;
-  }
-  .claim-row__who span,
-  .claim-row__state {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
   .claim-row__act {
+    flex: 1 1 14rem;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
-    min-block-size: var(--control-height);
-    margin-inline-start: auto;
+    gap: 8px;
   }
-  .profile-last:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
+  .claim-row__act > * {
+    flex: 1 1 6rem;
+  }
+  .claim-row--leaving {
+    overflow: hidden;
+    pointer-events: none;
   }
   @media (hover: hover) {
-    .profile-last:hover,
-    .profile-nx:hover {
-      background: var(--raised);
-    }
-  }
-  @media (max-width: 30rem) {
-    .profile-line {
-      display: grid;
-      gap: 0.15rem;
-    }
-    .profile-record .profile-line,
-    .profile-discipline .profile-line {
-      display: flex;
-    }
-    .profile-stat b {
-      font-size: var(--text-xl);
-    }
-  }
-  @media (max-width: 30rem) {
-    .claim-row__act {
-      inline-size: 100%;
-    }
-    .claim-row__act > .button {
-      flex: 1;
-    }
-  }
-  @media (width < 64rem) {
-    .profile-summary {
-      display: contents;
-    }
-    .profile-summary > .profile-panel {
-      order: 1;
-    }
-  }
-  @media (min-width: 48rem) {
-    .profile:has(.profile-games:only-child) {
-      grid-template-columns: minmax(0, 1fr);
-      inline-size: min(100%, 48rem);
-      margin-inline: auto;
-      gap: 1rem;
-    }
-    .profile:has(.profile-games:only-child) .profile-head:has(.player-actions) {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-    }
-    .profile:has(.profile-games:only-child)
-      .profile-details:has(> section + section) {
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-      align-items: start;
-      gap: 1.5rem;
-    }
-  }
-  @media (min-width: 64rem) {
-    .profile {
-      grid-template-columns: minmax(22rem, 36%) minmax(0, 1fr);
-      gap: 1.5rem;
-    }
-    .profile-games {
-      padding-block-start: var(--space-sm);
+    .profile-last:hover .profile-last__vs,
+    .profile-nx:hover .profile-nx__when b {
+      text-decoration: underline;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .profile-stamp {
-      animation: profile-stamp 0.45s var(--motion-spring, ease-out)
-        var(--at, 0.2s) backwards;
-    }
     .claim-row--leaving {
-      animation: claim-leave 0.32s ease forwards;
+      animation: claim-leave var(--motion-enter) var(--motion-ease) forwards;
     }
     @keyframes claim-leave {
       to {
         grid-template-rows: 0fr;
-        opacity: 0;
-      }
-    }
-    @keyframes profile-stamp {
-      from {
-        scale: 1.35;
         opacity: 0;
       }
     }

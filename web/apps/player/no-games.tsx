@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
-import { Avatar, Button } from "../../ui";
+import { Avatar, Button, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerHome } from "./api";
 import { Claims, PlayerTeams } from "./claims";
@@ -14,8 +14,15 @@ import "./css/profile.css";
 export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
   const { guild } = useWorkspace();
   const [registering, setRegistering] = useState(false);
-  const { data: me, isPending } = useQuery({ ...meQuery(guild), retry: false });
+  const {
+    data: me,
+    isPending,
+    isError,
+    error,
+    refetch,
+  } = useQuery({ ...meQuery(guild), retry: false });
   if (isPending) return <PlayerLoading hero={false} />;
+  if (isError) return <Failure error={error} retry={() => void refetch()} />;
   const search = playerSearch(guild);
   const listed = me ? profileTeams(me) : teams;
   const rostered = teams.length > 0 || listed.length > 0;
@@ -33,8 +40,6 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
           <p>{rostered ? "No games coming up." : "No team on this server."}</p>
         </div>
       </div>
-      <PlayerTeams teams={listed} person={me} />
-      {me?.personId && !rostered ? <Claims person={me} /> : null}
       <div className="player-actions">
         {me && !me.registered ? (
           <Button variant="primary" onClick={() => setRegistering(true)}>
@@ -57,6 +62,8 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
           {scheduleFirst ? "Open my profile" : "View schedule"}
         </Link>
       </div>
+      <PlayerTeams teams={listed} person={me} />
+      {me?.personId && !rostered ? <Claims person={me} /> : null}
       {registering && me ? (
         <RegisterDialog me={me} onClose={() => setRegistering(false)} />
       ) : null}
