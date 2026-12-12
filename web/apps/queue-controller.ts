@@ -40,6 +40,8 @@ export type QueueDeps<R> = {
   onChange(state: QueueState): void;
   /** Nothing is sent while this is false (credentials or the person not known yet). */
   ready?(): boolean;
+  /** Rehydrate blocked rows inside the sender lock, including conflicts saved by the previous tab. */
+  beforeReplay?(store: QueueStore): Promise<void>;
   /** An operation that waits, kept in place, while later ones go out (a row in conflict). */
   blocked?(op: Op): boolean;
   /**
@@ -55,7 +57,7 @@ export type QueueDeps<R> = {
    * An operation the server answered (a saved or a conflict result). The next
    * operation is sent only once this settles, so it can rewrite what follows.
    */
-  onResult?(op: Op, result: R): void | Promise<void>;
+  onResult?(op: Op, result: R, awaiting: boolean): void | Promise<void>;
   /** An operation the server refused for good, removed from the queue. */
   onDrop?(op: Op, error: unknown): void;
   /** The operation at the head is kept and waits for the person or a reload. */
@@ -148,7 +150,7 @@ export function createQueue<R>(deps: QueueDeps<R>) {
   /** A listener that throws must not turn an answered operation into a failed one. */
   const answered = async (op: Op, result: R) => {
     try {
-      await deps.onResult?.(op, result);
+      await deps.onResult?.(op, result, !disposed && waiters.has(op.opId));
     } catch {
       /* The answer is already applied on the server. */
     }
@@ -217,6 +219,8 @@ export function createQueue<R>(deps: QueueDeps<R>) {
   async function drain(): Promise<void> {
     deps.clearTimer(timer);
     try {
+      if (!disposed && (deps.ready?.() ?? true))
+        await deps.beforeReplay?.(store);
       do {
         again = false;
         await tail;

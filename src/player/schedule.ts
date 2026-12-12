@@ -163,7 +163,7 @@ export function scheduleView(
   if (wants("game")) {
     const rows = gamesOf(
       ctx,
-      { teams },
+      { teams, includeSubAsks: true },
       "games.starts_at >= ? AND games.starts_at < ? AND games.status IN ('scheduled','postponed','cancelled','final','forfeit') ORDER BY games.starts_at, games.id",
       start,
       end,

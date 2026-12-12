@@ -35,7 +35,8 @@ import { useWorkspace } from "./workspace";
 type Ring = Dashboard["hollows"][number];
 type RingAction =
   | { kind: "availability" | "usage" }
-  | { kind: "remaining" | "replace"; ring: Ring };
+  | { kind: "replace"; ring: Ring }
+  | { kind: "remaining"; ring: Ring; equipmentEpoch: number };
 
 function remaining(ring: Ring) {
   return Math.max(0, (ring.cycle_capacity ?? 320) - (ring.cycles_used ?? 0));
@@ -95,6 +96,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
           action: "ring-remaining",
           hollow: action.ring.id,
           generation: action.ring.generation,
+          equipmentEpoch: action.equipmentEpoch,
           remaining: Number(form.get("remaining")),
         });
         toast("Ring life updated.");
@@ -196,7 +198,13 @@ function HollowInventory({ data }: { data: Dashboard }) {
                         </RowMenuItem>
                       )}
                       <RowMenuItem
-                        onClick={() => choose({ kind: "remaining", ring })}
+                        onClick={() =>
+                          choose({
+                            kind: "remaining",
+                            ring,
+                            equipmentEpoch: data.equipment.epoch,
+                          })
+                        }
                       >
                         Set remaining
                       </RowMenuItem>

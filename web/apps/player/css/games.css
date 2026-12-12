@@ -5,6 +5,27 @@
     gap: 1rem;
     container: games / inline-size;
   }
+  .player-skip {
+    display: grid;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+  .player-skip__choice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding-block: var(--space-sm);
+    min-block-size: var(--control-height);
+    border-block-start: 1px solid var(--line);
+  }
+  .player-skip__choice > span {
+    display: grid;
+    gap: 0.25rem;
+    overflow-wrap: anywhere;
+  }
   .player-games__bar {
     display: flex;
     flex-wrap: wrap;

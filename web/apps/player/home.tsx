@@ -4,7 +4,6 @@ import { ChartNoAxesColumn, DoorOpen, Shirt } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { GAME_STATS, NO_GOALIE } from "../../../src/copy";
 import {
-  AnswerControl,
   CapacityTicks,
   FactsRow,
   GameHero,
@@ -18,7 +17,6 @@ import { playerPaths } from "../../routes";
 import { Badge, Failure, Panel } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
-  type AnswerStatus,
   type Hero,
   homeQuery,
   meQuery,
@@ -28,12 +26,14 @@ import {
 import { PlayerApp } from "./app";
 import { NoGames } from "./no-games";
 import {
-  ANSWER_OPTIONS,
   ClashLine,
   clock,
   DutyLine,
   dateShort,
+  GameAnswer,
+  GameClock,
   GameStatusBadge,
+  GuestGame,
   LastGameRow,
   LateControl,
   myLineWords,
@@ -43,12 +43,14 @@ import {
   PlayerLoading,
   PuckDrop,
   plural,
+  previousTime,
   Reconfirm,
   relativeDay,
   StreamRow,
   splitClock,
   TimeChangedBadge,
   useAnswerer,
+  useGameStarted,
   useNow,
   waitlistWords,
 } from "./shared";
@@ -101,7 +103,7 @@ function IceCard({ hero }: { hero: Hero }) {
   const lineup = hero.lineup ?? null;
   const dutyLine = dutyFact(row);
   const lateButton =
-    day && value === "in" ? (
+    !row.guest && !row.reconfirm && day && value === "in" ? (
       <LateControl
         row={row}
         busy={isBusy("running-late")}
@@ -114,18 +116,16 @@ function IceCard({ hero }: { hero: Hero }) {
     if (receipt && receiptNode.current) play(receiptNode.current, "receipt");
   }, [receipt]);
   return (
-    <section className="player-ice" aria-label="Your answer">
-      {row.reconfirm ? (
+    <section
+      className="player-ice"
+      aria-label={row.guest ? "Your spot" : "Your answer"}
+    >
+      {row.guest ? (
+        <GuestGame row={row} />
+      ) : row.reconfirm ? (
         <Reconfirm row={row} />
       ) : hero.stage === "started" ? null : (
-        <fieldset className="player-answer" disabled={busy !== null}>
-          <AnswerControl
-            label="Your answer"
-            options={ANSWER_OPTIONS}
-            value={value}
-            onChange={(next) => void answer(next as AnswerStatus)}
-          />
-        </fieldset>
+        <GameAnswer value={value} busy={busy} answer={answer} />
       )}
       {skaters?.max ? (
         <CapacityTicks
@@ -149,7 +149,7 @@ function IceCard({ hero }: { hero: Hero }) {
         <DutyLine className="player-count" duty={duty} key={duty} />
       ))}
       {dutyLine ? <p className="player-count">{dutyLine}</p> : null}
-      {row.spot || lineup ? (
+      {!row.guest && (row.spot || lineup) ? (
         <div className="player-lineup">
           <div className="player-lineup__row">
             <span className={`player-lineup__who ${motionClass.enter}`}>
@@ -173,7 +173,7 @@ function IceCard({ hero }: { hero: Hero }) {
           {receipt}
         </p>
       ) : null}
-      {dialog}
+      {hero.stage !== "started" ? dialog : null}
     </section>
   );
 }
@@ -299,6 +299,14 @@ function HeroBlock({
   serverNow: number;
 }) {
   const row = hero.game;
+  const { guild } = useWorkspace();
+  const started = useGameStarted(row, true);
+  if (started && hero.stage !== "started")
+    hero = {
+      ...hero,
+      stage: "started",
+      game: { ...row, state: "started", reconfirm: false },
+    };
   const zone = row.timeZone;
   const final = hero.stage === "final";
   const { time, period } = splitClock(clock(row.startsAt, zone));
@@ -342,24 +350,32 @@ function HeroBlock({
         );
   return (
     <section className="player-hero">
-      <GameHero
-        left={left}
-        right={right}
-        top={{ text: topText }}
-        rink={row.place || undefined}
-        under={
-          row.previousStartsAt ? (
-            <span className="player-moved">
-              <TimeChangedBadge />
-              <s>was {clock(row.previousStartsAt, zone)}</s>
-            </span>
-          ) : hero.stage === "day" ? (
-            <PuckDrop startsAt={row.startsAt} serverNow={serverNow} />
-          ) : undefined
-        }
+      <Link
+        className="player-hero__game"
+        to={playerPaths.game}
+        params={{ gameId: row.id }}
+        search={scopedSearch({}, guild)}
+        aria-label={`${row.teamName} vs ${row.opponent}, ${dateShort(row.startsAt, zone)}`}
       >
-        <SegmentTime time={time} period={period} />
-      </GameHero>
+        <GameHero
+          left={left}
+          right={right}
+          top={{ text: topText }}
+          rink={row.place || undefined}
+          under={
+            row.previousStartsAt ? (
+              <span className="player-moved">
+                <TimeChangedBadge />
+                <s>was {previousTime(row, zone)}</s>
+              </span>
+            ) : hero.stage === "day" ? (
+              <PuckDrop startsAt={row.startsAt} serverNow={serverNow} />
+            ) : undefined
+          }
+        >
+          <SegmentTime time={time} period={period} />
+        </GameHero>
+      </Link>
       {facts.length ? <FactsRow items={facts} /> : null}
       {hero.stage === "started" && hero.lineup ? (
         <StartedCard hero={hero} />
@@ -475,7 +491,9 @@ export function HomePage() {
       ) : home.isError ? (
         <Failure error={home.error} retry={() => void home.refetch()} />
       ) : (
-        <HomeBody data={home.data} />
+        <GameClock value={home.data.now}>
+          <HomeBody data={home.data} />
+        </GameClock>
       )}
     </PlayerApp>
   );

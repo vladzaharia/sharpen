@@ -20,6 +20,7 @@ import { Button, Empty, Failure, InFlight, Pending, Sheet } from "../../../ui";
 import { readFailure } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { Jersey } from "../parts";
+import { useRallyQueues } from "../queues";
 import {
   isListPayload,
   type ListedSub,
@@ -27,8 +28,8 @@ import {
   nextVersion,
   withQueued,
 } from "../sub-list";
-import { HeldNotice } from "../sub-parts";
-import { type Mate, useSubQueue, useSubsRead } from "../sub-queue";
+import { HeldNotice, UnclaimedSubs } from "../sub-parts";
+import { type Mate, useSubsRead } from "../sub-queue";
 
 export const title = "Subs";
 
@@ -36,15 +37,10 @@ const ORDER = ["G", "C", "W", "D"] as const;
 const POSITIONS = ["C", "W", "D", "G"] as const;
 
 /** The team's ordered subs by position. A change is saved at once through the offline queue. */
-export default function Subs({ team, guild, today }: ViewProps) {
+export default function Subs({ team, guild }: ViewProps) {
   const online = useOnline();
   const read = useSubsRead(guild, team.id, null);
-  const queue = useSubQueue(
-    guild,
-    team.id,
-    read.data?.csrf ?? today.csrf,
-    today.viewer?.personId ?? null,
-  );
+  const { subs: queue } = useRallyQueues();
   const [moved, setMoved] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [heard, setHeard] = useState("");
@@ -58,7 +54,7 @@ export default function Subs({ team, guild, today }: ViewProps) {
       mine.map((op) => op.payload as Parameters<typeof withQueued>[2][number]),
     [mine],
   );
-  if (read.error)
+  if (read.error || (!read.data && read.isPaused))
     return (
       <Failure
         error={readFailure(read.error, online)}
@@ -119,6 +115,7 @@ export default function Subs({ team, guild, today }: ViewProps) {
           <Plus size={16} aria-hidden /> {SUB_ADD}
         </Button>
       </header>
+      {queue.legacy && <UnclaimedSubs />}
       <HeldNotice
         ops={mine}
         held={queue.held}

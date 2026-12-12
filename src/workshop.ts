@@ -741,6 +741,12 @@ const CALENDAR_LINK_CAP = 10;
 /** Calendar links a server may set or replace in a day. */
 const LINK_SETS_PER_DAY = 20;
 
+class EquipmentPending extends InputError {
+  constructor() {
+    super("The ring change is still saving. Refresh in a moment.");
+  }
+}
+
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
   private equipmentReplyId: string | null = null;
@@ -3609,10 +3615,12 @@ export class Workshop extends DurableObject<Env> {
         hollow_id: string;
         hollow_change: number;
         completed_at: number | null;
+        actual_hollow_id: string | null;
+        actual_cycles_per_blade: number | null;
         outcome: string | null;
       }>(
         `SELECT r.user_id, COALESCE(NULLIF(p.name,''),m.name,r.user_id) AS name, COALESCE(p.number,'') AS number, m.avatar,
-      r.slot, r.hollow_id, r.hollow_change, r.completed_at, r.outcome FROM reservations r
+      r.slot, r.hollow_id, r.hollow_change, r.completed_at, r.actual_hollow_id, r.actual_cycles_per_blade, r.outcome FROM reservations r
       LEFT JOIN members m ON m.id=r.user_id LEFT JOIN profiles f ON f.discord_id=r.user_id LEFT JOIN people p ON p.id=f.person_id
       WHERE r.session_id=? ORDER BY r.slot`,
         eventId,
@@ -3628,22 +3636,32 @@ export class Workshop extends DurableObject<Env> {
       workOpen: workOpen(event),
       reservations,
       offers: offerCounts(this.ctx.storage.sql, event.id),
-      walkups: this.ctx.storage.sql
-        .exec<{
-          user_id: string;
-          name: string;
-          number: string;
-          avatar: string | null;
-          hollow_id: string;
-        }>(
-          `SELECT e.user_id, COALESCE(NULLIF(p.name,''),m.name,e.user_id) AS name, COALESCE(p.number,'') AS number, m.avatar, e.hollow_id
-          FROM events e JOIN usage_log u ON u.id = 'event:' || e.session_id || ':' || e.user_id
-          LEFT JOIN members m ON m.id=e.user_id LEFT JOIN profiles f ON f.discord_id=e.user_id LEFT JOIN people p ON p.id=f.person_id
-          WHERE e.kind='completed' AND e.session_id=? ORDER BY e.created_at`,
-          eventId,
-        )
-        .toArray(),
+      walkups: this.eventWalkIns(eventId),
     };
+  }
+
+  // Only completed work from this event belongs on the roster. A Walk-in
+  // receipt never needs the rest of the player's profile or equipment history.
+  private eventWalkIns(eventId: string) {
+    return this.ctx.storage.sql
+      .exec<{
+        user_id: string;
+        name: string;
+        number: string;
+        avatar: string | null;
+        hollow_id: string;
+        created_at: number;
+        cycles: number;
+        passes_per_blade: number | null;
+      }>(
+        `SELECT e.user_id, COALESCE(NULLIF(p.name,''),m.name,e.user_id) AS name, COALESCE(p.number,'') AS number, m.avatar,
+         e.hollow_id, e.created_at, u.cycles, u.cycles / NULLIF(2 * u.uses, 0) AS passes_per_blade
+         FROM events e JOIN usage_log u ON u.id = 'event:' || e.session_id || ':' || e.user_id
+         LEFT JOIN members m ON m.id=e.user_id LEFT JOIN profiles f ON f.discord_id=e.user_id LEFT JOIN people p ON p.id=f.person_id
+         WHERE e.kind='completed' AND e.session_id=? ORDER BY e.created_at, e.id`,
+        eventId,
+      )
+      .toArray();
   }
 
   private recordProfileSharpening(
@@ -3659,12 +3677,22 @@ export class Workshop extends DurableObject<Env> {
         ? `manual:${actor.id}:${payload.requestId}`
         : `event:${eventId}:${id}`;
     if (eventId !== undefined) {
-      if (
-        this.ctx.storage.sql
-          .exec("SELECT id FROM usage_log WHERE id=?", usageId)
-          .toArray().length
-      )
+      const prior = this.ctx.storage.sql
+        .exec<{ hollow_id: string; passes_per_blade: number | null }>(
+          "SELECT hollow_id, cycles / NULLIF(2 * uses, 0) AS passes_per_blade FROM usage_log WHERE id=?",
+          usageId,
+        )
+        .toArray()[0];
+      if (prior) {
+        if (
+          prior.hollow_id !== payload.hollow ||
+          prior.passes_per_blade !== cycles
+        )
+          throw new InputError(
+            `Already recorded · ${hollowSize(prior.hollow_id)}${prior.passes_per_blade ? ` · ${passesPerBlade(prior.passes_per_blade)}` : ""}.`,
+          );
         return;
+      }
       const event = this.config(eventId);
       if (!event || !workOpen(event))
         throw new InputError("Choose an upcoming event.");
@@ -4019,7 +4047,13 @@ export class Workshop extends DurableObject<Env> {
   }
   private ringDetails(stock: HollowStock[], ring: HollowStock) {
     const { cyclesPerBlade, lowRingPercent } = this.settings();
-    return ringMessage(stock, ring, cyclesPerBlade, lowRingPercent);
+    return ringMessage(
+      stock,
+      ring,
+      cyclesPerBlade,
+      lowRingPercent,
+      this.equipmentEpoch(),
+    );
   }
   private saveSettings(settings: Settings): void {
     const previous = this.settings();
@@ -4038,6 +4072,9 @@ export class Workshop extends DurableObject<Env> {
       );
       this.dirtyPanels();
     }
+  }
+  private equipmentEpoch(): number {
+    return this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0;
   }
   private equipmentId(): string {
     return (
@@ -4154,9 +4191,7 @@ export class Workshop extends DurableObject<Env> {
   private async requireEquipmentDelivery() {
     if (!(await this.flushEquipment())) {
       await this.schedule();
-      throw new InputError(
-        "The ring change is still saving. Refresh in a moment.",
-      );
+      throw new EquipmentPending();
     }
   }
   private async syncEquipment(
@@ -5702,7 +5737,7 @@ export class Workshop extends DurableObject<Env> {
       );
     }
     const ringAction =
-      /^hollows:(ring|usage|replace|replace-confirm|remaining|remaining-submit|toggle)(?::([a-z0-9_-]+))?(?::(\d+))?$/.exec(
+      /^hollows:(ring|usage|replace|replace-confirm|remaining|remaining-submit|toggle)(?::([a-z0-9_-]+))?(?::(\d+))?(?::e(\d+))?$/.exec(
         custom,
       );
     if (ringAction && (i.type === 3 || i.type === 5)) {
@@ -5733,7 +5768,11 @@ export class Workshop extends DurableObject<Env> {
         );
       if (i.type === 3 && action === "usage")
         return usageModal(stock, this.settings().cyclesPerBlade, ring.id);
-      if (i.type === 3 && action === "remaining") return remainingModal(ring);
+      if (i.type === 3 && action === "remaining") {
+        const epoch = Number(ringAction[4] ?? 0);
+        this.checkAdjustmentEpoch(epoch);
+        return remainingModal(ring, epoch);
+      }
       if (i.type === 3 && action === "replace")
         return privateMessage(
           richMessage(
@@ -5761,6 +5800,8 @@ export class Workshop extends DurableObject<Env> {
           Number(modalValue(i, "remaining")?.value),
           actor.id,
           i.id,
+          Number(ringAction[3]),
+          Number(ringAction[4] ?? 0),
         );
       } else if (i.type === 3 && action === "replace-confirm") {
         this.replaceRing(ring.id, actor.id, ring.generation);
@@ -7071,13 +7112,27 @@ export class Workshop extends DurableObject<Env> {
     );
     this.dirtyPanels();
   }
+  private checkAdjustmentEpoch(epoch: unknown = 0) {
+    // Generation-only clients can only be trusted on the original equipment.
+    if (epoch !== this.equipmentEpoch())
+      throw new InputError(
+        "The equipment pool changed. Refresh the dashboard.",
+        undefined,
+        "The equipment pool changed. Open the rings list again.",
+      );
+  }
   private adjustRing(
     hollow: string,
     remaining: number,
     actorId: string,
     requestId: string,
+    generation: unknown,
+    equipmentEpoch: unknown,
   ): void {
+    this.checkAdjustmentEpoch(equipmentEpoch);
     const ring = this.stock().find((h) => h.id === hollow);
+    if (ring && generation !== ring.generation)
+      throw new InputError("This ring was replaced. Refresh the dashboard.");
     if (
       !ring ||
       !Number.isInteger(remaining) ||
@@ -8163,17 +8218,7 @@ export class Workshop extends DurableObject<Env> {
             ...r,
             name: r.user_name ?? r.user_id,
           })),
-          unreservedWork: this.ctx.storage.sql
-            .exec<{
-              user_id: string;
-              name: string;
-              hollow_id: string;
-              cycles: number;
-            }>(
-              `SELECT e.user_id, COALESCE(m.name, e.user_id) AS name, e.hollow_id, u.cycles FROM events e JOIN usage_log u ON u.id = 'event:' || e.session_id || ':' || e.user_id LEFT JOIN members m ON m.id=e.user_id WHERE e.kind='completed' AND e.session_id=? ORDER BY e.created_at`,
-              config.id,
-            )
-            .toArray(),
+          unreservedWork: this.eventWalkIns(config.id),
         };
       });
     const eventCounts = this.ctx.storage.sql
@@ -8246,12 +8291,17 @@ export class Workshop extends DurableObject<Env> {
     payload: Record<string, unknown>,
     verified: readonly string[] = [],
   ): Promise<
-    | { error: string; field?: string }
+    | { error: string; field?: string; retry?: true }
     | { result: Awaited<ReturnType<Workshop["mutate"]>> }
   > {
     try {
       return { result: await this.mutate(actor, guildId, payload, verified) };
     } catch (error) {
+      if (
+        payload.action === "ring-remaining" &&
+        error instanceof EquipmentPending
+      )
+        return { error: error.message, retry: true };
       if (error instanceof InputError)
         return { error: error.message, field: error.field };
       throw error;
@@ -8370,7 +8420,19 @@ export class Workshop extends DurableObject<Env> {
     result: T,
   ) {
     try {
-      await this.flushEquipment();
+      // An adjustment can still be refused by the shared pool. Keep its request
+      // id retryable until a definitive answer arrives, even after a restart.
+      if (
+        !(await this.flushEquipment()) &&
+        this.ctx.storage.sql
+          .exec(
+            "SELECT 1 FROM equipment_jobs WHERE id=? AND reply_id=?",
+            `remaining:${key}`,
+            key,
+          )
+          .toArray().length
+      )
+        throw new EquipmentPending();
     } finally {
       await this.schedule();
     }
@@ -8517,6 +8579,8 @@ export class Workshop extends DurableObject<Env> {
         Number(payload.remaining),
         actor.id,
         String(payload.requestId),
+        payload.generation,
+        payload.equipmentEpoch,
       );
     else if (payload.action === "schedule") {
       if (
@@ -8644,6 +8708,12 @@ export class Workshop extends DurableObject<Env> {
         const booking = this.bookings(config.id).find(
           (r) => r.slot === Number(payload.slot),
         );
+        // A cancellation can free a slot for another person while the form is open.
+        if (
+          payload.profileId !== undefined &&
+          booking?.user_id !== payload.profileId
+        )
+          throw new InputError("That reservation is no longer available.");
         if (booking && payload.correct === true)
           this.reopenForCorrection(
             config,

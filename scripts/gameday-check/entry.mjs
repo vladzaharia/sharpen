@@ -33,7 +33,7 @@ export async function run(h, size) {
       .waitFor();
     assert.equal(await t.page.getByRole("heading", { level: 1 }).count(), 1);
     await header.getByRole("link", { name: "Back", exact: true }).click();
-    await t.page.waitForURL(url());
+    await t.page.waitForURL(`${url()}&team=t1`);
     await t.context.close();
   }
   {

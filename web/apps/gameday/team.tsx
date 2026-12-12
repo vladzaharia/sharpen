@@ -1,7 +1,8 @@
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 import { Crest } from "../../brand";
 import { Sheet } from "../../ui";
+import { scopedSearch } from "../../workspace";
 import { rememberRun, runKey, storedRun } from "../run";
 import type { Today } from "./ops";
 
@@ -18,6 +19,7 @@ export function useTeam(
 ) {
   const search = useSearch({ strict: false }) as { team?: string };
   const navigate = useNavigate();
+  const { view } = useParams({ strict: false });
   const key = runKey("gameday", "team", guild);
   const list = useMemo(() => teams ?? [], [teams]);
   const remembered = useMemo(
@@ -34,23 +36,19 @@ export function useTeam(
         : undefined,
     [key, list, timeZone],
   );
-  const id =
-    list.find((team) => team.id === search.team)?.id ??
-    remembered ??
-    list[0]?.id;
+  // Never silently substitute a different team for a shared link.
+  const id = search.team ?? remembered ?? list[0]?.id;
   const select = useCallback(
     (next: string) => {
       rememberRun(key, { teamId: next }, timeZone);
       void navigate({
-        to: ".",
-        search: (before: Record<string, unknown>) => ({
-          ...before,
-          team: next,
-        }),
+        // A seat belongs to one game. Choose the next game from the new team's Home.
+        to: view === "find-sub" ? "/apps/gameday" : ".",
+        search: scopedSearch(search, guild, { team: next }),
         replace: true,
       } as never);
     },
-    [key, navigate, timeZone],
+    [guild, key, navigate, search, timeZone, view],
   );
   return { team: list.find((item) => item.id === id), teams: list, select };
 }

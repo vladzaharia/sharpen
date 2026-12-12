@@ -3,6 +3,7 @@ import {
   DAY,
   gameDayFlag,
   gameRow,
+  gameRows,
   gamesOf,
   gamesView,
   gameView,
@@ -36,21 +37,23 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
     actBy: ask.until,
     ask,
   }));
-  for (const row of gamesOf(
+  for (const game of gameRows(
     ctx,
-    { teams },
-    "games.starts_at > ? AND games.starts_at <= ? AND games.status = 'scheduled' ORDER BY games.starts_at, games.id",
-    now,
-    now + WEEK,
+    gamesOf(
+      ctx,
+      { teams, includeSubAsks: "accepted" },
+      "games.starts_at > ? AND games.starts_at <= ? AND games.status = 'scheduled' ORDER BY games.starts_at, games.id",
+      now,
+      now + WEEK,
+    ),
   )) {
-    if (row.id === hero?.game.id) continue;
-    const game = gameRow(ctx, row);
+    if (game.id === hero?.game.id) continue;
     stream.push(
       game.reconfirm
-        ? { kind: "time-changed", actBy: row.starts_at, game }
+        ? { kind: "time-changed", actBy: game.startsAt, game }
         : !game.mine
-          ? { kind: "unanswered", actBy: row.starts_at, game }
-          : { kind: "game", actBy: null, startsAt: row.starts_at, game },
+          ? { kind: "unanswered", actBy: game.startsAt, game }
+          : { kind: "game", actBy: null, startsAt: game.startsAt, game },
     );
   }
   const from = Temporal.Instant.fromEpochMilliseconds(now * 1000)

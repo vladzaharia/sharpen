@@ -1,10 +1,18 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import {
+  useIsFetching,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, type Clock, Timer } from "lucide-react";
 import {
+  createContext,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -26,6 +34,7 @@ import {
   TIME_CHANGED,
 } from "../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
+import { HERO_FROM_HOUR } from "../../../src/player/timing";
 import {
   AnswerControl,
   type AnswerOption,
@@ -57,9 +66,11 @@ import {
   type Actions,
   type AnswerStatus,
   arrivedAt,
+  gameQuery,
   type IceSession,
   type Outcome,
   type PlayerGameRow,
+  type PlayerInvitation,
   type PlayerMe,
   playerKey,
   type SharpeningOffer,
@@ -159,6 +170,15 @@ export const dateShort = (seconds: number, timeZone: string) =>
 /** A sortable key for the calendar day in the zone. */
 export const dayKey = (seconds: number, timeZone: string) =>
   `${pick(seconds, timeZone, { year: "numeric" }, "year")}-${pick(seconds, timeZone, { month: "2-digit" }, "month")}-${pick(seconds, timeZone, { day: "2-digit" }, "day")}`;
+export function previousTime(row: PlayerGameRow, zone = row.timeZone) {
+  const before = row.previousStartsAt;
+  if (!before) return "";
+  const time = clock(before, zone);
+  return dayKey(before, zone) === dayKey(row.startsAt, zone)
+    ? time
+    : `${dateShort(before, zone)} · ${time}`;
+}
+
 /** "Today", "Tomorrow", else "Thu Dec 10". */
 export function relativeDay(seconds: number, now: number, timeZone: string) {
   const key = dayKey(seconds, timeZone);
@@ -261,10 +281,10 @@ function answerReceipt(
   status: AnswerStatus,
   startsAt: number,
   timeZone: string,
-  waitlisted = false,
+  waitlisted: number | null,
 ) {
   return waitlisted
-    ? "On the waitlist."
+    ? `${ordinal(waitlisted)} on the waitlist.`
     : `${ANSWER_WORDS[status]} for ${weekdayLong(startsAt, timeZone)}.`;
 }
 
@@ -429,98 +449,144 @@ export function useWrite() {
 /** Answering one game: the server's answer is what shows, a lineup drop-out asks first, and the version rides along. */
 export function useAnswerer(row: PlayerGameRow) {
   const { busy, isBusy, write } = useWrite();
-  const [applied, setApplied] = useState<AnswerStatus | null>(null);
   const { guild } = useWorkspace();
   const fetching = useIsFetching({ queryKey: playerKey(guild) });
   const [changed, setChanged] = useState(false);
-  const [receipt, setReceipt] = useState<string | null>(null);
-  const [asking, setAsking] = useState<AnswerStatus | null>(null);
-  const version = useRef<number | null>(row.mine?.version ?? null);
-  const serverVersion = row.mine?.version ?? null;
-  useEffect(() => {
-    version.current = serverVersion;
-    setApplied(null);
-  }, [serverVersion]);
+  const [saved, setSaved] = useState<{
+    answer: NonNullable<Actions["answer"]["result"]["answer"]>;
+    previous: number | null;
+    startsAt: number;
+  } | null>(null);
+  const version = row.mine?.version ?? null;
+  const current =
+    saved?.answer.gameId === row.id &&
+    saved.startsAt === row.startsAt &&
+    !row.reconfirm
+      ? saved
+      : null;
+  // Bridge the save and the read. As soon as the answer or waitlist moves,
+  // only the new value belongs on the screen.
+  const ahead =
+    current &&
+    version === current.previous &&
+    current.answer.version > (version ?? -1)
+      ? current.answer
+      : null;
+  const answerNow = ahead ?? row.mine;
+  const receipt =
+    current &&
+    (ahead ||
+      (current.answer.version === version &&
+        current.answer.status === row.mine?.status &&
+        current.answer.waitlisted === (row.waitlist?.place ?? null))) &&
+    !row.waitlist
+      ? answerReceipt(
+          current.answer.status,
+          row.startsAt,
+          row.timeZone,
+          current.answer.waitlisted,
+        )
+      : null;
+  const seen = {
+    gameId: row.id,
+    expectedVersion: answerNow?.version ?? null,
+    expectedStartsAt: row.startsAt,
+  };
+  const [asking, setAsking] = useState<
+    (typeof seen & { status: AnswerStatus }) | null
+  >(null);
 
-  // A refused answer said the answers moved: once they are read again, say what they are.
   useEffect(() => {
     if (!changed || fetching > 0) return;
     setChanged(false);
     const status = row.mine?.status;
     toast(
-      status
-        ? `Answers changed. You're ${ANSWER_WORDS[status]} now.`
-        : "Answers changed. You have no answer now.",
+      row.reconfirm
+        ? `Time changed. ${dateShort(row.startsAt, row.timeZone)} · ${clock(row.startsAt, row.timeZone)}.`
+        : status
+          ? `Answers changed. You're ${ANSWER_WORDS[status]} now.`
+          : "Answers changed. You have no answer now.",
       "neutral",
     );
-  }, [changed, fetching, row.mine?.status]);
+  }, [
+    changed,
+    fetching,
+    row.mine?.status,
+    row.reconfirm,
+    row.startsAt,
+    row.timeZone,
+  ]);
 
-  const saved = (status: AnswerStatus, data: Actions["answer"]["result"]) => {
-    if (data.answer) {
-      version.current = data.answer.version;
-      setApplied(data.answer.status);
-    }
-    const next = answerReceipt(
-      data.answer?.status ?? status,
-      row.startsAt,
-      row.timeZone,
-      data.answer?.waitlisted,
-    );
-    setReceipt(next);
-    toast(next);
-  };
-  const answer = async (status: AnswerStatus, confirmed = false) => {
-    const outcome = await write(
-      status,
-      "answer",
-      {
-        gameId: row.id,
-        status,
-        expectedVersion: version.current,
-        ...(confirmed ? { confirmed: true } : {}),
-      },
-      { saysChanged: true },
-    );
-    if (outcome.ok) saved(status, outcome.data);
-    else if (outcome.kind === "confirm") setAsking(status);
-    else if (outcome.kind === "changed") setChanged(true);
-  };
-  const stillIn = async () => {
-    const outcome = await write("still-in", "still-in", { gameId: row.id });
+  const respond = async (
+    choice: typeof seen & { status: AnswerStatus },
+    confirmed = false,
+    keep = false,
+  ) => {
+    const options = { saysChanged: !row.reconfirm };
+    const outcome = keep
+      ? await write("still-in", "still-in", seen, options)
+      : await write(
+          choice.status,
+          "answer",
+          { ...choice, ...(confirmed ? { confirmed: true } : {}) },
+          options,
+        );
     if (outcome.ok) {
-      const next = `${STILL_IN} for ${clock(row.startsAt, row.timeZone)}.`;
-      setReceipt(next);
-      toast(next);
+      const reply = outcome.data.answer;
+      if (!reply) return;
+      setSaved({
+        answer: reply,
+        previous: choice.expectedVersion,
+        startsAt: choice.expectedStartsAt,
+      });
+      toast(
+        answerReceipt(
+          reply.status,
+          choice.expectedStartsAt,
+          row.timeZone,
+          reply.waitlisted,
+        ),
+      );
+    } else if (outcome.kind === "confirm") setAsking(choice);
+    else if (outcome.kind === "changed" && options.saysChanged) {
+      setSaved(null);
+      setChanged(true);
     }
   };
+  const answer = (status: AnswerStatus) => respond({ ...seen, status });
+  const stillIn = () =>
+    respond(
+      { ...seen, status: row.mine?.status === "maybe" ? "maybe" : "in" },
+      false,
+      true,
+    );
   const runningLate = async (minutes?: number) => {
     const outcome = await write("running-late", "running-late", {
-      gameId: row.id,
+      ...seen,
       ...(minutes === undefined ? {} : { minutes }),
     });
     if (outcome.ok) toast(`${runningLateWords(minutes ?? null)}.`);
     return outcome.ok;
   };
   const onTime = async () => {
-    const outcome = await write("running-late", "on-time", { gameId: row.id });
+    const outcome = await write("running-late", "on-time", seen);
     if (outcome.ok) toast(`${ON_TIME}.`);
     return outcome.ok;
   };
   const dialog = asking ? (
     <ConfirmDialog
       title="Drop out of the lineup?"
-      confirm={ANSWER_WORDS[asking]}
+      confirm={ANSWER_WORDS[asking.status]}
       tone="danger"
       onClose={() => setAsking(null)}
       onConfirm={() => {
-        const status = asking;
         setAsking(null);
-        void answer(status, true);
+        void respond(asking, true);
       }}
     />
   ) : null;
   return {
-    value: applied ?? row.mine?.status ?? null,
+    value: answerNow?.status ?? null,
     busy,
     isBusy,
     receipt,
@@ -597,6 +663,41 @@ export function LateControl({
   );
 }
 
+/** Keep the selected radio focused through a save. Native disabled fieldsets
+ * discard focus on the first arrow press. */
+export function GameAnswer({
+  label = "Your answer",
+  value,
+  busy,
+  answer,
+}: Pick<ReturnType<typeof useAnswerer>, "value" | "busy" | "answer"> & {
+  label?: string;
+}) {
+  const pending = busy !== null;
+  return (
+    <fieldset
+      className="player-answer"
+      aria-disabled={pending}
+      onClickCapture={(event) => {
+        if (pending) event.preventDefault();
+      }}
+      onKeyDownCapture={(event) => {
+        if (pending && (event.key.startsWith("Arrow") || event.key === " "))
+          event.preventDefault();
+      }}
+    >
+      <AnswerControl
+        label={label}
+        options={ANSWER_OPTIONS}
+        value={value}
+        onChange={(next) => {
+          if (!pending) void answer(next as AnswerStatus);
+        }}
+      />
+    </fieldset>
+  );
+}
+
 /** The In / Maybe / Out control for a game; only the control in flight is disabled. */
 export function AnswerBlock({
   row,
@@ -606,16 +707,10 @@ export function AnswerBlock({
   label?: string;
 }) {
   const { value, busy, answer, dialog } = useAnswerer(row);
+  if (useGameStarted(row)) return null;
   return (
     <>
-      <fieldset className="player-answer" disabled={busy !== null}>
-        <AnswerControl
-          label={label}
-          options={ANSWER_OPTIONS}
-          value={value}
-          onChange={(next) => void answer(next as AnswerStatus)}
-        />
-      </fieldset>
+      <GameAnswer label={label} value={value} busy={busy} answer={answer} />
       {dialog}
     </>
   );
@@ -719,11 +814,14 @@ export function splitClock(text: string) {
 /** The one rule for the green bar: this game waits on my answer (unanswered, or a changed time awaiting Still in or Out), or this event can be answered and I have not. */
 export function needsAnswer(
   row:
-    | Pick<PlayerGameRow, "state" | "mine" | "reconfirm">
+    | Pick<PlayerGameRow, "state" | "mine" | "reconfirm" | "guest">
     | Pick<TeamEvent, "canAnswer" | "myAnswer">,
 ): boolean {
   if ("canAnswer" in row) return row.canAnswer && row.myAnswer === null;
-  return row.state === "scheduled" && (!row.mine || row.reconfirm);
+  return (
+    row.state === "scheduled" &&
+    (row.guest ? row.guest.state === "asked" : !row.mine || row.reconfirm)
+  );
 }
 
 export function Row({
@@ -811,9 +909,7 @@ export function GameFacts({
       <Fact>
         <b>{clock(row.startsAt, row.timeZone)}</b>
         {row.previousStartsAt ? (
-          <s className="player-was">
-            was {clock(row.previousStartsAt, row.timeZone)}
-          </s>
+          <s className="player-was">was {previousTime(row)}</s>
         ) : null}
       </Fact>
       {place && row.place ? <Fact>{row.place}</Fact> : null}
@@ -821,16 +917,29 @@ export function GameFacts({
   );
 }
 
-/** Still in / Out for a game whose time moved. */
+/** A Maybe remains a Maybe when confirmed, just as on the reminder. */
 export function Reconfirm({ row }: { row: PlayerGameRow }) {
-  const { isBusy, stillIn, answer, dialog } = useAnswerer(row);
+  const { busy, stillIn, answer, dialog } = useAnswerer(row);
+  const previous = row.mine?.status;
+  if (useGameStarted(row) || row.state !== "scheduled") return null;
   return (
     <div className="player-pair">
-      <Button disabled={isBusy("still-in")} onClick={() => void stillIn()}>
-        {STILL_IN}
+      <Button
+        disabled={busy !== null}
+        onClick={() => void (previous === "in" ? stillIn() : answer("in"))}
+      >
+        {previous === "in" ? STILL_IN : "In"}
       </Button>
-      <Button disabled={isBusy("out")} onClick={() => void answer("out")}>
-        Out
+      <Button
+        disabled={busy !== null}
+        onClick={() =>
+          void (previous === "maybe" ? stillIn() : answer("maybe"))
+        }
+      >
+        {previous === "maybe" ? "Still maybe" : "Maybe"}
+      </Button>
+      <Button disabled={busy !== null} onClick={() => void answer("out")}>
+        {previous === "out" ? "Still out" : "Out"}
       </Button>
       {dialog}
     </div>
@@ -842,9 +951,11 @@ export function AnswerChip({ row }: { row: PlayerGameRow }) {
   const { value, busy, answer, dialog } = useAnswerer(row);
   const [open, setOpen] = useState(false);
   const choices = useRef<HTMLFieldSetElement>(null);
+  const started = useGameStarted(row);
   useEffect(() => {
     if (open) choices.current?.scrollIntoView({ block: "nearest" });
   }, [open]);
+  if (started) return null;
   return (
     <>
       <Button
@@ -888,7 +999,7 @@ export function GameStreamRow({
   now?: number;
   title?: string;
 }) {
-  const unanswered = !row.mine && row.state === "scheduled";
+  const unanswered = !row.guest && !row.mine && row.state === "scheduled";
   const reconfirm = row.reconfirm;
   const waitlist = waitlistWords(row);
   return (
@@ -896,7 +1007,7 @@ export function GameStreamRow({
       day={{ ...row, now }}
       rail={needsAnswer(row)}
       action={
-        !unanswered && !reconfirm && row.state === "scheduled" ? (
+        !row.guest && !unanswered && !reconfirm && row.state === "scheduled" ? (
           <AnswerChip row={row} />
         ) : undefined
       }
@@ -909,65 +1020,188 @@ export function GameStreamRow({
       {row.duties.map((duty) => (
         <DutyLine className="player-row__note" duty={duty} key={duty} />
       ))}
-      {reconfirm ? <Reconfirm row={row} /> : null}
+      {row.guest ? (
+        <GuestGame row={row} />
+      ) : reconfirm ? (
+        <Reconfirm row={row} />
+      ) : null}
       {unanswered && !reconfirm ? <AnswerBlock row={row} /> : null}
     </Row>
   );
 }
 
-/** Sub ask: I'm in or Can't, from Home. */
-export function SubAskRow({
-  askId,
-  game,
+/** The instant the server read this screen, shared by its time-sensitive controls. */
+export const GameClock = createContext<number | undefined>(undefined);
+
+/** Refresh on the game's local morning and remove actions at puck drop even
+ * while a fresh read is in flight. Use the server clock, including on return. */
+export function useGameStarted(row: PlayerGameRow, watchMorning = false) {
+  const { guild } = useWorkspace();
+  const client = useQueryClient();
+  const serverNow = useContext(GameClock);
+  const [ended, setEnded] = useState<number | null>(null);
+  const { startsAt, timeZone, state } = row;
+  useEffect(() => {
+    if (state !== "scheduled") return;
+    const offset =
+      serverNow === undefined
+        ? 0
+        : serverNow * 1000 - (arrivedAt(serverNow) ?? Date.now());
+    const at = () => Date.now() + offset;
+    const morning = watchMorning
+      ? Temporal.Instant.fromEpochMilliseconds(startsAt * 1000)
+          .toZonedDateTimeISO(timeZone)
+          .with({ hour: HERO_FROM_HOUR, minute: 0, second: 0 })
+          .epochMilliseconds
+      : 0;
+    let next =
+      morning > at() && morning < startsAt * 1000 ? morning : startsAt * 1000;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      clearTimeout(timer);
+      if (at() >= next) {
+        const started = at() >= startsAt * 1000;
+        if (started) setEnded(startsAt);
+        void client.invalidateQueries({ queryKey: playerKey(guild) });
+        if (started) return;
+        next = startsAt * 1000;
+      }
+      timer = setTimeout(
+        check,
+        Math.min(2_000_000_000, Math.max(0, next - at())),
+      );
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [client, guild, startsAt, timeZone, state, serverNow, watchMorning]);
+  return state === "started" || ended === startsAt;
+}
+
+const subSeat = ({
   seat,
   position,
-  until,
-  now,
-}: {
-  askId: string;
-  game: PlayerGameRow;
-  seat: "skater" | "goalie";
-  position: string | null;
-  until: number;
-  now: number;
-}) {
-  const { isBusy, write } = useWrite();
-  const reply = async (answer: "accept" | "decline") => {
-    const outcome = await write(answer, "sub-reply", { askId, reply: answer });
-    if (outcome.ok)
-      toast(
-        answer === "accept"
-          ? `Subbing ${weekdayLong(game.startsAt, game.timeZone)}.`
-          : `Passed on ${weekdayLong(game.startsAt, game.timeZone)}.`,
-      );
-  };
+}: Pick<PlayerInvitation, "seat" | "position">) => {
+  if (seat === "goalie") return "Goalie";
+  if (position === "C") return "Center";
+  if (position === "W") return "Wing";
+  if (position === "D") return "Defense";
+  return position || "Skater";
+};
+
+export function GuestGame({ row }: { row: PlayerGameRow }) {
+  const guest = row.guest;
+  if (!guest) return null;
+  if (guest.state === "asked") return <SubReply row={row} ask={guest} />;
+  if (guest.state === "closed")
+    return <p className="player-note">Invitation closed.</p>;
   return (
-    <Row day={{ ...game, now }} rail>
+    <p className="player-note">
+      <b>Subbing</b> · {row.spot ?? subSeat(guest)}
+    </p>
+  );
+}
+
+/** Both buttons decide one invitation, even if the player opens another screen
+ * while a reply is in flight. Only the returned decision says who won the seat. */
+export function SubReply({
+  row,
+  ask,
+}: {
+  row: PlayerGameRow;
+  ask: PlayerInvitation;
+}) {
+  const { guild } = useWorkspace();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const act = useAct(guild);
+  const mutationKey = [...playerKey(guild), "sub-reply", ask.askId];
+  const busy = useIsMutating({ mutationKey }) > 0;
+  const serverNow = useContext(GameClock);
+  const now = useNow(serverNow, 1000);
+  const refresh = useCallback(
+    () => client.invalidateQueries({ queryKey: playerKey(guild) }),
+    [client, guild],
+  );
+  const passed = now >= ask.until;
+  useEffect(() => {
+    if (passed) void refresh();
+  }, [passed, refresh]);
+  const decision = useMutation({
+    mutationKey,
+    retry: false,
+    mutationFn: async (reply: "accept" | "decline") => {
+      const outcome = await act(ask.askId, "sub-reply", {
+        askId: ask.askId,
+        reply,
+      });
+      if (!outcome.ok) {
+        toast(outcome.message, "error");
+        return;
+      }
+      const { state } = outcome.data;
+      const day = weekdayLong(row.startsAt, row.timeZone);
+      const words = {
+        subbing: `Subbing ${day}.`,
+        passed: `Passed on ${day}.`,
+        taken: "Spot already filled.",
+        closed: "Invitation closed.",
+      };
+      toast(
+        words[state],
+        state === "subbing" || state === "passed" ? "success" : "neutral",
+      );
+      // A declined or lost invitation no longer grants access. Leave the detail
+      // before invalidating it, and don't move someone who already navigated away.
+      if (state === "passed" || state === "taken") {
+        const queryKey = gameQuery(guild, row.id).queryKey;
+        if (client.getQueryCache().find({ queryKey })?.isActive())
+          await navigate({
+            to: playerPaths.games,
+            search: scopedSearch({}, guild),
+            replace: true,
+          });
+        client.removeQueries({ queryKey, exact: true });
+      }
+      await refresh();
+    },
+  });
+  const respond = (reply: "accept" | "decline") => {
+    if (!passed && !client.isMutating({ mutationKey })) decision.mutate(reply);
+  };
+  if (passed)
+    return (
+      <p className="player-note">
+        {now >= ask.closesAt ? "Invitation closed." : "Your turn ended."}
+      </p>
+    );
+  return (
+    <>
       <p className="player-row__title">Can you sub?</p>
-      <TeamsLine row={game} />
       <p className="player-facts">
+        <Fact>{subSeat(ask)}</Fact>
+        {ask.turnEnded ? <Fact>Turn ended · Spot still open</Fact> : null}
         <Fact>
-          <b>{clock(game.startsAt, game.timeZone)}</b>
+          {ask.until < ask.closesAt ? "Your turn until" : "Answer by"}{" "}
+          {deadline(ask.until, row.timeZone)}
         </Fact>
-        <Fact>{position ?? (seat === "goalie" ? "Goalie" : "Skater")}</Fact>
-        <Fact>Answer by {deadline(until, game.timeZone)}</Fact>
       </p>
       <div className="player-pair">
         <Button
-          className="player-accept"
-          disabled={isBusy("accept")}
-          onClick={() => void reply("accept")}
+          variant="primary"
+          disabled={busy}
+          onClick={() => respond("accept")}
         >
           I'm in
         </Button>
-        <Button
-          disabled={isBusy("decline")}
-          onClick={() => void reply("decline")}
-        >
+        <Button disabled={busy} onClick={() => respond("decline")}>
           Can't
         </Button>
       </div>
-    </Row>
+    </>
   );
 }
 
@@ -1434,14 +1668,11 @@ export function StreamRow({
   switch (item.kind) {
     case "ask":
       return (
-        <SubAskRow
-          askId={item.ask.askId}
-          game={item.ask.game}
-          seat={item.ask.seat}
-          position={item.ask.position}
-          until={item.ask.until}
-          now={now}
-        />
+        <Row day={{ ...item.ask.game, now }} rail>
+          <TeamsLine row={item.ask.game} />
+          <GameFacts row={item.ask.game} />
+          <SubReply row={item.ask.game} ask={item.ask} />
+        </Row>
       );
     case "time-changed":
     case "unanswered":

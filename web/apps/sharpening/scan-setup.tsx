@@ -24,7 +24,6 @@ import {
   type SharpeningEvents,
   workspaceKey,
 } from "../../client";
-import { QueryContent } from "../../dashboard";
 import { ReservationRows, useEventRoster } from "../../event-reservations";
 import { useSessionClock } from "../../session-clock";
 import { WorkChoice, type WorkTarget } from "../../sharpening";
@@ -296,21 +295,23 @@ function RunReservations({
           <CalendarDays size={17} aria-hidden /> Event view
         </Link>
       </div>
-      <QueryContent query={query}>
-        {(event) => (
-          <ReservationRows
-            event={event}
-            onSelect={(reservation) => {
-              onOpen();
-              void navigate({
-                to: "/events/$eventId",
-                params: { eventId },
-                search: scopedSearch(search, guild, { reservation }),
-              });
-            }}
-          />
-        )}
-      </QueryContent>
+      {query.isError ? (
+        <Failure error={query.error} retry={() => void query.refetch()} />
+      ) : query.data ? (
+        <ReservationRows
+          event={query.data}
+          onSelect={(reservation) => {
+            onOpen();
+            void navigate({
+              to: "/events/$eventId",
+              params: { eventId },
+              search: scopedSearch(search, guild, { reservation }),
+            });
+          }}
+        />
+      ) : (
+        <Pending />
+      )}
     </section>
   );
 }

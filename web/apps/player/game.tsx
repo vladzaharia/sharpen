@@ -19,7 +19,6 @@ import {
   WAITLIST,
 } from "../../../src/copy";
 import {
-  AnswerControl,
   CapacityTicks,
   countRoll,
   FactsRow,
@@ -35,6 +34,7 @@ import {
   headcountLegend,
   headcountSegments,
 } from "../../brand/headcount-bar";
+import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
 import {
   Badge,
@@ -49,7 +49,6 @@ import {
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
-  type AnswerStatus,
   gameQuery,
   meQuery,
   type PlayerGame,
@@ -58,13 +57,15 @@ import {
 } from "./api";
 import { PlayerApp } from "./app";
 import {
-  ANSWER_OPTIONS,
   ClashLine,
   clock,
   DutyLine,
   dateShort,
   dayKey,
+  GameAnswer,
+  GameClock,
   GameStatusBadge,
+  GuestGame,
   gameStatus,
   LateControl,
   OfferRow,
@@ -74,12 +75,14 @@ import {
   PlayerLoading,
   PuckDrop,
   plural,
+  previousTime,
   Reconfirm,
   relativeDay,
-  SubAskRow,
+  SubReply,
   splitClock,
   TimeChangedBadge,
   useAnswerer,
+  useGameStarted,
   useNow,
   useWrite,
   waitlistWords,
@@ -199,7 +202,7 @@ function HeroBlock({
   const moved = row.previousStartsAt ? (
     <span className="pgame-moved">
       <TimeChangedBadge />
-      <s>was {clock(row.previousStartsAt, zone)}</s>
+      <s>was {previousTime(row, zone)}</s>
     </span>
   ) : null;
   const countdown =
@@ -252,6 +255,11 @@ function NoteModal({
 }) {
   const { busy, write } = useWrite();
   const [note, setNote] = useState(row.mine?.note ?? "");
+  const [seen] = useState({
+    gameId: row.id,
+    expectedVersion: row.mine?.version ?? null,
+    expectedStartsAt: row.startsAt,
+  });
   // The timing the sheet opened with: it is sent only when the player changes it here.
   const [first] = useState<Timing>(
     timingOf(row.mine?.late ?? false, row.mine?.leavesEarly ?? false),
@@ -260,7 +268,7 @@ function NoteModal({
   const timed = row.mine?.status !== "out";
   return (
     <Modal
-      title="Add note"
+      title={row.mine?.note ? "Edit note" : "Add note"}
       onClose={onClose}
       busy={busy !== null}
       footer={
@@ -285,14 +293,14 @@ function NoteModal({
         onSubmit={async (event) => {
           event.preventDefault();
           const outcome = await write("note", "note", {
-            gameId: row.id,
+            ...seen,
             note: note.trim(),
             ...(timed && timing !== first ? { timing } : {}),
           });
           if (outcome.ok) {
             onClose();
-            toast("Note saved. Captains will see it.");
-          }
+            toast("Note saved.");
+          } else if (outcome.kind === "changed") onClose();
         }}
       >
         {timed ? (
@@ -306,6 +314,7 @@ function NoteModal({
         <Field label="Note">
           <textarea
             rows={3}
+            maxLength={60}
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
@@ -344,7 +353,7 @@ function MyBar({ data }: { data: PlayerGame }) {
     if (receipt && receiptNode.current) play(receiptNode.current, "receipt");
   }, [receipt]);
   const open = row.state === "scheduled" || row.state === "started";
-  const started = row.state === "started" || data.hero.stage === "started";
+  const started = useGameStarted(row, true) || data.hero.stage === "started";
   const mine = data.duties.filter((duty) => duty.mine);
   const late = data.runningLate;
   const answered = value !== null;
@@ -363,14 +372,7 @@ function MyBar({ data }: { data: PlayerGame }) {
           <Reconfirm row={row} />
         ) : (
           <div className="pgame-mine__bar">
-            <fieldset className="player-answer" disabled={busy !== null}>
-              <AnswerControl
-                label="Your answer"
-                options={ANSWER_OPTIONS}
-                value={value}
-                onChange={(next) => void answer(next as AnswerStatus)}
-              />
-            </fieldset>
+            <GameAnswer value={value} busy={busy} answer={answer} />
             <div className="pgame-mine__acts">
               {noteButton}
               {late ? (
@@ -389,7 +391,7 @@ function MyBar({ data }: { data: PlayerGame }) {
       {mine.map((duty) => (
         <p className="pgame-duty" key={duty.duty}>
           <DutyLine duty={duty.duty} as="span" />
-          {duty.mayPass ? (
+          {duty.mayPass && !started ? (
             <Button
               disabled={dutyBusy === duty.duty}
               onClick={async () => {
@@ -416,28 +418,11 @@ function MyBar({ data }: { data: PlayerGame }) {
           )}
         </div>
       ) : null}
-      {noting ? <NoteModal row={row} onClose={() => setNoting(false)} /> : null}
-      {dialog}
+      {noting && open && !started ? (
+        <NoteModal row={row} onClose={() => setNoting(false)} />
+      ) : null}
+      {!started && open ? dialog : null}
     </section>
-  );
-}
-
-/* Sub ask */
-
-function SubAsk({ data, now }: { data: PlayerGame; now: number }) {
-  const ask = data.ask;
-  if (!ask) return null;
-  return (
-    <ul className="player-rows pgame-bare" aria-label="Sub ask">
-      <SubAskRow
-        askId={ask.askId}
-        game={ask.game}
-        seat={ask.seat}
-        position={ask.position}
-        until={ask.until}
-        now={now}
-      />
-    </ul>
   );
 }
 
@@ -1172,7 +1157,7 @@ function GameBody({ data }: { data: PlayerGame }) {
           text: `${data.jersey === "dark" ? "Dark" : "Light"} jersey`,
         }
       : null,
-    row.spot ? { icon: ListOrdered, text: row.spot } : null,
+    !row.guest && row.spot ? { icon: ListOrdered, text: row.spot } : null,
   ].filter((fact) => fact !== null);
 
   // A move up the waitlist, or onto the bench, is said once and the row lights.
@@ -1201,7 +1186,9 @@ function GameBody({ data }: { data: PlayerGame }) {
         <HeroBlock data={data} now={now} serverNow={serverNow} />
         {facts.length ? <FactsRow items={facts} /> : null}
         {data.ask ? (
-          <SubAsk data={data} now={now} />
+          <SubReply row={row} ask={data.ask} />
+        ) : row.guest && !cancelled && row.state !== "final" ? (
+          <GuestGame row={row} />
         ) : who.viewerIsSub || final || cancelled ? null : (
           <MyBar data={data} />
         )}
@@ -1210,7 +1197,7 @@ function GameBody({ data }: { data: PlayerGame }) {
       </div>
       {final && data.played ? (
         <Played played={data.played} meId={meId} />
-      ) : cancelled ? null : (
+      ) : cancelled || row.state === "final" ? null : (
         <section className="pgame__who">
           <h2>Who's in</h2>
           {who.viewerIsSub ? null : <Headcounts counts={counts} />}
@@ -1244,10 +1231,28 @@ export function GamePage() {
         <Empty>No game here.</Empty>
       ) : game.isPending ? (
         <PlayerLoading />
+      ) : game.isError &&
+        game.error instanceof ApiError &&
+        game.error.status === 404 ? (
+        <Empty
+          action={
+            <Link
+              className="button button--primary"
+              to={playerPaths.games}
+              search={scopedSearch({}, guild)}
+            >
+              View games
+            </Link>
+          }
+        >
+          This game is no longer available.
+        </Empty>
       ) : game.isError ? (
         <Failure error={game.error} retry={() => void game.refetch()} />
       ) : (
-        <GameBody data={game.data} />
+        <GameClock value={game.data.now}>
+          <GameBody key={game.data.game.id} data={game.data} />
+        </GameClock>
       )}
     </PlayerApp>
   );

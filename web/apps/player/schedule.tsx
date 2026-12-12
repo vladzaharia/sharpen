@@ -28,12 +28,15 @@ import {
   clock,
   EventAnswerBlock,
   eventCountsWords,
+  GameClock,
   GameStatusBadge,
+  GuestGame,
   gameStatus,
   IceGoing,
   needsAnswer,
   opponentTeam,
   PlayerEmpty,
+  previousTime,
   Reconfirm,
   TeamsLine,
   useNow,
@@ -177,7 +180,7 @@ function GameBody({ row, zone }: { row: PlayerGameRow; zone: string }) {
       <p className="sched-meta">
         <span>{clock(row.startsAt, zone)}</span>
         {row.previousStartsAt ? (
-          <s className="sched-was">{clock(row.previousStartsAt, zone)}</s>
+          <s className="sched-was">{previousTime(row, zone)}</s>
         ) : null}
         {row.place ? <span> · {row.place}</span> : null}
         {row.state === "final" && row.result ? (
@@ -190,7 +193,9 @@ function GameBody({ row, zone }: { row: PlayerGameRow; zone: string }) {
           {row.waitlist ? <Badge>Waitlist {row.waitlist.place}</Badge> : null}
         </p>
       ) : null}
-      {row.reconfirm && !called ? (
+      {row.guest && !called && row.state !== "final" ? (
+        <GuestGame row={row} />
+      ) : row.reconfirm && !called ? (
         <div className="sched-reconfirm">
           <Reconfirm row={row} />
         </div>
@@ -301,7 +306,10 @@ function ItemRow({
         )}
       </div>
       <div className="sched-act">
-        {item.type === "game" && item.game.state === "scheduled" ? (
+        {item.type === "game" &&
+        !item.game.guest &&
+        !item.game.reconfirm &&
+        item.game.state === "scheduled" ? (
           <AnswerChip row={item.game} />
         ) : item.type === "ice" ? (
           <IceGoing session={item.session} />
@@ -912,49 +920,51 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
           </aside>
         ) : null}
       </div>
-      <div className="sched-main">
-        {prefs.view === "agenda" && groups.size > 0 ? (
-          <h2 className="sched-range">{label}</h2>
-        ) : null}
-        {filteredEmpty ? (
-          <PlayerEmpty
-            action={
-              <Button onClick={() => update(clear)}>Clear filters</Button>
-            }
-          >
-            Nothing matches the filter.
-          </PlayerEmpty>
-        ) : null}
-        {prefs.view === "month" ? (
-          <MonthView
-            month={month}
-            setMonth={setShown}
-            today={today}
-            zone={zone}
-            items={shownItems}
-            arenas={iceShown ? visibleArenas : []}
-            loading={monthRead.isPlaceholderData || monthRead.isPending}
-          />
-        ) : groups.size ? (
-          <Agenda
-            groups={groups}
-            zone={zone}
-            today={today}
-            label={label}
-            more={more}
-          />
-        ) : !filteredEmpty ? (
-          <PlayerEmpty
-            action={
-              more ? (
-                <Button onClick={more}>Next {WEEK} days</Button>
-              ) : undefined
-            }
-          >
-            Nothing scheduled for {label}.
-          </PlayerEmpty>
-        ) : null}
-      </div>
+      <GameClock value={read.now}>
+        <div className="sched-main">
+          {prefs.view === "agenda" && groups.size > 0 ? (
+            <h2 className="sched-range">{label}</h2>
+          ) : null}
+          {filteredEmpty ? (
+            <PlayerEmpty
+              action={
+                <Button onClick={() => update(clear)}>Clear filters</Button>
+              }
+            >
+              Nothing matches the filter.
+            </PlayerEmpty>
+          ) : null}
+          {prefs.view === "month" ? (
+            <MonthView
+              month={month}
+              setMonth={setShown}
+              today={today}
+              zone={zone}
+              items={shownItems}
+              arenas={iceShown ? visibleArenas : []}
+              loading={monthRead.isPlaceholderData || monthRead.isPending}
+            />
+          ) : groups.size ? (
+            <Agenda
+              groups={groups}
+              zone={zone}
+              today={today}
+              label={label}
+              more={more}
+            />
+          ) : !filteredEmpty ? (
+            <PlayerEmpty
+              action={
+                more ? (
+                  <Button onClick={more}>Next {WEEK} days</Button>
+                ) : undefined
+              }
+            >
+              Nothing scheduled for {label}.
+            </PlayerEmpty>
+          ) : null}
+        </div>
+      </GameClock>
       {sheet && !wide && filterable ? (
         <Sheet
           title="Filter"

@@ -1311,7 +1311,7 @@ export function gamedayWiring(deps: {
   /** A result the person is told about with no review: an alert already dealt with. */
   notice?(message: string): void;
   /** A move in that the server held back because the seat is full. */
-  ask?(gameId: string, ask: WaitlistAsk): void;
+  ask?(gameId: string, ask: WaitlistAsk, op: Op): void | Promise<void>;
   /** Reads the game again from the server and puts it in the cache. */
   refresh?(gameId: string): Promise<unknown>;
   now(): number;
@@ -1348,10 +1348,14 @@ export function gamedayWiring(deps: {
       if (isWaitlistPayload(payload)) {
         // The waitlist is read apart from the game: a stale move shows what stands and never overwrites it.
         if ("confirm" in body)
-          deps.ask?.(payload.gameId, {
-            personId: payload.personId,
-            ...(body as { confirm: Omit<WaitlistAsk, "personId"> }).confirm,
-          });
+          await deps.ask?.(
+            payload.gameId,
+            {
+              personId: payload.personId,
+              ...(body as { confirm: Omit<WaitlistAsk, "personId"> }).confirm,
+            },
+            op,
+          );
         else if ("conflict" in body)
           deps.notice?.(
             body.conflict.by

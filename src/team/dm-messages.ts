@@ -227,28 +227,36 @@ export function nudgeMessage(
 }
 
 /** The player's spot in words: "You're on Line 2 · Wing"; `changed` words it as news ("You're now on"). */
-export function spotLine(spot: Spot, changed = false): string {
+export function spotLine(
+  spot: Spot | undefined,
+  changed = false,
+  format: "discord" | "plain" = "discord",
+): string {
+  const icon = (key: EmojiName) =>
+    format === "discord" ? `${textEmoji(key)} ` : "";
+  const awaiting = "Your spot is not set yet";
+  if (spot === undefined) return awaiting;
   const now = changed ? "now " : "";
-  if (!spot) return `${textEmoji("roster_scratch")} You're out of the lineup`;
+  if (!spot) return `${icon("roster_scratch")}You're out of the lineup`;
   const n = slotLine(spot.slot);
   const position = slotPosition(spot.slot);
   switch (slotKind(spot.slot)) {
     case "line":
       return position === "C"
-        ? `${textEmoji(lineEmoji(n))} You're ${now}on Line ${n} · ${textEmoji("pos_c")} Center`
-        : `${textEmoji(lineEmoji(n))} You're ${now}on Line ${n} · ${textEmoji("pos_w")} Wing`;
+        ? `${icon(lineEmoji(n))}You're ${now}on Line ${n} · ${icon("pos_c")}Center`
+        : `${icon(lineEmoji(n))}You're ${now}on Line ${n} · ${icon("pos_w")}Wing`;
     case "pair":
-      return `${textEmoji(pairEmoji(n))} You're ${now}on D pair ${n} · ${textEmoji("pos_d")} Defense`;
+      return `${icon(pairEmoji(n))}You're ${now}on D pair ${n} · ${icon("pos_d")}Defense`;
     case "goal":
       return n === 1
-        ? `${textEmoji("goalie_start")} You're ${now}the starting goalie`
-        : `${textEmoji("pos_g")} You're ${now}the backup goalie`;
+        ? `${icon("goalie_start")}You're ${now}the starting goalie`
+        : `${icon("pos_g")}You're ${now}the backup goalie`;
     case "spare":
-      return `${textEmoji("roster_spare")} You're ${now}a spare`;
+      return `${icon("roster_spare")}You're ${now}a spare`;
     case "unplaced":
-      return "Your spot is not set yet";
+      return awaiting;
     case "scratch":
-      return `${textEmoji("roster_scratch")} You're out of the lineup`;
+      return `${icon("roster_scratch")}You're out of the lineup`;
   }
 }
 

@@ -713,6 +713,22 @@ export async function open(size, setup) {
         },
       });
     }
+    if (
+      (path === "/api/gameday/bench/events" ||
+        path === "/api/gameday/bench/duties") &&
+      route.request().method() === "GET"
+    )
+      return route.fulfill({
+        json: {
+          ...(path.endsWith("/duties")
+            ? { game: url.searchParams.get("game"), duties: [], eligible: [] }
+            : { events: [], mayManage: true }),
+          timeZone: "America/Los_Angeles",
+          csrf: server.csrf,
+          viewer: server.viewer,
+          guildId,
+        },
+      });
     if (path === "/api/gameday/bench/waitlist") {
       return route.fulfill({
         json: {

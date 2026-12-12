@@ -15,7 +15,12 @@ import {
   SERVER_PAUSED,
 } from "../src/copy";
 import { parsePlayerAction } from "../src/player/actions";
-import type { PlayerSchedule } from "../src/player/views";
+import type {
+  PlayerGame,
+  PlayerGames,
+  PlayerHome,
+  PlayerSchedule,
+} from "../src/player/views";
 import type { Actor } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
@@ -165,6 +170,27 @@ const gameDay = () => {
 };
 const mine = (n: Name, gameId: string) =>
   inServer((sql) => answerOf(sql, gameId, n));
+
+const detail = (id: string) =>
+  workshop().player(actor("player"), "game", { id }) as Promise<PlayerGame>;
+const move = async (gameId: string, date = "2030-01-02", time = "15:00") => {
+  const result = await workshop().submitGameday(actor("captain"), {
+    opId: crypto.randomUUID(),
+    action: "game-edit",
+    gameId,
+    date,
+    time,
+  });
+  expect(result).toHaveProperty("result");
+};
+const publish = (id: string) =>
+  inServer((sql) => {
+    sql.exec(
+      "INSERT OR REPLACE INTO rosters (game_id, state, published_slots, updated_at) VALUES (?, 'published', ?, 0)",
+      id,
+      JSON.stringify([{ slot: "L1C", personId: "player", rankUsed: 1 }]),
+    );
+  });
 
 describe("player actions", () => {
   beforeEach(seed);
@@ -318,6 +344,162 @@ describe("player actions", () => {
     // Without a version the last write wins.
     await act("player", { action: "answer", gameId: id, status: "out" });
     expect((await mine("player", id))?.status).toBe("out");
+  });
+
+  describe("when the captain changes the date", () => {
+    afterEach(() => expect(outbound).not.toHaveBeenCalled());
+
+    it.each(["in", "maybe", "out"])(
+      "can withdraw a previous %s on the first try",
+      async (status) => {
+        const id = await gameDay();
+        await act("player", { action: "answer", gameId: id, status });
+        await move(id, "2030-01-01", "16:00");
+        const before = (await detail(id)).game;
+        expect(before).toMatchObject({
+          reconfirm: false,
+          mine: { status, version: 0 },
+        });
+        await move(id);
+        const moved = (await detail(id)).game;
+        expect(moved).toMatchObject({
+          reconfirm: true,
+          mine: { status, version: 0 },
+          previousStartsAt: before.startsAt,
+        });
+        const out = await act("player", {
+          action: "answer",
+          gameId: id,
+          status: "out",
+          expectedVersion: moved.mine?.version ?? null,
+          expectedStartsAt: moved.startsAt,
+        });
+        expect(out).toMatchObject({
+          result: { answer: { status: "out", version: 1 } },
+        });
+        expect((await detail(id)).game).toMatchObject({
+          reconfirm: false,
+          mine: { status: "out" },
+        });
+      },
+    );
+
+    it.each(["in", "maybe", "out"])(
+      "returns the actual confirmation for %s",
+      async (status) => {
+        const id = await gameDay();
+        await act("player", { action: "answer", gameId: id, status });
+        await move(id);
+        const result = await act("player", {
+          action: "still-in",
+          gameId: id,
+          expectedVersion: 0,
+        });
+        expect(result).toMatchObject({
+          result: {
+            answer: { status: status === "maybe" ? "maybe" : "in", version: 1 },
+          },
+        });
+        expect((await detail(id)).game.reconfirm).toBe(false);
+      },
+    );
+
+    it("allows one reply across simultaneous confirmation and withdrawal", async () => {
+      const id = await gameDay();
+      await act("player", { action: "answer", gameId: id, status: "in" });
+      await move(id);
+      const seen = {
+        gameId: id,
+        expectedVersion: 0,
+        expectedStartsAt: (await detail(id)).game.startsAt,
+      };
+      const replies = await Promise.all([
+        act("player", { action: "answer", status: "out", ...seen }),
+        act("player", { action: "still-in", ...seen }),
+      ]);
+      expect(replies.filter((reply) => "result" in reply)).toHaveLength(1);
+      expect(replies).toContainEqual(
+        expect.objectContaining({ error: "Answers changed." }),
+      );
+      expect(await refusal("player", { action: "still-in", ...seen })).toBe(
+        "Answers changed.",
+      );
+      expect(await mine("player", id)).toMatchObject({
+        version: 1,
+        reconfirm: 0,
+      });
+    });
+
+    it("replays a saved reply after another move but rejects a fresh write for the previous start", async () => {
+      const id = await gameDay();
+      await act("player", { action: "answer", gameId: id, status: "maybe" });
+      await move(id);
+      const expectedStartsAt = (await detail(id)).game.startsAt;
+      const key = crypto.randomUUID();
+      const reply = {
+        action: "still-in",
+        gameId: id,
+        expectedVersion: 0,
+        expectedStartsAt,
+      };
+      const saved = await act("player", reply, key);
+      expect(saved).toMatchObject({
+        result: { answer: { status: "maybe", version: 1 } },
+      });
+      await move(id, "2030-01-03");
+      expect(await act("player", reply, key)).toEqual(saved);
+      for (const change of [
+        { action: "still-in" },
+        { action: "answer", status: "out" },
+      ]) {
+        expect(
+          await refusal("player", {
+            ...change,
+            gameId: id,
+            expectedVersion: 1,
+            expectedStartsAt,
+          }),
+        ).toBe("Answers changed.");
+      }
+      expect(await mine("player", id)).toMatchObject({
+        status: "maybe",
+        version: 1,
+        reconfirm: 1,
+      });
+    });
+  });
+
+  it("asks before giving up a published place and checks the original version on confirmation", async () => {
+    const id = await gameDay();
+    await act("player", { action: "answer", gameId: id, status: "in" });
+    await publish(id);
+    const out = {
+      action: "answer",
+      gameId: id,
+      status: "out",
+      expectedVersion: 0,
+    };
+    expect(await act("player", out)).toMatchObject({ field: "confirmed" });
+    expect(await mine("player", id)).toMatchObject({
+      status: "in",
+      version: 0,
+    });
+    await act("player", {
+      action: "note",
+      gameId: id,
+      note: "Back by 8",
+      timing: "early",
+    });
+    expect(await refusal("player", { ...out, confirmed: true })).toBe(
+      "Answers changed.",
+    );
+    expect(
+      await act("player", { ...out, expectedVersion: 1, confirmed: true }),
+    ).toMatchObject({
+      result: {
+        answer: { status: "out", timing: "on_time", note: "Back by 8" },
+      },
+    });
   });
 
   it("answer when the game is full lands on the waitlist exactly as from Discord", async () => {
@@ -545,6 +727,102 @@ describe("player actions", () => {
     });
   });
 
+  describe("game day transitions", () => {
+    afterEach(() => expect(outbound).not.toHaveBeenCalled());
+    it("keeps today's game above yesterday's final through puck drop", async () => {
+      const id = await gameDay();
+      const last = await game();
+      const starts = Date.parse("2030-01-01T18:00:00Z") / 1000;
+      vi.setSystemTime((starts - 7200) * 1000);
+      await inServer((sql) => {
+        sql.exec(
+          "UPDATE games SET starts_at=?,ends_at=?,local_time='10:00' WHERE id=?",
+          starts,
+          starts + 3600,
+          id,
+        );
+        sql.exec(
+          "UPDATE games SET starts_at=?,ends_at=?,local_date='2029-12-31',local_time='20:00',status='final',goals_for=2,goals_against=1 WHERE id=?",
+          starts - 14 * 3600,
+          starts - 13 * 3600,
+          last,
+        );
+      });
+      const home = () =>
+        workshop().player(actor("player"), "home", {}) as Promise<PlayerHome>;
+      expect(await home()).toMatchObject({
+        hero: { game: { id }, stage: "day" },
+        lastGame: { id: last },
+      });
+      vi.setSystemTime(starts * 1000);
+      expect(await home()).toMatchObject({
+        hero: { game: { id }, stage: "started" },
+        lastGame: { id: last },
+      });
+    });
+    it("allows a 60 character timing note before 6, but quantified delays only from 6 to puck drop", async () => {
+      const id = await gameDay();
+      vi.setSystemTime(new Date("2030-01-01T13:59:00Z"));
+      await act("player", { action: "answer", gameId: id, status: "in" });
+      const late = { action: "running-late", gameId: id, minutes: 15 };
+      const note = {
+        action: "note",
+        gameId: id,
+        timing: "late_early",
+        note: "a".repeat(60),
+      };
+      expect(
+        await act("player", { ...note, note: `${note.note}b` }),
+      ).toHaveProperty("error");
+      expect(await act("player", note)).toMatchObject({
+        result: { answer: { note: note.note, timing: "late_early" } },
+      });
+      expect(await refusal("player", late)).toBe(RUNNING_LATE_GAME_DAY);
+      for (const t of ["14:00", "22:59"]) {
+        vi.setSystemTime(new Date(`2030-01-01T${t}:00Z`));
+        expect((await detail(id)).runningLate).toBe(true);
+        expect(await act("player", late)).toHaveProperty("result");
+      }
+      vi.setSystemTime(new Date("2030-01-01T23:00:00Z"));
+      expect((await detail(id)).runningLate).toBe(false);
+      for (const action of ["running-late", "on-time"])
+        expect(await refusal("player", { ...late, action })).toBe(
+          "Answers closed",
+        );
+    });
+    it("preserves a waiting player's delay on promotion, then clears it on withdrawal", async () => {
+      const id = await gameDay();
+      await inServer((sql) => saveGameSettings(sql, "t1", { max_skaters: 1 }));
+      await act("captain", { action: "answer", gameId: id, status: "in" });
+      expect(
+        await act("player", {
+          action: "answer",
+          gameId: id,
+          status: "in",
+          expectedVersion: null,
+        }),
+      ).toMatchObject({ result: { answer: { waitlisted: 1 } } });
+      expect((await detail(id)).game.waitlist).toMatchObject({ place: 1 });
+      await act("player", { action: "running-late", gameId: id, minutes: 10 });
+      await act("captain", { action: "answer", gameId: id, status: "out" });
+      const promoted = (await detail(id)).game;
+      expect(promoted).toMatchObject({
+        waitlist: null,
+        mine: { status: "in", runningLate: { minutes: 10 } },
+      });
+      await act("player", {
+        action: "answer",
+        gameId: id,
+        status: "out",
+        expectedVersion: promoted.mine?.version,
+      });
+      expect((await detail(id)).game).toMatchObject({
+        waitlist: null,
+        mine: { status: "out", runningLate: null },
+      });
+    });
+  });
+
   it("skip-games answers a range out as an away answer, for the player's own games only", async () => {
     const id = await game();
     const out = await act("player", { action: "skip-games", gameIds: [id] });
@@ -560,6 +838,151 @@ describe("player actions", () => {
         to: "2029-01-01",
       }),
     ).toBe("Choose the games to skip");
+  });
+
+  describe("skipping games", () => {
+    const listing = (team?: string) =>
+      workshop().player(
+        actor("player"),
+        "games",
+        team ? { team } : {},
+      ) as Promise<PlayerGames>;
+    afterEach(() => expect(outbound).not.toHaveBeenCalled());
+
+    it("uses the selected team and each game's local date even with a second team", async () => {
+      const first = await gameDay();
+      const next = await game();
+      const east = await game();
+      const second = await game();
+      const secondRole = "100000000000000083";
+      const both = { ...actor("player"), roles: [teamRole, secondRole] };
+      const skip = (body: Record<string, unknown>) =>
+        workshop().playerAction(both, {
+          requestId: crypto.randomUUID(),
+          ...body,
+        });
+      await inServer((sql) => {
+        sql.exec("INSERT INTO teams (id,name) VALUES ('t2','Second team')");
+        sql.exec(
+          "INSERT INTO team_roles (team_id,role_id,confirmed_by,confirmed_at) VALUES ('t2',?,'test',0)",
+          secondRole,
+        );
+        sql.exec("UPDATE games SET team_id='t2' WHERE id=?", second);
+        sql.exec("UPDATE games SET time_zone='Asia/Tokyo' WHERE id=?", east);
+      });
+      const games = (await workshop().player(both, "games", {
+        team: "t1",
+      })) as PlayerGames;
+      expect(games.teams.map((team) => team.id)).toContain("t2");
+      expect(games.skip?.map((g) => g.id).sort()).toEqual(
+        [first, next, east].sort(),
+      );
+      const range = {
+        action: "skip-games",
+        teamId: "t1",
+        from: "2030-01-01",
+        to: "2030-01-02",
+      };
+      expect(await skip({ ...range, gameIds: [first, second] })).toHaveProperty(
+        "error",
+      );
+      expect(await skip({ ...range, gameIds: [first, east] })).toHaveProperty(
+        "error",
+      );
+      expect(await mine("player", first)).toBeFalsy();
+      expect(await skip(range)).toEqual({ result: { skipped: 2 } });
+      for (const id of [first, next])
+        expect(await mine("player", id)).toMatchObject({ source: "away" });
+      for (const id of [second, east])
+        expect(await mine("player", id)).toBeFalsy();
+    });
+
+    it("offers all eligible games beyond the ordinary list and skips every selection beyond 25", async () => {
+      const id = await gameDay();
+      await inServer((sql) => {
+        for (let i = 1; i <= 100; i++)
+          sql.exec(
+            `INSERT INTO games (id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+          SELECT ?,team_id,starts_at+?,ends_at+?,time_zone,local_date,local_time,opponent,source,status,0,0 FROM games WHERE id=?`,
+            `next${i}`,
+            i * 60,
+            i * 60,
+            id,
+          );
+      });
+      const all = await listing();
+      expect(all.games).toHaveLength(60);
+      expect(all.skip).toHaveLength(101);
+      const ids = all.skip?.slice(0, 27).map((g) => g.id);
+      expect(
+        await act("player", { action: "skip-games", gameIds: ids }),
+      ).toEqual({ result: { skipped: 27 } });
+      expect(
+        await act("player", {
+          action: "skip-games",
+          from: "2030-01-01",
+          to: "2030-01-01",
+        }),
+      ).toEqual({ result: { skipped: 101 } });
+      expect(await mine("player", "next100")).toMatchObject({ source: "away" });
+    });
+
+    it("requires confirmation for every published withdrawal and refuses stale snapshots as a whole", async () => {
+      const first = await gameDay();
+      const last = await game();
+      await act("player", { action: "answer", gameId: last, status: "in" });
+      await publish(last);
+      const games = (await listing()).skip ?? [];
+      expect(games).toMatchObject([
+        { id: first, published: false, version: null },
+        { id: last, published: true, version: 0 },
+      ]);
+      const skip = {
+        action: "skip-games",
+        gameIds: [first, last],
+        expected: games.map(({ version, startsAt, published }) => ({
+          version,
+          startsAt,
+          published,
+        })),
+      };
+      expect(await act("player", skip)).toMatchObject({ field: "confirmed" });
+      expect(
+        await act("player", {
+          action: "skip-games",
+          from: "2030-01-01",
+          to: "2030-01-02",
+        }),
+      ).toMatchObject({ field: "confirmed" });
+      expect(await mine("player", first)).toBeFalsy();
+      await act("player", { action: "note", gameId: last, note: "New note" });
+      expect(await refusal("player", { ...skip, confirmed: true })).toBe(
+        "Answers changed.",
+      );
+      expect(await mine("player", first)).toBeFalsy();
+      expect(
+        await act("player", {
+          ...skip,
+          expected: (await listing()).skip,
+          confirmed: true,
+        }),
+      ).toEqual({ result: { skipped: 2 } });
+      expect(await mine("player", last)).toMatchObject({
+        source: "away",
+        status: "out",
+      });
+    });
+
+    it("turns an ordinary Out into an away answer that survives a date move", async () => {
+      const id = await gameDay();
+      await act("player", { action: "answer", gameId: id, status: "out" });
+      await act("player", { action: "skip-games", gameIds: [id] });
+      await move(id);
+      expect((await detail(id)).game).toMatchObject({
+        reconfirm: false,
+        mine: { away: true, status: "out" },
+      });
+    });
   });
 
   it("appeal records my own suspension once and nobody else's", async () => {

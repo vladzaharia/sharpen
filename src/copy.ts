@@ -34,7 +34,10 @@ export const HOLLOW_CHANGE_BADGE = `${HOLLOW_CHANGE_PASSES} ${PASSES}`;
 export const HOLLOW_CHANGE_ORDER = "takes longer · sharpened last";
 export const HOLLOW_CHANGE_NEEDS = `Hollow change needs ${HOLLOW_CHANGE_PASSES} ${PASSES} per blade.`;
 
-export const passes = (count: number) => `${count} ${PASSES}`;
+/** A count with its noun, singular for one: "1 pair", "3 pairs". */
+export const counted = (count: number, noun: string, many = `${noun}s`) =>
+  `${count} ${count === 1 ? noun : many}`;
+export const passes = (count: number) => counted(count, "pass", PASSES);
 export const confirmPasses = (count: number) => `Confirm ${passes(count)}`;
 
 /** Ring life is counted in cycles: one pass of one blade is one cycle. */
@@ -45,9 +48,6 @@ export const cyclesLeft = (count: number) => `${cycles(count)} left`;
 export const passesPerBlade = (count: number) => `${passes(count)} per blade`;
 export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)} · ${HOLLOW_CHANGE_ORDER}`;
 
-/** A count with its noun, singular for one: "1 pair", "3 pairs". */
-export const counted = (count: number, noun: string, many = `${noun}s`) =>
-  `${count} ${count === 1 ? noun : many}`;
 export const pairs = (count: number) => counted(count, "pair");
 /** A skater's figures as a screen reader says them: "1 goal", "11 assists", "20 points". */
 export const goalsOf = (count: number) => counted(count, "goal");

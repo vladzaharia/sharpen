@@ -545,6 +545,8 @@ export function homePayload(stage, now, events = false, eventAnswers = {}) {
           seat: "skater",
           position: "Defense",
           until: now + 12 * HOUR,
+          closesAt: askGame.startsAt - 1800,
+          turnEnded: false,
         },
       },
       { kind: "time-changed", actBy: now + 20 * HOUR, game: moved },
@@ -743,6 +745,20 @@ export function gamesPayload(segment, now, team, season) {
     seasons,
     season: season ?? seasons[0].id,
     games: rows,
+    now,
+    skip: rows
+      .filter((row) => row.state === "scheduled")
+      .map(({ id, teamId, teamName, opponent, timeZone, startsAt, mine }) => ({
+        id,
+        teamId,
+        teamName,
+        opponent,
+        timeZone,
+        startsAt,
+        version: mine?.version ?? null,
+        away: false,
+        published: id === "u1",
+      })),
     divider: segment === "upcoming" ? now + 30 * DAY : null,
     leaders:
       segment === "leaders"
@@ -1382,7 +1398,7 @@ export async function mockPlayer(page, origin, initial = {}) {
               timing: body.action === "on-time" ? "on_time" : "late",
               note: "",
               version: 2,
-              waitlisted: false,
+              waitlisted: null,
               changed: true,
             },
             offer: null,
@@ -1412,16 +1428,16 @@ export async function mockPlayer(page, origin, initial = {}) {
           },
         });
       }
-      if (body.action === "answer")
+      if (body.action === "answer" || body.action === "still-in")
         return route.fulfill({
           json: {
             answer: {
               gameId: body.gameId,
-              status: body.status,
+              status: body.status ?? "in",
               timing: "on_time",
               note: "",
-              version: (body.expectedVersion ?? 0) + 1,
-              waitlisted: false,
+              version: (body.expectedVersion ?? -1) + 1,
+              waitlisted: null,
               changed: true,
             },
             offer: null,
@@ -1444,7 +1460,7 @@ export async function mockPlayer(page, origin, initial = {}) {
       if (body.action === "access-ask")
         return route.fulfill({ json: { asked: true } });
       if (body.action === "skip-games")
-        return route.fulfill({ json: { skipped: 2 } });
+        return route.fulfill({ json: { skipped: body.gameIds.length } });
       if (body.action === "reserve") {
         state.onReserve?.(body);
         return route.fulfill({
@@ -1467,7 +1483,9 @@ export async function mockPlayer(page, origin, initial = {}) {
           },
         });
       if (body.action === "sub-reply")
-        return route.fulfill({ json: { state: body.reply } });
+        return route.fulfill({
+          json: { state: body.reply === "accept" ? "subbing" : "passed" },
+        });
       return route.fulfill({ json: { answer: null, offer: null } });
     }
     return route.fulfill({ status: 404, json: { error: "Not found." } });

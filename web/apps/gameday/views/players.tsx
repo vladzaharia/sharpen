@@ -77,7 +77,7 @@ export default function Players({ team, guild, today }: ViewProps) {
   });
   const [open, setOpen] = useState<GamedayPlayer | null>(null);
   const [adding, setAdding] = useState(false);
-  if (read.error)
+  if (read.error || (!read.data && read.isPaused))
     return (
       <Failure
         error={readFailure(read.error, online)}

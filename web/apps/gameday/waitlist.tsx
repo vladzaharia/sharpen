@@ -13,11 +13,11 @@ import type { WaitlistRead } from "../../../src/team/gameday-bench";
 import { get } from "../../client";
 import { clock, dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Empty, Failure } from "../../ui";
-import { retryRead } from "./data";
-import { askKey, waitlistKey } from "./gameday";
-import type { Game, WaitlistAsk, WaitlistPayload } from "./ops";
+import { retryRead, waitlistKey } from "./data";
+import type { Game, WaitlistPayload } from "./ops";
 import { isWaitlistPayload } from "./ops";
 import { PlayerRow } from "./parts";
+import { useRallyQueues } from "./queues";
 
 type Read = WaitlistRead & { timeZone: string };
 type Row = Read["whoIsIn"]["groups"][number]["rows"][number];
@@ -84,16 +84,16 @@ export function WaitlistPanel({
   send: (payload: WaitlistPayload) => Promise<void>;
 }) {
   const list = useWaitlist(game, online, true);
-  const client = useQueryClient();
-  const { data: anyway = null } = useQuery<WaitlistAsk | null>({
-    queryKey: askKey(game.guildId, game.id),
-    queryFn: () => null,
-    enabled: false,
-    initialData: null,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-  const clearAnyway = () =>
-    client.setQueryData(askKey(game.guildId, game.id), null);
+  const {
+    game: { confirmations, offline },
+  } = useRallyQueues();
+  const pending = confirmations.records.find(
+    (item) => item.payload.gameId === game.id,
+  );
+  const anyway = pending?.payload;
+  const clearAnyway = () => {
+    if (pending) void confirmations.remove(offline.store, pending.opId);
+  };
   const read = list.data;
   if (!read)
     return list.error ? (
@@ -246,7 +246,7 @@ export function WaitlistPanel({
           </ul>
         </section>
       )}
-      {anyway && (
+      {anyway && asked && (
         <ConfirmDialog
           title={`${anyway.seat === "goalies" ? "Goalies" : "Skaters"} ${anyway.in + 1} of ${anyway.max}`}
           confirm={WAITLIST_MOVE_IN_ANYWAY}
@@ -256,7 +256,7 @@ export function WaitlistPanel({
           }}
           onClose={clearAnyway}
         >
-          <strong>{asked ? asked.name : ""}</strong>
+          <strong>{asked.name}</strong>
         </ConfirmDialog>
       )}
     </div>

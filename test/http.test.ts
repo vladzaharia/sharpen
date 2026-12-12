@@ -1,4 +1,4 @@
-import { evictDurableObject, SELF } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import { SCHEDULE_REFUSED } from "../src/copy";
@@ -371,6 +371,50 @@ describe("dashboard authentication", () => {
         })
       ).status,
     ).toBe(403);
+  });
+  it("keeps an unacknowledged ring adjustment retryable but refuses an outdated form", async () => {
+    membership();
+    const headers = { Cookie: await operatorCookie() };
+    const { id, epoch } = await workshop().equipmentDescriptor(admin, guildId);
+    const form = {
+      requestId: crypto.randomUUID(),
+      action: "ring-remaining",
+      hollow: "radius-1_2",
+      remaining: 80,
+      generation: 1,
+      equipmentEpoch: epoch,
+    };
+    await runInDurableObject(workshop(), (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO equipment_jobs(id,pool_id,kind,payload,next_attempt) VALUES(?,?,'usage',?,?)",
+        "held",
+        id,
+        JSON.stringify({
+          hollow: form.hollow,
+          uses: 1,
+          cycles: 8,
+          generation: 1,
+        }),
+        Date.now() + 1000,
+      );
+    });
+    const pending = await write(headers, form);
+    expect(pending.status).toBe(503);
+    expect(await pending.json()).toMatchObject({
+      error: expect.stringContaining("still saving"),
+    });
+    vi.setSystemTime(Date.now() + 2000);
+    expect((await write(headers, form)).status).toBe(200);
+    expectLogs("request_failed:input");
+    expect(
+      (
+        await write(headers, {
+          ...form,
+          requestId: crypto.randomUUID(),
+          equipmentEpoch: epoch + 1,
+        })
+      ).status,
+    ).toBe(400);
   });
   it("rejects invalid mutation data without changing stored usage", async () => {
     expectLogs("request_failed:input");

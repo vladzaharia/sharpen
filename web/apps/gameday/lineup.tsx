@@ -698,8 +698,6 @@ export function Lineup(props: ScreenProps) {
                     startsAt={game.startsAt}
                     kind="goalie"
                     position={null}
-                    csrf={game.csrf}
-                    person={game.viewer?.personId ?? null}
                   />
                 </Suspense>
               )}

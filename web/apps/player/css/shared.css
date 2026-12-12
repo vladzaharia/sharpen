@@ -172,16 +172,18 @@
   .player-chip {
     min-inline-size: 5rem;
   }
-  .player-accept {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-ink);
-  }
   .player-answer {
     border: 0;
     margin: 0;
     padding: 0;
     min-inline-size: 0;
+  }
+  .player-answer[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: wait;
+  }
+  .player-answer[aria-disabled="true"] .answer-control {
+    pointer-events: none;
   }
   .player-row__body > .player-pair,
   .player-row__body > .player-answer {

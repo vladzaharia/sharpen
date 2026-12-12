@@ -299,7 +299,10 @@ export async function run(h, size) {
     .getByText("Sam changed this event. Your changes are still here.")
     .waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Queued edit");
-  await edit.getByRole("button", { name: "Save changes" }).click();
+  const resumed = await sent(t, () =>
+    edit.getByRole("button", { name: "Save changes" }).click(),
+  );
+  assert.equal(resumed.expectedVersion, 2, "the draft uses the version shown");
   await edit.waitFor({ state: "hidden" });
 
   // A queued edit of an event cancelled elsewhere: a message, and no form.

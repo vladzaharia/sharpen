@@ -74,6 +74,7 @@ type Listeners<R> = Pick<
   | "onDrop"
   | "onHold"
   | "onExpired"
+  | "beforeReplay"
   | "blocked"
   | "wait"
   | "prepare"
@@ -114,13 +115,15 @@ export function useOfflineQueue<R>(
         onChange: setState,
         onOps: setOps,
         ready: () => latest.current.ready,
+        beforeReplay: async (store) =>
+          latest.current.listeners.beforeReplay?.(store),
         blocked: (op) => latest.current.listeners.blocked?.(op) ?? false,
         wait: (op) => latest.current.listeners.wait?.(op) ?? 0,
         prepare: (op) => latest.current.listeners.prepare?.(op) ?? op.payload,
         classify: (error) =>
           (latest.current.listeners.classify ?? defaultClassify)(error),
-        onResult: (op, result) =>
-          latest.current.listeners.onResult?.(op, result),
+        onResult: (op, result, awaiting) =>
+          latest.current.listeners.onResult?.(op, result, awaiting),
         onDrop: (op, error) => latest.current.listeners.onDrop?.(op, error),
         onHold: (op, error) => latest.current.listeners.onHold?.(op, error),
         onExpired: (count) => latest.current.listeners.onExpired?.(count),
