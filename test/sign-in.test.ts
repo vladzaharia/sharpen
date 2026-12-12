@@ -323,10 +323,9 @@ describe("sign-in screen", () => {
 });
 
 describe("signed-in visitors", () => {
-  it("skip the sign-in screen", async () => {
+  it("follow explicit sign-in links straight to their destination", async () => {
     const headers = { Cookie: await session() };
     for (const [path, target] of [
-      ["/", "/go"],
       ["/signin", "/go"],
       ["/signin?next=%2Fapps", "/apps"],
       ["/signin?next=%2F", "/go"],

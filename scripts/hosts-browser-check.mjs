@@ -156,6 +156,16 @@ try {
     await visit.close();
   }
 
+  // The public product link works with the session cookie, too.
+  await page.goto(at("apex", "/#rally"));
+  assert.equal(page.url(), at("apex", "/#rally"));
+  await page
+    .locator("li:target")
+    .getByRole("link", { name: "Rally", exact: true })
+    .waitFor();
+  await page.getByRole("banner").getByRole("link", { name: "My apps" }).click();
+  await page.getByRole("heading", { name: "My apps", exact: true }).waitFor();
+
   // 2. The session holds on the admin, player, home and Game Day hosts with no second sign-in.
   for (const role of ["admin", "player", "home", "gameday"]) {
     await page.goto(at(role, "/?from=app"));

@@ -343,12 +343,18 @@ describe("redirect table", () => {
       expect(result.location).toBe(to);
     });
 
-  it("sends the apex root of a signed-in person to go", async () => {
-    const { status, location } = await answer("https://sharpen.here/", {
-      headers: { Cookie: await signedIn() },
-    });
-    expect(status).toBe(302);
-    expect(location).toBe("https://go.sharpen.here/");
+  it("keeps a signed-in person on the public homepage with access to My apps", async () => {
+    const { status, location, response } = await answer(
+      "https://sharpen.here/",
+      {
+        headers: { Cookie: await signedIn() },
+      },
+    );
+    expect(status).toBe(200);
+    expect(location).toBeNull();
+    expect(await response.text()).toContain(
+      'href="https://home.sharpen.here/?from=app">My apps</a>',
+    );
   });
 
   it("keeps the marketing page on the apex root for a signed-out visitor", async () => {
@@ -357,7 +363,9 @@ describe("redirect table", () => {
     );
     expect(status).toBe(200);
     expect(location).toBeNull();
-    expect(await response.text()).toContain("Who’s skating this week?");
+    expect(await response.text()).toContain(
+      'href="https://auth.sharpen.here/">Sign in</a>',
+    );
   });
 
   it("sends a signed-out visit to go on to auth and back through go", async () => {

@@ -170,7 +170,7 @@ describe("the marketing page at /", () => {
     },
   );
 
-  it("sends a signed-in person on to the app as before", async () => {
+  it("shows the homepage and the launcher link to a signed-in person", async () => {
     const session = await signCookie(
       { id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 },
       secret,
@@ -179,8 +179,10 @@ describe("the marketing page at /", () => {
       redirect: "manual",
       headers: { Cookie: sessionCookie(session) },
     });
-    expect(response.status).toBe(302);
-    expect(response.headers.get("Location")).toBe(`${origin}/go`);
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('href="/apps?from=app">My apps</a>');
+    expect(html).toContain('id="rally"');
   });
 
   it("leaves the sign-in page and the Discord Activity path alone", async () => {
