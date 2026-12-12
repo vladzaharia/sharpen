@@ -1,5 +1,6 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { sessionReview } from "../src/sharpening/work";
 import {
   action,
   admin,
@@ -63,7 +64,16 @@ describe("sharpening receipts", () => {
   it("uses the submitted work on the roster, in history and on the ring through replay, restart and correction", async () => {
     const sessionId = await session();
     expect(await usage()).toEqual([]);
-    expect((await roster(sessionId)).reservations[0]).toMatchObject({
+    const pending = await roster(sessionId);
+    expect(pending.capacity).toBe(3);
+    expect(sessionReview(pending)).toEqual({
+      reviewed: 0,
+      total: 1,
+      cycles: 0,
+      pairs: 0,
+      rings: [],
+    });
+    expect(pending.reservations[0]).toMatchObject({
       hollow_id: booked,
       actual_hollow_id: null,
       actual_cycles_per_blade: null,
@@ -100,7 +110,14 @@ describe("sharpening receipts", () => {
       outcome: "sharpened",
     };
     const view = await roster(sessionId);
-    expect(view.reservations).toMatchObject([received]);
+    expect(view.reservations).toMatchObject([{ ...received, actual_pairs: 1 }]);
+    expect(sessionReview(view)).toMatchObject({
+      reviewed: 1,
+      total: 1,
+      cycles: 26,
+      pairs: 1,
+      rings: [{ hollow: actual, cycles: 26 }],
+    });
     expect(view.reservations[0]).not.toHaveProperty("confirmation_note");
     expect(view.reservations[0]).not.toHaveProperty("confirmed_by");
     expect(
@@ -145,7 +162,15 @@ describe("sharpening receipts", () => {
     await workshop().profileMutation(operator, reverse);
     await evictDurableObject(workshop());
     await workshop().profileMutation(operator, reverse);
-    expect((await roster(sessionId)).reservations).toMatchObject([
+    const corrected = await roster(sessionId);
+    expect(sessionReview(corrected)).toMatchObject({
+      reviewed: 2,
+      total: 2,
+      cycles: 18,
+      pairs: 1,
+      rings: [{ hollow: booked, cycles: 18 }],
+    });
+    expect(corrected.reservations).toMatchObject([
       {
         outcome: "not-sharpened",
         actual_hollow_id: null,
@@ -164,7 +189,18 @@ describe("sharpening receipts", () => {
       workshop().profileMutation(operator, restore),
       workshop().profileMutation(operator, restore),
     ]);
-    expect((await roster(sessionId)).reservations).toMatchObject([
+    const restored = await roster(sessionId);
+    expect(sessionReview(restored)).toMatchObject({
+      reviewed: 2,
+      total: 2,
+      cycles: 40,
+      pairs: 2,
+      rings: [
+        { hollow: actual, cycles: 22 },
+        { hollow: booked, cycles: 18 },
+      ],
+    });
+    expect(restored.reservations).toMatchObject([
       { ...received, actual_cycles_per_blade: 11 },
     ]);
     expect((await workshop().profile(operator, userId)).history).toMatchObject([
@@ -173,6 +209,48 @@ describe("sharpening receipts", () => {
     expect(await ring(actual)).toMatchObject({ uses: 1, cycles_used: 22 });
     expect(await ring(booked)).toMatchObject({ uses: 1, cycles_used: 18 });
     expect(await usage()).toHaveLength(2);
+  });
+  it("reads historical pairs without inventing a pass count for older work", async () => {
+    const id = await session();
+    const legacy = async (passes: number | null) =>
+      runInDurableObject(workshop(), (_i, state) => {
+        state.storage.sql.exec(
+          "UPDATE reservations SET completed_at=1, outcome='sharpened', actual_hollow_id=?, actual_pairs=2, actual_cycles_per_blade=? WHERE session_id=?",
+          actual,
+          passes,
+          id,
+        );
+      });
+    await legacy(7);
+    expect(sessionReview(await roster(id))).toMatchObject({
+      reviewed: 1,
+      total: 1,
+      cycles: 28,
+      pairs: 2,
+      rings: [
+        { hollow: actual, cycles: 28, entries: [{ passes: 7, pairs: 2 }] },
+      ],
+    });
+    expect(
+      (await workshop().profile(operator, userId)).reservations[0],
+    ).toMatchObject({
+      actual_pairs: 2,
+      actual_cycles_per_blade: 7,
+    });
+    const guest = nextId();
+    await registerPlayer(guest);
+    await workshop().profileMutation(operator, walkIn(guest, id));
+    await legacy(null);
+    expect(sessionReview(await roster(id))).toMatchObject({
+      reviewed: 2,
+      total: 2,
+      cycles: null,
+      pairs: 3,
+      rings: [
+        { hollow: actual, cycles: null },
+        { hollow: booked, cycles: 18 },
+      ],
+    });
   });
   it("opens only a matching operator's event Walk-ins and refuses a second set of actuals", async () => {
     const id = await session();

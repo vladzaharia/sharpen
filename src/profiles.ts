@@ -46,6 +46,7 @@ export type Profile = {
     completed_at: number | null;
     actual_hollow_id: string | null;
     actual_cycles_per_blade: number | null;
+    actual_pairs?: number | null;
     outcome: string | null;
     cancelled: number;
     hollow_change: number;
@@ -471,7 +472,7 @@ export class Profiles {
         .toArray(),
       reservations: this.sql
         .exec<Profile["reservations"][number]>(
-          `SELECT session_id, slot, hollow_id, completed_at, hollow_change, actual_hollow_id, actual_cycles_per_blade, outcome,
+          `SELECT session_id, slot, hollow_id, completed_at, hollow_change, actual_hollow_id, actual_cycles_per_blade, actual_pairs, outcome,
         json_extract(config, '$.description') AS description, json_extract(config, '$.channelId') AS channel_id, json_extract(config, '$.startsAt') AS session_starts_at,
         json_extract(config, '$.startsAt') + slot * COALESCE(json_extract(config, '$.slotMinutes'), 5) * 60 AS starts_at,
         COALESCE(json_extract(config, '$.cancelled'), 0) AS cancelled
