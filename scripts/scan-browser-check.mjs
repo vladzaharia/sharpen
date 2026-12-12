@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
+import { publicUrl } from "../src/hosts.ts";
 import { staffProfile } from "./staff-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -15,7 +17,7 @@ try {
     manager: false,
     scheduler: false,
   };
-  await page.route(`${origin}/api/profile?*`, (route) =>
+  await page.route(`**/api/profile?*`, (route) =>
     staffProfile(route, ["sharpening"], sharpener),
   );
   const other = "100000000000000003";
@@ -23,10 +25,10 @@ try {
     { id: guild, name: "North Shore", ...sharpener },
     { id: other, name: "Blue Ice", ...sharpener },
   ];
-  await page.route(`${origin}/api/servers`, (route) =>
+  await page.route(`**/api/servers`, (route) =>
     route.fulfill({ json: { servers } }),
   );
-  await page.route(`${origin}/api/apps`, (route) =>
+  await page.route(`**/api/apps`, (route) =>
     route.fulfill({
       json: {
         apps: ["player", "sharpening"].map((id) => ({
@@ -43,7 +45,7 @@ try {
       },
     }),
   );
-  await page.route(`${origin}/api/sharpening-events**`, (route) =>
+  await page.route(`**/api/sharpening-events**`, (route) =>
     route.fulfill({ status: 401, json: { error: "Sign in with Discord." } }),
   );
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
@@ -107,19 +109,20 @@ try {
     startsAt: now + 7200,
     endsAt: now + 10800,
   };
+  let zone = "America/Los_Angeles";
   let gone = false;
   const opened = [];
-  await page.route(`${origin}/api/sharpening-events**`, (route) => {
+  await page.route(`**/api/sharpening-events**`, (route) => {
     const selected = new URL(route.request().url()).searchParams.get("guild");
     return route.fulfill({
       json: {
         operatorId: "100000000000000010",
-        timeZone: "America/Los_Angeles",
-        events: selected === guild ? [current, next] : [],
+        timeZone: zone,
+        events: selected === guild ? [next, current] : [],
       },
     });
   });
-  await page.route(`${origin}/api/event-roster**`, (route) => {
+  await page.route(`**/api/event-roster**`, (route) => {
     const query = new URL(route.request().url()).searchParams;
     const session = query.get("event") === current.id ? current : next;
     opened.push([query.get("guild"), query.get("event")]);
@@ -131,7 +134,7 @@ try {
     return route.fulfill({
       json: {
         ...session,
-        timeZone: "America/Los_Angeles",
+        timeZone: zone,
         slotMinutes: 5,
         capacity: 6,
         workOpen: true,
@@ -194,7 +197,7 @@ try {
   await page.evaluate(() => window.grantCamera());
   await page.waitForFunction(() => window.released);
   assert.equal(await by("button", "Scan label").count(), 0);
-  await click(next.description);
+  await click("Open session");
   await heading(next);
   assert.equal(new URL(page.url()).searchParams.get("event"), next.id);
   await click("Switch server, North Shore");
@@ -214,6 +217,118 @@ try {
   await page.goBack();
   await heading(next);
   await by("img", "Jersey 00", by("link", "Account")).waitFor();
+  // A shift board stays open overnight in the rink's time zone. At midnight,
+  // pick the first eligible shift, but preserve an explicit choice and search.
+  gone = false;
+  zone = "America/New_York";
+  const before = new Date("2030-02-03T23:59:00-05:00");
+  const overnight = (epoch) => {
+    current.startsAt = epoch + 120;
+    current.endsAt = current.startsAt + 3600;
+    next.startsAt = epoch + 7200;
+    next.endsAt = next.startsAt + 3600;
+  };
+  overnight(before.getTime() / 1000);
+  await page.clock.install({ time: before });
+  await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
+  await by("button", "Open session").waitFor();
+  await heading(current);
+  await page.getByText(/^Tomorrow ·/).waitFor();
+  await page.clock.fastForward(90_000);
+  await by("button", "Scan label").waitFor();
+  await page.getByText(/^Today ·/).waitFor();
+  await heading(current);
+
+  const second = new Date(before.getTime() + 86_400_000);
+  overnight(second.getTime() / 1000);
+  await page.clock.setSystemTime(second);
+  await page.goto(`${origin}/apps/sharpening?guild=${guild}&event=${next.id}`);
+  await heading(next);
+  await click("Find player");
+  const search = by("searchbox", "Search for a player", manual);
+  await search.waitFor();
+  await page.clock.fastForward(90_000);
+  await search.waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByText(/^Today ·/).waitFor();
+  await heading(next);
+
+  // Two authorized servers on the actual Grind and Front Office hosts.
+  const fixture = JSON.parse(
+    await readFile(
+      new URL("../test/fixtures/dashboard.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const preview = new URL(origin);
+  preview.hostname = "sharpen.localhost";
+  const grind = publicUrl(`/apps/sharpening?guild=${guild}`, preview.origin);
+  const first = fixture.sessions[0];
+  await page.route("**/api/dashboard**", (route) =>
+    route.fulfill({
+      json: {
+        ...fixture,
+        enabledModules: ["sharpening"],
+        actor: {
+          ...fixture.actor,
+          admin: false,
+          manager: false,
+          canSwitchModules: false,
+        },
+        sessions: [
+          { ...first, ...current },
+          {
+            ...first,
+            ...next,
+            description: "Morning skate",
+            startsAt: current.startsAt - 86_400,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/tours**", (route) =>
+    route.fulfill({
+      json: { progress: {}, available: [], csrf: fixture.csrf },
+    }),
+  );
+  await page.goto(grind);
+  await heading(current);
+  await click("Session");
+  const picker = by("dialog", "Sessions");
+  await picker.getByRole("button", { name: /Evening skate/ }).click();
+  await heading(next);
+  await by("link", "Walk-in").click();
+  await by("heading", "Walk-in").waitFor();
+  await click("Session");
+  await picker.getByRole("button", { name: /Saturday skate/ }).click();
+  await heading(current);
+  for (const [label, path, title] of [
+    ["Hollows", "/hollows", "Hollows"],
+    ["History", "/sessions", "Sessions"],
+  ]) {
+    await by("link", label).click();
+    await by("heading", title).waitFor();
+    const url = new URL(page.url());
+    assert.equal(url.origin + url.pathname, publicUrl(path, preview.origin));
+    assert.equal(url.searchParams.get("guild"), guild);
+    assert.equal(await by("button", "Schedule").count(), 0);
+    if (label === "History") {
+      assert.equal(url.searchParams.get("range"), "past");
+      assert.equal(
+        await by("button", "Past").getAttribute("aria-pressed"),
+        "true",
+      );
+      await page.getByText("Morning skate", { exact: true }).waitFor();
+      assert.equal(
+        await page.getByText(current.description, { exact: true }).count(),
+        0,
+      );
+    }
+    await page.goBack();
+    await heading(current);
+    await by("img", "Jersey 00", by("link", "Account")).waitFor();
+  }
   assert.deepEqual(failures, []);
 } finally {
   await browser.close();

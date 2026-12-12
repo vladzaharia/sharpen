@@ -3955,11 +3955,30 @@ try {
     await screenshot("label-design");
 
     async function chooseSession(eventId) {
-      await page.getByRole("button", { name: "Session", exact: true }).click();
-      const list = page.getByRole("dialog", { name: "Sessions", exact: true });
       const title = upcoming.find((event) => event.id === eventId).description;
-      await list.getByRole("button", { name: title, exact: true }).click();
+      const nav = page.getByRole("navigation", { name: "Grind", exact: true });
+      await nav.waitFor();
+      const session = nav.getByRole("button", { name: "Session", exact: true });
+      if (await session.count()) {
+        await session.click();
+        const list = page.getByRole("dialog", {
+          name: "Sessions",
+          exact: true,
+        });
+        await list.getByRole("button", { name: title, exact: true }).click();
+      } else if (
+        await page.getByRole("heading", { name: title, exact: true }).count()
+      ) {
+        await page
+          .getByRole("button", { name: "Open session", exact: true })
+          .click();
+      } else {
+        await page.getByRole("button", { name: title, exact: true }).click();
+      }
       await page.getByRole("heading", { name: title, exact: true }).waitFor();
+      await page
+        .getByRole("heading", { name: "Skates", exact: true })
+        .waitFor();
     }
     async function chooseRun(kind, eventId, entry, capture) {
       if (entry !== "Open label") {
