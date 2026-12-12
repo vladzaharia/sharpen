@@ -386,6 +386,30 @@ try {
       true,
       `${name}: focus stays where the person put it`,
     );
+    if (name === "phone") {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await resume();
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      const target = page.locator('[data-tour="hollows-availability"]');
+      await target.evaluate((node) => node.scrollIntoView({ block: "center" }));
+      await page.waitForFunction(() => {
+        const anchor = document
+          .querySelector('[data-tour="hollows-availability"]')
+          .getBoundingClientRect();
+        const coach = document.querySelector(".coach").getBoundingClientRect();
+        const bar = document.querySelector(".app-nav").getBoundingClientRect();
+        return (
+          (coach.top >= anchor.bottom || coach.bottom <= anchor.top) &&
+          coach.bottom <= bar.top &&
+          document.documentElement.scrollWidth <= innerWidth
+        );
+      });
+      await shot("double");
+      await target.click();
+      await page.locator('[role="dialog"]:not(.coach)').waitFor();
+    }
     console.log(`${name}: demo tour passed`);
     await context.close();
   }

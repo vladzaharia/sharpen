@@ -478,6 +478,20 @@ describe("coach card placement", () => {
       }
     }
   });
+  it("keeps the highlighted control reachable when the coach must scroll", () => {
+    const area = { left: 0, top: 74, width: 320, height: 349 };
+    for (const top of [134, 270]) {
+      const anchor = { left: 16, top, width: 288, height: 86 };
+      const p = placeCard(area, anchor, 470);
+      const end = p.top + (p.maxHeight ?? 470);
+      expect(p.top).toBeGreaterThanOrEqual(area.top);
+      expect(end).toBeLessThanOrEqual(area.top + area.height);
+      expect(p.maxHeight).toBeGreaterThan(72);
+      expect(p.top >= anchor.top + anchor.height || end <= anchor.top).toBe(
+        true,
+      );
+    }
+  });
   it("docks full width on a phone and points at the anchor on a desktop", () => {
     const phone = placeCard(
       { left: 0, top: 0, width: 390, height: 772 },

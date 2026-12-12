@@ -4315,20 +4315,48 @@
   }
   .tour-layer {
     position: fixed;
-    inset: 0 0 var(--toast-size);
+    inset: 0 0
+      calc(
+        var(--app-nav-clearance, env(safe-area-inset-bottom)) +
+        var(--toast-size)
+      );
     z-index: 19;
     pointer-events: none;
   }
+  @media (max-height: 42rem) {
+    html:not([data-toast]) .tour-layer {
+      inset-block-end: var(--app-nav-clearance, env(safe-area-inset-bottom));
+    }
+  }
   .coach {
+    --focus: var(--accent);
     position: absolute;
     display: grid;
-    gap: 0.6rem;
-    padding: 1rem;
-    background: var(--overlay);
-    border: 1px solid var(--line-strong);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+    padding: var(--space);
+    overscroll-behavior: contain;
+    scrollbar-color: var(--silver) var(--dark);
+    background: var(--ink);
+    color: var(--snow);
+    border: 1px solid var(--ink);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-overlay);
     pointer-events: auto;
+  }
+  .coach[data-side] {
+    container: tour-card / inline-size;
+  }
+  @container tour-card (inline-size < 14rem) {
+    .coach .coach-heading h2 {
+      font-size: var(--text-lg);
+    }
+  }
+  .coach .button--quiet {
+    color: var(--snow);
+  }
+  .coach .button--quiet:hover {
+    background: var(--dark);
   }
   .coach[aria-busy="true"] {
     opacity: 0.7;
@@ -4342,16 +4370,19 @@
   /* The close button keeps its full tap target without pushing the text down. */
   .coach-heading > .icon-button {
     flex: none;
-    margin-block: -0.7rem;
-    margin-inline-end: -0.6rem;
+    margin-block: -8px;
+    margin-inline-end: -8px;
   }
   .coach h2 {
     margin: 0;
-    font-size: var(--text-md);
+    font-size: var(--text-xl);
+    line-height: var(--leading-tight);
+    overflow-wrap: anywhere;
     outline: 0;
   }
   .coach p {
     margin: 0;
+    overflow-wrap: anywhere;
   }
   .coach-footer {
     display: flex;
@@ -4361,26 +4392,50 @@
     gap: 0.5rem;
   }
   .coach-position {
-    margin-right: auto;
-    color: var(--muted);
+    display: grid;
+    gap: var(--space-xs);
+    margin-inline-end: auto;
+    color: var(--silver);
     font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
-  /* The offer to take a tour sits in the page, after its content: not an overlay, so no shadow. */
+  .coach-position > span {
+    display: block;
+    min-inline-size: 3rem;
+    block-size: 3px;
+    background: var(--muted);
+  }
+  .coach-position i {
+    display: block;
+    block-size: 100%;
+    background: var(--accent);
+    transform-origin: left;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .coach-position i {
+      transition: transform 200ms ease-out;
+    }
+  }
   .coach--offer {
     position: static;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
     box-shadow: none;
-    margin-block-start: 1rem;
+    border: 0;
+    padding-inline: var(--space);
+  }
+  .coach--offer .coach-footer {
     margin-inline-start: auto;
-    inline-size: min(20rem, 100%);
   }
   .coach-arrow {
     position: absolute;
     inline-size: 0.9rem;
     block-size: 0.9rem;
     margin-inline-start: -0.45rem;
-    background: var(--overlay);
-    border-inline-start: 1px solid var(--line-strong);
-    border-block-start: 1px solid var(--line-strong);
+    background: var(--ink);
     transform: rotate(45deg);
   }
   .coach[data-side="below"] > .coach-arrow {
