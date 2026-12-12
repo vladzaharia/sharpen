@@ -275,14 +275,20 @@ export function MembershipActions({
           Add Sharpen
         </ExternalLink>
       )}
-      <Retry onClick={retry} />
+      <Retry onClick={retry} secondary={!!install} />
     </>
   );
 }
 
-function Retry({ onClick }: { onClick: () => void }) {
+function Retry({
+  onClick,
+  secondary,
+}: {
+  onClick: () => void;
+  secondary?: boolean;
+}) {
   return (
-    <Button variant="primary" onClick={onClick}>
+    <Button variant={secondary ? "secondary" : "primary"} onClick={onClick}>
       <RotateCw size={16} aria-hidden /> Retry
     </Button>
   );
@@ -400,7 +406,9 @@ function NoServers({
   profile,
   wanted,
   available,
+  denial,
 }: {
+  denial?: Error;
   installUrl?: string;
   retry: () => void;
   profile: boolean;
@@ -413,10 +421,17 @@ function NoServers({
   const navigate = useNavigate();
   return (
     <AccessCard
-      title={available.length ? "Server unavailable" : "No Sharpen servers"}
+      title={
+        denial
+          ? "Access required"
+          : available.length
+            ? "Server unavailable"
+            : "No Sharpen servers"
+      }
       onSignOut={signOut}
       signingOut={pending}
     >
+      {denial && <Notice tone="error">{denial.message}</Notice>}
       {!!available.length && (
         <SelectField
           label="Server"
@@ -450,6 +465,37 @@ function NoServers({
         </Link>
       )}
     </AccessCard>
+  );
+}
+
+/** The live profile can deny a server still present in a cached listing. The Worker
+ * drops its lists on denial. Read the current alternatives without selecting one. */
+function LostMembership({
+  guild,
+  denial,
+  retry,
+}: {
+  guild: string;
+  denial: Error;
+  retry: () => void;
+}) {
+  const members = useQuery({ ...serversQuery(true), refetchOnMount: "always" });
+  const refresh = useMembershipRefresh("servers", true);
+  if (members.error)
+    return <Problem error={members.error} retry={refresh} home={false} />;
+  if (!members.isFetchedAfterMount || !members.data) return <Pending page />;
+  return (
+    <NoServers
+      denial={denial}
+      wanted={guild}
+      available={members.data.servers.filter((server) => server.id !== guild)}
+      profile={false}
+      installUrl={members.data.installUrl}
+      retry={() => {
+        refresh();
+        retry();
+      }}
+    />
   );
 }
 
@@ -673,6 +719,14 @@ function WorkspaceScope() {
       location.replace(signInUrl(pathname + searchStr));
   }, [self, error, pathname, searchStr]);
 
+  if (
+    !embedded &&
+    guild &&
+    error === own.error &&
+    error instanceof ApiError &&
+    error.status === 403
+  )
+    return <LostMembership guild={guild} denial={error} retry={retry} />;
   if (error)
     return (
       <Problem

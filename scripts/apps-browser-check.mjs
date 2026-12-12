@@ -255,8 +255,13 @@ try {
     const context = await browser.newContext({ viewport: { width, height } });
     const page = await context.newPage();
     page.on("pageerror", (error) => failures.push(error.message));
-    await page.route(`${origin}/api/apps`, (route) =>
-      route.fulfill({ status: 503, json: { error: "Sharpen is unavailable" } }),
+    await page.route(`${origin}/api/apps**`, (route) =>
+      new URL(route.request().url()).searchParams.get("refresh") === "1"
+        ? route.fulfill({ json: cases.several })
+        : route.fulfill({
+            status: 503,
+            json: { error: "Sharpen is unavailable" },
+          }),
     );
     await page.route(`${origin}/apps`, async (route) =>
       route.fulfill({
@@ -267,6 +272,10 @@ try {
     await page.getByRole("alert").getByText("Sharpen is unavailable").waitFor();
     await page.getByRole("button", { name: "Retry" }).waitFor();
     await page.screenshot({ path: `${output}/launcher-error-${size}.png` });
+    await page.getByRole("button", { name: "Retry" }).click();
+    await page
+      .getByRole("link", { name: "My profile, Morgan Lee, number 00" })
+      .waitFor();
     await context.close();
   }
   await checkMembership();
@@ -288,6 +297,7 @@ async function checkMembership() {
   page.on("pageerror", (error) => failures.push(error.message));
   const harbor = { id: second, name: "Harbor Hockey", icon: serverIcon };
   let servers = [harbor];
+  let revoked = false;
   const scoped = [];
   const installUrl = "https://discord.invalid/install?client_id=1";
   await page.route(`${origin}/api/**`, (route) => {
@@ -309,9 +319,28 @@ async function checkMembership() {
         },
       });
     if (url.pathname === "/api/servers")
-      return route.fulfill({ json: { servers: [], installUrl } });
+      return route.fulfill({
+        json: {
+          servers: revoked
+            ? [
+                {
+                  id: first,
+                  name: "North Shore",
+                  manager: false,
+                  scheduler: true,
+                },
+              ]
+            : [],
+          installUrl,
+        },
+      });
     if (url.pathname === "/api/profile-servers")
       return route.fulfill({ json: { servers } });
+    if (url.pathname === "/api/profile" && revoked && guild === first)
+      return route.fulfill({
+        status: 403,
+        json: { error: "You don’t have access to this server." },
+      });
     if (url.pathname === "/api/profile")
       return route.fulfill({
         json: {
@@ -377,5 +406,21 @@ async function checkMembership() {
   await page.getByRole("button", { name: "Retry" }).click();
   await refreshed;
   await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
+  // A membership revoked after listing is denied by the live profile. Recovery
+  // must not request a replacement server's data until the person chooses it.
+  revoked = true;
+  await page.goto(`${origin}/sessions?guild=${first}`);
+  await page
+    .getByRole("heading", { name: "Access required", exact: true })
+    .waitFor();
+  const denied = scoped.findLastIndex(
+    ([, path, guild]) => path === "/api/profile" && guild === first,
+  );
+  assert.ok(denied >= 0);
+  assert.deepEqual(scoped.slice(denied), [["GET", "/api/profile", first]]);
+  assert.equal(await page.getByRole("combobox", { name: "Server" }).count(), 1);
+  await choose();
+  await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
+  assert.deepEqual(scoped[denied + 1], ["GET", "/api/profile", second]);
   await context.close();
 }
