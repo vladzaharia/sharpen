@@ -1440,7 +1440,10 @@ export async function installAdmin(page, origin) {
         : teamsOn
           ? route.fulfill({
               json: {
-                teams: [],
+                teams: [
+                  { id: team.id, name: "Ice Owls" },
+                  { id: "t-blue", name: "Blue Team" },
+                ],
                 manager: teamsManager,
                 players: playersNav,
                 games: true,
