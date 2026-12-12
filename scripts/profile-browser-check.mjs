@@ -399,6 +399,7 @@ const playoffSeason = (players) => ({
       {
         teamId: "t-blue",
         name: "Blue Team",
+        minimumGames: 8,
         forfeits: 0,
         forfeitRisk: 3,
         rosterSkaters: 12,

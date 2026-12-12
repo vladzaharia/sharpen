@@ -48,6 +48,7 @@ const playoffSeason = (seasonStates) => ({
       {
         teamId: "t-blue",
         name: "Ice Owls",
+        minimumGames: 8,
         forfeits: 0,
         forfeitRisk: 3,
         rosterSkaters: 11,
