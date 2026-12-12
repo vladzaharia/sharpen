@@ -175,6 +175,7 @@ export function hero(stage, now) {
     lineup:
       stage === "day" || stage === "started"
         ? {
+            slot: "L2W1",
             label: "L2",
             mates: [
               { personId: "p3", name: "Jo Park", numeral: "7", position: "C" },

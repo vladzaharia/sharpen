@@ -653,6 +653,7 @@ function lineupFor(ctx: PlayerCtx, row: Row, hidden: boolean): Hero["lineup"] {
           }));
   const starter = filled.find((s) => s.slot === "G1");
   return {
+    slot: mine.slot,
     label: `${kind === "line" ? "L" : kind === "pair" ? "D" : "G"}${n}`,
     mates,
     goalie: starter

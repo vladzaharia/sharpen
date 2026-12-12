@@ -142,6 +142,8 @@ export type Hero = {
   until: number | null;
   /** Player app fields: my place in the published lineup of a game not yet final; null with no published lineup, no place on the ice, or when I am only asked to sub. */
   lineup?: {
+    /** My published slot only. Older clients may have cached a line without it. */
+    slot?: string;
     /** "L2", "D1", "G1". */
     label: string;
     /** The others on my line or pair. */
