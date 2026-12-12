@@ -1,0 +1,71 @@
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const suites = [
+  "browser-check",
+  "modules-browser-check",
+  "settings-browser-check",
+  "setup-browser-check",
+  "profile-browser-check",
+  "apps-browser-check",
+  "hosts-browser-check",
+  "gameday-browser-check",
+  "rules-browser-check",
+  "tour-browser-check",
+  "tour-content-browser-check",
+  "platform-browser-check",
+  "site-browser-check",
+  "install-browser-check",
+  "player-browser-check",
+  "scan-browser-check",
+  "docs-browser-check",
+];
+
+const groups = {
+  profile: { suites: ["profile-browser-check"] },
+  "gameday-1": {
+    suites: [
+      "gameday-browser-check",
+      "modules-browser-check",
+      "apps-browser-check",
+    ],
+    gameDayShard: "1/2",
+  },
+  "gameday-2": {
+    suites: ["gameday-browser-check", "docs-browser-check"],
+    gameDayShard: "2/2",
+  },
+};
+
+const [first, second] = process.argv.slice(2);
+const list = first === "--list";
+const group = (list ? second : first) ?? "all";
+const named = new Set(Object.values(groups).flatMap((entry) => entry.suites));
+let plan;
+if (group === "all") plan = { suites };
+else if (group === "rest")
+  plan = { suites: suites.filter((suite) => !named.has(suite)) };
+else if (Object.hasOwn(groups, group)) plan = groups[group];
+else throw new Error(`Unknown browser check group "${group}"`);
+
+if (list) {
+  console.log(JSON.stringify(plan));
+} else {
+  const ci = process.env.GITHUB_ACTIONS === "true";
+  for (const suite of plan.suites) {
+    const env =
+      suite === "gameday-browser-check" && plan.gameDayShard
+        ? { ...process.env, GAMEDAY_SHARD: plan.gameDayShard }
+        : process.env;
+    const script = fileURLToPath(new URL(`./${suite}.mjs`, import.meta.url));
+    if (ci) console.log(`::group::${suite}`);
+    const { status, error, signal } = spawnSync(process.execPath, [script], {
+      env,
+      stdio: "inherit",
+    });
+    if (ci) console.log("::endgroup::");
+    if (error) throw error;
+    if (signal) console.error(`${suite} stopped with ${signal}`);
+    if (status !== 0) process.exit(status ?? 1);
+  }
+}

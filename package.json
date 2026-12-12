@@ -22,7 +22,7 @@
     "format": "biome check --write .",
     "test": "vitest run && vitest run --mode broken",
     "sim:lineups": "vitest run --config vitest.sim.config.ts",
-    "test:browser": "node scripts/browser-check.mjs && node scripts/modules-browser-check.mjs && node scripts/settings-browser-check.mjs && node scripts/setup-browser-check.mjs && node scripts/profile-browser-check.mjs && node scripts/apps-browser-check.mjs && node scripts/hosts-browser-check.mjs && node scripts/gameday-browser-check.mjs && node scripts/rules-browser-check.mjs && node scripts/tour-browser-check.mjs && node scripts/tour-content-browser-check.mjs && node scripts/platform-browser-check.mjs && node scripts/site-browser-check.mjs && node scripts/install-browser-check.mjs && node scripts/player-browser-check.mjs && node scripts/scan-browser-check.mjs && node scripts/docs-browser-check.mjs",
+    "test:browser": "node scripts/run-browser-checks.mjs",
     "check": "npm run check:static && npm test && npm run build",
     "check:static": "npm run lint && node scripts/check-module-reads.mjs && node scripts/check-league-sources.mjs && node scripts/check-rink-sources.mjs && node scripts/check-tours.mjs && node scripts/check-team-color.mjs && npm run typecheck",
     "register": "node --env-file-if-exists=.env scripts/register.ts",
