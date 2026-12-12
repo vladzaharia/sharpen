@@ -270,7 +270,7 @@ export default async function ({ browser, origin, output }) {
           .getByRole("button", { name: "I'm in", exact: true })
           .waitFor();
         await section
-          .getByRole("button", { name: "Can't", exact: true })
+          .getByRole("button", { name: "Can't play", exact: true })
           .waitFor();
         assert.equal(
           await page.getByText("Can you sub?", { exact: true }).count(),

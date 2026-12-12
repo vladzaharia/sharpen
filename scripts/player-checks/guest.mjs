@@ -208,10 +208,10 @@ export default async function ({ browser, origin, output }) {
     await page.waitForFunction(
       () =>
         [...document.querySelectorAll("button")].filter(
-          (b) => ["I'm in", "Can't"].includes(b.textContent) && b.disabled,
+          (b) => ["I'm in", "Can't play"].includes(b.textContent) && b.disabled,
         ).length === 2,
     );
-    await button("Can't").dispatchEvent("click");
+    await button("Can't play").dispatchEvent("click");
     resolve();
     await page.getByText(/Subbing · Goalie/).waitFor();
     state.unplaced = false;
@@ -239,8 +239,8 @@ export default async function ({ browser, origin, output }) {
     ["taken", "I'm in", "Spot already filled."],
     ["closed", "I'm in", "Invitation closed."],
     ["passed", "I'm in", "Passed on Thursday."],
-    ["passed", "Can't", "Passed on Thursday."],
-    ["subbing", "Can't", "Subbing Thursday."],
+    ["passed", "Can't play", "Passed on Thursday."],
+    ["subbing", "Can't play", "Subbing Thursday."],
   ]) {
     const { page, context, state, goto, button } = await open(
       browser,
