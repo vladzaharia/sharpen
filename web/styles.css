@@ -164,7 +164,11 @@
       var(--app-header-y)
     );
     --utility-height: var(--app-header-height);
-    --toast-size: min(32dvh, max(74px, 4.5rem));
+    --toast-size: min(
+      32dvh,
+      max(74px, 4.5rem),
+      calc(var(--layer-height, 100dvh) * 0.32)
+    );
   }
   /* The public bot, emoji and policy pages keep their original artwork and typography. */
   :root:has(body > .site-top) {
@@ -1153,7 +1157,9 @@
   }
   .avatar {
     border-radius: 50%;
-    font-size: var(--text-sm);
+    white-space: nowrap;
+    line-height: 1;
+    overflow: hidden;
     font-weight: var(--weight-strong);
   }
   .team-name {
@@ -1194,34 +1200,30 @@
     text-align: center;
   }
 
-  /* Layers: Modal, Sheet and ConfirmDialog */
+  /* The top of the visible viewport is free for one receipt, including
+     when the keyboard opens. A receipt cannot displace a dialog footer. */
   .scrim {
     position: fixed;
     inset: 0;
     z-index: 20;
     background: var(--scrim);
   }
-  /* On a phone a full-height layer ends above the toast lane, so the lane is opaque: no page shows below it. */
-  @media (max-width: 600px) {
-    html:has(.sheet-viewport)::after {
-      content: "";
-      position: fixed;
-      z-index: 20;
-      inset: auto 0 0;
-      block-size: var(--toast-size);
-      background: var(--background);
-    }
-  }
   .modal-viewport,
   .sheet-viewport {
+    --top-space: calc(var(--toast-size) + max(12px, env(safe-area-inset-top)));
     position: fixed;
-    inset: 0 0 var(--toast-size);
+    inset: calc(var(--layer-top, 0px) + var(--top-space)) 0 auto;
+    block-size: calc(var(--layer-height, 100dvh) - var(--top-space));
     z-index: 21;
     display: grid;
-    align-items: start;
-    justify-items: center;
-    padding: max(0.75rem, 6dvh) 0.75rem 0.75rem;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+    padding: 0 var(--pad) min(8dvh, var(--top-space));
     pointer-events: none;
+  }
+  .sheet-viewport {
+    justify-items: end;
+    padding-inline-end: max(16px, env(safe-area-inset-right));
   }
   .modal,
   .sheet {
@@ -1229,21 +1231,20 @@
     display: flex;
     flex-direction: column;
     inline-size: min(100%, 34rem);
-    max-block-size: calc(
-      100dvh -
-      var(--toast-size) -
-      max(0.75rem, 6dvh) -
-      0.75rem
-    );
+    min-block-size: 0;
+    max-block-size: 100%;
     overflow: auto;
     overscroll-behavior: contain;
-    scroll-padding-block: 4.5rem;
-    padding: 0 var(--layer-pad);
+    scroll-padding-block: calc(var(--control-height) + 24px);
+    padding-inline: var(--layer-pad);
     background: var(--overlay);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
+    color: var(--ink);
+    border-radius: calc(var(--radius-panel) + 4px);
     box-shadow: var(--shadow-sheet);
     outline: 0;
+  }
+  .sheet {
+    inline-size: min(100%, 30rem);
   }
   .modal--wide {
     inline-size: min(100%, 45rem);
@@ -1251,174 +1252,137 @@
   .modal--confirm {
     inline-size: min(100%, 26rem);
   }
+  .layer-heading,
+  .layer-body,
+  .layer-footer {
+    flex: none;
+    min-inline-size: 0;
+  }
   .layer-heading {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 2;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
     align-items: center;
     margin-inline: calc(-1 * var(--layer-pad));
-    padding: 0.6rem 0.5rem 0.6rem var(--layer-pad);
+    padding: 10px 10px 10px var(--layer-pad);
     background: var(--overlay);
     border-block-end: 1px solid var(--line);
   }
-  .layer-heading > h2 {
-    overflow-wrap: anywhere;
+  .layer-heading .icon-button {
+    background: var(--well);
+    border-radius: 50%;
+  }
+  .layer-heading .icon-button:hover {
+    background: var(--rule);
   }
   .layer-body {
-    flex: 1 0 auto;
     align-content: start;
     padding-block: var(--layer-pad);
+    overflow-wrap: anywhere;
   }
-  /* A footer, or a form whose last child is its submit, sticks to the bottom. */
-  .layer-footer,
-  .layer-body > form > :is(.actions, .button):last-child {
-    position: sticky;
-    inset-block-end: var(--layer-pad);
-    z-index: 2;
-    box-shadow: 0 0 0 var(--layer-pad) var(--overlay);
+  .layer-body:empty {
+    display: none;
   }
   .layer-footer {
-    inset-block-end: 0;
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
     gap: var(--space-sm);
     margin-inline: calc(-1 * var(--layer-pad));
-    padding: 0.75rem var(--layer-pad);
+    padding: 14px var(--layer-pad);
     background: var(--overlay);
     border-block-start: 1px solid var(--line);
-    box-shadow: none;
   }
-  .layer-body:has(+ .layer-footer) {
-    padding-block-end: var(--layer-pad);
-  }
-  .layer-footer > .button {
-    flex: 1 1 8rem;
-  }
-  .layer-body > form > .actions:last-child {
-    background: var(--overlay);
-  }
+  .layer-footer > .button,
   .layer-body > form > .actions:last-child > .button {
     flex: 1 1 8rem;
   }
+  .modal--confirm .layer-heading {
+    border: 0;
+  }
   .modal--confirm .layer-body {
-    padding-block-end: 0;
+    padding-block: 0;
   }
   .modal--confirm .layer-footer {
-    border-block-start: 0;
+    border: 0;
     padding-block: var(--layer-pad);
   }
+  /* Leave the entire interior scrollable on short screens and at high text zoom. */
+  @media (min-height: 480px) {
+    .layer-heading,
+    .layer-footer {
+      position: sticky;
+      z-index: 2;
+    }
+    .layer-heading {
+      inset-block-start: 0;
+    }
+    .layer-footer {
+      inset-block-end: 0;
+    }
+  }
   @media (max-width: 600px) {
-    .modal-viewport {
+    .modal-viewport,
+    .sheet-viewport {
       padding: 0;
-    }
-    .modal,
-    .modal--wide {
-      inline-size: 100%;
-      block-size: calc(100dvh - var(--toast-size));
-      max-block-size: calc(100dvh - var(--toast-size));
-      border: 0;
-      border-radius: 0;
-      padding-inline: max(var(--layer-pad), env(safe-area-inset-left))
-        max(var(--layer-pad), env(safe-area-inset-right));
-    }
-    .modal .layer-heading {
-      padding-block-start: max(0.6rem, env(safe-area-inset-top));
-    }
-    .modal--confirm {
-      block-size: auto;
-      align-self: end;
-      border-block-start: 1px solid var(--line);
-      border-radius: var(--radius-panel) var(--radius-panel) 0 0;
-      padding-block-end: env(safe-area-inset-bottom);
-    }
-    .modal-viewport:has(.modal--confirm) {
       align-items: end;
     }
-  }
-
-  /* Sheet: full height on phones, a side panel from 600px up. */
-  .sheet-viewport {
-    padding: 0;
-    inset-block-end: calc(var(--sheet-bottom, 0px) + var(--toast-size));
-    align-items: stretch;
-    justify-items: end;
-  }
-  .sheet {
-    inline-size: min(100%, 32rem);
-    block-size: calc(var(--sheet-height, 100dvh) - var(--toast-size));
-    max-block-size: calc(var(--sheet-height, 100dvh) - var(--toast-size));
-    border-block: 0;
-    border-inline-end: 0;
-    border-radius: 0;
-    padding: 0 max(var(--layer-pad), env(safe-area-inset-right))
-      env(safe-area-inset-bottom) var(--layer-pad);
-  }
-  .sheet .layer-heading {
-    padding-block-start: max(0.6rem, env(safe-area-inset-top));
-  }
-  @media (max-width: 600px) {
+    .modal,
     .sheet {
       inline-size: 100%;
-      border: 0;
-      padding-inline-start: max(var(--layer-pad), env(safe-area-inset-left));
+      padding-inline: max(var(--layer-pad), env(safe-area-inset-left))
+        max(var(--layer-pad), env(safe-area-inset-right));
+      padding-block-end: env(safe-area-inset-bottom);
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
     }
   }
 
-  /* Toast lane: a receipt owns a strip at the bottom of the screen while it shows. Page content
-     scrolls under the strip (it is opaque) and every full-height Modal and Sheet always ends above
-     it, whether or not a toast shows, so nothing moves when one arrives and no control sits behind it. */
+  /* Only the visible receipt occupies space or receives pointer events. */
   .toast-viewport {
     position: fixed;
     z-index: 60;
-    inset: auto 0 0;
-    block-size: var(--toast-size);
-    box-sizing: border-box;
-    display: grid;
-    align-items: center;
-    justify-items: center;
-    margin: 0;
-    padding: 0.5rem 0.5rem max(0.5rem, env(safe-area-inset-bottom));
-    background: var(--background);
-    overflow: clip;
+    inset: auto 0
+      max(
+        12px,
+        calc(var(--app-nav-clearance, env(safe-area-inset-bottom)) + 8px)
+      );
+    inline-size: min(calc(100% - 16px), 26rem);
+    margin-inline: auto;
     outline: 0;
+    background: var(--overlay);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-overlay);
   }
   html:not([data-toast]) .toast-viewport {
     display: none;
   }
-  /* Over a dialog the scrim already blocks the page, so the lane is clear. */
   html:has(.scrim) .toast-viewport {
-    background: transparent;
+    inset-block: calc(
+        var(--layer-top, 0px) +
+        max(6px, env(safe-area-inset-top))
+      )
+      auto;
   }
   .toast {
     display: flex;
     align-items: center;
     gap: var(--space-sm);
-    inline-size: min(100%, 24rem);
-    max-block-size: 100%;
-    min-block-size: calc(var(--control-height) + 0.5rem);
-    padding: 0.25rem 0.25rem 0.25rem 0.9rem;
+    min-block-size: min(var(--toast-size), calc(var(--control-height) + 10px));
+    max-block-size: var(--toast-size);
+    padding: 4px 4px 4px 14px;
     background: var(--overlay);
-    color: var(--ink);
     border: 1px solid var(--line);
-    border-inline-start: 3px solid var(--accent);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-overlay);
-  }
-  .toast--error {
-    border-inline-start-color: var(--danger);
+    border-radius: inherit;
+    color: var(--ink);
+    pointer-events: auto;
+    outline-offset: -3px;
   }
   .toast > svg {
     flex: none;
-    color: var(--accent-ink);
+    color: var(--completed);
   }
   .toast--error > svg {
     color: var(--danger);
-  }
-  .toast--neutral {
-    border-inline-start-color: var(--line);
   }
   .toast--neutral > svg {
     color: var(--muted);
@@ -1426,37 +1390,41 @@
   .toast-title {
     flex: 1 1 auto;
     min-inline-size: 0;
+    max-block-size: min(3lh, calc(var(--toast-size) - 10px));
+    touch-action: pan-y pinch-zoom;
+    outline-offset: 1px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
     margin: 0;
-    font-family: var(--font-body);
-    font-size: var(--text-md);
-    font-weight: var(--weight-regular);
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    font: var(--weight-strong) var(--text-action) / 1.32 var(--body);
+    letter-spacing: var(--body-tracking);
+    word-spacing: normal;
+    text-wrap: pretty;
   }
   @media (min-width: 851px) {
     .toast-viewport {
-      inset-inline-start: auto;
-      inline-size: 26rem;
-      max-inline-size: 100%;
-      justify-items: end;
-      padding-inline: 1rem;
+      inset-inline: auto var(--pad);
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .toast {
-      transition:
-        opacity 160ms ease-out,
-        translate 160ms ease-out;
+    .scrim {
+      transition: opacity 160ms ease-out;
     }
-    .toast[data-starting-style],
-    .toast[data-ending-style] {
+    .scrim:is([data-starting-style], [data-ending-style]) {
       opacity: 0;
-      translate: 0 0.5rem;
+    }
+    .toast > svg,
+    .notice--success > svg {
+      animation: outcome 200ms ease-out;
+    }
+    @keyframes outcome {
+      from {
+        opacity: 0.3;
+        scale: 0.8;
+      }
     }
   }
-
   /* Scanner review */
   .scan-instructions {
     display: grid;
@@ -1548,36 +1516,6 @@
   @media (max-height: 600px) {
     .scan-ring img {
       inline-size: 4rem;
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .modal,
-    .sheet {
-      transition:
-        opacity 160ms ease-out,
-        translate 180ms ease-out;
-    }
-    .modal[data-starting-style],
-    .modal[data-ending-style] {
-      opacity: 0;
-      translate: 0 0.75rem;
-    }
-    .sheet[data-starting-style],
-    .sheet[data-ending-style] {
-      translate: 1.6rem 0;
-      opacity: 0;
-    }
-    .scrim {
-      transition: opacity 160ms ease-out;
-    }
-    .scrim:is([data-starting-style], [data-ending-style]) {
-      opacity: 0;
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) and (max-width: 600px) {
-    .sheet[data-starting-style],
-    .sheet[data-ending-style] {
-      translate: 0 1.6rem;
     }
   }
   @media (forced-colors: active) {
@@ -3278,7 +3216,6 @@
     .sheet--setup {
       inline-size: min(100%, 28rem);
       block-size: auto;
-      min-block-size: 24rem;
       max-block-size: min(100%, 40rem);
       border: 1px solid var(--line);
       border-radius: var(--radius-panel);
@@ -4678,8 +4615,14 @@
 
 /* dashboard shell: team control, rail nav, phone tab bar */
 @layer features {
-  .app-shell {
-    --tab-bar-height: 68px;
+  @media (max-width: 720px) {
+    :root:has(.tab-bar) {
+      --tab-bar-height: max(68px, 4.6rem);
+      --app-nav-clearance: calc(
+        var(--tab-bar-height) +
+        env(safe-area-inset-bottom)
+      );
+    }
   }
   /* The member shell keeps its own header and Menu, from 850 px down. */
   @media (max-width: 850px) {
@@ -5425,9 +5368,6 @@
   }
 
   /* Sheet rows keep their own height; a tall sheet scrolls instead of squeezing rows into each other. */
-  .sheet:has(.history-row) > * {
-    flex-shrink: 0;
-  }
   .history-row.player-pick {
     align-items: start;
   }

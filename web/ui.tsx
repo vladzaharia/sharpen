@@ -45,7 +45,9 @@ export type Tone = "neutral" | "warning" | "success" | "error";
 
 /* Toasts: one region for receipts, so nothing is inserted inline. */
 
-const toastManager = Toast.createToastManager();
+type Receipt = { order: number };
+const toastManager = Toast.createToastManager<Receipt>();
+let receiptOrder = 0;
 
 // The provider's limit only hides older messages. Giving an operation a
 // stable id replaces its actual message and timer, even across re-renders.
@@ -59,12 +61,13 @@ export function toast(
   scope = "",
 ) {
   const id = receiptId(scope);
+  const order = ++receiptOrder;
   const show = () => {
     toastManager.add({
       id,
       title,
       type: tone,
-      priority: tone === "error" ? "high" : "low",
+      data: { order },
       timeout: tone === "error" ? 0 : 5000,
     });
   };
@@ -124,8 +127,37 @@ function useInlineFailure(message: unknown) {
   }, [text]);
 }
 
+function ReceiptTitle() {
+  const title = useRef<HTMLHeadingElement>(null);
+  const [scrollable, setScrollable] = useState(false);
+  useLayoutEffect(() => {
+    const node = title.current;
+    if (!node) return;
+    const measure = () => setScrollable(node.scrollHeight > node.clientHeight);
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <Toast.Title
+      className="toast-title"
+      ref={title}
+      tabIndex={scrollable ? 0 : undefined}
+      data-base-ui-swipe-ignore=""
+      onKeyDown={(event) => {
+        if (!scrollable || (event.key !== "Home" && event.key !== "End"))
+          return;
+        event.preventDefault();
+        const node = event.currentTarget;
+        node.scrollTop = event.key === "Home" ? 0 : node.scrollHeight;
+      }}
+    />
+  );
+}
+
 function ToastRegion() {
-  const { toasts } = Toast.useToastManager();
+  const { toasts } = Toast.useToastManager<Receipt>();
   useSyncExternalStore(
     (listener) => {
       inlineListeners.add(listener);
@@ -137,13 +169,19 @@ function ToastRegion() {
     item.type === "error" &&
     typeof item.title === "string" &&
     inline.has(item.title);
-  const showing = toasts.some((item) => !repeated(item));
+  // Base UI updates an existing id in its old array slot. A retry can be
+  // newer than the first element. Keep one visible receipt and retain the
+  // others until their timers expire, they resolve, or the person dismisses them.
+  const current = toasts
+    .filter((item) => item.transitionStatus !== "ending" && !repeated(item))
+    .sort((a, b) => (b.data?.order ?? 0) - (a.data?.order ?? 0))[0];
+  const showing = !!current;
   useEffect(() => {
     for (const item of toasts)
       if (item.transitionStatus !== "ending" && repeated(item))
         toastManager.close(item.id);
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.toggleAttribute("data-toast", showing);
     return () => {
       document.documentElement.removeAttribute("data-toast");
@@ -152,37 +190,65 @@ function ToastRegion() {
   return (
     <Toast.Portal>
       <Toast.Viewport className="toast-viewport" aria-label="Notifications">
-        {toasts.map((item) => (
-          <Toast.Root
-            hidden={repeated(item)}
-            key={item.id}
-            toast={item}
-            className={`toast toast--${item.type ?? "success"}`}
-            role={item.type === "error" ? "alert" : "status"}
-          >
-            {item.type === "error" ? (
-              <AlertCircle size={18} aria-hidden />
-            ) : item.type === "neutral" ? (
-              <Info size={18} aria-hidden />
-            ) : (
-              <CheckCircle2 size={18} aria-hidden />
-            )}
-            <Toast.Title className="toast-title" />
-            <Toast.Close
-              render={
-                <IconButton label="Dismiss" variant="quiet">
-                  <X size={17} aria-hidden />
-                </IconButton>
-              }
-            />
-          </Toast.Root>
-        ))}
+        {toasts.map((item) =>
+          item !== current ? (
+            // A mounted root completes Base UI's removal when its timer ends.
+            <Toast.Root key={item.id} hidden role="presentation" toast={item} />
+          ) : (
+            <Toast.Root
+              key={item.id}
+              toast={item}
+              className={`toast toast--${item.type ?? "success"}`}
+              role={item.type === "error" ? "alert" : "status"}
+            >
+              {item.type === "error" ? (
+                <AlertCircle size={18} aria-hidden />
+              ) : item.type === "neutral" ? (
+                <Info size={18} aria-hidden />
+              ) : (
+                <CheckCircle2 size={18} aria-hidden />
+              )}
+              <ReceiptTitle key={item.data?.order} />
+              <Toast.Close
+                aria-hidden={false}
+                render={
+                  <IconButton label="Dismiss" variant="quiet">
+                    <X size={17} aria-hidden />
+                  </IconButton>
+                }
+              />
+            </Toast.Root>
+          ),
+        )}
       </Toast.Viewport>
     </Toast.Portal>
   );
 }
 
+/** Keep dialogs, sheets and receipts in the same visible area above an on-screen keyboard. */
+function useLayerViewport() {
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement.style;
+    const update = () => {
+      root.setProperty("--layer-top", `${viewport.offsetTop}px`);
+      root.setProperty("--layer-height", `${viewport.height}px`);
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+      root.removeProperty("--layer-top");
+      root.removeProperty("--layer-height");
+    };
+  }, []);
+}
+
 export function ComponentProvider({ children }: { children: ReactNode }) {
+  useLayerViewport();
   return (
     <CSPProvider disableStyleElements>
       <Toast.Provider
@@ -650,7 +716,11 @@ export function Avatar({
       onError={() => setFailed(src)}
     />
   ) : (
-    <span className="avatar" aria-hidden style={{ width: size, height: size }}>
+    <span
+      className="avatar"
+      aria-hidden
+      style={{ width: size, height: size, fontSize: size * 0.43 }}
+    >
       {initials || "–"}
     </span>
   );
@@ -1005,8 +1075,7 @@ export function HollowSelect({
 
 const FIELD =
   "input:not([type='hidden'], [type='checkbox'], [type='radio'], :disabled), select:not(:disabled), textarea:not(:disabled), [role='combobox']:not([data-disabled])";
-const PRIMARY =
-  ".button--primary:not(:disabled), .button--danger:not(:disabled)";
+const PRIMARY = ".button--primary:not(:disabled), .button--ink:not(:disabled)";
 
 /** The first field, else the primary action; on touch, never a text field. */
 function firstTarget(
@@ -1055,6 +1124,7 @@ function CloseButton({
 
 export function Modal({
   title,
+  titleContent,
   children,
   onClose,
   busy = false,
@@ -1081,7 +1151,10 @@ export function Modal({
             }
           >
             <header className="layer-heading">
-              <Dialog.Title>{title}</Dialog.Title>
+              <Dialog.Title className={titleContent ? "sr-only" : undefined}>
+                {title}
+              </Dialog.Title>
+              {titleContent}
               <Dialog.Close render={<CloseButton busy={busy} />} />
             </header>
             <div className="layer-body stack" ref={body}>
@@ -1131,7 +1204,9 @@ export function ConfirmDialog({
       onClose={onClose}
       busy={busy}
       className="modal--confirm"
-      initialFocus={tone === "danger" ? cancelButton : confirmButton}
+      initialFocus={
+        tone === "danger" || disabled ? cancelButton : confirmButton
+      }
       footer={
         <>
           <Button ref={cancelButton} onClick={onClose} disabled={busy}>
@@ -1164,29 +1239,7 @@ export function Sheet({
   initialFocus,
   className = "",
 }: LayerProps) {
-  const geometry = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    const node = geometry.current;
-    if (!viewport || !node) return;
-    function update() {
-      if (!viewport || !node) return;
-      const bottom = Math.max(
-        0,
-        window.innerHeight - (viewport.height + viewport.offsetTop),
-      );
-      node.style.setProperty("--sheet-bottom", `${bottom}px`);
-      node.style.setProperty("--sheet-height", `${viewport.height}px`);
-    }
-    update();
-    viewport.addEventListener("resize", update);
-    viewport.addEventListener("scroll", update);
-    return () => {
-      viewport.removeEventListener("resize", update);
-      viewport.removeEventListener("scroll", update);
-    };
-  }, []);
   return (
     <Drawer.Root
       open
@@ -1196,7 +1249,7 @@ export function Sheet({
     >
       <Drawer.Portal>
         <Drawer.Backdrop className="scrim" />
-        <Drawer.Viewport className="sheet-viewport" ref={geometry}>
+        <Drawer.Viewport className="sheet-viewport">
           <Drawer.Popup
             className={`sheet ${className}`}
             initialFocus={
