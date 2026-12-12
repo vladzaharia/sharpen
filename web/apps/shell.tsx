@@ -4,11 +4,25 @@ import {
   type LinkComponentProps,
   useSearch,
 } from "@tanstack/react-router";
-import { ChevronLeft, LayoutGrid } from "lucide-react";
-import type { ReactNode } from "react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  CircleUserRound,
+  LayoutGrid,
+} from "lucide-react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { MY_APPS } from "../../src/copy";
-import { APP_NAMES, type AppId, appMarkPath } from "../../src/core/app-names";
-import { Crest } from "../brand";
+import {
+  APP_NAMES,
+  type AppId,
+  interfaceMarkPath,
+} from "../../src/core/app-names";
+import { Crest, JerseyDisc } from "../brand";
 import { appsQuery } from "../client";
 import { Sheet } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
@@ -17,8 +31,146 @@ export type GameBack = {
   to: "/apps/gameday";
   search: Record<string, string | undefined>;
 };
-
 export type HeaderTeam = { name: string; logo?: string | null };
+type Interface = AppId | "launcher";
+type Destination = Pick<LinkComponentProps<"a">, "to" | "search">;
+
+/** One set of links, in the header when it fits and at the foot on smaller screens. */
+export function AppNav({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  const nav = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const element = nav.current;
+    if (!element) return;
+    // The actual height includes the safe area and any line wraps at larger text sizes.
+    const root = document.documentElement;
+    const measure = () => {
+      const height =
+        getComputedStyle(element).position === "fixed"
+          ? element.offsetHeight
+          : 0;
+      root.style.setProperty("--app-nav-clearance", `${height}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--app-nav-clearance");
+    };
+  }, []);
+  return (
+    <nav className="app-nav" aria-label={label} ref={nav}>
+      {children}
+    </nav>
+  );
+}
+
+/** Put inside a context button or link when the user can change the selection. */
+export function HeaderTeamLabel({
+  team,
+  switchable = false,
+}: {
+  team: HeaderTeam;
+  switchable?: boolean;
+}) {
+  return (
+    <span className="header-team" title={team.name}>
+      <Crest
+        team={{ name: team.name, logoUrl: team.logo }}
+        size={22}
+        decorative
+      />
+      <span>{team.name}</span>
+      {switchable && <ChevronDown size={15} aria-hidden />}
+    </span>
+  );
+}
+
+/** The account trigger owns its accessible name and destination. */
+export function HeaderIdentity({ number }: { number?: string | null }) {
+  return number ? (
+    <JerseyDisc number={number} size={32} />
+  ) : (
+    <CircleUserRound size={22} aria-hidden />
+  );
+}
+
+function AppSwitcher({
+  app,
+  home,
+  available,
+  onSwitch,
+}: {
+  app: Interface;
+  home?: Destination;
+  available: boolean;
+  onSwitch?: () => void;
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const name = app === "launcher" ? "Sharpen" : APP_NAMES[app];
+  const mark = (
+    <>
+      <img
+        className="app-header-mark"
+        src={interfaceMarkPath(app, "snow")}
+        width="28"
+        height="28"
+        alt=""
+      />
+      <strong>{name}</strong>
+    </>
+  );
+  const caret = <ChevronDown size={15} aria-hidden />;
+  const appsLink = (
+    <Link
+      className={home ? "app-switch" : "app-wordmark"}
+      aria-label={MY_APPS}
+      title={MY_APPS}
+      to="/apps"
+      search={scopedSearch(search, guild, { from: "app" })}
+    >
+      {!home && mark}
+      {caret}
+    </Link>
+  );
+  return (
+    <div className="app-switcher">
+      {home && (
+        <Link
+          className="utility-brand app-wordmark"
+          aria-label={name}
+          {...home}
+        >
+          {mark}
+        </Link>
+      )}
+      {onSwitch ? (
+        <button
+          type="button"
+          className={home ? "app-switch" : "app-wordmark"}
+          aria-label={MY_APPS}
+          title={MY_APPS}
+          aria-haspopup="dialog"
+          onClick={onSwitch}
+        >
+          {!home && mark}
+          {caret}
+        </button>
+      ) : available ? (
+        appsLink
+      ) : (
+        !home && <span className="app-wordmark">{mark}</span>
+      )}
+    </div>
+  );
+}
 
 export function AppHeader({
   app,
@@ -28,19 +180,29 @@ export function AppHeader({
   children,
   utility,
   home,
+  onSwitch,
+  nav,
+  context,
+  identity,
 }: {
-  app: AppId;
+  app: Interface;
   title?: string;
   team?: HeaderTeam;
   back?: GameBack;
   children?: ReactNode;
   utility?: boolean;
-  home?: Pick<LinkComponentProps<"a">, "to" | "search">;
+  home?: Destination;
+  onSwitch?: () => void;
+  nav?: ReactNode;
+  context?: ReactNode;
+  identity?: ReactNode;
 }) {
   const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
   const staff = app === "dashboard" || app === "sharpening";
-  const { data } = useQuery({ ...appsQuery(), enabled: !back || staff });
+  const { data } = useQuery({
+    ...appsQuery(),
+    enabled: staff && !selected && context === undefined,
+  });
   const teams = staff
     ? data?.apps
         .find((item) => item.id === app)
@@ -49,21 +211,14 @@ export function AppHeader({
   const team = selected ?? (teams?.length === 1 ? teams[0] : undefined);
   const title = team?.name ?? (teams && teams.length > 1 ? "Home" : fallback);
   const Heading = utility ? "span" : "h1";
-  const mark = (
-    <img
-      className="app-header-mark"
-      src={appMarkPath(app)}
-      width="28"
-      height="28"
-      alt={title === APP_NAMES[app] ? "" : APP_NAMES[app]}
-    />
-  );
+  // Even a single app can have multiple servers and an account page.
+  const switchable = app !== "launcher";
   return (
     <header
       className={utility ? "app-header utility" : "app-header"}
       data-tour-clear
     >
-      {back ? (
+      {back && (
         <Link
           className="button button--quiet icon-button"
           aria-label="Back"
@@ -72,47 +227,78 @@ export function AppHeader({
         >
           <ChevronLeft size={20} aria-hidden />
         </Link>
-      ) : data && data.apps.length > 1 ? (
-        <Link
-          className="button button--quiet icon-button"
-          aria-label={MY_APPS}
-          title={MY_APPS}
-          to="/apps"
-          search={scopedSearch(search, guild, { from: "app" })}
-        >
-          <ChevronLeft size={20} aria-hidden />
-        </Link>
-      ) : null}
-      {home ? (
-        <Link className="utility-brand" aria-label={APP_NAMES[app]} {...home}>
-          {mark}
-        </Link>
+      )}
+      <AppSwitcher
+        app={app}
+        home={home}
+        available={switchable}
+        onSwitch={onSwitch}
+      />
+      {nav}
+      {context !== undefined ? (
+        context && <div className="app-context">{context}</div>
       ) : (
-        mark
+        <>
+          {team && (
+            <Crest
+              team={{ name: team.name, logoUrl: team.logo }}
+              size={22}
+              decorative
+            />
+          )}
+          {title && (
+            <Heading
+              className={
+                app !== "launcher" && title === APP_NAMES[app]
+                  ? "sr-only"
+                  : "app-header-title"
+              }
+            >
+              {title}
+            </Heading>
+          )}
+        </>
       )}
-      {team && (
-        <Crest
-          team={{ name: team.name, logoUrl: team.logo }}
-          size={22}
-          decorative
-        />
-      )}
-      {title && <Heading className="app-header-title">{title}</Heading>}
       {children}
+      {identity && <div className="app-identity">{identity}</div>}
     </header>
   );
+}
+
+/** The page scrolls between the header and navigation. Use .app-content inside for inset sections. */
+export function AppPage({ className = "", ...props }: ComponentProps<"div">) {
+  return <div {...props} className={`app-page app-page--flow ${className}`} />;
 }
 
 export function AppSheetTitle({ app, title }: { app: AppId; title: string }) {
   return (
     <div className="app-sheet-title">
-      <img src={appMarkPath(app)} width="28" height="28" alt={APP_NAMES[app]} />
+      <img
+        src={interfaceMarkPath(app)}
+        width="28"
+        height="28"
+        alt={APP_NAMES[app]}
+      />
       <strong>{title}</strong>
     </div>
   );
 }
 
-/** The full-screen app frame: header, content, dock, and the bottom sheets. */
+function MyAppsLink() {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  return (
+    <Link
+      className="button button--secondary"
+      to="/apps"
+      search={scopedSearch(search, guild, { from: "app" })}
+    >
+      <LayoutGrid size={17} aria-hidden /> {MY_APPS}
+    </Link>
+  );
+}
+
+/** The app frame. The dock is for screens with a dedicated action in place of navigation. */
 export function AppShell({
   app,
   title,
@@ -122,14 +308,12 @@ export function AppShell({
   options,
   children,
 }: {
-  app: AppId | "launcher";
+  app: Interface;
   title: string;
   label: string;
   header?: ReactNode;
   dock?: ReactNode;
-  /** The Options sheet; the launcher link joins it with the launcher. */
   options?: { title: string; onClose: () => void; children: ReactNode };
-  /** Media behind the dock, then the other sheets. */
   children?: ReactNode;
 }) {
   return (
@@ -148,13 +332,7 @@ export function AppShell({
           }
         >
           {options.children}
-          <Link
-            className="button button--secondary"
-            to="/apps"
-            search={{ from: "app" }}
-          >
-            <LayoutGrid size={17} aria-hidden /> {MY_APPS}
-          </Link>
+          <MyAppsLink />
         </Sheet>
       )}
     </main>
