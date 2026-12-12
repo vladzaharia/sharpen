@@ -105,7 +105,9 @@ export const COMMON_HOLLOWS = [
   "radius-9_16",
 ];
 export const RING_CYCLE_CAPACITY = 320;
-export function bookable(hollow: HollowStock): boolean {
+export function bookable(
+  hollow: Pick<HollowStock, "enabled" | "cycles_used" | "cycle_capacity">,
+): boolean {
   return (
     Boolean(hollow.enabled) &&
     ringStatus(

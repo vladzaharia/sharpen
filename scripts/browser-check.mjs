@@ -6,6 +6,7 @@ import { cleanServerName } from "../src/server-name.ts";
 import { signedInPage, signInPage } from "../src/web-routes.ts";
 import {
   assertAppHeader,
+  assertLayerFits,
   assertToastClear,
   fixtureMedia,
   headerTeam,
@@ -107,13 +108,30 @@ try {
     );
     let equipment = { ...fixture.equipment, epoch: 3 };
     const hollows = structuredClone(fixture.hollows);
+    const requests = structuredClone(fixture.requests);
+    const sessions = structuredClone(fixture.sessions);
+    const failedPost = sessions.find(
+      (item) => item.description === "Friday skills class",
+    );
+    Object.assign(failedPost, {
+      deliveryError: "No permission to post.",
+      deliveryActive: 0,
+    });
+    let holdUsage = true;
     const ring = hollows.find((h) => h.id === "radius-5_8");
     let holdAdjustment = true;
     let enabledModules = [...fixture.enabledModules];
     let sessionRunning = true;
     await page.route(`${origin}/api/dashboard**`, (route) =>
       route.fulfill({
-        json: { ...fixture, equipment, hollows, enabledModules },
+        json: {
+          ...fixture,
+          equipment,
+          hollows,
+          requests,
+          sessions,
+          enabledModules,
+        },
       }),
     );
     // The menu reads whether Teams is on from the team overview.
@@ -204,6 +222,33 @@ try {
       const payload = route.request().postDataJSON();
       writes.push(payload);
       for (const resolve of writeWaiters.splice(0)) resolve(payload);
+      if (payload.action === "post-repost") {
+        Object.assign(failedPost, { deliveryActive: 1, deliveryAttempts: 2 });
+        return route.fulfill({
+          status: 400,
+          json: { error: "This announcement is still retrying." },
+        });
+      }
+      if (payload.action === "usage") {
+        if (holdUsage) {
+          holdUsage = false;
+          return route.fulfill({
+            status: 503,
+            json: { error: "Usage is still saving." },
+          });
+        }
+        const selected = hollows.find((item) => item.id === payload.hollow);
+        selected.cycles_used += 2 * payload.cyclesPerBlade * payload.uses;
+      }
+      if (payload.action === "request-resolve") {
+        const index = requests.findIndex(
+          (request) =>
+            request.user_id === payload.userId &&
+            request.hollow_id === payload.hollow,
+        );
+        assert.notEqual(index, -1);
+        requests.splice(index, 1);
+      }
       if (payload.action === "ring-remaining") {
         if (payload.generation !== ring.generation)
           return route.fulfill({
@@ -611,6 +656,29 @@ try {
       4,
     );
     await screenshot("hollows");
+    const usage = page.getByRole("dialog", { name: "Record usage" });
+    await page
+      .getByRole("button", { name: "Record usage", exact: true })
+      .click();
+    await usage.locator('[name="uses"]').fill("2");
+    await usage.locator('[name="cyclesPerBlade"]').fill("6");
+    await usage.getByText("24 cycles", { exact: true }).waitFor();
+    const record = () =>
+      usage.getByRole("button", { name: "Record usage", exact: true }).click();
+    const attempt = await written(record);
+    await usage.getByText("Usage is still saving.").waitFor();
+    assert.equal(attempt.uses, 2);
+    assert.equal(attempt.cyclesPerBlade, 6);
+    await assertLayerFits(usage, "Record usage");
+    await screenshot("usage-retry");
+    assert.deepEqual(await written(record), attempt);
+    await usage.waitFor({ state: "hidden" });
+    const changed = hollows.find((item) => item.id === attempt.hollow);
+    await page
+      .getByText(
+        `${changed.cycle_capacity - changed.cycles_used} / ${changed.cycle_capacity} cycles left`,
+      )
+      .waitFor();
     const remaining = page.getByRole("dialog", { name: "Set remaining" });
     async function openAdjustment() {
       await page
@@ -675,6 +743,25 @@ try {
       ),
       true,
     );
+    const failedRow = page
+      .locator(".session")
+      .filter({ hasText: failedPost.description });
+    await failedRow.locator("summary").click();
+    const repost = await written(() =>
+      failedRow.getByRole("button", { name: "Repost" }).click(),
+    );
+    assert.equal(repost.sessionId, failedPost.id);
+    await failedRow.getByText("This announcement is still retrying.").waitFor();
+    await failedRow
+      .locator("summary")
+      .getByText("Retrying", { exact: true })
+      .waitFor();
+    assert.equal(
+      await failedRow.getByRole("button", { name: "Repost" }).count(),
+      0,
+    );
+    await screenshot("repost-refused");
+    await failedRow.locator("summary").click();
     const closed = page
       .locator(".session")
       .filter({ has: page.getByText("Tuesday game", { exact: true }) });
@@ -774,6 +861,7 @@ try {
     await form.evaluate((dialog) => {
       dialog.scrollTop = 0;
     });
+    await assertLayerFits(form, "Schedule session");
     await screenshot("schedule");
     const scheduled = await written(() =>
       form.getByRole("button", { name: "Schedule", exact: true }).click(),
@@ -793,6 +881,47 @@ try {
       .getByRole("heading", { name: "Requests", exact: true })
       .waitFor();
     await screenshot("requests");
+    const yuki = page.getByRole("listitem").filter({ hasText: "Yuki" });
+    const stockBefore = structuredClone(hollows);
+    const fulfilled = yuki.getByRole("button", { name: "Mark fulfilled" });
+    await fulfilled.click();
+    const decision = page.getByRole("dialog", { name: "Mark fulfilled?" });
+    await decision
+      .getByText("This hollow stays unavailable for booking.")
+      .waitFor();
+    await screenshot("requests-resolve");
+    const beforeCancel = writes.length;
+    await decision.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(writes.length, beforeCancel);
+    await fulfilled.click();
+    const resolved = await written(() =>
+      decision.getByRole("button", { name: "Mark fulfilled" }).click(),
+    );
+    assert.equal(resolved.action, "request-resolve");
+    assert.equal(resolved.outcome, "resolved");
+    await yuki.waitFor({ state: "detached" });
+    assert.deepEqual(hollows, stockBefore);
+    const alex = page.getByRole("listitem").filter({ hasText: "Alex" });
+    await alex.getByRole("button", { name: "Alex request actions" }).click();
+    await page.getByRole("menuitem", { name: "Dismiss" }).click();
+    const dismissing = page.getByRole("dialog", { name: "Dismiss request?" });
+    const dismissed = await written(() =>
+      dismissing.getByRole("button", { name: "Dismiss" }).click(),
+    );
+    assert.equal(dismissed.outcome, "dismissed");
+    await alex.waitFor({ state: "detached" });
+    assert.deepEqual(hollows, stockBefore);
+    // Inventory is a separate operation. Enabled but empty is still unavailable.
+    const requested = hollows.find((item) => item.id === resolved.hollow);
+    requested.enabled = 1;
+    requested.cycles_used = requested.cycle_capacity;
+    await page.reload();
+    const sam = page.getByRole("listitem").filter({ hasText: "Sam" });
+    await sam.waitFor();
+    assert.equal(await sam.getByText(/Available now/).count(), 0);
+    requested.cycles_used = 0;
+    await page.reload();
+    await sam.getByText(/Available now/).waitFor();
     // The menu reads the same module list as Settings.
     async function gamesInMenu() {
       return page.getByRole("link", { name: "Games", exact: true }).count();

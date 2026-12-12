@@ -519,3 +519,91 @@
     }
   }
 }
+
+@layer features {
+  .ring-inventory .list-rows > ul {
+    grid-template-columns: 48px minmax(0, 1fr) var(--control-height);
+  }
+  .ring-inventory .list-row {
+    padding-inline: 0;
+    padding-block: 14px;
+    column-gap: 12px;
+  }
+  .ring-inventory .list-row__name {
+    font: var(--display-weight) 1.4rem / 1.15 var(--font-display);
+    font-stretch: var(--display-width);
+  }
+  .stock-guide {
+    display: block;
+    font: var(--weight-regular) var(--text-sm) / 1.4 var(--font-body);
+    color: var(--dim);
+    margin-block: 3px;
+  }
+  .stock-life {
+    display: grid;
+    gap: var(--space-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  .stock-life > :first-child {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .stock-life meter {
+    inline-size: 100%;
+    min-inline-size: 0;
+    block-size: 7px;
+    appearance: none;
+    border: none;
+    background: var(--well);
+    border-radius: var(--radius-control);
+  }
+  .stock-life meter::-webkit-meter-bar {
+    background: var(--well);
+    border: none;
+  }
+  .stock-life meter::-webkit-meter-optimum-value {
+    background: var(--ink);
+  }
+  .stock-life meter::-moz-meter-bar {
+    background: var(--ink);
+  }
+  @container list-rows (width > 34rem) {
+    .ring-inventory .list-rows > ul {
+      grid-template-columns: 48px minmax(0, 1fr) auto auto var(--control-height);
+    }
+  }
+  @container list-rows (width >= 42rem) {
+    .ring-inventory .list-row__text {
+      grid-template-columns: minmax(0, 1fr) minmax(11rem, 42%);
+      gap: var(--space);
+      align-items: center;
+    }
+    .stock-life {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      column-gap: var(--space-sm);
+    }
+    .stock-life > :first-child {
+      grid-column: 1 / -1;
+    }
+  }
+  @container list-rows (width <= 14rem) {
+    .ring-inventory .list-row__lead {
+      grid-column: 1;
+    }
+  }
+  @container list-rows (width <= 17rem) {
+    .ring-inventory .list-row__end {
+      grid-column: 1 / -1;
+    }
+  }
+}
+@layer features {
+  .page-heading:has([data-tour="hollows-record"]) .actions > .button {
+    flex-grow: 1;
+  }
+  #ring-form .disclosure > summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}

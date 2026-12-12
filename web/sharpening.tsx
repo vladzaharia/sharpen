@@ -237,6 +237,8 @@ export function WorkControls({
   onHollow,
   identify = false,
   ready = true,
+  label = "Actual hollow",
+  pairs,
   ...passes
 }: PassProps & {
   catalog: Hollow[];
@@ -244,14 +246,22 @@ export function WorkControls({
   onHollow: (value: string) => void;
   identify?: boolean;
   ready?: boolean;
+  label?: string;
+  pairs?: { value: string; onChange: (value: string) => void };
 }) {
   const count = Number(passes.value);
+  const quantity = pairs ? Number(pairs.value) : 1;
   const valid =
-    Number.isInteger(count) && count >= passes.minimum && count <= 20;
+    Number.isInteger(count) &&
+    count >= passes.minimum &&
+    count <= 20 &&
+    Number.isInteger(quantity) &&
+    quantity >= 1 &&
+    quantity <= 10000;
   return (
     <section className="work-controls" aria-label="Sharpening instructions">
       <HollowSelect
-        label="Actual hollow"
+        label={label}
         catalog={catalog}
         value={hollow}
         onChange={onHollow}
@@ -263,8 +273,25 @@ export function WorkControls({
         required
         disabled={passes.busy}
       />
+      {pairs && (
+        <Field label="Pairs">
+          <input
+            type="number"
+            name="uses"
+            inputMode="numeric"
+            min="1"
+            max="10000"
+            value={pairs.value}
+            onChange={(event) => pairs.onChange(event.target.value)}
+            disabled={passes.busy}
+            required
+          />
+        </Field>
+      )}
       {ready && <PassField {...passes} />}
-      {ready && <WorkFacts usage={valid ? ringCycles(count) : null} />}
+      {ready && (
+        <WorkFacts usage={valid ? ringCycles(count, quantity) : null} />
+      )}
     </section>
   );
 }
