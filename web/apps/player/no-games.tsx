@@ -9,7 +9,6 @@ import { meQuery, type PlayerHome } from "./api";
 import { Claims, PlayerTeams } from "./claims";
 import { RegisterDialog } from "./register";
 import { PlayerLoading, playerSearch, profileTeams } from "./shared";
-import "./css/profile.css";
 
 export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
   const { guild } = useWorkspace();

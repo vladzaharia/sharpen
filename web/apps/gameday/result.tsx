@@ -77,8 +77,8 @@ export function ResultRow({
   return (
     <>
       <div className="gd-result" data-tour="gd-result">
-        <span className="gd-result-line">
-          <strong>{words ?? "No result"}</strong>
+        <div className="gd-result-line">
+          <h2>{words ?? "No result"}</h2>
           {!queued && saved?.unofficial && <small>{UNOFFICIAL}</small>}
           {queued &&
             (online ? (
@@ -90,7 +90,7 @@ export function ResultRow({
             ) : (
               <small>{ALERT_NOT_SAVED}</small>
             ))}
-        </span>
+        </div>
         {(may || review.length > 0) && (
           <Button onClick={() => setOpen(true)}>
             {may ? resultAction(scored) : RESULT_REVIEW}

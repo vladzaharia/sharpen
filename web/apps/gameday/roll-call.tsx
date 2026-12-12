@@ -277,7 +277,7 @@ export function RollCall(props: ScreenProps) {
           <DockStatus
             home
             sync={{ ...props, onReview: () => setReview(true) }}
-            status={receipt}
+            status={status}
           />
         )}
       </header>
@@ -448,16 +448,16 @@ function Rows({
         const badge =
           status && status !== "here" ? MARK_BADGE[status] : undefined;
         const waiting = sync === "queued" || sync === "sending";
+        const timing = row.timing && (!status || status === "late");
         const note =
-          row.timing && (!status || status === "late")
-            ? row.timing
-            : !waiting &&
-                saved?.by &&
-                status &&
-                !exception &&
-                saved.byId !== viewer
-              ? `Marked by ${saved.by}`
-              : undefined;
+          !timing &&
+          !waiting &&
+          saved?.by &&
+          status &&
+          !exception &&
+          saved.byId !== viewer
+            ? `Marked by ${saved.by}`
+            : undefined;
         const slot = game.roster?.slots.find(
           (slot) => slot.personId === person.id,
         )?.slot;
@@ -472,7 +472,6 @@ function Rows({
                 RD: "Right defense",
               }[place]
             : null;
-        const timing = note && row.timing ? note : null;
         const noteId = `note-${person.id}`;
         return (
           <li
@@ -491,7 +490,7 @@ function Rows({
             <div className="player-name roll-name">
               <strong>{person.name}</strong>
               <small>
-                {[group, position, !timing && note].filter(Boolean).join(" · ")}
+                {[group, position, note].filter(Boolean).join(" · ")}
               </small>
 
               <span className="sr-only" id={noteId}>

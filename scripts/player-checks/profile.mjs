@@ -225,7 +225,6 @@ function theirs(now, kind) {
 
 async function open(browser, origin, width, kind) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
   });
   const page = await context.newPage();

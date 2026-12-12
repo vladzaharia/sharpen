@@ -1,9 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Plus, UserRoundPlus, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { EVENT_ADD, OPPONENT_FALLBACK, SYNC_CHECKING } from "../../../src/copy";
-import { Crest, DayBlock } from "../../brand";
+import { Crest, DayBlock, SessionHero } from "../../brand";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { clock, plural } from "../../team/format";
 import { Badge, Button, InFlight } from "../../ui";
@@ -72,7 +72,9 @@ export function GamesSection({
   home,
   guild,
   online,
+  onBoard,
 }: {
+  onBoard?: boolean;
   home: Home;
   guild: string;
   online: boolean;
@@ -105,6 +107,7 @@ export function GamesSection({
       (a.kind === "game" ? a.game.startsAt : a.row.event.startsAt) -
       (b.kind === "game" ? b.game.startsAt : b.row.event.startsAt),
   );
+  const empty = coming.length === 0 && home.played.length === 0;
   const open = (id: string, search: Record<string, string> = {}) => ({
     to: "/apps/gameday/$gameId" as const,
     params: { gameId: id },
@@ -113,11 +116,19 @@ export function GamesSection({
   return (
     <>
       <section
-        className="player-panel gd-panel gd-games-panel"
+        className={
+          empty ? "gd-games-panel" : "player-panel gd-panel gd-games-panel"
+        }
+        data-empty={empty ? "" : undefined}
         aria-labelledby="games-head"
       >
         <header className="gd-panel-head">
-          <h2 id="games-head">Games</h2>
+          <h2
+            id="games-head"
+            className={empty && onBoard ? "sr-only" : undefined}
+          >
+            {empty && !onBoard ? "No games" : "Games"}
+          </h2>
           {home.leagueLinked && (
             <span className="gd-sync-state">
               {sync.waiting && <InFlight>{SYNC_CHECKING}</InFlight>}
@@ -140,7 +151,7 @@ export function GamesSection({
               </RowMenu>
             ) : (
               <Button disabled={events.denied} onClick={events.add}>
-                <Plus size={16} aria-hidden /> {EVENT_ADD}
+                {EVENT_ADD}
               </Button>
             )}
           </span>
@@ -354,18 +365,18 @@ export function HomeManage({
   const next = home.upcoming[0];
   return (
     <AppPage className="gd-page">
-      {next && (
+      {next ? (
         <Hero game={{ ...next, team: home.team, timeZone: home.timeZone }} />
+      ) : (
+        <SessionHero
+          title="No upcoming games"
+          facts={[
+            { icon: UsersRound, text: plural(home.players, "player") },
+            { icon: UserRoundPlus, text: plural(home.subs, "sub") },
+          ]}
+        />
       )}
       <div className="app-content gd-work">
-        {!next && (
-          <header className="gd-title">
-            <h1>No upcoming games</h1>
-            <span>
-              {plural(home.players, "player")} · {plural(home.subs, "sub")}
-            </span>
-          </header>
-        )}
         <div
           className="gd-frame"
           data-aside={
@@ -374,7 +385,7 @@ export function HomeManage({
               : undefined
           }
         >
-          <GamesSection home={home} guild={guild} online={online} />
+          <GamesSection onBoard home={home} guild={guild} online={online} />
           <NoReplyPanel home={home} guild={guild} online={online} />
         </div>
       </div>

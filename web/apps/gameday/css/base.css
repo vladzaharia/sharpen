@@ -252,20 +252,9 @@
   }
   /* Penalties: a heading with its one action, then one panel of rows with dividers. */
   .penalty-section {
-    margin-block-start: var(--space-md);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-xs, 0.25rem);
-  }
-  .penalty-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-  }
-  .penalty-heading .player-group {
-    padding-inline: 0;
-    background: none;
   }
   .penalty-row {
     flex-wrap: wrap;
@@ -294,7 +283,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-md);
   }
-  .penalty-compare h4 {
+  .penalty-compare h3 {
     margin: 0 0 0.25rem;
     color: var(--muted);
     font-size: var(--text-sm);
@@ -369,9 +358,6 @@
   body:not(:has(.toast)) .app > .gd-page {
     scroll-padding-block-end: var(--space-sm);
   }
-  .gd-home {
-    --content-width: 54rem;
-  }
   .gd-frame,
   .gd-main,
   .gd-aside {
@@ -393,9 +379,10 @@
   .gd-aside:empty {
     display: none;
   }
-  .gd-work:not(:has(.gd-frame[data-aside])),
+  .gd-home:not(:has(.rule-lookup)),
+  .gd-work:not(:has(.gd-frame[data-aside], .gd-games-panel[data-empty])),
   .gd-work:has(.gd-aside:empty) {
-    --content-width: 54rem;
+    --gutter: max(var(--pad), (100% - 54rem) / 2);
   }
   @container rally (inline-size >= 62rem) {
     .gd-frame[data-aside]:not(:has(> .gd-aside:empty)) {

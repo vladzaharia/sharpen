@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
-import { mockPlayer, playerUrl } from "./fixture.mjs";
+import { mockPlayer, playerUrl, setTextScale } from "./fixture.mjs";
 
 const widths = [390, 820, 1440];
 const heights = { 320: 568, 390: 844, 820: 1180, 1440: 900 };
@@ -9,7 +9,6 @@ const NOW = new Date("2026-12-10T20:00:00Z");
 
 async function open(browser, origin, width, initial = {}, options = {}) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
     timezoneId: "Pacific/Auckland",
     ...options,
@@ -74,7 +73,7 @@ export default async function ({ browser, origin, output }) {
       waitUntil: "domcontentloaded",
     });
     await page.locator(".sched-list--agenda").waitFor();
-    await page.addStyleTag({ content: "html {font-size: 150% !important}" });
+    await setTextScale(page, 150);
     const waiting = page.locator(".sched-row", {
       hasText: "2nd on the goalie waitlist",
     });
