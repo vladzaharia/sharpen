@@ -145,7 +145,12 @@ type ActivityModule = {
 export const embedded = new URLSearchParams(location.search).has("frame_id");
 /** Links out of Discord open the public site. Browser links stay in their own deployment. */
 export const appHref = (path: string) =>
-  publicUrl(path, embedded ? CANONICAL_ORIGIN : location.origin);
+  publicUrl(
+    path,
+    embedded
+      ? CANONICAL_ORIGIN
+      : (globalThis.location?.origin ?? CANONICAL_ORIGIN),
+  );
 
 let activity: ActivityModule | undefined;
 let activityAuth: ActivityAuth | undefined;
