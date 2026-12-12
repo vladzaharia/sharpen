@@ -324,9 +324,7 @@ export function ruleReply(core: Core, text: string, dm = false) {
       );
   }
   const matches = rankRules(lib.entries, text);
-  const first =
-    matches.find((e) => e.title.toLowerCase() === text.trim().toLowerCase()) ??
-    matches[0];
+  const first = matches[0];
   return privateMessage(
     first
       ? searchCard(lib, first, matches, text)

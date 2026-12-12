@@ -9,7 +9,7 @@ import { applyRuleAction } from "../src/team/rules/actions";
 import { rulesView } from "../src/team/rules/api";
 import { rulebooksOn } from "../src/team/rules/books/team";
 import { gamedayRules } from "../src/team/rules/gameday";
-import { searchRules } from "../src/team/rules/search";
+import { rankRules, searchRules } from "../src/team/rules/search";
 import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { USAH_2025_29 } from "../src/team/rules/seed/usah-2025-29";
 import {
@@ -411,6 +411,40 @@ describe("search", () => {
       expect(keys("three penalties")).toContain("three-penalty-ejection");
       expect(keys("zzzz")).toEqual([]);
       expect(searchRules(all, "  ")).toEqual(all);
+    });
+  });
+
+  it("keeps an exact rule paragraph together in every search surface", async () => {
+    await seeded((sql) => {
+      const library = listRules(sql, boundSets(sql), "reference");
+      const target = ["goalie-visiting-bench"];
+      expect(rankRules(library, "USAH 205(c)").map((e) => e.key)).toEqual(
+        target,
+      );
+      expect(
+        searchRules(library, "USA Hockey rule 205 (C)").map((e) => e.key),
+      ).toEqual(target);
+      expect(rankRules(library, "205c").map((e) => e.key)).toEqual(target);
+      expect(searchRules(library, "constructor")).toEqual([]);
+      const page = searchRules(library, "USAH p.205");
+      expect(page.map((e) => e.key)).toContain("game-periods");
+      expect(page.every((e) => e.page === 205)).toBe(true);
+      expect(searchRules(library, "USAH 205").map((e) => e.key)).not.toContain(
+        "game-periods",
+      );
+    });
+  });
+
+  it("ranks the named rule before signal guides that mention the same word", async () => {
+    await seeded((sql) => {
+      const hits = rankRules(
+        listRules(sql, boundSets(sql), "reference"),
+        "  ICING?  ",
+      );
+      expect(hits[0]?.title).toBe("Icing");
+      expect(hits.map((entry) => entry.title)).toContain(
+        "Signals for icing and interference",
+      );
     });
   });
 
