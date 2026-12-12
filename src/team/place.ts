@@ -2,18 +2,24 @@ import { lockerRoomName } from "../copy";
 import { escapeMarkdown } from "../discord-layout";
 import { textEmoji } from "../emojis";
 
-/** Where a game is played for a Discord message: the rink and the locker room, each with its emoji, only for what is known. Empty when neither is. */
-export function placeLine(game: {
-  rink: string;
-  locker_room?: string | null;
-}): string {
+/** Only the known parts of a game's location. Discord decorates and escapes them. */
+export function placeLine(
+  game: {
+    rink: string;
+    locker_room?: string | null;
+  },
+  format: "discord" | "plain" = "discord",
+): string {
+  const part = (key: "rink" | "locker", text: string) =>
+    !text || format === "plain"
+      ? text
+      : `${textEmoji(key)} ${escapeMarkdown(text)}`;
   return [
-    game.rink.trim()
-      ? `${textEmoji("rink")} ${escapeMarkdown(game.rink.trim())}`
-      : "",
-    game.locker_room?.trim()
-      ? `${textEmoji("locker")} ${escapeMarkdown(lockerRoomName(game.locker_room))}`
-      : "",
+    part("rink", game.rink.trim()),
+    part(
+      "locker",
+      game.locker_room?.trim() ? lockerRoomName(game.locker_room) : "",
+    ),
   ]
     .filter(Boolean)
     .join(" · ");

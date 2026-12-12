@@ -42,6 +42,7 @@ import {
   gameStats,
   leaders,
 } from "../team/stats";
+import { ASK_STOP_BEFORE } from "../team/timing";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
 import { people, whoIsIn } from "../team/whos-in";
 import { opponentLines } from "./opponent";
@@ -58,6 +59,7 @@ import type {
   PlayerGame,
   PlayerGameRow,
   PlayerGames,
+  PlayerGuest,
   PlayerTeam,
 } from "./views";
 
@@ -95,7 +97,7 @@ const LIMIT = 60;
 /** Bound values per query stay under the 100 cap. */
 const ID_BATCH = 90;
 
-type Row = CardGame & {
+type GameRecord = CardGame & {
   goals_for: number | null;
   goals_against: number | null;
   decided_in: string | null;
@@ -103,6 +105,8 @@ type Row = CardGame & {
   time_zone: string;
   opponent_team_id?: string | null;
 };
+
+type Row = GameRecord & { guest?: PlayerGuest };
 
 /** The one field a Captain or Alternate gets, once per payload; absent for everyone else. `teamIds` are the teams the payload is about. */
 export const gameDayFlag = (
@@ -260,17 +264,18 @@ export function gameRow(
 ): PlayerGameRow {
   const { sql, personId, now } = ctx;
   const mine = facts.answers.get(row.id);
-  const reconfirm = mine?.reconfirm === 1;
+  const guest = row.guest;
+  const reconfirm = mine?.reconfirm === 1 && !guest;
   // Only a player whose own answer holds a place on the waitlist is looked up further.
   const place =
     mine?.wait_seq != null ? waitlistFor(sql, row.id, personId) : null;
-  const duties = facts.duties.get(row.id) ?? [];
+  const duties = guest ? [] : (facts.duties.get(row.id) ?? []);
   const spot =
     mine?.status === "in" && !reconfirm ? facts.spots.get(row.id) : undefined;
   const state = stateOf(row, now);
   const words = scoreWords(row);
   const clashing =
-    personId && state === "scheduled" && mine?.status !== "out"
+    !guest && personId && state === "scheduled" && mine?.status !== "out"
       ? facts.clashes.get(row.id)
       : undefined;
   return {
@@ -290,12 +295,18 @@ export function gameRow(
       now - row.moved_at < MOVED_SECONDS
         ? row.previous_starts_at
         : null,
+    ...(guest ? { guest } : {}),
     reconfirm,
-    place: placeLine(row),
+    place: placeLine(row, "plain"),
     mine: mine && !reconfirm ? myAnswer(mine) : null,
     waitlist: place,
     duties,
-    spot: spot === undefined ? null : spotLine(spot),
+    spot:
+      guest?.state === "accepted"
+        ? spotLine(spot ?? undefined, false, "plain")
+        : spot === undefined
+          ? null
+          : spotLine(spot, false, "plain"),
     clash: clashing !== undefined,
     clashWith: clashing
       ? {
@@ -312,7 +323,7 @@ export function gameRow(
             unofficial: words?.unofficial ?? false,
             goalsFor: row.goals_for,
             goalsAgainst: row.goals_against,
-            mvp: facts.mvps.get(row.id) ?? null,
+            mvp: guest ? null : (facts.mvps.get(row.id) ?? null),
           }
         : null,
     mark: state === "final" && facts.noShows.has(row.id) ? NO_SHOW : null,
@@ -335,64 +346,128 @@ export function gameRows(ctx: PlayerCtx, rows: Row[]): PlayerGameRow[] {
   return rows.map((r) => gameRow(ctx, r, facts));
 }
 
+/** A skipped candidate is also "expired", but has never been invited. A lapsed
+ * invitation is useful only while the ask remains open. An unanswered invitation
+ * retains the existing counts-only detail after closure. */
+const invited = `FROM sub_asks a JOIN sub_ask_people p ON p.ask_id = a.id
+  WHERE p.person_id = ? AND p.asked_at IS NOT NULL AND
+    (p.state IN ('asked','accepted') OR (p.state = 'expired' AND a.state = 'asking'))`;
+
+/** Read only this player's seats for the games in this response. An accepted seat
+ * wins over any earlier ask for the same game. No candidates' details leave SQL. */
+function guestSeats(ctx: PlayerCtx, rows: GameRecord[]) {
+  const seats = new Map<string, PlayerGuest>();
+  if (!ctx.personId || !rows.length) return seats;
+  const games = new Map(rows.map((row) => [row.id, row]));
+  const asks = ctx.sql.exec<{
+    game_id: string;
+    ask_id: string;
+    kind: "skater" | "goalie";
+    position: string | null;
+    status: string;
+    state: string;
+    until: number | null;
+    open: number;
+  }>(
+    `SELECT a.game_id, a.id AS ask_id, a.kind, a.position, a.state AS status, p.state, p.until,
+    EXISTS (SELECT 1 FROM sub_ask_people q WHERE q.ask_id = a.id AND
+      (q.state = 'waiting' OR (q.state = 'asked' AND (q.until IS NULL OR q.until > ?)))) AS open
+    ${invited} AND a.game_id IN (SELECT value FROM json_each(?))
+    ORDER BY p.state = 'accepted' DESC, a.state = 'asking' DESC, a.started_at DESC, a.id DESC`,
+    ctx.now,
+    ctx.personId,
+    JSON.stringify([...games.keys()]),
+  );
+  for (const ask of asks) {
+    const game = games.get(ask.game_id);
+    if (!game || seats.has(game.id)) continue;
+    const seat = { seat: ask.kind, position: ask.position };
+    if (ask.state === "accepted") {
+      seats.set(game.id, { state: "accepted", ...seat });
+      continue;
+    }
+    const closesAt = game.starts_at - ASK_STOP_BEFORE;
+    if (
+      ask.status !== "asking" ||
+      game.status !== "scheduled" ||
+      ctx.now >= closesAt ||
+      !ask.open
+    ) {
+      if (ask.state === "asked") seats.set(game.id, { state: "closed" });
+      continue;
+    }
+    const turnEnded =
+      ask.state === "expired" || (ask.until !== null && ask.until <= ctx.now);
+    seats.set(game.id, {
+      state: "asked",
+      ...seat,
+      askId: ask.ask_id,
+      turnEnded,
+      closesAt,
+      until: turnEnded ? closesAt : Math.min(ask.until ?? closesAt, closesAt),
+    });
+  }
+  return seats;
+}
+
 /** Apply the viewer's team and invitation scope before sorting and limiting the list. */
 export function gamesOf(
   ctx: PlayerCtx,
-  scope: { teams: readonly PlayerTeam[]; includeSubAsks?: boolean },
+  scope: {
+    teams: readonly PlayerTeam[];
+    includeSubAsks?: boolean | "accepted";
+  },
   where: string,
   ...args: (string | number)[]
 ): Row[] {
-  const teams = JSON.stringify(scope.teams.map((team) => team.id));
+  const teams = new Set(scope.teams.map((team) => team.id));
   const sub = scope.includeSubAsks && ctx.personId;
+  const accepted =
+    scope.includeSubAsks === "accepted" ? " AND p.state = 'accepted'" : "";
   const asks = sub
-    ? " OR games.id IN (SELECT a.game_id FROM sub_asks a JOIN sub_ask_people p ON p.ask_id = a.id WHERE p.person_id = ? AND p.state IN ('asked','accepted'))"
+    ? ` OR games.id IN (SELECT a.game_id ${invited}${accepted})`
     : "";
-  return ctx.sql
-    .exec<Row>(
+  const rows = ctx.sql
+    .exec<GameRecord>(
       `${GAME_SQL} WHERE games.archived_at IS NULL AND teams.archived_at IS NULL
        AND (games.team_id IN (SELECT value FROM json_each(?))${asks}) AND ${where}`,
-      teams,
+      JSON.stringify([...teams]),
       ...(sub ? [sub] : []),
       ...args,
     )
     .toArray();
+  if (!sub) return rows;
+  const guests = guestSeats(ctx, rows);
+  return rows.flatMap((row) => {
+    const guest = guests.get(row.id);
+    // A person added to the team after being invited can still answer the ask.
+    if (
+      teams.has(row.team_id) &&
+      (guest?.state !== "asked" || scope.includeSubAsks === "accepted")
+    )
+      return [row];
+    return guest ? [{ ...row, guest }] : [];
+  });
 }
 
-/** The viewer's own pending asks, soonest to run out first. */
+export const invitationFor = (game: PlayerGameRow): PlayerAsk | null =>
+  game.guest?.state === "asked" ? { ...game.guest, game } : null;
+
+/** Include every open invitation in Home, even beyond the ordinary week of games. */
 export function myAsks(ctx: PlayerCtx): PlayerAsk[] {
   if (!ctx.personId) return [];
-  return ctx.sql
-    .exec<{
-      ask_id: string;
-      game_id: string;
-      kind: "skater" | "goalie";
-      position: string | null;
-      until: number;
-    }>(
-      `SELECT sub_asks.id AS ask_id, sub_asks.game_id, sub_asks.kind, sub_asks.position, sub_ask_people.until
-       FROM sub_ask_people JOIN sub_asks ON sub_asks.id = sub_ask_people.ask_id
-       WHERE sub_ask_people.person_id = ? AND sub_ask_people.state = 'asked' AND sub_asks.state = 'asking'
-         AND sub_ask_people.until > ?
-       ORDER BY sub_ask_people.until, sub_asks.id`,
-      ctx.personId,
-      ctx.now,
-    )
-    .toArray()
-    .flatMap((ask) => {
-      const game = ctx.sql
-        .exec<Row>(`${GAME_SQL} WHERE games.id = ?`, ask.game_id)
-        .toArray()[0];
-      if (!game || game.starts_at <= ctx.now) return [];
-      return [
-        {
-          askId: ask.ask_id,
-          game: gameRow(ctx, game),
-          seat: ask.kind,
-          position: ask.position,
-          until: ask.until,
-        },
-      ];
-    });
+  const rows = gamesOf(
+    ctx,
+    { teams: [], includeSubAsks: true },
+    "games.status = 'scheduled' AND games.starts_at > ? ORDER BY games.starts_at, games.id",
+    ctx.now + ASK_STOP_BEFORE,
+  );
+  return gameRows(
+    ctx,
+    rows.filter((row) => row.guest?.state === "asked"),
+  )
+    .flatMap((game) => invitationFor(game) ?? [])
+    .sort((a, b) => a.until - b.until);
 }
 
 const countsOf = (ctx: PlayerCtx, row: Row, stage: HeroStage) =>
@@ -410,7 +485,7 @@ function heroOf(ctx: PlayerCtx, row: Row): Hero | null {
       : null,
     jersey: (row.jersey as "dark" | "light" | null) ?? null,
     until: found.until,
-    lineup: lineupFor(ctx, row, notOnTeam(ctx, row.team_id)),
+    lineup: lineupFor(ctx, row, !!row.guest || notOnTeam(ctx, row.team_id)),
   };
 }
 
@@ -421,7 +496,7 @@ export function heroFor(
 ): Hero | null {
   const candidates = gamesOf(
     ctx,
-    { teams },
+    { teams, includeSubAsks: "accepted" },
     "games.starts_at > ? AND games.status IN ('scheduled','final','forfeit') ORDER BY games.starts_at, games.id LIMIT ?",
     ctx.now - 2 * DAY,
     LIMIT,
@@ -482,6 +557,7 @@ function appFacts(ctx: PlayerCtx, rows: readonly Row[]): AppFacts {
     const state = stateOf(r, now);
     return (
       (state === "scheduled" || state === "started") &&
+      !r.guest &&
       ctx.rank(r.team_id) !== null
     );
   });
@@ -662,6 +738,7 @@ export function gamesView(
       teams.map((t) => t.id),
     ),
     segment,
+    now: ctx.now,
     teams,
     timeZone: ctx.zone,
     games: [] as PlayerGameRow[],
@@ -687,8 +764,14 @@ export function gamesView(
     const rows = gamesOf(
       ctx,
       { teams, includeSubAsks: true },
-      `games.starts_at > ? AND games.status IN ('scheduled','postponed','cancelled')${only} ORDER BY games.starts_at, games.id LIMIT ?`,
+      `((games.starts_at > ? AND games.status IN ('scheduled','postponed','cancelled'))
+        OR (games.status = 'scheduled' AND MAX(games.starts_at, games.ends_at) + ? > ?
+          AND games.id IN (SELECT a.game_id ${invited} AND p.state = 'accepted')))
+        ${only} ORDER BY games.starts_at, games.id LIMIT ?`,
       ctx.now,
+      RESULT_WAIT,
+      ctx.now,
+      ctx.personId ?? "",
       ...args,
       LIMIT,
     );
@@ -728,10 +811,10 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
   if (!row) return null;
   const gameRowView = gameRow(ctx, row);
   const stage = heroStage(row, ctx.now)?.stage ?? stageAfter(row, ctx.now);
-  const asks = myAsks(ctx).find((a) => a.game.id === id) ?? null;
+  const asks = invitationFor(gameRowView);
   const names = people(ctx.sql);
   const viewer = ctx.personId ?? "";
-  const who = whoIsIn(ctx.sql, id, viewer);
+  const who = whoIsIn(ctx.sql, id, viewer, row.guest ? "counts" : undefined);
   // Someone only asked to sub does not see who holds the duties.
   const duties = (who.viewerIsSub ? [] : gameDuties(ctx.sql, id)).map((d) => {
     const mine = viewer !== "" && d.personId === viewer;
@@ -744,10 +827,11 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
     };
   });
   const final = stateOf(row, ctx.now) === "final";
-  const summary = final ? resultSummary(ctx.sql, id) : null;
-  const stats = final
-    ? gameStats(ctx.sql, id, viewer ? { ownPim: viewer } : {})
-    : null;
+  const summary = final && !who.viewerIsSub ? resultSummary(ctx.sql, id) : null;
+  const stats =
+    final && !who.viewerIsSub
+      ? gameStats(ctx.sql, id, viewer ? { ownPim: viewer } : {})
+      : null;
   const mvpId = final && !who.viewerIsSub ? mvpPerson(ctx.sql, id) : null;
   return {
     ...gameDayFlag(ctx, [row.team_id]),
@@ -777,19 +861,21 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
     duties,
     sharpening:
       ctx.sharpeningOn === false ? null : (openOffers(ctx, id)[0] ?? null),
-    statsFor: final ? id : null,
+    statsFor: stats ? id : null,
     ask: asks,
     runningLate:
-      runningLateOpen(row, ctx.now) && gameRowView.mine?.status === "in",
+      !who.viewerIsSub &&
+      runningLateOpen(row, ctx.now) &&
+      gameRowView.mine?.status === "in",
     lockerRoom: row.locker_room?.trim()
       ? lockerRoomName(row.locker_room)
       : null,
     jersey: (row.jersey as "dark" | "light" | null) ?? null,
     played: stats
       ? {
-          ...(who.viewerIsSub ? stats : playedExtras(ctx, stats)),
+          ...playedExtras(ctx, stats),
           goals: summary?.goals ?? [],
-          ...(who.viewerIsSub ? {} : { goalRows: goalRowsOf(ctx, id) }),
+          goalRows: goalRowsOf(ctx, id),
         }
       : null,
     lineup: who.viewerIsSub ? null : publishedLines(ctx, id),

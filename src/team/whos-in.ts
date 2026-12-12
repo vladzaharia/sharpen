@@ -129,7 +129,12 @@ export type WhosIn = {
  * Who is in a game: the one reading the card, the Player app and Game Day share. `viewerId` is the person looking,
  * or "" for a shared card; a viewer who is not on the team gets the counts and no groups.
  */
-export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
+export function whoIsIn(
+  sql: Sql,
+  gameId: string,
+  viewerId: string,
+  visibility?: "counts",
+): WhosIn {
   const game = sql
     .exec<{ id: string; team_id: string }>(
       "SELECT id, team_id FROM games WHERE id = ?",
@@ -141,11 +146,13 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
     skaters: bench.skaters,
     goalies: bench.goalies.in,
   };
+  // A live counts-only grant cannot be widened by cached Discord roles.
   const viewerIsSub =
-    viewerId !== "" &&
-    !teamMembership(sql as SqlStorage, game.team_id).some(
-      (m) => m.personId === viewerId && (m.discord || m.league || m.manual),
-    );
+    visibility === "counts" ||
+    (viewerId !== "" &&
+      !teamMembership(sql as SqlStorage, game.team_id).some(
+        (m) => m.personId === viewerId && (m.discord || m.league || m.manual),
+      ));
   const names = people(sql);
   const dutiesHeld = new Map<string, string[]>();
   for (const d of gameDuties(sql, gameId))

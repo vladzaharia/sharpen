@@ -66,6 +66,8 @@ export type PlayerGameRow = {
   state: GameState;
   /** Where it was before it moved, while the move is recent. */
   previousStartsAt: number | null;
+  /** The current invitation, or the seat or closure for a guest without roster access. */
+  guest?: PlayerGuest;
   /** Waiting for my answer again after a time change. */
   reconfirm: boolean;
   /** Rink and locker room, from the one function Discord uses; "" when neither is known. */
@@ -104,14 +106,26 @@ export type PlayerGameRow = {
   } | null;
 };
 
-export type PlayerAsk = {
-  askId: string;
-  game: PlayerGameRow;
+type SubSeat = {
   seat: "skater" | "goalie";
   position: string | null;
-  /** Epoch seconds the ask runs out for me. */
-  until: number;
 };
+
+export type PlayerInvitation = SubSeat & {
+  askId: string;
+  /** The end of my turn, or the shared cutoff when there is no individual turn left. */
+  until: number;
+  closesAt: number;
+  /** An earlier turn may still win the seat while the ask is open. */
+  turnEnded: boolean;
+};
+
+export type PlayerGuest =
+  | ({ state: "asked" } & PlayerInvitation)
+  | ({ state: "accepted" } & SubSeat)
+  | { state: "closed" };
+
+export type PlayerAsk = PlayerInvitation & { game: PlayerGameRow };
 
 export type Hero = {
   stage: HeroStage;
@@ -227,6 +241,7 @@ export type PlayerHome = GameDayFlag & {
 export type GamesSegment = "upcoming" | "results" | "leaders";
 
 export type PlayerGames = GameDayFlag & {
+  now: number;
   segment: GamesSegment;
   teams: PlayerTeam[];
   timeZone: string;
