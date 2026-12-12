@@ -1137,7 +1137,8 @@ function DashboardShell({
   const app =
     shell || settingsOpen || server?.scheduler ? "dashboard" : "player";
   const brandPage = shell
-    ? (navigation[0]?.items[0]?.to ?? mine.to)
+    ? (navigation[0]?.items.find((item) => item.to !== "/sync-history")?.to ??
+      mine.to)
     : settingsOpen
       ? "/settings"
       : mine.to;
