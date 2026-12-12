@@ -1211,14 +1211,15 @@
     inset: calc(var(--layer-top, 0px) + var(--top-space)) 0 auto;
     block-size: calc(var(--layer-height, 100dvh) - var(--top-space));
     z-index: 21;
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    place-items: center;
+    /* WebKit can end-align a grid item before its query containers have a height. */
+    display: flex;
+    align-items: center;
+    justify-content: center;
     padding: 0 var(--pad) min(8dvh, var(--top-space));
     pointer-events: none;
   }
   .sheet-viewport {
-    justify-items: end;
+    justify-content: flex-end;
     padding-inline-end: max(16px, env(safe-area-inset-right));
   }
   .modal,
@@ -3565,7 +3566,7 @@
   }
   @media (min-width: 820px) {
     .sheet-viewport:has(.sheet--setup) {
-      justify-items: center;
+      justify-content: center;
       align-items: center;
       padding: 1rem;
     }
@@ -5836,7 +5837,9 @@
     display: grid;
     list-style: none;
     min-inline-size: 0;
-    grid-template-columns: minmax(0, 1fr) 8.5rem 7rem var(--control-height);
+    grid-template-columns: 3.5rem minmax(0, 1fr) 8.5rem 7rem var(
+        --control-height
+      );
     align-items: center;
     column-gap: var(--space-sm);
     min-block-size: calc(var(--control-height) + var(--space-sm) * 2);
@@ -5887,21 +5890,26 @@
   }
   @container (max-width: 36rem) {
     .session summary.session-row {
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: 3.5rem minmax(0, 1fr) auto;
       row-gap: 4px;
       padding-inline: 0;
     }
-    .session-line {
+    .session-row > .nr-day {
       grid-column: 1;
+      grid-row: 1 / span 2;
+      align-self: start;
+    }
+    .session-line {
+      grid-column: 2;
       grid-row: 1;
     }
     .session-last {
-      grid-column: 2;
+      grid-column: 3;
       grid-row: 1;
     }
     .session-count,
     .session-badge {
-      grid-column: 1 / -1;
+      grid-column: 2 / -1;
       justify-content: flex-start;
       text-align: start;
     }

@@ -27,7 +27,7 @@ import {
 } from "react";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { ApiError } from "../../client";
-import { dayLabel, plural } from "../../team/format";
+import { plural } from "../../team/format";
 import {
   Button,
   ConfirmDialog,
@@ -65,7 +65,7 @@ import {
 import { RallyQueues, useRallyQueues } from "./queues";
 import { RollCall } from "./roll-call";
 import { defaultStep, type GameStep, isGameStep } from "./steps";
-import { TeamSwitch, useTeam } from "./team";
+import { useTeam } from "./team";
 
 // Every stylesheet in css/ and the kit's own load with the app, as links: the page's policy allows no inline style.
 const sheets = Object.values(
@@ -137,11 +137,7 @@ function TeamView({ view }: { view: string }) {
   const { guild } = useWorkspace();
   const online = useOnline();
   const list = useToday(guild);
-  const { team, teams, select } = useTeam(
-    list.data?.teams,
-    guild,
-    list.data?.timeZone,
-  );
+  const { team, teams } = useTeam(list.data?.teams, guild, list.data?.timeZone);
   const search = useSearch({ strict: false });
   const load = views[`./views/${view}.tsx`];
   const loaded = useQuery({
@@ -161,9 +157,10 @@ function TeamView({ view }: { view: string }) {
         to: "/apps/gameday",
         search: scopedSearch(search, guild, { team: team?.id }),
       }}
-      end={<TeamSwitch team={team} teams={teams} onSelect={select} />}
+      team={team}
+      today={list.data}
     >
-      <Page>{children}</Page>
+      <Page title={title}>{children}</Page>
     </HomeFrame>
   );
   if (!load || loaded.isError)
@@ -221,7 +218,7 @@ function GameScreen({ id }: { id: string }) {
     const error =
       query.error ?? (query.isPaused ? new Error("You are offline.") : null);
     return (
-      <HomeFrame title={dayLabel(Date.now() / 1000)} back={exit}>
+      <HomeFrame title={APP_NAMES.gameday} back={exit}>
         <Page>
           {denied ? (
             <Empty action={<ToHome />}>{refusal(denied)}</Empty>
@@ -259,13 +256,15 @@ function GameScreen({ id }: { id: string }) {
   );
 }
 
-function OpenGame({
+export function OpenGame({
   game,
   guild,
   online,
   exit,
+  renderHome,
 }: {
   game: Game;
+  renderHome?: (props: ScreenProps) => ReactNode;
   guild: string;
   online: boolean;
   exit: ScreenProps["change"];
@@ -437,6 +436,7 @@ function OpenGame({
   const signIn = signInUrl(pathname + searchStr);
   const count = ops.length;
   const props: ScreenProps = {
+    home: Boolean(renderHome),
     game,
     guild,
     online,
@@ -457,7 +457,7 @@ function OpenGame({
     step === "lineup" ? Lineup : step === "roll" ? RollCall : After;
   return (
     <>
-      <Screen {...props} />
+      {renderHome ? renderHome(props) : <Screen {...props} />}
       {anyway && (
         <AnywayDialog
           ask={anyway}

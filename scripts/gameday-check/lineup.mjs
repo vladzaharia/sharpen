@@ -244,12 +244,19 @@ export async function run(h, size) {
         marks,
         cursor: getComputedStyle(c).cursor,
         radius: getComputedStyle(c).borderRadius,
+        sharedRadius: getComputedStyle(c).getPropertyValue("--radius-control"),
+        control: document
+          .querySelector(".app-header .button")
+          .getBoundingClientRect().height,
         thumbHeight: box(c.querySelector(".method-switch-thumb")).height,
       };
     });
-    assert.equal(geometry.height, 56);
-    assert.equal(geometry.radius, "28px");
-    assert.equal(geometry.thumbHeight, 48);
+    assert.equal(geometry.height, geometry.control + 8);
+    assert.equal(
+      parseFloat(geometry.radius),
+      parseFloat(geometry.sharedRadius) + 4,
+    );
+    assert.equal(geometry.thumbHeight, geometry.control);
     assert.equal(Math.round(geometry.width), Math.round(geometry.parent));
     assert.ok(
       Math.abs(geometry.halves[0] - geometry.halves[1]) < 1,

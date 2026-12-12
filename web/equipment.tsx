@@ -1,13 +1,21 @@
-import { ChevronRight, Plus } from "lucide-react";
+import { Link, useSearch } from "@tanstack/react-router";
+import { ChevronRight, Disc3, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { CYCLES, cyclesLeft } from "../src/copy";
-import { hollowGuideLines } from "../src/hollows";
+import {
+  bookable,
+  hollowGuideLines,
+  RING_CYCLE_CAPACITY,
+} from "../src/hollows";
 import { ringStatus } from "../src/ring-status";
+import { ringCycles } from "../src/sharpening/work";
+import { useChangeMotion } from "./brand";
 import type { Dashboard } from "./client";
 import { DashboardContent } from "./dashboard";
 import { FilterBar, ListRow, RowList } from "./list";
 import { hollows as hollowsPage, requests as requestsPage } from "./navigation";
 import { RowMenu, RowMenuItem } from "./row-menu";
+import { WorkControls, WorkStyles } from "./sharpening";
 import { plural } from "./team-badges";
 import {
   Button,
@@ -16,7 +24,6 @@ import {
   Field,
   Form,
   formData,
-  HollowSelect,
   HollowValue,
   Modal,
   Notice,
@@ -30,7 +37,7 @@ import {
   when,
 } from "./ui";
 import { useWrite } from "./use-write";
-import { useWorkspace } from "./workspace";
+import { scopedSearch, useWorkspace } from "./workspace";
 
 type Ring = Dashboard["hollows"][number];
 type RingAction =
@@ -39,12 +46,81 @@ type RingAction =
   | { kind: "remaining"; ring: Ring; equipmentEpoch: number };
 
 function remaining(ring: Ring) {
-  return Math.max(0, (ring.cycle_capacity ?? 320) - (ring.cycles_used ?? 0));
+  return Math.max(
+    0,
+    (ring.cycle_capacity ?? RING_CYCLE_CAPACITY) - (ring.cycles_used ?? 0),
+  );
 }
 
 /** Only a ring that needs attention has a status; a healthy ring has none. */
 function lifeStatus(ring: Ring, lowPercent: number): Status | undefined {
-  return ringStatus(remaining(ring), ring.cycle_capacity ?? 320, lowPercent);
+  return ringStatus(
+    remaining(ring),
+    ring.cycle_capacity ?? RING_CYCLE_CAPACITY,
+    lowPercent,
+  );
+}
+
+function RingLife({ ring, passes }: { ring: Ring; passes: number }) {
+  const left = remaining(ring);
+  const capacity = ring.cycle_capacity ?? RING_CYCLE_CAPACITY;
+  const change = useChangeMotion<HTMLSpanElement>(left, "count");
+  return (
+    <span className="stock-life">
+      <span ref={change}>
+        {left} / {capacity} {CYCLES} left
+      </span>
+      <meter
+        min={0}
+        max={capacity}
+        value={left}
+        aria-label={`${ring.label} ring life`}
+      />
+      <span>≈ {plural(Math.floor(left / ringCycles(passes)), "pair")}</span>
+    </span>
+  );
+}
+
+/** The booking gate uses the same stock fields as the player and Discord. */
+function available(ring?: Ring) {
+  if (!ring?.enabled || ring.cycle_capacity == null || ring.cycles_used == null)
+    return false;
+  return bookable({
+    enabled: ring.enabled,
+    cycle_capacity: ring.cycle_capacity,
+    cycles_used: ring.cycles_used,
+  });
+}
+
+function UsageFields({
+  catalog,
+  hollow,
+  onHollow,
+  defaults,
+  busy,
+}: {
+  catalog: Ring[];
+  hollow: string;
+  onHollow: (id: string) => void;
+  defaults: number;
+  busy: boolean;
+}) {
+  const [passes, setPasses] = useState(String(defaults));
+  const [pairs, setPairs] = useState("1");
+  return (
+    <WorkControls
+      identify
+      label="Hollow"
+      catalog={catalog}
+      hollow={hollow}
+      onHollow={onHollow}
+      pairs={{ value: pairs, onChange: setPairs }}
+      value={passes}
+      minimum={1}
+      busy={busy}
+      onPasses={setPasses}
+    />
+  );
 }
 
 const ACTION_TITLES = {
@@ -55,9 +131,10 @@ const ACTION_TITLES = {
 } as const;
 
 export function Hollows() {
+  const { guild } = useWorkspace();
   return (
     <DashboardContent>
-      {(data) => <HollowInventory data={data} />}
+      {(data) => <HollowInventory key={guild} data={data} />}
     </DashboardContent>
   );
 }
@@ -117,8 +194,10 @@ function HollowInventory({ data }: { data: Dashboard }) {
   }
   return (
     <>
+      <WorkStyles />
       <PageHeading title={hollowsPage.label}>
         <Button
+          variant={owned.length ? "secondary" : "primary"}
           data-tour="hollows-availability"
           onClick={() => choose({ kind: "availability" })}
         >
@@ -134,49 +213,36 @@ function HollowInventory({ data }: { data: Dashboard }) {
         </Button>
       </PageHeading>
       {!owned.length && (
-        <Panel>
-          <Empty
-            action={
-              <Button
-                data-tour="hollows-start"
-                onClick={() => choose({ kind: "availability" })}
-              >
-                Manage availability
-              </Button>
-            }
-          >
-            No active rings.
-          </Empty>
-        </Panel>
+        <div data-tour="hollows-start">
+          <Empty>No active rings.</Empty>
+        </div>
       )}
       {owned.length > 0 && (
-        <Panel>
+        <Panel className="ring-inventory">
           <RowList
             label="Rings"
             cells={{ lead: true, badge: true, action: true, last: true }}
           >
             {owned.map((ring, index) => {
-              const left = remaining(ring);
-              const capacity = ring.cycle_capacity ?? 320;
               const status = lifeStatus(ring, data.settings.lowRingPercent);
-              const pairs = plural(
-                Math.floor(left / (data.settings.cyclesPerBlade * 2)),
-                "pair",
-              );
               return (
                 <ListRow
                   key={ring.id}
                   tour={index === 0 ? "hollows-ring" : undefined}
                   className="list-row--wrap"
-                  lead={<RingImage ring={ring} />}
-                  name={ring.label}
-                  meta={[
-                    `${left} / ${capacity} ${CYCLES}`,
-                    `≈ ${pairs}`,
-                    guideText(ring),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  lead={<RingImage ring={ring} size={48} />}
+                  name={
+                    <>
+                      {ring.label}
+                      <span className="stock-guide">{guideText(ring)}</span>
+                    </>
+                  }
+                  meta={
+                    <RingLife
+                      ring={ring}
+                      passes={data.settings.cyclesPerBlade}
+                    />
+                  }
                   badge={status && <StatusBadge status={status} />}
                   action={
                     status === "empty" ? (
@@ -281,7 +347,11 @@ function HollowInventory({ data }: { data: Dashboard }) {
             </Button>
           }
         >
-          <Form id="ring-form" className="stack" onSubmit={(e) => void save(e)}>
+          <Form
+            id="ring-form"
+            className={action.kind === "usage" ? "work-form stack" : "stack"}
+            onSubmit={(e) => void save(e)}
+          >
             {action.kind === "availability" && (
               <>
                 <fieldset className="stack">
@@ -326,35 +396,16 @@ function HollowInventory({ data }: { data: Dashboard }) {
               </>
             )}
             {action.kind === "usage" && (
-              <>
-                <HollowSelect
-                  label="Hollow"
-                  catalog={[
-                    ...owned,
-                    ...data.hollows.filter((ring) => !ring.enabled),
-                  ]}
-                  value={hollow}
-                  onChange={setHollow}
-                  required
-                />
-                <div className="form-grid">
-                  <NumberField
-                    name="uses"
-                    label="Pairs"
-                    min={1}
-                    max={10000}
-                    value={1}
-                  />
-                  <NumberField
-                    name="cyclesPerBlade"
-                    label="Passes"
-                    suffix="per blade"
-                    min={1}
-                    max={20}
-                    value={data.settings.cyclesPerBlade}
-                  />
-                </div>
-              </>
+              <UsageFields
+                catalog={[
+                  ...owned,
+                  ...data.hollows.filter((ring) => !ring.enabled),
+                ]}
+                hollow={hollow}
+                onHollow={setHollow}
+                defaults={data.settings.cyclesPerBlade}
+                busy={write.isPending}
+              />
             )}
             {action.kind === "remaining" && (
               <>
@@ -369,7 +420,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
                   label="Remaining"
                   suffix={CYCLES}
                   min={0}
-                  max={action.ring.cycle_capacity ?? 320}
+                  max={action.ring.cycle_capacity ?? RING_CYCLE_CAPACITY}
                   value={remaining(action.ring)}
                 />
               </>
@@ -423,14 +474,22 @@ function Guide({ ring }: { ring: Ring }) {
 }
 
 export function Requests() {
+  const { guild } = useWorkspace();
   return (
-    <DashboardContent>{(data) => <RequestList data={data} />}</DashboardContent>
+    <DashboardContent>
+      {(data) => <RequestList key={guild} data={data} />}
+    </DashboardContent>
   );
 }
 
 function RequestList({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
   const resolve = useWrite(guild, data.csrf);
+  const [decision, setDecision] = useState<{
+    request: Dashboard["requests"][number];
+    outcome: "resolved" | "dismissed";
+  }>();
   const [picked, setHollow] = useState("");
   const asked = data.hollows.filter((ring) =>
     data.requests.some((request) => request.hollow_id === ring.id),
@@ -439,30 +498,39 @@ function RequestList({ data }: { data: Dashboard }) {
   const shown = data.requests.filter(
     (request) => !hollow || request.hollow_id === hollow,
   );
-  const settle =
-    (request: (typeof data.requests)[number], outcome: string) => () => {
-      void resolve
-        .mutateAsync({
-          action: "request-resolve",
-          outcome,
-          userId: request.user_id,
-          hollow: request.hollow_id,
-        })
-        .then(() =>
-          toast(
-            outcome === "resolved" ? "Request resolved." : "Request dismissed.",
-          ),
-        )
-        .catch((error: Error) => toast(error.message, "error"));
-    };
-  const settling = (request: (typeof data.requests)[number]) =>
-    resolve.isPending &&
-    (resolve.variables as { userId?: string; hollow?: string })?.userId ===
-      request.user_id &&
-    (resolve.variables as { hollow?: string })?.hollow === request.hollow_id;
+  const selected = decision?.request;
+  const ring = data.hollows.find((item) => item.id === selected?.hollow_id);
+  const dismiss = decision?.outcome === "dismissed";
+  function close() {
+    resolve.reset();
+    setDecision(undefined);
+  }
+  async function settle() {
+    if (!decision) return;
+    const { request, outcome } = decision;
+    try {
+      await resolve.mutateAsync({
+        action: "request-resolve",
+        outcome,
+        userId: request.user_id,
+        hollow: request.hollow_id,
+      });
+      toast(dismiss ? "Request dismissed." : "Request fulfilled.");
+      close();
+    } catch {}
+  }
   return (
     <>
-      <PageHeading title={requestsPage.label} />
+      <WorkStyles />
+      <PageHeading title={requestsPage.label}>
+        <Link
+          className="button"
+          to="/hollows"
+          search={scopedSearch(search, guild)}
+        >
+          <Disc3 size={18} aria-hidden /> {hollowsPage.label}
+        </Link>
+      </PageHeading>
       {asked.length > 1 && (
         <FilterBar
           selects={[
@@ -498,7 +566,10 @@ function RequestList({ data }: { data: Dashboard }) {
             {hollow ? "No requests for this hollow." : "No requests."}
           </Empty>
         ) : (
-          <RowList label="Requests" cells={{ action: true, last: true }}>
+          <RowList
+            label="Requests"
+            cells={{ lead: true, action: true, last: true }}
+          >
             {shown.map((request) => {
               const ring = data.hollows.find(
                 (item) => item.id === request.hollow_id,
@@ -507,28 +578,32 @@ function RequestList({ data }: { data: Dashboard }) {
                 <ListRow
                   key={`${request.user_id}:${request.hollow_id}`}
                   className="list-row--wrap"
+                  lead={ring && <RingImage ring={ring} size={32} />}
                   name={request.name}
                   meta={[
                     ring?.label ?? request.hollow_id,
                     request.note,
-                    ring?.enabled ? "Available now" : "",
+                    available(ring) ? "Available now" : "",
                   ]
                     .filter(Boolean)
                     .join(" · ")}
                   action={
                     <Button
                       variant="primary"
-                      disabled={settling(request)}
-                      onClick={settle(request, "resolved")}
+                      aria-haspopup="dialog"
+                      onClick={() =>
+                        setDecision({ request, outcome: "resolved" })
+                      }
                     >
-                      Resolve
+                      Mark fulfilled
                     </Button>
                   }
                   menu={
                     <RowMenu label={`${request.name} request actions`}>
                       <RowMenuItem
-                        disabled={settling(request)}
-                        onClick={settle(request, "dismissed")}
+                        onClick={() =>
+                          setDecision({ request, outcome: "dismissed" })
+                        }
                       >
                         Dismiss
                       </RowMenuItem>
@@ -540,6 +615,31 @@ function RequestList({ data }: { data: Dashboard }) {
           </RowList>
         )}
       </Panel>
+      {selected && (
+        <ConfirmDialog
+          title={dismiss ? "Dismiss request?" : "Mark fulfilled?"}
+          confirm={dismiss ? "Dismiss" : "Mark fulfilled"}
+          tone={dismiss ? "danger" : "primary"}
+          busy={resolve.isPending}
+          error={resolve.error}
+          onClose={close}
+          onConfirm={() => void settle()}
+        >
+          <div className="stack">
+            <HollowValue id={selected.hollow_id} catalog={data.hollows} />
+            <p>
+              {dismiss
+                ? `Notify ${selected.name} that their request was dismissed.`
+                : `Notify ${selected.name} that their request is complete.`}
+            </p>
+            {!dismiss && !available(ring) && (
+              <Notice tone="warning">
+                This hollow stays unavailable for booking.
+              </Notice>
+            )}
+          </div>
+        </ConfirmDialog>
+      )}
     </>
   );
 }

@@ -8,6 +8,7 @@ import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import {
   assertAppHeader,
+  assertLayerFits,
   assertReadable,
   assertToastClear,
   assertToastStable,
@@ -3907,6 +3908,7 @@ try {
     await create
       .getByRole("spinbutton", { name: "Labels", exact: true })
       .fill("2");
+    await assertLayerFits(create, "Create batch");
     await create
       .getByRole("button", { name: "Create batch", exact: true })
       .click()
@@ -3966,6 +3968,7 @@ try {
     assert.equal(assigned.expectedProfileId, null);
     await editor.getByLabel("Design", { exact: true }).selectOption("team");
     await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
+    await assertLayerFits(editor, "Label editor");
     await screenshot("label-design");
 
     async function chooseSession(eventId) {
@@ -4056,6 +4059,7 @@ try {
       .evaluate((text) => parseFloat(getComputedStyle(text).fontSize));
     assert.ok(size >= 39);
     assert.ok((await displayedRing.boundingBox()).width >= 55);
+    await assertLayerFits(review, "Scan booking");
     await screenshot("scan-booking");
     assert.equal(await review.getByRole("combobox").count(), 1);
     const completeBox = await review
@@ -4447,6 +4451,7 @@ try {
       .getByText('1/2" FIRE', { exact: true })
       .waitFor();
     assert.equal(await review.getByRole("radio").count(), 0);
+    await assertLayerFits(review, "Session booking");
     await screenshot("event-view-sheet");
     await review
       .getByRole("button", { name: "Complete reservation", exact: true })

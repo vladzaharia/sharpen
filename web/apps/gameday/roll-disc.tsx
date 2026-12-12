@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import { JerseyDisc, type RollCall } from "../../brand";
 import {
   MARK_WORDS,
@@ -45,11 +44,6 @@ export function RollDisc({
   describedBy?: string;
   onTap: () => void;
 }) {
-  const seen = useRef(status);
-  const changed = seen.current !== status;
-  useEffect(() => {
-    seen.current = status;
-  });
   const suggest = !status && runningLate;
   const label = `${number ? `#${number} ` : ""}${name}: ${suggest ? "running late, not marked" : markWord(status).toLowerCase()}. ${nextAction(status, runningLate)}`;
   return (
@@ -60,15 +54,10 @@ export function RollDisc({
       aria-describedby={describedBy}
       onClick={onTap}
     >
-      <span
-        key={status ?? "none"}
-        className={`roll-disc__face${changed ? " is-changed" : ""}`}
-        aria-hidden
-      >
+      <span className="roll-disc__face" aria-hidden>
         <JerseyDisc
-          number={number ?? ""}
-          size={44}
-          rollCall={DISC[status ?? "none"]}
+          number={number}
+          rollCall={status || !number ? DISC[status ?? "none"] : undefined}
         />
       </span>
     </button>

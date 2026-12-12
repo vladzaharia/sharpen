@@ -1,18 +1,33 @@
-import { Link } from "@tanstack/react-router";
-import { Compass } from "lucide-react";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
+import {
+  BookOpen,
+  CalendarDays,
+  Compass,
+  Goal,
+  UserRoundPlus,
+  UsersRound,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { TOUR_COPY } from "../../../src/copy";
+import { RULES_TITLE, SUBS, TOUR_COPY } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
-import { dayLabel } from "../../team/format";
 import { useTourHere } from "../../tour/context";
-import { IconButton } from "../../ui";
+import { IconButton, Sheet } from "../../ui";
+import { scopedSearch, useWorkspace } from "../../workspace";
 import type { Op } from "../queue-store";
-import { AppHeader, AppShell, type GameBack, type HeaderTeam } from "../shell";
+import {
+  AppHeader,
+  AppNav,
+  AppPage,
+  AppShell,
+  type GameBack,
+  StaffIdentity,
+} from "../shell";
 import { useGameAlerts } from "./alerts";
+import { type Home, useToday } from "./data";
 import { Dock, type DockLine } from "./dock";
 import { useGameActions } from "./game-actions";
 import type { Held } from "./gameday";
-import { Facts, Hero } from "./hero";
+import { Hero } from "./hero";
 import type {
   Conflict,
   Game,
@@ -20,11 +35,14 @@ import type {
   Live,
   Payload,
   RosterPayload,
+  Today,
 } from "./ops";
 import { ConflictReview } from "./review";
 import { type GameStep, STEP_PANEL_ID, STEPS, Steps } from "./steps";
+import { TeamSwitch } from "./team";
 
 export type ScreenProps = {
+  home?: boolean;
   game: Game;
   guild: string;
   online: boolean;
@@ -44,37 +62,88 @@ export type ScreenProps = {
   onStep: (step: GameStep) => void;
 };
 
-/** The bar at the top of every Game Day page: Back, the title, and what the page keeps at the end. */
+const routes = [
+  { view: "games", label: "Schedule", icon: CalendarDays },
+  { view: "players", label: "Players", icon: UsersRound },
+  { view: "subs", label: SUBS, icon: UserRoundPlus },
+  { view: "rules", label: RULES_TITLE, icon: BookOpen },
+] as const;
+
 export function GameHeader({
-  title,
+  counts,
   team,
+  today,
   back,
   children,
 }: {
-  title: string;
-  /** Drawn between Back and the title, such as the team's crest. */
-  team?: HeaderTeam;
+  counts?: Pick<Home, "subs" | "players">;
+  team?: Today["teams"][number];
+  today?: Today;
   back?: GameBack;
   children?: ReactNode;
 }) {
   const tour = useTourHere();
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const { view, gameId } = useParams({ strict: false });
+  const list = useToday(guild, Boolean(gameId && team));
+  const current =
+    view === "find-sub"
+      ? "subs"
+      : view === "discipline" || view === "add-player"
+        ? "players"
+        : view;
+  const teamSearch = scopedSearch(search, guild, { team: team?.id });
   return (
-    <AppHeader app="gameday" title={title} team={team} back={back}>
-      {(children || tour) && (
-        <div className="gd-header-end">
-          {tour && (
-            <IconButton
-              label={TOUR_COPY.button}
-              variant="quiet"
-              disabled={tour.running}
-              onClick={tour.start}
+    <AppHeader
+      app="gameday"
+      back={back}
+      nav={
+        team && (
+          <AppNav label={APP_NAMES.gameday}>
+            <Link
+              to="/apps/gameday"
+              search={teamSearch}
+              activeOptions={{ exact: true }}
+              aria-current={!current ? "page" : undefined}
             >
-              <Compass size={18} aria-hidden />
-            </IconButton>
-          )}
-          {children}
-        </div>
+              <Goal aria-hidden />
+              <span>Game day</span>
+            </Link>
+            {routes.map(({ view, label, icon: Icon }) => (
+              <Link
+                key={view}
+                to="/apps/gameday/team/$view"
+                params={{ view }}
+                search={teamSearch}
+                aria-current={current === view ? "page" : undefined}
+              >
+                <Icon aria-hidden />
+                <span>
+                  {label}
+                  {counts && (view === "players" || view === "subs") && (
+                    <span className="sr-only">, {counts[view]}</span>
+                  )}
+                </span>
+              </Link>
+            ))}
+          </AppNav>
+        )
+      }
+      context={<TeamSwitch team={team} today={today ?? list.data} />}
+      identity={<StaffIdentity />}
+    >
+      {tour && (
+        <IconButton
+          label={TOUR_COPY.button}
+          variant="quiet"
+          disabled={tour.running}
+          onClick={tour.start}
+        >
+          <Compass size={18} aria-hidden />
+        </IconButton>
       )}
+      {children}
     </AppHeader>
   );
 }
@@ -91,6 +160,7 @@ export function GameFrame({
   tools,
   options: extra,
   aside,
+  priority,
   children,
   layers,
 }: {
@@ -102,6 +172,7 @@ export function GameFrame({
   tools?: ReactNode;
   options?: ReactNode;
   aside?: ReactNode;
+  priority?: ReactNode;
   children: ReactNode;
   layers?: ReactNode;
 }) {
@@ -117,10 +188,7 @@ export function GameFrame({
       title={APP_NAMES.gameday}
       label={APP_NAMES.gameday}
       header={
-        <GameHeader
-          title={dayLabel(game.startsAt, game.timeZone)}
-          back={change}
-        >
+        <GameHeader team={game.team ?? undefined} back={change}>
           {alerts.bell}
         </GameHeader>
       }
@@ -133,39 +201,31 @@ export function GameFrame({
           onOptions={() => setOptions(true)}
         />
       }
-      options={
-        options
-          ? {
-              title: "Options",
-              onClose: () => setOptions(false),
-              children: (
-                <>
-                  {extra}
-                  {gameActions.menu(() => setOptions(false))}
-                  <Link className="button button--secondary" {...change}>
-                    Change game
-                  </Link>
-                </>
-              ),
-            }
-          : undefined
-      }
     >
-      <div className="app-page gd-page">
-        <div className="gd-frame" data-aside={aside ? "" : undefined}>
-          <div className="gd-hero">
-            <Hero game={game} />
-          </div>
+      <AppPage className="gd-page">
+        <Hero game={game} />
+        <div className="app-content gd-work">
+          {priority}
           <div className="gd-rail">
-            <Facts game={game} />
             <Steps step={step} onStep={onStep} game={game} />
           </div>
-          <section className="gd-main" id={STEP_PANEL_ID} aria-label={label}>
-            {children}
-          </section>
-          {aside && <aside className="gd-aside">{aside}</aside>}
+          <div className="gd-frame" data-aside={aside ? "" : undefined}>
+            <section className="gd-main" id={STEP_PANEL_ID} aria-label={label}>
+              {children}
+            </section>
+            {aside && <aside className="gd-aside">{aside}</aside>}
+          </div>
         </div>
-      </div>
+      </AppPage>
+      {options && (
+        <Sheet title="Options" onClose={() => setOptions(false)}>
+          {extra}
+          {gameActions.menu(() => setOptions(false))}
+          <Link className="button button--secondary" {...change}>
+            Change game
+          </Link>
+        </Sheet>
+      )}
       {layers}
       {alerts.sheet}
       {gameActions.layers}
