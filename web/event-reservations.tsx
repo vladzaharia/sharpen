@@ -7,7 +7,7 @@ import { bookingOutcome } from "../src/sharpening/work";
 import { JerseyDisc, useChangeMotion } from "./brand";
 import { type EventRoster, get, workspaceKey } from "./client";
 import { FilterBar, ListRow, RowList } from "./list";
-import { Empty, StatusBadge, when } from "./ui";
+import { Empty, STATUS, StatusBadge, when } from "./ui";
 
 const ROSTER_POLL_MS = 5_000;
 
@@ -78,6 +78,11 @@ function SkateRow({
           <span className="sr-only">
             {person.number && `, jersey ${person.number}`}
             {slot ? `, slot ${slot}` : `, ${WALK_IN}`}
+            {outcome
+              ? `, ${STATUS[outcome].label}`
+              : change
+                ? `, ${HOLLOW_CHANGE_BADGE}`
+                : ""}
           </span>
         </>
       }

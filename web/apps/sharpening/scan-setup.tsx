@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
@@ -7,34 +8,40 @@ import {
 } from "@tanstack/react-router";
 import {
   CalendarDays,
-  Camera,
+  ClipboardList,
+  Disc3,
+  ReceiptText,
   ScanLine,
-  Search,
   SlidersHorizontal,
+  UserRoundPlus,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { WALK_IN } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import {
   ApiError,
   appHref,
   embedded,
   get,
   rememberServer,
-  type Server,
   type SharpeningEvents,
   workspaceKey,
 } from "../../client";
-import { ReservationRows, useEventRoster } from "../../event-reservations";
+import { useEventRoster } from "../../event-reservations";
+import { SessionWork } from "../../event-view";
+import { ListRow, RowList } from "../../list";
+import { PlayerPicker } from "../../player";
 import { useSessionClock } from "../../session-clock";
-import { WorkChoice, type WorkTarget } from "../../sharpening";
+import { WorkChoice, WorkStyles, type WorkTarget } from "../../sharpening";
 import {
   Button,
+  Empty,
   Failure,
-  Field,
   Form,
   formData,
   Notice,
-  Options,
+  PageHeading,
   Pending,
   Sheet,
   when,
@@ -46,24 +53,128 @@ import {
   useWorkspace,
 } from "../../workspace";
 import { rememberRun, runKey, storedRun } from "../run";
-import { AppSheetTitle, AppShell } from "../shell";
-import { type EntryMode, type Run, ScannerExperience } from "./scanner";
+import {
+  AppHeader,
+  AppNav,
+  AppPage,
+  AppShell,
+  StaffIdentity,
+  StaffServer,
+} from "../shell";
+import { ScannerExperience } from "./scanner";
 
-function acceptRun(
-  events: SharpeningEvents["events"],
-): (saved: unknown) => WorkTarget | undefined {
-  return (saved) => {
-    const target = saved as { kind?: string; id?: string } | undefined;
-    if (target?.kind === "adhoc") return { kind: "adhoc" };
-    const event = events.find(
-      (item) => item.id === target?.id && item.endsAt > Date.now() / 1000,
-    );
-    if (event) return { kind: "event", id: event.id };
-  };
+type Sessions = SharpeningEvents["events"];
+
+function savedTarget(saved: unknown): WorkTarget | undefined {
+  const value = saved as { kind?: string; id?: unknown } | undefined;
+  if (value?.kind === "adhoc") return { kind: "adhoc" };
+  if (value?.kind === "event" && typeof value.id === "string")
+    return { kind: "event", id: value.id };
+}
+
+/** Keep a shift that crosses midnight. Never retarget an open form as the next shift begins. */
+function todaysSession(data: SharpeningEvents): WorkTarget | undefined {
+  const now = Temporal.Now.zonedDateTimeISO(data.timeZone ?? DEFAULT_TIMEZONE);
+  const tomorrow = now.startOfDay().add({ days: 1 }).epochMilliseconds;
+  const next = data.events.find(
+    (item) =>
+      item.startsAt * 1000 < tomorrow &&
+      item.endsAt * 1000 > now.epochMilliseconds,
+  );
+  return next ? { kind: "event", id: next.id } : undefined;
+}
+
+function GrindHeader({
+  direct,
+  onSessions,
+  walkIn,
+}: {
+  direct?: boolean;
+  onSessions?: () => void;
+  walkIn?: boolean;
+}) {
+  const { guild, servers = [] } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  return (
+    <AppHeader
+      app="sharpening"
+      context={
+        <StaffServer
+          servers={direct ? [] : servers}
+          onSelect={(id) => {
+            rememberServer(id);
+            void navigate({
+              to: "/apps/sharpening",
+              search: scopedSearch(search, id),
+            });
+          }}
+        />
+      }
+      identity={<StaffIdentity />}
+      nav={
+        onSessions && (
+          <AppNav label={APP_NAMES.sharpening}>
+            <button
+              type="button"
+              aria-current={walkIn ? undefined : "page"}
+              aria-haspopup="dialog"
+              onClick={onSessions}
+            >
+              <ClipboardList aria-hidden />
+              <span>Session</span>
+            </button>
+            <Link
+              to="/apps/sharpening"
+              activeOptions={{ exact: true, includeSearch: true }}
+              aria-current={walkIn ? "page" : undefined}
+              search={scopedSearch(search, guild, { walkin: "1" })}
+            >
+              <UserRoundPlus aria-hidden />
+              <span>{WALK_IN}</span>
+            </Link>
+            <Link to="/hollows" search={scopedSearch(search, guild)}>
+              <Disc3 aria-hidden />
+              <span>Hollows</span>
+            </Link>
+            <Link
+              to="/sessions"
+              search={scopedSearch(search, guild, { range: "past" })}
+            >
+              <ReceiptText aria-hidden />
+              <span>History</span>
+            </Link>
+          </AppNav>
+        )
+      }
+    />
+  );
+}
+
+function GrindPage({
+  header,
+  children,
+}: {
+  header: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <AppShell
+      app="sharpening"
+      title={APP_NAMES.sharpening}
+      label={APP_NAMES.sharpening}
+      header={header}
+    >
+      <WorkStyles />
+      <AppPage>
+        <div className="app-content grind-start">{children}</div>
+      </AppPage>
+    </AppShell>
+  );
 }
 
 export function Scanner() {
-  const { guild, servers = [] } = useWorkspace();
+  const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const { pathname, searchStr } = useLocation();
   const code = /^\/s\/([0-9A-HJKMNP-TV-Z]{12})$/i.exec(pathname)?.[1];
@@ -74,244 +185,295 @@ export function Scanner() {
     enabled: !embedded,
     refetchOnMount: "always",
   });
-  if (embedded || !events.data)
+  if (embedded || !events.data || events.error)
     return (
-      <AppShell
-        app="sharpening"
-        title={APP_NAMES.sharpening}
-        label={APP_NAMES.sharpening}
-      >
-        <div className="scan-state">
-          {embedded ? (
-            <ExternalLink
-              className="button button--primary"
-              href={appHref(
-                `/apps/sharpening?guild=${guild}${search.event ? `&event=${encodeURIComponent(search.event)}` : ""}`,
-              )}
-            >
-              Open scanner in browser
-            </ExternalLink>
-          ) : events.error ? (
-            events.error instanceof ApiError && events.error.status === 401 ? (
-              <Failure
-                error={events.error}
-                action={
-                  <a
-                    className="button button--primary"
-                    href={signInUrl(`${pathname}${searchStr}`)}
-                  >
-                    Sign in
-                  </a>
-                }
-              />
-            ) : (
-              <Failure
-                error={
-                  events.error instanceof ApiError && events.error.status >= 500
-                    ? new Error("Sharpen is unavailable")
-                    : events.error
-                }
-                retry={() => void events.refetch()}
-              />
-            )
+      <GrindPage header={<GrindHeader direct={Boolean(code)} />}>
+        {embedded ? (
+          <ExternalLink
+            className="button button--primary"
+            href={appHref(
+              `/apps/sharpening?guild=${encodeURIComponent(guild)}${search.event ? `&event=${encodeURIComponent(search.event)}` : ""}`,
+            )}
+          >
+            Open scanner in browser
+          </ExternalLink>
+        ) : events.error ? (
+          events.error instanceof ApiError && events.error.status === 401 ? (
+            <Failure
+              error={events.error}
+              action={
+                <a
+                  className="button button--primary"
+                  href={signInUrl(`${pathname}${searchStr}`)}
+                >
+                  Sign in
+                </a>
+              }
+            />
           ) : (
-            <Pending />
-          )}
-        </div>
-      </AppShell>
+            <Failure
+              error={
+                events.error instanceof ApiError && events.error.status >= 500
+                  ? new Error("Sharpen is unavailable")
+                  : events.error
+              }
+              retry={() => void events.refetch()}
+            />
+          )
+        ) : (
+          <Pending />
+        )}
+      </GrindPage>
     );
   return (
-    <RunSetup
-      key={[guild, code, search.event, events.data.operatorId].join(":")}
-      guild={guild}
-      servers={servers}
+    <WorkSurface
+      key={[guild, code, search.walkin, events.data.operatorId].join(":")}
       data={events.data}
       directCode={code}
-      presetEvent={search.event}
+      refresh={() => void events.refetch()}
     />
   );
 }
 
-function RunSetup({
-  guild,
-  servers,
-  data,
-  directCode,
-  presetEvent,
+function SessionList({
+  events,
+  zone,
+  onChoose,
 }: {
-  guild: string;
-  servers: Server[];
-  data: SharpeningEvents;
-  directCode?: string;
-  presetEvent?: string;
+  events: Sessions;
+  zone?: string;
+  onChoose: (id: string) => void;
 }) {
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
-  const now = useSessionClock(data.events);
-  const upcoming = data.events.filter((item) => item.endsAt > now);
-  const options = upcoming.map((e) => ({
-    id: e.id,
-    name: `${e.description} · ${when(e.startsAt, data.timeZone)}`,
-  }));
-  const storeKey = runKey("sharpening", data.operatorId, guild);
-  const [run, setRun] = useState<Run | undefined>(() => {
-    const target = directCode
-      ? storedRun(storeKey, acceptRun(data.events), data.timeZone)
-      : undefined;
-    return target ? { target, entry: "label" } : undefined;
-  });
-  const [choice, setChoice] = useState<WorkTarget | undefined>(() => {
-    const preset = upcoming.find((e) => e.id === presetEvent);
-    return preset ? { kind: "event", id: preset.id } : undefined;
-  });
-  const target = run?.target;
-  const activeEvent =
-    target?.kind === "event"
-      ? upcoming.find((e) => e.id === target.id)
-      : undefined;
-  const valid =
-    choice?.kind === "adhoc" ||
-    (choice?.kind === "event" && upcoming.some((e) => e.id === choice.id));
-  function exit() {
-    rememberRun(storeKey);
-    void navigate({
-      to: directCode ? "/apps/sharpening" : "/dashboard",
-      search: scopedSearch(search, guild),
-    });
-  }
-  function start(entry: EntryMode) {
-    if (!choice || !valid) return;
-    rememberRun(storeKey, choice, data.timeZone);
-    setRun({ target: choice, entry });
-  }
-  if (run && (target?.kind === "adhoc" || activeEvent))
-    return (
-      <ScannerExperience
-        guild={guild}
-        servers={servers}
-        directCode={directCode}
-        run={run}
-        eventName={activeEvent?.description}
-        onChange={() => {
-          rememberRun(storeKey);
-          setChoice(run.target);
-          setRun(undefined);
-        }}
-        onExit={exit}
-      />
-    );
+  if (!events.length) return <Empty>No upcoming sessions.</Empty>;
   return (
-    <AppShell
-      app="sharpening"
-      title={APP_NAMES.sharpening}
-      label="Skate label scanner"
-    >
-      <Sheet
-        title="Scan setup"
-        onClose={exit}
-        className="sheet--setup"
-        titleContent={<AppSheetTitle app="sharpening" title="Scan setup" />}
-      >
-        {servers.length > 1 && !directCode && (
-          <Field label="Server">
-            <Options
-              options={servers}
-              value={guild}
-              onChange={(e) => {
-                rememberServer(e.target.value);
-                void navigate({
-                  to: "/apps/sharpening",
-                  search: scopedSearch(search, e.target.value),
-                });
-              }}
-            />
-          </Field>
-        )}
-        {run?.target.kind === "event" && (
-          <Notice tone="warning">This event has ended.</Notice>
-        )}
-        <Form
-          className="stack"
-          onSubmit={(event) => {
-            formData(event);
-            start(directCode ? "label" : "camera");
-          }}
-        >
-          <WorkChoice events={options} target={choice} onChange={setChoice} />
-          <Button variant="primary" type="submit" disabled={!valid}>
-            {directCode ? (
-              <ScanLine size={18} aria-hidden />
-            ) : (
-              <Camera size={18} aria-hidden />
-            )}
-            {directCode ? "Open label" : "Start camera"}
-          </Button>
-          {!directCode && (
-            <div className="scan-grid">
-              <Button disabled={!valid} onClick={() => start("people")}>
-                <Search size={18} aria-hidden /> Find player
-              </Button>
-              <Button disabled={!valid} onClick={() => start("options")}>
-                <SlidersHorizontal size={18} aria-hidden /> Options
-              </Button>
-            </div>
-          )}
-        </Form>
-        {valid && choice?.kind === "event" && !directCode && (
-          <RunReservations
-            guild={guild}
-            eventId={choice.id}
-            onOpen={() => rememberRun(storeKey, choice, data.timeZone)}
-          />
-        )}
-      </Sheet>
-    </AppShell>
+    <RowList label="Upcoming sessions" cells={{ last: true }}>
+      {events.map((item) => (
+        <ListRow
+          key={item.id}
+          name={item.description}
+          meta={when(item.startsAt, zone)}
+          open={<button type="button" onClick={() => onChoose(item.id)} />}
+        />
+      ))}
+    </RowList>
   );
 }
 
-function RunReservations({
-  guild,
-  eventId,
-  onOpen,
+function WorkSurface({
+  data,
+  directCode,
+  refresh,
 }: {
-  guild: string;
-  eventId: string;
-  onOpen: () => void;
+  data: SharpeningEvents;
+  directCode?: string;
+  refresh: () => void;
 }) {
+  const { guild, servers = [] } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const query = useEventRoster(guild, eventId);
-  return (
-    <section className="run-reservations" aria-label="Event reservations">
-      <div className="actions spread">
-        <h3>Reservations</h3>
+  const storeKey = runKey("sharpening", data.operatorId, guild);
+  const now = useSessionClock(data.events);
+  const upcoming = data.events.filter((item) => item.endsAt > now);
+  const [sessions, setSessions] = useState(false);
+  const [initial, setTarget] = useState<WorkTarget | undefined>(() => {
+    if (directCode) return storedRun(storeKey, savedTarget, data.timeZone);
+    if (search.walkin === "1") return { kind: "adhoc" };
+    return todaysSession(data);
+  });
+  const target: WorkTarget | undefined =
+    !directCode && search.event ? { kind: "event", id: search.event } : initial;
+  const [choice, setChoice] = useState<WorkTarget | undefined>();
+  const event =
+    target?.kind === "event"
+      ? upcoming.find((item) => item.id === target.id)
+      : undefined;
+  const roster = useEventRoster(guild, event?.id ?? "", !!event);
+  const unavailable =
+    target?.kind === "event" &&
+    (!event ||
+      (roster.error instanceof ApiError &&
+        [400, 404].includes(roster.error.status)) ||
+      (roster.data &&
+        (!roster.data.workOpen || roster.data.status === "cancelled")));
+  const available =
+    unavailable && target?.kind === "event"
+      ? upcoming.filter((item) => item.id !== target.id)
+      : upcoming;
+  const header = (
+    <GrindHeader
+      direct={Boolean(directCode)}
+      onSessions={
+        directCode
+          ? undefined
+          : () => {
+              refresh();
+              setSessions(true);
+            }
+      }
+      walkIn={target?.kind === "adhoc"}
+    />
+  );
+  function choose(id: string) {
+    setSessions(false);
+    if (id !== event?.id) {
+      rememberRun(storeKey);
+      void navigate({
+        to: "/apps/sharpening",
+        search: scopedSearch(search, guild, { event: id }),
+      });
+    }
+  }
+  const list = (
+    <SessionList events={available} zone={data.timeZone} onChoose={choose} />
+  );
+  const chooser = sessions && (
+    <Sheet title="Sessions" onClose={() => setSessions(false)}>
+      {list}
+      {event && !unavailable && (
         <Link
-          className="button button--quiet"
+          className="button"
           to="/events/$eventId"
-          params={{ eventId }}
+          params={{ eventId: event.id }}
           search={scopedSearch(search, guild)}
-          onClick={onOpen}
         >
-          <CalendarDays size={17} aria-hidden /> Event view
+          <CalendarDays size={18} aria-hidden /> Event view
         </Link>
-      </div>
-      {query.isError ? (
-        <Failure error={query.error} retry={() => void query.refetch()} />
-      ) : query.data ? (
-        <ReservationRows
-          event={query.data}
-          onSelect={(reservation) => {
-            onOpen();
-            void navigate({
-              to: "/events/$eventId",
-              params: { eventId },
-              search: scopedSearch(search, guild, { reservation }),
-            });
-          }}
-        />
-      ) : (
-        <Pending />
       )}
-    </section>
+    </Sheet>
+  );
+  const warning = unavailable && (
+    <Notice tone="warning">This session is no longer available.</Notice>
+  );
+  if (!target || unavailable) {
+    const valid =
+      choice?.kind === "adhoc" ||
+      (choice?.kind === "event" && available.some((e) => e.id === choice.id));
+    return (
+      <GrindPage header={header}>
+        {directCode ? (
+          <>
+            <PageHeading title="Skate label" />
+            {warning}
+            <Form
+              className="stack"
+              aria-label="Open label"
+              onSubmit={(submit) => {
+                formData(submit);
+                if (!valid || !choice) return;
+                rememberRun(storeKey, choice, data.timeZone);
+                setTarget(choice);
+              }}
+            >
+              <WorkChoice
+                target={choice}
+                events={available.map((e) => ({
+                  id: e.id,
+                  name: `${e.description} · ${when(e.startsAt, data.timeZone)}`,
+                }))}
+                onChange={setChoice}
+              />
+              <Button variant="primary" type="submit" disabled={!valid}>
+                <ScanLine size={18} aria-hidden /> Open label
+              </Button>
+            </Form>
+          </>
+        ) : (
+          <>
+            <PageHeading title="Sessions">
+              <Link
+                className="button button--primary"
+                to="/apps/sharpening"
+                search={scopedSearch(search, guild, { walkin: "1" })}
+              >
+                <UserRoundPlus size={18} aria-hidden />
+                {WALK_IN}
+              </Link>
+            </PageHeading>
+            {warning}
+            {list}
+            {chooser}
+          </>
+        )}
+      </GrindPage>
+    );
+  }
+  if (event && (!roster.data || roster.error))
+    return (
+      <GrindPage header={header}>
+        {roster.error ? (
+          <Failure error={roster.error} retry={() => void roster.refetch()} />
+        ) : (
+          <Pending page />
+        )}
+        {chooser}
+      </GrindPage>
+    );
+  function exit() {
+    rememberRun(storeKey);
+    if (event) {
+      void navigate({
+        to: "/events/$eventId",
+        params: { eventId: event.id },
+        search: scopedSearch(search, guild),
+      });
+    } else {
+      void navigate({
+        to: "/apps/sharpening",
+        search: scopedSearch(search, guild),
+      });
+    }
+  }
+  return (
+    <ScannerExperience
+      key={event?.id ?? "walkin"}
+      guild={guild}
+      servers={servers}
+      target={target}
+      directCode={directCode}
+      roster={roster.data}
+      header={header}
+      cameraHeader={<GrindHeader direct={Boolean(directCode)} />}
+      onStart={() => rememberRun(storeKey, target, data.timeZone)}
+      onChange={() => {
+        rememberRun(storeKey);
+        if (directCode) {
+          setChoice(target);
+          setTarget(undefined);
+        } else {
+          refresh();
+          setSessions(true);
+        }
+      }}
+      onExit={exit}
+    >
+      {(start, pick) => {
+        const actions = {
+          onScan: () => start("camera"),
+          onFind: () => start("people"),
+          onWalkIn: () => start("options"),
+        };
+        return (
+          <>
+            {event && roster.data ? (
+              <SessionWork event={roster.data} grind={actions} />
+            ) : (
+              <div className="app-content grind-start">
+                <header className="session-work__heading">
+                  <h1>{WALK_IN}</h1>
+                  <Button variant="quiet" onClick={() => start("options")}>
+                    <SlidersHorizontal size={18} aria-hidden /> Options
+                  </Button>
+                </header>
+                <Button variant="primary" onClick={actions.onScan}>
+                  <ScanLine size={18} aria-hidden /> Scan label
+                </Button>
+                <PlayerPicker guild={guild} onPick={pick} title="Find player" />
+              </div>
+            )}
+            {chooser}
+          </>
+        );
+      }}
+    </ScannerExperience>
   );
 }

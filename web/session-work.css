@@ -17,7 +17,7 @@
     row-gap: 24px;
   }
   .session-work__roster {
-    gap: clamp(10px, 1dvw, 14px);
+    gap: 12px;
   }
   .session-work__heading,
   .ring-usage footer,
@@ -81,6 +81,7 @@
       display: flex;
       justify-content: flex-end;
       grid-row: 1;
+      grid-column: 3;
     }
   }
 
@@ -141,10 +142,49 @@
       padding-block-end: 14px;
     }
     .ring-usage__group {
-      padding-block: var(--space);
+      padding-block: 21px;
     }
     .ring-usage footer {
       padding-block-start: var(--space);
     }
+  }
+}
+@layer features {
+  .app[data-app="sharpening"] .app-page[hidden] {
+    display: none;
+  }
+  .app[data-app="sharpening"] .app-dock {
+    max-block-size: calc(100dvh - var(--app-header-height));
+    overflow-y: auto;
+  }
+  .app[data-app="sharpening"] .app-dock .scan-footer {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+  }
+  .app[data-app="sharpening"] .scan-footer > .button {
+    padding-inline: var(--space-sm);
+  }
+  .app[data-app="sharpening"] .app-dock .scan-cancel {
+    grid-column: 1 / -1;
+    background: var(--ink);
+    color: var(--snow);
+  }
+  .grind-start {
+    max-inline-size: 43rem;
+    width: 100%;
+    margin-inline: auto;
+    padding-inline: max(var(--pad), env(safe-area-inset-left))
+      max(var(--pad), env(safe-area-inset-right));
+  }
+  .grind-start .list-rows {
+    border-radius: var(--radius-panel);
+    padding-inline: var(--space-sm);
+    background: var(--surface);
+  }
+}
+@layer features {
+  .app[data-app="sharpening"] > video {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
   }
 }

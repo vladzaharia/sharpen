@@ -1148,13 +1148,6 @@
       justify-self: start;
     }
   }
-  .run-reservations {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: 0.6rem;
-  }
-  .run-reservations .record {
-    padding-block: 0.4rem;
-  }
   .identity {
     display: inline-flex;
     align-items: center;
