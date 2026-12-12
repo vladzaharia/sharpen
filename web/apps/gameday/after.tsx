@@ -1,7 +1,6 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { Trophy } from "lucide-react";
 import { useState } from "react";
-import { MY_APPS } from "../../../src/copy";
 import { Badge, Button, ConfirmDialog, Empty, Sheet } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { useAttendance } from "./attendance";
@@ -23,6 +22,7 @@ const FILTERS: [Filter, string][] = [
 ];
 
 export function After(props: ScreenProps) {
+  const scope = useSearch({ strict: false });
   const { game, guild, ops, send, change, online } = props;
   const [filter, setFilter] = useState<Filter | null>(null);
   const [picker, setPicker] = useState(false);
@@ -121,39 +121,28 @@ export function After(props: ScreenProps) {
     >
       <Trophy size={17} aria-hidden /> Choose MVP
     </Button>
+  ) : !home.data && home.isLoading ? (
+    <Button variant="primary" disabled>
+      Next game
+    </Button>
+  ) : next ? (
+    <Link
+      className="button button--primary"
+      to="/apps/gameday/$gameId"
+      params={{ gameId: next.id }}
+      search={scopedSearch(scope, guild, { team: game.teamId })}
+    >
+      Next game
+    </Link>
   ) : (
-    <>
-      {!home.data && home.isLoading ? (
-        <Button variant="primary" disabled>
-          Next game
-        </Button>
-      ) : next ? (
-        <Link
-          className="button button--primary"
-          to="/apps/gameday/$gameId"
-          params={{ gameId: next.id }}
-          search={scopedSearch({}, guild, { team: game.teamId })}
-        >
-          Next game
-        </Link>
-      ) : (
-        <Link
-          className="button button--primary"
-          to="/apps/gameday/team/$view"
-          params={{ view: "games" }}
-          search={scopedSearch({}, guild, { team: game.teamId })}
-        >
-          Games
-        </Link>
-      )}
-      <Link
-        className="button button--secondary"
-        to="/apps"
-        search={change.search}
-      >
-        {MY_APPS}
-      </Link>
-    </>
+    <Link
+      className="button button--primary"
+      to="/apps/gameday/team/$view"
+      params={{ view: "games" }}
+      search={scopedSearch(scope, guild, { team: game.teamId })}
+    >
+      Games
+    </Link>
   );
 
   const shown = lineup
@@ -179,6 +168,12 @@ export function After(props: ScreenProps) {
       props={props}
       status={status}
       actions={actions}
+      aside={
+        <>
+          <Penalties game={game} ops={ops} send={send} />
+          <GameSuspensions guild={guild} game={game} />
+        </>
+      }
       options={
         confirmed &&
         !noMvp && (
@@ -216,6 +211,12 @@ export function After(props: ScreenProps) {
       }
     >
       <ResultRow game={game} ops={ops} online={online} send={send} />
+      <header className="gd-title">
+        <h2>Attendance</h2>
+        <span>
+          {count("here")} of {ids.length} here
+        </span>
+      </header>
       <fieldset className="filter-chips">
         <legend className="sr-only">Show</legend>
         <div className="segmented">
@@ -248,9 +249,12 @@ export function After(props: ScreenProps) {
                   const note = [
                     mvpId === row.person.id ? "MVP" : null,
                     !value || value === "late" ? row.timing : null,
-                    value && by && !state?.queued
-                      ? `${markWord(value)} · ${by}`
-                      : null,
+                    value === "here" ? markWord(value) : null,
+                    state?.queued
+                      ? "To send"
+                      : value && by
+                        ? `Marked by ${by}`
+                        : null,
                   ]
                     .filter(Boolean)
                     .join(" · ");
@@ -264,7 +268,6 @@ export function After(props: ScreenProps) {
                         className="player-row-label"
                         onClick={() => edit(row)}
                       >
-                        <span className="roll-mark" aria-hidden />
                         <Jersey number={row.person.number} />
                         <span className="player-name">
                           <strong>{row.person.name}</strong>
@@ -280,8 +283,6 @@ export function After(props: ScreenProps) {
           ))}
         </div>
       )}
-      <Penalties game={game} ops={ops} send={send} />
-      <GameSuspensions guild={guild} game={game} />
     </GameFrame>
   );
 }

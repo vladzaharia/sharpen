@@ -9,8 +9,11 @@ export async function run(h, size) {
     await t.page.goto(url());
     await t.page.getByRole("heading", { name: "No upcoming games" }).waitFor();
     assert.equal(
-      await t.page.locator(".app-header a[href*='from=app']").count(),
-      0,
+      await t.page
+        .locator(".app-header a[href*='from=app']")
+        .getByText("Rally")
+        .count(),
+      1,
     );
     await noOverflow(t, "none");
     await shot(t, "home-none");
@@ -49,21 +52,23 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(url());
-    const red = t.page.locator(".gd-choice", { hasText: "Red Team" });
+    await t.page.getByRole("button", { name: "Team: Blue Team" }).click();
+    const red = t.page.getByRole("radio", { name: /Red Team/ });
     await red.waitFor();
     await noOverflow(t, "chooser");
     await shot(t, "home-chooser");
     await red.click();
-    await t.page.locator(".gd-choice", { hasText: "Red Team" }).waitFor();
-    await t.page
-      .getByRole("heading", { name: "Next game in 4 days" })
-      .waitFor();
-    assert.equal(
-      await t.page
-        .locator(".gd-choice", { hasText: "Red Team" })
-        .getAttribute("aria-pressed"),
-      "true",
+    await t.page.getByRole("button", { name: "Team: Red Team" }).waitFor();
+    await t.page.getByRole("heading", { name: "Red Team vs Hawks" }).waitFor();
+    const day = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Los_Angeles",
+      weekday: "short",
+    }).format((now + 4 * 86400) * 1000);
+    assert.ok(
+      (await t.page.locator(".game-hero__top").textContent()).includes(day),
     );
+    await t.page.getByRole("button", { name: "Team: Red Team" }).click();
+    assert.ok(await red.isChecked());
     await t.context.close();
   }
   for (const [name, status, code, text] of [

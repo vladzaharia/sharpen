@@ -65,17 +65,17 @@ export async function run(h, size) {
   assert.ok(box.lines <= 2 && box.inside, `note is ${box.lines} lines`);
   // The five filter chips share one line each, and the row never scrolls at rest.
   const chips = await t.page
-    .locator(".filter-chips .segmented > .button")
+    .locator(".gd-main .filter-chips .segmented > .button")
     .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
   assert.equal(new Set(chips.map(Math.round)).size, 1, "chips are one height");
   const fit = await t.page
-    .locator(".filter-chips .segmented")
+    .locator(".gd-main .filter-chips .segmented")
     .evaluate((el) => el.scrollWidth - el.clientWidth);
   assert.ok(fit <= 1, `chips are ${fit}px too wide`);
   // And at 320.
   await t.page.setViewportSize({ width: 320, height: 700 });
   const narrow = await t.page
-    .locator(".filter-chips .segmented > .button")
+    .locator(".gd-main .filter-chips .segmented > .button")
     .evaluateAll((els) =>
       els.map((el) => Math.round(el.getBoundingClientRect().height)),
     );

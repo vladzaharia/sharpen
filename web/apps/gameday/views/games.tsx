@@ -5,7 +5,7 @@ import { useOnline } from "../gameday";
 import { ListFailure } from "../home";
 import { GamesSection } from "../home-manage";
 
-export const title = "Games";
+export const title = "Schedule";
 
 /** The team's games, from Home on a game day. */
 export default function Games({ team, guild }: ViewProps) {

@@ -3,13 +3,18 @@
   .gd-rules {
     display: grid;
     gap: var(--space-sm);
-    inline-size: min(39rem, 100%);
+    inline-size: 100%;
   }
   .gd-rule-filters {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(7rem, 40%);
     gap: var(--space-sm);
     align-items: end;
+  }
+  @container rally (inline-size < 21rem) {
+    .gd-rule-filters {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .gd-rule {
     display: grid;

@@ -1,13 +1,14 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { Link } from "@tanstack/react-router";
-import { ChevronRight, Plus } from "lucide-react";
+import { Link, useSearch } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useState } from "react";
-import { EVENT_ADD, SUBS, SYNC_CHECKING } from "../../../src/copy";
+import { EVENT_ADD, OPPONENT_FALLBACK, SYNC_CHECKING } from "../../../src/copy";
 import { Crest, DayBlock } from "../../brand";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { clock, plural } from "../../team/format";
 import { Badge, Button, InFlight } from "../../ui";
 import { scopedSearch } from "../../workspace";
+import { AppPage } from "../shell";
 import type { Home } from "./data";
 import { EventItem, useTeamEvents } from "./events";
 import {
@@ -35,11 +36,6 @@ const weekday = (seconds: number, zone: string) =>
     zoned(seconds, zone).dayOfWeek - 1
   ] ?? "";
 
-const daysUntil = (seconds: number, zone: string) =>
-  Temporal.Now.plainDateISO(zone).until(zoned(seconds, zone).toPlainDate(), {
-    largestUnit: "days",
-  }).days;
-
 function Day({ at, zone }: { at: number; zone: string }) {
   return <DayBlock weekday={weekday(at, zone)} date={zoned(at, zone).day} />;
 }
@@ -57,7 +53,7 @@ function Versus({
         size={22}
         decorative
       />
-      <strong>vs {line.opponent || "TBD"}</strong>
+      <strong>vs {line.opponent || OPPONENT_FALLBACK}</strong>
     </span>
   );
 }
@@ -76,14 +72,12 @@ export function GamesSection({
   home,
   guild,
   online,
-  players = false,
 }: {
   home: Home;
   guild: string;
   online: boolean;
-  /** Show the way to Players at the foot of the panel. */
-  players?: boolean;
 }) {
+  const scope = useSearch({ strict: false });
   const sync = useSyncNow(guild, home.csrf, home.team.id);
   const [adding, setAdding] = useState(false);
   const [layer, setLayer] = useState<Layer>(null);
@@ -94,7 +88,15 @@ export function GamesSection({
     team: home.team.id,
     timeZone: zone,
   });
+  const selected = home.today;
+  const today =
+    selected && !home.played.some((game) => game.id === selected.id)
+      ? { ...selected, opponent: String(selected.opponent ?? "") }
+      : null;
   const coming = [
+    ...(today && !home.upcoming.some((game) => game.id === today.id)
+      ? [{ kind: "game" as const, game: today }]
+      : []),
     ...home.upcoming.map((game) => ({ kind: "game" as const, game })),
     ...home.calledOff.map((game) => ({ kind: "game" as const, game })),
     ...events.rows.map((row) => ({ kind: "event" as const, row })),
@@ -106,7 +108,7 @@ export function GamesSection({
   const open = (id: string, search: Record<string, string> = {}) => ({
     to: "/apps/gameday/$gameId" as const,
     params: { gameId: id },
-    search: scopedSearch({}, guild, search),
+    search: scopedSearch(scope, guild, search),
   });
   return (
     <>
@@ -115,7 +117,7 @@ export function GamesSection({
         aria-labelledby="games-head"
       >
         <header className="gd-panel-head">
-          <h3 id="games-head">Games</h3>
+          <h2 id="games-head">Games</h2>
           {home.leagueLinked && (
             <span className="gd-sync-state">
               {sync.waiting && <InFlight>{SYNC_CHECKING}</InFlight>}
@@ -159,7 +161,7 @@ export function GamesSection({
               const game = item.game;
               const off = calledOff.has(game.id);
               const standing = off ? null : (game as Upcoming).standing;
-              const title = `game vs ${game.opponent || "TBD"}`;
+              const title = `game vs ${game.opponent || OPPONENT_FALLBACK}`;
               return (
                 <li
                   className="gd-game"
@@ -263,30 +265,6 @@ export function GamesSection({
             </ul>
           </>
         )}
-        {players && (
-          <Link
-            className="gd-nav-row gd-nav-row--foot"
-            to="/apps/gameday/team/$view"
-            params={{ view: "subs" }}
-            search={scopedSearch({}, guild, { team: home.team.id })}
-          >
-            <strong>{SUBS}</strong>
-            <span className="gd-count">{home.subs}</span>
-            <ChevronRight size={18} aria-hidden />
-          </Link>
-        )}
-        {players && (
-          <Link
-            className="gd-nav-row gd-nav-row--foot"
-            to="/apps/gameday/team/$view"
-            params={{ view: "players" }}
-            search={scopedSearch({}, guild, { team: home.team.id })}
-          >
-            <strong>Players</strong>
-            <span className="gd-count">{home.players}</span>
-            <ChevronRight size={18} aria-hidden />
-          </Link>
-        )}
       </section>
       {events.layers}
       {adding && (
@@ -325,7 +303,7 @@ function NoReplyPanel({
   return (
     <section className="player-panel gd-panel" aria-labelledby="no-reply-head">
       <header className="gd-panel-head">
-        <h3 id="no-reply-head">No reply</h3>
+        <h2 id="no-reply-head">No reply</h2>
       </header>
       <ul className="gd-game-list">
         {rows.map((game) => {
@@ -374,35 +352,32 @@ export function HomeManage({
   online: boolean;
 }) {
   const next = home.upcoming[0];
-  const days = next ? daysUntil(next.startsAt, home.timeZone) : null;
   return (
-    <>
-      {next && days === 1 ? (
-        <div className="gd-hero">
-          <Hero
-            game={{
-              team: home.team,
-              opponent: next.opponent,
-              opponentLogo: next.opponentLogo,
-              startsAt: next.startsAt,
-              timeZone: home.timeZone,
-              rink: next.rink,
-            }}
-          />
-        </div>
-      ) : (
-        <header className="gd-quiet">
-          <h2>
-            {days === null
-              ? "No upcoming games"
-              : days > 1
-                ? `Next game in ${plural(days, "day")}`
-                : "No game today"}
-          </h2>
-        </header>
+    <AppPage className="gd-page">
+      {next && (
+        <Hero game={{ ...next, team: home.team, timeZone: home.timeZone }} />
       )}
-      <GamesSection home={home} guild={guild} online={online} players />
-      <NoReplyPanel home={home} guild={guild} online={online} />
-    </>
+      <div className="app-content gd-work">
+        {!next && (
+          <header className="gd-title">
+            <h1>No upcoming games</h1>
+            <span>
+              {plural(home.players, "player")} · {plural(home.subs, "sub")}
+            </span>
+          </header>
+        )}
+        <div
+          className="gd-frame"
+          data-aside={
+            home.upcoming.some((game) => game.standing.nudge.count)
+              ? ""
+              : undefined
+          }
+        >
+          <GamesSection home={home} guild={guild} online={online} />
+          <NoReplyPanel home={home} guild={guild} online={online} />
+        </div>
+      </div>
+    </AppPage>
   );
 }

@@ -57,24 +57,9 @@ export function Dock({
   tools?: ReactNode;
   onOptions: () => void;
 }) {
-  const key = dockLine(sync, status);
-  const line = shown(key, sync, status);
   return (
     <>
-      <div
-        className={`gd-dock-line${key === "conflict" ? " conflict-line" : ""}`}
-        data-line={key ?? "none"}
-        data-tour-clear
-        role={key === "held" ? "alert" : "status"}
-      >
-        {line && (
-          <>
-            {line.icon}
-            <span className="gd-dock-text">{line.text}</span>
-            {line.action}
-          </>
-        )}
-      </div>
+      <DockStatus sync={sync} status={status} />
       <div className="scan-footer">
         <div className="scan-primary">{actions}</div>
         {tools}
@@ -83,5 +68,36 @@ export function Dock({
         </IconButton>
       </div>
     </>
+  );
+}
+
+/** Home can save a mark directly, with identical pending, receipt and conflict behavior. */
+export function DockStatus({
+  sync,
+  status,
+  home,
+}: {
+  sync: Sync;
+  status?: DockLine;
+  home?: boolean;
+}) {
+  const key = dockLine(sync, status);
+  const line = shown(key, sync, status);
+  if (home && !line) return null;
+  return (
+    <div
+      className={`gd-dock-line${key === "conflict" ? " conflict-line" : ""}`}
+      data-line={key ?? "none"}
+      data-tour-clear={home ? undefined : ""}
+      role={key === "held" ? "alert" : "status"}
+    >
+      {line && (
+        <>
+          {line.icon}
+          <span className="gd-dock-text">{line.text}</span>
+          {line.action}
+        </>
+      )}
+    </div>
   );
 }

@@ -28,18 +28,51 @@ export function useToday(guild: string, enabled = true) {
   });
 }
 
-export type Home = GamedayHome & { timeZone: string; csrf: string };
+export type Home = GamedayHome &
+  Pick<Game, "timeZone" | "csrf" | "viewer" | "guildId">;
 
 /** One team's Home: today's game, the upcoming ones and the games called off. Refreshed with the day's games. */
 export function useHome(guild: string, team: string | undefined, poll = false) {
+  const client = useQueryClient();
   return useQuery({
     queryKey: [...todayKey(guild), "home", team],
-    queryFn: ({ signal }) =>
-      get<Home>("/api/gameday/home", {
+    queryFn: async ({ signal }) => {
+      const home = await get<Home>("/api/gameday/home", {
         guild,
         values: { team: team ?? "" },
         signal,
-      }),
+      });
+      // Home already carries a full, authorized game. Feed the very same cache
+      // that stamps actions and reconciles saved versions on a direct game link.
+      const { today, csrf, timeZone, viewer, guildId } = home;
+      if (
+        poll &&
+        today &&
+        !signal.aborted &&
+        today.teamId === team &&
+        guildId === guild
+      ) {
+        client.setQueryData<Game>(gameKey(guild, today.id), (before) => {
+          const next = {
+            ...today,
+            csrf,
+            timeZone,
+            viewer,
+            guildId,
+            receivedAt: Date.now(),
+          };
+          if (
+            !before ||
+            before.viewer.discordId !== viewer.discordId ||
+            before.teamId !== team
+          )
+            return next;
+          if (before.revision > next.revision) return before;
+          return applyPoll(before, next);
+        });
+      }
+      return home;
+    },
     enabled: Boolean(team),
     refetchOnMount: "always",
     refetchInterval: ({ state }) => {
@@ -90,11 +123,14 @@ export function useGameRead(
   guild: string,
   id: string | undefined,
   poll = false,
+  fromHome = false,
 ) {
   const client = useQueryClient();
   const key = gameKey(guild, id ?? "");
   return useQuery({
     enabled: Boolean(id),
+    refetchOnMount: !fromHome,
+    refetchOnWindowFocus: !fromHome,
     queryKey: key,
     queryFn: async ({ signal }) => {
       const asked = client.getQueryData<Game>(key);

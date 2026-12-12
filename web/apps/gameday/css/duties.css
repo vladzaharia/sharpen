@@ -24,6 +24,20 @@
     padding: 0.4rem 0.6rem 0.4rem 0.85rem;
     border-inline-start: 3px solid transparent;
   }
+  @container play (inline-size < 22rem) {
+    .gd-duty {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px var(--space-sm);
+      padding: 0.5rem 0.65rem;
+    }
+    .gd-duty .gd-duty-who {
+      grid-area: 2 / 1;
+    }
+    .gd-duty > .button {
+      grid-area: 1 / 2 / 3;
+      min-inline-size: var(--control-height);
+    }
+  }
   .gd-duty + .gd-duty {
     border-block-start: 1px solid var(--line);
   }

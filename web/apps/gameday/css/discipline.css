@@ -1,8 +1,5 @@
 /* Suspensions: one panel, a row each; the games to mark open in a sheet. */
 @layer features {
-  .gd-discipline {
-    inline-size: min(39rem, 100%);
-  }
   .gd-discipline .gd-panel-head h2 {
     display: flex;
     align-items: baseline;
@@ -25,6 +22,7 @@
   }
   .gd-susp-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-sm);
@@ -81,16 +79,12 @@
   .gd-susp-game[data-queued] .segmented > .button[aria-pressed="true"] {
     border-style: dashed;
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .gd-susp {
-      animation: gd-rise var(--gd-slow) var(--gd-ease) both;
-      animation-delay: calc(var(--at, 0) * 30ms);
-    }
-  }
 }
 @layer features {
   .gd-mark-link {
     display: inline-flex;
+    min-block-size: var(--control-height);
+    align-items: center;
     text-decoration: none;
     cursor: pointer;
     border-radius: var(--radius-sm, 0.4rem);

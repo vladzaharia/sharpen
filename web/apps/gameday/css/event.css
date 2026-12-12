@@ -9,6 +9,17 @@
     padding-block: 0.2rem;
   }
   /* A running sync's words wrap inside the header's height, so the header never moves when it starts or ends. */
+  .gd-panel-head:has(.gd-sync-state) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .gd-panel-head:has(.gd-sync-state) > h2,
+  .gd-sync-state {
+    grid-area: 1 / 1;
+  }
+  .gd-panel-head:has(.gd-sync-state:not(:empty)) > h2 {
+    visibility: hidden;
+  }
   .gd-sync-state {
     flex: 1;
     min-inline-size: 0;
