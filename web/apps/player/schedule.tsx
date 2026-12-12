@@ -859,45 +859,45 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
 
   return (
     <div className="sched">
-      <div className="sched-bar">
-        <Segmented label="View" hideLabel>
-          {(
-            [
-              ["agenda", "Week"],
-              ["month", "Month"],
-            ] as const
-          ).map(([view, words]) => (
+      <div className="sched-tools">
+        <div className="sched-bar">
+          <Segmented label="View" hideLabel fill>
+            {(
+              [
+                ["agenda", "Week"],
+                ["month", "Month"],
+              ] as const
+            ).map(([view, words]) => (
+              <Button
+                key={view}
+                aria-pressed={prefs.view === view}
+                onClick={() => update({ view })}
+              >
+                {words}
+              </Button>
+            ))}
+          </Segmented>
+          {!wide && filterable ? (
             <Button
-              key={view}
-              aria-pressed={prefs.view === view}
-              onClick={() => update({ view })}
+              className="sched-filter"
+              variant={active ? "primary" : "secondary"}
+              aria-pressed={active > 0}
+              aria-haspopup="dialog"
+              onClick={() => setSheet(true)}
             >
-              {words}
+              <SlidersHorizontal aria-hidden />
+              {active ? `Filter · ${active}` : "Filter"}
             </Button>
-          ))}
-        </Segmented>
-        {!wide && filterable ? (
-          <Button
-            className="sched-filter"
-            variant={active ? "primary" : "secondary"}
-            aria-pressed={active > 0}
-            aria-haspopup="dialog"
-            onClick={() => setSheet(true)}
-          >
-            <SlidersHorizontal aria-hidden />
-            {active ? `Filter · ${active}` : "Filter"}
-          </Button>
+          ) : null}
+        </div>
+        {filterable && active > 0 && !wide && !filteredEmpty ? (
+          <p className="sched-fline">
+            <span>{filterWords(prefs, arenas)}</span>
+            <Button variant="quiet" onClick={() => update(clear)}>
+              Clear
+            </Button>
+          </p>
         ) : null}
-      </div>
-      {filterable && active > 0 && !wide && !filteredEmpty ? (
-        <p className="sched-fline">
-          <span>{filterWords(prefs, arenas)}</span>
-          <Button variant="quiet" onClick={() => update(clear)}>
-            Clear
-          </Button>
-        </p>
-      ) : null}
-      <div className="sched-layout">
         {wide && filterable ? (
           <aside className="sched-side" aria-label="Filter">
             <header>
@@ -911,46 +911,49 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
             <FilterFields {...filterProps} />
           </aside>
         ) : null}
-        <div className="sched-main">
-          {filteredEmpty ? (
-            <PlayerEmpty
-              action={
-                <Button onClick={() => update(clear)}>Clear filters</Button>
-              }
-            >
-              Nothing matches the filter.
-            </PlayerEmpty>
-          ) : null}
-          {prefs.view === "month" ? (
-            <MonthView
-              month={month}
-              setMonth={setShown}
-              today={today}
-              zone={zone}
-              items={shownItems}
-              arenas={iceShown ? visibleArenas : []}
-              loading={monthRead.isPlaceholderData || monthRead.isPending}
-            />
-          ) : groups.size ? (
-            <Agenda
-              groups={groups}
-              zone={zone}
-              today={today}
-              label={label}
-              more={more}
-            />
-          ) : !filteredEmpty ? (
-            <PlayerEmpty
-              action={
-                more ? (
-                  <Button onClick={more}>Next {WEEK} days</Button>
-                ) : undefined
-              }
-            >
-              Nothing scheduled for {label}.
-            </PlayerEmpty>
-          ) : null}
-        </div>
+      </div>
+      <div className="sched-main">
+        {prefs.view === "agenda" && groups.size > 0 ? (
+          <h2 className="sched-range">{label}</h2>
+        ) : null}
+        {filteredEmpty ? (
+          <PlayerEmpty
+            action={
+              <Button onClick={() => update(clear)}>Clear filters</Button>
+            }
+          >
+            Nothing matches the filter.
+          </PlayerEmpty>
+        ) : null}
+        {prefs.view === "month" ? (
+          <MonthView
+            month={month}
+            setMonth={setShown}
+            today={today}
+            zone={zone}
+            items={shownItems}
+            arenas={iceShown ? visibleArenas : []}
+            loading={monthRead.isPlaceholderData || monthRead.isPending}
+          />
+        ) : groups.size ? (
+          <Agenda
+            groups={groups}
+            zone={zone}
+            today={today}
+            label={label}
+            more={more}
+          />
+        ) : !filteredEmpty ? (
+          <PlayerEmpty
+            action={
+              more ? (
+                <Button onClick={more}>Next {WEEK} days</Button>
+              ) : undefined
+            }
+          >
+            Nothing scheduled for {label}.
+          </PlayerEmpty>
+        ) : null}
       </div>
       {sheet && !wide && filterable ? (
         <Sheet

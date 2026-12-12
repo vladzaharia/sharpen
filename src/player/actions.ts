@@ -657,7 +657,7 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       const { asked } = askAccess(
         env.core,
         env.personId,
-        { id: env.actorId, name: env.actorName },
+        { id: env.actorId, name: env.actorName, roles: env.actorRoles },
         action.teamId,
       );
       return { asked };

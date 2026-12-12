@@ -33,7 +33,6 @@ import { PlayerApp } from "./app";
 import { NoGames } from "./no-games";
 import {
   AnswerBlock,
-  AnswerChip,
   addDays,
   clock,
   DutyLine,
@@ -121,48 +120,58 @@ function SkipGames({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The TV listing: my team, the time or the score in the middle, the opponent. It opens the game. */
-function Listing({ row, mid }: { row: PlayerGameRow; mid: React.ReactNode }) {
-  const { guild } = useWorkspace();
-  return (
-    <Link
-      className="player-teams player-tv"
-      to={playerPaths.game}
-      params={{ gameId: row.id }}
-      search={scopedSearch({}, guild)}
-    >
-      <span className="player-tv__side">
-        <Crest team={ownTeam(row)} size={22} decorative />
-        <b>{row.teamName}</b>
-      </span>
-      <span className="player-tv__mid">{mid}</span>
-      <span className="player-tv__side player-tv__side--right">
-        <b>{row.opponent}</b>
-        <Crest team={opponentTeam(row)} size={22} decorative />
-      </span>
-    </Link>
-  );
-}
-
-const whenWhere = (row: PlayerGameRow) =>
-  [dateShort(row.startsAt, row.timeZone), row.place]
-    .filter(Boolean)
-    .join(" · ");
-
+/** Keep the game link and its controls separate keyboard targets. */
 function GameItem({
-  rail,
-  quiet,
+  row,
+  compact = false,
+  score,
   children,
 }: {
-  rail?: boolean;
-  quiet?: "later" | "cancelled";
-  children: React.ReactNode;
+  row: PlayerGameRow;
+  compact?: boolean;
+  score?: React.ReactNode;
+  children?: React.ReactNode;
 }) {
+  const { guild } = useWorkspace();
+  const cancelled = row.state === "cancelled" || row.state === "postponed";
+  const rail = !compact && needsAnswer(row);
+  const date = dateShort(row.startsAt, row.timeZone);
   return (
     <li
-      className={`player-game${rail ? " player-game--rail" : ""}${quiet ? ` player-game--${quiet}` : ""}`}
+      className={`player-game${rail ? " player-game--rail" : ""}${cancelled || compact ? " player-game--quiet" : ""}`}
     >
-      {children}
+      <Link
+        className="player-teams player-tv"
+        to={playerPaths.game}
+        params={{ gameId: row.id }}
+        search={scopedSearch({}, guild)}
+      >
+        <span className="player-tv__when">
+          <b>{date}</b>
+          {!score && !cancelled ? (
+            <span>{clock(row.startsAt, row.timeZone)}</span>
+          ) : null}
+        </span>
+        <span className="player-tv__match">
+          <span className="player-tv__side">
+            <Crest team={ownTeam(row)} size={32} decorative />
+            <b>{row.teamName}</b>
+          </span>
+          <span className="player-tv__mid">{score ?? "vs"}</span>
+          <span className="player-tv__side player-tv__side--right">
+            <b>{row.opponent}</b>
+            <Crest team={opponentTeam(row)} size={32} decorative />
+          </span>
+        </span>
+        {row.place ? (
+          <span className="player-tv__place">{row.place}</span>
+        ) : null}
+      </Link>
+      {cancelled ? (
+        <Badge>{row.state === "cancelled" ? "Cancelled" : "Postponed"}</Badge>
+      ) : (
+        children
+      )}
     </li>
   );
 }
@@ -174,50 +183,33 @@ function UpcomingRow({
   row: PlayerGameRow;
   compact: boolean;
 }) {
-  const cancelled = row.state === "cancelled" || row.state === "postponed";
-  const asking = needsAnswer(row);
-  const unanswered = !row.mine && row.state === "scheduled";
-  if (compact || cancelled)
-    return (
-      <GameItem quiet={cancelled ? "cancelled" : "later"}>
-        <Listing
-          row={row}
-          mid={cancelled ? null : clock(row.startsAt, row.timeZone)}
-        />
-        <p className="player-game__sub">
-          <span>{whenWhere(row)}</span>
-          {cancelled ? (
-            <Badge>
-              {row.state === "cancelled" ? "Cancelled" : "Postponed"}
-            </Badge>
-          ) : null}
-        </p>
-      </GameItem>
-    );
   const waitlist = waitlistWords(row);
+  const showNotes =
+    row.reconfirm || row.previousStartsAt || waitlist || row.duties.length > 0;
   return (
-    <GameItem rail={asking}>
-      {row.reconfirm ? (
-        <p>
-          <TimeChangedBadge />
-        </p>
+    <GameItem row={row} compact={compact}>
+      {!compact && showNotes ? (
+        <div className="player-game__notes">
+          {row.reconfirm ? <TimeChangedBadge /> : null}
+          {row.previousStartsAt ? (
+            <s>was {clock(row.previousStartsAt, row.timeZone)}</s>
+          ) : null}
+          {waitlist ? <span>{waitlist}</span> : null}
+          {row.duties.map((duty) => (
+            <DutyLine duty={duty} key={duty} as="span" />
+          ))}
+        </div>
       ) : null}
-      {waitlist ? <p className="player-game__note">{waitlist}</p> : null}
-      <Listing row={row} mid={clock(row.startsAt, row.timeZone)} />
-      <div className="player-game__sub">
-        <span>{whenWhere(row)}</span>
-        {!asking ? <AnswerChip row={row} /> : null}
-      </div>
-      {row.previousStartsAt ? (
-        <p className="player-game__was">
-          <s>was {clock(row.previousStartsAt, row.timeZone)}</s>
-        </p>
+      {!compact && row.state === "scheduled" ? (
+        row.reconfirm ? (
+          <Reconfirm row={row} />
+        ) : (
+          <AnswerBlock
+            row={row}
+            label={`Your answer for ${row.teamName} vs ${row.opponent}, ${dateShort(row.startsAt, row.timeZone)}`}
+          />
+        )
       ) : null}
-      {row.duties.map((duty) => (
-        <DutyLine className="player-game__note" duty={duty} key={duty} />
-      ))}
-      {row.reconfirm ? <Reconfirm row={row} /> : null}
-      {unanswered && !row.reconfirm ? <AnswerBlock row={row} /> : null}
     </GameItem>
   );
 }
@@ -248,7 +240,7 @@ function Upcoming({ data }: { data: PlayerGames }) {
   const after =
     divider === null ? [] : data.games.filter((row) => row.startsAt >= divider);
   return (
-    <Panel>
+    <Panel className="player-games__panel">
       <ul
         className="player-rows player-games__list"
         aria-label="Upcoming games"
@@ -273,7 +265,7 @@ function Upcoming({ data }: { data: PlayerGames }) {
 function Results({ data }: { data: PlayerGames }) {
   if (!data.games.length) return <Empty>No games played yet.</Empty>;
   return (
-    <Panel>
+    <Panel className="player-games__panel">
       <ul className="player-rows player-games__list" aria-label="Results">
         {data.games.map((row) => {
           const result = row.result;
@@ -289,24 +281,21 @@ function Results({ data }: { data: PlayerGames }) {
                 : "Tie";
           const words = myLineWords(row.myLine);
           return (
-            <GameItem key={row.id}>
-              <Listing
-                row={row}
-                mid={
-                  known ? (
-                    <span
-                      className={`player-result player-result--${word?.toLowerCase()} ${motionClass.pop}`}
-                    >
-                      {word} {gf}–{ga}
-                    </span>
-                  ) : (
-                    "Final"
-                  )
-                }
-              />
-              <p className="player-game__sub">
-                <span>{whenWhere(row)}</span>
-              </p>
+            <GameItem
+              key={row.id}
+              row={row}
+              score={
+                known ? (
+                  <span
+                    className={`player-result player-result--${word?.toLowerCase()} ${motionClass.pop}`}
+                  >
+                    {word} {gf}–{ga}
+                  </span>
+                ) : (
+                  "Final"
+                )
+              }
+            >
               {words || row.mark ? (
                 <p className="player-game__line">
                   {row.mark ? <NoShowBadge /> : <span>{words}</span>}
@@ -508,7 +497,7 @@ export function GamesPage() {
   if (data) known.current = data;
   const teams = (data ?? known.current)?.teams ?? [];
   const leaders = segment === "leaders";
-  const seasons = segment === "upcoming" ? [] : (data?.seasons ?? []);
+  const seasons = segment === "upcoming" ? [] : (known.current?.seasons ?? []);
   const pickedSeason = season || data?.season || seasons[0]?.id || "";
   // A team that left the list (or a new server) falls back to all.
   const picked = teams.some((entry) => entry.id === team) ? team : ALL;
@@ -570,8 +559,12 @@ export function GamesPage() {
               }))}
             />
           ) : null}
-          {segment === "upcoming" && data?.games.length ? (
-            <Button onClick={() => setSkipping(true)}>Skip games</Button>
+          {segment === "upcoming" &&
+          known.current?.segment === segment &&
+          known.current.games.length ? (
+            <Button disabled={!data} onClick={() => setSkipping(true)}>
+              Skip games
+            </Button>
           ) : null}
         </div>
         {games.isPending ? (

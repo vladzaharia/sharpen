@@ -113,7 +113,7 @@ function PhoneSection({
         </Field>
         {note && <p className="settings-who">{note}</p>}
         <p className="settings-who">{PHONE_WHO}</p>
-        <div className="settings-actions">
+        <div className="player-actions">
           <Button
             type="submit"
             variant="primary"
@@ -229,21 +229,21 @@ function Choice<T extends string>({
   options,
   value,
   save,
-  footer,
+  actions,
 }: {
   name: string;
   title: string;
   options: { value: T; label: string; words: string }[];
   value: T;
   save: (value: T) => Promise<boolean>;
-  footer?: ReactNode;
+  actions?: ReactNode;
 }) {
   const [picked, setPicked] = useState<T>(value);
   // The server's answer replaces the pick once it has been read back.
   useEffect(() => setPicked(value), [value]);
   const [working, setWorking] = useState(false);
   return (
-    <Panel title={title} className="settings-panel">
+    <Panel title={title} actions={actions} className="settings-panel">
       <fieldset className="settings-list settings-choice" disabled={working}>
         <legend className="sr-only">{title}</legend>
         {options.map((option) => (
@@ -268,7 +268,6 @@ function Choice<T extends string>({
           </label>
         ))}
       </fieldset>
-      {footer}
     </Panel>
   );
 }
@@ -331,19 +330,17 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
         name="reminders"
         value={prefs.reminders as (typeof REMINDER_LEVELS)[number]["value"]}
         title="Reminders"
-        footer={
-          <div className="settings-row">
-            <Button
-              variant="secondary"
-              disabled={isBusy("test-dm")}
-              onClick={async () => {
-                const outcome = await write("test-dm", "test-dm", {});
-                if (outcome.ok) toast(TEST_DM_SENT);
-              }}
-            >
-              {TEST_DM}
-            </Button>
-          </div>
+        actions={
+          <Button
+            variant="secondary"
+            disabled={isBusy("test-dm")}
+            onClick={async () => {
+              const outcome = await write("test-dm", "test-dm", {});
+              if (outcome.ok) toast(TEST_DM_SENT);
+            }}
+          >
+            {TEST_DM}
+          </Button>
         }
         options={REMINDER_LEVELS.map((level) => ({
           value: level.value,
@@ -464,9 +461,11 @@ function Body({ data }: { data: PlayerMe }) {
           source={data.phoneSource ?? null}
         />
         <PositionsSection data={data} />
-        <PreferenceSections data={data} />
       </div>
       <div className="settings__col">
+        <PreferenceSections data={data} />
+      </div>
+      <div className="settings__col settings-duties">
         <DutiesSection data={data} />
       </div>
     </div>

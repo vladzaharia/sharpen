@@ -5,11 +5,34 @@
     gap: 1rem;
     align-items: start;
     min-inline-size: 0;
-    max-inline-size: 46rem;
+    inline-size: min(100%, 46rem);
+    margin-inline: auto;
   }
   .player-sharp__side,
   .player-sharp__main {
     display: contents;
+  }
+  .player-sharp__skates {
+    order: 1;
+  }
+  .player-sharp__history {
+    order: 2;
+  }
+  .player-sharp__panel {
+    padding: 0;
+    gap: 0;
+  }
+  .player-sharp__panel .panel-heading {
+    padding: 0.75rem 1rem;
+    border-block-end: 1px solid var(--line);
+  }
+  .player-sharp__panel .player-facts {
+    overflow-wrap: anywhere;
+  }
+  @container (max-width: 22rem) {
+    .player-sharp__panel .player-teams .crest {
+      display: none;
+    }
   }
   .player-sharp__next {
     position: relative;
@@ -18,9 +41,13 @@
     padding: 1rem;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-panel);
-    background: var(--raised);
+    background: var(--surface);
   }
   .player-sharp__when {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-sm);
     font-size: var(--text-xl);
     font-weight: var(--weight-strong);
     line-height: var(--leading-tight);
@@ -37,18 +64,6 @@
     list-style: none;
     color: var(--muted);
     font-size: var(--text-sm);
-  }
-  .player-sharp__buttons {
-    display: flex;
-    gap: 0.5rem;
-  }
-  .player-sharp__buttons > * {
-    flex: 1;
-  }
-  .player-sharp__act {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
   }
   .player-sharp__hollow {
     display: flex;
@@ -85,9 +100,6 @@
     display: grid;
     gap: 0.25rem;
     min-inline-size: 0;
-  }
-  .player-sharp__request .player-facts {
-    overflow-wrap: anywhere;
   }
   .player-sharp__session {
     color: var(--muted);
@@ -159,13 +171,12 @@
     }
   }
   @media (min-width: 64rem) {
-    .player-sharp:has(.player-sharp__next) {
-      max-inline-size: none;
-      grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+    .player-sharp--split {
+      inline-size: 100%;
+      grid-template-columns: minmax(20rem, 36%) minmax(0, 1fr);
       gap: 1.5rem;
     }
-    .player-sharp:has(.player-sharp__next)
-      > :is(.player-sharp__side, .player-sharp__main) {
+    .player-sharp--split > :is(.player-sharp__side, .player-sharp__main) {
       display: grid;
       gap: 1rem;
       align-content: start;

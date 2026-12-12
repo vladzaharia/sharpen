@@ -15,7 +15,7 @@
     grid-template-columns: 2.75rem minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 0.75rem;
-    padding: 0.75rem 0.75rem 0.75rem 1rem;
+    padding: 0.875rem 1rem;
     min-block-size: 3.5rem;
   }
   .player-row + .player-row {
@@ -85,6 +85,27 @@
   }
   .player-row__action {
     justify-self: end;
+    min-inline-size: 0;
+  }
+  .player-row__action > .button {
+    min-inline-size: 5rem;
+  }
+  .player-row:has(.player-answer--open) .player-row__action,
+  .player-row:has(.player-row__buttons, .player-pair--compact)
+    .player-row__action {
+    display: grid;
+    grid-column: 2 / -1;
+    justify-self: stretch;
+    gap: var(--space-sm);
+    margin-block-start: var(--space-sm);
+  }
+  .player-row:has(
+      .player-answer--open,
+      .player-row__buttons,
+      .player-pair--compact
+    )
+    .player-row__body {
+    grid-column: 2 / -1;
   }
   .player-teams {
     color: inherit;
@@ -137,13 +158,19 @@
   .player-was {
     color: var(--dim);
   }
-  .player-pair {
+  .player-pair,
+  .player-actions,
+  .player-row__buttons {
     display: flex;
-    gap: 0.5rem;
     flex-wrap: wrap;
+    gap: var(--space-sm);
+    justify-self: stretch;
+  }
+  :is(.player-pair, .player-actions, .player-row__buttons) > .button {
+    flex: 1 1 6rem;
   }
   .player-chip {
-    min-inline-size: 4.5rem;
+    min-inline-size: 5rem;
   }
   .player-accept {
     background: var(--accent);
@@ -156,21 +183,18 @@
     padding: 0;
     min-inline-size: 0;
   }
+  .player-row__body > .player-pair,
+  .player-row__body > .player-answer {
+    margin-block-start: var(--space-sm);
+  }
   .player-row__body > .player-answer {
     justify-self: stretch;
   }
+  .player-row__action:has(.player-answer--open) > .player-chip {
+    justify-self: end;
+  }
   .player-answer:disabled {
     opacity: 0.55;
-  }
-  .player-answer--open {
-    position: absolute;
-    inset-inline: 1rem 0.75rem;
-    inset-block-start: calc(100% - 0.25rem);
-    z-index: 2;
-    padding: 0.5rem;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-control);
-    background: var(--surface);
   }
   .player-facts > .player-fact + .player-fact::before {
     content: "·";
@@ -180,19 +204,17 @@
   }
   .player-quiet {
     display: grid;
-    gap: 1rem;
-    inline-size: min(100%, 40rem);
+    gap: 1.25rem;
+    inline-size: min(100%, 42rem);
     margin-inline: auto;
     overflow-wrap: anywhere;
   }
-  .player-quiet__identity,
-  .player-quiet > ul > li {
+  .player-quiet__identity {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.875rem;
   }
-  .player-quiet__identity > div,
-  .player-quiet > ul > li b {
+  .player-quiet__identity > div {
     min-inline-size: 0;
   }
   .player-quiet__identity h2 {
@@ -204,32 +226,30 @@
     margin: 0;
     color: var(--muted);
   }
-  .player-quiet > ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    border-block: 1px solid var(--line);
-  }
-  .player-quiet > ul > li {
-    padding-block: 0.625rem;
-  }
-  .player-quiet > ul > li + li {
+  .player-quiet .profile-teams,
+  .player-quiet .profile-claims {
+    padding-block-start: 1rem;
     border-block-start: 1px solid var(--line);
   }
-  .player-quiet > ul > li .jersey-disc {
-    margin-inline-start: auto;
-  }
-  .player-quiet > .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-  }
   .player-empty > .empty {
-    justify-content: flex-start;
-    gap: 0.5rem 1rem;
+    justify-content: space-between;
+    gap: var(--space-sm);
   }
   .player-empty > .empty > p {
     margin: 0;
+  }
+  @media (max-width: 30rem) {
+    .player-empty .actions,
+    .player-empty .actions > .button {
+      inline-size: 100%;
+    }
+  }
+  @media (max-width: 24rem) {
+    .player-row {
+      grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+      padding-inline: 0.75rem;
+      column-gap: 0.5rem;
+    }
   }
   .player-note {
     color: var(--muted);
@@ -277,11 +297,6 @@
     border: 0;
     min-inline-size: 0;
     display: grid;
-    gap: 0.5rem;
-  }
-  .player-row__buttons {
-    display: flex;
-    align-items: center;
     gap: 0.5rem;
   }
   @media (prefers-reduced-motion: no-preference) {

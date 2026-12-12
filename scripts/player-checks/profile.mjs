@@ -807,15 +807,18 @@ async function claimsChecks(browser, origin, output) {
     });
     const ask = page.getByRole("button", { name: "Ask for access" });
     await ask.waitFor();
+    await settled(page);
     await page.screenshot({
       path: `${output}/profile-access-${width}.png`,
       fullPage: true,
     });
-    const before = await page.locator(".claim-row").boundingBox();
+    const team = page.locator(".profile-team").filter({ hasText: "Blue Team" });
+    assert.equal(await team.count(), 1);
+    const before = await team.boundingBox();
     await ask.click();
-    await page.locator(".claim-row").getByText("Access asked").waitFor();
+    await team.getByText("Game access requested").waitFor();
     assert.equal(await ask.count(), 0);
-    const after = await page.locator(".claim-row").boundingBox();
+    const after = await team.boundingBox();
     assert.equal(after.height, before.height);
     const sent = state.actions.filter((a) => a.action === "access-ask");
     assert.equal(sent.length, 1);

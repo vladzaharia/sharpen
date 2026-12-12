@@ -70,16 +70,21 @@ export const openSuggestions = (sql: Sql, personId: string) =>
     .filter((target) => rosterRow(sql, target));
 
 /** Teams whose current league roster has the person's linked player while they hold none of its roles (D17). */
-export function noAccessTeams(sql: Sql, personId: string) {
+export function noAccessTeams(
+  sql: Sql,
+  personId: string,
+  liveRoles?: readonly string[],
+) {
   const held = new Set(
-    JSON.parse(
-      sql
-        .exec<{ roles: string }>(
-          "SELECT roles FROM profiles WHERE person_id = ?",
-          personId,
-        )
-        .toArray()[0]?.roles ?? "[]",
-    ) as string[],
+    liveRoles ??
+      (JSON.parse(
+        sql
+          .exec<{ roles: string }>(
+            "SELECT roles FROM profiles WHERE person_id = ?",
+            personId,
+          )
+          .toArray()[0]?.roles ?? "[]",
+      ) as string[]),
   );
   const linked = new Set(
     sql

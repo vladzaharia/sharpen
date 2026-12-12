@@ -9,14 +9,13 @@
     min-inline-size: 0;
   }
   .pgame__head {
+    container: game-head / inline-size;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
   }
-  .pgame__final {
-    display: grid;
-    gap: 1rem;
-  }
   .pgame__who {
+    container: attendance / inline-size;
     display: grid;
     gap: 0.75rem;
   }
@@ -28,6 +27,8 @@
   }
   .pgame-moved {
     display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
     gap: 0.5rem;
     color: var(--muted);
@@ -47,21 +48,26 @@
   }
   .pgame-mine__bar {
     display: grid;
-    gap: 0.5rem;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-  .pgame-mine__bar .player-answer {
-    min-inline-size: 0;
-  }
-  .pgame-mine__acts {
-    display: grid;
-    gap: 0.5rem;
-    grid-column: 1 / -1;
+    gap: var(--space-sm);
     grid-template-columns: minmax(0, 1fr);
   }
-  .pgame-mine__acts:not(:only-child) {
+  .pgame-mine__acts,
+  .pgame-mine > .player-pair {
+    display: grid;
+    gap: var(--space-sm);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pgame-mine__acts > :only-child {
     grid-column: 1 / -1;
+    justify-self: end;
+  }
+  @container game-head (min-width: 23rem) {
+    .pgame-mine__bar:has(.pgame-mine__acts > :only-child) {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .pgame-mine__acts:has(> :only-child) {
+      display: block;
+    }
   }
   .pgame-mine__status {
     min-block-size: 1.25rem;
@@ -77,6 +83,8 @@
   }
   .pgame-duty {
     display: flex;
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space-sm);
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
@@ -131,6 +139,9 @@
     color: var(--muted);
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
+  }
+  .pgame-out__title span {
+    color: var(--muted);
   }
   .pgame-group h3 span {
     color: var(--dim);
@@ -202,9 +213,7 @@
     font-size: var(--text-sm);
   }
   .pgame-person__text b {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     font-weight: var(--weight-strong);
   }
   .pgame-person--me .pgame-person__text b {
@@ -263,9 +272,6 @@
     font-size: var(--text-lg);
     font-weight: var(--weight-strong);
   }
-  .pgame-out__title span {
-    color: var(--muted);
-  }
   .pgame-out__names {
     flex: 1;
     min-inline-size: 0;
@@ -285,12 +291,6 @@
   }
   .pgame-out[aria-expanded="true"] svg {
     transform: rotate(180deg);
-  }
-
-  /* Offer */
-  .pgame-side {
-    display: grid;
-    gap: 0.75rem;
   }
 
   /* Final */
@@ -389,13 +389,6 @@
   .pgame-gap4 {
     grid-template-columns: repeat(4, 2rem);
   }
-  .pgame__bench {
-    display: grid;
-    gap: 1rem;
-  }
-  .pgame-opponent {
-    max-inline-size: 36rem;
-  }
   .pgame .pgame-opponent__name {
     display: block;
     overflow: hidden;
@@ -410,60 +403,10 @@
     font-weight: var(--weight-strong);
   }
 
-  @media (min-width: 48rem) {
-    .pgame__head {
-      grid-area: head;
-    }
-    .pgame__final {
-      grid-area: final;
-    }
-    .pgame__who {
-      grid-area: who;
-    }
-    .pgame__sheet {
-      grid-area: sheet;
-    }
-    .pgame__bench {
-      grid-area: bench;
-    }
-    .pgame__offer {
-      grid-area: offer;
-    }
-  }
-
-  @media (min-width: 48rem) {
-    .pgame {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-areas:
-        "head who"
-        "head offer"
-        "sheet sheet"
-        "bench bench";
-    }
-    .pgame--bare {
-      grid-template-areas:
-        "head who"
-        "head ."
-        "sheet sheet"
-        "bench bench";
-    }
-    .pgame--sub {
-      grid-template-areas:
-        "head who"
-        "head offer"
-        "sheet sheet";
-    }
-    .pgame--final {
-      grid-template-areas:
-        "head offer"
-        "final final";
-    }
-    .pgame--final.pgame--bare {
-      grid-template-areas: "head ." "final final";
-    }
+  @container attendance (min-width: 33rem) {
     .pgame-skaters {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 1.5rem;
+      grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+      gap: 1rem;
     }
     .pgame-skaters .pgame-people {
       grid-template-columns: minmax(0, 1fr);
@@ -478,41 +421,19 @@
     .pgame-bench > .pgame-group:nth-child(2) {
       border-block-start: 0;
     }
-    .pgame-bench > .pgame-group--out {
+    .pgame-bench > .pgame-group--out,
+    .pgame-bench > .pgame-group:only-child {
       grid-column: 1 / -1;
     }
   }
-
   @media (min-width: 64rem) {
-    .pgame {
-      grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
-      grid-template-areas:
-        "head sheet"
-        "who sheet"
-        "bench offer";
+    .pgame:has(> :nth-child(2)) {
+      grid-template-columns: minmax(22rem, 40%) minmax(0, 1fr);
+      gap: 1.5rem;
     }
-    .pgame--bare {
-      grid-template-areas:
-        "head sheet"
-        "who sheet"
-        "bench .";
-    }
-    .pgame--sub {
-      grid-template-areas:
-        "head sheet"
-        "who sheet"
-        "offer sheet";
-    }
-    .pgame--final {
-      grid-template-areas:
-        "head final"
-        "offer final";
-    }
-    .pgame--final.pgame--bare {
-      grid-template-areas: "head final";
-    }
-    .pgame-bench {
-      grid-template-columns: minmax(0, 1fr);
+    .pgame__head:only-child {
+      inline-size: min(100%, 36rem);
+      justify-self: center;
     }
   }
 

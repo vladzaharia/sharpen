@@ -17,7 +17,7 @@ import {
 import { Crest, countRoll, IceSheet, JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
 import { dateLabel } from "../../team/format";
-import { Button, ConfirmDialog, Empty, Failure, Panel } from "../../ui";
+import { Button, ConfirmDialog, Failure, Panel } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
   meQuery,
@@ -27,7 +27,7 @@ import {
   type StatsLine,
 } from "./api";
 import { PlayerApp } from "./app";
-import { Claims } from "./claims";
+import { Claims, PlayerTeams } from "./claims";
 import { RegisterDialog } from "./register";
 import {
   ANSWER_WORDS,
@@ -409,7 +409,7 @@ function Header({
         </div>
       </div>
       {mine ? (
-        <div className="profile-actions">
+        <div className="player-actions">
           {onEdit ? (
             <Button onClick={onEdit}>
               <Pencil aria-hidden size={16} />
@@ -444,58 +444,15 @@ function ProfileDetails({
     !teams.some((team) => team.name.toLowerCase() === customTeam.toLowerCase());
   const skates = self?.skates;
   const hasSkates = skates?.preferred || skates?.current;
-  if (!teams.length && !extraTeam && !hasSkates) return null;
+  if (!teams.length && !extraTeam && !hasSkates && !self?.accessAsks.length)
+    return null;
   return (
     <aside className="profile-details" aria-label="Player details">
-      {teams.length || extraTeam ? (
-        <section>
-          <h2 className="profile-h">Teams</h2>
-          <ul className="profile-details__list">
-            {teams.map((team) => {
-              const role =
-                "role" in team && team.role === "captain"
-                  ? "Captain"
-                  : "role" in team && team.role === "alternate"
-                    ? "Alternate"
-                    : null;
-              const numeral =
-                "numeral" in team && team.numeral !== person.numeral
-                  ? team.numeral
-                  : null;
-              const facts = [role, numeral ? `#${numeral}` : null]
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <li className="profile-team" key={team.id}>
-                  <Crest
-                    team={{
-                      name: team.name,
-                      logoUrl:
-                        "logo" in team && typeof team.logo === "string"
-                          ? team.logo
-                          : null,
-                    }}
-                    size={32}
-                    decorative
-                  />
-                  <div>
-                    <b>{team.name}</b>
-                    {facts ? (
-                      <p className="profile-teams__role">{facts}</p>
-                    ) : null}
-                  </div>
-                </li>
-              );
-            })}
-            {extraTeam ? (
-              <li className="profile-team">
-                <Crest team={{ name: customTeam }} size={32} decorative />
-                <b>{customTeam}</b>
-              </li>
-            ) : null}
-          </ul>
-        </section>
-      ) : null}
+      <PlayerTeams
+        teams={teams}
+        person={self}
+        customTeam={extraTeam ? customTeam : undefined}
+      />
       {hasSkates ? (
         <section>
           <h2 className="profile-h">My skates</h2>
@@ -539,45 +496,47 @@ function Body(
   const stats = person.stats.filter((team) => played(team.line));
   return (
     <div className="profile">
-      <Header
-        person={person}
-        mine={mine}
-        onEdit={props.mine ? props.onEdit : undefined}
-      />
-      <div className="profile__columns">
-        <ProfileDetails person={person} self={self} />
-        <div className="profile__activity">
-          {self ? <Claims person={self} /> : null}
-          {next ? <NextTogether next={next} /> : null}
-          {stats.length ? <Season person={person} teams={stats} /> : null}
-          <LastGames person={person} />
-          {!stats.length && !person.lastGames.length ? (
-            <section>
-              <h2 className="profile-h">Games</h2>
-              <PlayerEmpty
-                action={
-                  self?.registered && !next ? (
-                    <Link
-                      className="button button--secondary"
-                      to={
-                        self.teams.length
-                          ? playerPaths.games
-                          : playerPaths.schedule
-                      }
-                      search={scopedSearch({}, guild)}
-                    >
-                      {self.teams.length ? "Upcoming games" : "View schedule"}
-                    </Link>
-                  ) : undefined
-                }
-              >
-                No games played yet.
-              </PlayerEmpty>
-            </section>
-          ) : null}
-          {self ? <Record person={self} /> : null}
-          {self ? <Discipline person={self} /> : null}
-        </div>
+      <div className="profile-summary">
+        <Panel className="profile-identity">
+          <Header
+            person={person}
+            mine={mine}
+            onEdit={props.mine ? props.onEdit : undefined}
+          />
+          <ProfileDetails person={person} self={self} />
+        </Panel>
+        {self ? <Record person={self} /> : null}
+      </div>
+      <div className="profile__activity">
+        {self ? <Claims person={self} /> : null}
+        {next ? <NextTogether next={next} /> : null}
+        {stats.length ? <Season person={person} teams={stats} /> : null}
+        <LastGames person={person} />
+        {!stats.length && !person.lastGames.length ? (
+          <section className="profile-games">
+            <h2 className="profile-h">Games</h2>
+            <PlayerEmpty
+              action={
+                self?.registered && !next ? (
+                  <Link
+                    className="button button--secondary"
+                    to={
+                      self.teams.length
+                        ? playerPaths.games
+                        : playerPaths.schedule
+                    }
+                    search={scopedSearch({}, guild)}
+                  >
+                    {self.teams.length ? "Upcoming games" : "View schedule"}
+                  </Link>
+                ) : undefined
+              }
+            >
+              No games played yet.
+            </PlayerEmpty>
+          </section>
+        ) : null}
+        {self ? <Discipline person={self} /> : null}
       </div>
     </div>
   );
@@ -594,7 +553,7 @@ function Mine() {
   return (
     <>
       {data.registered ? null : (
-        <Empty
+        <PlayerEmpty
           action={
             <Button variant="primary" onClick={() => setEditing(true)}>
               Register
@@ -602,7 +561,7 @@ function Mine() {
           }
         >
           You’re not registered yet.
-        </Empty>
+        </PlayerEmpty>
       )}
       {data.personId ? (
         <Body

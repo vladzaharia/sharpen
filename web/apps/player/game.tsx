@@ -371,31 +371,19 @@ function MyBar({ data }: { data: PlayerGame }) {
                 onChange={(next) => void answer(next as AnswerStatus)}
               />
             </fieldset>
-            {late ? null : noteButton}
-            {late ? (
-              <div className="pgame-mine__acts">
-                {noteButton}
+            <div className="pgame-mine__acts">
+              {noteButton}
+              {late ? (
                 <LateControl
                   row={row}
                   busy={busy === "running-late"}
                   runningLate={runningLate}
                   onTime={onTime}
                 />
-              </div>
-            ) : null}
+              ) : null}
+            </div>
           </div>
         )
-      ) : null}
-      {open && !started ? (
-        <div className="pgame-mine__status">
-          {receipt ? (
-            <p className="pgame-line" ref={receiptNode} aria-live="polite">
-              <b>{receipt}</b>
-            </p>
-          ) : (
-            <WaitlistLine row={row} />
-          )}
-        </div>
       ) : null}
       {open && !started ? <ClashLine row={row} /> : null}
       {mine.map((duty) => (
@@ -417,6 +405,17 @@ function MyBar({ data }: { data: PlayerGame }) {
           ) : null}
         </p>
       ))}
+      {open && !started ? (
+        <div className="pgame-mine__status">
+          {receipt ? (
+            <p className="pgame-line" ref={receiptNode} aria-live="polite">
+              <b>{receipt}</b>
+            </p>
+          ) : (
+            <WaitlistLine row={row} />
+          )}
+        </div>
+      ) : null}
       {noting ? <NoteModal row={row} onClose={() => setNoting(false)} /> : null}
       {dialog}
     </section>
@@ -825,8 +824,13 @@ function Bench({ who, meId }: { who: WhosIn; meId: string | undefined }) {
 
 /* Final */
 
-function Final({ data, meId }: { data: PlayerGame; meId: string | undefined }) {
-  const { guild } = useWorkspace();
+function Highlights({
+  data,
+  meId,
+}: {
+  data: PlayerGame;
+  meId: string | undefined;
+}) {
   const played = data.played;
   const result = data.game.result;
   const mine = played?.skaters.find((skater) => skater.personId === meId);
@@ -840,17 +844,6 @@ function Final({ data, meId }: { data: PlayerGame; meId: string | undefined }) {
           .filter(Boolean)
           .join(", ")
     : null;
-  const skaters = [...(played?.skaters ?? [])].sort(
-    (a, b) => b.p - a.p || b.g - a.g || a.name.localeCompare(b.name),
-  );
-  const goalieKeys = uniqueKeys(
-    played?.goalies ?? [],
-    (goalie) => `g-${goalie.personId ?? goalie.name}`,
-  );
-  const skaterKeys = uniqueKeys(
-    skaters,
-    (skater) => `s-${skater.personId ?? skater.name}`,
-  );
   return (
     <>
       {result?.mvp || mineWords ? (
@@ -904,60 +897,81 @@ function Final({ data, meId }: { data: PlayerGame; meId: string | undefined }) {
           </ul>
         </section>
       ) : null}
-      {played ? (
-        <IceSheet className="pgame-sheet pgame-played">
-          <div className="pgame-played__head">
-            <h2>
-              Who played{" "}
-              <span>{played.goalies.length + played.skaters.length}</span>
-            </h2>
-            <span className="pgame-gap3" aria-hidden="true">
-              <span>G</span>
-              <span>A</span>
-              <span>P</span>
-            </span>
-          </div>
-          <ul className="pgame-played__rows">
-            {played.goalies.map((goalie) => {
-              return (
-                <li className="pgame-played__row" key={goalieKeys.get(goalie)}>
-                  <PlayedWho
-                    guild={guild}
-                    personId={goalie.personId}
-                    name={goalie.name}
-                    numeral={goalie.numeral}
-                    position={goalie.position}
-                    me={goalie.personId === meId}
-                  />
-                  <span className="pgame-played__stat">
-                    {plural(goalie.saves, "save")}
-                    {goalie.savePct ? ` · ${goalie.savePct}` : ""}
-                  </span>
-                </li>
-              );
-            })}
-            {skaters.map((skater) => {
-              return (
-                <li
-                  className={`pgame-played__row${skater.personId === meId ? " pgame-played__row--me" : ""}`}
-                  key={skaterKeys.get(skater)}
-                >
-                  <PlayedWho
-                    guild={guild}
-                    personId={skater.personId}
-                    name={skater.name}
-                    numeral={skater.numeral}
-                    position={skater.position}
-                    me={skater.personId === meId}
-                  />
-                  <StatFigures g={skater.g} a={skater.a} p={skater.p} />
-                </li>
-              );
-            })}
-          </ul>
-        </IceSheet>
-      ) : null}
     </>
+  );
+}
+
+function Played({
+  played,
+  meId,
+}: {
+  played: NonNullable<PlayerGame["played"]>;
+  meId: string | undefined;
+}) {
+  const { guild } = useWorkspace();
+  const skaters = [...played.skaters].sort(
+    (a, b) => b.p - a.p || b.g - a.g || a.name.localeCompare(b.name),
+  );
+  const goalieKeys = uniqueKeys(
+    played.goalies,
+    (goalie) => `g-${goalie.personId ?? goalie.name}`,
+  );
+  const skaterKeys = uniqueKeys(
+    skaters,
+    (skater) => `s-${skater.personId ?? skater.name}`,
+  );
+  return (
+    <IceSheet className="pgame-sheet pgame-played">
+      <div className="pgame-played__head">
+        <h2>
+          Who played{" "}
+          <span>{played.goalies.length + played.skaters.length}</span>
+        </h2>
+        <span className="pgame-gap3" aria-hidden="true">
+          <span>G</span>
+          <span>A</span>
+          <span>P</span>
+        </span>
+      </div>
+      <ul className="pgame-played__rows">
+        {played.goalies.map((goalie) => {
+          return (
+            <li className="pgame-played__row" key={goalieKeys.get(goalie)}>
+              <PlayedWho
+                guild={guild}
+                personId={goalie.personId}
+                name={goalie.name}
+                numeral={goalie.numeral}
+                position={goalie.position}
+                me={goalie.personId === meId}
+              />
+              <span className="pgame-played__stat">
+                {plural(goalie.saves, "save")}
+                {goalie.savePct ? ` · ${goalie.savePct}` : ""}
+              </span>
+            </li>
+          );
+        })}
+        {skaters.map((skater) => {
+          return (
+            <li
+              className={`pgame-played__row${skater.personId === meId ? " pgame-played__row--me" : ""}`}
+              key={skaterKeys.get(skater)}
+            >
+              <PlayedWho
+                guild={guild}
+                personId={skater.personId}
+                name={skater.name}
+                numeral={skater.numeral}
+                position={skater.position}
+                me={skater.personId === meId}
+              />
+              <StatFigures g={skater.g} a={skater.a} p={skater.p} />
+            </li>
+          );
+        })}
+      </ul>
+    </IceSheet>
   );
 }
 
@@ -1150,7 +1164,6 @@ function GameBody({ data }: { data: PlayerGame }) {
   const cancelled = row.state === "cancelled" || row.state === "postponed";
   const who = data.whoIsIn;
   const counts = headcountOf(data);
-  const hasOffer = Boolean(data.sharpening);
   const facts = [
     data.lockerRoom ? { icon: DoorOpen, text: data.lockerRoom } : null,
     data.jersey
@@ -1183,9 +1196,7 @@ function GameBody({ data }: { data: PlayerGame }) {
   }, [fresh]);
 
   return (
-    <div
-      className={`pgame${final ? " pgame--final" : ""}${hasOffer ? "" : " pgame--bare"}${who.viewerIsSub ? " pgame--sub" : ""}`}
-    >
+    <div className="pgame">
       <div className="pgame__head">
         <HeroBlock data={data} now={now} serverNow={serverNow} />
         {facts.length ? <FactsRow items={facts} /> : null}
@@ -1194,33 +1205,24 @@ function GameBody({ data }: { data: PlayerGame }) {
         ) : who.viewerIsSub || final || cancelled ? null : (
           <MyBar data={data} />
         )}
+        {final ? <Highlights data={data} meId={meId} /> : null}
+        {data.sharpening ? <Offer data={data} now={now} /> : null}
       </div>
-      {final ? (
-        <div className="pgame__final">
-          <Final data={data} meId={meId} />
-        </div>
+      {final && data.played ? (
+        <Played played={data.played} meId={meId} />
       ) : cancelled ? null : (
-        <>
-          <div className="pgame__who">
-            <h2>Who's in</h2>
-            {who.viewerIsSub ? null : <Headcounts counts={counts} />}
-          </div>
-          <div className="pgame__sheet">
-            <Sheet data={data} meId={meId} fresh={fresh} />
-          </div>
+        <section className="pgame__who">
+          <h2>Who's in</h2>
+          {who.viewerIsSub ? null : <Headcounts counts={counts} />}
+          <Sheet data={data} meId={meId} fresh={fresh} />
           {who.viewerIsSub ? null : (
-            <div className="pgame__bench">
+            <>
               <Bench who={who} meId={meId} />
               <OpponentLines opponent={data.opponent} />
-            </div>
+            </>
           )}
-        </>
+        </section>
       )}
-      {hasOffer ? (
-        <div className="pgame__offer">
-          <Offer data={data} now={now} />
-        </div>
-      ) : null}
     </div>
   );
 }

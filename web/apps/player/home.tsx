@@ -115,7 +115,9 @@ function IceCard({ hero }: { hero: Hero }) {
   }, [receipt]);
   return (
     <section className="player-ice" aria-label="Your answer">
-      {hero.stage === "started" ? null : (
+      {row.reconfirm ? (
+        <Reconfirm row={row} />
+      ) : hero.stage === "started" ? null : (
         <fieldset className="player-answer" disabled={busy !== null}>
           <AnswerControl
             label="Your answer"
@@ -125,7 +127,6 @@ function IceCard({ hero }: { hero: Hero }) {
           />
         </fieldset>
       )}
-      {row.reconfirm ? <Reconfirm row={row} /> : null}
       {skaters?.max ? (
         <CapacityTicks
           label="Skaters"
@@ -428,12 +429,10 @@ function HomeBody({ data }: { data: PlayerHome }) {
       ) : null}
       {hasStream ? (
         <div className="player-home__side">
-          {!hero || iceOnly ? (
-            <h2 className="player-home__heading">
-              {iceOnly ? "Ice times" : "Activity"}
-            </h2>
-          ) : null}
-          <Panel className="player-home__stream">
+          <Panel
+            className="player-home__stream"
+            title={iceOnly ? "Ice times" : "Activity"}
+          >
             <ul className="player-rows" aria-label="Activity">
               {rows(urgent)}
               <OfferRows offers={offers} now={now} timeZone={data.timeZone} />
