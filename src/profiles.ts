@@ -672,27 +672,44 @@ export class Profiles {
     return row;
   }
   labels(query = "", state = "", batch = "", offset = 0) {
-    const rows = this.sql
-      .exec<SkateLabel>(
-        `SELECT skate_labels.* FROM skate_labels LEFT JOIN people ON people.id=(SELECT person_id FROM profiles WHERE discord_id=skate_labels.profile_id)
+    const matches = `FROM skate_labels LEFT JOIN people ON people.id=(SELECT person_id FROM profiles WHERE discord_id=skate_labels.profile_id)
       WHERE instr(lower(code || ' ' || label || ' ' || COALESCE(people.name,'')),lower(?))>0
-      AND (?='' OR batch_id=?) AND (?='' OR (?='unassigned' AND profile_id IS NULL AND revoked_at IS NULL) OR (?='assigned' AND profile_id IS NOT NULL AND revoked_at IS NULL) OR (?='revoked' AND revoked_at IS NOT NULL))
-      ORDER BY created_at DESC, code LIMIT 100 OFFSET ?`,
-        query.slice(0, 100),
-        batch,
-        batch,
-        state,
-        state,
-        state,
-        state,
-        Math.max(0, Math.floor(offset)),
+      AND (?='' OR batch_id=?) AND (?='' OR (?='unassigned' AND profile_id IS NULL AND revoked_at IS NULL) OR (?='assigned' AND profile_id IS NOT NULL AND revoked_at IS NULL) OR (?='revoked' AND revoked_at IS NOT NULL))`;
+    const args = [
+      query.slice(0, 100),
+      batch,
+      batch,
+      state,
+      state,
+      state,
+      state,
+    ];
+    // Inventory pages hold 100 rows. A print batch is a single ordered set of up to 200.
+    const page = batch
+      ? "ORDER BY code"
+      : "ORDER BY created_at DESC, code LIMIT 100 OFFSET ?";
+    const labels = this.sql
+      .exec<
+        SkateLabel & {
+          player_name: string | null;
+          player_number: string | null;
+        }
+      >(
+        `SELECT skate_labels.*, people.name AS player_name, people.number AS player_number ${matches} ${page}`,
+        ...args,
+        ...(batch ? [] : [Math.max(0, Math.floor(offset))]),
       )
       .toArray();
     return {
-      labels: rows,
-      total: this.sql
-        .exec<{ total: number }>("SELECT COUNT(*) AS total FROM skate_labels")
-        .one().total,
+      labels,
+      total: batch
+        ? labels.length
+        : this.sql
+            .exec<{ total: number }>(
+              `SELECT COUNT(*) AS total ${matches}`,
+              ...args,
+            )
+            .one().total,
     };
   }
   batch(batchId: string) {

@@ -610,6 +610,57 @@ describe("separate label inventory", () => {
     ).rejects.toThrow("revoked");
     expect((await workshop().profile(admin)).codes).toEqual([]);
   });
+  it("filters labels within one full print batch and counts only matching inventory rows", async () => {
+    await registerPlayer();
+    const { result, inventory } = await batch(101);
+    const batchId = result.batchId;
+    const [used, gone] = inventory.labels.map((l) => l.code);
+    expect(inventory.labels).toHaveLength(101);
+    expect(inventory.total).toBe(101);
+    await mutation({
+      action: "label-assign",
+      code: used,
+      profileId: userId,
+      label: "Left",
+      expectedProfileId: null,
+    });
+    await mutation({ action: "label-revoke", code: gone });
+    await batch(1);
+    const assigned = await workshop().labelInventory(
+      admin,
+      "skater",
+      "assigned",
+      batchId,
+    );
+    expect(assigned.total).toBe(1);
+    expect(assigned.labels).toMatchObject([
+      {
+        code: used,
+        player_name: `Skater ${userId.slice(-3)}`,
+        player_number: "87",
+      },
+    ]);
+    expect(
+      (await workshop().labelInventory(admin, "left", "revoked", batchId))
+        .total,
+    ).toBe(0);
+    expect(
+      (await workshop().labelInventory(admin, "", "unassigned", batchId)).total,
+    ).toBe(99);
+    expect(
+      (await workshop().labelInventory(admin, "", "revoked", batchId)).labels,
+    ).toMatchObject([{ code: gone }]);
+    expect((await workshop().labelInventory(admin, "left")).total).toBe(1);
+    const page = await workshop().labelInventory(admin);
+    expect(page.total).toBe(102);
+    expect(page.labels).toHaveLength(100);
+    expect(
+      (await workshop().labelInventory(admin, "", "", "", 100)).labels,
+    ).toHaveLength(2);
+    const complete = await workshop().labelInventory(admin, "", "", batchId);
+    expect(complete.labels).toHaveLength(101);
+    expect(complete.labels.filter((l) => !l.revoked_at)).toHaveLength(100);
+  });
   it("filters the inventory by each status the page offers", async () => {
     await registerPlayer();
     const { result, inventory } = await batch(3);
