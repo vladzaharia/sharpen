@@ -1,5 +1,4 @@
 {
-  "step": "ticker-t3",
   "now": "2030-01-03T03:30:00.000Z",
   "alarms": {
     "shop": "2030-01-03T08:00:00.000Z",
@@ -446,58 +445,9 @@
     }
   ],
   "kv": {
-    "league-emoji:t1": {
-      "hash": "1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647",
-      "at": 1893528180200
-    },
-    "league-logo-mime:1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647": "image/png",
-    "league-logo-mime:ec1ce2e42f72bdfba82bf1611a476341eba3fdcd52c6bbf6face32a90689c84a": "image/png",
-    "league-logo-try:logo:khl:9941:15309:Orcas-Logo.png": "2030-01-02",
-    "league-plan": {
-      "scope": "full",
-      "disallowed": [],
-      "day": "2030-01-02"
-    },
     "league-reserve": "2030-01-02:2"
   },
   "domain": {
-    "teams": [
-      {
-        "id": "t1",
-        "name": "Pucks",
-        "role_id": null,
-        "logo_emoji_id": "900000000000000003",
-        "logo_emoji_name": null,
-        "label_color": "#C3E8DE",
-        "channel_id": null,
-        "channel_confirmed_by": null,
-        "channel_confirmed_at": null,
-        "channel_conflict": null,
-        "archived_at": null,
-        "upload_image": null,
-        "league_image": "1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647",
-        "logo_source": "league"
-      }
-    ],
-    "league_seasons": [
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "name": "",
-        "kind": "regular",
-        "state": "imported",
-        "started_at": 1893529800,
-        "started_by": "100000000000000004",
-        "first_game_at": 1892512800,
-        "last_game_at": 1895619600,
-        "discovered_at": 1893528010,
-        "archived_at": null,
-        "season_type": null,
-        "regular_ref": null,
-        "roster_locked_on": null
-      }
-    ],
     "league_teams": [
       {
         "provider": "khl",
@@ -526,107 +476,6 @@
         "division_number_by": null
       }
     ],
-    "league_players": [
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "player_ref": "7530",
-        "name": "Player 4",
-        "seen_at": 1893528020
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "player_ref": "910001",
-        "name": "Player 1",
-        "seen_at": 1893528020
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "player_ref": "910002",
-        "name": "Player 2",
-        "seen_at": 1893528020
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "player_ref": "910003",
-        "name": "Player 3",
-        "seen_at": 1893528020
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "player_ref": "910005",
-        "name": "Player 5",
-        "seen_at": 1893528020
-      }
-    ],
-    "league_roster": [
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "7530",
-        "roster_number": "3",
-        "position": "S",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "910001",
-        "roster_number": "0",
-        "position": "G",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "910002",
-        "roster_number": "0",
-        "position": "S",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "910003",
-        "roster_number": "1",
-        "position": "G",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "910005",
-        "roster_number": "4",
-        "position": "S",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      }
-    ],
-    "player_league_links": [],
-    "link_suggestions": [],
     "games": [
       {
         "id": "game-56740#1",
@@ -807,12 +656,6 @@
         "actor_id": null
       }
     ],
-    "game_player_stats": [],
-    "game_goals": [],
-    "league_review": [],
-    "league_suspension_rows": [],
-    "suspensions": [],
-    "suspension_games": [],
     "league_sync_log": [
       {
         "id": 1,
@@ -1021,10 +864,8 @@
         "detail": "{\"error\":\"not published\"}",
         "at": 1893640580
       }
-    ],
-    "logo_images": []
+    ]
   },
-  "alerts": [],
   "discord": [],
   "feed": {
     "kv": {
@@ -1036,7 +877,6 @@
         "failed": false
       }
     },
-    "queue": [],
     "responses": [
       {
         "key": "khl:logo:McPucks24.png",
@@ -1193,7 +1033,6 @@
         "expires_at": 1893640810000
       }
     ],
-    "deliveries": [],
     "budget": [
       {
         "day": "2030-01-01",
@@ -1260,18 +1099,6 @@
         "guild_id": "100000000000000002",
         "cls": 5,
         "count": 3
-      }
-    ],
-    "reserves": [
-      {
-        "day": "2030-01-01",
-        "guild_id": "100000000000000002",
-        "count": 0
-      },
-      {
-        "day": "2030-01-02",
-        "guild_id": "100000000000000002",
-        "count": 0
       }
     ],
     "servers": [

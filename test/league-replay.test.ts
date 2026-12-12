@@ -14,7 +14,6 @@ import tickerOpen from "./fixtures/league-replay/site/ticker-open.json?raw";
 import { admin, workshop } from "./helpers";
 import {
   type Delivery,
-  printed,
   type Snapshot,
   START,
   Timeline,
@@ -28,9 +27,9 @@ import { useTeamModule } from "./team-stub";
  * Two files pin it in fixtures/league-replay: `NN-<step>.sent.json` right
  * after the step's first Workshop tick, while its requests wait in the feed,
  * and `NN-<step>.json` once everything due has been sent and delivered. Each
- * holds the jobs, the league's KV, what deliveries wrote (games, sheet
- * stats, roster, logos, sync log), the team's alerts as rendered, the feed's
- * queue, responses, deliveries and budget, and both alarms.
+ * records the sections changed since the previous checkpoint. The first is
+ * complete. Each changed KV entry, domain table or feed section replaces its
+ * previous value in full. $removed lists keys that disappeared.
  * The files change only with `vitest run test/league-replay.test.ts -u`;
  * without it a missing file fails the test.
  */
@@ -56,6 +55,7 @@ const png = (size: number) =>
 type Step = {
   name: string;
   until: number;
+  officialScore?: [ours: number, theirs: number];
   /** What changes before the step's alarms run: the site, a link, a button. */
   setup?: (t: Timeline) => Promise<void> | void;
 };
@@ -111,6 +111,7 @@ const steps: Step[] = [
   { name: "ticker-t2", until: at("2030-01-03T02:00:00Z") },
   {
     name: "ticker-t3",
+    officialScore: [4, 2],
     until: at("2030-01-03T03:30:00Z"),
     setup(t) {
       t.site.serve("/hlm/ticker_api.php", ticker);
@@ -148,7 +149,7 @@ const steps: Step[] = [
       expect(await t.syncNow(requestId)).toEqual(first);
     },
   },
-  { name: "probe", until: at("2030-01-14T15:00:00Z") },
+  { name: "probe", until: at("2030-01-14T15:00:00Z"), officialScore: [4, 3] },
   {
     name: "check-again",
     until: at("2030-01-15T15:00:00Z"),
@@ -189,24 +190,35 @@ const steps: Step[] = [
 
 const file = (index: number, step: Step, phase: "sent" | "settled") =>
   `./fixtures/league-replay/${String(index + 1).padStart(2, "0")}-${step.name}${phase === "sent" ? ".sent" : ""}.json`;
-const committed = new Set(
-  Object.keys(
-    import.meta.glob("./fixtures/league-replay/*.json", {
-      eager: true,
-      query: "?raw",
-      import: "default",
-    }),
-  ),
-);
+const committed = import.meta.glob<string>("./fixtures/league-replay/*.json", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
 
-/** Compares with the committed file; only `-u` may write one. */
-async function pin(snapshot: Snapshot, path: string) {
-  const update = (
-    expect.getState().snapshotState as unknown as { _updateSnapshot: string }
-  )._updateSnapshot;
-  if (update !== "all")
-    expect(committed.has(path), `${path} is committed`).toBe(true);
-  await expect(printed(snapshot)).toMatchFileSnapshot(path);
+function changes(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+) {
+  const changed = Object.fromEntries(
+    Object.entries(after).filter(
+      ([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key]),
+    ),
+  );
+  const removed = Object.keys(before).filter(
+    (key) => !Object.hasOwn(after, key),
+  );
+  if (removed.length) changed.$removed = removed;
+  return changed;
+}
+
+function checkpoint(snapshot: Snapshot, previous?: Snapshot) {
+  if (!previous) return snapshot;
+  const changed = changes(previous, snapshot);
+  for (const group of ["kv", "domain", "feed"] as const)
+    if (Object.hasOwn(changed, group))
+      changed[group] = changes(previous[group], snapshot[group]);
+  return changed;
 }
 
 type Hooks = {
@@ -222,21 +234,61 @@ type Hooks = {
   before?: (t: Timeline, index: number) => Promise<void>;
 };
 
-async function replay(hooks: Hooks = {}) {
+async function replay(hooks?: Hooks) {
+  let previous: Snapshot | undefined;
+  const pinned = new Map<string, ReturnType<typeof checkpoint>>();
+  function pin(snapshot: Snapshot, path: string) {
+    pinned.set(path, checkpoint(snapshot, previous));
+    previous = snapshot;
+  }
+
   deliveries.length = 0;
   const t = new Timeline(deliveries);
   for (const [index, step] of steps.entries()) {
-    await hooks.before?.(t, index);
+    await hooks?.before?.(t, index);
     const from = deliveries.length;
     await step.setup?.(t);
     if (await t.tick(step.until)) {
-      await pin(await t.snapshot(step.name), file(index, step, "sent"));
-      await hooks.inFlight?.(t);
-    } else expect(committed.has(file(index, step, "sent"))).toBe(false);
+      pin(await t.snapshot(step.name), file(index, step, "sent"));
+      await hooks?.inFlight?.(t);
+    }
     await t.settle(step.until);
     const snapshot = await t.snapshot(step.name);
-    await pin(snapshot, file(index, step, "settled"));
-    await hooks.settled?.(t, snapshot, deliveries.slice(from));
+    if (step.officialScore) {
+      expect(
+        snapshot.domain.games?.find((game) => game.game_ref === "53470"),
+      ).toMatchObject({
+        status: "final",
+        result_source: "league",
+        goals_for: step.officialScore[0],
+        goals_against: step.officialScore[1],
+      });
+    }
+    pin(snapshot, file(index, step, "settled"));
+    await hooks?.settled?.(t, snapshot, deliveries.slice(from));
+  }
+
+  expect(
+    Object.keys(committed).filter((path) => !pinned.has(path)),
+    "stale replay fixtures",
+  ).toEqual([]);
+  // Only the uninterrupted run authors fixtures, after the timeline succeeds.
+  // Restart and redelivery must match it even during an explicit update.
+  const update =
+    !hooks &&
+    (expect.getState().snapshotState as unknown as { _updateSnapshot: string })
+      ._updateSnapshot === "all";
+  for (const [path, current] of pinned) {
+    if (update) {
+      const text = `${JSON.stringify(current, null, 2)}\n`;
+      await expect(text).toMatchFileSnapshot(path);
+      committed[path] = text;
+    } else {
+      expect(Object.hasOwn(committed, path), `${path} is committed`).toBe(true);
+      expect(current, path).toStrictEqual(
+        JSON.parse(committed[path] as string),
+      );
+    }
   }
 }
 
@@ -256,15 +308,22 @@ describe("league replay", { timeout: 60_000 }, () => {
     return replay({
       settled: async (t, once, delivered) => {
         // This step's deliveries again, and the first step's, now stale.
-        await t.redeliver([...delivered, ...stale]);
+        const repeated = [...delivered, ...stale];
+        await t.redeliver(repeated);
         if (!stale.length) stale = delivered;
         const twice = await t.snapshot(once.step);
-        const quiet = (s: Snapshot) => ({
-          ...s,
+        // The tapped module sees the inputs again, but they send nothing.
+        expect(twice.feed.delivered).toHaveLength(repeated.length);
+        expect(twice).toStrictEqual({
+          ...once,
           discord: [],
-          feed: { ...s.feed, fetched: [], unrouted: [], delivered: [] },
+          feed: {
+            ...once.feed,
+            fetched: [],
+            unrouted: [],
+            delivered: twice.feed.delivered,
+          },
         });
-        expect(quiet(twice)).toEqual(quiet(once));
       },
     });
   });

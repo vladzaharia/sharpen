@@ -1,5 +1,4 @@
 {
-  "step": "logo-failing",
   "now": "2030-01-02T06:00:00.000Z",
   "alarms": {
     "shop": "2030-01-02T08:00:00.000Z",
@@ -320,351 +319,9 @@
     }
   ],
   "kv": {
-    "league-emoji:t1": {
-      "hash": "1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647",
-      "at": 1893528180200
-    },
-    "league-fail:job:logo:khl:9941:15309:Orcas-Logo.png": 5,
-    "league-logo-mime:1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647": "image/png",
-    "league-plan": {
-      "scope": "full",
-      "disallowed": [],
-      "day": "2030-01-01"
-    },
-    "league-reserve": "2030-01-01:0"
+    "league-fail:job:logo:khl:9941:15309:Orcas-Logo.png": 5
   },
   "domain": {
-    "teams": [
-      {
-        "id": "t1",
-        "name": "Pucks",
-        "role_id": null,
-        "logo_emoji_id": "900000000000000003",
-        "logo_emoji_name": null,
-        "label_color": "#C3E8DE",
-        "channel_id": null,
-        "channel_confirmed_by": null,
-        "channel_confirmed_at": null,
-        "channel_conflict": null,
-        "archived_at": null,
-        "upload_image": null,
-        "league_image": "1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647",
-        "logo_source": "league"
-      }
-    ],
-    "league_seasons": [
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "name": "",
-        "kind": "regular",
-        "state": "imported",
-        "started_at": 1893529800,
-        "started_by": "100000000000000004",
-        "first_game_at": 1892512800,
-        "last_game_at": 1895619600,
-        "discovered_at": 1893528010,
-        "archived_at": null,
-        "season_type": null,
-        "regular_ref": null,
-        "roster_locked_on": null
-      }
-    ],
-    "league_teams": [
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "15309",
-        "name": "Orcas",
-        "division": "",
-        "logo_file": "Orcas-Logo.png",
-        "logo_hash": null,
-        "seen_at": 1893528060,
-        "division_number": null,
-        "division_number_by": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "name": "Scrooge McPuck",
-        "division": "",
-        "logo_file": "McPucks24.png",
-        "logo_hash": "1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647",
-        "seen_at": 1893528060,
-        "division_number": null,
-        "division_number_by": null
-      }
-    ],
-    "league_players": [
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "player_ref": "7530",
-        "name": "Player 4",
-        "seen_at": 1893528020
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "player_ref": "910001",
-        "name": "Player 1",
-        "seen_at": 1893528020
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "player_ref": "910002",
-        "name": "Player 2",
-        "seen_at": 1893528020
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "player_ref": "910003",
-        "name": "Player 3",
-        "seen_at": 1893528020
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "player_ref": "910005",
-        "name": "Player 5",
-        "seen_at": 1893528020
-      }
-    ],
-    "league_roster": [
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "7530",
-        "roster_number": "3",
-        "position": "S",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "910001",
-        "roster_number": "0",
-        "position": "G",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "910002",
-        "roster_number": "0",
-        "position": "S",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "910003",
-        "roster_number": "1",
-        "position": "G",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      },
-      {
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "league_team_ref": "9939",
-        "player_ref": "910005",
-        "roster_number": "4",
-        "position": "S",
-        "first_seen": 1893528020,
-        "last_seen": 1893528020,
-        "removed_at": null
-      }
-    ],
-    "player_league_links": [],
-    "link_suggestions": [],
-    "games": [
-      {
-        "id": "game-56740#1",
-        "team_id": "t1",
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "game_ref": "56740",
-        "starts_at": 1892512800,
-        "ends_at": 1892517300,
-        "time_zone": "America/Los_Angeles",
-        "local_date": "2029-12-20",
-        "local_time": "18:00",
-        "previous_starts_at": null,
-        "moved_at": null,
-        "rink": "Rink One",
-        "opponent": "Orcas",
-        "opponent_ref": null,
-        "opponent_team_id": null,
-        "home": 1,
-        "kind": "game",
-        "status": "final",
-        "goals_for": 3,
-        "goals_against": 2,
-        "decided_in": "REG",
-        "result": "W",
-        "result_source": "league",
-        "result_by": null,
-        "source": "league",
-        "edited": "[]",
-        "note": "",
-        "locker_room": "",
-        "jersey": null,
-        "league_hash": "cda8b1453dc0ce20a34c53a2e3fd15c20fdf4e4091d7c9b4f146f2052871e42c",
-        "missing_syncs": 0,
-        "time_issue": null,
-        "roll_call_confirmed_by": null,
-        "roll_call_confirmed_at": null,
-        "revision": 0,
-        "gameday_revision": 0,
-        "created_at": 1893528010,
-        "updated_at": 1893528010,
-        "archived_at": null,
-        "forfeit_reason": null,
-        "forfeit_reason_by": null,
-        "final_at": 1892517300,
-        "time_by": "league",
-        "time_at": null,
-        "rink_by": "league",
-        "rink_at": null,
-        "locker_by": "league",
-        "locker_at": null
-      },
-      {
-        "id": "game-53470#1",
-        "team_id": "t1",
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "game_ref": "53470",
-        "starts_at": 1893625200,
-        "ends_at": 1893629700,
-        "time_zone": "America/Los_Angeles",
-        "local_date": "2030-01-02",
-        "local_time": "15:00",
-        "previous_starts_at": null,
-        "moved_at": null,
-        "rink": "Rink One",
-        "opponent": "Orcas",
-        "opponent_ref": "15309",
-        "opponent_team_id": null,
-        "home": 0,
-        "kind": "game",
-        "status": "scheduled",
-        "goals_for": null,
-        "goals_against": null,
-        "decided_in": null,
-        "result": null,
-        "result_source": null,
-        "result_by": null,
-        "source": "league",
-        "edited": "[]",
-        "note": "",
-        "locker_room": "",
-        "jersey": null,
-        "league_hash": "04d7c409b9fa9b668b0efb668dbaf2551d98a33fda65964ec1e15c6ca4dcab92",
-        "missing_syncs": 0,
-        "time_issue": null,
-        "roll_call_confirmed_by": null,
-        "roll_call_confirmed_at": null,
-        "revision": 0,
-        "gameday_revision": 1,
-        "created_at": 1893528010,
-        "updated_at": 1893528010,
-        "archived_at": null,
-        "forfeit_reason": null,
-        "forfeit_reason_by": null,
-        "final_at": null,
-        "time_by": "league",
-        "time_at": null,
-        "rink_by": "league",
-        "rink_at": null,
-        "locker_by": "league",
-        "locker_at": null
-      },
-      {
-        "id": "game-57001#1",
-        "team_id": "t1",
-        "provider": "khl",
-        "league_ref": "9941",
-        "season_ref": "2132",
-        "game_ref": "57001",
-        "starts_at": 1895619600,
-        "ends_at": 1895624100,
-        "time_zone": "America/Los_Angeles",
-        "local_date": "2030-01-25",
-        "local_time": "17:00",
-        "previous_starts_at": null,
-        "moved_at": null,
-        "rink": "Rink One",
-        "opponent": "Seals",
-        "opponent_ref": null,
-        "opponent_team_id": null,
-        "home": 1,
-        "kind": "game",
-        "status": "scheduled",
-        "goals_for": null,
-        "goals_against": null,
-        "decided_in": null,
-        "result": null,
-        "result_source": null,
-        "result_by": null,
-        "source": "league",
-        "edited": "[]",
-        "note": "",
-        "locker_room": "",
-        "jersey": null,
-        "league_hash": "38d64649a0eecc2564979fce848c695f2d7f52b5ad5d704aa6636a521ec18801",
-        "missing_syncs": 0,
-        "time_issue": null,
-        "roll_call_confirmed_by": null,
-        "roll_call_confirmed_at": null,
-        "revision": 0,
-        "gameday_revision": 0,
-        "created_at": 1893528010,
-        "updated_at": 1893528010,
-        "archived_at": null,
-        "forfeit_reason": null,
-        "forfeit_reason_by": null,
-        "final_at": null,
-        "time_by": "league",
-        "time_at": null,
-        "rink_by": "league",
-        "rink_at": null,
-        "locker_by": "league",
-        "locker_at": null
-      }
-    ],
-    "game_changes": [],
-    "game_player_stats": [],
-    "game_goals": [],
-    "league_review": [],
-    "league_suspension_rows": [],
-    "suspensions": [],
-    "suspension_games": [],
     "league_sync_log": [
       {
         "id": 1,
@@ -801,10 +458,8 @@
         "detail": "{\"error\":\"status 500\",\"attempts\":5}",
         "at": 1893532620
       }
-    ],
-    "logo_images": []
+    ]
   },
-  "alerts": [],
   "discord": [
     "GET guilds/100000000000000002/members?limit=1000&after=0"
   ],
@@ -925,7 +580,6 @@
         "expires_at": 1893534080000
       }
     ],
-    "deliveries": [],
     "budget": [
       {
         "day": "2030-01-01",
@@ -968,13 +622,6 @@
         "guild_id": "100000000000000002",
         "cls": 5,
         "count": 1
-      }
-    ],
-    "reserves": [
-      {
-        "day": "2030-01-01",
-        "guild_id": "100000000000000002",
-        "count": 0
       }
     ],
     "servers": [
@@ -1046,7 +693,6 @@
         }
       }
     ],
-    "robots": 1,
     "fetched": [
       "/hockey/images/teamlogos100/Orcas-Logo.png",
       "/scoresheet-complete/56740",
