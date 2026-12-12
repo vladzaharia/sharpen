@@ -4,6 +4,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { Resvg } from "@resvg/resvg-js";
 import jsQR from "jsqr";
 import { chromium } from "playwright";
+import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import {
   assertReadable,
@@ -2302,16 +2303,14 @@ try {
         await teamRow(team.name)
           .getByRole("button", { name: `Actions for ${team.name}` })
           .click();
-        const gameDay = new URL(
-          await page
-            .getByRole("menuitem", { name: "Bench", exact: true })
-            .getAttribute("href"),
+        const gameDay = await page
+          .getByRole("menuitem", { name: "Bench", exact: true })
+          .evaluate((link) => link.href);
+        const teamGameDay = publicUrl(
+          `/apps/gameday?guild=${guildId}&team=${team.id}`,
+          page.url(),
         );
-        // Game Day lives on its own host, at the root.
-        assert.equal(gameDay.hostname.split(".")[0], "gameday");
-        assert.equal(gameDay.pathname, "/");
-        assert.equal(gameDay.searchParams.get("team"), team.id);
-        assert.equal(gameDay.searchParams.get("guild"), guildId);
+        assert.equal(gameDay, new URL(teamGameDay, page.url()).href);
         await screenshot("teams-game-day-menu");
         const threadCheck = await written(() =>
           page
