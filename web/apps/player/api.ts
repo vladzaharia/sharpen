@@ -12,6 +12,7 @@ import type {
   PlayerSchedule,
   PlayerSharpening,
   SharpeningOffer,
+  SkipGame,
 } from "../../../src/player/views";
 import type { Duty } from "../../../src/team/duties";
 import { ApiError, get, workspaceKey } from "../../client";
@@ -142,7 +143,7 @@ export type AnswerSaved = {
     timing: Timing;
     note: string;
     version: number;
-    waitlisted: boolean;
+    waitlisted: number | null;
     changed: boolean;
   } | null;
   offer: SharpeningOffer | null;
@@ -154,31 +155,42 @@ export type IcePicked = {
   as: IceSession["as"];
 };
 
+type GameChange = {
+  gameId: string;
+  expectedVersion?: number | null;
+  expectedStartsAt?: number;
+};
+
 /** What each action sends and answers, keyed by action name. */
 export type Actions = {
   answer: {
-    body: {
-      gameId: string;
+    body: GameChange & {
       status: AnswerStatus;
       timing?: Timing;
       note?: string;
-      expectedVersion?: number | null;
       confirmed?: boolean;
     };
     result: AnswerSaved;
   };
-  "still-in": { body: { gameId: string }; result: AnswerSaved };
+  "still-in": { body: GameChange; result: AnswerSaved };
   "running-late": {
-    body: { gameId: string; minutes?: number };
+    body: GameChange & { minutes?: number };
     result: AnswerSaved;
   };
-  "on-time": { body: { gameId: string }; result: AnswerSaved };
+  "on-time": { body: GameChange; result: AnswerSaved };
   note: {
-    body: { gameId: string; note: string; timing?: Timing };
+    body: GameChange & { note: string; timing?: Timing };
     result: AnswerSaved;
   };
   "skip-games": {
-    body: { gameIds: string[] } | { from: string; to: string };
+    body: {
+      gameIds: string[];
+      teamId?: string;
+      from?: string;
+      to?: string;
+      expected: Pick<SkipGame, "version" | "startsAt" | "published">[];
+      confirmed?: true;
+    };
     result: { skipped: number };
   };
   "cant-do-it": {

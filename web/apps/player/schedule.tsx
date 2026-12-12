@@ -36,6 +36,7 @@ import {
   needsAnswer,
   opponentTeam,
   PlayerEmpty,
+  previousTime,
   Reconfirm,
   TeamsLine,
   useNow,
@@ -179,7 +180,7 @@ function GameBody({ row, zone }: { row: PlayerGameRow; zone: string }) {
       <p className="sched-meta">
         <span>{clock(row.startsAt, zone)}</span>
         {row.previousStartsAt ? (
-          <s className="sched-was">{clock(row.previousStartsAt, zone)}</s>
+          <s className="sched-was">{previousTime(row, zone)}</s>
         ) : null}
         {row.place ? <span> · {row.place}</span> : null}
         {row.state === "final" && row.result ? (

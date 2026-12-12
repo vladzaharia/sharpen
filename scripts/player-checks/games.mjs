@@ -129,18 +129,46 @@ export default async function ({ browser, origin, output }) {
         el.textContent?.includes("Bears"),
       ),
   );
-  // Skip games.
+  // A range applies to this team alone, and individual games can be excluded.
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: "Blue Team" }).click();
   await page.getByRole("button", { name: "Skip games" }).click();
-  await page.getByLabel("From").fill("2026-12-20");
-  await page.getByLabel("To").fill("2026-12-27");
+  await page.getByLabel("From").fill("2026-12-11");
+  await page.getByLabel("To").fill("2026-12-14");
+  const modal = page.getByRole("dialog");
+  assert.equal(await modal.getByRole("checkbox").count(), 3);
+  assert.equal(await modal.getByText(/Purple Team/).count(), 0);
+  await modal.getByRole("checkbox", { name: /Bears/ }).uncheck();
+  await modal.getByText("2 games selected").waitFor();
+  await page.screenshot({ path: `${output}/skip-range-390.png` });
+  await modal.getByRole("button", { name: "Skip games" }).click();
+  await modal.getByText(/Blue Team vs Ice Hogs/).waitFor();
+  await modal.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(
+    state.actions.some((a) => a.action === "skip-games"),
+    false,
+  );
+  await modal.getByRole("button", { name: "Skip games" }).click();
   const skipped = actionDone(page, (a) => a.action === "skip-games");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Skip games" })
+    .getByRole("button", { name: "Skip 2 games" })
     .click();
   await skipped;
+  await modal.waitFor({ state: "hidden" });
   const skip = state.actions.find((a) => a.action === "skip-games");
-  assert.deepEqual([skip.from, skip.to], ["2026-12-20", "2026-12-27"]);
+  assert.deepEqual(
+    [skip.from, skip.to, skip.teamId, skip.confirmed],
+    ["2026-12-11", "2026-12-14", "t1", true],
+  );
+  assert.deepEqual(skip.gameIds, ["u1", "u3"]);
+  assert.deepEqual(
+    skip.expected.map((game) => game.published),
+    [true, false],
+  );
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: "All teams" }).click();
+  await page.locator(".player-game", { hasText: "Wolves" }).waitFor();
   // The listing shows both crests: a logo is plain, the opponent without one is lettered.
   assert.ok((await page.locator(".player-tv img.crest--logo").count()) > 0);
   assert.ok(
