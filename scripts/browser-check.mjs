@@ -12,6 +12,12 @@ import {
   serverIcon,
 } from "./browser-media.mjs";
 import { checkActivity } from "./check-activity.mjs";
+import {
+  moreSheet,
+  officeBar,
+  officeLink,
+  openMore,
+} from "./office-navigation.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -254,6 +260,12 @@ try {
     await page.route(`${origin}/api/profile?*`, (route) =>
       staffProfile(route, enabledModules),
     );
+    await page.route(`${origin}/api/setup**`, (route) =>
+      route.fulfill({ json: { offered: false } }),
+    );
+    await page.route(`${origin}/api/tours**`, (route) =>
+      route.fulfill({ json: { available: [], progress: {} } }),
+    );
     await page.goto(`${origin}/dashboard`);
     await page
       .getByRole("heading", { name: "Overview", exact: true })
@@ -263,7 +275,7 @@ try {
         throw error;
       });
     await page.locator(".metric").nth(2).waitFor();
-    await assertAppHeader(page, headerTeam);
+    await assertAppHeader(page, { name: "North Shore" });
     assert.deepEqual(await page.locator(".metric dt").allTextContents(), [
       "Teams",
       "Sharpening",
@@ -391,24 +403,10 @@ try {
       return ["Inter", "Archivo"].map((family) => loaded.includes(family));
     });
     assert.deepEqual(faces, [true, true], `${name}: brand fonts loaded`);
-    // Phone: a tab bar and a More sheet. Tablet and desktop: the sidebar.
-    const compact = width <= 720;
     const more = page.getByRole("button", { name: "More", exact: true });
-    const sheet = page.getByRole("dialog", { name: "More", exact: true });
-    const tabBar = page.getByRole("navigation", {
-      name: "Dashboard",
-      exact: true,
-    });
-    async function navigation(label) {
-      const link = page.getByRole("link", { name: label, exact: true });
-      if (
-        compact &&
-        (await tabBar.getByRole("link", { name: label }).count()) === 0
-      ) {
-        await more.click();
-        await sheet.getByRole("link", { name: label, exact: true }).click();
-      } else await link.first().click();
-    }
+    const sheet = moreSheet(page);
+    const tabBar = officeBar(page);
+    const navigation = async (label) => (await officeLink(page, label)).click();
     async function screenshot(label, fullPage = false) {
       assert.equal(
         await page.evaluate(
@@ -433,128 +431,95 @@ try {
       `${name}: no Menu button on the dashboard shell`,
     );
     assert.match(await teamControl.textContent(), /All teams/);
-    if (compact) {
-      const bar = await tabBar.boundingBox();
+    const bar = await tabBar.boundingBox();
+    if (width <= 820) {
       assert.equal(bar.x + bar.width, width, "tab bar spans the width");
       assert.equal(bar.y + bar.height, height, "tab bar sits at the bottom");
-      const tabs = await tabBar.locator(".tab").all();
-      assert.equal(tabs.length, 5, "four destinations and More");
-      for (const tab of tabs)
-        assert.ok((await tab.boundingBox()).height >= 44, "tab tap target");
-      assert.equal(
-        await tabBar.locator(".tab[aria-current='page']").count(),
-        1,
-        "one current tab",
-      );
-      assert.equal(await page.locator(".sidebar").isVisible(), false);
-      assert.equal(
-        await page.getByRole("link", { name: "Sessions", exact: true }).count(),
-        0,
-      );
-      // The phone's logo link keeps the team in view.
-      await teamControl.click();
-      await page
-        .getByRole("option", { name: "Night Owls", exact: true })
-        .click();
-      await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-      await page.locator("a.utility-brand").click();
-      await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-      await teamControl.click();
-      await page
-        .getByRole("option", { name: "All teams", exact: true })
-        .click();
-      await page.waitForURL((url) => !url.searchParams.has("team"));
-      await more.tap();
-      await sheet.waitFor();
-      if (name === "phone") {
-        await page.setViewportSize({ width: 320, height: 568 });
-        await sheet
-          .getByRole("link", { name: "Privacy" })
-          .scrollIntoViewIfNeeded();
-        const end = await sheet
-          .getByRole("link", { name: "Privacy" })
-          .boundingBox();
-        assert.ok(end.y >= 0 && end.y + end.height <= 569);
-        await page.setViewportSize({ width, height });
-      }
-      await screenshot("menu");
-      await page.goBack();
-      await sheet.waitFor({ state: "hidden" });
-      await more.tap();
-      await sheet.waitFor();
-      await sheet.getByRole("button", { name: "Close" }).tap();
-      await sheet.waitFor({ state: "hidden" });
     } else {
-      assert.equal(await page.locator(".tab-bar").isVisible(), false);
-      // The sidebar layout holds at 820 px too.
+      const header = await page.locator(".app-header").boundingBox();
+      assert.ok(
+        bar.y >= 0 && bar.y + bar.height <= header.height,
+        "every tab sits inside the header",
+      );
       await page.setViewportSize({ width: 820, height });
-      assert.equal(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-        true,
-        `${name}: overflow at 820`,
-      );
+      await screenshot("tablet-dock");
       await page.setViewportSize({ width, height });
-      assert.equal(await page.locator(".sidebar").isVisible(), true);
-      if (width >= 1440) {
-        // The team control offers every team and keeps the choice in the address.
-        await teamControl.click();
-        for (const team of ["All teams", "Ice Owls", "Night Owls"])
-          await page.getByRole("option", { name: team, exact: true }).waitFor();
-        await page
-          .getByRole("option", { name: "Night Owls", exact: true })
-          .click();
-        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-        // The Overview's own links keep the team; a page that does not use it neither carries it nor shows the control.
-        await page.getByRole("link", { name: "Overview", exact: true }).click();
-        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-        await page.getByRole("link", { name: "Sessions", exact: true }).click();
-        await page.waitForURL(
-          (url) =>
-            url.pathname === "/sessions" && !url.searchParams.has("team"),
-        );
-        assert.equal(
-          await teamControl.count(),
-          0,
-          `${name}: no team control on Sessions`,
-        );
-        await page.locator("a.utility-brand").click();
-        await page.waitForURL((url) => url.pathname === "/dashboard");
-        await teamControl.waitFor();
-        await teamControl.click();
-        await page
-          .getByRole("option", { name: "Night Owls", exact: true })
-          .click();
-        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-        await teamControl.click();
-        await page
-          .getByRole("option", { name: "All teams", exact: true })
-          .click();
-        await page.waitForURL((url) => !url.searchParams.has("team"));
-        await page.getByRole("link", { name: "Overview", exact: true }).click();
-        await page
-          .getByRole("heading", { name: "Overview", exact: true })
-          .waitFor();
-      }
     }
-    if (compact) {
-      assert.equal(
-        await page
-          .getByRole("combobox", { name: "Server", exact: true })
-          .count(),
-        0,
-        `${name}: the Server picker is in More, not on the phone page`,
-      );
-      await more.tap();
+    const tabs = await tabBar.locator("a,button").all();
+    assert.equal(tabs.length, 5, "four destinations and More");
+    for (const tab of tabs) {
+      const box = await tab.boundingBox();
+      assert.ok(box.height >= 44 && box.width >= 44, "tab tap target");
     }
-    const serverPicker = page.getByRole("combobox", {
-      name: "Server",
-      exact: true,
+    assert.equal(
+      await tabBar.locator("[aria-current='page']").count(),
+      1,
+      "one current tab",
+    );
+    assert.equal(
+      await page.getByRole("link", { name: "My apps", exact: true }).count(),
+      1,
+    );
+    const account = page.getByRole("link", { name: "Account", exact: true });
+    const url = new URL(await account.getAttribute("href"), origin);
+    assert.equal(url.pathname, "/signin");
+    assert.equal(url.searchParams.get("guild"), "100000000000000002");
+    // Team-aware pages keep the selection in the address and the brand link.
+    await teamControl.click();
+    for (const team of ["All teams", "Ice Owls", "Night Owls"])
+      await page.getByRole("option", { name: team, exact: true }).waitFor();
+    await page.getByRole("option", { name: "Night Owls", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+    await page.locator("a.utility-brand").click();
+    await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+    await navigation("Overview");
+    await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+    await navigation("Sessions");
+    await page.waitForURL(
+      (url) => url.pathname === "/sessions" && !url.searchParams.has("team"),
+    );
+    assert.equal(await teamControl.count(), 0, "Sessions is server-wide");
+    await page.locator("a.utility-brand").click();
+    await page.waitForURL((url) => url.pathname === "/dashboard");
+    await teamControl.click();
+    await page.getByRole("option", { name: "Night Owls", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+    await teamControl.click();
+    await page.getByRole("option", { name: "All teams", exact: true }).click();
+    await page.waitForURL((url) => !url.searchParams.has("team"));
+    await openMore(page);
+    if (name === "phone") {
+      await page.setViewportSize({ width: 320, height: 568 });
+      const privacy = sheet.getByRole("link", { name: "Privacy" });
+      await privacy.scrollIntoViewIfNeeded();
+      const end = await privacy.boundingBox();
+      assert.ok(end.y >= 0 && end.y + end.height <= 569);
+      await page.setViewportSize({ width, height });
+    }
+    await screenshot("menu");
+    await page.goBack();
+    await sheet.waitFor({ state: "hidden" });
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await sheet.waitFor();
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    await page.waitForFunction(
+      () => document.activeElement?.textContent === "More",
+    );
+    await openMore(page);
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    await sheet.waitFor({ state: "hidden" });
+    const serverPicker = page.getByRole("button", {
+      name: "Switch server, North Shore",
     });
     await serverPicker.click();
-    await page
-      .getByRole("option", { name: "Harbor Hockey", exact: true })
+    const servers = page.getByRole("dialog", { name: "Switch server" });
+    await servers
+      .getByRole("button", { name: "North Shore", pressed: true })
+      .waitFor();
+    await servers
+      .getByRole("button", { name: "Harbor Hockey", exact: true })
       .click();
     await page.waitForURL(
       (url) => url.searchParams.get("guild") === "100000000000000009",
@@ -841,32 +806,26 @@ try {
     }
     // The menu as it stands: shown links checked, then a screenshot of it and of Settings.
     async function modulesShot(label, shown, hidden) {
-      if (compact) await tabBar.waitFor();
-      // On a phone a destination is in the tab bar or in the More sheet, never both.
+      await tabBar.waitFor();
+      // Every granted destination is in the primary navigation or the More sheet, never both.
       const found = {};
-      for (const link of [...shown, ...hidden])
-        found[link] = compact
-          ? await tabBar.getByRole("link", { name: link, exact: true }).count()
-          : 0;
-      if (compact) {
-        await more.click();
-        await sheet.waitFor();
-      }
-      const root = compact ? sheet : page;
-      await root.getByRole("link", { name: "Settings", exact: true }).waitFor();
-      for (const link of [...shown, ...hidden])
-        found[link] += await root
+      for (const link of [...shown, ...hidden, "Settings"])
+        found[link] = await tabBar
           .getByRole("link", { name: link, exact: true })
           .count();
+      await openMore(page);
+      for (const link of [...shown, ...hidden, "Settings"])
+        found[link] += await sheet
+          .getByRole("link", { name: link, exact: true })
+          .count();
+      assert.equal(found.Settings, 1);
       for (const link of shown)
         assert.equal(found[link], 1, `${name}: ${link} missing with ${label}`);
       for (const link of hidden)
         assert.equal(found[link], 0, `${name}: ${link} shown with ${label}`);
       await screenshot(`${label}-menu`);
-      if (compact) {
-        await sheet.getByRole("button", { name: "Close", exact: true }).click();
-        await sheet.waitFor({ state: "hidden" });
-      }
+      await sheet.getByRole("button", { name: "Close", exact: true }).click();
+      await sheet.waitFor({ state: "hidden" });
       await screenshot(`${label}-settings`, true);
     }
     const sharpeningLinks = [

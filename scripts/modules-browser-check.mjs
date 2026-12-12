@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import {
+  officeDestinations,
+  officeLink,
+  openMore,
+} from "./office-navigation.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -322,29 +327,7 @@ try {
           fullPage: true,
         });
       };
-      const menuLinks = async () => {
-        const menu = page.getByRole("button", { name: "Menu", exact: true });
-        const more = page.getByRole("button", { name: "More", exact: true });
-        // The operator's phone shell: tab bar links, then the More sheet.
-        if (width <= 720 && (await more.count())) {
-          const tabs = await page
-            .getByRole("navigation", { name: "Dashboard", exact: true })
-            .getByRole("link")
-            .allTextContents();
-          await more.click();
-          const rest = await page
-            .getByRole("dialog", { name: "More", exact: true })
-            .getByRole("link")
-            .allTextContents();
-          await page.keyboard.press("Escape");
-          return [...tabs, ...rest].map((text) => text.trim());
-        }
-        if (compact && (await menu.count())) await menu.click();
-        const links = await page.getByRole("link").allTextContents();
-        if (compact && (await menu.count()))
-          await page.keyboard.press("Escape");
-        return links.map((text) => text.trim());
-      };
+      const menuLinks = () => officeDestinations(page);
       const openHome = async (path) => {
         const brand = page.locator(".brand:visible, .utility-brand:visible");
         await brand.and(page.locator(`[href^="${path}?"]`)).click();
@@ -484,7 +467,7 @@ try {
         "legacy-mixed",
         "mixed",
         ALL,
-        async ({ page, changeRole, reads, shot }) => {
+        async ({ page, changeRole, reads, shot, menuLinks }) => {
           // An old scheduler-only listing must not override the mixed grants on the profile.
           await page.goto(`${origin}/sessions?guild=${guild}`);
           await scheduleButton(page).waitFor();
@@ -493,15 +476,19 @@ try {
             name: "Dashboard",
             exact: true,
           });
+          const mixed = await menuLinks();
           for (const name of ["Settings", "Games", "Scan"])
-            await menu.getByRole("link", { name, exact: true }).waitFor();
+            assert.ok(mixed.includes(name));
           await shot("sessions");
-          const refresh = page.getByRole("button", {
-            name: "Refresh",
-            exact: true,
-          });
+          const refresh = async () => {
+            const sheet = await openMore(page);
+            await sheet
+              .getByRole("button", { name: "Refresh", exact: true })
+              .click();
+            await sheet.waitFor({ state: "hidden" });
+          };
           changeRole("sharpener");
-          await refresh.click();
+          await refresh();
           await scheduleButton(page).waitFor({ state: "detached" });
           await page.locator(".session-row").first().waitFor();
           assert.equal(
@@ -511,13 +498,13 @@ try {
             0,
           );
           changeRole("organizer");
-          await refresh.click();
+          await refresh();
           await scheduleButton(page).waitFor();
           await noPrivateWork(page);
           await shot("revoked");
           changeRole("player");
           const before = reads.length;
-          await refresh.click();
+          await refresh();
           await page
             .getByRole("heading", { name: "My profile", exact: true })
             .waitFor();
@@ -536,9 +523,7 @@ try {
             name: "Dashboard",
             exact: true,
           });
-          await menu
-            .getByRole("link", { name: "Settings", exact: true })
-            .click();
+          await (await officeLink(page, "Settings")).click();
           await page
             .getByRole("button", { name: "Turn on Sharpening" })
             .waitFor();
@@ -582,13 +567,7 @@ try {
       // From the profile page the manager has no URL to type: the menu leads to Settings.
       await page.goto(`${origin}/profile?guild=${guild}`);
       await page.getByRole("link", { name: "Front Office" }).first().waitFor();
-      // A phone opens More or Menu, by shell.
-      for (const label of ["More", "Menu"]) {
-        const trigger = page.getByRole("button", { name: label, exact: true });
-        if (compact && (await trigger.count())) await trigger.click();
-      }
-      const link = page.getByRole("link", { name: "Settings", exact: true });
-      await (compact ? link.last() : link.first()).click();
+      await (await officeLink(page, "Settings")).click();
       await page.waitForURL((url) => url.pathname === "/settings");
       await page.getByRole("button", { name: "Turn off Sharpening" }).waitFor();
       assert.deepEqual(
@@ -807,6 +786,30 @@ try {
         },
       );
 
+    await scenario(
+      "manager-all-off",
+      "manager",
+      [],
+      async ({ page, reads, shot, menuLinks }) => {
+        await page.goto(`${origin}/dashboard?guild=${guild}`);
+        await page.getByText("No modules enabled.", { exact: true }).waitFor();
+        assert.deepEqual((await menuLinks()).sort(), [
+          "Settings",
+          "Sync history",
+        ]);
+        await shot("overview");
+        await page
+          .getByRole("link", { name: "Open settings", exact: true })
+          .click();
+        const enable = page.getByRole("button", {
+          name: "Turn on Sharpening",
+          exact: true,
+        });
+        await enable.waitFor();
+        assert.ok(await enable.isDisabled());
+        assert.equal(reads.includes("/api/dashboard"), false);
+      },
+    );
     await scenario(
       "administrator-all-off",
       "administrator",

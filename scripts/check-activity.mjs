@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { publicUrl } from "../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
-
 import { avatarHash, fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { officeLink, openMore } from "./office-navigation.mjs";
 
 // The scanner's address outside Discord: its own host.
 const SCANNER_URL = publicUrl("/apps/sharpening", CANONICAL_ORIGIN);
@@ -284,24 +284,7 @@ window.addEventListener('message', (event) => {
   try {
     await page.goto("https://discord.com/sharpen-test");
     const frame = page.frameLocator('iframe[title="Sharpen"]');
-    // A phone has a tab bar and a More sheet; wider screens have the sidebar.
-    const compact = width <= 720;
-    const dashboard = frame.getByRole("navigation", {
-      name: "Dashboard",
-      exact: true,
-    });
-    const sheet = frame.getByRole("dialog", { name: "More", exact: true });
-    const go = async (label) => {
-      // Page content can repeat a name, as Scan does; menu links sit in the dashboard navigation.
-      const link = (root) =>
-        root.getByRole("link", { name: label, exact: true });
-      if (compact && (await link(dashboard).count()) === 0) {
-        await frame.getByRole("button", { name: "More", exact: true }).click();
-        await link(sheet).click();
-        return;
-      }
-      await link(label === "Scan" || compact ? dashboard : frame).click();
-    };
+    const go = async (label) => (await officeLink(frame, label)).click();
     await frame
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
@@ -309,17 +292,21 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
-    if (compact)
-      await frame.getByRole("button", { name: "More", exact: true }).click();
-    await frame.getByRole("link", { name: "My apps", exact: true }).waitFor();
-    if (compact)
-      await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    const apps = frame.getByRole("link", { name: "My apps", exact: true });
+    await apps.waitFor();
+    const destination = new URL(await apps.getAttribute("href"), embedded);
+    assert.equal(destination.pathname, "/apps");
+    assert.equal(destination.searchParams.get("guild"), "100000000000000009");
+    assert.equal(destination.searchParams.get("frame_id"), "frame-test");
+    const sheet = await openMore(frame);
     assert.equal(
-      await frame
+      await sheet
         .getByRole("button", { name: "Sign out", exact: true })
         .count(),
       0,
     );
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    await sheet.waitFor({ state: "hidden" });
     await go("Sessions");
     await frame
       .locator(".session")
@@ -391,7 +378,7 @@ window.addEventListener('message', (event) => {
     assert.equal(writes.length, beforePicking);
     await frame
       .locator("#main")
-      .getByRole("link", { name: "Scan", exact: true })
+      .getByRole("link", { name: "Scan in Grind", exact: true })
       .click();
     await page.waitForFunction(
       ([scanner, eventId]) =>
@@ -404,7 +391,7 @@ window.addEventListener('message', (event) => {
     });
     await frame
       .locator("#main")
-      .getByRole("link", { name: "Scan", exact: true })
+      .getByRole("link", { name: "Scan in Grind", exact: true })
       .click();
     await frame
       .getByRole("status")
@@ -412,11 +399,14 @@ window.addEventListener('message', (event) => {
       .waitFor();
     await page.evaluate(() => {
       window.failExternal = false;
+      window.externalUrl = null;
     });
     await go("Scan");
     await page.waitForFunction(
-      (scanner) => window.externalUrl === `${scanner}?guild=100000000000000009`,
-      SCANNER_URL,
+      ([scanner, eventId]) =>
+        window.externalUrl ===
+        `${scanner}?guild=100000000000000009&event=${eventId}`,
+      [SCANNER_URL, game.id],
     );
     await go("Emojis");
     await frame.locator("#emoji-grid li").first().waitFor();
@@ -426,7 +416,7 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
-    await go("My profile");
+    await frame.getByRole("link", { name: "My profile", exact: true }).click();
     await frame
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
@@ -497,7 +487,7 @@ window.addEventListener('message', (event) => {
       element.src += "&reopen=1";
     });
     await frame
-      .locator(".app-shell--member")
+      .locator(".office-member")
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
     await frame
@@ -517,9 +507,7 @@ window.addEventListener('message', (event) => {
       0,
     );
     assert.equal(
-      await frame
-        .getByRole("combobox", { name: "Server", exact: true })
-        .count(),
+      await frame.getByRole("button", { name: /^Switch server/ }).count(),
       0,
     );
     await frame.getByRole("link", { name: "My apps", exact: true }).click();
