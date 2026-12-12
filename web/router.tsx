@@ -3,16 +3,15 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
-  redirect,
 } from "@tanstack/react-router";
+import { type ComponentType, lazy } from "react";
 import { embedded } from "./client";
 import { hostRewrite, installedWindow } from "./hosts";
-import { queryClient } from "./query-client";
 import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated } from "./sharpening-gate";
 import { Crashed } from "./ui";
-import { NotFound, teamOverviewQuery, Workspace } from "./workspace";
+import { NotFound, Workspace } from "./workspace";
 
 export type Search = Record<string, string | undefined>;
 const root = createRootRoute({
@@ -20,9 +19,12 @@ const root = createRootRoute({
   component: Workspace,
   notFoundComponent: NotFound,
 });
-const OverviewPage = lazyRouteComponent(
-  () => import("./operations"),
-  "Overview",
+// Only top-level route components participate in router preloading. Nested
+// pages suspend through React after setup or their module gate admits them.
+const nested = (load: () => Promise<ComponentType>) =>
+  lazy(async () => ({ default: await load() }));
+const OverviewPage = nested(
+  async () => (await import("./operations")).Overview,
 );
 const overview = createRoute({
   getParentRoute: () => root,
@@ -53,19 +55,17 @@ const historyPage = createRoute({
 const sessions = createRoute({
   getParentRoute: () => root,
   path: "/sessions",
-  component: gated(
-    lazyRouteComponent(() => import("./operations"), "Sessions"),
-  ),
+  component: gated(nested(async () => (await import("./operations")).Sessions)),
 });
 const hollows = createRoute({
   getParentRoute: () => root,
   path: "/hollows",
-  component: gated(lazyRouteComponent(() => import("./equipment"), "Hollows")),
+  component: gated(nested(async () => (await import("./equipment")).Hollows)),
 });
 const requests = createRoute({
   getParentRoute: () => root,
   path: "/requests",
-  component: gated(lazyRouteComponent(() => import("./equipment"), "Requests")),
+  component: gated(nested(async () => (await import("./equipment")).Requests)),
 });
 const settings = createRoute({
   getParentRoute: () => root,
@@ -116,16 +116,7 @@ const players = createRoute({
 const league = createRoute({
   getParentRoute: () => root,
   path: "/league",
-  // No team's league source has a League page: Teams opens before this page loads.
-  beforeLoad: async ({ search }) => {
-    const guild = search.guild;
-    if (!guild) return;
-    const overview = await queryClient
-      .ensureQueryData(teamOverviewQuery(guild))
-      .catch(() => null);
-    if (overview?.league === false)
-      throw redirect({ to: "/teams", search, replace: true });
-  },
+  // LeaguePage checks availability after the workspace has verified the server and role.
   component: lazyRouteComponent(() => import("./team/league"), "LeaguePage"),
 });
 const rules = createRoute({
@@ -151,14 +142,15 @@ const team = createRoute({
 const labels = createRoute({
   getParentRoute: () => root,
   path: "/labels",
-  component: gated(lazyRouteComponent(() => import("./labels"), "Labels")),
+  component: gated(nested(async () => (await import("./labels")).Labels)),
 });
+const ScannerPage = gated(
+  nested(async () => (await import("./apps/sharpening/scan-setup")).Scanner),
+);
 const scan = createRoute({
   getParentRoute: () => root,
   path: routePaths.scan,
-  component: gated(
-    lazyRouteComponent(() => import("./apps/sharpening/scan-setup"), "Scanner"),
-  ),
+  component: ScannerPage,
 });
 const eventView = createRoute({
   getParentRoute: () => root,
@@ -169,9 +161,7 @@ const labelScan = createRoute({
   getParentRoute: () => root,
   path: routePaths.labelScan,
   caseSensitive: labelScanCaseSensitive,
-  component: gated(
-    lazyRouteComponent(() => import("./apps/sharpening/scan-setup"), "Scanner"),
-  ),
+  component: ScannerPage,
 });
 const apps = createRoute({
   getParentRoute: () => root,

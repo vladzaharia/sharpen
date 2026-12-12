@@ -370,8 +370,21 @@ describe("apps over HTTP", () => {
     expect(await open(guildId, other)).toBe(
       `https://sharpen.example/apps/player?guild=${guildId}`,
     );
-    // A server the person is not in falls back to the remembered one, signature or not.
-    for (const named of ["100000000000000888", "abc", `${guildId}x`])
+    // An unavailable server needs an explicit choice, even with a valid signature.
+    const stale = "100000000000000888";
+    expect(await open(stale, other)).toBeNull();
+    const go = await SELF.fetch(
+      publicUrl(`/go?guild=${stale}`, CANONICAL_ORIGIN),
+      {
+        headers: { Cookie: `${cookie}; sharpen_server=${other}` },
+        redirect: "manual",
+      },
+    );
+    expect(go.headers.get("Location")).toBe(
+      publicUrl(`/apps?guild=${stale}&from=app`, CANONICAL_ORIGIN),
+    );
+    // Malformed IDs are not trusted server selections.
+    for (const named of ["abc", `${guildId}x`])
       expect(await open(named, other), named).toBe(
         `https://sharpen.example/apps/player?guild=${other}`,
       );
@@ -393,6 +406,38 @@ describe("apps over HTTP", () => {
       publicUrl(`/apps/player?guild=${guildId}`, CANONICAL_ORIGIN),
     );
   });
+
+  it.each(["apps", "profile-servers"])(
+    "refreshes an empty %s listing as soon as membership changes",
+    async (path) => {
+      const installed: string[] = [];
+      const cookie = await login("0", installed);
+      const read = async (query = "") => {
+        const response = await SELF.fetch(
+          `https://sharpen.example/api/${path}${query}`,
+          {
+            headers: { Cookie: cookie },
+          },
+        );
+        expect(response.status).toBe(200);
+        return response.json<{
+          apps?: unknown[];
+          servers?: unknown[];
+          installUrl?: string;
+        }>();
+      };
+      const empty = await read();
+      expect(empty.apps ?? empty.servers).toEqual([]);
+      installed.push(guildId);
+      await workshop().bootstrap(guildId);
+      const cached = await read();
+      expect(cached.apps ?? cached.servers).toEqual([]);
+      const current = await read("?refresh=1");
+      expect(current.apps ?? current.servers).toHaveLength(1);
+      if (path === "apps")
+        expect(new URL(empty.installUrl ?? "").hostname).toBe("discord.com");
+    },
+  );
 
   it("shows the list when arriving from an app, even for a member with one app", async () => {
     await workshop().bootstrap(guildId);

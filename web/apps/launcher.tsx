@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useRouter, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import { CircleUser } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { MY_APPS } from "../../src/copy";
 import { appMarkPath } from "../../src/core/app-names";
 import { directAppPath, pickServer } from "../../src/core/app-selection";
@@ -17,7 +22,13 @@ import {
 } from "../client";
 import { ownProfilePath } from "../own-profile";
 import { Avatar, Brand, Empty, Failure, Pending, SelectField } from "../ui";
-import { ExternalLink, signInUrl } from "../workspace";
+import {
+  ExternalLink,
+  MembershipActions,
+  scopedSearch,
+  signInUrl,
+  useMembershipRefresh,
+} from "../workspace";
 import { APP_PRELOAD } from "./registry";
 import { AppShell } from "./shell";
 
@@ -28,9 +39,9 @@ export function Launcher() {
   const search = useSearch({ strict: false });
   const router = useRouter();
   const apps = useQuery(appsQuery());
-  const [chosen, setChosen] = useState<string>();
+  const navigate = useNavigate();
   const target =
-    apps.data && search.from !== "app"
+    apps.isSuccess && search.from !== "app"
       ? directAppPath(
           apps.data.apps,
           rememberedServer(),
@@ -61,15 +72,18 @@ export function Launcher() {
       if (!servers.has(server.guildId) || server.today)
         servers.set(server.guildId, server);
   const all = [...servers.values()];
-  const guild =
-    all.find((server) => server.guildId === chosen)?.guildId ??
-    pickServer(all, rememberedServer(), search.guild)?.guildId;
+  const guild = pickServer(all, rememberedServer(), search.guild)?.guildId;
+  const refreshMembership = useMembershipRefresh(
+    "apps",
+    apps.isSuccess && !guild,
+  );
   const rows =
     list?.apps.flatMap((app) => {
       const server = app.servers.find((item) => item.guildId === guild);
       return server ? [{ app, server }] : [];
     }) ?? [];
-  const scoped = guild ? { guild } : {};
+  const scoped = scopedSearch(search, guild ?? "");
+  const home = (id?: string) => scopedSearch(search, id ?? "", { from: "app" });
   const player = rows.find(({ app }) => app.id === "player");
   const identity = player?.server.identity;
 
@@ -79,7 +93,7 @@ export function Launcher() {
       <div className="launcher-screen">
         <header className="launcher-bar">
           <div className="launcher-wrap">
-            <Brand to="/apps" search={{ from: "app" }} />
+            <Brand to="/apps" search={home(guild ?? search.guild)} />
             <nav aria-label="Account">
               {selected && (
                 <Link
@@ -117,16 +131,23 @@ export function Launcher() {
         <div className="launcher-wrap launcher-content">
           <div className="launcher-title">
             <h1>{MY_APPS}</h1>
-            {all.length > 1 ? (
+            {all.length > 1 || (!guild && all.length > 0) ? (
               <SelectField
                 className="launcher-select"
                 label="Server"
                 hideLabel
+                required
+                empty="Choose a server"
                 value={guild ?? ""}
                 onValueChange={(id) => {
                   if (!id) return;
                   rememberServer(id);
-                  setChosen(id);
+                  void navigate({
+                    to: "/apps",
+                    search: home(id),
+                    replace: true,
+                    resetScroll: false,
+                  });
                 }}
                 options={all.map((server) => ({
                   value: server.guildId,
@@ -147,21 +168,30 @@ export function Launcher() {
             ) : null}
           </div>
           {apps.error && !target ? (
-            <Failure error={apps.error} retry={() => void apps.refetch()} />
+            <Failure error={apps.error} retry={refreshMembership} />
           ) : !list || target ? (
             <Pending />
           ) : !rows.length ? (
             <Empty
               action={
-                <ExternalLink
-                  className="button button--secondary"
-                  href={appHref("/docs/start/apps")}
-                >
-                  App guide
-                </ExternalLink>
+                <>
+                  <MembershipActions
+                    installUrl={list.installUrl}
+                    guild={search.guild}
+                    retry={refreshMembership}
+                  />
+                  <ExternalLink
+                    className="button button--secondary"
+                    href={appHref("/docs/start/apps")}
+                  >
+                    App guide
+                  </ExternalLink>
+                </>
               }
             >
-              No apps available for this account.
+              {search.guild
+                ? "Server unavailable."
+                : "No apps available for this account."}
             </Empty>
           ) : (
             <ul className="app-list" aria-label="Available apps">
@@ -196,7 +226,7 @@ export function Launcher() {
                       <Link
                         className="app-row"
                         to={app.route}
-                        search={{ guild: server.guildId }}
+                        search={scoped}
                         onPointerEnter={() => void preload?.()}
                         onFocus={() => void preload?.()}
                       >

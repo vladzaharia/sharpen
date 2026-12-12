@@ -26,6 +26,7 @@ export type AppServer = {
   teams?: AppTeam[];
 };
 export type AppList = {
+  installUrl?: string;
   apps: {
     id: AppId;
     name: string;
@@ -158,7 +159,7 @@ export async function landing(
     );
   }
   if (next) return publicUrl(next, url.origin);
-  const list = await listApps(session, env).catch(() => null);
+  const list = await listApps(session, env, guild).catch(() => null);
   const saved = cookie(request, "sharpen_server");
   const direct = directAppPath(
     list?.apps ?? [],

@@ -5,14 +5,14 @@ type App = Pick<AppDefinition, "route" | "embedded" | "fallback"> & {
   servers: readonly Server[];
 };
 
-/** Prefer the requested server, then the last one used, then one with activity today. */
+/** An explicit server is binding. Only unscoped visits may use the last server or today’s activity. */
 export function pickServer<T extends Server>(
   servers: readonly T[],
   remembered?: string,
   requested?: string,
 ) {
+  if (requested) return servers.find((server) => server.guildId === requested);
   return (
-    servers.find((server) => server.guildId === requested) ??
     servers.find((server) => server.guildId === remembered) ??
     servers.find((server) => server.today) ??
     servers[0]
@@ -26,12 +26,11 @@ export function directAppPath(
   requested?: string,
   embedded = false,
 ): string | undefined {
-  const inServer = requested
+  const available = requested
     ? apps.filter((app) =>
         app.servers.some((server) => server.guildId === requested),
       )
-    : [];
-  const available = inServer.length ? inServer : apps;
+    : apps;
   const primary = available.filter((app) => !app.fallback);
   const choices = primary.length ? primary : available;
   const app = choices[0];
