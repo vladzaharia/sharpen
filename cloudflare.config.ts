@@ -76,7 +76,8 @@ export default defineConfig({
     observability: {
       enabled: true,
       redactQueryString: true,
-      traces: { enabled: true },
+      // Fetch spans record URL paths, which can contain Discord and private calendar credentials.
+      traces: { enabled: false },
     },
   },
 });

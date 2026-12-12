@@ -271,8 +271,10 @@ import {
   type AllowedMentions,
   avatarHash,
   type CommandOption,
+  canInteract,
   type Interaction,
   isSnowflake,
+  type MemberStatus,
   type Message,
   type MessageRows,
   noMentions,
@@ -4747,13 +4749,12 @@ export class Workshop extends DurableObject<Env> {
   async handle(interaction: Interaction, origin?: string) {
     if (this.suspended()) return this.pausedReply(interaction, origin);
     const member = interaction.member;
-    if (
-      !member ||
-      !interaction.guild_id ||
-      !interaction.channel_id ||
-      member.user.bot
-    )
+    if (!member || !interaction.guild_id || !interaction.channel_id)
       return privateReply("Use Sharpen in a server channel", errorControls());
+    if (!canInteract(member))
+      return interaction.type === 4
+        ? { type: 8, data: { choices: [] } }
+        : privateReply("Discord server access required", errorControls());
     const actor: Actor = {
       id: member.user.id,
       name:
@@ -4911,7 +4912,9 @@ export class Workshop extends DurableObject<Env> {
         .toArray()[0];
     const seen = prior();
     if (seen) return seen.in_place ? { type: 6 } : deferredPrivate;
-    let member: { nick?: string | null; roles?: string[] } | null;
+    let member:
+      | (MemberStatus & { nick?: string | null; roles?: string[] })
+      | null;
     try {
       member = await discordRequest(
         "GET",
@@ -4926,6 +4929,8 @@ export class Workshop extends DurableObject<Env> {
       return refuse("unavailable", "Couldn’t check your team");
     }
     if (!member) return refuse("member", "Not in this server");
+    if (!canInteract(member))
+      return refuse("member", "Discord server access required");
     const actor: Actor = {
       id: user.id,
       name: member.nick || user.global_name || user.username || user.id,
