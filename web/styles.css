@@ -1203,22 +1203,25 @@
     text-align: center;
   }
 
-  /* The top of the visible viewport is free for one receipt, including
-     when the keyboard opens. A receipt cannot displace a dialog footer. */
-  .scrim {
+  /* Paint in portal order so each new backdrop covers the preceding form. */
+  .scrim,
+  .modal-viewport,
+  .sheet-viewport {
     position: fixed;
-    inset: 0;
     z-index: 20;
+  }
+  .scrim {
+    inset: 0;
     background: var(--scrim);
   }
+  /* The top of the visible viewport is free for one receipt, including
+     when the keyboard opens. A receipt cannot displace a dialog footer. */
   .modal-viewport,
   .sheet-viewport {
     container: layer-screen / size;
     --top-space: calc(var(--toast-size) + max(12px, env(safe-area-inset-top)));
-    position: fixed;
     inset: calc(var(--layer-top, 0px) + var(--top-space)) 0 auto;
     block-size: calc(var(--layer-height, 100dvh) - var(--top-space));
-    z-index: 21;
     /* WebKit can end-align a grid item before its query containers have a height. */
     display: flex;
     align-items: center;
