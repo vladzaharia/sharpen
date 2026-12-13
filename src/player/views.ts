@@ -196,6 +196,10 @@ export type IceSession = {
 export type TeamEvent = {
   id: string;
   teamId: string;
+  teamName?: string;
+  timeZone?: string;
+  /** Use as expectedVersion for event-answer. Absent in older cached views. */
+  myAnswerVersion?: number | null;
   title: string;
   startsAt: number;
   endsAt: number;
