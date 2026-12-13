@@ -1,0 +1,44 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer components {
+  .game-figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm) 0;
+    container: figures / inline-size;
+    padding: 12px 4px;
+    margin: var(--space-sm) 0 0;
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .game-figures div {
+    flex: 1 1 4rem;
+    padding-inline: 2px;
+    min-inline-size: 0;
+  }
+  .game-figures dt {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .game-figures abbr {
+    text-decoration: none;
+  }
+  .game-figures dd {
+    margin: 4px 0 0;
+  }
+  .game-figures strong {
+    display: inline-block;
+    font: var(--display-weight) var(--text-xl) / 1 var(--font-display);
+    font-stretch: var(--display-width);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--display-tracking);
+  }
+  @container figures (inline-size < 18rem) {
+    .game-figures:has(> :nth-child(4)) div {
+      flex-basis: 50%;
+    }
+  }
+}
