@@ -41,19 +41,28 @@
     letter-spacing: normal;
     word-spacing: normal;
     font-variant-numeric: tabular-nums;
-    color: inherit;
+    font-feature-settings: var(--clock-feature, normal);
+    font-palette: inherit;
+    /* The selected stroke follows the theme. The light font palette uses
+       black for the remaining strokes and needs a darker accent. */
+    color: light-dark(
+      color-mix(in srgb, var(--accent) 45%, black),
+      var(--accent)
+    );
     white-space: nowrap;
   }
   /* Forced colors can suppress color fonts. Keep the same glyph advances. */
   @media print, (forced-colors: active) {
     .nr-seg {
       font-family: "Sharpen Clock Plain", var(--font-display);
+      color: CanvasText;
     }
   }
   .nr-seg--compact {
     --reading: 2rem;
   }
   .nr-seg small {
+    color: light-dark(#101214, var(--ink));
     font: var(--display-weight) max(0.36em, 0.75rem) / 1 var(--font-display);
     font-stretch: var(--display-width);
     letter-spacing: -0.024em;
