@@ -9,13 +9,21 @@ export function ScheduleStyles() {
   return <link rel="stylesheet" href={styles} precedence="office-schedule" />;
 }
 
+export function gamePage(value?: string) {
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 1
+    ? String(number)
+    : undefined;
+}
+
 /** Restore only this list's filters. An empty season means the manager chose
  * All seasons, while a missing season lets the server choose its current one. */
-export function gameSearch(values: Search, guild: string) {
+export function gameSearch(values: Search, guild: string): Search {
   return scopedSearch(values, guild, {
     team: values.team || undefined,
     season: values.season,
     range: values.range === "past" ? "past" : undefined,
+    page: gamePage(values.page),
     q: values.q?.trim() || undefined,
   });
 }

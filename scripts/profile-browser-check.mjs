@@ -2134,6 +2134,13 @@ try {
             json: { error: "Unable to confirm sharpening." },
           });
         }
+        if (payload.action === "league-decide") {
+          leagueState = {
+            ...leagueState,
+            held: leagueState.held.filter((row) => row.id !== payload.id),
+          };
+          return route.fulfill({ json: { saved: true } });
+        }
         if (payload.action === "team-suggestions-accept")
           return route.fulfill({
             json: { saved: true, applied: payload.items.length },
@@ -3848,6 +3855,20 @@ try {
       );
       await decision.waitFor();
     };
+    // The write reaches the mock before its response, the new list and the
+    // sheet's Back navigation. Exercise all three before leaving the page.
+    const waitForReviewList = async (id) => {
+      await page.waitForURL(
+        (url) =>
+          url.pathname === "/league" &&
+          url.searchParams.get("part") === "review" &&
+          !url.searchParams.has("change"),
+      );
+      await reviews.waitFor();
+      await reviews
+        .locator(`a[href$="change=${id}"], a[href*="change=${id}&"]`)
+        .waitFor({ state: "detached" });
+    };
     const leaveChange = async () => {
       if (await page.locator(".league-decision-sheet").isVisible()) {
         await page.keyboard.press("Escape");
@@ -3932,6 +3953,7 @@ try {
       ["league-decide", "r4", "apply", "g2"],
     );
     await mergeGame.waitFor({ state: "hidden" });
+    await waitForReviewList("r4");
     // Upload: the segmented control is the Type, the file is the File.
     await page
       .getByRole("button", { name: "More actions", exact: true })
@@ -3998,6 +4020,7 @@ try {
       [decided.action, decided.id, decided.decision],
       ["league-decide", "r1", "apply"],
     );
+    await waitForReviewList("r1");
     const setupRowOf = (name) =>
       page
         .getByRole("list", { name: "Teams" })

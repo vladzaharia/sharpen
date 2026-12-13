@@ -41,6 +41,7 @@ export {
   Modal,
   Notice,
   Options,
+  Pagination,
   Panel,
   Pending,
   SelectField,

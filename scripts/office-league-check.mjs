@@ -87,8 +87,32 @@ export async function checkLeagueControls({
     assert.ok(await button("Keep ours").isDisabled());
     await screenshot("league-stale");
     await button("Refresh change").click();
+    // The save and the new empty list can arrive in the same render. Hold
+    // history so a second dismissal cannot race the browser's first Back.
+    const sheet = page.locator(".league-decision-sheet");
+    const onPhone = await sheet.isVisible();
+    if (onPhone)
+      await page.evaluate(() => {
+        const back = history.back.bind(history);
+        let calls = 0;
+        history.back = () => {
+          calls++;
+        };
+        window.finishReview = () => {
+          history.back = back;
+          if (calls === 1) back();
+          return calls;
+        };
+      });
     await button("Keep ours").click();
     await page.getByText("No changes to review.").waitFor();
+    if (onPhone)
+      assert.equal(await page.evaluate(() => window.finishReview()), 1);
+    await page.waitForURL(
+      (url) =>
+        url.searchParams.get("part") === "review" &&
+        !url.searchParams.has("change"),
+    );
     assert.deepEqual(
       updates.slice(2).map(({ decision, seenAt }) => [decision, seenAt]),
       [
