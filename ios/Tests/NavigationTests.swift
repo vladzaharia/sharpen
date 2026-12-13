@@ -1,0 +1,120 @@
+import UIKit
+import XCTest
+
+#if STRIDE
+    @testable import Stride
+#else
+    @testable import Rally
+#endif
+
+final class NavigationTests: XCTestCase {
+    private let product = Product.current
+    private let guild = "100000000000000002"
+
+    func testBundleIdentityAndCapabilities() throws {
+        let bundle = Bundle.main
+        #if STRIDE
+            XCTAssertEqual(product.name, "Stride")
+            XCTAssertEqual(product.root, "/apps/player")
+            XCTAssertEqual(product.calendar, "/apps/player/schedule")
+        #else
+            XCTAssertEqual(product.name, "Rally")
+            XCTAssertEqual(product.root, "/apps/gameday")
+            XCTAssertEqual(product.calendar, "/apps/gameday/team/calendar")
+        #endif
+        XCTAssertEqual(bundle.object(forInfoDictionaryKey: "CFBundleDevelopmentRegion") as? String, "en")
+        XCTAssertEqual(bundle.bundleIdentifier, "here.sharpen.\(product.id)")
+        XCTAssertTrue(product.host.hasPrefix(product.id + "."))
+        XCTAssertEqual(product.userAgent, "SharpenNative/1 iOS \(product.name)")
+        let hosts = bundle.object(forInfoDictionaryKey: "WKAppBoundDomains") as? [String]
+        XCTAssertEqual(hosts, [product.host, product.auth, product.launcher])
+        XCTAssertNil(bundle.object(forInfoDictionaryKey: "CFBundleURLTypes"))
+        XCTAssertNil(bundle.object(forInfoDictionaryKey: "NSAppTransportSecurity"))
+        XCTAssertNil(bundle.object(forInfoDictionaryKey: "UIRequiresFullScreen"))
+        XCTAssertNotNil(bundle.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+    }
+
+    @MainActor
+    func testLaunchAssetsAndQuickActions() throws {
+        XCTAssertNotNil(UIImage(named: "Mark"))
+        XCTAssertNotNil(UIColor(named: "Ink"))
+        XCTAssertNotNil(UIColor(named: "AccentColor"))
+        for shortcut in product.shortcuts {
+            XCTAssertNotNil(UIImage(systemName: shortcut.icon), shortcut.icon)
+        }
+        XCTAssertEqual(UIApplication.shared.shortcutItems?.map(\.type), product.shortcuts.map(\.id))
+    }
+
+    func testGameAndTeamRoutes() {
+        XCTAssertTrue(product.accepts(product.home))
+        XCTAssertTrue(product.accepts(product.publicURL(product.calendar)))
+        let id = UUID().uuidString.lowercased()
+        #if STRIDE
+            XCTAssertTrue(product.accepts(product.publicURL(product.root + "/games/" + id)))
+            XCTAssertTrue(product.accepts(product.publicURL(product.root + "/players/someone")))
+            XCTAssertFalse(product.accepts(product.publicURL("/" + id)))
+            XCTAssertFalse(
+                product.accepts(
+                    product.publicURL("/profile").appending(queryItems: [.init(name: "id", value: "other")])))
+            XCTAssertFalse(product.accepts(product.publicURL("/apps/gameday")))
+        #else
+            XCTAssertTrue(product.accepts(product.publicURL("/" + id)))
+            XCTAssertTrue(product.accepts(product.publicURL(product.root + "/" + id)))
+            XCTAssertTrue(product.accepts(product.publicURL(product.root + "/team/find-sub")))
+            XCTAssertFalse(product.accepts(product.publicURL(product.root + "/team/unknown")))
+            XCTAssertFalse(product.accepts(product.publicURL("/apps/player")))
+        #endif
+    }
+
+    func testUniversalLinksKeepScopeAndRejectNonAppRoutes() throws {
+        let good = product.home.appending(queryItems: [
+            .init(name: "guild", value: guild), .init(name: "sig", value: String(repeating: "X", count: 22)),
+        ])
+        XCTAssertTrue(product.accepts(good))
+        for suffix in [
+            "native/callback", "auth/discord", "api/logout", "apps/sharpening", "settings",
+            "?guild=b", "?guild=\(guild)&guild=\(guild)", "?sig=no", "?frame_id=a", "?frame%5Fid=a",
+            "#code=123", "%2f%2fevil.invalid", "apps/player%2Fgames", "apps/gameday/team/%2e%2e",
+        ] {
+            let url = try XCTUnwrap(URL(string: product.home.absoluteString + suffix))
+            XCTAssertFalse(product.accepts(url), suffix)
+        }
+        for bad in [
+            "http://\(product.host)/", "https://x@\(product.host)/", "https://\(product.host)@other.invalid/",
+            "https://\(product.host):8080/", "https://\(product.host).other.invalid/",
+            "https://\(product.host)./",
+        ] {
+            XCTAssertFalse(product.accepts(try XCTUnwrap(URL(string: bad))), bad)
+        }
+    }
+
+    func testManualExternalLinksOnly() throws {
+        for text in ["tel:+12065551234", "sms:+12065551234", "https://example.invalid/rink"] {
+            let url = try XCTUnwrap(URL(string: text))
+            XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: true), .external)
+            XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: false), .reject)
+            XCTAssertEqual(product.navigation(to: url, method: "POST", tapped: true), .reject)
+        }
+        for text in [
+            "http://other.invalid/", "https://other.invalid:8888/", "file:///tmp", "data:text/html,hello",
+            "javascript:alert(1)", "customapp://callback", "tel:*1234", "sms:1234567?body=something",
+            "https://name:password@example.invalid/", product.publicURL("/native/callback").absoluteString,
+        ] {
+            let url = try XCTUnwrap(URL(string: text))
+            XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: true), .reject, text)
+        }
+    }
+
+    func testShortcutsAreAvailableAndOnlyCarryOneValidServer() throws {
+        let query = [URLQueryItem(name: "guild", value: guild), URLQueryItem(name: "tab", value: "game")]
+        let current = product.home.appending(queryItems: query)
+        XCTAssertEqual(Set(product.shortcuts.map(\.id)).count, 3)
+        for item in product.shortcuts {
+            let url = try XCTUnwrap(product.shortcut(item.id, from: current))
+            XCTAssertTrue(product.accepts(url))
+            XCTAssertEqual(url.query, "guild=\(guild)")
+            XCTAssertNil(product.shortcut(item.id, from: product.home)?.query)
+        }
+        XCTAssertNil(product.shortcut("unknown"))
+    }
+}
