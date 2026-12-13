@@ -3,6 +3,7 @@ import { examples as actions } from "./groups/actions.ts";
 import { examples as color } from "./groups/color.ts";
 import { examples as dates } from "./groups/dates.ts";
 import { examples as display } from "./groups/display.ts";
+import { examples as editor } from "./groups/editor.ts";
 import { examples as fields } from "./groups/fields.ts";
 import { examples as hockey } from "./groups/hockey.ts";
 import { examples as inputs } from "./groups/inputs.ts";
@@ -59,6 +60,7 @@ export const groups = [
   { key: "display", title: "Layout and lists", examples: display },
   { key: "typography", title: "Typography", examples: typography },
   { key: "status", title: "Status and progress", examples: status },
+  { key: "editor", title: "Writing and code", examples: editor },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;
 export const articles = [
