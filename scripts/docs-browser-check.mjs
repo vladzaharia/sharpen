@@ -335,6 +335,20 @@ try {
         "Guides",
         `${label}: navigation`,
       );
+      if (width === 820) {
+        // The header and the article must change columns together on rotation.
+        await page.setViewportSize({ width: 1440, height: 900 });
+        assert.equal(await open.isVisible(), false, `${label}: expanded menu`);
+        await page.locator("#drawer:not([popover])").waitFor();
+        await page.setViewportSize({ width, height: 844 });
+        assert.ok(await open.isVisible(), `${label}: compact menu`);
+        await page.locator("#drawer[popover]").waitFor({ state: "attached" });
+        assert.equal(
+          await drawer.isVisible(),
+          false,
+          `${label}: compact drawer`,
+        );
+      }
       if (reduce) {
         // Snow marks need their usual dark ground even on a white Canvas.
         // Links and focus rings must still follow the system palette.

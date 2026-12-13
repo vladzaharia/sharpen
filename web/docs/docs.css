@@ -23,7 +23,15 @@ body {
 :is(.top, .side, .toc, .directory, .foot, .pager) a { text-decoration: none; }
 .skip-link { min-block-size: var(--control-height); display: flex; align-items: center; }
 .skip-link:focus-visible { inset: 6px auto auto 6px; border-radius: var(--radius); }
-.top { position: sticky; inset-block-start: 0; z-index: 3; flex-wrap: wrap; }
+.top {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
+  flex-wrap: wrap;
+  /* The drawer button and its column both follow the guide container.
+     A nested header container can leave the button at its old width on resize. */
+  container-type: normal;
+}
 .lockup, .guide-home {
   display: inline-flex;
   align-items: center;
