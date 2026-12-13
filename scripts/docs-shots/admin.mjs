@@ -130,13 +130,23 @@ const screens = [
     path: "/teams",
     role: "manager",
     ready: (p) => button(p, "Add team").waitFor(),
-    photo: { fit: true },
+    act: async (p, kind) => {
+      if (kind === "phone") {
+        await button(p, "Review 2 for Barn Owls").click();
+        await dialog(p, "Link Barn Owls?").waitFor();
+      }
+    },
+    photo: (_, kind) =>
+      kind === "phone" ? { selector: "[role=dialog]", pad: 0 } : { fit: true },
   },
   {
     name: "team",
     path: `/teams/${team.id}`,
     ready: (p) => button(p, "Change rank: Kim").waitFor(),
-    photo: { full: true },
+    act: async (p, kind) => {
+      if (kind === "phone") await openMenu(p, "Team actions", "History");
+    },
+    photo: (_, kind) => (kind === "phone" ? {} : { full: true }),
   },
   {
     name: "players",
@@ -206,7 +216,7 @@ const screens = [
     act: async (p, kind) => {
       if (kind === "desktop") {
         await text(p, "Friday skills class").click();
-        await openMenu(p, "More for Friday skills class", "Event view");
+        await p.getByRole("link", { name: "Event view" }).waitFor();
       } else await openMenu(p, "More actions", "Import");
     },
     photo: { fit: true },
@@ -232,7 +242,7 @@ const screens = [
     name: "requests",
     path: "/requests",
     role: "sharpener",
-    ready: (p) => button(p, "Mark fulfilled").first().waitFor(),
+    ready: (p) => button(p, "Fulfill").first().waitFor(),
     photo: { fit: true },
   },
   {

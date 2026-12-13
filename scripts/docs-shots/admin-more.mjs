@@ -187,6 +187,7 @@ const screens = [
     name: "team-messages",
     path: `/teams/${team.id}`,
     act: async (p) => {
+      await button(p, "Messages").click();
       await button(p, "Edit").click();
       await dialog(p, "Messages · Ice Owls").waitFor();
     },
