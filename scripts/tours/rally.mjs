@@ -78,7 +78,10 @@ async function mockRally(page, origin) {
         json: { code: "not-captain", error: "Captains and Alternates only" },
       });
     const match = state.current;
-    const team = { id: "t1", name: "Blue Team", logo: null };
+    const team =
+      match?.teamId === "t2"
+        ? { id: "t2", name: "Red Team", logo: null }
+        : { id: "t1", name: "Blue Team", logo: null };
     const reply = (json) => route.fulfill({ json: { ...base, ...json } });
     switch (url.pathname.slice("/api/gameday/".length)) {
       case "today":
@@ -175,7 +178,7 @@ export async function rally({
   const show = async (tab = "") => {
     const path = tab ? `/${server.current.id}` : "";
     await page.goto(
-      `${origin}/apps/gameday${path}?guild=${guildId}&team=t1${tab ? `&tab=${tab}` : ""}`,
+      `${origin}/apps/gameday${path}?guild=${guildId}&team=${server.current?.teamId ?? "t1"}${tab ? `&tab=${tab}` : ""}`,
     );
     await setTextScale(page, scale);
   };
@@ -602,6 +605,28 @@ export async function rally({
         (r) => r.surface === "gameday" && r.team === "t1",
       ),
     );
+    if (width === 390) {
+      // Same account, same server, another team. Its dismissal stays local.
+      const previous = structuredClone(state.progress.rallyReplies);
+      server.denied = false;
+      server.current = { ...before(), id: "g3", teamId: "t2" };
+      await show();
+      await offer(page)
+        .getByRole("heading", { name: "Check replies" })
+        .waitFor();
+      assert.equal(state.reads.at(-1).team, "t2");
+      const dismissed = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/tours" &&
+          response.request().method() === "POST" &&
+          response.request().postDataJSON().status === "dismissed",
+      );
+      await button(offer(page), "Not now").click();
+      await dismissed;
+      await offer(page).waitFor({ state: "detached" });
+      assert.equal(state.writes.at(-1).team, "t2");
+      assert.deepEqual(state.progress.rallyReplies, previous);
+    }
     assert.deepEqual(server.writes, []);
     assert.deepEqual(server.bench.state.posts, []);
     assert.deepEqual(errors, []);

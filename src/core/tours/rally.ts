@@ -57,7 +57,7 @@ function arrivals(route: typeof game | typeof home): TourStep[] {
       anchor: "gd-roll-status",
       kind: "point",
       title: "Player status",
-      body: "Tap to change a mark.",
+      body: "Check the name.",
     },
   ];
 }
@@ -81,14 +81,14 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
         anchor: "gd-reply-counts",
         kind: "point",
         title: "Who’s in",
-        body: "These players plan to come.",
+        body: "Count yes replies.",
       },
       {
         route: home,
         anchor: "gd-no-reply",
         kind: "point",
         title: "No reply",
-        body: "Check who would get a reminder.",
+        body: "Sends a reminder.",
       },
     ],
   },
