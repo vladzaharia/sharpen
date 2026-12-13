@@ -5363,7 +5363,7 @@ try {
               level: 1,
               exact: true,
             })
-          : page.getByRole("heading", { name: "Games", level: 3, exact: true });
+          : page.getByRole("heading", { name: "Games", level: 2, exact: true });
       await destination.waitFor();
     }
     await screenshot("captain-gameday");
