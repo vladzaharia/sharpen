@@ -55,6 +55,7 @@ function checkSources(directory, sources) {
       "--ignoreConfig",
       "--noEmit",
       "--strict",
+      "--noUncheckedSideEffectImports",
       "--module",
       "NodeNext",
       "--target",
@@ -112,11 +113,10 @@ export async function buildDevelopment(ui) {
     );
     if (process.argv.includes("--check-ui")) checkSources(directory, sources);
 
-    // Both targets resolve the same npm pack. Avoid the web project's
-    // development-only path alias to the library's TypeScript source.
+    // Keep the public import intact on the server. Node resolves the installed
+    // package beside the compiled guide, exercising its real ESM exports.
     const options = {
       absWorkingDir: here,
-      alias: { "@sharpen/ui": ui.directory },
       bundle: true,
       target: "es2022",
       tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
@@ -129,11 +129,13 @@ export async function buildDevelopment(ui) {
         outfile: server,
         platform: "node",
         format: "esm",
-        external: ["react", "react-dom", "@base-ui/react", "lucide-react"],
+        packages: "external",
       }),
       build({
         ...options,
         entryPoints: ["client.tsx"],
+        // Bundle the same installation for the browser, bypassing app aliases.
+        alias: { "@sharpen/ui": ui.directory },
         write: false,
         minify: true,
         format: "iife",
