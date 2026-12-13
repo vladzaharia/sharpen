@@ -171,7 +171,9 @@
     const sync = () => {
       const top = Math.max(0, header.getBoundingClientRect().bottom);
       const line = top + (innerHeight - top) / 4;
-      const offsets = heads.map((h) => h.getBoundingClientRect().top);
+      const offsets = heads.map((h) =>
+        h.getClientRects().length ? h.getBoundingClientRect().top : Infinity,
+      );
       const end = scrollY + innerHeight >= root.scrollHeight - 1;
       const target = document.querySelector(".guide-main :target");
       const rect = target?.getBoundingClientRect();
@@ -190,7 +192,7 @@
             head.compareDocumentPosition(target) &
               Node.DOCUMENT_POSITION_FOLLOWING,
         );
-      else if (end && scrollY > 0) at = heads.length - 1;
+      else if (end && scrollY > 0) at = offsets.findLastIndex(Number.isFinite);
       if (current === at) return;
       links[current]?.removeAttribute("aria-current");
       links[at]?.setAttribute("aria-current", "true");
@@ -202,6 +204,8 @@
     // Some browsers resolve :target after DOMContentLoaded. A short article
     // already fits the screen, so opening its bookmark fires no scroll event.
     addEventListener("pageshow", sync);
+    const directory = document.querySelector(".kit-directory");
+    if (directory) new ResizeObserver(sync).observe(directory);
     // Expanding source can move later sections without scrolling the document.
     document.addEventListener("toggle", sync, true);
     sync();

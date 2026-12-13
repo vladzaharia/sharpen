@@ -185,6 +185,31 @@ async function checkInstall(page) {
   assert.equal(await page.evaluate(() => getSelection().toString()), "");
   assert(await page.getByText("Copied.", { exact: true }).isVisible());
 }
+async function checkDirectory(page) {
+  const directory = page.getByRole("navigation", { name: "Components" });
+  const input = directory.getByRole("searchbox", { name: "Find a component" });
+  const links = directory.locator("li a:visible");
+  const total = await links.count();
+  await input.fill("jeRsey  disc");
+  assert.deepEqual(await links.allTextContents(), ["JerseyDisc"]);
+  assert.equal(await directory.locator("output").textContent(), "1 component");
+  await input.press("Escape");
+  await focused(page, input);
+  assert.equal(await links.count(), total);
+  await input.fill("no such component");
+  assert.equal(await links.count(), 0);
+  await button(directory, "Clear").click();
+  await focused(page, input);
+  await input.fill("hockey");
+  assert((await links.allTextContents()).includes("AnswerControl"));
+  const jump = page.locator(".guide-heading .jump:visible");
+  if (await jump.count()) await jump.click();
+  await page.locator('.toc a[href="#inputs"]').click();
+  await page.locator("#inputs:target").waitFor();
+  assert.equal(await input.inputValue(), "");
+  assert.equal(await links.count(), total);
+}
+
 async function checkSourceLinks(page, scripts) {
   const first = page.locator("details.kit-source").first();
   await first.locator("summary").click();
@@ -259,6 +284,9 @@ try {
       if (width === 1440) await checkHeaderClearance(page);
       if (!scripts) {
         await checkReference(page, response, article);
+        if (key === "setup") {
+          assert.equal(await page.locator(".kit-find").isVisible(), false);
+        }
         assert.equal(await page.locator("button[commandfor]").count(), 0);
         assert.equal(
           await page.locator("#ui-examples fieldset:enabled").count(),
@@ -273,8 +301,10 @@ try {
             fullPage: true,
           });
         }
-        if (key === "setup") await checkInstall(page);
-        else
+        if (key === "setup") {
+          await checkInstall(page);
+          await checkDirectory(page);
+        } else
           await checks[key]({
             page,
             width,

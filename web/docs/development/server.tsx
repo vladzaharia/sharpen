@@ -1,5 +1,5 @@
 import * as ui from "@sharpen/ui";
-import { ChevronRight, Download } from "lucide-react";
+import { ChevronRight, Download, Search } from "lucide-react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { type Article, groups, type Sources } from "./catalog";
 import { previews as display } from "./groups/display-previews";
@@ -31,6 +31,23 @@ function Directory({
 }) {
   return (
     <nav className="kit-directory" aria-label="Components">
+      <search className="kit-find" aria-label="Components">
+        <label>
+          <Search size={18} aria-hidden />
+          <span className="sr-only">Find a component</span>
+          <input
+            type="search"
+            disabled
+            autoComplete="off"
+            placeholder="Find a component"
+          />
+        </label>
+        <output className="sr-only" />
+        <div hidden>
+          <span>No components found</span>
+          <ui.Button variant="quiet">Clear</ui.Button>
+        </div>
+      </search>
       {groups.map(({ key, title, examples }) => (
         <section key={key}>
           <h2 id={key} tabIndex={-1}>
