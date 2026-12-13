@@ -337,6 +337,7 @@ import { openWarnings } from "./team/discipline-record";
 import { teamBroken, teamOn } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
+import { memberEvent } from "./team/event-answers";
 import { ianaZone } from "./team/league/zone";
 import "./team/suspension-refresh";
 import { saveDefault, serverDefault } from "./team/defaults";
@@ -346,6 +347,7 @@ import {
   GamedayRefusal,
   gamedayGame,
   gamedayOpKey,
+  gamedayTeam,
   gamedayTeams,
   gamedayToday,
   type OpResult,
@@ -2241,34 +2243,47 @@ export class Workshop extends DurableObject<Env> {
         action.action === "reserve" && this.serverIdOrNull() && !replayed
           ? await this.visibleChannelsIn(this.serverId(), actor)
           : new Set<string>();
-      const stored = runMutation(this.ctx.storage, "mutations", key, () => {
-        this.writeRefusal(
-          action.action === "register"
-            ? "profile-save"
-            : action.action === "reserve"
-              ? "player-reserve"
-              : action.action === "offer-decline"
-                ? "player-offer"
-                : SHARPENING_ACTIONS.includes(action.action)
-                  ? "player-sharpening"
-                  : "player-action",
-        );
-        const result =
-          action.action === "register"
-            ? this.playerRegister(actor, action)
-            : action.action === "appeal"
-              ? this.playerAppeal(actor, action)
+      const stored = runMutation(
+        this.ctx.storage,
+        "mutations",
+        key,
+        () => {
+          this.writeRefusal(
+            action.action === "register"
+              ? "profile-save"
               : action.action === "reserve"
-                ? this.playerReserve(actor, action, viewable)
-                : action.action === "cancel-reservation" ||
-                    action.action === "request-hollow" ||
-                    action.action === "withdraw-request"
-                  ? this.playerSharpening(actor, action)
-                  : action.action === "offer-decline"
-                    ? this.playerOfferDecline(actor, action)
-                    : runPlayerAction(this.playerEnv(actor), action);
-        return { sent, result };
-      });
+                ? "player-reserve"
+                : action.action === "offer-decline"
+                  ? "player-offer"
+                  : SHARPENING_ACTIONS.includes(action.action)
+                    ? "player-sharpening"
+                    : "player-action",
+          );
+          const result =
+            action.action === "register"
+              ? this.playerRegister(actor, action)
+              : action.action === "appeal"
+                ? this.playerAppeal(actor, action)
+                : action.action === "reserve"
+                  ? this.playerReserve(actor, action, viewable)
+                  : action.action === "cancel-reservation" ||
+                      action.action === "request-hollow" ||
+                      action.action === "withdraw-request"
+                    ? this.playerSharpening(actor, action)
+                    : action.action === "offer-decline"
+                      ? this.playerOfferDecline(actor, action)
+                      : runPlayerAction(this.playerEnv(actor), action);
+          return { sent, result };
+        },
+        (previous) => {
+          if (previous.sent === sent && action.action === "event-answer")
+            memberEvent(
+              this.ctx.storage.sql,
+              this.teamGamesWho(actor),
+              action.eventId,
+            );
+        },
+      );
       if (stored.sent !== sent) throw new InputError(REQUEST_OUT_OF_DATE);
       await this.schedule();
       return { result: stored.result };
@@ -2825,6 +2840,13 @@ export class Workshop extends DurableObject<Env> {
               ),
             ),
           };
+        },
+        (previous) => {
+          if (previous.sent !== sent) return;
+          const sql = this.ctx.storage.sql;
+          const team = gamedayTeam(sql, this.gamedayCaller(actor), input.team);
+          if (family === "events")
+            bench.authorizeEventReplay(sql, team, input, requestId);
         },
       );
       if (stored.sent !== sent)
