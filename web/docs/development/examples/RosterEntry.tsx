@@ -5,11 +5,13 @@ import {
   Form,
   Options,
   SelectField,
+  TextField,
   toast,
 } from "@sharpen/ui";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 export default function RosterEntry() {
+  const teamId = useId();
   const [jersey, setJersey] = useState("");
   const [position, setPosition] = useState("Center");
 
@@ -29,19 +31,19 @@ export default function RosterEntry() {
       }}
     >
       <div className="form-grid">
-        <Field label="Jersey number">
-          <input
-            name="jersey"
-            value={jersey}
-            onChange={(event) => setJersey(event.target.value)}
-            inputMode="numeric"
-            pattern="[0-9]{1,2}"
-            data-invalid="Enter one or two digits."
-            required
-          />
-        </Field>
+        <TextField
+          label="Jersey number"
+          name="jersey"
+          value={jersey}
+          onChange={(event) => setJersey(event.target.value)}
+          inputMode="numeric"
+          pattern="[0-9]{1,2}"
+          data-invalid="Enter one or two digits."
+          required
+        />
         <Field label="Team">
           <Options
+            id={`team-${teamId}`}
             name="team"
             options={[
               { id: "owls", name: "Ice Owls" },

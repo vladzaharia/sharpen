@@ -31,7 +31,9 @@ export const examples = [
     api: {
       Form: "Native form props. Checks constraints before calling onSubmit.",
       Field:
-        "Pass label and one child that accepts id, aria-invalid and aria-describedby. Add error, suffix or className as needed.",
+        "Pass label and one child that accepts id, aria-invalid and aria-describedby. Field keeps the child’s ID and descriptions, and connects a suffix or error.",
+      TextField:
+        "Use label and native input props, including name, ref, inputMode, value or defaultValue. Set type for text, email, password, URL, phone or local date and time. Add error for a rejected edit.",
       Options:
         "Pass native select props and options with id and name. Set empty to label a blank choice.",
       SelectField:
@@ -43,6 +45,83 @@ export const examples = [
     },
     types: {
       SelectOption: "Supply value and label. Add content for a richer choice.",
+    },
+  },
+  {
+    id: "module-access",
+    title: "Module access",
+    file: "ModuleAccess.tsx",
+    usage:
+      "Confirm a change, then complete it or simulate a failure. Keep the saved state on screen until the change succeeds.",
+    api: {
+      Switch:
+        "Pass a stable label (text or an element), checked or defaultChecked and onCheckedChange. Use pending while saving to retain focus and block repeat changes. Native checkbox props include disabled, name, ref and onChange.",
+    },
+  },
+  {
+    id: "game-posts",
+    title: "Game posts",
+    file: "GamePosts.tsx",
+    usage:
+      "Type to filter, then use the arrow keys and Enter. Escape cancels a search. Pick #news to try a rejected save without losing the role.",
+    api: {
+      Combobox:
+        "Pass label and options. Use value or defaultValue and onValueChange for one option ID. Clearing sends an empty string. Set empty for the placeholder, unknown for a missing choice and error for a failed save. Supports name, form, ref, disabled and required.",
+    },
+    types: {
+      ChoiceOption:
+        "Supply a unique nonempty string value, a searchable label and optional disabled or content. Keep each label meaningful when using custom content.",
+    },
+  },
+  {
+    id: "ice-time",
+    title: "Ice time",
+    file: "IceTime.tsx",
+    usage:
+      "Choose one event, step through even skater counts and add a note. Reset the entire draft in one action.",
+    api: {
+      Segmented:
+        "Use label, name and options for one compact radio choice. Set value or defaultValue and onValueChange. Use links for destinations.",
+      InputGroup:
+        "Wrap a single native input. Add a label and optional start or end content. Strings describe the field. Mark decorative icons aria-hidden.",
+      NumberField:
+        'Pass label and native number input props. Use min, max and step for the increment buttons or step="any" for free entry. Read the native string in onChange to keep empty and invalid edits.',
+      TextArea:
+        "Use label and native textarea props, including rows, maxLength, ref and defaultValue. Set grow to fit the text until scrolling is needed.",
+    },
+  },
+  {
+    id: "invite-settings",
+    title: "Invite settings",
+    file: "InviteSettings.tsx",
+    usage:
+      "Select all positions or just a few. Turn reminders off to leave their timing out of the form.",
+    api: {
+      Fieldset:
+        "Use label as the legend around related controls. Add disabled, error or hideLabel. Native fieldset props apply.",
+      Checkbox:
+        "Pass label, checked or defaultChecked and onCheckedChange. Set indeterminate when only some children are selected. Supports native checkbox props and error.",
+      CheckboxGroup:
+        "Provide label, name, options and an array through value or defaultValue. onValueChange returns the chosen values. Set required for at least one pick, or tiles for larger targets.",
+      RadioGroup:
+        "Provide label, name and options for one choice. Use value or defaultValue and onValueChange. Set tiles to give each option a larger target.",
+      Slider:
+        "Use label and native range props. Set min, max, step and defaultValue or value with onChange. Use format to name the displayed and spoken value.",
+    },
+  },
+  {
+    id: "find-subs",
+    title: "Find subs",
+    file: "FindSubs.tsx",
+    usage:
+      "Search by name and combine filters. Arrow keys move between positions and Space toggles one. Clear the search without changing the filters.",
+    api: {
+      SearchField:
+        "Use label and native search props. The clear button and Escape clear the text, call onChange and keep focus in the field.",
+      Toggle:
+        "Pass a stable label as children. Use pressed or defaultPressed and onPressedChange for an independent on or off action.",
+      ToggleGroup:
+        "Use label and options for independent pressed buttons with one tab stop. Pass a string array to value or defaultValue and receive changes through onValueChange.",
     },
   },
 ] as const satisfies readonly Example[];
