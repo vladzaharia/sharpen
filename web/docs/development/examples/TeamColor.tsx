@@ -1,9 +1,10 @@
-import { Button, Field, Options, palette } from "@sharpen/ui";
+import { Button, Field, Modal, Options, palette } from "@sharpen/ui";
 import { useEffect, useState } from "react";
 
 export default function TeamColor() {
   const [color, setColor] = useState("#123664");
   const [applied, setApplied] = useState("");
+  const [preview, setPreview] = useState(false);
   const tokens = palette(color);
 
   // Portals for sheets, dialogs and lists also inherit the document palette.
@@ -35,6 +36,7 @@ export default function TeamColor() {
             ]}
           />
         </Field>
+        <Button onClick={() => setPreview(true)}>Preview dialog</Button>
         <Button variant="primary" onClick={() => setApplied(color)}>
           Apply to page
         </Button>
@@ -45,6 +47,13 @@ export default function TeamColor() {
           Reset page
         </Button>
       </div>
+      {preview && (
+        <Modal title="Page accent" onClose={() => setPreview(false)}>
+          <Button variant="primary" onClick={() => setPreview(false)}>
+            Done
+          </Button>
+        </Modal>
+      )}
       <div className="spread">
         <span>Primary {tokens["--primary"]}</span>
         <span>Ink {tokens["--primary-ink"]}</span>

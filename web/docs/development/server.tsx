@@ -1,28 +1,120 @@
 import * as ui from "@sharpen/ui";
-import { Download } from "lucide-react";
+import { ChevronRight, Download } from "lucide-react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
-import type { Sources } from "./catalog";
+import { type Article, groups, type Sources } from "./catalog";
+import { previews as display } from "./groups/display-previews";
+import { previews as hockey } from "./groups/hockey-previews";
+import { previews as inputs } from "./groups/inputs-previews";
+import { previews as navigation } from "./groups/navigation-previews";
 import { Guide } from "./guide";
+import { previews as setup } from "./setup";
 
-type Resources = Record<
-  "archive" | "examples" | "instructions" | "index",
+type Links = Record<
+  "archive" | "examples" | "instructions" | "index" | "guide",
   string
 >;
+type Paths = Record<Article["key"], string>;
+type DirectoryLinks = Record<
+  (typeof groups)[number]["key"],
+  { name: string; path: string }[]
+>;
 
+const galleries = { setup, inputs, navigation, display, hockey };
 export const publicNames = Object.keys(ui);
 
-export function render(version: string, links: Resources, sources: Sources) {
-  const downloads = renderToStaticMarkup(
-    <nav className="kit-files" aria-label="SharpenUI files">
-      <a className="button button--secondary" href={links.archive} download>
-        <Download size={17} aria-hidden />
-        Download {version}
-      </a>
-      <a href={links.examples}>Examples.md</a>
-      <a href={links.instructions}>AGENTS.md</a>
-      <a href={links.index}>llms.txt</a>
-    </nav>,
+function Directory({
+  paths,
+  entries,
+}: {
+  paths: Paths;
+  entries: DirectoryLinks;
+}) {
+  return (
+    <nav className="kit-directory" aria-label="Components">
+      {groups.map(({ key, title, examples }) => (
+        <section key={key}>
+          <h2 id={key} tabIndex={-1}>
+            <a href={paths[key]}>
+              {title}
+              <ChevronRight size={18} aria-hidden />
+            </a>
+          </h2>
+          <ul>
+            {entries[key].map(({ name, path }) => (
+              <li key={name}>
+                {path === paths.setup ? (
+                  <a href={`#${name}`}>{name}</a>
+                ) : (
+                  <a id={name} data-moved="" href={`${path}#${name}`}>
+                    {name}
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+          {examples.flatMap(({ id, title, file }) =>
+            [id, `source-${id}`, `code-${id}`].map((anchor) => (
+              <a
+                key={anchor}
+                className="kit-bookmark"
+                data-moved=""
+                id={anchor}
+                href={`${paths[key]}#${anchor}`}
+              >
+                {anchor === id ? title : file}
+              </a>
+            )),
+          )}
+        </section>
+      ))}
+    </nav>
   );
-  const examples = renderToString(<Guide sources={sources} />);
-  return `${downloads}<div id="ui-examples">${examples}</div>`;
+}
+
+export function render(
+  article: Article,
+  version: string,
+  links: Links,
+  paths: Paths,
+  sources: Sources,
+  entries: DirectoryLinks,
+) {
+  const { key, examples } = article;
+  const files =
+    key === "setup"
+      ? renderToStaticMarkup(
+          <nav className="kit-files" aria-label="SharpenUI files">
+            <a
+              className="button button--secondary"
+              href={links.archive}
+              download
+            >
+              <Download size={17} aria-hidden />
+              Download {version}
+            </a>
+            <a href={links.examples}>Examples.md</a>
+            <a href={links.instructions}>AGENTS.md</a>
+            <a href={links.index}>llms.txt</a>
+          </nav>,
+        )
+      : "";
+  const related =
+    key === "setup"
+      ? { href: `${paths.hockey}#source-game-reply`, file: "GameReply.tsx" }
+      : key === "hockey"
+        ? { href: `${links.guide}#source-setup`, file: "main.tsx" }
+        : undefined;
+  const live = renderToString(
+    <Guide
+      examples={examples}
+      previews={galleries[key]}
+      sources={sources}
+      related={related}
+    />,
+  );
+  const directory =
+    key === "setup"
+      ? renderToStaticMarkup(<Directory paths={paths} entries={entries} />)
+      : "";
+  return `${files}<div id="ui-examples">${live}</div>${directory}`;
 }

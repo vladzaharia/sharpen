@@ -1,70 +1,17 @@
 import { Button, ComponentProvider, toast } from "@sharpen/ui";
 import { ChevronRight, Copy } from "lucide-react";
-import { type ComponentType, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { examples, type FileName, type Sources } from "./catalog";
-import Attendance from "./examples/Attendance";
-import GameReply from "./examples/GameReply";
-import RollCall from "./examples/RollCall";
-import RosterEntry from "./examples/RosterEntry";
-import SubOffer from "./examples/SubOffer";
-import TeamColor from "./examples/TeamColor";
-import TeamFrame from "./examples/TeamFrame";
-import TeamNote from "./examples/TeamNote";
+import { type ComponentType, useEffect, useState } from "react";
+import type { Example, Sources } from "./catalog";
 
-function FramePreview() {
-  const [open, setOpen] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (open) dialog.current?.showModal();
-  }, [open]);
-
-  function close() {
-    // Native close restores focus before the queued close event. Clear the
-    // preview immediately so that the trigger can reopen it on the next key.
-    dialog.current?.close();
-    setOpen(false);
-  }
-
-  return (
-    <>
-      <Button onClick={() => setOpen(true)}>Open team app</Button>
-      {open &&
-        createPortal(
-          <dialog
-            className="example-app"
-            aria-label="App frame"
-            ref={dialog}
-            onCancel={(event) => {
-              event.preventDefault();
-              close();
-            }}
-          >
-            <TeamFrame onExit={close} />
-          </dialog>,
-          document.body,
-        )}
-    </>
-  );
-}
-
-const previews: Record<FileName, ComponentType | null> = {
-  "GameReply.tsx": GameReply,
-  "main.tsx": null,
-  "SubOffer.tsx": SubOffer,
-  "RosterEntry.tsx": RosterEntry,
-  "TeamNote.tsx": TeamNote,
-  "RollCall.tsx": RollCall,
-  "TeamColor.tsx": TeamColor,
-  "Attendance.tsx": Attendance,
-  "TeamFrame.tsx": FramePreview,
-};
-
+let request = 0;
 async function copySource(target: HTMLElement) {
+  const current = ++request;
   try {
     await navigator.clipboard.writeText(target.textContent ?? "");
+    if (current !== request || !target.isConnected) return;
     toast("Copied.", "success", "source");
   } catch {
+    if (current !== request || !target.isConnected) return;
     const selection = window.getSelection();
     selection?.selectAllChildren(target);
     toast(
@@ -90,7 +37,7 @@ function watchCopyCommands() {
   return () => document.removeEventListener("command", handle, true);
 }
 
-function CopyButton({ file, target }: { file: FileName; target: string }) {
+function CopyButton({ file, target }: { file: string; target: string }) {
   return (
     <Button
       variant="quiet"
@@ -107,7 +54,14 @@ function CopyButton({ file, target }: { file: FileName; target: string }) {
   );
 }
 
-export function Guide({ sources }: { sources: Sources }) {
+export type Gallery = {
+  examples: readonly Example[];
+  previews: Record<string, ComponentType | null>;
+  sources: Sources;
+  related?: { href: string; file: string };
+};
+
+export function Guide({ examples, previews, sources, related }: Gallery) {
   const [active, setActive] = useState(false);
   useEffect(() => {
     setActive(true);
@@ -116,21 +70,41 @@ export function Guide({ sources }: { sources: Sources }) {
 
   return (
     <ComponentProvider>
-      {examples.map(({ id, title, file, usage, api }) => {
+      {examples.map(({ id, title, file, usage, api, types }) => {
         const Preview = previews[file];
         const sourceId = `source-${id}`;
         const codeId = `code-${id}`;
+        const reference = { ...api, ...types };
         return (
           <section className="kit-example" key={id}>
             <h2 id={id} tabIndex={-1}>
               {title}
             </h2>
             {Preview ? (
-              <fieldset disabled={!active} aria-labelledby={id}>
-                <Preview />
-              </fieldset>
+              <>
+                <nav className="kit-names" aria-label={`${title} API`}>
+                  {Object.keys(api).map((name) => (
+                    <a key={name} href={`#${name}`}>
+                      {name}
+                    </a>
+                  ))}
+                </nav>
+                <fieldset disabled={!active} aria-labelledby={id}>
+                  <Preview />
+                </fieldset>
+              </>
             ) : (
-              <p>{usage}</p>
+              <>
+                <p>{usage}</p>
+                <div className="kit-install">
+                  <code data-source="package.json" id="dependency">
+                    {sources["package.json"]}
+                  </code>
+                  {active && (
+                    <CopyButton file="package.json" target="dependency" />
+                  )}
+                </div>
+              </>
             )}
             <details className="kit-source">
               <summary>
@@ -149,15 +123,15 @@ export function Guide({ sources }: { sources: Sources }) {
                     {sources[file]}
                   </code>
                 </pre>
-                {file === "GameReply.tsx" && (
-                  <a href="#source-setup">main.tsx</a>
-                )}
-                {file === "main.tsx" && (
-                  <a href="#source-game-reply">GameReply.tsx</a>
-                )}
+                {related &&
+                  (file === "main.tsx" || file === "GameReply.tsx") && (
+                    <a data-related="" href={related.href}>
+                      {related.file}
+                    </a>
+                  )}
                 {Preview && <p>{usage}</p>}
                 <dl>
-                  {Object.entries(api).map(([name, info]) => (
+                  {Object.entries(reference).map(([name, info]) => (
                     <div key={name}>
                       <dt>
                         <a id={name} href={`#${name}`}>
@@ -168,6 +142,7 @@ export function Guide({ sources }: { sources: Sources }) {
                     </div>
                   ))}
                 </dl>
+                <a href={`#${id}`}>Back to {title}</a>
               </div>
             </details>
           </section>

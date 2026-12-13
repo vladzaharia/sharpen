@@ -1,6 +1,6 @@
 # SharpenUI
 
-Use the examples linked in the package’s `llms.txt` as the implementation reference. Each example includes the same typed source that runs in the guide.
+Use the examples linked in the package’s `llms.txt` as the implementation reference. The setup page includes the dependency entry for this archive. Actions and inputs, Navigation and overlays, Layout and feedback, and Hockey each have a guide with the same typed source that runs on the page.
 
 ## Start a page
 
@@ -21,6 +21,6 @@ Use the examples linked in the package’s `llms.txt` as the implementation refe
 
 ## Verify changes
 
-- For every public API change, update its reference, typed example and browser checks together. Use the packed module and stylesheet in the guide.
+- For every public API change, update the group’s exports, type guidance, typed example and browser checks together. Give each exported value one API entry. Use the packed module and stylesheet in the guide.
 - Exercise the guide itself with the keyboard and pointer. Verify validation, pending, disabled, cancellation, failure, retry, success and focus return where applicable.
 - Inspect phone, tablet and desktop layouts, including 320 CSS pixels and doubled text. Check contrast for light and dark accents. Keep source, links and downloads readable with scripting disabled.

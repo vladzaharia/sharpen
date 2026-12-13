@@ -110,7 +110,7 @@ describe("the guides under /docs", () => {
         ),
       ];
       const admitted = policy.match(/'sha384-[^']+'/g) ?? [];
-      if (path === "/docs/development/sharpen-ui") {
+      if (path.startsWith("/docs/development/")) {
         expect(external).toHaveLength(1);
         expect(external[0]?.[1]).toMatch(
           /^\/assets\/[a-z0-9-]+-[0-9a-f]{8}\.js$/,
@@ -245,6 +245,28 @@ describe("the guides under /docs", () => {
     for (const [name, value] of Object.entries(site))
       expect(artwork[name], name).toBe(value);
     expect(rootVars(kit)["--font-jersey"]).not.toBe(site["--font-jersey"]);
+  });
+
+  it("links the component index, grouped examples and typed references", () => {
+    const guide = "/docs/development/sharpen-ui";
+    const index = pages[guide] ?? "";
+    const markdown = docs.files[`${guide}.md`];
+    for (const [group, name] of [
+      ["inputs", "SelectField"],
+      ["navigation", "ConfirmDialog"],
+      ["display", "palette"],
+      ["hockey", "JerseyDisc"],
+    ] as const) {
+      const path = `${guide}/${group}`;
+      expect(docs.index).toContain(path);
+      expect(index).toContain(`href="${path}#${name}"`);
+      expect(pages[path]).toContain(`id="${name}"`);
+      expect(markdown).toContain(
+        `(${publicUrl(`${path}#${name}`, "https://sharpen.here")})`,
+      );
+      expect(docs.files["/docs/llms.txt"]).toContain(name);
+    }
+    expect(index).toContain(docs.archive.name);
   });
 
   it("publishes the component guide, source docs and package only at Guide addresses", async () => {
