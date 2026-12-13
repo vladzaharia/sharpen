@@ -23,6 +23,7 @@ import {
 } from "./browser-media.mjs";
 import { game } from "./gameday-fixture.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
+import { checkLeagueControls } from "./office-league-check.mjs";
 import {
   closeOfficeMenu,
   officeBar,
@@ -3664,6 +3665,14 @@ try {
     );
     await screenshot("players-empty");
     // League page: healthy, failed, fetching stopped, changes to review, refusals.
+    await checkLeagueControls({
+      page,
+      origin,
+      guildId,
+      leagueBase,
+      heldRow,
+      screenshot,
+    });
     leagueState = leagueStates.healthy;
     await page.goto(`${origin}/league?guild=${guildId}`);
     await page.getByRole("heading", { name: "League", exact: true }).waitFor();
@@ -3812,61 +3821,91 @@ try {
     await screenshot("league-stopped");
     leagueState = leagueStates.review;
     await page.goto(`${origin}/league?guild=${guildId}`);
+    const leagueTab = (name) =>
+      page
+        .getByRole("group", { name: "League", exact: true })
+        .getByRole("button", { name, exact: true });
+    await leagueTab("Review").focus();
+    assert.match(await leagueTab("Review").textContent(), /Review7/);
+    await page.keyboard.press("Enter");
     const reviews = page.getByRole("list", {
       name: "Changes to review",
       exact: true,
     });
     await reviews.waitFor();
-    await page
-      .getByRole("heading", {
-        name: `Changes to review · ${leagueState.held.length}`,
-        exact: true,
-      })
-      .waitFor();
     assert.equal(
       await reviews.getByRole("listitem").count(),
       leagueState.held.length,
     );
-    await page.getByText("League: 8:30 PM · Yours: 9:00 PM").waitFor();
-    await page.getByText("League: 5:30 PM · Yours: 6:00 PM").waitFor();
-    await page.getByText("League: Postponed · Yours: Scheduled").waitFor();
-    await page.getByText("League: Won 3–2 · Yours: Lost 2–3").waitFor();
-    // Cancel game and Remove from team are destructive.
-    for (const name of ["Cancel game", "Remove from team"])
+    assert.equal(new URL(page.url()).searchParams.get("part"), "review");
+    await screenshot("league-review");
+    const decision = page.locator(".league-decision, .league-decision-sheet");
+    const chooseChange = async (index) => {
+      const row = reviews.getByRole("listitem").nth(index);
+      await row.getByRole("link").click();
+      await page.waitForURL(
+        (url) => url.searchParams.get("change") === leagueState.held[index].id,
+      );
+      await decision.waitFor();
+    };
+    const leaveChange = async () => {
+      if (await page.locator(".league-decision-sheet").isVisible()) {
+        await page.keyboard.press("Escape");
+        await decision.waitFor({ state: "hidden" });
+      }
+    };
+    const decideButton = (name) =>
+      decision.getByRole("button", { name, exact: true });
+    const beforeReview = writes.length;
+    for (const [index, ours, league] of [
+      [0, "6:00 PM", "5:30 PM"],
+      [1, "9:00 PM", "8:30 PM"],
+      [2, "Scheduled", "Postponed"],
+      [3, "Lost 2–3", "Won 3–2"],
+    ]) {
+      await chooseChange(index);
+      assert.deepEqual(
+        (await decision.locator("dd").allTextContents()).map((value) =>
+          value.replaceAll("\u00a0", " "),
+        ),
+        [ours, league],
+      );
       assert.match(
-        (await page.getByRole("button", { name }).getAttribute("class")) ?? "",
+        await decideButton("Use league").getAttribute("class"),
+        /button--primary/,
+      );
+      if (index === 0) {
+        assert.match(
+          await decision.locator("dd").first().textContent(),
+          /\u00a0/,
+        );
+        await screenshot("league-time");
+      }
+      await leaveChange();
+    }
+    for (const [index, action, title] of [
+      [4, "Cancel game", "Cancel Ice Owls vs Wolves?"],
+      [6, "Remove from team", "Remove Marco Ruiz from Ice Owls?"],
+    ]) {
+      await chooseChange(index);
+      assert.match(
+        await decideButton(action).getAttribute("class"),
         /button--danger/,
       );
-    assert.match(
-      (await page
-        .getByRole("button", { name: "Use league" })
-        .first()
-        .getAttribute("class")) ?? "",
-      /button--primary/,
-    );
-    // A time keeps its AM or PM with it.
-    assert.equal(
-      (await page.locator(".league-game").first().textContent()).includes(
-        "\u00a0",
-      ),
-      true,
-    );
-    await screenshot("league-review");
-    const beforeReview = writes.length;
-    for (const [action, title] of [
-      ["Cancel game", "Cancel Ice Owls vs Wolves?"],
-      ["Remove from team", "Remove Marco Ruiz from Ice Owls?"],
-    ]) {
-      await reviews.getByRole("button", { name: action, exact: true }).click();
+      await decideButton(action).click();
       const confirm = page.getByRole("dialog", { name: title, exact: true });
       await confirm.waitFor();
+      await screenshot(index === 4 ? "league-cancel" : "league-remove");
       await confirm
         .getByRole("button", { name: "Cancel", exact: true })
         .click();
       await confirm.waitFor({ state: "hidden" });
+      await decision.waitFor();
+      await leaveChange();
     }
     assert.equal(writes.length, beforeReview);
-    await reviews.getByRole("button", { name: "Merge", exact: true }).click();
+    await chooseChange(5);
+    await decideButton("Merge").click();
     const mergeGame = page.getByRole("dialog", {
       name: "Merge Ice Owls vs Wolves?",
     });
@@ -3953,9 +3992,8 @@ try {
     assert.equal(moveUpload.text, firstUpload.text);
     assert.notEqual(moveUpload.requestId, firstUpload.requestId);
     uploadResult = {};
-    const decided = await written(() =>
-      page.getByRole("button", { name: "Use league" }).first().click(),
-    );
+    await chooseChange(0);
+    const decided = await written(() => decideButton("Use league").click());
     assert.deepEqual(
       [decided.action, decided.id, decided.decision],
       ["league-decide", "r1", "apply"],
@@ -3971,6 +4009,9 @@ try {
       newSeason: { id: "78", name: "Spring 2030", key: seasonState.key },
     };
     await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.getByRole("link", { name: "Set up season" }).waitFor();
+    await screenshot("league-setup-season");
+    await leagueTab("Seasons").click();
     const seasonsList = page.getByRole("list", { name: "Seasons" });
     await seasonsList.waitFor();
     await seasonsList

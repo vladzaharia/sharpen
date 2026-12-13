@@ -289,6 +289,27 @@ describe("season probe", () => {
   });
 });
 
+describe("League workspace", () => {
+  it("counts the full review queue and offers the file types this team can use", () =>
+    inServer((ctx) => {
+      ctx.sql.exec(`WITH RECURSIVE n(v) AS (SELECT 1 UNION ALL SELECT v + 1 FROM n WHERE v < 201)
+        INSERT INTO league_review(id, kind, subject, detail, created_at, updated_at)
+        SELECT 'review:'||v,'missing','game:'||v,'{}',v,v FROM n`);
+      const view = leagueView(ctx.core, null, true, s(NOW));
+      expect(view.held).toHaveLength(200);
+      expect(view.heldTotal).toBe(201);
+      expect(view.uploadTeams.find((row) => row.id === ctx.team)).toMatchObject(
+        { roster: true, schedule: true },
+      );
+      ctx.sql.exec(
+        "UPDATE league_review SET decision='keep' WHERE id='review:1'",
+      );
+      const next = leagueView(ctx.core, null, true, s(NOW));
+      expect(next.heldTotal).toBe(200);
+      expect(next.held.at(-1)?.id).toBe("review:201");
+    }));
+});
+
 describe("found season", () => {
   it("asks a manager once, and the League page shows it", async () => {
     await inServer(async (ctx) => {
