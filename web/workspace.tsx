@@ -240,6 +240,8 @@ export function useMembershipRefresh(
 ) {
   const client = useQueryClient();
   const refresh = useCallback(() => {
+    if (embedded && list === "apps" && !client.getQueryData(["activity"]))
+      void client.invalidateQueries({ queryKey: ["activity"] });
     void client.invalidateQueries(
       { queryKey: [list] },
       { cancelRefetch: false },

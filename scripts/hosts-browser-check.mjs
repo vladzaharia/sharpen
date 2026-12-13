@@ -1,10 +1,23 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import net from "node:net";
 import { chromium } from "playwright";
 import { interfaceMarkPath } from "../src/core/app-names.ts";
-import { legacyAppOrigin, loginReturnUrl, originOf } from "../src/hosts.ts";
+import {
+  legacyAppOrigin,
+  loginReturnUrl,
+  originOf,
+  publicUrl,
+} from "../src/hosts.ts";
+import {
+  homePayload,
+  mePayload,
+  PINNED_NOW,
+  zone,
+} from "./player-checks/fixture.mjs";
+import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 // The multi-host flow on *.sharpen.localhost names. Chromium resolves them to loopback and the Worker reads the Host header, so a preview runs in dev host mode.
 // It proves: an unsigned visit to Game Day ends at the auth host, and the Worker's /auth/discord starts Discord sign-in with the auth host's redirect_uri; one session cookie holds on the admin, player, home and Game Day hosts; signing out from My apps clears the session on the others; the launcher sends a person with one app to that app's host and links each app of several to its own host.
@@ -90,6 +103,103 @@ const sharpening = app("sharpening", "Grind", "/apps/sharpening", "Walk-in");
 const player = app("player", "Stride", "/apps/player", "Next game");
 const gameday = app("gameday", "Rally", "/apps/gameday", "Blue Team");
 const dashboard = app("dashboard", "Front Office", "/dashboard", "Manager");
+
+/** The chooser is mounted in the active product. Its fallback is the selected Home route. */
+async function checkSwitches(context, failures) {
+  const page = await context.newPage();
+  page.on("pageerror", (error) => failures.push(error.message));
+  const apps = [player, gameday, sharpening, dashboard];
+  const office = JSON.parse(
+    await readFile(
+      new URL("../test/fixtures/dashboard.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const payloads = {
+    apps: { apps },
+    servers: {
+      servers: [{ id: guild, name: server.name, icon: null, ...administrator }],
+    },
+    tours: { progress: {}, available: [], csrf: office.csrf },
+    setup: { offered: false },
+    dashboard: {
+      ...office,
+      panels: [],
+      enabledModules: ["team", "sharpening"],
+    },
+    "team/overview": {
+      manager: true,
+      players: true,
+      games: true,
+      league: false,
+      teams: [],
+    },
+    "team/overview-games": { teams: [], games: [], today: "2026-12-10" },
+    "gameday/today": { timeZone: zone, teams: [], games: [] },
+    "sharpening-events": {
+      timeZone: zone,
+      operatorId: "100000000000000041",
+      events: [],
+    },
+    "player/me": mePayload(),
+    player: homePayload("day", PINNED_NOW),
+  };
+  await page.route("**/api/**", (route) => {
+    const endpoint = new URL(route.request().url()).pathname.slice(
+      "/api/".length,
+    );
+    if (endpoint === "profile")
+      return staffProfile(route, ["team", "sharpening"]);
+    const json = payloads[endpoint];
+    return json ? route.fulfill({ json }) : route.fallback();
+  });
+  const scoped = (app) => publicUrl(`${app.route}?guild=${guild}`, at("apex"));
+  const home = publicUrl(`/apps?guild=${guild}&from=app`, at("apex"));
+  const trigger = (app) =>
+    page.getByRole("link", { name: `${app.name}, Switch apps`, exact: true });
+  const chooser = page.getByRole("dialog", { name: "Switch apps" });
+  const href = (link) => link.evaluate((node) => node.href);
+  for (const [i, app] of apps.entries()) {
+    const task = scoped(app);
+    const next = apps[(i + 1) % apps.length];
+    await page.goto(task);
+    await trigger(app).waitFor();
+    assert.equal(await href(trigger(app)), home);
+    await trigger(app).click();
+    await chooser.locator('[aria-current="page"]').waitFor();
+    assert.equal(page.url(), task);
+    for (const item of apps) {
+      const row = chooser.getByRole("link", { name: item.name, exact: true });
+      assert.equal(await href(row), scoped(item));
+      assert.equal(
+        await row.getAttribute("aria-current"),
+        item === app ? "page" : null,
+      );
+    }
+    const footer = chooser.getByRole("link", { name: "My apps", exact: true });
+    assert.equal(await href(footer), home);
+    await footer.click();
+    await page.waitForURL(home);
+    await page
+      .locator(".launcher-utilities")
+      .getByRole("link", { name: "My profile" })
+      .waitFor();
+    assert.equal(await page.locator(".wardrobe a").count(), 0);
+    await page.goBack();
+    await trigger(app).waitFor();
+    assert.equal(page.url(), task);
+    assert.equal(await chooser.count(), 0);
+    await trigger(app).click();
+    await chooser.getByRole("link", { name: next.name, exact: true }).click();
+    await page.waitForURL(scoped(next));
+    await trigger(next).waitFor();
+    await page.goBack();
+    await trigger(app).waitFor();
+    assert.equal(page.url(), task);
+    assert.equal(await chooser.count(), 0);
+  }
+  await page.close();
+}
 
 const browser = await chromium.launch({ headless: true });
 try {
@@ -242,6 +352,7 @@ try {
     await visit.close();
   }
 
+  await checkSwitches(context, failures);
   // 4. The account link on My apps signs out across Game Day and admin.
   await page.route(at("home", "/api/apps"), (route) =>
     route.fulfill({ json: { apps: [] } }),

@@ -1358,15 +1358,37 @@ export function Sheet({
 
 /* Access and recovery share the sign-in layout and the requested app’s crest. */
 
+/** WebKit can leave the underlying page inert until the dismissed dialog leaves the top layer. */
+export function focusAfterDialog(current: () => HTMLElement | null) {
+  const target = current();
+  if (!target) return;
+  target.focus();
+  if (document.activeElement !== document.body) return;
+  const frame = requestAnimationFrame(() => {
+    if (
+      document.activeElement === document.body &&
+      target.isConnected &&
+      target === current() &&
+      target.checkVisibility({
+        visibilityProperty: true,
+        opacityProperty: true,
+      })
+    )
+      target.focus();
+  });
+  return () => cancelAnimationFrame(frame);
+}
+
 /** Focus recovery only when the page lost the previous focus target. */
 export function useRecoveryFocus(enabled = true) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!enabled || document.activeElement !== document.body) return;
-    const target =
-      root.current?.querySelector<HTMLElement>("a[href], button:enabled") ??
-      root.current;
-    target?.focus();
+    return focusAfterDialog(
+      () =>
+        root.current?.querySelector<HTMLElement>("a[href], button:enabled") ??
+        root.current,
+    );
   }, [enabled]);
   return root;
 }

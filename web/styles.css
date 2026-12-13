@@ -3082,6 +3082,24 @@
     display: inline-block;
     max-inline-size: 100%;
   }
+  /* A separator belongs between facts on a single line. Right-aligned
+     facts wrap as a pair, leaving the separator beyond the row's edge. */
+  .app-row small:has(.app-matchup) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    column-gap: 1em;
+    overflow: clip;
+  }
+  .app-matchup {
+    position: relative;
+  }
+  .app-row .app-matchup > span {
+    position: absolute;
+    inset-inline-start: 100%;
+    inline-size: 1em;
+    text-align: center;
+  }
   .launcher-utilities {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3323,6 +3341,12 @@
     }
     .app-row small {
       text-align: start;
+    }
+    .app-row small:has(.app-matchup) {
+      flex-direction: column;
+    }
+    .app-row .app-matchup > span {
+      display: none;
     }
     .launcher-utilities {
       grid-template-columns: minmax(0, 1fr);
