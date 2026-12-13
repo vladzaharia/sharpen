@@ -1,9 +1,9 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, Ellipsis } from "lucide-react";
 import type { Search } from "../../router";
 import { IconButton } from "../../ui";
 import { scopedSearch } from "../../workspace";
+import { calendarSelection } from "../calendar/search";
 import type { GameBack } from "../shell";
 import { useRollRows } from "./attendance";
 import type { ScreenProps } from "./frame";
@@ -15,20 +15,6 @@ type Selection = Pick<Game, "id" | "teamId">;
 export type RallyBack = GameBack & {
   to: "/apps/gameday" | "/apps/gameday/team/$view";
 };
-
-/** Carry the calendar's selection, never a destination URL or an unverified team. */
-function calendarSelection({ day, view }: Search) {
-  const valid: Search = {};
-  if (view === "agenda" || view === "month") valid.view = view;
-  if (typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
-    try {
-      valid.day = Temporal.PlainDate.from(day).toString();
-    } catch {
-      // An obsolete or invalid day falls back to the calendar's default.
-    }
-  }
-  return valid;
-}
 
 export function gameBack(
   search: Search,

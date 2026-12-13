@@ -349,7 +349,15 @@
     font: inherit;
     color: inherit;
   }
-  :focus-visible {
+  /* Native picker and time segments can own focus inside the input. */
+  :focus-visible,
+  input:is(
+    [type="date"],
+    [type="time"],
+    [type="datetime-local"],
+    [type="week"],
+    [type="month"]
+  ):focus-within {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }

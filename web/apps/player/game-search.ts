@@ -1,6 +1,6 @@
-import { Temporal } from "@js-temporal/polyfill";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
+import { calendarSelection } from "../calendar/search";
 import type { GamesParams } from "./api";
 
 type Query = Record<string, unknown>;
@@ -42,28 +42,14 @@ export function gamesSearch(params: GamesParams): Search {
   };
 }
 
-function dayOf(day: unknown) {
-  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
-  try {
-    return Temporal.PlainDate.from(day).toString();
-  } catch {
-    return;
-  }
-}
-
 /** Only local, known destinations. A fresh Discord link has no origin. */
 export function gameDestination(search: Query) {
   const { origin } = search;
   if (origin === "schedule") {
-    const day = dayOf(search.day);
-    const view =
-      search.view === "month" || search.view === "agenda"
-        ? search.view
-        : undefined;
     return {
       to: playerPaths.schedule,
       label: "Calendar",
-      search: { ...(day && { day }), ...(view && { view }) },
+      search: calendarSelection(search),
     };
   }
   if (origin === "profile") {
