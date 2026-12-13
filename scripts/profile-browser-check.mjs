@@ -31,6 +31,7 @@ import {
   openOfficeGroup,
 } from "./office-navigation.mjs";
 import { checkOfficePeople } from "./office-people-check.mjs";
+import { checkGameDates } from "./office-schedule-check.mjs";
 import { checkTeamEditors } from "./office-teams-check.mjs";
 import { checkProfileEditors } from "./profile-editor-check.mjs";
 
@@ -1857,7 +1858,7 @@ try {
       if (u.pathname === "/api/team/games")
         return route.fulfill({
           json: {
-            manager: operator,
+            manager: teamsManager,
             now: Date.now() / 1000,
             teams: [
               {
@@ -4262,6 +4263,15 @@ try {
       teamsOn = true;
     }
     // Games, the game page, Add game, team Messages and the settings panels.
+    await checkGameDates({
+      page,
+      origin,
+      guildId,
+      team,
+      team2,
+      gameRow,
+      screenshot,
+    });
     await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
     await page
@@ -4320,10 +4330,12 @@ try {
     assert.equal((await page.getByText("Wolves").count()) > 0, true);
     await upcomingButton.click();
     assert.equal(await page.locator(".list-row--next").count(), 1);
-    await page.getByRole("searchbox", { name: "Search" }).fill("orcas");
+    await page
+      .getByRole("searchbox", { name: "Opponent or rink" })
+      .fill("orcas");
     assert.equal(await page.locator(".list-row").count(), 1);
     await screenshot("games-filtered");
-    await page.getByRole("searchbox", { name: "Search" }).fill("zzz");
+    await page.getByRole("searchbox", { name: "Opponent or rink" }).fill("zzz");
     await page.getByText("No games.").waitFor();
     assert.equal(
       await page.getByRole("button", { name: "Add game", exact: true }).count(),
@@ -4332,7 +4344,9 @@ try {
     await screenshot("games-empty");
     await page.getByRole("button", { name: "Clear filters" }).click();
     assert.equal(
-      await page.getByRole("searchbox", { name: "Search" }).inputValue(),
+      await page
+        .getByRole("searchbox", { name: "Opponent or rink" })
+        .inputValue(),
       "",
     );
     await page.getByRole("combobox", { name: "Team", exact: true }).click();
@@ -6273,7 +6287,7 @@ try {
       await page.goto(`${origin}/games?guild=${guildId}`);
       const scheduled = page.locator(".games-schedule .list-row");
       await scheduled.locator('[aria-current="date"]').waitFor();
-      const search = page.getByRole("searchbox", { name: "Search" });
+      const search = page.getByRole("searchbox", { name: "Opponent or rink" });
       await search.fill("Fog");
       await page.getByRole("button", { name: "Add game", exact: true }).click();
       const draft = page

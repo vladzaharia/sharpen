@@ -1,0 +1,230 @@
+@layer features {
+  .office-games {
+    container: game-list / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-self: center;
+    gap: var(--space);
+    inline-size: min(100%, 66rem);
+    min-inline-size: 0;
+  }
+  .game-pickers {
+    display: grid;
+    align-items: start;
+    gap: var(--space-sm);
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .game-pickers[data-filters="1"] {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  }
+  .game-pickers[data-filters="0"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .game-pickers .filter-bar {
+    display: contents;
+  }
+  .game-pickers .filter-bar__select,
+  .game-days {
+    min-inline-size: 0;
+  }
+  .game-pickers .filter-bar__label {
+    white-space: nowrap;
+    flex: none;
+  }
+  .game-pickers .filter-bar__value {
+    font-size: var(--text-action);
+    overflow: hidden;
+    flex-wrap: nowrap;
+  }
+  .game-pickers .filter-bar__value > :last-child {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .game-days .button {
+    gap: var(--space-sm);
+  }
+  .game-total {
+    color: var(--muted);
+    font-weight: var(--weight-strong);
+  }
+  .game-days [aria-pressed="true"] .game-total {
+    color: var(--accent-ink);
+  }
+  .office-games .games-schedule {
+    padding: 0;
+    background: none;
+    display: grid;
+    gap: var(--space);
+  }
+  .office-games .games-schedule > section + section {
+    border: 0;
+    padding-block-start: 0;
+  }
+  .office-games .games-schedule .list-rows {
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    padding-inline: var(--space-sm);
+  }
+  .office-games .games-schedule .list-row__badge {
+    pointer-events: none;
+  }
+  @container game-list (inline-size >= 47rem) {
+    .games-schedule .list-row__text:has(.game-club) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(8rem, 22cqi);
+      gap: 2px var(--space);
+      align-items: center;
+    }
+    .games-schedule .list-row__meta:has(.game-club) {
+      display: contents;
+    }
+    .games-schedule .game-club {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      color: var(--ink);
+      font-weight: var(--weight-strong);
+    }
+    .games-schedule .game-club > span {
+      display: none;
+    }
+  }
+  @container game-list (inline-size < 51rem) {
+    .game-pickers[data-filters="2"] {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @container game-list (inline-size <= 37rem) {
+    .game-pickers[data-filters="1"],
+    .game-pickers[data-filters="0"] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .game-pickers[data-filters="2"] {
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    }
+    .game-pickers .select-trigger {
+      padding-inline: 10px;
+      gap: 4px;
+    }
+    .game-pickers .filter-bar__value {
+      column-gap: 5px;
+    }
+    .game-pickers .filter-bar__search,
+    .game-days {
+      grid-column: 1 / -1;
+    }
+    .game-days .segmented {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      padding: 0;
+      border-radius: 0;
+      border-block-end: 1px solid var(--line);
+      background: none;
+    }
+    .game-days .segmented > .button {
+      border-radius: 0;
+      min-block-size: var(--control-height);
+      border-inline: 0;
+      border-block-start: 0;
+      border-block-end: 3px solid transparent;
+      margin-block-end: -1px;
+      padding-inline: var(--space-xs);
+      background: none;
+    }
+    .game-days .segmented > .button[aria-pressed="true"] {
+      color: var(--accent-ink);
+      border-block-end-color: currentColor;
+    }
+    .game-days .button[aria-pressed="true"] .game-total {
+      color: inherit;
+    }
+    .games-schedule .list-row__lead .crest {
+      display: none;
+    }
+  }
+  @container list-rows (19rem <= inline-size <= 34rem) {
+    .games-schedule .list-rows > ul {
+      grid-template-columns: minmax(32px, max-content) minmax(0, 1fr) auto minmax(
+          20px,
+          max-content
+        );
+    }
+    .games-schedule .list-row__end {
+      display: contents;
+    }
+    .games-schedule .list-row__badge {
+      display: flex;
+      grid-row: 1;
+      justify-content: flex-end;
+    }
+  }
+  @container game-list (inline-size < 27rem) {
+    .games-schedule .game-room > span,
+    .games-schedule .game-venue > span,
+    .game-pickers[data-filters="2"] .filter-bar__value .crest {
+      display: none;
+    }
+    .games-schedule .game-room,
+    .games-schedule .game-venue {
+      display: block;
+    }
+  }
+  @container game-list (inline-size < 19rem) {
+    .office-games .page-heading > h1 {
+      font-size: var(--text-xl);
+    }
+    .game-pickers[data-filters="2"] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container game-list (inline-size < 15rem) {
+    .game-pickers input::placeholder {
+      font-size: var(--text-sm);
+    }
+    .game-days .segmented {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .game-days .button {
+      flex-wrap: wrap;
+    }
+  }
+
+  .office-games > .empty {
+    justify-content: flex-start;
+    gap: var(--space);
+  }
+  .office-game-dialog .game-form .form-grid:has(> :only-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @container game-form (inline-size < 30rem) {
+    /* Keep the complete native clock input and its picker in the row. */
+    .office-game-dialog .field:has(input[type="time"]) {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .office-game-dialog .field-control:has(input[type="time"]) {
+      display: contents;
+    }
+    .office-game-dialog input[type="time"] {
+      grid-column: 1 / -1;
+      padding-inline: var(--space-sm);
+      border-radius: var(--radius-control);
+    }
+    .office-game-dialog .field:has(input[type="time"]) .field-suffix {
+      grid-column: 2;
+      grid-row: 1;
+      border: none;
+      background: none;
+      padding: 0;
+      white-space: normal;
+    }
+    .office-game-dialog .field-error {
+      grid-column: 1 / -1;
+    }
+  }
+  @container game-form (20rem <= inline-size < 30rem) {
+    .office-game-dialog .game-form .form-grid--two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-sm);
+    }
+  }
+}
