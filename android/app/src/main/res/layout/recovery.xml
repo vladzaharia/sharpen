@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true">
+    <LinearLayout
+        android:id="@+id/recovery_actions"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:padding="24dp" android:orientation="vertical" android:gravity="center">
+        <ImageView
+            android:layout_width="56dp" android:layout_height="56dp"
+            android:contentDescription="@null" android:src="@drawable/app_mark" />
+        <TextView
+            android:id="@+id/problem"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:layout_marginBottom="24dp"
+            android:textSize="26sp" android:gravity="center" android:fontFamily="sans-serif-condensed"
+            android:textStyle="bold" android:accessibilityLiveRegion="polite" />
+        <Button
+            android:id="@+id/retry"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:minHeight="48dp" android:minWidth="160dp" android:text="@string/retry"
+            android:background="@drawable/primary" android:textColor="@color/canvas"
+            android:paddingHorizontal="16dp" android:paddingVertical="10dp"
+            android:textStyle="bold" android:textAllCaps="false" android:textSize="16sp" />
+        <Button
+            android:id="@+id/home"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:minHeight="48dp"
+            android:textAllCaps="false" android:text="@string/home" />
+    </LinearLayout>
+</ScrollView>
