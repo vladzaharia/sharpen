@@ -87,9 +87,15 @@ async function checkReference(page, response) {
 }
 
 async function checkLayout(page, scripts = true) {
-  // Without scripts, Firefox loads the fonts but never runs page promise callbacks.
   if (scripts) await page.evaluate(() => document.fonts.ready);
-  else assert.equal(await page.evaluate(() => document.fonts.status), "loaded");
+  else {
+    // Firefox with scripts disabled never runs page promise callbacks. Poll from Node.
+    const deadline = AbortSignal.timeout(30_000);
+    while ((await page.evaluate(() => document.fonts.status)) !== "loaded") {
+      assert(!deadline.aborted, "Timed out waiting for the Guide fonts");
+      await page.waitForTimeout(25);
+    }
+  }
   const overflow = await page.evaluate(() => {
     const root = document.documentElement;
     const nodes = document.querySelectorAll(
