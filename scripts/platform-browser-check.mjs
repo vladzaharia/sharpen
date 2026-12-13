@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { MODULE_NAMES } from "../src/copy.ts";
-import { fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { assertLayerFits, fixtureMedia, serverIcon } from "./browser-media.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -33,7 +33,12 @@ const servers = [
     removedAt: null,
     suspendedAt: null,
     lastActivityAt: now - hour,
-    summary: summary({ failedPosts: 2, cantPost: 1 }),
+    summary: summary({
+      failedPosts: 2,
+      noticesRetrying: 3,
+      cantPost: 1,
+      missingSlots: 4,
+    }),
   },
   {
     id: "100000000000000002",
@@ -83,6 +88,14 @@ const later = {
 };
 const audit = [
   {
+    id: 4,
+    at: now - 45_000,
+    operatorId: "100000000000000905",
+    action: "remove-failed",
+    guildId: servers[0].id,
+    name: servers[0].name,
+  },
+  {
     id: 3,
     at: now - 60_000,
     operatorId: "100000000000000900",
@@ -103,7 +116,7 @@ const detail = (server, patch = {}) => ({
   csrf: "csrf-token",
   server,
   live: { ...(server.summary ?? summary()), suspended: !!server.suspendedAt },
-  league: [{ id: "khl", name: "KHL", sent: 41, budget: 150 }],
+  league: [{ id: "local", name: "Metro league", sent: 41, budget: 150 }],
   ...patch,
 });
 
@@ -126,14 +139,15 @@ for (const [platform, unknown] of [
   );
 }
 
-const browser = await chromium.launch({ headless: true });
+const engine = process.env.SHARPEN_BROWSER === "webkit" ? webkit : chromium;
+const browser = await engine.launch({ headless: true });
 const failures = [];
 try {
   for (const [name, width, height] of [
     ["small", 320, 568],
     ["phone", 390, 844],
     ["tablet", 820, 1180],
-    ["desktop", 1280, 900],
+    ["desktop", 1440, 900],
   ]) {
     const context = await browser.newContext({
       viewport: { width, height },
@@ -141,6 +155,13 @@ try {
       hasTouch: width <= 850,
     });
     const page = await context.newPage();
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin && route.request().method() === "GET")
+        return route.continue();
+      failures.push(`Unexpected request ${url.pathname}`);
+      return route.abort();
+    });
     await fixtureMedia(page);
     page.on("pageerror", (error) => failures.push(error.message));
     const outside = [];
@@ -156,6 +177,13 @@ try {
     const writes = [];
     let refusal;
     const paused = new Map();
+    const removed = new Set();
+    const reports = new Map();
+    let directory = structuredClone(servers);
+    let entries = audit;
+    let busy;
+    let failed;
+    let unavailable = false;
     // The preview signs nobody in, so the page answers 404 there. Serve the app itself instead.
     const shell = await (await fetch(`${origin}/hollows`)).text();
     await page.route(`${origin}/platform**`, (route) =>
@@ -172,8 +200,25 @@ try {
           json: { error: "Access changed." },
         });
       if (request.method() === "POST") {
+        assert.equal(request.headers()["x-csrf-token"], "csrf-token");
         writes.push({ path, body: request.postDataJSON() });
         const target = path.split("/")[4];
+        if (busy) await busy.promise;
+        if (failed) {
+          if (path.endsWith("/remove")) paused.set(target, true);
+          return route.fulfill({ status: 400, json: { error: failed } });
+        }
+        if (path.endsWith("/remove")) {
+          paused.set(target, true);
+          removed.add(target);
+        }
+        const report =
+          reports.get(target) ??
+          directory.find((item) => item.id === target)?.summary;
+        if (path.endsWith("/retry/posts"))
+          reports.set(target, { ...report, failedPosts: 0 });
+        if (path.endsWith("/retry/notices"))
+          reports.set(target, { ...report, noticesRetrying: 0 });
         if (path.endsWith("/suspend")) paused.set(target, true);
         if (path.endsWith("/resume")) paused.set(target, false);
         return route.fulfill({ json: { ok: true } });
@@ -183,20 +228,33 @@ try {
         return route.fulfill({
           json: after
             ? { csrf: "csrf-token", servers: [later], next: null }
-            : { csrf: "csrf-token", servers, next: "second-page" },
+            : {
+                csrf: "csrf-token",
+                servers: directory,
+                next: directory.length ? "second-page" : null,
+              },
         });
       }
       if (path === "/api/platform/audit")
-        return route.fulfill({ json: { csrf: "csrf-token", audit } });
+        return route.fulfill({ json: { csrf: "csrf-token", audit: entries } });
       const id = path.split("/").pop();
-      const server = servers.find((candidate) => candidate.id === id);
+      const server = [...directory, later].find(
+        (candidate) => candidate.id === id,
+      );
       const off = paused.get(id) ?? !!server?.suspendedAt;
       return server
         ? route.fulfill({
             json: detail(
               // The index may lag the live server.
-              server,
-              { live: { ...(server.summary ?? summary()), suspended: off } },
+              removed.has(id) ? { ...server, removedAt: now } : server,
+              {
+                live: unavailable
+                  ? null
+                  : {
+                      ...(reports.get(id) ?? server.summary ?? summary()),
+                      suspended: off,
+                    },
+              },
             ),
           })
         : route.fulfill({ status: 404, json: { error: "Not found." } });
@@ -208,6 +266,34 @@ try {
       assert.equal(wide, false, `${name} ${label}: wider than the viewport`);
     };
 
+    const button = (label) =>
+      page.getByRole("button", { name: label, exact: true });
+    const menu = button("Server actions");
+    const openAction = async (action) => {
+      await menu.click();
+      const item = page.getByRole("menuitem", { name: action, exact: true });
+      await item.click();
+      await page.getByRole("dialog").waitFor();
+    };
+    const search = page.getByRole("searchbox");
+    const status = page.getByRole("combobox", { name: "Status" });
+    const filter = async (label) => {
+      await status.click();
+      await page.getByRole("option", { name: label, exact: true }).click();
+      const [field, select] = await Promise.all([
+        search.boundingBox(),
+        status.boundingBox(),
+      ]);
+      assert.equal(
+        select.height,
+        field.height,
+        `${name}: ${label} keeps the control height`,
+      );
+    };
+    const posts = button("Retry posts");
+    const notices = button("Retry notices");
+    const directoryUrl = `${origin}/platform`;
+    const firstUrl = `${directoryUrl}/servers/${servers[0].id}`;
     // Returning from another tab must retire even recently loaded private records.
     const resume = () =>
       page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
@@ -296,6 +382,23 @@ try {
       );
     }
     await page.screenshot({ path: `${output}/servers-${name}.png` });
+    await filter("Problems");
+    assert.equal(await rows.count(), 2);
+    await filter("Paused");
+    assert.equal(await rows.count(), 2);
+    await filter("Removed");
+    assert.equal(await rows.count(), 1);
+    await search.fill("Harbor");
+    await page
+      .getByText(`No matches in the first ${servers.length} servers.`)
+      .waitFor();
+    await button("Clear filters").click();
+    assert.equal(await rows.count(), servers.length);
+    await search.fill(servers[1].id);
+    assert.equal(await rows.count(), 1);
+    await rows.getByText(servers[1].name, { exact: true }).waitFor();
+    await search.fill("  zULU  ");
+    assert.equal(await rows.count(), 0);
     await page.getByRole("button", { name: "Load more" }).click();
     await page.getByText("Zulu Rink").waitFor();
     assert.equal(
@@ -304,6 +407,14 @@ try {
       "the last page has no Load more",
     );
 
+    assert.equal(await rows.count(), 1);
+    assert.equal(
+      page.url(),
+      directoryUrl,
+      "Private searches stay out of the address",
+    );
+    await search.fill("");
+    assert.equal(await rows.count(), servers.length + 1);
     if (name === "desktop") {
       await page.getByRole("link", { name: /Zulu Rink/ }).focus();
       await deny(403, "Retry");
@@ -311,7 +422,7 @@ try {
     await page.getByText("Harbor Hockey").first().click();
     await page.getByRole("heading", { name: "Harbor Hockey" }).waitFor();
     await page.getByText("Problems", { exact: true }).waitFor();
-    await page.getByText("KHL requests today").waitFor();
+    await page.getByText("Metro league requests today").waitFor();
     // Modules on is one row: the label and the names side by side, the names from the registry.
     const modules = page.locator(".record--pair", { hasText: "Modules on" });
     await modules
@@ -330,15 +441,33 @@ try {
       "the panel is Problems",
     );
     await page.getByRole("heading", { name: "Problems" }).waitFor();
-    // The badges sit above the actions, which share a row at one height.
-    const actions = await page.locator(".platform-actions button").all();
+    // Both recoveries are together below the counts. Destructive actions
+    // share one consistent server menu with a separate confirmation.
+    const actions = await page.locator(".platform-retry button").all();
     assert.equal(actions.length, 2);
     const [first, second] = await Promise.all(
       actions.map((button) => button.boundingBox()),
     );
     assert.ok(first && second);
-    assert.equal(first.y, second.y, `${name}: Pause and Remove share a row`);
+    assert.equal(first.y, second.y, `${name}: retry actions share a row`);
     assert.equal(first.height, second.height, `${name}: equal heights`);
+    assert.ok(first.height >= 44);
+    assert.ok(second.x >= first.x + first.width + 8);
+    const counts = await page
+      .locator(".platform-reports .record-list")
+      .first()
+      .boundingBox();
+    assert.ok(first.y >= counts.y + counts.height + 8);
+    assert.ok(
+      await posts.evaluate((node) =>
+        node.classList.contains("button--primary"),
+      ),
+    );
+    assert.ok(
+      await notices.evaluate(
+        (node) => !node.classList.contains("button--primary"),
+      ),
+    );
     assert.equal(
       await page.getByRole("heading", { name: "League" }).count(),
       0,
@@ -351,7 +480,7 @@ try {
     );
     if (width <= 390) {
       const retry = await page
-        .getByRole("button", { name: "Retry failed posts" })
+        .getByRole("button", { name: "Retry posts" })
         .boundingBox();
       const bar = await nav.boundingBox();
       assert.ok(
@@ -360,7 +489,33 @@ try {
       );
     }
     await noOverflow("detail");
+    if (width >= 820) {
+      const heading = await page
+        .getByRole("heading", { name: "Harbor Hockey" })
+        .boundingBox();
+      const actions = await menu.boundingBox();
+      assert.ok(
+        Math.abs(
+          heading.y + heading.height / 2 - actions.y - actions.height / 2,
+        ) < 1,
+        "Menu centered on the server heading",
+      );
+    }
     await page.screenshot({ path: `${output}/server-${name}.png` });
+    await menu.press("Enter");
+    const pauseItem = page.getByRole("menuitem", { name: "Pause" });
+    const removeItem = page.getByRole("menuitem", { name: "Remove Sharpen" });
+    await pauseItem.waitFor();
+    const [pauseBox, removeBox] = await Promise.all([
+      pauseItem.boundingBox(),
+      removeItem.boundingBox(),
+    ]);
+    assert.equal(pauseBox.height, removeBox.height);
+    assert.ok(pauseBox.height >= 44);
+    await noOverflow("server menu");
+    await page.screenshot({ path: `${output}/server-menu-${name}.png` });
+    await page.keyboard.press("Escape");
+    await menu.and(page.locator(":focus")).waitFor();
 
     if (name === "tablet") {
       const retryPath = `${origin}/api/platform/servers/${servers[0].id}/retry/posts`;
@@ -373,14 +528,14 @@ try {
           }),
         { times: 1 },
       );
-      await page.getByRole("button", { name: "Retry failed posts" }).click();
+      await page.getByRole("button", { name: "Retry posts" }).click();
       await page
         .getByText("This page is out of date.", { exact: true })
         .waitFor();
       await page.getByRole("heading", { name: "Harbor Hockey" }).waitFor();
     }
     if (name === "desktop" || name === "phone") {
-      await page.getByRole("button", { name: "Pause" }).click();
+      await openAction("Pause");
       await page.getByRole("textbox").fill("Harbor Hockey");
       // Either a foreground refresh or a denied write removes the entire open action.
       await deny(
@@ -400,17 +555,42 @@ try {
     const summaryTop = async () =>
       (await page.getByRole("heading", { name: "Summary" }).boundingBox())?.y;
     const topBefore = await summaryTop();
-    await page.getByRole("button", { name: "Pause" }).click();
+    await openAction("Pause");
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
-    await dialog.getByRole("button", { name: "Pause" }).click();
+    const confirm = (label) =>
+      dialog.getByRole("button", { name: label, exact: true });
+    assert.ok(await confirm("Pause").isDisabled());
+    await dialog.getByRole("textbox").fill("Wrong team");
     await dialog.getByText("Type the server name.").waitFor();
+    assert.ok(await confirm("Pause").isDisabled());
+    assert.equal(
+      await dialog.getByRole("textbox").getAttribute("aria-invalid"),
+      "true",
+    );
     assert.equal(writes.length, 0, "a wrong name writes nothing");
     await noOverflow("suspend dialog");
     await page.screenshot({ path: `${output}/pause-${name}.png` });
     await dialog.getByRole("textbox").fill(" Harbor Hockey ");
-    await dialog.getByRole("button", { name: "Pause" }).click();
+    assert.ok(await confirm("Pause").isEnabled());
+    busy = Promise.withResolvers();
+    await Promise.all([
+      page.waitForRequest((request) => request.url().endsWith("/suspend")),
+      confirm("Pause").evaluate((node) => {
+        node.click();
+        node.click();
+      }),
+    ]);
+    await dialog.getByText("Loading…").waitFor();
+    assert.ok(await confirm("Pause").isDisabled());
+    await page.keyboard.press("Escape");
+    assert.ok(await dialog.isVisible());
+    busy.resolve();
+    busy = undefined;
     await page.getByRole("button", { name: "Resume" }).waitFor();
+    await page
+      .locator(".platform-reports .pending")
+      .waitFor({ state: "hidden" });
     assert.equal(await summaryTop(), topBefore, `${name}: no layout jump`);
     await page.screenshot({ path: `${output}/server-paused-${name}.png` });
     assert.deepEqual(
@@ -423,7 +603,7 @@ try {
       "the typed name goes with the request",
     );
 
-    await page.getByRole("button", { name: "Remove" }).click();
+    await openAction("Remove Sharpen");
     await page.getByRole("dialog").waitFor();
     await page
       .getByText(
@@ -433,16 +613,18 @@ try {
     await noOverflow("remove dialog");
     await page.screenshot({ path: `${output}/remove-${name}.png` });
     await page.getByRole("button", { name: "Cancel" }).click();
+    await menu.and(page.locator(":focus")).waitFor();
     assert.equal(writes.length, 1, "cancel writes nothing");
     await page.locator(".platform-status").getByText("Paused").waitFor();
     await page.getByRole("button", { name: "Resume" }).click();
     await dialog.getByRole("button", { name: "Resume" }).click();
-    await page.getByRole("button", { name: "Pause" }).waitFor();
+    await dialog.waitFor({ state: "hidden" });
+    await button("Resume").waitFor({ state: "hidden" });
     assert.equal(
       await page.locator(".platform-status").getByText("Paused").count(),
       0,
     );
-    await page.getByRole("button", { name: "Retry failed posts" }).click();
+    await page.getByRole("button", { name: "Retry posts" }).click();
     await page.getByText("Retry requested.", { exact: true }).waitFor();
     assert.deepEqual(
       writes.slice(1).map((write) => write.path),
@@ -451,6 +633,37 @@ try {
         "/api/platform/servers/100000000000000009/retry/posts",
       ],
     );
+
+    await posts.waitFor({ state: "hidden" });
+    assert.ok(
+      await notices.evaluate((node) =>
+        node.classList.contains("button--primary"),
+      ),
+    );
+    if (name === "phone" || name === "desktop") {
+      failed = "Couldn’t retry the notices.";
+      busy = Promise.withResolvers();
+      await notices.click();
+      await page.getByText("Loading…").waitFor();
+      assert.ok(await notices.isDisabled());
+      assert.ok(await menu.isDisabled());
+      await page.screenshot({ path: `${output}/retry-pending-${name}.png` });
+      busy.resolve();
+      busy = undefined;
+      const warning = page.getByRole("alert").filter({ hasText: failed });
+      await warning.waitFor();
+      assert.equal(await page.locator(".toast").count(), 0);
+      await page.screenshot({ path: `${output}/retry-refused-${name}.png` });
+      failed = undefined;
+      await notices.click();
+      await warning.waitFor({ state: "hidden" });
+      await notices.waitFor({ state: "hidden" });
+      await page.getByText("Retry requested.", { exact: true }).waitFor();
+      assert.deepEqual(
+        writes.slice(-2).map((write) => write.path),
+        Array(2).fill(`/api/platform/servers/${servers[0].id}/retry/notices`),
+      );
+    }
 
     for (const [id, title, shot] of [
       [
@@ -472,10 +685,43 @@ try {
       );
       await noOverflow(shot);
       await page.screenshot({ path: `${output}/${shot}-${name}.png` });
+      if (!calmServer) {
+        await page.getByText("Broken modules").waitFor();
+        assert.ok(
+          await posts.isEnabled(),
+          "Paused servers keep available recoveries",
+        );
+        assert.equal(await notices.count(), 0);
+        if (name === "small") {
+          await page.evaluate(
+            () => (document.documentElement.style.fontSize = "200%"),
+          );
+          await openAction("Remove Sharpen");
+          await assertLayerFits(dialog, "Long server name at 200%");
+          await noOverflow("remove at 200%");
+          await page.screenshot({ path: `${output}/remove-long-200.png` });
+          await dialog.getByRole("textbox").fill(title);
+          await confirm("Remove").scrollIntoViewIfNeeded();
+          assert.ok(await confirm("Remove").isEnabled());
+          await page.keyboard.press("Escape");
+          await dialog.waitFor({ state: "hidden" });
+          await page.evaluate(() =>
+            document.documentElement.style.removeProperty("font-size"),
+          );
+        }
+        await posts.click();
+        await posts.waitFor({ state: "hidden" });
+        await page.getByText("Retry requested.", { exact: true }).waitFor();
+        assert.equal(
+          writes.at(-1).path,
+          `/api/platform/servers/${id}/retry/posts`,
+        );
+      }
     }
 
     await nav.getByRole("link", { name: "Audit" }).focus();
     await page.keyboard.press("Enter");
+    await page.getByRole("list", { name: "Audit" }).waitFor();
     await page.getByText("Paused").first().waitFor();
     assert.equal(
       await page.getByText(/suspend/i).count(),
@@ -490,6 +736,24 @@ try {
       "page",
     );
     await page.screenshot({ path: `${output}/audit-${name}.png` });
+    const auditRows = page
+      .getByRole("list", { name: "Audit" })
+      .getByRole("listitem");
+    await search.fill("REMOVE FAILED");
+    assert.equal(await auditRows.count(), 1);
+    await auditRows.getByText("Remove failed").waitFor();
+    await search.fill(audit[0].operatorId);
+    assert.equal(await auditRows.count(), 1);
+    await search.fill("Nonexistent");
+    await button("Clear search").click();
+    assert.equal(await auditRows.count(), audit.length);
+    if (name === "small") {
+      await page.evaluate(
+        () => (document.documentElement.style.fontSize = "200%"),
+      );
+      await noOverflow("audit at 200%");
+      await page.screenshot({ path: `${output}/audit-200.png` });
+    }
 
     if (name === "desktop") {
       await page.getByRole("link", { name: /Old Rink/ }).focus();
@@ -498,10 +762,115 @@ try {
     await page.getByRole("link", { name: /Old Rink/ }).click();
     await page.getByRole("heading", { name: "Old Rink" }).waitFor();
     assert.equal(
-      await page.getByRole("button", { name: "Remove" }).count(),
+      await menu.count(),
       0,
-      "a removed server cannot be removed again",
+      "A removed server cannot be removed again",
     );
+    assert.equal(await button("Remove").count(), 0);
+    if (name === "desktop" || name === "small") {
+      // A last report and an absent report are different. A failed
+      // background read must retire the detail and open action entirely.
+      unavailable = true;
+      await page.reload();
+      await page.getByText("Nothing reported yet.").waitFor();
+      unavailable = false;
+      await button("Refresh").click();
+      await page.getByRole("heading", { name: "Summary" }).waitFor();
+      unavailable = true;
+      await page.goto(firstUrl);
+      await page.getByRole("heading", { name: "Last report" }).waitFor();
+      await noOverflow("last report");
+      await page.screenshot({ path: `${output}/last-report-${name}.png` });
+      unavailable = false;
+      await openAction("Remove Sharpen");
+      await dialog.getByRole("textbox").fill(servers[0].name);
+      refusal = 400;
+      await resume();
+      const failure = page
+        .getByRole("alert")
+        .filter({ hasText: "Access changed." });
+      await failure.waitFor();
+      assert.equal(await dialog.count(), 0);
+      assert.equal(await page.getByText(servers[0].name).count(), 0);
+      assert.equal(await menu.count(), 0);
+      refusal = undefined;
+      await failure.getByRole("button", { name: "Retry" }).click();
+      await page.getByRole("heading", { name: "Summary" }).waitFor();
+
+      // A renamed server requires a new confirmation. Unknown names use
+      // the server ID, including when a failed removal has already paused it.
+      await openAction("Remove Sharpen");
+      await dialog.getByRole("textbox").fill(servers[0].name);
+      directory[0].name = null;
+      await resume();
+      await page.getByRole("heading", { name: servers[0].id }).waitFor();
+      assert.equal(await dialog.count(), 0);
+      await openAction("Remove Sharpen");
+      const typed = dialog.getByRole("textbox", { name: "Server ID" });
+      assert.equal(await typed.inputValue(), "");
+      await typed.fill(servers[0].name);
+      await dialog.getByText("Type the server ID.").waitFor();
+      assert.ok(await confirm("Remove").isDisabled());
+      await typed.fill(servers[0].id);
+      failed = "Couldn’t remove Sharpen from this server. It stays paused.";
+      await confirm("Remove").click();
+      await dialog.getByRole("alert").filter({ hasText: failed }).waitFor();
+      assert.equal(await typed.inputValue(), servers[0].id);
+      await page.screenshot({ path: `${output}/remove-failed-${name}.png` });
+      failed = undefined;
+      await confirm("Remove").click();
+      await dialog.waitFor({ state: "hidden" });
+      await page.locator(".platform-status").getByText("Removed").waitFor();
+      assert.equal(await menu.count(), 0);
+      assert.ok(await button("Resume").isEnabled());
+      assert.deepEqual(
+        writes.slice(-2),
+        Array(2).fill({
+          path: `/api/platform/servers/${servers[0].id}/remove`,
+          body: { name: servers[0].id },
+        }),
+      );
+
+      // Empty lists expose no old records. Back restores the current grant.
+      directory = [];
+      await page.getByRole("link", { name: "Back to servers" }).click();
+      await page.getByText("No servers yet.").waitFor();
+      assert.equal(await button("Load more").count(), 0);
+      assert.equal(await rows.count(), 0);
+      entries = [];
+      await nav.getByRole("link", { name: "Audit" }).click();
+      await page.getByText("No actions yet.").waitFor();
+      assert.equal(await auditRows.count(), 0);
+      const international = {
+        ...servers[0],
+        id: "100000000000000011",
+        name: "Šiaurės ledas 東京ニットアイスホッケーČeskárepublikazimnístadionpřílišdlouhýnázev",
+      };
+      directory = [international];
+      await page.goBack();
+      await page.getByText(international.name, { exact: true }).waitFor();
+      await search.fill("  ŠIAURĖS ");
+      assert.equal(await rows.count(), 1);
+      if (name === "small") {
+        await page.evaluate(
+          () => (document.documentElement.style.fontSize = "200%"),
+        );
+        await noOverflow("international search at 200%");
+        await page.screenshot({ path: `${output}/international-200.png` });
+        await page.setViewportSize({ width: 568, height: 320 });
+        await rows.getByRole("link").tap();
+        await page.getByRole("heading", { name: international.name }).waitFor();
+        await openAction("Remove Sharpen");
+        await assertLayerFits(dialog, "Landscape confirmation");
+        await dialog.getByRole("textbox").fill(international.name);
+        await noOverflow("landscape confirmation");
+        await confirm("Remove").scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${output}/remove-landscape.png` });
+        await confirm("Cancel").click();
+        await dialog.waitFor({ state: "hidden" });
+        await page.setViewportSize({ width, height });
+      }
+    }
     assert.deepEqual(outside, [], "Platform never reads staff or player data");
     await page.route(`${origin}/api/session`, (route) =>
       name === "small"
