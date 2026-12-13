@@ -1,6 +1,6 @@
 import { isColor, TEAL } from "../../packages/ui/src/palette.ts";
 import { cookieDomain, hostMode } from "../hosts.ts";
-import { APP_ACCENT, APP_DEFAULT_ACCENTS, type AppId } from "./app-names.ts";
+import { APP_ACCENT, APP_DEFAULT_ACCENTS, type Product } from "./app-names.ts";
 
 export const THEMES = {
   app: "App color",
@@ -10,7 +10,7 @@ export const THEMES = {
 } as const;
 
 export type Theme = keyof typeof THEMES;
-export type Product = AppId | "launcher";
+export type { Product };
 export type TeamColor = { id: string; color?: string | null };
 
 export function isTheme(value: unknown): value is Theme {

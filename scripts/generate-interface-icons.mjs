@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import {
   APP_MARK_ACCENTS,
+  APP_NAMES,
   APP_SNOW,
   APP_THEME,
   appMarkPath,
@@ -20,14 +21,13 @@ const readDrawing = (name) =>
 for (const [app, accent] of Object.entries(APP_MARK_ACCENTS)) {
   const dir = asset(`/app-icons/${app}`);
   await mkdir(dir, { recursive: true });
-  // Slot cut already uses the app palette. The four products share their
-  // original drawings with the public site and only change fills here.
-  const snow =
-    app === "launcher"
-      ? await readDrawing("slot-cut")
-      : (await readFile(asset(appMarkPath(app)), "utf8"))
-          .replaceAll("#169B88", accent.snow)
-          .replaceAll("#F2F5F4", APP_SNOW);
+  // The four destinations share their original drawings with the public site.
+  const drawing = { launcher: "slot-cut", auth: "slot-lock" }[app];
+  const snow = drawing
+    ? await readDrawing(drawing)
+    : (await readFile(asset(appMarkPath(app)), "utf8"))
+        .replaceAll("#169B88", accent.snow)
+        .replaceAll("#F2F5F4", APP_SNOW);
   const ink = snow
     .replaceAll(accent.snow, accent.ink)
     .replaceAll(APP_SNOW, APP_THEME);
@@ -59,7 +59,7 @@ for (const [app, accent] of Object.entries(APP_MARK_ACCENTS)) {
     ["512", 512, 342],
     ["512-maskable", 512, 304],
   ]) {
-    if (app === "launcher" && size !== 180) continue;
+    if (!Object.hasOwn(APP_NAMES, app) && size !== 180) continue;
     const inset = (size - drawing) / 2;
     await sharp(asset(interfaceMarkPath(app, "snow")), { density: 144 })
       .resize(drawing, drawing)

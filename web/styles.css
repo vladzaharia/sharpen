@@ -1819,6 +1819,9 @@
   .access-surface .sweater {
     block-size: clamp(188px, 40dvh, 380px);
   }
+  .access-page .sweater {
+    --team-color: var(--primary-edge);
+  }
   .entry-content {
     container: entry / inline-size;
     display: flex;

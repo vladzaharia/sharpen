@@ -117,6 +117,7 @@ function shell({
   origin,
   server,
   theme = "app",
+  app = "auth",
   ...art
 }: SweaterProps & {
   title: string;
@@ -128,23 +129,23 @@ function shell({
   theme?: Theme;
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
-  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${interfaceMarkPath("launcher", "snow")}" alt="" width="30" height="30"><span>Sharpen</span></a>${entryServer(server)}${status === 200 ? themeButton : ""}</header>`;
+  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${interfaceMarkPath("auth", "snow")}" alt="" width="30" height="30"><span>Sharpen</span></a>${entryServer(server)}${status === 200 ? themeButton : ""}</header>`;
   const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
   return new Response(
-    `<!doctype html><html lang="en" data-product="${art.app ?? "launcher"}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="referrer" content="same-origin">
+    `<!doctype html><html lang="en" data-product="${app}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="referrer" content="same-origin">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="${APP_THEME}"><title>${title} · Sharpen</title>
-    <link rel="icon" type="image/png" sizes="16x16" href="/app-icons/launcher/16.png">
-    <link rel="icon" type="image/png" sizes="32x32" href="/app-icons/launcher/32.png">
-    <link rel="icon" type="image/svg+xml" sizes="any" href="/app-icons/launcher/favicon.svg">
-    <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/launcher/180.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/app-icons/auth/16.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/app-icons/auth/32.png">
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/app-icons/auth/favicon.svg">
+    <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/auth/180.png">
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/access.css"></head>
     <body class="access-page"><a class="skip-link" href="#main">Skip to content</a>
     <div class="access-surface">
-      <div class="wardrobe">${header}${sweater(art)}</div>
+      <div class="wardrobe">${header}${sweater({ app, ...art })}</div>
       <div class="entry-content">
         <main id="main" class="entry-body" tabindex="-1">${heading}<div class="access-actions">${actions}</div></main>
         ${footer}

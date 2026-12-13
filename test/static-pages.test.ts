@@ -63,7 +63,7 @@ describe("static and access pages", () => {
       expect(html).toContain('<header class="site-top">');
       const mark =
         html === signIn
-          ? "/app-icons/launcher/snow.svg"
+          ? "/app-icons/auth/snow.svg"
           : "/brand/four-reverse.svg";
       expect(html).toContain(`href="/"><img src="${mark}"`);
       const footer = footerOf(html);

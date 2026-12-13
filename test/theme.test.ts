@@ -14,6 +14,7 @@ describe("product colors", () => {
   it("keeps exact product marks, lime and logo teal", () => {
     for (const [app, color] of [
       ["launcher", "#c9fa3d"],
+      ["auth", "#ff873d"],
       ["player", "#55c8ff"],
       ["gameday", "#ed6771"],
       ["sharpening", "#36e496"],
