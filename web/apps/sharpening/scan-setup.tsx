@@ -210,6 +210,8 @@ function UpcomingSessions({
   onChoose: (id: string) => void;
 }) {
   const [first, ...later] = events;
+  const { guild, scheduler } = useWorkspace();
+  const search = useSearch({ strict: false });
   return (
     <AppShell
       app="sharpening"
@@ -233,7 +235,30 @@ function UpcomingSessions({
             }
           />
         ) : (
-          <SessionHero title="Sessions" when="No upcoming sessions." />
+          <SessionHero
+            title="Sessions"
+            when="No upcoming sessions."
+            actions={
+              <>
+                <Link
+                  className="button button--primary"
+                  to={grindPaths.walkIn}
+                  search={scopedSearch(search, guild)}
+                >
+                  {WALK_IN}
+                </Link>
+                {scheduler && (
+                  <Link
+                    className="button"
+                    to={grindPaths.schedule}
+                    search={scopedSearch(search, guild)}
+                  >
+                    Schedule
+                  </Link>
+                )}
+              </>
+            }
+          />
         )}
         {(warning || later.length > 0) && (
           <div className="app-content grind-later">

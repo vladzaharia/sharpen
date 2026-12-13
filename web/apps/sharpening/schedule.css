@@ -84,16 +84,6 @@
   .grind-preview {
     border-block-start: 1px solid var(--line);
   }
-  .grind-preview > summary,
-  .grind-timing__start,
-  .grind-preview__facts > div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 12px;
-    justify-content: space-between;
-    align-items: center;
-    overflow-wrap: anywhere;
-  }
   .grind-preview > summary {
     padding-block: 12px;
     min-block-size: var(--control-height);
@@ -116,32 +106,6 @@
   }
   .grind-preview[open] .disclosure-icon {
     rotate: 90deg;
-  }
-  .grind-timing,
-  .grind-dates {
-    padding-inline: var(--space);
-    background: var(--surface);
-    border-radius: var(--radius-panel);
-    container-type: inline-size;
-  }
-  .grind-timing__start {
-    padding-block: 16px;
-    font-size: var(--text-lg);
-  }
-  .grind-timing__start .nr-seg {
-    --reading: min(3rem, 20cqi);
-  }
-  .grind-preview__facts > div {
-    border-block-start: 1px solid var(--line);
-    padding-block: 12px;
-    font-size: var(--text-sm);
-  }
-  .grind-preview__facts dt {
-    color: var(--muted);
-  }
-  .grind-preview__facts dd {
-    font-weight: var(--weight-strong);
-    margin-inline-start: auto;
   }
   .grind-preview > :is(h2, h3) {
     margin-block: 16px 12px;

@@ -337,3 +337,132 @@
     }
   }
 }
+
+@layer features {
+  .grind-preview > summary,
+  .grind-timing__start,
+  .grind-preview__facts > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    justify-content: space-between;
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+  .grind-timing,
+  .grind-dates {
+    padding-inline: var(--space);
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+    container-type: inline-size;
+  }
+  .grind-timing__start {
+    padding-block: 16px;
+    font-size: var(--text-lg);
+  }
+  .grind-timing__start .nr-seg {
+    --reading: min(3rem, 20cqi);
+  }
+  .grind-preview__facts > div {
+    border-block-start: 1px solid var(--line);
+    padding-block: 12px;
+    font-size: var(--text-sm);
+  }
+  .grind-preview__facts dt {
+    color: var(--muted);
+  }
+  .grind-preview__facts dd {
+    font-weight: var(--weight-strong);
+    margin-inline-start: auto;
+  }
+}
+
+@layer features {
+  .grind-tools:has(.grind-calendar) {
+    container: grind-directory / inline-size;
+  }
+  .grind-calendar,
+  .grind-calendar__rows,
+  .grind-calendar__detail,
+  .grind-session,
+  .grind-post {
+    display: grid;
+    gap: 16px;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .grind-calendar {
+    align-items: start;
+  }
+  .grind-calendar .list-row:has([aria-current="true"]) {
+    background: var(--selected);
+    border-radius: var(--radius-control);
+  }
+  .grind-calendar .list-row:has([aria-current="true"]) .list-row__name {
+    color: var(--accent-ink);
+  }
+  .grind-calendar .list-rows:has(li + li) {
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+  }
+  .grind-calendar .list-row__badge {
+    pointer-events: none;
+  }
+  @container list-rows (width <= 14rem) {
+    .grind-calendar .list-rows .list-row {
+      padding-inline: var(--space-sm);
+      row-gap: 6px;
+    }
+  }
+  .grind-section-line,
+  .grind-post__actions,
+  .grind-session__actions {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .grind-section-line > span {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .grind-section-line > :is(h2, h3) {
+    min-inline-size: 0;
+    flex: 1 1 auto;
+  }
+  .grind-session__actions > a {
+    flex: 1;
+    min-inline-size: min(100%, 8rem);
+  }
+  .grind-post {
+    gap: 12px;
+  }
+  .grind-post__actions > .button:only-child {
+    flex-grow: 1;
+  }
+  .grind-session {
+    gap: 20px;
+  }
+  .grind-session__actions .button--quiet {
+    background: var(--surface);
+  }
+  .grind-calendar__detail {
+    scroll-margin-block-start: 12px;
+    border-radius: var(--radius-control);
+  }
+  @container grind-directory (width >= 52rem) {
+    .grind-calendar {
+      --sessions-inline: 1;
+    }
+    .grind-calendar[data-detail] {
+      grid-template-columns: minmax(0, 1.46fr) minmax(0, 1fr);
+      column-gap: clamp(24px, 3.6cqi, 48px);
+    }
+    .grind-calendar__detail .grind-section-line:first-child {
+      min-block-size: var(--control-height);
+    }
+  }
+}

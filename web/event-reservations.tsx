@@ -257,6 +257,7 @@ export function ReservationRows({
   busy,
   onSelect,
   onFind,
+  emptyAction,
 }: {
   event: EventRoster;
   expanded: boolean;
@@ -267,6 +268,7 @@ export function ReservationRows({
   busy: boolean;
   onSelect: (id: string) => void;
   onFind?: () => void;
+  emptyAction?: ReactNode;
 }) {
   const { term, setTerm, review, setReview, reservations, walkIns } = filter;
   const find = onFind && (
@@ -280,7 +282,7 @@ export function ReservationRows({
     !term &&
     review === "all"
   )
-    return <Empty action={find}>No reservations.</Empty>;
+    return <Empty action={emptyAction ?? find}>No reservations.</Empty>;
   const open = (id: string) => (
     <button
       type="button"

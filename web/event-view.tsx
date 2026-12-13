@@ -8,10 +8,14 @@ import {
 } from "@tanstack/react-router";
 import { ArrowUpRight, CalendarDays, Clock3, ScanLine } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { cycles, pairs, passes } from "../src/copy";
+import { cycles, pairs, passes, WALK_IN } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { HOLLOW_CATALOG, hollowLabel } from "../src/hollows";
-import { reservationArrival, workEndsAt } from "../src/session-state";
+import {
+  reservationArrival,
+  WORK_GRACE_SECONDS,
+  workEndsAt,
+} from "../src/session-state";
 import { sessionReview } from "../src/sharpening/work";
 import {
   BenchHeader,
@@ -286,7 +290,13 @@ export function SessionWork({
     }
   }, [player, inline, roster]);
   const now = useSessionClock(
-    [{ startsAt: event.startsAt, endsAt: workEndsAt(event) }],
+    [
+      {
+        startsAt: event.startsAt,
+        endsAt: workEndsAt(event) - WORK_GRACE_SECONDS,
+      },
+      { startsAt: workEndsAt(event) },
+    ],
     event.timeZone,
     serverClock,
   );
@@ -409,6 +419,18 @@ export function SessionWork({
               busy={busy || !!error}
               onSelect={selectPlayer}
               onFind={canScan ? grind?.onFind : undefined}
+              emptyAction={
+                canScan && grind ? (
+                  <Link
+                    className="button"
+                    to={grindPaths.walkIn}
+                    disabled={busy || !!error}
+                    search={scopedSearch(search, guild, { event: event.id })}
+                  >
+                    {WALK_IN}
+                  </Link>
+                ) : undefined
+              }
             />
             {!grind && <FactsRow items={facts} />}
           </section>

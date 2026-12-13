@@ -99,7 +99,7 @@ function SchedulePreview({
     ) : null;
   if (importing)
     return (
-      <section className="grind-preview" data-tour="grind-dates">
+      <section className="grind-preview" data-tour="grind-preview">
         <h2>{counted(dates.length, "session")}</h2>
         {list}
       </section>
@@ -107,7 +107,7 @@ function SchedulePreview({
   return (
     <details
       className="grind-preview"
-      data-tour="grind-dates"
+      data-tour="grind-preview"
       open={expanded}
       onToggle={(event) => setExpanded(event.currentTarget.open)}
     >
@@ -425,7 +425,7 @@ export function Schedule({
           onSubmit={submit}
         >
           <fieldset className="grind-plan__draft" disabled={busy}>
-            <div className="sched-grid" data-tour="grind-draft">
+            <div className="sched-grid" data-tour="grind-dates">
               {importing ? (
                 paste
               ) : (

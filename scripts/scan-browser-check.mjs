@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { checkGrindTools } from "./grind-tools-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -281,7 +282,8 @@ try {
   await page.clock.setSystemTime(second);
   await page.goto(`${origin}/apps/sharpening?guild=${guild}&event=${next.id}`);
   await heading(next);
-  await click("Find player");
+  await click("Session actions");
+  await by("menuitem", "Find player").click();
   const search = by("searchbox", "Search for a player", manual);
   await search.waitFor();
   await page.clock.fastForward(90_000);
@@ -336,7 +338,7 @@ try {
   const picker = by("dialog", "Sessions");
   await picker.getByRole("button", { name: /Evening skate/ }).click();
   await heading(next);
-  await by("link", "Walk-in").click();
+  await by("link", "Walk-in", by("navigation", "Grind")).click();
   await by("heading", "Walk-in").waitFor();
   const attachment = by("combobox", "Session");
   await attachment.getByText(/Evening skate/).waitFor();
@@ -451,7 +453,8 @@ try {
   await page.route("**/api/profiles?*", (route) =>
     route.fulfill({ json: { profiles: [] } }),
   );
-  await click("Find player");
+  await click("Session actions");
+  await by("menuitem", "Find player").click();
   await search.fill("Kim");
   await manual.getByText("No matching players.").waitFor();
   resume = Promise.withResolvers();
@@ -596,6 +599,7 @@ try {
   assert.equal(await nextRow.count(), 0);
   assert.deepEqual(changes, []);
   assert.deepEqual(failures, []);
+  await checkGrindTools(browser, preview.origin, fixture);
 } finally {
   await browser.close();
 }

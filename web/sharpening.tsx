@@ -245,6 +245,7 @@ export function WorkFacts({
 type PassProps = {
   value: string;
   minimum: number;
+  confirmMinimum?: boolean;
   busy?: boolean;
   onPasses: (passes: string) => void;
 };
@@ -252,6 +253,7 @@ type PassProps = {
 function PassInput({
   value,
   minimum,
+  confirmMinimum,
   busy,
   onPasses,
   ...a11y
@@ -285,6 +287,16 @@ function PassInput({
         required
         disabled={busy}
         onChange={(event) => onPasses(event.target.value)}
+        onBlur={() => {
+          // Only raise a manual entry when the operator will confirm it separately.
+          if (
+            confirmMinimum &&
+            Number.isInteger(count) &&
+            count > 0 &&
+            count < minimum
+          )
+            onPasses(String(minimum));
+        }}
       />
       <Button
         aria-label="Increase passes"

@@ -1,6 +1,8 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronDown, Keyboard, ScanLine } from "lucide-react";
-import { cycles, pairs } from "../../../src/copy";
+import { cycles, pairs, WALK_IN } from "../../../src/copy";
+import { clock } from "../../../src/core/game-clock";
+import { WORK_GRACE_SECONDS, workEndsAt } from "../../../src/session-state";
 import type { sessionReview } from "../../../src/sharpening/work";
 import { SessionHero, useChangeMotion } from "../../brand";
 import type { EventRoster } from "../../client";
@@ -57,8 +59,16 @@ export function BenchHeader({
                 {event.reservations.length} of {event.capacity} booked
               </span>
             )}
-            {event.slotMinutes > 0 && (
-              <span className="grind-slot">{event.slotMinutes} min slots</span>
+            {duration && now >= workEndsAt(event) - WORK_GRACE_SECONDS ? (
+              <span>
+                {WALK_IN} until {clock(workEndsAt(event), event.timeZone)}
+              </span>
+            ) : (
+              event.slotMinutes > 0 && (
+                <span className="grind-slot">
+                  {event.slotMinutes} min slots
+                </span>
+              )
             )}
           </span>
         }
