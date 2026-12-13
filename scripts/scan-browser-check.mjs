@@ -598,6 +598,49 @@ try {
   assert.ok(await rosterSearch.evaluate((el) => el === document.activeElement));
   assert.equal(await nextRow.count(), 0);
   assert.deepEqual(changes, []);
+
+  // A scanner review can be left with browser Back even while saving.
+  // The completion is still acknowledged, but must not pop Sessions.
+  const code = "0123456789AB";
+  skaters.push(directory[2]);
+  await page.route("**/api/label?*", (route) =>
+    route.fulfill({ json: { guildId: guild } }),
+  );
+  await page.route("**/api/label-details?*", (route) =>
+    route.fulfill({
+      json: {
+        guildId: guild,
+        label: { code },
+        profile: { discord_id: directory[2].user_id },
+      },
+    }),
+  );
+  const saving = Promise.withResolvers();
+  await page.route("**/api/profile-action**", async (route) => {
+    await saving.promise;
+    return route.fulfill({ json: { saved: true } });
+  });
+  await page.goto(grind);
+  await click("Session actions");
+  await by("menuitem", "Enter code").click();
+  const typed = by("dialog", "Enter code");
+  await typed.getByRole("textbox").fill(code);
+  await click("Look up", typed);
+  const [edit] = await Promise.all([
+    page.waitForRequest("**/api/profile-action**"),
+    click("Complete reservation", noel),
+  ]);
+  assert.equal(edit.postDataJSON().profileId, directory[2].user_id);
+  await page.goBack();
+  await noel.waitFor({ state: "hidden" });
+  await by("link", "Sessions").click();
+  await by("heading", "Sessions").waitFor();
+  const destination = page.url();
+  complete(directory[2]);
+  saving.resolve();
+  await page.getByText("Noel Lewis · Reservation completed.").waitFor();
+  assert.equal(page.url(), destination);
+  assert.ok(await by("heading", "Sessions").isVisible());
   assert.deepEqual(failures, []);
   await checkGrindTools(browser, preview.origin, fixture);
 } finally {

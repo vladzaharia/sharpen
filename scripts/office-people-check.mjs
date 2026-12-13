@@ -363,6 +363,21 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await main.getByRole("link", { name: "First page" }).click();
     await rows.waitFor();
     assert.equal(new URL(page.url()).searchParams.has("offset"), false);
+
+    // A delayed search must not replace the menu the user just opened.
+    await page.clock.install({ time: new Date("2030-01-02T00:00:00Z") });
+    await page.clock.pauseAt(new Date("2030-01-02T00:01:00Z"));
+    await search.fill("Alex");
+    const menu = await openStaffActions(page);
+    await page.clock.runFor(300);
+    assert.ok(await menu.isVisible());
+    assert.equal(new URL(page.url()).searchParams.has("q"), false);
+    await page.clock.resume();
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    await page.waitForURL((url) => url.searchParams.get("q") === "Alex");
+    await rows.getByRole("link", { name: /Alex Skater/ }).waitFor();
+    assert.equal(await search.inputValue(), "Alex");
     assert.deepEqual(failures, []);
   } finally {
     hold?.resolve();

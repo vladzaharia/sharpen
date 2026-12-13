@@ -5,6 +5,7 @@ import type { Search } from "../../router";
 import { Segmented } from "../../team/segmented";
 import { useTourPlan } from "../../tour/context";
 import { Button, Empty } from "../../ui";
+import { useCurrentPage } from "../../use-current-page";
 import styles from "./calendar.css?url";
 import { CalendarDays, CalendarPeriod, periodLabel } from "./days";
 import { CalendarFilter } from "./filters";
@@ -76,11 +77,12 @@ export function Calendar({
   const followingToday = useRef(!calendarDate(search.day));
   const previousToday = useRef(range.today);
   const replacing = useRef<string | null>(null);
+  const isCurrent = useCurrentPage();
 
   useEffect(() => {
     // Give a direct link a complete, stable return address. Do not discard
     // filters during a failed read or switch modes after the first ice pick.
-    if (pending) return;
+    if (pending || !isCurrent()) return;
     if (followingToday.current && range.today !== previousToday.current) {
       previousToday.current = range.today;
       onChange({ ...selection, day: range.today }, teamId);
@@ -98,6 +100,7 @@ export function Calendar({
   }, [
     pending,
     incomplete,
+    isCurrent,
     onChange,
     range.today,
     selection,

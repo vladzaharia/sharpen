@@ -285,6 +285,85 @@ export async function run(h, size) {
   assert.deepEqual(t.errors, []);
   await t.context.close();
   await actions(h);
+  await pendingChanges(h);
+}
+
+// Editing in Calendar must not take Back away from Game day. Adding from the
+// game opens the new fixture only if the captain stayed on the original game.
+async function pendingChanges(h) {
+  const t = await openCalendar(h, h.sizes[0]);
+  const { page, server } = t;
+  const home = `${h.url()}&team=t1`;
+  const tab = page.getByRole("link", { name: "Calendar", exact: true });
+  await page.goto(home);
+  await tab.click();
+  await ready(page);
+  const edit = Promise.withResolvers();
+  server.action = () => edit.promise;
+  await row(page, "game-g1")
+    .getByRole("button", { name: /^Edit game/ })
+    .click();
+  const form = page.getByRole("dialog", { name: "Edit game" });
+  await form.getByLabel("Date").fill("2027-01-11");
+  const changed = await t.written(() => button(form, "Save changes").click());
+  assert.equal(changed.gameId, "g1");
+  await page.goBack();
+  await tab.waitFor();
+  edit.resolve();
+  await page.getByText("Game saved.").waitFor();
+  assert.equal(page.url(), home);
+
+  await tab.click();
+  await page.waitForURL((u) => u.searchParams.get("day") === day);
+  await ready(page);
+  const calendar = page.url();
+  for (const leave of [true, false]) {
+    const id = leave ? "first" : "second";
+    const reply = Promise.withResolvers();
+    server.action = async (route, fields) => {
+      await reply.promise;
+      const startsAt = at(fields.date, fields.time);
+      server.games.push(
+        h.game(id, { ...fields, startsAt, endsAt: startsAt + 4500 }),
+      );
+      return route.fulfill({
+        json: {
+          saved: true,
+          changed: true,
+          current: { gameId: id },
+          revision: ++server.revision,
+        },
+      });
+    };
+    await row(page, "game-g1").locator(".calendar-link a").click();
+    await button(page, "Options").click();
+    await button(page, "Add game").click();
+    const sheet = page.getByRole("dialog", { name: "Add game" });
+    await sheet.getByLabel("Team name").fill("Ravens");
+    await sheet.getByLabel("Date").fill(day);
+    await sheet.getByLabel("Time").fill("20:15");
+    const added = await t.written(() => button(sheet, "Add game").click());
+    assert.equal(added.action, "game-add");
+    assert.equal(added.teamId, "t1");
+    if (leave) {
+      await page.goBack();
+      await ready(page);
+    }
+    reply.resolve();
+    await page.getByText("Game added.").first().waitFor();
+    if (leave) {
+      assert.equal(page.url(), calendar);
+      await row(page, "game-first").getByText("Ravens").waitFor();
+    } else {
+      await page.waitForURL(h.url("/second"));
+      await button(page, "Options").waitFor();
+    }
+  }
+  assert.deepEqual(
+    t.writes.map(({ action }) => action),
+    ["game-edit", "game-add", "game-add"],
+  );
+  await t.context.close();
 }
 
 async function actions(h) {

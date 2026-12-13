@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { publicUrl } from "../src/hosts.ts";
 import { labelSvg } from "../src/labels.ts";
 
 // Both the person and the printed name can change in a second tab. Check that
 // an old detail, preview, or confirmation can never authorize the next output.
-export async function checkGrindLabels({ page, guild, url, by }) {
+export async function checkGrindLabels({ page, origin, guild, url, by }) {
   const csrf = "fixture-csrf";
   const person = {
     discord_id: "100000000000000093",
@@ -332,6 +333,39 @@ export async function checkGrindLabels({ page, guild, url, by }) {
     assert.equal(writes.length, before);
     assert.equal(new URL(page.url()).searchParams.has("id"), false);
     assert.equal(new URL(page.url()).searchParams.has("code"), false);
+
+    // A pending filter belongs to the list, never to a menu at the same URL.
+    await page.clock.install({ time: new Date("2030-01-02T00:00:00Z") });
+    for (const [path, trigger, name] of [
+      [url("labels"), by("button", "More"), "More"],
+      [url("labels"), by("link", "Grind, Switch apps"), "Switch apps"],
+      [
+        publicUrl(`/labels?guild=${guild}`, origin),
+        by("button", "Sharpening"),
+        "Sharpening",
+      ],
+    ]) {
+      await page.goto(path);
+      const unassignedCode = page.getByText(codes[1], { exact: true });
+      await unassignedCode.waitFor();
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
+      const menu = by("dialog", name);
+      try {
+        await find.fill("Sam");
+        await trigger.click();
+        await menu.waitFor();
+        await page.clock.runFor(300);
+        assert.equal(new URL(page.url()).searchParams.has("q"), false);
+        assert.ok(await menu.isVisible());
+      } finally {
+        await page.clock.resume();
+      }
+      await page.goBack();
+      await menu.waitFor({ state: "hidden" });
+      await page.waitForURL((target) => target.searchParams.get("q") === "Sam");
+      await page.getByText(codes[0], { exact: true }).waitFor();
+      assert.equal(await unassignedCode.count(), 0);
+    }
   } finally {
     holdDetails?.resolve();
     holdImage?.resolve();

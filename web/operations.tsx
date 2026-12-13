@@ -63,6 +63,7 @@ import {
   toast,
   when,
 } from "./ui";
+import { useCurrentPage } from "./use-current-page";
 import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
 
@@ -371,6 +372,7 @@ function SessionDirectory() {
 
 function SessionsContent({ data }: { data: Dashboard }) {
   const { guild, operator, scheduler, serverClock } = useWorkspace();
+  const isCurrent = useCurrentPage();
   const search = useSearch({ strict: false });
   const { pathname, state } = useLocation();
   const router = useRouter();
@@ -558,7 +560,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
           sequence: (last?.sequence ?? 0) + (imported ? 0 : 1),
         }));
       } else toast(message);
-      show();
+      if (!grind || isCurrent()) show();
     } catch (error) {
       if (
         "action" in payload &&
