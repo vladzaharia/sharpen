@@ -6,7 +6,7 @@ on:
         description: Release version X.Y.Z
         type: string
         required: true
-        default: '1.0.0'
+        default: "1.0.0"
       product:
         description: Apps to upload
         type: choice
