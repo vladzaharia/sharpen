@@ -1,7 +1,11 @@
+import type { IceListing } from "../stick-puck/ice-times";
+import type { GameAnnouncement } from "../team/announcements";
 import type { OwnDiscipline } from "../team/discipline-own";
+import type { EventGame } from "../team/events";
 import type { PlayerKind, SkaterPosition } from "../team/positions";
 import type { RuleGroup, RuleLink } from "../team/rules/catalogue";
 import type { RuleTopic } from "../team/rules/seed/types";
+import type { GoalRow } from "../team/scoring";
 import type { WhosIn } from "../team/whos-in";
 import type { Membership } from "./registration";
 
@@ -45,6 +49,8 @@ export type GameResultView = {
   unofficial: boolean;
   goalsFor: number | null;
   goalsAgainst: number | null;
+  decidedIn?: string | null;
+  forfeit?: boolean;
   mvp: string | null;
   /** Player app game fields: the MVP's person id and jersey number, on the game screen only; absent for someone only asked to sub. */
   mvpPersonId?: string | null;
@@ -60,6 +66,7 @@ export type PlayerGameRow = {
   /** Path of the opponent's stored logo, or null. */
   opponentLogo: string | null;
   kind: string;
+  home?: boolean | null;
   startsAt: number;
   endsAt: number;
   timeZone: string;
@@ -128,6 +135,8 @@ export type PlayerGuest =
 export type PlayerAsk = PlayerInvitation & { game: PlayerGameRow };
 
 export type Hero = {
+  events?: TeamEvent[];
+  announcements?: GameAnnouncement[];
   stage: HeroStage;
   game: PlayerGameRow;
   /** Skater and goalie counts, from week stage on. */
@@ -142,10 +151,13 @@ export type Hero = {
   until: number | null;
   /** Player app fields: my place in the published lineup of a game not yet final; null with no published lineup, no place on the ice, or when I am only asked to sub. */
   lineup?: {
+    /** My published slot only. Older clients may have cached a line without it. */
+    slot?: string;
     /** "L2", "D1", "G1". */
     label: string;
     /** The others on my line or pair. */
     mates: {
+      slot?: string;
       personId: string;
       name: string;
       numeral: string;
@@ -155,7 +167,29 @@ export type Hero = {
   } | null;
 };
 
+/** A personal view for both calendars. The member lists stay in Workshop. */
+export type PlayerIce = {
+  from: string;
+  to: string;
+  now: number;
+  timeZone: string;
+  iceTimeZone: string | null;
+  areaName: string | null;
+  status: "available" | "off" | "unconfigured" | "unavailable";
+  types: IceListing["kind"][];
+  sessions: IceSession[];
+  arenas: {
+    rinkId: string;
+    name: string;
+    region?: string;
+    listings: IceListing[];
+  }[];
+  regions: { id: string; name: string }[];
+};
+
 export type IceSession = {
+  /** A Home pick carries its own source. Calendar shares one per rink and kind. */
+  source?: { url: string; areaName: string; timeZone: string };
   key: string;
   kind: "stick-puck" | "drop-in";
   /** "Stick and Puck" or "Drop in". */
@@ -187,8 +221,14 @@ export type IceSession = {
 };
 
 export type TeamEvent = {
+  gameId?: string | null;
+  game?: EventGame | null;
   id: string;
   teamId: string;
+  teamName?: string;
+  timeZone?: string;
+  /** Use as expectedVersion for event-answer. Absent in older cached views. */
+  myAnswerVersion?: number | null;
   title: string;
   startsAt: number;
   endsAt: number;
@@ -242,7 +282,7 @@ export type GamesSegment = "upcoming" | "results" | "leaders";
 
 export type SkipGame = Pick<
   PlayerGameRow,
-  "id" | "teamId" | "teamName" | "opponent" | "startsAt" | "timeZone"
+  "id" | "teamId" | "teamName" | "kind" | "opponent" | "startsAt" | "timeZone"
 > & {
   version: number | null;
   published: boolean;
@@ -340,13 +380,8 @@ export type PlayerGame = GameDayFlag & {
       pim?: number;
     }[];
     goals: string[];
-    /** Player app game fields: our goals in order, one row each. `period` is null for overtime and a goal with no period. */
-    goalRows?: {
-      period: number | null;
-      time: string | null;
-      scorer: string;
-      assists: string[];
-    }[];
+    /** Our goals in sheet order. Older replies can carry just `goals`. */
+    goalRows?: GoalRow[];
   } | null;
   /** Player app game fields: the published lineup as told; null with none, or for someone only asked to sub. */
   lineup?: {
@@ -368,6 +403,8 @@ export type OpponentLine = {
 };
 
 export type LineupSlot = {
+  /** The published position, absent on older responses. */
+  slot?: string;
   personId: string;
   name: string;
   numeral: string | null;
@@ -415,6 +452,7 @@ export type PlayerProfile = GameDayFlag & {
     result?: "won" | "lost" | "tied" | null;
     /** Profile fields: path of the opponent's stored logo, or null. */
     opponentLogo?: string | null;
+    opponentColor?: string | null;
   }[];
   /** The next game of a team we share, with their answer to it. */
   nextTogether: {
@@ -429,6 +467,7 @@ export type PlayerProfile = GameDayFlag & {
 
 /** A team of mine with my own role and jersey number there. */
 export type MyTeam = PlayerTeam & {
+  color?: string;
   role: "captain" | "alternate" | null;
   numeral: string;
   /** Path of the team's stored logo, or null. */
@@ -453,6 +492,7 @@ export type PlayerRegistration = {
 
 /** A league roster entry that may be me, as Discord's Is this you? shows it. */
 export type LeagueSuggestion = {
+  color?: string;
   /** The league player's id: what `league-claim` and `league-not-me` send. */
   target: string;
   name: string;
@@ -471,6 +511,7 @@ export type LeagueSuggestion = {
 
 /** A team whose league roster has my linked player while I hold none of its roles. */
 export type AccessAsk = {
+  color?: string;
   teamId: string;
   teamName: string;
   logo: string | null;
@@ -543,6 +584,7 @@ export type ScheduleItem =
   | { type: "event"; startsAt: number; event: TeamEvent };
 
 export type PlayerSchedule = GameDayFlag & {
+  teams: PlayerTeam[];
   from: string;
   to: string;
   items: ScheduleItem[];
@@ -573,6 +615,7 @@ export type PlayerReply =
   | PlayerProfile
   | PlayerMe
   | PlayerSchedule
+  | PlayerIce
   | PlayerSharpening
   | PlayerRules;
 
@@ -606,6 +649,7 @@ export type PlayerView =
   | "person"
   | "me"
   | "schedule"
+  | "ice"
   | "sharpening"
   | "rules";
 
@@ -614,6 +658,8 @@ export type PlayerView =
 export type SharpeningHollowRef = { id: string; label: string };
 /** The game a session is tied to for this player, from their own offer. */
 export type SharpeningGame = {
+  teamColor: string;
+  opponentColor: string | null;
   id: string;
   teamId: string;
   teamName: string;

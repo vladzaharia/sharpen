@@ -2,7 +2,12 @@ import { Temporal } from "@js-temporal/polyfill";
 import { lockerRoomName, NO_SHOW } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
-import { type AnswerRow, isLate, leavesEarly } from "../team/availability";
+import {
+  type AnswerRow,
+  isLate,
+  leavesEarly,
+  seated,
+} from "../team/availability";
 import {
   type CardGame,
   GAME_SQL,
@@ -12,6 +17,7 @@ import {
 } from "../team/card";
 import { spotLine } from "../team/dm-messages";
 import { type Duty, dutiesHeldBy, dutiesOn, gameDuties } from "../team/duties";
+import { playerGameExtras } from "../team/game-extras";
 import { teamMembership } from "../team/league/matching";
 import { answersOf, clashingGames, outOtherLabel } from "../team/my-games";
 import { placeLine } from "../team/place";
@@ -20,12 +26,11 @@ import type { Rank } from "../team/ranks";
 import {
   mvpNames,
   RESULT_WAIT,
-  resultGame,
   resultSummary,
   scoreWords,
-  sheetOf,
 } from "../team/result";
 import {
+  type PublishedSlot,
   publishedSpots,
   readRoster,
   type Spot,
@@ -34,6 +39,7 @@ import {
   slotOrder,
   slotPosition,
 } from "../team/roster";
+import { standing } from "../team/standing";
 import {
   currentSeason,
   type GameLine,
@@ -42,6 +48,7 @@ import {
   gameStats,
   leaders,
 } from "../team/stats";
+import { fixtureHome, teamMarks } from "../team/team-marks";
 import { ASK_STOP_BEFORE } from "../team/timing";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
 import { people, whoIsIn } from "../team/whos-in";
@@ -88,6 +95,8 @@ export type PlayerCtx = {
   sharpeningOn?: boolean;
   /** False while the Team module is off; unset reads as on. */
   teamOn?: boolean;
+  /** False when the Ice times module did not start or was switched off. */
+  iceOn?: boolean;
 };
 
 export const DAY = 86400;
@@ -205,36 +214,40 @@ type RowFacts = {
   app: AppFacts;
 };
 
+const confirmedIn = (answer?: AnswerRow) =>
+  answer?.status === "in" && !answer.reconfirm && answer.wait_seq === null;
+
 /** The reads behind `gameRow`, one query per kind over every game listed. */
 export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
   const { sql, personId, now } = ctx;
   const ids = rows.map((row) => row.id);
-  const finals = rows.filter((row) => stateOf(row, now) === "final");
+  const finalIds = rows
+    .filter((row) => !row.guest && stateOf(row, now) === "final")
+    .map((row) => row.id);
   const none = {
     answers: new Map(),
     duties: new Map(),
     spots: new Map(),
-    mvps: mvpNames(
-      sql,
-      finals.map((row) => row.id),
-    ),
+    mvps: mvpNames(sql, finalIds),
     noShows: new Set<string>(),
     clashes: new Map<string, CardGame>(),
-    app: appFacts(ctx, rows),
+    app: appFacts(ctx, rows, finalIds),
   };
   if (!personId || rows.length === 0) return none;
   const answers = answersOf(sql, personId, rows);
   const marks = (list: readonly string[]) => list.map(() => "?").join(",");
-  const finalIds = finals.map((row) => row.id);
+  const spots = publishedSpots(
+    sql,
+    ids.filter((id) => confirmedIn(answers.get(id))),
+    personId,
+  );
+  if (spots.size)
+    for (const id of standing(sql, personId).covered) spots.delete(id);
   return {
     ...none,
     answers,
     duties: dutiesHeldBy(sql, rows, personId),
-    spots: publishedSpots(
-      sql,
-      ids.filter((id) => answers.get(id)?.status === "in"),
-      personId,
-    ),
+    spots,
     noShows: new Set(
       finalIds.length === 0
         ? []
@@ -272,8 +285,7 @@ export function gameRow(
   const place =
     mine?.wait_seq != null ? waitlistFor(sql, row.id, personId) : null;
   const duties = guest ? [] : (facts.duties.get(row.id) ?? []);
-  const spot =
-    mine?.status === "in" && !reconfirm ? facts.spots.get(row.id) : undefined;
+  const spot = facts.spots.get(row.id);
   const state = stateOf(row, now);
   const words = scoreWords(row);
   const clashing =
@@ -287,6 +299,7 @@ export function gameRow(
     opponent: row.opponent,
     opponentLogo: opponentLogoPath(ctx.core, row),
     kind: row.kind,
+    home: fixtureHome(row),
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     timeZone: row.time_zone,
@@ -327,6 +340,8 @@ export function gameRow(
             unofficial: words?.unofficial ?? false,
             goalsFor: row.goals_for,
             goalsAgainst: row.goals_against,
+            decidedIn: row.decided_in,
+            forfeit: row.status === "forfeit",
             mvp: guest ? null : (facts.mvps.get(row.id) ?? null),
           }
         : null,
@@ -482,6 +497,7 @@ function heroOf(ctx: PlayerCtx, row: Row): Hero | null {
   if (!found) return null;
   return {
     stage: found.stage,
+    ...playerGameExtras(ctx.sql, ctx, row.id),
     game: gameRow(ctx, row),
     counts: countsOf(ctx, row, found.stage),
     lockerRoom: row.locker_room?.trim()
@@ -489,7 +505,10 @@ function heroOf(ctx: PlayerCtx, row: Row): Hero | null {
       : null,
     jersey: (row.jersey as "dark" | "light" | null) ?? null,
     until: found.until,
-    lineup: lineupFor(ctx, row, !!row.guest || notOnTeam(ctx, row.team_id)),
+    lineup:
+      row.guest || notOnTeam(ctx, row.team_id)
+        ? null
+        : lineupFor(ctx, row, playerSlots(ctx, row)),
   };
 }
 
@@ -506,14 +525,27 @@ export function heroFor(
     LIMIT,
   );
   let first: Row | undefined;
+  const today: Row[] = [];
   for (const row of candidates) {
+    if (today[0] && row.starts_at !== today[0].starts_at) break;
     const stage = heroStage(row, ctx.now)?.stage;
     if (!stage) continue;
     first ??= row;
-    if (stage === "day" || stage === "started") return heroOf(ctx, row);
+    if (stage === "day" || stage === "started") today.push(row);
     if (stage === "week" || stage === "far") break;
   }
-  return first ? heroOf(ctx, first) : null;
+  // Only simultaneous game-day starts need a tie-break. Preserve ID order
+  // between two confirmed seats or when neither game has one.
+  if (today.length > 1 && ctx.personId) {
+    const answers = answersOf(ctx.sql, ctx.personId, today);
+    const seat = today.find(
+      (row) =>
+        row.guest?.state === "accepted" || confirmedIn(answers.get(row.id)),
+    );
+    if (seat) return heroOf(ctx, seat);
+  }
+  const selected = today[0] ?? first;
+  return selected ? heroOf(ctx, selected) : null;
 }
 
 // Player app fields
@@ -528,39 +560,23 @@ type AppFacts = {
   lines: Map<string, GameLine>;
 };
 
-const logoPath = (emojiId: string | null | undefined) =>
-  emojiId ? `/team-logos/${emojiId}.png` : null;
-
 /** What the extra row fields need, one query per kind over every game listed. */
-function appFacts(ctx: PlayerCtx, rows: readonly Row[]): AppFacts {
+function appFacts(
+  ctx: PlayerCtx,
+  rows: readonly Row[],
+  finalIds: readonly string[],
+): AppFacts {
   const { sql, personId, now } = ctx;
   const marks = (list: readonly string[]) => list.map(() => "?").join(",");
   const out: AppFacts = {
-    teams: new Map(),
+    teams: teamMarks(
+      sql,
+      rows.flatMap((row) => [row.team_id, row.opponent_team_id]),
+    ),
     dutyCounts: new Map(),
     lines: new Map(),
   };
   if (rows.length === 0) return out;
-  const teamIds = [
-    ...new Set(
-      rows.flatMap((r) =>
-        r.opponent_team_id ? [r.team_id, r.opponent_team_id] : [r.team_id],
-      ),
-    ),
-  ];
-  for (let at = 0; at < teamIds.length; at += ID_BATCH) {
-    const chunk = teamIds.slice(at, at + ID_BATCH);
-    for (const t of sql
-      .exec<{ id: string; logo_emoji_id: string | null; label_color: string }>(
-        `SELECT id, logo_emoji_id, label_color FROM teams WHERE id IN (${marks(chunk)})`,
-        ...chunk,
-      )
-      .toArray())
-      out.teams.set(t.id, {
-        logo: logoPath(t.logo_emoji_id),
-        color: t.label_color,
-      });
-  }
   const open = rows.filter((r) => {
     const state = stateOf(r, now);
     return (
@@ -589,13 +605,8 @@ function appFacts(ctx: PlayerCtx, rows: readonly Row[]): AppFacts {
         });
     }
   }
-  const finals = rows.filter((r) => stateOf(r, now) === "final");
-  if (personId && finals.length)
-    out.lines = gameLines(
-      sql,
-      personId,
-      finals.map((r) => r.id),
-    );
+  if (personId && finalIds.length)
+    out.lines = gameLines(sql, personId, finalIds);
   return out;
 }
 
@@ -622,12 +633,23 @@ const notOnTeam = (ctx: PlayerCtx, teamId: string) =>
     (m) => m.personId === ctx.personId && (m.discord || m.league || m.manual),
   );
 
-/** My line or pair and the goalie from the lineup the players were told; never a draft. */
-function lineupFor(ctx: PlayerCtx, row: Row, hidden: boolean): Hero["lineup"] {
-  if (hidden || !ctx.personId || row.status !== "scheduled") return null;
+/** Keep the published positions until the captain updates them. A current
+ * answer can withdraw a player, but never reveal a staged replacement. */
+function playerSlots(ctx: PlayerCtx, row: Row) {
   const roster = readRoster(ctx.sql, row.id);
   if (roster?.state !== "published" || !roster.publishedSlots) return null;
-  const filled = roster.publishedSlots;
+  if (row.status !== "scheduled") return roster.publishedSlots;
+  const playing = seated(ctx.sql, row.id);
+  return roster.publishedSlots.filter((slot) => playing.has(slot.personId));
+}
+
+/** My line or pair and the goalie from the lineup the players were told; never a draft. */
+function lineupFor(
+  ctx: PlayerCtx,
+  row: Row,
+  filled: PublishedSlot[] | null,
+): Hero["lineup"] {
+  if (!filled || !ctx.personId || row.status !== "scheduled") return null;
   const mine = filled.find((s) => s.personId === ctx.personId);
   if (!mine) return null;
   const kind = slotKind(mine.slot);
@@ -646,6 +668,7 @@ function lineupFor(ctx: PlayerCtx, row: Row, hidden: boolean): Hero["lineup"] {
           )
           .sort((a, b) => slotOrder(a.slot, b.slot))
           .map((s) => ({
+            slot: s.slot,
             personId: s.personId,
             name: names.get(s.personId)?.name ?? "Player",
             numeral: names.get(s.personId)?.number ?? "",
@@ -653,6 +676,7 @@ function lineupFor(ctx: PlayerCtx, row: Row, hidden: boolean): Hero["lineup"] {
           }));
   const starter = filled.find((s) => s.slot === "G1");
   return {
+    slot: mine.slot,
     label: `${kind === "line" ? "L" : kind === "pair" ? "D" : "G"}${n}`,
     mates,
     goalie: starter
@@ -678,9 +702,9 @@ function leadersWithPeople(ctx: PlayerCtx, found: ReturnType<typeof leaders>) {
   };
 }
 
-/** The seasons stats are kept for on these teams, newest first, and the one being read. */
-function seasonsFor(ctx: PlayerCtx, teamIds: string[], season: string | null) {
-  if (teamIds.length === 0) return { seasons: [], season };
+/** The seasons stats are kept for on these teams, newest first. */
+function seasonsFor(ctx: PlayerCtx, teamIds: string[]) {
+  if (teamIds.length === 0) return [];
   const seen = new Set<string>();
   const seasons = ctx.sql
     .exec<{
@@ -702,7 +726,7 @@ function seasonsFor(ctx: PlayerCtx, teamIds: string[], season: string | null) {
       seen.add(id);
       return [{ id, name: r.name || r.season_ref }];
     });
-  return { seasons, season };
+  return seasons;
 }
 
 export function playerTeams(
@@ -732,7 +756,7 @@ export function skipChoices(
         source: string | null;
       }
     >(
-      `SELECT g.id, g.team_id AS teamId, t.name AS teamName, g.opponent,
+      `SELECT g.id, g.team_id AS teamId, t.name AS teamName, g.kind, g.opponent,
       g.starts_at AS startsAt, g.time_zone AS timeZone,
       a.version, a.status, a.source
     FROM games g JOIN teams t ON t.id=g.team_id
@@ -806,11 +830,15 @@ export function gamesView(
   if (segment === "leaders") {
     const teamId = team?.id ?? teams[0]?.id;
     if (!teamId) return base;
-    const season = params.season ?? currentSeason(ctx.sql, teamId);
-    const found = leaders(ctx.sql, teamId, season);
+    const seasons = seasonsFor(ctx, [teamId]);
+    const selected = params.season || currentSeason(ctx.sql, teamId);
+    const season =
+      seasons.find((s) => s.id === selected)?.id ?? seasons[0]?.id ?? null;
+    const found = leaders(ctx.sql, teamId, season ?? "");
     return {
       ...base,
-      ...seasonsFor(ctx, [teamId], season),
+      seasons,
+      season,
       leaders: { teamId, ...leadersWithPeople(ctx, found) },
     };
   }
@@ -819,10 +847,14 @@ export function gamesView(
       ctx,
       { teams, includeSubAsks: true },
       `((games.starts_at > ? AND games.status IN ('scheduled','postponed','cancelled'))
+        OR (games.status = 'scheduled' AND games.ends_at > ?
+          AND games.team_id IN (SELECT value FROM json_each(?)))
         OR (games.status = 'scheduled' AND MAX(games.starts_at, games.ends_at) + ? > ?
           AND games.id IN (SELECT a.game_id ${invited} AND p.state = 'accepted')))
         ${only} ORDER BY games.starts_at, games.id LIMIT ?`,
       ctx.now,
+      ctx.now,
+      JSON.stringify(teams.map((t) => t.id)),
       RESULT_WAIT,
       ctx.now,
       ctx.personId ?? "",
@@ -836,21 +868,20 @@ export function gamesView(
       skip: skipChoices(ctx, team ? [team] : teams),
     };
   }
+  const seasons = seasonsFor(ctx, team ? [team.id] : teams.map((t) => t.id));
+  const season = seasons.find((s) => s.id === params.season)?.id ?? null;
   const rows = gamesOf(
     ctx,
     { teams, includeSubAsks: true },
-    `games.status IN ('final','forfeit')${only}${params.season ? SEASON_OF : ""} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
+    `games.status IN ('final','forfeit')${only}${season ? SEASON_OF : ""} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
     ...args,
-    ...(params.season ? [params.season] : []),
+    ...(season ? [season] : []),
     LIMIT,
   );
   return {
     ...base,
-    ...seasonsFor(
-      ctx,
-      team ? [team.id] : teams.map((t) => t.id),
-      params.season ?? null,
-    ),
+    seasons,
+    season,
     games: gameRows(ctx, rows),
   };
 }
@@ -870,6 +901,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
   const names = people(ctx.sql);
   const viewer = ctx.personId ?? "";
   const who = whoIsIn(ctx.sql, id, viewer, row.guest ? "counts" : undefined);
+  const published = who.viewerIsSub ? null : playerSlots(ctx, row);
   // Someone only asked to sub does not see who holds the duties.
   const duties = (who.viewerIsSub ? [] : gameDuties(ctx.sql, id)).map((d) => {
     const mine = viewer !== "" && d.personId === viewer;
@@ -882,7 +914,8 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
     };
   });
   const final = stateOf(row, ctx.now) === "final";
-  const summary = final && !who.viewerIsSub ? resultSummary(ctx.sql, id) : null;
+  const summary =
+    final && !who.viewerIsSub ? resultSummary(ctx.sql, id, viewer) : null;
   const stats =
     final && !who.viewerIsSub
       ? gameStats(ctx.sql, id, viewer ? { ownPim: viewer } : {})
@@ -903,6 +936,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
         : gameRowView,
     hero: {
       stage,
+      ...playerGameExtras(ctx.sql, ctx, row.id),
       game: gameRowView,
       counts: countsOf(ctx, row, stage),
       lockerRoom: row.locker_room?.trim()
@@ -910,7 +944,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
         : null,
       jersey: (row.jersey as "dark" | "light" | null) ?? null,
       until: heroStage(row, ctx.now)?.until ?? null,
-      lineup: lineupFor(ctx, row, who.viewerIsSub),
+      lineup: lineupFor(ctx, row, published),
     },
     whoIsIn: who,
     duties,
@@ -931,10 +965,10 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       ? {
           ...playedExtras(ctx, stats),
           goals: summary?.goals ?? [],
-          goalRows: goalRowsOf(ctx, id),
+          goalRows: summary?.goalRows ?? [],
         }
       : null,
-    lineup: who.viewerIsSub ? null : publishedLines(ctx, id),
+    lineup: published ? publishedLines(ctx, published) : null,
     rink: row.rink.trim(),
     opponent:
       who.viewerIsSub || ctx.rank(row.team_id) === null
@@ -954,20 +988,20 @@ const mvpPerson = (sql: Sql, gameId: string) =>
     .toArray()[0]?.person_id ?? null;
 
 /** The published lineup as the players were told it; never a draft or staged changes. */
-function publishedLines(ctx: PlayerCtx, gameId: string): PlayerGame["lineup"] {
-  const roster = readRoster(ctx.sql, gameId);
-  if (roster?.state !== "published" || !roster.publishedSlots) return null;
+function publishedLines(
+  ctx: PlayerCtx,
+  slots: PublishedSlot[],
+): PlayerGame["lineup"] {
   const names = people(ctx.sql);
   const placed = (slot: string, personId: string): LineupSlot => ({
+    slot,
     personId,
     name: names.get(personId)?.name ?? "Player",
     numeral: names.get(personId)?.number || null,
     position: slotPosition(slot) === "X" ? null : slotPosition(slot),
     mine: personId === ctx.personId,
   });
-  const filled = [...roster.publishedSlots].sort((a, b) =>
-    slotOrder(a.slot, b.slot),
-  );
+  const filled = [...slots].sort((a, b) => slotOrder(a.slot, b.slot));
   const lines = new Map<string, LineupSlot[]>();
   for (const s of filled) {
     const kind = slotKind(s.slot);
@@ -981,24 +1015,6 @@ function publishedLines(ctx: PlayerCtx, gameId: string): PlayerGame["lineup"] {
       .filter((s) => slotKind(s.slot) === "goal")
       .map((s) => placed(s.slot, s.personId)),
   };
-}
-
-/** Our goals of a final game as rows, with the same names the plain strings use. */
-function goalRowsOf(ctx: PlayerCtx, gameId: string) {
-  const game = resultGame(ctx.sql, gameId);
-  const sheet = game ? sheetOf(ctx.sql, game) : null;
-  const name = (ref: string | null) =>
-    (ref && sheet?.players.get(ref)?.name) ||
-    ref?.replace(/^name:/, "") ||
-    "Unknown";
-  return (sheet?.goals ?? [])
-    .filter((goal) => goal.ours)
-    .map((goal) => ({
-      period: /^[123]$/.test(goal.period) ? Number(goal.period) : null,
-      time: goal.clock || null,
-      scorer: name(goal.scorer),
-      assists: goal.assists.map(name),
-    }));
 }
 
 /** Numeral and first position per person for the who-played rows. */

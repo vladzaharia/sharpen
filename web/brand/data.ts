@@ -6,7 +6,6 @@ export { IceSheet } from "./ice-sheet";
 export {
   countRoll,
   MOTION,
-  motionClass,
   play,
   prefersReducedMotion,
 } from "./motion";

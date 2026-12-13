@@ -43,8 +43,11 @@ export type InitState = {
   status: "queued" | "done" | "failed";
   at: number;
   error?: string;
-  /** The `check` step's answer: each set slot's health. */
+  /** Older checks kept role and channel health together, hiding one of the two Captains checks. */
   slots?: Record<string, string>;
+  roles?: Record<string, string>;
+  /** The actual posting destination, including a channel inherited from another setting. */
+  destinations?: Record<string, string>;
 };
 
 const KEY = "onboarding";

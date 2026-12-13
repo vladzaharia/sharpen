@@ -1,5 +1,5 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import {
   ApiError,
   type Dashboard,
@@ -7,29 +7,56 @@ import {
   type SettingsData,
   settingsQuery,
 } from "./client";
-import { Failure, Pending } from "./ui";
+import { accessLost } from "./query-client";
+import { Failure, Pending, useRecoveryFocus } from "./ui";
 import { SignIn, useWorkspace } from "./workspace";
+
+export function QueryFailure({
+  error,
+  action,
+  accessAction,
+  ...props
+}: ComponentProps<typeof Failure> & { accessAction?: ReactNode }) {
+  const blocked = accessLost(error);
+  const root = useRecoveryFocus(blocked);
+  if (!blocked) return <Failure error={error} action={action} {...props} />;
+  return (
+    <div ref={root} tabIndex={-1}>
+      <Failure
+        error={error}
+        action={
+          accessAction ??
+          (error instanceof ApiError && error.status === 401 ? (
+            <SignIn />
+          ) : (
+            action
+          ))
+        }
+        {...props}
+      />
+    </div>
+  );
+}
 
 export function QueryContent<T>({
   query,
   children,
+  accessAction,
 }: {
   query: UseQueryResult<T, Error>;
+  accessAction?: ReactNode;
   children: (data: T) => ReactNode;
 }) {
   const failure = query.isError && (
-    <Failure
+    <QueryFailure
       error={query.error}
       retry={() => void query.refetch()}
-      action={
-        query.error instanceof ApiError && query.error.status === 401 ? (
-          <SignIn />
-        ) : undefined
-      }
+      accessAction={accessAction}
     />
   );
   if (query.isPending) return <Pending page />;
-  if (query.isError && query.data === undefined) return failure;
+  if (query.isError && (query.data === undefined || accessLost(query.error)))
+    return failure;
   return (
     <>
       {failure}

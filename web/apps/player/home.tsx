@@ -1,36 +1,30 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChartNoAxesColumn, DoorOpen, Shirt } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { GAME_STATS, NO_GOALIE } from "../../../src/copy";
-import {
-  CapacityTicks,
-  FactsRow,
-  GameHero,
-  JerseyDisc,
-  motionClass,
-  play,
-  SegmentScore,
-  SegmentTime,
-} from "../../brand";
+import { ArrowRight, ChevronRight } from "lucide-react";
+import { lazy, useEffect, useRef } from "react";
+import { NO_GOALIE } from "../../../src/copy";
+import { moduleOn } from "../../../src/core/module-registry";
+import { JerseyDisc, rinkPositionForSlot, useChangeMotion } from "../../brand";
+import { rinkPositionName } from "../../brand/rink";
 import { playerPaths } from "../../routes";
-import { Badge, Failure, Panel } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { useSessionClock } from "../../session-clock";
+import { Badge, Failure, focusAfterDialog } from "../../ui";
+import { useWorkspace } from "../../workspace";
 import {
   type Hero,
   homeQuery,
-  meQuery,
   type PlayerHome,
+  type Read,
   type StreamItem,
 } from "./api";
-import { PlayerApp } from "./app";
+import { PlayerApp, usePlayerIdentity } from "./app";
+import { GameExtras, linkedEvents } from "./game-extras";
+import { GameDetailsLink } from "./game-link";
+import { GameReply } from "./game-reply";
+import { MatchContent, Matchup, PlayerPlace, useMatchup } from "./matchup";
 import { NoGames } from "./no-games";
 import {
   ClashLine,
-  clock,
-  DutyLine,
-  dateShort,
-  GameAnswer,
   GameClock,
   GameStatusBadge,
   GuestGame,
@@ -38,23 +32,18 @@ import {
   LateControl,
   myLineWords,
   OfferRows,
-  opponentTeam,
-  ownTeam,
+  PlayerDuties,
   PlayerLoading,
-  PuckDrop,
+  playerSearch,
   plural,
-  previousTime,
+  profileTeams,
   Reconfirm,
-  relativeDay,
   StreamRow,
-  splitClock,
-  TimeChangedBadge,
+  SubReply,
   useAnswerer,
   useGameStarted,
-  useNow,
-  waitlistWords,
+  WaitlistLine,
 } from "./shared";
-import "./css/home.css";
 
 type Lineup = NonNullable<Hero["lineup"]>;
 
@@ -62,182 +51,175 @@ type Lineup = NonNullable<Hero["lineup"]>;
 function dutyFact(row: Hero["game"]) {
   const count = row.dutyCount;
   if (!count || count.total === 0) return null;
-  return count.covered >= count.total
-    ? "All duties covered."
-    : `${plural(count.covered, "duty", "duties")} covered of ${count.total}.`;
+  return `${count.covered} of ${count.total} covered`;
 }
 
-function GoalieRow({ lineup }: { lineup: Lineup }) {
-  const goalie = lineup.goalie;
-  if (!goalie) return null;
+function GameLink({ row }: { row: Hero["game"] }) {
   return (
-    <div
-      className={`player-lineup__row player-lineup__row--goalie ${motionClass.enter}`}
+    <GameDetailsLink
+      className="player-hero__game button button--quiet"
+      origin="home"
+      gameId={row.id}
     >
-      {goalie.numeral ? (
-        <span className={`player-lineup__disc ${motionClass.pop}`}>
-          <JerseyDisc number={goalie.numeral} size={24} />
-        </span>
-      ) : null}
-      <span className="player-lineup__who">
-        <span className="player-lineup__label">In goal</span>
-        <b>{goalie.name}</b>
-      </span>
-    </div>
+      Game details <ArrowRight size={17} aria-hidden />
+    </GameDetailsLink>
   );
 }
 
-/** The ice card: answer, headcount, my spot, running late, and the receipt of a saved answer. */
 function IceCard({ hero }: { hero: Hero }) {
-  const row = hero.game;
+  const { game: row, counts, lineup } = hero;
   const { value, busy, isBusy, receipt, answer, runningLate, onTime, dialog } =
-    useAnswerer(row);
-  const counts = hero.counts;
+    useAnswerer(row, "inline");
+  const { state } = useMatchup(row, hero.stage);
+  const started = useGameStarted(row, true) || state !== "scheduled";
+  const ended = state === "ended";
   const skaters = counts?.skaters;
-  // One answer for "no goalie": the lineup's goalie counts as one.
-  const noGoalie = counts
-    ? counts.goalies.in === 0 && !hero.lineup?.goalie
-    : false;
-  const day = hero.stage === "day";
-  const waitlist = waitlistWords(row);
-  const lineup = hero.lineup ?? null;
-  const dutyLine = dutyFact(row);
-  const lateButton =
-    !row.guest && !row.reconfirm && day && value === "in" ? (
-      <LateControl
-        row={row}
-        busy={isBusy("running-late")}
-        runningLate={runningLate}
-        onTime={onTime}
-      />
-    ) : null;
-  const receiptNode = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (receipt && receiptNode.current) play(receiptNode.current, "receipt");
-  }, [receipt]);
+  const noGoalie = !ended && counts?.goalies.in === 0 && !lineup?.goalie;
+  const ref = useChangeMotion<HTMLParagraphElement>(
+    receipt ?? undefined,
+    "receipt",
+  );
   return (
     <section
       className="player-ice"
-      aria-label={row.guest ? "Your spot" : "Your answer"}
+      aria-label={row.guest || started ? "Your spot" : "Your answer"}
     >
       {row.guest ? (
-        <GuestGame row={row} />
-      ) : row.reconfirm ? (
-        <Reconfirm row={row} />
-      ) : hero.stage === "started" ? null : (
-        <GameAnswer value={value} busy={busy} answer={answer} />
+        !ended && <GuestGame row={row} />
+      ) : (
+        <PlayerPlace
+          row={row}
+          lineup={lineup}
+          reply={
+            !started &&
+            !row.reconfirm && (
+              <GameReply row={row} value={value} busy={busy} answer={answer} />
+            )
+          }
+        >
+          {!started &&
+            !row.reconfirm &&
+            hero.stage === "day" &&
+            value === "in" && (
+              <LateControl
+                row={row}
+                busy={isBusy("running-late")}
+                runningLate={runningLate}
+                onTime={onTime}
+              />
+            )}
+        </PlayerPlace>
       )}
-      {skaters?.max ? (
-        <CapacityTicks
-          label="Skaters"
-          filled={skaters.in}
-          capacity={skaters.max}
-        />
-      ) : skaters ? (
-        <p className="player-count">
-          Skaters <b>{skaters.in}</b> in
+      {!started && !row.guest && <WaitlistLine row={row} />}
+      {!started && !row.guest && row.reconfirm && <Reconfirm row={row} />}
+      {!started && !row.guest && <ClashLine row={row} />}
+      <div className="player-ice__summary">
+        <p className="player-count" ref={ref} aria-live="polite">
+          {receipt ??
+            (skaters ? (
+              <>
+                {skaters.max && !ended
+                  ? `${skaters.in} of ${skaters.max} skaters`
+                  : plural(skaters.in, "skater")}
+                {noGoalie ? (
+                  <Badge tone="warning">{NO_GOALIE}</Badge>
+                ) : (
+                  counts &&
+                  counts.goalies.in > 0 && (
+                    <span>· {plural(counts.goalies.in, "goalie")}</span>
+                  )
+                )}
+              </>
+            ) : null)}
         </p>
-      ) : null}
-      {noGoalie ? (
-        <p className="player-count">
-          <Badge tone="warning">{NO_GOALIE}</Badge>
-        </p>
-      ) : null}
-      {waitlist ? <p className="player-count">{waitlist}</p> : null}
-      <ClashLine row={row} />
-      {row.duties.map((duty) => (
-        <DutyLine className="player-count" duty={duty} key={duty} />
-      ))}
-      {dutyLine ? <p className="player-count">{dutyLine}</p> : null}
-      {!row.guest && (row.spot || lineup) ? (
-        <div className="player-lineup">
-          <div className="player-lineup__row">
-            <span className={`player-lineup__who ${motionClass.enter}`}>
-              <span className="player-lineup__label">Your spot</span>
-              <b>{row.spot ?? lineup?.label}</b>
-            </span>
-            {lateButton}
-          </div>
-          {lineup ? <GoalieRow lineup={lineup} /> : null}
-        </div>
-      ) : lateButton ? (
-        <div className="player-lineup">
-          <div className="player-lineup__row">
-            <span />
-            {lateButton}
-          </div>
-        </div>
-      ) : null}
-      {receipt ? (
-        <p className="player-note" ref={receiptNode} aria-live="polite">
-          {receipt}
-        </p>
-      ) : null}
-      {hero.stage !== "started" ? dialog : null}
+        <GameLink row={row} />
+      </div>
+      {!started && dialog}
     </section>
   );
 }
 
-/** Started: my line with its mates, the goalie, and how the duties stand. */
-function StartedCard({ hero }: { hero: Hero }) {
+function LinePlayer({
+  player,
+  position,
+  goalie = false,
+}: {
+  player: NonNullable<Lineup["goalie"]>;
+  position: string;
+  goalie?: boolean;
+}) {
   const { guild } = useWorkspace();
-  const me = useQuery({ ...meQuery(guild), retry: false });
-  const lineup = hero.lineup;
-  if (!lineup) return null;
-  const duty = dutyFact(hero.game);
-  const mine = me.data?.numeral;
   return (
-    <ul
-      className="panel player-lineup player-lineup--panel"
-      aria-label="Your line"
+    <li
+      className={
+        goalie
+          ? "player-lineup__row player-lineup__row--goalie"
+          : "player-lineup__row"
+      }
     >
-      <li className={`player-lineup__row ${motionClass.enter}`}>
-        <span className="player-lineup__who">
-          <span className="player-lineup__label">Your line</span>
-          <b>{lineup.label}</b>
-        </span>
-        <span className="player-lineup__mates">
-          {mine ? (
-            <span className={motionClass.pop}>
-              <JerseyDisc number={mine} size={24} variant="me" />
-            </span>
-          ) : null}
-          {lineup.mates.map((mate) =>
-            mate.numeral ? (
-              <span
-                className={motionClass.pop}
-                key={mate.personId}
-                title={mate.name}
-              >
-                <JerseyDisc number={mate.numeral} size={24} />
-              </span>
-            ) : null,
-          )}
-        </span>
-      </li>
-      {lineup.goalie ? (
-        <li>
-          <GoalieRow lineup={lineup} />
-        </li>
-      ) : null}
-      {duty ? (
-        <li className="player-lineup__duties">
-          <p className="player-note">
-            <b>{duty}</b>
-          </p>
-        </li>
-      ) : null}
-    </ul>
+      <Link
+        to={playerPaths.person}
+        search={playerSearch(guild)}
+        params={{ personId: player.personId }}
+      >
+        <JerseyDisc number={player.numeral} />
+        <b>{player.name}</b>
+        <span>{position}</span>
+      </Link>
+    </li>
+  );
+}
+
+function lineupDetails(hero: Hero, viewer: string | null | undefined) {
+  const { lineup } = hero;
+  if (!lineup) return null;
+  const goalie =
+    lineup.goalie?.personId === viewer || lineup.label === "G1"
+      ? null
+      : lineup.goalie;
+  if (!lineup.mates.length && !goalie) return null;
+  return (
+    <section className="player-lineup">
+      <h2>
+        {!lineup.mates.length
+          ? "Lineup"
+          : lineup.label.startsWith("D")
+            ? "Your pair"
+            : "Your line"}
+      </h2>
+      <ul className="player-rows">
+        {lineup.mates.map((mate) => {
+          const role = mate.slot && rinkPositionForSlot(mate.slot);
+          const position = role
+            ? rinkPositionName(role)
+            : ((
+                {
+                  C: "Center",
+                  W: "Wing",
+                  D: "Defense",
+                  LW: "Left wing",
+                  RW: "Right wing",
+                } as Record<string, string>
+              )[mate.position] ?? mate.position);
+          return (
+            <LinePlayer key={mate.personId} player={mate} position={position} />
+          );
+        })}
+        {goalie && <LinePlayer goalie player={goalie} position="In goal" />}
+      </ul>
+    </section>
   );
 }
 
 function FinalCard({ row }: { row: Hero["game"] }) {
-  const { guild } = useWorkspace();
-  const me = useQuery({ ...meQuery(guild), retry: false });
-  const line = row.myLine ?? null;
+  const me = usePlayerIdentity();
+  const line = row.guest ? null : (row.myLine ?? null);
   const words = myLineWords(line);
-  const mvp = row.result?.mvp ?? null;
-  const numeral = me.data?.numeral;
+  const mvp = row.guest ? null : (row.result?.mvp ?? null);
+  const numeral =
+    me.data &&
+    (profileTeams(me.data).find((team) => team.id === row.teamId)?.numeral ||
+      me.data.numeral);
   const points =
     line && !line.goalie && line.points > 0
       ? plural(line.points, "point")
@@ -247,7 +229,7 @@ function FinalCard({ row }: { row: Hero["game"] }) {
       {mvp || words ? (
         <div className="player-duo">
           {mvp ? (
-            <p className={`player-duo__item ${motionClass.enter}`}>
+            <p className="player-duo__item">
               <span>
                 <span className="player-lineup__label">MVP</span>
                 <b>{mvp}</b>
@@ -255,10 +237,10 @@ function FinalCard({ row }: { row: Hero["game"] }) {
             </p>
           ) : null}
           {words ? (
-            <p className={`player-duo__item ${motionClass.enter}`}>
+            <p className="player-duo__item">
               {numeral ? (
-                <span className={motionClass.pop}>
-                  <JerseyDisc number={numeral} size={40} variant="me" />
+                <span>
+                  <JerseyDisc number={numeral} size={44} />
                 </span>
               ) : null}
               <span>
@@ -275,114 +257,10 @@ function FinalCard({ row }: { row: Hero["game"] }) {
             <b>{points}.</b>
           </p>
         ) : null}
-        <Link
-          className="button button--secondary"
-          to={playerPaths.game}
-          params={{ gameId: row.id }}
-          search={scopedSearch({}, guild)}
-        >
-          <ChartNoAxesColumn size={17} aria-hidden /> {GAME_STATS}
-        </Link>
+        <GameLink row={row} />
       </div>
       <GameStatusBadge row={row} />
     </div>
-  );
-}
-
-function HeroBlock({
-  hero,
-  now,
-  serverNow,
-}: {
-  hero: Hero;
-  now: number;
-  serverNow: number;
-}) {
-  const row = hero.game;
-  const { guild } = useWorkspace();
-  const started = useGameStarted(row, true);
-  if (started && hero.stage !== "started")
-    hero = {
-      ...hero,
-      stage: "started",
-      game: { ...row, state: "started", reconfirm: false },
-    };
-  const zone = row.timeZone;
-  const final = hero.stage === "final";
-  const { time, period } = splitClock(clock(row.startsAt, zone));
-  const facts = [
-    hero.lockerRoom ? { icon: DoorOpen, text: hero.lockerRoom } : null,
-    hero.jersey
-      ? {
-          icon: Shirt,
-          text: `${hero.jersey === "dark" ? "Dark" : "Light"} jersey`,
-        }
-      : null,
-  ].filter((fact) => fact !== null);
-  const left = ownTeam(row);
-  const right = opponentTeam(row);
-  const result = row.result;
-  if (final) {
-    return (
-      <section className="player-hero">
-        <GameHero
-          left={left}
-          right={right}
-          top={{ text: `Final · ${dateShort(row.startsAt, zone)}` }}
-          rink={row.place || undefined}
-        >
-          {result &&
-          result.goalsFor !== null &&
-          result.goalsAgainst !== null ? (
-            <SegmentScore home={result.goalsFor} away={result.goalsAgainst} />
-          ) : null}
-        </GameHero>
-        <FinalCard row={row} />
-      </section>
-    );
-  }
-  const topText =
-    hero.stage === "started"
-      ? "Started"
-      : `${relativeDay(row.startsAt, now, zone)} · ${dateShort(row.startsAt, zone)}`.replace(
-          /^(\w{3} \w{3} \d+) · \1$/,
-          "$1",
-        );
-  return (
-    <section className="player-hero">
-      <Link
-        className="player-hero__game"
-        to={playerPaths.game}
-        params={{ gameId: row.id }}
-        search={scopedSearch({}, guild)}
-        aria-label={`${row.teamName} vs ${row.opponent}, ${dateShort(row.startsAt, zone)}`}
-      >
-        <GameHero
-          left={left}
-          right={right}
-          top={{ text: topText }}
-          rink={row.place || undefined}
-          under={
-            row.previousStartsAt ? (
-              <span className="player-moved">
-                <TimeChangedBadge />
-                <s>was {previousTime(row, zone)}</s>
-              </span>
-            ) : hero.stage === "day" ? (
-              <PuckDrop startsAt={row.startsAt} serverNow={serverNow} />
-            ) : undefined
-          }
-        >
-          <SegmentTime time={time} period={period} />
-        </GameHero>
-      </Link>
-      {facts.length ? <FactsRow items={facts} /> : null}
-      {hero.stage === "started" && hero.lineup ? (
-        <StartedCard hero={hero} />
-      ) : (
-        <IceCard hero={hero} />
-      )}
-    </section>
   );
 }
 
@@ -399,34 +277,76 @@ function streamKey(item: StreamItem) {
   }
 }
 
-function HomeBody({ data }: { data: PlayerHome }) {
+function HomeBody({ data }: { data: Read<PlayerHome> }) {
   const { guild } = useWorkspace();
-  const now = useNow(data.now);
+  const now = Math.floor(
+    useSessionClock(
+      data.stream.flatMap((item) =>
+        item.kind === "ice" ? [item.session] : [],
+      ),
+      data.timeZone,
+      data.serverClock,
+      30,
+    ),
+  );
+  // A removed pick also removes the control the sheet would return to.
+  const focused = useRef<HTMLElement | null>(null);
+  const more = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!focused.current || focused.current.isConnected) return;
+    focused.current = null;
+    if (document.activeElement === document.body)
+      return focusAfterDialog(
+        () => more.current ?? document.getElementById("app-content"),
+      );
+  });
   const hero = data.hero;
-  const heroId = hero && hero.stage !== "final" ? hero.game.id : null;
+  const featured = data.stream.find((item) => item.kind === "ask");
+  const row = hero?.game ?? featured?.ask.game;
+  const related = new Set(
+    hero ? linkedEvents(hero).map((event) => event.id) : [],
+  );
   const acts = data.stream.filter(
     (item) =>
+      item !== featured &&
       !(
-        heroId &&
+        item.kind === "event" &&
+        (related.has(item.event.id) ||
+          !data.teams.some((team) => team.id === item.event.teamId))
+      ) &&
+      !(
+        row &&
         (item.kind === "game" ||
           item.kind === "unanswered" ||
           item.kind === "time-changed") &&
-        item.game.id === heroId
+        item.game.id === row.id
       ),
   );
   const urgent = acts.filter((item) => item.actBy !== null);
   const rest = acts.filter((item) => item.actBy === null);
   const offers = data.sharpening;
   const last = hero?.stage === "final" ? null : data.lastGame;
-  const hasStream = acts.length > 0 || offers.length > 0 || !!last;
-  if (!hero && !hasStream) return <NoGames teams={data.teams} />;
-  const quiet = !hero || hero.stage === "far";
-  const iceOnly =
-    quiet &&
-    !last &&
-    !offers.length &&
-    acts.length > 0 &&
-    acts.every((item) => item.kind === "ice");
+  const coming = acts.length > 0 || offers.length > 0;
+  const hasStream = coming || !!last;
+  const me = usePlayerIdentity();
+  const line =
+    hero && hero.stage !== "final" && !hero.game.guest
+      ? lineupDetails(hero, me.data?.personId)
+      : null;
+  const duties =
+    hero &&
+    hero.stage !== "final" &&
+    !hero.game.guest &&
+    (hero.game.duties.length > 0 || dutyFact(hero.game)) ? (
+      <PlayerDuties
+        row={hero.game}
+        assignments={hero.game.duties.map((duty) => ({
+          duty,
+          mayPass: hero.stage !== "started",
+        }))}
+        summary={dutyFact(hero.game)}
+      />
+    ) : null;
   const rows = (items: StreamItem[]) =>
     items.map((item) => (
       <StreamRow
@@ -436,63 +356,130 @@ function HomeBody({ data }: { data: PlayerHome }) {
         timeZone={data.timeZone}
       />
     ));
+  if (!row && !hasStream) return <NoGames teams={data.teams} />;
+  const activity = coming && (
+    <section className="player-home__stream">
+      <div className="player-stream-heading">
+        <h2>Coming up</h2>
+        <Link
+          ref={more}
+          className="button button--quiet player-more-link"
+          to={playerPaths.schedule}
+          search={playerSearch(guild)}
+        >
+          Calendar <ChevronRight aria-hidden size={17} />
+        </Link>
+      </div>
+      <ul
+        className="player-rows calendar-list"
+        aria-label="Coming up"
+        onFocusCapture={(event) => {
+          if (event.currentTarget.contains(event.target))
+            focused.current = event.target;
+        }}
+      >
+        {rows(urgent)}
+        <OfferRows offers={offers} now={now} timeZone={data.timeZone} />
+        {rows(rest)}
+      </ul>
+    </section>
+  );
+  const side = (line || duties || hasStream) && (
+    <div className="player-home__side">
+      {line}
+      {duties}
+      {activity}
+      {last && (
+        <ul className="player-rows player-home__recent">
+          <LastGameRow row={last} now={now} />
+        </ul>
+      )}
+    </div>
+  );
+  if (!row) return side;
   return (
     <div className="player-home">
-      {hero ? (
-        <div className="player-home__hero">
-          <HeroBlock hero={hero} now={now} serverNow={data.now} />
-        </div>
-      ) : null}
-      {hasStream ? (
-        <div className="player-home__side">
-          <Panel
-            className="player-home__stream"
-            title={iceOnly ? "Ice times" : "Activity"}
-          >
-            <ul className="player-rows" aria-label="Activity">
-              {rows(urgent)}
-              <OfferRows offers={offers} now={now} timeZone={data.timeZone} />
-              {rows(rest)}
-              {last ? <LastGameRow row={last} now={now} /> : null}
-              {quiet ? (
-                <li>
-                  <Link
-                    className="player-more-link"
-                    to={playerPaths.schedule}
-                    search={scopedSearch({}, guild)}
-                  >
-                    Schedule
-                  </Link>
-                </li>
-              ) : null}
+      <div className="player-hero">
+        <Matchup
+          row={row}
+          stage={hero?.stage}
+          lockerRoom={hero?.lockerRoom}
+          jersey={hero?.jersey}
+        />
+      </div>
+      <MatchContent
+        className="player-home__decisions"
+        personal={!!hero && !row.guest}
+      >
+        <div className="player-home__game" key={row.id}>
+          {hero ? (
+            hero.stage === "final" ? (
+              <FinalCard row={row} />
+            ) : (
+              <IceCard hero={hero} />
+            )
+          ) : (
+            featured && (
+              <section className="player-ice">
+                <SubReply row={row} ask={featured.ask} />
+                <GameLink row={row} />
+              </section>
+            )
+          )}
+          {hero && featured && (
+            <ul className="player-rows player-home__invitation">
+              {rows([featured])}
             </ul>
-          </Panel>
+          )}
+          {hero && <GameExtras hero={hero} now={now} home />}
+          {!hasStream && hero?.stage === "far" && (
+            <Link
+              className="button button--secondary"
+              to={playerPaths.schedule}
+              search={playerSearch(guild)}
+            >
+              View calendar
+            </Link>
+          )}
         </div>
-      ) : quiet ? (
-        <Link
-          className="button button--secondary"
-          to={playerPaths.schedule}
-          search={scopedSearch({}, guild)}
-        >
-          View schedule
-        </Link>
-      ) : null}
+        {side}
+      </MatchContent>
     </div>
   );
 }
 
+const PersonalHome = lazy(async () => ({
+  default: (await import("./schedule")).PersonalHome,
+}));
 export function HomePage() {
-  const { guild } = useWorkspace();
-  const home = useQuery(homeQuery(guild));
+  const scope = useWorkspace();
+  const { guild } = scope;
+  const teamOn = moduleOn(scope, "team");
+  const home = useQuery({
+    ...homeQuery(guild),
+    enabled: teamOn,
+    refetchOnMount: "always",
+    refetchInterval: (query) => (query.state.data?.hero ? 20_000 : false),
+  });
+  if (!teamOn) return <PersonalHome />;
+  const read =
+    home.isSuccess && home.isFetchedAfterMount && home.data.guildId === guild
+      ? home.data
+      : undefined;
+  const hasMatchup =
+    read?.hero || read?.stream.some((item) => item.kind === "ask");
   return (
-    <PlayerApp title="Home">
-      {home.isPending ? (
+    <PlayerApp title="Home" fullBleed={!!hasMatchup && !home.isError}>
+      {home.isError || home.isPaused || (home.isFetchedAfterMount && !read) ? (
+        <Failure
+          error={home.error ?? new Error("Home unavailable.")}
+          retry={() => void home.refetch()}
+        />
+      ) : !read ? (
         <PlayerLoading />
-      ) : home.isError ? (
-        <Failure error={home.error} retry={() => void home.refetch()} />
       ) : (
-        <GameClock value={home.data.now}>
-          <HomeBody data={home.data} />
+        <GameClock value={read.serverClock}>
+          <HomeBody key={guild} data={read} />
         </GameClock>
       )}
     </PlayerApp>

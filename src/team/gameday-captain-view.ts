@@ -220,21 +220,27 @@ export function suspendedPeople(
   return out;
 }
 
+export type ScoreRow = {
+  status: string;
+  goals_for: number | null;
+  goals_against: number | null;
+  decided_in: string | null;
+  result_source: string | null;
+  result: string | null;
+};
+
 /** The score a game holds, in the words every surface uses; null while it has none. */
 export function resultView(sql: Sql, gameId: string) {
   const row = sql
-    .exec<{
-      status: string;
-      goals_for: number | null;
-      goals_against: number | null;
-      decided_in: string | null;
-      result_source: string | null;
-      result: string | null;
-    }>(
+    .exec<ScoreRow>(
       "SELECT status, goals_for, goals_against, decided_in, result_source, result FROM games WHERE id = ?",
       gameId,
     )
     .one();
+  return gameResultView(row);
+}
+
+export function gameResultView(row: ScoreRow) {
   if (row.goals_for === null && row.result === null) return null;
   const words = scoreWords(row);
   return {

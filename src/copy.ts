@@ -100,7 +100,7 @@ export const SECTION_NAMES = {
 export const SETTING_GROUP_NAMES = {
   ranks: RANKS,
   access: "Sharpening roles",
-  channels: "Channels",
+  channels: "Server channels",
   "team-channels": "Team channels",
   time: "Time",
   teams: "Teams",
@@ -612,6 +612,10 @@ export const KIND_NAMES = {
   "stick-puck": "Stick and Puck",
   "drop-in": "Drop in",
 } as const;
+export const CALENDAR_ICE_NAMES = {
+  "stick-puck": "S&P",
+  "drop-in": "Drop-In",
+} as const;
 export const GROUP_NAMES = {
   "youth-family": "Youth and family",
   female: "Female only",
@@ -909,6 +913,7 @@ export const WAITLIST = "Waitlist";
 export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
 export const SUB_LIST = "Sub list";
+export const NO_PUBLISHED_SPOT = "No published spot";
 export const SPOT_TAKEN = "Spot taken";
 /** What a sub-ask DM edits to once its ask is over. */
 export const SUB_ASK_ENDED = {
@@ -1236,7 +1241,7 @@ export const LINEUP_METHODS = [
   { value: "smart", label: "Hone" },
   { value: "traditional", label: "Traditional" },
 ] as const;
-/** The line under the Game Day switch: what the chosen method does, or why the switch is held. */
+/** The accessible description of the selected lineup method. */
 export const lineupMethodLine = (
   method: "smart" | "traditional",
   leagueLinked: boolean,
@@ -1542,6 +1547,13 @@ export const RESULT_SAVING = "Saving…";
 export const RESULT_REVIEW = "Review result";
 export const RESULT_SAVE = "Save";
 export const OPPONENT_FALLBACK = "Opponent";
+export const matchupName = (
+  team: string,
+  game: { kind?: string; opponent: string },
+) =>
+  game.kind === "practice"
+    ? `${team} practice`
+    : `${team} vs ${game.opponent.trim() || OPPONENT_FALLBACK}`;
 export const resultChanged = (by: string | null, words: string | null) =>
   `${by ?? "Someone"} changed the result${words ? `: ${words}` : ""}`;
 

@@ -194,6 +194,42 @@ const readTimes = (mine: boolean, userId = MAYA) =>
   );
 
 describe("icePick", () => {
+  it("keeps the going lists out of player replies, including after replay", async () => {
+    const key = sessionKey(drop());
+    await pick(THEO, drop(), true, { as: "goalie" });
+    const body = {
+      action: "ice-pick",
+      requestId: requestId(),
+      kind: "drop-in",
+      monday: WEEK,
+      rinkId: "kraken",
+      key,
+      going: true,
+      as: "goalie",
+    };
+    const send = (changes: Record<string, unknown> = {}) =>
+      workshop().playerAction(actor(MAYA), { ...body, ...changes });
+    const joined = {
+      result: { going: true, goalies: 2, mine: true, as: "goalie" },
+    };
+    expect(await send()).toEqual(joined);
+    expect(await send({ as: "skater" })).toEqual({
+      error: "This request is out of date.",
+    });
+    expect(await send({ requestId: requestId(), as: "skater" })).toEqual({
+      result: { going: true, goalies: 1, mine: true, as: "skater" },
+    });
+    await evictDurableObject(workshop());
+    expect(await send()).toEqual(joined);
+    expect(await readTimes(true)).toMatchObject([
+      { key, going: [THEO, MAYA], goingGoalies: [THEO], as: "skater" },
+    ]);
+    expect(await send({ requestId: requestId(), going: false })).toEqual({
+      result: { going: false, goalies: 1, mine: false, as: null },
+    });
+    expect(await rows()).toEqual([{ session_key: key, user_id: THEO }]);
+  });
+
   it("picks, then unpicks, and returns the session's going list", async () => {
     const key = sessionKey(drop());
     expect(await pick(MAYA, drop(), true)).toEqual({

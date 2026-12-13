@@ -9,6 +9,8 @@ import {
   vi,
 } from "vitest";
 import { signCookie } from "../src/auth";
+import { publicUrl } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
 import { guildId, sessionCookie, teamsOff, userId, workshop } from "./helpers";
@@ -160,6 +162,73 @@ const home = async (who: Actor, team = "t1") => {
   if (!read.view) throw new Error(read.error ?? "no view");
   return read.view;
 };
+
+it("shows the same team marks across club games without granting the opponent’s roster", async () => {
+  await seed();
+  const now = at("2030-01-01T20:00:00Z");
+  vi.setSystemTime(now * 1000);
+  await inServer((sql) => {
+    sql.exec("UPDATE teams SET label_color = '#C3E8DE' WHERE id = 't1'");
+    sql.exec(
+      "UPDATE teams SET label_color = '#112233', logo_emoji_id = '123456789012345678' WHERE id = 't2'",
+    );
+  });
+  const opponent = {
+    opponent_team_id: "t2",
+    opponent: "Red Team",
+    home: 0,
+    locker_room: "3",
+    jersey: "light",
+  };
+  const id = await game(now + HOUR, "t1", opponent);
+  const tomorrow = await game(now + 25 * HOUR, "t1", opponent);
+  const practice = await game(now + 49 * HOUR, "t1", {
+    kind: "practice",
+    opponent: "",
+  });
+  const mark = {
+    opponentLogo: "/team-logos/123456789012345678.png",
+    opponentColor: "#112233",
+  };
+  const own = { id: "t1", logo: null, color: "#C3E8DE" };
+  const rally = await home(captain);
+  expect(rally.teams).toMatchObject([own]);
+  expect(rally.team).toMatchObject(own);
+  expect(rally.today).toMatchObject({ id, team: own, home: false, ...mark });
+  expect(await snapshot(captain, id)).toMatchObject({ team: own, ...mark });
+  expect(rally.upcoming).toMatchObject([
+    { id: tomorrow, ...mark, home: false, lockerRoom: "3", jersey: "light" },
+    { id: practice, home: null, opponentLogo: null, opponentColor: null },
+  ]);
+  expect(await workshop().player(player, "game", { id })).toMatchObject({
+    game: {
+      teamColor: own.color,
+      home: false,
+      teamLogo: null,
+      opponentColor: mark.opponentColor,
+      opponentTeamLogo: mark.opponentLogo,
+    },
+  });
+  expect(await workshop().player(player, "me")).toMatchObject({ teams: [own] });
+  expect((await workshop().teamOverview(manager)).teams).toMatchObject([
+    own,
+    { id: "t2", logo: mark.opponentLogo, color: mark.opponentColor },
+  ]);
+  expect((await workshop().teamOverview(captain)).teams).toMatchObject([own]);
+  const office = await workshop().teamOverviewGames(manager);
+  expect(office.teams[0]).toMatchObject(own);
+  expect(office.games[0]).toMatchObject({
+    id,
+    home: false,
+    endsAt: now + 2 * HOUR,
+    ...mark,
+  });
+  expect(await workshop().teamGame(manager, id)).toMatchObject({
+    colours: { team: own.color, opponent: mark.opponentColor },
+    opponentTeam: { logo_emoji_id: "123456789012345678" },
+  });
+  expect((await workshop().gamedayHome(captain, "t2")).view).toBeFalsy();
+});
 
 describe("home: today is the date in the server's time zone", () => {
   // [name, now, date, game a starts, game b starts, which is today, where the other one is listed]
@@ -358,6 +427,105 @@ describe("home: standing", () => {
   });
 });
 
+describe("Rally Calendar", () => {
+  it("lists the whole selected range, never other teams, archived rows or private notes", async () => {
+    await seed();
+    const now = at("2030-01-12T20:00:00Z");
+    vi.setSystemTime(now * 1000);
+    const ids = [];
+    for (let i = -8; i <= 16; i++) {
+      const id = await game(now + i * 86400, "t1", {
+        note: "private game note",
+        ...(i === -8 && {
+          status: "final",
+          goals_for: 3,
+          goals_against: 2,
+          decided_in: "OT",
+          result_source: "ca",
+          result: "W",
+        }),
+        ...(i === 12 && { kind: "practice", rink: "North", opponent: "" }),
+        ...(i === 14 && { status: "cancelled" }),
+        ...(i === 15 && { status: "postponed", source: "league" }),
+      });
+      ids.push(id);
+    }
+    await game(now, "t2");
+    await game(now, "t1", { archived_at: 1 });
+    await game(at("2030-02-01T08:00:00Z"));
+    await answer(ids[9] as string, "alt", "in");
+    const input = { team: "t1", from: "2030-01-01", to: "2030-01-31" };
+    const { view } = await workshop().gamedayCalendar(alternate, input);
+    expect(view?.games.map((item) => item.id)).toEqual(ids);
+    expect(view?.games[0]).toMatchObject({
+      result: {
+        goalsFor: 3,
+        goalsAgainst: 2,
+        decidedIn: "OT",
+        unofficial: true,
+      },
+      wrapUp: true,
+    });
+    expect(view?.games[9]?.standing).toMatchObject({ in: 1 });
+    expect(view?.games[20]).toMatchObject({
+      kind: "practice",
+      rink: "North",
+      opponentLogo: null,
+    });
+    expect(view?.games[22]).toMatchObject({
+      status: "cancelled",
+      restorable: true,
+      standing: null,
+    });
+    expect(view?.games[23]).toMatchObject({
+      status: "postponed",
+      restorable: false,
+    });
+    expect(JSON.stringify(view)).not.toMatch(
+      /private game note|discordId|personId|answers|nudgeable|people|phone/,
+    );
+    expect(
+      (await workshop().gamedayCalendar(manager, { ...input, team: "t2" })).view
+        ?.games,
+    ).toHaveLength(1);
+    const foreign = await workshop().gamedayCalendar(rival, input);
+    expect(foreign).toEqual(await workshop().gamedayCalendar(player, input));
+    expect(foreign.code).toBe("not-captain");
+    await inServer((sql) =>
+      sql.exec("DELETE FROM team_roles WHERE team_id = 't1'"),
+    );
+    expect(await workshop().gamedayCalendar(alternate, input)).toEqual(foreign);
+  });
+
+  it.each([
+    ["2027-03-14", "2027-03-14T08:00:00Z", "2027-03-15T07:00:00Z"],
+    ["2027-11-07", "2027-11-07T07:00:00Z", "2027-11-08T08:00:00Z"],
+  ])(
+    "includes an ongoing overnight game in %s and respects both local midnights",
+    async (day, first, after) => {
+      await seed();
+      const start = at(first);
+      vi.setSystemTime((start + 30) * 1000);
+      const overnight = await game(start - HOUR / 2);
+      await game(start - HOUR / 2, "t1", { status: "cancelled" });
+      await game(start - HOUR);
+      const last = await game(at(after) - 1);
+      await game(at(after));
+      const read = async () =>
+        (
+          await workshop().gamedayCalendar(captain, {
+            team: "t1",
+            from: day,
+            to: day,
+          })
+        ).view?.games.map(({ id }) => id);
+      expect(await read()).toEqual([overnight, last]);
+      vi.setSystemTime((start + HOUR / 2) * 1000);
+      expect(await read()).toEqual([last]);
+    },
+  );
+});
+
 describe("home: attention", () => {
   it("lists the open alerts of the team with the ids the game's own alerts carry", async () => {
     await seed();
@@ -501,7 +669,20 @@ describe("players", () => {
   });
 });
 
-describe("/api/gameday/home and /players: who may open which team", () => {
+describe("Game Day team reads: who may open which team", () => {
+  const team = {
+    team: { id: "t1", name: "Blue Team" },
+    teams: expect.any(Array),
+  };
+  const expected = {
+    home: team,
+    calendar: { team: team.team, games: expect.any(Array) },
+    players: team,
+    rules: { entries: [], canEdit: false, canBind: false },
+    discipline: { teamId: "t1", open: [] },
+  };
+  const pages = Object.keys(expected);
+  const origin = new URL(publicUrl("/apps/gameday", CANONICAL_ORIGIN)).origin;
   const csrf = "gameday-csrf";
   const REFUSED = {
     error: "Captains and Alternates only.",
@@ -516,11 +697,11 @@ describe("/api/gameday/home and /players: who may open which team", () => {
       ),
     );
     const join = path.includes("?") ? "&" : "?";
-    return SELF.fetch(`https://sharpen.example${path}${join}guild=${guildId}`, {
+    return SELF.fetch(`${origin}${path}${join}guild=${guildId}`, {
       method: body ? "POST" : "GET",
       headers: {
         Cookie: cookie,
-        Origin: "https://sharpen.example",
+        Origin: origin,
         "Content-Type": "application/json",
         "X-CSRF-Token": csrf,
       },
@@ -581,13 +762,15 @@ describe("/api/gameday/home and /players: who may open which team", () => {
         first = false;
         return as(who, path, body);
       };
-      for (const path of ["home", "players"]) {
+      for (const [path, view] of Object.entries(expected)) {
         const response = await asRank(`/api/gameday/${path}?team=t1`);
         if (reads) {
           expect(response.status, `${name} ${path}`).toBe(200);
           expect(await response.json()).toMatchObject({
-            team: { id: "t1", name: "Blue Team" },
-            teams: reads && expect.any(Array),
+            ...view,
+            guildId,
+            viewer: { discordId: userId },
+            csrf,
           });
         } else {
           expect(response.status, `${name} ${path}`).toBe(403);
@@ -606,10 +789,112 @@ describe("/api/gameday/home and /players: who may open which team", () => {
     }
   });
 
+  it("validates calendar dates, duplicate parameters and permissions before reading fixtures", async () => {
+    vi.setSystemTime(at("2030-01-01T12:00:00Z") * 1000);
+    await seed();
+    const path = "/api/gameday/calendar?team=t1&from=2030-01-01";
+    for (const query of [
+      "&to=2030-02-26",
+      "&to=2030-02-30",
+      "&to=2029-12-31",
+      "&to=",
+      "&to=2030-1-3",
+      "&from=2030-02-02",
+      "&to=2030-01-01&to=2030-01-02",
+    ]) {
+      const read = await as([teamRole, captainRole], path + query);
+      expect(read.status, query).toBe(400);
+      expect(await read.json()).toMatchObject({ code: "bad-input" });
+    }
+    expect((await as([managerRole], `${path}&team=t2`)).status).toBe(403);
+    const ok = await as([teamRole, alternateRole], `${path}&to=2030-02-25`);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({
+      from: "2030-01-01",
+      to: "2030-02-25",
+      games: [],
+      now: expect.any(Number),
+    });
+    expect((await as([teamRole], `${path}&to=bad`)).status).toBe(403);
+  });
+
+  it("follows a newly created practice through a month change, cancellation, and restoration", async () => {
+    vi.setSystemTime(at("2030-01-01T12:00:00Z") * 1000);
+    await seed();
+    const read = async (day: string) => {
+      const response = await call(
+        `/api/gameday/calendar?team=t1&from=${day}&to=${day}`,
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { games: { id: string }[] }).games;
+    };
+    const act = (action: string, fields: object) =>
+      as([teamRole, alternateRole], "/api/gameday/action", {
+        action,
+        opId: crypto.randomUUID(),
+        ...fields,
+      });
+    const added = await act("game-add", {
+      teamId: "t1",
+      kind: "practice",
+      date: "2030-02-28",
+      time: "23:30",
+      minutes: 90,
+      rink: "North",
+    });
+    expect(added.status).toBe(200);
+    const [practice] = await read("2030-02-28");
+    expect(practice).toMatchObject({ kind: "practice", rink: "North" });
+    const gameId = practice?.id;
+    expect(
+      (
+        await act("game-edit", {
+          gameId,
+          date: "2030-03-14",
+          time: "17:15",
+          rink: "South",
+        })
+      ).status,
+    ).toBe(200);
+    expect(await read("2030-02-28")).toEqual([]);
+    expect(await read("2030-03-14")).toMatchObject([
+      { id: gameId, rink: "South", date: "2030-03-14" },
+    ]);
+    expect((await act("game-cancel", { gameId })).status).toBe(200);
+    expect(await read("2030-03-14")).toMatchObject([
+      { id: gameId, status: "cancelled", restorable: true },
+    ]);
+    expect((await act("game-restore", { gameId })).status).toBe(200);
+    expect(await read("2030-03-14")).toMatchObject([
+      { id: gameId, status: "scheduled", restorable: false },
+    ]);
+  });
+
+  it("returns open suspensions to the team's Alternate without the private note", async () => {
+    vi.setSystemTime(at("2030-04-01T12:00:00Z") * 1000);
+    await seed();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, note, entered_by, created_at) VALUES ('s1', 'cap', 't1', 'entered', 'active', '2030-03-31', 2, 'private reason', 'mgr', 0)",
+      ),
+    );
+    const response = await as(
+      [teamRole, alternateRole],
+      "/api/gameday/discipline?team=t1",
+    );
+    expect(response.status).toBe(200);
+    const view = await response.json();
+    expect(view).toMatchObject({
+      teamId: "t1",
+      open: [{ personId: "cap", games: 2, remaining: 2 }],
+    });
+    expect(JSON.stringify(view)).not.toContain("private reason");
+  });
+
   it("answers a team that is not yours, one that does not exist and none named with the same refusal", async () => {
     vi.setSystemTime(at("2030-04-02T12:00:00Z") * 1000);
     await seed();
-    for (const path of ["home", "players"])
+    for (const path of pages)
       for (const query of ["?team=t2", "?team=nope", "", "?team="]) {
         const response = await as(
           [teamRole, captainRole],
@@ -660,7 +945,7 @@ describe("/api/gameday/home and /players: who may open which team", () => {
     await inServer((sql) =>
       sql.exec("UPDATE teams SET archived_at = 1 WHERE id = 't2'"),
     );
-    for (const path of ["home", "players"]) {
+    for (const path of pages) {
       const response = await as([managerRole], `/api/gameday/${path}?team=t2`);
       expect(response.status, path).toBe(403);
       expect(await response.json(), path).toEqual(REFUSED);
@@ -676,11 +961,11 @@ describe("/api/gameday/home and /players: who may open which team", () => {
     );
   });
 
-  it("answers teams-off to a manager on home and players, before any team is read", async () => {
+  it("answers teams-off to a manager, before any team is read", async () => {
     vi.setSystemTime(at("2030-04-05T12:00:00Z") * 1000);
     await seed();
     await teamsOff();
-    for (const path of ["home", "players"]) {
+    for (const path of pages) {
       const response = await as([managerRole], `/api/gameday/${path}?team=t1`);
       expect(await response.json(), path).toMatchObject({ code: "teams-off" });
       expect(response.ok, path).toBe(false);

@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { TEAM_MANAGEMENT } from "../src/copy";
+import { computeAccess, staffGrants } from "../src/core/access";
+import { DEFAULT_SETTINGS } from "../src/settings";
 import {
   dashboardOpens,
+  dashboardTabs,
   hasDashboardShell,
   isCurrent,
   managerLands,
   managerOpens,
   operatorGroups,
-  phoneTabs,
   resolveTeamScope,
   teamScoped,
 } from "../web/navigation";
@@ -153,6 +155,34 @@ describe("operator menu groups", () => {
     }
   });
 
+  it("keeps a role manager in Settings and Sync history when all modules are off", () => {
+    const grants = staffGrants(
+      computeAccess(
+        { id: "1", name: "Manager", permissions: "0", roles: ["2"] },
+        { ...DEFAULT_SETTINGS, managerRoleIds: ["2"] },
+        false,
+      ),
+    );
+    const who = { ...grants, enabledModules: [] };
+    const groups = operatorGroups({
+      ...grants,
+      sharpening: false,
+      ice: false,
+      teams: { ...on, on: false },
+    });
+    expect(grants).toEqual({
+      administrator: false,
+      manager: true,
+      operator: false,
+      scheduler: false,
+    });
+    expect(names(groups)).toEqual([[null, ["Sync history", "Settings"]]]);
+    for (const path of ["/dashboard", "/settings", "/sync-history"])
+      expect(dashboardOpens(path, who)).toBe(true);
+    for (const path of ["/apps/sharpening", "/games", "/profiles"])
+      expect(dashboardOpens(path, who)).toBe(false);
+  });
+
   it("gives no two items the same icon", () => {
     const items = operatorGroups({ scheduler: false, teams: on }).flatMap(
       (group) => group.items,
@@ -161,35 +191,61 @@ describe("operator menu groups", () => {
   });
 });
 
-describe("phone tab bar", () => {
+describe("dashboard navigation", () => {
   const labels = (items: readonly { label: string }[]) =>
     items.map((item) => item.label);
 
-  it("puts Team management destinations first and the rest under More", () => {
-    const { tabs, rest } = phoneTabs(
+  it("keeps both games and sessions in reach and groups the rest under More", () => {
+    const { tabs, rest } = dashboardTabs(
       operatorGroups({ scheduler: false, teams: on }),
     );
-    expect(labels(tabs)).toEqual(["Games", "Players", "Overview", "Scan"]);
+    expect(labels(tabs)).toEqual(["Overview", "Games", "Sessions", "Scan"]);
     expect(names(rest)).toEqual([
-      ["Teams", ["People", "Teams", "League", "Rules"]],
-      ["Sharpening", ["Sessions", "Hollows", "Requests", "Labels"]],
+      ["Teams", ["Players", "People", "Teams", "League", "Rules"]],
+      ["Sharpening", ["Hollows", "Requests", "Labels"]],
       [null, ["Sync history", "Settings"]],
     ]);
   });
 
   it("falls back to Sharpening when Teams is off", () => {
-    const { tabs } = phoneTabs(
+    const { tabs } = dashboardTabs(
       operatorGroups({
         scheduler: false,
         teams: { on: false, players: false, manager: false, league: true },
       }),
     );
-    expect(labels(tabs)).toEqual(["Overview", "Scan", "Sessions", "Hollows"]);
+    expect(labels(tabs)).toEqual(["Overview", "Sessions", "Scan", "Hollows"]);
+  });
+
+  it("gives administrators direct management links in the header and never duplicates them in More", () => {
+    const groups = operatorGroups({ scheduler: true, teams: on });
+    const { tabs, rest } = dashboardTabs(groups, true);
+    expect(labels(tabs)).toEqual([
+      "Overview",
+      "Games",
+      "Sessions",
+      "Teams",
+      "People",
+      "Settings",
+      "Scan",
+    ]);
+    expect(names(rest)).toEqual([
+      ["Teams", ["Players", "League", "Rules"]],
+      ["Sharpening", ["Hollows", "Requests", "Labels"]],
+      [null, ["Sync history"]],
+    ]);
+    const organizer = operatorGroups({
+      scheduler: true,
+      operator: false,
+      manager: false,
+      teams: on,
+    });
+    expect(labels(dashboardTabs(organizer, true).tabs)).toEqual(["Sessions"]);
   });
 
   it("never lists a destination twice", () => {
     const groups = operatorGroups({ scheduler: false, teams: on });
-    const { tabs, rest } = phoneTabs(groups);
+    const { tabs, rest } = dashboardTabs(groups);
     const all = [...tabs, ...rest.flatMap((group) => group.items)];
     expect(new Set(all).size).toBe(all.length);
     expect(all.length).toBe(groups.flatMap((group) => group.items).length);
@@ -237,7 +293,7 @@ describe("current destination", () => {
   });
 
   it("puts a page reached from More under More on a phone", () => {
-    const { tabs, rest } = phoneTabs(
+    const { tabs, rest } = dashboardTabs(
       operatorGroups({ scheduler: false, teams: on }),
     );
     const inMore = (pathname: string) =>
@@ -246,7 +302,7 @@ describe("current destination", () => {
         group.items.some((item) => isCurrent(item.to, pathname)),
       );
     expect(inMore("/teams/t1")).toBe(true);
-    expect(inMore("/events/e1")).toBe(true);
+    expect(inMore("/events/e1")).toBe(false);
     expect(inMore("/games/g1")).toBe(false);
   });
 });

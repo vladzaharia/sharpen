@@ -9,6 +9,17 @@
     padding-block: 0.2rem;
   }
   /* A running sync's words wrap inside the header's height, so the header never moves when it starts or ends. */
+  .gd-panel-head:has(.gd-sync-state) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .gd-panel-head:has(.gd-sync-state) > h2,
+  .gd-sync-state {
+    grid-area: 1 / 1;
+  }
+  .gd-panel-head:has(.gd-sync-state:not(:empty)) > h2 {
+    visibility: hidden;
+  }
   .gd-sync-state {
     flex: 1;
     min-inline-size: 0;
@@ -18,18 +29,53 @@
     align-items: flex-start;
     font-size: var(--text-xs, 0.75rem);
   }
+  .gd-event-form {
+    container: gd-event-form / inline-size;
+  }
   .gd-event-times {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-sm);
   }
-  /* The date has the row; start and end share the next, wide enough for "12:30 PM" and the zone. */
-  @media (min-width: 600px) {
+  @container gd-event-form (inline-size >= 21rem) {
     .gd-event-times {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr);
     }
-    .gd-event-times > :first-child {
-      grid-column: 1 / -1;
-    }
+  }
+  .gd-event-options {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .gd-event-options li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding-block: var(--space-sm);
+    overflow-wrap: anywhere;
+  }
+  .gd-event-options .button {
+    flex-shrink: 0;
+    min-inline-size: var(--control-height);
+  }
+  .gd-event-options li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-event-context {
+    display: grid;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .gd-event-context small,
+  .gd-event-options small {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-event-form > .button--quiet,
+  .gd-event-options .button {
+    color: var(--accent);
+    justify-self: start;
+    padding-inline: var(--space-xs);
   }
 }

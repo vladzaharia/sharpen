@@ -1,9 +1,11 @@
+import { matchupName } from "../copy";
 import { freeSlots } from "../core/offers";
+import { teamLogoPath } from "../core/team-logos";
 import { hollowSize } from "../emojis";
 import { bookable, HOLLOW_CATALOG, type HollowStock } from "../hollows";
 import { phase, type SessionConfig } from "../model";
 import { sessionListed } from "../session-listing";
-import { workOpen } from "../session-state";
+import { reservationArrival, workOpen } from "../session-state";
 import { opponentLogoPath } from "../team/card";
 import { sessionConfig } from "../team/offer-store";
 import type { PlayerCtx } from "./games";
@@ -23,12 +25,20 @@ import type {
  * path (`answerWithOffer`) wrote it; this reads those rows and applies no rule of its own beyond "not yet run out".
  */
 export function openOffers(ctx: PlayerCtx, gameId?: string): SharpeningOffer[] {
+  if (ctx.teamOn === false) return [];
   const { sql, actorId, now } = ctx;
   const rows = sql
-    .exec<{ session_id: string; game_id: string; expires_at: number }>(
-      `SELECT session_id, game_id, expires_at FROM sharpen_offers
-       WHERE user_id = ? AND outcome IS NULL AND expires_at > ?${gameId ? " AND game_id = ?" : ""}
-       ORDER BY expires_at, session_id`,
+    .exec<{
+      session_id: string;
+      game_id: string;
+      team_id: string;
+      expires_at: number;
+    }>(
+      `SELECT o.session_id, o.team_id, o.game_id, o.expires_at FROM sharpen_offers o
+       JOIN teams t ON t.id = o.team_id AND t.archived_at IS NULL
+       JOIN games g ON g.id = o.game_id AND g.team_id = o.team_id AND g.archived_at IS NULL
+       WHERE o.user_id = ? AND o.outcome IS NULL AND o.expires_at > ?${gameId ? " AND o.game_id = ?" : ""}
+       ORDER BY o.expires_at, o.session_id`,
       actorId,
       now,
       ...(gameId ? [gameId] : []),
@@ -43,6 +53,7 @@ export function openOffers(ctx: PlayerCtx, gameId?: string): SharpeningOffer[] {
       )
       .toArray()[0]?.preferred_hollow ?? null;
   return rows.flatMap((row) => {
+    if (!ctx.rank(row.team_id)) return [];
     const config = sessionConfig(sql, row.session_id);
     if (!config || config.cancelled) return [];
     return [
@@ -65,44 +76,53 @@ const ref = (id: string | null): SharpeningHollowRef | null =>
 
 const slotSeconds = (config: SessionConfig) => (config.slotMinutes ?? 5) * 60;
 
-const logoPath = (emojiId: string | null) =>
-  emojiId ? `/team-logos/${emojiId}.png` : null;
-
 /** The game a session is tied to for this player: the one their own offer for it names. */
 function gameOfOffer(ctx: PlayerCtx, sessionId: string): SharpeningGame | null {
+  if (ctx.teamOn === false) return null;
   const row = ctx.sql
     .exec<{
       id: string;
       team_id: string;
       team_name: string;
       opponent: string | null;
+      kind: string;
       provider: string | null;
       league_ref: string | null;
       season_ref: string | null;
       opponent_ref: string | null;
       team_logo: string | null;
       opponent_team_logo: string | null;
+      team_color: string;
+      opponent_color: string | null;
     }>(
-      `SELECT games.id, games.team_id, teams.name AS team_name, games.opponent, games.provider, games.league_ref,
+      `SELECT games.id, games.team_id, teams.name AS team_name, games.opponent, games.kind, games.provider, games.league_ref,
               games.season_ref, games.opponent_ref, teams.logo_emoji_id AS team_logo,
+              teams.label_color AS team_color, opponents.label_color AS opponent_color,
               opponents.logo_emoji_id AS opponent_team_logo
        FROM sharpen_offers o JOIN games ON games.id = o.game_id JOIN teams ON teams.id = games.team_id
        LEFT JOIN teams opponents ON opponents.id = games.opponent_team_id
-       WHERE o.session_id = ? AND o.user_id = ? ORDER BY o.shown_at DESC LIMIT 1`,
+       WHERE o.session_id = ? AND o.user_id = ? AND teams.archived_at IS NULL
+         AND games.archived_at IS NULL AND o.team_id = games.team_id
+       ORDER BY o.shown_at DESC LIMIT 1`,
       sessionId,
       ctx.actorId,
     )
     .toArray()[0];
-  if (!row) return null;
+  if (!row || !ctx.rank(row.team_id)) return null;
   return {
     id: row.id,
     teamId: row.team_id,
     teamName: row.team_name,
     opponent: row.opponent || null,
-    teamLogo: logoPath(row.team_logo),
+    teamLogo: teamLogoPath(row.team_logo),
+    teamColor: row.team_color,
+    opponentColor: row.opponent_color,
     opponentLogo:
-      logoPath(row.opponent_team_logo) ?? opponentLogoPath(ctx.core, row),
-    name: row.opponent ? `${row.team_name} vs ${row.opponent}` : row.team_name,
+      teamLogoPath(row.opponent_team_logo) ?? opponentLogoPath(ctx.core, row),
+    name: matchupName(row.team_name, {
+      kind: row.kind,
+      opponent: row.opponent ?? "",
+    }),
   };
 }
 
@@ -174,7 +194,7 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
         description: config.description,
         startsAt: config.startsAt,
         slot: own.slot + 1,
-        at: config.startsAt + (own.hollow_change ? 0 : own.slot * step),
+        at: reservationArrival(config.startsAt, own, config.slotMinutes),
         hollowId: own.hollow_id,
         hollow: hollowSize(own.hollow_id),
         change: Boolean(own.hollow_change),

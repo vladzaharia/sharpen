@@ -1,11 +1,11 @@
 import { LEAGUE_UNREADABLE } from "../../copy";
 import type { Core } from "../../core/module";
 import { leagueSeasons, seasonName } from "../season";
-import { ACTIVE_FROM, activeWhere } from "./active";
+import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
 import { providerHost } from "./alerts";
 import type { FeedStatus } from "./feed";
 import { effectiveScope, syncOpensAt } from "./jobs";
-import { leagueFeatures } from "./offer";
+import { leagueFeatures, sourceCapabilities } from "./offer";
 
 const DAY = 24 * 60 * 60;
 const RUNS = 50;
@@ -67,6 +67,7 @@ export function leagueView(
     id: row.id,
     name: row.name,
     logo_emoji_id: row.logo_emoji_id,
+    canSync: sourceCapabilities(row.provider).includes("schedule"),
     leagueTeam: row.league_team,
     season:
       row.season === null
@@ -103,9 +104,10 @@ export function leagueView(
       created_at: number;
       opponent: string | null;
       starts_at: number | null;
+      provider: string | null;
       player: string | null;
     }>(
-      `SELECT r.id, r.kind, r.team_id, r.field, r.detail, r.created_at, g.opponent, g.starts_at,
+      `SELECT r.id, r.kind, r.team_id, r.field, r.detail, r.created_at, g.opponent, g.starts_at, g.provider,
          (SELECT name FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
        FROM league_review r LEFT JOIN games g ON g.id = r.game_id
        WHERE r.decision IS NULL AND r.kind IN (${HELD_KINDS.map(() => "?").join(",")})
@@ -119,7 +121,12 @@ export function leagueView(
         yours: Held;
         source?: "league" | "rink";
         seenAt?: number;
+        key?: string;
       };
+      // Modern time reviews carry the exact offered instant, including across a clock change.
+      const offered =
+        row.field === "time" && detail.key ? Number(detail.key) : null;
+      const leagueAt = Number.isSafeInteger(offered) ? offered : null;
       const candidates =
         row.kind === "adopt" && Array.isArray(detail.yours)
           ? detail.yours.flatMap((id) => {
@@ -142,6 +149,11 @@ export function leagueView(
         field: row.field,
         opponent: row.opponent,
         startsAt: row.starts_at,
+        leagueAt,
+        sourceZone:
+          row.field === "time" && (leagueAt === null || row.starts_at === null)
+            ? teamZone(sql, row.team_id, row.provider ?? "")
+            : null,
         player: row.player,
         league: detail.league,
         yours: detail.yours,
@@ -209,6 +221,7 @@ export function leagueView(
   const { seasons, newSeason } = leagueSeasons(sql);
   const provider = rows[0]?.provider ?? null;
   return {
+    now,
     connection: {
       host: provider ? providerHost(provider) : null,
       scope: own,

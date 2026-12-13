@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import { Temporal } from "@js-temporal/polyfill";
 import { chromium } from "playwright";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
@@ -19,13 +20,21 @@ export const sizes = [
   ["tablet", 820, 1180],
   ["desktop", Number(process.env.SHARPEN_DESKTOP_WIDTH) || 1280, 900],
 ];
+const timeZone = "America/Los_Angeles";
+export const clubDate = (seconds) =>
+  Temporal.Instant.fromEpochMilliseconds(seconds * 1000)
+    .toZonedDateTimeISO(timeZone)
+    .toPlainDate()
+    .toString();
+
 const calledOff = (item) => ["cancelled", "postponed"].includes(item.status);
 export const browser = await chromium.launch({ headless: true });
 
-export async function open(size, setup) {
+export async function open(size, setup, { hasTouch = false } = {}) {
   const [, width, height] = size;
   const context = await browser.newContext({
     viewport: { width, height },
+    hasTouch,
     reducedMotion: "reduce",
   });
   const page = await context.newPage();
@@ -53,6 +62,7 @@ export async function open(size, setup) {
       { timeout: 10_000 },
     );
   const server = {
+    now,
     // The waitlist of the game: see `benchSeed`; null is nobody waiting.
     bench: null,
     games: [game("g1")],
@@ -83,6 +93,19 @@ export async function open(size, setup) {
         })
       : route.fallback(),
   );
+  // Home and the focused game reflect the same captain's marks and revision.
+  const gameSnapshot = (found) => {
+    const rows = [...server.attendance.values()].filter(
+      (row) => !server.unseen.has(row.personId),
+    );
+    return {
+      ...found,
+      now: server.now,
+      rollCall: server.rollCall ?? found.rollCall,
+      attendance: [...found.attendance, ...rows],
+      revision: server.revision,
+    };
+  };
   await page.route(`${origin}/api/**`, async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -128,7 +151,8 @@ export async function open(size, setup) {
       if (server.today) return server.today(route);
       return route.fulfill({
         json: {
-          date: "2026-12-09",
+          date: clubDate(server.now),
+          now: server.now,
           games: server.games.filter((item) => !calledOff(item)),
           calledOff: server.games.filter(calledOff),
           teams: server.teams,
@@ -139,7 +163,19 @@ export async function open(size, setup) {
         },
       });
     }
-    if (path === "/api/gameday/home") {
+    if (path === "/api/player/ice")
+      return route.fulfill({
+        json: {
+          status: "off",
+          now: server.now,
+          sessions: [],
+          timeZone,
+          csrf: server.csrf,
+          viewer: server.viewer,
+          guildId,
+        },
+      });
+    if (path === "/api/gameday/home" || path === "/api/gameday/calendar") {
       if (server.today) return server.today(route);
       const team = server.teams.find(
         (item) => item.id === url.searchParams.get("team"),
@@ -154,7 +190,7 @@ export async function open(size, setup) {
         .sort((a, b) => a.startsAt - b.startsAt);
       const live = mine.filter((item) => !calledOff(item));
       // Today is the first game when it starts within the day; the rest are upcoming.
-      const isToday = live[0] && live[0].startsAt < now + 20 * 3600;
+      const isToday = live[0] && live[0].startsAt < server.now + 20 * 3600;
       const standing = (item) => ({
         in: item.answers?.filter((a) => a.status === "in").length ?? 0,
         noReply: item.nudgeable?.length ?? 2,
@@ -169,13 +205,59 @@ export async function open(size, setup) {
           }),
         },
       });
+      if (path === "/api/gameday/calendar") {
+        const from = url.searchParams.get("from");
+        const to = url.searchParams.get("to");
+        const fixtures = new Map(mine.map((g) => [g.id, g]));
+        for (const g of server.played ?? [])
+          if (g.teamId === team.id) fixtures.set(g.id, g);
+        const games = [];
+        for (const g of fixtures.values()) {
+          const endsAt = g.endsAt ?? g.startsAt + g.minutes * 60;
+          const date = clubDate(g.startsAt);
+          if (date > to || (date < from && clubDate(endsAt - 1) < from))
+            continue;
+          const current = g.status === "scheduled" && endsAt > server.now;
+          games.push({
+            ...g,
+            date,
+            endsAt,
+            timeZone,
+            standing: current
+              ? {
+                  ...standing(g),
+                  nudgeCount:
+                    g.nudgeable?.filter((id) => id !== server.viewer.personId)
+                      .length ?? 0,
+                }
+              : null,
+          });
+        }
+        return route.fulfill({
+          json: {
+            team,
+            games,
+            from,
+            to,
+            now: server.now,
+            leagueLinked: server.leagueLinked ?? false,
+            timeZone,
+            csrf: server.csrf,
+            viewer: server.viewer,
+            guildId,
+          },
+        });
+      }
       const upcoming = live.slice(isToday ? 1 : 0);
       return route.fulfill({
         json: {
           date: "2026-12-09",
+          now: server.now,
           team: { ...team, minDressed: 6 },
           teams: server.teams,
-          today: isToday ? { ...live[0], standing: standing(live[0]) } : null,
+          today: isToday
+            ? { ...gameSnapshot(live[0]), standing: standing(live[0]) }
+            : null,
           upcoming: upcoming.map((item) => ({
             ...item,
             standing: standing(item),
@@ -205,19 +287,12 @@ export async function open(size, setup) {
           status: 404,
           json: { error: "Game not found.", code: "unknown-game" },
         });
-      const rows = [...server.attendance.values()].filter(
-        (row) => !server.unseen.has(row.personId),
-      );
-      const snapshot = {
-        ...found,
-        rollCall: server.rollCall ?? found.rollCall,
-        attendance: [...found.attendance, ...rows],
-        revision: server.revision,
-      };
+      const snapshot = gameSnapshot(found);
       if (url.searchParams.get("since") === String(server.revision))
         return route.fulfill({
           json: {
             unchanged: true,
+            now: server.now,
             revision: server.revision,
             csrf: server.csrf,
             viewer: server.viewer,
@@ -800,6 +875,11 @@ export async function open(size, setup) {
     page,
     context,
     server,
+    // A time jump advances the Worker and browser together, preserving any phone skew.
+    advance(ms) {
+      server.now += ms / 1000;
+      return page.clock.fastForward(ms);
+    },
     writes,
     benchWrites,
     written,
@@ -995,10 +1075,16 @@ export const guide = async (t, name) => {
   const found = await t.page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const overlay =
-      ".modal, .sheet, .select-popup, .popover-popup, .row-menu-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
+      ".modal, .sheet, dialog.choice-dialog:modal, .select-popup, .popover-popup, .row-menu-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
     const wide = [];
     const shadows = [];
     for (const node of document.querySelectorAll("body *")) {
+      // Auth keeps the native picker mounted. A closed dialog has no painted box.
+      if (
+        node.matches("dialog.choice-dialog:not([open])") &&
+        !node.getClientRects().length
+      )
+        continue;
       const box = node.getBoundingClientRect();
       if (
         box.width &&

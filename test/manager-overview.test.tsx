@@ -26,7 +26,8 @@ vi.mock("../web/client", async (original) => ({
     return new Promise(() => undefined);
   },
 }));
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-query")>()),
   useQuery: (options: {
     queryKey: string[];
     queryFn: (context: { signal: AbortSignal }) => unknown;

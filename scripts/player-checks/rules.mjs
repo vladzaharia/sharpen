@@ -7,7 +7,6 @@ const heights = { 390: 844, 820: 1180, 1440: 900 };
 
 async function open(browser, origin, width, initial = {}) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
   });
   const page = await context.newPage();
@@ -50,13 +49,15 @@ export default async function ({ browser, origin, output }) {
         response.url().includes("/api/player/rules?") &&
         response.url().includes("q=three"),
     );
-    await page.getByRole("searchbox", { name: "Search" }).fill("three");
+    await page
+      .getByRole("searchbox", { name: "Search rules", exact: true })
+      .fill("three");
     await typed;
     await page.waitForFunction(
       () => document.querySelectorAll(".player-rule").length === 1,
     );
     assert.equal(
-      await page.locator(".player-rule .player-row__title").textContent(),
+      await page.locator(".player-rule .rule-title").textContent(),
       "Three penalties in a game",
     );
     const link = page.getByRole("link", { name: "KHL rules p.13" });
@@ -73,7 +74,9 @@ export default async function ({ browser, origin, output }) {
       fullPage: true,
     });
     // A search with no match says so.
-    await page.getByRole("searchbox", { name: "Search" }).fill("zzzz");
+    await page
+      .getByRole("searchbox", { name: "Search rules", exact: true })
+      .fill("zzzz");
     await page.getByText("No rules found").waitFor();
     await noOverflow(page, `rules empty ${width}`);
     await page.screenshot({
@@ -85,7 +88,10 @@ export default async function ({ browser, origin, output }) {
     await page.waitForFunction(
       () => document.querySelectorAll(".player-rule").length === 3,
     );
-    const search = page.getByRole("searchbox", { name: "Search" });
+    const search = page.getByRole("searchbox", {
+      name: "Search rules",
+      exact: true,
+    });
     assert.equal(await search.inputValue(), "");
     assert.equal(
       await search.evaluate((el) => el === document.activeElement),

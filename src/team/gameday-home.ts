@@ -1,3 +1,4 @@
+import { scheduleRange } from "../core/calendar-range";
 import { answersFor, shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
 import { gameDuties } from "./duties";
@@ -11,18 +12,21 @@ import {
   gamedaySnapshot,
   gamedayTeam,
   gamedayTeams,
+  needsWrapUp,
+  refusing,
   teamAlertViews,
   teamRef,
   todaysGame,
   WRAP_UP_OPEN,
 } from "./gameday";
-import { resultView } from "./gameday-captain-view";
+import { gameResultView, type ScoreRow } from "./gameday-captain-view";
 import { leagueLinked } from "./league/active";
 import { removable } from "./manual-player";
 import { nudgeReach } from "./nudges";
 import {
   type PlayerKind,
   type Position,
+  personOf,
   rankedPositions,
   skaterRanksByPerson,
   teamPlayerKinds,
@@ -31,11 +35,12 @@ import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
 import { readRoster, slotKind, slotLine, slotOrder, slotWords } from "./roster";
 import { gameSettings } from "./settings";
+import { fixtureHome, opponentMark, teamMarks } from "./team-marks";
 import { benchCount, seated, waitingFor } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
 
-/** Upcoming and played games Home lists; the rest is one scroll away on the dashboard. */
+/** Upcoming and played games Home lists; Calendar reads all dates in its range separately. */
 const UPCOMING_LIMIT = 10;
 const PLAYED_LIMIT = 5;
 /** Ids bound to one query: SQLite in a Durable Object allows 100 bound values. */
@@ -79,15 +84,20 @@ export type GameLine = {
   status: string;
   opponent: string;
   opponentLogo: string | null;
+  opponentColor: string | null;
   rink: string;
+  lockerRoom?: string;
+  jersey?: string | null;
+  home?: boolean | null;
 };
 
 export type GamedayHome = {
+  now: number;
   /** Today's date in the server's time zone. */
   date: string;
-  team: { id: string; name: string; logo: string | null; minDressed: number };
+  team: ReturnType<typeof teamRef> & { minDressed: number };
   /** Every team the caller may open, to draw the team switch. */
-  teams: { id: string; name: string; logo: string | null }[];
+  teams: ReturnType<typeof teamRef>[];
   /** The game today: the next one, else the last one that ended today; null on a day without one. */
   today: (GamedaySnapshot & { standing: GameStanding }) | null;
   upcoming: (GameLine & { standing: GameStanding })[];
@@ -107,18 +117,22 @@ export type GamedayHome = {
   leagueLinked: boolean;
 };
 
-type GameRow = Record<string, SqlStorageValue> & {
-  id: string;
-  starts_at: number;
-  ends_at: number;
-  status: string;
-  source: string;
-  edited: string;
-  kind: string;
-  opponent: string;
-  local_time: string;
-  rink: string;
-};
+type GameRow = Record<string, SqlStorageValue> &
+  ScoreRow & {
+    id: string;
+    starts_at: number;
+    ends_at: number;
+    source: string;
+    edited: string;
+    kind: string;
+    opponent: string;
+    opponent_team_id: string | null;
+    local_time: string;
+    rink: string;
+    locker_room: string;
+    jersey: string | null;
+    home: number | null;
+  };
 
 /** The people of a set of ids, by id: one query for a whole request. */
 function peopleOf(sql: Sql, ids: string[]): Map<string, PersonRef> {
@@ -140,7 +154,12 @@ function peopleOf(sql: Sql, ids: string[]): Map<string, PersonRef> {
   return found;
 }
 
-function line(row: GameRow, zone: string, links?: GamedayLinks): GameLine {
+function line(
+  row: GameRow,
+  zone: string,
+  marks: ReturnType<typeof teamMarks>,
+  links?: GamedayLinks,
+): GameLine {
   return {
     id: row.id,
     startsAt: row.starts_at,
@@ -151,8 +170,11 @@ function line(row: GameRow, zone: string, links?: GamedayLinks): GameLine {
     kind: row.kind,
     status: row.status,
     opponent: row.opponent,
-    opponentLogo: links?.opponentLogo(row) ?? null,
+    ...opponentMark(row, marks, links?.opponentLogo),
     rink: row.rink,
+    lockerRoom: row.locker_room,
+    jersey: row.jersey,
+    home: fixtureHome(row),
   };
 }
 
@@ -164,25 +186,35 @@ type StandingContext = {
   names: Map<string, PersonRef>;
 };
 
-function standing(
+function standingFacts(
   sql: Sql,
   gameId: string,
-  context: StandingContext,
-): GameStanding {
+  context: Pick<StandingContext, "members" | "goalies">,
+) {
   const answers = answersFor(sql, gameId);
   const answered = new Set(answers.map((row) => row.person_id));
   // Playing, as the card counts: a suspended player and a waiting one are not In here.
   const playing = seated(sql, gameId);
   const roster = readRoster(sql, gameId);
-  const reach = context.reach.get(gameId) ?? [];
   return {
     in: playing.size,
     noReply: context.members.filter((id) => !answered.has(id)).length,
     lineup: roster?.state ?? null,
-    duties: gameDuties(sql, gameId).length,
     hasGoalie: roster
       ? roster.slots.some((s) => slotKind(s.slot) === "goal" && s.personId)
       : [...playing].some((id) => context.goalies.has(id)),
+  };
+}
+
+function standing(
+  sql: Sql,
+  gameId: string,
+  context: StandingContext,
+): GameStanding {
+  const reach = context.reach.get(gameId) ?? [];
+  return {
+    ...standingFacts(sql, gameId, context),
+    duties: gameDuties(sql, gameId).length,
     nudge: {
       count: reach.length,
       people: reach
@@ -211,13 +243,11 @@ export function gameCounts(sql: Sql, gameId: string, teamId: string) {
     noReply,
     hasGoalie,
     lineup,
-  } = standing(sql, gameId, {
+  } = standingFacts(sql, gameId, {
     members,
     goalies: new Set(
       [...kinds].filter(([, kind]) => kind === "goalie").map(([id]) => id),
     ),
-    reach: new Map(),
-    names: new Map(),
   });
   const bench = benchCount(sql, gameId);
   const settings = gameSettings(sql, teamId);
@@ -344,6 +374,93 @@ export function gameRoster(
     );
 }
 
+/** Calendar carries the same fixture, result and attendance facts as Home.
+ * No roster, individual answers, nudge recipients or private game notes. */
+export function gamedayCalendar(
+  sql: Sql,
+  caller: GamedayCaller,
+  input: { team: unknown; from?: string; to?: string },
+  now: number,
+  zone: string,
+  links?: GamedayLinks,
+) {
+  const id = gamedayTeam(sql, caller, input.team);
+  const { from, to, start, end } = refusing(() =>
+    scheduleRange({ now, zone }, input),
+  );
+  const rows = sql
+    .exec<
+      GameRow & {
+        wrap_open: number;
+        roll_call_confirmed_at: number | null;
+        time_zone: string;
+      }
+    >(
+      `SELECT g.*, ${WRAP_UP_OPEN} AS wrap_open
+     FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL
+       AND g.starts_at < ? AND (g.starts_at >= ? OR (g.status = 'scheduled' AND g.ends_at > ?))
+     ORDER BY g.starts_at, g.id`,
+      id,
+      end,
+      start,
+      Math.max(start, now),
+    )
+    .toArray();
+  const marks = teamMarks(
+    sql,
+    rows.map((row) => row.opponent_team_id),
+  );
+  const context = {
+    members: teamMemberIds(sql, id),
+    goalies: new Set(
+      [...teamPlayerKinds(sql, id)]
+        .filter(([, kind]) => kind === "goalie")
+        .map(([person]) => person),
+    ),
+  };
+  const self = personOf(sql, caller.discordId);
+  return {
+    team: teamRef(sql, id),
+    now,
+    from,
+    to,
+    leagueLinked: leagueLinked(sql, id),
+    games: rows.map((row) => {
+      const off = row.status === "cancelled" || row.status === "postponed";
+      const live = row.status === "scheduled" && row.ends_at > now;
+      return {
+        ...line(row, zone, marks, links),
+        timeZone: row.time_zone,
+        result: gameResultView(row),
+        restorable:
+          off &&
+          restorable({
+            status: row.status,
+            source: row.source,
+            edited: JSON.parse(row.edited) as string[],
+          }),
+        wrapUp:
+          !off &&
+          row.starts_at <= now &&
+          Boolean(row.wrap_open) &&
+          needsWrapUp(sql, {
+            id: row.id,
+            confirmed: row.roll_call_confirmed_at,
+          }),
+        standing: live
+          ? {
+              ...standingFacts(sql, row.id, context),
+              nudgeCount: nudgeReach(sql, row.id, now).filter(
+                (person) => person !== self,
+              ).length,
+            }
+          : null,
+      };
+    }),
+  };
+}
+export type GamedayCalendar = ReturnType<typeof gamedayCalendar>;
+
 /**
  * `GET /api/gameday/home`: one team's Home. "Today" is the date in the server's time zone, so a
  * 23-hour or 25-hour day at a clock change is still one day.
@@ -398,11 +515,12 @@ export function gamedayHome(
   const wrapUp = new Set(
     played.length
       ? sql
-          .exec<{ id: string }>(
-            `SELECT g.id FROM games g WHERE g.id IN (${played.map(() => "?").join(",")}) AND ${WRAP_UP_OPEN}`,
+          .exec<{ id: string; confirmed: number | null }>(
+            `SELECT g.id, g.roll_call_confirmed_at AS confirmed FROM games g WHERE g.id IN (${played.map(() => "?").join(",")}) AND ${WRAP_UP_OPEN}`,
             ...played.map((row) => row.id),
           )
           .toArray()
+          .filter((game) => needsWrapUp(sql, game))
           .map((row) => row.id)
       : [],
   );
@@ -425,7 +543,12 @@ export function gamedayHome(
     reach,
     names: peopleOf(sql, [...new Set([...reach.values()].flat())]),
   };
+  const marks = teamMarks(
+    sql,
+    [...upcoming, ...calledOff, ...played].map((row) => row.opponent_team_id),
+  );
   return {
+    now,
     leagueLinked: leagueLinked(sql, id),
     date: dayOf(now, zone),
     team: {
@@ -440,11 +563,11 @@ export function gamedayHome(
         }
       : null,
     upcoming: upcoming.map((row) => ({
-      ...line(row, zone, links),
+      ...line(row, zone, marks, links),
       standing: standing(sql, row.id, context),
     })),
     calledOff: calledOff.map((row) => ({
-      ...line(row, zone, links),
+      ...line(row, zone, marks, links),
       restorable: restorable({
         status: row.status,
         source: row.source,
@@ -452,8 +575,8 @@ export function gamedayHome(
       }),
     })),
     played: played.map((row) => ({
-      ...line(row, zone, links),
-      result: resultView(sql, row.id),
+      ...line(row, zone, marks, links),
+      result: gameResultView(row),
       wrapUp: wrapUp.has(row.id),
     })),
     players: members.length,
@@ -484,8 +607,8 @@ export type GamedayPlayer = {
   removable: boolean;
 };
 export type GamedayPlayers = {
-  team: { id: string; name: string; logo: string | null };
-  teams: { id: string; name: string; logo: string | null }[];
+  team: ReturnType<typeof teamRef>;
+  teams: ReturnType<typeof teamRef>[];
   count: number;
   /** By first position: C, W, D, G, then those with no answer yet (kind and position null). */
   groups: {

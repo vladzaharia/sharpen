@@ -1,12 +1,20 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
-import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
-import { seated, shownAnswers } from "./availability";
+import { type GameAnnouncement, gameAnnouncements } from "./announcements";
+import { lastGoalieOut, seated, shownAnswers } from "./availability";
 import { recountGame, todayIn } from "./discipline";
 import { openWarningRows } from "./discipline-record";
-import { eligibility, gameApprovals, startMinimum } from "./eligibility";
+import { gameDuties } from "./duties";
+import {
+  eligibility,
+  gameApprovals,
+  startMinimum,
+  suspendedAmong,
+} from "./eligibility";
 import { openEligibility } from "./eligibility-open";
+import { eventsWithAnswers } from "./event-answers";
+import { gameEvents, type TeamEvent } from "./events";
 import {
   leagueChanges,
   postView,
@@ -20,17 +28,37 @@ import { nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
 import { playoffCounters } from "./playoff";
 import { restorable } from "./restorable";
+import { resultSummary } from "./result";
 import { seasonKey } from "./rules/resolve";
+import type { GoalRow } from "./scoring";
+import {
+  fixtureHome,
+  type MarkRow,
+  opponentMark,
+  teamMark,
+  teamMarks,
+} from "./team-marks";
 
 const CALLED_OFF = ["cancelled", "postponed"];
 
 import { leagueLinked } from "./league/active";
 import type { Rank } from "./ranks";
-import { readRoster, slotKind, stagedChanges } from "./roster";
+import {
+  type LateChange,
+  lateOccurrences,
+  readRoster,
+  slotKind,
+  stagedChanges,
+} from "./roster";
 import { gameSettings } from "./settings";
 import { methodOf, wireOf } from "./smartmatch/method";
 import { markGameDirty } from "./smartmatch/store";
+import { type GameLine, gameLines } from "./stats";
+import { acceptedSpot } from "./sub-seat";
+import { ROLL_CALL_BEFORE } from "./timing";
+import { waitingFor } from "./waitlist";
 import { watchOf } from "./watch";
+import { teamMemberIds } from "./whos-in";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -40,7 +68,8 @@ type Sql = Pick<SqlStorage, "exec">;
  *
  * Routes (session cookie, same guild gate as /api/team/*):
  *   GET  /api/gameday/today        the current game of each team the caller is Captain or Alternate of
- *   GET  /api/gameday/game?id&since   one game, or {unchanged, revision} when `since` is current
+ *   GET  /api/gameday/game?id&since   one game, or {unchanged, revision, now} when `since` is current
+ *   GET  /api/gameday/calendar?team&from&to    one team’s fixtures in a bounded range of inclusive club dates
  *   GET  /api/gameday/home?team    one team's Home: today's game, upcoming with standing, called off, played, attention (gameday-home.ts)
  *   GET  /api/gameday/players?team one team's players by position (gameday-home.ts)
  *   POST /api/gameday/action       one op: {opId (uuid), action, gameId, ...}
@@ -122,11 +151,12 @@ type Sql = Pick<SqlStorage, "exec">;
  *   `rollCall.byId`: the Discord id that confirmed roll call, or null.
  *   `mvpCandidates`: person ids who may be MVP (mvpCandidates below), the one list Discord and the app offer.
  *   `team.logo`: the team's logo URL (/team-logos/<id>.png), or null.
- *   `opponentLogo`: the opponent's league logo URL, or null.
+ *   `opponentLogo`: the opposing team’s logo, then its league logo, or null.
+ *   `team.color` and `opponentColor`: configured label colours for crests.
  *   `cardUrl`: the Discord link to the game's card message, or null before it is posted.
  *   `time`: the start's HH:mm in the server's time zone; `minutes`: the length; `source`: manual or league.
  *   `nudgeable`: person ids a nudge would reach now (the caller's own included).
- *   today carries `teams: [{id, name, logo}]` (every team the caller may open: their Captain or
+ *   today carries `teams: [{id, name, logo, color}]` (every team the caller may open: their Captain or
  *     Alternate teams, and for a manager or administrator every team) and `calledOff`: the
  *     upcoming cancelled or postponed games of their Captain or Alternate teams, soonest first (at most 10).
  *   Team access (GD1a): a Captain or Alternate opens their own teams; a manager or administrator
@@ -181,8 +211,8 @@ type Sql = Pick<SqlStorage, "exec">;
  * refuse. A failed post clears from `post` when a newer post of the game has been sent, when the game has ended
  * (all but the result post), or when a retry sends it. GD5: the alert is `post.failed`; show Retry only when
  * `post.retryable`. The game's revision moves when a post stops for good, when a post is sent, when a league sync
- * raises or closes a change, and when one is answered from any surface; `people[].suspended` is read at each
- * snapshot, but a suspension written on another surface, and the game ending, do not move the revision: they show at the next change or the next read without `since`.
+ * raises or closes a change, and when a suspension is written, changed or lifted. Game-specific
+ * suspensions are in `people[].issues`. The passage of time alone does not move the revision.
  *   GET  /api/gameday/discipline?team   the team's open suspensions; per player the team's own games that can
  *     count (`matches`, empty for a suspension that arose on another of the caller's teams), `served` and
  *     `remaining` (the person's, across teams), `canMark` and `canAppeal` (gameday-captain.ts)
@@ -471,7 +501,7 @@ export function opGame(
     throw new GamedayRefusal("Game postponed.", "game-closed");
   if (game.archived_at)
     throw new GamedayRefusal("Game is closed.", "game-closed");
-  if (game.starts_at > now + CURRENT_SECONDS)
+  if (game.starts_at > now + ROLL_CALL_BEFORE)
     throw new GamedayRefusal("Roll call opens on game day.", "game-closed");
   return game;
 }
@@ -594,6 +624,41 @@ export function writeMark(
   return true;
 }
 
+/** Marks already queued on older devices predate this optional acknowledgement. */
+export type CheckedSuspension = {
+  personId: string;
+  game?: number;
+  of?: number | null;
+};
+
+/** An eligibility change between a poll and a mark must not silently approve a new warning. */
+function checkSuspensions(
+  sql: Sql,
+  gameId: string,
+  ids: string[],
+  checked: unknown,
+) {
+  if (checked === undefined) return;
+  for (const id of suspendedAmong(sql, gameId, ids)) {
+    const issue = eligibility(sql, gameId, id).find(
+      (item) => item.kind === "suspended",
+    );
+    if (
+      !Array.isArray(checked) ||
+      !checked.some(
+        (item) =>
+          item?.personId === id &&
+          item.game === issue?.game &&
+          item.of === issue?.of,
+      )
+    )
+      throw new GamedayRefusal(
+        "Eligibility changed. Check attendance again.",
+        "bad-input",
+      );
+  }
+}
+
 function markAttendance(
   sql: Sql,
   caller: GamedayCaller,
@@ -627,6 +692,8 @@ function markAttendance(
       },
       revision: game.gameday_revision,
     };
+  if (!same && (status === "here" || status === "late"))
+    checkSuspensions(sql, game.id, [personId], payload.checkedSuspensions);
   const changed =
     !same &&
     writeMark(
@@ -736,10 +803,18 @@ function allShowed(
   const skipped = [...new Set(noShow as string[])].filter(
     (id) => !lineup.includes(id),
   );
+  // Only rows with no mark: a mark someone set is never overwritten.
+  const missing = lineup.filter(
+    (id) => !attendanceOf(sql, game.id, id)?.status,
+  );
+  checkSuspensions(
+    sql,
+    game.id,
+    missing.filter((id) => !noShow.includes(id)),
+    payload.checkedSuspensions,
+  );
   let marked = 0;
-  for (const personId of lineup) {
-    // Only rows with no mark: a mark someone set is never overwritten.
-    if (attendanceOf(sql, game.id, personId)?.status) continue;
+  for (const personId of missing) {
     if (
       writeMark(
         sql,
@@ -848,7 +923,10 @@ export function applyGamedayOp(
   // A mark or a confirmation can change what a suspended player has served (design 18.6).
   if ("changed" in result && result.changed && payload.action !== "mvp-set") {
     const game = resolveGame(sql, payload.gameId);
-    if (game) recountGame(sql, game.id, now);
+    if (game) {
+      recountGame(sql, game.id, now);
+      result.revision = revisionOf(sql, game.id);
+    }
   }
   return result;
 }
@@ -994,6 +1072,7 @@ export function gamedayTeams(
 
 type AlertViewRow = {
   id: string;
+  team_id: string;
   kind: string;
   game_id: string | null;
   detail: string;
@@ -1001,67 +1080,95 @@ type AlertViewRow = {
   claimed_at: number | null;
 };
 
-const ALERT_COLUMNS = "id, kind, game_id, detail, claimed_by, claimed_at";
+const OPEN_ALERTS = `SELECT a.id, a.kind, a.team_id, a.game_id, a.detail, a.claimed_by, a.claimed_at
+  FROM ca_alerts a LEFT JOIN games g ON g.id = a.game_id
+  WHERE a.resolved_at IS NULL AND
+    (a.kind NOT IN ('late-out', 'late-in', 'goalie-out') OR (g.status = 'scheduled' AND g.starts_at > ?1))`;
 
-/** One open alert as Game Day shows it; a late alert names its place, the player and the offer Move In would make. */
-const alertView = (
+/** Match the current answer, never a replacement in the old slot. Only detection may issue a new offer. */
+function openAlertViews(
   sql: Sql,
-  row: AlertViewRow,
-  roster: ReturnType<typeof readRoster>,
-) => {
-  const detail = JSON.parse(row.detail) as {
-    slot?: string;
-    suggest?: { slot: string; personId: string; revision: number };
-  };
-  const seat = roster?.slots.find((s) => s.slot === detail.slot);
-  return {
-    id: row.id,
-    kind: row.kind,
-    claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
-    claimedById: row.claimed_by,
-    claimedAt: row.claimed_at,
-    slot: detail.slot ?? null,
-    personId:
-      (row.kind === "late-out" ? seat?.vacatedBy : seat?.personId) ?? null,
-    suggest: detail.suggest ?? null,
-  };
-};
+  rows: AlertViewRow[],
+  roster?: ReturnType<typeof readRoster>,
+) {
+  const games = new Map<string, ReturnType<typeof lateOccurrences>>();
+  return rows.flatMap((row) => {
+    const detail = JSON.parse(row.detail) as {
+      key?: string;
+      suggest?: { slot: string; personId: string; revision: number };
+    };
+    if (
+      row.kind === "goalie-out" &&
+      (!row.game_id ||
+        !lastGoalieOut(sql, { id: row.game_id, team_id: row.team_id }))
+    )
+      return [];
+    let late: LateChange | undefined;
+    let suggest = null;
+    if (row.kind === "late-out" || row.kind === "late-in") {
+      if (!row.game_id) return [];
+      let game = games.get(row.game_id);
+      if (!game) {
+        const current =
+          roster === undefined ? readRoster(sql, row.game_id) : roster;
+        if (!current) return [];
+        game = lateOccurrences(sql, current);
+        games.set(row.game_id, game);
+      }
+      late = game.find(row.kind, detail.key);
+      if (!late) return [];
+      if (detail.suggest?.revision === game.revision) suggest = detail.suggest;
+    }
+    return [
+      {
+        id: row.id,
+        kind: row.kind,
+        gameId: row.game_id,
+        claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
+        claimedById: row.claimed_by,
+        claimedAt: row.claimed_at,
+        slot: late?.slot ?? null,
+        personId: late?.personId ?? null,
+        suggest,
+      },
+    ];
+  });
+}
 
 /** The open alerts of a game. */
 function alertViews(
   sql: Sql,
   gameId: string,
   roster: ReturnType<typeof readRoster>,
+  now: number,
 ) {
-  return sql
+  const rows = sql
     .exec<AlertViewRow>(
-      `SELECT ${ALERT_COLUMNS} FROM ca_alerts WHERE game_id = ? AND resolved_at IS NULL ORDER BY created_at, id`,
+      `${OPEN_ALERTS} AND a.game_id = ?2 ORDER BY a.created_at, a.id`,
+      now,
       gameId,
     )
-    .toArray()
-    .map((row) => alertView(sql, row, roster));
+    .toArray();
+  return openAlertViews(sql, rows, roster).map(({ gameId, ...alert }) => alert);
 }
 
-/** A team's open alerts, those of its games that are not over included: the same rows Discord's alerts are made from. */
+/** A team's open alerts, including games that are not over. */
 export function teamAlertViews(sql: Sql, teamId: string, now: number) {
-  return sql
+  const rows = sql
     .exec<AlertViewRow>(
-      `SELECT a.id, a.kind, a.game_id, a.detail, a.claimed_by, a.claimed_at FROM ca_alerts a LEFT JOIN games g ON g.id = a.game_id
-       WHERE a.team_id = ? AND a.resolved_at IS NULL
-         AND (a.game_id IS NULL OR (g.archived_at IS NULL AND g.ends_at > ?))
+      `${OPEN_ALERTS} AND a.team_id = ?2
+         AND (a.game_id IS NULL OR (g.archived_at IS NULL AND g.ends_at > ?1))
        ORDER BY a.created_at, a.id`,
-      teamId,
       now,
+      teamId,
     )
-    .toArray()
-    .map((row) => ({
-      gameId: row.game_id,
-      ...alertView(sql, row, row.game_id ? readRoster(sql, row.game_id) : null),
-    }));
+    .toArray();
+  return openAlertViews(sql, rows);
 }
 
 type AnswerViewRow = {
   person_id: string;
+  guest: number;
   status: string;
   timing: string;
   note: string;
@@ -1118,17 +1225,17 @@ export function gamedaySnapshot(
   links?: GamedayLinks,
 ) {
   const game = sql
-    .exec<Record<string, SqlStorageValue> & Game>(
-      "SELECT * FROM games WHERE id = ?",
-      gameId,
-    )
+    .exec<
+      Record<string, SqlStorageValue> &
+        Game & {
+          opponent_team_id: string | null;
+          kind: string;
+          home: number | null;
+        }
+    >("SELECT * FROM games WHERE id = ?", gameId)
     .one();
-  const team = sql
-    .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
-      "SELECT id, name, logo_emoji_id FROM teams WHERE id = ?",
-      game.team_id,
-    )
-    .toArray()[0];
+  const marks = teamMarks(sql, [game.team_id, game.opponent_team_id]);
+  const team = marks.get(game.team_id);
   const card = sql
     .exec<{ channel_id: string; message_id: string | null }>(
       "SELECT channel_id, message_id FROM posts WHERE id = ?",
@@ -1187,22 +1294,25 @@ export function gamedaySnapshot(
   return {
     id: game.id,
     teamId: game.team_id,
+    events: eventsWithAnswers(sql, gameEvents(sql, game.team_id, game.id)).map(
+      ({ event, counts }) => ({ ...event, counts }),
+    ),
+    announcements: gameAnnouncements(sql, game.team_id, game.id),
     team: team
       ? {
-          id: team.id,
-          name: team.name,
+          ...team,
           minDressed: gameSettings(sql, game.team_id).min_dressed,
-          logo: teamLogoPath(team.logo_emoji_id),
         }
       : null,
     opponent: game.opponent,
-    opponentLogo: links?.opponentLogo(game) ?? null,
+    ...opponentMark(game, marks, links?.opponentLogo),
     cardUrl:
       links?.guildId && card?.message_id
         ? `https://discord.com/channels/${links.guildId}/${card.channel_id}/${card.message_id}`
         : null,
     opponentTeamId: game.opponent_team_id,
     kind: game.kind,
+    home: fixtureHome(game),
     status: game.status,
     startsAt: game.starts_at,
     endsAt: game.ends_at,
@@ -1229,6 +1339,8 @@ export function gamedaySnapshot(
       byId: game.roll_call_confirmed_by,
       at: game.roll_call_confirmed_at,
     },
+    // Raw In answers include waitlisted and suspended players. Bulk marks do not.
+    fallbackLineup: roster ? null : lineupPeople(sql, gameId),
     mvpCandidates: mvpCandidates(sql, gameId),
     startMinimum: startMinimum(sql, gameId),
     /** The server's clock in seconds when this was read, for windows the screen shows. */
@@ -1267,7 +1379,12 @@ export function gamedaySnapshot(
         gameId,
       )
       .toArray()
-      .map(answerView),
+      .map((row) => ({
+        ...answerView(row),
+        ...(row.guest && row.status === "in"
+          ? { sub: acceptedSpot(sql, gameId, row.person_id) }
+          : {}),
+      })),
     attendance: sql
       .exec<AttendanceRow>(
         "SELECT * FROM attendance WHERE game_id = ? ORDER BY person_id",
@@ -1276,7 +1393,7 @@ export function gamedaySnapshot(
       .toArray()
       .map((row) => attendanceView(sql, row)),
     mvp: award && awardView(sql, award),
-    alerts: alertViews(sql, gameId, roster),
+    alerts: alertViews(sql, gameId, roster, now),
     penalties: penaltyView(sql, gameId),
     post: (({ failed, reason, retryable }) => ({
       failed,
@@ -1326,7 +1443,32 @@ export function gamedaySnapshot(
     revision: game.gameday_revision,
   };
 }
-export type GamedaySnapshot = ReturnType<typeof gamedaySnapshot>;
+/** Only the authorized single-game read needs the full headcount and score sheet.
+ * A waiting or suspended In cannot fill a place on the announced lineup. */
+function gameInformation(sql: Sql, game: Game) {
+  const answers = shownAnswers(sql, game.id);
+  const answered = new Set(answers.map((row) => row.person_id));
+  return {
+    seated: [...seated(sql, game.id)],
+    maybe: answers.filter((row) => row.status === "maybe").length,
+    out: answers.filter((row) => row.status === "out").length,
+    noReply: teamMemberIds(sql, game.team_id).filter((id) => !answered.has(id))
+      .length,
+    waitlist: waitingFor(sql, game.id).length,
+    duties: gameDuties(sql, game.id).length,
+  };
+}
+
+export type GamedaySnapshot = Omit<
+  ReturnType<typeof gamedaySnapshot>,
+  "events" | "announcements"
+> & {
+  events?: TeamEvent[];
+  announcements?: GameAnnouncement[];
+  information?: ReturnType<typeof gameInformation>;
+  goalRows?: GoalRow[];
+  myLine?: GameLine;
+};
 
 /** `GET /api/gameday/game`: one game of a team the caller is Captain or Alternate of; unchanged when the device's revision is current. */
 export function gamedayGame(
@@ -1337,19 +1479,37 @@ export function gamedayGame(
   zone: string,
   now: number,
   links?: GamedayLinks,
-): GamedaySnapshot | { unchanged: true; revision: number } | null {
+): GamedaySnapshot | { unchanged: true; revision: number; now: number } | null {
   const game = findGame(sql, gameId);
   if (!game) throw unseenGame();
   gamedayTeam(sql, caller, game.team_id);
   if (game.archived_at !== null) return null;
   if (since !== null && since === game.gameday_revision)
-    return { unchanged: true, revision: game.gameday_revision };
-  return gamedaySnapshot(sql, gameId, zone, now, links);
+    return { unchanged: true, revision: game.gameday_revision, now };
+  const snapshot = gamedaySnapshot(sql, gameId, zone, now, links);
+  const information = gameInformation(sql, game);
+  if (game.status !== "final" && game.status !== "forfeit")
+    return { ...snapshot, information };
+
+  const viewer = snapshot.people.find(
+    (p) => p.discordId === caller.discordId,
+  )?.id;
+  return {
+    ...snapshot,
+    information,
+    goalRows: resultSummary(sql, gameId, viewer).goalRows,
+    myLine: viewer ? gameLines(sql, viewer, [gameId]).get(gameId) : undefined,
+  };
 }
 
-/** A game of alias `g` whose wrap-up is not done: roll call unconfirmed or no MVP; the current game and Home's played list share it. */
+/** Candidates for unfinished wrap-up. A confirmed game only needs an MVP if someone can receive it. */
 export const WRAP_UP_OPEN = `(g.roll_call_confirmed_at IS NULL OR NOT EXISTS (
   SELECT 1 FROM game_awards a WHERE a.game_id = g.id AND a.award = 'mvp' AND a.person_id IS NOT NULL))`;
+
+export const needsWrapUp = (
+  sql: Sql,
+  game: { id: string; confirmed: number | null },
+) => game.confirmed === null || mvpCandidates(sql, game.id).length > 0;
 
 /**
  * The current game of a team (design 10.5): one that started in the last 18 hours with roll call
@@ -1358,16 +1518,17 @@ export const WRAP_UP_OPEN = `(g.roll_call_confirmed_at IS NULL OR NOT EXISTS (
  */
 function currentPick(sql: Sql, teamId: string, now: number, zone: string) {
   const started = sql
-    .exec<{ id: string; starts_at: number }>(
-      `SELECT g.id, g.starts_at FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL AND g.status NOT IN ('cancelled','postponed')
+    .exec<{ id: string; starts_at: number; confirmed: number | null }>(
+      `SELECT g.id, g.starts_at, g.roll_call_confirmed_at AS confirmed FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL AND g.status NOT IN ('cancelled','postponed')
          AND g.starts_at <= ? AND g.starts_at > ?
          AND ${WRAP_UP_OPEN}
-       ORDER BY g.starts_at DESC LIMIT 1`,
+       ORDER BY g.starts_at DESC, g.id`,
       teamId,
       now,
       now - CURRENT_SECONDS,
     )
-    .toArray()[0];
+    .toArray()
+    .find((game) => needsWrapUp(sql, game));
   if (started)
     return { id: started.id, startsAt: started.starts_at, started: true };
   const upcoming = sql
@@ -1430,16 +1591,12 @@ export const dayOf = (seconds: number, zone: string) =>
 /** A team as the switch lists it: id, name and the logo path the logo route serves. */
 export function teamRef(sql: Sql, id: string) {
   const team = sql
-    .exec<{ name: string; logo_emoji_id: string | null }>(
-      "SELECT name, logo_emoji_id FROM teams WHERE id = ?",
+    .exec<MarkRow>(
+      "SELECT id, name, logo_emoji_id, label_color FROM teams WHERE id = ?",
       id,
     )
     .one();
-  return {
-    id,
-    name: team.name,
-    logo: teamLogoPath(team.logo_emoji_id),
-  };
+  return teamMark(team);
 }
 
 /** How many cancelled or postponed games Game Day lists for Restore. */
@@ -1481,6 +1638,7 @@ export function gamedayToday(
     .sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id))
     .slice(0, CALLED_OFF_LIMIT);
   return {
+    now,
     date: dayOf(now, zone),
     games,
     calledOff,

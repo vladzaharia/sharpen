@@ -8,6 +8,7 @@ import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
@@ -253,6 +254,16 @@ try {
         },
       }),
     );
+    const landscape = size === "phone" && !lone;
+    const rotate = async (short) => {
+      await page.setViewportSize(
+        short ? { width: 667, height: 375 } : { width, height },
+      );
+      await page.evaluate((short) => {
+        document.documentElement.style.fontSize = short ? "200%" : "";
+      }, short);
+    };
+    let refuseInit = landscape;
     let unavailable = !lone;
     const accessError =
       "We couldn’t check your Discord access. Try again in a moment.";
@@ -278,6 +289,13 @@ try {
       }
       const payload = route.request().postDataJSON();
       kept.writes.push(payload);
+      if (payload.action === "setup-init" && refuseInit) {
+        refuseInit = false;
+        return route.fulfill({
+          status: 400,
+          json: { error: "Couldn’t save that." },
+        });
+      }
       if (payload.action === "setup-step") {
         if (payload.module === "core" && payload.step === "modules")
           Object.assign(kept.on, payload.values);
@@ -309,7 +327,26 @@ try {
         else
           kept.init.set("check", {
             status: "done",
-            slots: { "sharpening.panel": "cant-post" },
+            slots: lone
+              ? { "core.managers": "missing", "team.alternates": "missing" }
+              : {
+                  "sharpening.panel": "cant-post",
+                  "team.captains": "cant-post",
+                  "removed.channel": "missing",
+                },
+            ...(lone
+              ? {}
+              : {
+                  roles: {
+                    "core.managers": "missing",
+                    "team.captains": "missing",
+                    "team.alternates": "missing",
+                  },
+                  destinations: {
+                    "sharpening.panel": CHANNELS[0].id,
+                    "team.captains": "100000000000000888",
+                  },
+                }),
           });
       }
       return route.fulfill({
@@ -343,9 +380,49 @@ try {
       page.getByRole("heading", { name, level: 1, exact: true }).waitFor();
     const next = (name) =>
       page.locator("main").getByRole("button", { name, exact: true });
-    /** The control height holds from page to page: the primary button never moves with the content. */
+    /** The first decision is visible when advancing from a scrolled form, returning or resuming. */
     const step = async (name, shotName) => {
       await heading(name);
+      const focus = page.getByRole("heading", { name, level: 1, exact: true });
+      assert.equal(
+        await focus.evaluate((node) => document.activeElement === node),
+        true,
+        `${size} ${name}: heading focus`,
+      );
+      const top = (await page.locator(".app-header").boundingBox()).height;
+      const bar = await page.locator(".app-nav").boundingBox();
+      const bottom = bar.y >= top ? bar.y : height;
+      const first = page
+        .locator(".setup-panel")
+        .locator("label:visible, input:visible, a:visible, button:visible")
+        .first();
+      const bounds = await first.boundingBox();
+      assert.ok(
+        bounds && bounds.y >= top && bounds.y + bounds.height <= bottom,
+        `${size} ${name}: first decision ${JSON.stringify(bounds)} must be within ${top}–${bottom}`,
+      );
+      assert.equal(
+        await page.locator("[aria-current=step]").textContent(),
+        name,
+      );
+      const buttons = await page
+        .locator(".setup-actions button")
+        .evaluateAll((nodes) =>
+          nodes.map((button) => {
+            const { height, width } = button.getBoundingClientRect();
+            return {
+              label: button.textContent,
+              height,
+              width,
+              expected: parseFloat(getComputedStyle(button).minBlockSize),
+            };
+          }),
+        );
+      for (const button of buttons)
+        assert.ok(
+          button.width >= 44 && Math.abs(button.height - button.expected) < 1,
+          `${size} ${name} control ${JSON.stringify(button)}`,
+        );
       await shot(shotName);
       await layout(shotName);
     };
@@ -364,6 +441,7 @@ try {
       }
       await step("Modules", "1-modules");
       assert.equal(await page.getByRole("checkbox").count(), 3);
+      await assertTapTargets(page.getByRole("checkbox"));
       await next("Continue").click();
       await step("Basics", "2-basics");
       await next("Continue").click();
@@ -390,6 +468,27 @@ try {
       await page.getByRole("dialog").waitFor({ state: "hidden" });
       await next("Continue").click();
       await step("Sharpening", "4-sharpening");
+      if (landscape) {
+        // At double text size, keep the first field clear of the dock on a short screen.
+        await rotate(true);
+        await next("Back").click();
+        await heading("Teams");
+        await next("Continue").click();
+        await heading("Sharpening");
+        const field = page.getByRole("combobox", {
+          name: "Sharpeners",
+          exact: true,
+        });
+        await field.waitFor();
+        const rect = await field.boundingBox();
+        const header = await page.locator(".app-header").boundingBox();
+        const bar = await page.locator(".app-nav").boundingBox();
+        assert.ok(
+          rect.y >= header.y + header.height && rect.y + rect.height <= bar.y,
+        );
+        await shot("4-landscape");
+        await rotate(false);
+      }
       // The equipment step is always there; it lists the other servers only when there are some.
       await page.getByRole("combobox", { name: "Source" }).click();
       await page.getByRole("option").first().waitFor();
@@ -420,6 +519,27 @@ try {
       await step("Ice times", "5-ice-times");
       await next("Continue").click();
       await step("Final steps", "6-finish");
+      await assertTapTargets(page.getByRole("checkbox"));
+      if (landscape) {
+        await rotate(true);
+        await next("Set up").click();
+        const refusal = page.locator('.setup-panel [role="alert"]:focus');
+        await refusal.waitFor();
+        assert.equal(
+          await refusal.evaluate((node) => {
+            const { top, bottom, left, width } = node.getBoundingClientRect();
+            return (
+              window.scrollY > 0 &&
+              [top + 3, bottom - 3].every((y) =>
+                node.contains(document.elementFromPoint(left + width / 2, y)),
+              )
+            );
+          }),
+          true,
+        );
+        await page.screenshot({ path: `${output}/6-refused-landscape.png` });
+        await rotate(false);
+      }
       await next("Set up").click();
       if (!lone) {
         await page.getByText("Failed", { exact: true }).waitFor();
@@ -428,15 +548,35 @@ try {
         await next("Retry").click();
       }
       await next("Finish").waitFor();
+      const checks = page.locator(".setup-checks");
+      for (const label of [
+        "Managers",
+        "Alternates",
+        ...(lone
+          ? []
+          : [
+              "Captains role",
+              "Captains channel · Unknown channel",
+              "Service panel · #team-games",
+            ]),
+      ])
+        await checks.getByText(label, { exact: true }).waitFor();
+      assert.doesNotMatch(
+        await checks.textContent(),
+        /\b(?:core|team|sharpening|removed)\.|\d{17,20}/,
+      );
       await shot("7-initialised");
       await next("Finish").click();
       const finish = page.getByRole("link", { name: "Open dashboard" });
       await finish.waitFor();
+      await page.waitForFunction(
+        () => document.activeElement?.textContent === "Open dashboard",
+      );
       await shot("8-done");
       await layout("done");
       assert.equal(
         kept.writes.filter((item) => item.action === "setup-init").length,
-        lone ? 1 : 2,
+        lone ? 1 : landscape ? 3 : 2,
       );
       assert.equal(kept.writes.at(-1).action, "setup-finish");
       // The lists are read with the first look at a load and never while polling.
@@ -446,7 +586,10 @@ try {
       await page.waitForURL(dashboard);
       await heading("Overview");
       assert.equal(
-        await page.locator(".utility-brand").evaluate((link) => link.href),
+        await page
+          .getByRole("navigation", { name: "Dashboard" })
+          .getByRole("link", { name: "Overview", exact: true })
+          .evaluate((link) => link.href),
         dashboard,
       );
       await page.goto(`${origin}/setup?guild=${guild}`);

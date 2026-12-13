@@ -1,13 +1,14 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { Link } from "@tanstack/react-router";
-import { ChevronRight, Plus } from "lucide-react";
+import { Link, useSearch } from "@tanstack/react-router";
+import { Plus, UserRoundPlus, UsersRound } from "lucide-react";
 import { useState } from "react";
-import { EVENT_ADD, SUBS, SYNC_CHECKING } from "../../../src/copy";
-import { Crest, DayBlock } from "../../brand";
+import { EVENT_ADD, OPPONENT_FALLBACK, SYNC_CHECKING } from "../../../src/copy";
+import { Crest, DayBlock, SessionHero } from "../../brand";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { clock, plural } from "../../team/format";
 import { Badge, Button, InFlight } from "../../ui";
-import { scopedSearch } from "../../workspace";
+
+import { AppPage } from "../shell";
 import type { Home } from "./data";
 import { EventItem, useTeamEvents } from "./events";
 import {
@@ -16,6 +17,8 @@ import {
   ListNudge,
   RestoreButton,
 } from "./game-actions";
+import { gameOutcome, lineupWords } from "./game-facts";
+import { gameLink } from "./game-links";
 import { Hero } from "./hero";
 import { Jersey } from "./parts";
 import { SyncNowItem, useSyncNow } from "./team-ops";
@@ -35,11 +38,6 @@ const weekday = (seconds: number, zone: string) =>
     zoned(seconds, zone).dayOfWeek - 1
   ] ?? "";
 
-const daysUntil = (seconds: number, zone: string) =>
-  Temporal.Now.plainDateISO(zone).until(zoned(seconds, zone).toPlainDate(), {
-    largestUnit: "days",
-  }).days;
-
 function Day({ at, zone }: { at: number; zone: string }) {
   return <DayBlock weekday={weekday(at, zone)} date={zoned(at, zone).day} />;
 }
@@ -48,42 +46,38 @@ function Day({ at, zone }: { at: number; zone: string }) {
 function Versus({
   line,
 }: {
-  line: { opponent: string; opponentLogo: string | null };
+  line: Pick<Upcoming, "kind" | "opponent" | "opponentLogo" | "opponentColor">;
 }) {
+  if (line.kind === "practice") return <strong>Practice</strong>;
   return (
     <span className="gd-versus">
       <Crest
-        team={{ name: line.opponent || "?", logoUrl: line.opponentLogo }}
+        team={{
+          name: line.opponent || OPPONENT_FALLBACK,
+          logoUrl: line.opponentLogo,
+          colour: line.opponentColor,
+        }}
         size={22}
         decorative
       />
-      <strong>vs {line.opponent || "TBD"}</strong>
+      <strong>vs {line.opponent || OPPONENT_FALLBACK}</strong>
     </span>
   );
 }
 
-const lineupWords = (lineup: Upcoming["standing"]["lineup"]) =>
-  lineup === "published"
-    ? "Lineup published"
-    : lineup === "draft"
-      ? "Draft lineup"
-      : "No lineup yet";
-
 type Layer = { kind: "edit" | "cancel"; id: string } | null;
 
 /** The team's games: coming up, called off and played, with Add game and the way to edit one. */
-export function GamesSection({
+function GamesSection({
   home,
   guild,
   online,
-  players = false,
 }: {
   home: Home;
   guild: string;
   online: boolean;
-  /** Show the way to Players at the foot of the panel. */
-  players?: boolean;
 }) {
+  const scope = useSearch({ strict: false });
   const sync = useSyncNow(guild, home.csrf, home.team.id);
   const [adding, setAdding] = useState(false);
   const [layer, setLayer] = useState<Layer>(null);
@@ -93,8 +87,17 @@ export function GamesSection({
     guild,
     team: home.team.id,
     timeZone: zone,
+    serverClock: home.serverClock,
   });
+  const selected = home.today;
+  const today =
+    selected && !home.played.some((game) => game.id === selected.id)
+      ? { ...selected, opponent: String(selected.opponent ?? "") }
+      : null;
   const coming = [
+    ...(today && !home.upcoming.some((game) => game.id === today.id)
+      ? [{ kind: "game" as const, game: today }]
+      : []),
     ...home.upcoming.map((game) => ({ kind: "game" as const, game })),
     ...home.calledOff.map((game) => ({ kind: "game" as const, game })),
     ...events.rows.map((row) => ({ kind: "event" as const, row })),
@@ -103,19 +106,22 @@ export function GamesSection({
       (a.kind === "game" ? a.game.startsAt : a.row.event.startsAt) -
       (b.kind === "game" ? b.game.startsAt : b.row.event.startsAt),
   );
-  const open = (id: string, search: Record<string, string> = {}) => ({
-    to: "/apps/gameday/$gameId" as const,
-    params: { gameId: id },
-    search: scopedSearch({}, guild, search),
-  });
+  const empty = coming.length === 0 && home.played.length === 0;
+  const open = (id: string, tab: "game" | "after" = "game") =>
+    gameLink(scope, guild, { id, teamId: home.team.id }, tab, false);
   return (
     <>
       <section
-        className="player-panel gd-panel gd-games-panel"
+        className={
+          empty ? "gd-games-panel" : "player-panel gd-panel gd-games-panel"
+        }
+        data-empty={empty ? "" : undefined}
         aria-labelledby="games-head"
       >
         <header className="gd-panel-head">
-          <h3 id="games-head">Games</h3>
+          <h2 id="games-head" className={empty ? "sr-only" : undefined}>
+            Games
+          </h2>
           {home.leagueLinked && (
             <span className="gd-sync-state">
               {sync.waiting && <InFlight>{SYNC_CHECKING}</InFlight>}
@@ -138,7 +144,7 @@ export function GamesSection({
               </RowMenu>
             ) : (
               <Button disabled={events.denied} onClick={events.add}>
-                <Plus size={16} aria-hidden /> {EVENT_ADD}
+                {EVENT_ADD}
               </Button>
             )}
           </span>
@@ -159,7 +165,10 @@ export function GamesSection({
               const game = item.game;
               const off = calledOff.has(game.id);
               const standing = off ? null : (game as Upcoming).standing;
-              const title = `game vs ${game.opponent || "TBD"}`;
+              const title =
+                game.kind === "practice"
+                  ? "practice"
+                  : `game vs ${game.opponent || OPPONENT_FALLBACK}`;
               return (
                 <li
                   className="gd-game"
@@ -226,33 +235,22 @@ export function GamesSection({
                   <Link className="gd-game-main" {...open(game.id)}>
                     <Day at={game.startsAt} zone={zone} />
                     <span className="gd-game-body">
-                      {game.result?.result ? (
-                        <span className="gd-versus">
-                          <strong>
-                            {String(game.result.result)}{" "}
-                            {String(game.result.goalsFor ?? "")}–
-                            {String(game.result.goalsAgainst ?? "")}
-                          </strong>
-                          <Crest
-                            team={{
-                              name: game.opponent || "?",
-                              logoUrl: game.opponentLogo,
-                            }}
-                            size={22}
-                            decorative
-                          />
-                        </span>
-                      ) : (
-                        <Versus line={game} />
-                      )}
-                      <small>{game.rink}</small>
+                      <Versus line={game} />
+                      <small>
+                        {[
+                          gameOutcome(game, home.team, home.now, zone),
+                          game.rink,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </small>
                     </span>
                   </Link>
                   {game.wrapUp && (
                     <span className="gd-game-end">
                       <Link
                         className="button button--secondary"
-                        {...open(game.id, { tab: "after" })}
+                        {...open(game.id, "after")}
                       >
                         Wrap-up
                       </Link>
@@ -262,30 +260,6 @@ export function GamesSection({
               ))}
             </ul>
           </>
-        )}
-        {players && (
-          <Link
-            className="gd-nav-row gd-nav-row--foot"
-            to="/apps/gameday/team/$view"
-            params={{ view: "subs" }}
-            search={scopedSearch({}, guild, { team: home.team.id })}
-          >
-            <strong>{SUBS}</strong>
-            <span className="gd-count">{home.subs}</span>
-            <ChevronRight size={18} aria-hidden />
-          </Link>
-        )}
-        {players && (
-          <Link
-            className="gd-nav-row gd-nav-row--foot"
-            to="/apps/gameday/team/$view"
-            params={{ view: "players" }}
-            search={scopedSearch({}, guild, { team: home.team.id })}
-          >
-            <strong>Players</strong>
-            <span className="gd-count">{home.players}</span>
-            <ChevronRight size={18} aria-hidden />
-          </Link>
         )}
       </section>
       {events.layers}
@@ -299,6 +273,7 @@ export function GamesSection({
       )}
       {layer && (
         <GameLayer
+          team={home.team.id}
           kind={layer.kind}
           id={layer.id}
           guild={guild}
@@ -325,7 +300,7 @@ function NoReplyPanel({
   return (
     <section className="player-panel gd-panel" aria-labelledby="no-reply-head">
       <header className="gd-panel-head">
-        <h3 id="no-reply-head">No reply</h3>
+        <h2 id="no-reply-head">No reply</h2>
       </header>
       <ul className="gd-game-list">
         {rows.map((game) => {
@@ -374,35 +349,39 @@ export function HomeManage({
   online: boolean;
 }) {
   const next = home.upcoming[0];
-  const days = next ? daysUntil(next.startsAt, home.timeZone) : null;
   return (
-    <>
-      {next && days === 1 ? (
-        <div className="gd-hero">
-          <Hero
-            game={{
-              team: home.team,
-              opponent: next.opponent,
-              opponentLogo: next.opponentLogo,
-              startsAt: next.startsAt,
-              timeZone: home.timeZone,
-              rink: next.rink,
-            }}
-          />
-        </div>
+    <AppPage className="gd-page">
+      {next ? (
+        <Hero
+          game={{
+            ...next,
+            team: home.team,
+            timeZone: home.timeZone,
+            serverClock: home.serverClock,
+          }}
+        />
       ) : (
-        <header className="gd-quiet">
-          <h2>
-            {days === null
-              ? "No upcoming games"
-              : days > 1
-                ? `Next game in ${plural(days, "day")}`
-                : "No game today"}
-          </h2>
-        </header>
+        <SessionHero
+          title="No upcoming games"
+          facts={[
+            { icon: UsersRound, text: plural(home.players, "player") },
+            { icon: UserRoundPlus, text: plural(home.subs, "sub") },
+          ]}
+        />
       )}
-      <GamesSection home={home} guild={guild} online={online} players />
-      <NoReplyPanel home={home} guild={guild} online={online} />
-    </>
+      <div className="app-content gd-work">
+        <div
+          className="gd-frame"
+          data-aside={
+            home.upcoming.some((game) => game.standing.nudge.count)
+              ? ""
+              : undefined
+          }
+        >
+          <GamesSection home={home} guild={guild} online={online} />
+          <NoReplyPanel home={home} guild={guild} online={online} />
+        </div>
+      </div>
+    </AppPage>
   );
 }

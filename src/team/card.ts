@@ -1,3 +1,4 @@
+import { ButtonBuilder } from "@discordjs/builders";
 import { counted, POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core } from "../core/module";
 import {
@@ -13,7 +14,7 @@ import {
   positionEmoji,
   textEmoji,
 } from "../emojis";
-import type { Message, MessageRows } from "../protocol";
+import { isSnowflake, type Message, type MessageRows } from "../protocol";
 import {
   type AnswerRow,
   answerCounts,
@@ -363,6 +364,17 @@ export const myGamesRow = (): MessageRows[number] => ({
   ],
 });
 
+/** The same entry on every game. Its presence never reveals whether the team made plans. */
+export function gameExtrasRows(core: Core, gameId: string): MessageRows {
+  const guildId = core.storage.kv.get<string>("guild-id");
+  if (!isSnowflake(guildId)) return [];
+  const open = new ButtonBuilder()
+    .setStyle(2)
+    .setLabel("Announcements & events")
+    .setCustomId(`tm:game:${gameId}:gameday:${guildId}`);
+  return [{ type: 1, components: [open.toJSON()] }];
+}
+
 /** Positions and My games share one row. */
 const toolsRow = (): MessageRows[number] => ({
   type: 1,
@@ -379,12 +391,12 @@ export const calledOffStatus = (game: Pick<CardGame, "status">) =>
     ? "Postponed"
     : `${textEmoji("game_cancelled")} Cancelled`;
 
-/** The card of a game that was called off: no answers, only the player's own games (design 8.5). */
-export function calledOffCard(game: CardGame): Message {
+/** A called-off game has no game answers. Its team events can still be on. */
+export function calledOffCard(core: Core, game: CardGame): Message {
   return richMessage(
     gameName(game),
     [`${calledOffStatus(game)} · <t:${game.starts_at}:F>`],
-    [myGamesRow()],
+    [myGamesRow(), ...gameExtrasRows(core, game.id)],
     [],
     GREY,
   );
@@ -452,14 +464,13 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
       );
     }
   }
-  // Seams: My Games (T14b) adds rows here.
   const rows: MessageRows = open
     ? [answerRow(game.id), toolsRow()]
     : [myGamesRow()];
   const message = richMessage(
     gameName(game),
     lines,
-    rows,
+    [...rows, ...gameExtrasRows(core, game.id)],
     opponentImage(core, game),
     color,
   );

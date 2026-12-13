@@ -25,6 +25,7 @@ import { releaseTyped } from "./rink/provenance";
 import { gameSettings } from "./settings";
 import { forgetTeam, markDirty } from "./smartmatch/store";
 import { forgetGameAsks } from "./sub-asks";
+import { type MarkRow, teamMark } from "./team-marks";
 import { localInstant, quietAdjust } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -1009,8 +1010,10 @@ export function readGame(
       `game:${id}:`,
     )
     .toArray().length;
+  const now = Math.floor(Date.now() / 1000);
   return {
     ...withSettings(sql, game),
+    now,
     team: team ?? null,
     opponentTeam: opponent,
     season,
@@ -1035,7 +1038,7 @@ export function readGame(
         rank: who.rank,
         manager: who.access.manager,
       },
-      Math.floor(Date.now() / 1000),
+      now,
       id,
     ),
     /** Check again re-reads the league's sheet of a finished game. */
@@ -1076,9 +1079,10 @@ export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
       id: string;
       name: string;
       logo_emoji_id: string | null;
+      label_color: string;
       channel_id: string | null;
     }>(
-      `SELECT id, name, logo_emoji_id, channel_id FROM teams WHERE archived_at IS NULL AND id IN (${teamIds.map(() => "?").join(",") || "NULL"}) ORDER BY name`,
+      `SELECT id, name, logo_emoji_id, label_color, channel_id FROM teams WHERE archived_at IS NULL AND id IN (${teamIds.map(() => "?").join(",") || "NULL"}) ORDER BY name`,
       ...teamIds,
     )
     .toArray();
@@ -1130,18 +1134,18 @@ export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
   };
 }
 
-/** `/api/team/overview` (design 15.6): the teams the caller is on, with their rank and the next game. */
+/** Active teams on the Overview. Managers see the same teams as the game list, including teams they do not play for. */
 export function overview(sql: Sql, who: Who, now: number) {
   const teams = sql
-    .exec<{ id: string; name: string }>(
-      "SELECT id, name FROM teams ORDER BY name",
+    .exec<MarkRow>(
+      "SELECT id, name, logo_emoji_id, label_color FROM teams WHERE archived_at IS NULL ORDER BY name",
     )
     .toArray();
   return {
     manager: who.access.manager,
     teams: teams.flatMap((team) => {
       const rank = who.rank(team.id);
-      if (!rank) return [];
+      if (!rank && !who.access.manager) return [];
       const next =
         sql
           .exec(
@@ -1150,7 +1154,7 @@ export function overview(sql: Sql, who: Who, now: number) {
             now,
           )
           .toArray()[0] ?? null;
-      return [{ ...team, rank, next }];
+      return [{ ...teamMark(team), rank, next }];
     }),
   };
 }

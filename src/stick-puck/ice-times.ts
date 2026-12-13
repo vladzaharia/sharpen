@@ -57,7 +57,15 @@ export type IceTimesSession = {
   as: "skater" | "goalie" | null; // the member's own role on a drop-in pick
   state: IceTimeState;
 };
+/** Coverage belongs to one source week. A stale drop-in must not mask
+ * a published Stick and Puck session or a different week's listing. */
+export type IceListing = {
+  kind: SessionKind;
+  url: string;
+  weeks: { monday: string; through: string | null; stale: boolean }[];
+};
 export type IceTimesArena = {
+  listings: IceListing[];
   rinkId: string;
   name: string;
   /** The rink's region id in its pack; absent when it has none. */
@@ -163,6 +171,7 @@ export function iceTimes(
     .filter((rink) => !wanted || wanted.includes(rink.id))
     .map((rink): IceTimesArena => {
       const sessions: IceTimesSession[] = [];
+      const listings: IceListing[] = [];
       const known: (string | null)[] = [];
       let stale = false;
       const picks = new Map(
@@ -179,6 +188,10 @@ export function iceTimes(
       );
       for (const kind of kinds) {
         if (!rinkSource(rink, kind)) continue;
+        const weeks: IceListing["weeks"] = [];
+        const url =
+          kind === "drop-in" ? (rink.dropInUrl ?? rink.url) : rink.url;
+        listings.push({ kind, url, weeks });
         let through: string | null = null;
         for (const { monday, snapshot } of stored) {
           const week: ArenaWeek = {
@@ -202,7 +215,10 @@ export function iceTimes(
             goalies: inGoal.get(monday) ?? new Map(),
           };
           if (week.status.stale) stale = true;
-          if (!loaded(week)) continue;
+          if (!loaded(week)) {
+            weeks.push({ monday, through: null, stale: week.status.stale });
+            continue;
+          }
           const reach = addDays(
             localDate(Math.floor((week.status.fetchedAt ?? 0) / 1000), zone),
             FEED_HORIZON_DAYS,
@@ -214,6 +230,7 @@ export function iceTimes(
               ? reach
               : (week.status.listedTo ?? reach);
           through = [reach, addDays(monday, 6), listed].sort()[0] ?? reach;
+          weeks.push({ monday, through, stale: false });
           const seen = new Set<string>();
           const ordered = listedSessions(week, horizon).sort(compareSessions);
           for (const s of ordered) {
@@ -260,6 +277,7 @@ export function iceTimes(
           "stick-puck": rink.url,
           "drop-in": rink.dropInUrl ?? rink.url,
         },
+        listings,
         knownThrough:
           known.length && known.every((d) => d !== null)
             ? ((known as string[]).sort()[0] ?? null)

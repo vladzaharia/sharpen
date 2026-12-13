@@ -3,10 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#0f161c">
-    <link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png">
-    <link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#101214">
+    <link rel="icon" type="image/png" sizes="16x16" href="/app-icons/launcher/16.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/app-icons/launcher/32.png">
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/app-icons/launcher/favicon.svg">
+    <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/launcher/180.png">
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <script src="/asset-guard.js"></script>
     <link rel="stylesheet" href="/web/brand/css/motion.css">
     <link rel="stylesheet" href="/web/brand/css/core.css">
@@ -17,13 +21,22 @@
   <body>
     <div id="root"></div>
     <noscript>
-      <main class="entry">
-        <section class="panel entry-card">
-          <img src="/brand/four-reverse.svg" alt="">
-          <h1>JavaScript required</h1>
-          <a class="button button--primary" href="/">Reload</a>
-        </section>
-      </main>
+      <div class="access-surface">
+        <header class="wardrobe">
+          <div class="sweater-rack">
+            <img src="/app-icons/launcher/snow.svg" alt="Sharpen" width="128" height="128">
+          </div>
+        </header>
+        <main class="entry-content">
+          <div class="entry-body">
+            <h1>JavaScript required</h1>
+            <div class="access-actions">
+              <!-- biome-ignore lint/a11y/useValidAnchor: The empty URL reloads this document with its original path and query. -->
+              <a class="button button--primary" href="">Reload</a>
+            </div>
+          </div>
+        </main>
+      </div>
     </noscript>
     <script type="module" src="/web/main.tsx"></script>
   </body>

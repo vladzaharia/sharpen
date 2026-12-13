@@ -6,12 +6,20 @@ import { cleanServerName } from "../src/server-name.ts";
 import { signedInPage, signInPage } from "../src/web-routes.ts";
 import {
   assertAppHeader,
+  assertLayerFits,
   assertToastClear,
   fixtureMedia,
   headerTeam,
   serverIcon,
 } from "./browser-media.mjs";
 import { checkActivity } from "./check-activity.mjs";
+import {
+  assertTapTargets,
+  moreSheet,
+  officeBar,
+  officeLink,
+  openMore,
+} from "./office-navigation.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -72,15 +80,22 @@ try {
     await page.route(`${origin}/api/apps`, (route) =>
       route.fulfill({
         json: {
-          apps: [
-            {
-              id: "dashboard",
-              servers: ["100000000000000002", "100000000000000009"].map(
-                (guildId) => ({ guildId, teams: [headerTeam] }),
-              ),
-            },
-            { id: "player" },
-          ],
+          apps: ["player", "dashboard"].map((id) => ({
+            id,
+            name: APP_NAMES[id],
+            route: id === "player" ? "/apps/player" : "/dashboard",
+            embedded: "browser",
+            servers: ["100000000000000002", "100000000000000009"].map(
+              (guildId, i) => ({
+                guildId,
+                name: i === 0 ? "North Shore" : "Harbor Hockey",
+                icon: i === 0 ? null : serverIcon,
+                context: "",
+                teams: [headerTeam],
+                today: false,
+              }),
+            ),
+          })),
         },
       }),
     );
@@ -101,13 +116,30 @@ try {
     );
     let equipment = { ...fixture.equipment, epoch: 3 };
     const hollows = structuredClone(fixture.hollows);
+    const requests = structuredClone(fixture.requests);
+    const sessions = structuredClone(fixture.sessions);
+    const failedPost = sessions.find(
+      (item) => item.description === "Friday skills class",
+    );
+    Object.assign(failedPost, {
+      deliveryError: "No permission to post.",
+      deliveryActive: 0,
+    });
+    let holdUsage = true;
     const ring = hollows.find((h) => h.id === "radius-5_8");
     let holdAdjustment = true;
     let enabledModules = [...fixture.enabledModules];
     let sessionRunning = true;
     await page.route(`${origin}/api/dashboard**`, (route) =>
       route.fulfill({
-        json: { ...fixture, equipment, hollows, enabledModules },
+        json: {
+          ...fixture,
+          equipment,
+          hollows,
+          requests,
+          sessions,
+          enabledModules,
+        },
       }),
     );
     // The menu reads whether Teams is on from the team overview.
@@ -133,11 +165,11 @@ try {
             json: { error: "Teams are off." },
           }),
     );
-    // Overview (DB2): the games the date-following panels read.
+    // Pacific time, with a known 45 minutes to go in the single-game case.
     const overviewGame = (id, teamId, opponent, date, time, extra = {}) => ({
       id,
       teamId,
-      startsAt: 0,
+      startsAt: Date.parse(`${date}T${time}:00-08:00`) / 1000,
       date,
       time,
       opponent,
@@ -198,11 +230,38 @@ try {
       const payload = route.request().postDataJSON();
       writes.push(payload);
       for (const resolve of writeWaiters.splice(0)) resolve(payload);
+      if (payload.action === "post-repost") {
+        Object.assign(failedPost, { deliveryActive: 1, deliveryAttempts: 2 });
+        return route.fulfill({
+          status: 400,
+          json: { error: "This announcement is still retrying." },
+        });
+      }
+      if (payload.action === "usage") {
+        if (holdUsage) {
+          holdUsage = false;
+          return route.fulfill({
+            status: 503,
+            json: { error: "Usage is still saving." },
+          });
+        }
+        const selected = hollows.find((item) => item.id === payload.hollow);
+        selected.cycles_used += 2 * payload.cyclesPerBlade * payload.uses;
+      }
+      if (payload.action === "request-resolve") {
+        const index = requests.findIndex(
+          (request) =>
+            request.user_id === payload.userId &&
+            request.hollow_id === payload.hollow,
+        );
+        assert.notEqual(index, -1);
+        requests.splice(index, 1);
+      }
       if (payload.action === "ring-remaining") {
         if (payload.generation !== ring.generation)
           return route.fulfill({
             status: 400,
-            json: { error: "This ring was replaced. Refresh the dashboard." },
+            json: { error: "This ring was replaced.", field: "generation" },
           });
         if (holdAdjustment) {
           holdAdjustment = false;
@@ -254,6 +313,12 @@ try {
     await page.route(`${origin}/api/profile?*`, (route) =>
       staffProfile(route, enabledModules),
     );
+    await page.route(`${origin}/api/setup**`, (route) =>
+      route.fulfill({ json: { offered: false } }),
+    );
+    await page.route(`${origin}/api/tours**`, (route) =>
+      route.fulfill({ json: { available: [], progress: {} } }),
+    );
     await page.goto(`${origin}/dashboard`);
     await page
       .getByRole("heading", { name: "Overview", exact: true })
@@ -263,7 +328,7 @@ try {
         throw error;
       });
     await page.locator(".metric").nth(2).waitFor();
-    await assertAppHeader(page, headerTeam);
+    await assertAppHeader(page, { name: "North Shore" });
     assert.deepEqual(await page.locator(".metric dt").allTextContents(), [
       "Teams",
       "Sharpening",
@@ -281,6 +346,7 @@ try {
     if (enabledModules.includes("team")) {
       const phoneTablet = name === "tablet";
       if (phoneTablet) await page.setViewportSize({ width: 820, height: 1024 });
+      await page.clock.setFixedTime(new Date("2030-01-01T20:45:00-08:00"));
       const days = [
         [
           "next",
@@ -289,8 +355,9 @@ try {
             await page
               .getByRole("heading", { name: "Ice Owls vs Northshore" })
               .waitFor();
-            await page.getByText("in 6 days").waitFor();
-            assert.equal(await page.locator(".nr-seg").count(), 0);
+            await page.getByText("In 6 days").waitFor();
+            await page.getByRole("img", { name: "9:30 PM" }).waitFor();
+            assert.equal(await page.locator(".sport-dial").count(), 0);
           },
         ],
         [
@@ -299,21 +366,35 @@ try {
             ...overviewGames,
             games: [
               overviewGame("g1", "t1", "Northshore", "2030-01-01", "21:30"),
-              overviewGame("g2", "t2", "Wolves", "2030-01-01", "20:15", {
+              overviewGame("g2", "t2", "Wolves", "2030-01-01", "22:15", {
                 lineup: "published",
                 postFailed: true,
               }),
+              overviewGame("g3", "t2", "Titans", "2030-01-01", "23:30"),
             ],
           },
           async () => {
             await page
               .locator("strong", { hasText: "Night Owls vs Wolves" })
               .waitFor();
-            assert.equal(
-              (await page
-                .locator("section.panel", { hasText: "Ice Owls vs Northshore" })
-                .count()) >= 1,
-              true,
+            await page
+              .getByRole("heading", { name: "Ice Owls vs Northshore" })
+              .waitFor();
+            assert.equal(await page.locator(".overview-list > li").count(), 2);
+            await page
+              .getByRole("link", { name: /Post failed.+Night Owls vs Wolves/ })
+              .waitFor();
+            assert.ok(
+              await page
+                .locator(".overview-list :is(.nr-headcount, .facts-row) > li")
+                .evaluateAll(
+                  (items) =>
+                    items.length > 0 &&
+                    items.every(
+                      (item) => getComputedStyle(item).display === "flex",
+                    ),
+                ),
+              "Nested totals and facts retain their inline labels",
             );
             // Wide: facts and headcount columns line up from game to game.
             if ((page.viewportSize()?.width ?? 0) >= 1000) {
@@ -339,6 +420,22 @@ try {
           async () => {
             await page.locator(".nr-seg").waitFor();
             await page.getByText("Locker room 3").waitFor();
+            await page.getByText("In 45 min").waitFor();
+            assert.equal(
+              await page.locator(".game-hero .sport-detail").textContent(),
+              "In 45 min",
+            );
+            const open = page.getByRole("link", { name: "Open session" });
+            assert.match(
+              await open.getAttribute("href"),
+              new RegExp(`/events/${fixture.sessions[0].id}`),
+            );
+            for (const link of await page.locator(".metric a").all()) {
+              assert.ok(
+                (await link.boundingBox()).height >= 44,
+                "full-height module link",
+              );
+            }
           },
         ],
         [
@@ -373,6 +470,7 @@ try {
           fullPage: true,
         });
       }
+      await page.clock.setFixedTime(new Date());
       overviewGames = {
         today: "2030-01-01",
         teams: overviewTeams,
@@ -388,29 +486,13 @@ try {
       const loaded = [...document.fonts]
         .filter((face) => face.status === "loaded")
         .map((face) => face.family.replaceAll('"', ""));
-      return ["Public Sans", "Big Shoulders"].map((family) =>
-        loaded.includes(family),
-      );
+      return ["Inter", "Archivo"].map((family) => loaded.includes(family));
     });
     assert.deepEqual(faces, [true, true], `${name}: brand fonts loaded`);
-    // Phone: a tab bar and a More sheet. Tablet and desktop: the sidebar.
-    const compact = width <= 720;
     const more = page.getByRole("button", { name: "More", exact: true });
-    const sheet = page.getByRole("dialog", { name: "More", exact: true });
-    const tabBar = page.getByRole("navigation", {
-      name: "Dashboard",
-      exact: true,
-    });
-    async function navigation(label) {
-      const link = page.getByRole("link", { name: label, exact: true });
-      if (
-        compact &&
-        (await tabBar.getByRole("link", { name: label }).count()) === 0
-      ) {
-        await more.click();
-        await sheet.getByRole("link", { name: label, exact: true }).click();
-      } else await link.first().click();
-    }
+    const sheet = moreSheet(page);
+    const tabBar = officeBar(page);
+    const navigation = async (label) => (await officeLink(page, label)).click();
     async function screenshot(label, fullPage = false) {
       assert.equal(
         await page.evaluate(
@@ -435,128 +517,116 @@ try {
       `${name}: no Menu button on the dashboard shell`,
     );
     assert.match(await teamControl.textContent(), /All teams/);
-    if (compact) {
-      const bar = await tabBar.boundingBox();
+    const bar = await tabBar.boundingBox();
+    if (width <= 820) {
       assert.equal(bar.x + bar.width, width, "tab bar spans the width");
       assert.equal(bar.y + bar.height, height, "tab bar sits at the bottom");
-      const tabs = await tabBar.locator(".tab").all();
-      assert.equal(tabs.length, 5, "four destinations and More");
-      for (const tab of tabs)
-        assert.ok((await tab.boundingBox()).height >= 44, "tab tap target");
-      assert.equal(
-        await tabBar.locator(".tab[aria-current='page']").count(),
-        1,
-        "one current tab",
-      );
-      assert.equal(await page.locator(".sidebar").isVisible(), false);
-      assert.equal(
-        await page.getByRole("link", { name: "Sessions", exact: true }).count(),
-        0,
-      );
-      // The phone's logo link keeps the team in view.
-      await teamControl.click();
-      await page
-        .getByRole("option", { name: "Night Owls", exact: true })
-        .click();
-      await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-      await page.locator("a.utility-brand").click();
-      await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-      await teamControl.click();
-      await page
-        .getByRole("option", { name: "All teams", exact: true })
-        .click();
-      await page.waitForURL((url) => !url.searchParams.has("team"));
-      await more.tap();
-      await sheet.waitFor();
-      if (name === "phone") {
-        await page.setViewportSize({ width: 320, height: 568 });
-        await sheet
-          .getByRole("link", { name: "Privacy" })
-          .scrollIntoViewIfNeeded();
-        const end = await sheet
-          .getByRole("link", { name: "Privacy" })
-          .boundingBox();
-        assert.ok(end.y >= 0 && end.y + end.height <= 569);
-        await page.setViewportSize({ width, height });
-      }
-      await screenshot("menu");
-      await page.goBack();
-      await sheet.waitFor({ state: "hidden" });
-      await more.tap();
-      await sheet.waitFor();
-      await sheet.getByRole("button", { name: "Close" }).tap();
-      await sheet.waitFor({ state: "hidden" });
     } else {
-      assert.equal(await page.locator(".tab-bar").isVisible(), false);
-      // The sidebar layout holds at 820 px too.
-      await page.setViewportSize({ width: 820, height });
-      assert.equal(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-        true,
-        `${name}: overflow at 820`,
+      const header = await page.locator(".app-header").boundingBox();
+      assert.ok(
+        bar.y >= 0 && bar.y + bar.height <= header.height,
+        "every tab sits inside the header",
       );
-      await page.setViewportSize({ width, height });
-      assert.equal(await page.locator(".sidebar").isVisible(), true);
-      if (width >= 1440) {
-        // The team control offers every team and keeps the choice in the address.
-        await teamControl.click();
-        for (const team of ["All teams", "Ice Owls", "Night Owls"])
-          await page.getByRole("option", { name: team, exact: true }).waitFor();
-        await page
-          .getByRole("option", { name: "Night Owls", exact: true })
-          .click();
-        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-        // The Overview's own links keep the team; a page that does not use it neither carries it nor shows the control.
-        await page.getByRole("link", { name: "Overview", exact: true }).click();
-        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-        await page.getByRole("link", { name: "Sessions", exact: true }).click();
-        await page.waitForURL(
-          (url) =>
-            url.pathname === "/sessions" && !url.searchParams.has("team"),
-        );
-        assert.equal(
-          await teamControl.count(),
-          0,
-          `${name}: no team control on Sessions`,
-        );
-        await page.locator("a.utility-brand").click();
-        await page.waitForURL((url) => url.pathname === "/dashboard");
-        await teamControl.waitFor();
-        await teamControl.click();
-        await page
-          .getByRole("option", { name: "Night Owls", exact: true })
-          .click();
-        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-        await teamControl.click();
-        await page
-          .getByRole("option", { name: "All teams", exact: true })
-          .click();
-        await page.waitForURL((url) => !url.searchParams.has("team"));
-        await page.getByRole("link", { name: "Overview", exact: true }).click();
-        await page
-          .getByRole("heading", { name: "Overview", exact: true })
-          .waitFor();
+      for (const next of [1100, 820, width]) {
+        await page.setViewportSize({ width: next, height });
+        await tabBar.getByRole("link", { name: "Settings" }).waitFor({
+          state: next === 820 ? "hidden" : "visible",
+        });
+        await screenshot(next === 820 ? "tablet-dock" : `header-${next}`);
       }
     }
-    if (compact) {
-      assert.equal(
-        await page
-          .getByRole("combobox", { name: "Server", exact: true })
-          .count(),
-        0,
-        `${name}: the Server picker is in More, not on the phone page`,
-      );
-      await more.tap();
+    const tabs = await tabBar.locator("a,button").all();
+    assert.deepEqual(await tabBar.locator("a, button").allTextContents(), [
+      "Overview",
+      "Games",
+      "Sessions",
+      ...(width > 820 ? ["Teams", "People", "Settings"] : []),
+      "Scan",
+      "More",
+    ]);
+    for (const tab of tabs) {
+      const box = await tab.boundingBox();
+      assert.ok(box.height >= 44 && box.width >= 44, "tab tap target");
     }
-    const serverPicker = page.getByRole("combobox", {
-      name: "Server",
-      exact: true,
+    assert.equal(
+      await tabBar.locator("[aria-current='page']").count(),
+      1,
+      "one current tab",
+    );
+    assert.equal(
+      await page
+        .getByRole("link", { name: "Front Office, Switch apps", exact: true })
+        .count(),
+      1,
+    );
+    const account = page.getByRole("link", { name: "Account", exact: true });
+    const url = new URL(await account.getAttribute("href"), origin);
+    assert.equal(url.pathname, "/signin");
+    assert.equal(url.searchParams.get("guild"), "100000000000000002");
+    // Team-aware pages retain the selection when resuming work or opening Overview.
+    await teamControl.click();
+    for (const team of ["All teams", "Ice Owls", "Night Owls"])
+      await page.getByRole("option", { name: team, exact: true }).waitFor();
+    await page.getByRole("option", { name: "Night Owls", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+    await page.getByRole("link", { name: "Front Office, Switch apps" }).click();
+    const chooser = page.getByRole("dialog", { name: "Switch apps" });
+    await chooser
+      .getByRole("link", { name: "Front Office", exact: true })
+      .click();
+    await chooser.waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).searchParams.get("team"), "t2");
+    await navigation("Overview");
+    await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+    await navigation("Sessions");
+    await page.waitForURL(
+      (url) => url.pathname === "/sessions" && !url.searchParams.has("team"),
+    );
+    assert.equal(await teamControl.count(), 0, "Sessions is server-wide");
+    await navigation("Overview");
+    await page.waitForURL((url) => url.pathname === "/dashboard");
+    await teamControl.click();
+    await page.getByRole("option", { name: "Night Owls", exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+    await teamControl.click();
+    await page.getByRole("option", { name: "All teams", exact: true }).click();
+    await page.waitForURL((url) => !url.searchParams.has("team"));
+    await openMore(page);
+    await assertTapTargets(
+      sheet.getByRole("navigation", { name: "Resources" }).getByRole("link"),
+    );
+    if (name === "phone") {
+      await page.setViewportSize({ width: 320, height: 568 });
+      const privacy = sheet.getByRole("link", { name: "Privacy" });
+      await privacy.scrollIntoViewIfNeeded();
+      const end = await privacy.boundingBox();
+      assert.ok(end.y >= 0 && end.y + end.height <= 569);
+      await page.setViewportSize({ width, height });
+    }
+    await screenshot("menu");
+    await page.goBack();
+    await sheet.waitFor({ state: "hidden" });
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await sheet.waitFor();
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    await page.waitForFunction(
+      () => document.activeElement?.textContent === "More",
+    );
+    await openMore(page);
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    await sheet.waitFor({ state: "hidden" });
+    const serverPicker = page.getByRole("button", {
+      name: "Switch server, North Shore",
     });
     await serverPicker.click();
-    await page
-      .getByRole("option", { name: "Harbor Hockey", exact: true })
+    const servers = page.getByRole("dialog", { name: "Switch server" });
+    await servers
+      .getByRole("button", { name: "North Shore", pressed: true })
+      .waitFor();
+    await servers
+      .getByRole("button", { name: "Harbor Hockey", exact: true })
       .click();
     await page.waitForURL(
       (url) => url.searchParams.get("guild") === "100000000000000009",
@@ -582,6 +652,8 @@ try {
       await reports.getByRole("button", { name: group }).click();
       await reports.getByRole("region", { name: label }).waitFor();
       assert.equal(await reports.locator("table").count(), 1);
+      if (group === "By person")
+        await assertTapTargets(reports.getByRole("link"));
       const pending = page.waitForEvent("download");
       await reports.getByRole("button", { name: "Export CSV" }).click();
       const csv = await pending;
@@ -616,6 +688,69 @@ try {
       4,
     );
     await screenshot("hollows");
+    await assertTapTargets(
+      page
+        .getByRole("list", { name: "Rings" })
+        .getByRole("button", { name: /actions$/ }),
+    );
+    async function assertSubmittedError(dialog, sticky) {
+      const state = await dialog.getByRole("alert").evaluate((error) => {
+        const footer = error
+          .closest('[role="dialog"]')
+          .querySelector(".layer-footer");
+        const { top, bottom, left, width } = error.getBoundingClientRect();
+        return {
+          sticky: getComputedStyle(footer).position === "sticky",
+          focused: document.activeElement === error,
+          visible: [top + 3, (top + bottom) / 2, bottom - 3].every((y) =>
+            error.contains(document.elementFromPoint(left + width / 2, y)),
+          ),
+        };
+      });
+      assert.deepEqual(state, { sticky, focused: true, visible: true });
+    }
+
+    if (name === "phone")
+      await page.setViewportSize({ width: 320, height: 568 });
+    const usage = page.getByRole("dialog", { name: "Record usage" });
+    await page
+      .getByRole("button", { name: "Record usage", exact: true })
+      .click();
+    await usage.locator('[name="uses"]').fill("2");
+    const passes = usage.locator('[name="cyclesPerBlade"]');
+    await passes.fill("1");
+    // The lower limit disables the minus button, but the field label is still actionable.
+    assert.equal(
+      await passes.evaluate(
+        (input) => getComputedStyle(input.labels[0]).cursor,
+      ),
+      "pointer",
+    );
+    await passes.fill("6");
+    await usage.getByText("24 cycles", { exact: true }).waitFor();
+    const record = () =>
+      usage.getByRole("button", { name: "Record usage", exact: true }).click();
+    const attempt = await written(record);
+    await usage.getByText("Usage is still saving.").waitFor();
+    await assertSubmittedError(usage, true);
+    assert.equal(attempt.uses, 2);
+    assert.equal(attempt.cyclesPerBlade, 6);
+    await assertLayerFits(usage, "Record usage");
+    await screenshot("usage-retry");
+    assert.deepEqual(await written(record), attempt);
+    await usage.waitFor({ state: "hidden" });
+    const changed = hollows.find((item) => item.id === attempt.hollow);
+    await page
+      .getByText(
+        `${changed.cycle_capacity - changed.cycles_used} / ${changed.cycle_capacity} cycles left`,
+      )
+      .waitFor();
+    if (name === "phone") {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+    }
     const remaining = page.getByRole("dialog", { name: "Set remaining" });
     async function openAdjustment() {
       await page
@@ -631,13 +766,28 @@ try {
     ring.cycles_used = 0;
     const stale = await written(adjust);
     await remaining.getByText(/was replaced/).waitFor();
+    assert.equal(
+      await remaining.getByRole("button", { name: "Set remaining" }).count(),
+      0,
+    );
+    await screenshot("remaining-stale");
     assert.equal(stale.generation, ring.generation - 1);
     assert.equal(await page.getByText("Ring life updated.").count(), 0);
-    await remaining.getByRole("button", { name: "Close", exact: true }).click();
-    await page.reload();
+    const beforeRefresh = writes.length;
+    const refreshed = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/dashboard",
+    );
+    if (name === "tablet") await page.keyboard.press("Escape");
+    else
+      await remaining.getByRole("button", { name: "Refresh Hollows" }).click();
+    await refreshed;
+    await remaining.waitFor({ state: "hidden" });
+    await page.locator("main:focus").waitFor();
+    assert.equal(writes.length, beforeRefresh);
     await openAdjustment();
     const first = await written(adjust);
     await remaining.getByText(/still saving/).waitFor();
+    await assertSubmittedError(remaining, name !== "phone");
     assert.equal(await page.getByText("Ring life updated.").count(), 0);
     assert.equal(first.generation, ring.generation);
     assert.equal(first.equipmentEpoch, equipment.epoch);
@@ -646,6 +796,10 @@ try {
     await screenshot("remaining-retry");
     assert.deepEqual(await written(adjust), first);
     await remaining.waitFor({ state: "hidden" });
+    if (name === "phone")
+      await page.evaluate(() => {
+        document.documentElement.style.removeProperty("font-size");
+      });
     await page.getByText("Ring life updated.").waitFor();
     await page.getByText(/80 \/ 320 cycles/).waitFor();
     await page
@@ -655,6 +809,7 @@ try {
       name: "Manage availability",
     });
     assert.equal(await availability.locator("input:checked").count(), 4);
+    await assertTapTargets(availability.getByRole("checkbox"));
     await screenshot("availability");
     const inventorySaved = await written(() =>
       availability.getByRole("button", { name: "Save", exact: true }).click(),
@@ -680,6 +835,52 @@ try {
       ),
       true,
     );
+    const failedRow = page
+      .locator(".session")
+      .filter({ hasText: failedPost.description });
+    await failedRow.locator("summary").click();
+    const repost = await written(() =>
+      failedRow.getByRole("button", { name: "Repost" }).click(),
+    );
+    assert.equal(repost.sessionId, failedPost.id);
+    await failedRow.getByText("This announcement is still retrying.").waitFor();
+    await failedRow
+      .locator("summary")
+      .getByText("Retrying", { exact: true })
+      .waitFor();
+    assert.equal(
+      await failedRow.getByRole("button", { name: "Repost" }).count(),
+      0,
+    );
+    await screenshot("repost-refused");
+    // Re-read the same open row as the post fails again, then succeeds.
+    const refreshPost = async () => {
+      await openMore(page);
+      await sheet.getByRole("button", { name: "Refresh", exact: true }).click();
+      await sheet.waitFor({ state: "hidden" });
+    };
+    Object.assign(failedPost, { deliveryActive: 0, deliveryAttempts: 3 });
+    await refreshPost();
+    await failedRow.getByRole("button", { name: "Repost" }).waitFor();
+    await failedRow.getByText("Post failed", { exact: true }).waitFor();
+    assert.equal(await failedRow.getByText(/still retrying/).count(), 0);
+    Object.assign(failedPost, {
+      messageId: "100000000000000019",
+      deliveryActive: 1,
+      deliveryAttempts: 0,
+      deliveryError: null,
+    });
+    await refreshPost();
+    await failedRow
+      .getByRole("button", { name: "Repost" })
+      .waitFor({ state: "hidden" });
+    assert.equal(
+      await failedRow
+        .getByText(/still retrying|Post failed|Retrying the post/)
+        .count(),
+      0,
+    );
+    await failedRow.locator("summary").click();
     const closed = page
       .locator(".session")
       .filter({ has: page.getByText("Tuesday game", { exact: true }) });
@@ -731,9 +932,11 @@ try {
     const expectedPasses = entered === 5 ? 10 : entered;
     await completion.locator('[name="cyclesPerBlade"]').fill(String(entered));
     await screenshot("completion");
-    await completion
-      .getByRole("button", { name: "Complete", exact: true })
-      .click();
+    const complete = completion.getByRole("button", {
+      name: "Complete",
+      exact: true,
+    });
+    await complete.click();
     const hollowChange = page.getByRole("dialog", { name: "Hollow changed" });
     await hollowChange.getByText(targetHollow, { exact: true }).waitFor();
     const confirm = hollowChange.getByRole("button", {
@@ -741,7 +944,29 @@ try {
       exact: true,
     });
     await confirm.waitFor();
+    // The confirmation must cover the still-mounted form, even where the two
+    // dialogs don't overlap. A second backdrop behind both isn't enough.
+    assert.ok(
+      await hollowChange.evaluate((active) => {
+        const parent = document
+          .querySelector("#completion-form")
+          .closest('[role="dialog"]');
+        const box = parent.getBoundingClientRect();
+        const below = document
+          .elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+          .find((node) => !active.contains(node));
+        return below?.classList.contains("scrim");
+      }),
+      "The confirmation backdrop blocks the previous form",
+    );
     await screenshot("completion-confirm");
+    await hollowChange.getByRole("button", { name: "Back" }).click();
+    await complete.and(page.locator(":focus")).waitFor();
+    assert.equal(
+      await completion.locator('[name="cyclesPerBlade"]').inputValue(),
+      String(expectedPasses),
+    );
+    await complete.press("Enter");
     const sharpened = await written(() => confirm.click());
     await page
       .getByRole("status")
@@ -768,6 +993,9 @@ try {
     await form.locator('[name="date"]').fill("2030-02-03");
     await form.locator('[name="time"]').fill("18:00");
     await form.getByLabel("Repeat", { exact: true }).selectOption("weekly");
+    if (name === "phone") await page.setViewportSize({ width: 360, height });
+    await assertTapTargets(form.getByRole("checkbox"));
+    if (name === "phone") await page.setViewportSize({ width, height });
     await form.getByLabel("Ends", { exact: true }).selectOption("count");
     await form.getByLabel("Total", { exact: true }).fill("3");
     await form.getByText("Priority booking", { exact: true }).click();
@@ -779,6 +1007,7 @@ try {
     await form.evaluate((dialog) => {
       dialog.scrollTop = 0;
     });
+    await assertLayerFits(form, "Schedule session");
     await screenshot("schedule");
     const scheduled = await written(() =>
       form.getByRole("button", { name: "Schedule", exact: true }).click(),
@@ -798,6 +1027,47 @@ try {
       .getByRole("heading", { name: "Requests", exact: true })
       .waitFor();
     await screenshot("requests");
+    const yuki = page.getByRole("listitem").filter({ hasText: "Yuki" });
+    const stockBefore = structuredClone(hollows);
+    const fulfilled = yuki.getByRole("button", { name: "Mark fulfilled" });
+    await fulfilled.click();
+    const decision = page.getByRole("dialog", { name: "Mark fulfilled?" });
+    await decision
+      .getByText("This hollow stays unavailable for booking.")
+      .waitFor();
+    await screenshot("requests-resolve");
+    const beforeCancel = writes.length;
+    await decision.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(writes.length, beforeCancel);
+    await fulfilled.click();
+    const resolved = await written(() =>
+      decision.getByRole("button", { name: "Mark fulfilled" }).click(),
+    );
+    assert.equal(resolved.action, "request-resolve");
+    assert.equal(resolved.outcome, "resolved");
+    await yuki.waitFor({ state: "detached" });
+    assert.deepEqual(hollows, stockBefore);
+    const alex = page.getByRole("listitem").filter({ hasText: "Alex" });
+    await alex.getByRole("button", { name: "Alex request actions" }).click();
+    await page.getByRole("menuitem", { name: "Dismiss" }).click();
+    const dismissing = page.getByRole("dialog", { name: "Dismiss request?" });
+    const dismissed = await written(() =>
+      dismissing.getByRole("button", { name: "Dismiss" }).click(),
+    );
+    assert.equal(dismissed.outcome, "dismissed");
+    await alex.waitFor({ state: "detached" });
+    assert.deepEqual(hollows, stockBefore);
+    // Inventory is a separate operation. Enabled but empty is still unavailable.
+    const requested = hollows.find((item) => item.id === resolved.hollow);
+    requested.enabled = 1;
+    requested.cycles_used = requested.cycle_capacity;
+    await page.reload();
+    const sam = page.getByRole("listitem").filter({ hasText: "Sam" });
+    await sam.waitFor();
+    assert.equal(await sam.getByText(/Available now/).count(), 0);
+    requested.cycles_used = 0;
+    await page.reload();
+    await sam.getByText(/Available now/).waitFor();
     // The menu reads the same module list as Settings.
     async function gamesInMenu() {
       return page.getByRole("link", { name: "Games", exact: true }).count();
@@ -843,32 +1113,26 @@ try {
     }
     // The menu as it stands: shown links checked, then a screenshot of it and of Settings.
     async function modulesShot(label, shown, hidden) {
-      if (compact) await tabBar.waitFor();
-      // On a phone a destination is in the tab bar or in the More sheet, never both.
+      await tabBar.waitFor();
+      // Every granted destination is in the primary navigation or the More sheet, never both.
       const found = {};
-      for (const link of [...shown, ...hidden])
-        found[link] = compact
-          ? await tabBar.getByRole("link", { name: link, exact: true }).count()
-          : 0;
-      if (compact) {
-        await more.click();
-        await sheet.waitFor();
-      }
-      const root = compact ? sheet : page;
-      await root.getByRole("link", { name: "Settings", exact: true }).waitFor();
-      for (const link of [...shown, ...hidden])
-        found[link] += await root
+      for (const link of [...shown, ...hidden, "Settings"])
+        found[link] = await tabBar
           .getByRole("link", { name: link, exact: true })
           .count();
+      await openMore(page);
+      for (const link of [...shown, ...hidden, "Settings"])
+        found[link] += await sheet
+          .getByRole("link", { name: link, exact: true })
+          .count();
+      assert.equal(found.Settings, 1);
       for (const link of shown)
         assert.equal(found[link], 1, `${name}: ${link} missing with ${label}`);
       for (const link of hidden)
         assert.equal(found[link], 0, `${name}: ${link} shown with ${label}`);
       await screenshot(`${label}-menu`);
-      if (compact) {
-        await sheet.getByRole("button", { name: "Close", exact: true }).click();
-        await sheet.waitFor({ state: "hidden" });
-      }
+      await sheet.getByRole("button", { name: "Close", exact: true }).click();
+      await sheet.waitFor({ state: "hidden" });
       await screenshot(`${label}-settings`, true);
     }
     const sharpeningLinks = [
@@ -1173,15 +1437,16 @@ try {
     }
     await page.goto(`${origin}/signin`);
     await page.screenshot({ path: `${output}/sign-in-${name}.png` });
-    // Focus order: skip link, header lockup, primary, then the footer links.
+    // The header theme trigger follows the lockup and precedes sign-in.
     const order = [];
-    for (let index = 0; index < 7; index += 1) {
+    for (let index = 0; index < 8; index += 1) {
       await page.keyboard.press("Tab");
       order.push(await page.evaluate(() => document.activeElement.textContent));
     }
     assert.deepEqual(order, [
       "Skip to content",
       "Sharpen",
+      "Theme",
       "Continue with Discord",
       "Guides",
       "Terms",

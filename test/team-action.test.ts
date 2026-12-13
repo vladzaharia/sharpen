@@ -525,9 +525,21 @@ describe("team routes while Teams is off", () => {
         "INSERT OR REPLACE INTO team_league_sources (team_id, source, set_by, set_at) VALUES ('t1', 'khl', 'test', 0)",
       ),
     );
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES ('r-zone', NULL, 't1', 'edited', 'game:x', 'time', ?, 1, 1)",
+        JSON.stringify({
+          key: "1797125400",
+          source: "league",
+          league: "2026-12-12 20:30",
+          yours: "2026-12-12 21:00",
+        }),
+      );
+    });
     expect(await workshop().teamLeague(manager)).toMatchObject({
       connection: { admin: false, scope: "full" },
       teams: [],
+      held: [{ id: "r-zone", leagueAt: 1797125400 }],
     });
   });
 });

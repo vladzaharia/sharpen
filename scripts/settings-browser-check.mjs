@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { chromium } from "playwright";
+import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
@@ -631,9 +632,12 @@ try {
           .check();
         await shot("choice");
         await dialog.getByRole("button", { name: "Save" }).click();
-        await page
-          .getByRole("link", { name: "Blue Liners", exact: true })
-          .waitFor();
+        const teamLink = page.getByRole("link", {
+          name: "Blue Liners",
+          exact: true,
+        });
+        await teamLink.waitFor();
+        await assertTapTargets(teamLink);
         assert.ok(
           await page
             .getByRole("button", { name: "Disable Kraken Hockey League" })
@@ -696,8 +700,10 @@ try {
       await layout("overview");
       // Team management comes before Sharpening in the menu.
       const headings = await page
-        .locator(".settings-menu .nav-heading")
-        .allTextContents();
+        .locator(".settings-menu ul")
+        .evaluateAll((groups) =>
+          groups.map((group) => group.getAttribute("aria-label")),
+        );
       assert.ok(
         headings.indexOf(MODULE_NAMES.team) >= 0 &&
           headings.indexOf(MODULE_NAMES.team) <
@@ -723,13 +729,19 @@ try {
       assert.equal(writes.length, 1);
 
       await open("/channels");
-      for (const name of ["Channels", "Team channels"])
+      for (const name of ["Server channels", "Team channels"])
         await panel(name).waitFor();
       await shot("channels");
       await layout("channels");
+      assert.equal(
+        await page
+          .getByRole("heading", { name: "Channels", exact: true })
+          .count(),
+        1,
+      );
       assert.equal(await save.count(), 1);
       await pick(panel("Team channels"), "Captains", "captains");
-      await pick(panel("Channels"), "Announcements", "rink-alerts");
+      await pick(panel("Server channels"), "Announcements", "rink-alerts");
       saved = await written(() => save.click());
       assert.equal(saved.section, "channels");
       assert.equal(saved.values.captainsChannelId, "100000000000000005");
@@ -749,6 +761,11 @@ try {
       await open("/teams");
       const teams = panel();
       await teams.waitFor();
+      await page.getByRole("heading", { name: "Team defaults" }).waitFor();
+      assert.equal(
+        await page.getByText("Messages", { exact: true }).count(),
+        1,
+      );
       await shot("teams");
       await layout("teams");
       await pick(teams, "League", "Schedule only");
@@ -1079,6 +1096,39 @@ try {
       await offers.waitFor();
       await shot("offers");
       await layout("offers");
+      if (size === "phone") {
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        await layout("double-sized offers");
+        const cropped = await offers
+          .locator(".field-control input")
+          .evaluateAll((inputs) =>
+            inputs
+              .filter((input) => input.clientWidth < input.scrollWidth)
+              .map((input) => input.id),
+          );
+        assert.deepEqual(
+          cropped,
+          [],
+          "Offer values fit beside or above their units",
+        );
+        await page.evaluate(() =>
+          window.scrollTo({
+            top: document.documentElement.scrollHeight,
+            behavior: "instant",
+          }),
+        );
+        const last = await save.boundingBox();
+        const bar = await page.locator(".app-nav").boundingBox();
+        assert.ok(
+          last.y >= 0 && last.y + last.height <= bar.y,
+          "Save clears the bottom bar",
+        );
+        await page.evaluate(() =>
+          document.documentElement.style.removeProperty("font-size"),
+        );
+      }
       await offers.getByLabel("Offers beyond free slots").fill("2");
       saved = await written(() => save.click());
       assert.equal(saved.section, "offers");
@@ -1324,7 +1374,30 @@ try {
       await menu.waitFor({ state: "attached" });
       const links = await menu.locator("a").allTextContents();
       assert.deepEqual(links, ["Channels", "Time", "Sharpening"]);
-      await open("/sharpening");
+      const sections = page.getByRole("button", {
+        name: "Sections",
+        exact: true,
+      });
+      const picker = page.getByRole("dialog", {
+        name: "Settings",
+        exact: true,
+      });
+      if (await sections.isVisible()) {
+        await sections.focus();
+        await page.keyboard.press("Enter");
+        await picker.waitFor();
+        await shot("sections");
+        await page.keyboard.press("Escape");
+        await picker.waitFor({ state: "hidden" });
+        await page.waitForFunction(
+          () => document.activeElement?.textContent.trim() === "Sections",
+        );
+        await sections.click();
+        await picker.waitFor();
+      }
+      await menu.getByRole("link", { name: "Sharpening", exact: true }).click();
+      await page.waitForURL((url) => url.pathname === "/settings/sharpening");
+      await picker.waitFor({ state: "hidden" });
       const posts = panel();
       await posts.waitFor();
       assert.equal(await posts.getByRole("heading").count(), 0);

@@ -2,7 +2,12 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { alertRef, detectAlerts } from "../src/team/alerts";
-import { answer, answerOf, requestReconfirm } from "../src/team/availability";
+import {
+  answer,
+  answerOf,
+  lastGoalieOut,
+  requestReconfirm,
+} from "../src/team/availability";
 import { applyDisciplineAction } from "../src/team/discipline";
 import type { Who as GamesWho } from "../src/team/games";
 import { teamModule } from "../src/team/module";
@@ -142,10 +147,9 @@ const players = (gameId: string, ...ranks: Ranks[]) =>
     }),
   );
 
-let games = 0;
 const game = (startsAt = nowSeconds() + 6 * 3600) =>
   inServer((sql) => {
-    const id = `g${++games}`;
+    const id = crypto.randomUUID();
     sql.exec(
       `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
        VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
@@ -526,7 +530,7 @@ describe("who may act and when", () => {
     expect(await code(op(alt, body))).toBe("saved");
   });
 
-  it("refuses every action for a cancelled game and for one that has started", async () => {
+  it("refuses lineup work before roll call opens, at puck drop and for games called off", async () => {
     await seed();
     const g = await game();
     await players(g, ...tenth);
@@ -553,15 +557,19 @@ describe("who may act and when", () => {
       "alert-add-spare",
       "alert-keep-off",
     ];
-    await inServer((sql) =>
-      sql.exec(
-        "UPDATE games SET starts_at = ? WHERE id = ?",
-        nowSeconds() - 60,
-        g,
-      ),
-    );
-    for (const action of actions)
-      expect(await code(op(skater, body(action))), action).toBe("game-closed");
+    for (const lead of [18 * 3600 + 1, 0, -60]) {
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE games SET starts_at = ? WHERE id = ?",
+          nowSeconds() + lead,
+          g,
+        ),
+      );
+      for (const action of actions)
+        expect(await code(op(skater, body(action))), action).toBe(
+          "game-closed",
+        );
+    }
     await inServer((sql) =>
       sql.exec(
         "UPDATE games SET starts_at = ?, status = 'cancelled' WHERE id = ?",
@@ -795,6 +803,265 @@ describe("availability-for", () => {
 });
 
 describe("alerts", () => {
+  /** The Captain's game and the Alternate's team must agree on identity, claim and offer. */
+  const bothReads = async (g: string) => {
+    const game = await snapshot(g);
+    const home = (await workshop().gamedayHome(alt, "t1")).view;
+    expect(home?.attention.filter((a) => a.gameId === g)).toEqual(
+      game.alerts.map((a) => ({ ...a, gameId: g })),
+    );
+    return game.alerts;
+  };
+
+  const move = async (g: string, personId: string, to: string) =>
+    result(
+      op(alt, {
+        action: "roster-move",
+        gameId: g,
+        from: await slotOf(g, personId),
+        to,
+        expectedRevision: await rosterRevision(g),
+      }),
+    );
+
+  const openGoal = async () => {
+    await seed();
+    const g = await game();
+    const [goalie, center] = await players(g, G, C, W, W, D, D);
+    await build(g);
+    // Record an In in the answer history before this goalie withdraws.
+    await reply(g, goalie as string, "out");
+    await reply(g, goalie as string, "in");
+    await reply(g, center as string, "out");
+    await reply(g, center as string, "in");
+    await publish(g);
+    await reply(g, goalie as string, "out");
+    await detect();
+    const live = await bothReads(g);
+    expect(live).toMatchObject([{ kind: "below-min" }, { kind: "goalie-out" }]);
+    return { g, live, goalie, center: center as string };
+  };
+
+  it("honors a manual goalie assignment until that player withdraws", async () => {
+    const { g, live, center } = await openGoal();
+    await move(g, center, "G1");
+    expect(await bothReads(g)).toEqual([live[0]]);
+    await publish(g, "roster-update");
+    await detect();
+    expect(await bothReads(g)).toEqual([live[0]]);
+    await reply(g, center, "out");
+    expect(
+      (await snapshot(g)).roster?.slots.find((s) => s.slot === "G1"),
+    ).toMatchObject({ personId: null, vacatedBy: center });
+    await detect();
+    const reopened = await bothReads(g);
+    expect(reopened).toMatchObject([live[0], { kind: "goalie-out" }]);
+    expect(reopened[1]?.id).not.toBe(live[1]?.id);
+    expect(
+      await inServer(
+        (sql) => lastGoalieOut(sql, { id: g, team_id: "t1" })?.person_id,
+      ),
+    ).toBe(center);
+  });
+
+  it("keeps an open goal actionable but drops the goalie warning when a replacement is In before detection", async () => {
+    const { g, live, goalie } = await openGoal();
+    const claim = { action: "alert-claim", gameId: g, alertId: live[1]?.id };
+    expect((await result(op(skater, claim))).changed).toBe(true);
+    expect((await bothReads(g))[1]?.claimedBy).toBe("Skater");
+
+    const [sub] = await players(g, G);
+    await reply(g, sub as string, "out");
+    await reply(g, sub as string, "in");
+    expect(
+      (await snapshot(g)).roster?.slots.find((s) => s.slot === "G1"),
+    ).toMatchObject({ personId: null, vacatedBy: goalie });
+    expect(await bothReads(g)).toEqual([live[0]]);
+    const before = await revisionOf(g);
+    expect((await result(op(alt, claim))).conflict).toMatchObject({
+      current: { resolved: true, claimedBy: "Skater" },
+    });
+    expect(await revisionOf(g)).toBe(before);
+    await move(g, sub as string, "G1");
+    await publish(g, "roster-update", alt);
+    expect(await bothReads(g)).toEqual([live[0]]);
+    await detect();
+    expect(await bothReads(g)).toEqual([live[0]]);
+  });
+
+  it("hides both placement alerts after a manual fill, keeping the minimum warning through restart and detection", async () => {
+    await seed();
+    const g = await game();
+    const [goalie] = await players(g, G, C, W, W, D, D);
+    await build(g);
+    await publish(g);
+    await reply(g, goalie as string, "out");
+    const [sub] = await players(g, G);
+    await inServer((sql) =>
+      sql.exec("DELETE FROM availability WHERE person_id = ?", sub),
+    );
+    await reply(g, sub as string, "in");
+    await detect();
+    const live = await bothReads(g);
+    expect(live).toMatchObject([
+      { kind: "below-min" },
+      { kind: "late-in", personId: sub },
+      {
+        kind: "late-out",
+        slot: "G1",
+        personId: goalie,
+        suggest: { slot: "G1", personId: sub },
+      },
+    ]);
+    for (const alert of live)
+      await result(
+        op(skater, { action: "alert-claim", gameId: g, alertId: alert.id }),
+      );
+    const claimed = await bothReads(g);
+    expect(claimed.map((a) => a.claimedBy)).toEqual([
+      "Skater",
+      "Skater",
+      "Skater",
+    ]);
+    await move(g, sub as string, "G1");
+    const before = await revisionOf(g);
+    expect(await bothReads(g)).toEqual([claimed[0]]);
+    expect(await revisionOf(g)).toBe(before);
+    expect((await roster(g))?.publishes).toBe(1);
+    await publish(g, "roster-update", alt);
+    await evictDurableObject(workshop());
+    expect(await bothReads(g)).toEqual([claimed[0]]);
+    const unresolved = () =>
+      inServer((sql) =>
+        sql
+          .exec(
+            "SELECT id FROM ca_alerts WHERE game_id = ? AND resolved_at IS NULL ORDER BY id",
+            g,
+          )
+          .toArray()
+          .map((row) => row.id),
+      );
+    expect(await unresolved()).toEqual(claimed.map((a) => a.id));
+    await detect();
+    expect(await unresolved()).toEqual([claimed[0]?.id]);
+    const unrelated = {
+      action: "alert-keep-off",
+      gameId: g,
+      alertId: claimed[0]?.id,
+    };
+    expect(await code(op(alt, unrelated))).toBe("bad-input");
+    expect(await bothReads(g)).toEqual([claimed[0]]);
+  });
+
+  it("keeps a claimed vacancy but withholds a stale offer until detection refreshes it", async () => {
+    const { g, alert } = await lateOut();
+    const offer = alert.suggest as NonNullable<typeof alert.suggest>;
+    await result(
+      op(alt, { action: "alert-claim", gameId: g, alertId: alert.id }),
+    );
+    await move(g, offer.personId, "scratch");
+    const current = async () =>
+      (await bothReads(g)).find((a) => a.id === alert.id);
+    expect(await current()).toMatchObject({
+      claimedBy: "Alt",
+      personId: alert.personId,
+      slot: alert.slot,
+      suggest: null,
+    });
+    await publish(g, "roster-update");
+    expect(await current()).toMatchObject({ claimedBy: "Alt", suggest: null });
+    await detect();
+    const fresh = await current();
+    expect(fresh).toMatchObject({
+      claimedBy: "Alt",
+      suggest: { slot: offer.slot, revision: await rosterRevision(g) },
+    });
+    expect(fresh?.suggest?.personId).not.toBe(offer.personId);
+    const apply = {
+      action: "alert-apply",
+      gameId: g,
+      alertId: alert.id,
+      ...fresh?.suggest,
+    };
+    expect(await code(op(skater, apply))).toBe("saved");
+  });
+
+  it("does not transfer a previous claim to the next answer or another player in the same place", async () => {
+    const { g, alert } = await lateOut();
+    const who = alert.personId as string;
+    await result(
+      op(alt, { action: "alert-claim", gameId: g, alertId: alert.id }),
+    );
+    await reply(g, who, "in");
+    await reply(g, who, "out");
+    const outs = async () =>
+      (await bothReads(g)).filter((a) => a.kind === "late-out");
+    expect(await outs()).toEqual([]);
+    await detect();
+    const [again] = await outs();
+    expect(again).toMatchObject({
+      slot: alert.slot,
+      personId: who,
+      claimedBy: null,
+    });
+    expect(again?.id).not.toBe(alert.id);
+    const offer = again?.suggest as NonNullable<typeof alert.suggest>;
+    await move(g, offer.personId, offer.slot);
+    await publish(g, "roster-update");
+    await reply(g, offer.personId, "out");
+    expect(await outs()).toEqual([]);
+    await detect();
+    const [next] = await outs();
+    expect(next).toMatchObject({
+      slot: alert.slot,
+      personId: offer.personId,
+      claimedBy: null,
+    });
+    expect(next?.id).not.toBe(again?.id);
+  });
+
+  it("refuses a delayed claim after the player has returned without changing the original claim", async () => {
+    const { g, alert } = await lateOut();
+    const body = { action: "alert-claim", gameId: g, alertId: alert.id };
+    await result(op(skater, body));
+    await reply(g, alert.personId as string, "in");
+    const before = await revisionOf(g);
+    expect((await result(op(alt, body))).conflict).toMatchObject({
+      current: { resolved: true, claimedBy: "Skater" },
+    });
+    expect(await revisionOf(g)).toBe(before);
+    expect((await bothReads(g)).some((a) => a.id === alert.id)).toBe(false);
+  });
+
+  it("omits placement controls when the game closes before the next check", async () => {
+    const { g, alert } = await lateOut();
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET starts_at = ? WHERE id = ?", nowSeconds(), g),
+    );
+    expect((await bothReads(g)).some((a) => a.id === alert.id)).toBe(false);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ?, status = 'cancelled' WHERE id = ?",
+        nowSeconds() + 3600,
+        g,
+      ),
+    );
+    expect((await bothReads(g)).some((a) => a.id === alert.id)).toBe(false);
+  });
+
+  it("accepts the issued alert id for a UUID game only on that game and team", async () => {
+    const { g, alert } = await lateOut();
+    const body = { action: "alert-claim", gameId: g, alertId: alert.id };
+    expect(await code(op(rival, body))).toBe("not-captain");
+    expect(await code(op(alt, { ...body, gameId: await game() }))).toBe(
+      "bad-input",
+    );
+    expect(await code(op(alt, { ...body, alertId: "a".repeat(500) }))).toBe(
+      "bad-input",
+    );
+    expect(await code(op(alt, body))).toBe("saved");
+  });
+
   it("shows a late out with its place, the player who left and the offer", async () => {
     const { ids, alert } = await lateOut();
     expect(alert).toMatchObject({ personId: ids[1], claimedBy: null });

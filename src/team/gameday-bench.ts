@@ -5,15 +5,21 @@ import {
   REQUEST_OUT_OF_DATE,
 } from "../copy";
 import { InputError } from "../errors";
+import {
+  changeAnnouncement,
+  gameAnnouncements,
+  isAnnouncement,
+} from "./announcements";
 import { type Answerer, answersOpen } from "./availability";
 import { type Duty, dutiesOn, gameDuties, setDuty } from "./duties";
-import { eventAnswerCounts, eventAnswers } from "./event-answers";
+import { eventsWithAnswers } from "./event-answers";
 import {
   addEvent,
   cancelEvent,
   editEvent,
   eventTeam,
   eventTimes,
+  readEvent,
   teamEvents,
 } from "./events";
 import {
@@ -57,6 +63,7 @@ import {
   withoutSub,
   withSub,
 } from "./subs";
+import { ASK_STOP_BEFORE } from "./timing";
 import {
   benchCount,
   moveIn,
@@ -128,7 +135,8 @@ type GameRow = {
 /** The team's game an id names (a merged-away id is followed); another team's game is not found. */
 function teamGame(sql: Sql, team: string, gameId: unknown): GameRow {
   const game = resolveGame(sql, gameId);
-  if (!game || game.team_id !== team) throw notFound();
+  if (!game || game.team_id !== team || game.archived_at !== null)
+    throw notFound();
   return game;
 }
 
@@ -266,7 +274,14 @@ export function subs(
     positions: positionsOf(row.person_id),
   }));
   return {
+    now,
     ...subListView(sql, team),
+    game: game
+      ? {
+          startsAt: game.starts_at,
+          scheduled: game.status === "scheduled" && !game.archived_at,
+        }
+      : null,
     addable,
     candidates: game
       ? {
@@ -280,19 +295,29 @@ export function subs(
       : { skater: [], goalie: [] },
     asks: game
       ? askStatus(sql, game.id).map((ask) => {
-          const roster = askRoster(sql, ask.askId);
+          // Read the real cutoff even before the alarm has closed the ask.
+          const ended =
+            ask.state === "asking" &&
+            (!answersOpen(game, now) ||
+              now >= game.starts_at - ASK_STOP_BEFORE);
+          const roster = askRoster(sql, ask.askId, ended);
           return {
             ...ask,
-            current: ask.current
-              ? { ...ask.current, name: nameOrEmpty(sql, ask.current.personId) }
-              : null,
+            state: ended ? "ended" : ask.state,
+            current:
+              !ended && ask.current
+                ? {
+                    ...ask.current,
+                    name: nameOrEmpty(sql, ask.current.personId),
+                  }
+                : null,
             askedPeople: roster.asked.map((entry) => ({
               ...person(entry.personId),
               state: entry.state,
               at: entry.at,
             })),
             upPersonId:
-              ask.current && ask.current.until > now
+              !ended && ask.current && ask.current.until > now
                 ? ask.current.personId
                 : null,
             skipped: roster.skipped.map(person),
@@ -437,7 +462,7 @@ export function playerReliability(
   return { personId: person, reliability: reliability(sql, person, team) };
 }
 
-/** The team's events that start in [from, to), cancelled ones included. */
+/** The team's events overlapping [from, to), cancelled ones included. */
 export function events(
   sql: Sql,
   caller: BenchCaller,
@@ -452,18 +477,19 @@ export function events(
   )
     throw bad("Choose a start and an end.", "from");
   return {
-    events: teamEvents(sql, [team], from as number, to as number).map(
-      (event) => ({
-        ...event,
-        counts: eventAnswerCounts(sql, event.id),
-        answers: eventAnswers(sql, event.id).map((a) => ({
-          personId: a.personId,
-          name: nameOrEmpty(sql, a.personId),
-          numeral: numeralOf(sql, a.personId),
-          answer: a.status,
-        })),
-      }),
-    ),
+    events: eventsWithAnswers(
+      sql,
+      teamEvents(sql, [team], from as number, to as number, true),
+    ).map(({ event, counts, answers }) => ({
+      ...event,
+      counts,
+      answers: answers.map(({ personId, name, numeral, status }) => ({
+        personId,
+        name,
+        numeral,
+        answer: status,
+      })),
+    })),
     mayManage: true,
   };
 }
@@ -747,7 +773,32 @@ export function authorizeEventReplay(
   team: string,
   input: Record<string, unknown>,
   requestId: string,
+  result: BenchResult,
 ) {
+  const current =
+    "conflict" in result
+      ? result.conflict.current
+      : "current" in result
+        ? result.current
+        : null;
+  if (isAnnouncement(input.action)) {
+    const game = teamGame(sql, team, input.gameId);
+    if (
+      current &&
+      !gameAnnouncements(
+        sql,
+        team,
+        game.id,
+        input.action === "announcement-add"
+          ? requestId
+          : text(input.announcementId, "announcementId"),
+      ).length
+    )
+      throw notFound();
+    return;
+  }
+  if (current && "gameId" in current && current.gameId != null)
+    teamGame(sql, team, current.gameId);
   const id = input.action === "event-add" ? requestId : input.eventId;
   if (typeof id !== "string" || eventTeam(sql, id) !== team) throw notFound();
 }
@@ -760,7 +811,7 @@ const optionalText = (value: unknown, field: string) => {
   return value;
 };
 
-/** Add, edit or cancel a team event. Times are local dates and clock times in the server's zone. */
+/** Team gatherings and private game announcements share the same management and replay checks. */
 export function eventAction(
   sql: Sql,
   caller: BenchCaller,
@@ -770,11 +821,50 @@ export function eventAction(
   requestId: string,
 ): BenchResult {
   const action = input.action;
-  if (!EVENT_ACTIONS.includes(action as (typeof EVENT_ACTIONS)[number]))
+  if (
+    !isAnnouncement(action) &&
+    !EVENT_ACTIONS.includes(action as (typeof EVENT_ACTIONS)[number])
+  )
     throw new GamedayRefusal("Unknown action.", "unknown-action");
   const { team } = open(sql, caller, input.team);
+  if (isAnnouncement(action)) {
+    const game = teamGame(sql, team, input.gameId);
+    if (input.audience !== undefined && input.audience !== "team")
+      throw bad(REQUEST_OUT_OF_DATE, "audience");
+    const actor = { teamId: team, gameId: game.id, personId: caller.personId };
+    const message = () => optionalText(input.text, "text") ?? "";
+    if (action === "announcement-add")
+      return changeAnnouncement(
+        sql,
+        actor,
+        { action, id: requestId, text: message() },
+        now,
+      );
+    const id = text(input.announcementId, "announcementId");
+    if (!Number.isSafeInteger(input.expectedVersion))
+      throw bad(REQUEST_OUT_OF_DATE, "expectedVersion");
+    const expectedVersion = input.expectedVersion as number;
+    return changeAnnouncement(
+      sql,
+      actor,
+      action === "announcement-remove"
+        ? { action, id, expectedVersion }
+        : { action, id, expectedVersion, text: message() },
+      now,
+    );
+  }
   const who = { personId: caller.personId, mayManage: true };
+  if (
+    input.confirmGameStartsAt !== undefined &&
+    !Number.isSafeInteger(input.confirmGameStartsAt)
+  )
+    throw bad(REQUEST_OUT_OF_DATE, "gameId");
   const fields = {
+    gameId:
+      input.gameId === null || input.gameId === undefined
+        ? input.gameId
+        : teamGame(sql, team, input.gameId).id,
+    confirmGameStartsAt: input.confirmGameStartsAt as number | undefined,
     title: optionalText(input.title, "title"),
     place: optionalText(input.place, "place"),
     note: optionalText(input.note, "note"),
@@ -787,6 +877,7 @@ export function eventAction(
       {
         date: input.date as string,
         start: input.start as string,
+        endDate: optionalText(input.endDate, "endDate"),
         end: input.end as string,
       },
       zone,
@@ -804,12 +895,8 @@ export function eventAction(
     return { saved: true, changed: true, current: event };
   }
   const eventId = text(input.eventId, "eventId");
-  const read = () =>
-    teamEvents(sql, [team], 0, Number.MAX_SAFE_INTEGER).find(
-      (e) => e.id === eventId,
-    );
-  const event = read();
-  if (!event) throw notFound();
+  const event = readEvent(sql, eventId);
+  if (!event || event.teamId !== team) throw notFound();
   const version = input.expectedVersion;
   if (!Number.isInteger(version))
     throw bad(REQUEST_OUT_OF_DATE, "expectedVersion");
@@ -821,7 +908,10 @@ export function eventAction(
     return { saved: true, changed: !event.cancelled, current: done };
   }
   if (event.version !== version) return conflict(sql, event);
-  const patch = local.some((v) => v !== undefined) ? times() : {};
+  const patch =
+    input.endDate !== undefined || local.some((v) => v !== undefined)
+      ? times()
+      : {};
   const done = editEvent(
     sql,
     actor,

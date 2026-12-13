@@ -225,7 +225,6 @@ function theirs(now, kind) {
 
 async function open(browser, origin, width, kind) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
   });
   const page = await context.newPage();
@@ -374,10 +373,10 @@ export default async function ({ browser, origin, output }) {
         fullPage: true,
       });
       if (kind === "empty") {
-        await page.getByRole("link", { name: "View schedule" }).click();
+        await page.getByRole("link", { name: "View calendar" }).click();
         await page.waitForURL(playerUrl(origin, "/schedule"));
         await page
-          .getByRole("heading", { name: "Schedule", exact: true })
+          .getByRole("heading", { name: "Calendar", exact: true })
           .waitFor();
       }
       assert.deepEqual(errors, []);
@@ -395,7 +394,15 @@ export default async function ({ browser, origin, output }) {
         .waitFor();
       if (kind !== "limited")
         await page.getByRole("heading", { name: "Next game" }).waitFor();
-      assert.equal(await page.locator("h1").textContent(), "Player");
+      assert.equal(
+        await page.locator("h1").textContent(),
+        kind === "goalie" ? "Dee Moss" : "Sam Ortiz",
+      );
+      await page
+        .locator(".app-nav")
+        .getByRole("link", { name: "Profile" })
+        .and(page.locator('[aria-current="page"]'))
+        .waitFor();
       // A teammate's page never shows penalty minutes, reliability or settings.
       for (const word of [
         "Penalty minutes",
@@ -565,7 +572,7 @@ async function registerRoundTrip(browser, origin, output) {
     await page.getByRole("button", { name: "Edit" }).click();
     await dialog.getByRole("heading", { name: "Edit profile" }).waitFor();
     await dialog.getByRole("button", { name: "Save" }).waitFor();
-    await dialog.getByText("#00").waitFor();
+    await dialog.getByRole("img", { name: "Jersey 00", exact: true }).waitFor();
     assert.equal(await dialog.getByLabel("Jersey number").count(), 0);
     assert.equal(
       await dialog.getByRole("combobox", { name: "Team" }).count(),

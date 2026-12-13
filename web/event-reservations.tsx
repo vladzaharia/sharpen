@@ -1,20 +1,25 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ComponentProps } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { HOLLOW_CHANGE_BADGE, passes, WALK_IN } from "../src/copy";
-import { HOLLOW_CATALOG, hollowLabel } from "../src/hollows";
+import { hollowLabel } from "../src/hollows";
 import type { Reservation } from "../src/model";
-import { JerseyDisc } from "./brand";
-import { type EventRoster, get, workspaceKey } from "./client";
-import {
-  Avatar,
-  Empty,
-  HollowValue,
-  ReservationRow,
-  StatusBadge,
-  when,
-} from "./ui";
+import { bookingOutcome } from "../src/sharpening/work";
+import { JerseyDisc, useChangeMotion } from "./brand";
+import { ApiError, type EventRoster, get, workspaceKey } from "./client";
+import { FilterBar, ListRow, RowList } from "./list";
+import { Button, Empty, STATUS, StatusBadge, when } from "./ui";
 
 const ROSTER_POLL_MS = 5_000;
+
+/** A failed refresh can leave a draft visible, never a revoked read. */
+export function canRetainWork(error: unknown) {
+  return (
+    !(error instanceof ApiError) ||
+    error.status >= 500 ||
+    error.status === 408 ||
+    error.status === 429
+  );
+}
 
 /**
  * The roster refreshes on an interval while the tab is visible. After the
@@ -44,9 +49,15 @@ export function useEventRoster(guild: string, eventId: string, enabled = true) {
   });
 }
 
-export function serviceOrder(reservation: EventRoster["reservations"][number]) {
+function serviceOrder(reservation: EventRoster["reservations"][number]) {
   if (reservation.completed_at) return 2;
   return reservation.hollow_change ? 1 : 0;
+}
+
+export function orderedReservations(event: EventRoster) {
+  return [...event.reservations].sort(
+    (a, b) => serviceOrder(a) - serviceOrder(b) || a.slot - b.slot,
+  );
 }
 
 type Person = {
@@ -56,60 +67,80 @@ type Person = {
   number?: string | null;
 };
 
-function Name({ person }: { person: Person }) {
-  return (
-    <span className="person-name">
-      {person.avatar !== undefined && (
-        <Avatar
-          name={person.name}
-          size={28}
-          src={
-            person.avatar
-              ? `/avatars/${person.user_id}/${person.avatar}.png`
-              : undefined
-          }
-        />
-      )}
-      {person.number && <JerseyDisc number={person.number} size={24} />}
-      <span className="person-name__text">{person.name}</span>
-    </span>
+/** Keep a duplicate distinguishable even when a filter hides its namesake. */
+export function skateQualifier(event: EventRoster, person: Person) {
+  const same = (other: Person) =>
+    other.user_id !== person.user_id &&
+    other.name.trim().toLocaleLowerCase() ===
+      person.name.trim().toLocaleLowerCase() &&
+    (other.number ?? "") === (person.number ?? "");
+  const reservation = event.reservations.find(
+    (r) => r.user_id === person.user_id,
   );
+  if (reservation)
+    return event.reservations.some(same) || event.walkups.some(same)
+      ? `Slot ${reservation.slot + 1}`
+      : undefined;
+  const index = event.walkups.findIndex((w) => w.user_id === person.user_id);
+  if (index >= 0)
+    return event.walkups.some(same) ? `${WALK_IN} ${index + 1}` : WALK_IN;
 }
 
-type RowAction = Pick<
-  ComponentProps<typeof ReservationRow>,
-  "onClick" | "render"
->;
+type OpenRow = Pick<ComponentProps<typeof ListRow>, "open" | "action"> & {
+  roster?: boolean;
+};
 
-export function BookingRow({
-  booking,
-  time,
-  ...action
-}: RowAction & { booking: Reservation & Person; time?: string }) {
-  const done = Boolean(booking.completed_at);
-  const sharpened = done && booking.outcome !== "not-sharpened";
-  const hollow = sharpened
-    ? (booking.actual_hollow_id ?? booking.hollow_id)
-    : booking.hollow_id;
-  const prior =
-    booking.hollow_id && booking.hollow_id !== hollow
-      ? `Was ${hollowLabel(booking.hollow_id)}`
-      : undefined;
-  const count =
-    sharpened && booking.actual_cycles_per_blade
-      ? passes(booking.actual_cycles_per_blade)
-      : undefined;
+function SkateRow({
+  person,
+  slot,
+  meta,
+  outcome,
+  change,
+  hollow,
+  roster,
+  qualifier,
+  ...row
+}: OpenRow & {
+  person: Person;
+  slot?: number;
+  hollow?: string;
+  qualifier?: string;
+  meta: string;
+  outcome?: ReturnType<typeof bookingOutcome>;
+  change?: boolean;
+}) {
+  const ref = useChangeMotion<HTMLSpanElement>(outcome, "receipt");
+  const size = useChangeMotion<HTMLSpanElement>(hollow, "receipt");
+  const label = hollow && hollowLabel(hollow).replace('"', "″");
   return (
-    <ReservationRow
-      {...action}
-      slot={booking.slot + 1}
-      name={<Name person={booking} />}
-      meta={[count, prior, time].filter(Boolean).join(" · ")}
-      hollow={<HollowValue id={hollow} catalog={HOLLOW_CATALOG} />}
-      status={
-        done ? (
-          <StatusBadge status={sharpened ? "sharpened" : "not-sharpened"} />
-        ) : booking.hollow_change ? (
+    <ListRow
+      {...row}
+      action={roster ? <span ref={size}>{label}</span> : row.action}
+      lead={<JerseyDisc number={person.number} />}
+      name={
+        <>
+          {person.name}
+          <span className="sr-only">
+            {person.number && `, jersey ${person.number}`}
+            {slot ? `, slot ${slot}` : `, ${qualifier ?? WALK_IN}`}
+            {roster &&
+              label &&
+              `, ${outcome === "sharpened" ? "actual" : "booked"} ${label}`}
+            {outcome
+              ? `, ${STATUS[outcome].label}`
+              : change
+                ? `, ${HOLLOW_CHANGE_BADGE}`
+                : ""}
+          </span>
+        </>
+      }
+      meta={meta}
+      badge={
+        outcome ? (
+          <span ref={ref}>
+            <StatusBadge status={outcome} />
+          </span>
+        ) : change ? (
           <StatusBadge status="in-progress">{HOLLOW_CHANGE_BADGE}</StatusBadge>
         ) : undefined
       }
@@ -117,62 +148,212 @@ export function BookingRow({
   );
 }
 
-export function WalkInRow({
-  work,
-  ...action
-}: RowAction & { work: EventRoster["walkups"][number] }) {
+export function BookingRow({
+  booking,
+  time,
+  ...row
+}: OpenRow & { booking: Reservation & Person; time?: string }) {
+  const outcome = bookingOutcome(booking);
+  const sharpened = outcome === "sharpened";
+  const hollow = (sharpened && booking.actual_hollow_id) || booking.hollow_id;
+  const meta = [
+    !row.roster &&
+      hollow &&
+      `${hollowLabel(hollow)}${sharpened ? "" : " booked"}`,
+    sharpened &&
+      booking.actual_cycles_per_blade &&
+      passes(booking.actual_cycles_per_blade),
+    booking.hollow_id &&
+      booking.hollow_id !== hollow &&
+      `Was ${hollowLabel(booking.hollow_id)}`,
+    time,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <ReservationRow
-      {...action}
-      name={<Name person={work} />}
-      meta={
-        work.passes_per_blade
-          ? `${WALK_IN} · ${passes(work.passes_per_blade)}`
-          : WALK_IN
-      }
-      hollow={<HollowValue id={work.hollow_id} catalog={HOLLOW_CATALOG} />}
-      status={<StatusBadge status="sharpened" />}
+    <SkateRow
+      {...row}
+      person={booking}
+      hollow={hollow}
+      slot={booking.slot + 1}
+      meta={meta}
+      outcome={outcome}
+      change={Boolean(booking.hollow_change)}
     />
   );
 }
 
+export function WalkInRow({
+  work,
+  qualifier = WALK_IN,
+  ...row
+}: OpenRow & { work: EventRoster["walkups"][number]; qualifier?: string }) {
+  return (
+    <SkateRow
+      {...row}
+      person={work}
+      hollow={work.hollow_id}
+      qualifier={qualifier}
+      meta={[
+        !row.roster && hollowLabel(work.hollow_id),
+        work.passes_per_blade && passes(work.passes_per_blade),
+        qualifier,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      outcome="sharpened"
+    />
+  );
+}
+
+export function SkateList({
+  actions,
+  children,
+}: {
+  actions?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={actions ? "session-skates" : "roster-skates"}>
+      <RowList
+        label="Reservations"
+        cells={{ lead: true, badge: true, action: true, last: actions }}
+      >
+        {children}
+      </RowList>
+    </div>
+  );
+}
+
+export function useReservationFilter(event: EventRoster) {
+  const [term, setTerm] = useState("");
+  const [review, setReview] = useState("all");
+  const query = term.trim().toLocaleLowerCase();
+  const jersey = /^#?(\d+)$/.exec(query)?.[1];
+  const matches = (player: Person) =>
+    !query ||
+    (jersey !== undefined
+      ? player.number === jersey
+      : player.name.toLocaleLowerCase().includes(query));
+  const reservations = orderedReservations(event).filter(
+    (r) =>
+      matches(r) &&
+      (review === "all" ||
+        Boolean(bookingOutcome(r)) === (review === "reviewed")),
+  );
+  const walkIns = review === "pending" ? [] : event.walkups.filter(matches);
+  return { term, setTerm, review, setReview, reservations, walkIns };
+}
+
 export function ReservationRows({
   event,
-  expanded = false,
+  expanded,
+  filter,
+  selected,
+  inline,
+  busy,
   onSelect,
+  onFind,
 }: {
   event: EventRoster;
-  expanded?: boolean;
+  expanded: boolean;
+  filter: ReturnType<typeof useReservationFilter>;
+  selected?: string;
+  inline: boolean;
+  busy: boolean;
   onSelect: (id: string) => void;
+  onFind?: () => void;
 }) {
+  const { term, setTerm, review, setReview, reservations, walkIns } = filter;
+  const find = onFind && (
+    <Button onClick={onFind} disabled={busy}>
+      Find player
+    </Button>
+  );
   if (!event.reservations.length && !event.walkups.length)
-    return <Empty>No reservations.</Empty>;
-  const reservations = [...event.reservations].sort(
-    (a, b) => serviceOrder(a) - serviceOrder(b) || a.slot - b.slot,
+    return <Empty action={find}>No reservations.</Empty>;
+  const open = (id: string) => (
+    <button
+      type="button"
+      aria-haspopup={inline ? undefined : "dialog"}
+      aria-current={selected === id || undefined}
+      data-player={id}
+      disabled={busy}
+      onClick={() => onSelect(id)}
+    />
   );
   return (
-    <ul className="record-list reservation-rows" aria-label="Reservations">
-      {reservations.map((r) => (
-        <li key={r.user_id}>
-          <BookingRow
-            booking={r}
-            time={
-              expanded
-                ? when(
-                    event.startsAt + r.slot * (event.slotMinutes ?? 5) * 60,
-                    event.timeZone,
-                  )
-                : undefined
-            }
-            onClick={() => onSelect(r.user_id)}
-          />
-        </li>
-      ))}
-      {event.walkups.map((w) => (
-        <li key={`walkup:${w.user_id}`}>
-          <WalkInRow work={w} onClick={() => onSelect(w.user_id)} />
-        </li>
-      ))}
-    </ul>
+    <>
+      <search aria-label="Reservations">
+        <FilterBar
+          search={{
+            value: term,
+            onChange: setTerm,
+            placeholder: "Name or jersey",
+          }}
+          segment={{
+            label: "Review status",
+            value: review,
+            onChange: setReview,
+            options: [
+              { value: "all", label: "All" },
+              { value: "pending", label: "Pending" },
+              { value: "reviewed", label: "Reviewed" },
+            ],
+          }}
+        />
+      </search>
+      {!reservations.length && !walkIns.length ? (
+        <Empty
+          action={
+            find || (
+              <Button
+                onClick={() => {
+                  setTerm("");
+                  setReview("all");
+                }}
+              >
+                Clear filters
+              </Button>
+            )
+          }
+        >
+          No matches.
+        </Empty>
+      ) : (
+        <SkateList>
+          {reservations.map((r) => {
+            const qualifier = skateQualifier(event, r);
+            return (
+              <BookingRow
+                key={r.user_id}
+                roster
+                booking={r}
+                time={[
+                  qualifier,
+                  expanded &&
+                    when(
+                      event.startsAt + r.slot * event.slotMinutes * 60,
+                      event.timeZone,
+                    ),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                open={open(r.user_id)}
+              />
+            );
+          })}
+          {walkIns.map((w) => (
+            <WalkInRow
+              key={`walkup:${w.user_id}`}
+              roster
+              qualifier={skateQualifier(event, w)}
+              work={w}
+              open={open(w.user_id)}
+            />
+          ))}
+        </SkateList>
+      )}
+    </>
   );
 }

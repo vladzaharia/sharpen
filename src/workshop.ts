@@ -61,6 +61,7 @@ import {
   SETUP_STEPS_OPEN,
   SHARPENING_OFF,
   SLOT_CHANNEL_REFUSED,
+  STICK_PUCK_UNAVAILABLE,
   TEAMS_OFF,
   TEAMS_ON_DASHBOARD,
   TEAMS_UNAVAILABLE,
@@ -294,6 +295,7 @@ import { ringStatus } from "./ring-status";
 import { cleanServerName } from "./server-name";
 import { sessionListed } from "./session-listing";
 import {
+  reservationArrival,
   sessionLifecycle,
   sessionStatus,
   WORK_GRACE_SECONDS,
@@ -314,6 +316,7 @@ import {
   queueEquipmentChange,
 } from "./sharpening/equipment-outbox";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
+import { ringCycles } from "./sharpening/work";
 import { forgetDepartedGoing, icePick as pickIce } from "./stick-puck/going";
 import { withdrawalWake, withdrawInterest } from "./stick-puck/interest";
 import type { SessionKind } from "./stick-puck/types";
@@ -362,7 +365,11 @@ import {
   isCaptainAction,
 } from "./team/gameday-captain";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
-import { gamedayHome, gamedayPlayers } from "./team/gameday-home";
+import {
+  gamedayCalendar,
+  gamedayHome,
+  gamedayPlayers,
+} from "./team/gameday-home";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
 import { applyPenaltyOp, isPenaltyAction } from "./team/gameday-penalties";
 import {
@@ -858,20 +865,12 @@ export class Workshop extends DurableObject<Env> {
     this.operator(actor);
     this.sharpeningRefusal();
     const guildId = this.serverIdOrNull() ?? "";
-    const inventory = batch
-      ? {
-          labels: this.profiles.batch(batch),
-          total: this.profiles.batch(batch).length,
-        }
-      : this.profiles.labels(query, state, batch, offset);
-    await this.publishLabels(inventory.labels, guildId);
-    const result = batch
-      ? {
-          labels: this.profiles.batch(batch),
-          total: this.profiles.batch(batch).length,
-        }
-      : this.profiles.labels(query, state, batch, offset);
-    return { ...result, batches: this.profiles.batches() };
+    const read = () => this.profiles.labels(query, state, batch, offset);
+    await this.publishLabels(
+      batch ? this.profiles.batch(batch) : read().labels,
+      guildId,
+    );
+    return { ...read(), batches: this.profiles.batches() };
   }
   async labelDetails(actor: Actor, code: string) {
     this.sharpeningRefusal();
@@ -2134,9 +2133,20 @@ export class Workshop extends DurableObject<Env> {
     view: PlayerView,
     params: Record<string, string | undefined> = {},
   ): Promise<PlayerReply | null> {
-    const who = this.teamGamesWho(actor);
+    const enabled = this.enabledModules();
+    const teamOn = enabled.has("team");
+    // Personal picks, bookings and sharpening do not require a team.
+    // With Teams enabled only a current member may see an offer’s game.
+    const bookings = view === "schedule" && params.types === "sharpening";
+    const who =
+      view === "ice" || (!teamOn && (bookings || view === "sharpening"))
+        ? undefined
+        : this.teamGamesWho(actor);
     const sql = this.ctx.storage.sql;
-    if (view === "sharpening" && !this.sharpeningOn())
+    if (
+      (view === "sharpening" || (!teamOn && bookings)) &&
+      !this.sharpeningOn()
+    )
       throw new InputError(SHARPENING_OFF);
     const guildId = this.serverIdOrNull();
     const viewable =
@@ -2149,15 +2159,16 @@ export class Workshop extends DurableObject<Env> {
         sql,
         actorId: actor.id,
         actorName: actor.name,
-        personId: personOf(sql, actor.id),
-        rank: who.rank,
+        personId: teamOn ? personOf(sql, actor.id) : undefined,
+        rank: who?.rank ?? (() => null),
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
         roles: actor.roles,
         guildId,
         viewable,
         sharpeningOn: this.sharpeningOn(),
-        teamOn: this.enabledModules().has("team"),
+        teamOn,
+        iceOn: enabled.has("stick-puck"),
       },
       view,
       params,
@@ -2216,11 +2227,15 @@ export class Workshop extends DurableObject<Env> {
       // I'm going keeps its own request ledger and refusals.
       if (action.action === "ice-pick") {
         const { action: _name, ...pick } = action;
-        return await this.icePick(actor, {
+        const saved = await this.icePick(actor, {
           requestId,
           ...pick,
           kind: pick.kind as SessionKind,
         });
+        if ("error" in saved) return saved;
+        // Discord needs the lists. Stride only needs my pick and the goalie count.
+        const { mine, as, goalies } = saved.result;
+        return { result: { going: mine, goalies: goalies.length, mine, as } };
       }
       // The ledger never keeps a phone number: it keeps a digest of it.
       const sent = JSON.stringify(
@@ -2432,13 +2447,14 @@ export class Workshop extends DurableObject<Env> {
       .toArray()[0];
     // An offer or a reservation already held is a way in that Discord honours without the list.
     const involved =
-      this.ctx.storage.sql
-        .exec(
-          "SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
-          config.id,
-          actor.id,
-        )
-        .toArray().length > 0 ||
+      (this.enabledModules().has("team") &&
+        this.ctx.storage.sql
+          .exec(
+            "SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
+            config.id,
+            actor.id,
+          )
+          .toArray().length > 0) ||
       this.bookings(config.id).some((r) => r.user_id === actor.id);
     if (!involved && !sessionListed(post, config.channelId, viewable))
       throw new InputError("This session is no longer available.");
@@ -2461,6 +2477,9 @@ export class Workshop extends DurableObject<Env> {
       reserved: {
         sessionId: config.id,
         slot: mine ? mine.slot + 1 : null,
+        at: mine
+          ? reservationArrival(config.startsAt, mine, config.slotMinutes)
+          : null,
         hollow: action.hollow,
       },
     };
@@ -2618,6 +2637,22 @@ export class Workshop extends DurableObject<Env> {
       ),
     );
   }
+  /** `/api/gameday/calendar`: every active fixture in the signed-in team's date range. */
+  async gamedayCalendar(
+    actor: Actor,
+    input: { team: unknown; from?: string; to?: string },
+  ) {
+    return this.gamedayRead(actor, (caller, now, zone) =>
+      gamedayCalendar(
+        this.ctx.storage.sql,
+        caller,
+        input,
+        now,
+        zone,
+        this.gamedayLinks(),
+      ),
+    );
+  }
   /** `/api/gameday/players`: one team's players. */
   async gamedayPlayers(actor: Actor, team: unknown) {
     return this.gamedayRead(actor, (caller) =>
@@ -2767,7 +2802,7 @@ export class Workshop extends DurableObject<Env> {
       bench.playerReliability(this.ctx.storage.sql, caller, input),
     );
   }
-  /** The team's events starting in [from, to), in epoch seconds. */
+  /** The team's events overlapping [from, to), in epoch seconds. */
   async gamedayEvents(
     actor: Actor,
     input: { team: unknown; from: unknown; to: unknown },
@@ -2849,7 +2884,13 @@ export class Workshop extends DurableObject<Env> {
           const sql = this.ctx.storage.sql;
           const team = gamedayTeam(sql, this.gamedayCaller(actor), input.team);
           if (family === "events")
-            bench.authorizeEventReplay(sql, team, input, requestId);
+            bench.authorizeEventReplay(
+              sql,
+              team,
+              input,
+              requestId,
+              previous.result,
+            );
         },
       );
       if (stored.sent !== sent)
@@ -2904,7 +2945,7 @@ export class Workshop extends DurableObject<Env> {
       }),
     );
   }
-  /** Team events: event-add, event-edit, event-cancel. */
+  /** Team events and private game announcements. */
   async gamedayEventAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "events", input, (caller, now, requestId) =>
       bench.eventAction(
@@ -2946,6 +2987,7 @@ export class Workshop extends DurableObject<Env> {
       this.teamGamesWho(actor),
       Math.floor(Date.now() / 1000),
       this.settings().timeZone,
+      this.gamedayLinks(),
     );
   }
   async teamGames(actor: Actor, filter: GameFilter) {
@@ -3000,6 +3042,7 @@ export class Workshop extends DurableObject<Env> {
   }
   /** The Players page; null for anyone but managers and C/A (design 11.6). */
   async teamPlayers(actor: Actor, filter: PlayerFilter) {
+    const { timeZone } = this.settings();
     const rosterTeams = new Set(
       [...teamOffers(this.leagueCore())]
         .filter(([, offer]) => offers(offer, "roster"))
@@ -3009,16 +3052,14 @@ export class Workshop extends DurableObject<Env> {
       this.ctx.storage.sql,
       this.teamGamesWho(actor),
       filter,
-      todayIn(
-        Math.floor(Date.now() / 1000),
-        this.settings().timeZone,
-      ).toString(),
+      todayIn(Math.floor(Date.now() / 1000), timeZone).toString(),
       rosterTeams,
     );
     // League statuses exist only for teams whose source reads rosters.
     return (
       view && {
         ...view,
+        timeZone,
         league: { roster: rosterTeams.size > 0 },
       }
     );
@@ -3517,7 +3558,8 @@ export class Workshop extends DurableObject<Env> {
       ) {
         this.operator(actor);
         if (
-          payload.equipmentEpoch !== undefined &&
+          (payload.equipmentEpoch !== undefined ||
+            payload.ringGeneration !== undefined) &&
           payload.pairs !== 0 &&
           Number(payload.equipmentEpoch) !==
             (this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0)
@@ -3525,6 +3567,15 @@ export class Workshop extends DurableObject<Env> {
           throw new InputError(
             "The equipment pool changed. Reopen the profile.",
           );
+        // A retry of accepted work returned its original reply above. Only
+        // check the ring for new usage, never for a reversal of old usage.
+        if (
+          payload.ringGeneration !== undefined &&
+          payload.pairs !== 0 &&
+          this.stock().find((ring) => ring.id === payload.hollow)
+            ?.generation !== payload.ringGeneration
+        )
+          throw new InputError("This ring was replaced. Reopen the profile.");
         this.withEquipmentReply(key, () => {
           const cycles = Number(
             payload.cyclesPerBlade ?? this.settings().cyclesPerBlade,
@@ -3538,6 +3589,13 @@ export class Workshop extends DurableObject<Env> {
               );
             if (!config || !booking)
               throw new InputError("Reservation not found.");
+            if (
+              (payload.expectedBookedHollow !== undefined &&
+                payload.expectedBookedHollow !== booking.hollow_id) ||
+              (payload.expectedCompletedAt !== undefined &&
+                payload.expectedCompletedAt !== (booking.completed_at ?? null))
+            )
+              throw new InputError("This reservation changed. Reopen it.");
             this.reopenForCorrection(
               config,
               booking,
@@ -3642,10 +3700,11 @@ export class Workshop extends DurableObject<Env> {
         completed_at: number | null;
         actual_hollow_id: string | null;
         actual_cycles_per_blade: number | null;
+        actual_pairs: number | null;
         outcome: string | null;
       }>(
         `SELECT r.user_id, COALESCE(NULLIF(p.name,''),m.name,r.user_id) AS name, COALESCE(p.number,'') AS number, m.avatar,
-      r.slot, r.hollow_id, r.hollow_change, r.completed_at, r.actual_hollow_id, r.actual_cycles_per_blade, r.outcome FROM reservations r
+      r.slot, r.hollow_id, r.hollow_change, r.completed_at, r.actual_hollow_id, r.actual_cycles_per_blade, r.actual_pairs, r.outcome FROM reservations r
       LEFT JOIN members m ON m.id=r.user_id LEFT JOIN profiles f ON f.discord_id=r.user_id LEFT JOIN people p ON p.id=f.person_id
       WHERE r.session_id=? ORDER BY r.slot`,
         eventId,
@@ -3656,6 +3715,7 @@ export class Workshop extends DurableObject<Env> {
       description: event.description,
       startsAt: event.startsAt,
       slotMinutes: event.slotMinutes ?? 5,
+      capacity: event.capacity,
       timeZone: this.settings().timeZone,
       status: sessionStatus(event),
       workOpen: workOpen(event),
@@ -4337,7 +4397,11 @@ export class Workshop extends DurableObject<Env> {
       shared: members.length > 1 || Boolean(own && own !== this.equipmentId()),
     };
   }
-  async equipmentDescriptor(actor: Actor, guildId: string) {
+  async equipmentDescriptor(
+    actor: Actor,
+    guildId: string,
+    includeRings = false,
+  ) {
     this.operator(actor);
     await this.syncEquipment(guildId);
     return {
@@ -4345,6 +4409,15 @@ export class Workshop extends DurableObject<Env> {
       id: this.equipmentId(),
       guildId,
       cyclesPerBlade: this.settings().cyclesPerBlade,
+      // Only the current ring measurements belong on a work form. The
+      // booking catalog remains independent of the stock in this pool.
+      ...(includeRings && {
+        rings: this.stock().map((ring) => ({
+          id: ring.id,
+          generation: ring.generation,
+          remaining: Math.max(0, ring.cycle_capacity - ring.cycles_used),
+        })),
+      }),
       members: this.ctx.storage.kv.get<string[]>("equipment-members") ?? [
         guildId,
       ],
@@ -5765,7 +5838,7 @@ export class Workshop extends DurableObject<Env> {
             },
           ],
           [
-            `${pairs(uses)} · ${cyclesCount(uses * cycles * 2).replace("cycle", "ring cycle")}`,
+            `${pairs(uses)} · ${cyclesCount(ringCycles(cycles, uses)).replace("cycle", "ring cycle")}`,
           ],
         ),
       );
@@ -7091,7 +7164,7 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("Choose a hollow and 1–10000 pairs.");
     const currentRing = this.stock().find((h) => h.id === hollow);
     if (!currentRing) throw new InputError("Unknown hollow.");
-    const cycles = uses * cyclesPerBlade * 2;
+    const cycles = ringCycles(cyclesPerBlade, uses);
     const at = Date.now();
     const inserted = this.ctx.storage.sql
       .exec(
@@ -7134,9 +7207,7 @@ export class Workshop extends DurableObject<Env> {
     const ring = this.stock().find((h) => h.id === hollow);
     if (!ring) throw new InputError("Unknown hollow.");
     if (ring.generation !== expectedGeneration)
-      throw new InputError(
-        "The ring was already replaced. Refresh the dashboard.",
-      );
+      throw new InputError("This ring was replaced.", "generation");
     this.changeEquipment(
       "replace",
       { hollow, generation: ring.generation, actorId, at: Date.now() },
@@ -7148,8 +7219,8 @@ export class Workshop extends DurableObject<Env> {
     // An earlier form with no epoch can only belong to the original equipment.
     if (epoch !== this.equipmentEpoch())
       throw new InputError(
-        "The equipment pool changed. Refresh the dashboard.",
-        undefined,
+        "The equipment pool changed.",
+        "equipmentEpoch",
         "The equipment pool changed. Open the rings list again.",
       );
   }
@@ -7164,7 +7235,7 @@ export class Workshop extends DurableObject<Env> {
     this.checkEquipmentEpoch(equipmentEpoch);
     const ring = this.stock().find((h) => h.id === hollow);
     if (ring && generation !== ring.generation)
-      throw new InputError("This ring was replaced. Refresh the dashboard.");
+      throw new InputError("This ring was replaced.", "generation");
     if (
       !ring ||
       !Number.isInteger(remaining) ||
@@ -7344,20 +7415,25 @@ export class Workshop extends DurableObject<Env> {
   }
   /** The apps this person may open here and the line the launcher shows for each; from the live actor. */
   async apps(actor: Actor): Promise<AppGrants> {
+    return { apps: this.appAccess(actor).apps };
+  }
+  private appAccess(actor: Actor) {
     const settings = this.settings();
     const modules = this.enabledModules();
-    return this.ctx.storage.transactionSync(() => {
+    const access = computeAccess(actor, settings, this.sharpeningOn());
+    const { apps } = this.ctx.storage.transactionSync(() => {
       // A rank is read from the person's profile, so a Captain who has none yet gets one.
       if (modules.has("team")) this.profiles.ensure(actor);
       return appGrants({
         sql: this.ctx.storage.sql,
         settings,
         actor,
-        access: computeAccess(actor, settings, this.sharpeningOn()),
+        access,
         modules,
         now: Math.floor(Date.now() / 1000),
       });
     });
+    return { apps, access, modules };
   }
   // What the schedule form needs, and nothing else an operator sees.
   async schedulingView(actor: Actor) {
@@ -7475,12 +7551,11 @@ export class Workshop extends DurableObject<Env> {
       panels: this.panelPosts(),
     };
   }
-  /** What the profile page needs to follow the modules: which are on, and whether this person may open Settings. */
+  /** Profile follows the launcher's available modules. Settings keeps the saved switches through failures. */
   async profileModules(actor: Actor) {
-    const held = (await this.apps(actor)).apps;
-    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    const { apps: held, access, modules } = this.appAccess(actor);
     return {
-      enabledModules: enabledModules(modulesOf(this.ctx.storage)),
+      enabledModules: MODULE_IDS.filter((id) => modules.has(id)),
       settings: access.manager || access.sharpener,
       ...staffGrants(access),
       // Holds Game Day: a Captain or Alternate with no dashboard tier is sent there from a dashboard link.
@@ -7538,6 +7613,8 @@ export class Workshop extends DurableObject<Env> {
         `ice-pick:${actor.id}:${payload.requestId}`,
         () => {
           this.writeRefusal("ice-pick");
+          if (!this.enabledModules().has("stick-puck"))
+            throw new InputError(STICK_PUCK_UNAVAILABLE);
           return {
             sent,
             ...pickIce(
@@ -7899,6 +7976,8 @@ export class Workshop extends DurableObject<Env> {
       readInit(this.ctx.storage, "panel")?.status !== "done";
     let panelError: string | undefined;
     const health: Record<string, string> = {};
+    const roles: Record<string, string> = {};
+    const destinations: Record<string, string> = {};
     if (!replay) {
       if (wantsPanel)
         await this.assertPanelPermissions(guildId, String(panelChannel)).catch(
@@ -7915,9 +7994,12 @@ export class Workshop extends DurableObject<Env> {
         )
           continue;
         // A slot nothing resolves is missing; a set one is as healthy as Discord says.
-        health[slot.id] = channelOf(resolveChannel(slotCore, slot.id))
+        const channel = channelOf(resolveChannel(slotCore, slot.id));
+        health[slot.id] = channel
           ? await slotHealth(slotCore, slot.id, undefined, reads)
           : "missing";
+        if (channel && health[slot.id] === "cant-post")
+          destinations[slot.id] = channel;
       }
       for (const slot of ROLE_SLOTS) {
         if (
@@ -7925,7 +8007,7 @@ export class Workshop extends DurableObject<Env> {
           (slot.module !== "core" && !moduleOn(modules, slot.module))
         )
           continue;
-        health[slot.id] = resolveRole(slotCore, slot.id).length
+        roles[slot.id] = resolveRole(slotCore, slot.id).length
           ? "ok"
           : "missing";
       }
@@ -7996,6 +8078,8 @@ export class Workshop extends DurableObject<Env> {
         status: "done",
         at: now,
         slots: health,
+        roles,
+        destinations,
       });
       return { saved: true as const, failed };
     });
@@ -8476,8 +8560,10 @@ export class Workshop extends DurableObject<Env> {
     const saved = canonical
       ? (JSON.parse(canonical.result) as T & { error?: string })
       : result;
+    // The pool can reject a replacement or adjustment after another server
+    // installed a ring between our local check and delivery. Replays agree.
     if ("error" in saved && saved.error)
-      throw new InputError(String(saved.error));
+      throw new InputError(String(saved.error), "generation");
     return saved;
   }
   private async assertPanelPermissions(

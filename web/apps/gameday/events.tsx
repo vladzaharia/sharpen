@@ -1,264 +1,107 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import {
-  EVENT_ADD,
   EVENT_ADDED,
-  EVENT_BAD_DATE,
   EVENT_CANCEL,
   EVENT_CANCEL_DONE,
   EVENT_CANCEL_TITLE,
   EVENT_CANCELLED_BADGE,
-  EVENT_DATE_LABEL,
   EVENT_EDIT,
   EVENT_EDIT_ROW,
-  EVENT_END_AFTER,
-  EVENT_END_LABEL,
   EVENT_KEEP,
   EVENT_KIND,
   EVENT_NO_MESSAGE,
-  EVENT_PLACE_LABEL,
-  EVENT_SAVE,
   EVENT_SAVED,
-  EVENT_START_LABEL,
-  EVENT_TITLE_LABEL,
   EVENT_TO_SEND,
-  EVENT_WHO,
   eventCancelledElsewhere,
   eventChanged,
   eventChangedCancel,
-  eventTimeFold,
-  eventTimeGap,
 } from "../../../src/copy";
 import type { TeamEvent } from "../../../src/team/events";
 import { DayBlock } from "../../brand";
 import { ApiError, get } from "../../client";
-import { clock, dayLabel, zoneLabel } from "../../team/format";
+import {
+  type ServerClock,
+  serverNowMs,
+  useSessionClock,
+} from "../../session-clock";
+import { dayLabel } from "../../team/format";
 import {
   Badge,
   Button,
   ConfirmDialog,
+  clearToasts,
   Failure,
-  Field,
-  Form,
-  Notice,
-  Sheet,
   toast,
 } from "../../ui";
+import { calendarDay, calendarTime } from "../calendar/dates";
 import { useOfflineQueue } from "../queue";
-import type { Op } from "../queue-store";
-import { retryRead } from "./data";
-import { todayKey } from "./game-actions";
-import { classifyGameday } from "./ops";
+import { retryRead, todayKey } from "./data";
+import { refreshEvents, useEventGrant, viewerKey } from "./event-access";
+import {
+  type EventPayload,
+  type EventRow,
+  eventChanges,
+  type Fields,
+  fieldsOf,
+  type ListedEvent,
+  type Saved,
+  withQueued,
+} from "./event-model";
+import {
+  type EventRange,
+  type EventWindow,
+  eventWindow,
+  overlaps,
+  saveInWindow,
+} from "./event-range";
+import { AttachEvent, EventReplies } from "./event-relations";
+import { EventSheet } from "./event-sheet";
+import {
+  classifyTeamWrite,
+  type Game,
+  privateGameUnavailable,
+  type Viewer,
+} from "./ops";
 import { useReviews } from "./queue-reviews";
 import { type QueueSession, useRallyQueues } from "./queues";
 
-export type { TeamEvent };
+export { refreshEvents } from "./event-access";
+export { eventTimes, withQueued } from "./event-model";
+export type { EventRow, TeamEvent };
 
 type Read = {
-  events: TeamEvent[];
-  timeZone: string;
-  csrf: string;
+  window: EventWindow;
+  events: ListedEvent[];
+  guildId: string;
+  viewer: Viewer;
+  mayManage: boolean;
 };
-type Fields = {
-  title: string;
-  place: string;
-  date: string;
-  start: string;
-  end: string;
-};
-type EventPayload =
-  | ({ action: "event-add"; team: string } & Fields)
-  | ({
-      action: "event-edit";
-      team: string;
-      eventId: string;
-      expectedVersion: number;
-    } & Fields)
-  | {
-      action: "event-cancel";
-      team: string;
-      eventId: string;
-      expectedVersion: number;
-    };
 type Answer =
   | { saved: true; changed: boolean; current: TeamEvent | null }
   | { conflict: { current: TeamEvent; by: string | null; at: number } };
-type Saved =
-  | { kind: "saved" | "queued" }
-  | { kind: "refused"; message: string; field?: string }
-  | { kind: "conflict"; current: TeamEvent; by: string | null };
 type Layer =
-  | { kind: "add" }
-  | {
-      kind: "edit";
-      id: string;
-      draft?: Fields;
-      version?: number;
-      notice?: string;
-    }
-  | { kind: "cancel"; id: string };
-
-/** An event as the list draws it: what the server holds with what waits to be sent laid over it. */
-export type EventRow = { event: TeamEvent; pending: boolean };
+  | { kind: "add" | "link" }
+  | { kind: "edit"; event: TeamEvent }
+  | { kind: "replies" | "cancel"; event: TeamEvent };
 
 const HORIZON_DAYS = 740;
-const FORM = "gd-event";
 
 const zoned = (seconds: number, zone: string) =>
   Temporal.Instant.fromEpochMilliseconds(seconds * 1000).toZonedDateTimeISO(
     zone,
   );
 
-/** An event's start and end as the local date and clock times the form holds. */
-const fieldsOf = (event: TeamEvent, zone: string): Fields => ({
-  title: event.title,
-  place: event.place,
-  date: zoned(event.startsAt, zone).toPlainDate().toString(),
-  start: zoned(event.startsAt, zone)
-    .toPlainTime()
-    .toString({ smallestUnit: "minute" }),
-  end: zoned(event.endsAt, zone)
-    .toPlainTime()
-    .toString({ smallestUnit: "minute" }),
-});
-
-type Times =
-  | { ok: true; startsAt: number; endsAt: number }
-  | { ok: false; field: "date" | "start" | "end"; message: string };
-
-/** One local clock time on a date, in the team's zone; a time that does not exist or happens twice is refused. */
-function instantOf(
-  date: string,
-  time: string,
-  zone: string,
-  field: "start" | "end",
-): { ok: true; at: number } | Extract<Times, { ok: false }> {
-  let local: Temporal.PlainDateTime;
-  try {
-    local = Temporal.PlainDateTime.from(`${date}T${time}`, {
-      overflow: "reject",
-    });
-  } catch {
-    return { ok: false, field: "date", message: EVENT_BAD_DATE };
-  }
-  try {
-    return {
-      ok: true,
-      at: local.toZonedDateTime(zone, { disambiguation: "reject" })
-        .epochMilliseconds,
-    };
-  } catch {
-    const day = local.toPlainDate().toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-    });
-    const first = local.toZonedDateTime(zone, { disambiguation: "earlier" });
-    const gap = Temporal.PlainDateTime.compare(first.toPlainDateTime(), local);
-    return {
-      ok: false,
-      field,
-      message: gap !== 0 ? eventTimeGap(day) : eventTimeFold(day),
-    };
-  }
-}
-
-/** The start and end of an event on one date, in epoch seconds. */
-export function eventTimes(
-  fields: Pick<Fields, "date" | "start" | "end">,
-  zone: string,
-): Times {
-  const start = instantOf(fields.date, fields.start, zone, "start");
-  if (!start.ok) return start;
-  const end = instantOf(fields.date, fields.end, zone, "end");
-  if (!end.ok) return end;
-  if (end.at <= start.at)
-    return { ok: false, field: "end", message: EVENT_END_AFTER };
-  return {
-    ok: true,
-    startsAt: start.at / 1000,
-    endsAt: end.at / 1000,
-  };
-}
-
-/** The server's list with each queued change laid over it, so an offline change shows at once as waiting. */
-export function withQueued(
-  events: TeamEvent[],
-  ops: Op[],
-  zone: string,
-  team: string,
-): EventRow[] {
-  const rows = new Map<string, EventRow>(
-    events
-      .filter((event) => event.teamId === team)
-      .map((event) => [event.id, { event, pending: false }]),
-  );
-  for (const op of ops) {
-    const payload = op.payload as EventPayload;
-    if (payload.team !== team) continue;
-    if (payload.action === "event-add") {
-      const times = eventTimes(payload, zone);
-      // The server names the event with the op's id; once it is saved the server's row stands in.
-      if (!rows.has(op.opId) && times.ok)
-        rows.set(op.opId, {
-          pending: true,
-          event: {
-            id: op.opId,
-            teamId: team,
-            title: payload.title.trim(),
-            place: payload.place.trim(),
-            note: "",
-            startsAt: times.startsAt,
-            endsAt: times.endsAt,
-            cancelled: false,
-            version: 0,
-          },
-        });
-      continue;
-    }
-    const row = rows.get(payload.eventId);
-    if (!row || row.event.version !== payload.expectedVersion) continue;
-    if (payload.action === "event-cancel") {
-      rows.set(payload.eventId, {
-        pending: true,
-        event: { ...row.event, cancelled: true },
-      });
-      continue;
-    }
-    const times = eventTimes(payload, zone);
-    if (times.ok)
-      rows.set(payload.eventId, {
-        pending: true,
-        event: {
-          ...row.event,
-          title: payload.title.trim(),
-          place: payload.place.trim(),
-          startsAt: times.startsAt,
-          endsAt: times.endsAt,
-        },
-      });
-  }
-  return [...rows.values()].sort((a, b) => a.event.startsAt - b.event.startsAt);
-}
-
-const put = (before: Read | undefined, event: TeamEvent) =>
-  before && {
-    ...before,
-    events: [
-      ...before.events.filter((item) => item.id !== event.id),
-      event,
-    ].sort((a, b) => a.startsAt - b.startsAt || (a.id < b.id ? -1 : 1)),
-  };
-
-/** The wire field a refusal names, as the form's field. */
-const fieldOf = (field?: string) =>
-  field === "time" || field === "pick" ? "start" : field;
-
 /** What one event row says under its title: the kind, when, and where. */
 const meta = (event: TeamEvent, zone: string) =>
   [
     EVENT_KIND,
-    `${clock(event.startsAt, zone)} – ${clock(event.endsAt, zone)}`,
+    calendarTime({
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      timeZone: zone,
+    }).local,
     event.place,
   ]
     .filter(Boolean)
@@ -301,141 +144,6 @@ export function EventItem({
         )}
       </span>
     </li>
-  );
-}
-
-/** The add and edit form of an event, in a sheet. What was typed stays through a refusal and a conflict. */
-function EventSheet({
-  mode,
-  zone,
-  start,
-  version: first,
-  notice: told,
-  save,
-  onClose,
-  onCancel,
-}: {
-  mode: "add" | "edit";
-  zone: string;
-  start: Fields;
-  version: number;
-  notice?: string;
-  save: (fields: Fields, version: number) => Promise<Saved>;
-  onClose: () => void;
-  onCancel?: () => void;
-}) {
-  const [fields, setFields] = useState(start);
-  const [version, setVersion] = useState(first);
-  const [notice, setNotice] = useState(told ?? null);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<{
-    message: string;
-    field?: string;
-  } | null>(null);
-  const on = (field: string) =>
-    failure?.field === field ? failure.message : null;
-  const set = (field: keyof Fields) => (event: { target: { value: string } }) =>
-    setFields({ ...fields, [field]: event.target.value });
-
-  async function submit() {
-    const times = eventTimes(fields, zone);
-    if (!times.ok) {
-      setFailure({ field: times.field, message: times.message });
-      return;
-    }
-    setBusy(true);
-    setFailure(null);
-    const outcome = await save(fields, version);
-    setBusy(false);
-    if (outcome.kind === "refused")
-      setFailure({ message: outcome.message, field: fieldOf(outcome.field) });
-    else if (outcome.kind === "conflict") {
-      // The list behind has the server's event; what was typed stays and goes out on its version.
-      setVersion(outcome.current.version);
-      setNotice(eventChanged(outcome.by));
-    } else onClose();
-  }
-  const known = ["title", "place", "date", "start", "end"];
-  return (
-    <Sheet
-      title={mode === "add" ? EVENT_ADD : EVENT_EDIT}
-      busy={busy}
-      onClose={onClose}
-      footer={
-        <>
-          <Button type="submit" form={FORM} variant="primary" disabled={busy}>
-            {mode === "add" ? EVENT_ADD : EVENT_SAVE}
-          </Button>
-          {onCancel && (
-            <Button variant="danger" disabled={busy} onClick={onCancel}>
-              {EVENT_CANCEL}
-            </Button>
-          )}
-        </>
-      }
-    >
-      <Form
-        id={FORM}
-        className="stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        {notice && <Notice tone="warning">{notice}</Notice>}
-        <Field label={EVENT_TITLE_LABEL} error={on("title")}>
-          <input
-            required
-            maxLength={80}
-            autoComplete="off"
-            value={fields.title}
-            onChange={set("title")}
-          />
-        </Field>
-        <div className="gd-event-times">
-          <Field label={EVENT_DATE_LABEL} error={on("date")}>
-            <input
-              type="date"
-              required
-              value={fields.date}
-              onChange={set("date")}
-            />
-          </Field>
-          <Field
-            label={EVENT_START_LABEL}
-            error={on("start")}
-            suffix={zoneLabel(zone, fields.date || undefined)}
-          >
-            <input
-              type="time"
-              required
-              value={fields.start}
-              onChange={set("start")}
-            />
-          </Field>
-          <Field label={EVENT_END_LABEL} error={on("end")}>
-            <input
-              type="time"
-              required
-              value={fields.end}
-              onChange={set("end")}
-            />
-          </Field>
-        </div>
-        <Field label={EVENT_PLACE_LABEL} error={on("place")}>
-          <input
-            maxLength={80}
-            autoComplete="off"
-            value={fields.place}
-            onChange={set("place")}
-          />
-        </Field>
-        <p className="gd-contact-who">{EVENT_WHO}</p>
-        {failure && !known.includes(failure.field ?? "") && (
-          <Notice tone="error">{failure.message}</Notice>
-        )}
-      </Form>
-    </Sheet>
   );
 }
 
@@ -487,17 +195,29 @@ function CancelEvent({
   );
 }
 
-const eventKey = (guild: string, team: string) => [
-  ...todayKey(guild),
-  "events",
-  team,
-];
-type EventDraft = Extract<Layer, { kind: "edit" }> & { team: string };
+type EventDraft = {
+  team: string;
+  id: string;
+  draft: Fields;
+  version: number;
+  notice: string;
+};
 
 export function useEventQueue(session: QueueSession) {
   const { guild, viewer, team } = session;
   const client = useQueryClient();
   const scope = `${guild}:${viewer?.discordId}`;
+  const receipt = (id: string) => `event:${scope}:${id}`;
+  const refused = (id: string, error: unknown) => {
+    clearToasts(receipt(id));
+    if (privateGameUnavailable(error))
+      void client.invalidateQueries({ queryKey: todayKey(guild), exact: true });
+    if ((error as { field?: string })?.field === "gameId")
+      void client.invalidateQueries({
+        queryKey: [...todayKey(guild), "calendar", id],
+      });
+    void refreshEvents(client, guild, id);
+  };
   const drafts = useReviews<EventDraft>(
     `sharpen-queue:gameday-events:${scope}:review`,
   );
@@ -511,30 +231,43 @@ export function useEventQueue(session: QueueSession) {
         signal,
       ),
     {
-      classify: classifyGameday,
+      classify: classifyTeamWrite,
       beforeReplay: drafts.load,
       async onResult(op, result, awaiting) {
         const payload = op.payload as EventPayload;
-        const key = eventKey(guild, payload.team);
+        const key = viewerKey(guild, payload.team, viewer);
         const current =
           "conflict" in result ? result.conflict.current : result.current;
         if (current && current.teamId === payload.team)
-          client.setQueryData<Read>(key, (before) => put(before, current));
+          client.setQueriesData<Read>(
+            { queryKey: key },
+            (before) =>
+              before && {
+                ...before,
+                events: saveInWindow(before.events, current, before.window),
+              },
+          );
+        await refreshEvents(client, guild, payload.team);
         if ("conflict" in result) {
           // A waiting form owns its draft. A replayed draft waits for its own team's list.
           if (awaiting && team === payload.team) return;
           const { current, by } = result.conflict;
-          if (current.cancelled || payload.action !== "event-edit") {
+          if (
+            current.cancelled ||
+            payload.action !== "event-edit" ||
+            !("date" in payload)
+          ) {
             if (team === payload.team)
               toast(
                 current.cancelled
                   ? eventCancelledElsewhere(by)
-                  : eventChangedCancel(by),
+                  : payload.action === "event-cancel"
+                    ? eventChangedCancel(by)
+                    : "The event changed. Check the link again.",
                 "error",
               );
           } else
             await drafts.save(offline.store, op, {
-              kind: "edit",
               team: payload.team,
               id: payload.eventId,
               draft: {
@@ -543,6 +276,8 @@ export function useEventQueue(session: QueueSession) {
                 date: payload.date,
                 start: payload.start,
                 end: payload.end,
+                endDate: payload.endDate,
+                gameId: payload.gameId,
               },
               version: current.version,
               notice: eventChanged(by),
@@ -556,174 +291,330 @@ export function useEventQueue(session: QueueSession) {
               : payload.action === "event-cancel"
                 ? EVENT_CANCEL_DONE
                 : EVENT_SAVED,
+            "success",
+            receipt(payload.team),
           );
-        void client.invalidateQueries({ queryKey: key });
       },
       onDrop(op, error) {
-        toast((error as Error).message, "error");
-        void client.invalidateQueries({
-          queryKey: eventKey(guild, (op.payload as EventPayload).team),
-        });
+        const { team: id } = op.payload as EventPayload;
+        refused(id, error);
+        if (id === team) toast((error as Error).message, "error");
       },
-      onHold(_op, error) {
-        toast((error as Error).message, "error");
+      onHold(op, error) {
+        const { team: id } = op.payload as EventPayload;
+        if (id === team) toast((error as Error).message, "error");
+        if (privateGameUnavailable(error)) refused(id, error);
       },
     },
     session.ready,
   );
-  return { offline, drafts };
+  const send = async (payload: EventPayload): Promise<Saved> => {
+    clearToasts(receipt(payload.team));
+    try {
+      const result = await offline.queue.send(payload);
+      if (!result) return { kind: "queued" };
+      if ("conflict" in result)
+        return {
+          kind: "conflict",
+          current: result.conflict.current,
+          by: result.conflict.by,
+        };
+      return { kind: "saved" };
+    } catch (error) {
+      refused(payload.team, error);
+      return {
+        kind: "refused",
+        message: (error as Error).message,
+        field: (error as { field?: string }).field,
+      };
+    }
+  };
+  return { offline, drafts, send };
 }
 
-/**
- * A team's events for Home's list: the read, the queue their changes go through, and the sheets.
- * A change made online waits for the answer; offline it is kept, shown as waiting, and sent when the network is back.
- */
+/** Game reads already contain their authorized gathering summaries. Open the
+ * named reply list or the team picker only while a captain needs it. */
 export function useTeamEvents({
   guild,
   team,
   timeZone,
+  serverClock,
+  range,
+  game,
+  onSaved,
 }: {
   guild: string;
   team: string;
   timeZone: string;
+  serverClock?: ServerClock;
+  range?: EventRange;
+  game?: Game;
+  onSaved?: (day: string) => void;
 }) {
-  const key = eventKey(guild, team);
-  const read = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) => {
-      const from = Math.floor(
-        Temporal.Now.zonedDateTimeISO(timeZone).startOfDay().epochMilliseconds /
-          1000,
-      );
-      return get<Read>("/api/gameday/bench/events", {
-        guild,
-        values: { team, from, to: from + HORIZON_DAYS * 86400 },
-        signal,
-      });
-    },
-    refetchOnMount: "always",
-    retry: retryRead,
-  });
   const {
-    events: { offline, drafts },
+    events: { offline, drafts, send },
+    viewer,
+    team: activeTeam,
   } = useRallyQueues();
   const [chosen, setChosen] = useState<Layer | null>(null);
-  const send = useCallback(
-    async (payload: EventPayload): Promise<Saved> => {
-      try {
-        const answer = await offline.queue.send(payload);
-        if (!answer) return { kind: "queued" };
-        if ("conflict" in answer)
-          return {
-            kind: "conflict",
-            current: answer.conflict.current,
-            by: answer.conflict.by,
-          };
-        return { kind: "saved" };
-      } catch (error) {
-        return {
-          kind: "refused",
-          message: (error as Error).message,
-          field: (error as { field?: string }).field,
-        };
-      }
+  const replies = chosen?.kind === "replies" ? chosen.event : undefined;
+  const when =
+    game && replies
+      ? game.events?.find(
+          (event) =>
+            event.id === replies.id &&
+            event.teamId === team &&
+            event.gameId === game.id &&
+            !event.cancelled,
+        )
+      : replies;
+  const read = useQuery({
+    queryKey: [
+      ...viewerKey(guild, team, viewer),
+      timeZone,
+      ...(range
+        ? [range.from, range.to]
+        : game
+          ? [
+              game.id,
+              when?.id,
+              when?.startsAt,
+              when?.endsAt,
+              when?.version,
+              when?.counts,
+            ]
+          : []),
+    ],
+    enabled:
+      activeTeam === team &&
+      (!game || chosen?.kind === "link" || Boolean(when)),
+    queryFn: async ({ signal }) => {
+      const from =
+        zoned(serverNowMs(serverClock) / 1000, timeZone).startOfDay()
+          .epochMilliseconds / 1000;
+      const window = range
+        ? eventWindow(range, timeZone)
+        : when
+          ? { from: when.startsAt, to: when.endsAt }
+          : {
+              from: game ? Math.min(from, game.startsAt - 86400) : from,
+              to: from + HORIZON_DAYS * 86400,
+            };
+      const data = await get<Omit<Read, "window">>(
+        "/api/gameday/bench/events",
+        { guild, values: { team, ...window }, signal },
+      );
+      if (
+        data.guildId !== guild ||
+        data.viewer?.discordId !== viewer.discordId ||
+        data.viewer?.personId !== viewer.personId
+      )
+        throw new ApiError("Sign in again.", 401);
+      if (!data.mayManage)
+        throw new ApiError("Captains and Alternates only.", 403);
+      return { ...data, window };
     },
-    [offline.queue],
-  );
-
-  const denied =
-    read.error instanceof ApiError && read.error.status === 403
-      ? read.error
-      : null;
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    retry: retryRead,
+  });
+  const denied = !useEventGrant(guild, team, read.error) || activeTeam !== team;
+  const busy =
+    read.isLoading ||
+    (read.isFetching && (Boolean(game) || !read.isFetchedAfterMount));
+  const available = denied || busy ? undefined : read.data;
+  const now = useSessionClock([], timeZone, serverClock, true);
   const rows = useMemo(() => {
     if (denied) return [];
-    const now = Date.now() / 1000;
-    return withQueued(
-      read.data?.events ?? [],
+    const bounds = range && (available?.window ?? eventWindow(range, timeZone));
+    const all = withQueued(
+      game?.events ?? available?.events ?? [],
       offline.ops,
       timeZone,
       team,
-    ).filter((row) => row.event.endsAt >= now);
-  }, [denied, read.data, offline.ops, timeZone, team]);
-
-  const target = (id: string) => rows.find((row) => row.event.id === id)?.event;
-  const review = drafts.records.find(
-    ({ payload }) =>
-      payload.team === team &&
-      target(payload.id) &&
-      !target(payload.id)?.cancelled,
-  );
-  const layer = chosen ?? review?.payload;
+    );
+    return all.filter(({ event }) =>
+      game
+        ? event.gameId === game.id && (!event.game || event.game.id === game.id)
+        : bounds
+          ? overlaps(event, bounds)
+          : event.endsAt >= now,
+    );
+  }, [denied, game, range, available, offline.ops, timeZone, team, now]);
+  const target = (id: string) =>
+    rows.find(
+      (row) => row.event.id === id && !row.pending && !row.event.cancelled,
+    )?.event;
+  const review = chosen
+    ? undefined
+    : drafts.records.find(
+        ({ payload }) => payload.team === team && target(payload.id),
+      );
+  const draft = review?.payload;
+  const event =
+    chosen?.kind === "edit"
+      ? chosen.event
+      : draft
+        ? target(draft.id)
+        : undefined;
   const setLayer = (next: Layer | null) => {
-    if (!chosen && review) void drafts.remove(offline.store, review.opId);
+    if (review) void drafts.remove(offline.store, review.opId);
     setChosen(next);
   };
-  const event = layer && layer.kind !== "add" ? target(layer.id) : undefined;
+  const close = () => setLayer(null);
+  const failure =
+    read.error || (!available && read.isPaused) ? (
+      <Failure
+        error={(denied && read.error) || new Error("Couldn’t load events.")}
+        retry={() => void read.refetch()}
+      />
+    ) : null;
   let layers: ReactNode = null;
-  if (layer?.kind === "add")
+  if (chosen?.kind === "add" || event)
     layers = (
       <EventSheet
-        mode="add"
+        key={review?.opId ?? event?.id ?? "add"}
+        guild={guild}
+        game={game}
+        event={event}
+        current={event && target(event.id)}
         zone={timeZone}
-        start={{ title: "", place: "", date: "", start: "", end: "" }}
-        version={0}
-        save={(fields) => send({ action: "event-add", team, ...fields })}
-        onClose={() => setLayer(null)}
+        today={calendarDay(now, timeZone)}
+        day={range?.day}
+        draft={draft?.draft}
+        version={draft?.version}
+        notice={draft?.notice}
+        save={async (fields, base) => {
+          const outcome = await send(
+            base
+              ? {
+                  ...eventChanges(fields, {
+                    ...fieldsOf(base, timeZone),
+                    gameId: base.gameId,
+                  }),
+                  action: "event-edit",
+                  team,
+                  eventId: base.id,
+                  expectedVersion: base.version,
+                }
+              : { action: "event-add", team, ...eventChanges(fields) },
+          );
+          if (outcome.kind === "saved" || outcome.kind === "queued")
+            onSaved?.(fields.date);
+          return outcome;
+        }}
+        onClose={close}
+        onCancel={(event) => setLayer({ kind: "cancel", event })}
       />
     );
-  else if (layer?.kind === "edit" && event)
-    layers = (
-      <EventSheet
-        key={`${event.id}:${layer.version ?? "open"}`}
-        mode="edit"
-        zone={timeZone}
-        start={layer.draft ?? fieldsOf(event, timeZone)}
-        version={layer.version ?? event.version}
-        notice={layer.notice}
-        save={(fields, version) =>
-          send({
-            ...fields,
-            action: "event-edit",
-            team,
-            eventId: event.id,
-            expectedVersion: version,
-          })
-        }
-        onClose={() => setLayer(null)}
-        onCancel={() => setLayer({ kind: "cancel", id: event.id })}
-      />
-    );
-  else if (layer?.kind === "cancel" && event)
+  else if (chosen?.kind === "cancel") {
+    const { event } = chosen;
     layers = (
       <CancelEvent
         event={event}
         zone={timeZone}
+        onClose={close}
         save={async () => {
-          const outcome = await send({
+          const result = await send({
             action: "event-cancel",
             team,
             eventId: event.id,
             expectedVersion: event.version,
           });
-          if (outcome.kind === "conflict")
-            toast(eventChangedCancel(outcome.by), "error");
-          return outcome;
+          if (result.kind === "conflict")
+            toast(eventChangedCancel(result.by), "error");
+          return result;
         }}
-        onClose={() => setLayer(null)}
       />
     );
+  } else if (game && chosen?.kind === "link") {
+    const candidates = withQueued(
+      available?.events ?? [],
+      offline.ops,
+      timeZone,
+      team,
+    ).filter(
+      ({ event, pending }) =>
+        !pending &&
+        !event.cancelled &&
+        event.gameId !== game.id &&
+        event.endsAt > now,
+    );
+    layers = (
+      <AttachEvent
+        game={game}
+        choices={candidates}
+        busy={busy}
+        failure={failure}
+        onClose={close}
+        onAdd={() => setLayer({ kind: "add" })}
+        attach={(event) =>
+          send({
+            action: "event-edit",
+            team,
+            eventId: event.id,
+            expectedVersion: event.version,
+            gameId: game.id,
+            confirmGameStartsAt: game.startsAt,
+          })
+        }
+      />
+    );
+  } else if (replies) {
+    const listing =
+      when &&
+      available?.events.find(
+        (e) =>
+          e.teamId === team &&
+          e.id === when.id &&
+          e.gameId === when.gameId &&
+          !e.cancelled,
+      );
+    layers = (
+      <EventReplies
+        event={when ?? replies}
+        listing={listing}
+        busy={busy || read.isFetching}
+        failure={failure}
+        onClose={close}
+        zone={timeZone}
+      />
+    );
+  }
+  const pendingLink =
+    game &&
+    offline.ops.some(({ payload }) => {
+      const edit = payload as EventPayload;
+      return (
+        edit.action === "event-edit" &&
+        edit.team === team &&
+        edit.gameId !== undefined &&
+        (edit.gameId === game.id ||
+          game.events?.some(
+            (event) => event.teamId === team && event.id === edit.eventId,
+          )) &&
+        !rows.some(({ event }) => event.id === edit.eventId)
+      );
+    });
   return {
     rows,
-    denied: Boolean(denied),
-    failure:
-      read.error || (!read.data && read.isPaused) ? (
-        <Failure
-          error={denied ?? new Error("Couldn’t load events.")}
-          retry={() => void read.refetch()}
-        />
-      ) : null,
-    add: () => setLayer({ kind: "add" }),
-    edit: (id: string) => setLayer({ kind: "edit", id }),
+    busy,
+    denied,
+    failure,
+    pendingLink,
+    add: () => setLayer({ kind: game ? "link" : "add" }),
+    edit: (id: string) => {
+      const event = target(id);
+      if (event) setLayer({ kind: "edit", event });
+    },
+    replies: (id: string) => {
+      const event = target(id);
+      if (event) {
+        if (!game) void read.refetch();
+        setLayer({ kind: "replies", event });
+      }
+    },
     layers: denied ? null : layers,
   };
 }

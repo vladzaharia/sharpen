@@ -1,6 +1,11 @@
-import { resultChanged, WAITLIST_CHANGED } from "../../../src/copy";
+import {
+  resultChanged,
+  timingWords,
+  WAITLIST_CHANGED,
+} from "../../../src/copy";
 import type {
   Attendance,
+  CheckedSuspension,
   GamedaySnapshot,
   OpResult,
 } from "../../../src/team/gameday";
@@ -9,6 +14,7 @@ import {
   slotKind,
   slotTitle,
 } from "../../../src/team/lineup-slots";
+import type { ServerClock } from "../../server-clock";
 import { defaultClassify, type Outcome } from "../queue-controller";
 import type { Op } from "../queue-store";
 
@@ -18,16 +24,22 @@ export type Game = GamedaySnapshot & {
   csrf: string;
   guildId: string;
   viewer: Viewer;
+  /** Anchored on receipt of the most recent server time, even for an unchanged game. */
+  serverClock?: ServerClock;
   /** Device only: the newest revision a save or conflict answer reported; an older poll is not applied. */
   savedRevision?: number;
+  /** Home seeds the cache before the first full single-game read. */
+  fromHome?: boolean;
 };
 export type Today = {
+  now?: number;
+  serverClock?: ServerClock;
   date: string;
   games: GamedaySnapshot[];
   /** Upcoming cancelled or postponed games of the caller's teams, so one can be restored. */
   calledOff: GamedaySnapshot[];
   /** The teams the caller is Captain or Alternate of. */
-  teams: { id: string; name: string; logo: string | null }[];
+  teams: { id: string; name: string; logo: string | null; color?: string }[];
   timeZone: string;
   csrf: string;
   guildId: string;
@@ -49,6 +61,7 @@ export type MarkPayload = {
   status: Mark;
   expectedVersion: number | null;
   deviceAt: number;
+  checkedSuspensions?: CheckedSuspension[];
   /** Device only: the queued op for this row this one follows; its answer gives the version. */
   after?: string;
   /** Device only: Replace, sent on the version the device holds when it goes out. */
@@ -59,6 +72,7 @@ export type AllShowedPayload = {
   action: "attendance-all-showed";
   gameId: string;
   noShow: string[];
+  checkedSuspensions?: CheckedSuspension[];
 };
 /** Device-only fields of a versioned op: see `MarkPayload`. */
 type Chained = { after?: string; base?: "current" };
@@ -311,6 +325,14 @@ export function classifyGameday(error: unknown): Outcome {
   return defaultClassify(error);
 }
 
+/** A withdrawn grant must never turn into a new post if the person is later
+ * made captain again. A stale page still follows the normal token refresh. */
+export function classifyTeamWrite(error: unknown) {
+  const { status, code } = (error ?? {}) as { status?: number; code?: string };
+  if (status === 403 && code !== "stale-page") return "drop";
+  return classifyGameday(error);
+}
+
 /** Why a held queue waits: a stale page needs fresh credentials, a signed-out person needs to sign in. */
 export const holdKind = (error: unknown) => {
   const { code, status } = (error ?? {}) as {
@@ -386,7 +408,12 @@ export function coalesceMark(
   if (!rewritable(last.opId) || blocked(last)) return undefined;
   return {
     ...last,
-    payload: { ...queued, status: payload.status, deviceAt: payload.deviceAt },
+    payload: {
+      ...queued,
+      status: payload.status,
+      deviceAt: payload.deviceAt,
+      checkedSuspensions: payload.checkedSuspensions,
+    },
   };
 }
 
@@ -933,6 +960,7 @@ export type MarkConflict = ConflictBase & {
   personId: string;
   /** What this device tried to set. */
   mine: Mark;
+  checkedSuspensions?: CheckedSuspension[];
   /** What the server holds. */
   current: AttendanceRow;
 };
@@ -986,6 +1014,7 @@ export function conflictOf(
       kind: "mark",
       personId: payload.personId,
       mine: payload.status,
+      checkedSuspensions: payload.checkedSuspensions,
       current,
     };
   if (payload.action === "availability-for")
@@ -1131,6 +1160,7 @@ export function replacement(
     status: mine as Mark,
     expectedVersion: conflict.current.version,
     deviceAt: Date.now(),
+    checkedSuspensions: conflict.checkedSuspensions ?? [],
   } satisfies MarkPayload;
 }
 
@@ -1162,13 +1192,29 @@ export async function resolveConflict(
   await deps.store.remove(deps.reviewName, `review:${conflict.opId}`);
   await deps.reload();
   if (!replace) return void deps.queue.replay();
-  const first = await deps.queue.enqueue(replacement(conflict, mine));
+  const next = replacement(conflict, mine);
+  // A later mark can carry a different acknowledgement than the original conflict.
+  const latest = rowOps.at(-1)?.payload as Payload | undefined;
+  if (next.action === "attendance-mark" && latest?.action === "attendance-mark")
+    next.checkedSuspensions = latest.checkedSuspensions ?? [];
+  const first = await deps.queue.enqueue(next);
   if (conflict.kind !== "roster") return;
   let after = first.opId;
   for (const op of rowOps) {
     const { base: _base, ...payload } = op.payload as Chained & Payload;
     after = (await deps.queue.enqueue({ ...payload, after })).opId;
   }
+}
+
+/** Both recap and Wrap-up reflect an MVP change waiting to be saved. */
+export function effectiveMvp(game: Game, ops: { payload: object }[]) {
+  let mvpId = game.mvp?.personId ?? null;
+  for (const { payload } of ops) {
+    const op = payload as Payload;
+    if (op.action === "mvp-set" && op.gameId === game.id)
+      mvpId = op.personId ?? null;
+  }
+  return game.people.find((person) => person.id === mvpId);
 }
 
 export const MARK_WORDS: Record<Attendance, string> = {
@@ -1202,9 +1248,26 @@ export type RollRow = {
   person: Person;
   position: string | null;
   runningLateAt: number | null;
+  timing: string | null;
   answer: string | null;
 };
 export type RollGroup = { title: string; rows: RollRow[] };
+
+/** The report time records when the player tapped. Only the duration describes their arrival. */
+export const arrival = (
+  answer?: Pick<
+    Game["answers"][number],
+    "timing" | "runningLateMinutes" | "runningLateAt"
+  >,
+) =>
+  answer
+    ? timingWords(
+        answer.runningLateAt && answer.timing !== "late_early"
+          ? "late"
+          : answer.timing,
+        answer.runningLateMinutes,
+      )
+    : null;
 
 /** Goalie, lines, pairs, Spare and Not placed, then everyone else by their answer. Rows never move when a mark changes. */
 export function rollGroups(game: GamedaySnapshot) {
@@ -1218,6 +1281,7 @@ export function rollGroups(game: GamedaySnapshot) {
       person,
       position,
       runningLateAt: answer?.runningLateAt ?? null,
+      timing: arrival(answer),
       answer: answer?.status ?? null,
     };
   };
@@ -1242,10 +1306,13 @@ export function rollGroups(game: GamedaySnapshot) {
       ),
     );
   }
-  // Without a lineup the roll call is everyone who answered In.
-  if (!game.roster)
-    for (const answer of game.answers)
-      if (answer.status === "in") add("In", row(answer.personId, null));
+  if (!game.roster) {
+    // The server's fallback uses the same seats and order as All showed.
+    const seated =
+      game.fallbackLineup ??
+      game.answers.filter((a) => a.status === "in").map((a) => a.personId);
+    for (const id of seated) add("In", row(id, null));
+  }
   const lineup = [...groups.values()];
   const rest = (status: string | null, title: string): RollGroup => ({
     title,
@@ -1260,6 +1327,7 @@ export function rollGroups(game: GamedaySnapshot) {
       ),
   });
   const others = [
+    rest("in", "Outside lineup"),
     rest("out", "Out"),
     rest("maybe", "Maybe"),
     rest(null, "No reply"),
@@ -1427,9 +1495,23 @@ export const deniedBy = (error: unknown) =>
     ? (error as Error & { status: 403; code?: string })
     : null;
 
-/** What the game screen shows: a refusal on the poll wins over the cached game. */
-export const gameScreen = (game: unknown, error: unknown) =>
-  deniedBy(error) ? "denied" : game ? "game" : "waiting";
+const readStatus = (error: unknown) =>
+  error instanceof Error && "status" in error ? error.status : undefined;
+
+/** A missing game may stay cached for attendance. Never open a team's
+ * announcements, gatherings or editors from a stale authorization read. */
+export const privateGameUnavailable = (error: unknown) => {
+  const status = readStatus(error);
+  return status === 401 || status === 403 || status === 404 || status === 409;
+};
+
+/** A refusal on the poll wins over the cached game. */
+export function gameScreen(game: unknown, error: unknown) {
+  if (deniedBy(error)) return "denied";
+  const status = readStatus(error);
+  if (status === 401 || status === 409) return "waiting";
+  return game ? "game" : "waiting";
+}
 
 export const VOLATILE = "Changes not saved yet are lost if you close the app.";
 /** Tells the person once per page, not on every change, that the browser keeps no queue on disk. */

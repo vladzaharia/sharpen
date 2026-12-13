@@ -1,0 +1,45 @@
+import { OPPONENT_FALLBACK } from "../../../src/copy";
+import { gameMatchup, gameTime } from "../../brand";
+import type { Home } from "./data";
+
+export const lineupWords = (
+  lineup: Home["upcoming"][number]["standing"]["lineup"],
+) =>
+  lineup === "published"
+    ? "Lineup published"
+    : lineup === "draft"
+      ? "Draft lineup"
+      : "No lineup yet";
+
+export function gameOutcome(
+  game: Home["played"][number],
+  team: { name: string },
+  now: number,
+  timeZone: string,
+) {
+  // The list names only the opponent. Put our tally first at either rink.
+  const timing = gameTime({
+    ...gameMatchup({
+      team,
+      opponent:
+        game.kind === "practice"
+          ? null
+          : { name: game.opponent || OPPONENT_FALLBACK },
+      status: game.status,
+      result: game.result,
+    }),
+    startsAt: game.startsAt,
+    endsAt: game.endsAt,
+    now,
+    timeZone,
+    practice: game.kind === "practice",
+  });
+  return [
+    timing.score &&
+      [timing.detail, `${timing.score.left}–${timing.score.right}`].join(" "),
+    timing.unofficial && "Unofficial",
+    !timing.score && timing.label,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

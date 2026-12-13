@@ -132,7 +132,7 @@ export function scheduleButtons(
   ref: string,
   dm: boolean,
 ): MessageRows[number]["components"] {
-  if (!question || question.outcome !== "open" || dm) return [];
+  if (question?.outcome !== "open" || dm) return [];
   return choicesOf(question).map((choice) => ({
     type: 2 as const,
     style: choice.decision === "apply" ? (1 as const) : (2 as const),

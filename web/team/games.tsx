@@ -1,17 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { lockerRoomName } from "../../src/copy";
+import { Plus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { lockerRoomName, OPPONENT_FALLBACK } from "../../src/copy";
+import { gameDateTime } from "../../src/core/game-clock";
 import type { gamesView } from "../../src/team/games";
-import { Crest } from "../brand";
+import { Crest, DayBlock, SegmentScore } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
-import { QueryContent } from "../dashboard";
+import { QueryContent, QueryFailure } from "../dashboard";
 import { FilterBar, ListRow, PageActions, RowList } from "../list";
-import { TeamLogo } from "../teams";
+import {
+  type ServerClock,
+  useSessionClock,
+  withServerClock,
+} from "../session-clock";
 import {
   Button,
   Empty,
-  Failure,
   Modal,
   PageHeading,
   Panel,
@@ -48,7 +53,8 @@ export function GamesPage() {
   const { guild } = useWorkspace();
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team-games"],
-    queryFn: ({ signal }) => get<View>("/api/team/games", { guild, signal }),
+    queryFn: ({ signal }) =>
+      get<View>("/api/team/games", { guild, signal }).then(withServerClock),
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
@@ -64,7 +70,7 @@ export function GamesPage() {
     return (
       <>
         <PageHeading title="Games" />
-        <Failure error={query.error} retry={() => void query.refetch()} />
+        <QueryFailure error={query.error} retry={() => void query.refetch()} />
       </>
     );
   return (
@@ -72,10 +78,31 @@ export function GamesPage() {
   );
 }
 
-function Games({ data }: { data: View }) {
+function Games({ data }: { data: View & { serverClock: ServerClock } }) {
+  // The Worker uses whole seconds and counts the end second as upcoming.
+  const now = Math.floor(
+    useSessionClock(
+      data.games.map((game) => ({ startsAt: game.ends_at + 1 })),
+      data.timeZone,
+      data.serverClock,
+    ),
+  );
   const { guild } = useWorkspace();
-  const [team, setTeam] = useState("");
-  const [season, setSeason] = useState(data.season ?? "");
+  const [teamFilter, setTeam] = useState("");
+  const [seasonFilter, setSeason] = useState(data.season ?? "");
+  const team = data.teams.some((item) => item.id === teamFilter)
+    ? teamFilter
+    : "";
+  const chooseSeason =
+    data.seasons.length > 1 ||
+    (data.seasons.length === 1 &&
+      data.games.some(
+        (game) => game.season_ref && game.season_ref !== data.seasons[0]?.ref,
+      ));
+  const season =
+    chooseSeason && data.seasons.some((item) => item.ref === seasonFilter)
+      ? seasonFilter
+      : "";
   const [show, setShow] = useState<"upcoming" | "past">("upcoming");
   const upcoming = show === "upcoming";
   const [search, setSearch] = useState("");
@@ -89,7 +116,7 @@ function Games({ data }: { data: View }) {
     const rows = data.games.filter((game) => {
       if (team && game.team_id !== team) return false;
       if (season && game.season_ref && game.season_ref !== season) return false;
-      const over = game.ends_at < data.now;
+      const over = game.ends_at < now;
       if (over === upcoming) return false;
       return (
         !needle ||
@@ -98,11 +125,9 @@ function Games({ data }: { data: View }) {
       );
     });
     return upcoming ? rows : [...rows].reverse();
-  }, [data.games, data.now, team, season, upcoming, needle]);
+  }, [data.games, now, team, season, upcoming, needle]);
   const nextId = shown.find(
-    (game) =>
-      game.ends_at >= data.now &&
-      (game.status === "scheduled" || game.status === "postponed"),
+    (game) => game.ends_at >= now && game.status === "scheduled",
   )?.id;
   const months = useMemo(() => {
     const groups = new Map<string, Game[]>();
@@ -112,25 +137,28 @@ function Games({ data }: { data: View }) {
     }
     return [...groups];
   }, [shown, data.timeZone]);
-  const root = useRef<HTMLDivElement>(null);
-  const scrolled = useRef(false);
-  // Open on the next game once, not on every refresh.
-  useEffect(() => {
-    if (scrolled.current || !nextId) return;
-    scrolled.current = true;
-    root.current
-      ?.querySelector(".list-row--next")
-      ?.scrollIntoView({ block: "center" });
-  }, [nextId]);
   // Name the team on a row only when several teams are in view.
+  const today = gameDateTime(now, data.timeZone).toPlainDate().toString();
   const oneTeam = Boolean(team) || data.teams.length === 1;
   if (data.teams.length === 0)
     return (
       <>
         <PageHeading title="Games" />
-        <Panel>
-          <Empty>No games.</Empty>
-        </Panel>
+        <Empty
+          action={
+            data.manager && (
+              <Link
+                className="button"
+                to="/teams"
+                search={scopedSearch({}, guild)}
+              >
+                Teams
+              </Link>
+            )
+          }
+        >
+          No teams.
+        </Empty>
       </>
     );
   return (
@@ -143,78 +171,92 @@ function Games({ data }: { data: View }) {
               data-tour="games-add"
               onClick={() => setAdding(true)}
             >
+              <Plus size={16} aria-hidden />
               Add game
             </Button>
           }
         />
       </PageHeading>
-      <FilterBar
-        search={{
-          placeholder: "Search opponent or rink",
-          value: search,
-          onChange: setSearch,
-        }}
-        selects={[
-          ...(data.teams.length > 1
-            ? [
-                {
-                  label: "Team",
-                  value: team,
-                  onChange: setTeam,
-                  empty: "All teams",
-                  options: data.teams.map((item) => ({
-                    value: item.id,
-                    label: item.name,
-                    content: <TeamName team={item} />,
-                  })),
-                  renderValue: (value: string) => {
-                    const picked = logo.get(value);
-                    return picked ? (
-                      <TeamName team={picked} />
-                    ) : (
-                      <span>All teams</span>
-                    );
+      {data.games.length > 0 && (
+        <FilterBar
+          search={{
+            placeholder: "Search opponent or rink",
+            value: search,
+            onChange: setSearch,
+          }}
+          selects={[
+            ...(data.teams.length > 1
+              ? [
+                  {
+                    label: "Team",
+                    value: team,
+                    onChange: setTeam,
+                    empty: "All teams",
+                    options: data.teams.map((item) => ({
+                      value: item.id,
+                      label: item.name,
+                      content: <TeamName team={item} />,
+                    })),
+                    renderValue: (value: string) => {
+                      const picked = logo.get(value);
+                      return picked ? (
+                        <TeamName team={picked} />
+                      ) : (
+                        <span>All teams</span>
+                      );
+                    },
                   },
-                },
-              ]
-            : []),
-          {
-            label: "Season",
-            value: season,
-            onChange: setSeason,
-            empty: "All seasons",
-            options: data.seasons.map((item) => ({
-              value: item.ref,
-              label: item.name,
-            })),
-          },
-        ]}
-        segment={{
-          label: "Show",
-          value: show,
-          onChange: (value) => setShow(value as "upcoming" | "past"),
-          options: [
-            { value: "upcoming", label: "Upcoming" },
-            { value: "past", label: "Past" },
-          ],
-        }}
-      />
-      <div className="stack" ref={root}>
-        {months.length === 0 ? (
-          <Panel>
-            <Empty
-              action={
-                data.teams.length > 0 && (
-                  <Button onClick={() => setAdding(true)}>Add game</Button>
-                )
-              }
-            >
-              No games.
-            </Empty>
-          </Panel>
-        ) : (
-          months.map(([month, games]) => (
-            <Panel key={month} title={month}>
+                ]
+              : []),
+            ...(chooseSeason
+              ? [
+                  {
+                    label: "Season",
+                    value: season,
+                    onChange: setSeason,
+                    empty: "All seasons",
+                    options: data.seasons.map((item) => ({
+                      value: item.ref,
+                      label: item.name,
+                    })),
+                  },
+                ]
+              : []),
+          ]}
+          segment={{
+            label: "Show",
+            value: show,
+            onChange: (value) => setShow(value as "upcoming" | "past"),
+            options: [
+              { value: "upcoming", label: "Upcoming" },
+              { value: "past", label: "Past" },
+            ],
+          }}
+        />
+      )}
+      {months.length === 0 ? (
+        <Empty
+          action={
+            (needle || team || season) && data.games.length > 0 ? (
+              <Button
+                onClick={() => {
+                  setSearch("");
+                  setTeam("");
+                  setSeason("");
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : undefined
+          }
+        >
+          No games.
+        </Empty>
+      ) : (
+        <Panel className="games-schedule">
+          {months.map(([month, games]) => (
+            <section key={month}>
+              <h2>{month}</h2>
               <RowList
                 label={month}
                 cells={{ lead: true, badge: true, last: true }}
@@ -225,6 +267,7 @@ function Games({ data }: { data: View }) {
                     game={game}
                     next={game.id === nextId}
                     timeZone={data.timeZone}
+                    today={today}
                     team={oneTeam ? undefined : logo.get(game.team_id)}
                     opponent={
                       game.opponent_team_id
@@ -234,10 +277,10 @@ function Games({ data }: { data: View }) {
                   />
                 ))}
               </RowList>
-            </Panel>
-          ))
-        )}
-      </div>
+            </section>
+          ))}
+        </Panel>
+      )}
       {adding && (
         <AddGame
           data={data}
@@ -253,7 +296,7 @@ function Games({ data }: { data: View }) {
 function TeamName({ team }: { team: TeamRef }) {
   return (
     <span className="logo-name">
-      <TeamLogo id={team.logo_emoji_id} size={20} />
+      <Crest team={crestOf(team, team.name)} size={22} decorative />
       {team.name}
     </span>
   );
@@ -261,6 +304,7 @@ function TeamName({ team }: { team: TeamRef }) {
 
 const crestOf = (team: TeamRef | undefined, name: string) => ({
   name,
+  colour: team?.label_color,
   logoUrl: team?.logo_emoji_id ? `/team-logos/${team.logo_emoji_id}.png` : null,
 });
 
@@ -268,12 +312,14 @@ function GameRow({
   game,
   next,
   timeZone,
+  today,
   team,
   opponent,
 }: {
   game: Game;
   next: boolean;
   timeZone: string;
+  today: string;
   /** Given only on a server with several teams. */
   team?: TeamRef;
   opponent?: TeamRef;
@@ -283,13 +329,18 @@ function GameRow({
   const problem = game.problem ? PROBLEMS[game.problem] : null;
   const note = KIND_NOTE[game.kind];
   const practice = game.kind === "practice";
-  const who = game.opponent || (note ?? "");
+  const who = practice
+    ? "Practice"
+    : opponent?.name || game.opponent || OPPONENT_FALLBACK;
+  const day = gameDateTime(game.starts_at, timeZone);
+  const date = day.toPlainDate().toString();
   const official = game.result_source === "league" || game.kind === "scrimmage";
-  const scored = game.goals_for !== null && game.goals_against !== null;
+  const { goals_for: ours, goals_against: theirs } = game;
+  const scored = !practice && ours !== null && theirs !== null;
   const meta = [
-    `${dayLabel(game.starts_at, timeZone)} ${clock(game.starts_at, timeZone)}`,
+    clock(game.starts_at, timeZone),
     ...[game.rink.trim(), lockerRoomName(game.locker_room)].filter(Boolean),
-    note && game.opponent ? note : "",
+    !practice && note ? note : "",
     scored && !calledOff && !official ? "Unofficial" : "",
     team?.name ?? "",
   ].filter(Boolean);
@@ -307,6 +358,7 @@ function GameRow({
             <span className="muted">{game.home === 0 ? "@ " : "vs "}</span>
           )}
           {who}
+          <span className="sr-only"> {dayLabel(game.starts_at, timeZone)}</span>
         </>
       }
       meta={meta.join(" · ")}
@@ -318,9 +370,20 @@ function GameRow({
         />
       }
       lead={
-        practice ? null : (
-          <Crest team={crestOf(opponent, who)} size={32} decorative />
-        )
+        <>
+          <time dateTime={date} aria-hidden="true">
+            <DayBlock
+              weekday={day.toLocaleString("en-US", { weekday: "short" })}
+              date={day.day}
+              today={today === date}
+            />
+          </time>
+          <Crest
+            team={practice ? { name: "" } : crestOf(opponent, who)}
+            size={32}
+            decorative
+          />
+        </>
       }
       badge={
         problem ? (
@@ -328,8 +391,9 @@ function GameRow({
         ) : calledOff ? (
           <StatusBadge status={calledOff} />
         ) : scored ? (
-          <span className="result">
-            {game.result ?? ""} {game.goals_for}–{game.goals_against}
+          <span className="game-score">
+            {game.result}
+            <SegmentScore home={ours} away={theirs} size="compact" />
           </span>
         ) : null
       }
@@ -370,11 +434,12 @@ function AddGame({
         teams={data.teams.map((item) => ({
           id: item.id,
           name: item.name,
+          color: item.label_color,
           logo: item.logo_emoji_id
             ? `/team-logos/${item.logo_emoji_id}.png`
             : null,
         }))}
-        chooseTeam
+        chooseTeam={data.teams.length > 1}
         initialTeam={initialTeam}
         timeZone={data.timeZone}
         error={write.error as ScheduleError}

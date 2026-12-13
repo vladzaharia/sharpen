@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { Temporal } from "@js-temporal/polyfill";
 import { serverIcon } from "../browser-media.mjs";
@@ -54,6 +55,26 @@ export const teams = [
   { id: "t1", name: "Blue Team" },
   { id: "t2", name: "Purple Team" },
 ];
+
+/** A duty stays readable as text and its decorative mark scales with that text. */
+export async function assertDuty(line, duty, icon) {
+  const words = line.getByText(`You're on ${duty}`, { exact: true });
+  await words.waitFor();
+  const mark = words.locator(`svg.player-duty-icon.lucide-${icon}`);
+  assert.equal(await mark.count(), 1, `Missing mark for ${duty}`);
+  assert.equal(await mark.getAttribute("aria-hidden"), "true");
+  assert.ok(
+    await mark.evaluate((svg) => {
+      const size =
+        1.25 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const box = svg.getBoundingClientRect();
+      return (
+        box.width === size && box.height === size && svg.getBBox().width > 0
+      );
+    }),
+    `Empty or incorrectly sized mark for ${duty}`,
+  );
+}
 
 const line = (o = {}) => ({
   goalie: false,
@@ -175,6 +196,7 @@ export function hero(stage, now) {
     lineup:
       stage === "day" || stage === "started"
         ? {
+            slot: "L2W1",
             label: "L2",
             mates: [
               { personId: "p3", name: "Jo Park", numeral: "7", position: "C" },
@@ -237,6 +259,8 @@ export function eventFixtures(startsAt, answers = {}) {
     return {
       id,
       teamId: "t1",
+      teamName: "Blue Team",
+      myAnswerVersion: answer ? 0 : null,
       title,
       startsAt: startsAt[id],
       endsAt: startsAt[id] + HOUR,
@@ -281,6 +305,7 @@ export function schedulePayload({
   ice = true,
   regions = false,
   sharpening = false,
+  waitlistSeat = "skater",
   events = false,
   eventAnswers = {},
   now,
@@ -372,7 +397,7 @@ export function schedulePayload({
                     away: false,
                     version: 1,
                   },
-          waitlist: date.day === 13 ? { place: 2, seat: "skater" } : null,
+          waitlist: date.day === 13 ? { place: 2, seat: waitlistSeat } : null,
         }),
       });
     }
@@ -402,6 +427,8 @@ export function schedulePayload({
         event: {
           id: `e-${date}`,
           teamId: "t1",
+          teamName: "Blue Team",
+          myAnswerVersion: null,
           title: "Team dinner",
           startsAt: at(date, "18:30"),
           endsAt: at(date, "20:00"),
@@ -468,6 +495,7 @@ export function schedulePayload({
   return {
     from: start.toString(),
     to: end.toString(),
+    teams: !ask || ask.includes("game") || ask.includes("event") ? teams : [],
     items,
     arenas: ice
       ? rinks.map((rink) => ({
@@ -493,7 +521,97 @@ export function schedulePayload({
   };
 }
 
-export function homePayload(stage, now, events = false, eventAnswers = {}) {
+/** The personal read carries no names or IDs of people going to a session. */
+export function calendarIcePayload({
+  now = PINNED_NOW,
+  picks = {},
+  empty = false,
+  ...options
+} = {}) {
+  const today =
+    options.today ??
+    Temporal.Instant.fromEpochMilliseconds(now * 1000)
+      .toZonedDateTimeISO(zone)
+      .toPlainDate()
+      .toString();
+  const read = schedulePayload({
+    ...options,
+    today,
+    now,
+    types: "stick-puck,drop-in",
+  });
+  const first = Temporal.PlainDate.from(read.from);
+  const weeks = [];
+  for (
+    let date = first.subtract({ days: first.dayOfWeek - 1 });
+    date.toString() <= read.to;
+    date = date.add({ weeks: 1 })
+  )
+    weeks.push(date);
+  const types = read.iceTimeZone ? ["stick-puck", "drop-in"] : [];
+  const sessions = empty
+    ? []
+    : read.items
+        .filter((item) => item.type === "ice")
+        .map(({ session }) => {
+          const { kind, key, startsAt } = session;
+          const as = picks[key];
+          const mine = !!as;
+          const goingCount = session.goingCount + Number(mine);
+          const goingGoalies =
+            kind === "drop-in" ? Number(as === "goalie") + 1 : 0;
+          return {
+            ...session,
+            mine,
+            as: mine && kind === "drop-in" ? as : null,
+            goingCount,
+            goingGoalies,
+            goingSkaters: goingCount - goingGoalies,
+            spots:
+              session.state === "full"
+                ? "Skaters full · 1 goalie spot left"
+                : null,
+            canGo: startsAt > now,
+            state: startsAt > now ? session.state : "started",
+            goingAs:
+              kind === "drop-in" && startsAt > now ? ["skater", "goalie"] : [],
+          };
+        });
+  return {
+    from: read.from,
+    to: read.to,
+    timeZone: read.timeZone,
+    now,
+    areaName: types.length ? "Seattle" : null,
+    iceTimeZone: read.iceTimeZone,
+    status: types.length ? "available" : "off",
+    regions: read.regions,
+    sessions,
+    types,
+    arenas: read.arenas.map(({ rinkId, name, region, urls, knownThrough }) => ({
+      rinkId,
+      name,
+      region,
+      listings: types.map((kind) => ({
+        kind,
+        url: urls[kind],
+        weeks: weeks.map((date) => ({
+          monday: date.toString(),
+          through: [knownThrough, date.add({ days: 6 }).toString()].sort()[0],
+          stale: false,
+        })),
+      })),
+    })),
+  };
+}
+
+export function homePayload(
+  stage,
+  now,
+  events = false,
+  eventAnswers = {},
+  picks = {},
+) {
   const heroGame =
     stage === "quiet" || stage === "quiet-ice" ? null : hero(stage, now);
   const askGame = game("g-ask", now, {
@@ -555,7 +673,15 @@ export function homePayload(stage, now, events = false, eventAnswers = {}) {
         kind: "ice",
         actBy: null,
         startsAt: now + 3 * DAY,
-        session: iceSession(now),
+        session: iceSession(now, {
+          mine: true,
+          as: picks["ice-1"] ?? "goalie",
+          source: {
+            url: "https://iceplex.example/drop",
+            areaName: "Seattle",
+            timeZone: zone,
+          },
+        }),
       },
       ...(events
         ? eventFixtures(
@@ -573,7 +699,9 @@ export function homePayload(stage, now, events = false, eventAnswers = {}) {
             event,
           }))
         : []),
-    ]),
+    ]).filter(
+      (item) => item.kind !== "ice" || picks[item.session.key] !== null,
+    ),
     lastGame: heroGame?.stage === "final" ? null : last,
     sharpening:
       stage === "quiet-ice"
@@ -907,7 +1035,7 @@ export function sharpeningPayload(now, o = {}) {
       },
       {
         id: "s-open",
-        description: "Tuesday",
+        description: "Open skate",
         startsAt: now + 4 * DAY,
         endsAt: now + 4 * DAY + 3600,
         channelId: "c1",
@@ -921,7 +1049,7 @@ export function sharpeningPayload(now, o = {}) {
       },
       {
         id: "s-full",
-        description: "Wednesday",
+        description: "Practice",
         startsAt: now + 5 * DAY,
         endsAt: now + 5 * DAY + 3600,
         channelId: "c1",
@@ -1029,12 +1157,13 @@ function sharpeningWrite(state, body) {
     s.reservations = s.reservations.filter(
       (r) => r.sessionId !== body.sessionId,
     );
+    const at = session?.startsAt ?? s.now;
     s.reservations.push({
       sessionId: body.sessionId,
       description: session?.description ?? "",
-      startsAt: session?.startsAt ?? s.now,
+      startsAt: at,
       slot: 1,
-      at: (session?.startsAt ?? s.now) + 300,
+      at,
       hollowId: body.hollow,
       hollow: label(body.hollow),
       change: Boolean(body.changeConfirmed),
@@ -1046,7 +1175,7 @@ function sharpeningWrite(state, body) {
       session.free -= 1;
     }
     return {
-      reserved: { sessionId: body.sessionId, slot: 1, hollow: body.hollow },
+      reserved: { sessionId: body.sessionId, slot: 1, hollow: body.hollow, at },
     };
   }
   if (body.action === "cancel-reservation") {
@@ -1135,6 +1264,7 @@ export async function mockPlayer(page, origin, initial = {}) {
     slow: 0,
     gamesRequests: [],
     eventAnswers: {},
+    icePicks: {},
     ...initial,
   };
   // Opponents carry a logo of their own, so the home team's is never shown for them.
@@ -1167,12 +1297,31 @@ export async function mockPlayer(page, origin, initial = {}) {
           ...base,
           operator: false,
           settings: false,
-          enabledModules: ["team", "sharpening"],
+          enabledModules: state.enabledModules ?? [
+            "team",
+            "sharpening",
+            "stick-puck",
+          ],
+          timeZone: zone,
           server: { id: guildId, name: "Ice Owls", icon: serverIcon },
           profile: {
             discord_id: "200000000000000001",
             name: "Kim",
             display_name: "Kim",
+            person: {
+              id: "p1",
+              name: "Kim",
+              number: "19",
+              team_override: null,
+            },
+            team: null,
+            registered_at: PINNED_NOW,
+            current_hollow: null,
+            preferred_hollow: null,
+            avatar: null,
+            reservations: [],
+            history: [],
+            used_hollows: [],
             ...state.profileExtra,
           },
           equipment: { epoch: 0, cyclesPerBlade: 6 },
@@ -1212,6 +1361,7 @@ export async function mockPlayer(page, origin, initial = {}) {
               state.now,
               state.events,
               state.eventAnswers,
+              state.icePicks,
             ),
             ...(state.offers ? { sharpening: state.offers } : {}),
             sharpening: (
@@ -1298,6 +1448,32 @@ export async function mockPlayer(page, origin, initial = {}) {
         }),
       });
     }
+    if (path === "/api/player/ice") {
+      if (state.iceFail)
+        return route.fulfill({
+          status: 503,
+          json: { error: "Rink times unavailable." },
+        });
+      const today = state.today;
+      const now =
+        state.scheduleNow && today
+          ? Temporal.PlainDate.from(today).toZonedDateTime({
+              timeZone: zone,
+              plainTime: "09:00",
+            }).epochMilliseconds / 1000
+          : state.now;
+      const read = calendarIcePayload({
+        from: url.searchParams.get("from") ?? undefined,
+        to: url.searchParams.get("to") ?? undefined,
+        today,
+        now,
+        ice: !state.scheduleNoIce,
+        regions: state.scheduleRegions,
+        picks: state.icePicks,
+        empty: state.empty,
+      });
+      return route.fulfill({ json: { ...base, ...read } });
+    }
     if (path === "/api/player/schedule") {
       if (state.scheduleFail)
         return route.fulfill({
@@ -1319,6 +1495,7 @@ export async function mockPlayer(page, origin, initial = {}) {
         ice: !state.scheduleNoIce,
         regions: state.scheduleRegions,
         sharpening: state.scheduleSharpening,
+        waitlistSeat: state.waitlistSeat,
         events: state.events,
         eventAnswers: state.eventAnswers,
         now: state.scheduleNow
@@ -1335,7 +1512,10 @@ export async function mockPlayer(page, origin, initial = {}) {
         json: {
           ...base,
           ...read,
-          items: state.empty ? [] : read.items,
+          items: state.empty
+            ? []
+            : lateShown(state, answered(state, read.items)),
+          teams: state.calendarTeams ?? read.teams,
         },
       });
     }
@@ -1473,7 +1653,8 @@ export async function mockPlayer(page, origin, initial = {}) {
           },
         });
       }
-      if (body.action === "ice-pick")
+      if (body.action === "ice-pick") {
+        state.icePicks[body.key] = body.going ? (body.as ?? "going") : null;
         return route.fulfill({
           json: {
             going: body.going,
@@ -1482,6 +1663,7 @@ export async function mockPlayer(page, origin, initial = {}) {
             as: body.as ?? null,
           },
         });
+      }
       if (body.action === "sub-reply")
         return route.fulfill({
           json: { state: body.reply === "accept" ? "subbing" : "passed" },
@@ -1518,3 +1700,11 @@ export const settle = (page) =>
         .map((animation) => animation.finished.catch(() => undefined)),
     );
   });
+
+/** Exercise live text scaling without injecting a stylesheet into the document. */
+export const setTextScale = (page, percent) =>
+  page.evaluate((scale) => {
+    const root = document.documentElement;
+    if (scale == null) root.style.removeProperty("font-size");
+    else root.style.setProperty("font-size", `${scale}%`, "important");
+  }, percent);

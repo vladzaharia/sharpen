@@ -92,7 +92,7 @@ describe("overview games", () => {
     vi.setSystemTime(at("2030-01-01T20:00:00Z") * 1000);
     expect(await workshop().teamOverviewGames(manager)).toEqual({
       today: "2030-01-01",
-      teams: [{ id: "t1", name: "Blue Team", logo: null }],
+      teams: [{ id: "t1", name: "Blue Team", logo: null, color: "#C3E8DE" }],
       games: [],
     });
   });

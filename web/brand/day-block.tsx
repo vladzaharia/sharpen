@@ -13,8 +13,7 @@ export function DayBlock({
       className={today ? "nr-day nr-day--today" : "nr-day"}
       aria-current={today ? "date" : undefined}
     >
-      {weekday}
-      <b>{date}</b>
+      {weekday} <b>{date}</b>
     </span>
   );
 }

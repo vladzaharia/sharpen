@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { AppList } from "../src/apps";
 import type { StaffGrants } from "../src/core/access";
 import type { ModuleId } from "../src/core/module-registry";
@@ -448,6 +448,40 @@ export const profileAccessKey = (viewer: ProfileContext) =>
     viewer.player,
     ...viewer.enabledModules,
   ].join(":");
+
+/** Access to the viewer's profile gates every page in this server. The app
+ * switcher also contains registrations and shortcuts from the old grants. */
+export function retireProfileReads(
+  client: QueryClient,
+  guild: string,
+  reason: "account" | "grants" | "denied",
+) {
+  const cache = client.getQueryCache();
+  const pages = cache.findAll({
+    queryKey: reason === "account" ? ["workshop"] : workspaceKey(guild),
+    predicate: ({ queryKey: key }) =>
+      key[1] !== guild || key[2] !== "profile" || key[3] !== "self",
+  });
+  for (const page of pages) {
+    // Removing a subscribed query lets the outgoing page recreate it and
+    // repeat a now-private read before the new permissions take effect.
+    if (page.getObserversCount()) page.reset();
+    else cache.remove(page);
+  }
+  const apps = cache.find({ queryKey: appsQuery().queryKey });
+  apps?.reset();
+  apps?.invalidate();
+  // A new person must never see the previous operator's server choices.
+  // Denial loads alternatives separately and a grant change keeps the viewer.
+  const lists = { queryKey: ["servers"] };
+  if (reason === "account")
+    for (const query of cache.findAll(lists)) query.reset();
+  void client.invalidateQueries({
+    ...lists,
+    refetchType: reason === "account" ? "active" : "none",
+  });
+}
+
 export const profileQuery = (guild: string, id?: string) =>
   queryOptions({
     queryKey: [...workspaceKey(guild), "profile", id || "self"],
@@ -463,19 +497,13 @@ export const profileQuery = (guild: string, id?: string) =>
           previous &&
           profileAccessKey(previous) !== profileAccessKey(viewer)
         ) {
-          client.removeQueries({
-            queryKey: workspaceKey(guild),
-            predicate: ({ queryKey: key }) =>
-              key[2] !== "profile" || key[3] !== "self",
-          });
-          void client.invalidateQueries({
-            queryKey: ["apps"],
-            refetchType: "none",
-          });
-          void client.invalidateQueries({
-            queryKey: ["servers"],
-            refetchType: "none",
-          });
+          retireProfileReads(
+            client,
+            guild,
+            previous.profile.discord_id === viewer.profile.discord_id
+              ? "grants"
+              : "account",
+          );
         }
       }
       return viewer;

@@ -556,6 +556,9 @@ describe("the game", () => {
     expect(snapshot.people.find((p) => p.id === "me")?.issues).toMatchObject([
       { kind: "suspended", hard: true },
     ]);
+    expect(read.game).toMatchObject({
+      information: { seated: [], out: 1, maybe: 0, waitlist: 0 },
+    });
     expect("startMinimum" in snapshot).toBe(true);
     expect(snapshot.now).toBeGreaterThan(0);
     // A player is refused on the game, today and Home reads, and the body names no issue.
@@ -572,6 +575,93 @@ describe("the game", () => {
     expect(await workshop().gamedayGame(rival, g, null)).toMatchObject({
       code: "not-captain",
       game: null,
+    });
+  });
+
+  it("reads only our scored goals for a final game, in the viewer’s own authorized snapshot", async () => {
+    await seed();
+    const id = await game(nowSeconds() - 2 * HOUR);
+    await inServer((sql) => {
+      sql.exec(
+        `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, person_id,
+          sheet_name, sheet_number, goals, assists, pim, goalie, shots_against, saves, goals_against, source, sheet_hash, fetched_at)
+         VALUES ('team', 't1', ?1, 'cap-ref', 't1', 'cap', 'Cap', '7', 1, 0, 2, 0, NULL, NULL, NULL, 'upload', 'h', 0),
+                ('team', 't1', ?1, 'alt-ref', 't1', 'alt', 'Alt', '8', 0, 1, 0, 1, 23, 22, 1, 'upload', 'h', 0)`,
+        id,
+      );
+      sql.exec(
+        `INSERT INTO game_goals (provider, league_ref, game_ref, seq, league_team_ref, period, clock, scorer_ref, assist1_ref, source)
+         VALUES ('team', 't1', ?1, 1, 'opponent', '1', '01:59', 'opp', NULL, 'upload'),
+                ('team', 't1', ?1, 2, 't1', 'OT', '03:12', 'cap-ref', 'alt-ref', 'upload')`,
+        id,
+      );
+    });
+    const read = (who: Actor) => workshop().gamedayGame(who, id, null);
+    expect((await read(captain)).game).not.toHaveProperty("goalRows");
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET status = 'final' WHERE id = ?", id),
+    );
+    const goal = {
+      period: null,
+      overtime: true,
+      time: "03:12",
+      scorer: "Cap",
+      numeral: "7",
+      assists: ["Alt"],
+    };
+    for (const who of [captain, alternate, manager]) {
+      const snapshot = (await read(who)).game;
+      if (who === captain)
+        expect(snapshot).toMatchObject({
+          myLine: { goalie: false, goals: 1, assists: 0, points: 1, pim: 2 },
+        });
+      if (who === alternate)
+        expect(snapshot).toMatchObject({
+          myLine: { goalie: true, saves: 22, goalsAgainst: 1 },
+        });
+      if (who === manager)
+        expect(snapshot).toMatchObject({ myLine: undefined });
+      expect(snapshot).toHaveProperty("goalRows", [
+        who === captain ? { ...goal, mine: true } : goal,
+      ]);
+    }
+    for (const who of [player, sharpener, rival]) {
+      expect(await read(who)).toMatchObject({
+        game: null,
+        code: "not-captain",
+      });
+    }
+    expect(JSON.stringify(await workshop().gamedayToday(captain))).not.toMatch(
+      /goalRows|information/,
+    );
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET status = 'forfeit' WHERE id = ?", id),
+    );
+    expect((await read(alternate)).game).toHaveProperty("goalRows", [goal]);
+  });
+
+  it("counts seated, waiting and held answers separately on a single-game read", async () => {
+    await seed();
+    const id = await game(nowSeconds() + HOUR);
+    await inServer((sql) =>
+      sql.exec(
+        `INSERT INTO availability (game_id, person_id, status, wait_seq, reconfirm, source, set_by, set_at, first_set_at)
+       VALUES (?1, 'cap', 'in', NULL, 0, 'card', 'cap', 0, 0),
+              (?1, 'alt', 'in', 1, 0, 'card', 'alt', 0, 0),
+              (?1, 'me', 'in', NULL, 1, 'card', 'me', 0, 0)`,
+        id,
+      ),
+    );
+    expect(
+      (await workshop().gamedayGame(alternate, id, null)).game,
+    ).toMatchObject({
+      information: {
+        seated: ["cap"],
+        maybe: 0,
+        out: 0,
+        noReply: 1,
+        waitlist: 1,
+      },
     });
   });
 
@@ -614,6 +704,26 @@ describe("the game", () => {
     );
     expect(await rows("notices")).toEqual([]);
     expect(await rows("ca_alerts")).toEqual([]);
+  });
+
+  it("samples the Workshop clock on each Rally read even when the game is unchanged", async () => {
+    await seed();
+    const start = nowSeconds() + 38 * 60;
+    const id = await game(start);
+    const initial = await workshop().gamedayGame(captain, id, null);
+    expect(initial.game).toMatchObject({ now: start - 38 * 60 });
+    const since = initial.game?.revision ?? null;
+    for (const at of [start - 30 * 60, start]) {
+      vi.setSystemTime(at * 1000);
+      const [poll, home, subs] = await Promise.all([
+        workshop().gamedayGame(captain, id, since),
+        workshop().gamedayHome(alternate, "t1"),
+        workshop().gamedaySubs(captain, { team: "t1", game: id }),
+      ]);
+      expect(poll.game).toEqual({ unchanged: true, revision: since, now: at });
+      expect(home.view).toMatchObject({ now: at, today: { id, now: at } });
+      expect(subs.view).toMatchObject({ now: at, game: { startsAt: start } });
+    }
   });
 
   it("moves its poll revision on every Game day change, a card answer included", async () => {
@@ -1497,6 +1607,40 @@ describe("triggers and the ledger", () => {
 });
 
 describe("the MVP candidates in the snapshot", () => {
+  it("completes wrap-up without an award when nobody showed and advances to the next game", async () => {
+    await seed();
+    const first = await game(nowSeconds() - 2 * HOUR);
+    const second = await game(nowSeconds() + HOUR);
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, set_by, set_at, first_set_at, source) VALUES (?, 'me', 'in', 'me', 0, 0, 'web')",
+        first,
+      ),
+    );
+    expect(
+      (await workshop().gamedayHome(alternate, "t1")).view?.today?.id,
+    ).toBe(first);
+    await result(
+      op(captain, {
+        action: "attendance-all-showed",
+        gameId: first,
+        noShow: ["me"],
+      }),
+    );
+    const home = (await workshop().gamedayHome(alternate, "t1")).view;
+    expect(home?.today?.id).toBe(second);
+    expect(home?.played.find((game) => game.id === first)?.wrapUp).toBe(false);
+    expect(
+      (await workshop().gamedayToday(alternate)).view?.games.map(
+        (game) => game.id,
+      ),
+    ).toEqual([second]);
+    await result(op(captain, mark(first, "me", "late", 0)));
+    expect(
+      (await workshop().gamedayHome(alternate, "t1")).view?.today?.id,
+    ).toBe(first);
+  });
+
   const candidates = async (marks: [string, string][]) => {
     await seed();
     const g = await game(nowSeconds() - HOUR);

@@ -1,10 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   GAME_LEAGUE_DECIDES,
   RULES_CLEAR,
   RULES_EDIT,
-  RULES_EDITED,
   RULES_FAILED,
   RULES_FIELD_CITATION,
   RULES_FIELD_PAGE,
@@ -21,7 +20,6 @@ import {
   RULES_RESTORED,
   RULES_SAVE,
   RULES_SAVED,
-  RULES_SEARCH,
   RULES_TITLE,
   RULES_VERSION,
   RULES_VERSION_ADDED,
@@ -35,11 +33,9 @@ import type { RuleView } from "../../src/team/rules/store";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   Empty,
-  Failure,
   Field,
   Form,
   Modal,
@@ -50,16 +46,31 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
-import { RuleLibrary, RuleTopicFilter } from "./rule-library";
+import { RuleLibrary, RuleLookup } from "./rule-library";
 
 type View = ReturnType<typeof rulesView> & { csrf: string };
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : RULES_FAILED;
 
+type Selection = { set: string; opening?: string; text: string; topic: string };
+
 export function RulesPage() {
   const { guild } = useWorkspace();
-  const [set, setSet] = useState("");
+  return <RulesDirectory key={guild} guild={guild} />;
+}
+
+function RulesDirectory({ guild }: { guild: string }) {
+  // Retain the lookup and copied rule across a revision's initial load.
+  const [selection, setSelection] = useState<Selection>({
+    set: "",
+    text: "",
+    topic: "",
+  });
+  const select = useCallback((update: Partial<Selection>) => {
+    setSelection((current) => ({ ...current, ...update }));
+  }, []);
+  const { set } = selection;
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team-rules", set],
     queryFn: ({ signal }) =>
@@ -71,33 +82,30 @@ export function RulesPage() {
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
-  if (query.isError && query.data === undefined)
-    return <Failure error={query.error} retry={() => void query.refetch()} />;
   return (
     <QueryContent query={query}>
-      {(data) => <Rules data={data} set={set} setSet={setSet} />}
+      {(data) => (
+        <Rules key={set} data={data} selection={selection} select={select} />
+      )}
     </QueryContent>
   );
 }
 
 function Rules({
   data,
-  set,
-  setSet,
+  selection,
+  select,
 }: {
   data: View;
-  set: string;
-  setSet: (id: string) => void;
+  selection: Selection;
+  select: (update: Partial<Selection>) => void;
 }) {
   const { guild } = useWorkspace();
-  const client = useQueryClient();
   const write = useWrite(guild, data.csrf, "team");
-  const [text, setText] = useState("");
-  const [topic, setTopic] = useState("");
+  const { set, text, topic, opening } = selection;
   const [editing, setEditing] = useState<RuleView | null>(null);
-  const [publishing, setPublishing] = useState(false);
-  // The rule to open once the new version it was started from has loaded.
-  const [opening, setOpening] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [publishing, setPublishing] = useState<View["league"]>(null);
   const found = useMemo(
     () =>
       searchRules(
@@ -106,54 +114,70 @@ function Rules({
       ),
     [data.entries, text, topic],
   );
-  const draft = data.league?.state === "draft" ? data.league : null;
+  const draft =
+    data.canEdit && data.league?.state === "draft" ? data.league : null;
+  const published =
+    data.canEdit && data.league?.state === "published" ? data.league : null;
   useEffect(() => {
-    if (!opening || !draft) return;
+    if (!opening || draft?.id !== set) return;
     const rule = data.entries.find(
       (e) => e.rule_set_id === draft.id && e.key === opening,
     );
-    setOpening(null);
+    select({ opening: undefined });
     if (rule) setEditing(rule);
-  }, [opening, draft, data.entries]);
+  }, [opening, draft, data.entries, select, set]);
   const leagueSets = data.sets.filter((one) => one.authority === "league");
   const send = (
     payload: object,
     done: string,
-    after?: () => void,
-    chosen?: string,
-  ) =>
+    after?: (created?: string) => void,
+  ) => {
+    if (!data.canEdit || write.isPending) return;
     write.mutate(payload, {
       onSuccess: (saved) => {
         toast(done);
-        void client.invalidateQueries({
-          queryKey: [...workspaceKey(guild), "team-rules"],
-        });
-        const created = (saved as { setId?: string }).setId;
-        if (chosen === "created" && created) setSet(created);
-        after?.();
+        after?.((saved as { setId?: string }).setId);
       },
-      onError: (error) => toast(message(error), "error"),
+      onError: (error) => {
+        if (!editing && !publishing) toast(message(error), "error");
+      },
     });
+  };
+  const finishEditing = () => {
+    setEditing(null);
+    setRestoring(false);
+  };
   const fieldError = (name: string) =>
     write.error instanceof ApiError && write.error.field === name
       ? write.error.message
       : null;
-  const startVersion = (key?: string) =>
+  const startVersion = (key?: string) => {
+    if (!published) return;
+    const label = published.revision_label.slice(
+      0,
+      40 - rulesCopyLabel("").length,
+    );
     send(
       {
         action: "rule-set-copy",
-        setId: data.league?.id,
-        revisionLabel: rulesCopyLabel(data.league?.revision_label ?? ""),
+        setId: published.id,
+        revisionLabel: rulesCopyLabel(label),
       },
       RULES_VERSION_ADDED,
-      key ? () => setOpening(key) : undefined,
-      "created",
+      (created) => {
+        if (created) select({ set: created, opening: key });
+      },
     );
+  };
   return (
     <>
       <PageHeading title={RULES_TITLE}>
-        {data.canEdit && data.league && (
-          <Button disabled={write.isPending} onClick={() => startVersion()}>
+        {published && (
+          <Button
+            variant="primary"
+            disabled={write.isPending}
+            onClick={() => startVersion()}
+          >
             {RULES_NEW_VERSION}
           </Button>
         )}
@@ -161,134 +185,112 @@ function Rules({
           <Button
             variant="primary"
             disabled={write.isPending}
-            onClick={() => setPublishing(true)}
+            onClick={() => {
+              write.reset();
+              setPublishing(draft);
+            }}
           >
             {RULES_PUBLISH}
           </Button>
         )}
       </PageHeading>
       <div className="stack">
-        {data.fileChanged && (
+        {data.canEdit && data.fileChanged && (
           <Notice tone="warning">
             {RULES_FILE_CHANGED}.{" "}
-            <a href={data.league?.source_url} target="_blank" rel="noreferrer">
-              {RULES_OPEN_FILE}
-            </a>
+            {data.league?.source_url && (
+              <a href={data.league.source_url} target="_blank" rel="noreferrer">
+                {RULES_OPEN_FILE}
+              </a>
+            )}
           </Notice>
         )}
-        <div className="game-filters">
-          {leagueSets.length > 1 && (
-            <SelectField
-              label={RULES_VERSION}
-              value={set || data.league?.id || ""}
-              options={leagueSets.map((one) => ({
-                value: one.id,
-                label: rulesVersionLabel(
-                  one.title,
-                  one.revision_label,
-                  one.state === "draft",
-                ),
-              }))}
-              onValueChange={setSet}
-            />
-          )}
-          <RuleTopicFilter
-            topics={data.topics}
-            value={topic}
-            onChange={setTopic}
-          />
-          <Field label={RULES_SEARCH}>
-            <input
-              type="search"
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-            />
-          </Field>
-        </div>
-        {data.groups.length === 0 ? (
-          <Empty>{RULES_NONE}</Empty>
-        ) : found.length === 0 ? (
-          <Empty
-            action={
-              <Button
-                onClick={() => {
-                  setText("");
-                  setTopic("");
-                }}
-              >
-                {RULES_CLEAR}
-              </Button>
-            }
-          >
-            {RULES_NONE_FOUND}
-          </Empty>
-        ) : (
-          <RuleLibrary
-            groups={data.groups}
-            entries={found}
-            expanded={!!(text.trim() || topic)}
-            renderRule={(rule) => (
-              <div className="record" key={`${rule.group}:${rule.key}`}>
-                <span className="record-label">
-                  <strong>{rule.title}</strong>
-                  <span>{rule.body}</span>
-                  <a
-                    className="muted"
-                    href={rule.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {rule.citation}
-                  </a>
-                </span>
-                {rule.league_decides === 1 && (
-                  <Badge>{GAME_LEAGUE_DECIDES}</Badge>
-                )}
-                {rule.edited && <Badge>{RULES_EDITED}</Badge>}
-                {data.canEdit && rule.rule_set_id === data.league?.id && (
+        <RuleLookup
+          search={text}
+          onSearch={(text) => select({ text })}
+          topics={data.topics}
+          topic={topic}
+          onTopic={(topic) => select({ topic })}
+          version={
+            leagueSets.length > 1 && (
+              <SelectField
+                label={RULES_VERSION}
+                value={set || data.league?.id || ""}
+                options={leagueSets.map((one) => ({
+                  value: one.id,
+                  label: rulesVersionLabel(
+                    one.title,
+                    one.revision_label,
+                    one.state === "draft",
+                  ),
+                }))}
+                disabled={write.isPending}
+                onValueChange={(set) => select({ set, opening: undefined })}
+              />
+            )
+          }
+        >
+          {data.groups.length === 0 ? (
+            <Empty>{RULES_NONE}</Empty>
+          ) : found.length === 0 ? (
+            <Empty
+              action={
+                <Button
+                  onClick={() => {
+                    select({ text: "", topic: "" });
+                  }}
+                >
+                  {RULES_CLEAR}
+                </Button>
+              }
+            >
+              {RULES_NONE_FOUND}
+            </Empty>
+          ) : (
+            <RuleLibrary
+              groups={data.groups}
+              entries={found}
+              expanded={!!(text.trim() || topic)}
+              renderAction={(rule) =>
+                (draft || published) &&
+                rule.rule_set_id === data.league?.id && (
                   <Button
+                    aria-label={`${RULES_EDIT} ${rule.title}`}
                     disabled={write.isPending}
-                    onClick={() =>
-                      // A published version never changes: Edit starts a new one and opens the rule there.
-                      draft?.id === rule.rule_set_id
-                        ? setEditing(rule)
-                        : startVersion(rule.key)
-                    }
+                    onClick={() => {
+                      write.reset();
+                      if (draft) setEditing(rule);
+                      else startVersion(rule.key);
+                    }}
                   >
                     {RULES_EDIT}
                   </Button>
-                )}
-              </div>
-            )}
-          />
-        )}
+                )
+              }
+            />
+          )}
+        </RuleLookup>
       </div>
-      {editing && (
+      {editing && draft?.id === editing.rule_set_id && (
         <Modal
           title={editing.title}
-          onClose={() => setEditing(null)}
+          onClose={finishEditing}
           busy={write.isPending}
           footer={
             <>
-              {editing.edited && (
-                <Button
-                  disabled={write.isPending}
-                  onClick={() =>
-                    send(
-                      {
-                        action: "rule-entry-restore",
-                        setId: editing.rule_set_id,
-                        key: editing.key,
-                        expectedVersion: editing.version,
-                      },
-                      RULES_RESTORED,
-                      () => setEditing(null),
-                    )
-                  }
-                >
-                  {RULES_RESTORE}
-                </Button>
-              )}
+              {editing.edited &&
+                editing.seed_title !== null &&
+                editing.seed_body !== null && (
+                  <Button
+                    disabled={write.isPending}
+                    onClick={() => {
+                      write.reset();
+                      setRestoring(true);
+                    }}
+                  >
+                    {RULES_RESTORE}
+                  </Button>
+                )}
               <Button
                 type="submit"
                 form="edit-rule"
@@ -303,8 +305,12 @@ function Rules({
           <Form
             id="edit-rule"
             className="stack"
+            onChange={() => {
+              if (write.error) write.reset();
+            }}
             onSubmit={(event) => {
               event.preventDefault();
+              if (restoring || write.isPending) return;
               const form = new FormData(event.currentTarget);
               const field = (name: string) => String(form.get(name) ?? "");
               send(
@@ -320,13 +326,14 @@ function Rules({
                   expectedVersion: editing.version,
                 },
                 RULES_SAVED,
-                () => setEditing(null),
+                finishEditing,
               );
             }}
           >
             <Field label={RULES_FIELD_TITLE} error={fieldError("title")}>
               <input
                 name="title"
+                disabled={write.isPending}
                 required
                 maxLength={60}
                 defaultValue={editing.title}
@@ -335,55 +342,104 @@ function Rules({
             <Field label={RULES_FIELD_TEXT} error={fieldError("body")}>
               <textarea
                 name="body"
+                disabled={write.isPending}
                 required
                 rows={4}
                 maxLength={300}
                 defaultValue={editing.body}
               />
             </Field>
-            <Field label={RULES_FIELD_CITATION} error={fieldError("citation")}>
-              <input name="citation" required defaultValue={editing.citation} />
-            </Field>
-            <Field label={RULES_FIELD_PAGE} error={fieldError("page")}>
-              <input
-                name="page"
-                type="number"
-                min={1}
-                required
-                defaultValue={editing.page}
-              />
-            </Field>
+            <div className="form-grid form-grid--top">
+              <Field
+                label={RULES_FIELD_CITATION}
+                error={fieldError("citation")}
+              >
+                <input
+                  name="citation"
+                  required
+                  maxLength={80}
+                  defaultValue={editing.citation}
+                  disabled={write.isPending}
+                />
+              </Field>
+              <Field label={RULES_FIELD_PAGE} error={fieldError("page")}>
+                <input
+                  name="page"
+                  disabled={write.isPending}
+                  type="number"
+                  min={1}
+                  required
+                  defaultValue={editing.page}
+                />
+              </Field>
+            </div>
             <label className="check-row">
               <input
                 name="leagueDecides"
+                disabled={write.isPending}
                 type="checkbox"
                 defaultChecked={editing.league_decides === 1}
               />
               {GAME_LEAGUE_DECIDES}
             </label>
+            {write.error &&
+              !restoring &&
+              !["title", "body", "citation", "page"].some(fieldError) && (
+                <Notice tone="error">{write.error.message}</Notice>
+              )}
           </Form>
+          {restoring && (
+            <ConfirmDialog
+              title={`Restore ${editing.title}?`}
+              confirm={RULES_RESTORE}
+              tone="danger"
+              busy={write.isPending}
+              error={write.error}
+              onClose={() => {
+                write.reset();
+                setRestoring(false);
+              }}
+              onConfirm={() =>
+                send(
+                  {
+                    action: "rule-entry-restore",
+                    setId: editing.rule_set_id,
+                    key: editing.key,
+                    expectedVersion: editing.version,
+                  },
+                  RULES_RESTORED,
+                  finishEditing,
+                )
+              }
+            >
+              {editing.seed_title !== editing.title && (
+                <strong>{editing.seed_title}</strong>
+              )}
+              <p>{editing.seed_body}</p>
+            </ConfirmDialog>
+          )}
         </Modal>
       )}
-      {publishing && draft && (
+      {publishing && draft?.id === publishing.id && (
         <ConfirmDialog
-          title={rulesPublishTitle(draft.revision_label)}
+          title={rulesPublishTitle(publishing.revision_label)}
           confirm={RULES_PUBLISH}
           busy={write.isPending}
           error={write.error}
-          onClose={() => setPublishing(false)}
+          onClose={() => setPublishing(null)}
           onConfirm={() =>
             send(
               {
                 action: "rule-set-publish",
-                setId: draft.id,
-                expectedVersion: draft.version,
+                setId: publishing.id,
+                expectedVersion: publishing.version,
               },
               RULES_PUBLISHED,
-              () => setPublishing(false),
+              () => setPublishing(null),
             )
           }
         >
-          <p>{draft.title}</p>
+          <p>{publishing.title}</p>
         </ConfirmDialog>
       )}
     </>

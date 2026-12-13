@@ -7,6 +7,7 @@ import {
   subsNotSaved,
 } from "../../../src/copy";
 import { get } from "../../client";
+import { clockForRead } from "../../session-clock";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { loadOps, type Op } from "../queue-store";
@@ -51,6 +52,8 @@ export type AskLine = {
   acceptedBy: { personId: string; name: string; numeral: string } | null;
 };
 export type SubsRead = ListView & {
+  now: number;
+  game?: { startsAt: number; scheduled: boolean } | null;
   addable: Mate[];
   candidates: { skater: Candidate[]; goalie: Candidate[] };
   asks: AskLine[];
@@ -91,13 +94,14 @@ export function useSubsRead(guild: string, team: string, game: string | null) {
   const online = useOnline();
   return useQuery({
     queryKey: subsKey(guild, team, game),
-    queryFn: ({ signal }) =>
+    queryFn: (query) =>
       get<SubsRead>("/api/gameday/bench/subs", {
         guild,
         values: { team, game },
-        signal,
-      }),
+        signal: query.signal,
+      }).then(clockForRead(query)),
     refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
     refetchInterval: online ? 10_000 : false,
     retry: retryRead,
   });

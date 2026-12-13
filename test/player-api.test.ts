@@ -76,10 +76,10 @@ let games = 0;
 const addGame = (
   startsAt: number,
   teamId = "t1",
-  extra: { status?: string; goals?: [number, number] } = {},
+  extra: { id?: string; status?: string; goals?: [number, number] } = {},
 ) =>
   inServer((sql) => {
-    const id = `g${++games}`;
+    const id = extra.id ?? `g${++games}`;
     sql.exec(
       `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, goals_for, goals_against, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, '2030-01-01', '12:00', 'Wolves', 'manual', ?, ?, ?, 0, 0)`,
@@ -147,6 +147,7 @@ const read = (
     id: string;
     person?: string;
     sharpeningOn?: boolean;
+    teamOn?: boolean;
     ranks?: Record<string, "captain" | "alternate" | "player">;
   } = {
     id: userId,
@@ -163,6 +164,7 @@ const read = (
       actorName: "Skater",
       personId: who.person,
       sharpeningOn: who.sharpeningOn,
+      teamOn: who.teamOn,
       rank: (team) => who.ranks?.[team] ?? null,
       now,
       zone: ZONE,
@@ -204,6 +206,100 @@ describe("Player API reads", () => {
     const hero = (await home(la("2026-12-15", "09:00"))).hero;
     expect(hero?.game.id).toBe(sooner);
     expect(hero?.game.teamId).toBe("t2");
+  });
+
+  it("breaks equal game-day starts with my confirmed seat, keeping the other team reachable", async () => {
+    await seed();
+    const start = la("2026-12-19", "19:00");
+    const first = await addGame(start, "t1", { id: "a-game" });
+    const second = await addGame(start, "t2", { id: "z-game" });
+    const day = start - 38 * 60;
+    expect((await home(day)).hero?.game.id).toBe(first);
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, 'me', 'in', 'web', 'me', 0, 0)",
+        second,
+      );
+    });
+    const view = await home(day);
+    expect(view.hero?.game.id).toBe(second);
+    expect(view.stream).toContainEqual(
+      expect.objectContaining({
+        kind: "unanswered",
+        game: expect.objectContaining({ id: first }),
+      }),
+    );
+    expect((await home(start)).hero?.game.id).toBe(second);
+    expect((await home(day - 86400)).hero?.game.id).toBe(first);
+    for (const [reconfirm, wait] of [
+      [1, null],
+      [0, 1],
+    ] as const) {
+      await inServer((sql) => {
+        sql.exec(
+          "UPDATE availability SET reconfirm = ?, wait_seq = ? WHERE game_id = ?",
+          reconfirm,
+          wait,
+          second,
+        );
+      });
+      expect((await home(day)).hero?.game.id).toBe(first);
+    }
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE availability SET wait_seq = NULL WHERE game_id = ?",
+        second,
+      );
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, 'me', 'in', 'web', 'me', 0, 0)",
+        first,
+      );
+    });
+    expect((await home(day)).hero?.game.id).toBe(first);
+    await inServer((sql) => {
+      sql.exec("DELETE FROM availability WHERE game_id = ?", first);
+      sql.exec(
+        "UPDATE games SET starts_at = starts_at + 1 WHERE id = ?",
+        second,
+      );
+    });
+    expect((await home(day)).hero?.game.id).toBe(first);
+  });
+
+  it("prefers an accepted sub seat to an unanswered simultaneous game without granting membership", async () => {
+    await seed();
+    const start = la("2026-12-19", "19:00");
+    const first = await addGame(start, "t1", { id: "a-game" });
+    const seat = await addGame(start, "t2", { id: "z-game" });
+    const viewer = {
+      id: userId,
+      person: "me",
+      ranks: { t1: "player" },
+    } as const;
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('seat', ?, 'goalie', 'all', 'filled', 'mate', 0)",
+        seat,
+      );
+      sql.exec(
+        "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, asked_at) VALUES ('seat', 'me', 0, 'accepted', 0)",
+      );
+    });
+    const view = await home(start - 38 * 60, viewer);
+    expect(view.hero?.game).toMatchObject({
+      id: seat,
+      guest: { state: "accepted" },
+    });
+    expect(view.hero?.announcements ?? []).toEqual([]);
+    expect(view.hero?.events ?? []).toEqual([]);
+    expect(view.teams.map((team) => team.id)).toEqual(["t1"]);
+    expect(view.stream).toContainEqual(
+      expect.objectContaining({
+        kind: "unanswered",
+        game: expect.objectContaining({ id: first }),
+      }),
+    );
+    expect((await home(start, viewer)).hero?.game.id).toBe(seat);
   });
 
   it("member on no team", async () => {
@@ -320,6 +416,51 @@ describe("Player API reads", () => {
     expect((await meNow()).phoneSource).toEqual({ by: null, refused: true });
     const stranger = (await read("me", now, { id: "9" })) as PlayerMe;
     expect(stranger.phoneSource).toBeNull();
+  });
+
+  it("keeps the preceding night until the scheduled game ends", async () => {
+    await seed();
+    const start = la("2026-12-14", "23:30");
+    const id = await addGame(start);
+    await addGame(start, "t2", { status: "cancelled" });
+    const calendar = (now: number) =>
+      read("schedule", now, undefined, {
+        types: "game",
+      }) as Promise<PlayerSchedule>;
+    expect((await calendar(start + 3599)).items).toMatchObject([
+      { game: { id, state: "started" } },
+    ]);
+    expect((await calendar(start + 3600)).items).toEqual([]);
+  });
+
+  it("lists only granted calendar teams and suppresses team reads while off", async () => {
+    await seed();
+    const now = la("2026-12-14", "07:00");
+    await addGame(now + 3600, "t1");
+    const member = {
+      id: userId,
+      person: "me",
+      ranks: { t1: "captain" as const },
+    };
+    const selection = { types: "game,event" };
+    const active = (await read(
+      "schedule",
+      now,
+      member,
+      selection,
+    )) as PlayerSchedule;
+    expect(active.teams.map((team) => team.id)).toEqual(["t1"]);
+    expect(active.gameDay).toBe(true);
+    expect(active.items.map((item) => item.type)).toEqual(["game"]);
+    for (const [who, params] of [
+      [{ ...member, teamOn: false }, selection],
+      [member, { types: "sharpening" }],
+    ] as const) {
+      const safe = (await read("schedule", now, who, params)) as PlayerSchedule;
+      expect(safe.teams).toEqual([]);
+      expect(safe.items).toEqual([]);
+      expect(safe.gameDay).toBeUndefined();
+    }
   });
 
   it("schedule merges games and ice times in order and survives Ice times being off", async () => {
@@ -635,6 +776,35 @@ describe("Player API reads", () => {
     expect(rows.find((g) => g.id === played)?.mark).toBeNull();
   });
 
+  it("keeps ongoing games and practices in Upcoming without treating the expected end as a result", async () => {
+    await seed();
+    const NOW = la("2026-12-17", "19:30");
+    const game = await addGame(NOW - 1);
+    const practice = await addGame(NOW, "t2");
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET kind = 'practice' WHERE id = ?", practice),
+    );
+    const upcoming = (now: number, team?: string) =>
+      read("games", now, undefined, {
+        segment: "upcoming",
+        team,
+      }) as Promise<PlayerGames>;
+    expect((await upcoming(NOW)).games).toMatchObject([
+      { id: game, state: "started", result: null },
+      { id: practice, state: "started", result: null },
+    ]);
+    expect((await upcoming(NOW, "t2")).games.map((row) => row.id)).toEqual([
+      practice,
+    ]);
+    expect((await upcoming(NOW + 3600)).games).toEqual([]);
+    expect(
+      await read("games", NOW + 3600, undefined, { segment: "results" }),
+    ).toMatchObject({ games: [] });
+    expect(
+      await read("game", NOW + 3600, undefined, { id: game }),
+    ).toMatchObject({ game: { state: "started", result: null } });
+  });
+
   it("the Games divider is local midnight 30 days on, across a clock change", async () => {
     await seed();
     const upcoming = async (now: number) =>
@@ -820,6 +990,42 @@ describe("Player API reads", () => {
 });
 
 describe("Player app fields", () => {
+  it("carries the result decision, forfeit and actual home ice independently of the viewer’s answer", async () => {
+    await seed();
+    const id = await addGame(NOW - 3600, "t1", {
+      status: "final",
+      goals: [3, 2],
+    });
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET home = 1, decided_in = 'OT', result_source = 'ca' WHERE id = ?",
+        id,
+      );
+    });
+    const fixture = async () =>
+      ((await read("game", NOW, undefined, { id })) as PlayerGame).game;
+    expect(await fixture()).toMatchObject({
+      home: true,
+      result: {
+        decidedIn: "OT",
+        forfeit: false,
+        unofficial: true,
+        score: "Won 3–2 in overtime",
+      },
+    });
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET home = NULL, status = 'forfeit', decided_in = NULL, goals_for = NULL, goals_against = NULL WHERE id = ?",
+        id,
+      );
+    });
+    expect(await fixture()).toMatchObject({
+      home: null,
+      state: "final",
+      result: { decidedIn: null, forfeit: true, score: null },
+    });
+  });
+
   const NOW = la("2026-12-15", "09:00");
   const insertGame = (
     id: string,
@@ -958,6 +1164,58 @@ describe("Player app fields", () => {
     expect(me.stats[0]?.line).toMatchObject({ games: 2, goals: 2, pim: 8 });
   });
 
+  it("distinguishes a late In without a published spot from a scratch, spare and waitlist", async () => {
+    await seed();
+    const now = la("2026-12-18", "18:22");
+    const id = await addGame(now + 38 * 60);
+    const publish = (slot?: string) =>
+      inServer((sql) => {
+        const slots = [{ slot: "L1C", personId: "mate", rankUsed: 1 }];
+        if (slot) slots.push({ slot, personId: "me", rankUsed: 1 });
+        sql.exec(
+          "INSERT OR REPLACE INTO rosters (game_id,state,published_slots,updated_at) VALUES (?, 'published', ?, 0)",
+          id,
+          JSON.stringify(slots),
+        );
+      });
+    const game = async () => (await home(now)).hero?.game;
+    await publish();
+    expect(await game()).toMatchObject({
+      mine: null,
+      spot: null,
+      waitlist: null,
+    });
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO availability (game_id,person_id,status,set_by,set_at,first_set_at,source) VALUES (?, 'me', 'in', 'me', 1, 1, 'web')",
+        id,
+      );
+    });
+    expect(await game()).toMatchObject({
+      mine: { status: "in" },
+      spot: "No published spot",
+      waitlist: null,
+    });
+    expect(await read("game", now, undefined, { id })).toMatchObject({
+      game: { spot: "No published spot" },
+      hero: { lineup: null },
+      runningLate: true,
+    });
+    for (const [slot, word] of [
+      ["SC1", "You're out of the lineup"],
+      ["S1", "You're a spare"],
+      ["UN1", "Your spot is not set yet"],
+      ["L1W1", "You're on Line 1 · Wing"],
+    ] as const) {
+      await publish(slot);
+      expect((await game())?.spot).toBe(word);
+    }
+    await inServer((sql) => {
+      sql.exec("UPDATE availability SET wait_seq = 1 WHERE game_id = ?", id);
+    });
+    expect(await game()).toMatchObject({ spot: null, waitlist: { place: 1 } });
+  });
+
   it("the hero shows my line, line mates and goalie from a published lineup only", async () => {
     await seed();
     await inServer((sql) => {
@@ -987,14 +1245,44 @@ describe("Player app fields", () => {
     await roster("draft", told);
     expect((await home(NOW)).hero?.lineup ?? null).toBeNull();
     await roster("published", told);
+    expect((await home(NOW)).hero?.lineup).toBeNull();
+    await inServer((sql) => {
+      for (const person of ["me", "mate", "rem"])
+        sql.exec(
+          "INSERT INTO availability (game_id,person_id,status,set_by,set_at,first_set_at,source) VALUES (?,?,'in',?,0,0,'web')",
+          id,
+          person,
+          person,
+        );
+    });
     const hero = (await home(NOW)).hero;
     expect(hero?.lineup).toEqual({
+      slot: "L2C",
       label: "L2",
-      mates: [{ personId: "mate", name: "Mate", numeral: "9", position: "W" }],
+      mates: [
+        {
+          personId: "mate",
+          name: "Mate",
+          numeral: "9",
+          position: "W",
+          slot: "L2W1",
+        },
+      ],
       goalie: { personId: "rem", name: "Remy", numeral: "30" },
     });
     const view = (await read("game", NOW, undefined, { id })) as PlayerGame;
-    expect(view.hero.lineup?.label).toBe("L2");
+    expect(view.hero.lineup).toEqual(hero?.lineup);
+    await inServer((sql) => {
+      sql.exec("UPDATE availability SET wait_seq = 1 WHERE person_id = 'me'");
+      sql.exec(
+        "UPDATE availability SET reconfirm = 1 WHERE person_id = 'mate'",
+      );
+    });
+    expect(await read("game", NOW, undefined, { id })).toMatchObject({
+      game: { spot: null },
+      hero: { lineup: null },
+      lineup: { lines: [], goalies: [{ slot: "G1" }] },
+    });
   });
 
   it("the game view carries the published lineup, the rink, who played with numerals, goals as rows, the MVP's id and the goalie gap's name", async () => {
@@ -1051,6 +1339,7 @@ describe("Player app fields", () => {
           slots: [
             {
               personId: "mate",
+              slot: "L1W1",
               name: "Remy",
               numeral: "30",
               position: "W",
@@ -1058,6 +1347,7 @@ describe("Player app fields", () => {
             },
             {
               personId: "me",
+              slot: "L1C",
               name: "Skater",
               numeral: "17",
               position: "C",
@@ -1070,6 +1360,7 @@ describe("Player app fields", () => {
           slots: [
             {
               personId: "ghost",
+              slot: "P1L",
               name: "Ghost",
               numeral: null,
               position: "D",
@@ -1081,6 +1372,7 @@ describe("Player app fields", () => {
       goalies: [
         {
           personId: "rem",
+          slot: "G1",
           name: "Remy G",
           numeral: "30",
           position: "G",
@@ -1101,8 +1393,21 @@ describe("Player app fields", () => {
       position: "G",
     });
     expect(v.played?.goalRows).toEqual([
-      { period: 1, time: "05:10", scorer: "Skater", assists: ["Remy"] },
-      { period: null, time: "01:00", scorer: "Skater", assists: [] },
+      {
+        period: 1,
+        time: "05:10",
+        scorer: "Skater",
+        mine: true,
+        assists: ["Remy"],
+      },
+      {
+        period: null,
+        overtime: true,
+        time: "01:00",
+        scorer: "Skater",
+        mine: true,
+        assists: [],
+      },
     ]);
     expect(v.played?.goals).toHaveLength(2);
     expect(v.game.result).toMatchObject({
@@ -1181,7 +1486,21 @@ describe("Player app fields", () => {
     expect(view.hero.lineup).toBeNull();
     expect(view.game.dutyCount).toBeNull();
     expect(JSON.stringify(view)).not.toContain("Mate");
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE sub_ask_people SET state = 'accepted' WHERE ask_id = 'a1'",
+      );
+      for (const person of ["me", "mate", "sub"])
+        sql.exec(
+          "INSERT INTO availability (game_id,person_id,status,set_by,set_at,first_set_at,source,guest) VALUES (?,?,'in',?,0,0,'web',?)",
+          id,
+          person,
+          person,
+          Number(person === "sub"),
+        );
+    });
     const member = (await read("game", NOW, undefined, { id })) as PlayerGame;
+    expect(member.hero.lineup?.slot).toBe("L1W2");
     expect(member.hero.lineup?.mates.map((m) => m.name)).toEqual([
       "Mate",
       "Sub",
@@ -1225,6 +1544,18 @@ describe("Player app fields", () => {
       season: "khl:L1:S0",
     })) as PlayerGames;
     expect(leaders.leaders?.goalies[0]?.shutouts).toBe(1);
+    const obsolete = { team: "t1", season: "khl:L1:retired" };
+    expect(
+      await read("games", NOW, undefined, { segment: "results", ...obsolete }),
+    ).toMatchObject({
+      season: null,
+      games: [{ id: "sg1" }, { id: "sg0" }],
+    });
+    expect(
+      await read("games", NOW, undefined, { segment: "leaders", ...obsolete }),
+    ).toMatchObject({
+      season: "khl:L1:S1",
+    });
   });
 
   it("a game that clashes names the other game and the button that answers Out there, as Discord does", async () => {
@@ -1888,6 +2219,7 @@ describe("Player app profile fields", () => {
         name: "Blue Team",
         role: "captain",
         numeral: "17",
+        color: "#C3E8DE",
         logo: "/team-logos/123456789012345678.png",
       },
       {
@@ -1895,6 +2227,7 @@ describe("Player app profile fields", () => {
         name: "Purple Team",
         role: null,
         numeral: "17",
+        color: "#C3E8DE",
         logo: null,
       },
     ]);
@@ -1957,7 +2290,7 @@ describe("Player app profile fields", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       type: "sharpening",
-      startsAt: start,
+      startsAt: la("2026-12-17", "19:05"),
       sessionId: "sh1",
       slot: 2,
       hollow: expect.any(String),

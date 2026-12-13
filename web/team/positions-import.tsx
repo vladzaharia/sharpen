@@ -1,8 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { PositionsImport } from "../../src/team/positions-import";
-import { post, workspaceKey } from "../client";
-import { Button, Failure, Field, Form, Modal, toast } from "../ui";
+import { workspaceKey } from "../client";
+import { ListRow, RowList } from "../list";
+import { Button, Failure, Field, Form, InFlight, Modal, toast } from "../ui";
+import { useMutationPost } from "../use-write";
 import { plural } from "./format";
 
 const MAX_BYTES = 150_000;
@@ -24,15 +26,19 @@ export function ImportPositions({
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const submit = useMutationPost("/api/team/action", guild, csrf);
   const send = (dryRun: boolean, text = csv) =>
-    post<Answer>("/api/team/action", guild, csrf, {
-      requestId: crypto.randomUUID(),
-      action: "positions-import",
-      dryRun,
-      csv: text,
-    });
+    submit<Answer>(
+      {
+        action: "positions-import",
+        dryRun,
+        csv: text,
+      },
+      dryRun ? "preview" : "import",
+    );
   const choose = async (file: File | undefined) => {
     setPreview(null);
+    setCsv("");
     setError(null);
     if (!file) return;
     if (file.size > MAX_BYTES) {
@@ -51,7 +57,7 @@ export function ImportPositions({
     }
   };
   const run = async () => {
-    if (sending.current) return;
+    if (sending.current || busy || !csv || !preview?.matched) return;
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -105,22 +111,29 @@ export function ImportPositions({
             onChange={(event) => void choose(event.target.files?.[0])}
           />
         </Field>
+        {busy && (
+          <InFlight>{preview ? "Importing" : "Matching players"}</InFlight>
+        )}
         {error && <Failure error={error} />}
         {preview && (
           <>
-            <p>
+            <p role="status">
               <strong>{preview.matched} matched</strong>
               {left > 0 && ` · ${left} not imported`}
               {preview.kept > 0 && ` · ${preview.kept} already set`}
             </p>
             {preview.rows.length > 0 && (
-              <ul aria-label="Not imported">
+              <RowList label="Not imported" cells={{}}>
                 {preview.rows.map((row) => (
-                  <li key={row.line}>
-                    {row.name} · row {row.line} · {row.reason}
-                  </li>
+                  <ListRow
+                    key={row.line}
+                    name={row.name || `Row ${row.line}`}
+                    meta={
+                      row.name ? `Row ${row.line} · ${row.reason}` : row.reason
+                    }
+                  />
                 ))}
-              </ul>
+              </RowList>
             )}
           </>
         )}

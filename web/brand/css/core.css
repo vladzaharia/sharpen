@@ -1,259 +1,636 @@
-/* Night rink kit, part 1. Imported by the components in web/brand/. No hex colours: tokens only. */
 @layer tokens, base, components, layout, features, print;
 
 @layer components {
-  /* Crest */
   .crest {
-    display: block;
     flex: none;
-  }
-  .crest--logo {
+    display: block;
     object-fit: contain;
+    aspect-ratio: 1;
   }
   .crest__initials {
     font-family: var(--font-display);
-    font-weight: 800;
+    font-weight: var(--display-weight);
+    font-stretch: 76%;
     text-anchor: middle;
   }
-  .crest__keyline {
-    stroke-width: 1.6;
-  }
 
-  /* JerseyDisc: sizes in px with the number scaled to fit */
+  /* A fixed space in the row, including an unnumbered player. */
   .jersey-disc {
+    --plate: 2rem;
     position: relative;
+    flex: none;
     display: inline-grid;
     place-items: center;
-    flex: none;
-    box-sizing: border-box;
-    border-radius: 50%;
-    background: var(--canvas);
-    box-shadow: inset 0 0 0 1px var(--line-strong);
-    color: var(--ink);
-    font-family: var(--font-jersey);
-    font-weight: var(--weight-regular);
+    inline-size: var(--plate);
+    block-size: var(--plate);
+    border-radius: min(18%, var(--radius-control));
+    background: var(--well);
+    color: var(--frost);
+    font: 850 calc(var(--plate) * 0.62) / 1 var(--font-display);
+    font-stretch: 76%;
+    letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;
-    letter-spacing: 0;
-    font-size: var(--jersey-fs);
-    line-height: 1;
-    padding-block-end: 0.05em;
     white-space: nowrap;
   }
-  /* Jersey 93 sits low on the line and runs wide: lift it by 0.05em, and set three digits smaller so "100" clears the rim */
-  .jersey-disc--long {
-    font-size: calc(var(--jersey-fs) * 0.82);
-  }
   .jersey-disc--24 {
-    inline-size: 24px;
-    block-size: 24px;
-    --jersey-fs: 12px;
-  }
-  .jersey-disc--32 {
-    inline-size: 32px;
-    block-size: 32px;
-    --jersey-fs: 17px;
+    --plate: 1.5rem;
   }
   .jersey-disc--40 {
-    inline-size: 40px;
-    block-size: 40px;
-    --jersey-fs: 21px;
+    --plate: 2.5rem;
   }
   .jersey-disc--44 {
-    inline-size: 44px;
-    block-size: 44px;
-    --jersey-fs: 23px;
+    --plate: 2.75rem;
+    font-size: 1.54rem;
   }
   .jersey-disc--48 {
-    inline-size: 48px;
-    block-size: 48px;
-    --jersey-fs: 25px;
+    --plate: 3rem;
   }
   .jersey-disc--92 {
-    inline-size: 92px;
-    block-size: 92px;
-    --jersey-fs: 48px;
+    --plate: 5.75rem;
+  }
+  .jersey-disc--long {
+    font-size: calc(var(--plate) * 0.48);
+    font-stretch: 68%;
   }
   .jersey-disc--me {
-    background: var(--brand);
-    box-shadow: none;
-    color: var(--canvas);
+    background: var(--primary);
+    border: 1px solid var(--primary-edge);
+    color: var(--primary-ink);
   }
-  .jersey-disc--gap,
-  .jersey-disc--notMarked {
-    background: none;
-    box-shadow: none;
-    border: 2px dashed var(--slate);
-  }
-  .jersey-disc--notMarked {
-    border-color: var(--line-strong);
+  .jersey-disc--notMarked:not(.jersey-disc--me),
+  .jersey-disc--gap {
+    border: 2px dashed var(--line-strong);
+    background: transparent;
     color: var(--muted);
   }
-  .jersey-disc--here,
-  .jersey-disc--late,
-  .jersey-disc--noShow,
-  .jersey-disc--excused {
-    box-shadow: none;
-    color: var(--canvas);
+  .jersey-disc--late:not(.jersey-disc--me) {
+    color: var(--warning);
+    background: var(--tone-warning);
   }
-  .jersey-disc--here {
-    background: var(--brand);
-  }
-  .jersey-disc--late {
-    background: var(--warning);
-  }
-  .jersey-disc--noShow {
-    background: var(--danger);
-  }
-  .jersey-disc--excused {
-    background: var(--line-strong);
+  .jersey-disc--noShow:not(.jersey-disc--me),
+  .jersey-disc--excused:not(.jersey-disc--me) {
+    background: var(--tone-neutral);
     color: var(--muted);
   }
-  .jersey-disc--me.jersey-disc--notMarked,
-  .jersey-disc--me.jersey-disc--late,
-  .jersey-disc--me.jersey-disc--noShow,
-  .jersey-disc--me.jersey-disc--excused {
-    border: 0;
-    background: var(--brand);
-    color: var(--canvas);
+  .jersey-disc--blank {
+    background: transparent;
   }
   .jersey-disc__glyph {
     position: absolute;
-    inset-inline-end: -4px;
-    inset-block-end: -4px;
+    inset-inline-end: -0.25rem;
+    inset-block-end: -0.25rem;
     display: grid;
     place-items: center;
     inline-size: var(--glyph-chip);
     block-size: var(--glyph-chip);
-    box-sizing: border-box;
-    border: 2px solid var(--canvas);
+    border: 0.125rem solid var(--surface);
     border-radius: 50%;
-    background: var(--ink);
-    color: var(--canvas);
+    background: var(--frost);
+    color: var(--inverse);
   }
   .jersey-disc__glyph svg {
-    inline-size: 8px;
-    block-size: 8px;
-    stroke-width: 3.5;
+    inline-size: 0.625rem;
+    block-size: 0.625rem;
+    stroke-width: 3;
   }
 
-  /* GameHero */
-  .game-hero {
-    display: grid;
-    grid-template-columns: 5rem minmax(0, 1fr) 5rem;
-    column-gap: 0.5rem;
-    align-items: start;
-    text-align: center;
-  }
-  .game-hero__team {
+  .facts-row {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
-    min-inline-size: 0;
-    padding-block-start: 0.25rem;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    line-height: 1.2;
-  }
-  .game-hero__name {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    max-inline-size: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    overflow-wrap: normal;
-  }
-  .game-hero__team:first-child {
-    grid-column: 1;
-  }
-  .game-hero__when {
-    grid-column: 2;
-    grid-row: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.4rem;
-    min-inline-size: 0;
+    gap: 0.4rem 0.9rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .game-hero__team--right {
-    grid-column: 3;
-    grid-row: 1;
-  }
-  .game-hero__top {
-    display: inline-flex;
+  .facts-row__item {
+    display: flex;
     align-items: center;
     gap: 0.4rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
   .game-hero__top svg,
   .facts-row__item svg {
     flex: none;
-    inline-size: 1rem;
-    block-size: 1rem;
-    color: var(--dim);
+    inline-size: 1.23em;
+    block-size: 1.23em;
   }
 
-  /* FactsRow: wraps by item, never inside one */
-  .facts-row {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.4rem 0.9rem;
-    margin: 0;
-    padding: 0.75rem 0 0;
-    border-block-start: 1px solid var(--divider-bench);
-    color: var(--muted);
-    font-size: var(--text-sm);
-    list-style: none;
+  /* The ice spans the page. Only its markings are clipped. */
+  .game-hero {
+    container: hero / inline-size;
+    min-inline-size: 0;
+    background: var(--ice);
+    color: var(--ink);
+    border-block-end: 1px solid var(--line);
   }
-  .facts-row__item {
+  .sport-stage {
+    position: relative;
+    isolation: isolate;
+  }
+  .sport-ice {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: clip;
+    pointer-events: none;
+    --markings: color-mix(in srgb, var(--ice-line) 38%, var(--ice));
+    color: var(--markings);
+  }
+  .sport-ice svg {
+    position: absolute;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+  }
+  .sport-ice > svg {
+    /* Keep the ice behind the score constant through a phase change. */
+    color: var(--markings);
+    inset: 0;
+    margin: auto;
+    inline-size: min(36%, 15.3125rem);
+    block-size: 100%;
+    opacity: 0.8;
+  }
+  .sport-ice > div {
+    position: absolute;
+    inset-block: 0;
+    inline-size: clamp(34%, 36cqi - 1rem, 36%);
+    border-inline-end: clamp(3px, 0.4cqi, 6px) solid;
+  }
+  .sport-ice > div:last-child {
+    inset-inline-end: 0;
+    scale: -1 1;
+  }
+  .sport-ice > div > svg {
+    inset-inline-start: 7%;
+    inline-size: clamp(4.25rem, 18cqi, 9.75rem);
+    block-size: auto;
+  }
+  .sport-ice > div > svg:where(:first-child) {
+    inset-block-end: 58%;
+  }
+  .sport-ice > div > svg:where(:last-child) {
+    inset-block-start: 58%;
+  }
+  .sport-board {
+    --columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    display: grid;
+    grid-template-columns: var(--columns);
+    align-items: center;
+    column-gap: 4px;
+    text-align: center;
+    max-inline-size: 60rem;
+    min-block-size: clamp(8.625rem, 21cqi, 10.25rem);
+    margin-inline: auto;
+    padding-block: 1rem;
+    padding-inline: max(5px, 1.5cqi, env(safe-area-inset-left))
+      max(5px, 1.5cqi, env(safe-area-inset-right));
+    overflow-wrap: anywhere;
+  }
+  .sport-board[data-practice] {
+    --columns: repeat(2, minmax(0, 1fr));
+    max-inline-size: 38rem;
+  }
+  .sport-matchup {
+    display: grid;
+    grid-area: 1 / 1 / 2 / -1;
+    grid-template-columns: var(--columns);
+    column-gap: inherit;
+    margin: 0;
+    font: 700 clamp(0.92rem, 0.73rem + 0.7cqi, 1.38rem) / 1.17 var(--font-body);
+    letter-spacing: -0.035em;
+    word-spacing: normal;
+    text-wrap: balance;
+    color: inherit;
+  }
+  .game-hero__team {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(5px, 0.8cqi, 7px);
+  }
+  .game-hero__team--right {
+    grid-column: -2;
+  }
+  .game-hero__team .crest {
+    inline-size: clamp(3.375rem, 16.5cqi, 5.25rem);
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+  .game-hero__name {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .game-hero__when {
+    --reading: clamp(2.4rem, 1.5rem + 7.2cqi, 4.95rem);
+    grid-area: 1 / 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    justify-items: center;
+    font:
+      var(--label-weight) clamp(0.79rem, 0.75rem + 0.23cqi, 0.99rem) / 1.2
+      var(--font-body);
+    letter-spacing: -0.018em;
+    font-variant-numeric: tabular-nums;
+    text-wrap: balance;
+  }
+  .game-hero__top {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    white-space: nowrap;
-  }
-
-  /* AnswerControl: equal segments, chosen is Ice with Rafters text */
-  .answer-control {
-    display: flex;
-    gap: 2px;
-    padding: 3px;
-    block-size: var(--control-height);
-    box-sizing: border-box;
-    border: 1px solid var(--line-strong);
-    border-radius: calc(var(--radius-control) + 2px);
-  }
-  .answer-control__segment {
-    position: relative;
-    display: flex;
-    flex: 1 1 0;
-    align-items: center;
     justify-content: center;
     gap: 0.4rem;
-    min-inline-size: 0;
-    border-radius: calc(var(--radius-control) - 1px);
+    color: var(--accent);
+  }
+  .sport-reading {
+    max-inline-size: 100%;
+    line-height: 1;
+  }
+  .sport-reading:empty {
+    display: none;
+  }
+  .sport-reading .nr-seg {
+    font-weight: var(--display-weight);
+    letter-spacing: -0.042em;
+    font-variant-numeric: proportional-nums;
+  }
+  .sport-reading .nr-seg small {
+    font-size: 0.38em;
+    font-stretch: 86%;
+    letter-spacing: -0.024em;
+    margin-inline-start: 0.23em;
+  }
+  .sport-reading[data-score] .nr-seg {
+    letter-spacing: -0.025em;
+    font-stretch: var(--display-width);
+  }
+  .sport-reading[data-wide] {
+    --reading: clamp(2rem, 1rem + 7cqi, 4.95rem);
+  }
+  .sport-reading strong {
+    font:
+      var(--display-weight) calc(0.7 * var(--reading)) / 1 var(--font-display);
+    font-stretch: var(--display-width);
+  }
+  .sport-reading > s {
+    display: inline-flex;
+    position: relative;
     color: var(--muted);
+    text-decoration: none;
+  }
+  .sport-reading > s::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    border-block-start: 0.12em solid;
+  }
+  .sport-detail {
+    color: var(--frost);
+  }
+  .sport-detail[data-won] {
+    color: var(--completed);
+  }
+  .sport-note {
+    padding: var(--space-sm) var(--gutter);
     font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  .game-hero > .facts-row {
+    justify-content: center;
+    gap: var(--space-sm) clamp(12px, 3.8cqi, 48px);
+    min-block-size: 3rem;
+    padding-block: 0.5rem;
+    padding-inline: max(7px, 2cqi, env(safe-area-inset-left))
+      max(7px, 2cqi, env(safe-area-inset-right));
+    border-block-start: 1px solid var(--line);
+    font-size: clamp(var(--text-xs), 0.7rem + 0.33cqi, var(--text-action));
+    font-weight: 610;
+    color: inherit;
+  }
+  .game-hero .facts-row__item {
+    gap: clamp(5px, 0.8cqi, 8px);
+  }
+  .game-hero .facts-row__item svg {
+    color: var(--muted);
+    inline-size: clamp(15px, 4.1cqi, 20px);
+    block-size: auto;
+  }
+  @container hero (inline-size < 24rem) {
+    .sport-matchup {
+      font-size: var(--text-sm);
+    }
+    .game-hero__when {
+      --reading: 2.7rem;
+    }
+    .game-hero > .facts-row {
+      column-gap: var(--space-sm);
+    }
+    .game-hero .facts-row__item {
+      gap: 3px;
+    }
+  }
+  /* Reserve room for two-digit hours and scores in short calendar rows. */
+  .game-hero[data-compact] .sport-board {
+    min-block-size: 6.5rem;
+    padding-block: var(--space-sm);
+    max-inline-size: 40rem;
+  }
+  .game-hero[data-compact] .game-hero__team .crest {
+    inline-size: 2.5rem;
+  }
+  .game-hero[data-compact] .sport-matchup {
+    font-size: var(--text-action);
+  }
+  .game-hero[data-compact] .game-hero__when {
+    --reading: 2rem;
+    gap: 3px;
+    font-size: var(--text-xs);
+  }
+  .game-hero[data-compact] .sport-reading[data-wide] {
+    --reading: 2rem;
+  }
+  @container hero (inline-size < 19rem) {
+    .sport-board {
+      --columns: repeat(2, minmax(0, 1fr));
+      row-gap: var(--space);
+    }
+    .sport-matchup {
+      grid-row: 2;
+    }
+    .sport-board[data-practice] .game-hero__team {
+      grid-column: 1 / -1;
+    }
+    .game-hero__team .crest {
+      inline-size: 3rem;
+    }
+    .game-hero__when {
+      grid-column: 1 / -1;
+      --reading: 2.3rem;
+    }
+    .sport-ice > div {
+      inline-size: 24%;
+    }
+  }
+  @container hero (inline-size < 12rem) {
+    .sport-matchup,
+    .game-hero[data-compact] .sport-matchup {
+      font-size: var(--text-xs);
+    }
+  }
+  @media (orientation: landscape) and (max-height: 28rem) {
+    .sport-board {
+      min-block-size: 6.5rem;
+      padding-block: var(--space-sm);
+    }
+    .sport-matchup {
+      font-size: var(--text-sm);
+    }
+    .game-hero__team .crest {
+      inline-size: 2.8rem;
+    }
+    .game-hero__when,
+    .sport-reading[data-wide] {
+      --reading: 2rem;
+      gap: 2px;
+      font-size: var(--text-xs);
+    }
+    .game-hero > .facts-row {
+      min-block-size: 2.5rem;
+      padding-block: 5px;
+    }
+  }
+
+  /* Session controls stay in the title row as the count changes. */
+  .sport-session {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+    padding-block-start: clamp(18px, 2.2dvw, 24px);
+    padding-inline: max(var(--gutter), env(safe-area-inset-left))
+      max(var(--gutter), env(safe-area-inset-right));
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .sport-session[data-compact] {
+    padding: 0;
+    inline-size: 100%;
+  }
+  .session-title,
+  .sport-session__actions,
+  .session-when {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space);
+  }
+  .session-title {
+    justify-content: space-between;
+    column-gap: var(--space-sm);
+  }
+  .session-title > :is(h1, h2) {
+    flex: 1 1 min-content;
+    min-inline-size: min(100%, 9rem);
+    margin: 0;
+    text-wrap: balance;
+  }
+  .sport-session__actions {
+    gap: var(--space-sm);
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .session-when {
+    font-size: clamp(var(--text-sm), 0.82rem + 0.28dvw, var(--text-md));
+    color: var(--muted);
+    font-weight: var(--label-weight);
+    font-variant-numeric: tabular-nums;
+  }
+  .session-reviewed {
+    font-weight: inherit;
+    color: var(--frost);
+  }
+  @media (orientation: landscape) and (max-height: 28rem) {
+    .sport-session {
+      padding-block-start: 6px;
+      gap: var(--space-xs);
+    }
+    .session-title h1 {
+      font-size: 1.6rem;
+    }
+  }
+
+  /* One native radio group. Reserving the segment's full target prevents
+     the check from changing the hit area when selection moves. */
+  .answer-control {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 4px;
+    border-radius: calc(var(--radius-control) + 4px);
+    background: var(--raised);
+  }
+  .answer-control__segment {
+    --check-size: 1.23em;
+    --check-gap: 0.45rem;
+    position: relative;
+    display: flex;
+    flex: 1 1 5.1rem;
+    align-items: center;
+    justify-content: center;
+    gap: var(--check-gap);
+    min-block-size: var(--control-height);
+    min-inline-size: 0;
+    padding: 0.45rem 0.25rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    color: color-mix(in srgb, var(--ink), var(--muted) 55%);
+    font-size: var(--text-action);
+    font-weight: var(--label-weight);
+    line-height: 1.24;
+    text-align: center;
     cursor: pointer;
+    overflow-wrap: anywhere;
   }
   .answer-control__segment > input {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
     margin: 0;
+    clip-path: inset(50%);
+  }
+  .answer-control .answer-control__segment > svg {
+    pointer-events: none;
+    inline-size: var(--check-size);
+    block-size: var(--check-size);
+    stroke-width: 2.6;
+  }
+  .answer-control__segment:not(.is-chosen) > svg {
+    position: absolute;
     opacity: 0;
+  }
+  .answer-control__segment.is-chosen {
+    background: var(--primary);
+    border: 1px solid var(--primary-edge);
+    color: var(--primary-ink);
+    font-weight: 745;
+  }
+  .answer-control__segment[data-sending]::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 2px;
+    margin-inline: auto;
+    inline-size: 20%;
+    block-size: 2px;
+    background: currentColor;
+    transform: var(--blade-cut);
     pointer-events: none;
   }
-  .answer-control__segment > svg {
-    inline-size: 1rem;
-    block-size: 1rem;
-  }
   .answer-control__segment:has(:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 3px solid var(--focus);
     outline-offset: 1px;
+  }
+  .answer-control__segment:has(:disabled) {
+    color: var(--muted);
+    background: var(--raised);
+    border: 1px dashed var(--line-strong);
+    cursor: not-allowed;
+  }
+  @media (hover: hover) {
+    .answer-control__segment:not(.is-chosen, :has(:disabled)):hover {
+      background: var(--line);
+      color: var(--ink);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .answer-control__segment > svg path {
+      stroke-dasharray: 28;
+    }
+    .answer-control__segment.is-chosen > svg path {
+      transition: stroke-dashoffset var(--motion-count) var(--motion-ease);
+    }
+    /* The check is already legible when confirmed. Extend only its tip. */
+    .answer-control__segment:not(.is-chosen) > svg path {
+      stroke-dashoffset: -8;
+    }
+    .answer-control__segment[data-sending]::before {
+      animation: sending-answer 640ms ease-in-out infinite alternate;
+    }
+    @keyframes sending-answer {
+      from {
+        translate: -75% 0;
+      }
+      to {
+        translate: 75% 0;
+      }
+    }
+  }
+  @media (forced-colors: active) {
+    .answer-control__segment[data-sending]::before {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+    .jersey-disc:not(.jersey-disc--blank),
+    .answer-control__segment.is-chosen {
+      outline: 2px solid CanvasText;
+      outline-offset: -2px;
+    }
+    .jersey-disc--me:not(.jersey-disc--blank) {
+      outline: 4px double Highlight;
+      outline-offset: -3px;
+    }
+    .sport-ice {
+      display: none;
+    }
+    .game-hero {
+      background: Canvas;
+      color: CanvasText;
+    }
+    .game-hero__top,
+    .sport-detail,
+    .game-hero .facts-row__item svg {
+      color: CanvasText;
+    }
+    .crest path {
+      fill: CanvasText;
+    }
+    .crest__initials {
+      fill: Canvas;
+    }
+  }
+}
+@layer print {
+  @media print {
+    .sport-ice,
+    .sport-session__actions {
+      display: none;
+    }
+    .game-hero,
+    .jersey-disc:not(.jersey-disc--blank),
+    .jersey-disc__glyph {
+      background: white;
+      color: black;
+    }
+    .game-hero__top,
+    .sport-detail,
+    .sport-detail[data-won],
+    .session-reviewed,
+    .session-when {
+      color: black;
+    }
+    .jersey-disc:not(.jersey-disc--blank) {
+      border: 1px solid;
+    }
+    .jersey-disc--me:not(.jersey-disc--blank) {
+      outline: 1px solid;
+      outline-offset: 1px;
+    }
+    .nr-headcount,
+    .nr-headcount b {
+      color: black;
+    }
   }
 }

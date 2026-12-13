@@ -43,7 +43,7 @@ const mate = (personId, name, numeral, positions = []) => ({
 });
 
 /** A server for the sub list and the asks: it keeps what was saved, counts versions, and answers the way the real one does. */
-function server(h) {
+export function server(h) {
   const state = {
     list: [...LIST],
     version: 0,
@@ -181,7 +181,19 @@ function server(h) {
       if (route.request().method() === "GET") {
         const game = new URL(route.request().url()).searchParams.get("game");
         state.reads.push(game);
-        return route.fulfill({ json: read(game) });
+        const found = t.server.games.find((g) => g.id === game);
+        return route.fulfill({
+          json: {
+            ...read(game),
+            now: t.server.now,
+            game: found
+              ? {
+                  startsAt: found.startsAt,
+                  scheduled: found.status === "scheduled",
+                }
+              : null,
+          },
+        });
       }
       const given = answer(route.request().postDataJSON());
       if (state.lose > 0 && "saved" in given && given.changed) {
@@ -241,7 +253,7 @@ export async function run(h, size) {
       0,
     );
     assert.deepEqual(await names(t, /Goalies/), ["Remy", "Cole", "Ines"]);
-    assert.match(await t.page.locator(".gd-sub").first().innerText(), /30/);
+    assert.match(await t.page.locator(".gd-sub").first().textContent(), /30/);
     assert.equal(await t.page.locator(".gd-sub svg").count(), 0);
     await noOverflow(t, "subs");
     await shot(t, "subs-list");
@@ -269,7 +281,7 @@ export async function run(h, size) {
       true,
     );
     assert.match(
-      await t.page.locator(".sr-only[aria-live=polite]").innerText(),
+      await t.page.locator(".sr-only[aria-live=polite]").textContent(),
       /^Cole, 1st$/,
     );
     await shot(t, "subs-reorder");

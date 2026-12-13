@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
+  assertDuty,
   game,
   guildId,
   lateShown,
@@ -107,7 +108,7 @@ const hero = (stage, g, extra = {}) => ({
   ...extra,
 });
 
-function payload(name, now) {
+export function payload(name, now) {
   const dayGame = (o = {}) =>
     game("g1", now, {
       startsAt: now + 2 * DAY,
@@ -195,6 +196,7 @@ function payload(name, now) {
     case "day": {
       const g = dayGame({
         startsAt: now + 3 * HOUR + 45 * 60,
+        endsAt: now + 4 * HOUR + 45 * 60,
         spot: "Line 2, left wing",
       });
       return base(g, "day", { runningLate: true, gameDay: true });
@@ -283,6 +285,13 @@ function payload(name, now) {
     case "sub": {
       const g = dayGame({ mine: null, teamId: "t2", teamName: "Owls" });
       return base(g, "week", {
+        hero: hero("week", g, {
+          counts: {
+            skaters: { in: 15, max: 15 },
+            goalies: { in: 1, max: 2 },
+            waitlist: { skaters: 0, goalies: 0 },
+          },
+        }),
         whoIsIn: who({
           groups: [],
           gap: null,
@@ -301,6 +310,181 @@ function payload(name, now) {
           turnEnded: false,
         },
       });
+    }
+    case "pending":
+    case "practiced": {
+      const data = payload(name === "pending" ? "started" : "practice", now);
+      Object.assign(data.game, {
+        startsAt: now - 2 * HOUR,
+        endsAt: now - HOUR,
+        state: "started",
+      });
+      data.hero.stage = "started";
+      data.sharpening = null;
+      return data;
+    }
+    case "scoreless": {
+      const data = payload("scoreOnly", now);
+      Object.assign(data.game.result, {
+        goalsFor: 0,
+        goalsAgainst: 0,
+        score: "Tied 0–0",
+        mvp: null,
+        mvpPersonId: null,
+        mvpNumeral: null,
+      });
+      return data;
+    }
+    case "published": {
+      const data = payload("lineup", now);
+      data.opponent = payload("opponent", now).opponent;
+      const positions = {
+        p1: "L2W1",
+        p2: "L2C",
+        p3: "L1C",
+        p4: "L1W2",
+        p5: "L1W1",
+        p6: "L2W2",
+        p8: "P1L",
+        p9: "P1R",
+        p10: "P2L",
+        p11: "P2R",
+        p14: "G1",
+      };
+      const { lines, goalies } = data.lineup;
+      lines.push({
+        label: "D2",
+        slots: people.D.slice(2).map((player) => ({ ...player, mine: false })),
+      });
+      for (const slot of [...goalies, ...lines.flatMap((line) => line.slots)])
+        slot.slot = positions[slot.personId];
+      data.game.startsAt = now + 45 * 60;
+      data.game.endsAt = data.game.startsAt + HOUR;
+      data.sharpening.startsAt = data.game.startsAt - 1800;
+      data.sharpening.expiresAt = data.sharpening.startsAt;
+      data.runningLate = true;
+      data.hero.stage = "day";
+      data.hero.lineup = {
+        slot: "L2W1",
+        label: "L2",
+        mates: lines[1].slots.filter((slot) => !slot.mine),
+        goalie: goalies[0],
+      };
+      data.hero.counts.skaters.max = 11;
+      data.hero.counts.goalies.in = 1;
+      data.whoIsIn.header.skaters = { in: 11, max: 11 };
+      data.whoIsIn.groups.find((g) => g.key === "goalies").rows = [
+        row("p14", "Max Pell", "35", "G"),
+      ];
+      data.whoIsIn.groups.find((g) => g.key === "maybe").rows.shift();
+      data.whoIsIn.groups.find((g) => g.key === "C").rows = people.C.map((p) =>
+        p.late ? { ...p, lateMinutes: 15 } : p,
+      );
+      return data;
+    }
+    case "practice":
+      return base(
+        dayGame({ kind: "practice", opponent: "", opponentTeamLogo: null }),
+        "week",
+      );
+    case "postponed":
+      return base(dayGame({ state: "postponed" }), "week", {
+        sharpening: null,
+        duties: [],
+      });
+    case "started": {
+      const data = payload("published", now);
+      data.game.state = "started";
+      data.game.startsAt = now - 15 * 60;
+      data.game.endsAt = now + 45 * 60;
+      data.hero.stage = "started";
+      data.sharpening = null;
+      return data;
+    }
+    case "guest": {
+      const data = payload("sub", now);
+      data.ask = null;
+      data.game.guest = { state: "accepted", seat: "skater", position: "Wing" };
+      data.game.spot = "Line 2, left wing";
+      return data;
+    }
+    case "goalie": {
+      const data = payload("final", now);
+      const winger = data.played.skaters.find(
+        (player) => player.personId === "p1",
+      );
+      Object.assign(winger, { personId: "p20", name: "Jo Park" });
+      delete winger.pim;
+      for (const goal of data.played.goalRows) {
+        if (goal.mine) {
+          goal.scorer = winger.name;
+          delete goal.mine;
+        }
+        goal.assists = goal.assists.map((name) =>
+          name === "Kim Lee" ? winger.name : name,
+        );
+      }
+      data.played.goals = data.played.goals.map((goal) =>
+        goal.replace("Kim", "Jo"),
+      );
+      Object.assign(data.played.goalies[0], {
+        name: "Kim Lee",
+        numeral: "00",
+        personId: "p1",
+      });
+      data.game.myLine = {
+        goalie: true,
+        saves: 31,
+        goalsAgainst: 3,
+        goals: 0,
+        assists: 0,
+        points: 0,
+        pim: 0,
+      };
+      Object.assign(data.game.result, {
+        mvp: "Kim Lee",
+        mvpPersonId: "p1",
+        mvpNumeral: "00",
+      });
+      return data;
+    }
+    case "overtime": {
+      const data = payload("final", now);
+      Object.assign(data.game.result, {
+        decidedIn: "OT",
+        unofficial: true,
+        goalsAgainst: 4,
+        score: "Won 5–4 in overtime",
+      });
+      Object.assign(data.played.goalRows.at(-1), {
+        period: null,
+        overtime: true,
+        time: "1:03",
+      });
+      return data;
+    }
+    case "forfeit": {
+      const data = payload("scoreOnly", now);
+      Object.assign(data.game.result, {
+        forfeit: true,
+        goalsFor: 0,
+        goalsAgainst: 1,
+        score: "Lost 0–1 by forfeit",
+        mvp: null,
+        mvpPersonId: null,
+        mvpNumeral: null,
+      });
+      return data;
+    }
+    case "unscored": {
+      const data = payload("final", now);
+      data.game.result = null;
+      data.played = null;
+      return data;
+    }
+    case "scoreOnly": {
+      const data = payload("final", now);
+      return { ...data, played: { skaters: [], goalies: [], goals: [] } };
     }
     case "final": {
       const g = game("g1", now, {
@@ -354,11 +538,21 @@ function payload(name, now) {
               g: 1,
               a: 2,
               p: 3,
+              pim: 2,
             },
             {
               personId: "p4",
               name: "Bob Ray",
               numeral: "22",
+              position: "W",
+              g: 1,
+              a: 0,
+              p: 1,
+            },
+            {
+              personId: "p21",
+              name: "Ari Spark",
+              numeral: "0",
               position: "W",
               g: 1,
               a: 0,
@@ -374,27 +568,49 @@ function payload(name, now) {
               p: 0,
             },
           ],
-          goals: ["1st 4:12 Kim (Bob, Pip)", "2nd 8:30 Sam (Kim)"],
+          goals: [
+            "1st 4:12 Kim (Sam)",
+            "1st 14:40 Sam",
+            "2nd 8:30 Sam (Kim)",
+            "3rd 9:18 Bob",
+            "3rd 17:02 Ari (Kim)",
+          ],
           goalRows: [
             {
               period: 1,
               time: "4:12",
               scorer: "Kim Lee",
-              assists: ["Bob Ray"],
+              numeral: "19",
+              mine: true,
+              assists: ["Sam Ortiz"],
             },
-            { period: 1, time: "14:40", scorer: "Sam Ortiz", assists: [] },
+            {
+              period: 1,
+              time: "14:40",
+              scorer: "Sam Ortiz",
+              numeral: "9",
+              assists: [],
+            },
             {
               period: 2,
               time: "8:30",
               scorer: "Sam Ortiz",
+              numeral: "9",
               assists: ["Kim Lee"],
             },
-            { period: 3, time: "9:18", scorer: "Bob Ray", assists: [] },
+            {
+              period: 3,
+              time: "9:18",
+              scorer: "Bob Ray",
+              numeral: "22",
+              assists: [],
+            },
             {
               period: 3,
               time: "17:02",
-              scorer: "Kim Lee",
-              assists: ["Sam Ortiz"],
+              scorer: "Ari Spark",
+              numeral: "0",
+              assists: ["Kim Lee"],
             },
           ],
         },
@@ -407,7 +623,6 @@ function payload(name, now) {
 
 async function open(browser, origin, width, scenario, extra = {}) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
   });
   const page = await context.newPage();
@@ -493,7 +708,219 @@ async function clearToasts(page) {
 
 const url = (origin) => playerUrl(origin, "/games/g1");
 
+async function assertRink(browser, origin, output) {
+  const { page, context, state } = await open(
+    browser,
+    origin,
+    390,
+    "published",
+  );
+  await page.goto(url(origin));
+  const lineup = page.getByLabel("Lineup", { exact: true });
+  const line = (n) =>
+    lineup.getByRole("button", { name: `Line ${n}`, exact: true });
+  const full = page.getByRole("button", { name: "Full lineup" });
+  await line(2).waitFor();
+  assert.equal(await line(2).getAttribute("aria-pressed"), "true");
+  await lineup.locator(".tactical-rink").getByText("Kim Lee").waitFor();
+  assert.equal(await lineup.getByText("Ann Wu").count(), 0);
+  await line(1).click();
+  await lineup.getByText("15 minutes late").waitFor();
+  await full.focus();
+  await page.keyboard.press("Enter");
+  const details = page.getByRole("dialog", { name: "Full lineup" });
+  await details.waitFor();
+  assert.deepEqual(await details.locator("h3").allTextContents(), [
+    "Goalie",
+    "Line 1",
+    "Line 2You",
+    "Pair 1",
+    "Pair 2",
+  ]);
+  const kim = details.getByRole("link", { name: /Kim Lee/ });
+  assert.match(await kim.textContent(), /Left wing/);
+  await settle(page);
+  await page.screenshot({ path: `${output}/game-full-lineup.png` });
+  await page.keyboard.press("Escape");
+  await details.waitFor({ state: "hidden" });
+  await settle(page);
+  assert.ok(await full.evaluate((el) => el === document.activeElement));
+  const replies = page.getByRole("button", { name: "All replies" });
+  await replies.click();
+  const attendance = page.getByRole("dialog", { name: "All replies" });
+  await attendance.waitFor();
+  for (const name of [
+    "Max Pell",
+    "Sam Ortiz",
+    "Kim Lee",
+    "Tom Hale",
+    "Lee Moss",
+    "Cy Dorn",
+    "Gus Dale",
+  ]) {
+    assert.equal(
+      await attendance.getByRole("link", { name: new RegExp(name) }).count(),
+      1,
+      name,
+    );
+  }
+  await attendance.getByRole("button", { name: /Out 2/ }).click();
+  await attendance.getByRole("link", { name: /Rob Lund/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await attendance.waitFor({ state: "hidden" });
+  await settle(page);
+  assert.ok(await replies.evaluate((el) => el === document.activeElement));
+  // A publication arriving at puck drop may change an assignment, never the reader's chosen line.
+  state.game = "started";
+  const refreshed = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/api/player/games/g1",
+  );
+  await page.clock.fastForward(21_000);
+  await refreshed;
+  await page.getByText("In progress", { exact: true }).waitFor();
+  assert.equal(await line(1).getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator(".player-answer,.player-late").count(), 0);
+  assert.equal(
+    await page.getByRole("button", { name: "Can't do it" }).count(),
+    0,
+  );
+  await context.close();
+}
+
+async function assertReports(browser, origin, output) {
+  const { page, context, state } = await open(browser, origin, 390, "goalie");
+  const visit = async (scenario) => {
+    state.game = scenario;
+    await page.goto(url(origin), { waitUntil: "domcontentloaded" });
+    await page.locator(".pgame").waitFor();
+    await settle(page);
+    await noOverflow(page, scenario);
+  };
+  await visit("goalie");
+  assert.deepEqual(await page.locator(".pgame-own dt").allTextContents(), [
+    "Saves",
+    "Sv%",
+    "GA",
+  ]);
+  assert.deepEqual(await page.locator(".pgame-own dd").allTextContents(), [
+    "31",
+    ".912",
+    "3",
+  ]);
+  assert.equal(
+    await page.locator(".pgame-own .jersey-disc").textContent(),
+    "00",
+  );
+  assert.equal(await page.locator(".pgame-award").count(), 1);
+  assert.equal(
+    await page
+      .locator(".goal-timeline .jersey-disc--me,.pgame-table .jersey-disc--me")
+      .count(),
+    0,
+  );
+  assert.equal(
+    await page.locator(".pgame-award .jersey-disc--me").textContent(),
+    "00",
+  );
+  assert.equal(
+    await page.locator(".goal-timeline .jersey-disc").last().textContent(),
+    "0",
+  );
+  await page.getByText("Goalie · MVP").waitFor();
+  for (const [scenario, word] of [
+    ["overtime", "Won in overtime"],
+    ["forfeit", "Lost by forfeit"],
+    ["unscored", "No score reported"],
+    ["scoreless", "Tied"],
+    ["pending", "Awaiting result"],
+    ["practice", "practice"],
+    ["practiced", "Ended"],
+    ["postponed", "Postponed"],
+  ]) {
+    await visit(scenario);
+    const hero = page.locator(".game-hero");
+    assert.ok(
+      (await hero.textContent()).includes(word),
+      `${scenario} ${await hero.textContent()}`,
+    );
+    if (scenario === "overtime") {
+      await hero.getByText("Unofficial").waitFor();
+      assert.equal(
+        await page.locator(".goal-timeline__period").last().textContent(),
+        "OT",
+      );
+    } else if (scenario === "scoreless") {
+      await page.getByRole("img", { name: "0 to 0" }).waitFor();
+    } else if (scenario === "unscored" || scenario === "postponed") {
+      assert.equal(
+        await page
+          .locator(".pgame-own, .pgame-replies, .pgame-published, .pgame-mine")
+          .count(),
+        0,
+      );
+    }
+    if (scenario !== "practice")
+      assert.equal(
+        await page.locator(".player-answer,.player-late").count(),
+        0,
+      );
+  }
+  await visit("guest");
+  await page.getByText("Subbing").waitFor();
+  assert.match(
+    await page.locator(".player-guest").textContent(),
+    /Line 2, left wing/,
+  );
+  assert.equal(
+    await page.getByRole("button", { name: "All replies" }).count(),
+    0,
+  );
+  assert.deepEqual(await page.locator(".pgame-replies dt").allTextContents(), [
+    "Skaters",
+    "Goalies",
+  ]);
+  assert.deepEqual(await page.locator(".pgame-replies dd").allTextContents(), [
+    "15",
+    "1",
+  ]);
+  assert.equal(
+    await page
+      .locator(
+        ".pgame-mine, .player-duties, .pgame-published, .pgame-opponent, .pgame-own",
+      )
+      .count(),
+    0,
+  );
+  assert.equal(await page.locator(".pgame a").count(), 0);
+  await page.screenshot({ path: `${output}/game-guest.png` });
+  await context.close();
+}
+
 export default async function ({ browser, origin, output }) {
+  await assertRink(browser, origin, output);
+  await assertReports(browser, origin, output);
+  // A withdrawn goalie leaves the other published lines in place.
+  {
+    const { page, context } = await open(browser, origin, 390, "lineup");
+    const game = payload("lineup", PINNED_NOW);
+    game.lineup.goalies = [];
+    game.whoIsIn = who();
+    await page.route(`${origin}/api/player/games/*`, (route) =>
+      route.fulfill({ json: { ...game, csrf: "csrf", guildId } }),
+    );
+    await page.goto(url(origin));
+    await page.getByLabel("Lineup").waitFor();
+    const gap = page.getByText("No goalie", { exact: true });
+    assert.equal(await gap.count(), 1);
+    await gap.scrollIntoViewIfNeeded();
+    await settle(page);
+    await page.screenshot({ path: `${output}/game-goalie-out.png` });
+    assert.equal(
+      await page.getByLabel("Lineup").getByText("Kim Lee").count(),
+      1,
+    );
+    await context.close();
+  }
   const states = [
     "upcoming",
     "opponent",
@@ -506,7 +933,9 @@ export default async function ({ browser, origin, output }) {
     "cancelled",
     "sub",
     "lineup",
+    "published",
     "final",
+    "goalie",
     "loading",
     "failure",
   ];
@@ -531,43 +960,49 @@ export default async function ({ browser, origin, output }) {
       await noOverflow(page, `game ${name} ${width}`);
       // The opponent's published lines: one panel under the team's name, best first; no section without them.
       const lines = page.locator(".pgame-opponent");
-      if (name === "opponent") {
+      if (name === "opponent" || name === "published") {
         assert.equal(await lines.count(), 1, `opponent ${width}: one section`);
         assert.equal(
-          await lines.locator("h2").textContent(),
-          "Ice Hogs",
+          await lines
+            .getByRole("heading", { name: "Ice Hogs leaders" })
+            .count(),
+          1,
           `opponent ${width}: heading`,
         );
         assert.deepEqual(
-          await lines.locator(".pgame-opponent__name").allTextContents(),
+          await lines
+            .getByRole("table", { name: "Opponent scoring leaders" })
+            .locator("tbody th")
+            .allTextContents(),
           ["Dmitri Volkov-Standish", "Cal Brandt", "Ed Moss", "Jo Pike"],
           `opponent ${width}: order`,
         );
         assert.deepEqual(
           await lines
-            .locator("li")
+            .locator("tbody tr")
             .first()
-            .locator(".pgame-gap3 > *")
+            .locator("td")
             .allTextContents(),
-          ["9", "11", "20", "12"],
+          ["12", "9", "11", "20"],
           `opponent ${width}: figures`,
         );
         assert.deepEqual(
           await lines
-            .locator("li")
+            .locator("tbody tr")
             .first()
-            .getByRole("img")
+            .getByRole("cell")
             .evaluateAll((els) =>
               els.map((el) => el.getAttribute("aria-label")),
             ),
-          ["9 goals", "11 assists", "20 points", "12 games"],
+          ["12 games", "9 goals", "11 assists", "20 points"],
           `opponent ${width}: figure names`,
         );
         await noOverflow(page, `opponent ${width}`);
-        await lines.scrollIntoViewIfNeeded();
-        await page.screenshot({
-          path: `${output}/game-opponent-panel-${width}.png`,
-        });
+        if (name === "opponent") await lines.scrollIntoViewIfNeeded();
+        if (name === "opponent")
+          await page.screenshot({
+            path: `${output}/game-opponent-panel-${width}.png`,
+          });
       } else {
         assert.equal(await lines.count(), 0, `${name} ${width}: no section`);
       }
@@ -626,9 +1061,10 @@ export default async function ({ browser, origin, output }) {
   // Answer: version rides along.
   await page.locator(".pgame-mine").getByText("Maybe", { exact: true }).click();
   await page
-    .getByText(/Maybe for \w+\./)
-    .first()
+    .locator(".pgame-mine")
+    .getByText(/^Maybe for \w+\.$/)
     .waitFor();
+  assert.equal(await page.getByText(/^Maybe for \w+\.$/).count(), 1);
   const answered = state.actions.at(-1);
   assert.equal(answered.action, "answer");
   assert.equal(answered.status, "maybe");
@@ -700,8 +1136,10 @@ export default async function ({ browser, origin, output }) {
   // Running late, can't do it.
   // Running late: choose how late, see it in words, change it, clear it.
   const lateButton = (name) => page.getByRole("button", { name }).first();
-  const lateHeight = async (name) =>
-    (await lateButton(name).boundingBox()).height;
+  const lateBox = async (name) => {
+    const { x, width, height } = await lateButton(name).boundingBox();
+    return { x, width, height };
+  };
   const pickLate = async (current, choice, minutes) => {
     await lateButton(current).click();
     const sheet = page.getByRole("dialog");
@@ -714,15 +1152,19 @@ export default async function ({ browser, origin, output }) {
     await saved;
     await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
   };
-  const lateRest = await lateHeight("Running late");
+  const lateRest = await lateBox("Running late");
   await pickLate("Running late", "10 minutes", 10);
   await lateButton("10 minutes late").waitFor();
-  assert.equal(await lateHeight("10 minutes late"), lateRest);
+  assert.deepEqual(await lateBox("10 minutes late"), lateRest);
   assert.equal(await lateButton("10 minutes late").isDisabled(), false);
   await clearToasts(page);
-  await pickLate("10 minutes late", "30 minutes or more", 30);
+  await pickLate("10 minutes late", "15 minutes", 15);
+  await lateButton("15 minutes late").waitFor();
+  assert.deepEqual(await lateBox("15 minutes late"), lateRest);
+  await clearToasts(page);
+  await pickLate("15 minutes late", "30 minutes or more", 30);
   await lateButton("30+ minutes late").waitFor();
-  assert.equal(await lateHeight("30+ minutes late"), lateRest);
+  assert.deepEqual(await lateBox("30+ minutes late"), lateRest);
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -748,7 +1190,7 @@ export default async function ({ browser, origin, output }) {
     .click();
   await cleared;
   await lateButton("Running late").waitFor();
-  assert.equal(await lateHeight("Running late"), lateRest);
+  assert.deepEqual(await lateBox("Running late"), lateRest);
   assert.ok(
     state.actions.some((a) => a.action === "running-late" && a.minutes === 10),
   );
@@ -756,15 +1198,7 @@ export default async function ({ browser, origin, output }) {
     state.actions.some((a) => a.action === "running-late" && a.gameId === "g1"),
   );
   await clearToasts(page);
-  const mineDuty = page.locator(".pgame-duty", { hasText: "You're on beer" });
-  await mineDuty.locator("img.player-duty-icon").waitFor();
-  assert.equal(
-    await mineDuty
-      .locator("img")
-      .evaluate((img) => img.complete && img.naturalWidth > 0),
-    true,
-    "game: duty icon did not load",
-  );
+  await assertDuty(page.locator(".pgame-duty"), "beer", "beer");
   const passed = actionDone(page, (a) => a.action === "cant-do-it");
   await page.getByRole("button", { name: "Can't do it" }).click();
   await passed;
@@ -787,10 +1221,15 @@ export default async function ({ browser, origin, output }) {
   // A cancelled game: struck time, no countdown, no lineup, the status beside the teams.
   const cancelled = await open(browser, origin, 390, "cancelled");
   await cancelled.page.goto(url(origin), { waitUntil: "domcontentloaded" });
-  await cancelled.page.locator(".pgame-struck").waitFor();
+  await cancelled.page.locator(".game-hero .sport-reading s").waitFor();
   await cancelled.page.getByText("Cancelled").first().waitFor();
   assert.equal(await cancelled.page.getByText(/Puck drop in/).count(), 0);
-  assert.equal(await cancelled.page.locator(".pgame__who").count(), 0);
+  assert.equal(
+    await cancelled.page
+      .locator(".pgame-replies, .pgame-published, .pgame-mine")
+      .count(),
+    0,
+  );
   await cancelled.context.close();
 
   // The hero shows both logos, plain.
@@ -839,17 +1278,29 @@ export default async function ({ browser, origin, output }) {
   // Final: score, MVP, my line.
   const fin = await open(browser, origin, 390, "final");
   await fin.page.goto(url(origin), { waitUntil: "domcontentloaded" });
-  await fin.page.getByText("1 goal, 2 assists").waitFor();
-  await fin.page.getByText("Who played").waitFor();
+  await fin.page.getByRole("heading", { name: "Your game" }).waitFor();
+  assert.deepEqual(await fin.page.locator(".pgame-own dt").allTextContents(), [
+    "Goal",
+    "Assists",
+    "Points",
+    "PIM",
+  ]);
+  assert.deepEqual(await fin.page.locator(".pgame-own dd").allTextContents(), [
+    "1",
+    "2",
+    "3",
+    "2",
+  ]);
+  await fin.page.getByRole("table", { name: "Skater stats" }).waitFor();
   for (const [who, names] of [
     ["Kim Lee", ["1 goal", "2 assists", "3 points"]],
     ["Bob Ray", ["1 goal", "0 assists", "1 point"]],
   ]) {
     assert.deepEqual(
       await fin.page
-        .locator(".pgame-played__row", { hasText: who })
-        .locator(".pgame-gap3")
-        .getByRole("img")
+        .getByRole("table", { name: "Skater stats" })
+        .locator("tbody tr", { hasText: who })
+        .getByRole("cell")
         .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
       names,
       `final: ${who} figure names`,
@@ -857,13 +1308,23 @@ export default async function ({ browser, origin, output }) {
   }
   const timeline = fin.page.getByRole("region", { name: "Goals by period" });
   await timeline.waitFor();
-  assert.deepEqual(await timeline.locator("h3").allTextContents(), [
-    "1st",
-    "2nd",
-    "3rd",
-  ]);
+  assert.deepEqual(
+    await timeline.locator(".goal-timeline__period").allTextContents(),
+    ["1st period", "1st period", "2nd period", "3rd period", "3rd period"],
+  );
   assert.equal(await timeline.locator("li").count(), 5);
   assert.ok(await fin.page.getByText("MVP").isVisible());
+  fin.state.game = "scoreOnly";
+  await fin.page.reload({ waitUntil: "domcontentloaded" });
+  await fin.page.getByText("MVP").waitFor();
+  assert.ok(await fin.page.getByRole("img", { name: "5 to 3" }).isVisible());
+  assert.ok(await fin.page.getByText("Sam Ortiz", { exact: true }).isVisible());
+  assert.equal(
+    await fin.page
+      .locator(".pgame-own, .pgame-skaters, .goal-timeline")
+      .count(),
+    0,
+  );
   await fin.context.close();
 
   // Lineup: lines from the published copy, my place marked, rink as plain text.

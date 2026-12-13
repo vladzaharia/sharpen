@@ -1,0 +1,187 @@
+import type { Search } from "../../router";
+import { calendarDay, calendarWindow } from "./dates";
+import type {
+  CalendarFilters,
+  CalendarIce,
+  CalendarIceFilter,
+  CalendarItem,
+  CalendarRange,
+  CalendarTeam,
+  Category,
+  IceKind,
+} from "./model";
+import { calendarSelection } from "./search";
+
+export type Choices = {
+  teams: CalendarTeam[];
+  teamId?: string;
+  items: CalendarItem[];
+  ice: CalendarIce;
+  sharpening?: boolean;
+};
+
+export const isIce = (type: string): type is IceKind =>
+  type === "drop-in" || type === "stick-puck";
+const isTeam = (kind: CalendarItem["kind"]) =>
+  !isIce(kind) && kind !== "sharpening";
+
+export function categoriesFor({ teams, items, ice, sharpening }: Choices) {
+  const result: Category[] = [];
+  // A sub gets a game without a roster or the right to see a team's events.
+  if (teams.length || items.some((item) => isTeam(item.kind)))
+    result.push("team");
+  result.push(...ice.types);
+  if (sharpening) result.push("sharpening");
+  return result;
+}
+
+export function cleared(mode: CalendarFilters["mode"]): CalendarFilters {
+  return { mode, types: [], rinks: [], teams: [] };
+}
+
+/** Resolve filters against current grants before matching any rows. A stale
+ * ice-only filter cannot blank out an otherwise usable team calendar. */
+export function calendarFilters(
+  search: Search,
+  options: Choices,
+): CalendarFilters {
+  const selection = calendarSelection(search);
+  const { teams, teamId, ice, items } = options;
+  const available = categoriesFor(options);
+  const types = available.filter((type) =>
+    selection.types?.split(",").includes(type),
+  );
+  const selected = selection.teams?.split(",") ?? [];
+  const include = selection.include;
+  const seesIce = ice.types.length > 0 && (!types.length || types.some(isIce));
+  const region = seesIce
+    ? ice.regions.find((region) => region.id === selection.region)?.id
+    : undefined;
+  const rinks = seesIce
+    ? ice.arenas
+        .filter(
+          (rink) =>
+            (!region || rink.region === region) &&
+            selection.rinks?.split(",").includes(rink.rinkId),
+        )
+        .map((rink) => rink.rinkId)
+    : [];
+  const discover =
+    seesIce &&
+    (types.some(isIce) ||
+      region ||
+      rinks.length ||
+      (!teams.length && !items.length && !ice.items.some((item) => item.mine)));
+  return {
+    mode:
+      selection.mode === "all" || (!selection.mode && discover)
+        ? "all"
+        : "mine",
+    types,
+    rinks,
+    region,
+    include:
+      types.includes("team") &&
+      (include === "game" || include === "practice" || include === "event")
+        ? include
+        : undefined,
+    teams:
+      teamId || teams.length < 2
+        ? []
+        : teams
+            .filter((team) => selected.includes(team.id))
+            .map((team) => team.id),
+  };
+}
+
+export function iceFilter(
+  range: CalendarRange,
+  filters: CalendarFilters,
+  ice: CalendarIce,
+): CalendarIceFilter {
+  const { mode, rinks, region, types } = filters;
+  return {
+    ...calendarWindow(range),
+    mode,
+    rinks,
+    region,
+    types: ice.types.filter((kind) => !types.length || types.includes(kind)),
+  };
+}
+
+export function visibleRinks(ice: CalendarIce, region?: string, query = "") {
+  const regions = new Map(
+    ice.regions.map((region) => [region.id, region.name]),
+  );
+  const normalize = (text: string) =>
+    text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  const words = normalize(query.trim()).split(/\s+/);
+  return ice.arenas.filter((arena) => {
+    if (region && arena.region !== region) return false;
+    const label = normalize(
+      `${arena.name} ${regions.get(arena.region ?? "") ?? ""}`,
+    );
+    return words.every((word) => label.includes(word));
+  });
+}
+
+export function calendarRows(
+  options: Choices,
+  range: CalendarRange,
+  filters: CalendarFilters,
+  timeZone: string,
+  now: number,
+) {
+  const window = iceFilter(range, filters, options.ice);
+  const arenas = new Set(
+    visibleRinks(options.ice, filters.region).map((rink) => rink.rinkId),
+  );
+  const items = [...options.items, ...options.ice.items]
+    .filter((item) => {
+      if (isIce(item.kind)) {
+        if (filters.mode === "mine" && !item.mine) return false;
+        if (!window.types.includes(item.kind)) return false;
+        if (filters.region && (!item.rinkId || !arenas.has(item.rinkId)))
+          return false;
+        return (
+          !filters.rinks.length ||
+          (!!item.rinkId && filters.rinks.includes(item.rinkId))
+        );
+      }
+      if (item.kind === "sharpening")
+        return (
+          options.sharpening &&
+          (!filters.types.length || filters.types.includes("sharpening"))
+        );
+      if (filters.types.length && !filters.types.includes("team")) return false;
+      if (filters.include && item.kind !== filters.include) return false;
+      if (options.teamId && item.teamId !== options.teamId) return false;
+      return (
+        !filters.teams.length ||
+        (!!item.teamId && filters.teams.includes(item.teamId))
+      );
+    })
+    .sort((a, b) => a.startsAt - b.startsAt);
+  const byDay = new Map<string, CalendarItem[]>();
+  const visible: { item: CalendarItem; day: string }[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (seen.has(item.key)) continue;
+    seen.add(item.key);
+    const day = calendarDay(item.startsAt, timeZone);
+    const rows = byDay.get(day) ?? [];
+    rows.push(item);
+    byDay.set(day, rows);
+    // Today still owns a link to last night's in-progress game. Never clone a
+    // row, move its printed date or carry it into tomorrow before it starts.
+    const ongoing =
+      day < window.from &&
+      range.today === window.from &&
+      item.startsAt <= now &&
+      item.endsAt != null &&
+      item.endsAt > now;
+    if (ongoing || (day >= window.from && day <= window.to))
+      visible.push({ item, day });
+  }
+  return { byDay, visible, window };
+}

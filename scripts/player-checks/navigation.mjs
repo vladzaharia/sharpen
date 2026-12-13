@@ -1,0 +1,453 @@
+import assert from "node:assert/strict";
+import { fixtureMedia } from "../browser-media.mjs";
+import {
+  guildId,
+  homePayload,
+  meFields,
+  mockPlayer,
+  PINNED_NOW,
+  playerUrl,
+  settle,
+  teams,
+} from "./fixture.mjs";
+import { payload } from "./game.mjs";
+
+async function switchClub(browser, origin, output) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  await fixtureMedia(page);
+  const other = "100000000000000016";
+  const servers = [
+    { guildId, name: "Ice Owls", identity: { name: "Kim Lee", number: "19" } },
+    {
+      guildId: other,
+      name: "Northshore",
+      identity: { name: "Kim Moreno", number: "00" },
+    },
+  ];
+  await mockPlayer(page, origin, {
+    apps: [{ id: "player", name: "Stride", route: "/apps/player", servers }],
+  });
+  const reads = [];
+  const access = Promise.withResolvers();
+  const identity = Promise.withResolvers();
+  await page.route(`${origin}/api/**`, async (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    const guild = searchParams.get("guild");
+    if (guild === guildId && pathname === "/api/profile") await access.promise;
+    if (guild === guildId && pathname === "/api/player/me")
+      await identity.promise;
+    if (pathname === "/api/profile-servers")
+      return route.fulfill({
+        json: {
+          servers: servers.map(({ guildId, name }) => ({ id: guildId, name })),
+        },
+      });
+    if (pathname.startsWith("/api/player")) reads.push([guild, pathname]);
+    if (pathname === "/api/player/games/g1" && guild === guildId)
+      return route.fulfill({
+        json: { ...payload("day", PINNED_NOW), csrf: "first", guildId },
+      });
+    if (guild !== other) return route.fallback();
+    const base = { csrf: "new", guildId: other };
+    if (pathname === "/api/profile")
+      return route.fulfill({
+        json: {
+          ...base,
+          operator: false,
+          settings: false,
+          enabledModules: ["team"],
+          server: { id: other, name: "Northshore" },
+          profile: { name: "Kim Moreno", display_name: "Kim Moreno" },
+          teams: [],
+          events: [],
+          hollows: [],
+        },
+      });
+    const team = {
+      id: "t52",
+      name: "Surge",
+      numeral: "00",
+      role: null,
+      logo: null,
+    };
+    if (pathname === "/api/player/me")
+      return route.fulfill({
+        json: {
+          ...base,
+          ...meFields(PINNED_NOW, {
+            teams: [team],
+            name: "Kim Moreno",
+            numeral: "00",
+            gameDay: false,
+          }),
+        },
+      });
+    if (pathname === "/api/player") {
+      const home = homePayload("week", PINNED_NOW);
+      home.hero.game = {
+        ...home.hero.game,
+        teamId: team.id,
+        teamName: team.name,
+        id: "new-game",
+        opponent: "Rapids",
+      };
+      return route.fulfill({
+        json: {
+          ...base,
+          ...home,
+          stream: [],
+          sharpening: [],
+          lastGame: null,
+          teams: [team],
+        },
+      });
+    }
+    return route.fulfill({ status: 404, json: { error: "No game here." } });
+  });
+  await page.goto(`${playerUrl(origin, "/games/g1")}&team=t1&game=g1`, {
+    waitUntil: "domcontentloaded",
+  });
+  const app = page.getByRole("main", { name: "Stride" });
+  await app.getByRole("status").filter({ hasText: "Loading" }).waitFor();
+  assert.equal(await app.locator("a[href], button, .jersey-disc").count(), 0);
+  const header = page.locator(".app-header");
+  const height = (await header.boundingBox()).height;
+  access.resolve();
+
+  // With the matchup known but the registration outstanding, expose no
+  // provisional controls in the space for a player's spot or club picker.
+  await page.locator(".pgame .game-hero").waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  assert.equal(
+    await page
+      .locator(".pgame .player-place, .server-switch, .header-team")
+      .count(),
+    0,
+  );
+  const positions = () =>
+    header
+      .locator(".app-wordmark, .player-header__rules, .app-identity a")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getBoundingClientRect().toJSON()),
+      );
+  const before = await positions();
+  assert.equal(before.length, 3);
+  identity.resolve();
+  const trigger = page.getByRole("button", {
+    name: "Switch server, Ice Owls, Blue Team",
+    exact: true,
+  });
+  await header.getByRole("link", { name: "Rally" }).waitFor();
+  await page.locator(".pgame .player-place").waitFor();
+  await settle(page);
+  assert.equal((await header.boundingBox()).height, height);
+  assert.deepEqual(
+    await positions(),
+    before,
+    "The shortcuts keep their positions",
+  );
+  for (const text of [
+    header.locator(".app-wordmark > strong"),
+    trigger.locator(".header-team > span:not(.crest)"),
+  ])
+    assert.ok(
+      await text.evaluate(
+        (node) =>
+          getComputedStyle(node).clipPath === "none" &&
+          node.clientWidth > 1 &&
+          node.scrollWidth <= node.clientWidth + 1,
+      ),
+      "Both Stride and club name fit at 390px with the two shortcuts",
+    );
+  assert.ok(await trigger.locator(".crest").isVisible());
+  const controls = await header
+    .locator("button, a")
+    .evaluateAll((nodes) =>
+      nodes
+        .map((node) => node.getBoundingClientRect().toJSON())
+        .filter((box) => box.width),
+    );
+  assert.ok(controls.every((box) => box.width >= 44 && box.height >= 44));
+  await page.screenshot({ path: `${output}/player-header-390.png` });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const picker = page.getByRole("dialog", { name: "Switch server" });
+  await picker.waitFor();
+  await picker
+    .getByRole("button", { name: /Ice Owls.*Kim Lee.*#19/, pressed: true })
+    .waitFor();
+  await picker
+    .getByRole("button", {
+      name: /Northshore.*Kim Moreno.*#00/,
+      pressed: false,
+    })
+    .waitFor();
+  await settle(page);
+  await page.screenshot({ path: `${output}/player-switch-server-390.png` });
+  await page.keyboard.press("ArrowDown");
+  assert.ok(
+    await picker
+      .getByRole("button", { name: /Northshore/ })
+      .evaluate((node) => node === document.activeElement),
+  );
+  reads.length = 0;
+  await page.keyboard.press("Enter");
+  await page.waitForURL(`${origin}/apps/player?guild=${other}`);
+  await page
+    .getByRole("heading", { level: 1, name: "Surge vs Rapids" })
+    .waitFor();
+  await page.locator(".player-place").getByText("Kim Moreno").waitFor();
+  assert.equal(
+    await page.locator(".app-identity .jersey-disc").textContent(),
+    "00",
+  );
+  assert.equal(
+    await page
+      .getByRole("button", {
+        name: "Switch server, Northshore, Surge",
+        exact: true,
+      })
+      .locator(".header-team > span:not(.crest)")
+      .textContent(),
+    "Surge",
+  );
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("sharpen-server")),
+    other,
+  );
+  assert.equal(
+    await page
+      .locator(".app-nav")
+      .getByRole("link", { name: "Sharpening" })
+      .count(),
+    0,
+  );
+  assert.equal(
+    await page
+      .locator(".player-page")
+      .getByText("Kim Lee", { exact: true })
+      .count(),
+    0,
+  );
+  assert.ok(
+    reads.length >= 2 &&
+      reads.every(
+        ([guild, path]) =>
+          guild === other && ["/api/player", "/api/player/me"].includes(path),
+      ),
+    JSON.stringify(reads),
+  );
+  await context.close();
+}
+
+export default async function ({ browser, origin, output }) {
+  await switchClub(browser, origin, output);
+  for (const width of [320, 390, 820, 1440]) {
+    const context = await browser.newContext({
+      viewport: { width, height: width === 320 ? 568 : 844 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await fixtureMedia(page);
+    const numeral = width === 320 ? "0" : "00";
+    const team = {
+      ...teams[0],
+      logo: "/team-logos/blue.png",
+      numeral,
+      role: null,
+    };
+    const app = {
+      id: "player",
+      name: "Stride",
+      route: "/apps/player",
+      servers: [
+        {
+          guildId,
+          name: "Ice Owls",
+          context: team.name,
+          identity: { name: "Kim Lee", number: numeral },
+        },
+      ],
+    };
+    await mockPlayer(page, origin, {
+      meFields: { teams: [team], numeral, gameDay: false },
+      apps: [app],
+    });
+    const home = homePayload("day", PINNED_NOW);
+    home.hero.game.startsAt = PINNED_NOW + 38 * 60;
+    home.hero.game.endsAt = home.hero.game.startsAt + 3600;
+    home.hero.game.place = "Iceplex Rink 2 · Locker room 3";
+    home.hero.lineup.goalie = null;
+    await page.route(`${origin}/api/player?*`, (route) =>
+      route.fulfill({ json: { ...home, csrf: "csrf", guildId } }),
+    );
+    await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
+    const dock = page.locator(".app-nav");
+    const header = page.locator(".app-header");
+    const ice = page.locator(".player-ice");
+    await ice
+      .getByRole("button", { name: "Running late", exact: true })
+      .waitFor();
+    await header.locator(".app-identity .jersey-disc").waitFor();
+    await settle(page);
+    assert.equal(
+      await header.locator(".app-identity .jersey-disc").textContent(),
+      numeral,
+    );
+    // A published slot puts the rink diagram in place of a second jersey.
+    assert.equal(await ice.locator(".jersey-disc").count(), 0);
+    assert.equal(await header.getByRole("link", { name: "Rally" }).count(), 0);
+    assert.deepEqual(await dock.getByRole("link").allTextContents(), [
+      "Home",
+      "Calendar",
+      "Games",
+      "Sharpening",
+      "Profile",
+    ]);
+    const screen = await page.locator(".game-hero").boundingBox();
+    assert.equal(screen.x, 0);
+    assert.equal(screen.width, width);
+    assert.equal(
+      await page.locator(".game-hero .sport-detail").textContent(),
+      "In 38 min",
+    );
+    assert.equal(await page.locator(".sport-dial, [data-lit]").count(), 0);
+    assert.equal(await page.locator(".player-until").count(), 0);
+    assert.equal(
+      (await page.locator(".game-hero").textContent()).match(/Locker room 3/g)
+        ?.length,
+      1,
+    );
+    assert.equal(
+      await ice
+        .locator(".line-diagram [data-active]")
+        .getAttribute("data-place"),
+      "LW",
+    );
+    const noGoalie = ice.getByText("No goalie", { exact: true });
+    assert.ok(
+      await noGoalie.evaluate((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getClientRects().length === 1;
+      }),
+      "No goalie stays together on small phones",
+    );
+    const bottom =
+      width >= 1024 ? page.viewportSize().height : (await dock.boundingBox()).y;
+    for (const controls of [
+      ice.locator(".answer-control"),
+      ...(width >= 390 ? [page.locator(".player-ask .player-pair")] : []),
+    ]) {
+      const bounds = await controls.boundingBox();
+      assert.ok(
+        bounds.y + bounds.height <= bottom,
+        `Visible decisions at ${width}`,
+      );
+    }
+    const launch = header.getByRole("link", {
+      name: "Stride, Switch apps",
+      exact: true,
+    });
+    const rules = header.getByRole("link", { name: "Rules" });
+    for (const trigger of [
+      launch,
+      rules,
+      header.getByRole("link", {
+        name: `Account Jersey ${numeral}`,
+        exact: true,
+      }),
+    ]) {
+      const box = await trigger.boundingBox();
+      assert.ok(box.width >= 44 && box.height >= 44);
+    }
+    // The Home refresh reads the server clock as the page clock advances.
+    home.now = PINNED_NOW + 60;
+    await page.clock.fastForward(60_000);
+    await page.getByText("In 37 min", { exact: true }).waitFor();
+    assert.equal(
+      await page.locator(".game-hero .sport-detail").textContent(),
+      "In 37 min",
+    );
+    assert.deepEqual(await page.locator(".game-hero").boundingBox(), screen);
+    await page.screenshot({ path: `${output}/player-dock-${width}.png` });
+    if (width === 320) {
+      home.hero.lineup = null;
+      await page.reload({ waitUntil: "domcontentloaded" });
+      assert.equal(await ice.locator(".jersey-disc").textContent(), numeral);
+      // A failed identity read still leaves the game's own actions usable.
+      // Mounting the lineup must not prompt another profile read.
+      let requests = 0;
+      await page.route(`${origin}/api/player/me?*`, (route) => {
+        requests++;
+        return route.fulfill({
+          status: 503,
+          json: { error: "Profile unavailable." },
+        });
+      });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await ice.getByRole("button", { name: "Running late" }).waitFor();
+      await settle(page);
+      assert.equal(requests, 1);
+      assert.equal(await ice.locator(".jersey-disc").count(), 0);
+      await header
+        .getByRole("link", { name: "Account", exact: true })
+        .waitFor();
+    }
+    if (width === 390) {
+      const skip = page.getByRole("link", {
+        name: "Skip to content",
+        exact: true,
+      });
+      await skip.focus();
+      await page.keyboard.press("Enter");
+      const content = page.locator(".app-page:focus");
+      await content.waitFor();
+      assert.ok(
+        await content.evaluate((region) => {
+          const style = getComputedStyle(region);
+          return (
+            style.outlineStyle !== "none" &&
+            parseFloat(style.outlineOffset) <= -parseFloat(style.outlineWidth)
+          );
+        }),
+        "Skip to content draws a full ring inside the page",
+      );
+      await page.keyboard.press("Tab");
+      assert.ok(
+        await page.locator(".app-page :focus-visible").count(),
+        "Tab after Skip reaches the page, past both bars",
+      );
+      const late = ice.getByRole("button", { name: "Running late" });
+      await late.focus();
+      await page.keyboard.press("Enter");
+      await page.getByRole("dialog").waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await page.waitForFunction(() =>
+        document.activeElement?.classList.contains("player-late"),
+      );
+      await launch.focus();
+      await page.keyboard.press("Enter");
+      const chooser = page.getByRole("dialog", { name: "Switch apps" });
+      await chooser.getByRole("link", { name: "My apps", exact: true }).click();
+      await page.waitForURL(
+        (u) =>
+          u.pathname === "/apps" &&
+          u.searchParams.get("from") === "app" &&
+          u.searchParams.get("guild") === guildId,
+      );
+      await page.getByRole("heading", { level: 1, name: "My apps" }).waitFor();
+      await page.getByRole("link", { name: /Stride/ }).click();
+      await page.waitForURL(playerUrl(origin));
+      await ice.waitFor();
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+}

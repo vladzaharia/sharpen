@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
-import { actionDone, mockPlayer, playerUrl, settle } from "./fixture.mjs";
+import {
+  actionDone,
+  guildId,
+  mockPlayer,
+  playerUrl,
+  setTextScale,
+  settle,
+} from "./fixture.mjs";
+import { payload } from "./game.mjs";
 
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
 
-// bypassCSP: the preview is a Vite dev server, which injects imported CSS as style elements the page policy refuses.
 async function open(browser, origin, width, initial) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
   });
   const page = await context.newPage();
@@ -72,10 +78,37 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/games-${name}-${width}.png`,
         fullPage: true,
       });
+      if (name === "leaders") {
+        // Exercise a text-size change after table layout. In WebKit, stale
+        // column widths once made save percentage run into shutouts.
+        await setTextScale(page, 150);
+        await settle(page);
+        const columns = page.locator(
+          ".player-table :is(th,td):not(:first-child)",
+        );
+        assert.ok((await columns.count()) > 0);
+        assert.ok(
+          await columns.evaluateAll((nodes) =>
+            nodes.every((node) => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              const value = range.getBoundingClientRect();
+              const cell = node.getBoundingClientRect();
+              return (
+                value.left >= cell.left + 2 && value.right <= cell.right - 2
+              );
+            }),
+          ),
+          `Leaders at ${width}px must keep every value inside its own column`,
+        );
+        await page.screenshot({
+          path: `${output}/games-leaders-large-${width}.png`,
+        });
+      }
       if (name === "empty") {
-        await page.getByRole("link", { name: "View schedule" }).click();
+        await page.getByRole("link", { name: "View calendar" }).click();
         await page.waitForURL(playerUrl(origin, "/schedule"));
-        await page.getByRole("heading", { name: "Schedule" }).waitFor();
+        await page.getByRole("heading", { name: "Calendar" }).waitFor();
       }
       await context.close();
     }
@@ -86,6 +119,16 @@ export default async function ({ browser, origin, output }) {
     waitUntil: "domcontentloaded",
   });
   await page.locator(".player-rows").waitFor();
+  const skipButton = page.getByRole("button", {
+    name: "Skip games",
+    exact: true,
+  });
+  const bounds = await skipButton.boundingBox();
+  assert.ok(
+    bounds.y + bounds.height <=
+      (await page.locator(".segmented").boundingBox()).y,
+  );
+  await skipButton.click({ trial: true });
   // The segmented control is as tall as the selects beside it.
   const segmentedBox = await page.locator(".segmented").boundingBox();
   const selectBox = await page.getByRole("combobox").first().boundingBox();
@@ -93,10 +136,51 @@ export default async function ({ browser, origin, output }) {
     Math.abs(segmentedBox.height - selectBox.height) <= 1,
     `segmented ${segmentedBox.height} against select ${selectBox.height}`,
   );
+  assert.ok(segmentedBox.height >= 48);
+  const segments = page.locator(".segmented .button");
+  assert.ok(
+    await segments.evaluateAll(
+      (buttons) =>
+        buttons.length === 3 &&
+        buttons.every((button) => button.getBoundingClientRect().height >= 44),
+    ),
+  );
+  // Each alternative remains a complete target when large text wraps the group.
+  await setTextScale(page, 200);
+  await settle(page);
+  assert.ok(
+    await segments.evaluateAll((buttons) =>
+      buttons.every((button) => {
+        const rect = button.getBoundingClientRect();
+        const parent = button.parentElement.getBoundingClientRect();
+        return (
+          rect.height >= 44 &&
+          rect.top >= parent.top &&
+          rect.bottom <= parent.bottom &&
+          rect.left >= 0 &&
+          rect.right <= innerWidth &&
+          button.scrollWidth <= button.clientWidth + 1
+        );
+      }),
+    ),
+  );
+  await setTextScale(page, null);
+  await settle(page);
+  const waiting = page.locator(".player-game", {
+    hasText: "2nd on the skater waitlist",
+  });
+  assert.equal(
+    await waiting.getByRole("radio", { name: "In", exact: true }).isChecked(),
+    true,
+  );
+  assert.equal(
+    await waiting.getByRole("radio", { name: "Out", exact: true }).isEnabled(),
+    true,
+  );
   // The divider and the dimmed rows beyond it; the cancelled game is badged.
   await page.getByText(/^After /).waitFor();
   await page.getByText("Cancelled").waitFor();
-  // The green bar marks exactly what waits on my answer: Bears and the moved Hawks, not Owls.
+  // The urgent stripe marks exactly what waits on my answer: Bears and the moved Hawks, not Owls.
   const bears = page.locator(".player-game", { hasText: "Bears" });
   assert.equal(
     await bears.evaluate((el) => el.matches(".player-game--rail")),
@@ -178,16 +262,75 @@ export default async function ({ browser, origin, output }) {
   // Results: scores, my line, the no-show mark and the season select.
   await page.getByRole("button", { name: "Results", exact: true }).click();
   await page.getByText("No-show").waitFor();
-  await page.getByText("Win 5–3").first().waitFor();
-  await page.getByText("Loss 2–4").waitFor();
+  await page.getByText("Won 5–3").first().waitFor();
+  await page.getByText("Lost 2–4").waitFor();
   await page.getByText("1 goal, 2 assists").waitFor();
   await page.getByText("No points").waitFor();
   await page.getByText("Shutout, 24 saves").waitFor();
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: "Blue Team" }).click();
+  await page.getByText("Lost 2–4").waitFor({ state: "hidden" });
   await page.getByRole("combobox", { name: "Season" }).click();
   const seasonRead = page.waitForResponse((r) => r.url().includes("season=s1"));
   await page.getByRole("option", { name: "Fall 2026" }).click();
   await seasonRead;
   assert.ok(state.gamesRequests.some((q) => q.includes("season=s1")));
+  // This is the same list after a reload, browser Back and the named return from a reloaded detail.
+  const filtered = new URL(playerUrl(origin, "/games"));
+  filtered.searchParams.set("segment", "results");
+  filtered.searchParams.set("team", "t1");
+  filtered.searchParams.set("season", "s1");
+  await page.waitForURL(filtered.toString());
+  const rowLink = page.locator('a.player-tv[href*="/games/r1?"]');
+  await page.route(`${origin}/api/player/games/r1*`, (route) => {
+    const result = payload("final", state.now);
+    result.game.id = "r1";
+    return route.fulfill({ json: { ...result, csrf: "csrf", guildId } });
+  });
+  await page.reload();
+  const assertFilters = async () => {
+    await rowLink.waitFor();
+    assert.equal(page.url(), filtered.toString());
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Results", exact: true })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    assert.match(
+      await page.getByRole("combobox", { name: "Team" }).textContent(),
+      /Blue Team/,
+    );
+    assert.match(
+      await page.getByRole("combobox", { name: "Season" }).textContent(),
+      /Fall 2026/,
+    );
+  };
+  await assertFilters();
+  for (const back of ["browser", "header"]) {
+    await rowLink.focus();
+    await page.keyboard.press("Enter");
+    await page.locator(".pgame").waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("origin"), "games");
+    if (back === "browser") await page.goBack();
+    else {
+      await page.reload();
+      const link = page.getByRole("link", {
+        name: "Back to Games",
+        exact: true,
+      });
+      await link.waitFor();
+      assert.equal(
+        new URL(await link.getAttribute("href"), origin).href,
+        filtered.href,
+      );
+      await link.click();
+    }
+    await assertFilters();
+    await page.waitForFunction(() =>
+      document.activeElement?.matches('a.player-tv[href*="/games/r1?"]'),
+    );
+  }
   // Leaders: numerals, my row, goal and shutout totals, and the expander.
   await page.getByRole("button", { name: "Leaders", exact: true }).click();
   await page.locator(".player-table").first().waitFor();
@@ -202,5 +345,22 @@ export default async function ({ browser, origin, output }) {
   await page.getByRole("button", { name: "Upcoming", exact: true }).click();
   await page.locator(".player-teams").first().click();
   await page.waitForURL(/\/apps\/player\/games\/u1/);
+  await page.getByText("This game is no longer available.").waitFor();
+  const backToList = page
+    .locator(".app-header")
+    .getByRole("link", { name: "Back to Games" });
+  assert.equal(
+    new URL(await backToList.getAttribute("href"), origin).searchParams.get(
+      "team",
+    ),
+    "t1",
+  );
+  await backToList.click();
+  await page.getByRole("button", { name: "Upcoming", exact: true }).waitFor();
+  await page.goto(
+    `${playerUrl(origin, "/games")}&segment=results&team=retired&season=s1`,
+  );
+  await page.waitForURL(`${playerUrl(origin, "/games")}&segment=results`);
+  await page.getByText("Lost 2–4").waitFor();
   await context.close();
 }

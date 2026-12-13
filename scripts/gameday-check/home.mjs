@@ -3,6 +3,26 @@ import assert from "node:assert/strict";
 /** Game actions from the list and from a game. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, guildId, now, game } = h;
+  if (size[0] === "phone") {
+    const t = await open(["small", 320, 568]);
+    await t.page.goto(url());
+    const nudge = t.page.getByRole("button", { name: "Nudge 2", exact: true });
+    await nudge.waitFor();
+    await t.page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    const names = t.page
+      .locator(".gd-need", { has: nudge })
+      .locator(".gd-cells");
+    const list = await names.boundingBox();
+    const action = await nudge.boundingBox();
+    assert.ok(
+      action.y >= list.y + list.height,
+      "Nudge leaves room for names at 200%",
+    );
+    await t.context.close();
+  }
+
   // Add game from the list: the empty form, a refused time, then the saved game.
   {
     const t = await open(size, (s) => {
@@ -90,6 +110,15 @@ export async function run(h, size) {
     assert.equal(edited.rink, undefined, "only what changed is sent");
     await edit.waitFor({ state: "detached" });
 
+    const receipt = t.page.locator(".toast", { hasText: "Game saved." });
+    await receipt.waitFor();
+    const box = await receipt.boundingBox();
+    const dock = await t.page.locator(".app-dock").boundingBox();
+    assert.ok(
+      box.y + box.height <= dock.y,
+      "Game saved leaves Options reachable",
+    );
+    await shot(t, "edit-game-saved");
     await t.page.getByRole("button", { name: "Options" }).click();
     await t.page.getByRole("button", { name: "Cancel game" }).click();
     const confirm = t.page.getByRole("dialog", {
@@ -116,7 +145,9 @@ export async function run(h, size) {
   {
     const t = await open(size, (s) => {
       s.games = [
-        game("g1", { status: "cancelled" }),
+        // Keep this an off-day list after Restore. A restored game today
+        // would correctly replace the list with the game itself.
+        game("g1", { status: "cancelled", startsAt: now + 86400 }),
         game("g2", { startsAt: now + 2 * 86400 }),
         game("g3", { startsAt: now + 5 * 86400 }),
         game("g4", {
@@ -143,6 +174,9 @@ export async function run(h, size) {
     );
     assert.deepEqual([back.action, back.gameId], ["game-restore", "g1"]);
     await t.page.getByText("Game restored.").waitFor();
+    await t.page
+      .getByRole("button", { name: "Restore", exact: true })
+      .waitFor({ state: "detached" });
     // Edit from the row, then cancel from the edit sheet.
     await t.page.getByRole("button", { name: /^Edit game vs Hawks/ }).click();
     const edit = t.page.getByRole("dialog", { name: "Edit game" });

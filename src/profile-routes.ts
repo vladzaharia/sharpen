@@ -163,6 +163,14 @@ const DASHBOARD_FREE = [
   "/api/team/season",
 ];
 
+const GAMEDAY_TEAM_READS = new Set([
+  "/api/gameday/home",
+  "/api/gameday/calendar",
+  "/api/gameday/players",
+  "/api/gameday/rules",
+  "/api/gameday/discipline",
+]);
+
 export async function profileRoute(
   request: Request,
   env: Env,
@@ -225,9 +233,7 @@ export async function profileRoute(
     "/api/team/upload",
     "/api/gameday/today",
     "/api/gameday/game",
-    "/api/gameday/home",
-    "/api/gameday/players",
-    "/api/gameday/rules",
+    ...GAMEDAY_TEAM_READS,
     "/api/gameday/action",
     "/api/profile-qr",
     "/api/profile-label",
@@ -301,8 +307,9 @@ export async function profileRoute(
       const season = url.searchParams.get("season");
       const off = await workshop.teamRefusal();
       if (off) throw new InputError(off);
-      // Captains and Alternates work in Discord and Game Day; these reads are the dashboard's, for managers and administrators.
-      // `me` is a player's own, and discipline has no Discord or Game Day screen yet; `league` and `season` refuse non-managers inside.
+      // Front Office reads generally require a manager. The Workshop scopes me to the player,
+      // checks team leadership for discipline and checks management for league and season.
+      // Rally has a separate team-scoped read for open suspensions.
       // The overview is the navigation's own read, so a Sharpener gets it too (and no Teams pages from it).
       if (
         !DASHBOARD_FREE.includes(url.pathname) &&
@@ -459,23 +466,28 @@ export async function profileRoute(
     }
     // Game Day readers of one team, named by `?team=`. Other packages add their readers as
     // further branches here; each Workshop method opens its team through gamedayTeam.
-    if (
-      url.pathname === "/api/gameday/home" ||
-      url.pathname === "/api/gameday/players" ||
-      url.pathname === "/api/gameday/rules" ||
-      url.pathname === "/api/gameday/discipline"
-    ) {
+    if (GAMEDAY_TEAM_READS.has(url.pathname)) {
       const off = await workshop.teamRefusal();
       if (off) return gamedayRefusal(off, "teams-off");
       const team = url.searchParams.get("team");
+      const single = (key: string) => {
+        const values = url.searchParams.getAll(key);
+        return values.length > 1 ? "" : values[0];
+      };
       const read =
-        url.pathname === "/api/gameday/home"
-          ? await workshop.gamedayHome(auth.actor, team)
-          : url.pathname === "/api/gameday/discipline"
-            ? await workshop.gamedayDiscipline(auth.actor, team)
-            : url.pathname === "/api/gameday/rules"
-              ? await workshop.gamedayRules(auth.actor, team)
-              : await workshop.gamedayPlayers(auth.actor, team);
+        url.pathname === "/api/gameday/calendar"
+          ? await workshop.gamedayCalendar(auth.actor, {
+              team: single("team"),
+              from: single("from"),
+              to: single("to"),
+            })
+          : url.pathname === "/api/gameday/home"
+            ? await workshop.gamedayHome(auth.actor, team)
+            : url.pathname === "/api/gameday/discipline"
+              ? await workshop.gamedayDiscipline(auth.actor, team)
+              : url.pathname === "/api/gameday/rules"
+                ? await workshop.gamedayRules(auth.actor, team)
+                : await workshop.gamedayPlayers(auth.actor, team);
       if (read.code) return gamedayRefusal(read.error, read.code);
       return Response.json({
         ...read.view,
@@ -541,7 +553,11 @@ export async function profileRoute(
         equipment:
           operator && sharpening
             ? await workshop
-                .equipmentDescriptor(auth.actor, guildId)
+                .equipmentDescriptor(
+                  auth.actor,
+                  guildId,
+                  Boolean(url.searchParams.get("id")),
+                )
                 .then(async ({ members, ...rest }) =>
                   // The other servers in the pool are a manager's to see.
                   (await workshop.accessTiers(auth.actor)).manager

@@ -17,8 +17,24 @@ export async function run(h, size) {
     await t.page.goto(url("/g1"));
     const kim = disc(t.page, "Kim Lee");
     await kim.waitFor();
-    await t.page.getByText("Running late").waitFor();
-    await assertReadable(t.page, ".jersey-disc", "jersey number");
+    await t.page
+      .locator(".roll-row")
+      .getByText("Running late", { exact: true })
+      .waitFor();
+    await assertReadable(
+      t.page,
+      ".gd-roll .jersey-disc",
+      "attendance jersey number",
+    );
+    if (size[0] === "desktop") {
+      await assertReadable(
+        t.page,
+        ".gd-roll-rink .jersey-disc",
+        "lineup jersey number",
+      );
+    } else {
+      assert.ok(!(await t.page.locator(".gd-roll-rink").isVisible()));
+    }
     // The rink test: every disc is a named button of at least 44 px, its state in words.
     for (const name of ["Kim Lee", "Jo Park", "Dana Cruz"]) {
       const box = await disc(t.page, name).boundingBox();
@@ -67,6 +83,24 @@ export async function run(h, size) {
       await kim.getAttribute("aria-label"),
       /Kim Lee: here\. Mark late$/,
     );
+    if (size[0] === "phone") {
+      await t.page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      const glyph = kim.locator(".jersey-disc__glyph");
+      assert.ok(
+        await glyph.evaluate((chip) => {
+          const svg = chip.querySelector("svg").getBoundingClientRect();
+          return (
+            svg.width <= chip.clientWidth && svg.height <= chip.clientHeight
+          );
+        }),
+        "The roll call mark fits its chip at 200%",
+      );
+      await t.page.evaluate(() => {
+        document.documentElement.style.removeProperty("font-size");
+      });
+    }
     // The disc cycles Here, Late, No-show, Excused, Not marked, Here; the row never moves.
     const rowBox = await t.page
       .locator(".player-row", { hasText: "Kim Lee" })

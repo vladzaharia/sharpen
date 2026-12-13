@@ -88,9 +88,22 @@ describe("remaining ring life", () => {
         { ...stale, generation: undefined },
       ]) {
         expect(await workshop().submit(admin, guildId, request)).toMatchObject({
-          error: expect.stringMatching(/replaced.*refresh/i),
+          error: "This ring was replaced.",
+          field: "generation",
         });
       }
+      expect(
+        await workshop().submit(admin, guildId, {
+          action: "replace-ring",
+          requestId: crypto.randomUUID(),
+          hollow,
+          generation: 1,
+          equipmentEpoch: epoch,
+        }),
+      ).toMatchObject({
+        error: "This ring was replaced.",
+        field: "generation",
+      });
       expect(await ring()).toMatchObject({
         generation: 2,
         cycles_used: 0,
@@ -134,7 +147,10 @@ describe("remaining ring life", () => {
     for (const equipmentEpoch of [original.epoch, undefined, null, true]) {
       expect(
         await workshop().submit(admin, guildId, { ...stale, equipmentEpoch }),
-      ).toMatchObject({ error: expect.stringMatching(/equipment.*refresh/i) });
+      ).toMatchObject({
+        error: "The equipment pool changed.",
+        field: "equipmentEpoch",
+      });
     }
     expect(JSON.stringify(await control(legacy, true))).toContain("equipment");
     expect(JSON.stringify(await control(button))).toContain("equipment");
@@ -195,7 +211,8 @@ describe("remaining ring life", () => {
         const request = replace(epoch);
         const result = await here.submit(admin, guildId, request);
         expect(result).toMatchObject({
-          error: expect.stringMatching(/equipment.*refresh/i),
+          error: "The equipment pool changed.",
+          field: "equipmentEpoch",
         });
         expect(await here.submit(admin, guildId, request)).toEqual(result);
       }
@@ -306,6 +323,7 @@ describe("remaining ring life", () => {
     const first = await workshop().submit(admin, guildId, request);
     expect(first).toMatchObject({
       error: expect.stringContaining("ring changed"),
+      field: "generation",
     });
     await evictDurableObject(workshop());
     await evictDurableObject(equipment(id));

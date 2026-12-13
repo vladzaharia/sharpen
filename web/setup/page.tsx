@@ -22,7 +22,7 @@ import {
   LeagueSourceRead,
   leagueSourcesQuery,
 } from "../settings/league-source";
-import { Button, Empty, Failure, Form, PageHeading, Pending } from "../ui";
+import { Button, Empty, Failure, Form, Pending } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { NO_CHANNELS, NO_ROLES } from "./copy";
@@ -107,6 +107,20 @@ const soleLabel = (step: StepView, name: string | undefined) => {
   const field = ids.length === 1 && fieldById(ids[0] as string);
   return Boolean(field && fieldLabel(field) === name);
 };
+
+/** A different step can replace a long form while its footer is in view. */
+function startStep(heading: HTMLHeadingElement | null) {
+  if (!heading) return;
+  heading.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: "instant" });
+  // Let a short viewport fit the decision between the fixed header and navigation.
+  heading
+    .closest(".setup")
+    ?.querySelector<HTMLElement>(
+      ".setup-panel :is(.setup-modules label, input:not([type=hidden]), select, button[role=combobox], a[href], .button--primary)",
+    )
+    ?.scrollIntoView({ block: "nearest", behavior: "instant" });
+}
 
 function Flow({ data }: { data: SetupData }) {
   const { guild } = useWorkspace();
@@ -309,25 +323,23 @@ function Flow({ data }: { data: SetupData }) {
         }}
       >
         {page.key === "switches" ? (
-          <div className="record-list">
+          <div className="record-list setup-modules">
             {data.modules.map((item) => (
-              <div className="record" key={item.id}>
-                <label className="check-row">
-                  <input
-                    type="checkbox"
-                    checked={picked[item.id] ?? item.on}
-                    disabled={busy}
-                    onChange={(event) => {
-                      edited();
-                      setPicked((now) => ({
-                        ...now,
-                        [item.id]: event.target.checked,
-                      }));
-                    }}
-                  />
-                  {item.name}
-                </label>
-              </div>
+              <label className="record" key={item.id}>
+                {item.name}
+                <input
+                  type="checkbox"
+                  checked={picked[item.id] ?? item.on}
+                  disabled={busy}
+                  onChange={(event) => {
+                    edited();
+                    setPicked((now) => ({
+                      ...now,
+                      [item.id]: event.target.checked,
+                    }));
+                  }}
+                />
+              </label>
             ))}
           </div>
         ) : (
@@ -390,8 +402,12 @@ function Flow({ data }: { data: SetupData }) {
 
   return (
     <div className="setup">
-      <PageHeading title={page.title} />
-      <Steps pages={pages} at={page.key} />
+      <header className="setup-start">
+        <h1 key={page.key} ref={startStep} tabIndex={-1}>
+          {page.title}
+        </h1>
+        <Steps pages={pages} at={page.key} />
+      </header>
       <section className="panel setup-panel">{body}</section>
     </div>
   );

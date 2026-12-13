@@ -62,6 +62,8 @@ export function memberEvent(
   // An event of a team the player is not on does not exist for them.
   if (!event || !who.rank(event.team_id))
     throw new InputError("Event not found.");
+  // Cancellation erases all replies. A replay must not claim one is still saved.
+  if (event.cancelled_at !== null) throw new InputError(EVENT_CANCELLED);
   return event;
 }
 
@@ -82,7 +84,6 @@ export function answerEvent(
   if (!ANSWERS.includes(status))
     throw new InputError("Choose In, Maybe or Out.", "status");
   const event = memberEvent(sql, who, eventId);
-  if (event.cancelled_at !== null) throw new InputError(EVENT_CANCELLED);
   if (now >= event.ends_at) throw new InputError(EVENT_ENDED);
   const before = eventAnswerOf(sql, eventId, who.personId);
   if (
@@ -100,41 +101,77 @@ export function answerEvent(
     status,
     now,
   );
+  // The linked game's snapshot includes these counts. Keep its polling version independent of the event's edit version.
+  sql.exec(
+    "UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = (SELECT game_id FROM team_events WHERE id = ?)",
+    eventId,
+  );
   return {
     answer: eventAnswerOf(sql, eventId, who.personId) as EventAnswer,
     changed: true,
   };
 }
 
+/** Read one batch of answers and check each team's roster once. Names stay on the management read. */
+export function eventsWithAnswers<T extends { id: string }>(
+  sql: Sql,
+  events: T[],
+  /** Only the personal read has a live, already checked grant for every event in this batch. */
+  currentMemberId?: string,
+) {
+  type MemberAnswer = EventAnswer & { name: string; numeral: string };
+  const byId = new Map<string, MemberAnswer[]>();
+  const rosters = new Map<string, Set<string>>();
+  if (events.length)
+    for (const row of sql
+      .exec<Row & { team_id: string; name: string; number: string }>(
+        `SELECT a.event_id, a.person_id, a.status, a.set_at, a.version, e.team_id, p.name, p.number
+       FROM event_answers a JOIN team_events e ON e.id = a.event_id
+       JOIN teams t ON t.id = e.team_id AND t.archived_at IS NULL
+       JOIN people p ON p.id = a.person_id
+       WHERE a.event_id IN (SELECT value FROM json_each(?)) ORDER BY a.event_id, a.set_at, a.person_id`,
+        JSON.stringify(events.map((event) => event.id)),
+      )
+      .toArray()) {
+      let members = rosters.get(row.team_id);
+      if (!members) {
+        members = new Set(
+          teamMembership(sql, row.team_id).map((m) => m.personId),
+        );
+        rosters.set(row.team_id, members);
+      }
+      if (row.person_id !== currentMemberId && !members.has(row.person_id))
+        continue;
+      const answers = byId.get(row.event_id) ?? [];
+      answers.push({ ...toAnswer(row), name: row.name, numeral: row.number });
+      byId.set(row.event_id, answers);
+    }
+  return events.map((event) => {
+    const answers = byId.get(event.id) ?? [];
+    const counts: Record<Answer, number> = { in: 0, maybe: 0, out: 0 };
+    for (const row of answers) counts[row.status]++;
+    return { event, answers, counts };
+  });
+}
+
 /** Every answer to an event from someone still on its team, earliest first. */
 export function eventAnswers(sql: Sql, eventId: string): EventAnswer[] {
-  const event = sql
-    .exec<{ team_id: string }>(
-      "SELECT team_id FROM team_events WHERE id = ?",
-      eventId,
-    )
-    .toArray()[0];
-  if (!event) return [];
-  const members = new Set(
-    teamMembership(sql, event.team_id).map((m) => m.personId),
+  return eventsWithAnswers(sql, [{ id: eventId }]).flatMap(({ answers }) =>
+    answers.map(({ name: _name, numeral: _number, ...answer }) => answer),
   );
-  return sql
-    .exec<Row>(
-      "SELECT event_id, person_id, status, set_at, version FROM event_answers WHERE event_id = ? ORDER BY set_at, person_id",
-      eventId,
-    )
-    .toArray()
-    .map(toAnswer)
-    .filter((a) => members.has(a.personId));
 }
 
 export function eventAnswerCounts(
   sql: Sql,
   eventId: string,
 ): Record<Answer, number> {
-  const counts: Record<Answer, number> = { in: 0, maybe: 0, out: 0 };
-  for (const row of eventAnswers(sql, eventId)) counts[row.status]++;
-  return counts;
+  return (
+    eventsWithAnswers(sql, [{ id: eventId }])[0]?.counts ?? {
+      in: 0,
+      maybe: 0,
+      out: 0,
+    }
+  );
 }
 
 /** Removes an event's answers when the event is cancelled or its team is deleted. */

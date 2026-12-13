@@ -1,11 +1,10 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
-import { ChevronRight, Download, Pencil, Plus } from "lucide-react";
-import { type FormEvent, Fragment, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { ChevronRight, Download, Pencil, Plus, Upload } from "lucide-react";
+import { type FormEvent, Fragment, type ReactNode, useState } from "react";
 import {
   CYCLES_LEFT,
-  confirmPasses,
   counted,
   HOLLOW_CHANGE_PASSES,
   MODULE_NAMES,
@@ -13,21 +12,32 @@ import {
   postRetryingIn,
   sessionPostFailed,
 } from "../src/copy";
+import { gameDateTime } from "../src/core/game-clock";
 import { moduleOn } from "../src/core/module-registry";
 import { postDelivery } from "../src/core/post-state";
+import { hollowLabel } from "../src/hollows";
 import { parseRepeat, type RepeatRule } from "../src/recurrence";
 import { sessionStatus, workEndsAt } from "../src/session-state";
 import { packOf } from "../src/stick-puck/packs";
 import { DEFAULT_TIMEZONE } from "../src/zones";
+import { dayButtonLabel, weekday } from "./apps/calendar/dates";
+import { DayBlock } from "./brand";
 import { type Dashboard, dashboardQuery, settingsQuery } from "./client";
 import { DashboardContent, download } from "./dashboard";
-import { BookingRow, WalkInRow } from "./event-reservations";
-import { PageActions } from "./list";
-import { DateOverview } from "./overview";
+import { BookingRow, SkateList, WalkInRow } from "./event-reservations";
+import { FilterBar, PageActions } from "./list";
+import { Metric, OverviewDay, useOverviewGames } from "./overview";
 import { RepeatFields } from "./repeat";
 import { RowMenu, RowMenuItem } from "./row-menu";
-import { useSessionClock } from "./session-clock";
+import { sessionStamp, sessionZone, useSessionClock } from "./session-clock";
 import { ownOf } from "./settings/data";
+import {
+  HollowConfirmation,
+  WorkControls,
+  WorkPlayer,
+  WorkStyles,
+} from "./sharpening";
+import { zoneLabel as scheduleZone } from "./team/format";
 import { Segmented } from "./team/segmented";
 import {
   Button,
@@ -37,7 +47,6 @@ import {
   Field,
   Form,
   formData,
-  HollowSelect,
   HollowValue,
   Modal,
   Notice,
@@ -53,7 +62,9 @@ import {
 import { useWrite } from "./use-write";
 import {
   ExternalLink,
+  linkSearch,
   scopedSearch,
+  TeamControl,
   useTeamOverview,
   useTeamScope,
   useWorkspace,
@@ -72,22 +83,51 @@ export function Overview() {
   const dashboard = useQuery({ ...dashboardQuery(guild), enabled: sharpening });
   const work =
     sharpening && !dashboard.data?.schedulingOnly ? dashboard.data : undefined;
+  const gamesAllowed = teams && !!team.data?.manager && team.data.games;
+  const games = useOverviewGames(guild, gamesAllowed && scope.ready);
   const schedule = ice && data ? ownOf(data)["ice-times"] : undefined;
   const area = packOf(schedule?.area);
   const selected = team.data?.teams?.find((t) => t.id === scope.team);
   const link = scopedSearch(search, guild);
-  if (!data)
-    return settings.error ? (
-      <Failure error={settings.error} retry={() => void settings.refetch()} />
-    ) : (
-      <Pending page />
+  const zone = data?.settings.timeZone ?? DEFAULT_TIMEZONE;
+  const now = useSessionClock(
+    [
+      // Keep the game countdown on the current minute, even on a screen left open.
+      ...(gamesAllowed && games.data?.games.length
+        ? [{ startsAt: (Math.floor(Date.now() / 60_000) + 1) * 60 }]
+        : []),
+      ...(work?.sessions.map((session) => ({
+        startsAt: session.startsAt,
+        endsAt: workEndsAt(session),
+        cancelled: session.cancelled,
+      })) ?? []),
+    ],
+    zone,
+  );
+  const next = work?.sessions
+    .filter((session) => !session.cancelled && workEndsAt(session) > now)
+    .sort((a, b) => a.startsAt - b.startsAt)[0];
+  if (
+    !data ||
+    (teams && (team.isLoading || games.isLoading)) ||
+    (sharpening && dashboard.isLoading)
+  )
+    return (
+      <div className="app-content">
+        {settings.error ? (
+          <Failure
+            error={settings.error}
+            retry={() => void settings.refetch()}
+          />
+        ) : (
+          <Pending page />
+        )}
+      </div>
     );
-  const games = teams && team.data?.manager && team.data.games;
-  const likely = teams ? (team.data?.likelySuspensions ?? 0) : 0;
-  return (
-    <>
-      <PageHeading title="Overview" />
-      {!(teams || ice || sharpening) ? (
+  if (!(teams || ice || sharpening))
+    return (
+      <div className="app-content">
+        <PageHeading title="Overview" />
         <Empty
           action={
             <Link className="button" to="/settings" search={link}>
@@ -97,44 +137,58 @@ export function Overview() {
         >
           No modules enabled.
         </Empty>
-      ) : (
+      </div>
+    );
+  return (
+    <OverviewDay
+      data={gamesAllowed && !games.error ? games.data : undefined}
+      team={scope.team}
+      timeZone={zone}
+      now={now}
+      link={(to, values) => linkSearch(search, guild, to, scope.team, values)}
+      extra={{
+        lowRings: work?.stats.lowRings ?? 0,
+        requests: work?.requests.length ?? 0,
+        likely: teams ? (team.data?.likelySuspensions ?? 0) : 0,
+      }}
+      control={
+        teams &&
+        team.data?.manager &&
+        team.data.teams.length > 1 && <TeamControl teams={team.data.teams} />
+      }
+      session={next}
+      metrics={
         <dl className="metrics" aria-label="Modules">
           {teams && (
-            <div className="metric">
-              <dt>
+            <Metric
+              label={
                 <Link to="/teams" search={link}>
                   {MODULE_NAMES.team}
                 </Link>
-              </dt>
-              <dd>
-                {selected?.name ??
-                  (team.data
-                    ? counted(team.data.teams.length, "team")
-                    : team.error
-                      ? "Unavailable"
-                      : "…")}
-              </dd>
-            </div>
+              }
+              value={
+                selected?.name ??
+                (team.data ? team.data.teams.length : "Unavailable")
+              }
+            />
           )}
           {sharpening && (
-            <div className="metric">
-              <dt>
+            <Metric
+              label={
                 <Link to="/sessions" search={link}>
                   {MODULE_NAMES.sharpening}
                 </Link>
-              </dt>
-              <dd>
-                {work
+              }
+              value={
+                work
                   ? counted(work.stats.reservations, "reservation")
-                  : dashboard.error
-                    ? "Unavailable"
-                    : "…"}
-              </dd>
-            </div>
+                  : "Unavailable"
+              }
+            />
           )}
           {ice && (
-            <div className="metric">
-              <dt>
+            <Metric
+              label={
                 <Link
                   to="/settings/$section"
                   params={{ section: "ice-times" }}
@@ -142,65 +196,61 @@ export function Overview() {
                 >
                   {MODULE_NAMES["stick-puck"]}
                 </Link>
-              </dt>
-              <dd>
-                {area
+              }
+              value={
+                area
                   ? [area.name, schedule?.rinkCount].filter(Boolean).join(" · ")
                   : schedule
                     ? "No area selected"
-                    : "Unavailable"}
-              </dd>
-            </div>
+                    : "Unavailable"
+              }
+            />
           )}
         </dl>
+      }
+    >
+      {teams && team.error && (
+        <Failure error={team.error} retry={() => void team.refetch()} />
       )}
-      {teams &&
-        (team.data && !games ? (
-          <Empty
-            action={
-              <Link className="button" to="/teams" search={link}>
-                Manage teams
-              </Link>
-            }
-          >
-            No team schedule available.
-          </Empty>
-        ) : (
-          <DateOverview
-            lowRings={work?.stats.lowRings ?? 0}
-            requests={work?.requests.length ?? 0}
-            likely={likely}
-          />
-        ))}
-      {sharpening && dashboard.isLoading && <Pending />}
+      {gamesAllowed && games.error && (
+        <Failure error={games.error} retry={() => void games.refetch()} />
+      )}
+      {teams && team.data && !gamesAllowed && (
+        <Empty
+          action={
+            <Link className="button" to="/teams" search={link}>
+              Manage teams
+            </Link>
+          }
+        >
+          No team schedule available.
+        </Empty>
+      )}
       {sharpening && dashboard.error && (
         <Failure
           error={dashboard.error}
           retry={() => void dashboard.refetch()}
         />
       )}
-      {work && (
-        <SharpeningOverview data={work} showTasks={!games || !!team.error} />
+      {work && !next && (
+        <Empty
+          action={
+            <Link className="button" to="/sessions" search={link}>
+              Sessions
+            </Link>
+          }
+        >
+          No upcoming sessions.
+        </Empty>
       )}
-    </>
+      {work && <SharpeningReports data={work} />}
+    </OverviewDay>
   );
 }
 
-function SharpeningOverview({
-  data,
-  showTasks,
-}: {
-  data: Dashboard;
-  showTasks: boolean;
-}) {
+function SharpeningReports({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const next = data.sessions
-    .filter(
-      (session) =>
-        !session.cancelled && workEndsAt(session) > Date.now() / 1000,
-    )
-    .at(-1);
   const [byPerson, setByPerson] = useState(false);
   const hollows = data.hollows.filter((h) => h.enabled || h.uses || h.reserved);
   const hollowHeaders = ["Hollow", "Reserved", "Sharpened", CYCLES_LEFT];
@@ -248,120 +298,70 @@ function SharpeningOverview({
     );
   }
   return (
-    <>
-      {showTasks && (data.stats.lowRings > 0 || data.requests.length > 0) && (
-        <div className="actions">
-          {data.stats.lowRings > 0 && (
-            <Link to="/hollows" search={scopedSearch(search, guild)}>
-              {counted(data.stats.lowRings, "ring")} running low
-            </Link>
-          )}
-          {data.requests.length > 0 && (
-            <Link to="/requests" search={scopedSearch(search, guild)}>
-              {counted(data.requests.length, "hollow request")}
-            </Link>
-          )}
-        </div>
-      )}
-      {next ? (
-        <Link
-          to="/events/$eventId"
-          params={{ eventId: next.id }}
-          search={scopedSearch(search, guild)}
-          className="record record--link next-session"
-        >
-          <span className="record-label">
-            <strong>{next.description}</strong>
-            <span>
-              {when(next.startsAt, data.settings.timeZone)} · {booked(next)}
-            </span>
-          </span>
-          {isFull(next) && <StatusBadge status="full" />}
-          <ChevronRight size={16} aria-hidden />
-        </Link>
-      ) : (
-        <Empty
-          action={
-            <Link
-              className="button"
-              to="/sessions"
-              search={scopedSearch(search, guild)}
-            >
-              Sessions
-            </Link>
-          }
-        >
-          No upcoming sessions.
-        </Empty>
-      )}
-      <details className="panel disclosure">
-        <summary>
-          <strong>Sharpening reports</strong>
-          <span className="muted report-total">
-            {data.stats.completed} sharpened
-          </span>
-          <ChevronRight className="disclosure-icon" size={17} aria-hidden />
-        </summary>
-        <div className="stack">
-          <div className="spread report-controls">
-            <Segmented label="Group by" hideLabel>
-              <Button
-                aria-pressed={!byPerson}
-                onClick={() => setByPerson(false)}
-              >
-                By hollow
-              </Button>
-              <Button aria-pressed={byPerson} onClick={() => setByPerson(true)}>
-                By person
-              </Button>
-            </Segmented>
-            <Button
-              onClick={exportReport}
-              disabled={!(byPerson ? data.people : hollows).length}
-            >
-              <Download size={17} aria-hidden /> Export CSV
+    <details className="disclosure overview-reports">
+      <summary>
+        <strong>Sharpening reports</strong>
+        <span className="muted report-total">
+          {data.stats.completed} sharpened
+        </span>
+        <ChevronRight className="disclosure-icon" size={17} aria-hidden />
+      </summary>
+      <div className="stack">
+        <div className="spread report-controls">
+          <Segmented label="Group by" hideLabel>
+            <Button aria-pressed={!byPerson} onClick={() => setByPerson(false)}>
+              By hollow
             </Button>
-          </div>
-          {!byPerson ? (
-            <Table
-              label="Usage by hollow"
-              headers={hollowHeaders}
-              numeric={[1, 2, 3]}
-              rows={hollows.map((h) => ({
-                key: h.id,
-                cells: [
-                  <HollowValue key="hollow" id={h.id} catalog={data.hollows} />,
-                  h.reserved,
-                  h.completed,
-                  `${cyclesLeft(h)} / ${h.cycle_capacity ?? 0}`,
-                ],
-              }))}
-            />
-          ) : (
-            <Table
-              label="Reservations by person"
-              headers={["Person", "Reserved", "Cancelled", "Sharpened"]}
-              numeric={[1, 2, 3]}
-              rows={data.people.map((p) => ({
-                key: p.id,
-                cells: [
-                  <Link
-                    key="person"
-                    to="/profile"
-                    search={scopedSearch(search, guild, { id: p.id })}
-                  >
-                    {p.name}
-                  </Link>,
-                  p.reservations,
-                  p.cancellations,
-                  p.completed,
-                ],
-              }))}
-            />
-          )}
+            <Button aria-pressed={byPerson} onClick={() => setByPerson(true)}>
+              By person
+            </Button>
+          </Segmented>
+          <Button
+            onClick={exportReport}
+            disabled={!(byPerson ? data.people : hollows).length}
+          >
+            <Download size={17} aria-hidden /> Export CSV
+          </Button>
         </div>
-      </details>
-    </>
+        {!byPerson ? (
+          <Table
+            label="Usage by hollow"
+            headers={hollowHeaders}
+            numeric={[1, 2, 3]}
+            rows={hollows.map((h) => ({
+              key: h.id,
+              cells: [
+                <HollowValue key="hollow" id={h.id} catalog={data.hollows} />,
+                h.reserved,
+                h.completed,
+                `${cyclesLeft(h)} / ${h.cycle_capacity ?? 0}`,
+              ],
+            }))}
+          />
+        ) : (
+          <Table
+            label="Reservations by person"
+            headers={["Person", "Reserved", "Cancelled", "Sharpened"]}
+            numeric={[1, 2, 3]}
+            rows={data.people.map((p) => ({
+              key: p.id,
+              cells: [
+                <Link
+                  key="person"
+                  to="/profile"
+                  search={scopedSearch(search, guild, { id: p.id })}
+                >
+                  {p.name}
+                </Link>,
+                p.reservations,
+                p.cancellations,
+                p.completed,
+              ],
+            }))}
+          />
+        )}
+      </div>
+    </details>
   );
 }
 
@@ -375,17 +375,18 @@ type SessionAction =
   | { kind: "channel"; session: Session };
 
 export function Sessions() {
+  const { guild, operator } = useWorkspace();
   return (
     <DashboardContent>
-      {(data) => <SessionsContent data={data} />}
+      {(data) => (
+        <SessionsContent
+          key={`${guild}:${operator && !data.schedulingOnly}`}
+          data={data}
+        />
+      )}
     </DashboardContent>
   );
 }
-
-const zoneLabel = (timeZone: string, seconds = Date.now() / 1000) =>
-  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
-    .formatToParts(seconds * 1000)
-    .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
 
 const day = (seconds: number, timeZone: string) =>
   new Intl.DateTimeFormat("en-US", {
@@ -425,12 +426,31 @@ function SessionState({ session, now }: { session: Session; now: number }) {
 function SessionsContent({ data }: { data: Dashboard }) {
   const search = useSearch({ strict: false });
   const [action, setAction] = useState<SessionAction>();
+  const [term, setTerm] = useState("");
+  const range =
+    search.range === "past" || search.range === "upcoming"
+      ? search.range
+      : "all";
+  const navigate = useNavigate();
+  const client = useQueryClient();
   const [cancelScope, setCancelScope] = useState("one");
-  const now = useSessionClock(data.sessions);
+  const now = useSessionClock(
+    data.sessions.map((session) => ({
+      startsAt: session.startsAt,
+      endsAt: workEndsAt(session),
+      cancelled: session.cancelled,
+    })),
+    data.settings.timeZone,
+  );
   const { guild, operator, scheduler } = useWorkspace();
   const privateSessions = operator && !data.schedulingOnly;
-  const [receipt, setReceipt] = useState<number>();
+  const [receipt, setReceipt] = useState<{
+    created: number;
+    sequence: number;
+    imported: boolean;
+  }>();
   const write = useWrite(guild, data.csrf);
+  const [repost, setRepost] = useState<{ session?: Session; error: unknown }>();
   const zone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
   const show = (next?: SessionAction) => {
     write.reset();
@@ -438,21 +458,60 @@ function SessionsContent({ data }: { data: Dashboard }) {
     setCancelScope("one");
   };
   const isUpcoming = (session: Session) => workEndsAt(session) > now;
-  const upcoming = data.sessions
-    .filter(isUpcoming)
+  const matching = data.sessions.filter((session) =>
+    session.description
+      .toLocaleLowerCase()
+      .includes(term.trim().toLocaleLowerCase()),
+  );
+  const upcoming = matching
+    .filter((session) => range !== "past" && isUpcoming(session))
     .sort((a, b) => a.startsAt - b.startsAt);
-  const past = data.sessions
-    .filter((session) => !isUpcoming(session))
+  const past = matching
+    .filter((session) => range !== "upcoming" && !isUpcoming(session))
     .sort((a, b) => b.startsAt - a.startsAt);
   const save = async (payload: object, message: string) => {
     try {
       const result = await write.mutateAsync(payload);
-      if (!privateSessions && result.created !== undefined)
-        setReceipt(result.created);
-      else toast(message);
+      if (!privateSessions && result.created !== undefined) {
+        const created = result.created;
+        const imported = action?.kind === "import";
+        setReceipt((last) => ({
+          created,
+          imported,
+          sequence: (last?.sequence ?? 0) + (imported ? 0 : 1),
+        }));
+      } else toast(message);
       show();
-    } catch {}
+    } catch (error) {
+      if (
+        "action" in payload &&
+        payload.action === "post-repost" &&
+        "sessionId" in payload
+      ) {
+        const { queryKey } = dashboardQuery(guild);
+        await client.invalidateQueries({ queryKey });
+        // A refusal describes this delivery attempt only. A later authoritative read
+        // replaces the row when its delivery state changes.
+        const session = client
+          .getQueryData(queryKey)
+          ?.sessions.find((row) => row.id === payload.sessionId);
+        setRepost({ session, error });
+      }
+    }
   };
+  const scheduledReceipt = receipt && (
+    <Notice tone="success">
+      {counted(receipt.created, "session")} scheduled.
+    </Notice>
+  );
+  const refused =
+    write.isError &&
+    write.error === repost?.error &&
+    "action" in write.variables &&
+    write.variables.action === "post-repost" &&
+    "sessionId" in write.variables
+      ? { session: write.variables.sessionId, message: write.error.message }
+      : undefined;
   const renderSession = (session: Session) => {
     const workLink = (reservation: string) => (
       <Link
@@ -462,6 +521,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
         aria-haspopup="dialog"
       />
     );
+    const stamp = sessionStamp(session.startsAt, zone);
     const scheduled = sessionStatus(session, now) === "scheduled";
     const delivery = pendingPost(session, now);
     const failed = delivery === "failed";
@@ -476,11 +536,12 @@ function SessionsContent({ data }: { data: Dashboard }) {
         open={session.id === search.session || undefined}
       >
         <summary className="session-row">
+          <DayBlock weekday={stamp.month} date={stamp.date} />
           <span className="session-line">
             <strong>{session.description}</strong>
             <span className="session-meta">
               {[
-                when(session.startsAt, zone),
+                stamp.time,
                 channel && `#${channel}`,
                 pendingPost(session, now) === "waiting" &&
                   `Posts ${day(session.publishAt ?? session.startsAt, zone)}`,
@@ -509,57 +570,74 @@ function SessionsContent({ data }: { data: Dashboard }) {
         <div className="session-body stack">
           {session.reservations.length === 0 &&
             !session.unreservedWork?.length && <Empty>No reservations.</Empty>}
-          {session.reservations.map((booking) => {
-            const done = Boolean(booking.completed_at);
-            return (
-              <div className="session-booking" key={booking.slot}>
-                <BookingRow
-                  booking={{
-                    ...booking,
-                    name: booking.player_name ?? booking.name,
-                    number: booking.player_number,
-                  }}
-                  render={workLink(booking.user_id)}
-                />
-                {done ? (
-                  <Button
-                    variant="quiet"
-                    onClick={() =>
-                      show({
-                        kind: "complete",
-                        session,
-                        booking,
-                        correct: true,
-                      })
+          {(session.reservations.length > 0 ||
+            Boolean(session.unreservedWork?.length)) && (
+            <SkateList actions>
+              {session.reservations.map((booking) => {
+                const done = Boolean(booking.completed_at);
+                return (
+                  <BookingRow
+                    key={booking.slot}
+                    booking={{
+                      ...booking,
+                      name: booking.player_name ?? booking.name,
+                      number: booking.player_number,
+                    }}
+                    open={workLink(booking.user_id)}
+                    time={`Slot ${booking.slot + 1}`}
+                    action={
+                      done ? (
+                        <Button
+                          variant="quiet"
+                          onClick={() =>
+                            show({
+                              kind: "complete",
+                              session,
+                              booking,
+                              correct: true,
+                            })
+                          }
+                        >
+                          Correct
+                        </Button>
+                      ) : (
+                        !session.cancelled && (
+                          <Button
+                            onClick={() =>
+                              show({ kind: "complete", session, booking })
+                            }
+                          >
+                            Complete
+                          </Button>
+                        )
+                      )
                     }
-                  >
-                    Correct
-                  </Button>
-                ) : (
-                  !session.cancelled && (
-                    <Button
-                      onClick={() =>
-                        show({ kind: "complete", session, booking })
-                      }
-                    >
-                      Complete
-                    </Button>
-                  )
-                )}
-              </div>
-            );
-          })}
-          {session.unreservedWork?.map((entry) => (
-            <div className="session-booking" key={entry.user_id}>
-              <WalkInRow work={entry} render={workLink(entry.user_id)} />
-            </div>
-          ))}
-          {(delivery === "failed" || delivery === "retrying") && (
-            <Notice tone={delivery === "retrying" ? "warning" : "error"}>
-              {delivery === "retrying"
-                ? postRetryingIn(channel ? `#${channel}` : "the channel")
-                : sessionPostFailed(channel)}
+                  />
+                );
+              })}
+              {session.unreservedWork?.map((entry) => (
+                <WalkInRow
+                  key={entry.user_id}
+                  work={entry}
+                  open={workLink(entry.user_id)}
+                />
+              ))}
+            </SkateList>
+          )}
+          {refused &&
+          repost?.session === session &&
+          (failed || delivery === "retrying") ? (
+            <Notice tone={failed ? "error" : "warning"}>
+              {refused.message}
             </Notice>
+          ) : (
+            (delivery === "failed" || delivery === "retrying") && (
+              <Notice tone={delivery === "retrying" ? "warning" : "error"}>
+                {delivery === "retrying"
+                  ? postRetryingIn(channel ? `#${channel}` : "the channel")
+                  : sessionPostFailed(channel)}
+              </Notice>
+            )
           )}
           {!session.cancelled && (
             <div className="actions session-actions">
@@ -638,8 +716,18 @@ function SessionsContent({ data }: { data: Dashboard }) {
   };
   return (
     <>
+      <WorkStyles />
       <PageHeading title="Sessions">
-        {scheduler && (
+        {scheduler && !privateSessions && (
+          <Button
+            aria-haspopup="dialog"
+            disabled={write.isPending}
+            onClick={() => show({ kind: "import" })}
+          >
+            <Upload size={18} aria-hidden /> Import
+          </Button>
+        )}
+        {scheduler && privateSessions && (
           <PageActions
             primary={
               <Button
@@ -657,25 +745,80 @@ function SessionsContent({ data }: { data: Dashboard }) {
           </PageActions>
         )}
       </PageHeading>
-      {!privateSessions && receipt !== undefined && (
-        <Notice tone="success">{counted(receipt, "session")} scheduled.</Notice>
+      {scheduler && !privateSessions && (
+        <>
+          {receipt?.imported && scheduledReceipt}
+          <Schedule
+            key={receipt?.sequence ?? 0}
+            data={data}
+            now={now}
+            importing={false}
+            receipt={!receipt?.imported && scheduledReceipt}
+            onClose={() => show()}
+            save={(payload) => save(payload, "Sessions scheduled.")}
+            busy={write.isPending}
+            error={action ? null : write.error}
+          />
+        </>
       )}
-      {privateSessions &&
-        (data.sessions.length === 0 ? (
-          <Panel>
-            <Empty>No sessions scheduled.</Empty>
-          </Panel>
-        ) : (
-          <Panel className="session-list">
-            {upcoming.map(renderSession)}
-            {past.length > 0 && (
-              <>
-                {upcoming.length > 0 && <h2 className="session-group">Past</h2>}
-                {past.map(renderSession)}
-              </>
-            )}
-          </Panel>
-        ))}
+      {privateSessions && (
+        <>
+          {data.sessions.length > 0 && (
+            <FilterBar
+              search={{
+                value: term,
+                onChange: setTerm,
+                placeholder: "Search sessions",
+              }}
+              segment={{
+                label: "Session dates",
+                value: range,
+                onChange: (value) =>
+                  void navigate({
+                    to: "/sessions",
+                    search: scopedSearch(search, guild, {
+                      range: value === "all" ? undefined : value,
+                    }),
+                    replace: true,
+                    resetScroll: false,
+                  }),
+                options: [
+                  { value: "all", label: "All" },
+                  { value: "upcoming", label: "Upcoming" },
+                  { value: "past", label: "Past" },
+                ],
+              }}
+            />
+          )}
+          {refused &&
+            !data.sessions.some(
+              (session) => session.id === refused.session,
+            ) && <Notice tone="error">{refused.message}</Notice>}
+          {!upcoming.length && !past.length ? (
+            <Empty>
+              {term.trim()
+                ? "No matching sessions."
+                : range === "past"
+                  ? "No past sessions."
+                  : range === "upcoming"
+                    ? "No upcoming sessions."
+                    : "No sessions scheduled."}
+            </Empty>
+          ) : (
+            <Panel className="session-list">
+              {upcoming.map(renderSession)}
+              {past.length > 0 && (
+                <>
+                  {upcoming.length > 0 && (
+                    <h2 className="session-group">Past</h2>
+                  )}
+                  {past.map(renderSession)}
+                </>
+              )}
+            </Panel>
+          )}
+        </>
+      )}
       {action?.kind === "cancel" && (
         <ConfirmDialog
           title="Cancel session"
@@ -875,7 +1018,7 @@ function EditSession({
             required
           />
         </Field>
-        <Field label="Time" suffix={zoneLabel(zone, session.startsAt)}>
+        <Field label={`Time (${sessionZone(session.startsAt, zone)})`}>
           <input
             name="time"
             type="time"
@@ -943,13 +1086,12 @@ function Completion({
     cyclesPerBlade: number;
   }>();
   const [equipmentEpoch] = useState(data.equipment?.epoch);
-  const name = [
-    booking.player_number && `Jersey ${booking.player_number}`,
-    booking.player_name ?? booking.name,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const name = booking.player_name || booking.name;
   const changed = pairs > 0 && hollow !== booking.hollow_id;
+  const minimum = changed || booking.hollow_change ? HOLLOW_CHANGE_PASSES : 1;
+  const [draft, setDraft] = useState<string>();
+  const passes =
+    draft ?? String(Math.max(data.settings.cyclesPerBlade, minimum));
   function submit(event: FormEvent<HTMLFormElement>) {
     const values = formData(event);
     const payload = {
@@ -961,9 +1103,9 @@ function Completion({
       equipmentEpoch,
       actualHollow: hollow,
       pairs,
-      cyclesPerBlade: changed
-        ? Math.max(Number(values.get("cyclesPerBlade")), HOLLOW_CHANGE_PASSES)
-        : Number(values.get("cyclesPerBlade")),
+      cyclesPerBlade: pairs
+        ? Math.max(Number(values.get("cyclesPerBlade")), minimum)
+        : 0,
       note: values.get("note"),
       hollowChangeConfirmed: changed,
     };
@@ -986,71 +1128,67 @@ function Completion({
         </Button>
       }
     >
-      <div className="record">
-        <strong>{name}</strong>
-        <HollowValue id={booking.hollow_id} catalog={data.hollows} />
-      </div>
+      <WorkPlayer
+        name={name}
+        number={booking.player_number}
+        detail={booking.hollow_id && `${hollowLabel(booking.hollow_id)} booked`}
+      />
       <Form id="completion-form" className="stack" onSubmit={submit}>
-        <HollowSelect
-          label="Actual hollow"
-          catalog={data.hollows}
-          value={hollow}
-          onChange={setHollow}
-          disabled={busy}
-          required={pairs > 0}
-        />
-        <div className="form-grid completion-grid">
-          <Field label="Result">
-            <select
-              name="pairs"
-              value={pairs}
-              onChange={(e) => setPairs(Number(e.target.value))}
-            >
-              <option value="1">Sharpened</option>
-              <option value="0">Not sharpened</option>
-            </select>
-          </Field>
-          <Field label="Passes" suffix="per blade">
-            <input
-              name="cyclesPerBlade"
-              type="number"
-              min="1"
-              max="20"
-              defaultValue={
-                booking.hollow_change
-                  ? HOLLOW_CHANGE_PASSES
-                  : data.settings.cyclesPerBlade
-              }
-              required
-            />
-          </Field>
-        </div>
+        <Field label="Result">
+          <select
+            name="pairs"
+            value={pairs}
+            onChange={(e) => setPairs(Number(e.target.value))}
+            disabled={busy || correct}
+          >
+            <option value="1">Sharpened</option>
+            <option value="0">Not sharpened</option>
+          </select>
+        </Field>
+        {pairs > 0 && (
+          <WorkControls
+            catalog={data.hollows}
+            hollow={hollow}
+            busy={busy}
+            onHollow={(value) => {
+              setHollow(value);
+              if (
+                value !== booking.hollow_id &&
+                Number(passes) > 0 &&
+                Number(passes) < HOLLOW_CHANGE_PASSES
+              )
+                setDraft(String(HOLLOW_CHANGE_PASSES));
+            }}
+            minimum={minimum}
+            value={passes}
+            onPasses={setDraft}
+          />
+        )}
         <Field label="Note">
           <input name="note" maxLength={200} />
         </Field>
         {error && !confirm && <Notice tone="error">{error.message}</Notice>}
       </Form>
       {confirm && (
-        <ConfirmDialog
-          title="Hollow changed"
-          confirm={confirmPasses(confirm.cyclesPerBlade)}
-          cancel="Back"
+        <HollowConfirmation
+          name={name}
+          number={booking.player_number}
+          booked={booking.hollow_id}
+          actual={confirm.actualHollow}
+          passes={confirm.cyclesPerBlade}
           busy={busy}
           error={error}
           onClose={() => setConfirm(undefined)}
           onConfirm={() => void save(confirm)}
-        >
-          <div className="record">
-            <strong>{name}</strong>
-            <HollowValue id={confirm.actualHollow} catalog={data.hollows} />
-          </div>
-        </ConfirmDialog>
+        />
       )}
     </Modal>
   );
 }
 
 function Schedule({
+  now,
+  receipt,
   data,
   importing,
   onClose,
@@ -1059,6 +1197,8 @@ function Schedule({
   error,
 }: {
   data: Dashboard;
+  now?: number;
+  receipt?: ReactNode;
   importing: boolean;
   onClose: () => void;
   save: (payload: object) => Promise<void>;
@@ -1116,24 +1256,171 @@ function Schedule({
   }
   const lineError = invalid.startsWith("Line ") ? invalid : undefined;
   const formError = lineError ? undefined : invalid || error?.message;
+  const formId = importing ? "import-form" : "schedule-form";
+  const inline = now !== undefined;
+  const submitButton = (
+    <Button
+      variant="primary"
+      type="submit"
+      form={formId}
+      disabled={busy}
+      data-tour={inline ? "sessions-schedule" : undefined}
+    >
+      {inline && <Plus size={18} aria-hidden />}
+      {importing ? "Import" : "Schedule"}
+    </Button>
+  );
+  const sessionFields = (
+    <>
+      <Field label="Name" className="wide">
+        <input name="description" maxLength={200} required />
+      </Field>
+      <Field label="Date">
+        <input
+          name="date"
+          type="date"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+          required
+        />
+      </Field>
+      <Field label={`Time (${scheduleZone(timeZone, date)})`}>
+        <input name="time" type="time" required />
+      </Field>
+      <Field
+        label="Slots"
+        suffix={inline ? `of ${data.settings.maxSlots}` : undefined}
+      >
+        <input
+          name="slots"
+          type="number"
+          min="1"
+          max={data.settings.maxSlots}
+          defaultValue={Math.min(8, data.settings.maxSlots)}
+          required
+        />
+      </Field>
+    </>
+  );
+  const post = (
+    <Field label="Post" suffix="days before">
+      <input
+        name="daysBefore"
+        type="number"
+        min="0"
+        max="60"
+        defaultValue={data.settings.announcementDaysBefore}
+        required
+      />
+    </Field>
+  );
+  const recurrence = (
+    <RepeatFields rule={repeat} date={date} onChange={setRepeat} />
+  );
+  const destination = (
+    <>
+      <Field label="Channel" className={importing ? "" : "wide"}>
+        <Options
+          name="channelId"
+          options={data.channels}
+          empty="Default channel"
+          defaultValue={data.settings.announcementChannelId}
+        />
+      </Field>
+      {!importing && (
+        <details className="priority wide">
+          <summary>
+            <ChevronRight size={16} className="disclosure-icon" aria-hidden />{" "}
+            Priority booking
+          </summary>
+          <div className="sched-grid disclosure-body">
+            <Field label="Role">
+              <Options
+                name="priorityRoleId"
+                options={data.roles}
+                empty="None"
+                defaultValue={data.settings.priorityRoleId}
+              />
+            </Field>
+            <Field
+              label={`Opens (${scheduleZone(timeZone)})`}
+              className="wide-narrow"
+            >
+              <input name="publicAt" type="datetime-local" />
+            </Field>
+          </div>
+        </details>
+      )}
+    </>
+  );
+  const failure = formError && (
+    <div className="wide">
+      <Notice tone="error">{formError}</Notice>
+    </div>
+  );
+  if (inline) {
+    const today = gameDateTime(now, timeZone).toPlainDate();
+    const days = Array.from({ length: 7 }, (_, index) =>
+      today.add({ days: index }),
+    );
+    const range = new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone,
+    }).formatRange(
+      today.toZonedDateTime(timeZone).epochMilliseconds,
+      today.add({ days: 6 }).toZonedDateTime(timeZone).epochMilliseconds,
+    );
+    return (
+      <Form
+        id={formId}
+        className="schedule-start"
+        aria-label="Schedule session"
+        onSubmit={submit}
+      >
+        <Panel title={range}>
+          <div className="schedule-days">
+            {days.map((day) => (
+              <Button
+                key={day.toString()}
+                aria-label={dayButtonLabel(day)}
+                aria-pressed={date === day.toString()}
+                onClick={() => setDate(day.toString())}
+              >
+                <DayBlock
+                  weekday={weekday(day)}
+                  date={day.day}
+                  today={day.equals(today)}
+                />
+              </Button>
+            ))}
+          </div>
+          <div className="sched-grid">
+            {sessionFields}
+            {recurrence}
+          </div>
+        </Panel>
+        <section className="schedule-posting stack" aria-label="Booking post">
+          <h2>Booking post</h2>
+          <div className="schedule-options stack">
+            {post}
+            {destination}
+          </div>
+          {failure ?? receipt}
+          {submitButton}
+        </section>
+      </Form>
+    );
+  }
   return (
     <Modal
       title={importing ? "Import schedule" : "Schedule session"}
       onClose={onClose}
       busy={busy}
       wide
-      footer={
-        <Button
-          variant="primary"
-          type="submit"
-          form="schedule-form"
-          disabled={busy}
-        >
-          {importing ? "Import" : "Schedule"}
-        </Button>
-      }
+      footer={submitButton}
     >
-      <Form id="schedule-form" className="sched-grid" onSubmit={submit}>
+      <Form id={formId} className="sched-grid" onSubmit={submit}>
         {importing ? (
           <Field label="Sessions" className="wide" error={lineError}>
             <textarea
@@ -1144,95 +1431,12 @@ function Schedule({
             />
           </Field>
         ) : (
-          <>
-            <Field label="Name" className="wide">
-              <input name="description" maxLength={200} required />
-            </Field>
-            <Field label="Date">
-              <input
-                name="date"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Time" suffix={zoneLabel(timeZone)}>
-              <input name="time" type="time" required />
-            </Field>
-            <Field label="Slots">
-              <input
-                name="slots"
-                type="number"
-                min="1"
-                max={data.settings.maxSlots}
-                defaultValue={Math.min(8, data.settings.maxSlots)}
-                required
-              />
-            </Field>
-            <Field label="Post" suffix="days before">
-              <input
-                name="daysBefore"
-                type="number"
-                min="0"
-                max="60"
-                defaultValue={data.settings.announcementDaysBefore}
-                required
-              />
-            </Field>
-            <RepeatFields rule={repeat} date={date} onChange={setRepeat} />
-          </>
+          sessionFields
         )}
-        {importing && (
-          <Field label="Post" suffix="days before">
-            <input
-              name="daysBefore"
-              type="number"
-              min="0"
-              max="60"
-              defaultValue={data.settings.announcementDaysBefore}
-              required
-            />
-          </Field>
-        )}
-        <Field label="Channel" className={importing ? "" : "wide"}>
-          <Options
-            name="channelId"
-            options={data.channels}
-            empty="Default channel"
-            defaultValue={data.settings.announcementChannelId}
-          />
-        </Field>
-        {!importing && (
-          <details className="priority wide">
-            <summary>
-              <ChevronRight size={16} className="disclosure-icon" aria-hidden />{" "}
-              Priority booking
-            </summary>
-            <div className="sched-grid disclosure-body">
-              <Field label="Role">
-                <Options
-                  name="priorityRoleId"
-                  options={data.roles}
-                  empty="None"
-                  defaultValue={data.settings.priorityRoleId}
-                />
-              </Field>
-              <Field
-                label="Opens"
-                suffix={zoneLabel(timeZone)}
-                className="wide-narrow"
-              >
-                <input name="publicAt" type="datetime-local" />
-              </Field>
-            </div>
-          </details>
-        )}
-        {formError && (
-          <div className="wide">
-            <Notice tone="error">{formError}</Notice>
-          </div>
-        )}
+        {post}
+        {!importing && recurrence}
+        {destination}
+        {failure}
       </Form>
     </Modal>
   );

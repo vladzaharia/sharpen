@@ -13,7 +13,7 @@ import { escapeMarkdown, richMessage } from "../discord-layout";
 import { jerseyEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { AllowedMentions, Message, MessageRows } from "../protocol";
-import { type CardGame, GAME_SQL, gameName } from "./card";
+import { type CardGame, GAME_SQL, gameExtrasRows, gameName } from "./card";
 import {
   applyGamedayOp,
   type GamedayCaller,
@@ -25,6 +25,7 @@ import { type GameRow, onChanged } from "./games";
 import { effectiveScope } from "./league/jobs";
 import { sheetKeyOf } from "./league/sheet-key";
 import { gameSeasonStarted, quietTimes } from "./posts";
+import { type GoalRow, teamGoals } from "./scoring";
 import { gameStats } from "./stats";
 import { gameStatsButton, myStatsButton } from "./stats-discord";
 import { quietAdjust } from "./timing";
@@ -69,6 +70,7 @@ type Goal = {
   assists: string[];
 };
 type Player = {
+  personId: string | null;
   name: string;
   number: string;
   goalie: boolean;
@@ -99,6 +101,7 @@ export function sheetOf(sql: Sql, game: ResultGame): Sheet | null {
   for (const row of sql
     .exec<{
       player_ref: string;
+      linked_id: string | null;
       league_team_ref: string;
       sheet_name: string;
       sheet_number: string;
@@ -109,13 +112,18 @@ export function sheetOf(sql: Sql, game: ResultGame): Sheet | null {
       saves: number | null;
       goals_against: number | null;
     }>(
-      "SELECT * FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? ORDER BY player_ref",
+      `SELECT s.*, COALESCE(l.person_id, s.person_id) AS linked_id
+       FROM game_player_stats s
+       LEFT JOIN player_league_links l ON l.provider = s.provider AND l.league_ref = s.league_ref
+         AND l.player_ref = s.player_ref AND l.conflict IS NULL
+       WHERE s.provider = ? AND s.league_ref = ? AND s.game_ref = ? ORDER BY s.player_ref`,
       provider,
       leagueRef,
       gameRef,
     )
     .toArray())
     players.set(row.player_ref, {
+      personId: row.linked_id,
       name: row.sheet_name,
       number: row.sheet_number,
       goalie: row.goalie === 1,
@@ -444,7 +452,7 @@ export function finalCard(core: Core, game: CardGame): Message | null {
   return richMessage(
     gameName(full),
     [head, ...(tail ? [tail] : [])],
-    finishedRow(withSheet(sql, full.id)),
+    [...finishedRow(withSheet(sql, full.id)), ...gameExtrasRows(core, full.id)],
     [],
     GREEN,
   );
@@ -466,20 +474,17 @@ export function mvpNames(sql: Sql, gameIds: readonly string[]) {
 }
 
 /** What the Game page's Result panel lists beside the score: the MVP and our goals, in plain words (no mentions). */
-export function resultSummary(sql: Sql, gameId: string) {
+export function resultSummary(sql: Sql, gameId: string, viewer?: string) {
   const game = resultGame(sql, gameId);
   if (!game)
     return {
       mvp: null,
       goals: [] as string[],
+      goalRows: [] as GoalRow[],
       score: null as ReturnType<typeof scoreWords>,
     };
   const mvp = mvpOf(sql, gameId);
-  const sheet = sheetOf(sql, game);
-  const name = (ref: string | null) =>
-    (ref && sheet?.players.get(ref)?.name) ||
-    ref?.replace(/^name:/, "") ||
-    "Unknown";
+  const goalRows = isFinal(game) ? teamGoals(sheetOf(sql, game), viewer) : [];
   return {
     score: scoreWords(game),
     mvp: mvp
@@ -487,11 +492,18 @@ export function resultSummary(sql: Sql, gameId: string) {
           .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", mvp)
           .toArray()[0]?.name ?? null)
       : null,
-    goals: (sheet?.goals ?? [])
-      .filter((goal) => goal.ours)
-      .map((goal) =>
-        `${PERIOD_WORD[goal.period] ?? ""}${goal.clock ? ` ${goal.clock}` : ""} ${name(goal.scorer)}${goal.assists.length ? ` (${goal.assists.map(name).join(", ")})` : ""}`.trim(),
-      ),
+    goalRows,
+    goals: goalRows.map((goal) => {
+      const period = goal.overtime ? "OT" : (goal.period ?? "");
+      return [
+        PERIOD_WORD[period],
+        goal.time,
+        goal.scorer,
+        goal.assists.length ? `(${goal.assists.join(", ")})` : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+    }),
   };
 }
 

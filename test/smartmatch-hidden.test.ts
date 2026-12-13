@@ -489,6 +489,10 @@ async function readsOf(
     add("gameday home", await safe(() => server.gamedayHome(who, "t1")), [
       "$.view.today.method",
     ]);
+    add(
+      "gameday calendar",
+      await safe(() => server.gamedayCalendar(who, { team: "t1" })),
+    );
     add("gameday players", await safe(() => server.gamedayPlayers(who, "t1")));
     add("gameday subs", await safe(() => server.gamedaySubs(who, team)));
     add(

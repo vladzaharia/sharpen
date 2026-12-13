@@ -1,5 +1,26 @@
-import type { Choice } from "./client";
-import { Field, Options } from "./ui";
+import { Minus, Plus, X } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { confirmPasses, cycles, PASSES_PER_BLADE } from "../src/copy";
+import { hollowLabel } from "../src/hollows";
+import { ringCycles } from "../src/sharpening/work";
+import { JerseyDisc, useChangeMotion } from "./brand";
+import type { Choice, Hollow } from "./client";
+import styles from "./session-work.css?url";
+import {
+  Button,
+  ConfirmDialog,
+  Field,
+  HollowSelect,
+  IconButton,
+  Options,
+  RingImage,
+  Sheet,
+  StatusBadge,
+} from "./ui";
+
+export function WorkStyles() {
+  return <link rel="stylesheet" href={styles} precedence="work" />;
+}
 
 export type WorkTarget = { kind: "adhoc" } | { kind: "event"; id: string };
 
@@ -14,7 +35,7 @@ export function WorkChoice({
 }) {
   return (
     <>
-      <fieldset className="work-choice">
+      <fieldset className="work-choice work-purpose">
         <legend>Sharpening for</legend>
         <label className="work-option">
           <input
@@ -60,5 +81,359 @@ export function WorkChoice({
         </Field>
       )}
     </>
+  );
+}
+
+type Skater = { name: string; number?: string | null };
+
+/** The form owns the draft. Only its presentation changes with the roster width. */
+export function WorkPane({
+  inline,
+  title,
+  heading,
+  player,
+  profile,
+  busy,
+  onClose,
+  children,
+  footer,
+}: {
+  inline: boolean;
+  title: string;
+  heading: string;
+  player?: ReactNode;
+  profile?: ReactNode;
+  busy?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const previous = useRef(inline);
+  useLayoutEffect(() => {
+    // The drawer's focus trap goes away when the same edit becomes inline.
+    if (inline && !previous.current && document.activeElement === document.body)
+      panel.current?.focus();
+    previous.current = inline;
+  }, [inline]);
+  if (!inline)
+    return (
+      <Sheet
+        title={title}
+        className="work-sheet"
+        titleContent={
+          <div className="scan-title">
+            <h2>{heading}</h2>
+            {profile}
+          </div>
+        }
+        onClose={onClose}
+        busy={busy}
+        footer={footer}
+      >
+        {player}
+        {children}
+      </Sheet>
+    );
+  return (
+    <section
+      ref={panel}
+      aria-label={title}
+      className="work-pane stack"
+      tabIndex={-1}
+    >
+      <header className="work-pane__heading">
+        {player ?? <h2>{heading}</h2>}
+        {profile}
+        <IconButton
+          label="Close"
+          variant="quiet"
+          disabled={busy}
+          onClick={onClose}
+        >
+          <X size={19} aria-hidden />
+        </IconButton>
+      </header>
+      {children}
+      {footer && <footer className="scan-submit">{footer}</footer>}
+    </section>
+  );
+}
+
+export function WorkPlayer({
+  name,
+  number,
+  detail,
+  outcome,
+  prominent,
+}: Skater & {
+  detail?: ReactNode;
+  outcome?: "sharpened" | "not-sharpened";
+  prominent?: boolean;
+}) {
+  const motion = useChangeMotion<HTMLSpanElement>(outcome, "receipt");
+  return (
+    <div className="work-player" data-prominent={prominent || undefined}>
+      {number && <JerseyDisc number={number} size={prominent ? 48 : 32} />}
+      <div>
+        <strong>{name}</strong>
+        {detail && <div className="muted">{detail}</div>}
+      </div>
+      {outcome && (
+        <span ref={motion}>
+          <StatusBadge status={outcome} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Receipts use saved quantities, including legacy multiple pairs. */
+export function WorkFacts({
+  booked,
+  actual,
+  passes,
+  pairs,
+  usage,
+}: {
+  booked?: string | null;
+  actual?: string | null;
+  passes?: number | null;
+  pairs?: number | null;
+  usage: number | null;
+}) {
+  const ref = useChangeMotion<HTMLElement>(usage ?? "unknown", "count");
+  return (
+    <dl className="work-facts">
+      {booked && (
+        <div>
+          <dt>Booked</dt>
+          <dd>{hollowLabel(booked)}</dd>
+        </div>
+      )}
+      {actual && (
+        <div>
+          <dt>Actual hollow</dt>
+          <dd>{hollowLabel(actual)}</dd>
+        </div>
+      )}
+      {passes !== undefined && (
+        <div>
+          <dt>{PASSES_PER_BLADE}</dt>
+          <dd>{passes ?? "Unknown"}</dd>
+        </div>
+      )}
+      {pairs != null && pairs > 1 && (
+        <div>
+          <dt>Pairs</dt>
+          <dd>{pairs}</dd>
+        </div>
+      )}
+      <div>
+        <dt>Ring usage</dt>
+        <dd ref={ref}>{usage === null ? "Unknown" : cycles(usage)}</dd>
+      </div>
+    </dl>
+  );
+}
+
+type PassProps = {
+  value: string;
+  minimum: number;
+  busy?: boolean;
+  onPasses: (passes: string) => void;
+};
+
+function PassInput({
+  value,
+  minimum,
+  busy,
+  onPasses,
+  ...a11y
+}: PassProps & {
+  id?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+}) {
+  const count = Number(value);
+  const step = (delta: number) =>
+    onPasses(
+      String(Math.min(20, Math.max(minimum, Math.trunc(count) + delta))),
+    );
+  return (
+    <div className="pass-input">
+      <Button
+        aria-label="Decrease passes"
+        disabled={busy || count <= minimum}
+        onClick={() => step(-1)}
+      >
+        <Minus size={18} aria-hidden />
+      </Button>
+      <input
+        {...a11y}
+        type="number"
+        name="cyclesPerBlade"
+        inputMode="numeric"
+        min={minimum}
+        max="20"
+        value={value}
+        required
+        disabled={busy}
+        onChange={(event) => onPasses(event.target.value)}
+        onBlur={() => {
+          if (Number.isInteger(count) && count > 0 && count < minimum)
+            onPasses(String(minimum));
+        }}
+      />
+      <Button
+        aria-label="Increase passes"
+        disabled={busy || count >= 20}
+        onClick={() => step(1)}
+      >
+        <Plus size={18} aria-hidden />
+      </Button>
+    </div>
+  );
+}
+
+export function PassField(props: PassProps) {
+  return (
+    <Field label={PASSES_PER_BLADE}>
+      <PassInput {...props} />
+    </Field>
+  );
+}
+
+function ScanRing({ ring }: { ring?: Hollow }) {
+  const ref = useChangeMotion<HTMLElement>(ring?.id, "receipt");
+  if (!ring) return <span>Choose hollow</span>;
+  return (
+    <span className="scan-ring">
+      <RingImage ring={ring} size={56} />
+      <span>
+        <strong ref={ref}>{ring.label.replace(/"( FIRE)?$/, "″")}</strong>
+        <span>{ring.kind} ring</span>
+      </span>
+    </span>
+  );
+}
+
+export function WorkControls({
+  catalog,
+  hollow,
+  onHollow,
+  identify = false,
+  ready = true,
+  label = "Actual hollow",
+  pairs,
+  ring,
+  ...passes
+}: PassProps & {
+  catalog: Hollow[];
+  hollow: string;
+  onHollow: (value: string) => void;
+  identify?: boolean;
+  ready?: boolean;
+  label?: string;
+  pairs?: { value: string; onChange: (value: string) => void };
+  ring?: { remaining: number };
+}) {
+  const count = Number(passes.value);
+  const quantity = pairs ? Number(pairs.value) : 1;
+  const valid =
+    Number.isInteger(count) &&
+    count >= passes.minimum &&
+    count <= 20 &&
+    Number.isInteger(quantity) &&
+    quantity >= 1 &&
+    quantity <= 10000;
+  const usage = valid ? ringCycles(count, quantity) : null;
+  const motion = useChangeMotion<HTMLSpanElement>(usage ?? "unknown", "count");
+  const stock = useChangeMotion<HTMLSpanElement>(ring?.remaining, "count");
+  return (
+    <section className="work-controls" aria-label="Sharpening instructions">
+      <HollowSelect
+        label={label}
+        catalog={catalog}
+        value={hollow}
+        onChange={onHollow}
+        renderValue={
+          identify
+            ? (id) => <ScanRing ring={catalog.find((item) => item.id === id)} />
+            : undefined
+        }
+        required
+        disabled={passes.busy}
+      />
+      {pairs && (
+        <Field label="Pairs">
+          <input
+            type="number"
+            name="uses"
+            inputMode="numeric"
+            min="1"
+            max="10000"
+            value={pairs.value}
+            onChange={(event) => pairs.onChange(event.target.value)}
+            disabled={passes.busy}
+            required
+          />
+        </Field>
+      )}
+      {ready && <PassField {...passes} />}
+      {ready &&
+        (ring ? (
+          <div className="work-context work-usage">
+            <span ref={motion}>
+              {usage === null ? "Usage unknown" : cycles(usage)}
+            </span>
+            <span ref={stock}>{ring.remaining} left on ring</span>
+          </div>
+        ) : (
+          <WorkFacts usage={usage} />
+        ))}
+    </section>
+  );
+}
+
+export function HollowConfirmation({
+  name,
+  number,
+  booked,
+  actual,
+  passes,
+  detail,
+  onConfirm,
+  onClose,
+  busy,
+  error,
+}: Skater & {
+  booked?: string;
+  actual: string;
+  passes: number;
+  detail?: string;
+  onConfirm: () => void;
+  onClose: () => void;
+  busy: boolean;
+  error: Error | null;
+}) {
+  return (
+    <ConfirmDialog
+      title="Hollow changed"
+      confirm={confirmPasses(passes)}
+      cancel="Back"
+      busy={busy}
+      error={error}
+      onClose={onClose}
+      onConfirm={onConfirm}
+    >
+      <WorkPlayer name={name} number={number} detail={detail} />
+      <WorkFacts
+        booked={booked}
+        actual={actual}
+        passes={passes}
+        usage={ringCycles(passes)}
+      />
+    </ConfirmDialog>
   );
 }

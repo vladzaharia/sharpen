@@ -1397,7 +1397,9 @@ describe("player actions", () => {
       personId: "other",
       discordId: people.other.id,
     });
-    expect(out).toHaveProperty("result");
+    expect(out).toEqual({
+      result: { going: true, goalies: 0, mine: true, as: null },
+    });
     const going = await inServer((sql) =>
       sql
         .exec<{ user_id: string }>("SELECT user_id FROM sp_going")

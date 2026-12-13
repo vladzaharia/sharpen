@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fixtureMedia } from "../browser-media.mjs";
+import { assertTouchLink, fixtureMedia } from "../browser-media.mjs";
 import {
   mockPlayer,
   PINNED_NOW,
@@ -10,11 +10,16 @@ import {
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
 
-// bypassCSP: the preview is a Vite dev server, which injects imported CSS as style elements the page policy refuses.
-async function open(browser, origin, width, initial) {
+async function open(
+  browser,
+  origin,
+  width,
+  initial,
+  timezoneId = "America/Los_Angeles",
+) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
+    timezoneId,
   });
   const page = await context.newPage();
   await fixtureMedia(page);
@@ -128,7 +133,10 @@ export default async function ({ browser, origin, output }) {
         await page.locator(".player-sharp__when").first().waitFor();
         // Every open session shows; the one I hold is the card above, not a row.
         assert.equal(await page.getByText("Blue Team vs Wolves").count(), 1);
-        assert.equal(await page.getByText("Tuesday").count(), 1);
+        await assertTouchLink(
+          page.locator(".player-sharp__opening a.player-teams").first(),
+        );
+        assert.equal(await page.getByText("Open skate").count(), 1);
         assert.equal(await page.getByText("1 slot left").count(), 1);
         assert.equal(await page.getByText("3 slots left").count(), 1);
         assert.equal(await page.getByText("Full", { exact: true }).count(), 1);
@@ -138,11 +146,22 @@ export default async function ({ browser, origin, output }) {
         );
         const reserve = page.getByRole("button", { name: "Reserve" });
         assert.equal(await reserve.count(), 4);
-        // Soonest first: Closed, the game's session, Tuesday, Full.
+        // Soonest first: Closed, the game's session, Open skate, Full.
         assert.equal(await reserve.nth(0).isDisabled(), true);
         assert.equal(await reserve.nth(1).isEnabled(), true);
         assert.equal(await reserve.nth(2).isEnabled(), true);
         assert.equal(await reserve.nth(3).isDisabled(), true);
+        const next = page.getByRole("region", { name: "My next slot" });
+        assert.equal(
+          await next.getByRole("img", { name: "12:10 PM" }).count(),
+          1,
+        );
+        assert.equal(
+          await next.evaluate((node) => getComputedStyle(node).borderTopWidth),
+          "0px",
+        );
+        assert.match(await next.textContent(), /12:10\s*PM PT/);
+        assert.equal(await page.locator(".calendar-visitor").count(), 0);
         // My slot: number, hollow, Change and Cancel.
         await page.getByText("Slot 3").waitFor();
         await page.getByText("Sharpened last").waitFor();
@@ -187,6 +206,79 @@ export default async function ({ browser, origin, output }) {
     }
   }
 
+  // The session starts Friday. My second slot and the device clock are on Saturday.
+  const startsAt = Date.parse("2026-12-12T07:58:00Z") / 1000;
+  const sharpening = sharpeningPayload(now);
+  const mine = sharpening.reservations[0];
+  Object.assign(mine, { slot: 2, startsAt, at: startsAt + 300, change: false });
+  sharpening.sessions.find((s) => s.id === mine.sessionId).startsAt = startsAt;
+  sharpening.current = sharpening.saved;
+  const traveller = await open(
+    browser,
+    origin,
+    390,
+    {
+      now,
+      sharpening,
+      enabledModules: ["sharpening"],
+    },
+    "America/New_York",
+  );
+  try {
+    const { page, state } = traveller;
+    await page.goto(playerUrl(origin, "/sharpening"), {
+      waitUntil: "domcontentloaded",
+    });
+    const next = page.getByRole("region", { name: "My next slot" });
+    const dialog = page.getByRole("dialog");
+    const checkSlot = async (where) => {
+      const text = await where.textContent();
+      assert.match(text, /Sat Dec 12/);
+      assert.match(text, /12:03\s*AM PT/);
+      assert.match(text, /Sat 3:03\s*AM EST/);
+    };
+    await checkSlot(next);
+    await next.getByRole("button", { name: "Cancel" }).click();
+    await checkSlot(dialog);
+    await dialog.getByRole("button", { name: "Keep slot" }).click();
+    await next.getByRole("button", { name: "Change" }).click();
+    await page.getByRole("dialog", { name: "Change reservation" }).waitFor();
+    await checkSlot(dialog);
+    await dialog.getByRole("combobox", { name: "Hollow", exact: true }).click();
+    await page.getByRole("option", { name: '1/2"' }).click();
+    await dialog.getByText("Fri Dec 11 · 11:58 PM PT").waitFor();
+    await dialog.getByText("Sat 2:58 AM EST").waitFor();
+    state.onReserve = () => {
+      state.profileExtra = {
+        reservations: [
+          {
+            session_id: mine.sessionId,
+            slot: 2,
+            description: "Late skate",
+            starts_at: startsAt + 600,
+            session_starts_at: startsAt,
+            hollow_change: 1,
+            hollow_id: "radius-1_2",
+          },
+        ],
+      };
+    };
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await page.getByText("Reservation updated for Fri 11:58 PM PT.").waitFor();
+    const saved = state.actions.filter(({ action }) => action === "reserve");
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].sessionId, mine.sessionId);
+    assert.equal(saved[0].changeConfirmed, true);
+    assert.equal(state.sharpening.reservations.length, 1);
+    await next.getByText("Sat 2:58 AM EST").waitFor();
+    await page.getByRole("link", { name: "Profile", exact: true }).click();
+    const booking = page.locator(".reservation-row", { hasText: "Late skate" });
+    await booking.getByText("Fri Dec 11 · 11:58 PM PT").waitFor();
+    await booking.getByText("Sat 2:58 AM EST").waitFor();
+  } finally {
+    await traveller.context.close();
+  }
+
   // Every write from the phone and from a desktop: reserve, cancel, request, withdraw.
   for (const width of widths) {
     const { page, state, context } = await open(browser, origin, width, {
@@ -217,6 +309,7 @@ export default async function ({ browser, origin, output }) {
 
     // Reserve. Opening the layer reserves nothing.
     await reserveGame().click();
+    await page.getByRole("dialog", { name: "Reserve slot" }).waitFor();
     await dialog.getByText("Hollow on skates").waitFor();
     assert.equal(wrote("reserve").length, 0);
     // The saved hollow differs from the one on the skates: the change and its cost show.
@@ -243,7 +336,7 @@ export default async function ({ browser, origin, output }) {
     await dialog
       .getByRole("button", { name: "Confirm reservation" })
       .dispatchEvent("click");
-    await page.getByText(/^Reserved \w{3} \d{1,2}:\d{2} [AP]M\.$/).waitFor();
+    await page.getByText("Reserved Sun 12 PM PT.").waitFor();
     await gone();
     const sent = wrote("reserve").at(-1);
     assert.equal(sent.sessionId, "s-game");
@@ -261,7 +354,11 @@ export default async function ({ browser, origin, output }) {
 
     // Change reopens the layer for that session with its hollow.
     await page.getByRole("button", { name: "Change" }).first().click();
+    await page.getByRole("dialog", { name: "Change reservation" }).waitFor();
+    await dialog.getByRole("button", { name: "Save changes" }).waitFor();
+    await page.getByText(/^Reserved /).waitFor({ state: "hidden" });
     await dialog.getByText("Hollow on skates").waitFor();
+    await shot("change");
     await dialog.getByRole("button", { name: "Go back" }).click();
     await gone();
 

@@ -1,10 +1,10 @@
 import {
   BookOpen,
+  CalendarDays,
   Globe,
   History,
   IdCard,
   LayoutDashboard,
-  ListChecks,
   MessageSquare,
   Radius,
   ScanLine,
@@ -31,7 +31,7 @@ export const scan = {
 export const sessions = {
   to: "/sessions",
   label: "Sessions",
-  icon: ListChecks,
+  icon: CalendarDays,
 } as const;
 export const people = {
   to: "/profiles",
@@ -252,28 +252,45 @@ export function operatorGroups({
   return groups;
 }
 
-/** Destinations in the order a phone's tab bar prefers them: Team management before Sharpening. */
+/** Keep the next game and session one tap away. Fill open spaces from the viewer's other grants. */
 const TAB_ORDER: readonly NavItem[] = [
-  games,
-  players,
   overview,
-  scan,
+  games,
   sessions,
+  scan,
+  players,
   hollows,
+  teams,
+  settings,
+  syncHistory,
 ];
-/** How many destinations get a tab; More is the last one. */
-export const PHONE_TABS = 4;
 
-/** Splits a menu for a phone: the top destinations for the tab bar and the groups left for More. */
-export function phoneTabs(groups: readonly NavGroup[]): {
+/** The full header makes the club directory and settings directly available. */
+const HEADER_ORDER: readonly NavItem[] = [
+  overview,
+  games,
+  sessions,
+  teams,
+  people,
+  settings,
+  scan,
+  players,
+  hollows,
+  requests,
+  syncHistory,
+];
+
+export function dashboardTabs(
+  groups: readonly NavGroup[],
+  wide = false,
+): {
   tabs: NavItem[];
   rest: NavGroup[];
 } {
   const present = new Set(groups.flatMap((group) => group.items));
-  const tabs = TAB_ORDER.filter((item) => present.has(item)).slice(
-    0,
-    PHONE_TABS,
-  );
+  const tabs = (wide ? HEADER_ORDER : TAB_ORDER)
+    .filter((item) => present.has(item))
+    .slice(0, wide ? 7 : 4);
   const rest = groups
     .map((group) => ({
       ...group,
@@ -292,7 +309,7 @@ const ALSO_UNDER: Record<string, readonly string[]> = {
 /** Destinations whose path also holds other destinations: My apps at /apps holds Scan at /apps/sharpening. */
 const EXACT_ONLY = new Set(["/apps"]);
 
-/** Whether a destination is the current page, on its own path or any page under it. The sidebar, the tab bar and More all use this one answer. */
+/** Whether a destination is the current page, on its own path or any page under it. The tab bar and More all use this one answer. */
 export function isCurrent(to: string, pathname: string): boolean {
   const owns = (path: string) =>
     path === "/"

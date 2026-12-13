@@ -212,7 +212,8 @@ export async function run(h, size) {
     const SAVING = "Your last change is still being saved.";
     await control.waitFor();
     assert.equal(await control.getAttribute("aria-checked"), "true");
-    assert.equal(await line.textContent(), HONE);
+    assert.equal(await control.getAttribute("aria-description"), HONE);
+    assert.equal(await line.isVisible(), false);
     assert.equal(
       await t.page
         .getByRole("button", { name: "About lineup methods" })
@@ -224,9 +225,15 @@ export async function run(h, size) {
       await control.locator(".method-switch-side").allTextContents(),
       ["Hone", "Traditional"],
     );
-    await control
-      .locator("img.method-switch-mark")
-      .evaluate((mark) => mark.decode());
+    const honeMark = control.locator("img.method-switch-mark");
+    await honeMark.evaluate((mark) => mark.decode());
+    assert.equal(
+      await honeMark.getAttribute("src"),
+      "/app-icons/gameday/hone-mono.svg",
+    );
+    const honeOpacity = () =>
+      honeMark.evaluate((mark) => getComputedStyle(mark).opacity);
+    assert.equal(await honeOpacity(), "1");
     const geometry = await t.page.evaluate(() => {
       const box = (el) => el.getBoundingClientRect();
       const c = document.querySelector(".method-switch-control");
@@ -244,12 +251,19 @@ export async function run(h, size) {
         marks,
         cursor: getComputedStyle(c).cursor,
         radius: getComputedStyle(c).borderRadius,
+        sharedRadius: getComputedStyle(c).getPropertyValue("--radius-control"),
+        control: document
+          .querySelector(".app-header .button")
+          .getBoundingClientRect().height,
         thumbHeight: box(c.querySelector(".method-switch-thumb")).height,
       };
     });
-    assert.equal(geometry.height, 56);
-    assert.equal(geometry.radius, "28px");
-    assert.equal(geometry.thumbHeight, 48);
+    assert.equal(geometry.height, geometry.control + 8);
+    assert.equal(
+      parseFloat(geometry.radius),
+      parseFloat(geometry.sharedRadius) + 4,
+    );
+    assert.equal(geometry.thumbHeight, geometry.control);
     assert.equal(Math.round(geometry.width), Math.round(geometry.parent));
     assert.ok(
       Math.abs(geometry.halves[0] - geometry.halves[1]) < 1,
@@ -262,10 +276,11 @@ export async function run(h, size) {
     assert.equal(geometry.cursor, "pointer");
     const place = async () => ({
       control: await control.boundingBox(),
-      line: await line.boundingBox(),
+      filters: await t.page
+        .getByRole("group", { name: "Show", exact: true })
+        .boundingBox(),
     });
     const before = await place();
-    const lineHeight = before.line.height;
     const thumbLeft = () =>
       t.page.evaluate(
         () =>
@@ -296,7 +311,9 @@ export async function run(h, size) {
       () => !document.querySelector(".method-switch[data-queued]"),
     );
     await control.and(t.page.locator("[aria-checked=false]")).waitFor();
-    assert.equal(await line.textContent(), TRADITIONAL);
+    assert.equal(await honeOpacity(), "0.7");
+    assert.equal(await control.getAttribute("aria-description"), TRADITIONAL);
+    assert.equal(await line.isVisible(), false);
     await t.page.waitForTimeout(400);
     assert.ok((await thumbLeft()) > thumbHone + 20, "the thumb did not slide");
     const after = await places();
@@ -331,13 +348,19 @@ export async function run(h, size) {
       () => !document.querySelector(".method-switch[data-queued]"),
     );
     assert.equal(await control.getAttribute("aria-checked"), "true");
-    assert.equal(await line.textContent(), HONE);
+    assert.equal(await control.getAttribute("aria-description"), HONE);
+    assert.equal(await line.isVisible(), false);
     // Offline: the choice shows at once, the switch holds still and says why, and the change goes out on reconnect.
     await t.context.setOffline(true);
     await control.click({ position: { x: 20, y: 28 } });
     await t.page.locator(".method-switch[data-queued]").waitFor();
     assert.equal(await control.getAttribute("aria-checked"), "false");
     assert.equal(await control.getAttribute("aria-disabled"), "true");
+    assert.equal(
+      await control.getAttribute("aria-describedby"),
+      "method-switch-line",
+    );
+    assert.equal(await line.isVisible(), true);
     assert.equal(await line.textContent(), SAVING);
     assert.deepEqual(
       await control.locator(".method-switch-side").allTextContents(),
@@ -361,8 +384,7 @@ export async function run(h, size) {
     );
     const held = await place();
     assert.equal(held.control.height, before.control.height);
-    assert.equal(held.line.height, lineHeight, "line height changed");
-    assert.equal(held.line.y, before.line.y, "line moved while held");
+    assert.deepEqual(held.filters, before.filters, "filters moved while held");
     assert.equal(
       await control.evaluate((el) => getComputedStyle(el).cursor),
       "not-allowed",
@@ -394,8 +416,9 @@ export async function run(h, size) {
       () => !document.querySelector(".method-switch[data-queued]"),
     );
     assert.equal(await control.getAttribute("aria-checked"), "false");
-    assert.equal(await line.textContent(), TRADITIONAL);
-    assert.equal((await place()).line.height, lineHeight);
+    assert.equal(await control.getAttribute("aria-description"), TRADITIONAL);
+    assert.equal(await line.isVisible(), false);
+    assert.deepEqual((await place()).filters, before.filters);
     await shot(t, "lineup-method-failed");
     await t.context.close();
   }
@@ -408,6 +431,11 @@ export async function run(h, size) {
     const control = t.page.getByRole("switch", { name: "Hone" });
     await control.waitFor();
     const line = t.page.locator(".method-switch-line");
+    assert.equal(await line.isVisible(), true);
+    assert.equal(
+      await control.getAttribute("aria-describedby"),
+      "method-switch-line",
+    );
     assert.equal(
       await line.textContent(),
       "The method can't change for this game.",
@@ -435,9 +463,14 @@ export async function run(h, size) {
       s.games = [lineupGame({ leagueLinked: false })];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page.locator(".method-switch-line").waitFor();
+    const control = t.page.getByRole("switch", { name: "Hone" });
+    await control.waitFor();
     assert.equal(
-      await t.page.locator(".method-switch-line").textContent(),
+      await t.page.locator(".method-switch-line").isVisible(),
+      false,
+    );
+    assert.equal(
+      await control.getAttribute("aria-description"),
       "Learns from previous games.",
     );
     assert.equal(await t.page.getByText(/stronger and newer/).count(), 0);

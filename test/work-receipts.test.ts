@@ -1,5 +1,6 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { sessionReview } from "../src/sharpening/work";
 import {
   action,
   admin,
@@ -60,10 +61,139 @@ const roster = async (eventId: string) => {
 };
 
 describe("sharpening receipts", () => {
+  it("binds a reviewed booking and Walk-in to the displayed ring while replay and correction keep the original usage", async () => {
+    const sessionId = await session();
+    const guest = nextId();
+    await registerPlayer(guest);
+    const peerId = nextId();
+    const peer = namespace().getByName(peerId);
+    const equipment = () =>
+      workshop().equipmentDescriptor(operator, guildId, true);
+    const original = await equipment();
+    await peer.connectEquipment(admin, peerId, original);
+    const remaining = async () =>
+      (await equipment()).rings?.find((entry) => entry.id === booked);
+    expect(await remaining()).toMatchObject({ remaining: 320, generation: 1 });
+    const finish = {
+      action: "profile-complete",
+      profileId: userId,
+      sessionId,
+      slot: 0,
+      expectedBookedHollow: booked,
+      expectedCompletedAt: null,
+      hollow: booked,
+      cyclesPerBlade: 6,
+      ringGeneration: 1,
+      equipmentEpoch: original.epoch,
+      requestId: request(),
+    };
+    const save = (data: Record<string, unknown>) =>
+      workshop().submitProfile(operator, data);
+    expect(
+      await save({ ...finish, expectedBookedHollow: actual }),
+    ).toMatchObject({
+      error: expect.stringContaining("reservation changed"),
+    });
+    const replace = async (generation: number) =>
+      peer.mutate(admin, peerId, {
+        action: "replace-ring",
+        hollow: booked,
+        generation,
+        equipmentEpoch: (await peer.equipmentDescriptor(admin, peerId)).epoch,
+        requestId: request(),
+      });
+    await replace(1);
+    for (const stale of [
+      finish,
+      {
+        ...walkIn(guest, sessionId),
+        ringGeneration: 1,
+        equipmentEpoch: original.epoch,
+      },
+    ])
+      expect(await save(stale)).toMatchObject({
+        error: expect.stringContaining("ring was replaced"),
+      });
+    expect(await usage()).toEqual([]);
+    expect(sessionReview(await roster(sessionId)).reviewed).toBe(0);
+    const confirmed = { ...finish, ringGeneration: 2, requestId: request() };
+    await workshop().profileMutation(operator, confirmed);
+    expect(await remaining()).toMatchObject({ remaining: 308, generation: 2 });
+    const receipt = (await roster(sessionId)).reservations[0];
+    expect(receipt?.completed_at).toBeTruthy();
+    await replace(2);
+    await evictDurableObject(workshop());
+    await workshop().profileMutation(operator, confirmed);
+    expect(await usage()).toHaveLength(1);
+    const reverse = {
+      ...confirmed,
+      correct: true,
+      pairs: 0,
+      cyclesPerBlade: 0,
+      requestId: request(),
+    };
+    expect(await save(reverse)).toMatchObject({
+      error: expect.stringContaining("reservation changed"),
+    });
+    await workshop().profileMutation(operator, {
+      ...reverse,
+      expectedCompletedAt: receipt?.completed_at,
+    });
+    expect(await usage()).toEqual([]);
+    expect(await remaining()).toMatchObject({ remaining: 320, generation: 3 });
+  });
+
+  it("refuses new work after a pool change with identical ring generations", async () => {
+    const id = await session();
+    const guest = nextId();
+    await registerPlayer(guest);
+    const peerId = nextId();
+    const peer = namespace().getByName(peerId);
+    const original = await workshop().equipmentDescriptor(
+      operator,
+      guildId,
+      true,
+    );
+    const foreign = await peer.equipmentDescriptor(admin, peerId, true);
+    expect(original.rings).toEqual(foreign.rings);
+    await workshop().connectEquipment(admin, guildId, foreign);
+    const stale = {
+      ...walkIn(guest, id),
+      equipmentEpoch: original.epoch,
+      ringGeneration: 1,
+    };
+    expect(await workshop().submitProfile(operator, stale)).toMatchObject({
+      error: expect.stringContaining("equipment pool changed"),
+    });
+    // A measured generation is meaningful only within the pool it came from.
+    expect(
+      await workshop().submitProfile(operator, {
+        ...stale,
+        equipmentEpoch: undefined,
+      }),
+    ).toMatchObject({
+      error: expect.stringContaining("equipment pool changed"),
+    });
+    expect(await usage()).toEqual([]);
+    expect((await roster(id)).walkups).toEqual([]);
+    expect((await peer.equipmentDescriptor(admin, peerId, true)).rings).toEqual(
+      foreign.rings,
+    );
+  });
+
   it("uses the submitted work on the roster, in history and on the ring through replay, restart and correction", async () => {
     const sessionId = await session();
     expect(await usage()).toEqual([]);
-    expect((await roster(sessionId)).reservations[0]).toMatchObject({
+    const pending = await roster(sessionId);
+    expect(pending.capacity).toBe(3);
+    expect(sessionReview(pending)).toEqual({
+      reviewed: 0,
+      total: 1,
+      cycles: 0,
+      pairs: 0,
+      rings: [],
+    });
+    expect(pending.reservations[0]).toMatchObject({
       hollow_id: booked,
       actual_hollow_id: null,
       actual_cycles_per_blade: null,
@@ -100,7 +230,14 @@ describe("sharpening receipts", () => {
       outcome: "sharpened",
     };
     const view = await roster(sessionId);
-    expect(view.reservations).toMatchObject([received]);
+    expect(view.reservations).toMatchObject([{ ...received, actual_pairs: 1 }]);
+    expect(sessionReview(view)).toMatchObject({
+      reviewed: 1,
+      total: 1,
+      cycles: 26,
+      pairs: 1,
+      rings: [{ hollow: actual, cycles: 26 }],
+    });
     expect(view.reservations[0]).not.toHaveProperty("confirmation_note");
     expect(view.reservations[0]).not.toHaveProperty("confirmed_by");
     expect(
@@ -145,7 +282,15 @@ describe("sharpening receipts", () => {
     await workshop().profileMutation(operator, reverse);
     await evictDurableObject(workshop());
     await workshop().profileMutation(operator, reverse);
-    expect((await roster(sessionId)).reservations).toMatchObject([
+    const corrected = await roster(sessionId);
+    expect(sessionReview(corrected)).toMatchObject({
+      reviewed: 2,
+      total: 2,
+      cycles: 18,
+      pairs: 1,
+      rings: [{ hollow: booked, cycles: 18 }],
+    });
+    expect(corrected.reservations).toMatchObject([
       {
         outcome: "not-sharpened",
         actual_hollow_id: null,
@@ -164,7 +309,18 @@ describe("sharpening receipts", () => {
       workshop().profileMutation(operator, restore),
       workshop().profileMutation(operator, restore),
     ]);
-    expect((await roster(sessionId)).reservations).toMatchObject([
+    const restored = await roster(sessionId);
+    expect(sessionReview(restored)).toMatchObject({
+      reviewed: 2,
+      total: 2,
+      cycles: 40,
+      pairs: 2,
+      rings: [
+        { hollow: actual, cycles: 22 },
+        { hollow: booked, cycles: 18 },
+      ],
+    });
+    expect(restored.reservations).toMatchObject([
       { ...received, actual_cycles_per_blade: 11 },
     ]);
     expect((await workshop().profile(operator, userId)).history).toMatchObject([
@@ -173,6 +329,48 @@ describe("sharpening receipts", () => {
     expect(await ring(actual)).toMatchObject({ uses: 1, cycles_used: 22 });
     expect(await ring(booked)).toMatchObject({ uses: 1, cycles_used: 18 });
     expect(await usage()).toHaveLength(2);
+  });
+  it("reads historical pairs without inventing a pass count for older work", async () => {
+    const id = await session();
+    const legacy = async (passes: number | null) =>
+      runInDurableObject(workshop(), (_i, state) => {
+        state.storage.sql.exec(
+          "UPDATE reservations SET completed_at=1, outcome='sharpened', actual_hollow_id=?, actual_pairs=2, actual_cycles_per_blade=? WHERE session_id=?",
+          actual,
+          passes,
+          id,
+        );
+      });
+    await legacy(7);
+    expect(sessionReview(await roster(id))).toMatchObject({
+      reviewed: 1,
+      total: 1,
+      cycles: 28,
+      pairs: 2,
+      rings: [
+        { hollow: actual, cycles: 28, entries: [{ passes: 7, pairs: 2 }] },
+      ],
+    });
+    expect(
+      (await workshop().profile(operator, userId)).reservations[0],
+    ).toMatchObject({
+      actual_pairs: 2,
+      actual_cycles_per_blade: 7,
+    });
+    const guest = nextId();
+    await registerPlayer(guest);
+    await workshop().profileMutation(operator, walkIn(guest, id));
+    await legacy(null);
+    expect(sessionReview(await roster(id))).toMatchObject({
+      reviewed: 2,
+      total: 2,
+      cycles: null,
+      pairs: 3,
+      rings: [
+        { hollow: actual, cycles: null },
+        { hollow: booked, cycles: 18 },
+      ],
+    });
   });
   it("opens only a matching operator's event Walk-ins and refuses a second set of actuals", async () => {
     const id = await session();

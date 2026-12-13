@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { appMarkPath } from "../../src/core/app-names.ts";
+import { interfaceMarkPath } from "../../src/core/app-names.ts";
 import { assertAppHeader, fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
+  assertDuty,
   guildId,
   homePayload,
   mockPlayer,
   PINNED_NOW,
+  person,
   playerUrl,
   settle,
   sharpeningPayload,
@@ -16,7 +18,6 @@ import {
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
 
-// bypassCSP: the preview is a Vite dev server, which injects imported CSS as style elements the page policy refuses.
 // Toasts sit over the controls on a phone; take them off the page before the next click.
 async function clearToasts(page) {
   await page.evaluate(() => {
@@ -27,7 +28,6 @@ async function clearToasts(page) {
 
 async function open(browser, origin, width, initial) {
   const context = await browser.newContext({
-    bypassCSP: true,
     viewport: { width, height: heights[width] },
   });
   const page = await context.newPage();
@@ -78,6 +78,42 @@ async function assertOffsetCountdown(openPage, label) {
   }
 }
 
+async function assertNav(page, width) {
+  const nav = page.locator(".app-nav");
+  const current = nav.locator('[aria-current="page"]');
+  assert.equal(await current.count(), 1);
+  assert.equal(await current.textContent(), "Home");
+  const marker = await current.evaluate((link) => {
+    const stripe = getComputedStyle(link, "::before");
+    const bar = getComputedStyle(link.parentElement);
+    return {
+      width: parseFloat(stripe.width),
+      height: parseFloat(stripe.height),
+      fg: stripe.backgroundColor,
+      bg:
+        bar.position === "fixed"
+          ? bar.backgroundColor
+          : getComputedStyle(link.closest(".app-header")).backgroundColor,
+      docked: bar.position === "fixed",
+    };
+  });
+  assert.equal(marker.docked, width < 1024);
+  assert.ok(marker.width > 0 && marker.height > 0);
+  const luminance = (color) => {
+    const [r, g, b] = color.match(/\d+/g).map((n) => {
+      const v = Number(n) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return r * 0.2126 + g * 0.7152 + b * 0.0722;
+  };
+  const light = luminance(marker.fg) + 0.05;
+  const dark = luminance(marker.bg) + 0.05;
+  assert.ok(
+    Math.max(light / dark, dark / light) >= 3,
+    `Active marker needs 3:1 contrast at ${width}: ${marker.fg} on ${marker.bg}`,
+  );
+}
+
 const noOverflow = async (page, label) =>
   assert.ok(
     await page.evaluate(
@@ -87,6 +123,73 @@ const noOverflow = async (page, label) =>
   );
 
 export default async function ({ browser, origin, output }) {
+  // A starter has no line mates. Only show the section when it has useful rows.
+  for (const width of widths) {
+    const { page, context } = await open(browser, origin, width);
+    const payload = homePayload("day", PINNED_NOW);
+    const { hero } = payload;
+    payload.stream = payload.stream.filter((item) => item.kind !== "ask");
+    hero.lineup = { slot: "G1", label: "G1", mates: [], goalie: person };
+    hero.counts.goalies.in = 1;
+    hero.game.spot = "You're the starting goalie";
+    hero.game.duties = [];
+    hero.game.dutyCount = null;
+    await page.route(
+      (url) => url.pathname === "/api/player",
+      (route) => route.fulfill({ json: { ...payload, csrf: "csrf", guildId } }),
+    );
+    const view = async (state) => {
+      await page.goto(playerUrl(origin));
+      await page
+        .locator(".player-place")
+        .getByText(hero.lineup ? "Goalie" : person.name)
+        .waitFor();
+      await settle(page);
+      await noOverflow(page, `goalie ${state} ${width}`);
+      await page.screenshot({
+        path: `${output}/home-goalie-${state}-${width}.png`,
+      });
+    };
+    await view("in");
+    const line = page.locator(".player-lineup");
+    assert.equal(
+      await line.count(),
+      0,
+      "no empty line for the starting goalie",
+    );
+    await page
+      .locator(".player-place")
+      .getByText("Starter", { exact: true })
+      .waitFor();
+    await page.getByRole("heading", { name: "Coming up" }).waitFor();
+
+    hero.game.duties = ["beer"];
+    await view("duty");
+    const duties = page.locator(".player-duties");
+    await duties.getByRole("heading", { name: "Duties" }).waitFor();
+    await assertDuty(duties, "beer", "beer");
+    const passed = actionDone(
+      page,
+      (a) =>
+        a.action === "cant-do-it" &&
+        a.duty === "beer" &&
+        a.gameId === hero.game.id,
+    );
+    await duties.getByRole("button", { name: "Can't do it" }).click();
+    await passed;
+
+    hero.game.duties = [];
+    hero.game.mine.status = "out";
+    hero.game.spot = null;
+    hero.lineup = null;
+    hero.counts.goalies.in = 0;
+    await view("out");
+    assert.equal(await line.count(), 0);
+    assert.equal(await page.locator(".player-place .line-diagram").count(), 0);
+    await page.locator(".player-ice").getByText("No goalie").waitFor();
+    await context.close();
+  }
+
   // Every state at phone, tablet and desktop.
   const states = [
     ["far", {}],
@@ -121,7 +224,10 @@ export default async function ({ browser, origin, output }) {
         apps: [
           {
             id: "player",
-            servers: [{ guildId }, { guildId: "100000000000000003" }],
+            servers: [
+              { guildId, name: "Ice Owls" },
+              { guildId: "100000000000000003", name: "Steelhawks" },
+            ],
           },
         ],
         meFields: {
@@ -185,7 +291,7 @@ export default async function ({ browser, origin, output }) {
         await summary.getByText("No team on this server.").waitFor();
         assert.equal(await summary.locator(".profile-team").count(), 0);
         await summary.getByRole("link", { name: "Open my profile" }).waitFor();
-        await summary.getByRole("link", { name: "View schedule" }).waitFor();
+        await summary.getByRole("link", { name: "View calendar" }).waitFor();
       } else if (name === "empty" || name === "no-team") {
         const summary = page.locator(".player-quiet");
         await summary.getByRole("heading", { name: "Kim Lee" }).waitFor();
@@ -206,27 +312,44 @@ export default async function ({ browser, origin, output }) {
       await settle(page);
       if (["week", "empty", "no-team", "unaffiliated"].includes(name)) {
         const single = name === "week" || name === "no-team";
-        const bar = page.locator(".app-header");
-        await bar
+        await assertAppHeader(page, single ? teams[0] : { name: "Ice Owls" });
+        await page
           .getByRole("heading", {
-            name: single ? teams[0].name : "Home",
+            level: 1,
+            name: name === "week" ? "Blue Team vs Ice Hogs" : "Home",
             exact: true,
           })
           .waitFor();
-        assert.equal(await bar.locator(".crest").count(), single ? 1 : 0);
+        assert.equal(await page.locator(".app-header .crest").count(), 1);
       }
       if (name === "quiet") {
-        assert.equal(await page.locator(".player-home__hero").count(), 0);
-        const stream = await page.locator(".player-home__side").boundingBox();
-        const body = await page.locator(".player-page").boundingBox();
-        assert.ok(
-          Math.abs(stream.x + stream.width / 2 - body.x - body.width / 2) < 2,
+        const { ask } = homePayload("quiet", PINNED_NOW).stream.find(
+          (item) => item.kind === "ask",
         );
+        await page
+          .getByRole("heading", {
+            level: 1,
+            name: `${ask.game.teamName} vs ${ask.game.opponent}`,
+          })
+          .waitFor();
+        const section = page.locator(".player-ice");
+        await section
+          .getByRole("button", { name: "I'm in", exact: true })
+          .waitFor();
+        await section
+          .getByRole("button", { name: "Can't play", exact: true })
+          .waitFor();
+        assert.equal(
+          await page.getByText("Can you sub?", { exact: true }).count(),
+          1,
+        );
+        await page.locator(".player-home__stream").waitFor();
       }
+      if (name === "day") await assertNav(page, width);
       await noOverflow(page, `home ${name} ${width}`);
       if (name !== "loading" && name !== "failure") {
         const marks = page.locator(
-          `img[src="${appMarkPath("player")}"]:visible`,
+          `img[src="${interfaceMarkPath("player", "snow")}"]:visible`,
         );
         assert.equal(
           await marks.count(),
@@ -243,30 +366,49 @@ export default async function ({ browser, origin, output }) {
         const multipleApps = name === "empty";
         const launcher = page
           .locator(".app-header")
-          .getByRole("link", { name: "My apps" });
-        if (multipleApps) {
-          await assertAppHeader(page);
-          const target = new URL(await launcher.getAttribute("href"), origin);
-          assert.equal(target.pathname, "/apps");
-          assert.equal(target.searchParams.get("guild"), guildId);
-          assert.equal(target.searchParams.get("from"), "app");
-        } else {
+          .getByRole("link", { name: "Stride, Switch apps", exact: true });
+        await assertAppHeader(page);
+        const target = new URL(await launcher.getAttribute("href"), origin);
+        assert.equal(target.pathname, "/apps");
+        assert.equal(target.searchParams.get("guild"), guildId);
+        assert.equal(target.searchParams.get("from"), "app");
+        const account = page.locator(".app-identity").getByRole("link", {
+          name: `Account Jersey ${multipleApps ? "19" : "00"}`,
+          exact: true,
+        });
+        const url = new URL(await account.getAttribute("href"), origin);
+        assert.equal(url.pathname, "/signin");
+        assert.equal(url.searchParams.get("guild"), guildId);
+        if (!multipleApps) {
           await page
             .getByRole("button", { name: "Request Discord role" })
             .waitFor();
-          await page.getByRole("link", { name: "Switch server" }).waitFor();
-          assert.equal(await launcher.count(), 0);
+          const server = page.getByRole("button", {
+            name: "Switch server, Ice Owls, Blue Team",
+            exact: true,
+          });
+          assert.equal(await server.getAttribute("aria-haspopup"), "dialog");
+          assert.equal(
+            await server
+              .locator(".header-team > span:not(.crest)")
+              .textContent(),
+            "Blue Team",
+          );
+          assert.equal(
+            await account.locator(".jersey-disc").textContent(),
+            "00",
+          );
         }
         await page
           .getByRole("link", {
-            name: "View schedule",
+            name: "View calendar",
           })
           .click();
         await page.waitForURL(playerUrl(origin, "/schedule"));
         await page
           .getByRole("heading", {
             level: 1,
-            name: "Schedule",
+            name: "Calendar",
           })
           .waitFor();
       }
@@ -288,6 +430,33 @@ export default async function ({ browser, origin, output }) {
       }
       await context.close();
     }
+
+  {
+    const { page, context } = await open(browser, origin, 390);
+    const marks = {
+      beer: "beer",
+      pucks: "disc-3",
+      water: "droplet",
+      snacks: "cookie",
+      laundry: "washing-machine",
+      scorekeeper: "clipboard-list",
+    };
+    const payload = homePayload("day", PINNED_NOW);
+    payload.hero.game.duties = Object.keys(marks);
+    payload.hero.game.dutyCount = { covered: 6, total: 6 };
+    await page.route(
+      (url) => url.pathname === "/api/player",
+      (route) => route.fulfill({ json: { ...payload, csrf: "csrf", guildId } }),
+    );
+    await page.goto(playerUrl(origin));
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    for (const [duty, icon] of Object.entries(marks))
+      await assertDuty(page.locator(".player-duties"), duty, icon);
+    await noOverflow(page, "enlarged duties");
+    await context.close();
+  }
 
   // The other stages carry the new pieces.
   {
@@ -312,14 +481,21 @@ export default async function ({ browser, origin, output }) {
         .getByText(/3 points/)
         .first()
         .waitFor();
-      await page.getByRole("link", { name: /Game stats/ }).waitFor();
+      await page.getByRole("link", { name: "Game details" }).waitFor();
     });
     await check("week", 390, async (page) => {
       await page.getByText("2 goals, 1 assist").waitFor();
     });
     await check("quiet-ice", 390, async (page) => {
-      await page.getByRole("heading", { name: "Activity" }).waitFor();
+      await page.getByRole("heading", { name: "Coming up" }).waitFor();
       await page.locator(".player-more-link").waitFor();
+      const trigger = page.getByRole("button", { name: /^Goalie · Drop-In/ });
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const sheet = page.getByRole("dialog", { name: "Drop-In" });
+      await sheet.getByRole("button", { name: "Remove pick" }).click();
+      await trigger.waitFor({ state: "detached" });
+      await page.locator("#app-content:focus").waitFor();
     });
     await check("day", 1440, async (page) => {
       await page.locator(".player-ice").waitFor();
@@ -331,7 +507,7 @@ export default async function ({ browser, origin, output }) {
     });
   }
 
-  // Team events in the stream: the control on the open and the answered one, the counts in words, the bar on the unanswered one only.
+  // Team events use the same compact replies as Calendar.
   for (const width of widths) {
     const { page, state, context } = await open(browser, origin, width, {
       scenario: "day",
@@ -340,7 +516,7 @@ export default async function ({ browser, origin, output }) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
-    const rowOf = (title) => page.locator(".player-row", { hasText: title });
+    const rowOf = (title) => page.locator(".calendar-row", { hasText: title });
     const [open_, answered, ended, cancelled] = [
       "Team dinner",
       "Skills night",
@@ -349,25 +525,24 @@ export default async function ({ browser, origin, output }) {
     ].map(rowOf);
     await open_.waitFor();
     for (const row of [open_, answered])
-      assert.equal(await row.getByRole("radiogroup").count(), 1);
+      assert.equal(await row.locator(".calendar-action button").count(), 1);
     for (const row of [ended, cancelled])
-      assert.equal(await row.getByRole("radiogroup").count(), 0);
+      assert.equal(await row.locator(".calendar-action button").count(), 0);
     await cancelled.getByText("Cancelled", { exact: true }).waitFor();
     await answered.getByText("6 in, 2 maybe", { exact: true }).waitFor();
     await ended.getByText("4 in, 1 maybe, 1 out", { exact: true }).waitFor();
     assert.equal(await open_.getByText(/\d+ (in|maybe|out)/).count(), 0);
-    await answered.locator(".is-chosen", { hasText: "In" }).waitFor();
-    for (const [row, bar] of [
+    await answered
+      .locator(".calendar-action button", { hasText: "In" })
+      .waitFor();
+    for (const [row, unanswered] of [
       [open_, true],
       [answered, false],
       [ended, false],
       [cancelled, false],
     ])
-      assert.equal(
-        await row.evaluate((el) => el.matches(".player-row--rail")),
-        bar,
-      );
-    assert.equal(await page.locator(".player-row--rail").count(), 4);
+      assert.equal((await row.locator("[data-reply]").count()) > 0, unanswered);
+    assert.equal(await page.locator(".player-row--rail").count(), 3);
     await settle(page);
     await noOverflow(page, `home events ${width}`);
     await page.screenshot({
@@ -377,7 +552,7 @@ export default async function ({ browser, origin, output }) {
 
     // The control ends at the same edge answered or not, and answering does not move it.
     const edge = async (row) => {
-      const box = await row.getByRole("radiogroup").boundingBox();
+      const box = await row.locator(".calendar-action button").boundingBox();
       return { left: box.x, right: box.x + box.width };
     };
     const before = await edge(open_);
@@ -386,11 +561,15 @@ export default async function ({ browser, origin, output }) {
       Math.abs(before.right - kept.right) < 0.5,
       `home events ${width}: answered and open controls share a right edge`,
     );
-    await open_.getByText("Out", { exact: true }).click();
-    await open_.locator(".is-chosen", { hasText: "Out" }).waitFor();
-    await page.waitForFunction(
-      () => document.querySelectorAll(".player-row--rail").length === 3,
-    );
+    await open_.locator(".calendar-action button").click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Out", exact: true })
+      .click();
+    await open_
+      .locator(".calendar-action button", { hasText: "Out" })
+      .waitFor();
+    assert.equal(await open_.locator("[data-reply]").count(), 0);
     await settle(page);
     const after = await edge(open_);
     assert.ok(
@@ -403,7 +582,9 @@ export default async function ({ browser, origin, output }) {
     assert.equal(sent.eventId, "ev-open");
     assert.equal(sent.answer, "out");
     await page.reload({ waitUntil: "domcontentloaded" });
-    await open_.locator(".is-chosen", { hasText: "Out" }).waitFor();
+    await open_
+      .locator(".calendar-action button", { hasText: "Out" })
+      .waitFor();
     await open_.getByText("1 out", { exact: true }).waitFor();
     assert.equal(await page.locator(".player-row--rail").count(), 3);
     assert.deepEqual(errors, []);
@@ -418,7 +599,9 @@ export default async function ({ browser, origin, output }) {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
   await page.locator(".player-ice").waitFor();
-  assert.equal(await page.locator("h1").textContent(), "Home");
+  await page
+    .getByRole("heading", { level: 1, name: "Blue Team vs Ice Hogs" })
+    .waitFor();
   // The hero shows the game, the facts and the countdown.
   await page.getByText(/Puck drop in \d+:\d\d/).waitFor();
   assert.equal(
@@ -444,27 +627,20 @@ export default async function ({ browser, origin, output }) {
   }, "home");
   await page.getByText("Locker room 3").waitFor();
   // The line card: my spot with teammates, the goalie, the duty summary, both crests.
-  await page.locator(".player-lineup").getByText("Your spot").waitFor();
+  await page.locator(".player-place").getByText("Line 2").waitFor();
+  await page.locator(".player-place").getByText("Left wing").waitFor();
+  await page
+    .locator('.player-place .line-diagram [data-place="LW"][data-active]')
+    .waitFor();
+  await page.locator(".player-lineup").getByText("Center").waitFor();
+  await page.locator(".player-lineup").getByText("Right wing").waitFor();
   await page.locator(".player-lineup").getByText("In goal").waitFor();
   await page.locator(".player-lineup").getByText("Remy Boucher").waitFor();
-  await page.getByText("All duties covered.").first().waitFor();
-  // My duty: its mark beside its words, drawn and sized as a 20px square.
-  const dutyLine = page.locator(".player-duty-line", {
-    hasText: "You're on beer",
-  });
-  await dutyLine.first().waitFor();
-  await dutyLine.first().locator("img.player-duty-icon").waitFor();
-  assert.equal(
-    await dutyLine
-      .first()
-      .locator("img")
-      .evaluate((img) => img.complete && img.naturalWidth > 0),
-    true,
-    "home: duty icon did not load",
-  );
+  await page.getByText("2 of 2 covered").first().waitFor();
+  await assertDuty(page.locator(".player-duties"), "beer", "beer");
   assert.ok((await page.locator("img.crest--logo").count()) >= 2);
 
-  // The green bar marks exactly what waits on my answer: the sub ask, the moved game, the unanswered game.
+  // The urgent rows mark exactly what waits on my answer: the sub ask, the moved game, the unanswered game.
   const rails = page.locator(".player-row--rail");
   assert.equal(await rails.count(), 3);
   for (const text of ["Can you sub?", "Hawks", "Bears"])
@@ -476,14 +652,10 @@ export default async function ({ browser, origin, output }) {
       true,
       `${text} carries the bar`,
     );
-  for (const text of [
-    "Sharpen before puck drop?",
-    "Friday drop in",
-    "Last game",
-  ])
+  for (const text of ["Sharpen before puck drop?", "Drop-In", "Last game"])
     assert.equal(
       await page
-        .locator(".player-row", { hasText: text })
+        .locator(".player-row, .calendar-row", { hasText: text })
         .first()
         .evaluate((el) => el.matches(".player-row--rail")),
       false,
@@ -541,8 +713,10 @@ export default async function ({ browser, origin, output }) {
   await page.locator(".player-ice").getByText("In", { exact: true }).click();
   // Running late: choose how late, see it in words, change it, clear it.
   const lateButton = (name) => page.getByRole("button", { name }).first();
-  const lateHeight = async (name) =>
-    (await lateButton(name).boundingBox()).height;
+  const lateBox = async (name) => {
+    const { x, width, height } = await lateButton(name).boundingBox();
+    return { x, width, height };
+  };
   const pickLate = async (current, choice, minutes) => {
     await lateButton(current).click();
     const sheet = page.getByRole("dialog");
@@ -555,15 +729,19 @@ export default async function ({ browser, origin, output }) {
     await saved;
     await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
   };
-  const lateRest = await lateHeight("Running late");
+  const lateRest = await lateBox("Running late");
   await pickLate("Running late", "10 minutes", 10);
   await lateButton("10 minutes late").waitFor();
-  assert.equal(await lateHeight("10 minutes late"), lateRest);
+  assert.deepEqual(await lateBox("10 minutes late"), lateRest);
   assert.equal(await lateButton("10 minutes late").isDisabled(), false);
   await clearToasts(page);
-  await pickLate("10 minutes late", "30 minutes or more", 30);
+  await pickLate("10 minutes late", "15 minutes", 15);
+  await lateButton("15 minutes late").waitFor();
+  assert.deepEqual(await lateBox("15 minutes late"), lateRest);
+  await clearToasts(page);
+  await pickLate("15 minutes late", "30 minutes or more", 30);
   await lateButton("30+ minutes late").waitFor();
-  assert.equal(await lateHeight("30+ minutes late"), lateRest);
+  assert.deepEqual(await lateBox("30+ minutes late"), lateRest);
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -589,7 +767,7 @@ export default async function ({ browser, origin, output }) {
     .click();
   await cleared;
   await lateButton("Running late").waitFor();
-  assert.equal(await lateHeight("Running late"), lateRest);
+  assert.deepEqual(await lateBox("Running late"), lateRest);
   assert.ok(
     state.actions.some((a) => a.action === "running-late" && a.minutes === 10),
   );
@@ -614,13 +792,37 @@ export default async function ({ browser, origin, output }) {
       ),
   );
   await clearToasts(page);
-  await page.getByRole("button", { name: "Going" }).click();
+  const drop = page.locator(".calendar-row", { hasText: "Drop-In" });
+  await drop.getByRole("button", { name: /^Goalie · Drop-In/ }).click();
+  const iceSheet = page.getByRole("dialog", { name: "Drop-In" });
+  assert.equal(
+    await iceSheet
+      .getByRole("button", { name: "Goalie" })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    await iceSheet
+      .getByRole("link", { name: /Rink site/ })
+      .getAttribute("href"),
+    "https://iceplex.example/drop",
+  );
   const picked = actionDone(page, (a) => a.action === "ice-pick");
-  await page.getByRole("button", { name: "Skater" }).click();
+  await iceSheet.getByRole("button", { name: "Skater" }).click();
   await picked;
   const ice = state.actions.find((a) => a.action === "ice-pick");
   assert.equal(ice.going, true);
   assert.equal(ice.as, "skater");
+  await drop.getByRole("button", { name: /^Skater · Drop-In/ }).waitFor();
+  await drop.getByRole("button", { name: /^Skater · Drop-In/ }).click();
+  const removed = actionDone(
+    page,
+    (action) => action.action === "ice-pick" && !action.going,
+  );
+  await iceSheet.getByRole("button", { name: "Remove pick" }).click();
+  await removed;
+  await drop.waitFor({ state: "detached" });
+  await page.locator(".player-more-link:focus").waitFor();
 
   await clearToasts(page);
   // Reserve opens the hollow modal and reserves nothing until it is submitted.

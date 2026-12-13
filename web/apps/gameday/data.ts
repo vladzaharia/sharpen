@@ -1,9 +1,17 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { gamedayDiscipline } from "../../../src/team/gameday-captain";
-import type { GamedayHome } from "../../../src/team/gameday-home";
+import type {
+  GamedayCalendar,
+  GamedayHome,
+} from "../../../src/team/gameday-home";
 import { ApiError, get, workspaceKey } from "../../client";
-import { loadToday, todayKey } from "./game-actions";
-import { applyPoll, type Game, type Viewer } from "./ops";
+import {
+  clockForRead,
+  type ServerClock,
+  sessionClockTime,
+} from "../../session-clock";
+import type { CalendarRange } from "../calendar/model";
+import { applyPoll, type Game, type Today, type Viewer } from "./ops";
 
 export const retryRead = (count: number, error: Error) =>
   !(error instanceof ApiError) && count < 1;
@@ -13,34 +21,148 @@ export const readFailure = (error: unknown, online: boolean) =>
     ? error
     : new Error("You are offline.");
 
+export const todayKey = (guild: string) => [
+  ...workspaceKey(guild),
+  "gameday-today",
+];
+
+export function todayQuery(guild: string) {
+  return queryOptions({
+    queryKey: todayKey(guild),
+    queryFn: (query) =>
+      get<Today>("/api/gameday/today", { guild, signal: query.signal }).then(
+        clockForRead(query),
+      ),
+    retry: retryRead,
+  });
+}
+
 /**
  * The one place Home and the team views read the day's games, the teams and the viewer.
  * When the read changes shape, this is the file that changes.
  */
 export function useToday(guild: string, enabled = true) {
   return useQuery({
-    queryKey: todayKey(guild),
-    queryFn: ({ signal }) => loadToday(guild, signal),
+    ...todayQuery(guild),
     enabled,
     refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
+}
+
+export type CalendarRead = GamedayCalendar &
+  Pick<Game, "timeZone" | "csrf" | "viewer" | "guildId" | "serverClock">;
+
+/** Home is intentionally short. Calendar reads every game in the selected club dates. */
+export function useCalendarGames(
+  guild: string,
+  team: string,
+  viewer: Viewer,
+  { from, to }: Pick<CalendarRange, "from" | "to">,
+) {
+  return useQuery({
+    queryKey: [
+      ...todayKey(guild),
+      "calendar",
+      team,
+      viewer.discordId,
+      viewer.personId,
+      from,
+      to,
+    ],
+    queryFn: async (query) => {
+      const stamp = clockForRead(query);
+      const data = await get<CalendarRead>("/api/gameday/calendar", {
+        guild,
+        values: { team, from, to },
+        signal: query.signal,
+      });
+      if (
+        data.guildId !== guild ||
+        data.team.id !== team ||
+        data.viewer.discordId !== viewer.discordId ||
+        data.viewer.personId !== viewer.personId
+      )
+        throw new ApiError("Sign in again.", 401);
+      return stamp(data);
+    },
+    // Revisiting a cached month on the same observer still needs a new grant.
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
     retry: retryRead,
   });
 }
 
-export type Home = GamedayHome & { timeZone: string; csrf: string };
+export type Home = GamedayHome &
+  Pick<Game, "timeZone" | "csrf" | "viewer" | "guildId" | "serverClock">;
 
 /** One team's Home: today's game, the upcoming ones and the games called off. Refreshed with the day's games. */
-export function useHome(guild: string, team: string | undefined) {
+export function useHome(guild: string, team: string | undefined, poll = false) {
+  const client = useQueryClient();
   return useQuery({
     queryKey: [...todayKey(guild), "home", team],
-    queryFn: ({ signal }) =>
-      get<Home>("/api/gameday/home", {
+    queryFn: async (query) => {
+      const { signal } = query;
+      const stamp = clockForRead(query);
+      const read = await get<Home>("/api/gameday/home", {
         guild,
         values: { team: team ?? "" },
         signal,
-      }),
+      });
+      const home = stamp({
+        ...read,
+        now: read.today?.now ?? read.now,
+      });
+      // Home already carries a full, authorized game. Feed the very same cache
+      // that stamps actions and reconciles saved versions on a direct game link.
+      const { today, csrf, timeZone, viewer, guildId } = home;
+      if (
+        poll &&
+        today &&
+        !signal.aborted &&
+        today.teamId === team &&
+        guildId === guild
+      ) {
+        client.setQueryData<Game>(gameKey(guild, today.id), (before) => {
+          const next = {
+            ...today,
+            fromHome: true,
+            csrf,
+            timeZone,
+            viewer,
+            guildId,
+            serverClock: home.serverClock,
+          };
+          if (
+            !before ||
+            before.viewer.discordId !== viewer.discordId ||
+            before.teamId !== team
+          )
+            return next;
+          if (before.revision > next.revision) return before;
+          return applyPoll(before, next);
+        });
+      }
+      return home;
+    },
     enabled: Boolean(team),
     refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: ({ state }) => {
+      if (!poll || !state.data) return false;
+      if (state.data.today) return 10_000;
+      // An off-day can become a game day while Home is still open.
+      const localMs = Date.now();
+      const { wakeAtMs } = sessionClockTime(
+        [],
+        localMs,
+        state.data.timeZone,
+        state.data.serverClock,
+      );
+      return Math.max(1000, wakeAtMs - localMs);
+    },
+    refetchIntervalInBackground: false,
     retry: retryRead,
   });
 }
@@ -48,17 +170,19 @@ export function useHome(guild: string, team: string | undefined) {
 export type TeamDiscipline = ReturnType<typeof gamedayDiscipline> & {
   csrf: string;
   viewer?: { discordId?: string | null };
+  timeZone: string;
+  serverClock?: ServerClock;
 };
 
 export function disciplineQuery(guild: string, team: string) {
   return queryOptions({
     queryKey: [...todayKey(guild), "discipline", team],
-    queryFn: ({ signal }) =>
+    queryFn: (query) =>
       get<TeamDiscipline>("/api/gameday/discipline", {
         guild,
         values: { team },
-        signal,
-      }),
+        signal: query.signal,
+      }).then(clockForRead(query)),
     retry: retryRead,
   });
 }
@@ -80,20 +204,35 @@ export function useGameRead(
   guild: string,
   id: string | undefined,
   poll = false,
+  fromHome = false,
 ) {
   const client = useQueryClient();
   const key = gameKey(guild, id ?? "");
   return useQuery({
     enabled: Boolean(id),
+    refetchOnMount: fromHome ? false : "always",
+    refetchOnWindowFocus: fromHome ? false : "always",
     queryKey: key,
-    queryFn: async ({ signal }) => {
+    queryFn: async (query) => {
+      const { signal } = query;
+      const stamp = clockForRead(query);
       const asked = client.getQueryData<Game>(key);
       const next = await get<
         | Game
-        | { unchanged: true; revision: number; csrf: string; viewer: Viewer }
+        | {
+            unchanged: true;
+            revision: number;
+            now: number;
+            csrf: string;
+            viewer: Viewer;
+          }
       >("/api/gameday/game", {
         guild,
-        values: { id, ...(asked ? { since: asked.revision } : {}) },
+        // The Home cache lacks the extra fields in a direct game read.
+        values: {
+          id,
+          ...(asked && !asked.fromHome ? { since: asked.revision } : {}),
+        },
         signal,
       });
       // Read again: a save may have patched the cache while the poll was out.
@@ -102,9 +241,13 @@ export function useGameRead(
         // A cleared session must never restore the previous viewer's snapshot.
         if (!before || before.viewer.discordId !== next.viewer.discordId)
           throw new ApiError("Couldn’t load the game.", 409);
-        return { ...before, csrf: next.csrf, viewer: next.viewer };
+        const game = { ...before, csrf: next.csrf, viewer: next.viewer };
+        // An old Worker may omit the time. Never stamp a cached snapshot again.
+        return Number.isFinite(next.now)
+          ? stamp({ ...game, now: next.now })
+          : game;
       }
-      return applyPoll(before, next);
+      return applyPoll(before, stamp(next));
     },
     // The poll stops with the tab; going offline or hidden costs nothing.
     refetchInterval: poll ? 10_000 : false,

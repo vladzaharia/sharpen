@@ -94,6 +94,7 @@ describe("tables that follow a merged game", () => {
         "availability",
         "availability_log",
         "ca_alerts",
+        "game_announcements",
         "game_awards",
         "game_sheet",
         "game_duties",
@@ -111,6 +112,7 @@ describe("tables that follow a merged game", () => {
         "sharpen_offers",
         "sub_asks",
         "suspension_games",
+        "team_events",
       ].sort(),
     );
   });

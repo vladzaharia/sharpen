@@ -1,0 +1,123 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { createContext, type ReactNode, useContext } from "react";
+import { dayLabel, gameDateTime } from "../../../src/core/game-clock";
+import { Crest, type CrestTeam, DayBlock } from "../../brand";
+import {
+  type CalendarTimeProps,
+  calendarDay,
+  calendarTime,
+  weekday,
+} from "./dates";
+import styles from "./row.css?url";
+
+/** Calendar groups by the club date. Elsewhere a row has the event's own date. */
+export const CalendarEntry = createContext<{
+  key: string;
+  day: string;
+  today: string;
+} | null>(null);
+
+export function CalendarTime({
+  visitorOnly,
+  showDate,
+  className,
+  ...clock
+}: CalendarTimeProps & {
+  visitorOnly?: boolean;
+  showDate?: boolean;
+  className?: string;
+}) {
+  const { local, visitor } = calendarTime(clock);
+  if (visitorOnly && !visitor) return null;
+  return (
+    <span className={className}>
+      {!visitorOnly && (
+        <span className="calendar-time">
+          {showDate && `${dayLabel(clock.startsAt, clock.timeZone)} · `}
+          {local}
+        </span>
+      )}
+      {visitor && <span className="calendar-visitor">{visitor}</span>}
+    </span>
+  );
+}
+
+type RowProps = CalendarTimeProps & {
+  title: ReactNode;
+  team?: string | null;
+  marker?: CrestTeam | null;
+  place?: ReactNode;
+  link?: (contents: ReactNode) => ReactNode;
+  action?: ReactNode;
+  children?: ReactNode;
+  now?: number;
+};
+
+/** The crest stays with the name. Answers, game links and supplementary
+ * controls are siblings so the same row can also appear in Game details. */
+export function CalendarRow({
+  title,
+  team,
+  marker,
+  place,
+  link,
+  action,
+  children,
+  now,
+  ...clock
+}: RowProps) {
+  const entry = useContext(CalendarEntry);
+  const start = gameDateTime(clock.startsAt, clock.timeZone).toPlainDate();
+  const date = entry ? Temporal.PlainDate.from(entry.day) : start;
+  const today =
+    entry?.today ??
+    (now == null ? undefined : calendarDay(now, clock.timeZone));
+  const { local, visitor } = calendarTime(clock);
+  const body = (
+    <span className="calendar-summary">
+      <span className="calendar-names">
+        <strong>
+          {title}
+          {marker?.logoUrl && <Crest team={marker} size={22} decorative />}
+        </strong>
+        {team && <span className="calendar-team"> · {team}</span>}
+      </span>
+      {link && (
+        <span className="sr-only">
+          {date.toLocaleString("en-US", {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+          })}
+        </span>
+      )}
+      <span className="calendar-time">
+        {!start.equals(date) && `${weekday(start)} `}
+        {local}
+      </span>
+      {place && <span className="calendar-place">{place}</span>}
+      {visitor && <span className="calendar-visitor">{visitor}</span>}
+    </span>
+  );
+  return (
+    <li className="calendar-row" data-calendar-key={entry?.key}>
+      {!entry && <link rel="stylesheet" href={styles} precedence="calendar" />}
+      <time dateTime={date.toString()}>
+        <DayBlock
+          weekday={weekday(date)}
+          date={date.day}
+          today={date.toString() === today}
+        />
+      </time>
+      <div className="calendar-body">
+        {link ? <div className="calendar-link">{link(body)}</div> : body}
+        {children}
+      </div>
+      {action && <div className="calendar-action">{action}</div>}
+    </li>
+  );
+}
+
+export function CalendarRowStyles() {
+  return <link rel="stylesheet" href={styles} precedence="calendar" />;
+}

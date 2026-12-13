@@ -1,24 +1,15 @@
-import { Dialog } from "@base-ui/react/dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
   Outlet,
   useLocation,
   useNavigate,
+  useParams,
   useRouter,
   useRouterState,
   useSearch,
 } from "@tanstack/react-router";
-import {
-  CircleUser,
-  Ellipsis,
-  LayoutGrid,
-  LogOut,
-  Menu,
-  RotateCw,
-  ScanLine,
-  X,
-} from "lucide-react";
+import { CircleUser, Ellipsis, LogOut, RotateCw, ScanLine } from "lucide-react";
 import {
   createContext,
   lazy,
@@ -32,18 +23,28 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { MY_APPS, MY_PROFILE, SHARPENING_OFF, TEAMS_OFF } from "../src/copy";
+import { MY_PROFILE, SHARPENING_OFF, TEAMS_OFF } from "../src/copy";
 import type { StaffGrants } from "../src/core/access";
+import type { AppTeam } from "../src/core/apps";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
+import { entryApp } from "../src/core/sweater";
+import { publicUrl } from "../src/hosts";
 import { isSnowflake } from "../src/protocol";
+import { AccessCard } from "./access-card";
 import { clearQueues } from "./apps/queue";
-import { AppHeader } from "./apps/shell";
-import { Crest } from "./brand";
+import {
+  AppHeader,
+  AppNav,
+  AppPending,
+  StaffIdentity,
+  StaffServer,
+} from "./apps/shell";
+import { Crest, clubCrest } from "./brand";
+import { type ActiveRules, RuleHistory } from "./brand/motion";
 import {
   ApiError,
   activityStage,
   appHref,
-  appsQuery,
   embedded,
   get,
   hostSession,
@@ -63,16 +64,13 @@ import { signedOutHref, signInHref } from "./hosts";
 import { LegacyHostNotice } from "./legacy-host";
 import {
   dashboardOpens,
-  games,
+  dashboardTabs,
   hasDashboardShell,
   isCurrent,
   managerLands,
   type NavGroup,
   type NavItem,
   operatorGroups,
-  people,
-  phoneTabs,
-  players,
   resolveTeamScope,
   scan,
   settings,
@@ -85,9 +83,7 @@ import { playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { TourProvider } from "./tour/launch";
 import {
-  AccessCard,
   Avatar,
-  Brand,
   Button,
   Empty,
   Failure,
@@ -219,17 +215,21 @@ export function useSignOut() {
     setPending(true);
     try {
       await signOutRequest();
-      queryClient.clear();
-      // Nothing one person queued is sent under the next person's session.
-      await clearQueues().catch(() => undefined);
-      location.assign(signedOutHref(location));
     } catch (failure) {
-      toast(
-        failure instanceof Error ? failure.message : "Unable to sign out.",
-        "error",
-      );
-      setPending(false);
+      // A session that expired in another tab is already signed out.
+      if (!(failure instanceof ApiError && failure.status === 401)) {
+        toast(
+          failure instanceof Error ? failure.message : "Unable to sign out.",
+          "error",
+        );
+        setPending(false);
+        return;
+      }
     }
+    queryClient.clear();
+    // Nothing one person queued is sent under the next person's session.
+    await clearQueues().catch(() => undefined);
+    location.assign(signedOutHref(location));
   }
   return { pending, signOut: () => void signOut() };
 }
@@ -241,6 +241,8 @@ export function useMembershipRefresh(
 ) {
   const client = useQueryClient();
   const refresh = useCallback(() => {
+    if (embedded && list === "apps" && !client.getQueryData(["activity"]))
+      void client.invalidateQueries({ queryKey: ["activity"] });
     void client.invalidateQueries(
       { queryKey: [list] },
       { cancelRefetch: false },
@@ -547,7 +549,7 @@ export function NotFound() {
   );
 }
 
-function OwnProfileRedirect({
+export function WorkspaceRedirect({
   guild,
   to = "/profile",
 }: {
@@ -557,7 +559,8 @@ function OwnProfileRedirect({
     | "/games"
     | "/settings"
     | "/sessions"
-    | typeof playerPaths.profile;
+    | typeof playerPaths.profile
+    | typeof playerPaths.schedule;
 }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
@@ -610,17 +613,40 @@ function GamedayRedirect({
 
 /** The launcher has no server of its own: it lists every server's apps. */
 export function Workspace() {
+  const rules = useRef<ActiveRules>({});
   // The committed match, not the pending location: the old page must stay
   // inside its scope until the launcher replaces it.
   const launcher = useRouterState({
     select: (state) => state.matches.some((match) => match.routeId === "/apps"),
   });
   return (
-    <>
+    <RuleHistory value={rules}>
       <LegacyHostNotice />
       {launcher ? <Outlet /> : <WorkspaceScope />}
-    </>
+    </RuleHistory>
   );
+}
+
+/** Keep the same frame while access, page code and styles arrive. In
+ * Front Office a matched page already has a header around its outlet. */
+export function WorkspacePending() {
+  const { pathname, searchStr } = useLocation();
+  const { guild } = useWorkspace();
+  const app = entryApp(pathname + searchStr);
+  return !app || (guild && app === "dashboard") ? (
+    <Pending page />
+  ) : (
+    <AppPending app={app} />
+  );
+}
+
+export function useActivityGuild() {
+  return useQuery({
+    queryKey: ["activity"],
+    queryFn: () => hostSession().then((result) => result?.guildId ?? null),
+    enabled: embedded,
+    staleTime: Infinity,
+  });
 }
 
 function WorkspaceScope() {
@@ -632,12 +658,7 @@ function WorkspaceScope() {
   const scanner =
     pathname === "/apps/sharpening" || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
-  const host = useQuery({
-    queryKey: ["activity"],
-    queryFn: () => hostSession().then((result) => result?.guildId ?? null),
-    enabled: embedded,
-    staleTime: Infinity,
-  });
+  const host = useActivityGuild();
   const operators = useQuery({
     ...serversQuery(),
     enabled: !embedded && !self,
@@ -680,6 +701,9 @@ function WorkspaceScope() {
   const own = useQuery({
     ...profileQuery(guild),
     enabled: Boolean(guild),
+    // A switch or restored membership changes the key without remounting this
+    // observer. Always verify who returned before showing cached pages.
+    staleTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
   });
@@ -748,10 +772,12 @@ function WorkspaceScope() {
           <Retry onClick={() => void host.refetch()} />
         </AccessCard>
       );
-    return (
+    return embedded ? (
       <AccessCard title="Sharpen">
-        {embedded ? <Launch loading={host.isSuccess} /> : <Pending page />}
+        <Launch loading={host.isSuccess} />
       </AccessCard>
+    ) : (
+      <WorkspacePending />
     );
   }
   if (directScan && !embedded && label.error)
@@ -792,7 +818,7 @@ function WorkspaceScope() {
   const key = profileAccessKey(own.data);
   // My own profile is the Player app's Profile, for anyone who holds the app.
   if (self && own.data?.player)
-    return <OwnProfileRedirect guild={guild} to={playerPaths.profile} />;
+    return <WorkspaceRedirect guild={guild} to={playerPaths.profile} />;
   // A scanned code while Sharpening is off says so, in the person's terms.
   if (
     directScan &&
@@ -803,11 +829,7 @@ function WorkspaceScope() {
   )
     return (
       <WorkspaceContext.Provider key={key} value={scope}>
-        <DashboardShell
-          servers={available}
-          viewer={own.data}
-          settingsOpen={settingsOpen}
-        >
+        <DashboardShell servers={available} viewer={own.data}>
           <Empty
             action={
               <>
@@ -865,7 +887,7 @@ function WorkspaceScope() {
     (pathname === "/dashboard" || pathname === "/") &&
     (!manager || (!moduleOn(scope, "team") && !moduleOn(scope, "stick-puck")))
   )
-    return <OwnProfileRedirect guild={guild} to="/sessions" />;
+    return <WorkspaceRedirect guild={guild} to="/sessions" />;
   if (
     pathname === "/" &&
     !operator &&
@@ -873,7 +895,7 @@ function WorkspaceScope() {
     settingsOpen &&
     !embedded
   )
-    return <OwnProfileRedirect guild={guild} to="/settings" />;
+    return <WorkspaceRedirect guild={guild} to="/settings" />;
   const disabledTeam =
     manager && !moduleOn(scope, "team") && teamPage(pathname);
   if (
@@ -884,7 +906,7 @@ function WorkspaceScope() {
     !disabledTeam &&
     ((embedded && pathname === "/") || !dashboardOpens(pathname, scope))
   )
-    return <OwnProfileRedirect guild={guild} />;
+    return <WorkspaceRedirect guild={guild} />;
   if (scanner)
     return (
       <WorkspaceContext.Provider key={key} value={scope}>
@@ -900,12 +922,7 @@ function WorkspaceScope() {
   return (
     <WorkspaceContext.Provider key={key} value={scope}>
       <Tours>
-        <DashboardShell
-          servers={available}
-          viewer={own.data}
-          settingsOpen={settingsOpen}
-          gameday={gamedayOnly}
-        >
+        <DashboardShell servers={available} viewer={own.data}>
           {disabledTeam ? (
             <>
               <PageHeading title={disabledTeam.label} />
@@ -987,8 +1004,7 @@ function GamedayTours({
   );
 }
 
-type Destination = NavItem | typeof apps | typeof profile;
-const apps = { to: "/apps", label: MY_APPS, icon: LayoutGrid } as const;
+type Destination = NavItem | typeof profile;
 const profile = {
   to: "/profile" as "/profile" | typeof playerPaths.profile,
   label: MY_PROFILE,
@@ -1026,14 +1042,12 @@ function NavigationGroup({
 
 function NavigationLink({
   item,
-  onClick,
-  className = "",
+  primary,
   photo,
   profileId,
 }: {
   item: Destination;
-  onClick?: () => void;
-  className?: string;
+  primary?: boolean;
   photo?: { name: string; id: string; avatar?: string | null };
   profileId?: string;
 }) {
@@ -1042,12 +1056,15 @@ function NavigationLink({
   const { pathname, hash } = useLocation();
   // The team in view travels only to the pages that use it.
   const { team } = useTeamScope();
+  const { eventId } = useParams({ strict: false });
+  const className = primary ? undefined : "nav-link";
   if (embedded && item === scan)
     return (
       <ExternalLink
-        className={`nav-link ${className}`}
-        href={appHref(`/apps/sharpening?guild=${guild}`)}
-        onOpen={onClick}
+        className={className}
+        href={appHref(
+          `/apps/sharpening?guild=${guild}${eventId ? `&event=${encodeURIComponent(eventId)}` : ""}`,
+        )}
       >
         <ScanLine size={18} aria-hidden />
         <span>Scan</span>
@@ -1062,15 +1079,14 @@ function NavigationLink({
         guild,
         item.to,
         team,
-        item === apps
-          ? { from: "app" }
+        item === scan
+          ? { event: eventId }
           : item.to === "/labels" && profileId
             ? { id: profileId }
             : {},
       )}
       activeOptions={{ exact: item !== settings, includeSearch: false }}
-      onClick={onClick}
-      className={`nav-link ${className}`}
+      className={className}
       aria-current={isCurrent(item.to, pathname) ? "page" : undefined}
     >
       {photo?.avatar ? (
@@ -1093,7 +1109,7 @@ const readTeamOverview = (guild: string, signal?: AbortSignal) =>
     players: boolean;
     games: boolean;
     league: boolean;
-    teams: { id: string; name: string; rank: string }[];
+    teams: (AppTeam & { rank: string | null })[];
     likelySuspensions: number | null;
   }>("/api/team/overview", { guild, signal });
 
@@ -1132,7 +1148,7 @@ export function useTeamScope(): { ready: boolean; team: "all" | string } {
 }
 
 /** All teams, or one team; shown only when the server has more than one. */
-function TeamControl({ teams }: { teams: { id: string; name: string }[] }) {
+export function TeamControl({ teams }: { teams: AppTeam[] }) {
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -1142,18 +1158,19 @@ function TeamControl({ teams }: { teams: { id: string; name: string }[] }) {
     <span className="actions">
       <span className="crest-stack">
         {teams.slice(0, 3).map((team) => (
-          <Crest key={team.id} team={team} size={22} decorative />
+          <Crest key={team.id} team={clubCrest(team)} size={22} decorative />
         ))}
       </span>
       All teams
     </span>
   );
-  const one = (team: { id: string; name: string }) => (
-    <span className="actions">
-      <Crest team={team} size={22} decorative />
-      {team.name}
-    </span>
-  );
+  const one = (team: AppTeam | undefined) =>
+    team && (
+      <span className="actions">
+        <Crest team={clubCrest(team)} size={22} decorative />
+        {team.name}
+      </span>
+    );
   return (
     <SelectField
       className="team-control"
@@ -1181,44 +1198,45 @@ function TeamControl({ teams }: { teams: { id: string; name: string }[] }) {
       renderValue={(value) =>
         value === "all"
           ? everyone
-          : one(
-              teams.find((team) => team.id === value) ??
-                teams[0] ?? { id: "", name: "" },
-            )
+          : one(teams.find((team) => team.id === value) ?? teams[0])
       }
     />
   );
 }
 
-/** The phone's tab bar: the top destinations and More, which opens the rest. */
-function TabBar({
+/** One navigation tree moves between the header and the bottom edge. */
+function DashboardNav({
   tabs,
+  rest,
   onMore,
-  moreCurrent,
-  moreOpen,
+  open,
 }: {
-  tabs: NavItem[];
+  tabs: readonly NavItem[];
+  rest: readonly NavGroup[];
   onMore: () => void;
-  moreCurrent: boolean;
-  moreOpen: boolean;
+  open: boolean;
 }) {
+  const { pathname } = useLocation();
+  const moreCurrent =
+    rest.some((group) =>
+      group.items.some((item) => isCurrent(item.to, pathname)),
+    ) || pathname === "/profile";
   return (
-    <nav className="tab-bar" aria-label="Dashboard">
+    <AppNav label="Dashboard">
       {tabs.map((item) => (
-        <NavigationLink key={item.to} item={item} className="tab" />
+        <NavigationLink key={item.to} item={item} primary />
       ))}
       <button
         type="button"
-        className="nav-link tab"
         aria-haspopup="dialog"
-        aria-expanded={moreOpen}
-        data-status={moreCurrent ? "active" : undefined}
+        aria-expanded={open}
+        data-active={moreCurrent || undefined}
         onClick={onMore}
       >
         <Ellipsis size={18} aria-hidden />
         <span>More</span>
       </button>
-    </nav>
+    </AppNav>
   );
 }
 
@@ -1226,19 +1244,14 @@ function DashboardShell({
   servers,
   children,
   viewer,
-  settingsOpen,
-  gameday,
 }: {
   servers: Server[];
   children: ReactNode;
-  settingsOpen: boolean;
-  gameday?: boolean;
   viewer: ProfileContext;
 }) {
   const scope = useWorkspace();
-  const { guild, operator, manager, scheduler, server } = scope;
+  const { guild, operator, manager, scheduler } = scope;
   const shell = hasDashboardShell(scope);
-  const { team } = useTeamScope();
   const teamsOn = useTeamOverview(guild);
   const on = (id: ModuleId) => moduleOn(scope, id);
   const navigation = operatorGroups({
@@ -1249,7 +1262,8 @@ function DashboardShell({
     ice: on("stick-puck"),
     teams: {
       on: on("team"),
-      players: !!teamsOn.data?.players,
+      // A confirmed manager can always open Players, even as the team list loads.
+      players: teamsOn.data?.players ?? manager,
       manager: !!teamsOn.data?.manager,
       league: !!teamsOn.data?.league,
     },
@@ -1275,22 +1289,32 @@ function DashboardShell({
     });
   }
   const [refreshing, setRefreshing] = useState(false);
-  const more = menu;
+  // Read the actual location of the shared bar so text scaling and insets change
+  // the link count at precisely the same point as the container query.
+  const [wide, setWide] = useState(false);
+  const observeBar = useCallback((office: HTMLDivElement | null) => {
+    const bar = office?.querySelector(".app-nav");
+    if (!bar) return;
+    const measure = () => setWide(getComputedStyle(bar).position === "static");
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  const { tabs, rest } = dashboardTabs(navigation, wide);
   // The sheet opens on its list, not on a destination, so no page looks selected.
   const moreNav = useRef<HTMLElement>(null);
   const { pending: signingOut, signOut } = useSignOut();
   const user = viewer.profile;
   const mine = { ...profile, to: ownProfilePath(viewer.player) };
-  // In the Activity the apps are one tap from the navigation, for anyone who has one.
-  const appList = useQuery({ ...appsQuery(), enabled: embedded });
-  // Someone who holds Game Day and no dashboard page gets there from the navigation.
-  const appsLink = gameday || (embedded && Boolean(appList.data?.apps.length));
   const photo = user && {
     name: user.discord_name,
     id: user.discord_id,
     avatar: user.avatar,
   };
   async function refresh() {
+    // A changed grant can replace this entire menu. Return to the refreshed page.
+    setMenu(false);
     setRefreshing(true);
     try {
       // Check access first. Refreshing all queries in parallel could replay a now-private read.
@@ -1310,20 +1334,13 @@ function DashboardShell({
     }
   }
   const app = shell ? "dashboard" : "player";
-  const brandPage =
-    manager && !operator && !on("team") && !on("stick-puck")
-      ? "/settings"
-      : shell
-        ? (navigation[0]?.items.find((item) => item.to !== "/sync-history")
-            ?.to ?? mine.to)
-        : mine.to;
-  const brand = (
-    <Brand
-      app={app}
-      to={brandPage}
-      search={linkSearch(search, guild, brandPage, team)}
-    />
-  );
+  const scopedTeams =
+    teamScoped(pathname) && manager && on("team")
+      ? teamsOn.isSuccess
+        ? teamsOn.data.teams
+        : []
+      : undefined;
+  const scopedTeam = resolveTeamScope(search.team, scopedTeams);
   const selectServer = (id: string) => {
     rememberServer(id);
     void navigate({
@@ -1332,322 +1349,119 @@ function DashboardShell({
       replace: menu,
     });
   };
-  const canSwitchServer = !embedded && servers.length > 1;
-  const serverPicker = canSwitchServer ? (
-    <SelectField
-      className="server-picker"
-      label="Server"
-      hideLabel
-      value={guild}
-      onValueChange={(value) => {
-        if (value && value !== guild) selectServer(value);
-      }}
-      options={servers.map((item) => ({
-        value: item.id,
-        label: item.name,
-        content: (
-          <span className="actions">
-            <Avatar name={item.name} src={item.icon} size={26} />
-            {item.name}
-          </span>
-        ),
-      }))}
-      renderValue={() => (
-        <span className="actions">
-          {server && <Avatar name={server.name} src={server.icon} size={26} />}
-          <span>{server?.name ?? "Server"}</span>
-        </span>
-      )}
-    />
-  ) : (
-    server && (
-      <span className="server-name actions">
-        <Avatar name={server.name} src={server.icon} size={24} />
-        <span>{server.name}</span>
-      </span>
-    )
-  );
-  const signOutButton = !embedded && (
-    <IconButton
-      className="utility-signout"
-      label="Sign out"
-      variant="quiet"
-      disabled={signingOut}
-      onClick={signOut}
-    >
-      <LogOut size={18} aria-hidden />
-    </IconButton>
-  );
-  if (!shell) {
-    // My apps alone fits the header; more links than that move into the Menu at phone width.
-    const hasLinks =
-      !!teamsOn.data?.games ||
-      !!teamsOn.data?.players ||
-      !!teamsOn.data?.manager ||
-      settingsOpen;
-    return (
-      <Dialog.Root open={menu} onOpenChange={setMenu}>
-        <div
-          className={
-            hasLinks
-              ? "app-shell app-shell--member"
-              : "app-shell app-shell--member app-shell--bare"
-          }
-        >
-          <a className="skip-link" href="#main">
-            Skip to content
-          </a>
-          <header className="utility member-header">
-            {brand}
-            <div className="utility-context">{serverPicker}</div>
-            <nav className="member-links" aria-label="Pages">
-              {teamsOn.data?.games && (
-                <NavigationLink item={games} className="member-apps" />
-              )}
-              {teamsOn.data?.players && (
-                <NavigationLink item={players} className="member-apps" />
-              )}
-              {teamsOn.data?.manager && (
-                <NavigationLink item={people} className="member-apps" />
-              )}
-              {appsLink && (
-                <NavigationLink item={apps} className="member-apps" />
-              )}
-              {settingsOpen && (
-                <NavigationLink item={settings} className="member-apps" />
-              )}
-            </nav>
-            {signOutButton}
-            {hasLinks && (
-              <Dialog.Trigger
-                render={<Button className="menu-trigger" variant="quiet" />}
-              >
-                <Menu size={18} aria-hidden /> Menu
-              </Dialog.Trigger>
-            )}
-          </header>
-          <main id="main" className="page" tabIndex={-1}>
-            {children}
-          </main>
-          <Dialog.Portal>
-            <Dialog.Backdrop className="scrim" />
-            <Dialog.Popup className="mobile-navigation">
-              <header className="mobile-navigation-heading">
-                <Dialog.Title>Menu</Dialog.Title>
-                <Dialog.Close
-                  render={<IconButton label="Close menu" variant="quiet" />}
-                >
-                  <X size={20} aria-hidden />
-                </Dialog.Close>
-              </header>
-              <div className="mobile-navigation-body">
-                <nav aria-label="Pages" className="menu-links">
-                  <ul>
-                    {teamsOn.data?.games && (
-                      <li>
-                        <NavigationLink item={games} />
-                      </li>
-                    )}
-                    {teamsOn.data?.players && (
-                      <li>
-                        <NavigationLink item={players} />
-                      </li>
-                    )}
-                    {teamsOn.data?.manager && (
-                      <li>
-                        <NavigationLink item={people} />
-                      </li>
-                    )}
-                    {appsLink && (
-                      <li>
-                        <NavigationLink item={apps} />
-                      </li>
-                    )}
-                    {settingsOpen && (
-                      <li>
-                        <NavigationLink item={settings} />
-                      </li>
-                    )}
-                  </ul>
-                </nav>
-                <div className="menu-account">
-                  {serverPicker}
-                  {!embedded && (
-                    <Button
-                      className="menu-action"
-                      variant="quiet"
-                      onClick={signOut}
-                      disabled={signingOut}
-                    >
-                      <LogOut size={18} aria-hidden /> Sign out
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </Dialog.Popup>
-          </Dialog.Portal>
-        </div>
-      </Dialog.Root>
-    );
-  }
-  const { tabs, rest } = phoneTabs(navigation);
-  const teamControl = teamsOn.data?.manager && teamScoped(pathname) && (
-    <TeamControl teams={teamsOn.data.teams} />
+  const fullWidth =
+    shell &&
+    (teamScoped(pathname) ||
+      (pathname.startsWith("/games/") && on("team")) ||
+      (pathname.startsWith("/events/") && on("sharpening")));
+  const serverPicker = (
+    <StaffServer servers={servers} onSelect={selectServer} />
   );
   const galleryParams = new URLSearchParams();
   for (const [key, value] of Object.entries(scopedSearch(search, guild)))
     if (value) galleryParams.set(key, value);
-  const resourceLinks = (
-    <nav className="legal" aria-label="Resources">
-      <a href={`/emojis?${galleryParams}`}>Emojis</a>
-      {embedded ? (
-        <>
-          <ExternalLink href={appHref("/terms")}>Terms</ExternalLink>
-          <ExternalLink href={appHref("/privacy")}>Privacy</ExternalLink>
-        </>
-      ) : (
-        <>
-          <a href="/terms">Terms</a>
-          <a href="/privacy">Privacy</a>
-        </>
-      )}
-    </nav>
-  );
+  const gallery = `/emojis?${galleryParams}`;
   return (
-    <div className="app-shell">
+    <div
+      className={shell ? "office" : "office office-member"}
+      ref={shell ? observeBar : undefined}
+    >
       <a className="skip-link" href="#main">
         Skip to content
       </a>
       <AppHeader
         app={app}
-        title="Home"
-        utility
-        home={{
-          to: brandPage,
-          search: linkSearch(search, guild, brandPage, team),
-        }}
+        themeTeams={scopedTeams}
+        themeTeamId={
+          scopedTeam !== "all"
+            ? scopedTeam
+            : scopedTeams && (scopedTeams.length > 1 || search.team)
+              ? null
+              : undefined
+        }
+        nav={
+          shell && (
+            <DashboardNav
+              tabs={tabs}
+              rest={rest}
+              open={menu}
+              onMore={() => setMenu(true)}
+            />
+          )
+        }
+        context={serverPicker}
+        identity={<StaffIdentity />}
       >
-        {canSwitchServer && (
-          <div className="utility-context">{serverPicker}</div>
-        )}
-        {teamControl}
-        <div className="utility-actions">
+        {!embedded && !shell && (
           <IconButton
-            label="Refresh"
+            label="Sign out"
             variant="quiet"
-            disabled={refreshing}
-            onClick={() => void refresh()}
+            disabled={signingOut}
+            onClick={signOut}
           >
-            <RotateCw size={18} aria-hidden />
+            <LogOut size={18} aria-hidden />
           </IconButton>
-          <NavigationLink
-            item={mine}
-            className="utility-profile"
-            photo={photo}
-          />
-          {signOutButton}
-        </div>
+        )}
       </AppHeader>
-      <aside className="sidebar">
-        <nav aria-label="Dashboard" className="sidebar-nav">
-          {appsLink && (
-            <ul>
-              <li>
-                <NavigationLink item={apps} />
-              </li>
-            </ul>
-          )}
-          {navigation.map((group) => (
-            <NavigationGroup
-              key={`${group.module}-${group.items[0]?.to}`}
-              group={group}
-            >
-              {(item) => <NavigationLink item={item} />}
-            </NavigationGroup>
-          ))}
-        </nav>
-        {resourceLinks}
-      </aside>
-      <main id="main" className="page" tabIndex={-1}>
+      <main
+        id="main"
+        className={fullWidth ? undefined : "app-content"}
+        tabIndex={-1}
+      >
         {children}
       </main>
-      <TabBar
-        tabs={tabs}
-        moreCurrent={
-          !tabs.some((item) => isCurrent(item.to, pathname)) &&
-          (rest.some((group) =>
-            group.items.some((item) => isCurrent(item.to, pathname)),
-          ) ||
-            isCurrent(mine.to, pathname) ||
-            isCurrent(apps.to, pathname))
-        }
-        moreOpen={more}
-        onMore={() => setMenu(true)}
-      />
-      {more && (
+      {shell && menu && (
         <Sheet
           title="More"
           onClose={() => setMenu(false)}
           initialFocus={moreNav}
+          className="office-menu"
         >
-          <div className="more-menu">
-            <nav
-              aria-label="More"
-              className="menu-links"
-              ref={moreNav}
-              tabIndex={-1}
-            >
-              {rest.map((group) => (
-                <NavigationGroup
-                  key={`${group.module}-${group.items[0]?.to}`}
-                  group={group}
-                >
-                  {(item) => (
-                    <NavigationLink
-                      item={item}
-                      profileId={
-                        pathname === "/profile"
-                          ? search.id || user?.discord_id
-                          : undefined
-                      }
-                    />
-                  )}
-                </NavigationGroup>
-              ))}
-              <ul>
-                {appsLink && (
-                  <li>
-                    <NavigationLink item={apps} />
-                  </li>
-                )}
-                <li>
-                  <NavigationLink item={mine} photo={photo} />
-                </li>
-              </ul>
-            </nav>
-            <div className="menu-account">
-              {serverPicker}
-              <Button
-                className="menu-action"
-                variant="quiet"
-                disabled={refreshing}
-                onClick={() => void refresh()}
+          <nav
+            aria-label="More"
+            className="menu-links"
+            ref={moreNav}
+            tabIndex={-1}
+          >
+            {rest.map((group) => (
+              <NavigationGroup
+                key={`${group.module}-${group.items[0]?.to}`}
+                group={group}
               >
-                <RotateCw size={18} aria-hidden /> Refresh
+                {(item) => (
+                  <NavigationLink
+                    item={item}
+                    profileId={
+                      pathname === "/profile"
+                        ? search.id || user?.discord_id
+                        : undefined
+                    }
+                  />
+                )}
+              </NavigationGroup>
+            ))}
+          </nav>
+          <div className="menu-account">
+            {!embedded && <NavigationLink item={mine} photo={photo} />}
+            <Button
+              variant="quiet"
+              disabled={refreshing}
+              onClick={() => void refresh()}
+            >
+              <RotateCw size={18} aria-hidden /> Refresh
+            </Button>
+            {!embedded && (
+              <Button variant="quiet" onClick={signOut} disabled={signingOut}>
+                <LogOut size={18} aria-hidden /> Sign out
               </Button>
-              {!embedded && (
-                <Button
-                  className="menu-action"
-                  variant="quiet"
-                  onClick={signOut}
-                  disabled={signingOut}
-                >
-                  <LogOut size={18} aria-hidden /> Sign out
-                </Button>
-              )}
-            </div>
-            {resourceLinks}
+            )}
           </div>
+          <nav className="legal" aria-label="Resources">
+            <a href={publicUrl(gallery, location.origin)}>Emojis</a>
+            <ExternalLink href={appHref("/docs/admin")}>Guides</ExternalLink>
+            <ExternalLink href={appHref("/terms")}>Terms</ExternalLink>
+            <ExternalLink href={appHref("/privacy")}>Privacy</ExternalLink>
+          </nav>
         </Sheet>
       )}
     </div>

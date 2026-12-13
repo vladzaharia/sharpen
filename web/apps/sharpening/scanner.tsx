@@ -14,6 +14,7 @@ import {
 import {
   type ChangeEvent,
   type FormEvent,
+  type ReactNode,
   useEffect,
   useRef,
   useState,
@@ -23,17 +24,19 @@ import { legacyAppOrigin, originOf } from "../../../src/hosts";
 import { labelCode } from "../../../src/labels";
 import { CANONICAL_ORIGIN } from "../../../src/origin";
 import type { Profile } from "../../../src/profiles";
+import { sessionReview } from "../../../src/sharpening/work";
 import {
   ApiError,
+  type EventRoster,
   get,
   type LabelDetails,
   type ProfileContext,
   type Server,
 } from "../../client";
-import { serviceOrder, useEventRoster } from "../../event-reservations";
+import { orderedReservations } from "../../event-reservations";
 import { PlayerPicker, PlayerWorkSheet } from "../../player";
 import { labelFailure, ScanResult } from "../../scan-result";
-import type { WorkTarget } from "../../sharpening";
+import { WorkStyles, type WorkTarget } from "../../sharpening";
 import {
   Button,
   Field,
@@ -45,11 +48,11 @@ import {
   toast,
 } from "../../ui";
 import { SignIn, scopedSearch } from "../../workspace";
-import { AppShell } from "../shell";
+import { AppPage, AppShell } from "../shell";
 import { type CameraFault, decodeQr, useCamera } from "./camera";
 
 type ScannerView =
-  | { kind: "options" | "people" | "code" | "idle" | "loading" }
+  | { kind: "work" | "options" | "people" | "code" | "idle" | "loading" }
   | { kind: "invalid"; message: string; status?: number }
   | { kind: "camera"; fault: CameraFault }
   | { kind: "switch"; code: string; guild: string; name: string }
@@ -78,36 +81,44 @@ function parseCode(input: string) {
   return code;
 }
 
-export type EntryMode = "camera" | "options" | "people" | "label";
-export type Run = { target: WorkTarget; entry: EntryMode };
+type EntryMode = "camera" | "options" | "people";
 export function ScannerExperience({
   guild,
   servers,
   directCode,
-  run,
-  eventName,
+  target,
+  roster,
+  header,
+  cameraHeader,
+  children,
+  onStart,
   onChange,
   onExit,
 }: {
   guild: string;
   servers: Server[];
   directCode?: string;
-  run: Run;
-  eventName?: string;
+  target: WorkTarget;
+  roster?: EventRoster;
+  header: ReactNode;
+  cameraHeader: ReactNode;
+  children: (
+    enter: (entry: EntryMode) => void,
+    pick: (player: Profile) => void,
+    view: ScannerView["kind"],
+  ) => ReactNode;
+  onStart: () => void;
   onChange: () => void;
   onExit: () => void;
 }) {
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
+  const eventName = roster?.description;
   const [view, setView] = useState<ScannerView>({
-    kind:
-      run.entry === "label"
-        ? "loading"
-        : run.entry === "camera"
-          ? "idle"
-          : run.entry,
+    kind: directCode ? "loading" : "work",
   });
-  const [armed, setArmed] = useState(run.entry === "camera");
+  const [armed, setArmed] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
   const [receipt, setReceipt] = useState("");
   const [startedDirect, setStartedDirect] = useState(false);
   const [typedCode, setTypedCode] = useState("");
@@ -121,14 +132,33 @@ export function ScannerExperience({
   );
   useEffect(() => () => attempt.current?.abort(), []);
 
+  function returnToWork() {
+    attempt.current?.abort();
+    setArmed(false);
+    setView({ kind: "work" });
+    if (directCode) {
+      void navigate({
+        to: "/apps/sharpening",
+        search: scopedSearch(
+          search,
+          guild,
+          target.kind === "event" ? { event: target.id } : { walkin: "1" },
+        ),
+        replace: true,
+      });
+    }
+  }
   function dismiss() {
     attempt.current?.abort();
-    if (!armed && view.kind === "options") {
-      onExit();
-      return;
-    }
-    setView({ kind: armed ? "idle" : "options" });
+    if (armed) setView({ kind: "idle" });
+    else returnToWork();
   }
+  useEffect(() => {
+    if (view.kind === "work" && opener.current?.isConnected) {
+      opener.current.focus({ preventScroll: true });
+      opener.current = null;
+    }
+  }, [view.kind]);
   function fail(error: unknown) {
     setView({
       kind: "invalid",
@@ -196,6 +226,11 @@ export function ScannerExperience({
     }
   }
   async function pick(profile: Profile) {
+    if (view.kind === "work") {
+      if (document.activeElement instanceof HTMLElement)
+        opener.current = document.activeElement;
+      onStart();
+    }
     const { signal } = begin();
     try {
       const context = await get<ProfileContext>("/api/profile", {
@@ -209,11 +244,29 @@ export function ScannerExperience({
     }
   }
   function start() {
+    camera.clearError();
     setArmed(true);
     setView({ kind: "idle" });
   }
+  function enter(entry: EntryMode) {
+    if (document.activeElement instanceof HTMLElement)
+      opener.current = document.activeElement;
+    setReceipt("");
+    onStart();
+    if (entry === "camera") start();
+    else setView({ kind: entry });
+  }
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
+      if (
+        event.key === "Escape" &&
+        view.kind === "idle" &&
+        !document.querySelector('[role="dialog"]')
+      ) {
+        event.preventDefault();
+        returnToWork();
+        return;
+      }
       if (
         !guild ||
         event.isComposing ||
@@ -225,16 +278,22 @@ export function ScannerExperience({
           event.target.closest("input,textarea,select,[contenteditable=true]"))
       )
         return;
-      if (view.kind === "idle" || view.kind === "options") {
+      if (
+        view.kind === "work" &&
+        !document.querySelector('[role="dialog"],[role="menu"]')
+      ) {
+        event.preventDefault();
+        enter("people");
+      } else if (view.kind === "idle" || view.kind === "options") {
         event.preventDefault();
         setView({ kind: "people" });
       }
     };
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
-  }, [guild, view.kind]);
+  });
   useEffect(() => {
-    if (directCode && !startedDirect && run.entry === "label") {
+    if (directCode && !startedDirect) {
       setStartedDirect(true);
       const { signal } = begin();
       void resolve(directCode, guild, signal).catch((error) => {
@@ -245,9 +304,10 @@ export function ScannerExperience({
   useEffect(() => {
     if (camera.error && armed) {
       setArmed(false);
-      setView({ kind: "camera", fault: camera.error });
+      if (view.kind === "idle")
+        setView({ kind: "camera", fault: camera.error });
     }
-  }, [camera.error, armed]);
+  }, [camera.error, armed, view.kind]);
   async function loadImage(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -280,21 +340,9 @@ export function ScannerExperience({
     setCodeError("");
     void lookup(typedCode, true);
   }
-  function retryCamera() {
-    camera.clearError();
-    setArmed(true);
-    setView({ kind: "idle" });
-  }
-  const rosterQuery = useEventRoster(
-    guild,
-    run.target.kind === "event" ? run.target.id : "",
-    run.target.kind === "event",
-  );
-  const roster = rosterQuery.isError ? undefined : rosterQuery.data;
-  const done = roster?.reservations.filter((r) => r.completed_at).length ?? 0;
-  const nextUp = roster?.reservations
-    .filter((r) => !r.completed_at)
-    .sort((a, b) => serviceOrder(a) - serviceOrder(b) || a.slot - b.slot)[0];
+  const progress = roster && sessionReview(roster);
+  const nextUp =
+    roster && orderedReservations(roster).find((r) => !r.completed_at);
   const returnSearch = scopedSearch(search, guild);
   const toOptions = () => setView({ kind: "options" });
   const toPeople = () => setView({ kind: "people" });
@@ -308,7 +356,15 @@ export function ScannerExperience({
     <>
       <div className="actions spread">
         <strong>{eventName || "Walk-in"}</strong>
-        <Button variant="quiet" onClick={onChange}>
+        <Button
+          variant="quiet"
+          onClick={() => {
+            attempt.current?.abort();
+            setArmed(false);
+            setView({ kind: "work" });
+            onChange();
+          }}
+        >
           <Pencil size={16} aria-hidden /> Change
         </Button>
       </div>
@@ -331,11 +387,11 @@ export function ScannerExperience({
         <Button disabled={!guild} onClick={() => image.current?.click()}>
           <ImageUp size={17} aria-hidden /> Scan image
         </Button>
-        {run.target.kind === "event" && (
+        {target.kind === "event" && (
           <Link
             className="button"
             to="/events/$eventId"
-            params={{ eventId: run.target.id }}
+            params={{ eventId: target.id }}
             search={returnSearch}
           >
             <CalendarDays size={17} aria-hidden /> Event view
@@ -369,14 +425,19 @@ export function ScannerExperience({
             "Starting camera…"
           )}
         </span>
-        {run.target.kind === "event" && (
+        {target.kind === "event" && (
           <span className="scanner-status">
-            {roster
-              ? `${eventName} · ${done + roster.walkups.length} / ${roster.reservations.length + roster.walkups.length}${nextUp ? ` · Next ${nextUp.number ? `${nextUp.number} ` : ""}${nextUp.name}` : ""}`
-              : `${eventName} · …`}
+            {eventName}
+            {progress &&
+              ` · ${progress.reviewed} of ${progress.total} reviewed`}
+            {nextUp &&
+              ` · Next ${nextUp.number ? `#${nextUp.number} ` : ""}${nextUp.name}`}
           </span>
         )}
         <div className="scan-footer">
+          <Button className="scan-cancel" onClick={returnToWork}>
+            Cancel
+          </Button>
           <Button onClick={toPeople}>
             <Search size={17} aria-hidden /> Find player
           </Button>
@@ -391,7 +452,8 @@ export function ScannerExperience({
     <AppShell
       app="sharpening"
       title={APP_NAMES.sharpening}
-      label="Skate label scanner"
+      label={armed ? "Skate label scanner" : APP_NAMES.sharpening}
+      header={armed ? cameraHeader : header}
       dock={dock}
       options={
         view.kind === "options"
@@ -399,7 +461,13 @@ export function ScannerExperience({
           : undefined
       }
     >
-      <video ref={camera.video} playsInline muted autoPlay aria-hidden />
+      <WorkStyles />
+      <AppPage hidden={armed} inert={armed}>
+        {children(enter, (player) => void pick(player), view.kind)}
+      </AppPage>
+      {armed && (
+        <video ref={camera.video} playsInline muted autoPlay aria-hidden />
+      )}
       <input
         ref={image}
         type="file"
@@ -468,7 +536,7 @@ export function ScannerExperience({
           title={view.fault === "blocked" ? "Camera blocked" : "No camera"}
           primary={
             view.fault === "blocked" ? (
-              <Button variant="primary" onClick={retryCamera}>
+              <Button variant="primary" onClick={start}>
                 <Camera size={18} aria-hidden /> Try again
               </Button>
             ) : (
@@ -532,14 +600,16 @@ export function ScannerExperience({
       {view.kind === "review" && (
         <PlayerWorkSheet
           context={view.context}
-          target={run.target}
+          target={target}
           eventName={eventName}
           onClose={dismiss}
           onSaved={(message, name) => {
             const text = `${name} · ${message}`;
             setReceipt(text);
-            if (!armed) toast(text);
-            setView({ kind: armed ? "idle" : "options" });
+            if (!armed) {
+              toast(text);
+              returnToWork();
+            } else setView({ kind: "idle" });
           }}
           onNext={armed ? dismiss : start}
           onFind={toPeople}

@@ -14,12 +14,14 @@ import type {
   PlayerHome,
   PlayerSchedule,
 } from "../src/player/views";
+import type { GamedaySnapshot } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
 import { saveGameSettings } from "../src/team/settings";
 import { advanceAsks } from "../src/team/sub-asks";
 import { ASK_STOP_BEFORE } from "../src/team/timing";
+import { arrival, lineupIds, rollGroups } from "../web/apps/gameday/ops";
 import { channelId, guildId, workshop } from "./helpers";
 import { allowNoControl, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -165,6 +167,17 @@ const detail = (who: Person) =>
   workshop().player(actors[who], "game", {
     id: gameId,
   }) as Promise<PlayerGame | null>;
+const board = () =>
+  workshop().gamedaySubs(actors.captain, { team: "t1", game: gameId });
+const rally = async (since: number | null = null) => {
+  const { game } = await workshop().gamedayGame(
+    actors.alternate,
+    gameId,
+    since,
+  );
+  expect(game).toHaveProperty("id", gameId);
+  return game as GamedaySnapshot;
+};
 async function visit(who: Person) {
   const home = (await workshop().player(actors[who], "home")) as PlayerHome;
   const games = (await workshop().player(actors[who], "games")) as PlayerGames;
@@ -216,9 +229,37 @@ it.each(["all", "order"] as const)(
     expect(schedule.items).toMatchObject([
       { type: "game", game: games.games[0] },
     ]);
+    expect(await board()).toMatchObject({
+      view: {
+        game: { startsAt: start, scheduled: true },
+        asks: [
+          {
+            askId,
+            state: "asking",
+            current: mode === "order" ? { until: stop } : null,
+          },
+        ],
+      },
+    });
     await noAccess("stranger");
     if (mode === "order") await noAccess("second");
     vi.setSystemTime(stop * 1000);
+    expect(await board()).toMatchObject({
+      view: {
+        asks: [
+          {
+            askId,
+            state: "ended",
+            current: null,
+            upPersonId: null,
+            next: [],
+            askedPeople: expect.arrayContaining([
+              expect.objectContaining({ personId: "first", state: "no-reply" }),
+            ]),
+          },
+        ],
+      },
+    });
     const due = await visit("first");
     expect(due.home.stream).toEqual([]);
     expect(due.game).toMatchObject({
@@ -309,7 +350,7 @@ async function roster(action: string, extra: Record<string, unknown> = {}) {
   expect(result).toMatchObject({ result: { saved: true } });
 }
 
-it("keeps only the winning goalie informed through placement, publication, restart and puck drop", async () => {
+async function publishedGame() {
   await db((sql) => {
     sql.exec(
       "INSERT INTO posts (id,kind,channel_id,message_id,expires_at,publish_at,next_attempt,module,subject,active) VALUES (?, 'game-card', ?, 'm1', ?, 0, 0, 'team', ?, 1)",
@@ -324,11 +365,138 @@ it("keeps only the winning goalie informed through placement, publication, resta
       await act(who, { action: "answer", gameId, status: "in" }),
     ).toHaveProperty("result");
   await roster("roster-publish");
+  return rally();
+}
+
+it("refreshes a published game after a suspension edit and protects attendance between polls", async () => {
+  const managerRole = "100000000000000034";
+  const manager = actor(508, "Manager", [managerRole]);
+  await db((_, storage) => {
+    storage.kv.put("settings", {
+      ...storage.kv.get<object>("settings"),
+      managerRoleIds: [managerRole],
+    });
+  });
+  const before = await publishedGame();
+  const change = (body: object) =>
+    workshop().submitTeam(manager, { requestId: crypto.randomUUID(), ...body });
+  const added = await change({
+    action: "susp-add",
+    teamId: "t1",
+    personId: "center",
+    date: "2029-12-31",
+    games: 2,
+  });
+  expect(added).toHaveProperty("result");
+  const { id, version } = await db((sql) =>
+    sql
+      .exec<{ id: string; version: number }>(
+        "SELECT id, version FROM suspensions WHERE person_id = 'center'",
+      )
+      .one(),
+  );
+  const after = await rally(before.revision);
+  const status = (game: GamedaySnapshot) =>
+    game.people
+      .find((person) => person.id === "center")
+      ?.issues.find((issue) => issue.kind === "suspended");
+  expect(status(after)).toMatchObject({ game: 1, of: 2 });
+  expect((await detail("center"))?.game.spot).toBeNull();
+  expect((await detail("center"))?.hero.lineup).toBeNull();
+  expect(after.roster?.published).toEqual(before.roster?.published);
+  const submit = (body: object) =>
+    workshop().submitGameday(actors.alternate, {
+      opId: crypto.randomUUID(),
+      gameId,
+      ...body,
+    });
+  const bulk = { action: "attendance-all-showed", noShow: [] };
+  const single = {
+    action: "attendance-mark",
+    personId: "center",
+    status: "late",
+    expectedVersion: null,
+  };
+  for (const payload of [single, bulk])
+    expect(await submit({ ...payload, checkedSuspensions: [] })).toMatchObject({
+      code: "bad-input",
+      error: "Eligibility changed. Check attendance again.",
+    });
+  expect((await rally()).attendance).toEqual([]);
+  expect(
+    await change({
+      action: "susp-edit",
+      id,
+      expectedVersion: version,
+      games: 3,
+    }),
+  ).toHaveProperty("result");
+  const edited = await rally(after.revision);
+  expect(status(edited)).toMatchObject({ game: 1, of: 3 });
+  expect(
+    await submit({ ...bulk, checkedSuspensions: [status(after)] }),
+  ).toMatchObject({ code: "bad-input" });
+  expect(
+    await submit({ ...single, checkedSuspensions: [status(edited)] }),
+  ).toMatchObject({
+    result: { saved: true, current: { personId: "center", status: "late" } },
+  });
+  // An existing mark is never overwritten and needs no second override.
+  expect(await submit({ ...bulk, checkedSuspensions: [] })).toMatchObject({
+    result: { saved: true, current: { marked: 1 } },
+  });
+  expect((await rally()).attendance).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ personId: "center", status: "late" }),
+      expect.objectContaining({ personId: "goalie", status: "here" }),
+    ]),
+  );
+});
+
+it("keeps only the winning goalie informed through placement, publication, restart and puck drop", async () => {
+  const published = await publishedGame();
+  vi.setSystemTime((start - 38 * 60) * 1000);
+  expect(
+    await act("center", { action: "running-late", gameId, minutes: 15 }),
+  ).toHaveProperty("result");
+  const before = await rally(published.revision);
+  expect(arrival(before.answers.find((a) => a.personId === "center"))).toBe(
+    "15 minutes late",
+  );
   const out = { action: "answer", gameId, status: "out", expectedVersion: 0 };
   expect(await act("goalie", out)).toMatchObject({ field: "confirmed" });
   expect(await act("goalie", { ...out, confirmed: true })).toHaveProperty(
     "result",
   );
+  const vacancy = await rally(before.revision);
+  // A published slot remains on the captain’s copy until publication, but a
+  // withdrawn goalie must no longer appear as playing in Stride.
+  const homeFor = (who: Person) =>
+    workshop().player(actors[who], "home") as Promise<PlayerHome>;
+  expect((await homeFor("goalie")).hero?.lineup).toBeNull();
+  expect((await detail("goalie"))?.hero.lineup).toBeNull();
+  expect((await homeFor("center")).hero?.lineup?.goalie).toBeNull();
+  expect((await detail("center"))?.lineup?.goalies).toEqual([]);
+  expect(vacancy.roster?.slots).toContainEqual(
+    expect.objectContaining({
+      slot: "G1",
+      personId: null,
+      vacatedBy: "goalie",
+    }),
+  );
+  expect(await workshop().gamedayHome(actors.captain, "t1")).toMatchObject({
+    view: {
+      today: {
+        standing: { hasGoalie: false },
+        answers: expect.arrayContaining([
+          expect.objectContaining({
+            personId: "center",
+            runningLateMinutes: 15,
+          }),
+        ]),
+      },
+    },
+  });
   const askId = await ask("all");
   for (const who of ["first", "second"] as const)
     expect((await visit(who)).game?.ask).toMatchObject({ askId });
@@ -351,6 +519,18 @@ it("keeps only the winning goalie informed through placement, publication, resta
   );
   expect(await reply(winner, askId, "decline")).toEqual(won);
   await noAccess(loser);
+  const accepted = await rally(vacancy.revision);
+  expect(accepted.answers.find((a) => a.personId === winner)).toMatchObject({
+    status: "in",
+    sub: { kind: "goalie" },
+  });
+  expect(lineupIds(rollGroups(accepted).lineup)).toContain(winner);
+  expect(accepted.roster?.slots).toContainEqual(
+    expect.objectContaining({ slot: "UN1", personId: winner }),
+  );
+  expect(accepted.roster?.published?.slots).toEqual(
+    published.roster?.published?.slots,
+  );
   const { home, games, schedule, game } = await visit(winner);
   const row = {
     id: gameId,
@@ -379,8 +559,25 @@ it("keeps only the winning goalie informed through placement, publication, resta
     await workshop().player(actors[winner], "person", { id: "center" }),
   ).toBeNull();
   await roster("roster-move", { from: "UN1", to: "G1" });
+  const placed = await rally(accepted.revision);
+  expect(placed.roster?.staged).toBeGreaterThan(0);
+  expect(placed.roster?.published?.slots).toEqual(
+    published.roster?.published?.slots,
+  );
   expect((await detail(winner))?.game.spot).toBe(row.spot);
+  expect((await homeFor("center")).hero?.lineup?.goalie).toBeNull();
+  expect((await detail("center"))?.lineup?.goalies).toEqual([]);
   await roster("roster-update");
+  const updated = await rally(placed.revision);
+  expect(updated.roster?.staged).toBe(0);
+  expect(updated.roster?.published?.slots).toContainEqual({
+    slot: "G1",
+    personId: winner,
+  });
+  expect((await homeFor("center")).hero?.lineup?.goalie?.personId).toBe(winner);
+  expect((await detail("center"))?.lineup?.goalies).toMatchObject([
+    { personId: winner },
+  ]);
   expect((await visit(winner)).game?.game.spot).toContain("starting goalie");
   vi.setSystemTime(start * 1000);
   const started = await visit(winner);
@@ -434,14 +631,88 @@ it("keeps final scorer and MVP names private after a guest appearance", async ()
     );
     sql.exec(
       `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, person_id, sheet_name, goals, assists, source, sheet_hash, fetched_at)
-      VALUES ('team','t1',?,'center','t1','center','Private center',1,0,'upload','h',0)`,
+      VALUES ('team','t1',?,'center','t1','center','Private center',1,0,'upload','h',0),
+        ('team','t1',?,'first','t1','first','Private guest',0,1,'upload','h',0)`,
+      gameId,
+      gameId,
+    );
+    sql.exec(
+      "INSERT INTO game_goals (provider, league_ref, game_ref, seq, league_team_ref, period, clock, scorer_ref, assist1_ref, source) VALUES ('team','t1',?,1,'t1','1','1:30','center','first','upload')",
       gameId,
     );
   });
-  const { game } = await visit("first");
+  const { home, schedule, game } = await visit("first");
+  const results = await workshop().player(actors.first, "games", {
+    segment: "results",
+  });
+  const row = { id: gameId, result: { mvp: null, goalsFor: 1 }, myLine: null };
+  expect(home.hero?.game).toMatchObject(row);
+  expect(schedule.items).toMatchObject([{ type: "game", game: row }]);
+  expect(results).toMatchObject({ games: [row] });
   expect(game).toMatchObject({
-    game: { result: { mvp: null, goalsFor: 1 } },
+    game: row,
     played: null,
     statsFor: null,
   });
+  expect((await detail("center"))?.played?.goalRows).toMatchObject([
+    { scorer: "Private center" },
+  ]);
+});
+
+it("keeps a game invitation and a confirmed substitute out of team gatherings and announcements", async () => {
+  const eventId = crypto.randomUUID();
+  for (const change of [
+    {
+      action: "event-add",
+      requestId: eventId,
+      title: "Private dinner",
+      place: "Private cafe",
+      date: "2030-01-01",
+      start: "19:00",
+      end: "21:00",
+    },
+    {
+      action: "announcement-add",
+      requestId: crypto.randomUUID(),
+      text: "Private team entrance",
+    },
+  ])
+    expect(
+      await workshop().gamedayEventAction(actors.captain, {
+        team: "t1",
+        gameId,
+        ...change,
+      }),
+    ).toHaveProperty("result.saved", true);
+  expect((await detail("center"))?.hero).toMatchObject({
+    events: [{ id: eventId }],
+    announcements: [{ text: "Private team entrance" }],
+  });
+  const askId = await ask("all");
+  const check = async () => {
+    // The incoming actor lost this role between the last member sync and the invitation.
+    await db((sql) => {
+      sql.exec(
+        "UPDATE profiles SET roles=? WHERE person_id='first'",
+        JSON.stringify([teamRole]),
+      );
+    });
+    const { home, game } = await visit("first");
+    for (const hero of [home.hero, game?.hero])
+      if (hero) {
+        expect(hero).not.toHaveProperty("announcements");
+        expect(hero).not.toHaveProperty("events");
+      }
+    expect(
+      await workshop().player(actors.first, "schedule", { types: "event" }),
+    ).toMatchObject({ items: [] });
+    expect(
+      await act("first", { action: "event-answer", eventId, answer: "in" }),
+    ).toEqual({ error: "Event not found." });
+  };
+  await check();
+  expect(await reply("first", askId)).toEqual({ result: { state: "subbing" } });
+  await evictDurableObject(workshop());
+  await check();
+  expect((await detail("first"))?.game.guest?.state).toBe("accepted");
 });

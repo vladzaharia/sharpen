@@ -2,80 +2,64 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { CapacityTicks } from "./capacity-ticks";
 import { DayBlock } from "./day-block";
-import {
-  HEADCOUNT_MIN_PX,
-  HeadcountBar,
-  headcountLegend,
-  headcountSegments,
-} from "./headcount-bar";
+import { HeadcountBar, headcountLegend } from "./headcount-bar";
 import { countRoll, MOTION, play, prefersReducedMotion } from "./motion";
-import {
-  digitPaths,
-  litSegments,
-  SegmentScore,
-  SegmentTime,
-  segmentLayout,
-} from "./segment";
+import { SegmentScore, SegmentTime } from "./segment";
 
-const LIT: Record<string, string> = {
-  "0": "abcdef",
-  "1": "bc",
-  "2": "abdeg",
-  "3": "abcdg",
-  "4": "bcfg",
-  "5": "acdfg",
-  "6": "acdefg",
-  "7": "abc",
-  "8": "abcdefg",
-  "9": "abcdfg",
-};
 const reduced = { matchMedia: () => ({ matches: true }) } as unknown as Window;
 const motion = { matchMedia: () => ({ matches: false }) } as unknown as Window;
 
-describe("segment digits", () => {
-  it("lights the right segments for 0 to 9 and draws nothing unlit", () => {
-    for (const [digit, lit] of Object.entries(LIT)) {
-      expect([...litSegments(digit)].sort().join("")).toBe(lit);
-      expect(digitPaths(digit, 0)).toHaveLength(lit.length);
+describe("game numbers", () => {
+  it("renders all ten digits in the shared display face", () => {
+    for (let i = 0; i < 10; i++) {
+      const out = renderToStaticMarkup(<SegmentScore home={i} away={9 - i} />);
+      expect(out).toContain(`${i}–${9 - i}`);
+      expect(out).toContain(`aria-label="${i} to ${9 - i}"`);
+      expect(out).not.toContain("<svg");
     }
   });
-  it("draws a 1 narrower than any other digit", () => {
-    expect(segmentLayout("1").width).toBeLessThan(segmentLayout("8").width);
-  });
-  it("gives the plain value as accessible text", () => {
-    expect(
-      renderToStaticMarkup(<SegmentTime time="10:15" period="PM" />),
-    ).toContain('aria-label="10:15 PM"');
-    expect(renderToStaticMarkup(<SegmentScore home={5} away={3} />)).toContain(
-      'aria-label="5 to 3"',
+  it("supports the clock's non-breaking space, a separate period and no period", () => {
+    for (const time of [
+      <SegmentTime key="a" time="10:15" period="PM" />,
+      <SegmentTime key="b" time="10:15 PM" />,
+      <SegmentTime key="c" time={"10:15\u00a0PM"} />,
+    ]) {
+      const out = renderToStaticMarkup(time);
+      expect(out).toContain('aria-label="10:15 PM"');
+      expect(out).toContain("10:15<small> PM</small>");
+    }
+    const digits = renderToStaticMarkup(
+      <SegmentTime time="9:00" size="compact" />,
     );
+    expect(digits).toContain("nr-seg--compact");
+    expect(digits).not.toContain("<small>");
+    expect(digits).toContain(">9:00<");
   });
-  it("skips characters it cannot draw and keeps the raw label", () => {
-    const pm = renderToStaticMarkup(<SegmentTime time="10:15 PM" />);
-    expect(pm).toContain('aria-label="10:15 PM"');
-    expect(segmentLayout("10:15 PM")).toEqual(segmentLayout("10:15"));
-    expect(segmentLayout("7.30")).toEqual(segmentLayout("730"));
-  });
-  it("sizes hero and compact", () => {
-    expect(
-      renderToStaticMarkup(<SegmentTime time="9:00" size="compact" />),
-    ).toContain("nr-seg--compact");
+  it("keeps the original instant and the game's local time", () => {
+    const iso = "2026-12-13T05:30:00.000Z";
+    const out = renderToStaticMarkup(
+      <SegmentTime time="9:30" period="PM" dateTime={iso} />,
+    );
+    expect(out).toContain(iso);
+    expect(out).toContain('aria-label="9:30 PM"');
   });
 });
 
-describe("headcount bar", () => {
+describe("headcount", () => {
   const counts = { in: 12, maybe: 0, out: 3, noReply: 1 };
-  it("omits zero segments", () => {
-    expect(headcountSegments(counts).map((s) => s.key)).toEqual([
-      "in",
-      "out",
-      "noReply",
-    ]);
+  it("keeps each total beside its label, including zeroes", () => {
+    const out = renderToStaticMarkup(<HeadcountBar counts={counts} roll />);
+    expect(out).toContain("<li>Maybe <b>0</b></li>");
+    expect(out).toContain("<li>No reply <b>1</b></li>");
+    expect(out.match(/<li>/g)).toHaveLength(4);
+    expect(out).not.toMatch(/<i\b|Waitlist/);
   });
-  it("never draws a non-zero segment under 4 px", () => {
-    expect(HEADCOUNT_MIN_PX).toBe(4);
-    const html = renderToStaticMarkup(<HeadcountBar counts={counts} />);
-    expect(html.match(/min-inline-size:4px/g)).toHaveLength(3);
+  it("keeps an empty waitlist when the game provides one", () => {
+    const out = renderToStaticMarkup(
+      <HeadcountBar counts={{ ...counts, waitlist: 0 }} />,
+    );
+    expect(out).toContain("<li>Waitlist <b>0</b></li>");
+    expect(out.match(/<li>/g)).toHaveLength(5);
   });
   it("lists words and counts, and the waitlist only when given", () => {
     expect(headcountLegend(counts).map((e) => e.label)).toEqual([
@@ -107,10 +91,12 @@ describe("capacity ticks and day block", () => {
     expect(html.match(/<i/g)).toHaveLength(5);
     expect(html.match(/class="on"/g)).toHaveLength(3);
   });
-  it("marks today", () => {
-    expect(
-      renderToStaticMarkup(<DayBlock weekday="Thu" date={10} today />),
-    ).toContain('aria-current="date"');
+  it("marks today and separates the spoken weekday and date", () => {
+    const day = renderToStaticMarkup(
+      <DayBlock weekday="Thu" date={10} today />,
+    );
+    expect(day).toContain('aria-current="date"');
+    expect(day.replace(/<[^>]+>/g, "")).toBe("Thu 10");
   });
 });
 
@@ -128,47 +114,63 @@ describe("motion", () => {
     play({ animate } as unknown as Element, "pop", motion);
     expect(animate).toHaveBeenCalledOnce();
   });
+  it("never fades a number or receipt while calling attention to it", () => {
+    const animate = vi.fn<Element["animate"]>();
+    for (const kind of ["count", "pop", "receipt"] as const)
+      play({ animate }, kind, motion);
+    for (const [frames] of animate.mock.calls) {
+      expect(frames).toBeInstanceOf(Array);
+      for (const frame of frames as Keyframe[])
+        expect(frame).not.toHaveProperty("opacity");
+    }
+  });
+  it("does not move controls or their parent cards", () => {
+    const animate = vi.fn();
+    const button = { animate, matches: () => true } as unknown as Element;
+    expect(play(button, "pop", motion)).toBeNull();
+    const panel = { animate, querySelector: () => ({}) } as unknown as Element;
+    expect(play(panel, "pop", motion)).toBeNull();
+    expect(animate).not.toHaveBeenCalled();
+  });
   it("shows the final number at once under reduced motion", () => {
     const el = { textContent: "" };
     countRoll(el, 15, 0, reduced);
     expect(el.textContent).toBe("15");
   });
-  it("cancels an earlier roll when a new one starts on the same element", () => {
-    vi.useFakeTimers();
-    vi.stubGlobal("requestAnimationFrame", () => 0);
-    const el = { textContent: "" };
+  it("replaces a running animation without delaying a count or showing intermediate values", () => {
+    const first = { cancel: vi.fn() };
+    const second = { cancel: vi.fn() };
+    const animate = vi
+      .fn<Element["animate"]>()
+      .mockReturnValueOnce(first as unknown as Animation)
+      .mockReturnValueOnce(second as unknown as Animation);
+    const el = { textContent: "", animate };
     countRoll(el, 10, 0, motion);
-    vi.advanceTimersByTime(MOTION.countMs / 2);
-    countRoll(el, 4, 0, motion);
-    vi.advanceTimersByTime(MOTION.countMs / 2);
-    expect(el.textContent).not.toBe("10");
-    vi.advanceTimersByTime(MOTION.countMs / 2);
+    expect(el.textContent).toBe("10");
+    const cancel = countRoll(el, 4, 10, motion);
+    expect(first.cancel).toHaveBeenCalledOnce();
     expect(el.textContent).toBe("4");
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
-  });
-  it("returns a cancel that stops the roll", () => {
-    vi.useFakeTimers();
-    vi.stubGlobal("requestAnimationFrame", () => 0);
-    const el = { textContent: "" };
-    const cancel = countRoll(el, 15, 0, motion);
     cancel();
-    el.textContent = "x";
-    vi.advanceTimersByTime(MOTION.countMs);
-    expect(el.textContent).toBe("x");
-    expect(countRoll(el, 3, 0, reduced)).toBeTypeOf("function");
-    expect(el.textContent).toBe("3");
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
+    expect(second.cancel).toHaveBeenCalledOnce();
+    expect(el.textContent).toBe("4");
+    countRoll(el, 4, 4, motion);
+    expect(animate).toHaveBeenCalledTimes(2);
   });
-  it("reaches the final number without a frame", () => {
-    vi.useFakeTimers();
-    vi.stubGlobal("requestAnimationFrame", () => 0);
+  it("cancels an active animation and removes the listener when motion is reduced", () => {
+    const media = Object.assign(new EventTarget(), { matches: false });
+    const win = { matchMedia: () => media } as unknown as Window;
+    const animation = Object.assign(new EventTarget(), {
+      cancel: vi.fn(() => animation.dispatchEvent(new Event("cancel"))),
+    });
+    play({ animate: () => animation as unknown as Animation }, "count", win);
+    media.matches = true;
+    media.dispatchEvent(new Event("change"));
+    media.dispatchEvent(new Event("change"));
+    expect(animation.cancel).toHaveBeenCalledOnce();
+  });
+  it("writes the new count without an animation API", () => {
     const el = { textContent: "" };
     countRoll(el, 15, 0, motion);
-    vi.advanceTimersByTime(MOTION.countMs);
     expect(el.textContent).toBe("15");
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
   });
 });

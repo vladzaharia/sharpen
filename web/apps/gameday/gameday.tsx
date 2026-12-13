@@ -27,7 +27,8 @@ import {
 } from "react";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { ApiError } from "../../client";
-import { dayLabel, plural } from "../../team/format";
+import { serverNowMs } from "../../session-clock";
+import { plural } from "../../team/format";
 import {
   Button,
   ConfirmDialog,
@@ -40,9 +41,12 @@ import {
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { After } from "./after";
 import { AnywayDialog, anywayOf } from "./anyway";
+import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
 import type { ScreenProps } from "./frame";
+import { GameInformation } from "./game-information";
+import { gameBack, gameLink } from "./game-links";
 import { Home, HomeFrame, ListFailure, Page, refusal, ToHome } from "./home";
 import { Lineup } from "./lineup";
 import {
@@ -64,8 +68,8 @@ import {
 } from "./ops";
 import { RallyQueues, useRallyQueues } from "./queues";
 import { RollCall } from "./roll-call";
-import { defaultStep, type GameStep, isGameStep } from "./steps";
-import { TeamSwitch, useTeam } from "./team";
+import { defaultStep, type GameStep, isGameStep, useGameTime } from "./steps";
+import { useTeam } from "./team";
 
 // Every stylesheet in css/ and the kit's own load with the app, as links: the page's policy allows no inline style.
 const sheets = Object.values(
@@ -110,6 +114,21 @@ export const gameTitle = (game: {
   return sides.filter(Boolean).join(" vs ") || "Game";
 };
 
+/** Snapshot a legacy entry once. A changing destination object would restart
+ * the replace on every router render, before the Calendar route can open. */
+function LegacyCalendar() {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const [destination] = useState(() =>
+    calendarLink(search, guild, search.team),
+  );
+  useEffect(() => {
+    void navigate({ ...destination, replace: true });
+  }, [destination, navigate]);
+  return <Pending page />;
+}
+
 export function GameDay() {
   const { guild } = useWorkspace();
   const { gameId, view } = useParams({ strict: false }) as {
@@ -123,6 +142,8 @@ export function GameDay() {
       ))}
       {gameId ? (
         <GameScreen key={`${guild}:${gameId}`} id={gameId} />
+      ) : view === "games" ? (
+        <LegacyCalendar />
       ) : view ? (
         <TeamView key={`${guild}:${view}`} view={view} />
       ) : (
@@ -137,12 +158,14 @@ function TeamView({ view }: { view: string }) {
   const { guild } = useWorkspace();
   const online = useOnline();
   const list = useToday(guild);
-  const { team, teams, select } = useTeam(
-    list.data?.teams,
-    guild,
-    list.data?.timeZone,
-  );
+  const calendar = view === "calendar";
+  // Reconfirm the captain's grant on a fresh entry. A failed request must
+  // never leave a private team's name, menu or actions on screen.
+  const waiting = calendar && !list.isFetchedAfterMount && !list.isPaused;
+  const today = list.error || waiting ? undefined : list.data;
+  const { team, teams } = useTeam(today?.teams, guild, today?.timeZone);
   const search = useSearch({ strict: false });
+  const types = calendar ? rallySelection(search).types?.split(",") : undefined;
   const load = views[`./views/${view}.tsx`];
   const loaded = useQuery({
     queryKey: ["gameday-view", view],
@@ -161,9 +184,12 @@ function TeamView({ view }: { view: string }) {
         to: "/apps/gameday",
         search: scopedSearch(search, guild, { team: team?.id }),
       }}
-      end={<TeamSwitch team={team} teams={teams} onSelect={select} />}
+      team={team}
+      themeTeamId={types && !types.includes("team") ? null : team?.id}
+      teamLoading={list.isLoading || waiting}
+      today={today}
     >
-      <Page>{children}</Page>
+      <Page title={calendar ? undefined : title}>{children}</Page>
     </HomeFrame>
   );
   if (!load || loaded.isError)
@@ -180,21 +206,21 @@ function TeamView({ view }: { view: string }) {
         retry={() => void list.refetch()}
       />,
     );
-  if (list.data && !team)
+  if (today && !team)
     return frame(
       <Empty action={<ToHome />}>
         {teams.length ? "Team not found." : "No teams."}
       </Empty>,
     );
-  if (!View || !list.data || !team) return frame(<Pending page />);
+  if (!View || !today || !team) return frame(<Pending page />);
   return frame(
     <RallyQueues
       guild={guild}
       team={team.id}
-      identity={list.data}
+      identity={today}
       refresh={list.refetch}
     >
-      <View key={team.id} team={team} guild={guild} today={list.data} />
+      <View key={team.id} team={team} guild={guild} today={today} />
     </RallyQueues>,
     loaded.data?.title,
   );
@@ -210,18 +236,25 @@ function GameScreen({ id }: { id: string }) {
   const search = useSearch({ strict: false });
   const online = useOnline();
   const query = useGameRead(guild, id, online);
-  const game = query.data;
+  // A cached fixture alone is not a current captain grant. Keep the
+  // existing offline path, but await an online Calendar entry's first read.
+  const checking =
+    search.origin === "schedule" &&
+    !query.isFetchedAfterMount &&
+    query.isFetching;
+  const game = checking ? undefined : query.data;
   const denied = deniedBy(query.error);
-  const exit = {
-    to: "/apps/gameday",
-    search: scopedSearch(search, guild, { team: game?.teamId }),
-  } as const;
+  const exit = gameBack(search, guild, denied ? undefined : game?.teamId);
 
   if (!game || gameScreen(game, query.error) !== "game") {
     const error =
       query.error ?? (query.isPaused ? new Error("You are offline.") : null);
     return (
-      <HomeFrame title={dayLabel(Date.now() / 1000)} back={exit}>
+      <HomeFrame
+        title={APP_NAMES.gameday}
+        teamLoading={query.isLoading || checking}
+        back={exit}
+      >
         <Page>
           {denied ? (
             <Empty action={<ToHome />}>{refusal(denied)}</Empty>
@@ -252,6 +285,7 @@ function GameScreen({ id }: { id: string }) {
       team={game.teamId}
       gameId={game.id}
       identity={game}
+      readError={query.error}
       refresh={query.refetch}
     >
       <OpenGame game={game} guild={guild} online={online} exit={exit} />
@@ -259,13 +293,15 @@ function GameScreen({ id }: { id: string }) {
   );
 }
 
-function OpenGame({
+export function OpenGame({
   game,
   guild,
   online,
   exit,
+  renderHome,
 }: {
   game: Game;
+  renderHome?: (props: ScreenProps) => ReactNode;
   guild: string;
   online: boolean;
   exit: ScreenProps["change"];
@@ -276,7 +312,9 @@ function OpenGame({
   const client = useQueryClient();
   const navigate = useNavigate();
   const asked = (search as { tab?: unknown }).tab;
-  const [opened] = useState(() => Date.now());
+  // Stay on the step the captain opened. Home and each step's controls keep ticking.
+  const [opened] = useState(() => serverNowMs(game.serverClock));
+  const time = useGameTime(game);
   const step: GameStep = isGameStep(asked) ? asked : defaultStep(game, opened);
   const setStep = useCallback(
     (next: GameStep) => {
@@ -284,11 +322,12 @@ function OpenGame({
       clearToasts();
       void navigate({
         to: ".",
-        search: (before: Record<string, unknown>) => ({ ...before, tab: next }),
+        search: (before: typeof search) =>
+          gameLink(before, guild, { id, teamId: game.teamId }, next).search,
         replace: true,
       } as never);
     },
-    [navigate],
+    [navigate, guild, id, game.teamId],
   );
   const {
     game: {
@@ -437,6 +476,8 @@ function OpenGame({
   const signIn = signInUrl(pathname + searchStr);
   const count = ops.length;
   const props: ScreenProps = {
+    home: Boolean(renderHome),
+    time,
     game,
     guild,
     online,
@@ -454,10 +495,16 @@ function OpenGame({
     onStep: setStep,
   };
   const Screen =
-    step === "lineup" ? Lineup : step === "roll" ? RollCall : After;
+    asked === "game"
+      ? GameInformation
+      : step === "lineup"
+        ? Lineup
+        : step === "roll"
+          ? RollCall
+          : After;
   return (
     <>
-      <Screen {...props} />
+      {renderHome ? renderHome(props) : <Screen {...props} />}
       {anyway && (
         <AnywayDialog
           ask={anyway}

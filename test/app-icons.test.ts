@@ -17,8 +17,9 @@ const icons = import.meta.glob("../public/app-icons/*/*.png", {
 }) as Record<string, string>;
 
 describe("app icons", () => {
-  for (const app of Object.keys(APP_NAMES))
-    for (const [name, size] of Object.entries(sizes))
+  for (const app of ["launcher", ...Object.keys(APP_NAMES)]) {
+    for (const [name, size] of Object.entries(sizes)) {
+      if (app === "launcher" && size > 180) continue;
       it(`${app}/${name}.png is a ${size} px PNG`, () => {
         const uri = icons[`../public/app-icons/${app}/${name}.png`];
         expect(uri, "missing").toBeDefined();
@@ -30,4 +31,6 @@ describe("app icons", () => {
         expect(view.getUint32(16)).toBe(size);
         expect(view.getUint32(20)).toBe(size);
       });
+    }
+  }
 });

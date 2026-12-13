@@ -1,33 +1,87 @@
+@layer tokens, base, components, layout, features, print;
 @layer features {
+  .rule-lookup {
+    container: rules / inline-size;
+    min-inline-size: 0;
+  }
+  .rule-layout,
+  .rule-filters,
   .rule-library,
   .rule-library > section,
-  .rule-book {
+  .rule-book,
+  .rule-text {
     display: grid;
-    gap: var(--space);
+    grid-template-columns: minmax(0, 1fr);
     min-inline-size: 0;
+    align-content: start;
+    gap: var(--space);
+  }
+  .rule-layout {
+    align-items: start;
+    gap: clamp(20px, 3.2dvw, 48px);
+  }
+  .rule-filters {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: 12px;
+  }
+  /* When three filters cannot share the row, give Version the full next line. */
+  @container rules (inline-size < calc(24rem + 24px)) {
+    .rule-filters > :nth-child(3) {
+      grid-column: 1 / -1;
+    }
+  }
+  @container rules (inline-size >= 43rem) {
+    .rule-layout {
+      grid-template-columns: minmax(14rem, 26%) minmax(0, 1fr);
+    }
+    .rule-filters {
+      position: sticky;
+      inset-block-start: var(--space);
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .rule-library > section {
+    gap: 8px;
+  }
+  .rule-library :is(h2, h3, h4, p) {
+    margin: 0;
   }
   .rule-book {
     gap: 0;
   }
-  .rule-book + .rule-book {
-    margin-block-start: var(--space);
+  .rule-book > h3 {
+    font-family: var(--body);
+    font-size: var(--text-md);
+    font-weight: var(--weight-strong);
+    line-height: 1.35;
   }
-  .rule-book h3 {
-    margin-block-end: var(--space-sm);
-  }
-  .rule-book h3 a {
-    color: var(--ink);
+  .rule-library a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    cursor: pointer;
     text-underline-offset: 0.2em;
+    color: var(--ink);
   }
   .rule-topic {
     border-block-start: 1px solid var(--line);
   }
   .rule-topic summary {
     display: list-item;
-    padding: 0.8rem 0.25rem;
-    min-height: var(--control-height);
+    padding: 0.8rem 2px;
+    overflow-wrap: anywhere;
+    min-block-size: var(--control-height);
     cursor: pointer;
     font-weight: var(--weight-strong);
+    color: var(--muted);
+  }
+  .rule-topic[open] summary {
+    color: var(--ink);
+  }
+  .rule-topic[open] summary::marker {
+    color: var(--accent-ink);
   }
   .rule-topic summary > span {
     margin-inline-start: 0.5rem;
@@ -37,10 +91,50 @@
   }
   .rule-topic ul {
     list-style: none;
-    margin: 0 0 var(--space-sm);
     padding: 0;
+    padding-inline-start: 16px;
+    border-inline-start: 3px solid var(--action);
+    margin: 0 0 16px;
+  }
+  .rule-topic li {
+    padding-block: 6px;
+    overflow-wrap: anywhere;
   }
   .rule-topic li + li {
     border-block-start: 1px solid var(--line);
+  }
+  .rule-entry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  .rule-text {
+    flex: 1 1 min(100%, 12rem);
+    max-inline-size: 68ch;
+    gap: 6px;
+    line-height: 1.5;
+  }
+  .rule-text .rule-title {
+    font-family: var(--body);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
+    line-height: 1.25;
+  }
+  .rule-source,
+  .rule-local {
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .rule-source {
+    display: flex;
+    gap: 4px var(--space-sm);
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .rule-source a,
+  .rule-local a {
+    color: var(--accent-ink);
   }
 }

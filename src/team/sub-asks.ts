@@ -562,7 +562,7 @@ export type AskedState = "asked" | "yes" | "no" | "no-reply";
  * stored rows. A person passed over without a DM was never asked: they are in `skipped`, not `asked`, so the three lists add up to the ask's `of`. An ask that
  * has closed treats a DM left unanswered as no reply.
  */
-export function askRoster(sql: Sql, askId: string) {
+export function askRoster(sql: Sql, askId: string, ended = false) {
   const ask = askRow(sql, askId);
   const rows = ask
     ? sql
@@ -588,7 +588,8 @@ export function askRoster(sql: Sql, askId: string) {
     if (
       row.state === "waiting" &&
       ask?.mode === "order" &&
-      ask.state === "asking"
+      ask.state === "asking" &&
+      !ended
     ) {
       next.push(row.person_id);
       continue;
@@ -597,7 +598,7 @@ export function askRoster(sql: Sql, askId: string) {
       skipped.push(row.person_id);
       continue;
     }
-    const open = ask?.state === "asking";
+    const open = ask?.state === "asking" && !ended;
     const state: AskedState =
       row.state === "accepted"
         ? "yes"

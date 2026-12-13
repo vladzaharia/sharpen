@@ -1,5 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { Bell } from "lucide-react";
 import { useRef, useState } from "react";
 import {
@@ -24,7 +23,7 @@ import {
   receipt,
   type Snapshot,
 } from "./alerts-model";
-import { todayKey, useListSend } from "./game-actions";
+import { useListSend } from "./game-actions";
 import { bannerAlerts, slotTitle } from "./lineup-model";
 import type { Game, Payload } from "./ops";
 import { Alert } from "./parts";
@@ -75,16 +74,20 @@ function useNeeds(game: Snapshot) {
  */
 export function useGameAlerts({
   game,
+  time,
   online,
   ops,
   send,
   onStep,
+  step,
 }: {
   game: Game;
+  time: { lineupOpen: boolean };
   online: boolean;
   ops: { payload: object }[];
   send: (payload: Payload) => Promise<void>;
   onStep: (step: GameStep) => void;
+  step: GameStep;
 }) {
   inPlace(game, "");
   const needs = useNeeds(game);
@@ -97,7 +100,9 @@ export function useGameAlerts({
   const [dismissed, setDismissed] = useState(new Set<string>());
   const waiting = pendingKeys(ops, game.id);
   const later = [
-    ...bannerAlerts(game).filter((alert) => !inPlace(game, alert.id)),
+    ...bannerAlerts(game).filter(
+      (alert) => step !== "lineup" || !inPlace(game, alert.id),
+    ),
     ...[...acted.values()].filter(
       (alert) => !game.alerts.some((item) => item.id === alert.id),
     ),
@@ -109,7 +114,8 @@ export function useGameAlerts({
   const bell = count > 0 && (
     <Button variant="quiet" data-tour="gd-alerts" onClick={() => setOpen(true)}>
       <Bell size={16} aria-hidden />
-      {alertsLabel(count)}
+      {count}
+      <span>{alertsLabel(count).slice(String(count).length)}</span>
     </Button>
   );
   const sheet = open && (
@@ -173,7 +179,7 @@ export function useGameAlerts({
             <LineupAlert
               alert={alert}
               game={game}
-              online={online}
+              canAct={online && time.lineupOpen}
               dealt={!game.alerts.some((item) => item.id === alert.id)}
               send={(payload) => {
                 setActed((before) => new Map(before).set(alert.id, alert));
@@ -229,9 +235,9 @@ export function NeedRows({
   guild: string;
   online: boolean;
 }) {
+  const scope = useSearch({ strict: false });
   const needs = useNeeds(game);
   const run = useListSend(guild);
-  const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<{
     need: Need;
@@ -245,8 +251,6 @@ export function NeedRows({
     run(payload)
       .then(() => {
         needs.acted(need, receipt(need, payload));
-        // Home reads the answer again, so the need leaves the snapshot and its receipt stays.
-        void client.invalidateQueries({ queryKey: todayKey(guild) });
       })
       .catch((error: Error) => toast(error.message, "error"))
       .finally(() => {
@@ -286,7 +290,7 @@ export function NeedRows({
                 className="button button--secondary"
                 to="/apps/gameday/$gameId"
                 params={{ gameId: game.id }}
-                search={scopedSearch({}, guild, { tab: need.go.tab })}
+                search={scopedSearch(scope, guild, { tab: need.go.tab })}
               >
                 {need.go.label}
               </Link>
@@ -330,7 +334,7 @@ export const alertPlace = (alert: LineupAlertData) =>
 export function LineupAlert({
   alert,
   game,
-  online,
+  canAct,
   dealt,
   send,
   onStep,
@@ -338,7 +342,7 @@ export function LineupAlert({
 }: {
   alert: LineupAlertData;
   game: Game;
-  online: boolean;
+  canAct: boolean;
   dealt: boolean;
   send: (payload: Payload) => Promise<void>;
   onStep: (step: GameStep) => void;
@@ -362,7 +366,7 @@ export function LineupAlert({
   const base = { gameId: game.id, alertId: alert.id } as const;
   const suggest = alert.suggest;
   const who = suggest ? people.get(suggest.personId)?.name : undefined;
-  const off = !online;
+  const off = !canAct;
   const fixes =
     alert.kind === "late-out" && suggest
       ? [

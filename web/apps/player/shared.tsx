@@ -6,8 +6,19 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, type Clock, Timer } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  ArrowRight,
+  Beer,
+  ChevronDown,
+  ClipboardList,
+  Clock,
+  Cookie,
+  Disc3,
+  Droplet,
+  type LucideIcon,
+  WashingMachine,
+} from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -23,15 +34,18 @@ import {
   HOLLOW_CHANGE_PASSES,
   LATE_CHOICES,
   lateMinutesWords,
+  matchupName,
   NO_SHOW,
   NO_THANKS,
   ON_TIME,
+  OPPONENT_FALLBACK,
   passesPerBlade,
   RUNNING_LATE,
   runningLateWords,
   STILL_IN,
   sameDayWords,
   TIME_CHANGED,
+  UNOFFICIAL,
 } from "../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { HERO_FROM_HOUR } from "../../../src/player/timing";
@@ -41,15 +55,21 @@ import {
   Crest,
   type CrestTeam,
   DayBlock,
-  MOTION,
-  motionClass,
-  prefersReducedMotion,
+  LineDiagram,
+  useChangeMotion,
 } from "../../brand";
-import type { Hollow } from "../../client";
+import { type Hollow, profileQuery } from "../../client";
+import type { Search } from "../../router";
+import {
+  type ServerClock,
+  serverNowMs,
+  useSessionClock,
+} from "../../session-clock";
 import {
   Badge,
   Button,
   ConfirmDialog,
+  clearToasts,
   Empty,
   Form,
   HollowSelect,
@@ -57,15 +77,14 @@ import {
   Sheet,
   toast,
 } from "../../ui";
-import "./css/shared.css";
-import "./css/sharpening.css";
-import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { calendarTime } from "../calendar/dates";
+import { IceRow } from "../calendar/ice-pick";
+import { CalendarRow, CalendarTime } from "../calendar/row";
 import {
   type ActionName,
   type Actions,
   type AnswerStatus,
-  arrivedAt,
   gameQuery,
   type IceSession,
   type Outcome,
@@ -79,6 +98,11 @@ import {
   type TeamEvent,
   useAct,
 } from "./api";
+import { GameDetailsLink, useGameBack } from "./game-link";
+
+/** Retain only the embedded activity context and this club, never another game's filters. */
+export const playerSearch = (guild: string) => (current: Search) =>
+  scopedSearch(current, guild);
 
 /** Roster identity may be available before the player has access to team games. */
 export function profileTeams(me: PlayerMe): PlayerMe["teams"] {
@@ -101,6 +125,7 @@ export function profileTeams(me: PlayerMe): PlayerMe["teams"] {
       id: request.teamId,
       name: team?.name ?? request.teamName,
       logo: team?.logo ?? request.logo,
+      color: team?.color ?? request.color,
       role: team?.role ?? null,
       numeral: team?.numeral ?? "",
     });
@@ -161,9 +186,11 @@ export const weekdayLong = (seconds: number, timeZone: string) =>
 /** 10: the day of the month. */
 export const dayNumber = (seconds: number, timeZone: string) =>
   Number(pick(seconds, timeZone, { day: "numeric" }, "day"));
+export const monthName = (seconds: number, timeZone: string) =>
+  pick(seconds, timeZone, { month: "short" }, "month");
 /** "Dec 10". */
 export const monthDay = (seconds: number, timeZone: string) =>
-  `${pick(seconds, timeZone, { month: "short" }, "month")} ${dayNumber(seconds, timeZone)}`;
+  `${monthName(seconds, timeZone)} ${dayNumber(seconds, timeZone)}`;
 /** "Thu Dec 10". */
 export const dateShort = (seconds: number, timeZone: string) =>
   `${weekday(seconds, timeZone)} ${monthDay(seconds, timeZone)}`;
@@ -196,9 +223,6 @@ export const addDays = (seconds: number, timeZone: string, days: number) =>
       .toZonedDateTimeISO(timeZone)
       .add({ days }).epochMilliseconds / 1000,
   );
-/** "Wed 10:10 AM" for a deadline. */
-export const deadline = (seconds: number, timeZone: string) =>
-  `${weekday(seconds, timeZone)} ${clock(seconds, timeZone)}`;
 
 export const ordinal = (value: number) => {
   const rest = value % 100;
@@ -208,25 +232,9 @@ export const ordinal = (value: number) => {
 export const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
-/** The wall clock now, moved by how far the server's clock was from this device's when the page loaded. */
-export function useNow(serverNow: number | undefined, everyMs = 30_000) {
-  const offset = useRef(0);
-  const [now, setNow] = useState(
-    () => serverNow ?? Math.floor(Date.now() / 1000),
-  );
-  useEffect(() => {
-    if (serverNow === undefined) return;
-    // The offset is the gap at the moment the response arrived, not at mount.
-    const received = arrivedAt(serverNow) ?? Date.now();
-    offset.current = serverNow - Math.floor(received / 1000);
-    setNow(Math.floor(Date.now() / 1000) + offset.current);
-  }, [serverNow]);
-  useEffect(() => {
-    const tick = () => setNow(Math.floor(Date.now() / 1000) + offset.current);
-    const timer = setInterval(tick, everyMs);
-    return () => clearInterval(timer);
-  }, [everyMs]);
-  return now;
+/** Each screen keeps the clock sampled with its own read. */
+export function useNow(sample: ServerClock | undefined, everyMs = 30_000) {
+  return Math.floor(useSessionClock([], undefined, sample, everyMs / 1000));
 }
 
 /** "3:45" or "1:05:09" until puck drop. */
@@ -239,24 +247,6 @@ export function countdown(seconds: number) {
   return hours
     ? `${hours}:${two(minutes)}:${two(rest)}`
     : `${minutes}:${two(rest)}`;
-}
-
-/** The ticking countdown lives here, so only this line re-renders each second. */
-export function PuckDrop({
-  startsAt,
-  serverNow,
-}: {
-  startsAt: number;
-  serverNow?: number;
-}) {
-  const now = useNow(serverNow, 1000);
-  const until = startsAt - now;
-  if (until <= 0) return null;
-  return (
-    <span className="player-until">
-      <Timer aria-hidden /> Puck drop in {countdown(until)}
-    </span>
-  );
 }
 
 /* Words. */
@@ -293,25 +283,40 @@ export const waitlistWords = (row: Pick<PlayerGameRow, "waitlist">) =>
     ? `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`
     : null;
 
-const dutyWords = (duty: string) =>
-  `You're on ${(DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty).toLowerCase()}`;
+/** The answer stays In while this player is waiting for a seat. */
+export function WaitlistLine({
+  row,
+}: {
+  row: Pick<PlayerGameRow, "waitlist">;
+}) {
+  const words = waitlistWords(row);
+  const ref = useChangeMotion<HTMLElement>(words ?? undefined, "receipt");
+  return words ? (
+    <strong className="player-waitlist" ref={ref} aria-live="polite">
+      {words}
+    </strong>
+  ) : null;
+}
 
-export { dutyWords };
+type Duty = keyof typeof DUTY_NAMES;
+const DUTY_ICONS: Record<Duty, LucideIcon> = {
+  beer: Beer,
+  pucks: Disc3,
+  water: Droplet,
+  snacks: Cookie,
+  laundry: WashingMachine,
+  scorekeeper: ClipboardList,
+};
+const knownDuty = (duty: string): duty is Duty =>
+  Object.hasOwn(DUTY_NAMES, duty);
 
-/**
- * A duty's mark, the same art as Discord's custom emoji, served by the Worker
- * at /emojis/files. Lucide has no puck or scorekeeper, so the six stay one set.
- */
+export const dutyWords = (duty: string) =>
+  `You're on ${(knownDuty(duty) ? DUTY_NAMES[duty] : duty).toLowerCase()}`;
+
 export function DutyIcon({ duty }: { duty: string }) {
-  return (
-    <img
-      className="player-duty-icon"
-      src={`/emojis/files/duty_${duty}.png`}
-      alt=""
-      width={20}
-      height={20}
-    />
-  );
+  if (!knownDuty(duty)) return null;
+  const Icon = DUTY_ICONS[duty];
+  return <Icon className="player-duty-icon" size={20} aria-hidden />;
 }
 
 /** A clash: the other game I am In for within three hours, and the button that answers Out there. */
@@ -369,6 +374,71 @@ export function DutyLine({
   );
 }
 
+/** An assigned player can pass the same duty on Home or Game details. */
+export function PlayerDuties({
+  row,
+  assignments,
+  heading = "Duties",
+  summary,
+}: {
+  row: PlayerGameRow;
+  assignments: readonly {
+    duty: string;
+    mayPass: boolean;
+    holder?: string | null;
+    mine?: boolean;
+  }[];
+  heading?: string;
+  summary?: string | null;
+}) {
+  const { busy, write } = useWrite();
+  const started = useGameStarted(row);
+  if (row.guest || !(assignments.length || summary)) return null;
+  return (
+    <section className="player-duties">
+      <header>
+        <h2>{heading}</h2>
+        {summary && <span className="player-note">{summary}</span>}
+      </header>
+      {assignments.map(({ duty, mayPass, holder, mine }) => {
+        const label = knownDuty(duty) ? DUTY_NAMES[duty] : duty;
+        return (
+          <div className="pgame-duty" key={duty}>
+            {mine === false ? (
+              <>
+                <span>{label}</span>
+                <span className="player-note">{holder || "Unassigned"}</span>
+              </>
+            ) : (
+              <DutyLine duty={duty} as="span" />
+            )}
+            {mine !== false &&
+              mayPass &&
+              row.state === "scheduled" &&
+              !started && (
+                <Button
+                  aria-label={
+                    assignments.length > 1 ? `Can't do it, ${label}` : undefined
+                  }
+                  disabled={busy !== null}
+                  onClick={async () => {
+                    const outcome = await write(duty, "cant-do-it", {
+                      gameId: row.id,
+                      duty,
+                    });
+                    if (outcome.ok) outcome.notify(`${label} passed.`);
+                  }}
+                >
+                  Can't do it
+                </Button>
+              )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 /* Teams. */
 
 export const ownTeam = (row: PlayerGameRow): CrestTeam => ({
@@ -377,7 +447,7 @@ export const ownTeam = (row: PlayerGameRow): CrestTeam => ({
   colour: row.teamColor ?? null,
 });
 export const opponentTeam = (row: PlayerGameRow): CrestTeam => ({
-  name: row.opponent,
+  name: row.opponent || OPPONENT_FALLBACK,
   logoUrl: row.opponentTeamLogo ?? row.opponentLogo,
   colour: row.opponentColor ?? null,
 });
@@ -400,6 +470,42 @@ export function myLineWords(line: PlayerGameRow["myLine"] | undefined) {
 
 /* A write keeps its control busy and refreshes this server’s Player views. */
 
+export const answerScope = (guild: string, gameId: string) =>
+  JSON.stringify(["player", guild, "answer", gameId]);
+
+export const reservationScope = (guild: string, sessionId: string) =>
+  JSON.stringify(["player", guild, "reserve", sessionId]);
+
+// The control key tracks a pending click. The feedback belongs to the
+// underlying decision, even if the retry uses a different button or view.
+function feedbackScope(
+  guild: string,
+  key: string,
+  action: ActionName,
+  body: Actions[ActionName]["body"],
+) {
+  const scope = (...parts: string[]) =>
+    JSON.stringify(["player", guild, ...parts]);
+  if ("gameId" in body) {
+    if (action === "answer" || action === "still-in")
+      return answerScope(guild, body.gameId);
+    if ("duty" in body) return scope(action, body.gameId, body.duty);
+    return scope(action === "on-time" ? "running-late" : action, body.gameId);
+  }
+  if ("sessionId" in body)
+    return action === "offer-decline"
+      ? scope(action, body.sessionId)
+      : reservationScope(guild, body.sessionId);
+  if ("eventId" in body) return scope(action, body.eventId);
+  if ("rinkId" in body)
+    return scope(action, body.kind, body.rinkId, body.monday, body.key);
+  if ("askId" in body) return scope(action, body.askId);
+  if ("target" in body) return scope("claim", body.target);
+  return scope(action, key);
+}
+
+type Notify = (message: string, tone?: "neutral" | "success" | "error") => void;
+
 export function useWrite() {
   const { guild } = useWorkspace();
   const queryClient = useQueryClient();
@@ -416,22 +522,28 @@ export function useWrite() {
       action: A,
       body: Actions[A]["body"],
       options: { saysChanged?: boolean; waitForRead?: boolean } = {},
-    ): Promise<Outcome<Actions[A]["result"]>> => {
+    ): Promise<Outcome<Actions[A]["result"]> & { notify: Notify }> => {
+      const scope = feedbackScope(guild, key, action, body);
+      const notify: Notify = (message, tone) => toast(message, tone, scope);
       setFlying((was) => [...was, key]);
       try {
-        const outcome = await act(key, action, body);
+        const outcome = await act(key, action, body, scope);
         if (outcome.ok) {
+          if (action === "reserve" || action === "cancel-reservation")
+            void queryClient.invalidateQueries({
+              queryKey: profileQuery(guild).queryKey,
+            });
           if (options.waitForRead) await reload();
           else void reload();
         } else if (outcome.kind === "changed") {
           // Somebody moved the answers: show what they are now. A caller that names the change says it itself.
           if (options.saysChanged) await reload();
           else {
-            toast(outcome.message, "neutral");
+            notify(outcome.message, "neutral");
             void reload();
           }
-        } else if (outcome.kind === "failed") toast(outcome.message, "error");
-        return outcome;
+        } else if (outcome.kind === "failed") notify(outcome.message, "error");
+        return { ...outcome, notify };
       } finally {
         setFlying((was) => {
           const at = was.indexOf(key);
@@ -439,7 +551,7 @@ export function useWrite() {
         });
       }
     },
-    [reload, act],
+    [guild, reload, act, queryClient],
   );
   const isBusy = useCallback((key: string) => flying.includes(key), [flying]);
   // `busy` is the latest write still in flight, or null.
@@ -447,7 +559,11 @@ export function useWrite() {
 }
 
 /** Answering one game: the server's answer is what shows, a lineup drop-out asks first, and the version rides along. */
-export function useAnswerer(row: PlayerGameRow) {
+export function useAnswerer(
+  row: PlayerGameRow,
+  feedback: "inline" | "toast" = "toast",
+  savedAnswer?: () => void,
+) {
   const { busy, isBusy, write } = useWrite();
   const { guild } = useWorkspace();
   const fetching = useIsFetching({ queryKey: playerKey(guild) });
@@ -456,7 +572,19 @@ export function useAnswerer(row: PlayerGameRow) {
     answer: NonNullable<Actions["answer"]["result"]["answer"]>;
     previous: number | null;
     startsAt: number;
+    showReceipt: boolean;
   } | null>(null);
+  // Match the shared success toast lifetime without losing the saved version
+  // when a fresh read has not arrived yet.
+  useEffect(() => {
+    if (!saved?.showReceipt) return;
+    const timer = setTimeout(() => {
+      setSaved((latest) =>
+        latest === saved ? { ...latest, showReceipt: false } : latest,
+      );
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [saved]);
   const version = row.mine?.version ?? null;
   const current =
     saved?.answer.gameId === row.id &&
@@ -474,7 +602,7 @@ export function useAnswerer(row: PlayerGameRow) {
       : null;
   const answerNow = ahead ?? row.mine;
   const receipt =
-    current &&
+    current?.showReceipt &&
     (ahead ||
       (current.answer.version === version &&
         current.answer.status === row.mine?.status &&
@@ -507,8 +635,11 @@ export function useAnswerer(row: PlayerGameRow) {
           ? `Answers changed. You're ${ANSWER_WORDS[status]} now.`
           : "Answers changed. You have no answer now.",
       "neutral",
+      answerScope(guild, row.id),
     );
   }, [
+    guild,
+    row.id,
     changed,
     fetching,
     row.mine?.status,
@@ -538,15 +669,18 @@ export function useAnswerer(row: PlayerGameRow) {
         answer: reply,
         previous: choice.expectedVersion,
         startsAt: choice.expectedStartsAt,
+        showReceipt: feedback === "inline",
       });
-      toast(
-        answerReceipt(
-          reply.status,
-          choice.expectedStartsAt,
-          row.timeZone,
-          reply.waitlisted,
-        ),
-      );
+      savedAnswer?.();
+      if (feedback === "toast")
+        outcome.notify(
+          answerReceipt(
+            reply.status,
+            choice.expectedStartsAt,
+            row.timeZone,
+            reply.waitlisted,
+          ),
+        );
     } else if (outcome.kind === "confirm") setAsking(choice);
     else if (outcome.kind === "changed" && options.saysChanged) {
       setSaved(null);
@@ -565,12 +699,12 @@ export function useAnswerer(row: PlayerGameRow) {
       ...seen,
       ...(minutes === undefined ? {} : { minutes }),
     });
-    if (outcome.ok) toast(`${runningLateWords(minutes ?? null)}.`);
+    if (outcome.ok) outcome.notify(`${runningLateWords(minutes ?? null)}.`);
     return outcome.ok;
   };
   const onTime = async () => {
     const outcome = await write("running-late", "on-time", seen);
-    if (outcome.ok) toast(`${ON_TIME}.`);
+    if (outcome.ok) outcome.notify(`${ON_TIME}.`);
     return outcome.ok;
   };
   const dialog = asking ? (
@@ -617,29 +751,25 @@ export function LateControl({
     <>
       <Button
         className="player-late"
+        variant="secondary"
+        data-late={set || undefined}
         disabled={busy}
         aria-haspopup="dialog"
         onClick={() => setChoosing(true)}
       >
-        {set ? runningLateWords(minutes) : RUNNING_LATE}
+        <Clock size={19} aria-hidden />
+        <span
+          className="player-late__label"
+          data-longest={runningLateWords(LATE_CHOICES.at(-1))}
+        >
+          <span>{set ? runningLateWords(minutes) : RUNNING_LATE}</span>
+        </span>
       </Button>
       {choosing ? (
         <Sheet
           title={RUNNING_LATE}
           busy={busy}
           onClose={() => setChoosing(false)}
-          footer={
-            set ? (
-              <Button
-                disabled={busy}
-                onClick={async () => {
-                  if (await onTime()) setChoosing(false);
-                }}
-              >
-                {ON_TIME}
-              </Button>
-            ) : undefined
-          }
         >
           <fieldset className="player-late__choices">
             <legend className="sr-only">How late</legend>
@@ -647,15 +777,27 @@ export function LateControl({
               <Button
                 key={choice}
                 variant={set && minutes === choice ? "primary" : "secondary"}
+                aria-label={lateMinutesWords(choice)}
                 aria-pressed={set && minutes === choice}
                 disabled={busy}
                 onClick={async () => {
                   if (await runningLate(choice)) setChoosing(false);
                 }}
               >
-                {lateMinutesWords(choice)}
+                {choice === 30 ? "30+" : choice} min
               </Button>
             ))}
+            {set && (
+              <Button
+                variant="ink"
+                disabled={busy}
+                onClick={async () => {
+                  if (await onTime()) setChoosing(false);
+                }}
+              >
+                {ON_TIME}
+              </Button>
+            )}
           </fieldset>
         </Sheet>
       ) : null}
@@ -678,6 +820,7 @@ export function GameAnswer({
     <fieldset
       className="player-answer"
       aria-disabled={pending}
+      aria-busy={pending}
       onClickCapture={(event) => {
         if (pending) event.preventDefault();
       }}
@@ -690,6 +833,7 @@ export function GameAnswer({
         label={label}
         options={ANSWER_OPTIONS}
         value={value}
+        pending={busy}
         onChange={(next) => {
           if (!pending) void answer(next as AnswerStatus);
         }}
@@ -716,38 +860,205 @@ export function AnswerBlock({
   );
 }
 
-/** Answering one team event: the chosen segment shows at once, a refusal puts it back. */
-export function useEventAnswerer(event: TeamEvent) {
-  const { isBusy, write } = useWrite();
+/** Keep the confirmed version between the write and the following read. */
+export function useEventAnswerer(event: TeamEvent, saved?: () => void) {
+  const { isBusy, write, reload } = useWrite();
   const key = `event-${event.id}`;
-  const [applied, setApplied] = useState<AnswerStatus | null>(null);
-  const server = event.myAnswer;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the server's answer arriving is what clears the one shown early
-  useEffect(() => setApplied(null), [server]);
+  const [latest, setLatest] = useState<Actions["event-answer"]["result"]>();
+  const ahead =
+    !event.cancelled &&
+    latest?.answer.eventId === event.id &&
+    latest.answer.version > (event.myAnswerVersion ?? -1)
+      ? latest
+      : undefined;
   const answer = async (status: AnswerStatus) => {
-    setApplied(status);
-    const outcome = await write(key, "event-answer", {
-      eventId: event.id,
-      answer: status,
-    });
-    if (!outcome.ok) setApplied(null);
+    const outcome = await write(
+      key,
+      "event-answer",
+      {
+        eventId: event.id,
+        answer: status,
+        expectedVersion: ahead?.answer.version ?? event.myAnswerVersion,
+      },
+      { waitForRead: true },
+    );
+    if (!outcome.ok) {
+      if (outcome.kind === "changed") setLatest(undefined);
+      // A closed event or lost membership can invalidate the entire page.
+      // A transport error keeps the same reply available for an exact retry.
+      if (
+        outcome.kind === "failed" &&
+        outcome.status &&
+        [400, 401, 403, 404].includes(outcome.status)
+      )
+        void reload();
+      return;
+    }
+    setLatest(outcome.data);
+    outcome.notify(
+      `${ANSWER_WORDS[outcome.data.answer.status]} for ${event.title}${event.teamName ? ` · ${event.teamName}` : ""}.`,
+    );
+    saved?.();
   };
-  return { value: applied ?? server, busy: isBusy(key), answer };
+  return {
+    value: ahead?.answer.status ?? event.myAnswer,
+    counts: ahead?.counts ?? event.counts,
+    busy: isBusy(key),
+    answer,
+  };
 }
 
-/** The In / Maybe / Out control for a team event; nothing once it can no longer be answered. */
-export function EventAnswerBlock({ event }: { event: TeamEvent }) {
-  const { value, busy, answer } = useEventAnswerer(event);
-  if (!event.canAnswer) return null;
+export function ReplyButton({
+  text,
+  label,
+  late,
+  open,
+}: {
+  text: string;
+  label: string;
+  late?: boolean;
+  open: () => void;
+}) {
   return (
-    <fieldset className="player-answer" disabled={busy}>
-      <AnswerControl
-        label="Your answer"
-        options={ANSWER_OPTIONS}
-        value={value}
-        onChange={(next) => void answer(next as AnswerStatus)}
-      />
+    <Button
+      aria-haspopup="dialog"
+      aria-label={`${text}, ${label}`}
+      variant="secondary"
+      data-reply={text === "Reply" || undefined}
+      data-late={late || undefined}
+      onClick={open}
+    >
+      {text}
+      {text !== "Reply" && !late && <ChevronDown size={14} aria-hidden />}
+    </Button>
+  );
+}
+
+/** A button group allows keyboard readers to inspect every option before
+ * committing. An arrow key on a radio must never submit and close the sheet. */
+export function ReplyChoices({
+  value,
+  busy,
+  answer,
+  reconfirm,
+}: {
+  value: AnswerStatus | null;
+  busy: boolean;
+  answer: (status: AnswerStatus) => void;
+  reconfirm?: boolean;
+}) {
+  return (
+    <fieldset className="player-pair">
+      <legend className="sr-only">Your answer</legend>
+      {(["in", "maybe", "out"] as const).map((status) => {
+        const keep = reconfirm && value === status && status !== "out";
+        return (
+          <Button
+            key={status}
+            disabled={busy}
+            aria-pressed={reconfirm ? undefined : value === status}
+            variant={value === status ? "primary" : "secondary"}
+            onClick={() => answer(status)}
+          >
+            {keep
+              ? status === "in"
+                ? STILL_IN
+                : "Still maybe"
+              : ANSWER_WORDS[status]}
+          </Button>
+        );
+      })}
     </fieldset>
+  );
+}
+
+export function TeamEventRow({
+  event,
+  timeZone,
+  now,
+  origin,
+}: {
+  event: TeamEvent;
+  timeZone: string;
+  now?: number;
+  origin?: "home" | "schedule";
+}) {
+  const [open, setOpen] = useState(false);
+  const dismiss = () => setOpen(false);
+  const { value, busy, answer, counts } = useEventAnswerer(event, dismiss);
+  const words = eventCountsWords(counts);
+  const motion = useChangeMotion<HTMLSpanElement>(words || undefined, "count");
+  const zone = event.timeZone ?? timeZone;
+  const tick = useSessionClock([event], zone, useContext(GameClock));
+  const date = dateShort(event.startsAt, zone);
+  const team = event.teamName;
+  const subject = [event.title, team, date].filter(Boolean).join(", ");
+  const game = event.game;
+  const canReply = event.canAnswer && !event.cancelled && tick < event.endsAt;
+  // Extending an event after it closed must not bring back a dismissed sheet.
+  useEffect(() => {
+    if (!canReply) setOpen(false);
+  }, [canReply]);
+  const clock = {
+    startsAt: event.startsAt,
+    endsAt: event.endsAt,
+    timeZone: zone,
+  };
+  return (
+    <CalendarRow
+      {...clock}
+      now={now}
+      title={event.title}
+      team={team}
+      place={event.place}
+      action={
+        canReply ? (
+          <ReplyButton
+            text={value ? ANSWER_WORDS[value] : "Reply"}
+            label={subject}
+            open={() => setOpen(true)}
+          />
+        ) : null
+      }
+    >
+      {event.cancelled && (
+        <span>
+          <Badge>Cancelled</Badge>
+        </span>
+      )}
+      {!event.cancelled && tick >= event.endsAt && <span>Ended</span>}
+      {event.note && <span>{event.note}</span>}
+      {game && origin && (
+        <GameDetailsLink
+          origin={origin}
+          gameId={game.id}
+          className="calendar-related"
+        >
+          {game.kind === "practice"
+            ? "Practice"
+            : game.opponent || OPPONENT_FALLBACK}
+          {` · ${dateShort(game.startsAt, game.timeZone)}`}
+          {game.status === "cancelled"
+            ? " · Cancelled"
+            : game.status === "postponed"
+              ? " · Postponed"
+              : game.startsAt !== game.linkedStartsAt
+                ? " · Time changed"
+                : null}
+        </GameDetailsLink>
+      )}
+      {words && <span ref={motion}>{words}</span>}
+      {open && canReply && (
+        <Sheet title={event.title} onClose={dismiss} busy={busy}>
+          <div>
+            <strong>{[team, date].filter(Boolean).join(" · ")}</strong>
+            <CalendarTime {...clock} />
+            {event.place && <p>{event.place}</p>}
+          </div>
+          <ReplyChoices value={value} busy={busy} answer={answer} />
+        </Sheet>
+      )}
+    </CalendarRow>
   );
 }
 
@@ -803,15 +1114,9 @@ export function GameStatusBadge({
   }
 }
 
-/** Split a clock reading such as "7:30 PM" into its time and period. */
-export function splitClock(text: string) {
-  const [time = "", period = "PM"] = text.split(" ");
-  return { time, period: period === "AM" ? ("AM" as const) : ("PM" as const) };
-}
-
 /* Rows. */
 
-/** The one rule for the green bar: this game waits on my answer (unanswered, or a changed time awaiting Still in or Out), or this event can be answered and I have not. */
+/** The one rule for the action stripe: this game waits on my answer (unanswered, or a changed time awaiting Still in or Out), or this event can be answered and I have not. */
 export function needsAnswer(
   row:
     | Pick<PlayerGameRow, "state" | "mine" | "reconfirm" | "guest">
@@ -826,6 +1131,7 @@ export function needsAnswer(
 
 export function Row({
   day,
+  leading,
   rail,
   muted,
   children,
@@ -833,6 +1139,7 @@ export function Row({
   className = "",
 }: {
   day?: { startsAt: number; timeZone: string; now?: number } | null;
+  leading?: ReactNode;
   rail?: boolean;
   muted?: boolean;
   children: ReactNode;
@@ -853,7 +1160,7 @@ export function Row({
           }
         />
       ) : (
-        <span />
+        (leading ?? <span />)
       )}
       <div className="player-row__body">{children}</div>
       {action ? <div className="player-row__action">{action}</div> : null}
@@ -862,21 +1169,17 @@ export function Row({
 }
 
 /** "[R] Red Team vs Ice Hogs [H]"; it opens the game. */
-export function TeamsLine({ row }: { row: PlayerGameRow }) {
-  const { guild } = useWorkspace();
+export function TeamsLine({
+  row,
+  origin = "schedule",
+}: {
+  row: PlayerGameRow;
+  origin?: "schedule" | "home";
+}) {
   return (
-    <Link
-      className="player-teams"
-      to={playerPaths.game}
-      params={{ gameId: row.id }}
-      search={scopedSearch({}, guild)}
-    >
-      <Crest team={ownTeam(row)} size={22} decorative />
-      <b>
-        {row.teamName} vs {row.opponent}
-      </b>
-      <Crest team={opponentTeam(row)} size={22} decorative />
-    </Link>
+    <GameDetailsLink className="player-teams" origin={origin} gameId={row.id}>
+      <b>{matchupName(row.teamName, row)}</b>
+    </GameDetailsLink>
   );
 }
 
@@ -906,6 +1209,7 @@ export function GameFacts({
 }) {
   return (
     <p className="player-facts">
+      <Fact>{dateShort(row.startsAt, row.timeZone)}</Fact>
       <Fact>
         <b>{clock(row.startsAt, row.timeZone)}</b>
         {row.previousStartsAt ? (
@@ -989,22 +1293,19 @@ export function AnswerChip({ row }: { row: PlayerGameRow }) {
   );
 }
 
-/** A game of mine as a stream row: what needs me first, then the quiet kinds. */
-export function GameStreamRow({
-  row,
-  now,
-  title,
-}: {
-  row: PlayerGameRow;
-  now?: number;
-  title?: string;
-}) {
+/** The matchup, day and place lead to the game. The answer remains a separate target. */
+function GameStreamRow({ row }: { row: PlayerGameRow }) {
   const unanswered = !row.guest && !row.mine && row.state === "scheduled";
   const reconfirm = row.reconfirm;
-  const waitlist = waitlistWords(row);
   return (
     <Row
-      day={{ ...row, now }}
+      leading={
+        <Crest
+          team={row.kind === "practice" ? ownTeam(row) : opponentTeam(row)}
+          size={32}
+          decorative
+        />
+      }
       rail={needsAnswer(row)}
       action={
         !row.guest && !unanswered && !reconfirm && row.state === "scheduled" ? (
@@ -1013,10 +1314,11 @@ export function GameStreamRow({
       }
     >
       <GameStatusBadge row={row} />
-      {title ? <p className="player-row__title">{title}</p> : null}
-      {waitlist ? <p className="player-row__note">{waitlist}</p> : null}
-      <TeamsLine row={row} />
-      <GameFacts row={row} />
+      <WaitlistLine row={row} />
+      <GameDetailsLink className="player-fixture" origin="home" gameId={row.id}>
+        <b>{matchupName(row.teamName, row)}</b>
+        <GameFacts row={row} />
+      </GameDetailsLink>
       {row.duties.map((duty) => (
         <DutyLine className="player-row__note" duty={duty} key={duty} />
       ))}
@@ -1031,23 +1333,24 @@ export function GameStreamRow({
 }
 
 /** The instant the server read this screen, shared by its time-sensitive controls. */
-export const GameClock = createContext<number | undefined>(undefined);
+export const GameClock = createContext<ServerClock | undefined>(undefined);
 
 /** Refresh on the game's local morning and remove actions at puck drop even
  * while a fresh read is in flight. Use the server clock, including on return. */
 export function useGameStarted(row: PlayerGameRow, watchMorning = false) {
   const { guild } = useWorkspace();
   const client = useQueryClient();
-  const serverNow = useContext(GameClock);
+  const sample = useContext(GameClock);
   const [ended, setEnded] = useState<number | null>(null);
   const { startsAt, timeZone, state } = row;
   useEffect(() => {
     if (state !== "scheduled") return;
-    const offset =
-      serverNow === undefined
-        ? 0
-        : serverNow * 1000 - (arrivedAt(serverNow) ?? Date.now());
-    const at = () => Date.now() + offset;
+    const at = () => serverNowMs(sample);
+    if (ended === startsAt) {
+      if (at() >= startsAt * 1000) return;
+      // The device clock changed before a fresh read confirmed time remains.
+      setEnded(null);
+    }
     const morning = watchMorning
       ? Temporal.Instant.fromEpochMilliseconds(startsAt * 1000)
           .toZonedDateTimeISO(timeZone)
@@ -1077,7 +1380,7 @@ export function useGameStarted(row: PlayerGameRow, watchMorning = false) {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [client, guild, startsAt, timeZone, state, serverNow, watchMorning]);
+  }, [client, guild, startsAt, timeZone, state, sample, watchMorning, ended]);
   return state === "started" || ended === startsAt;
 }
 
@@ -1099,7 +1402,7 @@ export function GuestGame({ row }: { row: PlayerGameRow }) {
   if (guest.state === "closed")
     return <p className="player-note">Invitation closed.</p>;
   return (
-    <p className="player-note">
+    <p className="player-guest" role="status">
       <b>Subbing</b> · {row.spot ?? subSeat(guest)}
     </p>
   );
@@ -1110,23 +1413,27 @@ export function GuestGame({ row }: { row: PlayerGameRow }) {
 export function SubReply({
   row,
   ask,
+  showGame = false,
 }: {
   row: PlayerGameRow;
   ask: PlayerInvitation;
+  showGame?: boolean;
 }) {
   const { guild } = useWorkspace();
   const navigate = useNavigate();
+  const back = useGameBack();
   const client = useQueryClient();
   const act = useAct(guild);
   const mutationKey = [...playerKey(guild), "sub-reply", ask.askId];
   const busy = useIsMutating({ mutationKey }) > 0;
-  const serverNow = useContext(GameClock);
-  const now = useNow(serverNow, 1000);
+  const sample = useContext(GameClock);
+  const now = useNow(sample, 1000);
   const refresh = useCallback(
     () => client.invalidateQueries({ queryKey: playerKey(guild) }),
     [client, guild],
   );
   const passed = now >= ask.until;
+  const deadlineMotion = useChangeMotion<HTMLSpanElement>(ask.until, "count");
   useEffect(() => {
     if (passed) void refresh();
   }, [passed, refresh]);
@@ -1134,12 +1441,11 @@ export function SubReply({
     mutationKey,
     retry: false,
     mutationFn: async (reply: "accept" | "decline") => {
-      const outcome = await act(ask.askId, "sub-reply", {
-        askId: ask.askId,
-        reply,
-      });
+      const body = { askId: ask.askId, reply };
+      const scope = feedbackScope(guild, ask.askId, "sub-reply", body);
+      const outcome = await act(ask.askId, "sub-reply", body, scope);
       if (!outcome.ok) {
-        toast(outcome.message, "error");
+        toast(outcome.message, "error", scope);
         return;
       }
       const { state } = outcome.data;
@@ -1153,6 +1459,7 @@ export function SubReply({
       toast(
         words[state],
         state === "subbing" || state === "passed" ? "success" : "neutral",
+        scope,
       );
       // A declined or lost invitation no longer grants access. Leave the detail
       // before invalidating it, and don't move someone who already navigated away.
@@ -1160,8 +1467,9 @@ export function SubReply({
         const queryKey = gameQuery(guild, row.id).queryKey;
         if (client.getQueryCache().find({ queryKey })?.isActive())
           await navigate({
-            to: playerPaths.games,
-            search: scopedSearch({}, guild),
+            to: back.to,
+            params: back.params,
+            search: back.search,
             replace: true,
           });
         client.removeQueries({ queryKey, exact: true });
@@ -1178,77 +1486,69 @@ export function SubReply({
         {now >= ask.closesAt ? "Invitation closed." : "Your turn ended."}
       </p>
     );
+  const position =
+    ask.seat === "goalie"
+      ? "G"
+      : ask.position === "C" || ask.position === "D" || ask.position === "W"
+        ? ask.position
+        : null;
+  const turn = ask.until < ask.closesAt;
+  const until = calendarTime({ startsAt: ask.until, timeZone: row.timeZone });
+  const showDay =
+    !turn ||
+    !!until.visitor ||
+    dayKey(ask.until, row.timeZone) !== dayKey(now, row.timeZone);
+  const game =
+    showGame &&
+    calendarTime({ startsAt: row.startsAt, timeZone: row.timeZone });
   return (
-    <>
-      <p className="player-row__title">Can you sub?</p>
-      <p className="player-facts">
-        <Fact>{subSeat(ask)}</Fact>
-        {ask.turnEnded ? <Fact>Turn ended · Spot still open</Fact> : null}
-        <Fact>
-          {ask.until < ask.closesAt ? "Your turn until" : "Answer by"}{" "}
-          {deadline(ask.until, row.timeZone)}
-        </Fact>
-      </p>
-      <div className="player-pair">
-        <Button
-          variant="primary"
-          disabled={busy}
-          onClick={() => respond("accept")}
+    <div className="player-ask">
+      <div className="player-ask__heading">
+        <h2>Can you sub?</h2>
+        <span ref={deadlineMotion}>
+          {turn ? "Your turn until" : "Answer by"}{" "}
+          {showDay && `${weekday(ask.until, row.timeZone)} `}
+          {until.local}
+          {until.visitor && (
+            <span className="calendar-visitor">{until.visitor}</span>
+          )}
+        </span>
+      </div>
+      {game ? (
+        <GameDetailsLink
+          className="player-ask__game"
+          origin="home"
+          gameId={row.id}
         >
+          <Crest team={ownTeam(row)} size={32} decorative />
+          <span>
+            <b>{matchupName(row.teamName, row)}</b>
+            <span>
+              {dateShort(row.startsAt, row.timeZone)} · {game.local} ·{" "}
+              {subSeat(ask)}
+            </span>
+            {game.visitor && <span>{game.visitor}</span>}
+            {row.place && <span>{row.place}</span>}
+          </span>
+        </GameDetailsLink>
+      ) : (
+        <div className="player-ask__position">
+          <LineDiagram position={position} />
+          {subSeat(ask)}
+        </div>
+      )}
+      {ask.turnEnded && (
+        <p className="player-note">Turn ended · Spot still open</p>
+      )}
+      <div className="player-pair">
+        <Button variant="ink" disabled={busy} onClick={() => respond("accept")}>
           I'm in
         </Button>
         <Button disabled={busy} onClick={() => respond("decline")}>
-          Can't
+          Can't play
         </Button>
       </div>
-    </>
-  );
-}
-
-/** Going on one ice time; a Drop in asks Skater or Goalie first, a Stick and Puck is one tap. */
-export function IceGoing({ session }: { session: IceSession }) {
-  const { busy, write } = useWrite();
-  const [choosing, setChoosing] = useState(false);
-  const send = async (going: boolean, as?: "skater" | "goalie") => {
-    setChoosing(false);
-    const outcome = await write("ice", "ice-pick", {
-      kind: session.kind,
-      monday: session.monday,
-      rinkId: session.rinkId,
-      key: session.key,
-      going,
-      ...(as ? { as } : {}),
-    });
-    if (outcome.ok && !going) toast("Off the list.", "neutral");
-  };
-  if (!session.canGo && !session.mine) return null;
-  if (choosing)
-    return (
-      <div className="player-pair player-pair--compact">
-        {session.goingAs.map((as) => (
-          <Button
-            key={as}
-            disabled={busy !== null}
-            onClick={() => void send(true, as)}
-          >
-            {as === "skater" ? "Skater" : "Goalie"}
-          </Button>
-        ))}
-      </div>
-    );
-  return (
-    <Button
-      variant={session.mine ? "primary" : "secondary"}
-      aria-pressed={session.mine}
-      disabled={busy !== null}
-      onClick={() => {
-        if (session.mine) return void send(false);
-        if (session.goingAs.length > 1) return setChoosing(true);
-        void send(true, session.goingAs[0]);
-      }}
-    >
-      {session.state === "full" && !session.mine ? "Waitlist" : "Going"}
-    </Button>
+    </div>
   );
 }
 
@@ -1261,32 +1561,24 @@ export function IceStreamRow({
   now: number;
   timeZone: string;
 }) {
+  const serverClock = useContext(GameClock);
   return (
-    <Row
-      day={{ startsAt: session.startsAt, timeZone, now }}
-      action={<IceGoing session={session} />}
-    >
-      <p className="player-row__title">{session.title}</p>
-      <p className="player-facts">
-        <Fact>
-          <b>{clock(session.startsAt, timeZone)}</b>
-        </Fact>
-        <Fact>
-          {session.name
-            ? `${session.rinkName} · ${session.name}`
-            : session.rinkName}
-        </Fact>
-      </p>
-    </Row>
+    <IceRow
+      session={session}
+      now={now}
+      timeZone={timeZone}
+      serverClock={serverClock}
+    />
   );
 }
 
 /* Reserving: choose a hollow, see what a change costs, then submit; only the submit reserves. */
 
-type ReserveTarget = {
+export type ReserveTarget = {
   sessionId: string;
   startsAt: number;
-  /** The hollow already booked, when this is a change. */
+  /** Existing arrival and hollow when editing a booking. */
+  at?: number;
   hollow?: string;
 };
 
@@ -1375,7 +1667,6 @@ export function ReserveLayer({
   onSkates,
   timeZone,
   onClose,
-  onReserved,
 }: {
   target: ReserveTarget;
   available: Hollow[];
@@ -1383,7 +1674,6 @@ export function ReserveLayer({
   onSkates: string | null;
   timeZone: string;
   onClose: () => void;
-  onReserved: (startsAt: number) => void;
 }) {
   const wide = useTabletUp();
   const { busy, write } = useWrite();
@@ -1392,6 +1682,8 @@ export function ReserveLayer({
   );
   const [current, setCurrent] = useState(onSkates ?? "");
   const form = "player-reserve";
+  const editing = target.at != null;
+  const title = editing ? "Change reservation" : "Reserve slot";
   const from = HOLLOW_CATALOG.find((entry) => entry.id === current);
   const to = available.find((entry) => entry.id === hollow);
   const change = Boolean(from && to && from.id !== to.id);
@@ -1402,7 +1694,7 @@ export function ReserveLayer({
         Go back
       </Button>
       <Button type="submit" form={form} variant="primary" disabled={working}>
-        Confirm reservation
+        {editing ? "Save changes" : "Confirm reservation"}
       </Button>
     </>
   );
@@ -1419,15 +1711,24 @@ export function ReserveLayer({
           changeConfirmed: change,
         });
         if (!outcome.ok) return;
-        onReserved(target.startsAt);
+        // Older replay receipts predate the slot timestamp. Never substitute
+        // the session start for a confirmed arrival.
+        const at = outcome.data.reserved.at;
+        const receipt = editing ? "Reservation updated" : "Reserved";
+        const when =
+          at == null
+            ? ""
+            : `${editing ? " for" : ""} ${weekday(at, timeZone)} ${calendarTime({ startsAt: at, timeZone }).local}`;
+        outcome.notify(`${receipt}${when}.`);
         onClose();
       }}
     >
       <p className="player-sharp__session">
-        <Fact>
-          <b>{dateShort(target.startsAt, timeZone)}</b>
-          {clock(target.startsAt, timeZone)}
-        </Fact>
+        <CalendarTime
+          startsAt={change ? target.startsAt : (target.at ?? target.startsAt)}
+          timeZone={timeZone}
+          showDate
+        />
       </p>
       <HollowSelect
         label="Hollow"
@@ -1445,28 +1746,18 @@ export function ReserveLayer({
         required
       />
       {change && from && to ? (
-        <div key={`${from.id}-${to.id}`} className={motionClass.enter}>
+        <div key={`${from.id}-${to.id}`}>
           <HollowChange from={from} to={to} />
         </div>
       ) : null}
     </Form>
   );
   return wide ? (
-    <Modal
-      title="Reserve slot"
-      onClose={onClose}
-      busy={working}
-      footer={footer}
-    >
+    <Modal title={title} onClose={onClose} busy={working} footer={footer}>
       {body}
     </Modal>
   ) : (
-    <Sheet
-      title="Reserve slot"
-      onClose={onClose}
-      busy={working}
-      footer={footer}
-    >
+    <Sheet title={title} onClose={onClose} busy={working} footer={footer}>
       {body}
     </Sheet>
   );
@@ -1479,12 +1770,14 @@ export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
   const read = useQuery({ ...sharpeningQuery(guild), enabled: open });
   const data = read.data;
   const failed = open && read.isError && !data && !read.isFetching;
+  const readScope = JSON.stringify(["player", guild, "sharpening-times"]);
   // A failed read is said out loud and closes, so Reserve can be pressed again to retry.
   useEffect(() => {
+    if (open && data) clearToasts(readScope);
     if (!failed) return;
-    toast("Couldn’t load sharpening times.", "error");
+    toast("Couldn’t load sharpening times.", "error", readScope);
     setOpen(false);
-  }, [failed]);
+  }, [open, data, failed, readScope]);
   const available = data
     ? HOLLOW_CATALOG.filter((hollow) =>
         data.hollows.some((entry) => entry.id === hollow.id && entry.available),
@@ -1509,36 +1802,31 @@ export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
           onSkates={data.current?.id ?? null}
           timeZone={data.timeZone}
           onClose={() => setOpen(false)}
-          onReserved={() => toast("Reserved.")}
         />
       ) : null}
     </>
   );
 }
 
-/** No thanks: Discord's decline of the reader's own open offer; the row leaves once the server says so. */
-function DeclineButton({
-  offer,
-  leaving,
-  onDeclined,
-}: {
-  offer: SharpeningOffer;
-  leaving: boolean;
-  onDeclined: (offer: SharpeningOffer) => void;
-}) {
+/** The refreshed list owns removal. Never hold a stale offer for animation. */
+function DeclineButton({ offer }: { offer: SharpeningOffer }) {
   const { isBusy, write, reload } = useWrite();
   const key = `decline:${offer.sessionId}`;
   return (
     <Button
       variant="secondary"
-      disabled={isBusy(key) || leaving}
+      disabled={isBusy(key)}
       onClick={async () => {
-        const outcome = await write(key, "offer-decline", {
-          sessionId: offer.sessionId,
-        });
-        if (outcome.ok) onDeclined(offer);
+        const outcome = await write(
+          key,
+          "offer-decline",
+          {
+            sessionId: offer.sessionId,
+          },
+          { waitForRead: true },
+        );
         // An offer that already ended leaves the list too.
-        else void reload();
+        if (!outcome.ok) void reload();
       }}
     >
       {NO_THANKS}
@@ -1550,51 +1838,31 @@ export function OfferRow({
   offer,
   now,
   timeZone,
-  leaving = false,
-  onDeclined = () => {},
-  onGone = () => {},
 }: {
   offer: SharpeningOffer;
   now: number;
   timeZone: string;
-  leaving?: boolean;
-  onDeclined?: (offer: SharpeningOffer) => void;
-  onGone?: () => void;
 }) {
-  // The row's collapse takes MOTION.enterMs; it goes when that is over.
-  const goneRef = useRef(onGone);
-  goneRef.current = onGone;
-  useEffect(() => {
-    if (!leaving) return;
-    const timer = setTimeout(() => goneRef.current(), MOTION.enterMs + 60);
-    return () => clearTimeout(timer);
-  }, [leaving]);
   return (
     <Row
       day={{ startsAt: offer.startsAt, timeZone, now }}
-      className={leaving ? "player-row--leaving" : ""}
       action={
-        <div className="player-row__buttons" inert={leaving}>
-          <DeclineButton
-            offer={offer}
-            leaving={leaving}
-            onDeclined={onDeclined}
-          />
+        <div className="player-row__buttons">
+          <DeclineButton offer={offer} />
           <ReserveButton offer={offer} />
         </div>
       }
     >
       <p className="player-row__title">Sharpen before puck drop?</p>
-      <p className="player-facts">
-        <Fact>
-          <b>{clock(offer.startsAt, timeZone)}</b>
-        </Fact>
-      </p>
+      <CalendarTime
+        className="player-row__note"
+        startsAt={offer.startsAt}
+        timeZone={timeZone}
+      />
     </Row>
   );
 }
 
-/** Home's offers. A declined offer stays long enough to leave: it collapses, then goes. */
 export function OfferRows({
   offers,
   now,
@@ -1604,50 +1872,49 @@ export function OfferRows({
   now: number;
   timeZone: string;
 }) {
-  const [leaving, setLeaving] = useState<
-    { offer: SharpeningOffer; at: number }[]
-  >([]);
-  const gone = (id: string) =>
-    setLeaving((was) => was.filter((l) => l.offer.sessionId !== id));
-  const shown = offers.filter(
-    (offer) => !leaving.some((l) => l.offer.sessionId === offer.sessionId),
+  return offers.map((offer) => (
+    <OfferRow
+      key={offer.sessionId}
+      offer={offer}
+      now={now}
+      timeZone={timeZone}
+    />
+  ));
+}
+
+export function GameResult({ row }: { row: PlayerGameRow }) {
+  const result = row.result;
+  const score = useChangeMotion<HTMLSpanElement>(
+    result?.score ?? undefined,
+    "count",
   );
-  // A declined row keeps its place while it collapses.
-  for (const l of leaving.toSorted((a, b) => a.at - b.at))
-    shown.splice(Math.min(l.at, shown.length), 0, l.offer);
-  return shown.map((offer, index) => {
-    const out = leaving.some((l) => l.offer.sessionId === offer.sessionId);
-    return (
-      <OfferRow
-        key={offer.sessionId}
-        offer={offer}
-        now={now}
-        timeZone={timeZone}
-        leaving={out}
-        onDeclined={(declined) => {
-          if (prefersReducedMotion()) return;
-          setLeaving((was) => [...was, { offer: declined, at: index }]);
-        }}
-        onGone={() => gone(offer.sessionId)}
-      />
-    );
-  });
+  const gf = result?.goalsFor;
+  const ga = result?.goalsAgainst;
+  const outcome =
+    gf == null || ga == null || gf === ga ? "" : gf > ga ? "win" : "loss";
+  return (
+    <span
+      ref={score}
+      className={`player-result ${outcome ? `player-result--${outcome}` : ""}`}
+    >
+      {row.kind === "practice"
+        ? "Ended"
+        : result?.score ||
+          (result?.forfeit ? "Forfeit" : "Final · No score reported")}
+      {result?.unofficial && ` · ${UNOFFICIAL}`}
+    </span>
+  );
 }
 
 /** Last game: the final and its score line. */
 export function LastGameRow({ row, now }: { row: PlayerGameRow; now: number }) {
-  const result = row.result;
-  const score =
-    result && result.goalsFor !== null && result.goalsAgainst !== null
-      ? `${result.goalsFor}–${result.goalsAgainst}`
-      : null;
   const line = myLineWords(row.myLine);
   return (
     <Row day={{ ...row, now }}>
       <p className="player-row__note">Last game</p>
-      <TeamsLine row={row} />
+      <TeamsLine row={row} origin="home" />
       <p className="player-facts">
-        {score ? <Fact>Final {score}</Fact> : null}
+        <GameResult row={row} />
         {line ? <Fact>{line}</Fact> : null}
         <GameStatusBadge row={row} />
       </p>
@@ -1668,42 +1935,26 @@ export function StreamRow({
   switch (item.kind) {
     case "ask":
       return (
-        <Row day={{ ...item.ask.game, now }} rail>
-          <TeamsLine row={item.ask.game} />
-          <GameFacts row={item.ask.game} />
-          <SubReply row={item.ask.game} ask={item.ask} />
-        </Row>
+        <li className="player-row player-row--rail player-row--ask">
+          <SubReply row={item.ask.game} ask={item.ask} showGame />
+        </li>
       );
     case "time-changed":
     case "unanswered":
     case "game":
-      return <GameStreamRow row={item.game} now={now} />;
+      return <GameStreamRow row={item.game} />;
     case "ice":
       return (
         <IceStreamRow session={item.session} now={now} timeZone={timeZone} />
       );
     case "event":
       return (
-        <Row
-          day={{ startsAt: item.event.startsAt, timeZone, now }}
-          muted={item.event.cancelled}
-          rail={needsAnswer(item.event)}
-        >
-          <p className="player-row__title">{item.event.title}</p>
-          <p className="player-facts">
-            <Fact>
-              <b>{clock(item.event.startsAt, timeZone)}</b>
-            </Fact>
-            {item.event.place ? <Fact>{item.event.place}</Fact> : null}
-            {item.event.cancelled ? <Badge>Cancelled</Badge> : null}
-          </p>
-          {eventCountsWords(item.event.counts) ? (
-            <p className="player-row__note">
-              {eventCountsWords(item.event.counts)}
-            </p>
-          ) : null}
-          <EventAnswerBlock event={item.event} />
-        </Row>
+        <TeamEventRow
+          event={item.event}
+          timeZone={timeZone}
+          now={now}
+          origin="home"
+        />
       );
   }
 }
@@ -1731,5 +1982,3 @@ export function PlayerLoading({
     </div>
   );
 }
-
-export { motionClass };

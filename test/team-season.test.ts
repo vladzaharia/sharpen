@@ -309,9 +309,8 @@ describe("found season", () => {
       seasonTick(ctx.core, s(PROBE_DAY + DAY));
       expect(alerts(ctx)).toBe(1);
       expect(season(ctx, "78")?.started_at).toBeNull();
-      const view = leagueView(ctx.core, null, true, s(PROBE_DAY)) as {
-        newSeason: { id: string; name: string } | null;
-      };
+      const view = leagueView(ctx.core, null, true, s(PROBE_DAY));
+      expect(view.now).toBe(s(PROBE_DAY));
       expect(view.newSeason).toMatchObject({ id: "78", name: "Spring 2030" });
       const alert = ctx.sql
         .exec<{ subject: string }>(

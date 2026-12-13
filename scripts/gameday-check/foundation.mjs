@@ -7,7 +7,7 @@ export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, guildId, game, now, logo } = h;
   const name = size[0];
 
-  // The steps track: the default follows the clock, the track fills to the step, keys move between steps.
+  // The steps track: the default follows the clock, only the active step is marked, keys move between steps.
   for (const [label, startsAt, want, states] of [
     ["soon", now + 38 * 60, "roll", ["done", "now", "next"]],
     ["later", now + 3 * HOUR, "lineup", ["now", "next", "next"]],
@@ -37,16 +37,30 @@ export async function run(h, size) {
         `${label} ${name}: a step is a full control`,
       );
     }
-    const fill = await t.page.locator(".gd-steps ol").evaluate((node) => ({
-      scale: Number.parseFloat(getComputedStyle(node, "::after").scale),
-      moves: getComputedStyle(node, "::after").transitionDuration,
-    }));
-    assert.equal(
-      fill.scale,
-      states.indexOf("now") / 2,
-      `${label}: the fill reaches the step`,
+    const cuts = await t.page.locator("[data-step]").evaluateAll((buttons) =>
+      buttons.flatMap((button) => {
+        const style = getComputedStyle(button, "::before");
+        if (style.content === "none") return [];
+        const width = Number.parseFloat(style.width);
+        return [
+          {
+            step: button.dataset.step,
+            inside: width > 0 && width < button.clientWidth,
+            centered:
+              Math.abs(
+                Number.parseFloat(style.marginLeft) -
+                  Number.parseFloat(style.marginRight),
+              ) < 0.1,
+            still: button.getAnimations({ subtree: true }).length === 0,
+          },
+        ];
+      }),
     );
-    assert.equal(fill.moves, "0s", "reduced motion: the fill does not animate");
+    assert.deepEqual(
+      cuts,
+      [{ step: want, inside: true, centered: true, still: true }],
+      `${label}: only the current step has a centered, static rule under reduced motion`,
+    );
     await noOverflow(t, `steps ${label}`);
     if (label === "soon") {
       await shot(t, "game-roll");
@@ -78,6 +92,34 @@ export async function run(h, size) {
       await t.page
         .locator('[data-step="lineup"][aria-current="step"]')
         .waitFor();
+      if (name === "phone") {
+        await t.page.setViewportSize({ width: 320, height: 568 });
+        await t.page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        const times = await t.page
+          .locator(".gd-steps small")
+          .evaluateAll((notes) =>
+            notes.slice(1).map((note) => {
+              const start = note.textContent.search(/\d+:\d\d\s[AP]M/);
+              if (start < 0) return false;
+              const time = document.createRange();
+              time.selectNodeContents(note);
+              time.setStart(note.firstChild, start);
+              return time.getClientRects().length === 1;
+            }),
+          );
+        assert.deepEqual(times, [true, true], "Step times stay with AM or PM");
+        await noOverflow(t, "enlarged steps");
+        await t.page.locator('[data-step="lineup"]').press("ArrowDown");
+        await t.page
+          .locator('[data-step="roll"][aria-current="step"]:focus')
+          .waitFor();
+        await t.page.keyboard.press("ArrowUp");
+        await t.page
+          .locator('[data-step="lineup"][aria-current="step"]:focus')
+          .waitFor();
+      }
     }
     await t.context.close();
   }
@@ -160,7 +202,7 @@ export async function run(h, size) {
       `${name}: the dock keeps its size and place in ${key} as in ${first[0]}`,
     );
 
-  // The states: a game that is gone and a view that is not there lead back to Home, never to Apps.
+  // The states: a game that is gone and a view that is not there offer a direct path Home and one app switcher.
   for (const [path, text] of [
     ["/nope", "Game not found."],
     ["/team/nope", "Page not found."],
@@ -170,11 +212,13 @@ export async function run(h, size) {
 
     await t.page.getByText(text).waitFor();
     assert.equal(
-      await t.page.getByRole("link", { name: "My apps" }).count(),
-      0,
+      await t.page
+        .getByRole("link", { name: "Rally, Switch apps", exact: true })
+        .count(),
+      1,
     );
     await shot(t, `state-${path.split("/").pop()}`);
-    await t.page.getByRole("link", { name: "Back to Home" }).click();
+    await t.page.getByRole("link", { name: "Back to Game day" }).click();
     await t.page.waitForURL(url());
     await t.context.close();
   }
@@ -189,6 +233,7 @@ export async function run(h, size) {
     await t.context.close();
   }
   {
+    const membership = Promise.withResolvers();
     const red = { id: "t2", name: "Red Team", logo: logo("#dc2626") };
     const t = await open(size, (s) => {
       s.teams = [{ id: "t1", name: "Blue Team", logo: logo("#2f6fed") }, red];
@@ -201,20 +246,47 @@ export async function run(h, size) {
         }),
       ];
     });
-    await t.page.goto(url());
-    const choice = (name) => t.page.locator(".gd-choice", { hasText: name });
+    await t.page.route(
+      (url) => url.pathname === "/api/gameday/today",
+      async (route) => {
+        await membership.promise;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    const apps = t.page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/apps",
+    );
+    await t.page.goto(url(), { waitUntil: "domcontentloaded" });
+    await apps;
+    const account = t.page.locator(".app-header .app-identity a");
+    await account.waitFor();
+    await t.page.evaluate(() => document.fonts.ready);
+    const box = await account.boundingBox();
+    assert.equal(
+      await t.page.locator(".header-team, .server-switch").count(),
+      0,
+      "No provisional club in the team selector",
+    );
+    membership.resolve();
+    const choice = (name) =>
+      t.page.getByRole("button", { name: `Team: ${name}` });
     await choice("Blue Team").waitFor();
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
+    assert.deepEqual(await account.boundingBox(), box);
     await noOverflow(t, "team switch");
     await shot(t, "team-blue");
-    await choice("Red Team").click();
+    await choice("Blue Team").click();
+    await t.page.getByRole("radio", { name: /Red Team/ }).click();
+    await t.page.waitForURL(/team=t2/);
     assert.match(t.page.url(), /team=t2/);
     await t.page.getByText("Hawks", { exact: true }).waitFor();
     await shot(t, "team-red");
     await t.page.goto(url());
+    await choice("Red Team").click();
     assert.equal(
-      await choice("Red Team").getAttribute("aria-pressed"),
-      "true",
+      await t.page.getByRole("radio", { name: /Red Team/ }).isChecked(),
+      true,
       "the pick is remembered",
     );
     await t.context.close();

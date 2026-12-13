@@ -1,15 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { WALK_IN } from "../../../src/copy";
+import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
-import { Crest, motionClass, play } from "../../brand";
+import { Crest, SegmentTime, useChangeMotion } from "../../brand";
 import type { Hollow } from "../../client";
 import { playerPaths } from "../../routes";
+import { zoneLabel } from "../../team/format";
 import {
   Badge,
   Button,
   ConfirmDialog,
+  clearToasts,
   Failure,
   Field,
   Form,
@@ -17,11 +20,13 @@ import {
   Panel,
   SelectField,
   Sheet,
-  toast,
 } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { useWorkspace } from "../../workspace";
+import { calendarDay, calendarTime } from "../calendar/dates";
+import { CalendarTime } from "../calendar/row";
 import {
   type PlayerSharpening,
+  type Read,
   type SharpeningHistoryRow,
   type SharpeningRequest,
   type SharpeningReservation,
@@ -29,31 +34,27 @@ import {
   sharpeningQuery,
 } from "./api";
 import { PlayerApp } from "./app";
+import { GameDetailsLink } from "./game-link";
 import {
   clock,
   dateShort,
   Fact,
   PlayerEmpty,
   PlayerLoading,
+  playerSearch,
   plural,
   ReserveLayer,
+  type ReserveTarget,
   Row,
+  reservationScope,
   useNow,
   useTabletUp,
   useWrite,
   weekday,
+  weekdayLong,
 } from "./shared";
-import "./css/sharpening.css";
 
 const NOTE_LIMIT = 200;
-
-/** What the reserve layer needs to know about a session. */
-type Target = {
-  sessionId: string;
-  startsAt: number;
-  /** The hollow already booked, when this is a change. */
-  hollow?: string;
-};
 
 const catalogOf = (ids: string[]): Hollow[] =>
   HOLLOW_CATALOG.filter((hollow) => ids.includes(hollow.id));
@@ -63,49 +64,43 @@ function NextSlot({
   timeZone,
   onChange,
   onCancel,
-  fresh,
 }: {
   mine: SharpeningReservation | undefined;
   timeZone: string;
-  onChange: (target: Target) => void;
+  onChange: (target: ReserveTarget) => void;
   onCancel: (reservation: SharpeningReservation) => void;
-  fresh: boolean;
 }) {
-  const card = useRef<HTMLElement>(null);
-  const first = useRef(true);
-  const key = mine ? `${mine.sessionId}:${mine.slot}` : "";
-  // A booking that just landed pops in; the first paint is the page's own entrance.
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    if (key && card.current && fresh) play(card.current, "pop");
-  }, [key, fresh]);
+  const slot = useChangeMotion<HTMLDivElement>(
+    mine ? `${mine.sessionId}:${mine.slot}:${mine.hollowId}` : undefined,
+    "receipt",
+  );
   if (!mine) return null;
   return (
-    <div className={motionClass.enter}>
-      <section
-        ref={card}
-        className="player-sharp__next"
-        aria-label="My next slot"
-      >
-        <div className="player-sharp__when">
+    <section className="player-sharp__next" aria-label="My next slot">
+      <div className="player-sharp__when" ref={slot}>
+        <div>
+          <h2>Slot {mine.slot}</h2>
           <p>{dateShort(mine.at, timeZone)}</p>
-          <p className="player-sharp__clock">{clock(mine.at, timeZone)}</p>
         </div>
-        <ul className="player-sharp__facts">
-          <li>Slot {mine.slot}</li>
-          <li>Hollow {mine.hollow}</li>
-          {mine.change ? <li>Hollow change, sharpened last</li> : null}
-        </ul>
-        <SlotButtons
-          reservation={mine}
-          onChange={onChange}
-          onCancel={onCancel}
-        />
-      </section>
-    </div>
+        <div className="player-sharp__clock">
+          <span>
+            <SegmentTime
+              time={clock(mine.at, timeZone)}
+              dateTime={new Date(mine.at * 1000).toISOString()}
+            />{" "}
+            {zoneLabel(timeZone, calendarDay(mine.at, timeZone))}
+          </span>
+          <CalendarTime startsAt={mine.at} timeZone={timeZone} visitorOnly />
+        </div>
+      </div>
+      <ul className="player-sharp__facts">
+        <li>
+          Hollow <b>{mine.hollow}</b>
+        </li>
+        {mine.change ? <li>Hollow change, sharpened last</li> : null}
+      </ul>
+      <SlotButtons reservation={mine} onChange={onChange} onCancel={onCancel} />
+    </section>
   );
 }
 
@@ -120,7 +115,7 @@ function AlsoBooked({
   rows: SharpeningReservation[];
   zone: string;
   now: number;
-  onChange: (target: Target) => void;
+  onChange: (target: ReserveTarget) => void;
   onCancel: (reservation: SharpeningReservation) => void;
 }) {
   const list = (
@@ -130,7 +125,11 @@ function AlsoBooked({
           key={`${row.sessionId}:${row.slot}`}
           day={{ startsAt: row.at, timeZone: zone, now }}
         >
-          <p className="player-row__title">{clock(row.at, zone)}</p>
+          <CalendarTime
+            className="player-row__title"
+            startsAt={row.at}
+            timeZone={zone}
+          />
           <p className="player-facts">
             <Fact>Slot {row.slot}</Fact>
             <Fact>Hollow {row.hollow}</Fact>
@@ -146,10 +145,7 @@ function AlsoBooked({
   );
   if (rows.length === 1) return list;
   return (
-    <Panel
-      title="Also booked"
-      className={`${motionClass.enter} player-sharp__panel`}
-    >
+    <Panel title="Also booked" className="player-sharp__panel">
       {list}
     </Panel>
   );
@@ -161,7 +157,7 @@ function SlotButtons({
   onCancel,
 }: {
   reservation: SharpeningReservation;
-  onChange: (target: Target) => void;
+  onChange: (target: ReserveTarget) => void;
   onCancel: (reservation: SharpeningReservation) => void;
 }) {
   if (!reservation.canChange && !reservation.canCancel) return null;
@@ -169,10 +165,12 @@ function SlotButtons({
     <div className="player-actions">
       {reservation.canChange ? (
         <Button
+          variant="ink"
           onClick={() =>
             onChange({
               sessionId: reservation.sessionId,
               startsAt: reservation.startsAt,
+              at: reservation.at,
               hollow: reservation.hollowId,
             })
           }
@@ -198,27 +196,24 @@ function SessionRow({
   now: number;
   timeZone: string;
   registered: boolean;
-  onReserve: (target: Target) => void;
+  onReserve: (target: ReserveTarget) => void;
 }) {
-  const { guild } = useWorkspace();
   const waiting = session.opensAt !== null && session.opensAt > now;
   const blocked = session.closed || session.full || waiting || !registered;
-  const game = session.game;
-  const facts = [
-    game ? clock(session.startsAt, timeZone) : null,
-    session.description,
-    waiting && session.opensAt
-      ? `Opens ${weekday(session.opensAt, timeZone)} ${clock(session.opensAt, timeZone)}`
-      : session.closed || session.full
-        ? null
-        : `${plural(session.free, "slot")} left`,
-  ].filter(Boolean);
+  const game = moduleOn(useWorkspace(), "team") ? session.game : null;
+  const description =
+    session.description === weekday(session.startsAt, timeZone) ||
+    session.description === weekdayLong(session.startsAt, timeZone)
+      ? null
+      : session.description;
   return (
     <Row
       day={{ startsAt: session.startsAt, timeZone, now }}
+      className="player-sharp__opening"
       muted={blocked}
       action={
         <Button
+          variant="ink"
           disabled={blocked}
           onClick={() =>
             onReserve({
@@ -232,38 +227,60 @@ function SessionRow({
       }
     >
       {game ? (
-        <Link
+        <GameDetailsLink
           className="player-teams"
-          to={playerPaths.game}
-          params={{ gameId: game.id }}
-          search={scopedSearch({}, guild)}
+          origin="sharpening"
+          gameId={game.id}
         >
           <Crest
-            team={{ name: game.teamName, logoUrl: game.teamLogo }}
+            team={{
+              name: game.teamName,
+              logoUrl: game.teamLogo,
+              colour: game.teamColor,
+            }}
             size={22}
             decorative
           />
           <b>{game.name}</b>
           {game.opponent ? (
             <Crest
-              team={{ name: game.opponent, logoUrl: game.opponentLogo }}
+              team={{
+                name: game.opponent,
+                logoUrl: game.opponentLogo,
+                colour: game.opponentColor,
+              }}
               size={22}
               decorative
             />
           ) : null}
-        </Link>
-      ) : (
-        <p className="player-row__title">{clock(session.startsAt, timeZone)}</p>
-      )}
+        </GameDetailsLink>
+      ) : null}
+      <CalendarTime
+        className={game ? "player-row__note" : "player-row__title"}
+        startsAt={session.startsAt}
+        timeZone={timeZone}
+      />
       <p className="player-facts">
-        {facts.map((fact) => (
-          <Fact key={fact}>{fact}</Fact>
-        ))}
-        {session.closed || session.full ? (
+        {description && <Fact>{description}</Fact>}
+        {waiting && session.opensAt ? (
+          <Fact>
+            <span>
+              Opens {weekday(session.opensAt, timeZone)}{" "}
+              {calendarTime({ startsAt: session.opensAt, timeZone }).local}
+              <CalendarTime
+                startsAt={session.opensAt}
+                timeZone={timeZone}
+                visitorOnly
+              />
+            </span>
+          </Fact>
+        ) : session.closed || session.full ? (
           <Fact>
             <Badge>{session.closed ? "Closed" : "Full"}</Badge>
           </Fact>
-        ) : null}
+        ) : (
+          <Fact>{plural(session.free, "slot")} left</Fact>
+        )}
       </p>
     </Row>
   );
@@ -368,7 +385,7 @@ function RequestLayer({
           note: note.trim(),
         });
         if (!outcome.ok) return;
-        toast(
+        outcome.notify(
           `Requested ${options.find((entry) => entry.id === hollow)?.label ?? hollow}.`,
         );
         onClose();
@@ -418,17 +435,16 @@ function RequestLayer({
   );
 }
 
-function Body({ data }: { data: PlayerSharpening }) {
-  const now = useNow(data.now, 30_000);
+function Body({ data }: { data: Read<PlayerSharpening> }) {
+  const now = useNow(data.serverClock, 30_000);
   const zone = data.timeZone;
   const { guild } = useWorkspace();
   const { busy, write } = useWrite();
-  const [target, setTarget] = useState<Target | null>(null);
+  const [target, setTarget] = useState<ReserveTarget | null>(null);
   const [cancelling, setCancelling] = useState<SharpeningReservation | null>(
     null,
   );
   const [requesting, setRequesting] = useState(false);
-  const [fresh, setFresh] = useState(false);
   const [refusal, setRefusal] = useState<Error | null>(null);
   const reservations = [...data.reservations].sort((a, b) => a.at - b.at);
   const [mine, ...later] = reservations;
@@ -452,6 +468,17 @@ function Body({ data }: { data: PlayerSharpening }) {
     { label: "On skates", value: data.current?.label },
   ];
 
+  function openReservation(row: ReserveTarget) {
+    clearToasts(reservationScope(guild, row.sessionId));
+    setTarget(row);
+  }
+
+  function openCancellation(row: SharpeningReservation) {
+    clearToasts(reservationScope(guild, row.sessionId));
+    setRefusal(null);
+    setCancelling(row);
+  }
+
   async function cancel(reservation: SharpeningReservation) {
     const outcome = await write("cancel", "cancel-reservation", {
       sessionId: reservation.sessionId,
@@ -463,7 +490,7 @@ function Body({ data }: { data: PlayerSharpening }) {
       return;
     }
     setCancelling(null);
-    toast(
+    outcome.notify(
       `Cancelled slot ${reservation.slot}, ${dateShort(reservation.at, zone)}.`,
     );
   }
@@ -474,7 +501,7 @@ function Body({ data }: { data: PlayerSharpening }) {
       "withdraw-request",
       { hollow: request.hollowId },
     );
-    if (outcome.ok) toast(`Withdrew ${request.hollow}.`);
+    if (outcome.ok) outcome.notify(`Withdrew ${request.hollow}.`);
   }
 
   return (
@@ -486,12 +513,8 @@ function Body({ data }: { data: PlayerSharpening }) {
           <NextSlot
             mine={mine}
             timeZone={zone}
-            onChange={setTarget}
-            onCancel={(row) => {
-              setRefusal(null);
-              setCancelling(row);
-            }}
-            fresh={fresh}
+            onChange={openReservation}
+            onCancel={openCancellation}
           />
         ) : (
           <PlayerEmpty
@@ -499,7 +522,7 @@ function Body({ data }: { data: PlayerSharpening }) {
               <Link
                 className="button button--primary"
                 to={playerPaths.profile}
-                search={scopedSearch({}, guild)}
+                search={playerSearch(guild)}
               >
                 Register
               </Link>
@@ -513,17 +536,14 @@ function Body({ data }: { data: PlayerSharpening }) {
             rows={later}
             zone={zone}
             now={now}
-            onChange={setTarget}
-            onCancel={(reservation) => {
-              setRefusal(null);
-              setCancelling(reservation);
-            }}
+            onChange={openReservation}
+            onCancel={openCancellation}
           />
         ) : null}
         {data.registered ? (
           <Panel
             title="My skates"
-            className={`${motionClass.enter} player-sharp__panel player-sharp__skates`}
+            className="player-sharp__panel player-sharp__skates"
             actions={
               requestable.length ? (
                 <Button onClick={() => setRequesting(true)}>
@@ -558,10 +578,7 @@ function Body({ data }: { data: PlayerSharpening }) {
       </div>
       <div className="player-sharp__main">
         {sessions.length ? (
-          <Panel
-            title="Sessions"
-            className={`${motionClass.enter} player-sharp__panel`}
-          >
+          <Panel title="Sessions" className="player-sharp__panel">
             <ul className="player-rows">
               {sessions.map((session) => (
                 <SessionRow
@@ -570,7 +587,7 @@ function Body({ data }: { data: PlayerSharpening }) {
                   now={now}
                   timeZone={zone}
                   registered={data.registered}
-                  onReserve={setTarget}
+                  onReserve={openReservation}
                 />
               ))}
             </ul>
@@ -581,7 +598,7 @@ function Body({ data }: { data: PlayerSharpening }) {
         {data.history.length ? (
           <Panel
             title="History"
-            className={`${motionClass.enter} player-sharp__panel player-sharp__history`}
+            className="player-sharp__panel player-sharp__history"
           >
             <ul className="player-rows">
               {data.history.slice(0, 12).map((row) => (
@@ -603,12 +620,6 @@ function Body({ data }: { data: PlayerSharpening }) {
           onSkates={data.current?.id ?? null}
           timeZone={zone}
           onClose={() => setTarget(null)}
-          onReserved={(startsAt) => {
-            setFresh(true);
-            toast(
-              `Reserved ${weekday(startsAt, zone)} ${clock(startsAt, zone)}.`,
-            );
-          }}
         />
       ) : null}
       {cancelling ? (
@@ -623,7 +634,7 @@ function Body({ data }: { data: PlayerSharpening }) {
           onConfirm={() => void cancel(cancelling)}
         >
           <p>
-            {dateShort(cancelling.at, zone)}, {clock(cancelling.at, zone)}
+            <CalendarTime startsAt={cancelling.at} timeZone={zone} showDate />
           </p>
         </ConfirmDialog>
       ) : null}

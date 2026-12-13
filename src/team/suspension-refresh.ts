@@ -11,6 +11,19 @@ import { settleSeats } from "./waitlist";
  */
 onSuspensionChanged(playedWhileSuspended);
 onSuspensionChanged((sql, change) => {
+  const teams = new Set<string>();
+  if (change.suspension.team_id) teams.add(change.suspension.team_id);
+  if (change.before?.team_id) teams.add(change.before.team_id);
+  // A game poll includes eligibility even for players without an answer or
+  // a draft. A served game can also change which later game is covered.
+  // A recount by itself can run on every attendance mark without changing
+  // coverage. Its actual changes arrive as individual served-game events.
+  if (change.kind !== "recounted" && change.kind !== "appeal")
+    for (const teamId of teams)
+      sql.exec(
+        "UPDATE games SET gameday_revision = gameday_revision + 1 WHERE team_id = ? AND archived_at IS NULL AND kind IN ('game','playoff')",
+        teamId,
+      );
   if (change.kind === "served") return;
   const personId = change.suspension.person_id;
   // A recount has no time of its own: it follows a game write, so the games from now on are the ones it can change.
@@ -21,9 +34,6 @@ onSuspensionChanged((sql, change) => {
   const rosters =
     sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'rosters'").toArray()
       .length > 0;
-  const teams = new Set<string>();
-  if (change.suspension.team_id) teams.add(change.suspension.team_id);
-  if (change.before?.team_id) teams.add(change.before.team_id);
   for (const teamId of teams) {
     const games = sql
       .exec<{ id: string; draft: number }>(

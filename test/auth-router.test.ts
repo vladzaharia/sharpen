@@ -7,6 +7,7 @@ import { setModule } from "../src/core/module-registry";
 import { callbackUrl } from "../src/hosts";
 import { Profiles } from "../src/profiles";
 import { avatarUrl } from "../src/protocol";
+import { signedInPage } from "../src/web-routes";
 import { guildId, sessionCookie, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
 
@@ -214,18 +215,34 @@ describe("the auth page", () => {
       ).text();
       expect(html).toContain("Sam &#38; Jo");
       expect(html).toContain("#00");
-      if (path)
+      expect(html.match(/href="\/entry\/sweater.svg#digit-0"/g)).toHaveLength(
+        2,
+      );
+      if (path) {
         expect(html).toContain(
           `href="https://home.sharpen.here/?from=app&#38;guild=${guildId}"`,
         );
+        expect(html).toContain(
+          `href="https://stride.sharpen.here/apps/player/profile?guild=${guildId}"`,
+        );
+        expect(html).toContain(
+          '<div class="entry-server"><span>Harbor</span></div>',
+        );
+      } else {
+        expect(html).not.toContain("entry-server");
+        expect(html).not.toContain("My profile");
+      }
     }
     const foreign = await (
-      await SELF.fetch(url + "?guild=100000000000000888", {
+      await SELF.fetch(`${url}?guild=100000000000000888`, {
         headers: { Cookie: cookie },
       })
     ).text();
     expect(foreign).toContain("Skater &#60;b&#62;");
     expect(foreign).not.toContain("Sam &#38; Jo");
+    expect(foreign).not.toContain("entry-server");
+    expect(foreign).not.toContain("My profile");
+    expect(foreign).not.toContain("digit-0");
     expect(foreign).toContain('href="https://home.sharpen.here/?from=app"');
     const list = (await (
       await SELF.fetch(at("home.sharpen.here", "/api/apps"), {
@@ -235,6 +252,20 @@ describe("the auth page", () => {
     expect(
       list.apps.find((a) => a.id === "player")?.servers[0]?.identity,
     ).toEqual({ name: "Sam & Jo", number: "00" });
+  });
+
+  it("escapes the registration and CSRF token without changing a single zero", async () => {
+    const html = await signedInPage(
+      { id: userId, name: "Discord", csrf: '"><script>' },
+      "https://auth.sharpen.here",
+      { guild: guildId, identity: { name: "Jo <svg>", number: "0" } },
+    ).text();
+    expect(html).toContain("Jo &#60;svg&#62;");
+    expect(html).toContain("&#60;SVG&#62;</text>");
+    expect(html).toContain('value="&#34;&#62;&#60;script&#62;"');
+    expect(html).toContain('href="/entry/sweater.svg#back"');
+    expect(html.match(/href="\/entry\/sweater.svg#digit-0"/g)).toHaveLength(1);
+    expect(html).not.toContain("<script");
   });
 
   it("shows only unambiguous details across verified servers", () => {
@@ -271,7 +302,7 @@ describe("the auth page", () => {
     ] as const) {
       const url = at("auth.sharpen.here", `/?next=${encodeURIComponent(path)}`);
       expect(await (await SELF.fetch(url)).text()).toContain(
-        `<h1>Sign in to ${name}</h1>`,
+        `<h1>Sign in to <span>${name}</span></h1>`,
       );
       expect(await where(url, cookie)).toBe(destination);
     }
@@ -392,5 +423,70 @@ describe("the redirect URI", () => {
       expect(callbackUrl(`https://${host}sharpen.here`)).toBe(
         "https://auth.sharpen.here/auth/callback",
       );
+  });
+});
+
+describe("script-free theme picker", () => {
+  const origin = "https://auth.sharpen.here";
+  const url = `${origin}/?next=%2Fapps%2Fgameday%3Fteam%3D109`;
+  const save = (body: string, headers: Record<string, string> = {}) =>
+    SELF.fetch(url, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        Origin: origin,
+        "Sec-Fetch-Site": "same-origin",
+        "Content-Type": "application/x-www-form-urlencoded",
+        ...headers,
+      },
+      body,
+    });
+  it("renders the destination color and choices without inline styles or scripts", async () => {
+    const response = await SELF.fetch(url, {
+      headers: { Cookie: "sharpen_theme=teal" },
+    });
+    const html = await response.text();
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    expect(response.headers.get("Content-Security-Policy")).toContain(
+      "style-src 'self'",
+    );
+    expect(html).toContain('data-product="gameday" data-theme="teal"');
+    expect(html).toContain('value="teal" aria-pressed="true" autofocus');
+    expect(html).toContain('id="theme-picker"');
+    expect(html).toContain("/auth/discord?next=%2Fapps%2Fgameday%3Fteam%3D109");
+    expect(html).not.toMatch(/<script|<style| style=/);
+    const css = await SELF.fetch(`${origin}/access.css`);
+    const cssWithCookie = await SELF.fetch(`${origin}/access.css`, {
+      headers: { Cookie: "sharpen_theme=team" },
+    });
+    const styles = await css.text();
+    expect(styles).toBe(await cssWithCookie.text());
+    expect(styles).toContain("--palette-primary:#169b88");
+    expect(styles).toContain("--palette-primary:#ed6771");
+  });
+  it("changes only the appearance cookie and returns to this same sign-in", async () => {
+    const response = await save("theme=teal");
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toBe(`${url}#theme-open`);
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    expect(response.headers.get("Set-Cookie")).toBe(
+      "sharpen_theme=teal; Domain=sharpen.here; Path=/; Max-Age=31536000; Secure; SameSite=Lax",
+    );
+  });
+  it("ignores untrusted and malformed submissions", async () => {
+    for (const response of [
+      await save("theme=teal", { Origin: "https://stride.sharpen.here" }),
+      await save("theme=app", { "Sec-Fetch-Site": "same-site" }),
+      await save("theme=lime", { "Content-Type": "text/plain" }),
+      await save("theme=team&theme=app"),
+      await save("theme=team&next=//evil.example/"),
+      await save("theme=__proto__"),
+      await save("theme=%23123664"),
+      await save(`theme=${"a".repeat(80)}`),
+    ]) {
+      expect(response.status).toBeGreaterThanOrEqual(400);
+      expect(response.headers.has("Location")).toBe(false);
+      expect(response.headers.has("Set-Cookie")).toBe(false);
+    }
   });
 });

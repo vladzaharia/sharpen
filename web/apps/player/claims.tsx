@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   ASK_FOR_ACCESS,
   CLAIM_CONTESTED,
@@ -9,49 +8,10 @@ import {
   NOT_ME,
   THATS_ME,
 } from "../../../src/copy";
-import { Crest, prefersReducedMotion } from "../../brand";
-import { Button, toast } from "../../ui";
+import { Crest, clubCrest } from "../../brand";
+import { Button } from "../../ui";
 import type { LeagueSuggestion, MyTeam, PlayerMe, PlayerTeam } from "./api";
 import { useWrite } from "./shared";
-
-/** A row that has been answered stays on screen until its exit has played. */
-function useLeaving<T extends { key: string }>(rows: T[]) {
-  const [held, setHeld] = useState<T[]>([]);
-  const [leaving, setLeaving] = useState<string[]>([]);
-  const leave = (row: T) => {
-    if (prefersReducedMotion()) return;
-    setHeld((was) => [...was.filter((r) => r.key !== row.key), row]);
-    setLeaving((was) => [...was, row.key]);
-  };
-  const done = (key: string) => {
-    setHeld((was) => was.filter((r) => r.key !== key));
-    setLeaving((was) => was.filter((k) => k !== key));
-  };
-  const shown = [
-    ...rows,
-    ...held.filter((row) => !rows.some((r) => r.key === row.key)),
-  ];
-  return { shown, leaving, leave, done };
-}
-
-const Row = ({
-  leaving,
-  onGone,
-  children,
-}: {
-  leaving: boolean;
-  onGone: () => void;
-  children: React.ReactNode;
-}) => (
-  <li
-    className={`claim-row${leaving ? " claim-row--leaving" : ""}`}
-    onAnimationEnd={(event) => {
-      if (leaving && event.target === event.currentTarget) onGone();
-    }}
-  >
-    <div className="claim-row__inner">{children}</div>
-  </li>
-);
 
 const meta = (row: LeagueSuggestion) =>
   [row.numeral ? `#${row.numeral}` : "", row.teamName, row.league]
@@ -90,11 +50,7 @@ export function PlayerTeams({
           const facts = [role, number].filter(Boolean).join(" · ");
           return (
             <li className="profile-team" key={team.id}>
-              <Crest
-                team={{ name: team.name, logoUrl: team.logo }}
-                size={32}
-                decorative
-              />
+              <Crest team={clubCrest(team)} size={32} decorative />
               <div>
                 <b>{team.name}</b>
                 {facts ? <p className="profile-teams__role">{facts}</p> : null}
@@ -136,43 +92,47 @@ export function PlayerTeams({
 
 export function Claims({ person }: { person: PlayerMe }) {
   const { isBusy, write } = useWrite();
-  const suggestions = person.leagueSuggestions.map((row) => ({
-    ...row,
-    key: row.target,
-  }));
-  const out = useLeaving<LeagueSuggestion & { key: string }>(suggestions);
-  if (!out.shown.length) return null;
+  const suggestions = person.leagueSuggestions;
+  if (!suggestions.length) return null;
 
-  const claim = async (row: LeagueSuggestion & { key: string }) => {
-    const outcome = await write(row.target, "league-claim", {
-      target: row.target,
-    });
+  const claim = async (row: LeagueSuggestion) => {
+    const outcome = await write(
+      row.target,
+      "league-claim",
+      {
+        target: row.target,
+      },
+      { waitForRead: true },
+    );
     if (!outcome.ok) return;
     const result = outcome.data.claim;
     if (result === "linked") {
-      toast(CLAIM_LINKED);
-      out.leave(row);
-    } else if (result === "contested") toast(CLAIM_CONTESTED, "neutral");
-    else if (result === "taken") toast(CLAIM_TAKEN, "neutral");
+      outcome.notify(CLAIM_LINKED);
+    } else if (result === "contested")
+      outcome.notify(CLAIM_CONTESTED, "neutral");
+    else if (result === "taken") outcome.notify(CLAIM_TAKEN, "neutral");
   };
-  const notMe = async (row: LeagueSuggestion & { key: string }) => {
-    const outcome = await write(row.target, "league-not-me", {
-      target: row.target,
-    });
-    if (outcome.ok) out.leave(row);
-  };
+  const notMe = (row: LeagueSuggestion) =>
+    write(
+      row.target,
+      "league-not-me",
+      {
+        target: row.target,
+      },
+      { waitForRead: true },
+    );
   return (
     <section className="profile-claims">
       <h2 className="profile-h">{CLAIM_PROMPT}</h2>
       <ul className="profile-list claims">
-        {out.shown.map((row) => (
-          <Row
-            key={row.key}
-            leaving={out.leaving.includes(row.key)}
-            onGone={() => out.done(row.key)}
-          >
+        {suggestions.map((row) => (
+          <li className="claim-row" key={row.target}>
             <Crest
-              team={{ name: row.teamName, logoUrl: row.logo }}
+              team={{
+                name: row.teamName,
+                logoUrl: row.logo,
+                colour: row.color,
+              }}
               size={22}
               decorative
             />
@@ -201,7 +161,7 @@ export function Claims({ person }: { person: PlayerMe }) {
                 {NOT_ME}
               </Button>
             </div>
-          </Row>
+          </li>
         ))}
       </ul>
     </section>

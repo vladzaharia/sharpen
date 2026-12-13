@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium } from "playwright";
-import { APP_NAMES, appMarkPath } from "../src/core/app-names.ts";
+import { chromium, webkit } from "playwright";
+import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { assertTapTargets } from "./office-navigation.mjs";
+import {
+  mePayload,
+  mockPlayer,
+  PINNED_NOW,
+  setTextScale,
+} from "./player-checks/fixture.mjs";
+import { payload } from "./player-checks/game.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-apps";
@@ -50,7 +58,7 @@ const cases = {
   none: { apps: [], installUrl: "https://discord.invalid/install" },
   "one-app-one-server": {
     apps: [
-      player(server(first, "North Shore", "No games yet")),
+      player(server(first, "North Shore", "")),
       sharpening(server(first, "North Shore", "Walk-in")),
     ],
   },
@@ -66,11 +74,11 @@ const cases = {
     apps: [
       player(
         {
-          ...server(first, "North Shore", "No games yet"),
+          ...server(first, "North Shore", "Blue Team"),
           identity: { name: "Morgan Lee", number: "00" },
         },
         {
-          ...server(second, "Harbor Hockey", "No games yet"),
+          ...server(second, "Harbor Hockey", "Ice Owls"),
           identity: { name: "Morgan Bennett", number: "0" },
         },
       ),
@@ -95,10 +103,45 @@ const cases = {
   },
 };
 
-const browser = await chromium.launch({ headless: true });
+const switcher = (page) =>
+  page.getByRole("button", { name: /^Switch server,/ });
+const picker = (page) => page.getByRole("dialog", { name: "Switch server" });
+const stitches = (page) => page.locator(".sweater-stitches");
+const playerName = (page, name, number) =>
+  page
+    .locator(".launcher-identity figcaption")
+    .filter({ hasText: `${name} Jersey ${number}` });
+const profileLink = (page) =>
+  page.getByRole("link", { name: "My profile", exact: true });
+const jersey = async (page, name, number) => {
+  assert.equal(await stitches(page).locator("text").textContent(), name);
+  const digits = await stitches(page)
+    .locator("use")
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
+  assert.deepEqual(
+    digits,
+    Array.from(number, (digit) => `/entry/sweater.svg#digit-${digit}`),
+  );
+};
+const pickerTrigger = (page) =>
+  page.getByRole("button", { name: "Theme picker" });
+const themeDialog = (page) =>
+  page.getByRole("dialog", { name: "Theme picker" });
+const themeFill = (page, fill) =>
+  page.waitForFunction(
+    (value) =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--primary")
+        .trim() === value,
+    fill,
+  );
+
+const engine = process.env.SHARPEN_BROWSER === "webkit" ? webkit : chromium;
+const browser = await engine.launch({ headless: true });
 const failures = [];
 try {
   for (const [size, width, height] of [
+    ["compact", 320, 568],
     ["phone", 390, 844],
     ["tablet", 820, 1180],
     ["desktop", 1440, 900],
@@ -112,9 +155,11 @@ try {
       await fixtureMedia(page);
       page.on("pageerror", (error) => failures.push(error.message));
       let current = list;
-      await page.route(`${origin}/api/apps**`, (route) =>
-        route.fulfill({ json: current }),
-      );
+      const pending = name === "several" ? Promise.withResolvers() : null;
+      await page.route(`${origin}/api/apps**`, async (route) => {
+        if (pending) await pending.promise;
+        return route.fulfill({ json: current });
+      });
       // The app pages and the profile need no answer here: only the way in is checked.
       await page.route(`${origin}/api/**`, (route) =>
         new URL(route.request().url()).pathname === "/api/apps"
@@ -138,12 +183,37 @@ try {
       await page
         .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
+      if (pending) {
+        const account = page.locator(".launcher-account");
+        const title = page.locator(".launcher-title");
+        await page.evaluate(() => document.fonts.ready);
+        const before = [await title.boundingBox(), await account.boundingBox()];
+        assert.equal(await account.getAttribute("href"), null);
+        assert.equal(await stitches(page).locator("text, use").count(), 0);
+        assert.equal(await page.locator(".app-row").count(), 0);
+        pending.resolve();
+        await page
+          .getByRole("link", { name: "Account", exact: true })
+          .waitFor();
+        assert.equal(
+          new URL(await account.getAttribute("href"), origin).searchParams.get(
+            "guild",
+          ),
+          first,
+        );
+        assert.deepEqual(
+          [await title.boundingBox(), await account.boundingBox()],
+          before,
+          `${size}: My apps and Account stay put through sign-in`,
+        );
+      }
       if (name === "none") {
         await page.getByText("No apps available for this account.").waitFor();
         await page.getByRole("link", { name: "App guide" }).waitFor();
         await page
           .getByRole("link", { name: "Account", exact: true })
           .waitFor();
+        assert.equal(await profileLink(page).count(), 0);
       } else {
         // The heading shows before the rows have rendered: wait for the last row.
         await page
@@ -152,36 +222,59 @@ try {
           .waitFor();
         const rows = await page.locator(".app-row").count();
         assert.equal(rows, list.apps.length);
+        const links = page.locator(".launcher-utilities > a");
+        assert.deepEqual(await links.allTextContents(), [
+          "My profile",
+          "Account",
+        ]);
+        const [profileBox, accountBox] = await links.evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect().toJSON()),
+        );
+        assert.equal(profileBox.y, accountBox.y);
+        assert.equal(profileBox.width, accountBox.width);
+        assert.ok(profileBox.height >= 48 && accountBox.height >= 48);
+        assert.equal(await page.locator(".wardrobe a").count(), 0);
         for (const app of list.apps) {
           const mark = page.locator(
-            `.app-row img[src="${appMarkPath(app.id)}"]`,
+            `.app-row img[src="${interfaceMarkPath(app.id, "snow")}"]`,
           );
           assert.equal(await mark.count(), 1, app.name);
           await mark.evaluate((img) => img.decode());
         }
-        const select = await page
-          .getByRole("combobox", { name: "Server" })
-          .count();
+        const select = await switcher(page).count();
         const servers = new Set(
           list.apps.flatMap((app) => app.servers.map((item) => item.guildId)),
         );
         assert.equal(select, servers.size > 1 ? 1 : 0);
         if (servers.size === 1)
           await page
-            .locator(".launcher-server")
+            .locator(".server-current")
             .filter({ hasText: "North Shore" })
             .waitFor();
+        if (name === "one-app-one-server") {
+          await page
+            .getByRole("link", { name: "Stride", exact: true })
+            .waitFor();
+          assert.equal(await page.getByText("No games yet").count(), 0);
+        }
+        if (name !== "several") {
+          assert.equal(
+            await stitches(page).locator("image").getAttribute("href"),
+            interfaceMarkPath("launcher", "snow"),
+          );
+          assert.equal(await stitches(page).locator("use").count(), 0);
+        }
         if (name === "several") {
-          const profile = page.getByRole("link", {
-            name: "My profile, Morgan Lee, number 00",
-            exact: true,
-          });
+          await jersey(page, "LEE", "00");
+          const identity = playerName(page, "Morgan Lee", "00");
+          await identity.waitFor();
+          const profile = profileLink(page);
           await profile.waitFor();
           await page.evaluate(() => document.fonts.ready);
           assert.ok(
-            await profile
-              .locator(".launcher-person")
-              .evaluate((name) => name.scrollWidth <= name.clientWidth),
+            await identity.evaluate(
+              (name) => name.scrollWidth <= name.clientWidth,
+            ),
             `launcher clips the profile name at ${size}`,
           );
           const player = page.getByRole("link", { name: /^Stride / });
@@ -193,6 +286,9 @@ try {
           await page.getByRole("link", { name: "Front Office" }).waitFor();
         }
       }
+      await page.waitForFunction(
+        () => document.querySelector(".sweater > use")?.getBBox().width > 0,
+      );
       const overflow = await page.evaluate(
         () =>
           document.documentElement.scrollWidth -
@@ -200,16 +296,48 @@ try {
       );
       assert.ok(overflow <= 0, `${name} ${size} is ${overflow}px too wide`);
       await page.screenshot({ path: `${output}/launcher-${name}-${size}.png` });
+      if (name === "several" && width <= 390) {
+        await checkLargeText(page, ".entry-body", `launcher-${size}`);
+      }
       if (name === "several" && size === "phone") {
-        await page.getByRole("combobox", { name: "Server" }).click();
-        await page.getByRole("option").first().waitFor();
+        // Record actual stitch animations without relying on their running time.
+        await stitches(page).evaluate((node) => {
+          const animate = node.animate.bind(node);
+          node.animate = (...args) => {
+            node.dataset.changed = "true";
+            return animate(...args);
+          };
+        });
+        await switcher(page).focus();
+        await page.keyboard.press("Enter");
+        const dialog = picker(page);
+        const north = dialog.getByRole("button", {
+          name: /North Shore Morgan Lee #00/,
+          pressed: true,
+        });
+        await north.waitFor();
+        await dialog
+          .getByRole("button", {
+            name: /Harbor Hockey Morgan Bennett #0/,
+            pressed: false,
+          })
+          .waitFor();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        assert.equal(
+          await switcher(page).evaluate(
+            (node) => node === document.activeElement,
+          ),
+          true,
+        );
+        await page.keyboard.press("Enter");
+        await north.and(page.locator(":focus")).waitFor();
         await page.screenshot({
           path: `${output}/launcher-select-${size}.png`,
         });
-        await page.getByRole("option", { name: /Harbor Hockey/ }).click();
-        const profile = page.getByRole("link", {
-          name: "My profile, Morgan Bennett, number 0",
-        });
+        await page.keyboard.press("End");
+        await page.keyboard.press("Enter");
+        const profile = playerName(page, "Morgan Bennett", "0");
         await profile.waitFor();
         await page.waitForURL(
           (url) =>
@@ -217,23 +345,81 @@ try {
             url.searchParams.get("from") === "app",
         );
         for (const link of await page
-          .locator(".launcher-bar a, .app-row")
+          .locator(".launcher-account, .launcher-profile, .app-row")
           .all()) {
           const href = new URL(await link.getAttribute("href"), origin);
           assert.equal(href.searchParams.get("guild"), second, href.toString());
         }
+        await jersey(page, "BENNETT", "0");
+        await switcher(page).and(page.locator(":focus")).waitFor();
+        assert.equal(await stitches(page).getAttribute("data-changed"), null);
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await switcher(page).click();
+        await picker(page)
+          .getByRole("button", { name: /North Shore/ })
+          .click();
+        await playerName(page, "Morgan Lee", "00").waitFor();
+        await profileLink(page).waitFor();
+        await jersey(page, "LEE", "00");
+        assert.equal(await stitches(page).getAttribute("data-changed"), "true");
+        await switcher(page).click();
+        await picker(page)
+          .getByRole("button", { name: /Harbor Hockey/ })
+          .click();
+        await profile.waitFor();
         await page.reload();
         await profile.waitFor();
-        await page.getByRole("link", { name: "Sharpen", exact: true }).click();
-        await profile.waitFor();
+        await jersey(page, "BENNETT", "0");
+        await profileLink(page).waitFor();
         await page.getByRole("link", { name: /^Stride / }).click();
         await page.waitForURL(`${origin}/apps/player?guild=${second}`);
         await page.goBack();
         await profile.waitFor();
         assert.equal(new URL(page.url()).searchParams.get("guild"), second);
+        assert.equal(await playerName(page, "Morgan Lee", "00").count(), 0);
+        // A background tab may lose access while its server picker is open.
+        await switcher(page).click();
+        await picker(page).waitFor();
+        await page.route(
+          `${origin}/api/apps**`,
+          (route) =>
+            route.fulfill({
+              status: 403,
+              json: { error: "Access required." },
+            }),
+          { times: 1 },
+        );
+        await resume(page);
+        await page
+          .getByRole("button", { name: "Retry" })
+          .and(page.locator(":focus"))
+          .waitFor();
         assert.equal(
-          await page.getByText("Morgan Lee", { exact: true }).count(),
+          await page.locator(".app-row, .launcher-profile").count(),
           0,
+        );
+        assert.equal(await stitches(page).locator("text, use").count(), 0);
+        await page.keyboard.press("Enter");
+        await profile.waitFor();
+        assert.equal(await picker(page).count(), 0);
+        // A short phone must show the task beside the sweater before scrolling.
+        const checkLandscape = async (action) => {
+          for (const [width, height] of [
+            [667, 375],
+            [844, 390],
+          ]) {
+            await page.setViewportSize({ width, height });
+            const box = await action.boundingBox();
+            assert.ok(
+              box && box.y >= 0 && box.y + box.height <= height,
+              `${action} at ${width}`,
+            );
+          }
+        };
+        await checkLandscape(page.locator(".app-row").nth(1));
+        await page.goto(`${origin}/signin?next=%2Fapps%2Fplayer`);
+        await checkLandscape(
+          page.getByRole("link", { name: "Continue with Discord" }),
         );
       }
       if (name === "none") {
@@ -245,9 +431,8 @@ try {
         else
           await page.evaluate(() => window.dispatchEvent(new Event("focus")));
         await refreshed;
-        await page
-          .getByRole("link", { name: "My profile, Morgan Lee, number 00" })
-          .waitFor();
+        await playerName(page, "Morgan Lee", "00").waitFor();
+        await profileLink(page).waitFor();
       }
       await context.close();
     }
@@ -273,18 +458,26 @@ try {
     await page.getByRole("button", { name: "Retry" }).waitFor();
     await page.screenshot({ path: `${output}/launcher-error-${size}.png` });
     await page.getByRole("button", { name: "Retry" }).click();
-    await page
-      .getByRole("link", { name: "My profile, Morgan Lee, number 00" })
-      .waitFor();
+    await playerName(page, "Morgan Lee", "00").waitFor();
+    await profileLink(page).waitFor();
     await context.close();
+    await checkChooser(size, { width, height });
   }
   await checkMembership();
+  await checkThemeAccess();
+  await checkAuthTheme();
   assert.deepEqual(failures, []);
   console.log(
-    "Apps launcher: none, one app, one app in two servers, several apps, and failure passed",
+    "My apps and app switching passed with scoped access, keyboard, history and recovery",
   );
 } finally {
   await browser.close();
+}
+
+async function resume(page) {
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
 }
 
 /** Even a single alternative requires a choice when the link names a different server. */
@@ -297,10 +490,16 @@ async function checkMembership() {
   page.on("pageerror", (error) => failures.push(error.message));
   const harbor = { id: second, name: "Harbor Hockey", icon: serverIcon };
   let servers = [harbor];
-  let revoked = false;
+  let denied;
+  let viewer = {
+    name: "Morgan Bennett",
+    number: "0",
+    id: "100000000000000041",
+  };
+  let pending;
   const scoped = [];
   const installUrl = "https://discord.invalid/install?client_id=1";
-  await page.route(`${origin}/api/**`, (route) => {
+  await page.route(`${origin}/api/**`, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const guild =
@@ -311,8 +510,8 @@ async function checkMembership() {
         json: {
           apps: [
             player({
-              ...server(second, harbor.name, "No games yet"),
-              identity: { name: "Morgan Bennett", number: "0" },
+              ...server(second, harbor.name, ""),
+              identity: { name: viewer.name, number: viewer.number },
             }),
           ],
           installUrl,
@@ -321,22 +520,37 @@ async function checkMembership() {
     if (url.pathname === "/api/servers")
       return route.fulfill({
         json: {
-          servers: revoked
-            ? [
-                {
-                  id: first,
-                  name: "North Shore",
-                  manager: false,
-                  scheduler: true,
-                },
-              ]
-            : [],
+          servers:
+            denied === first
+              ? [
+                  {
+                    id: first,
+                    name: "North Shore",
+                    manager: false,
+                    scheduler: true,
+                  },
+                ]
+              : [],
           installUrl,
         },
       });
     if (url.pathname === "/api/profile-servers")
       return route.fulfill({ json: { servers } });
-    if (url.pathname === "/api/profile" && revoked && guild === first)
+    if (url.pathname === "/api/player/me") {
+      const me = mePayload();
+      const { name, number } = viewer;
+      const payload = {
+        ...me,
+        name,
+        numeral: number,
+        registration: { ...me.registration, name, number },
+        guildId: guild,
+        csrf: "fixture",
+      };
+      await pending?.promise;
+      return route.fulfill({ json: payload });
+    }
+    if (url.pathname === "/api/profile" && guild === denied)
       return route.fulfill({
         status: 403,
         json: { error: "You don’t have access to this server." },
@@ -354,8 +568,13 @@ async function checkMembership() {
           teams: [],
           hollows: [],
           profile: {
-            discord_id: "100000000000000041",
-            discord_name: "Morgan",
+            discord_id: viewer.id,
+            discord_name: viewer.name,
+            person: {
+              name: viewer.name,
+              number: viewer.number,
+              team_override: null,
+            },
             reservations: [],
             used_hollows: [],
             history: [],
@@ -380,11 +599,14 @@ async function checkMembership() {
   );
   assert.equal(install.searchParams.get("guild_id"), first);
   assert.equal(install.searchParams.get("disable_guild_select"), "true");
-  await choose();
+  await page.getByRole("button", { name: "Choose a server" }).click();
+  await picker(page)
+    .getByRole("button", { name: /Harbor Hockey/ })
+    .click();
+  await page.waitForURL((url) => url.searchParams.get("guild") === second);
   assert.equal(new URL(page.url()).searchParams.has("sig"), false);
-  await page
-    .getByRole("link", { name: "My profile, Morgan Bennett, number 0" })
-    .waitFor();
+  await playerName(page, "Morgan Bennett", "0").waitFor();
+  await profileLink(page).waitFor();
   for (const path of ["/league", "/apps/player/games/old"]) {
     await page.goto(`${origin}${path}?guild=${first}&team=old`);
     await page.getByRole("heading", { name: "Server unavailable" }).waitFor();
@@ -406,21 +628,657 @@ async function checkMembership() {
   await page.getByRole("button", { name: "Retry" }).click();
   await refreshed;
   await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
+  // The outgoing personal profile can still show the same name in an h2
+  // while the player route is loading. Wait for its own profile read.
+  const playerHeading = () =>
+    page.getByRole("heading", { level: 1, name: viewer.name, exact: true });
+  await playerHeading().waitFor();
   // A membership revoked after listing is denied by the live profile. Recovery
   // must not request a replacement server's data until the person chooses it.
-  revoked = true;
+  denied = first;
   await page.goto(`${origin}/sessions?guild=${first}`);
   await page
     .getByRole("heading", { name: "Access required", exact: true })
     .waitFor();
-  const denied = scoped.findLastIndex(
+  const lastRead = scoped.findLastIndex(
     ([, path, guild]) => path === "/api/profile" && guild === first,
   );
-  assert.ok(denied >= 0);
-  assert.deepEqual(scoped.slice(denied), [["GET", "/api/profile", first]]);
+  assert.ok(lastRead >= 0);
+  assert.deepEqual(scoped.slice(lastRead), [["GET", "/api/profile", first]]);
   assert.equal(await page.getByRole("combobox", { name: "Server" }).count(), 1);
   await choose();
   await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
-  assert.deepEqual(scoped[denied + 1], ["GET", "/api/profile", second]);
+  assert.deepEqual(scoped[lastRead + 1], ["GET", "/api/profile", second]);
+
+  // Retry can belong to a new account, even with the same server and roles.
+  const oldName = page.getByText(viewer.name).first();
+  await playerHeading().waitFor();
+  denied = second;
+  await resume(page);
+  await page.getByRole("heading", { name: "Access required" }).waitFor();
+  denied = undefined;
+  viewer = { name: "Jesse Quinn", number: "31", id: "100000000000000042" };
+  pending = Promise.withResolvers();
+  const newRead = page.waitForRequest(`${origin}/api/player/me**`);
+  await page.getByRole("button", { name: "Retry" }).click();
+  await newRead;
+  assert.equal(await oldName.count(), 0);
+  pending.resolve();
+  await playerHeading().waitFor();
+  assert.equal(await oldName.count(), 0);
   await context.close();
+}
+
+/** The open task owns its club, filters and scroll until a destination is chosen. */
+async function checkChooser(size, viewport) {
+  const context = await browser.newContext({
+    viewport,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => failures.push(error.message));
+  await fixtureMedia(page);
+  const owls = server(first, "Ice Owls", "");
+  const harbor = {
+    ...server(
+      second,
+      "Harbor Hockey",
+      "Ice Owls vs Fog Hawks · Tonight 9:30 PM",
+    ),
+    identity: { name: "Kim Lee", number: "00" },
+  };
+  const apps = [
+    player(owls, harbor),
+    gameday(owls),
+    sharpening(owls),
+    dashboard(owls),
+  ];
+  await mockPlayer(page, origin, { apps });
+  const task = `${origin}/apps/player/rules?guild=${first}&team=p07`;
+  await page.goto(task);
+  const query = page.getByRole("searchbox", { name: "Search rules" });
+  const results = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return (
+      url.pathname === "/api/player/rules" && url.searchParams.get("q") === "a"
+    );
+  });
+  await query.fill("a");
+  await results;
+  await page
+    .locator(".rule-layout [aria-busy=true]")
+    .waitFor({ state: "hidden" });
+  await page.evaluate(() => document.fonts.ready);
+  const position = await page.locator("#app-content").evaluate((node) => {
+    node.scrollTop = 120;
+    return node.scrollTop;
+  });
+  if (size === "compact") assert.ok(position > 0);
+  const trigger = page.getByRole("link", { name: "Stride, Switch apps" });
+  const dialog = page.getByRole("dialog", { name: "Switch apps" });
+  const current = dialog.locator('[aria-current="page"]');
+  const home = dialog.getByRole("link", { name: "My apps", exact: true });
+  const focused = (control) => control.and(page.locator(":focus")).waitFor();
+  const resumed = async () => {
+    await dialog.waitFor({ state: "detached" });
+    await focused(trigger);
+    assert.equal(page.url(), task);
+    assert.equal(await query.inputValue(), "a");
+    assert.equal(
+      await page.locator("#app-content").evaluate((node) => node.scrollTop),
+      position,
+    );
+  };
+  const checkHome = async (link, guild) => {
+    const href = new URL(await link.getAttribute("href"), origin);
+    assert.equal(href.pathname, "/apps");
+    assert.deepEqual(Object.fromEntries(href.searchParams), {
+      guild,
+      from: "app",
+    });
+  };
+  await checkHome(trigger, first);
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await focused(current);
+  assert.equal(page.url(), task);
+  assert.equal(await current.getAttribute("href"), task);
+  await checkHome(home, first);
+  const rows = dialog.locator(".app-row");
+  assert.deepEqual(await rows.allTextContents(), Object.values(APP_NAMES));
+  assert.equal(await dialog.getByRole("link").count(), 5);
+  for (const [i, app] of apps.entries()) {
+    const row = rows.nth(i);
+    const mark = row.locator("img");
+    assert.equal(
+      await mark.getAttribute("src"),
+      interfaceMarkPath(app.id, "snow"),
+    );
+    await mark.evaluate((node) => node.decode());
+    assert.ok((await row.boundingBox()).height >= 48);
+    if (i)
+      assert.equal(
+        await row.getAttribute("href"),
+        `${app.route}?guild=${first}`,
+      );
+  }
+  const box = await dialog.boundingBox();
+  assert.ok(
+    box.x >= 0 &&
+      box.x + box.width <= viewport.width &&
+      box.y >= 0 &&
+      box.y + box.height <= viewport.height,
+  );
+  if (viewport.width < 700) assert.equal(box.y + box.height, viewport.height);
+  else {
+    const anchor = await page.locator(".app-wordmark").boundingBox();
+    assert.ok(
+      box.width < 400 &&
+        box.x <= anchor.x + 16 &&
+        box.y >= anchor.y + anchor.height,
+    );
+  }
+  await page.screenshot({ path: `${output}/chooser-${size}.png` });
+  if (viewport.width <= 390) {
+    await checkLargeText(page, ".choice-dialog", `chooser-${size}`);
+    await focused(current);
+  }
+  await page.keyboard.press("ArrowUp");
+  await focused(rows.last());
+  await page.keyboard.press("ArrowDown");
+  await focused(current);
+  await page.keyboard.press("Enter");
+  await resumed();
+  await trigger.locator("strong").click();
+  await focused(current);
+  await page.keyboard.press("Escape");
+  await resumed();
+  await trigger.locator("img").click();
+  await focused(current);
+  await page.mouse.click(viewport.width - 3, 4);
+  await resumed();
+  await trigger.locator("svg").click();
+  await focused(current);
+  await switcher(dialog).click();
+  await focused(
+    picker(page).getByRole("button", { name: /Ice Owls/, pressed: true }),
+  );
+  await page.goBack();
+  await focused(switcher(dialog));
+  await page.keyboard.press("Enter");
+  await picker(page)
+    .getByRole("button", { name: /Harbor Hockey/ })
+    .click();
+  await dialog.getByText("Harbor Hockey").waitFor();
+  assert.deepEqual(await rows.allTextContents(), ["Stride"]);
+  assert.equal(await current.count(), 0);
+  assert.equal(await rows.getAttribute("href"), `/apps/player?guild=${second}`);
+  await checkHome(home, second);
+  await page.goBack();
+  await resumed();
+  await checkThemePicker(page, trigger, resumed, size);
+  await checkLoadingGeometry(page, trigger, dialog, apps, size);
+  if (size === "phone") {
+    await checkChooserAccess(page, trigger, dialog, home, apps);
+    await trigger.click();
+    await focused(current);
+    await switcher(dialog).click();
+    await picker(page)
+      .getByRole("button", { name: /Harbor Hockey/ })
+      .click();
+    await dialog.getByText("Harbor Hockey").waitFor();
+    await home.click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/apps" &&
+        url.searchParams.get("guild") === second &&
+        url.searchParams.get("from") === "app",
+    );
+    await playerName(page, "Kim Lee", "00").waitFor();
+    assert.deepEqual(await page.locator(".app-row strong").allTextContents(), [
+      "Stride",
+    ]);
+    await page.getByText("9:30 PM", { exact: true }).waitFor();
+    await page.screenshot({ path: `${output}/launcher-sole-${size}.png` });
+    await checkLargeText(page, ".entry-body", "launcher-sole");
+    await page.goBack();
+    await trigger.waitFor();
+    assert.equal(page.url(), task);
+    assert.equal(await dialog.count(), 0);
+  }
+  await context.close();
+}
+
+async function checkLargeText(page, selector, name) {
+  for (const percent of [150, 200]) {
+    await setTextScale(page, percent);
+    await page.evaluate(() => document.fonts.ready);
+    const panel = page.locator(selector);
+    if (selector === ".entry-body")
+      await assertTapTargets(page.locator(".wardrobe header button"));
+    const clipped = await panel.evaluate((root) =>
+      [
+        root,
+        ...root.querySelectorAll(
+          "a,.app-row strong,.server-switch,.theme-trigger,.theme-form label,.theme-actions button,.app-row small > span > span:not(.app-matchup > span)",
+        ),
+      ]
+        .filter((node) => node.scrollWidth > node.clientWidth + 1)
+        .map((node) => node.textContent),
+    );
+    assert.deepEqual(clipped, [], `${name} fits at ${percent}% text`);
+    await page.screenshot({ path: `${output}/${name}-${percent}.png` });
+  }
+  await setTextScale(page, null);
+}
+
+/** The available apps are never rendered from cache, even on a warm device. */
+async function checkLoadingGeometry(page, trigger, dialog, apps, size) {
+  const pattern = `${origin}/api/apps**`;
+  let pending;
+  let grants = apps;
+  const held = async (route) => {
+    await pending?.promise;
+    await route.fulfill({ json: { apps: grants } });
+  };
+  await page.route(pattern, held);
+  const rows = dialog.locator(".app-row");
+  const close = dialog.getByRole("button", { name: "Close" });
+  const home = dialog.getByRole("link", { name: "My apps" });
+  const theme = pickerTrigger(page);
+  const geometry = () =>
+    Promise.all([dialog, close, home, theme].map((node) => node.boundingBox()));
+  for (const count of size === "phone" ? [1, 2, 4] : [4]) {
+    // Prime only the previous row count. No caller uses a cached destination.
+    grants = apps.slice(0, count);
+    await trigger.click();
+    await rows.nth(count - 1).waitFor();
+    await close.click();
+    await dialog.waitFor({ state: "detached" });
+    for (const zoom of size === "compact" ? [100, 200] : [100]) {
+      if (zoom !== 100) await setTextScale(page, zoom);
+      pending = Promise.withResolvers();
+      await trigger.click();
+      await dialog.getByRole("status").waitFor();
+      const target = count === 4 ? theme : close;
+      await target.focus();
+      assert.equal(
+        await dialog
+          .locator(".app-row, .server-switch, nav, a:not(.choice-home)")
+          .count(),
+        0,
+      );
+      assert.equal(await dialog.locator("li").count(), count);
+      const before = await geometry();
+      if (count === 4 && zoom === 100)
+        await page.screenshot({
+          path: `${output}/chooser-pending-${size}.png`,
+        });
+      pending.resolve();
+      await rows.nth(count - 1).waitFor();
+      assert.deepEqual(
+        await geometry(),
+        before,
+        `${size} ${count} grants at ${zoom}%`,
+      );
+      assert.equal(
+        await target.evaluate((node) => node === document.activeElement),
+        true,
+      );
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      if (zoom !== 100) await setTextScale(page, null);
+    }
+  }
+  await page.unroute(pattern, held);
+}
+
+async function checkChooserAccess(page, trigger, dialog, home, apps) {
+  const pending = Promise.withResolvers();
+  let list = apps;
+  let status = 200;
+  await page.route(`${origin}/api/apps**`, async (route) => {
+    await pending.promise;
+    return route.fulfill({
+      status,
+      json:
+        status === 200
+          ? { apps: list }
+          : { error: status === 403 ? "Access required." : "Unavailable." },
+    });
+  });
+  await trigger.click();
+  await dialog.getByRole("status").waitFor();
+  await dialog.getByText("Ice Owls", { exact: true }).waitFor();
+  const rows = dialog.locator(".app-row");
+  assert.equal(await rows.count(), 0);
+  await home.focus();
+  pending.resolve();
+  await rows.last().waitFor();
+  assert.equal(
+    await home.evaluate((node) => node === document.activeElement),
+    true,
+  );
+  // Losing a grant between press and release must not open the app that moves beneath it.
+  const office = dialog.getByRole("link", {
+    name: "Front Office",
+    exact: true,
+  });
+  const box = await office.boundingBox();
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const task = page.url();
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  list = apps.slice(0, -1);
+  await resume(page);
+  await office.waitFor({ state: "detached" });
+  assert.equal(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest("a")?.textContent,
+      point,
+    ),
+    "Grind",
+  );
+  await page.mouse.up();
+  assert.equal(page.url(), task);
+  await dialog.waitFor();
+  await switcher(dialog).click();
+  await picker(page).waitFor();
+  status = 403;
+  await resume(page);
+  const retry = dialog.getByRole("button", { name: "Retry" });
+  await retry.and(page.locator(":focus")).waitFor();
+  assert.equal(await picker(page).count(), 0);
+  assert.equal(await rows.count(), 0);
+  assert.equal(await dialog.getByText("Ice Owls", { exact: true }).count(), 0);
+  status = 200;
+  list = [apps[0]];
+  const refreshed = page.waitForRequest(`${origin}/api/apps?refresh=1`);
+  await retry.click();
+  await refreshed;
+  await rows.waitFor();
+  assert.deepEqual(await rows.allTextContents(), ["Stride"]);
+  list = [];
+  await resume(page);
+  await dialog.getByText("Server unavailable.").waitFor();
+  assert.equal(await rows.count(), 0);
+  status = 503;
+  await retry.click();
+  await dialog.getByRole("alert").getByText("Unavailable.").waitFor();
+  await dialog.getByText("Ice Owls", { exact: true }).waitFor();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await dialog.waitFor({ state: "detached" });
+  list = apps;
+  status = 200;
+  await page.context().setOffline(true);
+  await trigger.click();
+  await dialog.getByRole("alert").waitFor();
+  await dialog.getByText("Ice Owls", { exact: true }).waitFor();
+  assert.equal(await rows.count(), 0);
+  await page.context().setOffline(false);
+  await rows.nth(3).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+}
+
+/** Exercise real inputs, return focus, the nested history stack and the
+ * original task's search and scroll state after every way of leaving. */
+async function checkThemePicker(page, trigger, resumed, size) {
+  const button = pickerTrigger(page);
+  const dialog = themeDialog(page);
+  const choice = (name) => dialog.getByRole("radio", { name });
+  const focus = (node) => node.and(page.locator(":focus")).waitFor();
+  const done = dialog.getByRole("button", { name: "Done" });
+  await trigger.click();
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await focus(choice("App color"));
+  assert.deepEqual(await dialog.locator("label").allTextContents(), [
+    "App color",
+    "Team color",
+    "Lime",
+    "Teal",
+  ]);
+  await page.keyboard.press("ArrowDown");
+  await focus(choice("Team color"));
+  // No single team is selected on this multi-team page.
+  await themeFill(page, "#55c8ff");
+  await page.keyboard.press("ArrowDown");
+  await themeFill(page, "#c9fa3d");
+  await page.keyboard.press("Escape");
+  await focus(button);
+  await themeFill(page, "#55c8ff");
+  await button.click();
+  await focus(choice("App color"));
+  await choice("Teal").check();
+  await themeFill(page, "#169b88");
+  assert.equal(
+    await done.evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(22, 155, 136)",
+  );
+  await page.screenshot({ path: `${output}/theme-${size}.png` });
+  if (size === "compact")
+    await checkLargeText(page, ".choice-dialog:has(.theme-form)", "theme");
+  await page.goBack();
+  await focus(button);
+  await themeFill(page, "#55c8ff");
+  await button.click();
+  await choice("Lime").check();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await focus(button);
+  await themeFill(page, "#55c8ff");
+  await button.click();
+  await choice("Teal").check();
+  await done.click();
+  await resumed();
+  await themeFill(page, "#169b88");
+  assert.equal(
+    (await page.context().cookies()).find((c) => c.name === "sharpen_theme")
+      ?.value,
+    "teal",
+  );
+  await trigger.click();
+  await button.click();
+  await focus(choice("Teal"));
+  await choice("App color").check();
+  await done.click();
+  await resumed();
+  await themeFill(page, "#55c8ff");
+}
+
+async function checkThemeAccess() {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  page.on("pageerror", (error) => failures.push(error.message));
+  await fixtureMedia(page);
+  const team = mePayload().teams[0];
+  const apps = cases.several.apps;
+  const state = await mockPlayer(page, origin, {
+    apps,
+    meFields: { teams: [{ ...team, color: "#123664" }] },
+  });
+  const task = `${origin}/apps/player/rules?guild=${first}`;
+  const trigger = page.getByRole("link", { name: "Stride, Switch apps" });
+  const chooser = page.getByRole("dialog", { name: "Switch apps" });
+  const dialog = themeDialog(page);
+  const button = pickerTrigger(page);
+  const done = dialog.getByRole("button", { name: "Done" });
+  const choice = (name) => dialog.getByRole("radio", { name });
+  await page.goto(task);
+  await trigger.click();
+  await button.click();
+  await choice("Team color").check();
+  await themeFill(page, "#123664");
+  assert.deepEqual(
+    await done.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [
+        style.backgroundColor,
+        style.color,
+        style.borderColor !== style.backgroundColor,
+      ];
+    }),
+    ["rgb(18, 54, 100)", "rgb(255, 255, 255)", true],
+  );
+  await page.screenshot({ path: `${output}/theme-team.png` });
+  if (engine === chromium) {
+    for (const colorScheme of ["light", "dark"]) {
+      await page.emulateMedia({ forcedColors: "active", colorScheme });
+      // An SVG with explicit silver ink can disappear on a white system surface.
+      for (const control of [
+        ".app-header .app-wordmark",
+        ".app-header .server-switch",
+        ".select-trigger",
+      ]) {
+        const icon = page.locator(`${control} .lucide`);
+        assert.ok(
+          await icon.evaluate(
+            (svg) =>
+              getComputedStyle(svg).stroke ===
+              getComputedStyle(svg.closest("a,button")).color,
+          ),
+          `${control} follows ${colorScheme} system colors`,
+        );
+      }
+      await themeFill(page, "ButtonFace");
+      await page.screenshot({
+        path: `${output}/theme-forced-${colorScheme}.png`,
+      });
+    }
+    await page.emulateMedia({ forcedColors: "none", colorScheme: "light" });
+    await themeFill(page, "#123664");
+  }
+  await done.click();
+  await chooser.waitFor({ state: "detached" });
+  await page.reload();
+  await themeFill(page, "#123664");
+  await trigger.click();
+  await switcher(chooser).click();
+  await picker(page)
+    .getByRole("button", { name: /Harbor Hockey/ })
+    .click();
+  await themeFill(page, "#55c8ff");
+  await page.keyboard.press("Escape");
+  await themeFill(page, "#123664");
+  state.apps = [];
+  await trigger.click();
+  await chooser.getByText("Server unavailable.").waitFor();
+  await themeFill(page, "#55c8ff");
+  await button.click();
+  assert.equal(await choice("Team color").isChecked(), true);
+  assert.equal(await page.locator('[style*="#123664"]').count(), 0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  state.apps = apps;
+  state.meFields.teams = [{ ...team, color: "#ffbc64" }];
+  await page.reload();
+  await themeFill(page, "#ffbc64");
+  state.meFields.teams = [{ ...team, color: null }];
+  await page.reload();
+  await page.locator(".app-header .server-switch").waitFor();
+  await themeFill(page, "#55c8ff");
+
+  // Only the active, authorized team wins on a multi-team account.
+  // Neither opponent color nor the other entry in the roster can supply it.
+  const data = payload("day", PINNED_NOW);
+  data.game.opponentColor = "#ffff00";
+  data.game.teamColor = "#123664";
+  state.meFields.teams = [
+    { id: "t2", name: "Harbor", color: "#ffbc64" },
+    { ...team, color: "#123664" },
+  ];
+  await page.route(`${origin}/api/player/games/g1**`, (route) =>
+    route.fulfill({ json: { ...data, guildId: first, csrf: "example" } }),
+  );
+  await page.goto(`${origin}/apps/player/games/g1?guild=${first}`);
+  await page.locator(".game-hero").first().waitFor();
+  await themeFill(page, "#123664");
+  state.meFields.teams = state.meFields.teams.slice(0, 1);
+  await page.reload();
+  await page.locator(".game-hero").first().waitFor();
+  await page.locator(".app-header .server-switch").waitFor();
+  await themeFill(page, "#55c8ff");
+  await page.goto(`${origin}/apps?from=app&guild=${first}`);
+  await page.locator(".launcher-screen .app-row").first().waitFor();
+  await themeFill(page, "#c9fa3d");
+  await button.click();
+  await choice("Teal").check();
+  await done.click();
+  await button.and(page.locator(":focus")).waitFor();
+  await page.reload();
+  await themeFill(page, "#169b88");
+  await page.locator(".launcher-screen .app-row").first().click();
+  await trigger.waitFor();
+  await themeFill(page, "#169b88");
+  await page.evaluate(() => {
+    const blocked = () => {
+      throw new DOMException("Storage disabled", "SecurityError");
+    };
+    Object.defineProperty(document, "cookie", { get: blocked, set: blocked });
+  });
+  await trigger.click();
+  await button.click();
+  await choice("Lime").check();
+  await done.click();
+  await chooser.waitFor({ state: "detached" });
+  await resume(page);
+  await themeFill(page, "#c9fa3d");
+  await trigger.click();
+  await button.click();
+  assert.equal(await choice("Lime").isChecked(), true);
+  assert.equal(
+    (await page.context().cookies()).find((c) => c.name === "sharpen_theme")
+      ?.value,
+    "teal",
+  );
+  await page.close();
+}
+
+/** Account pages have no client script. A deliberate submit, never
+ * opening, focus, Escape or Close, is the only thing that can save. */
+async function checkAuthTheme() {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    javaScriptEnabled: false,
+  });
+  const target = `${origin}/signin?next=%2Fapps%2Fgameday%3Fteam%3Dt1`;
+  const dialog = themeDialog(page);
+  const trigger = pickerTrigger(page);
+  const choice = (name) => dialog.getByRole("button", { name, exact: true });
+  const login = page.getByRole("link", { name: "Continue with Discord" });
+  const enter = async (name) => {
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await choice(name).and(page.locator(":focus")).waitFor();
+    assert.equal(await choice(name).getAttribute("aria-pressed"), "true");
+  };
+  await page.goto(target);
+  // The brand stays tappable when only the icon fits in the header.
+  await setTextScale(page, 200);
+  await assertTapTargets(
+    page.getByRole("link", { name: "Sharpen", exact: true }),
+  );
+  await setTextScale(page, null);
+  const destination = await login.getAttribute("href");
+  await enter("App color");
+  await choice("Lime").focus();
+  await page.keyboard.press("Escape");
+  await trigger.and(page.locator(":focus")).waitFor();
+  await enter("App color");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(
+    (await page.context().cookies()).some((c) => c.name === "sharpen_theme"),
+    false,
+  );
+  await enter("App color");
+  await choice("Teal").click();
+  await page.waitForURL(`${target}#theme-open`);
+  await trigger.and(page.locator(":focus")).waitFor();
+  assert.equal(await login.getAttribute("href"), destination);
+  await enter("Teal");
+  await page.screenshot({ path: `${output}/theme-sign-in.png` });
+  await page.close();
 }

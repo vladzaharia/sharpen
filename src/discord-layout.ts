@@ -224,10 +224,11 @@ const applyEmoji = (slot: string[]) => {
   return /^(?:[cwdgs]|any)$/.test(arg) ? positionEmoji(arg) : undefined;
 };
 const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
-  ...anyOf("answer_in", ["in", "still-in", "stay", "sub-accept"]),
-  ...anyOf("answer_maybe", ["maybe"]),
+  ...anyOf("answer_in", ["in", "still-in", "stay", "sub-accept", "event-in"]),
+  ...anyOf("answer_maybe", ["maybe", "event-maybe"]),
   ...anyOf("answer_out", [
     "out",
+    "event-out",
     "sub-decline",
     "drop",
     "drop-confirm",

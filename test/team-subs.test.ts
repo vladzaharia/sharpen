@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CA_ONLY } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
-import { type Answerer, answer } from "../src/team/availability";
+import { type Answerer, answer, lastGoalieOut } from "../src/team/availability";
 import { gameDuties, saveDutiesOn, saveDutyOptIns } from "../src/team/duties";
 import { addGame, deleteGame, removeTeamGames } from "../src/team/games";
 import { teamModule } from "../src/team/module";
@@ -1122,6 +1122,11 @@ describe("sub asks", () => {
       saveTeamKind(sql, "s1", "", "skater", "ca", "m", 0);
       answer(sql, as("p1"), now, { gameId, status: "in" });
       answer(sql, as("p2"), now + 1, { gameId, status: "in" });
+      const game = { id: gameId, team_id: teamId };
+      saveTeamKind(sql, "p3", teamId, "goalie", "ca", "cap", 0);
+      answer(sql, as("p3"), now, { gameId, status: "in" });
+      answer(sql, as("p3"), now + 1, { gameId, status: "out" });
+      expect(lastGoalieOut(sql, game)?.person_id).toBe("p3");
       const before = benchCount(sql, gameId);
       const ask = startAsk(
         sql,
@@ -1134,6 +1139,7 @@ describe("sub asks", () => {
       expect(replyAsk(sql, ask.id, "s1", "accept", now + 3, QUIET)).toEqual({
         state: "subbing",
       });
+      expect(lastGoalieOut(sql, game)).toBeUndefined();
       const after = benchCount(sql, gameId);
       expect(after.goalies.in).toBe(before.goalies.in + 1);
       expect(after.skaters).toEqual(before.skaters);

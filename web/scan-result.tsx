@@ -1,5 +1,5 @@
 import { Search, SlidersHorizontal } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import type { ReactNode } from "react";
 import { Button, Sheet } from "./ui";
 
 /**
@@ -8,28 +8,25 @@ import { Button, Sheet } from "./ui";
  */
 export function ScanFooter({
   primary,
-  host,
+  busy,
   onFind,
   onOptions,
 }: {
   primary?: ReactNode;
-  /** An element a form can portal its own primary action into. */
-  host?: Ref<HTMLDivElement>;
+  busy?: boolean;
   onFind?: () => void;
   onOptions?: () => void;
 }) {
   return (
     <div className="scan-footer">
-      <div className="scan-primary" ref={host}>
-        {primary}
-      </div>
+      <div className="scan-primary">{primary}</div>
       {onFind && (
-        <Button onClick={onFind}>
+        <Button disabled={busy} onClick={onFind}>
           <Search size={17} aria-hidden /> Find player
         </Button>
       )}
       {onOptions && (
-        <Button onClick={onOptions}>
+        <Button disabled={busy} onClick={onOptions}>
           <SlidersHorizontal size={17} aria-hidden /> Options
         </Button>
       )}

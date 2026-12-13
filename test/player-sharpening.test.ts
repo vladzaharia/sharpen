@@ -17,8 +17,10 @@ import {
   SHARPENING_OFF,
 } from "../src/copy";
 import { OFFER_SWEEP_KEY } from "../src/core/offers";
+import { profileMessage } from "../src/discord-profiles";
 import type {
   PlayerHome,
+  PlayerSchedule,
   PlayerSharpening,
   SharpeningSession,
 } from "../src/player/views";
@@ -162,8 +164,16 @@ describe("player sharpening read", () => {
     expect(sessionOf(before, id).endsAt - sessionOf(before, id).startsAt).toBe(
       3 * 5 * 60,
     );
-    await act(me, { action: "reserve", sessionId: id, hollow: "radius-1_2" });
+    const booked = await act(me, {
+      action: "reserve",
+      sessionId: id,
+      hollow: "radius-1_2",
+    });
     const after = await read(me);
+    expect(booked).toHaveProperty(
+      "result.reserved.at",
+      sessionOf(after, id).startsAt + 5 * 60,
+    );
     expect(sessionOf(after, id)).toMatchObject({ free: 1, mine: true });
     expect(after.reservations).toEqual([
       expect.objectContaining({
@@ -174,6 +184,12 @@ describe("player sharpening read", () => {
         canChange: true,
         canCancel: true,
       }),
+    ]);
+    const calendar = (await workshop().player(me, "schedule", {
+      types: "sharpening",
+    })) as PlayerSchedule;
+    expect(calendar.items).toMatchObject([
+      { slot: 2, startsAt: sessionOf(after, id).startsAt + 5 * 60 },
     ]);
     // The other player's reservation never shows in mine.
     expect(JSON.stringify(after)).not.toContain(other.id);
@@ -219,11 +235,15 @@ describe("player sharpening read", () => {
 
   it("names the game a session is tied to, and Home's offer carries the saved hollow id", async () => {
     const id = await session(3);
-    const me = await player();
+    const me = { ...(await player()), roles: ["100000000000000011"] };
     const at = START / 1000 + 3 * 86400;
     await inServer((sql) => {
       sql.exec(
         "INSERT OR IGNORE INTO teams (id, name) VALUES ('t1', 'Blue Team')",
+      );
+      sql.exec(
+        "INSERT INTO team_roles (team_id,role_id,confirmed_by,confirmed_at) VALUES ('t1',?,'test',0)",
+        me.roles[0],
       );
       sql.exec(
         `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
@@ -245,6 +265,8 @@ describe("player sharpening read", () => {
       teamName: "Blue Team",
       opponent: "Wolves",
       teamLogo: null,
+      teamColor: "#C3E8DE",
+      opponentColor: null,
       opponentLogo: null,
       name: "Blue Team vs Wolves",
     });
@@ -254,14 +276,21 @@ describe("player sharpening read", () => {
         "UPDATE teams SET logo_emoji_id = '123456789012345678' WHERE id = 't1'",
       );
       sql.exec(
-        "INSERT INTO teams (id, name, logo_emoji_id) VALUES ('t9', 'Wolves', '987654321098765432')",
+        "INSERT INTO teams (id, name, logo_emoji_id, label_color) VALUES ('t9', 'Wolves', '987654321098765432', '#112233')",
       );
       sql.exec("UPDATE games SET opponent_team_id = 't9' WHERE id = 'g1'");
     });
     expect(sessionOf(await read(me), id).game).toMatchObject({
       teamLogo: "/team-logos/123456789012345678.png",
       opponentLogo: "/team-logos/987654321098765432.png",
+      opponentColor: "#112233",
     });
+    // An old offer is not an ongoing grant to the game.
+    const former = { ...me, roles: [] };
+    expect(sessionOf(await read(former), id).game).toBeNull();
+    expect(
+      ((await workshop().player(former, "home")) as PlayerHome).sharpening,
+    ).toEqual([]);
     // Nobody else sees the tie.
     expect(sessionOf(await read(await player()), id).game).toBeNull();
     const home = (await workshop().player(me, "home")) as PlayerHome | null;
@@ -276,13 +305,21 @@ describe("player sharpening actions", () => {
   it("reserves, changes and cancels a reservation", async () => {
     const id = await session(3);
     const me = await player();
+    const startsAt = sessionOf(await read(me), id).startsAt;
     const first = await act(me, {
       action: "reserve",
       sessionId: id,
       hollow: "radius-1_2",
     });
     expect(first).toEqual({
-      result: { reserved: { sessionId: id, slot: 1, hollow: "radius-1_2" } },
+      result: {
+        reserved: {
+          sessionId: id,
+          slot: 1,
+          hollow: "radius-1_2",
+          at: startsAt,
+        },
+      },
     });
     const other =
       (await stockIds()).find((hollow) => hollow !== "radius-1_2") ?? "";
@@ -296,7 +333,14 @@ describe("player sharpening actions", () => {
         hollow: other,
         changeConfirmed: true,
       }),
-    ).toHaveProperty("result.reserved.hollow", other);
+    ).toMatchObject({
+      result: { reserved: { hollow: other, slot: 3, at: startsAt } },
+    });
+    const profile = await workshop().profile(me);
+    expect(profile.reservations[0]?.starts_at).toBe(startsAt + 10 * 60);
+    expect(JSON.stringify(profileMessage(profile))).toContain(
+      `Starts <t:${startsAt}:f>`,
+    );
     expect(await reservations(id)).toEqual([
       expect.objectContaining({
         user_id: me.id,
@@ -306,6 +350,7 @@ describe("player sharpening actions", () => {
       }),
     ]);
     expect((await read(me)).reservations[0]).toMatchObject({
+      at: startsAt,
       hollowId: other,
       change: true,
     });

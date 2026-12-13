@@ -8,8 +8,8 @@
     --step-track-off: var(--line-strong);
     --step-track-on: var(--brand);
     --step-track-on-ice: var(--accent);
-    --step-track-fill-ms: 800ms;
-    --step-track-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+    --step-track-fill-ms: var(--motion-count);
+    --step-track-ease: var(--motion-ease);
     --step-gap: 6px;
     --step-min-height: 60px;
     --answer-waitlist: var(--accent);
@@ -18,94 +18,52 @@
 
 @layer components {
   .nr-seg {
-    display: inline-flex;
-    align-items: flex-end;
-    gap: 0.4rem;
-    color: var(--brand);
-    line-height: 1;
-  }
-  /* The digits are as tall as --seg-height and shrink with their column, keeping their proportions. */
-  .nr-seg {
-    min-inline-size: 0;
-    max-inline-size: 100%;
-  }
-  .nr-seg svg {
-    display: block;
-    flex: 0 1 calc(var(--seg-height) * var(--seg-ratio));
-    inline-size: calc(var(--seg-height) * var(--seg-ratio));
-    min-inline-size: 0;
-    block-size: auto;
-    aspect-ratio: var(--seg-ratio);
-    fill: currentColor;
-  }
-  .nr-seg--hero {
-    --seg-height: 52px;
+    display: inline-block;
+    font:
+      850 var(--reading, clamp(2rem, 1rem + 12cqi, 3.25rem)) / 1
+      var(--font-display);
+    font-stretch: 76%;
+    letter-spacing: -0.025em;
+    word-spacing: var(--display-word-space);
+    font-variant-numeric: tabular-nums;
+    color: inherit;
+    white-space: nowrap;
   }
   .nr-seg--compact {
-    --seg-height: 32px;
+    --reading: 2rem;
   }
   .nr-seg small {
-    align-self: flex-end;
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    line-height: 1.2;
+    font-size: max(0.34em, 0.75rem);
+    letter-spacing: -0.04em;
+    margin-inline-start: 0.16em;
   }
 
   .nr-headcount {
-    display: grid;
-    gap: 0.5rem;
-    min-inline-size: 0;
-  }
-  .nr-headcount__bar {
     display: flex;
-    gap: 2px;
-    block-size: 10px;
-    border-radius: 5px;
-    overflow: hidden;
-  }
-  .nr-headcount__bar > i {
-    flex-basis: 0;
-    flex-shrink: 1;
-  }
-  .nr-headcount__in {
-    background: var(--answer-in);
-  }
-  .nr-headcount__waitlist {
-    background: var(--answer-waitlist);
-  }
-  .nr-headcount__maybe {
-    background: var(--answer-maybe);
-  }
-  .nr-headcount__out {
-    background: var(--answer-out);
-  }
-  .nr-headcount__none {
-    background: var(--answer-none);
-  }
-  .nr-headcount__legend {
-    display: flex;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 0.25rem 1rem;
+    gap: var(--space-sm) var(--space);
+    min-inline-size: 0;
     margin: 0;
     padding: 0;
     list-style: none;
     color: var(--muted);
     font-size: var(--text-sm);
+    font-weight: 600;
   }
-  .nr-headcount__legend li {
-    display: inline-flex;
+  .nr-headcount li {
+    display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.375rem;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
   }
-  .nr-headcount__legend i {
-    inline-size: 8px;
-    block-size: 8px;
-    border-radius: 2px;
-  }
-  .nr-headcount__legend b {
+  .nr-headcount b {
     color: var(--ink);
-    font-weight: var(--weight-strong);
+    font: var(--display-weight) 1.35rem / 1 var(--font-display);
+    font-stretch: var(--display-width);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--display-tracking);
   }
 
   .nr-capacity {
@@ -130,38 +88,264 @@
     inline-size: 5px;
     block-size: 16px;
     border-radius: 1px;
-    background: var(--line-strong);
+    background: var(--line);
   }
   .nr-capacity__ticks i.on {
-    background: var(--brand);
+    background: var(--ink);
   }
 
   .nr-day {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
+    display: inline-grid;
+    justify-items: center;
+    align-content: center;
     flex: none;
-    inline-size: 44px;
-    color: var(--dim);
-    font-size: var(--text-xs);
-    line-height: 1.1;
+    min-inline-size: 2.625rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: 680;
+    line-height: 1.2;
   }
   .nr-day b {
     color: var(--ink);
-    font-size: 1.2rem;
-    font-weight: var(--weight-strong);
-    line-height: 1.15;
+    font: 820 1.6rem / 1.05 var(--font-display);
+    font-stretch: var(--display-width);
+    letter-spacing: var(--display-tracking);
   }
   .nr-day--today b {
-    color: var(--accent);
+    color: var(--accent-ink);
   }
-
   .nr-ice {
     position: relative;
-    overflow: hidden;
-    border: 1px solid var(--line-strong);
-    border-radius: 1.5rem;
-    background: var(--overlay);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
     color: var(--ink);
+  }
+
+  .line-diagram {
+    display: block;
+    inline-size: 3.6875rem;
+    block-size: auto;
+    max-inline-size: 100%;
+  }
+
+  /* Six tracks keep wings and defense staggered while allowing names to
+     grow the row. Only the markings are positioned over the ice. */
+  .tactical-rink {
+    container: rink / inline-size;
+    position: relative;
+    isolation: isolate;
+    max-inline-size: 37rem;
+    margin-inline: auto;
+  }
+  .rink-markings {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    color: var(--ice-line);
+    border-radius: 0 0 24% 24% / 0 0 37% 37%;
+    background: var(--surface);
+  }
+  .rink-line {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-rows: 1.35fr 1fr 1.15fr;
+    align-items: start;
+    min-block-size: max(15rem, 64.7cqi);
+    padding: 5.8% 1% 0;
+    list-style: none;
+    margin: 0;
+  }
+  .rink-line > li {
+    min-inline-size: 0;
+    padding: 0 4% 0.3rem;
+  }
+  .rink-line > [data-place="LW"] {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+  .rink-line > [data-place="C"] {
+    grid-area: 1 / 3 / 2 / 5;
+  }
+  .rink-line > [data-place="RW"] {
+    grid-area: 1 / 5 / 2 / 7;
+  }
+  .rink-line > [data-place="LD"] {
+    grid-area: 2 / 2 / 3 / 4;
+  }
+  .rink-line > [data-place="RD"] {
+    grid-area: 2 / 4 / 3 / 6;
+  }
+  .rink-line > [data-place="G"] {
+    grid-area: 3 / 3 / 4 / 5;
+  }
+  .rink-line > :is([data-place="LW"], [data-place="RW"]) {
+    padding-block-start: 5.2cqi;
+  }
+  .rink-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: start;
+    gap: 0.25rem;
+    padding: 0;
+    inline-size: 100%;
+    min-block-size: var(--control-height);
+    border: none;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--ink);
+    font-size: clamp(0.8125rem, 0.48rem + 1.38cqi, 1rem);
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .rink-plate {
+    display: flex;
+  }
+  .rink-name {
+    max-inline-size: 100%;
+    padding: 0.12rem 0.3rem;
+    border-radius: 4px;
+    background: var(--surface);
+  }
+  .rink-delay {
+    background: var(--surface);
+    color: var(--warning);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
+    line-height: 1.2;
+  }
+  .rink-position {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    overflow: clip;
+  }
+  .rink-open {
+    display: grid;
+    place-items: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    border: 2px dashed;
+    border-radius: 50%;
+  }
+  [data-place="G"] .rink-open {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+  }
+  .rink-open svg {
+    inline-size: 1.2rem;
+    block-size: 1.2rem;
+  }
+  .rink-line [data-open] .rink-slot {
+    color: var(--warning);
+  }
+  .rink-late {
+    display: grid;
+    place-items: center;
+    min-block-size: 2rem;
+    padding-inline: 0.35rem;
+    font-size: var(--text-xs);
+    border-radius: 6px;
+  }
+  .rink-slot .rink-open {
+    color: var(--warning);
+    background: var(--tone-warning);
+  }
+  .rink-slot .jersey-disc--default {
+    background: var(--frost);
+    color: var(--inverse);
+  }
+  .rink-late,
+  .rink-line [data-late] .jersey-disc {
+    background: var(--warning);
+    color: var(--inverse);
+  }
+  @media (hover: hover) {
+    button.rink-slot:hover :is(.jersey-disc, .rink-open) {
+      background: var(--primary);
+      outline: 1px solid var(--primary-edge);
+      outline-offset: -1px;
+      color: var(--primary-ink);
+    }
+  }
+  @container rink (width < 24rem) {
+    .rink-line > li {
+      padding-inline: 1%;
+    }
+    .rink-name {
+      padding-inline: 0.1rem;
+    }
+    [data-place="G"] :is(.jersey-disc, .rink-open) {
+      inline-size: 2rem;
+      block-size: 2rem;
+      font-size: 1.2rem;
+    }
+  }
+  @container rink (width < 18rem) {
+    .rink-markings {
+      display: none;
+    }
+    .rink-line {
+      display: block;
+      min-block-size: 0;
+      padding: 0;
+    }
+    .rink-line > li[data-place] {
+      padding: 0;
+    }
+    .rink-line > li + li {
+      border-block-start: 1px solid var(--line);
+    }
+    .rink-slot {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      text-align: start;
+      gap: 0.15rem 0.5rem;
+      padding-block: 0.4rem;
+    }
+    .rink-plate {
+      grid-row: span 3;
+    }
+    .rink-delay {
+      background: transparent;
+    }
+    .rink-name {
+      padding: 0;
+      background: transparent;
+    }
+    .rink-position {
+      position: static;
+      inline-size: auto;
+      block-size: auto;
+      clip-path: none;
+      overflow: visible;
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .nr-capacity__ticks i {
+      transition: background-color var(--motion-count) var(--motion-ease);
+    }
+    .line-diagram [data-place] {
+      transition: fill var(--motion-pop) var(--motion-ease);
+    }
+  }
+  @media (forced-colors: active) {
+    .nr-capacity__ticks i {
+      border: 1px solid CanvasText;
+    }
+    .nr-capacity__ticks i.on {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+    .line-diagram [data-active] {
+      stroke: Highlight;
+      stroke-width: 4;
+    }
   }
 }

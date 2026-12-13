@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -8,9 +8,8 @@ import {
   LINEUP_METHOD_HELD_CLOSED,
   LINEUP_METHOD_HELD_SAVING,
   noteWords,
-  timingWords,
 } from "../../../src/copy";
-import { clock } from "../../team/format";
+import { clock, stamp } from "../../team/format";
 import {
   Badge,
   Button,
@@ -44,6 +43,7 @@ import {
 import { MethodSwitch } from "./method-switch";
 import {
   type AnswerStatus,
+  arrival,
   effectiveMarks,
   type Game,
   markWord,
@@ -54,6 +54,7 @@ import { Jersey } from "./parts";
 import { PhoneRow } from "./phone";
 import { PlayoffLine } from "./playoff-line";
 import { FindPlayer, samePosition } from "./roll-call";
+import { Tactics } from "./tactics";
 
 const FindSubPanel = lazy(() =>
   import("./views/find-sub").then(({ FindSubPanel }) => ({
@@ -160,10 +161,7 @@ export function Lineup(props: ScreenProps) {
   /** What a player said with their answer: how they arrive or leave, and their note. Nothing for on time. */
   const said = (personId: string | null | undefined) => {
     const saved = game.answers.find((item) => item.personId === personId);
-    return [
-      timingWords(saved?.timing, saved?.runningLateMinutes),
-      noteWords(saved?.note),
-    ].filter(Boolean) as string[];
+    return [arrival(saved), noteWords(saved?.note)].filter(Boolean) as string[];
   };
   const placed = new Map<string, LineupRow>();
   for (const group of lineup.groups)
@@ -176,9 +174,7 @@ export function Lineup(props: ScreenProps) {
     (game.roster?.slots ?? []).map((slot) => [slot.slot, slot.rankUsed]),
   );
   const roster = game.roster;
-  const closed = game.status !== "scheduled";
-  const started = Date.now() >= game.startsAt * 1000;
-  const frozen = closed || started;
+  const { beforeStart, lineupOpen, opens } = props.time;
   const staged = roster?.staged ?? 0;
   const isPublished = roster?.state === "published";
   const lineupHeld = conflicts.some(
@@ -284,7 +280,7 @@ export function Lineup(props: ScreenProps) {
       <LineupAlert
         alert={alert}
         game={game}
-        online={online}
+        canAct={online && lineupOpen}
         dealt={!game.alerts.some((item) => item.id === alert.id)}
         send={(payload) => {
           setActed((before) => new Map(before).set(alert.id, alert));
@@ -325,7 +321,7 @@ export function Lineup(props: ScreenProps) {
         <button
           type="button"
           className="player-row-label"
-          disabled={frozen && !person}
+          disabled={!beforeStart && !person}
           onClick={() =>
             person ? setSheet({ person, slot: row.slot }) : setFill(row.slot)
           }
@@ -356,32 +352,36 @@ export function Lineup(props: ScreenProps) {
           )
         : [];
 
-  const status: DockLine = receipt
-    ? {
-        now: true,
-        text: receipt.text,
-        action: receipt.undo ? (
-          <Button
-            variant="quiet"
-            onClick={() => {
-              const { person, undo } = receipt;
-              answer(person, undo as AnswerStatus);
-              setReceipt(null);
-            }}
-          >
-            Undo
-          </Button>
-        ) : undefined,
-      }
-    : {
-        text: !roster
-          ? `In ${count("in")}`
-          : isPublished
-            ? `Published ${clock(roster.published?.at ?? game.startsAt, game.timeZone)}${staged ? ` · ${staged} ${staged === 1 ? "change" : "changes"}` : ""}`
-            : `In ${count("in")} · Draft${issueCount ? ` · ${issueCount} ${issueCount === 1 ? "issue" : "issues"}` : ""}`,
-      };
+  const status: DockLine =
+    receipt && lineupOpen
+      ? {
+          now: true,
+          text: receipt.text,
+          action: receipt.undo ? (
+            <Button
+              variant="quiet"
+              onClick={() => {
+                const { person, undo } = receipt;
+                answer(person, undo as AnswerStatus);
+                setReceipt(null);
+              }}
+            >
+              Undo
+            </Button>
+          ) : undefined,
+        }
+      : {
+          text:
+            beforeStart && !lineupOpen
+              ? `Lineup edits open ${stamp(opens, game.timeZone)}`
+              : !roster
+                ? `In ${count("in")}`
+                : isPublished
+                  ? `Published ${clock(roster.published?.at ?? game.startsAt, game.timeZone)}${staged ? ` · ${staged} ${staged === 1 ? "change" : "changes"}` : ""}`
+                  : `In ${count("in")} · Draft${issueCount ? ` · ${issueCount} ${issueCount === 1 ? "issue" : "issues"}` : ""}`,
+        };
 
-  const disabled = !online || frozen || busy || lineupHeld;
+  const disabled = !online || !lineupOpen || busy || lineupHeld;
   const actions = !roster ? (
     <Button
       variant="primary"
@@ -409,6 +409,9 @@ export function Lineup(props: ScreenProps) {
     person,
     position: null,
     runningLateAt: null,
+    timing: arrival(
+      game.answers.find((answer) => answer.personId === person.id),
+    ),
     answer: answers.get(person.id)?.status ?? null,
   }));
 
@@ -416,6 +419,19 @@ export function Lineup(props: ScreenProps) {
     <GameFrame
       props={props}
       status={status}
+      aside={
+        roster && (
+          <Tactics
+            props={props}
+            lineup={lineup.groups}
+            onSelect={(row) => {
+              const person = row.personId && people.get(row.personId);
+              if (person) setSheet({ person, slot: row.slot });
+              else if (beforeStart) setFill(row.slot);
+            }}
+          />
+        )
+      }
       actions={actions}
       tools={
         roster && (
@@ -446,7 +462,7 @@ export function Lineup(props: ScreenProps) {
               answers={answers}
               person={sheet.person}
               slot={placed.get(sheet.person.id)?.slot ?? sheet.slot}
-              frozen={frozen}
+              frozen={!lineupOpen}
               send={send}
               online={online}
               onAnswer={(status) => answer(sheet.person, status)}
@@ -457,57 +473,15 @@ export function Lineup(props: ScreenProps) {
               onClose={() => setSheet(null)}
             />
           )}
-          {fill && (
-            <Sheet title={slotTitle(fill)} onClose={() => setFill(null)}>
-              <Link
-                className="button button--secondary"
-                to="/apps/gameday/team/$view"
-                params={{ view: "find-sub" }}
-                search={scopedSearch({}, game.guildId, {
-                  team: game.teamId,
-                  game: game.id,
-                  kind: fill.startsWith("G") ? "goalie" : "skater",
-                  position:
-                    lineup.groups
-                      .flatMap((group) => group.rows)
-                      .find((row) => row.slot === fill)?.position ?? "",
-                })}
-              >
-                {FIND_SUB}
-              </Link>
-              {(() => {
-                const from = lineup.groups
-                  .flatMap((group) => group.rows)
-                  .filter((row) => row.personId && !OPEN_KINDS.test(row.slot));
-                return from.length === 0 ? (
-                  <Empty>Nobody to move in.</Empty>
-                ) : (
-                  <ul className="player-rows">
-                    {from.map((row) => {
-                      const person = people.get(row.personId as string);
-                      return (
-                        <li className="player-row" key={row.slot}>
-                          <button
-                            type="button"
-                            className="player-row-label"
-                            onClick={() => {
-                              move(row.slot, fill);
-                              setFill(null);
-                            }}
-                          >
-                            <Jersey number={person?.number} />
-                            <span className="player-name">
-                              <strong>{person?.name}</strong>
-                              <small>{slotTitle(row.slot)}</small>
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                );
-              })()}
-            </Sheet>
+          {fill && beforeStart && open.some((row) => row.slot === fill) && (
+            <FillSlot
+              game={game}
+              people={people}
+              lineup={lineup.groups}
+              fill={fill}
+              move={lineupOpen ? move : undefined}
+              onClose={() => setFill(null)}
+            />
           )}
           {find && (
             <FindPlayer
@@ -523,13 +497,14 @@ export function Lineup(props: ScreenProps) {
         </>
       }
     >
+      <h2 className="sr-only">Lineup</h2>
       {roster && method && (
         <MethodSwitch
           method={method.method}
           queued={method.queued}
           leagueLinked={game.leagueLinked ?? false}
           reason={
-            frozen
+            !beforeStart
               ? LINEUP_METHOD_HELD_CLOSED
               : method.queued
                 ? LINEUP_METHOD_HELD_SAVING
@@ -560,13 +535,14 @@ export function Lineup(props: ScreenProps) {
       {topBanners.length > 0 && (
         <ul className="alert-list">{topBanners.map(alertView)}</ul>
       )}
-      {chip === "none" && !frozen && (
+      {chip === "none" && beforeStart && (
         <NudgeButton game={game} online={online} send={sendInOrder} />
       )}
       {chip === "waitlist" ? (
         <WaitlistPanel
           game={game}
           online={online}
+          frozen={!beforeStart}
           ops={ops}
           send={(payload) => send(payload)}
         />
@@ -626,7 +602,7 @@ export function Lineup(props: ScreenProps) {
           const seat = groups.findIndex((group) =>
             group.rows.some((row) => !row.personId && row.slot.startsWith("G")),
           );
-          const ask = seat >= 0 && !frozen;
+          const ask = seat >= 0 && beforeStart;
           const section = (group: (typeof groups)[number]) => (
             <section className="player-section" key={group.title}>
               <h3 className="player-group">{group.title}</h3>
@@ -696,8 +672,23 @@ export function Lineup(props: ScreenProps) {
                     team={game.teamId}
                     gameId={game.id}
                     startsAt={game.startsAt}
+                    serverClock={game.serverClock}
                     kind="goalie"
                     position={null}
+                    placement={(id) => {
+                      const from = placed.get(id);
+                      const goal = open.find((row) => row.slot.startsWith("G"));
+                      if (!from?.slot.startsWith("UN") || !goal) return null;
+                      return (
+                        <Button
+                          variant="primary"
+                          disabled={disabled || from.queued || goal.queued}
+                          onClick={() => move(from.slot, goal.slot)}
+                        >
+                          Place {people.get(id)?.name} in goal
+                        </Button>
+                      );
+                    }}
                   />
                 </Suspense>
               )}
@@ -715,8 +706,79 @@ export function Lineup(props: ScreenProps) {
   );
 }
 
+export function FillSlot({
+  game,
+  fill,
+  lineup,
+  people,
+  move,
+  onClose,
+}: {
+  game: Game;
+  fill: string;
+  lineup: ReturnType<typeof effectiveLineup>["groups"];
+  people: Map<string, Person>;
+  move?: (from: string, to: string) => void;
+  onClose: () => void;
+}) {
+  const scope = useSearch({ strict: false });
+  return (
+    <Sheet title={slotTitle(fill)} onClose={onClose}>
+      <Link
+        className="button button--secondary"
+        to="/apps/gameday/team/$view"
+        params={{ view: "find-sub" }}
+        search={scopedSearch(scope, game.guildId, {
+          team: game.teamId,
+          game: game.id,
+          kind: fill.startsWith("G") ? "goalie" : "skater",
+          position:
+            lineup
+              .flatMap((group) => group.rows)
+              .find((row) => row.slot === fill)?.position ?? "",
+        })}
+      >
+        {FIND_SUB}
+      </Link>
+      {(() => {
+        if (!move) return null;
+        const from = lineup
+          .flatMap((group) => group.rows)
+          .filter((row) => row.personId && !OPEN_KINDS.test(row.slot));
+        return from.length === 0 ? (
+          <Empty>Nobody to move in.</Empty>
+        ) : (
+          <ul className="player-rows">
+            {from.map((row) => {
+              const person = people.get(row.personId as string);
+              return (
+                <li className="player-row" key={row.slot}>
+                  <button
+                    type="button"
+                    className="player-row-label"
+                    onClick={() => {
+                      move(row.slot, fill);
+                      onClose();
+                    }}
+                  >
+                    <Jersey number={person?.number} />
+                    <span className="player-name">
+                      <strong>{person?.name}</strong>
+                      <small>{slotTitle(row.slot)}</small>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        );
+      })()}
+    </Sheet>
+  );
+}
+
 /** A player: their answer, their place tonight, and a message. */
-function PlayerSheet({
+export function PlayerSheet({
   game,
   ops,
   lineup,

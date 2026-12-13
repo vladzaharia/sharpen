@@ -1,6 +1,5 @@
 // Renders every brand kit piece in every size and state on one static page, screenshots it
 // at phone, tablet and desktop widths, and fails on horizontal overflow or console errors.
-// Sections are independent: each BR3 part adds its own entry to `sections` and nothing else.
 // No preview server and no network: the page is bundled with esbuild and served from memory.
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -9,6 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { fixtureMedia } from "./browser-media.mjs";
+import { checkHockeyMotion } from "./motion-browser-check.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const output =
@@ -18,7 +19,168 @@ const output =
 /** One entry per kit part: `source` is the body of a React component named `Section`. */
 const sections = [
   {
-    name: "BR3a core",
+    name: "Shared game and session",
+    imports: `
+import { LineDiagram, SessionHero, TacticalRink } from "./web/brand";`,
+    source: `
+const startsAt = Date.UTC(2026,11,13,5,30) / 1000;
+const game = {
+  left: {name:"Ice Owls", logoUrl:"/team-logos/1.png"},
+  right: {name:"Northshore", logoUrl:"/team-logos/2.png"},
+  startsAt, timeZone:"America/Los_Angeles", now:startsAt - 38*60,
+  rink:"Iceplex · Rink 2", lockerRoom:"4", jersey:"dark",
+};
+const shifts = [
+  {position:"LW",number:"7",name:"Sam Ortiz"},
+  {position:"C",number:"19",name:"Kim Lee"},
+  {position:"RW",number:"12",name:"Jo Park",lateMinutes:15},
+  {position:"LD",number:"88",name:"Alex Wu"},
+  {position:"RD",number:"31",name:"Riley Fox"},
+];
+function Section() {
+  const [chosen,choose] = useState("in");
+  const [filled,fill] = useState(false);
+  const [count,review] = useState(3);
+  const [score,finish] = useState(null);
+  const [minutes,tick] = useState(38);
+  const [puckDrop,reschedule] = useState(startsAt);
+  const [players,answer] = useState(9);
+  const slots = [...shifts, {position:"G",name:filled?"Cole Reed":null,number:filled?"00":null,onSelect:()=>fill(!filled)}];
+  return (
+    <section data-section="sport">
+      <div data-match><GameHero {...game} startsAt={puckDrop} now={puckDrop - minutes*60} score={score} /></div>
+      <div className="kit-content">
+        <div className="kit-grid">
+          <div className="kit-tools">
+            <div className="kit-row">
+              <JerseyDisc number="19" size={44}/><b>Kim Lee</b><LineDiagram position="C" />
+            </div>
+            <AnswerControl label="Availability" options={opts3} value={chosen} onChange={choose}/>
+            <HeadcountBar counts={{in:players,maybe:0,out:2,noReply:10-players}} roll />
+            <AnswerControl label="Closed" options={opts3} value="in" disabled onChange={choose}/>
+          </div>
+          <TacticalRink slots={slots} />
+        </div>
+      </div>
+      <div data-session><SessionHero title="Saturday skate" when="Tonight · 7–9 PM" rink={game.rink} staff="Kim Lee" reviewed={count} total={4} heading="h2" /></div>
+      <div className="kit-content kit-row">
+        <button type="button" className="button" data-move onClick={()=>reschedule(startsAt+3600)}>Change time</button>
+        <button type="button" className="button" data-answer onClick={()=>answer(10)}>Join</button>
+        <button type="button" className="button" data-review onClick={()=>review(count===3?4:3)}>Review</button>
+        <button type="button" className="button" data-final onClick={()=>finish({left:(score?.left??0)+1,right:0})}>Score</button>
+        <button type="button" className="button" data-tick onClick={()=>tick(minutes-1)}>Minute</button>
+      </div>
+      <div data-stress>
+        <GameHero {...game} heading="h2" left={{name:"Port Angeles Long Hockey Club"}} right={{name:"NorthshoreWinterHockeyClubWithAnExceptionallyLongName"}} startsAt={startsAt+3600} now={startsAt+1800} rink="LongArenaLocationWithoutWordBreaksLongArenaLocationWithoutWordBreaks" />
+        <GameHero {...game} heading="h2" score={{left:10,right:12}} compact />
+        <GameHero {...game} heading="h2" right={null} compact />
+        <div className="kit-content">
+          <TacticalRink slots={[
+            {...shifts[0],name:"Avery Johnson-Washington"},
+            {...shifts[1],number:"100",name:"UnbrokenPlayerNameWithManyLetters"},
+            {...shifts[2],number:null},
+            ...shifts.slice(3),{position:"G",name:"Taylor Armstrong",number:"0"},
+          ]} />
+        </div>
+        <SessionHero title="Very long session name at the local community center" reviewed={112} total={124} heading="h2" />
+      </div>
+    </section>
+  );
+}`,
+    async check(page) {
+      const match = page.locator("[data-match]");
+      assert.equal(
+        await match.locator(".sport-detail").textContent(),
+        "In 38 min",
+      );
+      assert.equal(
+        await match.locator(".game-hero__top").textContent(),
+        "Sat Dec 12 · PT",
+      );
+      assert.equal(await page.locator(".sport-dial, [data-lit]").count(), 0);
+      assert.equal(await match.locator(".facts-row__item").count(), 3);
+      assert.equal(await match.locator(".crest--logo").count(), 2);
+      assert.equal(
+        await page.locator("[data-session] .session-reviewed").textContent(),
+        "3 of 4 reviewed",
+      );
+      assert.equal(await page.locator(".rink-line button").count(), 1);
+      assert.equal(
+        await page
+          .getByRole("radiogroup", { name: "Closed" })
+          .locator(":disabled")
+          .count(),
+        3,
+      );
+      assert.equal(
+        await page
+          .locator(".rink-line button")
+          .evaluate((node) => getComputedStyle(node).cursor),
+        "pointer",
+      );
+      const keys = page.getByRole("radiogroup", { name: "Availability" });
+      await keys.getByRole("radio", { name: "In" }).focus();
+      await page.keyboard.press("ArrowRight");
+      const focused = keys.getByRole("radio", { name: "Maybe" });
+      assert.ok(await focused.isChecked());
+      assert.ok(
+        await focused.evaluate(
+          (node) =>
+            node.matches(":focus-visible") &&
+            getComputedStyle(node.parentElement).outlineStyle !== "none",
+        ),
+      );
+      await page.keyboard.press("ArrowLeft");
+    },
+  },
+  {
+    name: "Published lineup",
+    imports: `
+import { PublishedRink, PublishedLineup } from "./web/brand/published-lineup";`,
+    source: `
+function Section() {
+  const [updated, refresh] = useState(false);
+  const slots = [
+    {slot:"L1W1",name:"Sam Ortiz",number:"00"},
+    {slot:"L1C",name:"Jo Park",number:"7"},
+    {slot:"L1W2",name:"Frankie Lee",number:"14",lateMinutes:updated ? 15 : null},
+    {slot:"L3W2",name:"Kim Lee",number:"0",mine:true},
+    {slot:"P1L",name:"Alex Wu",number:"88"},
+    {slot:"P1R",name:"Avery Johnson-Washington",number:"31"},
+    {slot:"G1",name:null}
+  ];
+  return <section className="kit-content" data-section="published">
+    <h2>Published lineup</h2>
+    <div className="kit-grid">
+      <PublishedRink slots={slots} />
+      <PublishedLineup slots={slots} />
+    </div>
+    <button type="button" className="button" onClick={()=>refresh(true)}>Refresh lineup</button>
+  </section>;
+}`,
+    async check(page) {
+      const root = page.locator('[data-section="published"]');
+      const rink = root.locator(".published-rink");
+      assert.equal(
+        await rink.locator('[aria-pressed="true"]').textContent(),
+        "Line 3",
+      );
+      assert.equal(await rink.locator(".jersey-disc--me").textContent(), "0");
+      assert.equal(await rink.locator("[data-place=RD]").count(), 0);
+      const first = rink.getByRole("button", { name: "Line 1" });
+      await first.focus();
+      await page.keyboard.press("Enter");
+      await root.getByRole("button", { name: "Refresh lineup" }).click();
+      await rink.getByText("15 minutes late").waitFor();
+      assert.equal(await first.getAttribute("aria-pressed"), "true");
+      assert.equal(
+        await rink.locator("[data-place=LW] .jersey-disc").textContent(),
+        "00",
+      );
+    },
+  },
+  {
+    name: "Core",
     imports: `
 import { CalendarDays, DoorOpen, Shirt, MapPin } from "lucide-react";
 import { useState } from "react";
@@ -30,6 +192,7 @@ const teams = [
   { name: "Wolves" },
   { name: "Owls", colour: "#c9973a" },
   { name: "Ice Hogs", logoUrl: "/brand/four-favicon-32.svg" },
+  { name: "Friday League", logoUrl: "data:image/png;base64,AA==" },
 ];
 const sizes = [24, 32, 40, 44, 48, 92];
 const states = ["notMarked", "here", "late", "noShow", "excused"];
@@ -43,11 +206,11 @@ function Answers() {
   </>);
 }
 function Section() {
-  return (<section data-section="BR3a core">
+  return (<section data-section="core" className="kit-content">
     <h2>Crest</h2>
     <div className="row">{[22, 48, 56].flatMap((s) => teams.map((t) => <Crest key={s + t.name} team={t} size={s} />))}</div>
-    <h2>Jersey disc</h2>
-    {["7", "00", "93"].map((n) => (
+    <h2>Jersey number</h2>
+    {["7", "0", "00", "93", "100"].map((n) => (
       <div className="row" key={n}>{sizes.map((s) => <JerseyDisc key={s} number={n} size={s} />)}
         <JerseyDisc number={n} variant="me" size={48} /><JerseyDisc number="" variant="gap" size={48} /></div>))}
     <div className="row">{sizes.map((s) => <JerseyDisc key={s} number="00" size={s} variant="gap" />)}</div>
@@ -55,8 +218,8 @@ function Section() {
       {states.map((st) => <JerseyDisc key={"me" + st} number="7" size={s} variant="me" rollCall={st} />)}
       <JerseyDisc number="7" size={s} variant="me" /><JerseyDisc number="" size={s} variant="gap" rollCall="here" /></div>))}
     <h2>Game hero</h2>
-    <GameHero left={teams[0]} right={teams[1]} top={{ icon: CalendarDays, text: "Tomorrow \\u00b7 Thu Dec 10" }} under="Puck drop in 2 h" rink="Rink 2 at Oak Arena"><b style={{fontSize:"3rem"}}>10:15 PM</b></GameHero>
-    <GameHero left={teams[2]} right={teams[3]} top={{ text: "Final" }} rink="Rink 1"><b style={{fontSize:"3rem"}}>5-3</b></GameHero>
+    <GameHero left={teams[0]} right={teams[1]} top={{ icon: CalendarDays, text: "Tomorrow \\u00b7 Thu Dec 10" }} under="Puck drop in 2 h" rink="Rink 2 at Oak Arena"><SegmentTime time="10:15" period="PM" /></GameHero>
+    <GameHero left={teams[2]} right={teams[3]} top={{ text: "Final" }} rink="Rink 1"><SegmentScore home={5} away={3} /></GameHero>
     <h2>Facts</h2>
     <FactsRow items={[{ icon: CalendarDays, text: "Thu Dec 10, 10:15 PM" }, { icon: MapPin, text: "Rink 2 at Oak Arena" }, { icon: DoorOpen, text: "Locker room 3" }, { icon: Shirt, text: "Dark jersey" }]} />
     <h2>Answer</h2>
@@ -70,7 +233,7 @@ function Section() {
 }`,
   },
   {
-    name: "BR3b data",
+    name: "Data",
     imports: `
 import { CapacityTicks, DayBlock, HeadcountBar, IceSheet, SegmentScore, SegmentTime } from "./web/brand/data";`,
     source: `
@@ -90,39 +253,57 @@ function Section() {
   );
 }`,
     async check(page) {
-      const widthOf = (selector) =>
-        page.$$eval(selector, (nodes) =>
-          nodes.map((n) => n.getBoundingClientRect().width),
-        );
-      const heights = await page.$$eval(".nr-seg--hero", (n) =>
+      const rootSize = await page.evaluate(() =>
+        Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+      );
+      const heights = await page.$$eval(".kit .nr-seg--hero", (n) =>
         n.map((e) => e.getBoundingClientRect().height),
       );
       assert.ok(
-        heights.every((h) => Math.abs(h - 52) < 1),
+        heights.length === 2 &&
+          heights.every((h) => Math.abs(h - rootSize * 3.25) < 1),
         `hero height ${heights}`,
       );
       const compact = await page.$$eval(".nr-seg--compact", (n) =>
         n.map((e) => e.getBoundingClientRect().height),
       );
       assert.ok(
-        compact.every((h) => Math.abs(h - 32) < 1),
+        compact.length === 3 &&
+          compact.every((h) => Math.abs(h - rootSize * 2) < 1),
         `compact height ${compact}`,
       );
-      assert.equal(
-        await page
-          .locator(".nr-seg path")
-          .evaluateAll(
-            (p) =>
-              p.filter((e) => getComputedStyle(e).fill === "rgba(0, 0, 0, 0)")
-                .length,
-          ),
-        0,
-        "every segment is filled",
-      );
-      const bars = await widthOf(".nr-headcount__bar > i");
+      assert.deepEqual(await page.locator(".kit .nr-seg").allTextContents(), [
+        "10:15 PM",
+        "5–3",
+        "9:30 AM",
+        "12–10",
+        "11:11",
+      ]);
+      const counts = page.locator("[data-section=data] .nr-headcount");
+      assert.deepEqual(await counts.first().locator("li").allTextContents(), [
+        "In 12",
+        "Waitlist 2",
+        "Maybe 3",
+        "Out 1",
+        "No reply 5",
+      ]);
       assert.ok(
-        bars.every((w) => w >= 4),
-        `segment widths ${bars}`,
+        await counts
+          .first()
+          .locator("b")
+          .evaluateAll((totals) =>
+            totals.every((node) => {
+              const style = getComputedStyle(node);
+              const label = getComputedStyle(node.parentElement);
+              return (
+                style.fontVariantNumeric === "tabular-nums" &&
+                Number.parseFloat(style.fontSize) >
+                  Number.parseFloat(label.fontSize) &&
+                style.color !== label.color
+              );
+            }),
+          ),
+        "readable tabular totals beside each label",
       );
       assert.equal(
         await page
@@ -145,11 +326,13 @@ function Section() {
         await page.locator(".nr-capacity__ticks").nth(1).locator("i").count(),
         2,
       );
-      assert.equal(
-        await page.locator(".nr-headcount__bar").nth(1).locator("i").count(),
-        2,
-        "zero segments omitted",
-      );
+      assert.deepEqual(await counts.nth(1).locator("li").allTextContents(), [
+        "In 30",
+        "Maybe 0",
+        "Out 1",
+        "No reply 0",
+      ]);
+      assert.equal(await counts.locator("i").count(), 0);
       assert.equal(await page.locator(".nr-day--today").count(), 1);
       assert.equal(
         await page
@@ -158,6 +341,31 @@ function Section() {
         "none",
       );
     },
+  },
+  {
+    name: "Overview next game",
+    imports: `
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { OverviewDay } from "./web/overview";`,
+    source: `
+const overview = {
+  today: "2030-01-01",
+  teams: [{id:"t1",name:"Ice Owls",logo:null}],
+  games: [{
+    id:"g1",teamId:"t1",date:"2030-01-07",time:"21:30",opponent:"Northshore",
+    startsAt:Date.UTC(2030,0,8,5,30)/1000, rink:"Kirkland Community Ice Arena · Rink 2",lockerRoom:"3",jersey:"dark",
+    kind:"game",counts:{in:12,maybe:1,out:3,noReply:4},lineup:"published",postFailed:false,
+  }],
+};
+const router = createRouter({
+  history:createMemoryHistory({initialEntries:["/"]}),
+  routeTree:createRootRoute({component:()=>(
+    <OverviewDay data={overview} team="all" now={Date.UTC(2030,0,1,20)/1000} link={()=>({})} extra={{lowRings:0,requests:0,likely:0}} />
+  )}),
+});
+function Section() {
+  return <section className="kit-content" data-section="overview"><RouterProvider router={router} /></section>;
+}`,
   },
 ];
 
@@ -188,8 +396,16 @@ assert(js, "bundle produced no script");
 
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Brand kit</title>
+<link rel="stylesheet" href="/web/brand/css/motion.css">
+<link rel="stylesheet" href="/web/brand/css/core.css">
+<link rel="stylesheet" href="/web/brand/css/data.css">
+<link rel="stylesheet" href="/web/brand/css/published-lineup.css">
 <link rel="stylesheet" href="/web/styles.css"><link rel="stylesheet" href="/kit.css">
-<style>@layer features{body{padding:1rem}h2{margin:1.25rem 0 .5rem}.row{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;padding:.4rem 0}.kit{padding:1rem}.kit-pad{display:grid;gap:1.25rem;padding:1.25rem}.kit-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:1.5rem}}</style>
+<style>@layer features{.kit-content{padding:1rem var(--gutter,1rem)}.kit-content > h2{margin:1.25rem 0 .5rem}
+.kit-grid{display:grid;gap:1rem}.kit-grid > *{min-inline-size:0;width:100%}
+.kit-tools{display:grid;align-content:start;gap:1rem}
+@media(min-width:64rem){.kit-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,3.2vi,3.125rem)}}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;padding:.4rem 0}.kit{padding:1rem}.kit-pad{display:grid;gap:1.25rem;padding:1.25rem}.kit-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:1.5rem}}</style>
 </head><body><div id="root"></div><script type="module" src="/kit.js"></script></body></html>`;
 
 const static_ = {
@@ -231,8 +447,64 @@ const isOrigin = (url) => {
 await fs.mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const failures = [];
+async function checkLayout(tab, name, scale) {
+  const problems = await tab.evaluate((scale) => {
+    document.documentElement.style.fontSize = scale;
+    const problems = [];
+    const all = (selector) => Array.from(document.querySelectorAll(selector));
+    const overflow = document.documentElement.scrollWidth - innerWidth;
+    if (overflow > 0) {
+      const nodes = all("*")
+        .filter(
+          (el) =>
+            el.getBoundingClientRect().right > innerWidth + 1 &&
+            !el.closest(".sport-ice"),
+        )
+        .map((el) => el.getAttribute("class") || el.tagName);
+      problems.push(
+        `horizontal overflow ${overflow}px in ${nodes.slice(0, 5).join(", ")}`,
+      );
+    }
+    for (const el of all(
+      ".game-hero__name, .sport-session, .sport-reading, .nr-headcount li, .rink-slot, .rink-name, .published-place, .facts-row__item, .answer-control__segment",
+    )) {
+      if (el.scrollWidth > el.clientWidth + 1)
+        problems.push(
+          `${el.className} overflows its column by ${el.scrollWidth - el.clientWidth}px`,
+        );
+    }
+    for (const el of all(".rink-slot:is(button), .answer-control__segment")) {
+      const { width, height } = el.getBoundingClientRect();
+      if (width < 44 || height < 44)
+        problems.push(`${el.className} too small at ${width}x${height}`);
+    }
+    for (const el of all(".rink-line")) {
+      const boxes = Array.from(el.querySelectorAll(".rink-slot"), (slot) =>
+        slot.getBoundingClientRect(),
+      );
+      for (const [i, box] of boxes.entries()) {
+        if (
+          boxes
+            .slice(i + 1)
+            .some(
+              (other) =>
+                box.right > other.left + 1 &&
+                box.left < other.right - 1 &&
+                box.bottom > other.top + 1 &&
+                box.top < other.bottom - 1,
+            )
+        )
+          problems.push("overlapping places");
+      }
+    }
+    return problems;
+  }, scale);
+  failures.push(...problems.map((problem) => `${name} ${scale}: ${problem}`));
+}
+
 try {
   for (const [name, width, height] of [
+    ["narrow", 320, 750],
     ["phone", 390, 844],
     ["tablet", 820, 1180],
     ["desktop", 1440, 1000],
@@ -253,19 +525,20 @@ try {
     await tab.route("**/*", (route) =>
       isOrigin(route.request().url()) ? route.continue() : route.abort(),
     );
+    await fixtureMedia(tab);
     await tab.goto(origin);
-    await tab.waitForSelector("[data-section]");
+    await tab.waitForSelector("[data-section=overview] .facts-row__item");
     await tab.evaluate(() => document.fonts.ready);
-    const overflow = await tab.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
+    assert.deepEqual(
+      await tab
+        .locator('svg.crest[aria-label="Friday League"]')
+        .allTextContents(),
+      ["FL", "FL", "FL"],
+      "broken crest images fall back to team initials",
     );
-    if (overflow > 0)
-      failures.push(`${name}: horizontal overflow ${overflow}px`);
-    if (external.length)
-      failures.push(`${name}: external requests ${external.join(", ")}`);
+    await checkLayout(tab, name, "");
     const discs = await tab.locator(".jersey-disc").count();
     if (discs < 6 * 12) failures.push(`${name}: only ${discs} jersey discs`);
-    if (errors.length) failures.push(`${name}: ${errors.join("; ")}`);
     // Keyboard: arrows move and choose in the answer group.
     if (name === "phone") {
       const group = tab.getByRole("radiogroup", { name: "Your answer" });
@@ -282,10 +555,112 @@ try {
         failures.push(`${name}: ${section.name}: ${e.message}`);
       }
     }
+    await tab
+      .locator("[data-match]")
+      .screenshot({ path: path.join(output, `game-${width}.png`) });
+    await tab
+      .locator("[data-session]")
+      .screenshot({ path: path.join(output, `session-${width}.png`) });
+    await tab
+      .locator(".tactical-rink")
+      .first()
+      .screenshot({ path: path.join(output, `rink-${width}.png`) });
+    await tab.locator("[data-section=published]").screenshot({
+      path: path.join(output, `published-${width}.png`),
+    });
     await tab.screenshot({
       path: path.join(output, `br3a-${name}-${width}.png`),
       fullPage: true,
     });
+    for (const scale of ["150%", "200%"]) {
+      await checkLayout(tab, name, scale);
+      if (width === 320 && scale === "200%") {
+        const next = tab
+          .locator("[data-section=overview] .facts-row__item")
+          .first();
+        const header = tab.locator("[data-section=overview] .game-hero");
+        assert.equal(
+          await header.locator(".game-hero__top").textContent(),
+          "Mon Jan 7 · PT",
+        );
+        assert.equal(
+          await header
+            .locator(".sport-reading .nr-seg")
+            .getAttribute("aria-label"),
+          "9:30 PM",
+        );
+        assert.equal(
+          await header.getByText("In 6 days", { exact: true }).count(),
+          1,
+        );
+        assert.equal(
+          await next.textContent(),
+          "Kirkland Community Ice Arena · Rink 2",
+        );
+        assert.ok(
+          await next.evaluate((el) => {
+            const { right, left, height } = el.getBoundingClientRect();
+            return (
+              left >= 0 &&
+              right <= innerWidth &&
+              el.scrollWidth <= el.clientWidth + 1 &&
+              height > Number.parseFloat(getComputedStyle(el).lineHeight)
+            );
+          }),
+          "the full Overview venue wraps within the panel",
+        );
+        await tab
+          .locator("[data-section=overview]")
+          .screenshot({ path: path.join(output, "overview-320-200.png") });
+      }
+      if (width === 320 || width === 820)
+        await tab.locator("[data-section=sport]").screenshot({
+          path: path.join(output, `scaled-${width}-${scale}.png`),
+        });
+    }
+    await tab.emulateMedia({ forcedColors: "active" });
+    await checkLayout(tab, name, "100%");
+    assert.ok(
+      await tab
+        .locator("[data-match] .game-hero")
+        .evaluate(
+          (stage) =>
+            getComputedStyle(stage.querySelector(".sport-matchup")).color !==
+            getComputedStyle(stage).backgroundColor,
+        ),
+      "team names stay legible in forced colors",
+    );
+    if (width === 390)
+      await tab
+        .locator("[data-section=sport]")
+        .screenshot({ path: path.join(output, "contrast.png") });
+    const userMark = tab
+      .locator(".jersey-disc--me:not(.jersey-disc--blank)")
+      .first();
+    assert.equal(
+      await userMark.evaluate((node) => getComputedStyle(node).outlineStyle),
+      "double",
+    );
+    await tab.emulateMedia({ forcedColors: "none", media: "print" });
+    assert.equal(
+      await tab.locator("[data-match] .sport-ice").isVisible(),
+      false,
+    );
+    assert.equal(
+      await userMark.evaluate((node) => getComputedStyle(node).outlineStyle),
+      "solid",
+    );
+    assert.equal(
+      await tab
+        .locator("[data-match] .sport-detail")
+        .evaluate((node) => getComputedStyle(node).color),
+      "rgb(0, 0, 0)",
+    );
+    await tab.emulateMedia({ media: "screen" });
+    await checkHockeyMotion(tab);
+    if (external.length)
+      failures.push(`${name}: external requests ${external.join(", ")}`);
+    if (errors.length) failures.push(`${name}: ${errors.join("; ")}`);
     await context.close();
   }
 } finally {

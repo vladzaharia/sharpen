@@ -23,6 +23,7 @@ import {
   type ReactElement,
   type ReactNode,
   type RefObject,
+  type SyntheticEvent,
   useContext,
   useEffect,
   useId,
@@ -32,7 +33,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, TOUR_COPY } from "../src/copy";
-import { APP_NAMES, type AppId, appMarkPath } from "../src/core/app-names";
+import {
+  APP_NAMES,
+  type AppId,
+  interfaceMarkPath,
+} from "../src/core/app-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Choice, type Hollow } from "./client";
 import { useTourHere } from "./tour/context";
@@ -41,36 +46,62 @@ export type Tone = "neutral" | "warning" | "success" | "error";
 
 /* Toasts: one region for receipts, so nothing is inserted inline. */
 
-const toastManager = Toast.createToastManager();
+type Receipt = { order: number };
+const toastManager = Toast.createToastManager<Receipt>();
+let receiptOrder = 0;
 
-/** `neutral` is for an answer where nothing was done. */
-let toastCalls = 0;
+// The provider's limit only hides older messages. Giving an operation a
+// stable id replaces its actual message and timer, even across re-renders.
+const queuedFailures = new Map<string, symbol>();
+const receiptId = (scope: string) => `receipt:${scope}`;
 
+/** Use the same scope for a refusal, its retry and later changes to that outcome. */
 export function toast(
   title: string,
   tone: "success" | "error" | "neutral" = "success",
+  scope = "",
 ) {
-  const call = ++toastCalls;
-  const add = () => {
-    // Toasts are ordered by when toast() was called, not by when a frame ran:
-    // a refusal overtaken by a newer toast is stale and never shown over it.
-    if (call !== toastCalls) return;
-    // A failure already shown inline is not repeated here, or announced twice.
-    if (tone === "error" && inline.has(title)) return;
+  const id = receiptId(scope);
+  const order = ++receiptOrder;
+  const show = () => {
     toastManager.add({
+      id,
       title,
       type: tone,
-      priority: tone === "error" ? "high" : "low",
+      data: { order },
       timeout: tone === "error" ? 0 : 5000,
     });
   };
-  // An error usually arrives before the inline copy renders: look once it has.
-  if (tone === "error") requestAnimationFrame(() => setTimeout(add));
-  else add();
+  if (tone !== "error") {
+    queuedFailures.delete(id);
+    show();
+    return;
+  }
+  // Let an inline Failure render first. A newer answer for this operation
+  // can arrive before the frame, but a different operation cannot cancel it.
+  const ticket = Symbol();
+  queuedFailures.set(id, ticket);
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      if (queuedFailures.get(id) !== ticket) return;
+      queuedFailures.delete(id);
+      if (inline.has(title)) toastManager.close(id);
+      else show();
+    }),
+  );
 }
 
-/** Closes every toast: a receipt never outlives the screen it was about. */
-export const clearToasts = () => toastManager.close();
+/** Clear one resolved operation, or every queued and visible receipt on exit. */
+export function clearToasts(scope?: string) {
+  if (scope === undefined) {
+    queuedFailures.clear();
+    toastManager.close();
+    return;
+  }
+  const id = receiptId(scope);
+  queuedFailures.delete(id);
+  toastManager.close(id);
+}
 
 /* Failures shown inline (Failure, Notice) are not toasted a second time. */
 const inline = new Map<string, number>();
@@ -97,8 +128,37 @@ function useInlineFailure(message: unknown) {
   }, [text]);
 }
 
+function ReceiptTitle() {
+  const title = useRef<HTMLHeadingElement>(null);
+  const [scrollable, setScrollable] = useState(false);
+  useLayoutEffect(() => {
+    const node = title.current;
+    if (!node) return;
+    const measure = () => setScrollable(node.scrollHeight > node.clientHeight);
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <Toast.Title
+      className="toast-title"
+      ref={title}
+      tabIndex={scrollable ? 0 : undefined}
+      data-base-ui-swipe-ignore=""
+      onKeyDown={(event) => {
+        if (!scrollable || (event.key !== "Home" && event.key !== "End"))
+          return;
+        event.preventDefault();
+        const node = event.currentTarget;
+        node.scrollTop = event.key === "Home" ? 0 : node.scrollHeight;
+      }}
+    />
+  );
+}
+
 function ToastRegion() {
-  const { toasts } = Toast.useToastManager();
+  const { toasts } = Toast.useToastManager<Receipt>();
   useSyncExternalStore(
     (listener) => {
       inlineListeners.add(listener);
@@ -106,23 +166,23 @@ function ToastRegion() {
     },
     () => inlineVersion,
   );
-  // One toast at a time: the newest. An error already on screen inline is not repeated.
-  const newest = toasts[0];
-  const repeated = (candidate: (typeof toasts)[number]) =>
-    candidate.type === "error" &&
-    typeof candidate.title === "string" &&
-    inline.has(candidate.title);
-  const item = newest && !repeated(newest) ? newest : undefined;
-  const showing = item !== undefined;
-  const dropped = useRef(new Set<string>());
+  const repeated = (item: (typeof toasts)[number]) =>
+    item.type === "error" &&
+    typeof item.title === "string" &&
+    inline.has(item.title);
+  // Base UI updates an existing id in its old array slot. A retry can be
+  // newer than the first element. Keep one visible receipt and retain the
+  // others until their timers expire, they resolve, or the person dismisses them.
+  const current = toasts
+    .filter((item) => item.transitionStatus !== "ending" && !repeated(item))
+    .sort((a, b) => (b.data?.order ?? 0) - (a.data?.order ?? 0))[0];
+  const showing = !!current;
   useEffect(() => {
-    for (const candidate of toasts)
-      if (repeated(candidate) && !dropped.current.has(candidate.id)) {
-        dropped.current.add(candidate.id);
-        toastManager.close(candidate.id);
-      }
+    for (const item of toasts)
+      if (item.transitionStatus !== "ending" && repeated(item))
+        toastManager.close(item.id);
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.toggleAttribute("data-toast", showing);
     return () => {
       document.documentElement.removeAttribute("data-toast");
@@ -131,41 +191,71 @@ function ToastRegion() {
   return (
     <Toast.Portal>
       <Toast.Viewport className="toast-viewport" aria-label="Notifications">
-        {item && (
-          <Toast.Root
-            key={item.id}
-            toast={item}
-            className={`toast toast--${item.type ?? "success"}`}
-            role={item.type === "error" ? "alert" : "status"}
-          >
-            {item.type === "error" ? (
-              <AlertCircle size={18} aria-hidden />
-            ) : item.type === "neutral" ? (
-              <Info size={18} aria-hidden />
-            ) : (
-              <CheckCircle2 size={18} aria-hidden />
-            )}
-            <Toast.Title className="toast-title" />
-            {item.type === "error" && (
+        {toasts.map((item) =>
+          item !== current ? (
+            // A mounted root completes Base UI's removal when its timer ends.
+            <Toast.Root key={item.id} hidden role="presentation" toast={item} />
+          ) : (
+            <Toast.Root
+              key={item.id}
+              toast={item}
+              className={`toast toast--${item.type ?? "success"}`}
+              role={item.type === "error" ? "alert" : "status"}
+            >
+              {item.type === "error" ? (
+                <AlertCircle size={18} aria-hidden />
+              ) : item.type === "neutral" ? (
+                <Info size={18} aria-hidden />
+              ) : (
+                <CheckCircle2 size={18} aria-hidden />
+              )}
+              <ReceiptTitle key={item.data?.order} />
               <Toast.Close
+                aria-hidden={false}
                 render={
                   <IconButton label="Dismiss" variant="quiet">
                     <X size={17} aria-hidden />
                   </IconButton>
                 }
               />
-            )}
-          </Toast.Root>
+            </Toast.Root>
+          ),
         )}
       </Toast.Viewport>
     </Toast.Portal>
   );
 }
 
+/** Keep dialogs, sheets and receipts in the same visible area above an on-screen keyboard. */
+function useLayerViewport() {
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement.style;
+    const update = () => {
+      root.setProperty("--layer-top", `${viewport.offsetTop}px`);
+      root.setProperty("--layer-height", `${viewport.height}px`);
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+      root.removeProperty("--layer-top");
+      root.removeProperty("--layer-height");
+    };
+  }, []);
+}
+
 export function ComponentProvider({ children }: { children: ReactNode }) {
+  useLayerViewport();
   return (
     <CSPProvider disableStyleElements>
-      <Toast.Provider toastManager={toastManager} limit={1}>
+      <Toast.Provider
+        toastManager={toastManager}
+        limit={Number.POSITIVE_INFINITY}
+      >
         {children}
         <ToastRegion />
       </Toast.Provider>
@@ -181,7 +271,7 @@ export function Button({
   type = "button",
   ...props
 }: ComponentProps<"button"> & {
-  variant?: "primary" | "secondary" | "quiet" | "danger";
+  variant?: "primary" | "secondary" | "quiet" | "danger" | "ink";
 }) {
   return (
     <button
@@ -329,12 +419,7 @@ export function Brand({
 }: LinkComponentProps<"a"> & { app?: AppId }) {
   return (
     <Link className={className ? `brand ${className}` : "brand"} {...link}>
-      <img
-        src={app ? appMarkPath(app) : "/brand/four-reverse.svg"}
-        width="30"
-        height="30"
-        alt=""
-      />
+      <img src={interfaceMarkPath(app, "snow")} width="30" height="30" alt="" />
       <strong>{app ? APP_NAMES[app] : "Sharpen"}</strong>
     </Link>
   );
@@ -416,7 +501,7 @@ export function Empty({
 }
 
 /** The team colour token's value in styles.css; a test keeps the two equal. */
-export const TEAM_COLOR_FALLBACK = "#c3e8de";
+export const TEAM_COLOR_FALLBACK = "#c9fa3d";
 
 /* One tone map and one status vocabulary */
 
@@ -632,7 +717,11 @@ export function Avatar({
       onError={() => setFailed(src)}
     />
   ) : (
-    <span className="avatar" aria-hidden style={{ width: size, height: size }}>
+    <span
+      className="avatar"
+      aria-hidden
+      style={{ width: size, height: size, fontSize: size * 0.43 }}
+    >
       {initials || "–"}
     </span>
   );
@@ -952,6 +1041,7 @@ export function HollowSelect({
   required,
   disabled,
   empty = "Choose hollow",
+  renderValue,
 }: {
   label: string;
   catalog: Hollow[];
@@ -961,6 +1051,7 @@ export function HollowSelect({
   required?: boolean;
   disabled?: boolean;
   empty?: string;
+  renderValue?: (id: string) => ReactNode;
 }) {
   return (
     <SelectField
@@ -972,9 +1063,10 @@ export function HollowSelect({
       }))}
       value={value}
       onValueChange={onChange}
-      renderValue={(id) => (
-        <HollowValue id={id} catalog={catalog} empty={empty} />
-      )}
+      renderValue={
+        renderValue ??
+        ((id) => <HollowValue id={id} catalog={catalog} empty={empty} />)
+      }
       name={name}
       required={required}
       disabled={disabled}
@@ -987,8 +1079,7 @@ export function HollowSelect({
 
 const FIELD =
   "input:not([type='hidden'], [type='checkbox'], [type='radio'], :disabled), select:not(:disabled), textarea:not(:disabled), [role='combobox']:not([data-disabled])";
-const PRIMARY =
-  ".button--primary:not(:disabled), .button--danger:not(:disabled)";
+const PRIMARY = ".button--primary:not(:disabled), .button--ink:not(:disabled)";
 
 /** The first field, else the primary action; on touch, never a text field. */
 function firstTarget(
@@ -1035,8 +1126,80 @@ function CloseButton({
   );
 }
 
+/** Scroll only the active layer. Sticky controls may wrap, or stop sticking on short screens. */
+function revealLayerFailure(layer: HTMLElement, alert: HTMLElement) {
+  const bounds = layer.getBoundingClientRect();
+  const sticky = (selector: string) => {
+    const node = layer.querySelector<HTMLElement>(selector);
+    return node && getComputedStyle(node).position === "sticky"
+      ? node.getBoundingClientRect()
+      : undefined;
+  };
+  const top = sticky(".layer-heading")?.bottom ?? bounds.top;
+  const bottom =
+    sticky(".layer-footer")?.top ??
+    bounds.bottom - Number.parseFloat(getComputedStyle(layer).paddingBottom);
+  const box = alert.getBoundingClientRect();
+  const room = bottom - top - box.height;
+  const gap = Math.max(0, Math.min(8, room / 2));
+  if (room < 0 || box.top < top + gap) layer.scrollTop += box.top - top - gap;
+  else if (box.bottom > bottom - gap)
+    layer.scrollTop += box.bottom - bottom + gap;
+  alert.tabIndex = -1;
+  alert.focus({ preventScroll: true });
+}
+
+/** Only a new error from the current submission may take focus. Background reads leave it alone. */
+function useLayerSubmission(busy: boolean) {
+  const pending = useRef<(() => void) | null>(null);
+  function capture(event: SyntheticEvent<HTMLElement>) {
+    const layer = event.currentTarget;
+    const source = event.target;
+    // Portal events also bubble to any layers beneath the submitted one.
+    if (busy || !(source instanceof Element) || !layer.contains(source)) return;
+    // A confirm action has no form. Other buttons inside the body (pickers,
+    // expandable details) must not arm the next background refresh.
+    if (
+      event.type === "click" &&
+      !source.closest('.layer-footer button[type="button"]')
+    )
+      return;
+    const errors = () =>
+      layer.querySelectorAll<HTMLElement>(".notice--error, .failure");
+    const before = new Map(
+      Array.from(errors(), (node) => [node, node.textContent]),
+    );
+    const focused = document.activeElement;
+    pending.current = () => {
+      if (!layer.isConnected || layer.closest('[inert], [aria-hidden="true"]'))
+        return;
+      const active = document.activeElement;
+      if (active !== document.body && active !== focused && active !== layer)
+        return;
+      for (const error of errors()) {
+        if (
+          before.get(error) === error.textContent ||
+          !error.getClientRects().length
+        )
+          continue;
+        revealLayerFailure(layer, error);
+        break;
+      }
+    };
+  }
+  // Read the committed result, including immediate form validation without a busy phase.
+  useLayoutEffect(() => {
+    if (busy || !pending.current) return;
+    const reveal = pending.current;
+    pending.current = null;
+    reveal();
+  });
+  return { onClickCapture: capture, onSubmitCapture: capture };
+}
+
 export function Modal({
   title,
+  titleContent,
   children,
   onClose,
   busy = false,
@@ -1046,6 +1209,7 @@ export function Modal({
   className = "",
 }: LayerProps) {
   const body = useRef<HTMLDivElement>(null);
+  const submission = useLayerSubmission(busy);
   return (
     <Dialog.Root
       open
@@ -1054,16 +1218,20 @@ export function Modal({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="scrim" />
+        <Dialog.Backdrop forceRender className="scrim" />
         <Dialog.Viewport className="modal-viewport">
           <Dialog.Popup
+            {...submission}
             className={`modal ${wide ? "modal--wide" : ""} ${className}`}
             initialFocus={
               initialFocus ?? ((type) => firstTarget(body.current, type))
             }
           >
             <header className="layer-heading">
-              <Dialog.Title>{title}</Dialog.Title>
+              <Dialog.Title className={titleContent ? "sr-only" : undefined}>
+                {title}
+              </Dialog.Title>
+              {titleContent}
               <Dialog.Close render={<CloseButton busy={busy} />} />
             </header>
             <div className="layer-body stack" ref={body}>
@@ -1113,7 +1281,9 @@ export function ConfirmDialog({
       onClose={onClose}
       busy={busy}
       className="modal--confirm"
-      initialFocus={tone === "danger" ? cancelButton : confirmButton}
+      initialFocus={
+        tone === "danger" || disabled ? cancelButton : confirmButton
+      }
       footer={
         <>
           <Button ref={cancelButton} onClick={onClose} disabled={busy}>
@@ -1146,29 +1316,8 @@ export function Sheet({
   initialFocus,
   className = "",
 }: LayerProps) {
-  const geometry = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    const node = geometry.current;
-    if (!viewport || !node) return;
-    function update() {
-      if (!viewport || !node) return;
-      const bottom = Math.max(
-        0,
-        window.innerHeight - (viewport.height + viewport.offsetTop),
-      );
-      node.style.setProperty("--sheet-bottom", `${bottom}px`);
-      node.style.setProperty("--sheet-height", `${viewport.height}px`);
-    }
-    update();
-    viewport.addEventListener("resize", update);
-    viewport.addEventListener("scroll", update);
-    return () => {
-      viewport.removeEventListener("resize", update);
-      viewport.removeEventListener("scroll", update);
-    };
-  }, []);
+  const submission = useLayerSubmission(busy);
   return (
     <Drawer.Root
       open
@@ -1177,9 +1326,10 @@ export function Sheet({
       }}
     >
       <Drawer.Portal>
-        <Drawer.Backdrop className="scrim" />
-        <Drawer.Viewport className="sheet-viewport" ref={geometry}>
+        <Drawer.Backdrop forceRender className="scrim" />
+        <Drawer.Viewport className="sheet-viewport">
           <Drawer.Popup
+            {...submission}
             className={`sheet ${className}`}
             initialFocus={
               initialFocus ?? ((type) => firstTarget(body.current, type))
@@ -1203,44 +1353,39 @@ export function Sheet({
   );
 }
 
-/* Access cards: one product card for sign-in and access states. */
+/** WebKit can leave the underlying page inert until the dismissed dialog leaves the top layer. */
+export function focusAfterDialog(current: () => HTMLElement | null) {
+  const target = current();
+  if (!target) return;
+  target.focus();
+  if (document.activeElement !== document.body) return;
+  const frame = requestAnimationFrame(() => {
+    if (
+      document.activeElement === document.body &&
+      target.isConnected &&
+      target === current() &&
+      target.checkVisibility({
+        visibilityProperty: true,
+        opacityProperty: true,
+      })
+    )
+      target.focus();
+  });
+  return () => cancelAnimationFrame(frame);
+}
 
-export function AccessCard({
-  title,
-  children,
-  onSignOut,
-  signingOut = false,
-}: {
-  title: string;
-  children?: ReactNode;
-  onSignOut?: () => void;
-  signingOut?: boolean;
-}) {
-  return (
-    <main id="main" className="entry">
-      <section className="panel entry-card">
-        <img
-          src="/brand/four-reverse.svg"
-          width="46"
-          height="46"
-          alt="Sharpen"
-        />
-        <h1>{title}</h1>
-        <div className="access-actions">
-          {children}
-          {onSignOut && (
-            <Button onClick={onSignOut} disabled={signingOut}>
-              Sign out
-            </Button>
-          )}
-        </div>
-        <nav className="legal" aria-label="Legal">
-          <a href="/privacy">Privacy</a>
-          <a href="/terms">Terms</a>
-        </nav>
-      </section>
-    </main>
-  );
+/** Focus recovery only when the page lost the previous focus target. */
+export function useRecoveryFocus(enabled = true) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!enabled || document.activeElement !== document.body) return;
+    return focusAfterDialog(
+      () =>
+        root.current?.querySelector<HTMLElement>("a[href], button:enabled") ??
+        root.current,
+    );
+  }, [enabled]);
+  return root;
 }
 
 /* Tables: scroll when wide, stack in narrow containers. */

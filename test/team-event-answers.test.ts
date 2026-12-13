@@ -206,6 +206,27 @@ describe("event answers", () => {
     ]);
   });
 
+  it("cannot replay a reply and its old totals after cancellation clears it", async () => {
+    const id = await event();
+    const body = { action: "event-answer", eventId: id, answer: "in" };
+    const key = crypto.randomUUID();
+    expect(await act("player", body, key)).toHaveProperty(
+      "result.counts.in",
+      1,
+    );
+    await inServer((sql) => {
+      cancelEvent(
+        sql,
+        { personId: "captain", teamId: "t1", mayManage: true },
+        id,
+        1,
+        NOW,
+      );
+    });
+    expect(await act("player", body, key)).toEqual({ error: EVENT_CANCELLED });
+    expect(await answersOf(id)).toEqual([]);
+  });
+
   it("the player action refuses a stranger, a bad answer and a missing event", async () => {
     const id = await event();
     expect(
@@ -362,7 +383,10 @@ describe("event answers", () => {
       ).items.flatMap((i) => (i.type === "event" ? [i.event] : []));
     const mine = await events("player");
     expect(mine.find((e) => e.id === open)).toMatchObject({
+      teamName: "Blue Team",
+      timeZone: "America/Los_Angeles",
       myAnswer: "in",
+      myAnswerVersion: 0,
       canAnswer: true,
       counts: { in: 1, maybe: 0, out: 1 },
     });
@@ -374,6 +398,7 @@ describe("event answers", () => {
     const captain = await events("captain");
     expect(captain.find((e) => e.id === open)).toMatchObject({
       myAnswer: null,
+      myAnswerVersion: null,
       canAnswer: true,
     });
     expect(await events("stranger")).toEqual([]);

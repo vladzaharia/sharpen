@@ -5,7 +5,7 @@ import {
   LINEUP_METHOD_FAILED,
 } from "../../../src/copy";
 import type { ApiError } from "../../client";
-import { toast } from "../../ui";
+import { clearToasts, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { loadOps, type QueueStore } from "../queue-store";
 import { type Anyway, anywayOf } from "./anyway";
@@ -29,6 +29,8 @@ import type { QueueSession } from "./queues";
 
 export type Held = { message: string; signedOut: boolean };
 const toast_error = (message: string) => toast(message, "error");
+const attendanceScope = (guild: string, payload: Payload) =>
+  `attendance:${guild}:${payload.gameId}:${payload.action === "attendance-mark" ? payload.personId : payload.action}`;
 
 /** Game, waitlist and suspension operations have always shared one ordered store. */
 export function useGameQueue(session: QueueSession) {
@@ -122,6 +124,11 @@ export function useGameQueue(session: QueueSession) {
           return refreshDiscipline(client, guild, op.payload, result);
         await wiring.onResult(op, result);
         const payload = op.payload as Payload;
+        if (
+          payload.action.startsWith("attendance-") &&
+          (result as { saved?: boolean })?.saved
+        )
+          clearToasts(attendanceScope(guild, payload));
         // The move stays in the queue until the list shows it, so a second press never sends a stale version.
         if (isWaitlistPayload(payload))
           await client.refetchQueries({
@@ -155,6 +162,14 @@ export function useGameQueue(session: QueueSession) {
           return refreshDiscipline(client, guild, op.payload);
         }
         const dropped = op.payload as Payload;
+        if (
+          dropped.action.startsWith("attendance-") ||
+          dropped.action === "league-decide"
+        )
+          void client.invalidateQueries({
+            queryKey: gameKey(guild, dropped.gameId),
+            exact: true,
+          });
         // A refused move shows the list as it stands.
         if (isWaitlistPayload(dropped))
           void client.invalidateQueries({
@@ -162,6 +177,12 @@ export function useGameQueue(session: QueueSession) {
           });
         const ask = anywayOf(op.payload as Payload, error);
         if (ask && dropped.gameId === session.gameId) setAnyway(ask);
+        else if (dropped.action.startsWith("attendance-"))
+          toast(
+            (error as Error).message,
+            "error",
+            attendanceScope(guild, dropped),
+          );
         else if ((op.payload as Payload).action === "lineup-method")
           toast_error(LINEUP_METHOD_FAILED);
         else toast_error((error as Error).message);

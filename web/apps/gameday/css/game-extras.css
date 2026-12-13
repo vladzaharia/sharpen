@@ -1,0 +1,68 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .gd-game-extras {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm) clamp(22px, 3.25dvw, 48px);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .gd-linked-events {
+    min-inline-size: 0;
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space-sm);
+  }
+  .gd-linked-events > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0 var(--space-sm);
+    min-block-size: var(--control-height);
+  }
+  .gd-linked-events h2 {
+    margin: 0;
+  }
+  .gd-event-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: var(--space);
+    min-inline-size: 0;
+  }
+  .gd-event-actions > * {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .calendar-body .button.gd-event-replies {
+    justify-self: start;
+    padding-inline: 0;
+    color: var(--accent);
+    font-size: var(--text-sm);
+  }
+  .gd-game-extras :is(.game-announcements, .gd-linked-events) > header .button {
+    padding-inline: var(--space-sm);
+    gap: var(--space-xs);
+    color: var(--accent);
+  }
+  .gd-game-extras .game-announcements .icon-button {
+    color: var(--muted);
+  }
+  .gd-visit-clock,
+  .gd-context-clock > .calendar-visitor {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-context-clock > .calendar-time {
+    color: inherit;
+    display: inline;
+  }
+  .gd-context-clock > .calendar-visitor {
+    display: block;
+  }
+  @container rally (inline-size >= 48rem) {
+    .gd-game-extras {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}

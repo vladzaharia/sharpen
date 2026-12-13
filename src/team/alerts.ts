@@ -45,7 +45,7 @@ import type {
   MessageRows,
 } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
-import { answerCounts } from "./availability";
+import { answerCounts, lastGoalieOut } from "./availability";
 import {
   type CardGame,
   calledOffStatus,
@@ -83,15 +83,13 @@ import {
 } from "./manage-discord";
 import { placeLine } from "./place";
 import { noAccessTeams } from "./players-card";
-import { playerKind } from "./positions";
 import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
 import {
   changedBy,
   fillCandidates,
   fillFor,
-  type LateChange,
-  lateChanges,
+  lateOccurrences,
   moveSlot,
   type Roster,
   readRoster,
@@ -655,45 +653,13 @@ function filledDone(
   };
 }
 
-/** Which answer a late change follows, so the same player leaving or coming back again is a new alert: the first log row of their current answer. */
-function lateOccurrence(
-  sql: SqlStorage,
-  gameId: string,
-  late: LateChange,
-): { key: string; at: number | undefined } {
-  let start: { id: number; at: number } | undefined;
-  for (const row of sql
-    .exec<{ id: number; status: string; at: number }>(
-      "SELECT id, status, at FROM availability_log WHERE game_id = ? AND person_id = ? ORDER BY id",
-      gameId,
-      late.personId,
-    )
-    .toArray())
-    if ((row.status === "in") === (late.kind === "late-in")) start ??= row;
-    else start = undefined;
-  if (start) return { key: `${late.personId}:${start.id}`, at: start.at };
-  const at = sql
-    .exec<{ set_at: number }>(
-      "SELECT set_at FROM availability WHERE game_id = ? AND person_id = ?",
-      gameId,
-      late.personId,
-    )
-    .toArray()[0]?.set_at;
-  return { key: `${late.personId}:a${at ?? 0}`, at };
-}
-
-/** The late change an alert is about, as the lineup stands now; undefined once it was dealt with. */
-function lateOf(core: Core, alert: AlertRow): LateChange | undefined {
+/** The same outstanding change that Rally shows, even before the next detection pass. */
+export function lateOf(core: Core, alert: AlertRow) {
   if (!alert.game_id) return undefined;
   const sql = core.storage.sql;
   const roster = readRoster(sql, alert.game_id);
-  const gameId = alert.game_id;
   return roster
-    ? lateChanges(roster).find(
-        (c) =>
-          c.kind === alert.kind &&
-          lateOccurrence(sql, gameId, c).key === detailOf(alert).key,
-      )
+    ? lateOccurrences(sql, roster).find(alert.kind, detailOf(alert).key)
     : undefined;
 }
 
@@ -1388,16 +1354,14 @@ function lateAlerts(
       .toArray()
       .map((row) => [`${row.kind}|${detailOf(row).key}`, detailOf(row)]),
   );
-  const changes = lateChanges(roster)
-    .filter(
-      (late) =>
-        !(
-          late.kind === "late-out" &&
-          goalieRaised &&
-          slotPosition(late.slot) === "G"
-        ),
-    )
-    .map((late) => ({ late, ...lateOccurrence(sql, game.id, late) }));
+  const changes = lateOccurrences(sql, roster).occurrences.filter(
+    ({ late }) =>
+      !(
+        late.kind === "late-out" &&
+        goalieRaised &&
+        slotPosition(late.slot) === "G"
+      ),
+  );
   const taken = new Set<string>();
   const offers = new Map<string, Suggest>();
   const offer = (key: string, slot: string, personId: string) => {
@@ -1473,28 +1437,7 @@ function goalieOut(
   game: CardGame,
   names: Map<string, { name: string; number: string }>,
 ): { name: string; number: string; at: number } | undefined {
-  const sql = core.storage.sql;
-  const answers = sql
-    .exec<{ person_id: string; status: string; set_at: number }>(
-      "SELECT person_id, status, set_at FROM availability WHERE game_id = ?",
-      game.id,
-    )
-    .toArray()
-    .filter((row) => playerKind(sql, row.person_id, game.team_id) === "goalie");
-  if (answers.some((row) => row.status === "in")) return undefined;
-  const dropped = answers
-    .filter(
-      (row) =>
-        row.status === "out" &&
-        sql
-          .exec(
-            "SELECT 1 FROM availability_log WHERE game_id = ? AND person_id = ? AND status = 'in' LIMIT 1",
-            game.id,
-            row.person_id,
-          )
-          .toArray().length,
-    )
-    .sort((a, b) => b.set_at - a.set_at)[0];
+  const dropped = lastGoalieOut(core.storage.sql, game);
   if (!dropped) return undefined;
   const person = names.get(dropped.person_id);
   return {

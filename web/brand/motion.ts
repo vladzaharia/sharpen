@@ -1,91 +1,168 @@
-/** Durations in ms and the one easing. The CSS in css/motion.css uses the same values. */
+import {
+  createContext,
+  type RefObject,
+  useContext,
+  useLayoutEffect,
+  useRef,
+} from "react";
+
+/** Shared with css/motion.css. Controls keep their final layout throughout. */
 export const MOTION = {
   enterMs: 200,
   popMs: 220,
   receiptMs: 200,
-  countMs: 480,
+  countMs: 260,
+  iceMs: 420,
   ease: "cubic-bezier(.2,.8,.2,1)",
 } as const;
 
-/** Class names for the CSS versions: add one to an element as it appears or changes. */
-export const motionClass = {
-  enter: "nr-enter",
-  pop: "nr-pop",
-  receipt: "nr-receipt",
-  count: "nr-count",
-} as const;
-
+// All real text stays at full contrast, including at the very first frame.
 const FRAMES = {
-  enter: [
-    { opacity: 0, translate: "0 14px" },
-    { opacity: 1, translate: "0 0" },
-  ],
-  pop: [{ scale: 0.5, opacity: 0 }, { scale: 1.08 }, { scale: 1, opacity: 1 }],
-  receipt: [
-    { opacity: 0, translate: "0 12px" },
-    { opacity: 1, translate: "0 0" },
+  enter: [{ scale: "0.3 1" }, { scale: "1 1" }],
+  pop: [{ scale: 0.91 }, { scale: 1.035, offset: 0.7 }, { scale: 1 }],
+  receipt: [{ translate: "0 2px" }, { translate: "0 0" }],
+  count: [{ translate: "0 min(.12em, 3px)" }, { translate: "0 0" }],
+  ice: [
+    { color: "color-mix(in srgb, var(--accent) 24%, var(--ice))" },
+    { color: "var(--markings)" },
   ],
 } satisfies Record<string, Keyframe[]>;
-const DURATION = {
-  enter: MOTION.enterMs,
-  pop: MOTION.popMs,
-  receipt: MOTION.receiptMs,
-};
+type Motion = Exclude<keyof typeof FRAMES, "enter">;
+type MotionWindow = Pick<Window, "matchMedia">;
+type MotionElement = Partial<
+  Pick<Element, "animate" | "matches" | "querySelector">
+>;
+const controls =
+  "button, input, textarea, select, a[href], summary, [tabindex], [contenteditable=true], [role=button], [role=switch], [role=tab], [role=radio]";
 
-export function prefersReducedMotion(
-  win: Pick<Window, "matchMedia"> | undefined = typeof window === "undefined"
+const preference = (
+  win: MotionWindow | undefined = typeof window === "undefined"
     ? undefined
     : window,
-): boolean {
-  return win?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+) => win?.matchMedia?.("(prefers-reduced-motion: reduce)");
+
+export function prefersReducedMotion(win?: MotionWindow): boolean {
+  return preference(win)?.matches ?? false;
 }
 
-/** Plays an entrance, pop or receipt on an element. Under reduced motion it does nothing: the end state is already on screen. */
+/** A changed value is already present. The animation is always disposable,
+ * including when the user's preference changes while it is running. */
 export function play(
-  element: Pick<Element, "animate">,
-  kind: keyof typeof FRAMES,
-  win?: Pick<Window, "matchMedia">,
+  element: MotionElement,
+  kind: Motion,
+  win?: MotionWindow,
 ): Animation | null {
-  if (prefersReducedMotion(win)) return null;
-  return element.animate(FRAMES[kind], {
-    duration: DURATION[kind],
+  const media = preference(win);
+  if (media?.matches || !element.animate) return null;
+  if (element.matches?.(controls) || element.querySelector?.(controls))
+    return null;
+  const animation = element.animate(FRAMES[kind], {
+    duration: MOTION[`${kind}Ms`],
     easing: MOTION.ease,
   });
+  return interruptible(animation, media);
 }
 
-const rolling = new WeakMap<object, () => void>();
+function interruptible(
+  animation: Animation,
+  media: MediaQueryList | undefined,
+) {
+  if (animation && media?.addEventListener) {
+    const cancel = () => animation.cancel();
+    const release = () => media.removeEventListener("change", cancel);
+    media.addEventListener("change", cancel);
+    animation.addEventListener("cancel", release, { once: true });
+    animation.addEventListener("finish", release, { once: true });
+  }
+  return animation;
+}
 
-/** Rolls a number up to its value and returns a cancel. The final text is set by a timer too, so it never depends on a frame. A new roll on the same element cancels the earlier one. Under reduced motion the value is set at once. */
+/** Both the app bar and game stage chooser remount between destinations.
+ * Keep only their active positions for the lifetime of this workspace. */
+export type ActiveRules = Partial<Record<"page" | "step", string>>;
+export const RuleHistory = createContext<RefObject<ActiveRules> | null>(null);
+
+export function useActiveRule(
+  bar: RefObject<HTMLElement | null>,
+  kind: keyof ActiveRules,
+) {
+  const history = useContext(RuleHistory);
+  const active = useRef<Animation | null>(null);
+  useLayoutEffect(() => {
+    const root = bar.current;
+    if (!root || !history) return;
+    const selected =
+      root.querySelector<HTMLElement>(
+        `[aria-current="${kind}"], [data-active]`,
+      ) ?? root.querySelector<HTMLElement>('[data-status="active"]');
+    if (!selected) return;
+    const key =
+      kind === "step"
+        ? selected.dataset.step
+        : `${root.getAttribute("aria-label")}:${Array.from(root.children).indexOf(selected)}`;
+    const previous = history.current[kind];
+    history.current[kind] = key;
+    if (!previous || previous === key) return;
+    active.current?.cancel();
+    const media = preference();
+    // Some engines silently discard pseudoElement. Verify the target
+    // before playing so an unsupported engine can never scale a button.
+    if (
+      media?.matches ||
+      typeof Animation === "undefined" ||
+      typeof KeyframeEffect === "undefined" ||
+      !("pseudoElement" in KeyframeEffect.prototype)
+    )
+      return;
+    const effect = new KeyframeEffect(selected, FRAMES.enter, {
+      pseudoElement: "::before",
+      duration: MOTION.enterMs,
+      easing: MOTION.ease,
+    });
+    if (effect.pseudoElement !== "::before") return;
+    const animation = new Animation(effect);
+    active.current = interruptible(animation, media);
+    animation.play();
+  });
+  useLayoutEffect(() => () => active.current?.cancel(), []);
+}
+
+/** Attach to the changing detail, never the row, action or focus target. */
+export function useChangeMotion<T extends Element>(
+  value: string | number | undefined,
+  kind: Motion,
+) {
+  const ref = useRef<T>(null);
+  const previous = useRef(value);
+  useLayoutEffect(() => {
+    const changed = previous.current !== value;
+    previous.current = value;
+    if (!changed || value === undefined || !ref.current) return;
+    const animation = play(ref.current, kind);
+    return () => animation?.cancel();
+  }, [value, kind]);
+  return ref;
+}
+
+const rolling = new WeakMap<object, Animation>();
+
+/** Roll in the real count in place. Never show invented intermediate values
+ * or wait for a timer before the correct count reaches assistive technology. */
 export function countRoll(
-  element: { textContent: string | null },
+  element: { textContent: string | null } & MotionElement,
   to: number,
   from = 0,
-  win?: Pick<Window, "matchMedia">,
+  win?: MotionWindow,
 ): () => void {
-  rolling.get(element)?.();
+  rolling.get(element)?.cancel();
+  rolling.delete(element);
   element.textContent = String(to);
-  if (prefersReducedMotion(win) || from === to) return () => {};
-  const start = Date.now();
-  let cancelled = false;
-  const step = () => {
-    if (cancelled) return;
-    const progress = Math.min(1, (Date.now() - start) / MOTION.countMs);
-    if (progress < 1) {
-      element.textContent = String(Math.round(from + (to - from) * progress));
-      requestAnimationFrame(step);
-    }
+  if (from === to) return () => {};
+  const animation = play(element, "count", win);
+  if (!animation) return () => {};
+  rolling.set(element, animation);
+  return () => {
+    animation.cancel();
+    if (rolling.get(element) === animation) rolling.delete(element);
   };
-  element.textContent = String(from);
-  requestAnimationFrame(step);
-  const timer = setTimeout(() => {
-    element.textContent = String(to);
-    if (rolling.get(element) === cancel) rolling.delete(element);
-  }, MOTION.countMs);
-  const cancel = () => {
-    cancelled = true;
-    clearTimeout(timer);
-    if (rolling.get(element) === cancel) rolling.delete(element);
-  };
-  rolling.set(element, cancel);
-  return cancel;
 }

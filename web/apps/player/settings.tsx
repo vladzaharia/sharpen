@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { ChevronUp } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
@@ -10,19 +11,21 @@ import {
   PHONE_WHO,
   POSITION_NAMES,
   REMINDER_LEVELS,
+  SUB_AT_ANY,
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
   subAt,
   TEST_DM,
   TEST_DM_SENT,
 } from "../../../src/copy";
+import { Crest, clubCrest, LineDiagram, useChangeMotion } from "../../brand";
+import { playerPaths } from "../../routes";
 import { Segmented } from "../../team/segmented";
-import { Button, Empty, Failure, Field, Form, Panel, toast } from "../../ui";
+import { Button, Failure, Field, Form, IconButton, Panel } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerMe } from "./api";
 import { PlayerApp } from "./app";
-import { PlayerLoading, useWrite } from "./shared";
-import "./css/settings.css";
+import { PlayerEmpty, PlayerLoading, playerSearch, useWrite } from "./shared";
 
 type Position = "C" | "W" | "D";
 const SKATING: readonly Position[] = ["C", "W", "D"];
@@ -83,26 +86,26 @@ function PhoneSection({
       setValue(next);
       setSaved(next);
       setWritten(true);
-      toast(next ? "Phone saved." : "Phone cleared.");
+      outcome.notify(next ? "Phone saved." : "Phone cleared.");
     } else if (outcome.kind === "failed" && outcome.field === "phone")
       setError(outcome.message);
   };
   const working = busy === "phone";
   return (
-    <Panel className="settings-panel settings-pad">
-      <Form
-        className="settings-phone"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (value && phoneValid(value)) void send(value);
-        }}
-      >
+    <Form
+      className="settings-phone"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!working && dirty && phoneValid(value)) void send(value);
+      }}
+    >
+      <div className="settings-phone__field">
         <Field label={PHONE} error={error}>
           <input
             type="tel"
             inputMode="tel"
             autoComplete="tel"
-            placeholder="Add your number"
+            aria-describedby="player-phone-privacy"
             value={value}
             disabled={working}
             onChange={(event) => {
@@ -111,25 +114,27 @@ function PhoneSection({
             }}
           />
         </Field>
-        {note && <p className="settings-who">{note}</p>}
-        <p className="settings-who">{PHONE_WHO}</p>
-        <div className="player-actions">
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={working || !dirty || !phoneValid(value)}
-          >
-            Save
-          </Button>
-          <Button
-            disabled={working || (!value && !saved)}
-            onClick={() => void send("")}
-          >
-            Clear
-          </Button>
+        <div id="player-phone-privacy">
+          {note && <p>{note}</p>}
+          <p>{PHONE_WHO}</p>
         </div>
-      </Form>
-    </Panel>
+      </div>
+      <div className="player-actions">
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={working || !dirty || !phoneValid(value)}
+        >
+          Save
+        </Button>
+        <Button
+          disabled={working || (!value && !saved)}
+          onClick={() => void send("")}
+        >
+          Clear
+        </Button>
+      </div>
+    </Form>
   );
 }
 
@@ -169,15 +174,25 @@ function PositionsSection({ data }: { data: PlayerMe }) {
     });
     if (!outcome.ok) setPending(null);
     else
-      toast(
+      outcome.notify(
         next.kind === "goalie"
           ? "Goalie first."
           : `${POSITION_NAMES[next.order[0] ?? "C"]} first.`,
       );
   };
   const working = busy === "positions";
+  const first = kind === "goalie" ? "G" : order[0];
+  const diagram = useChangeMotion<HTMLSpanElement>(first, "pop");
   return (
-    <Panel title="Positions" className="settings-panel">
+    <Panel
+      title="Positions"
+      className="settings-panel"
+      actions={
+        <span ref={diagram}>
+          <LineDiagram position={first} />
+        </span>
+      }
+    >
       <div className="settings-segments">
         <Segmented label="Plays first" hideLabel>
           {(["skater", "goalie"] as const).map((value) => (
@@ -199,10 +214,9 @@ function PositionsSection({ data }: { data: PlayerMe }) {
               <span className="settings-ord">{at + 1}</span>
               <span className="settings-grow">{POSITION_NAMES[position]}</span>
               {at > 0 ? (
-                <button
-                  type="button"
-                  className="settings-icon"
-                  aria-label={`Move ${POSITION_NAMES[position]} up`}
+                <IconButton
+                  variant="quiet"
+                  label={`Move ${POSITION_NAMES[position]} up`}
                   disabled={working}
                   onClick={() => {
                     const next = [...order];
@@ -211,7 +225,7 @@ function PositionsSection({ data }: { data: PlayerMe }) {
                   }}
                 >
                   <ChevronUp aria-hidden size={18} />
-                </button>
+                </IconButton>
               ) : null}
             </li>
           ))}
@@ -244,7 +258,7 @@ function Choice<T extends string>({
   const [working, setWorking] = useState(false);
   return (
     <Panel title={title} actions={actions} className="settings-panel">
-      <fieldset className="settings-list settings-choice" disabled={working}>
+      <fieldset className="settings-list settings-choice" aria-busy={working}>
         <legend className="sr-only">{title}</legend>
         {options.map((option) => (
           <label key={option.value} className="settings-row settings-pick">
@@ -252,6 +266,7 @@ function Choice<T extends string>({
               type="radio"
               name={name}
               checked={picked === option.value}
+              disabled={working && picked !== option.value}
               onChange={async () => {
                 const before = picked;
                 setPicked(option.value);
@@ -272,6 +287,34 @@ function Choice<T extends string>({
   );
 }
 
+function SettingSwitch({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <li>
+      <label className="settings-row settings-switch">
+        <span className="settings-grow">{label}</span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-checked={checked}
+          checked={checked}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+      </label>
+    </li>
+  );
+}
+
 const SUB_AT = ["C", "W", "D", "G"] as const;
 
 function SubPositionsSection({ held }: { held: string[] }) {
@@ -281,39 +324,34 @@ function SubPositionsSection({ held }: { held: string[] }) {
   useEffect(() => setPending(null), [held.join()]);
   const on = pending ?? held;
   return (
-    <Panel title="Sub positions" className="settings-panel">
+    <Panel
+      title="Sub positions"
+      className="settings-panel"
+      actions={
+        on.length === 0 ? (
+          <span className="settings-any">{SUB_AT_ANY}</span>
+        ) : undefined
+      }
+    >
       <ul className="settings-list">
         {SUB_AT.map((position) => (
-          <li key={position} className="settings-row">
-            <label className="settings-grow" htmlFor={`sub-${position}`}>
-              {POSITION_NAMES[position]}
-            </label>
-            <span className="settings-switch">
-              <input
-                id={`sub-${position}`}
-                type="checkbox"
-                role="switch"
-                aria-checked={on.includes(position)}
-                checked={on.includes(position)}
-                disabled={busy === "sub-positions"}
-                onChange={async (event) => {
-                  const next = SUB_AT.filter((p) =>
-                    p === position ? event.target.checked : on.includes(p),
-                  );
-                  setPending(next);
-                  const outcome = await write(
-                    "sub-positions",
-                    "settings-save",
-                    {
-                      subPositions: [...next],
-                    },
-                  );
-                  if (!outcome.ok) setPending(null);
-                  else toast(subAt(next.map((p) => POSITION_NAMES[p])));
-                }}
-              />
-            </span>
-          </li>
+          <SettingSwitch
+            key={position}
+            label={POSITION_NAMES[position]}
+            checked={on.includes(position)}
+            disabled={busy === "sub-positions"}
+            onChange={async (enabled) => {
+              const next = SUB_AT.filter((p) =>
+                p === position ? enabled : on.includes(p),
+              );
+              setPending(next);
+              const outcome = await write("sub-positions", "settings-save", {
+                subPositions: [...next],
+              });
+              if (!outcome.ok) setPending(null);
+              else outcome.notify(subAt(next.map((p) => POSITION_NAMES[p])));
+            }}
+          />
         ))}
       </ul>
     </Panel>
@@ -336,7 +374,7 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
             disabled={isBusy("test-dm")}
             onClick={async () => {
               const outcome = await write("test-dm", "test-dm", {});
-              if (outcome.ok) toast(TEST_DM_SENT);
+              if (outcome.ok) outcome.notify(TEST_DM_SENT);
             }}
           >
             {TEST_DM}
@@ -352,7 +390,7 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
             reminders,
           });
           if (outcome.ok)
-            toast(
+            outcome.notify(
               `Reminders: ${REMINDER_LEVELS.find((l) => l.value === reminders)?.label.toLowerCase()}.`,
             );
           return outcome.ok;
@@ -374,7 +412,9 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
             subRequests,
           });
           if (outcome.ok)
-            toast(`Sub requests: ${SUB_REQUESTS[subRequests].toLowerCase()}.`);
+            outcome.notify(
+              `Sub requests: ${SUB_REQUESTS[subRequests].toLowerCase()}.`,
+            );
           return outcome.ok;
         }}
       />
@@ -383,7 +423,7 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
   );
 }
 
-/* Duties: one panel per team, one switch per duty. */
+/* Team opt-ins save independently. */
 
 const DUTIES = Object.keys(DUTY_NAMES) as (keyof typeof DUTY_NAMES)[];
 
@@ -394,7 +434,8 @@ function DutiesSection({ data }: { data: PlayerMe }) {
     data.dutyOptIns.find((row) => row.teamId === teamId)?.duties ?? [];
   if (!data.teams.length) return null;
   return (
-    <>
+    <section className="settings-duties">
+      <h2>Duties</h2>
       {data.teams.map((team) => {
         const on = (duty: string) =>
           pending[`${team.id}:${duty}`] ?? held(team.id).includes(duty);
@@ -409,65 +450,56 @@ function DutiesSection({ data }: { data: PlayerMe }) {
           );
           if (outcome.ok) {
             const label = DUTY_NAMES[duty];
-            toast(next ? `${label} on. ${DUTY_ON_WORDS}` : `${label} off.`);
+            outcome.notify(
+              next ? `${label} on. ${DUTY_ON_WORDS}` : `${label} off.`,
+            );
           }
           setPending(({ [key]: _gone, ...rest }) => rest);
         };
         return (
-          <Panel
-            key={team.id}
-            title={data.teams.length > 1 ? `Duties · ${team.name}` : "Duties"}
-            className="settings-panel"
-          >
+          <div className="settings-duty-team" key={team.id}>
+            {data.teams.length > 1 && (
+              <h3>
+                <Crest team={clubCrest(team)} size={22} decorative />
+                {team.name}
+              </h3>
+            )}
             <ul className="settings-list">
               {DUTIES.map((duty) => {
                 const key = `${team.id}:${duty}`;
                 const label = DUTY_NAMES[duty];
                 return (
-                  <li key={duty} className="settings-row">
-                    <label className="settings-grow" htmlFor={`duty-${key}`}>
-                      {label}
-                    </label>
-                    <span className="settings-switch">
-                      <input
-                        id={`duty-${key}`}
-                        type="checkbox"
-                        role="switch"
-                        aria-checked={on(duty)}
-                        checked={on(duty)}
-                        disabled={isBusy(key)}
-                        onChange={(event) =>
-                          void toggle(duty, event.target.checked)
-                        }
-                      />
-                    </span>
-                  </li>
+                  <SettingSwitch
+                    key={key}
+                    label={label}
+                    checked={on(duty)}
+                    disabled={isBusy(key)}
+                    onChange={(enabled) => void toggle(duty, enabled)}
+                  />
                 );
               })}
             </ul>
-          </Panel>
+          </div>
         );
       })}
-    </>
+    </section>
   );
 }
 
 function Body({ data }: { data: PlayerMe }) {
   return (
-    <div className="settings">
+    <div className="settings player-columns">
       <div className="settings__col">
+        <PositionsSection data={data} />
         <PhoneSection
           phone={data.phone ?? null}
           source={data.phoneSource ?? null}
         />
-        <PositionsSection data={data} />
       </div>
       <div className="settings__col">
         <PreferenceSections data={data} />
       </div>
-      <div className="settings__col settings-duties">
-        <DutiesSection data={data} />
-      </div>
+      <DutiesSection data={data} />
     </div>
   );
 }
@@ -484,7 +516,19 @@ export function SettingsPage() {
       ) : me.data.personId ? (
         <Body data={me.data} />
       ) : (
-        <Empty>No profile yet.</Empty>
+        <PlayerEmpty
+          action={
+            <Link
+              to={playerPaths.profile}
+              search={playerSearch(guild)}
+              className="button button--primary"
+            >
+              Open my profile
+            </Link>
+          }
+        >
+          No profile yet.
+        </PlayerEmpty>
       )}
     </PlayerApp>
   );

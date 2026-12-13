@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { publicUrl } from "../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
-
 import { avatarHash, fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { officeLink, openMore } from "./office-navigation.mjs";
 
 // The scanner's address outside Discord: its own host.
 const SCANNER_URL = publicUrl("/apps/sharpening", CANONICAL_ORIGIN);
@@ -284,24 +284,7 @@ window.addEventListener('message', (event) => {
   try {
     await page.goto("https://discord.com/sharpen-test");
     const frame = page.frameLocator('iframe[title="Sharpen"]');
-    // A phone has a tab bar and a More sheet; wider screens have the sidebar.
-    const compact = width <= 720;
-    const dashboard = frame.getByRole("navigation", {
-      name: "Dashboard",
-      exact: true,
-    });
-    const sheet = frame.getByRole("dialog", { name: "More", exact: true });
-    const go = async (label) => {
-      // Page content can repeat a name, as Scan does; menu links sit in the dashboard navigation.
-      const link = (root) =>
-        root.getByRole("link", { name: label, exact: true });
-      if (compact && (await link(dashboard).count()) === 0) {
-        await frame.getByRole("button", { name: "More", exact: true }).click();
-        await link(sheet).click();
-        return;
-      }
-      await link(label === "Scan" || compact ? dashboard : frame).click();
-    };
+    const go = async (label) => (await officeLink(frame, label)).click();
     await frame
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
@@ -309,17 +292,24 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
-    if (compact)
-      await frame.getByRole("button", { name: "More", exact: true }).click();
-    await frame.getByRole("link", { name: "My apps", exact: true }).waitFor();
-    if (compact)
-      await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    const apps = frame.getByRole("link", {
+      name: "Front Office, Switch apps",
+      exact: true,
+    });
+    await apps.waitFor();
+    const destination = new URL(await apps.getAttribute("href"), embedded);
+    assert.equal(destination.pathname, "/apps");
+    assert.equal(destination.searchParams.get("guild"), "100000000000000009");
+    assert.equal(destination.searchParams.get("frame_id"), "frame-test");
+    const sheet = await openMore(frame);
     assert.equal(
-      await frame
+      await sheet
         .getByRole("button", { name: "Sign out", exact: true })
         .count(),
       0,
     );
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    await sheet.waitFor({ state: "hidden" });
     await go("Sessions");
     await frame
       .locator(".session")
@@ -369,21 +359,38 @@ window.addEventListener('message', (event) => {
 
     const beforePicking = writes.length;
     await frame.getByRole("link", { name: /Yuki/ }).click();
-    const eventSheet = frame.getByRole("dialog", {
-      name: "Jersey 19 · Yuki",
-      exact: true,
-    });
-    await eventSheet.getByText(game.description, { exact: true }).waitFor();
-    await eventSheet
+    const eventEditor = frame.getByRole(
+      name === "desktop" ? "region" : "dialog",
+      {
+        name: "Jersey 19 · Yuki",
+        exact: true,
+      },
+    );
+    await eventEditor
       .getByRole("button", { name: "Complete reservation", exact: true })
       .waitFor();
+    assert.equal(
+      await frame.locator(".sport-session h1").textContent(),
+      game.description,
+    );
+    assert.equal(await frame.locator(".work-form").count(), 1);
+    assert.equal(
+      await eventEditor
+        .locator(".work-hollow-pair > div")
+        .filter({ hasText: "Booked" })
+        .locator("dd")
+        .textContent(),
+      fixture.hollows
+        .find((h) => h.id === booking.hollow_id)
+        .label.replace('"', "″"),
+    );
     await page.screenshot({
       path: `${output}/activity-event-reservation-${name}.png`,
     });
-    await eventSheet
+    await eventEditor
       .getByRole("button", { name: "Close", exact: true })
       .click();
-    await eventSheet.waitFor({ state: "hidden" });
+    await eventEditor.waitFor({ state: "hidden" });
     await frame
       .getByRole("list", { name: "Reservations" })
       .getByRole("button", { name: /Yuki/ })
@@ -391,7 +398,7 @@ window.addEventListener('message', (event) => {
     assert.equal(writes.length, beforePicking);
     await frame
       .locator("#main")
-      .getByRole("link", { name: "Scan", exact: true })
+      .getByRole("link", { name: "Scan in Grind", exact: true })
       .click();
     await page.waitForFunction(
       ([scanner, eventId]) =>
@@ -404,7 +411,7 @@ window.addEventListener('message', (event) => {
     });
     await frame
       .locator("#main")
-      .getByRole("link", { name: "Scan", exact: true })
+      .getByRole("link", { name: "Scan in Grind", exact: true })
       .click();
     await frame
       .getByRole("status")
@@ -412,11 +419,14 @@ window.addEventListener('message', (event) => {
       .waitFor();
     await page.evaluate(() => {
       window.failExternal = false;
+      window.externalUrl = null;
     });
     await go("Scan");
     await page.waitForFunction(
-      (scanner) => window.externalUrl === `${scanner}?guild=100000000000000009`,
-      SCANNER_URL,
+      ([scanner, eventId]) =>
+        window.externalUrl ===
+        `${scanner}?guild=100000000000000009&event=${eventId}`,
+      [SCANNER_URL, game.id],
     );
     await go("Emojis");
     await frame.locator("#emoji-grid li").first().waitFor();
@@ -426,7 +436,7 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
-    await go("My profile");
+    await frame.getByRole("link", { name: "My profile", exact: true }).click();
     await frame
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
@@ -497,7 +507,7 @@ window.addEventListener('message', (event) => {
       element.src += "&reopen=1";
     });
     await frame
-      .locator(".app-shell--member")
+      .locator(".office-member")
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
     await frame
@@ -517,12 +527,34 @@ window.addEventListener('message', (event) => {
       0,
     );
     assert.equal(
-      await frame
-        .getByRole("combobox", { name: "Server", exact: true })
-        .count(),
+      await frame.getByRole("button", { name: /^Switch server/ }).count(),
       0,
     );
-    await frame.getByRole("link", { name: "My apps", exact: true }).click();
+    await frame
+      .getByRole("link", { name: "Stride, Switch apps", exact: true })
+      .click();
+    const chooser = frame.getByRole("dialog", { name: "Switch apps" });
+    await chooser.getByRole("link", { name: "Rally", exact: true }).waitFor();
+    assert.equal(
+      await chooser.getByRole("button", { name: /^Switch server/ }).count(),
+      0,
+    );
+    const themeTrigger = chooser.getByRole("button", { name: "Theme picker" });
+    await themeTrigger.click();
+    const theme = frame.getByRole("dialog", { name: "Theme picker" });
+    await theme.getByRole("radio", { name: "Teal" }).check();
+    const color = () =>
+      frame
+        .locator("html")
+        .evaluate((node) =>
+          getComputedStyle(node).getPropertyValue("--primary").trim(),
+        );
+    assert.equal(await color(), "#169b88");
+    await page.screenshot({ path: `${output}/activity-theme-${name}.png` });
+    await theme.getByRole("button", { name: "Cancel" }).click();
+    await themeTrigger.and(frame.locator(":focus")).waitFor();
+    assert.equal(await color(), "#55c8ff");
+    await chooser.getByRole("link", { name: "My apps", exact: true }).click();
     await frame
       .getByRole("heading", { name: "My apps", exact: true })
       .waitFor();

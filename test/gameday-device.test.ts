@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { gameScreen, VOLATILE, volatileWarning } from "../web/apps/gameday/ops";
+import {
+  classifyTeamWrite,
+  gameScreen,
+  privateGameUnavailable,
+  VOLATILE,
+  volatileWarning,
+} from "../web/apps/gameday/ops";
 import { indexedDbStore, memoryStore } from "../web/apps/queue-store";
 
 /** An API refusal as the client raises it: a status and the endpoint's code. */
@@ -154,6 +160,20 @@ describe("Game Day on the device", () => {
     expect(told).toEqual([]);
   });
 
+  it("retires refused team posts and event changes while allowing a session refresh", () => {
+    for (const code of ["not-captain", "teams-off", "forbidden"])
+      expect(classifyTeamWrite(new ApiError("Access lost", 403, code))).toBe(
+        "drop",
+      );
+    expect(classifyTeamWrite(new ApiError("Reload", 403, "stale-page"))).toBe(
+      "hold",
+    );
+    expect(classifyTeamWrite(new ApiError("Sign in", 401))).toBe("hold");
+    expect(classifyTeamWrite(new ApiError("Changed", 400, "bad-input"))).toBe(
+      "drop",
+    );
+  });
+
   it("leaves the game for the refusal when the poll says not a Captain or Teams off", () => {
     const game = { id: "g1" };
     const refused = (code: string) => new ApiError("No", 403, code);
@@ -162,5 +182,13 @@ describe("Game Day on the device", () => {
     expect(gameScreen(game, refused("teams-off"))).toBe("denied");
     expect(gameScreen(game, new ApiError("Gone", 404))).toBe("game");
     expect(gameScreen(undefined, null)).toBe("waiting");
+    for (const status of [401, 409]) {
+      const stale = new ApiError("Session changed", status);
+      expect(gameScreen(game, stale)).toBe("waiting");
+    }
+    for (const status of [401, 403, 404, 409]) {
+      expect(privateGameUnavailable(new ApiError("Stale", status))).toBe(true);
+    }
+    expect(privateGameUnavailable(new Error("Offline"))).toBe(false);
   });
 });

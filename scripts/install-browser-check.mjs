@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import {
+  APP_MARK_ACCENTS,
+  APP_NAMES,
+  APP_SNOW,
+  APP_THEME,
+} from "../src/core/app-names.ts";
 
 // Each app route at phone width: the manifest and home-screen icon are in the served document, and the manifest is JSON.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -16,11 +22,37 @@ try {
     viewport: { width: 390, height: 844 },
     javaScriptEnabled: false,
   });
+  for (const path of ["/apps?from=app", "/signin"]) {
+    const page = await context.newPage();
+    await page.goto(`${origin}${path}`);
+    assert.equal(
+      await page.locator('link[rel="apple-touch-icon"]').getAttribute("href"),
+      "/app-icons/launcher/180.png",
+      `${path}: saved shortcut`,
+    );
+    assert.equal(
+      await page.locator('link[rel="icon"][sizes="any"]').getAttribute("href"),
+      "/app-icons/launcher/favicon.svg",
+      `${path}: adaptive tab`,
+    );
+    await page.close();
+  }
   for (const { id, name } of apps) {
     const page = await context.newPage();
-    await page.goto(`${origin}/apps/${id}`, { waitUntil: "commit" });
+    const url = `${origin}/apps/${id}?guild=100000000000000009&from=app`;
+    await page.goto(url, { waitUntil: "commit" });
     const attribute = (selector, name) =>
       page.locator(selector).getAttribute(name, { timeout: 5000 });
+    assert.equal(
+      await attribute('meta[name="color-scheme"]', "content"),
+      "dark",
+      `${id}: native controls and initial canvas`,
+    );
+    assert.equal(
+      await attribute('meta[name="theme-color"]', "content"),
+      APP_THEME,
+      `${id}: status bar`,
+    );
     const manifest = await attribute('link[rel="manifest"]', "href");
     assert.equal(manifest, `/apps/${id}/manifest.webmanifest`, `${id}: link`);
     assert.equal(
@@ -40,10 +72,51 @@ try {
       /application\/manifest\+json/,
     );
     const json = await response.json();
+    assert.equal(json.theme_color, APP_THEME);
+    assert.equal(json.background_color, APP_THEME);
     assert.equal(json.start_url, `/apps/${id}`);
     assert.ok(json.start_url.startsWith(json.scope), `${id}: scope`);
+    await page.getByRole("heading", { name: "JavaScript required" }).waitFor();
+    const reload = page.getByRole("link", { name: "Reload" });
+    assert.equal(await reload.evaluate((link) => link.href), url);
+    const navigation = page.waitForRequest((request) =>
+      request.isNavigationRequest(),
+    );
+    await reload.click();
+    assert.equal(
+      (await navigation).url(),
+      url,
+      `${id}: retry keeps the selected server and page`,
+    );
     await page.close();
   }
+  // Tabs follow the browser scheme independently of the page's own theme.
+  const tab = await context.newPage();
+  for (const id of ["launcher", ...Object.keys(APP_NAMES)]) {
+    await tab.goto(`${origin}/app-icons/${id}/favicon.svg`);
+    for (const colorScheme of ["light", "dark"]) {
+      await tab.emulateMedia({ colorScheme });
+      const dark = colorScheme === "dark";
+      const expected = [
+        dark ? APP_SNOW : APP_THEME,
+        APP_MARK_ACCENTS[id][dark ? "snow" : "ink"],
+      ];
+      const fills = await tab
+        .locator("path")
+        .evaluateAll((paths) =>
+          paths.map((path) => getComputedStyle(path).fill),
+        );
+      const rgb = expected.map(
+        (hex) => `rgb(${Buffer.from(hex.slice(1), "hex").join(", ")})`,
+      );
+      assert.deepEqual(
+        new Set(fills),
+        new Set(rgb),
+        `${id} ${colorScheme} tab`,
+      );
+    }
+  }
+  await tab.close();
   console.log("install: ok");
 } finally {
   await browser.close();

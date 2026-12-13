@@ -60,6 +60,7 @@ import {
   type SectionId,
   valueAt,
 } from "./core/sections";
+import { isTheme, readTheme, themeCookie } from "./core/theme";
 import { verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
@@ -90,6 +91,7 @@ import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
 import { validServerSignature } from "./server-link";
+import { BRAND_CACHE_SECONDS, BRAND_WAIT_MS } from "./server-name";
 import { botLines } from "./stick-puck/adapters/index";
 import { rinkLimits } from "./stick-puck/packs/index";
 import { dmGuild } from "./team/dm";
@@ -97,6 +99,7 @@ import { USER_AGENT } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
 import { botLimits, sourceOf, unknownSourcesOff } from "./team/league/sources";
 import {
+  accessThemeStyles,
   dashboardPage,
   errorPage,
   type ServerBrand,
@@ -187,9 +190,6 @@ const security = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "Cache-Control": "no-store",
 };
-/** How long the sign-in page waits for a server's name, and how long a name is kept per server. */
-export const BRAND_WAIT_MS = 800;
-export const BRAND_CACHE_SECONDS = 180;
 /** One cache entry per server: the key never carries the signature. */
 export const brandKey = (guild: string) =>
   new Request(`https://sharpen.invalid/server-brand/${guild}`);
@@ -414,6 +414,46 @@ async function route(
     const preview = motionPreviews.get(url.pathname);
     if (preview) return marketingPage(env, url.origin, { preview });
   }
+  // The script-free form posts only to the page that served it. Keep its
+  // original server and sign-in destination through the subsequent GET.
+  if (
+    request.method === "POST" &&
+    (role === "auth" || hostMode(url.hostname) === "single") &&
+    (url.pathname === "/signin" ||
+      (url.pathname === "/" &&
+        (role === "auth" ||
+          url.searchParams.has("next") ||
+          url.searchParams.has("guild"))))
+  ) {
+    if (
+      !validOrigin(request, env) ||
+      request.headers.get("Origin") !== url.origin
+    )
+      return new Response(null, { status: 403 });
+    const invalid = () => new Response(null, { status: 400 });
+    if (
+      request.headers.get("Content-Type")?.split(";")[0]?.trim() !==
+      "application/x-www-form-urlencoded"
+    )
+      return invalid();
+    let body: string;
+    try {
+      body = await bodyText(request, 64);
+    } catch {
+      return invalid();
+    }
+    const params = new URLSearchParams(body);
+    const theme = params.get("theme");
+    if (params.size !== 1 || !isTheme(theme)) return invalid();
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: `${url.href}#theme-open`,
+        "Set-Cookie": themeCookie(theme, url),
+        "Cache-Control": "no-store",
+      },
+    });
+  }
   if (
     request.method === "GET" &&
     role === "auth" &&
@@ -434,9 +474,15 @@ async function route(
         session,
         url.origin,
         await signedInAccount(request, session, env),
+        readTheme(request.headers.get("Cookie")),
       );
     const next = signInDestination(url.searchParams);
-    return signInPage(next, await signedServer(env, next), url.origin);
+    return signInPage(
+      next,
+      await signedServer(env, next),
+      url.origin,
+      readTheme(request.headers.get("Cookie")),
+    );
   }
   if (request.method === "GET" && url.pathname === "/index.html")
     return Response.redirect(new URL(`/${url.search}`, url).href, 302);
@@ -478,14 +524,19 @@ async function route(
         302,
       );
     const next = signInDestination(url.searchParams);
-    return signInPage(next, await signedServer(env, next), url.origin);
+    return signInPage(
+      next,
+      await signedServer(env, next),
+      url.origin,
+      readTheme(request.headers.get("Cookie")),
+    );
   }
   const installResponse = await appInstallRoute(request, env);
   if (installResponse) return installResponse;
   if (request.method === "GET" && dashboardPage(internalPath(url)))
     return env.ASSETS.fetch(new Request(new URL("/index.html", url)));
   if (request.method === "GET" && url.pathname === "/access.css")
-    return new Response(accessStyles, {
+    return new Response(accessStyles + accessThemeStyles, {
       headers: { "Content-Type": "text/css; charset=utf-8" },
     });
   const profileResponse = await profileRoute(request, env);
@@ -1081,7 +1132,10 @@ export default {
         !input &&
         request.method === "GET" &&
         request.headers.get("Accept")?.includes("text/html")
-          ? errorPage(new URL(request.url).origin)
+          ? errorPage(
+              new URL(request.url).origin,
+              readTheme(request.headers.get("Cookie")),
+            )
           : Response.json(
               {
                 error:

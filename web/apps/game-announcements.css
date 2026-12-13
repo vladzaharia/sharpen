@@ -1,0 +1,68 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  .game-announcements {
+    container: game-announcements / inline-size;
+    min-inline-size: 0;
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space-sm);
+    overflow-wrap: anywhere;
+  }
+  @container game-announcements (inline-size < 12rem) {
+    .game-announcements h2 {
+      font-size: var(--text-lg);
+    }
+  }
+  .game-announcements > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-sm);
+    flex-wrap: wrap;
+    min-block-size: var(--control-height);
+  }
+  .game-announcements h2,
+  .game-announcements ul,
+  .game-announcement p {
+    margin: 0;
+  }
+  .game-announcements ul {
+    padding: 0;
+    list-style: none;
+  }
+  .game-announcements li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding-block: var(--space-xs) var(--space-sm);
+  }
+  .game-announcements li + li {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space);
+  }
+  .game-announcement {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .game-announcement p {
+    color: var(--ink);
+    font-size: var(--text-md);
+    white-space: pre-wrap;
+  }
+  .game-announcement small {
+    display: block;
+    margin-block-start: var(--space-xs);
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .game-announcements > a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-block-size: var(--control-height);
+    color: var(--accent);
+    font-size: var(--text-action);
+    font-weight: var(--weight-strong);
+  }
+}

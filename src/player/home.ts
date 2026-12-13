@@ -1,4 +1,5 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { PACKS } from "../stick-puck/packs";
+import { eventsFor } from "../team/game-extras";
 import {
   DAY,
   gameDayFlag,
@@ -12,15 +13,10 @@ import {
   type PlayerCtx,
   playerTeams,
 } from "./games";
+import { iceView } from "./ice";
 import { meView, personView } from "./people";
 import { rulesView } from "./rules";
-import {
-  defaultAs,
-  eventsFor,
-  iceOrOff,
-  iceSession,
-  scheduleView,
-} from "./schedule";
+import { defaultAs, iceOrOff, iceSession, scheduleView } from "./schedule";
 import { openOffers, sharpeningView } from "./sharpening";
 import type { PlayerHome, PlayerReply, PlayerView, StreamItem } from "./views";
 
@@ -56,32 +52,37 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
           : { kind: "game", actBy: null, startsAt: game.startsAt, game },
     );
   }
-  const from = Temporal.Instant.fromEpochMilliseconds(now * 1000)
-    .toZonedDateTimeISO(ctx.zone)
-    .toPlainDate();
-  const picks = iceOrOff(
-    ctx.core,
-    {
-      from: from.toString(),
-      to: from.add({ days: 8 }).toString(),
-      mine: true,
-      userId: ctx.actorId,
-    },
-    now * 1000,
-  );
-  for (const arena of picks.arenas)
-    for (const s of arena.sessions)
-      if (s.endsAt > now && s.startsAt <= now + WEEK)
-        stream.push({
-          kind: "ice",
-          actBy: null,
-          startsAt: s.startsAt,
-          session: iceSession(arena, s, defaultAs(ctx)),
-        });
-  for (const event of eventsFor(sql, teamIds, now, now + WEEK, {
-    personId: ctx.personId,
-    now,
-  }))
+  const picks =
+    ctx.iceOn === false
+      ? null
+      : iceOrOff(
+          ctx.core,
+          {
+            start: now - DAY,
+            end: now + WEEK + 1,
+            mine: true,
+            userId: ctx.actorId,
+          },
+          now * 1000,
+        );
+  if (picks?.area)
+    for (const arena of picks.arenas)
+      for (const s of arena.sessions)
+        if (s.endsAt > now && s.startsAt <= now + WEEK)
+          stream.push({
+            kind: "ice",
+            actBy: null,
+            startsAt: s.startsAt,
+            session: {
+              ...iceSession(arena, s, defaultAs(ctx), picks.area),
+              source: {
+                url: arena.urls[s.kind],
+                areaName: PACKS[picks.area].name,
+                timeZone: PACKS[picks.area].timeZone,
+              },
+            },
+          });
+  for (const event of eventsFor(sql, teams, now, now + WEEK, ctx))
     stream.push({
       kind: "event",
       actBy: null,
@@ -129,6 +130,8 @@ export function playerRead(
       return personView(ctx, params.id ?? "", params);
     case "me":
       return meView(ctx, params);
+    case "ice":
+      return iceView(ctx, params);
     case "schedule":
       return scheduleView(ctx, params);
     case "sharpening":

@@ -1,20 +1,14 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { Trophy } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
-import { MY_APPS } from "../../../src/copy";
-import { plural } from "../../team/format";
+import { useState } from "react";
 import { Badge, Button, ConfirmDialog, Empty, Sheet } from "../../ui";
+import { scopedSearch } from "../../workspace";
+import { useAttendance } from "./attendance";
+import { calendarLink } from "./calendar-search";
+import { useHome } from "./data";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
-import {
-  effectiveMarks,
-  MARK_BADGE,
-  MARK_WORDS,
-  type Mark,
-  markWord,
-  type Person,
-  rollGroups,
-} from "./ops";
+import { effectiveMvp, MARK_BADGE, markWord, type Person } from "./ops";
 import { Jersey } from "./parts";
 import { Penalties } from "./penalties";
 import { GameSuspensions } from "./player-discipline";
@@ -29,101 +23,74 @@ const FILTERS: [Filter, string][] = [
 ];
 
 export function After(props: ScreenProps) {
-  const { game, guild, ops, live, send, change, online } = props;
+  const scope = useSearch({ strict: false });
+  const { game, guild, ops, send, change, online } = props;
   const [filter, setFilter] = useState<Filter | null>(null);
-  const [sheet, setSheet] = useState<Person | null>(null);
   const [picker, setPicker] = useState(false);
-  const [allShowed, setAllShowed] = useState(false);
-  const [receipt, setReceipt] = useState<{
-    person: Person;
-    text: string;
-    undo: Mark;
-  } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  const { lineup } = useMemo(() => rollGroups(game), [game]);
-  const rows = useMemo(() => lineup.flatMap((group) => group.rows), [lineup]);
-  const ids = useMemo(() => rows.map((row) => row.person.id), [rows]);
-  const marks = useMemo(
-    () => effectiveMarks(game.attendance, ops, game.id, ids, live),
-    [game.attendance, game.id, ops, ids, live],
-  );
+  const {
+    lineup,
+    ids,
+    marks,
+    statusOf,
+    missing,
+    confirmed,
+    closed,
+    receipt,
+    edit,
+    layers,
+    showAll,
+    now,
+  } = useAttendance(props);
   const saved = new Map(game.attendance.map((row) => [row.personId, row]));
-  const statusOf = (id: string): Mark => marks.get(id)?.status ?? null;
   const matches = (id: string, value: Filter) =>
     value === "none" ? !statusOf(id) : statusOf(id) === value;
   const count = (value: Filter) =>
     ids.filter((id) => matches(id, value)).length;
-  const missing = ids.filter((id) => !statusOf(id));
-  const confirmed = Boolean(game.rollCall.at);
-  const closed = game.status === "cancelled" || game.status === "postponed";
-
-  // The award the device sees: the saved one, or the change waiting to be sent.
-  let mvpId = game.mvp?.personId ?? null;
-  for (const { payload } of ops) {
-    const op = payload as {
-      action?: string;
-      gameId?: string;
-      personId?: string | null;
-    };
-    if (op.action === "mvp-set" && op.gameId === game.id)
-      mvpId = op.personId ?? null;
-  }
-  const mvp = game.people.find((person) => person.id === mvpId);
+  const mvp = effectiveMvp(game, ops);
   const candidates = game.people.filter((person) =>
     game.mvpCandidates.includes(person.id),
   );
-  const done = confirmed && Boolean(mvp);
-
-  const mark = (person: Person, status: Mark) => {
-    setReceipt({
-      person,
-      text: `${person.number ? `#${person.number} ` : ""}${person.name} · ${status ? markWord(status) : "Cleared"}`,
-      undo: statusOf(person.id),
-    });
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setReceipt(null), 6000);
-    void send({
-      action: "attendance-mark",
-      gameId: game.id,
-      personId: person.id,
-      status,
-      expectedVersion: marks.get(person.id)?.version ?? null,
-      deviceAt: Date.now(),
-    });
-    setSheet(null);
+  const noMvp = !mvp && !candidates.length;
+  const done = confirmed && (Boolean(game.mvp?.personId) || noMvp);
+  const home = useHome(guild, done && !closed ? game.teamId : undefined);
+  const next =
+    !home.error && home.data
+      ? [home.data.today, ...home.data.upcoming].find(
+          (item) =>
+            item &&
+            item.id !== game.id &&
+            item.startsAt * 1000 > Math.max(now, game.startsAt * 1000) &&
+            item.status !== "cancelled" &&
+            item.status !== "postponed",
+        )
+      : null;
+  const status: DockLine = receipt ?? {
+    text: [
+      confirmed
+        ? `Confirmed${game.rollCall.by ? ` by ${game.rollCall.by}` : ""}`
+        : "Attendance open",
+      mvp ? `MVP ${mvp.name}` : confirmed && noMvp ? "No eligible MVP" : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
   };
-
-  const status: DockLine = receipt
-    ? {
-        now: true,
-        text: receipt.text,
-        action: (
-          <Button
-            variant="quiet"
-            onClick={() => {
-              setReceipt(null);
-              mark(receipt.person, receipt.undo);
-              setReceipt(null);
-            }}
-          >
-            Undo
-          </Button>
-        ),
-      }
-    : {
-        text: `${
-          done
-            ? "Done"
-            : confirmed
-              ? `Confirmed${game.rollCall.by ? ` by ${game.rollCall.by}` : ""}`
-              : "Attendance open"
-        }${mvp ? ` · MVP ${mvp.name}` : ""}`,
-      };
-
-  const actions = closed ? null : !confirmed ? (
+  if (closed)
+    return (
+      <GameFrame props={props} actions={null}>
+        <Empty
+          action={
+            <Link className="button button--secondary" {...change}>
+              Change game
+            </Link>
+          }
+        >
+          {closed}
+        </Empty>
+      </GameFrame>
+    );
+  const actions = !confirmed ? (
     missing.length > 0 ? (
-      <Button variant="primary" onClick={() => setAllShowed(true)}>
+      <Button variant="primary" onClick={showAll}>
         All showed
       </Button>
     ) : (
@@ -136,23 +103,34 @@ export function After(props: ScreenProps) {
         Confirm attendance
       </Button>
     )
-  ) : !mvp ? (
-    <Button variant="primary" onClick={() => setPicker(true)}>
+  ) : !done ? (
+    <Button
+      variant="primary"
+      disabled={Boolean(mvp)}
+      onClick={() => setPicker(true)}
+    >
       <Trophy size={17} aria-hidden /> Choose MVP
     </Button>
+  ) : !home.data && home.isLoading ? (
+    <Button variant="primary" disabled>
+      Next game
+    </Button>
+  ) : next ? (
+    <Link
+      className="button button--primary"
+      to="/apps/gameday/$gameId"
+      params={{ gameId: next.id }}
+      search={scopedSearch(scope, guild, { team: game.teamId })}
+    >
+      Next game
+    </Link>
   ) : (
-    <>
-      <Link className="button button--primary" {...change}>
-        Next game
-      </Link>
-      <Link
-        className="button button--secondary"
-        to="/apps"
-        search={change.search}
-      >
-        {MY_APPS}
-      </Link>
-    </>
+    <Link
+      className="button button--primary"
+      {...calendarLink(scope, guild, game.teamId)}
+    >
+      Calendar
+    </Link>
   );
 
   const shown = lineup
@@ -163,83 +141,76 @@ export function After(props: ScreenProps) {
       ),
     }))
     .filter((group) => group.rows.length);
+  const saveMvp = (personId: string | null) => {
+    setPicker(false);
+    void send({
+      action: "mvp-set",
+      gameId: game.id,
+      personId,
+      expectedVersion: game.mvp?.version ?? null,
+    });
+  };
 
   return (
     <GameFrame
       props={props}
       status={status}
       actions={actions}
+      aside={
+        <>
+          <Penalties game={game} ops={ops} send={send} />
+          <GameSuspensions guild={guild} game={game} />
+        </>
+      }
       options={
-        confirmed && (
-          <Button onClick={() => setPicker(true)} disabled={closed}>
-            {mvp ? "Change MVP" : "Choose MVP"}
+        confirmed &&
+        !noMvp && (
+          <Button onClick={() => setPicker(true)}>
+            {!candidates.length
+              ? "Clear MVP"
+              : mvp
+                ? "Change MVP"
+                : "Choose MVP"}
           </Button>
         )
       }
       layers={
         <>
-          {sheet && (
-            <Sheet title={sheet.name} onClose={() => setSheet(null)}>
-              <div className="more-actions">
-                {(["here", "late", "no_show", "excused"] as const).map(
-                  (value) => (
-                    <Button
-                      key={value}
-                      variant={
-                        statusOf(sheet.id) === value ? "primary" : "secondary"
-                      }
-                      onClick={() => mark(sheet, value)}
-                    >
-                      {MARK_WORDS[value]}
-                    </Button>
-                  ),
-                )}
-                <Button
-                  disabled={!statusOf(sheet.id)}
-                  onClick={() => mark(sheet, null)}
-                >
-                  Clear
-                </Button>
-              </div>
-            </Sheet>
+          {layers}
+          {picker && mvp && !candidates.length && (
+            <ConfirmDialog
+              title="Clear MVP?"
+              confirm="Clear MVP"
+              onClose={() => setPicker(false)}
+              onConfirm={() => saveMvp(null)}
+            >
+              <p>{mvp.name}</p>
+            </ConfirmDialog>
           )}
-          {picker && (
+          {picker && candidates.length > 0 && (
             <MvpPicker
               rows={candidates}
-              chosen={mvpId}
+              chosen={mvp?.id ?? null}
               onClose={() => setPicker(false)}
-              onSave={(personId) => {
-                setPicker(false);
-                void send({
-                  action: "mvp-set",
-                  gameId: game.id,
-                  personId,
-                  expectedVersion: game.mvp?.version ?? null,
-                });
-              }}
+              onSave={saveMvp}
             />
-          )}
-          {allShowed && (
-            <ConfirmDialog
-              title="All showed"
-              confirm="All showed"
-              onClose={() => setAllShowed(false)}
-              onConfirm={() => {
-                setAllShowed(false);
-                void send({
-                  action: "attendance-all-showed",
-                  gameId: game.id,
-                  noShow: [],
-                });
-              }}
-            >
-              <p>Mark {plural(missing.length, "player")} here and confirm.</p>
-            </ConfirmDialog>
           )}
         </>
       }
     >
-      <ResultRow game={game} ops={ops} online={online} send={send} />
+      <ResultRow
+        game={game}
+        nowMs={now}
+        ops={ops}
+        online={online}
+        send={send}
+      />
+      <header className="gd-title">
+        <h2>Attendance</h2>
+        <span>
+          {count("here")} of {ids.length} here
+        </span>
+      </header>
       <fieldset className="filter-chips">
         <legend className="sr-only">Show</legend>
         <div className="segmented">
@@ -256,7 +227,7 @@ export function After(props: ScreenProps) {
         </div>
       </fieldset>
       {shown.length === 0 ? (
-        <Empty>{rows.length ? "Nobody." : "No lineup for this game."}</Empty>
+        <Empty>{ids.length ? "Nobody." : "No lineup for this game."}</Empty>
       ) : (
         <div className="player-panel">
           {shown.map((group) => (
@@ -270,10 +241,14 @@ export function After(props: ScreenProps) {
                     value && value !== "here" ? MARK_BADGE[value] : undefined;
                   const by = saved.get(row.person.id)?.by;
                   const note = [
-                    mvpId === row.person.id ? "MVP" : null,
-                    value && by && !state?.queued
-                      ? `${markWord(value)} · ${by}`
-                      : null,
+                    mvp?.id === row.person.id ? "MVP" : null,
+                    !value || value === "late" ? row.timing : null,
+                    value === "here" ? markWord(value) : null,
+                    state?.queued
+                      ? "To send"
+                      : value && by
+                        ? `Marked by ${by}`
+                        : null,
                   ]
                     .filter(Boolean)
                     .join(" · ");
@@ -285,9 +260,8 @@ export function After(props: ScreenProps) {
                       <button
                         type="button"
                         className="player-row-label"
-                        onClick={() => setSheet(row.person)}
+                        onClick={() => edit(row)}
                       >
-                        <span className="roll-mark" aria-hidden />
                         <Jersey number={row.person.number} />
                         <span className="player-name">
                           <strong>{row.person.name}</strong>
@@ -303,8 +277,6 @@ export function After(props: ScreenProps) {
           ))}
         </div>
       )}
-      <Penalties game={game} ops={ops} send={send} />
-      <GameSuspensions guild={guild} game={game} />
     </GameFrame>
   );
 }

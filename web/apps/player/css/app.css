@@ -1,180 +1,119 @@
-/* The Player app frame: tabs under a phone, a sidebar from a tablet up. */
 @layer features {
-  .player-header__gameday {
-    display: none;
-  }
-  .player-server {
-    display: grid;
-    place-items: center;
-    inline-size: var(--control-height);
-    block-size: var(--control-height);
-    border-radius: var(--radius-control);
-    cursor: pointer;
-  }
-  [data-app="player"] .app-dock {
-    z-index: 3;
-    inset-inline: 0;
-    max-inline-size: none;
-    margin: 0;
-    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom)
-      env(safe-area-inset-left);
-    border-radius: 0;
-    background: var(--surface);
-  }
-  .player-tabs {
-    display: flex;
-    inline-size: 100%;
-  }
-  .player-tab {
-    flex: 1;
-    min-inline-size: 0;
-    min-block-size: 4.2rem;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem;
-    color: var(--ink);
-    font-size: var(--text-xs);
-    text-decoration: none;
-    cursor: pointer;
-  }
-  .player-tab > svg {
-    inline-size: 1.4rem;
-    block-size: 1.4rem;
-  }
-  .player-tab[data-active] {
-    color: var(--accent);
-    font-weight: var(--weight-strong);
-  }
-  .player-server:focus-visible,
-  .player-tab:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  .player-tab--gameday,
-  .player-reference {
-    display: none;
-  }
-  [data-app="player"] .app-page {
-    inset-block: var(--app-header-height)
-      calc(4.2rem + env(safe-area-inset-bottom));
-    padding: 0;
-    scroll-padding-block: 1rem;
-    justify-items: stretch;
-  }
   .player-page {
-    inline-size: min(100%, 44rem);
-    margin-inline: auto;
-    padding: 1rem;
-    display: grid;
-    gap: 1rem;
-    align-content: start;
-    min-inline-size: 0;
+    container: player / inline-size;
+    grid-auto-rows: max-content;
+    overflow-wrap: anywhere;
+  }
+  .player-page > .page-heading > h1 {
+    flex-basis: auto;
+  }
+  @container player (width < 11rem) {
+    .player-page h1 {
+      font-stretch: 72%;
+    }
   }
   .player-page > * {
     min-inline-size: 0;
   }
-  @media (min-width: 48rem) {
-    [data-app="player"] .app-dock {
-      inset: var(--app-header-height) auto 0 0;
-      inline-size: 14rem;
-      padding: 1rem 0.6rem;
-      border: 0;
-      border-inline-end: 1px solid var(--line);
-      display: flex;
-      flex-flow: column nowrap;
-      align-items: stretch;
-      overflow-y: auto;
-    }
-    .player-tabs {
-      flex: 1 0 auto;
-      flex-direction: column;
-      gap: 0.25rem;
-    }
-    .player-tab {
-      flex: none;
-      flex-direction: row;
-      justify-content: flex-start;
-      gap: 0.75rem;
-      min-block-size: var(--control-height);
-      padding-inline: 0.75rem;
-      border-radius: var(--radius-control);
-      font-size: var(--text-md);
-    }
-    .player-tab[data-active] {
-      background: var(--raised);
-    }
-    .player-tab--gameday,
-    .player-tab--rules {
-      display: flex;
-    }
-    .player-reference {
-      display: grid;
-      margin-block-start: auto;
-      padding-block-start: var(--space);
-      gap: var(--space);
-    }
-    .player-reference::before {
-      content: "";
-      margin-inline: var(--space-sm);
-      border-block-start: 1px solid var(--line);
-    }
-    .player-header__rules {
-      display: none;
-    }
-    .player-header__gameday {
-      display: none;
-    }
-    [data-app="player"] .app-page {
-      inset-block-end: 0;
-      inset-inline-start: 14rem;
-      padding-block-end: 1rem;
-    }
-    [data-app="player"] .app::before {
-      content: none;
+  .app > .player-page.app-content {
+    padding-block-start: clamp(18px, 2.2dvw, 24px);
+    padding-inline: max(var(--gutter), env(safe-area-inset-left))
+      max(var(--gutter), env(safe-area-inset-right));
+  }
+  [data-app="player"] .player-header__rules[aria-current="page"] {
+    position: relative;
+    color: var(--accent);
+  }
+  .player-header__rules[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    inset: auto 16% 0;
+    block-size: 4px;
+    border-radius: 4px 4px 0 0;
+    background: var(--accent);
+  }
+  @media (forced-colors: active) {
+    .player-header__rules[aria-current="page"]::before {
+      background: Highlight;
     }
   }
-  @media (max-width: 47.99rem) {
-    .player-header__gameday {
+  [data-app="player"] .app-header > .icon-button {
+    flex: none;
+    inline-size: 44px;
+    min-inline-size: 44px;
+  }
+  [data-app="player"] .app-context {
+    container: club / inline-size;
+    flex: 1;
+    justify-content: end;
+    min-inline-size: 44px;
+  }
+  [data-app="player"] .header-team > span:not(.crest) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  @container club (width < 5.5rem) {
+    [data-app="player"] .header-team > .crest {
       display: inline-flex;
     }
-  }
-  @media (max-width: 47.99rem) {
-    .player-tab {
-      position: relative;
-    }
-    .player-tab[data-active]::before {
-      content: "";
+    [data-app="player"] .header-team > span:not(.crest) {
       position: absolute;
-      inset: 0 20% auto;
-      block-size: 3px;
-      background: var(--accent);
-      border-radius: var(--radius-control);
-    }
-    html:has([data-app="player"]):not(:has(.scrim)) .toast-viewport {
-      inset-block-end: calc(4.2rem + env(safe-area-inset-bottom));
-      background: transparent;
-      pointer-events: none;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
     }
   }
-  @media (max-width: 23rem) {
-    .player-header__gameday img {
-      display: none;
+  @media (max-width: 29rem) {
+    [data-app="player"] .app-header:has(.player-header__rules) {
+      gap: 2px;
+    }
+    [data-app="player"] .app-header:has(> .icon-button:first-child) {
+      padding-inline: max(7px, env(safe-area-inset-left))
+        max(7px, env(safe-area-inset-right));
+      gap: 2px;
     }
   }
-  @media (max-width: 25rem) {
-    .player-header__gameday {
-      padding-inline: var(--space-sm);
+  @container app-header (max-width: 26rem) {
+    [data-app="player"] :is(.app-wordmark, .header-team) {
+      gap: 4px;
     }
-    .player-page {
-      padding: 0.75rem;
+    [data-app="player"] .app-context {
+      font-size: var(--text-xs);
+    }
+    [data-app="player"]
+      .app-header:has(.player-header__rules)
+      .app-wordmark
+      > strong {
+      font-size: var(--text-lg);
     }
   }
-  @media (min-width: 64rem) {
-    .player-page {
-      inline-size: min(100%, 72rem);
-      padding: 1.5rem 2rem;
+  @container app-header (width < 21rem) {
+    [data-app="player"]
+      .app-header:has(.player-header__rules)
+      .app-wordmark
+      > strong {
+      position: absolute;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+    }
+  }
+  .player-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: clamp(16px, 2.2dvw, 24px);
+  }
+  .player-columns > * {
+    min-inline-size: 0;
+  }
+  @container player (min-width: 46rem) {
+    .player-columns:has(> :nth-child(2)) {
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      column-gap: clamp(26px, 3.2dvw, 48px);
     }
   }
 }

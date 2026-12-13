@@ -634,9 +634,19 @@ describe("profile and label HTTP boundaries", () => {
       used_hollows: [],
     });
     // The operator's reads keep what a manager does not get.
-    expect((await read([operator], person)).profile).toMatchObject({
+    const work = await read([operator], person);
+    expect(work.profile).toMatchObject({
       preferred_hollow: "radius-1_2",
     });
+    expect(work.equipment).toMatchObject({
+      rings: expect.arrayContaining([
+        { id: "radius-1_2", generation: 1, remaining: 320 },
+      ]),
+    });
+    expect(work.equipment).not.toHaveProperty("members");
+    expect(
+      (await read([operator], "/api/profile")).equipment,
+    ).not.toHaveProperty("rings");
     expect(await read([operator], "/api/profiles")).toHaveProperty("sync");
     // Everything else operator-only stays refused for a manager, and a plain member cannot read people.
     expect(await read([manager], "/api/sharpening-events", 403)).toEqual({

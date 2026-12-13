@@ -10,6 +10,7 @@ import {
   type ModuleId,
   moduleOn,
 } from "../../src/core/module-registry";
+import { useChangeMotion } from "../brand";
 import type { ManagerSettings } from "../client";
 import { Button, ConfirmDialog, Notice, Panel, toast } from "../ui";
 import { useWrite } from "../use-write";
@@ -27,6 +28,11 @@ export function ModulesSection({ data }: { data: ManagerSettings }) {
       </Panel>
     </>
   );
+}
+
+function ModuleLabel({ name, on }: { name: string; on: boolean }) {
+  const ref = useChangeMotion<HTMLElement>(Number(on), "receipt");
+  return <strong ref={ref}>{name}</strong>;
 }
 
 /** The module switches, in registry order: Turn on and Turn off, for server administrators (settings design 2.1). */
@@ -60,7 +66,7 @@ export function ModuleSwitches({ data }: { data: ManagerSettings }) {
           return (
             <div className="record" key={module.id}>
               <div className="record-label">
-                <strong>{module.name}</strong>
+                <ModuleLabel name={module.name} on={moduleIsOn} />
               </div>
               <Button
                 variant={moduleIsOn ? "secondary" : "primary"}

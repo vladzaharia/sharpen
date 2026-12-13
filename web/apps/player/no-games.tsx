@@ -3,23 +3,29 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
-import { Avatar, Button } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { Avatar, Button, Failure } from "../../ui";
+import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerHome } from "./api";
 import { Claims, PlayerTeams } from "./claims";
 import { RegisterDialog } from "./register";
-import { PlayerLoading, profileTeams } from "./shared";
-import "./css/profile.css";
+import { PlayerLoading, playerSearch, profileTeams } from "./shared";
 
 export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
   const { guild } = useWorkspace();
   const [registering, setRegistering] = useState(false);
-  const { data: me, isPending } = useQuery({ ...meQuery(guild), retry: false });
+  const {
+    data: me,
+    isPending,
+    isError,
+    error,
+    refetch,
+  } = useQuery({ ...meQuery(guild), retry: false });
   if (isPending) return <PlayerLoading hero={false} />;
-  const search = scopedSearch({}, guild);
+  if (isError) return <Failure error={error} retry={() => void refetch()} />;
+  const search = playerSearch(guild);
   const listed = me ? profileTeams(me) : teams;
   const rostered = teams.length > 0 || listed.length > 0;
-  const scheduleFirst = rostered && me?.registered !== false;
+  const calendarFirst = rostered && me?.registered !== false;
   return (
     <section className="player-quiet">
       <div className="player-quiet__identity">
@@ -33,8 +39,6 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
           <p>{rostered ? "No games coming up." : "No team on this server."}</p>
         </div>
       </div>
-      <PlayerTeams teams={listed} person={me} />
-      {me?.personId && !rostered ? <Claims person={me} /> : null}
       <div className="player-actions">
         {me && !me.registered ? (
           <Button variant="primary" onClick={() => setRegistering(true)}>
@@ -46,17 +50,19 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
             to={rostered ? playerPaths.schedule : playerPaths.profile}
             search={search}
           >
-            {rostered ? "View schedule" : "Open my profile"}
+            {rostered ? "View calendar" : "Open my profile"}
           </Link>
         )}
         <Link
           className="button button--secondary"
-          to={scheduleFirst ? playerPaths.profile : playerPaths.schedule}
+          to={calendarFirst ? playerPaths.profile : playerPaths.schedule}
           search={search}
         >
-          {scheduleFirst ? "Open my profile" : "View schedule"}
+          {calendarFirst ? "Open my profile" : "View calendar"}
         </Link>
       </div>
+      <PlayerTeams teams={listed} person={me} />
+      {me?.personId && !rostered ? <Claims person={me} /> : null}
       {registering && me ? (
         <RegisterDialog me={me} onClose={() => setRegistering(false)} />
       ) : null}

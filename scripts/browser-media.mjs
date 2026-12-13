@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import {
+  APP_DEFAULT_ACCENTS,
+  APP_NAMES,
+  APP_THEME,
+  interfaceMarkPath,
+} from "../src/core/app-names.ts";
 
 export const avatarHash = "f".repeat(32);
 export const serverIcon = `/guild-icons/100000000000000009/${avatarHash}.png`;
@@ -22,6 +28,51 @@ export async function fixtureMedia(page) {
       }),
     );
   }
+}
+
+/** A scrolled dialog still needs its whole outer box inside the usable viewport.
+ * WebKit used to align a dialog before its query container had a height. */
+export async function assertLayerFits(dialog, label) {
+  const result = await dialog.evaluate((node) => {
+    const layer = node.closest(".modal-viewport, .sheet-viewport");
+    const bounds = layer.getBoundingClientRect();
+    const rect = node.getBoundingClientRect();
+    const styles = getComputedStyle(layer);
+    const available = {
+      top: bounds.top + Number.parseFloat(styles.paddingTop),
+      bottom: bounds.bottom - Number.parseFloat(styles.paddingBottom),
+      left: bounds.left + Number.parseFloat(styles.paddingLeft),
+      right: bounds.right - Number.parseFloat(styles.paddingRight),
+    };
+    const right =
+      node.classList.contains("sheet") &&
+      !(
+        node.classList.contains("sheet--setup") &&
+        matchMedia("(min-width: 820px)").matches
+      );
+    const bottom = matchMedia("(max-width: 600px)").matches;
+    const horizontal = right
+      ? available.right - rect.right
+      : (available.left + available.right - rect.left - rect.right) / 2;
+    const vertical = bottom
+      ? available.bottom - rect.bottom
+      : (available.top + available.bottom - rect.top - rect.bottom) / 2;
+    return {
+      fits:
+        rect.top >= available.top - 1 &&
+        rect.bottom <= available.bottom + 1 &&
+        rect.left >= available.left - 1 &&
+        rect.right <= available.right + 1 &&
+        node.scrollWidth <= node.clientWidth + 1,
+      aligned: Math.abs(horizontal) <= 1 && Math.abs(vertical) <= 1,
+      box: rect.toJSON(),
+      available,
+    };
+  });
+  assert.ok(
+    result.fits && result.aligned,
+    `${label}: ${JSON.stringify(result)}`,
+  );
 }
 
 /**
@@ -171,6 +222,22 @@ const contrasts = (page, selector) =>
       };
     });
   }, selector);
+export async function assertTouchLink(link) {
+  const target = await link.evaluate((element) => {
+    const { width, height } = element.getBoundingClientRect();
+    return {
+      width,
+      height,
+      cursor: getComputedStyle(element).cursor,
+      text: element.textContent,
+    };
+  });
+  assert.ok(
+    target.height >= 44 && target.width >= 44 && target.cursor === "pointer",
+    `Small or inactive link: ${target.text} (${target.width} × ${target.height}, ${target.cursor})`,
+  );
+}
+
 export const assertReadable = async (page, selector, label) => {
   const found = await contrasts(page, selector);
   assert.ok(found.length > 0, `${label}: no ${selector}`);
@@ -186,35 +253,86 @@ export const headerTeam = { id: "t1", name: "Ice Owls", logo: null };
 /** All four app bars start at the viewport edge, including above a sidebar. */
 export async function assertAppHeader(page, team) {
   const header = page.locator(".app-header");
-  const back = header.getByRole("link", { name: "My apps", exact: true });
-  await back.waitFor();
+  const picker = header.locator(".app-switcher");
+  const brand = picker.locator(".app-wordmark");
+  await brand.waitFor();
+  const name = await brand.locator("strong").textContent();
+  const switcher = picker.getByRole("link", {
+    name: `${name}, Switch apps`,
+    exact: true,
+  });
+  await switcher.waitFor();
+  assert.equal(await picker.locator("a,button").count(), 1);
+  assert.ok(
+    await switcher.evaluate(
+      (node) =>
+        node.matches('a.app-wordmark[href][aria-haspopup="dialog"]') &&
+        node.tabIndex === 0 &&
+        node.querySelector("strong") &&
+        node.querySelector("img") &&
+        !!node.querySelector("svg"),
+    ),
+    "The whole brand switches apps and links to My apps",
+  );
   const mark = header.locator(".app-header-mark");
   await mark.waitFor();
   if (team) {
     assert.equal(
-      await header.locator(".app-header-title").textContent(),
+      await header
+        .locator(".app-header-title, .header-team > span")
+        .first()
+        .textContent(),
       team.name,
     );
-    const crest = await header.locator(":scope > .crest").boundingBox();
-    assert.equal(crest.width, 22);
-    assert.equal(crest.height, 22);
+    const crest = await header
+      .locator(":scope > .crest, .header-team > .crest")
+      .boundingBox();
+    if (crest) {
+      assert.equal(crest.width, 22);
+      assert.equal(crest.height, 22);
+    } else {
+      // A narrow header carries the selection in its control instead of a second label.
+      assert.ok(
+        await header.locator(".team-control, .header-team").first().isVisible(),
+      );
+    }
   }
   const bar = await header.boundingBox();
-  const arrow = await back.boundingBox();
+  const trigger = await switcher.boundingBox();
   const logo = await mark.boundingBox();
   assert.equal(bar.x, 0);
   assert.equal(bar.y, 0);
   assert.equal(bar.width, page.viewportSize().width);
-  assert.equal(arrow.width, arrow.height);
-  assert.ok(arrow.x >= 15 && arrow.x <= 24);
-  assert.ok(arrow.y >= 10);
-  assert.ok(
-    logo.x >= arrow.x + arrow.width && logo.x < arrow.x + arrow.width + 16,
+  assert.ok(bar.height >= 68);
+  assert.equal(
+    await header.evaluate((node) => getComputedStyle(node).backgroundColor),
+    `rgb(${Buffer.from(APP_THEME.slice(1), "hex").join(", ")})`,
   );
-  assert.equal(logo.width, 28);
-  assert.equal(logo.height, 28);
+  const app = Object.keys(APP_NAMES).find((id) => APP_NAMES[id] === name);
+  assert.ok(app, name);
+  assert.equal(await mark.getAttribute("src"), interfaceMarkPath(app, "snow"));
+  assert.equal(
+    await header.evaluate((node) =>
+      getComputedStyle(node).getPropertyValue("--primary").trim(),
+    ),
+    APP_DEFAULT_ACCENTS[app],
+    "Primary controls use the current product color by default",
+  );
   assert.ok(
-    Math.abs(logo.y + logo.height / 2 - arrow.y - arrow.height / 2) < 1,
+    await mark.evaluate(async (node) => {
+      await node.decode();
+      return node.naturalWidth > 0;
+    }),
+    "app mark is loaded",
+  );
+  assert.ok(trigger.width >= 44 && trigger.height >= 48);
+  assert.ok(trigger.x >= 0 && trigger.x + trigger.width <= bar.width);
+  assert.ok(logo.x >= 15 && logo.x <= Math.max(40, (bar.width - 1264) / 2 + 2));
+  assert.ok(logo.width >= 25 && logo.width <= 28);
+  assert.equal(logo.height, logo.width);
+  assert.ok(
+    Math.abs(logo.y + logo.height / 2 - trigger.y - trigger.height / 2) < 1,
+    "app mark and switcher align",
   );
   const rail = page.locator(
     ".sidebar:visible, [data-app=player] .app-dock:visible",

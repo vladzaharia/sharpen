@@ -1,604 +1,389 @@
 @layer features {
-  .pgame {
-    display: grid;
-    gap: 1rem;
-    align-items: start;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pgame > * {
-    min-inline-size: 0;
-  }
-  .pgame__head {
-    container: game-head / inline-size;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.75rem;
-  }
-  .pgame__who {
-    container: attendance / inline-size;
-    display: grid;
-    gap: 0.75rem;
-  }
-  .pgame__who h2,
-  .pgame-goals h2 {
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
-  }
-  .pgame-moved {
-    display: inline-flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: 0.5rem;
+  .pgame-visitor {
+    display: block;
+    padding-inline: var(--gutter);
+    margin-block-start: var(--space-sm);
     color: var(--muted);
     font-size: var(--text-sm);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
   }
-  .pgame-moved s {
-    color: var(--dim);
-  }
-  .pgame-score {
-    display: inline-flex;
-  }
-
-  /* My bar */
-  .pgame-mine {
-    display: grid;
-    gap: 0.5rem;
-  }
-  .pgame-mine__bar {
-    display: grid;
-    gap: var(--space-sm);
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pgame-mine__acts,
-  .pgame-mine > .player-pair {
-    display: grid;
-    gap: var(--space-sm);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .pgame-mine__acts > :only-child {
-    grid-column: 1 / -1;
-    justify-self: end;
-  }
-  @container game-head (min-width: 23rem) {
-    .pgame-mine__bar:has(.pgame-mine__acts > :only-child) {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .pgame-mine__acts:has(> :only-child) {
-      display: block;
-    }
-  }
-  .pgame-mine__status {
-    min-block-size: 1.25rem;
-  }
-  .pgame-line {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .pgame-line b {
-    color: var(--ink);
-    font-weight: var(--weight-strong);
-  }
-  .pgame-duty {
-    display: flex;
+  .player-game-events {
     border-block-start: 1px solid var(--line);
     padding-block-start: var(--space-sm);
+  }
+  .player-game-events h2 {
+    display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
+    min-block-size: var(--control-height);
   }
-  .pgame-who-sees {
-    margin: 0;
-    color: var(--dim);
-    font-size: var(--text-sm);
-  }
-
-  /* Sub ask and sharpening offer: plain rows, no panel. */
-  .pgame-bare {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .pgame-struck {
-    color: var(--muted);
-    text-decoration: line-through;
-  }
-
-  /* Headcount */
-  .pgame-headcount .nr-headcount__bar > i {
-    transition: flex-grow 360ms ease;
-  }
-
-  /* Sheet */
-  .pgame-sheet {
+  .pgame-stack,
+  .pgame-mine,
+  .pgame-mine__bar,
+  .pgame-sheet,
+  .pgame-bench {
     display: grid;
-    gap: 1rem;
-    padding: 1.25rem 1rem 1rem;
-  }
-  .pgame-sheet__head {
-    display: grid;
-    gap: 0.5rem;
-  }
-  .pgame-skaters {
-    display: grid;
-    gap: 1rem;
-  }
-  .pgame-group {
-    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
     align-content: start;
-    gap: 0.5rem;
     min-inline-size: 0;
-  }
-  .pgame-group h3 {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-  }
-  .pgame-out__title span {
-    color: var(--muted);
-  }
-  .pgame-group h3 span {
-    color: var(--dim);
-    font-weight: normal;
-  }
-  .pgame-group--gap {
-    padding-inline-start: 0.75rem;
-    border-inline-start: var(--rail-width, 3px) solid var(--warning);
-  }
-  .pgame-people {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.25rem 0.5rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .pgame-people--list {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-  .pgame-people--list > li + li {
-    border-block-start: 1px solid var(--line);
-  }
-  .pgame-people--inline {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 0.75rem;
-  }
-  .pgame-group--goalies .pgame-people {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pgame-person {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-inline-size: 0;
-    border-radius: var(--radius-control);
-  }
-  .pgame-person--me {
-    background: var(--surface);
-    border-inline-start: var(--rail-width, 3px) solid var(--brand);
-  }
-  .pgame-person__place {
-    flex: none;
-    inline-size: 2.25rem;
-    padding-inline-start: 0.5rem;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .pgame-person__who {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 0.5rem;
-    min-inline-size: 0;
-    min-block-size: 2.75rem;
-    padding-inline: 0.25rem;
-    color: inherit;
-    text-decoration: none;
-    cursor: pointer;
-  }
-  .pgame-person__text {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0 0.4rem;
-    min-inline-size: 0;
-    font-size: var(--text-sm);
-  }
-  .pgame-person__text b {
     overflow-wrap: anywhere;
-    font-weight: var(--weight-strong);
   }
-  .pgame-person--me .pgame-person__text b {
-    color: var(--brand);
+  .pgame-stack,
+  .pgame-skaters {
+    container: report / inline-size;
+    gap: clamp(18px, 2dvw, 28px);
   }
-  .pgame .pgame-person__text i,
-  .pgame .pgame-person__text small {
-    color: var(--dim);
-    font-style: normal;
-    font-size: var(--text-xs);
+  .pgame .player-columns > :only-child {
+    justify-self: center;
+    inline-size: min(100%, 42rem);
   }
+  .pgame .player-columns:empty {
+    display: none;
+  }
+  .pgame-return {
+    padding-block: 0;
+    justify-items: start;
+  }
+  .pgame-return .button {
+    padding-inline: 0;
+    color: var(--accent-ink);
+  }
+  @container player (inline-size < 30rem) {
+    .pgame .player-columns:has(.pgame-mine) {
+      padding-block-start: 10px;
+    }
+    .pgame-mine {
+      gap: 8px;
+    }
+    .pgame-stack:has(
+      > :is(.pgame-published, .player-game-events, .game-announcements)
+    ) {
+      gap: 10px;
+    }
+    .pgame-published .rink-line {
+      min-block-size: max(14rem, 64.7cqi);
+    }
+  }
+  .pgame-mine__bar {
+    gap: 6px;
+    align-items: center;
+  }
+  .pgame-mine__bar .button {
+    padding-inline: 4px;
+    gap: 6px;
+  }
+  @container self (inline-size >= 21rem) {
+    .pgame-mine__bar {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    /* Beside Add note, every label reserves its own check. Changing the
+       confirmed answer must never move a hit area under a finger. */
+    .pgame-mine__bar .answer-control__segment {
+      flex-basis: auto;
+      font-weight: var(--weight-strong);
+    }
+    .pgame-mine__bar .answer-control__segment:not(.is-chosen) {
+      padding-inline: calc(
+        0.25rem +
+        (var(--check-size) + var(--check-gap)) /
+        2
+      );
+    }
+  }
+  .pgame-head,
+  .pgame-opponent h2,
+  .pgame-award,
   .pgame-gap {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    min-block-size: 2.75rem;
-    color: var(--muted);
-    font-size: var(--text-sm);
+    gap: 6px 12px;
+    justify-content: space-between;
   }
-  .pgame .pgame-gap b {
+  .pgame-head,
+  .pgame-opponent h2 {
+    min-block-size: var(--control-height);
+  }
+  .pgame-head .button {
+    padding-inline: 4px;
+    color: var(--accent-ink);
+    gap: 6px;
+  }
+  .pgame-head :where(.button) svg {
+    inline-size: 1.1em;
+    block-size: 1.1em;
+  }
+  .pgame-line,
+  .pgame-who-sees,
+  .pgame-out__names,
+  .pgame-award small,
+  .pgame-head > span:where(:not(.pgame-person__who)) {
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .pgame-line b {
     color: var(--ink);
   }
-  .pgame-person[data-fresh] {
-    animation: pgame-flash 2.4s ease-out 1;
+  .pgame-line {
+    margin-block-start: var(--space-sm);
   }
-
-  /* Bench */
-  .pgame-bench {
-    display: grid;
-    gap: 0;
-    padding: 0.5rem 1rem;
+  .pgame-bare .player-row {
+    padding-inline: 0;
   }
-  .pgame-bench > .pgame-group {
-    padding-block: 0.75rem;
+  .pgame-published > .pgame-head:first-child {
+    min-block-size: 0;
   }
-  .pgame-bench > .pgame-group + .pgame-group {
+  .pgame-published {
     border-block-start: 1px solid var(--line);
+    padding-block-start: 12px;
   }
+  .pgame-published .published-rink {
+    margin-block-start: 12px;
+    gap: 12px;
+  }
+  .pgame-sheet,
+  .pgame-lineup {
+    container: roster / inline-size;
+    overflow-wrap: anywhere;
+  }
+  .pgame-replies .pgame-group {
+    margin-block-start: var(--space);
+  }
+  .pgame-group h3,
+  .pgame-out__title,
+  .pgame-lineup h3 {
+    font-family: var(--body);
+    font-size: var(--text-action);
+    font-weight: var(--weight-strong);
+    color: var(--muted);
+    margin-block-end: 4px;
+  }
+  .pgame-out__title span,
+  .pgame-group h3 > span {
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-strong);
+    color: var(--ink);
+    margin-inline-start: 3px;
+  }
+  .pgame-bench > .pgame-group,
+  .pgame-sheet > .pgame-group + .pgame-group,
+  :where(.pgame-lineup__row) + .pgame-lineup__row {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: 12px;
+  }
+  .pgame-people {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .pgame-person,
+  .pgame-person__who,
+  .pgame-lineup__slot,
   .pgame-out {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    inline-size: 100%;
-    min-block-size: 2.75rem;
+    min-inline-size: 0;
+    gap: 10px;
+    color: inherit;
+    text-align: start;
+    text-decoration: none;
+  }
+  .pgame-person__who,
+  .pgame-lineup__slot {
+    flex: 1;
+    min-block-size: var(--control-height);
+    padding-block: 4px;
+  }
+  .pgame-head .pgame-person__who {
+    flex: 0 1 auto;
+  }
+  .pgame-person__text {
+    display: flex;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+  .pgame-person__text small,
+  .pgame-person__place,
+  .pgame-person__text i,
+  .pgame-lineup__pos {
+    font-style: normal;
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .pgame-person__text small {
+    flex-basis: 100%;
+  }
+  .pgame-lineup__name {
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+  .pgame-gap {
+    justify-content: start;
+    min-block-size: var(--control-height);
+    font-size: var(--text-action);
+  }
+  .pgame-lineup__row {
+    display: grid;
+    gap: 8px 16px;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    padding-block: 10px;
+  }
+  .pgame-lineup__row:last-child {
+    padding-block-end: 0;
+  }
+  .pgame-lineup h3 {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin: 0;
+  }
+  .pgame-lineup h3 span {
+    color: var(--ink);
+  }
+  .pgame-lineup__slots {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @container roster (min-width: 19rem) {
+    .pgame-lineup__row {
+      grid-template-columns: 4rem minmax(0, 1fr);
+    }
+    .pgame-lineup h3 {
+      flex-direction: column;
+      padding-block-start: 12px;
+    }
+  }
+  .pgame-out {
+    width: 100%;
+    min-block-size: var(--control-height);
     padding: 0;
     border: 0;
-    background: none;
-    color: inherit;
+    background: transparent;
     font: inherit;
-    text-align: start;
     cursor: pointer;
   }
   .pgame-out__title {
     flex: none;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
+    margin: 0;
   }
-  .pgame-out__names {
-    flex: 1;
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .pgame-out svg {
-    flex: none;
+  .pgame-out > svg {
     margin-inline-start: auto;
-    inline-size: 1.25rem;
-    block-size: 1.25rem;
-    color: var(--muted);
-    transition: transform 200ms ease;
+    flex: none;
+    inline-size: 18px;
   }
-  .pgame-out[aria-expanded="true"] svg {
-    transform: rotate(180deg);
+  .pgame-out:where([aria-expanded="true"]) > svg {
+    rotate: 180deg;
   }
 
-  /* Final */
-  .pgame-duo {
-    display: grid;
-    gap: 0.75rem;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .pgame-table {
+    table-layout: fixed;
+    font-size: var(--text-action);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
   }
-  .pgame-duo > div {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    min-inline-size: 0;
-  }
-  .pgame-duo p {
-    display: grid;
-    margin: 0;
-    min-inline-size: 0;
-  }
-  .pgame .pgame-duo small {
-    color: var(--dim);
-    font-size: var(--text-xs);
-  }
-  .pgame .pgame-duo b {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-  }
-  .pgame-goals {
-    display: grid;
-    gap: 0.5rem;
-    padding: 1rem;
-  }
-  .pgame-goals ul {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .pgame .pgame-goals li {
-    padding-block: 0.5rem;
-    font-size: var(--text-sm);
-  }
-  .pgame .pgame-goals li + li {
-    border-block-start: 1px solid var(--line);
-  }
-  .pgame-played__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
-  .pgame-played__head h2 {
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
-  }
-  .pgame-played__head h2 span {
-    color: var(--dim);
-    font-weight: normal;
-  }
-  .pgame-played__rows {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .pgame-played__row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    border-radius: var(--radius-control);
-  }
-  .pgame-played__row + .pgame-played__row {
-    border-block-start: 1px solid var(--line);
-  }
-  .pgame-played__row--me {
-    background: var(--surface);
-    border-inline-start: var(--rail-width, 3px) solid var(--brand);
-  }
-  .pgame-played__stat {
-    flex: none;
-    padding-inline-end: 0.5rem;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .pgame-gap3 {
-    display: grid;
-    flex: none;
-    grid-template-columns: repeat(3, 2rem);
-    padding-inline-end: 0.5rem;
-    color: var(--muted);
-    font-size: var(--text-sm);
+  .pgame-table :is(th, td) {
+    padding: 10px 2px;
     text-align: end;
+    white-space: normal;
   }
-  .pgame-gap4 {
-    grid-template-columns: repeat(4, 2rem);
+  .pgame-table :is(td, th:not(:first-child)) {
+    inline-size: clamp(3ch, 11cqi, 3rem);
   }
-  .pgame .pgame-opponent__name {
-    display: block;
-    overflow: hidden;
-    line-height: 2.75rem;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .pgame-table thead th {
+    background: transparent;
   }
-  .pgame .pgame-gap3 b {
-    color: var(--ink);
-    font-weight: var(--weight-strong);
+  .pgame-table th:first-child {
+    padding-inline-start: 0;
+    text-align: start;
   }
-
-  @container attendance (min-width: 33rem) {
-    .pgame-skaters {
-      grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-      gap: 1rem;
+  .pgame-table th:has(.pgame-person__who) {
+    padding-block: 0;
+  }
+  .pgame-table abbr {
+    text-decoration: none;
+  }
+  .pgame-award {
+    justify-content: start;
+    font-size: var(--text-action);
+    padding-block: 6px;
+    border-block-start: 1px solid var(--line);
+  }
+  .pgame-award > svg {
+    color: var(--accent-ink);
+  }
+  .pgame-award > span:last-child {
+    display: grid;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    margin-inline-start: auto;
+  }
+  @container report (inline-size < 16rem) {
+    .pgame-award .pgame-person__who {
+      flex-basis: calc(100% - 3rem);
     }
-    .pgame-skaters .pgame-people {
-      grid-template-columns: minmax(0, 1fr);
+    .pgame-award > :last-child {
+      margin-inline-start: auto;
     }
-    .pgame-skaters .pgame-people > li + li {
-      border-block-start: 1px solid var(--line);
+    .pgame-lineup__slot {
+      flex-wrap: wrap;
     }
-    .pgame-bench {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: 2rem;
+    .pgame-lineup__name {
+      flex-basis: calc(100% - 3rem);
     }
-    .pgame-bench > .pgame-group:nth-child(2) {
-      border-block-start: 0;
+    .pgame-table {
+      font-size: var(--text-sm);
     }
-    .pgame-bench > .pgame-group--out,
-    .pgame-bench > .pgame-group:only-child {
+  }
+  /* Keep the row headers intact when names and four stats cannot share a line. */
+  @container report (inline-size < 15rem) {
+    .pgame-table,
+    .pgame-table tbody {
+      display: block;
+    }
+    .pgame-table thead {
+      position: absolute;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: clip;
+    }
+    .pgame-table tbody tr {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      padding-block: 8px;
+    }
+    .pgame-opponent .pgame-table tbody tr {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .pgame-table tbody th:first-child {
       grid-column: 1 / -1;
     }
-  }
-  @media (min-width: 64rem) {
-    .pgame:has(> :nth-child(2)) {
-      grid-template-columns: minmax(22rem, 40%) minmax(0, 1fr);
-      gap: 1.5rem;
+    .pgame-table tbody td {
+      display: grid;
+      inline-size: auto;
+      padding: 0;
+      text-align: start;
     }
-    .pgame__head:only-child {
-      inline-size: min(100%, 36rem);
-      justify-self: center;
-    }
-  }
-
-  /* Lineup */
-  .pgame-lineup {
-    display: grid;
-  }
-  .pgame-lineup__row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0.75rem;
-    animation: pgame-fade 0.35s ease-out calc(var(--k, 0) * 0.05s) backwards;
-  }
-  .pgame-lineup__row + .pgame-lineup__row {
-    border-block-start: 1px solid var(--line);
-  }
-  .pgame-lineup__row--me {
-    background: var(--surface);
-    border-inline-start: var(--rail-width, 3px) solid var(--brand);
-  }
-  .pgame .pgame-lineup__row h3 {
-    display: flex;
-    flex: none;
-    flex-direction: column;
-    inline-size: 4rem;
-    margin: 0;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-  }
-  .pgame .pgame-lineup__row h3 span {
-    color: var(--brand);
-    font-weight: normal;
-  }
-  .pgame-lineup__slots {
-    display: grid;
-    flex: 1;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    min-inline-size: 0;
-  }
-  .pgame-lineup__slots--pair {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .pgame-lineup__slots--goalie {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pgame-lineup__slot {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.125rem;
-    min-inline-size: 0;
-    min-block-size: 2.75rem;
-    padding-block: 0.125rem;
-    color: inherit;
-    text-align: center;
-    text-decoration: none;
-    cursor: pointer;
-  }
-  .pgame-lineup__name {
-    max-inline-size: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-  }
-  .pgame-lineup__slot[aria-current] .pgame-lineup__name {
-    color: var(--brand);
-  }
-  .pgame-lineup__pos {
-    color: var(--dim);
-    font-style: normal;
-    font-size: var(--text-xs);
-  }
-
-  /* Goals by period */
-  .pgame-timeline {
-    display: grid;
-    gap: 0.75rem;
-    padding: 1rem;
-  }
-  .pgame .pgame-timeline h2 {
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
-  }
-  .pgame-timeline__periods {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: 0.5rem;
-  }
-  .pgame-timeline__periods > div {
-    min-inline-size: 0;
-    animation: pgame-rise 0.35s ease-out calc(var(--k, 0) * 0.15s) backwards;
-  }
-  .pgame .pgame-timeline h3 {
-    margin: 0 0 0.5rem;
-    padding-block-end: 0.25rem;
-    border-block-end: 3px solid var(--line);
-    color: var(--dim);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
-  }
-  .pgame .pgame-timeline ol {
-    display: grid;
-    gap: 0.5rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .pgame-timeline__goal {
-    display: grid;
-    justify-items: center;
-    gap: 0.125rem;
-    min-inline-size: 0;
-    text-align: center;
-  }
-  .pgame-timeline__name {
-    max-inline-size: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-sm);
-  }
-  .pgame-timeline__time {
-    max-inline-size: 100%;
-    color: var(--dim);
-    font-size: var(--text-xs);
-  }
-
-  @keyframes pgame-rise {
-    from {
-      opacity: 0;
-      transform: translateY(0.5rem);
+    .pgame-table tbody td::before {
+      content: attr(data-label);
+      color: var(--muted);
+      font-size: var(--text-xs);
     }
   }
-
-  @keyframes pgame-fade {
-    from {
-      opacity: 0;
+  @media (hover: hover) {
+    .pgame-lineup__slot:hover b,
+    a.pgame-person__who:hover b,
+    .pgame-out:hover .pgame-out__title {
+      text-decoration: underline;
     }
   }
-
-  @keyframes pgame-flash {
-    0% {
-      background: var(--accent);
-      opacity: 0.6;
-    }
-    100% {
-      background: var(--surface);
-      opacity: 1;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .pgame-headcount .nr-headcount__bar > i,
-    .pgame-out svg {
-      transition: none;
-    }
-    .pgame-person[data-fresh],
-    .pgame-lineup__row,
-    .pgame-timeline__periods > div {
-      animation: none;
+  @media (prefers-reduced-motion: no-preference) {
+    .pgame-person[data-fresh] .jersey-disc {
+      animation: nr-receipt var(--motion-receipt) var(--motion-ease);
     }
   }
 }

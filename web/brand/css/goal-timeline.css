@@ -1,0 +1,65 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer components {
+  .goal-timeline {
+    container: scoring / inline-size;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .goal-timeline ol {
+    list-style: none;
+    margin: var(--space-sm) 0 0;
+    padding: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .goal-timeline li {
+    padding-block: 12px;
+  }
+  .goal-timeline li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .goal-timeline__row {
+    display: grid;
+    grid-template-columns: 1.7rem auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px clamp(6px, 3cqi, 12px);
+  }
+  .goal-timeline__period,
+  .goal-timeline__names small {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .goal-timeline__period {
+    font-weight: var(--weight-strong);
+  }
+  .goal-timeline__names {
+    display: grid;
+    gap: 2px;
+  }
+  .goal-timeline__time {
+    text-align: end;
+  }
+  .goal-timeline
+    ol:not(:has(.jersey-disc:not(.jersey-disc--blank)))
+    .jersey-disc {
+    display: none;
+  }
+  @container scoring (inline-size >= 15rem) {
+    .goal-timeline
+      ol:not(:has(.jersey-disc:not(.jersey-disc--blank)))
+      .goal-timeline__row {
+      grid-template-columns: 1.7rem minmax(0, 1fr) auto;
+    }
+  }
+  @container scoring (inline-size < 15rem) {
+    .goal-timeline__row {
+      grid-template-columns: auto 1fr auto;
+    }
+    .goal-timeline__names {
+      grid-column: 1 / -1;
+    }
+    .goal-timeline__time {
+      grid-area: 1 / 3;
+    }
+  }
+}

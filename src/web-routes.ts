@@ -1,5 +1,18 @@
-import { APP_NAMES, appMarkPath } from "./core/app-names.ts";
-import { ownerOf, publicUrl } from "./hosts.ts";
+import {
+  APP_DEFAULT_ACCENTS,
+  APP_NAMES,
+  APP_THEME,
+  interfaceMarkPath,
+} from "./core/app-names.ts";
+import {
+  entryApp,
+  SWEATER,
+  SWEATER_BODY,
+  type SweaterProps,
+  sweaterFor,
+} from "./core/sweater.ts";
+import { palette, THEMES, type Theme, themeColor } from "./core/theme.ts";
+import { publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { avatarUrl } from "./protocol.ts";
 import { cleanServerName } from "./server-name.ts";
@@ -75,18 +88,68 @@ const entryServer = (server: ServerBrand | undefined) => {
   return `<div class="entry-server">${icon}<span>${escapeHtml(name)}</span></div>`;
 };
 type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
-const shell = (
-  title: string,
-  body: string,
-  status: number,
+/** The same local artwork as Home. The account host needs no client bundle. */
+function sweater(props: SweaterProps) {
+  const art = sweaterFor(props);
+  const detail =
+    art.side === "front"
+      ? `<image href="${art.mark}" x="160" y="219" width="128" height="128"/>`
+      : `<text x="224" y="193"${art.width ? ` textLength="${art.width}"` : ""} lengthAdjust="spacingAndGlyphs">${escapeHtml(art.label)}</text>${art.digits.map(({ x, href }) => `<use href="${href}" x="${x}" y="218"/>`).join("")}`;
+  return `<div class="sweater-rack"><svg class="sweater" data-kit="${art.kit}" viewBox="0 0 448 480" aria-hidden="true">
+    <defs>
+      <clipPath id="cut"><path d="${SWEATER_BODY}"/></clipPath>
+      <pattern id="knit" width="5" height="5.8" patternUnits="userSpaceOnUse"><use href="${SWEATER}#knit"/></pattern>
+    </defs>
+    <use href="${SWEATER}#body"/>
+    <path class="sweater-body" d="${SWEATER_BODY}"/>
+    <g clip-path="url(#cut)"><use href="${SWEATER}#panels"/><path d="M85 67h279v406H85Z" fill="url(#knit)" opacity=".5"/></g>
+    <use href="${SWEATER}#tag"/>
+    <use href="${SWEATER}#${art.side}"/>
+    <g class="sweater-stitches">${detail}</g>
+  </svg></div>`;
+}
+
+function shell({
+  title,
+  actions,
+  status = 200,
   heading = `<h1>${title}</h1>`,
-  origin?: string,
-) => {
+  origin,
+  server,
+  theme = "app",
+  ...art
+}: SweaterProps & {
+  title: string;
+  actions: string;
+  status?: number;
+  heading?: string;
+  origin?: string;
+  server?: ServerBrand;
+  theme?: Theme;
+}) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
-  const header = `<header class="site-top"><div class="site-wrap"><a class="site-lockup" href="${site("/")}"><img src="/brand/four-reverse.svg" alt="" width="32" height="32"><span>Sharpen</span></a></div></header>`;
-  const footer = `<footer class="site-foot"><div class="site-wrap"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></div></footer>`;
+  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${interfaceMarkPath("launcher", "snow")}" alt="" width="30" height="30"><span>Sharpen</span></a>${entryServer(server)}${status === 200 ? themeButton : ""}</header>`;
+  const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
   return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="same-origin"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f161c"><title>${title} · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><meta name="color-scheme" content="dark"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/access.css"><body class="access-page"><a class="skip-link" href="#main">Skip to content</a><div class="access-surface">${header}<main id="main" class="entry" tabindex="-1"><section class="entry-card">${heading}${body}</section></main>${footer}</div></body></html>`,
+    `<!doctype html><html lang="en" data-product="${art.app ?? "launcher"}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="referrer" content="same-origin">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="${APP_THEME}"><title>${title} · Sharpen</title>
+    <link rel="icon" type="image/png" sizes="16x16" href="/app-icons/launcher/16.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/app-icons/launcher/32.png">
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/app-icons/launcher/favicon.svg">
+    <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/launcher/180.png">
+    <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/access.css"></head>
+    <body class="access-page"><a class="skip-link" href="#main">Skip to content</a>
+    <div class="access-surface">
+      <div class="wardrobe">${header}${sweater(art)}</div>
+      <div class="entry-content">
+        <main id="main" class="entry-body" tabindex="-1">${heading}<div class="access-actions">${actions}</div></main>
+        ${footer}
+      </div>
+    </div>${status === 200 ? themePicker(theme) : ""}</body></html>`,
     {
       status,
       headers: {
@@ -95,12 +158,55 @@ const shell = (
       },
     },
   );
-};
+}
 const login = (next: string) =>
   `/auth/discord?next=${encodeURIComponent(next)}`;
+const icon = (
+  action: "apps" | "profile" | "logout" | "palette" | "close" | "check",
+) =>
+  `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><use href="/entry/actions.svg#${action}"/></svg>`;
+/** Every account page gets the same cacheable CSS, without inline styles
+ * or a private palette. Team color follows the app until a roster loads. */
+function accessPalettes() {
+  function colors(fill: string) {
+    return Object.entries(palette(fill))
+      .map(([name, value]) => `--palette${name.slice(1)}:${value}`)
+      .join(";");
+  }
+  const swatch = (fill: string) =>
+    `--swatch:${fill};--swatch-edge:${palette(fill)["--primary-edge"]}`;
+  const defaults = Object.entries(APP_DEFAULT_ACCENTS).map(
+    ([app, fill]) =>
+      `:root[data-product="${app}"]{${swatch(fill)};${colors(fill)}}`,
+  );
+  const overrides = (["lime", "teal"] as const).map((choice) => {
+    const fill = themeColor("launcher", choice);
+    return `:root[data-product][data-theme="${choice}"]{${colors(fill)}}
+      #theme-picker [value="${choice}"]{${swatch(fill)}}`;
+  });
+  return `@layer tokens {@media screen {${defaults.join("")}${overrides.join("")}}}`;
+}
+export const accessThemeStyles = accessPalettes();
+
+const themeButton = `<button class="button button--quiet theme-trigger" type="button" aria-label="Theme picker" aria-haspopup="dialog" id="theme-open" commandfor="theme-picker" command="show-modal">${icon("palette")}Theme</button>`;
+
+/** Each button is a complete form submission. Closing a native dialog
+ * leaves form controls intact, so there must be no unsaved radio draft. */
+function themePicker(choice: Theme) {
+  const options = Object.entries(THEMES).map(([value, label]) => {
+    const selected = value === choice;
+    return `<button type="submit" class="theme-option" name="theme" value="${value}" aria-pressed="${selected}"${selected ? " autofocus" : ""}><span class="theme-swatch"></span>${label}${selected ? icon("check") : ""}</button>`;
+  });
+  return `<dialog id="theme-picker" class="choice-dialog" aria-labelledby="theme-title" closedby="any">
+    <header class="choice-heading"><h2 id="theme-title">Theme picker</h2>
+    <button class="button button--quiet icon-button" aria-label="Close" type="button" commandfor="theme-picker" command="close">${icon("close")}</button></header>
+    <form class="theme-form" method="post">${options.join("")}</form>
+  </dialog>`;
+}
+
 const signOut = (token?: string) =>
   token
-    ? `<div class="access-actions"><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${token}"><button class="button button--secondary" type="submit">Sign out</button></form></div>`
+    ? `<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(token)}"><button class="button button--quiet" type="submit">${icon("logout")}Sign out</button></form>`
     : "";
 /** Discord's logo, for the one button that starts Discord sign-in. */
 const DISCORD_MARK =
@@ -115,24 +221,18 @@ export function signInPage(
   next = DEFAULT_RETURN,
   server?: ServerBrand,
   origin?: string,
+  theme?: Theme,
 ) {
-  const role = ownerOf(next);
-  const app =
-    role === "admin"
-      ? "dashboard"
-      : role === "player" || role === "gameday" || role === "sharpening"
-        ? role
-        : undefined;
+  const app = entryApp(next);
   const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
-  return shell(
+  return shell({
     title,
-    `${entryServer(server)}<div class="access-actions">${signInMethods.map((action) => action(next)).join("")}</div>`,
-    200,
-    app
-      ? `<div class="entry-person"><img src="${appMarkPath(app)}" alt="" width="36" height="36"><h1>${title}</h1></div>`
-      : undefined,
+    theme,
+    app,
+    heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
+    actions: signInMethods.map((action) => action(next)).join(""),
     origin,
-  );
+  });
 }
 /** The auth host's account page links back to the person's app list. */
 export function signedInPage(
@@ -143,33 +243,45 @@ export function signedInPage(
     csrf: string;
   },
   origin: string,
-  account?: { identity?: PlayerIdentity; guild?: string },
+  account?: { identity?: PlayerIdentity; guild?: string; server?: ServerBrand },
+  theme?: Theme,
 ) {
-  const { identity, guild } = account ?? {};
+  const { identity, guild, server } = account ?? {};
   const name = escapeHtml(identity?.name || session.name);
   const jersey = identity?.number
     ? ` <span class="entry-number">#${escapeHtml(identity.number)}</span>`
     : "";
-  const apps = escapeHtml(
-    publicUrl(withGuild("/apps?from=app", guild), origin),
-  );
-  return shell(
-    `Signed in as ${name}`,
-    `<a class="button button--primary" href="${apps}">Open my apps</a>${signOut(session.csrf)}`,
-    200,
-    `<div class="entry-person"><img class="entry-avatar" src="${avatarUrl(session.id, session.avatar)}" width="44" height="44" alt=""><h1>${name}${jersey}</h1></div>`,
+  const avatar = identity
+    ? ""
+    : `<img class="entry-avatar" src="${escapeHtml(avatarUrl(session.id, session.avatar))}" width="44" height="44" alt="">`;
+  const scoped = (path: string) =>
+    escapeHtml(publicUrl(withGuild(path, guild), origin));
+  const profile = guild
+    ? `<a class="button button--secondary" href="${scoped("/apps/player/profile")}">${icon("profile")}My profile</a>`
+    : "";
+  return shell({
+    title: `Signed in as ${name}`,
+    theme,
+    heading: `<div class="entry-person">${avatar}<h1>${name}${jersey}</h1></div>`,
+    actions: `<a class="button button--primary" href="${scoped("/apps?from=app")}">${icon("apps")}Open my apps</a>${profile}${signOut(session.csrf)}`,
     origin,
-  );
+    server,
+    guild,
+    identity,
+  });
 }
+const homeAction = (origin?: string) =>
+  `<a class="button button--primary" href="${origin ? publicUrl("/", origin) : "/"}">Home</a>`;
+
 /** The page for a failure nobody planned for. */
-export function errorPage(origin?: string) {
-  return shell(
-    "Something went wrong",
-    `<div class="access-actions"><a class="button button--primary" href="${origin ? publicUrl("/", origin) : "/"}">Home</a></div>`,
-    500,
-    undefined,
+export function errorPage(origin?: string, theme?: Theme) {
+  return shell({
+    title: "Something went wrong",
+    theme,
+    status: 500,
+    actions: homeAction(origin),
     origin,
-  );
+  });
 }
 export function accessError(
   kind: AccessError,
@@ -177,6 +289,7 @@ export function accessError(
   next = DEFAULT_RETURN,
   signOutToken?: string,
   origin?: string,
+  theme?: Theme,
 ) {
   const title = {
     expired: "Sign in again",
@@ -185,21 +298,21 @@ export function accessError(
     setup: "Sign-in unavailable",
     missing: "Page not found",
   }[kind];
-  if (kind === "missing" || kind === "setup") {
-    const home = origin ? publicUrl("/", origin) : "/";
-    return shell(
-      title,
-      `<div class="access-actions"><a class="button button--primary" href="${kind === "missing" ? home : login(next)}">${kind === "missing" ? "Home" : "Try again"}</a></div>${signOut(signOutToken)}`,
-      status,
-      undefined,
-      origin,
-    );
-  }
-  return shell(
+  const action =
+    kind === "missing"
+      ? homeAction(origin)
+      : kind === "setup"
+        ? `<a class="button button--primary" href="${login(next)}">Try again</a>`
+        : discordAction(
+            next,
+            kind === "expired" ? "Sign in with Discord" : "Try again",
+          );
+  return shell({
     title,
-    `<div class="access-actions">${discordAction(next, kind === "expired" ? "Sign in with Discord" : "Try again")}</div>${signOut(signOutToken)}`,
+    theme,
     status,
-    undefined,
+    app: entryApp(next),
+    actions: action + signOut(signOutToken),
     origin,
-  );
+  });
 }

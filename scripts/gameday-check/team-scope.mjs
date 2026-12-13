@@ -61,10 +61,9 @@ export async function run(h, size) {
       });
     });
     await page.goto(home("t2"));
-    const red = page.locator(".gd-choice", { hasText: "Red Team" });
-    const blue = page.locator(".gd-choice", { hasText: "Blue Team" });
+    const red = page.getByRole("button", { name: "Team: Red Team" });
     await page.getByText("Hawks", { exact: true }).waitFor();
-    assert.equal(await red.getAttribute("aria-pressed"), "true");
+    await red.waitFor();
     assert.deepEqual(
       [...new Set(reads)],
       ["t2"],
@@ -78,7 +77,7 @@ export async function run(h, size) {
     await back(page).click();
     await page.waitForURL(home("t2"));
     await page.getByText("Hawks", { exact: true }).waitFor();
-    await blue.click();
+    await switchTo(page, "Blue Team");
     await page.getByText("Wolves", { exact: true }).waitFor();
     await page.goto(url("/g2"));
     await page.getByRole("heading", { name: "Red Team vs Hawks" }).waitFor();
@@ -95,7 +94,7 @@ export async function run(h, size) {
     await page.goto(home("missing"));
     await page.getByText("Team not found.").waitFor();
     assert.deepEqual(reads, []);
-    await page.getByRole("link", { name: "Back to Home" }).click();
+    await page.getByRole("link", { name: "Back to Game day" }).click();
     await page.getByText("Wolves", { exact: true }).waitFor();
     await t.context.close();
   }
@@ -137,7 +136,7 @@ export async function run(h, size) {
     await page.goto(find("g2"));
     await page.getByText("Game not found.").waitFor();
     assert.ok(!seats.some(([, id]) => id === "g2"));
-    await page.getByRole("link", { name: "Back to Home" }).click();
+    await page.getByRole("link", { name: "Back to Game day" }).click();
     await page.waitForURL(home("t1"));
     await t.context.close();
   }
@@ -154,29 +153,35 @@ export async function run(h, size) {
     await page.getByRole("button", { name: "Retry" }).click();
     await page.getByText("Wolves", { exact: true }).waitFor();
 
-    let failure = "home";
+    let failure = "games";
     const fail = (route) =>
       route.fulfill({ status: 503, json: { error: "Unavailable." } });
-    await page.route(`${origin}/api/gameday/home**`, (route) =>
-      failure === "home" ? fail(route) : route.fallback(),
+    await page.route(`${origin}/api/gameday/calendar**`, (route) =>
+      failure === "games" ? fail(route) : route.fallback(),
     );
     await page.route(`${origin}/api/gameday/bench/events**`, (route) =>
       failure === "events" ? fail(route) : route.fallback(),
     );
     await page.goto(`${url("/team/games")}&team=t1`);
     const failurePanel = page.locator(".failure");
-    await failurePanel.getByText("Unavailable.").waitFor();
+    await failurePanel.getByText("Couldn’t load games.").waitFor();
     await noOverflow(t, "games unavailable");
     await shot(t, "scope-games-unavailable");
-    failure = "events";
+    failure = "";
     await failurePanel.getByRole("button", { name: "Retry" }).click();
+    await page.locator(".calendar-link").getByText("Wolves").waitFor();
+    failure = "events";
+    await page.reload();
+    await page.locator(".calendar-link").getByText("Wolves").waitFor();
     await failurePanel.getByText("Couldn’t load events.").waitFor();
     await noOverflow(t, "events unavailable");
     await shot(t, "scope-events-unavailable");
     failure = "";
     await failurePanel.getByRole("button", { name: "Retry" }).click();
     await failurePanel.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("button", { name: "Add event" }).waitFor();
+    await page.keyboard.press("Escape");
     await back(page).click();
     await page.waitForURL(home("t1"));
     await t.context.close();
@@ -192,7 +197,7 @@ export async function run(h, size) {
         json: { error: "Teams is off.", code: "teams-off" },
       }),
     );
-    await page.route(`${origin}/api/gameday/home**`, (route) => {
+    await page.route(`${origin}/api/gameday/calendar**`, (route) => {
       dependent++;
       return route.fallback();
     });
@@ -200,7 +205,7 @@ export async function run(h, size) {
     await page.getByText("Teams is off.").waitFor();
     assert.equal(dependent, 0);
     assert.equal(
-      await page.getByRole("button", { name: "Add game" }).count(),
+      await page.getByRole("button", { name: "Add", exact: true }).count(),
       0,
     );
     await t.context.close();

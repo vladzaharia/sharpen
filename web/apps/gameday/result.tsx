@@ -46,21 +46,23 @@ export function shownResult(game: Game, ops: { payload: object }[]) {
 }
 
 /** Whether a Captain or Alternate may enter the score now: the game started and the league has not reported one. */
-export const mayEnter = (game: Game) =>
+export const mayEnter = (game: Game, nowMs: number) =>
   game.kind !== "practice" &&
   game.status !== "cancelled" &&
   game.status !== "postponed" &&
-  game.startsAt * 1000 <= Date.now() &&
+  game.startsAt * 1000 <= nowMs &&
   game.result?.source !== "league";
 
 /** The wrap-up's result line: the score in words and the way to enter or edit it; it keeps its height whatever it holds. */
 export function ResultRow({
   game,
+  nowMs,
   ops,
   online,
   send,
 }: {
   game: Game;
+  nowMs: number;
   ops: { payload: object }[];
   online: boolean;
   send: Send;
@@ -68,7 +70,7 @@ export function ResultRow({
   const [open, setOpen] = useState(false);
   const { queued, saved } = shownResult(game, ops);
   const review = reviews(game);
-  const may = mayEnter(game);
+  const may = mayEnter(game, nowMs);
   if (game.kind === "practice") return null;
   const words = queued
     ? `${Number(queued.goalsFor)}–${Number(queued.goalsAgainst)}`
@@ -77,8 +79,8 @@ export function ResultRow({
   return (
     <>
       <div className="gd-result" data-tour="gd-result">
-        <span className="gd-result-line">
-          <strong>{words ?? "No result"}</strong>
+        <div className="gd-result-line">
+          <h2>{words ?? "No result"}</h2>
           {!queued && saved?.unofficial && <small>{UNOFFICIAL}</small>}
           {queued &&
             (online ? (
@@ -90,7 +92,7 @@ export function ResultRow({
             ) : (
               <small>{ALERT_NOT_SAVED}</small>
             ))}
-        </span>
+        </div>
         {(may || review.length > 0) && (
           <Button onClick={() => setOpen(true)}>
             {may ? resultAction(scored) : RESULT_REVIEW}

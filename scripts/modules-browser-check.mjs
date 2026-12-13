@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import {
+  officeBar,
+  officeDestinations,
+  officeLink,
+  openMore,
+} from "./office-navigation.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -20,7 +26,8 @@ fixture.equipment ??= {
   exclusive: false,
 };
 const guild = "100000000000000002";
-const server = { id: guild, name: "North Shore" };
+const longClub = "International Hockey Academy of the Pacific Northwest";
+const second = { id: "100000000000000009", name: "Harbor Hockey" };
 const ALL = ["team", "sharpening", "stick-puck"];
 await fs.mkdir(output, { recursive: true });
 
@@ -60,7 +67,14 @@ try {
     ["desktop", 1440, 1000],
   ]) {
     const compact = width <= 850;
-    async function scenario(label, role, enabledModules, body) {
+    async function scenario(
+      label,
+      role,
+      enabledModules,
+      body,
+      name = "North Shore",
+    ) {
+      const server = { id: guild, name };
       let who = roles[role];
       const context = await browser.newContext({
         viewport: { width, height },
@@ -94,6 +108,7 @@ try {
           : role === "captain"
             ? [{ ...server, ...staff, member: true }]
             : [];
+      if (label.endsWith("-schedule")) listing.push({ ...second, ...staff });
       const actor = { id: "100000000000000010", name: "Vlad" };
       page.on("request", (request) => {
         const { pathname } = new URL(request.url());
@@ -251,8 +266,11 @@ try {
             enabledModules,
             ...grants(),
             settings: grants().operator || grants().manager,
-            guildId: guild,
-            server,
+            guildId: new URL(r.request().url()).searchParams.get("guild"),
+            server:
+              new URL(r.request().url()).searchParams.get("guild") === second.id
+                ? second
+                : server,
             csrf: fixture.csrf,
             teams: [],
             hollows: [],
@@ -322,32 +340,18 @@ try {
           fullPage: true,
         });
       };
-      const menuLinks = async () => {
-        const menu = page.getByRole("button", { name: "Menu", exact: true });
-        const more = page.getByRole("button", { name: "More", exact: true });
-        // The operator's phone shell: tab bar links, then the More sheet.
-        if (width <= 720 && (await more.count())) {
-          const tabs = await page
-            .getByRole("navigation", { name: "Dashboard", exact: true })
-            .getByRole("link")
-            .allTextContents();
-          await more.click();
-          const rest = await page
-            .getByRole("dialog", { name: "More", exact: true })
-            .getByRole("link")
-            .allTextContents();
-          await page.keyboard.press("Escape");
-          return [...tabs, ...rest].map((text) => text.trim());
-        }
-        if (compact && (await menu.count())) await menu.click();
-        const links = await page.getByRole("link").allTextContents();
-        if (compact && (await menu.count()))
-          await page.keyboard.press("Escape");
-        return links.map((text) => text.trim());
-      };
+      const menuLinks = () => officeDestinations(page);
       const openHome = async (path) => {
-        const brand = page.locator(".brand:visible, .utility-brand:visible");
-        await brand.and(page.locator(`[href^="${path}?"]`)).click();
+        await officeBar(page).waitFor();
+        const destination = await officeLink(
+          page,
+          path === "/settings" ? "Settings" : "Overview",
+        );
+        assert.equal(
+          new URL(await destination.getAttribute("href"), origin).pathname,
+          path,
+        );
+        await destination.click();
         await page.waitForURL(
           (url) =>
             url.pathname === path && url.searchParams.get("guild") === guild,
@@ -382,6 +386,48 @@ try {
         }
       });
 
+    if (size === "desktop")
+      await scenario(
+        "rink-midnight",
+        "sharpener",
+        ["sharpening"],
+        async ({ page, reads, shot }) => {
+          const timeZone = "America/Toronto";
+          const enabledModules = ["sharpening"];
+          const settings = { ...fixture.settings, timeZone };
+          const session = {
+            ...fixture.sessions[0],
+            startsAt: Date.parse("2030-01-07T08:00:00-05:00") / 1000,
+          };
+          await page.route(`${origin}/api/settings**`, (r) =>
+            r.fulfill({ json: { scope: "posts", settings, enabledModules } }),
+          );
+          await page.route(`${origin}/api/dashboard**`, (r) =>
+            r.fulfill({
+              json: {
+                ...fixture,
+                settings,
+                enabledModules,
+                sessions: [session],
+              },
+            }),
+          );
+          await page.clock.install({
+            time: new Date("2030-01-06T23:58:00-05:00"),
+          });
+          await page.goto(`${origin}/dashboard?guild=${guild}`);
+          const sessionTime = page.locator(".sport-session");
+          await sessionTime.getByText(/^Tomorrow · 8/).waitFor();
+          await page.clock.fastForward(2 * 60_000);
+          await sessionTime.getByText(/^Today · 8/).waitFor();
+          assert.equal(
+            reads.some((path) => path.startsWith("/api/team/")),
+            false,
+          );
+          await shot("today");
+        },
+      );
+
     const scheduleButton = (page) =>
       page.getByRole("button", { name: "Schedule", exact: true });
     const noPrivateWork = async (page) => {
@@ -404,12 +450,29 @@ try {
         role,
         ALL,
         async ({ page, reads, writes, shot, menuLinks }) => {
+          // The dashboard should keep every tab in place while the team overview loads.
+          const held = Promise.withResolvers();
+          if (role === "manager")
+            await page.route(
+              `${origin}/api/team/overview?**`,
+              async (route) => {
+                await held.promise;
+                await route.fallback();
+              },
+            );
           await page.goto(`${origin}/dashboard?guild=${guild}`);
           if (role === "manager") {
+            const tabs = page
+              .getByRole("navigation", { name: "Dashboard", exact: true })
+              .getByRole("link");
+            await tabs.first().waitFor();
+            const before = await tabs.allTextContents();
+            held.resolve();
             await page
               .getByRole("heading", { name: "Overview", exact: true })
               .waitFor();
             await page.getByText("No game scheduled.").waitFor();
+            assert.deepEqual(await tabs.allTextContents(), before);
             assert.equal(reads.includes("/api/dashboard"), false);
             const links = await menuLinks();
             for (const name of [
@@ -456,18 +519,54 @@ try {
                 `${size} organizer sees ${name}`,
               );
           }
-          await scheduleButton(page).click();
-          const dialog = page.getByRole("dialog", { name: "Schedule session" });
-          await dialog.locator('[name="description"]').fill("Open skate");
-          await dialog.locator('[name="date"]').fill("2030-02-03");
-          await dialog.locator('[name="time"]').fill("18:00");
-          await dialog.locator('[name="slots"]').fill("5");
+          await shot("start");
+          await page
+            .getByRole("button", { name: "Import", exact: true })
+            .click();
+          const importing = page.getByRole("dialog", {
+            name: "Import schedule",
+          });
+          await importing.waitFor();
+          await page.keyboard.press("Escape");
+          await importing.waitFor({ state: "hidden" });
+          const form = page.getByRole("form", { name: "Schedule session" });
+          const buttons = form.locator(".schedule-days button");
+          assert.equal(await buttons.count(), 7);
+          for (const button of await buttons.all()) {
+            const box = await button.boundingBox();
+            assert.ok(box.width >= 44 && box.height >= 44, JSON.stringify(box));
+          }
+          const date = buttons.nth(2);
+          await date.click();
+          const input = (name) => form.locator(`[name="${name}"]`);
+          assert.ok(await input("date").inputValue());
+          assert.equal(await date.getAttribute("aria-pressed"), "true");
+          await input("description").fill("Open skate");
+          await input("date").fill("2030-02-03");
+          await input("time").fill("18:00");
+          await input("slots").fill("5");
+          // A refused schedule must leave all fields in place for a correction.
+          await page.route(
+            `${origin}/api/action**`,
+            (route) =>
+              route.fulfill({
+                status: 400,
+                json: { error: "Choose a Discord channel." },
+              }),
+            { times: 1 },
+          );
+          await scheduleButton(form).click();
+          await form.getByText("Choose a Discord channel.").waitFor();
+          assert.equal(await input("description").inputValue(), "Open skate");
+          assert.equal(await input("date").inputValue(), "2030-02-03");
+          assert.equal(await input("time").inputValue(), "18:00");
+          assert.equal(await input("slots").inputValue(), "5");
+          await shot("refused");
           const refreshed = page.waitForResponse(
             (response) => new URL(response.url()).pathname === "/api/dashboard",
           );
-          await scheduleButton(dialog).click();
+          await scheduleButton(form).click();
           await refreshed;
-          await dialog.waitFor({ state: "hidden" });
           await page
             .getByRole("status")
             .filter({ hasText: "1 session scheduled." })
@@ -476,6 +575,25 @@ try {
           assert.equal(writes[0].sessions[0].slots, 5);
           await noPrivateWork(page);
           await shot("receipt");
+          assert.equal(await input("description").inputValue(), "");
+          await input("description").fill("North Shore practice");
+          await page
+            .getByRole("button", { name: "Switch server, North Shore" })
+            .click();
+          await page
+            .getByRole("dialog", { name: "Switch server" })
+            .getByRole("button", { name: second.name })
+            .click();
+          await page.waitForURL(
+            (url) => url.searchParams.get("guild") === second.id,
+          );
+          await page
+            .getByRole("button", { name: "Switch server, Harbor Hockey" })
+            .waitFor();
+          await form.waitFor();
+          assert.equal(await input("description").inputValue(), "");
+          assert.equal(await page.getByText("1 session scheduled.").count(), 0);
+          await noPrivateWork(page);
         },
       );
     }
@@ -484,7 +602,7 @@ try {
         "legacy-mixed",
         "mixed",
         ALL,
-        async ({ page, changeRole, reads, shot }) => {
+        async ({ page, changeRole, reads, shot, menuLinks }) => {
           // An old scheduler-only listing must not override the mixed grants on the profile.
           await page.goto(`${origin}/sessions?guild=${guild}`);
           await scheduleButton(page).waitFor();
@@ -493,15 +611,19 @@ try {
             name: "Dashboard",
             exact: true,
           });
+          const mixed = await menuLinks();
           for (const name of ["Settings", "Games", "Scan"])
-            await menu.getByRole("link", { name, exact: true }).waitFor();
+            assert.ok(mixed.includes(name));
           await shot("sessions");
-          const refresh = page.getByRole("button", {
-            name: "Refresh",
-            exact: true,
-          });
+          const refresh = async () => {
+            const sheet = await openMore(page);
+            await sheet
+              .getByRole("button", { name: "Refresh", exact: true })
+              .click();
+            await sheet.waitFor({ state: "hidden" });
+          };
           changeRole("sharpener");
-          await refresh.click();
+          await refresh();
           await scheduleButton(page).waitFor({ state: "detached" });
           await page.locator(".session-row").first().waitFor();
           assert.equal(
@@ -511,13 +633,13 @@ try {
             0,
           );
           changeRole("organizer");
-          await refresh.click();
+          await refresh();
           await scheduleButton(page).waitFor();
           await noPrivateWork(page);
           await shot("revoked");
           changeRole("player");
           const before = reads.length;
-          await refresh.click();
+          await refresh();
           await page
             .getByRole("heading", { name: "My profile", exact: true })
             .waitFor();
@@ -536,9 +658,7 @@ try {
             name: "Dashboard",
             exact: true,
           });
-          await menu
-            .getByRole("link", { name: "Settings", exact: true })
-            .click();
+          await (await officeLink(page, "Settings")).click();
           await page
             .getByRole("button", { name: "Turn on Sharpening" })
             .waitFor();
@@ -582,13 +702,7 @@ try {
       // From the profile page the manager has no URL to type: the menu leads to Settings.
       await page.goto(`${origin}/profile?guild=${guild}`);
       await page.getByRole("link", { name: "Front Office" }).first().waitFor();
-      // A phone opens More or Menu, by shell.
-      for (const label of ["More", "Menu"]) {
-        const trigger = page.getByRole("button", { name: label, exact: true });
-        if (compact && (await trigger.count())) await trigger.click();
-      }
-      const link = page.getByRole("link", { name: "Settings", exact: true });
-      await (compact ? link.last() : link.first()).click();
+      await (await officeLink(page, "Settings")).click();
       await page.waitForURL((url) => url.pathname === "/settings");
       await page.getByRole("button", { name: "Turn off Sharpening" }).waitFor();
       assert.deepEqual(
@@ -623,7 +737,7 @@ try {
       await shot("settings");
     });
 
-    // The brand link goes to the first page this manager may use.
+    // Navigation exposes the first page this manager may use.
     await scenario(
       "manager-home",
       "manager",
@@ -725,6 +839,12 @@ try {
             `${size} ${state}: time or score`,
           );
           await page.getByText("Locker room 3").waitFor();
+          await page.getByText("Dark jersey").waitFor();
+          await page.getByText("Home · Kirkland Rink 2").waitFor();
+          assert.doesNotMatch(
+            await page.locator(".game-toolbar").textContent(),
+            /\b(Home|Away)\b/,
+          );
           await shot("page");
           if (enter) {
             // The shared result form: both score fields, how it ended, Save in the footer, nothing wider than the screen.
@@ -807,6 +927,68 @@ try {
         },
       );
 
+    await scenario(
+      "manager-all-off",
+      "manager",
+      [],
+      async ({ page, reads, shot, menuLinks }) => {
+        if (size === "phone") {
+          await page.setViewportSize({ width: 320, height: 568 });
+          await page.route(`${origin}/api/apps**`, (route) =>
+            route.fulfill({
+              json: {
+                apps: [
+                  {
+                    id: "player",
+                    servers: [{ guildId: guild, identity: { number: "00" } }],
+                  },
+                ],
+              },
+            }),
+          );
+        }
+        await page.goto(`${origin}/dashboard?guild=${guild}`);
+        await page.getByText("No modules enabled.", { exact: true }).waitFor();
+        if (size === "phone") {
+          await page
+            .locator(".app-identity")
+            .getByText("00", { exact: true })
+            .waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          const name = page.locator(".header-team > span");
+          assert.equal(await name.textContent(), longClub);
+          assert.ok(
+            await name.evaluate((node) => {
+              const word = document.createRange();
+              word.setStart(node.firstChild, 0);
+              word.setEnd(node.firstChild, node.textContent.indexOf(" "));
+              const bounds = word.getBoundingClientRect();
+              return (
+                word.getClientRects().length === 1 &&
+                bounds.width <= node.clientWidth
+              );
+            }),
+            "The first word fits beside jersey 00",
+          );
+        }
+        assert.deepEqual((await menuLinks()).sort(), [
+          "Settings",
+          "Sync history",
+        ]);
+        await shot("overview");
+        await page
+          .getByRole("link", { name: "Open settings", exact: true })
+          .click();
+        const enable = page.getByRole("button", {
+          name: "Turn on Sharpening",
+          exact: true,
+        });
+        await enable.waitFor();
+        assert.ok(await enable.isDisabled());
+        assert.equal(reads.includes("/api/dashboard"), false);
+      },
+      longClub,
+    );
     await scenario(
       "administrator-all-off",
       "administrator",

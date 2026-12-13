@@ -1,0 +1,204 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .gd-work:has(> .gd-game-links) {
+    padding-block-start: 0;
+    gap: clamp(10px, 1dvw, 16px);
+  }
+  .gd-game-links,
+  .gd-rail {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .gd-game-links {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .gd-game-links a,
+  .gd-details-link {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-block-size: var(--control-height);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+  }
+  .gd-details-link svg,
+  .gd-game-links a svg {
+    color: var(--muted);
+    flex: none;
+  }
+  .gd-details-link,
+  .gd-game-links :where(a) > span {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .gd-game-links a:hover,
+  .gd-details-link:hover {
+    text-decoration: underline;
+  }
+  .gd-rail {
+    max-inline-size: 52rem;
+    inline-size: 100%;
+    margin-inline: auto;
+    justify-content: center;
+  }
+  .gd-rail .gd-details-link {
+    flex: 0 0 auto;
+  }
+  .gd-full-lineup,
+  .gd-information :is(a, .gd-mvp > svg) {
+    color: var(--accent-ink);
+  }
+  .gd-full-lineup {
+    font-size: var(--text-action);
+    font-weight: var(--weight-strong);
+  }
+  .gd-lineup footer {
+    min-block-size: 0;
+  }
+  @container rally (inline-size < 26rem) {
+    .gd-rail .gd-details-link {
+      max-inline-size: 4rem;
+    }
+    .gd-rail .gd-details-link svg {
+      display: none;
+    }
+  }
+  @container rally (inline-size < 22rem) {
+    .gd-game-links a svg {
+      display: none;
+    }
+    .gd-game-links {
+      column-gap: var(--space-xs);
+    }
+    .gd-game-links a,
+    .gd-rail .gd-details-link,
+    .gd-rail .gd-steps strong {
+      font-size: var(--text-xs);
+    }
+    .gd-rail .gd-details-link {
+      max-inline-size: 3rem;
+    }
+  }
+  @container rally (inline-size < 19rem) {
+    .gd-rail {
+      flex-wrap: wrap;
+    }
+    .gd-rail .gd-details-link {
+      max-inline-size: none;
+    }
+    .gd-game-links {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .gd-game-links > :last-child {
+      justify-self: start;
+    }
+    .gd-game-links a {
+      flex-wrap: wrap;
+    }
+  }
+  @container rally (inline-size >= 38rem) {
+    .gd-game-links {
+      justify-content: start;
+      gap: clamp(var(--space), 4dvw, 3.25rem);
+    }
+    .gd-game-links a {
+      font-size: var(--text-action);
+    }
+    .gd-game-links > :last-child {
+      margin-inline-start: auto;
+    }
+  }
+  @container rally (inline-size >= 48rem) {
+    .gd-information[data-aside]:not(:has(> .gd-aside:empty)) {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    }
+  }
+  .gd-information {
+    overflow-wrap: anywhere;
+  }
+  .gd-information > :is(.gd-main, .gd-aside) {
+    gap: clamp(22px, 2.4dvw, 32px);
+  }
+  .gd-information h2,
+  .gd-game-note p {
+    margin: 0;
+  }
+  .gd-formation,
+  .gd-game-note,
+  .gd-scout,
+  .gd-info-attendance {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+  .gd-formation > :not(header, .published-lineup, ul) {
+    justify-self: start;
+  }
+  .gd-game-note p {
+    white-space: pre-wrap;
+  }
+  .gd-scout h2,
+  .gd-mvp,
+  .gd-info-penalties {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: center;
+  }
+  .gd-scout h2 {
+    flex-wrap: wrap;
+  }
+  .gd-scout table {
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .gd-scout :is(th, td) {
+    text-align: end;
+    padding-block: 10px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .gd-scout th:first-child {
+    text-align: start;
+  }
+  .gd-scout th[scope="row"] {
+    font-weight: var(--weight-regular);
+  }
+  .gd-scout td:last-child {
+    font-weight: var(--weight-strong);
+  }
+  .gd-scout thead,
+  .gd-info-penalties > span {
+    color: var(--muted);
+  }
+  .gd-scout :is(td, th:not(:first-child)) {
+    inline-size: 12%;
+  }
+  .gd-card-link {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    min-block-size: var(--control-height);
+  }
+  .gd-info-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    min-inline-size: 0;
+  }
+  .gd-mvp > ul {
+    flex: 1;
+  }
+  .gd-mvp,
+  .gd-info-list > li:not(:last-child) {
+    border-block-end: 1px solid var(--rule);
+  }
+  .gd-info-penalties {
+    justify-content: space-between;
+  }
+}

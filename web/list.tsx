@@ -53,19 +53,23 @@ export function RowList({
   cells: RowCells;
   children: ReactNode;
 }) {
-  const wide = [
-    cells.check && "1.1rem",
-    cells.lead && "32px",
+  // Subgrid charges row padding to the outer tracks. Let each track
+  // reserve its content as well, including a plate at larger text sizes.
+  const columns = [
+    cells.check && "minmax(44px, max-content)",
+    cells.lead && "minmax(32px, max-content)",
     "minmax(0, 1fr)",
+  ];
+  const wide = [
+    ...columns,
     cells.badge && "auto",
     cells.action && "auto",
-    cells.last && "var(--control-height)",
+    cells.last && "minmax(var(--control-height), max-content)",
   ].filter(Boolean);
   const narrow = [
-    cells.check && "1.1rem",
-    cells.lead && "32px",
-    "minmax(0, 1fr)",
-    cells.last && "var(--control-height)",
+    ...columns,
+    cells.last &&
+      "minmax(var(--list-end-width, var(--control-height)), max-content)",
   ].filter(Boolean);
   const textColumn = 1 + (cells.check ? 1 : 0) + (cells.lead ? 1 : 0);
   return (
@@ -109,8 +113,12 @@ export function ListRow({
   name: ReactNode;
   /** The one dim line under the name. */
   meta?: ReactNode;
-  open?: ReactElement<{ className?: string; children?: ReactNode }>;
-  check?: ReactNode;
+  open?: ReactElement<{
+    className?: string;
+    children?: ReactNode;
+    "aria-describedby"?: string;
+  }>;
+  check?: ReactElement<{ id?: string }>;
   lead?: ReactNode;
   badge?: ReactNode;
   action?: ReactNode;
@@ -121,20 +129,33 @@ export function ListRow({
 }) {
   const cells = useContext(Cells);
   const metaId = useId();
+  const checkId = check?.props.id ?? `${metaId}-check`;
   const title = <span className="list-row__name">{name}</span>;
   return (
     // biome-ignore lint/a11y/noRedundantRoles: list-style none drops list semantics in Safari
     <li role="listitem" className={`list-row ${className}`} data-tour={tour}>
-      {cells.check && <span className="list-row__check">{check}</span>}
+      {cells.check &&
+        (check ? (
+          <label className="list-row__check" htmlFor={checkId}>
+            {cloneElement(check, { id: checkId })}
+          </label>
+        ) : (
+          <span className="list-row__check" />
+        ))}
       {cells.lead && <span className="list-row__lead">{lead}</span>}
       <span className="list-row__text">
         {open
           ? cloneElement(
               open,
               {
-                className: "list-row__open",
-                ...(meta ? { "aria-describedby": metaId } : {}),
-              } as { className: string },
+                className: ["list-row__open", open.props.className]
+                  .filter(Boolean)
+                  .join(" "),
+                "aria-describedby":
+                  [open.props["aria-describedby"], meta && metaId]
+                    .filter(Boolean)
+                    .join(" ") || undefined,
+              },
               title,
             )
           : title}

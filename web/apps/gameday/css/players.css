@@ -3,7 +3,7 @@
   .gd-players,
   .gd-subs,
   .gd-find {
-    inline-size: min(39rem, 100%);
+    inline-size: 100%;
   }
   /* In the lineup it sits under the lineup panels and is as wide as they are. */
   .player-panel + .gd-find {
@@ -43,16 +43,10 @@
     font-weight: normal;
   }
   .gd-players .player-row[data-me] {
-    box-shadow: inset 4px 0 0 var(--accent);
+    border-inline-start: 4px solid var(--accent);
   }
   .gd-players .player-row[data-me] strong {
     font-weight: 700;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .gd-stagger > .player-row {
-      animation: gd-rise var(--gd-slow) var(--gd-ease) both;
-      animation-delay: calc(var(--at, 0) * 30ms);
-    }
   }
   .gd-marks {
     flex: none;

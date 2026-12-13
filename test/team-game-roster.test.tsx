@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { rinkLines } from "../web/brand";
 import { GameSummary, started } from "../web/team/game";
 import {
   answerGroups,
@@ -140,6 +141,35 @@ describe("who's in", () => {
   });
 });
 
+describe("rinks by line", () => {
+  it("leaves sparse lines unpaired and keeps the only goalie on the ice", () => {
+    const rink = rinkLines(["L1C", "L3W2", "P1R", "G1", "SC1", "S2"], 3);
+    expect(rink.options).toEqual([
+      { number: 1, label: "Line 1" },
+      { number: 3, label: "Line 3" },
+    ]);
+    expect([...rink.positions]).toEqual([
+      ["L3W2", "RW"],
+      ["G1", "G"],
+    ]);
+  });
+  it("uses the actual numbers for pairs and multiple goalies and resets a removed selection", () => {
+    const rink = rinkLines(["P2L", "P2R", "G3", "G2"], 1);
+    expect(rink.line).toBe(2);
+    expect(rink.options.map(({ label }) => label)).toEqual([
+      "Pair 2",
+      "Goalie 3",
+    ]);
+    expect([...rink.positions]).toEqual([
+      ["P2L", "LD"],
+      ["P2R", "RD"],
+      ["G2", "G"],
+    ]);
+    expect([...rinkLines(["G2"]).positions]).toEqual([["G2", "G"]]);
+    expect(rinkLines(["UN1", "SC2", "S1"]).positions.size).toBe(0);
+  });
+});
+
 describe("lineup", () => {
   const lineup = {
     at: 1,
@@ -248,6 +278,7 @@ describe("game page fixes", () => {
   it("counts a game as started at its start time and not before", () => {
     expect(started(STARTS, STARTS)).toBe(true);
     expect(started(STARTS, STARTS - 1)).toBe(false);
-    expect(html({})).toContain("No result");
+    expect(html({})).toContain("Started");
+    expect(html({ ends_at: STARTS + 3600 })).toContain("Awaiting result");
   });
 });

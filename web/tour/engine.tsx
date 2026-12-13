@@ -390,7 +390,9 @@ export default function TourEngine({
           height: rect.height + 2 * SPOT_PAD,
         }),
         layer: round(layer.current.getBoundingClientRect()),
-        height: Math.ceil(card.current.offsetHeight),
+        height:
+          card.current.offsetHeight +
+          Math.max(0, card.current.scrollHeight - card.current.clientHeight),
       };
       if (
         previous &&
@@ -407,12 +409,19 @@ export default function TourEngine({
         left: next.spot.left - left,
         top: next.spot.top - top,
       });
-      const placed = placeCard(clearOf(next.layer), next.spot, next.height);
+      const placed = placeCard(
+        clearOf(next.layer),
+        next.spot,
+        next.height,
+        18 *
+          Number.parseFloat(
+            getComputedStyle(document.documentElement).fontSize,
+          ),
+      );
       setPlace({ ...placed, left: placed.left - left, top: placed.top - top });
     };
     const watching = follow(measure, pageEnv());
     if (card.current) watching.observe(card.current);
-    watching.observe(document.documentElement);
     measure();
     return () => {
       clearTimeout(lost);
@@ -430,7 +439,8 @@ export default function TourEngine({
     )
       return;
     focusedStep.current = state.index;
-    heading.current?.focus();
+    if (card.current) card.current.scrollTop = 0;
+    heading.current?.focus({ preventScroll: true });
   }, [place, state.phase, state.hidden, state.index]);
 
   // The card stays up, marked busy, while the next step is sought: no flash of the bare page,
@@ -450,7 +460,13 @@ export default function TourEngine({
   const busy = !showing;
   const { n, of } = view;
   const cardStyle: CSSProperties = place
-    ? { left: place.left, top: place.top, inlineSize: place.width }
+    ? {
+        left: place.left,
+        top: place.top,
+        inlineSize: place.width,
+        maxBlockSize: place.maxHeight,
+        overflowY: place.maxHeight !== undefined ? "auto" : undefined,
+      }
     : { left: 0, top: 0, visibility: "hidden" };
   return createPortal(
     <>
@@ -497,6 +513,9 @@ export default function TourEngine({
           <footer className="coach-footer">
             <span id={positionId} className="coach-position">
               {TOUR_COPY.position(n, of)}
+              <span aria-hidden>
+                <i style={{ transform: `scaleX(${n / of})` }} />
+              </span>
             </span>
             {view.back && (
               <Button

@@ -1690,4 +1690,56 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "team-0046-game-events",
+    run(sql) {
+      for (const [name, column] of [
+        ["game_id", "TEXT REFERENCES games(id) ON DELETE SET NULL"],
+        ["linked_starts_at", "INTEGER"],
+      ] as const)
+        if (
+          !sql
+            .exec(
+              "SELECT 1 FROM pragma_table_info('team_events') WHERE name = ?",
+              name,
+            )
+            .toArray().length
+        )
+          sql.exec(`ALTER TABLE team_events ADD COLUMN ${name} ${column}`);
+      sql.exec(`
+        CREATE INDEX IF NOT EXISTS team_events_by_game ON team_events (game_id, starts_at);
+        -- A true deletion leaves the gathering and its replies in place.
+        CREATE TRIGGER IF NOT EXISTS team_event_detached AFTER UPDATE OF game_id ON team_events
+          WHEN OLD.game_id IS NOT NULL AND NEW.game_id IS NULL AND NEW.version = OLD.version
+          BEGIN UPDATE team_events SET linked_starts_at = NULL, version = version + 1 WHERE id = NEW.id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_event_in AFTER INSERT ON team_events WHEN NEW.game_id IS NOT NULL
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_event_up AFTER UPDATE ON team_events
+          WHEN OLD.game_id IS NOT NULL OR NEW.game_id IS NOT NULL
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id IN (OLD.game_id, NEW.game_id); END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_event_del AFTER DELETE ON team_events WHEN OLD.game_id IS NOT NULL
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = OLD.game_id; END;
+      `);
+    },
+  },
+  {
+    name: "team-0047-game-announcements",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS game_announcements (
+          id TEXT PRIMARY KEY, team_id TEXT NOT NULL,
+          game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+          text TEXT CHECK (length(text) BETWEEN 1 AND 300),
+          created_at INTEGER NOT NULL, created_by TEXT NOT NULL,
+          updated_at INTEGER NOT NULL, updated_by TEXT NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1, change_number INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS game_announcements_by_game ON game_announcements (game_id, updated_at, change_number);
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_announcement_in AFTER INSERT ON game_announcements
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_announcement_up AFTER UPDATE ON game_announcements
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id IN (OLD.game_id,NEW.game_id); END;
+      `);
+    },
+  },
 ];

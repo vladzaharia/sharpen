@@ -6,6 +6,7 @@ import type {
   PlayerGame,
   PlayerGames,
   PlayerHome,
+  PlayerIce,
   PlayerMe,
   PlayerProfile,
   PlayerRules,
@@ -16,24 +17,21 @@ import type {
 } from "../../../src/player/views";
 import type { Duty } from "../../../src/team/duties";
 import { ApiError, get, workspaceKey } from "../../client";
+import { clockForRead, type ServerClock } from "../../session-clock";
 import { useMutationPost } from "../../use-write";
 
 export type * from "../../../src/player/views";
 
 /** Every read carries the session's CSRF token and the server it answered for. */
-export type Read<T> = T & { csrf: string; guildId: string };
+export type Read<T> = T & {
+  csrf: string;
+  guildId: string;
+  serverClock?: ServerClock;
+};
 
 const csrfFor = new Map<string, string>();
-/** When each server instant arrived, by that instant, so a clock offset is measured at the response and not at render. */
-const arrivals = new Map<number, number>();
-export const arrivedAt = (serverNow: number) => arrivals.get(serverNow);
 const remember = <T extends { csrf: string; guildId: string }>(payload: T) => {
   csrfFor.set(payload.guildId, payload.csrf);
-  const now = (payload as { now?: unknown }).now;
-  if (typeof now === "number") {
-    arrivals.set(now, Date.now());
-    if (arrivals.size > 64) arrivals.delete(arrivals.keys().next().value ?? 0);
-  }
   return payload;
 };
 
@@ -42,8 +40,11 @@ const root = (guild: string) => [...workspaceKey(guild), "player"] as const;
 export const homeQuery = (guild: string) =>
   queryOptions({
     queryKey: [...root(guild), "home"],
-    queryFn: ({ signal }) =>
-      get<Read<PlayerHome>>("/api/player", { guild, signal }).then(remember),
+    queryFn: (query) =>
+      get<Read<PlayerHome>>("/api/player", { guild, signal: query.signal })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
   });
 
 export type GamesParams = {
@@ -54,22 +55,28 @@ export type GamesParams = {
 export const gamesQuery = (guild: string, params: GamesParams) =>
   queryOptions({
     queryKey: [...root(guild), "games", params],
-    queryFn: ({ signal }) =>
+    queryFn: (query) =>
       get<Read<PlayerGames>>("/api/player/games", {
         guild,
-        signal,
+        signal: query.signal,
         values: { ...params },
-      }).then(remember),
+      })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
   });
 
 export const gameQuery = (guild: string, id: string) =>
   queryOptions({
     queryKey: [...root(guild), "game", id],
-    queryFn: ({ signal }) =>
+    queryFn: (query) =>
       get<Read<PlayerGame>>(`/api/player/games/${encodeURIComponent(id)}`, {
         guild,
-        signal,
-      }).then(remember),
+        signal: query.signal,
+      })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
   });
 
 export const personQuery = (guild: string, id: string) =>
@@ -101,22 +108,51 @@ export type ScheduleParams = {
 export const scheduleQuery = (guild: string, params: ScheduleParams = {}) =>
   queryOptions({
     queryKey: [...root(guild), "schedule", params],
-    queryFn: ({ signal }) =>
+    // A different month reuses this mounted observer. Revalidate its grants
+    // even if we visited it recently and it is still in the query cache.
+    staleTime: 0,
+    queryFn: (query) =>
       get<Read<PlayerSchedule>>("/api/player/schedule", {
         guild,
-        signal,
+        signal: query.signal,
         values: { ...params },
-      }).then(remember),
+      })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
+  });
+
+export const iceQuery = (
+  guild: string,
+  { from, to }: { from: string; to: string },
+) =>
+  queryOptions({
+    queryKey: [...root(guild), "ice", { from, to }],
+    staleTime: 0,
+    queryFn: (query) =>
+      get<Read<PlayerIce>>("/api/player/ice", {
+        guild,
+        signal: query.signal,
+        values: { from, to },
+      })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
+    refetchOnMount: "always",
+    retry: false,
   });
 
 export const sharpeningQuery = (guild: string) =>
   queryOptions({
     queryKey: [...root(guild), "sharpening"],
-    queryFn: ({ signal }) =>
+    queryFn: (query) =>
       get<Read<PlayerSharpening>>("/api/player/sharpening", {
         guild,
-        signal,
-      }).then(remember),
+        signal: query.signal,
+      })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
   });
 
 /** The rules that match the words typed, closest titles first; every rule when none are typed. */
@@ -198,7 +234,11 @@ export type Actions = {
     result: { passed: true };
   };
   "event-answer": {
-    body: { eventId: string; answer: AnswerStatus };
+    body: {
+      eventId: string;
+      answer: AnswerStatus;
+      expectedVersion?: number | null;
+    };
     result: {
       answer: {
         eventId: string;
@@ -260,7 +300,14 @@ export type Actions = {
       currentHollow?: string;
       changeConfirmed?: boolean;
     };
-    result: { reserved: { sessionId: string; slot: number; hollow: string } };
+    result: {
+      reserved: {
+        sessionId: string;
+        slot: number | null;
+        hollow: string;
+        at?: number | null;
+      };
+    };
   };
   "cancel-reservation": {
     body: { sessionId: string; slot?: number };
@@ -300,7 +347,13 @@ export type Outcome<T> =
   | { ok: false; kind: "changed"; message: string }
   /** Dropping out of a published lineup spot: ask, then send again with `confirmed: true`. */
   | { ok: false; kind: "confirm"; message: string }
-  | { ok: false; kind: "failed"; message: string; field?: string };
+  | {
+      ok: false;
+      kind: "failed";
+      message: string;
+      field?: string;
+      status?: number;
+    };
 
 export const ANSWERS_CHANGED = "Answers changed.";
 
@@ -316,9 +369,14 @@ export function useAct(guild: string) {
       key: string,
       action: A,
       body: Actions[A]["body"],
+      feedbackScope: string,
     ): Promise<Outcome<Actions[A]["result"]>> => {
       try {
-        const data = await send<Actions[A]["result"]>({ ...body, action }, key);
+        const data = await send<Actions[A]["result"]>(
+          { ...body, action },
+          key,
+          feedbackScope,
+        );
         return { ok: true, data };
       } catch (error) {
         if (!(error instanceof ApiError))
@@ -332,6 +390,7 @@ export function useAct(guild: string) {
           kind: "failed",
           message: error.message,
           field: error.field,
+          status: error.status,
         };
       }
     },

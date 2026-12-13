@@ -61,15 +61,12 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .gd-sub[data-moved] {
-      animation: gd-moved 900ms var(--gd-ease) both;
+      animation: gd-moved var(--gd-slow) var(--gd-ease);
     }
   }
   @keyframes gd-moved {
     from {
-      background: var(--raised);
-    }
-    to {
-      background: transparent;
+      background: var(--selected);
     }
   }
   .gd-find-mode {
@@ -117,14 +114,27 @@
   .gd-find-foot {
     min-block-size: calc(var(--control-height) + 1.5rem);
   }
-  .gd-find-foot .gd-ask-line {
-    flex: 1;
-  }
   .gd-who[data-up] strong {
     font-weight: 700;
   }
-  .gd-who .gd-ask-end {
-    padding-inline-end: 0.85rem;
+  .gd-find-sheet .gd-find-mode {
+    padding-inline: 0;
+    padding-block-start: 0;
+  }
+  .gd-find-sheet .layer-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+  .gd-find-sheet .layer-footer > .button--primary {
+    flex: 1 1 100%;
+  }
+  .gd-find-sheet .player-group {
+    padding-inline: 0;
+  }
+  .gd-find-sheet .gd-who:not(:has(.gd-who-place)) .player-row-label {
+    padding-inline-start: 0;
   }
   .gd-ask-line {
     display: grid;
@@ -133,6 +143,12 @@
   }
   .gd-ask-line small {
     color: var(--muted);
+  }
+  .gd-find-foot .gd-ask-line {
+    flex: 1;
+  }
+  :where(.gd-who) .gd-ask-end {
+    padding-inline-end: 0.85rem;
   }
   .gd-ask-end {
     flex: none;

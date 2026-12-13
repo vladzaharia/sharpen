@@ -1,3 +1,4 @@
+import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
@@ -9,7 +10,13 @@ import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { APPEAL_HANDLERS } from "./appeal-discord";
-import { rankRoles } from "./card";
+import {
+  type CardGame,
+  GAME_SQL,
+  gameExtrasRows,
+  rankRoles,
+  versus,
+} from "./card";
 import {
   disciplineAlert,
   dmAppealSent,
@@ -24,6 +31,7 @@ import {
   ME_GAME_HANDLERS,
   nextGame,
 } from "./game-discord";
+import { GAME_EXTRAS_HANDLERS } from "./game-extras-discord";
 import { alertSync } from "./league/discord";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
 import { noThanks } from "./offer-discord";
@@ -91,6 +99,7 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     const handler =
       (arg ? ANSWER_FOR[action] : undefined) ??
       GAME_HANDLERS[action] ??
+      GAME_EXTRAS_HANDLERS[action] ??
       MANAGE_HANDLERS[action] ??
       SUB_HANDLERS[action];
     if (!handler) throw unknownControl();
@@ -251,18 +260,64 @@ const teamsLinkRow = (manager: boolean): MessageRows[number] => ({
   ],
 });
 
+const TEAM_PAGE = 25;
+function teamPicker(
+  teams: MemberTeam[],
+  shown: MemberTeam,
+  requested?: string,
+): MessageRows {
+  if (teams.length < 2) return [];
+  const pages = Math.ceil(teams.length / TEAM_PAGE);
+  const page =
+    requested && /^\d+$/.test(requested)
+      ? Math.min(Number(requested), pages - 1)
+      : Math.floor(teams.indexOf(shown) / TEAM_PAGE);
+  const offset = page * TEAM_PAGE;
+  const select = new StringSelectMenuBuilder()
+    .setCustomId("tm:me:-:team")
+    .setPlaceholder("Choose a team")
+    .addOptions(
+      teams.slice(offset, offset + TEAM_PAGE).map((team) => ({
+        label: team.name.slice(0, 100),
+        value: team.id,
+        default: team === shown,
+      })),
+    );
+  const rows: MessageRows = [{ type: 1, components: [select.toJSON()] }];
+  const go = (n: number, label: string) =>
+    new ButtonBuilder()
+      .setStyle(2)
+      .setLabel(label)
+      .setCustomId(`tm:me:${shown.id}:team:${n}`)
+      .toJSON();
+  if (pages > 1)
+    rows.push({
+      type: 1,
+      components: [
+        ...(page > 0 ? [go(page - 1, "Previous teams")] : []),
+        ...(page + 1 < pages ? [go(page + 1, "Next teams")] : []),
+      ],
+    });
+  return rows;
+}
+
 /** `/team`: the next game of the member's team with its answer buttons; with several teams, a select picks which. */
 function teamCommand(
   core: Core,
   actor: Actor,
   manager: boolean,
   picked?: string,
+  page?: string,
 ) {
   const teams = memberTeams(core, actor);
-  const shown = teams.find((team) => team.id === picked) ?? teams[0];
+  const shown = picked ? teams.find((team) => team.id === picked) : teams[0];
   if (!shown)
     return privateMessage(
-      richMessage("No team access yet", [], [teamsLinkRow(manager)]),
+      richMessage(
+        picked ? "Team unavailable" : "No team access yet",
+        [],
+        [teamsLinkRow(manager)],
+      ),
     );
   const sql = core.storage.sql;
   const personId = personOf(sql, actor.id);
@@ -271,44 +326,39 @@ function teamCommand(
     : null;
   const writes = rank === "captain" || rank === "alternate";
   const next = nextGame(sql, shown.id, actor, writes);
-  const select: MessageRows =
-    teams.length > 1
-      ? [
-          {
-            type: 1,
-            components: [
-              {
-                type: 3,
-                custom_id: "tm:me:-:team",
-                options: teams.map((team) => ({
-                  label: team.name.slice(0, 100),
-                  value: team.id,
-                  default: team.id === shown.id,
-                })),
-              },
-            ],
-          },
-        ]
-      : [];
+  // Keep the team’s latest game reachable after puck drop even without a posted card.
+  const recent = next
+    ? undefined
+    : sql
+        .exec<CardGame>(
+          `${GAME_SQL} WHERE games.team_id = ? AND games.archived_at IS NULL ORDER BY games.starts_at DESC, games.id LIMIT 1`,
+          shown.id,
+        )
+        .toArray()[0];
+  const game = next?.game ?? recent;
+  const rows = teamPicker(teams, shown, page);
+  if (next) rows.push(...next.rows);
+  else if (writes)
+    rows.push({ type: 1, components: [addGameButton(shown.id)] });
+  if (game) rows.push(...gameExtrasRows(core, game.id));
+  if (!rows.length) rows.push(teamsLinkRow(manager));
   return privateMessage(
-    richMessage(teamTitle(shown), next ? next.lines : ["No games yet"], [
-      ...select,
-      ...(next
-        ? next.rows
-        : writes
-          ? [{ type: 1 as const, components: [addGameButton(shown.id)] }]
-          : [teamsLinkRow(manager)]),
-    ]),
+    richMessage(
+      teamTitle(shown),
+      next?.lines ??
+        (recent
+          ? [`${escapeMarkdown(versus(recent))} · <t:${recent.starts_at}:f>`]
+          : ["No games yet"]),
+      rows,
+    ),
   );
 }
 
 /** The team select of `/team`: the same message for the team picked, in place. */
-function pickTeam({ core, i, actor, access }: TeamContext) {
-  const [value] = (i.data as { values?: string[] } | undefined)?.values ?? [];
-  return {
-    type: 7,
-    data: teamCommand(core, actor, access.manager, value).data,
-  };
+function pickTeam({ core, i, actor, access, target }: TeamContext) {
+  const picked = target.subject === "-" ? i.data?.values?.[0] : target.subject;
+  const reply = teamCommand(core, actor, access.manager, picked, target.arg);
+  return (i.message?.flags ?? 0) & 64 ? { type: 7, data: reply.data } : reply;
 }
 
 /** Every `tm:` interaction and `/team`, in a server or (with `dm`) in a direct message. */
