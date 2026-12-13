@@ -316,6 +316,36 @@ try {
         "Guides",
         `${label}: navigation`,
       );
+      if (reduce) {
+        // Snow marks need their usual dark ground even on a white Canvas.
+        // Links and focus rings must still follow the system palette.
+        const bar = await page
+          .locator(".top")
+          .evaluate((el) => getComputedStyle(el).backgroundColor);
+        await page.emulateMedia({
+          forcedColors: "active",
+          colorScheme: "light",
+        });
+        for (const selector of [".lockup img", ".role-link img"]) {
+          const marks = page.locator(selector);
+          assert.ok(await marks.count(), `${label}: ${selector}`);
+          const failures = await marks.evaluateAll(
+            (images, ground) =>
+              images
+                .filter(
+                  (image) =>
+                    !image.naturalWidth ||
+                    getComputedStyle(image).backgroundColor !== ground ||
+                    getComputedStyle(image.parentElement).forcedColorAdjust !==
+                      "auto",
+                )
+                .map((image) => image.src),
+            bar,
+          );
+          assert.deepEqual(failures, [], `${label}: forced-color marks`);
+        }
+        await capture(page, `contrast-${width}-home`);
+      }
       assert.deepEqual(problems, [], `${label}: ${problems.join("; ")}`);
       await context.close();
     }

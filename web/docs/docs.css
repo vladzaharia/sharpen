@@ -420,6 +420,11 @@ html:not([data-guides]) .code { padding-inline-end: 8px; }
   :is(.side,.toc)::backdrop { animation: guide-veil var(--motion-veil); }
 }
 @media (forced-colors: active) {
+  /* Match the app header without overriding the link or its focus ring. */
+  img[src^="/app-icons/"][src$="/snow.svg"] {
+    forced-color-adjust: none;
+    background: var(--bar);
+  }
   .side a[aria-current=page] { outline: 2px solid Highlight; }
   .toc li a:is(:target-current,[aria-current]) { border-color: Highlight; }
 }
