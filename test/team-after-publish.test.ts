@@ -6,6 +6,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { moduleWake } from "../src/core/delivery";
 import type { Core, Module, Post } from "../src/core/module";
+import { jerseyEmoji } from "../src/emojis";
 import { ALERT_POSTS, alertRef, detectAlerts } from "../src/team/alerts";
 import { autoPublish, autoPublishWakes } from "../src/team/auto-publish";
 import { answer, answerOf } from "../src/team/availability";
@@ -1151,16 +1152,17 @@ describe("over the maximum, subs and stale views", () => {
     );
     const stale = await open(g);
     const tab = await send(click(`tm:game:${g}:lineup`));
-    const guest = await inServer(
-      (sql) =>
-        sql
-          .exec<{ name: string }>(
-            "SELECT name FROM people WHERE id = ?",
-            ids[0],
-          )
-          .one().name,
+    const guest = await inServer((sql) =>
+      sql
+        .exec<{ name: string; number: string }>(
+          "SELECT name, number FROM people WHERE id = ?",
+          ids[0],
+        )
+        .one(),
     );
-    expect(tab).toMatch(new RegExp(`Suggested scratch · \\d+ ${guest}\\\\n`));
+    expect(tab).toContain(
+      `Suggested scratch · ${jerseyEmoji(guest.number)} ${guest.name}\\n`,
+    );
     await reply(g, ids[2] as string, "out");
     expect(await press(g, `scratch:${stale}`)).toContain("Lineup changed");
     expect((await roster(g))?.slots.some((s) => s.slot.startsWith("SC"))).toBe(

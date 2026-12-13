@@ -8,7 +8,12 @@ import {
   requestReconfirm,
 } from "../src/team/availability";
 import { cardMessage, lineupLines, rowName } from "../src/team/card";
-import { type DmGame, gameDayMessage } from "../src/team/dm-messages";
+import {
+  type DmGame,
+  gameDayMessage,
+  lineupChangedMessage,
+  movedUpMessage,
+} from "../src/team/dm-messages";
 import {
   deleteGame,
   type GameRow,
@@ -851,6 +856,23 @@ describe("lineup publish", () => {
     const spot = await slotOf(g, ids[0] as string);
     expect(await dm(ids[0] as string)).toContain(`Line ${spot?.[1]} · `);
     expect(await dm(ids[10] as string)).toContain("starting goalie");
+    const [late] = await players(g, C);
+    const absent = await inServer((sql) =>
+      publishedSpot(sql, g, late as string),
+    );
+    expect(absent).toBeNull();
+    for (const words of [
+      await dm(late as string),
+      text(movedUpMessage(row, guildId, undefined, absent)),
+    ]) {
+      expect(words).toContain("No published spot");
+      expect(words).not.toContain(textEmoji("roster_scratch"));
+      expect(words).not.toContain("You're out of the lineup");
+    }
+    // A lineup change naming an actual removal keeps its own wording.
+    expect(
+      text(lineupChangedMessage(row, guildId, undefined, null, true)),
+    ).toContain("You're out of the lineup");
   });
 });
 
