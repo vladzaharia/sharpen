@@ -32,7 +32,14 @@ export function nameFocusGuards(
 // openings already have Base UI's previously focused element.
 let pressed: HTMLElement | undefined;
 export function trackLayerOpener() {
+  const forget = () => {
+    pressed = undefined;
+  };
   const remember = (event: MouseEvent) => {
+    // A second activation can precede the next frame. Base UI can also
+    // forward a click to a native input within the *same* activation.
+    if (!event.detail && !event.isTrusted) return;
+    forget();
     if (!event.detail || !(event.target instanceof Element)) return;
     const trigger = event.target.closest<HTMLElement>(
       'button, a[href], [role="button"]',
@@ -43,8 +50,10 @@ export function trackLayerOpener() {
       if (pressed === trigger) pressed = undefined;
     });
   };
+  document.addEventListener("keydown", forget, true);
   document.addEventListener("click", remember, true);
   return () => {
+    document.removeEventListener("keydown", forget, true);
     document.removeEventListener("click", remember, true);
     pressed = undefined;
   };
