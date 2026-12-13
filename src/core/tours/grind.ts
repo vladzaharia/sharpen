@@ -1,5 +1,221 @@
-import type { TourDescriptor } from "../tours";
+import type { TourDescriptor, TourStep } from "../tours";
 
-export const GRIND_PAGES = {} as const;
+const bench = "/apps/sharpening";
+const walk = "/apps/sharpening/walk-in";
+const history = "/apps/sharpening/history";
 
-export const GRIND_TOURS: readonly TourDescriptor[] = [];
+const workViews = ["player.tsx", "sharpening.tsx"];
+const rosterViews = [...workViews, "event-view.tsx", "event-reservations.tsx"];
+
+export const GRIND_PAGES = {
+  [bench]: [
+    ...rosterViews,
+    "apps/sharpening/bench.tsx",
+    "apps/sharpening/scan-setup.tsx",
+    "apps/sharpening/frame.tsx",
+  ],
+  [walk]: [...workViews, "apps/sharpening/scan-setup.tsx"],
+  [history]: rosterViews,
+} as const;
+
+const operator = {
+  module: "sharpening",
+  surface: "sharpening",
+  ranks: ["sharpener"],
+  version: 1,
+  where: bench,
+} as const;
+
+// Keep the selected player's work on the page where the operator opened it.
+function pane(
+  anchor: string,
+  title: string,
+  body: string,
+  routes: readonly TourStep["route"][] = [bench, walk],
+): TourStep[] {
+  return routes.map((route) => ({
+    route,
+    anchor,
+    title,
+    body,
+    kind: "point",
+    within: "pane",
+  }));
+}
+
+const openPair: TourStep = {
+  route: bench,
+  anchor: "grind-open-pair",
+  kind: "do",
+  title: "Next pair",
+  body: "Check the name before opening.",
+};
+const receiptViews = [bench, walk, history] as const;
+
+export const GRIND_TOURS: readonly TourDescriptor[] = [
+  {
+    ...operator,
+    id: "grindPair",
+    label: "Find a pair",
+    steps: [
+      {
+        route: bench,
+        anchor: "grind-scan",
+        kind: "point",
+        title: "Skate label",
+        body: "Match the label to this session.",
+      },
+      {
+        route: bench,
+        anchor: "grind-roster-search",
+        kind: "point",
+        title: "Find a reservation",
+        body: "Search by name or exact jersey number.",
+      },
+      {
+        route: bench,
+        anchor: "grind-open-pair",
+        kind: "point",
+        title: "Up next",
+        body: "Start with this reservation.",
+      },
+      {
+        route: bench,
+        anchor: "grind-upcoming",
+        kind: "point",
+        title: "Upcoming session",
+        body: "Check the date before opening a session.",
+      },
+      {
+        route: bench,
+        anchor: "grind-walk",
+        kind: "do",
+        title: "No reservation",
+        body: "Walk-in opens a player search.",
+      },
+      {
+        route: bench,
+        anchor: "grind-empty-walk",
+        kind: "do",
+        title: "Empty roster",
+        body: "Walk-in adds a pair to this session.",
+      },
+      {
+        route: walk,
+        anchor: "grind-target",
+        kind: "point",
+        title: "Where to record",
+        body: "Leave one-off work outside a session.",
+      },
+      {
+        route: walk,
+        anchor: "grind-label-options",
+        kind: "point",
+        title: "Without a camera",
+        body: "Enter the code or scan a saved image.",
+      },
+      {
+        route: walk,
+        anchor: "grind-find",
+        kind: "point",
+        title: "Player search",
+        body: "Match name, jersey and team.",
+      },
+    ],
+  },
+  {
+    ...operator,
+    id: "grindHollow",
+    label: "Check the hollow",
+    steps: [
+      openPair,
+      ...pane(
+        "grind-requested",
+        "Booked hollow",
+        "Compare the request with the current hollow.",
+      ),
+      ...pane(
+        "grind-preferred",
+        "Player hollows",
+        "Check the preferred and current hollows.",
+      ),
+      ...pane("grind-actual", "Ring selection", "Choose the hollow you used."),
+      ...pane("grind-passes", "Ring life", "Count two cycles per pass."),
+      ...pane(
+        "grind-change",
+        "Hollow change",
+        "Check extra passes before confirming.",
+      ),
+    ],
+  },
+  {
+    ...operator,
+    id: "grindFinish",
+    label: "Finish a pair",
+    steps: [
+      openPair,
+      ...pane(
+        "grind-identity",
+        "Check the player",
+        "Match the name and jersey to the skates.",
+      ),
+      ...pane(
+        "grind-outcome",
+        "No work done",
+        "Use this if the skates weren’t sharpened.",
+      ),
+      ...pane(
+        "grind-complete",
+        "Completed work",
+        "Record the pair only after finishing both blades.",
+      ),
+    ],
+  },
+  {
+    ...operator,
+    id: "grindReceipt",
+    label: "Review a receipt",
+    steps: [
+      ...([bench, history] as const).flatMap((route): TourStep[] => [
+        {
+          route,
+          anchor: "grind-reviewed-filter",
+          kind: "point",
+          title: "Reviewed skates",
+          body: "See outcomes, including skipped pairs.",
+        },
+        {
+          route,
+          anchor: "grind-open-receipt",
+          kind: "do",
+          title: "Latest in view",
+          body: "Open this player’s receipt to check the result.",
+        },
+      ]),
+      ...pane(
+        "grind-identity",
+        "Recorded player",
+        "Match name and jersey first.",
+        receiptViews,
+      ),
+      ...pane(
+        "grind-receipt",
+        "Cycles used",
+        "Only completed work uses cycles.",
+        receiptViews,
+      ),
+      ...pane(
+        "grind-walk-receipt",
+        "Walk-in receipt",
+        "Walk-in receipts cannot be corrected.",
+        receiptViews,
+      ),
+      ...pane(
+        "grind-correct",
+        "Correction",
+        "Check the details before making changes.",
+        receiptViews,
+      ),
+    ],
+  },
+];

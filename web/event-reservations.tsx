@@ -238,12 +238,20 @@ export function SkateList({
 export function useReservationFilter(event: EventRoster) {
   const [term, setTerm] = useState("");
   const [review, setReview] = useState("all");
+  const rows = matchingSkates(event, term, review);
+  const reviewed = [
+    ...rows.reservations.filter((booking) => booking.completed_at),
+    ...rows.walkIns,
+  ];
+  const at = (row: (typeof reviewed)[number]) =>
+    "slot" in row ? (row.completed_at ?? 0) : row.created_at;
   return {
     term,
     setTerm,
     review,
     setReview,
-    ...matchingSkates(event, term, review),
+    ...rows,
+    latestReview: reviewed.sort((a, b) => at(b) - at(a))[0],
   };
 }
 
@@ -251,6 +259,7 @@ export function ReservationRows({
   event,
   expanded,
   bench,
+  reviewTour,
   filter,
   selected,
   inline,
@@ -262,6 +271,7 @@ export function ReservationRows({
   event: EventRoster;
   expanded: boolean;
   bench?: boolean;
+  reviewTour?: boolean;
   filter: ReturnType<typeof useReservationFilter>;
   selected?: string;
   inline: boolean;
@@ -289,13 +299,24 @@ export function ReservationRows({
       aria-haspopup={inline ? undefined : "dialog"}
       aria-current={selected === id || undefined}
       data-player={id}
+      data-tour={
+        bench && filter.firstPending?.user_id === id
+          ? "grind-open-pair"
+          : reviewTour && filter.latestReview?.user_id === id
+            ? "grind-open-receipt"
+            : undefined
+      }
       disabled={busy}
       onClick={() => onSelect(id)}
     />
   );
   return (
     <>
-      <search aria-label="Reservations">
+      <search
+        aria-label="Reservations"
+        data-tour={bench ? "grind-roster-search" : undefined}
+        data-tour-control="input[type=search]"
+      >
         <FilterBar
           search={{
             value: term,

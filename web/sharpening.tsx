@@ -3,6 +3,7 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { confirmPasses, cycles, PASSES_PER_BLADE } from "../src/copy";
 import { HOLLOW_CATALOG, hollowLabel } from "../src/hollows";
 import { ringCycles } from "../src/sharpening/work";
+import { WorkTours } from "./apps/sharpening/work-tours";
 import { JerseyDisc, useChangeMotion } from "./brand";
 import type { Choice, Hollow } from "./client";
 import styles from "./session-work.css?url";
@@ -117,6 +118,7 @@ export function WorkPane({
       panel.current?.focus();
     previous.current = inline;
   }, [inline]);
+  const tools = player ? <WorkTours>{profile}</WorkTours> : profile;
   if (!inline)
     return (
       <Sheet
@@ -126,7 +128,7 @@ export function WorkPane({
         titleContent={
           <div className="scan-title" ref={headingRef} tabIndex={-1}>
             {player ?? <h2>{heading}</h2>}
-            {profile}
+            {tools}
           </div>
         }
         onClose={onClose}
@@ -141,11 +143,12 @@ export function WorkPane({
       ref={panel}
       aria-label={title}
       className="work-pane stack"
+      data-tour-pane=""
       tabIndex={-1}
     >
       <header className="work-pane__heading">
         {player ?? <h2>{heading}</h2>}
-        {profile}
+        {tools}
         <IconButton
           label="Close"
           variant="quiet"
@@ -177,7 +180,9 @@ export function WorkPlayer({
     <div className="work-player" data-prominent={prominent || undefined}>
       {number && <JerseyDisc number={number} size={prominent ? 48 : 32} />}
       <div>
-        <strong>{name}</strong>
+        <strong data-tour={prominent ? "grind-identity" : undefined}>
+          {name}
+        </strong>
         {detail && <div className="muted">{detail}</div>}
       </div>
       {outcome && (
@@ -191,12 +196,14 @@ export function WorkPlayer({
 
 /** Receipts use saved quantities, including legacy multiple pairs. */
 export function WorkFacts({
+  walkIn = false,
   booked,
   actual,
   passes,
   pairs,
   usage,
 }: {
+  walkIn?: boolean;
   booked?: string | null;
   actual?: string | null;
   passes?: number | null;
@@ -234,7 +241,7 @@ export function WorkFacts({
           <dd>{pairs}</dd>
         </div>
       )}
-      <div>
+      <div data-tour={walkIn ? "grind-walk-receipt" : "grind-receipt"}>
         <dt>Ring usage</dt>
         <dd ref={ref}>{usage === null ? "Unknown" : cycles(usage)}</dd>
       </div>
@@ -364,7 +371,12 @@ export function WorkControls({
   const motion = useChangeMotion<HTMLSpanElement>(usage ?? "unknown", "count");
   const stock = useChangeMotion<HTMLSpanElement>(ring?.remaining, "count");
   return (
-    <section className="work-controls" aria-label="Sharpening instructions">
+    <section
+      className="work-controls"
+      aria-label="Sharpening instructions"
+      data-tour={identify ? "grind-change" : undefined}
+      data-tour-control=".work-usage, .work-facts"
+    >
       <HollowSelect
         label={label}
         catalog={catalog}
