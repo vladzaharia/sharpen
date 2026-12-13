@@ -1,10 +1,42 @@
-import { useEffect, useState } from "react";
+import type { QueryFunctionContext } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { clock, gameDateTime, gameDay } from "../src/core/game-clock";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
-import { type ServerClock, serverNowMs } from "./server-clock";
+import { clockAfterRead, type ServerClock, serverNowMs } from "./server-clock";
 
 export { type ServerClock, serverNowMs, withServerClock } from "./server-clock";
+
+type ClockRead = {
+  now?: number;
+  viewer?: { discordId?: string | null; personId?: string | null };
+};
+
+/** Prepare before a fetch. Only a previous read for this exact club, screen
+ * and viewer may carry time forward through a delayed response. */
+export function clockForRead({
+  client,
+  queryKey,
+}: Pick<QueryFunctionContext, "client" | "queryKey">) {
+  const sentAtMs = Date.now();
+  return <T extends ClockRead>(data: T) => {
+    const before = client.getQueryData<
+      ClockRead & { serverClock?: ServerClock }
+    >(queryKey);
+    const sameViewer =
+      before?.viewer?.discordId === data.viewer?.discordId &&
+      before?.viewer?.personId === data.viewer?.personId;
+    return {
+      ...data,
+      serverClock: clockAfterRead(
+        data.now,
+        sentAtMs,
+        Date.now(),
+        sameViewer ? before?.serverClock : undefined,
+      ),
+    };
+  };
+}
 
 /** A rink's next calendar day can be 23 or 25 hours away. */
 export function nextRinkDay(now: number, zone = DEFAULT_TIMEZONE) {
@@ -21,11 +53,12 @@ export function sessionClockTime(
   localMs: number,
   zone = DEFAULT_TIMEZONE,
   sample?: ServerClock,
-  tick: boolean | "seconds" = false,
+  tick: boolean | number = false,
 ) {
   const nowMs = serverNowMs(sample, localMs);
   const now = nowMs / 1000;
-  const interval = tick === "seconds" ? 1 : 60;
+  // true wakes once a minute. A countdown may specify its cadence in seconds.
+  const interval = typeof tick === "number" ? tick : 60;
   const next = sessions.reduce(
     (next, session) => {
       if (session.cancelled) return next;
@@ -45,9 +78,17 @@ export function useSessionClock(
   sessions: Session[],
   zone = DEFAULT_TIMEZONE,
   sample?: ServerClock,
-  tick: boolean | "seconds" = false,
+  tick: boolean | number = false,
 ) {
   const [localMs, setLocalMs] = useState(() => Date.now());
+  // A phone may correct its clock backwards between two ticks. Don't let a
+  // pre-correction local reading put an otherwise fresh game into the future.
+  useLayoutEffect(() => {
+    if (sample && sample.receivedAtMs < localMs) {
+      const current = Date.now();
+      if (current < localMs) setLocalMs(current);
+    }
+  }, [localMs, sample]);
   const { now, wakeAtMs } = sessionClockTime(
     sessions,
     localMs,

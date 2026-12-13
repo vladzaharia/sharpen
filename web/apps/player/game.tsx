@@ -32,6 +32,7 @@ import {
   gameQuery,
   type PlayerGame,
   type PlayerGameRow,
+  type Read,
   type Timing,
 } from "./api";
 import { PlayerApp, usePlayerIdentity } from "./app";
@@ -955,13 +956,12 @@ function Offer({ data, now }: { data: PlayerGame; now: number }) {
   );
 }
 
-function GameBody({ data }: { data: PlayerGame }) {
+function GameBody({ data }: { data: Read<PlayerGame> }) {
   const { guild } = useWorkspace();
   const me = usePlayerIdentity();
   const meId = me.data?.personId ?? undefined;
   // The server's instant when the read has one; the device clock only moves it on.
-  const serverNow = data.now;
-  const now = useNow(serverNow);
+  const now = useNow(data.serverClock);
   const row = data.game;
   const final = row.state === "final" && data.played !== null;
   const cancelled = row.state === "cancelled" || row.state === "postponed";
@@ -1090,7 +1090,7 @@ export function GamePage() {
       ) : game.isError ? (
         <Failure error={game.error} retry={() => void game.refetch()} />
       ) : (
-        <GameClock value={game.data.now}>
+        <GameClock value={game.data.serverClock}>
           <GameBody key={game.data.game.id} data={game.data} />
         </GameClock>
       )}

@@ -21,6 +21,7 @@ import {
 import { useWorkspace } from "../../workspace";
 import {
   type PlayerSharpening,
+  type Read,
   type SharpeningHistoryRow,
   type SharpeningRequest,
   type SharpeningReservation,
@@ -409,8 +410,8 @@ function RequestLayer({
   );
 }
 
-function Body({ data }: { data: PlayerSharpening }) {
-  const now = useNow(data.now, 30_000);
+function Body({ data }: { data: Read<PlayerSharpening> }) {
+  const now = useNow(data.serverClock, 30_000);
   const zone = data.timeZone;
   const { guild } = useWorkspace();
   const { busy, write } = useWrite();

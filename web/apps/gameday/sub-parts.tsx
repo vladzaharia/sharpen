@@ -19,16 +19,14 @@ export function useAskClock(
   startsAt: number,
   gameClock: ServerClock | undefined,
   bench:
-    | (Pick<SubsRead, "timeZone" | "game"> & { serverClock: ServerClock })
+    | (Pick<SubsRead, "timeZone" | "game"> & { serverClock?: ServerClock })
     | undefined,
 ) {
   const newer =
-    bench &&
+    bench?.serverClock &&
     bench.serverClock.serverSeconds >= (gameClock?.serverSeconds ?? -Infinity);
   const sample = newer ? bench.serverClock : gameClock;
-  const now = Math.floor(
-    useSessionClock([], bench?.timeZone, sample, "seconds"),
-  );
+  const now = Math.floor(useSessionClock([], bench?.timeZone, sample, 1));
   return {
     now,
     sample,

@@ -21,7 +21,7 @@ export function Hero({
   > &
     Partial<Pick<Game, "status" | "result" | "lockerRoom" | "jersey">>;
 }) {
-  const now = useSessionClock([], game.timeZone, game.serverClock, "seconds");
+  const now = useSessionClock([], game.timeZone, game.serverClock, 1);
   const short = useSyncExternalStore(subscribeShort, readShort);
   const result = game.result;
   const score =

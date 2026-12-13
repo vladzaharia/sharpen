@@ -6,7 +6,13 @@ import { JerseyDisc, motionClass, useChangeMotion } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Badge, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
-import { type Hero, homeQuery, type PlayerHome, type StreamItem } from "./api";
+import {
+  type Hero,
+  homeQuery,
+  type PlayerHome,
+  type Read,
+  type StreamItem,
+} from "./api";
 import { PlayerApp, usePlayerIdentity } from "./app";
 import { MatchContent, Matchup, PlayerPlace } from "./matchup";
 import { NoGames } from "./no-games";
@@ -251,9 +257,9 @@ function streamKey(item: StreamItem) {
   }
 }
 
-function HomeBody({ data }: { data: PlayerHome }) {
+function HomeBody({ data }: { data: Read<PlayerHome> }) {
   const { guild } = useWorkspace();
-  const now = useNow(data.now);
+  const now = useNow(data.serverClock);
   const hero = data.hero;
   const featured = data.stream.find((item) => item.kind === "ask");
   const row = hero?.game ?? featured?.ask.game;
@@ -377,7 +383,7 @@ export function HomePage() {
       ) : home.isError ? (
         <Failure error={home.error} retry={() => void home.refetch()} />
       ) : (
-        <GameClock value={home.data.now}>
+        <GameClock value={home.data.serverClock}>
           <HomeBody data={home.data} />
         </GameClock>
       )}
