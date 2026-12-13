@@ -3,6 +3,26 @@ import assert from "node:assert/strict";
 /** Game actions from the list and from a game. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, guildId, now, game } = h;
+  if (size[0] === "phone") {
+    const t = await open(["small", 320, 568]);
+    await t.page.goto(url());
+    const nudge = t.page.getByRole("button", { name: "Nudge 2", exact: true });
+    await nudge.waitFor();
+    await t.page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    const names = t.page
+      .locator(".gd-need", { has: nudge })
+      .locator(".gd-cells");
+    const list = await names.boundingBox();
+    const action = await nudge.boundingBox();
+    assert.ok(
+      action.y >= list.y + list.height,
+      "Nudge leaves room for names at 200%",
+    );
+    await t.context.close();
+  }
+
   // Add game from the list: the empty form, a refused time, then the saved game.
   {
     const t = await open(size, (s) => {
