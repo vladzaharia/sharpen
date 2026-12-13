@@ -142,8 +142,8 @@ export async function run(h, size) {
     await p.waitForURL(/gameday\/g1\?.*tab=roll/);
     await p.locator(".gd-roll").getByText("1 of 6 here").waitFor();
     await p.getByRole("link", { name: "Back", exact: true }).click();
-    await p.getByRole("link", { name: "Schedule" }).click();
-    await p.locator(".gd-game-main").getByText("vs Wolves").waitFor();
+    await p.getByRole("link", { name: "Calendar", exact: true }).click();
+    await p.locator(".calendar-link").getByText("Wolves").waitFor();
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }
