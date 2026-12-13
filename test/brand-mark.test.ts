@@ -5,7 +5,11 @@ import icon from "../assets/icon.svg?raw";
 import index from "../index.html?raw";
 import four from "../public/brand/four-reverse.svg?raw";
 import {
+  APP_ACCENT,
+  APP_MARK_ACCENTS,
   APP_NAMES,
+  APP_SNOW,
+  APP_THEME,
   type AppId,
   appMarkPath,
   interfaceMarkPath,
@@ -53,7 +57,7 @@ describe("brand mark", () => {
   it("the app shell uses its own theme, favicons and licensed faces", () => {
     expect(index).toContain('href="/app-icons/launcher/favicon.svg"');
     expect(index).toContain('href="/app-icons/launcher/32.png"');
-    expect(index).toContain('content="#131619"');
+    expect(index).toContain(`content="${APP_THEME}"`);
     for (const font of ["inter", "archivo"]) {
       expect(index).toContain(`href="/fonts/${font}-latin.woff2"`);
     }
@@ -62,7 +66,7 @@ describe("brand mark", () => {
     const html = await signInPage().text();
     expect(html).toContain('href="/app-icons/launcher/favicon.svg"');
     expect(html).toContain('href="/app-icons/launcher/32.png"');
-    expect(html).toContain('content="#131619"');
+    expect(html).toContain(`content="${APP_THEME}"`);
     expect(html).toContain(`src="${interfaceMarkPath("launcher", "snow")}"`);
     for (const font of ["inter", "archivo"]) {
       expect(html).toContain(
@@ -70,6 +74,14 @@ describe("brand mark", () => {
       );
     }
     expect(html).not.toContain("<script");
+  });
+  it("reserves the shared accent for Sharpen on both surfaces", () => {
+    const marks = Object.values(APP_MARK_ACCENTS);
+    for (const variant of ["ink", "snow"] as const) {
+      expect(APP_MARK_ACCENTS.launcher[variant]).toBe(APP_ACCENT);
+      const accents = new Set(marks.map((mark) => mark[variant]));
+      expect(accents.size).toBe(marks.length);
+    }
   });
   it("recolours the original paths on ink and light app surfaces", () => {
     const assets = import.meta.glob<string>("../public/app-icons/*/*.svg", {
@@ -83,13 +95,14 @@ describe("brand mark", () => {
         app === "launcher" ? four : assets[`../public${appMarkPath(app)}`];
       expect(original).toBeDefined();
       for (const variant of ["ink", "snow"] as const) {
+        const accent = APP_MARK_ACCENTS[app][variant];
         const file = assets[`../public${interfaceMarkPath(app, variant)}`];
         expect(file).toBe(
           original
-            ?.replaceAll("#169B88", "#ff693e")
-            .replaceAll("#F2F5F4", variant === "ink" ? "#131619" : "#fcfdf8"),
+            ?.replaceAll("#169B88", accent)
+            .replaceAll("#F2F5F4", variant === "ink" ? APP_THEME : APP_SNOW),
         );
-        expect(file).toContain('fill="#ff693e"');
+        expect(file).toContain(`fill="${accent}"`);
       }
     }
   });

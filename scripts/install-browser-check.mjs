@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import {
+  APP_MARK_ACCENTS,
+  APP_NAMES,
+  APP_SNOW,
+  APP_THEME,
+} from "../src/core/app-names.ts";
 
 // Each app route at phone width: the manifest and home-screen icon are in the served document, and the manifest is JSON.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -57,6 +63,33 @@ try {
     );
     await page.close();
   }
+  // Tabs follow the browser scheme independently of the page's own theme.
+  const tab = await context.newPage();
+  for (const id of Object.keys(APP_NAMES)) {
+    await tab.goto(`${origin}/app-icons/${id}/favicon.svg`);
+    for (const colorScheme of ["light", "dark"]) {
+      await tab.emulateMedia({ colorScheme });
+      const dark = colorScheme === "dark";
+      const expected = [
+        dark ? APP_SNOW : APP_THEME,
+        APP_MARK_ACCENTS[id][dark ? "snow" : "ink"],
+      ];
+      const fills = await tab
+        .locator("path")
+        .evaluateAll((paths) =>
+          paths.map((path) => getComputedStyle(path).fill),
+        );
+      const rgb = expected.map(
+        (hex) => `rgb(${Buffer.from(hex.slice(1), "hex").join(", ")})`,
+      );
+      assert.deepEqual(
+        new Set(fills),
+        new Set(rgb),
+        `${id} ${colorScheme} tab`,
+      );
+    }
+  }
+  await tab.close();
   console.log("install: ok");
 } finally {
   await browser.close();
