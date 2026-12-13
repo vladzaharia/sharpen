@@ -75,13 +75,23 @@ export function ChoiceDialog({
       panel.close();
     };
   }, [anchor]);
-  // An async list may replace Loading or Retry. Respect focus moved to the footer.
+  // Loading owns initial focus. A later response must not take it from
+  // someone already using the heading controls or the footer.
+  const loading = useRef(false);
   useLayoutEffect(() => {
     const panel = dialog.current;
+    if (!panel) return;
+    const wasLoading = loading.current;
+    loading.current = focusKey === "pending";
+    if (loading.current) {
+      panel
+        .querySelector<HTMLElement>('[role="status"]')
+        ?.focus({ preventScroll: true });
+      return;
+    }
     if (
-      !panel ||
-      focusKey === "pending" ||
-      panel.querySelector(".choice-home:focus")
+      panel.querySelector(".choice-home:focus") ||
+      (wasLoading && panel.querySelector(".choice-heading :focus"))
     )
       return;
     return focusAfterDialog(

@@ -790,6 +790,7 @@ async function checkChooser(size, viewport) {
   await checkHome(home, second);
   await page.goBack();
   await resumed();
+  await checkLoadingGeometry(page, trigger, dialog, apps, size);
   if (size === "phone") {
     await checkChooserAccess(page, trigger, dialog, home, apps);
     await trigger.click();
@@ -840,6 +841,65 @@ async function checkLargeText(page, selector, name) {
     await page.screenshot({ path: `${output}/${name}-${percent}.png` });
   }
   await setTextScale(page, null);
+}
+
+/** The available apps are never rendered from cache, even on a warm device. */
+async function checkLoadingGeometry(page, trigger, dialog, apps, size) {
+  const pattern = `${origin}/api/apps**`;
+  let pending;
+  let grants = apps;
+  const held = async (route) => {
+    await pending?.promise;
+    await route.fulfill({ json: { apps: grants } });
+  };
+  await page.route(pattern, held);
+  const rows = dialog.locator(".app-row");
+  const close = dialog.getByRole("button", { name: "Close" });
+  const home = dialog.getByRole("link", { name: "My apps" });
+  const geometry = () =>
+    Promise.all([dialog, close, home].map((node) => node.boundingBox()));
+  for (const count of size === "phone" ? [1, 2, 4] : [4]) {
+    // Prime only the previous row count. No caller uses a cached destination.
+    grants = apps.slice(0, count);
+    await trigger.click();
+    await rows.nth(count - 1).waitFor();
+    await close.click();
+    await dialog.waitFor({ state: "detached" });
+    for (const zoom of size === "compact" ? [100, 200] : [100]) {
+      if (zoom !== 100) await setTextScale(page, zoom);
+      pending = Promise.withResolvers();
+      await trigger.click();
+      await dialog.getByRole("status").waitFor();
+      await close.focus();
+      assert.equal(
+        await dialog
+          .locator(".app-row, .server-switch, nav, a:not(.choice-home)")
+          .count(),
+        0,
+      );
+      assert.equal(await dialog.locator("li").count(), count);
+      const before = await geometry();
+      if (count === 4 && zoom === 100)
+        await page.screenshot({
+          path: `${output}/chooser-pending-${size}.png`,
+        });
+      pending.resolve();
+      await rows.nth(count - 1).waitFor();
+      assert.deepEqual(
+        await geometry(),
+        before,
+        `${size} ${count} grants at ${zoom}%`,
+      );
+      assert.equal(
+        await close.evaluate((node) => node === document.activeElement),
+        true,
+      );
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      if (zoom !== 100) await setTextScale(page, null);
+    }
+  }
+  await page.unroute(pattern, held);
 }
 
 async function checkChooserAccess(page, trigger, dialog, home, apps) {

@@ -43,7 +43,7 @@ function directory(apps: AppList["apps"]) {
 }
 
 /** A frame stays in the server confirmed by Discord, even with a different URL or saved server. */
-export function useAppDirectory() {
+export function useAppDirectory(reserveFor?: string) {
   const apps = useQuery({
     ...appsQuery(),
     refetchOnMount: "always",
@@ -67,6 +67,13 @@ export function useAppDirectory() {
       })
     : entries;
   return {
+    // Size the loading sheet only. Never render a cached name or grant.
+    pendingCount:
+      reserveFor && (!embedded || host.data === reserveFor)
+        ? apps.data?.apps.filter(({ servers }) =>
+            servers.some(({ guildId }) => guildId === reserveFor),
+          ).length
+        : undefined,
     list,
     allowed,
     clubs: directory(allowed),
