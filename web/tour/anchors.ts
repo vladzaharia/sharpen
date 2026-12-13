@@ -56,16 +56,16 @@ export function returnFocus(from?: HTMLElement | null) {
   target.focus({ preventScroll: true });
 }
 
-export function clearOf(layer: Box): Box {
+export function clearOf(layer: Box, inDialog = false): Box {
   const viewport = window.visualViewport;
   let top = Math.max(layer.top, viewport?.offsetTop ?? 0);
   let bottom = Math.min(
     layer.top + layer.height,
     (viewport?.height ?? innerHeight) + (viewport?.offsetTop ?? 0),
   );
-  for (const node of document.querySelectorAll(
-    "[data-tour-clear], .app-header, .app-nav",
-  )) {
+  for (const node of inDialog
+    ? []
+    : document.querySelectorAll("[data-tour-clear], .app-header, .app-nav")) {
     if (node.matches(".app-nav") && getComputedStyle(node).position !== "fixed")
       continue;
     const rect = node.getBoundingClientRect();

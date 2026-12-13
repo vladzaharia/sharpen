@@ -8,6 +8,7 @@ import { Crest, SegmentTime, useChangeMotion } from "../../brand";
 import type { Hollow } from "../../client";
 import { playerPaths } from "../../routes";
 import { zoneLabel } from "../../team/format";
+import { useTourPlan } from "../../tour/context";
 import {
   Badge,
   Button,
@@ -99,7 +100,12 @@ function NextSlot({
         </li>
         {mine.change ? <li>Hollow change, sharpened last</li> : null}
       </ul>
-      <SlotButtons reservation={mine} onChange={onChange} onCancel={onCancel} />
+      <SlotButtons
+        next
+        reservation={mine}
+        onChange={onChange}
+        onCancel={onCancel}
+      />
     </section>
   );
 }
@@ -152,17 +158,30 @@ function AlsoBooked({
 }
 
 function SlotButtons({
+  next,
   reservation,
   onChange,
   onCancel,
 }: {
+  next?: boolean;
   reservation: SharpeningReservation;
   onChange: (target: ReserveTarget) => void;
   onCancel: (reservation: SharpeningReservation) => void;
 }) {
   if (!reservation.canChange && !reservation.canCancel) return null;
   return (
-    <div className="player-actions">
+    <div
+      className="player-actions"
+      data-tour={
+        next
+          ? reservation.canChange && reservation.canCancel
+            ? "player-reservation"
+            : reservation.canChange
+              ? "player-change-only"
+              : "player-cancel-only"
+          : undefined
+      }
+    >
       {reservation.canChange ? (
         <Button
           variant="ink"
@@ -185,13 +204,23 @@ function SlotButtons({
   );
 }
 
+function bookable(session: SharpeningSession, now: number) {
+  return (
+    !session.closed &&
+    !session.full &&
+    (session.opensAt === null || session.opensAt <= now)
+  );
+}
+
 function SessionRow({
+  highlight,
   session,
   now,
   timeZone,
   registered,
   onReserve,
 }: {
+  highlight: boolean;
   session: SharpeningSession;
   now: number;
   timeZone: string;
@@ -199,7 +228,7 @@ function SessionRow({
   onReserve: (target: ReserveTarget) => void;
 }) {
   const waiting = session.opensAt !== null && session.opensAt > now;
-  const blocked = session.closed || session.full || waiting || !registered;
+  const blocked = !bookable(session, now) || !registered;
   const game = moduleOn(useWorkspace(), "team") ? session.game : null;
   const description =
     session.description === weekday(session.startsAt, timeZone) ||
@@ -214,6 +243,7 @@ function SessionRow({
       action={
         <Button
           variant="ink"
+          data-tour={highlight ? "player-reserve" : undefined}
           disabled={blocked}
           onClick={() =>
             onReserve({
@@ -462,6 +492,38 @@ function Body({ data }: { data: Read<PlayerSharpening> }) {
   const available = catalogOf(
     data.hollows.filter((hollow) => hollow.available).map((h) => h.id),
   );
+  const existing =
+    mine && (mine.canChange || mine.canCancel) ? mine : undefined;
+  const opening =
+    !existing && available.length
+      ? sessions.find((session) => bookable(session, now))
+      : undefined;
+  useTourPlan(
+    "strideSlot",
+    !data.registered
+      ? { steps: [] }
+      : existing
+        ? {
+            subject: existing.sessionId,
+            steps: [
+              existing.canChange && existing.canCancel
+                ? "player-reservation"
+                : existing.canChange
+                  ? "player-change-only"
+                  : "player-cancel-only",
+            ],
+          }
+        : opening && (!target || target.sessionId === opening.id)
+          ? {
+              subject: opening.id,
+              steps: [
+                "player-reserve",
+                "player-slot-time",
+                "player-slot-hollow",
+              ],
+            }
+          : { steps: [] },
+  );
   const saved = data.saved?.id ?? data.current?.id ?? "";
   const skates = [
     { label: "Hollow", value: data.saved?.label },
@@ -583,6 +645,7 @@ function Body({ data }: { data: Read<PlayerSharpening> }) {
               {sessions.map((session) => (
                 <SessionRow
                   key={session.id}
+                  highlight={opening === session}
                   session={session}
                   now={now}
                   timeZone={zone}

@@ -87,6 +87,7 @@ export function Claims({ person }: { person: PlayerMe }) {
   const [target, select] = useState<string>();
   const suggestions = person.leagueSuggestions;
   if (!suggestions.length) return null;
+  const pending = suggestions.find((suggestion) => suggestion.claimed);
   const several = suggestions.length > 1;
   const chosen = several
     ? suggestions.find((row) => row.target === target)
@@ -121,7 +122,9 @@ export function Claims({ person }: { person: PlayerMe }) {
     );
   return (
     <section className="profile-claims" aria-labelledby={name}>
-      <h2 id={name}>{CLAIM_PROMPT}</h2>
+      <h2 id={name} data-tour={!pending ? "player-claim" : undefined}>
+        {CLAIM_PROMPT}
+      </h2>
       <ul className="profile-list claims">
         {suggestions.map((row) => {
           const who = (
@@ -144,7 +147,13 @@ export function Claims({ person }: { person: PlayerMe }) {
                   {[row.teamName, row.league].filter(Boolean).join(" · ")}
                 </span>
                 {row.claimed && (
-                  <span>{row.contested ? CLAIM_CONTESTED : CLAIM_WAITING}</span>
+                  <span
+                    data-tour={
+                      row === pending ? "player-claim-pending" : undefined
+                    }
+                  >
+                    {row.contested ? CLAIM_CONTESTED : CLAIM_WAITING}
+                  </span>
                 )}
               </span>
             </>

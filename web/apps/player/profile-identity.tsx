@@ -317,7 +317,11 @@ export function ProfileIdentity({
                     Edit
                   </Button>
                 ) : (
-                  <Button variant="primary" onClick={onEdit}>
+                  <Button
+                    data-tour="player-register"
+                    variant="primary"
+                    onClick={onEdit}
+                  >
                     Register
                   </Button>
                 )}

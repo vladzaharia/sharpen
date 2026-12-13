@@ -1744,20 +1744,25 @@ export function ReserveLayer({
         onClose();
       }}
     >
-      <p className="player-sharp__session">
+      <p
+        className="player-sharp__session"
+        data-tour={!editing ? "player-slot-time" : undefined}
+      >
         <CalendarTime
           startsAt={change ? target.startsAt : (target.at ?? target.startsAt)}
           timeZone={timeZone}
           showDate
         />
       </p>
-      <HollowSelect
-        label="Hollow"
-        catalog={available}
-        value={hollow}
-        onChange={setHollow}
-        required
-      />
+      <div data-tour={!editing ? "player-slot-hollow" : undefined}>
+        <HollowSelect
+          label="Hollow"
+          catalog={available}
+          value={hollow}
+          onChange={setHollow}
+          required
+        />
+      </div>
       <HollowSelect
         label="Hollow on skates"
         catalog={HOLLOW_CATALOG}
