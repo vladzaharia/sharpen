@@ -202,10 +202,11 @@
     }
     @media (forced-colors: active) {
       :root[data-product] {
-        --primary: Highlight;
-        --primary-ink: HighlightText;
-        --primary-edge: ButtonText;
-        --primary-hover: Highlight;
+        /* Chromium paints a Canvas backplate behind text in forced colors. */
+        --primary: ButtonFace;
+        --primary-ink: ButtonText;
+        --primary-edge: Highlight;
+        --primary-hover: ButtonFace;
         --accent: LinkText;
         --focus: Highlight;
         --selected: Canvas;
@@ -1559,6 +1560,14 @@
   @media (forced-colors: active) {
     .nav-link[aria-current] {
       outline: 2px solid SelectedItem;
+    }
+    :root[data-product]
+      .button--primary:not(:disabled, [aria-disabled="true"]) {
+      border: 3px double ButtonText;
+    }
+    :root[data-product] .button:is(.is-chosen, [aria-pressed="true"]) {
+      border-color: Highlight;
+      text-decoration: underline;
     }
     .warning,
     .notice,
