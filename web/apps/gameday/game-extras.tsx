@@ -1,6 +1,68 @@
+import { Plus } from "lucide-react";
+import { EVENT_ADD, EVENT_TO_SEND } from "../../../src/copy";
+import { Button, Notice } from "../../ui";
+import { CalendarRowStyles } from "../calendar/row";
+import { RallyEventRow } from "./calendar-event";
+import { reviewReason } from "./event-model";
+import { useTeamEvents } from "./events";
 import type { ScreenProps } from "./frame";
 import { RallyAnnouncements } from "./game-announcements";
+import type { Game } from "./ops";
 import { useRallyQueues } from "./queues";
+
+function GameEvents({ game, now }: { game: Game; now: number }) {
+  const events = useTeamEvents({
+    guild: game.guildId,
+    team: game.teamId,
+    game,
+    timeZone: game.timeZone,
+    serverClock: game.serverClock,
+  });
+  const check = events.rows.find(
+    ({ event, pending }) =>
+      !pending && !event.cancelled && reviewReason(event.game),
+  );
+  return (
+    <section className="gd-linked-events">
+      <CalendarRowStyles />
+      <header>
+        <h2>Team events</h2>
+        <Button
+          variant="quiet"
+          aria-label={EVENT_ADD}
+          aria-haspopup="dialog"
+          onClick={events.add}
+          disabled={events.denied}
+        >
+          <Plus size={16} aria-hidden /> Add
+        </Button>
+      </header>
+      {check && (
+        <Notice tone="warning">
+          {reviewReason(check.event.game)} · Check the event time
+        </Notice>
+      )}
+      {events.pendingLink && <Notice>Event link · {EVENT_TO_SEND}</Notice>}
+      {events.rows.length > 0 && (
+        <ul className="calendar-list">
+          {events.rows.map((row) => (
+            <RallyEventRow
+              key={row.event.id}
+              row={row}
+              now={now}
+              zone={game.timeZone}
+              teamName={game.team?.name}
+              onEdit={() => events.edit(row.event.id)}
+              onReplies={() => events.replies(row.event.id)}
+            />
+          ))}
+        </ul>
+      )}
+      {events.denied && events.failure}
+      {events.layers}
+    </section>
+  );
+}
 
 export function GameExtras({ props }: { props: ScreenProps }) {
   const { game, guild, home, time } = props;
@@ -14,9 +76,11 @@ export function GameExtras({ props }: { props: ScreenProps }) {
     game.viewer.personId !== viewer.personId
   )
     return null;
+  const now = time.nowMs / 1000;
   return (
-    <div className="gd-game-extras">
-      <RallyAnnouncements game={game} now={time.nowMs / 1000} home={home} />
+    <div className="gd-game-extras" key={game.id}>
+      <RallyAnnouncements game={game} now={now} home={home} />
+      <GameEvents game={game} now={now} />
     </div>
   );
 }

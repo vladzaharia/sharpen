@@ -31,7 +31,7 @@ export async function run(h, size) {
             timeZone: "America/Los_Angeles",
             csrf: "csrf",
             guildId: h.guildId,
-            viewer: { discordId: "200000000000000001", personId: "p1" },
+            viewer: t.server.viewer,
           },
         });
       const body = request.postDataJSON();
@@ -156,27 +156,27 @@ export async function run(h, size) {
   await noOverflow(t, "event form");
   await shot(t, "event-form-empty");
   await dialog.getByLabel("Title").fill("Skills clinic");
-  await dialog.getByLabel("Date").fill("2027-03-14");
+  await dialog.getByLabel("Date", { exact: true }).fill("2027-03-14");
   await dialog.getByLabel("Start").fill("02:30");
-  await dialog.getByLabel("End").fill("03:30");
+  await dialog.getByLabel("End · PT").fill("03:30");
   const submit = dialog.getByRole("button", { name: "Add event" });
   await submit.click();
   await dialog.getByText("That time doesn’t exist on Mar 14.").waitFor();
   await shot(t, "event-form-errors");
-  await dialog.getByLabel("Date").fill("2027-11-07");
+  await dialog.getByLabel("Date", { exact: true }).fill("2027-11-07");
   await dialog.getByLabel("Start").fill("01:30");
-  await dialog.getByLabel("End").fill("03:30");
+  await dialog.getByLabel("End · PT").fill("03:30");
   await submit.click();
   await dialog
     .getByText("That time happens twice on Nov 7. Choose another.")
     .waitFor();
-  await dialog.getByLabel("Date").fill("2027-03-20");
+  await dialog.getByLabel("Date", { exact: true }).fill("2027-03-20");
   await dialog.getByLabel("Start").fill("19:00");
-  await dialog.getByLabel("End").fill("18:00");
+  await dialog.getByLabel("End · PT").fill("18:00");
   await submit.click();
   await dialog.getByText("The end must be after the start.").waitFor();
   assert.equal(t.posts.length, 0, "a refused time was sent");
-  await dialog.getByLabel("End").fill("20:00");
+  await dialog.getByLabel("End · PT").fill("20:00");
   await dialog.getByLabel("Place").fill("Rink 2");
   const added = await sent(t, () => submit.click());
   assert.deepEqual(
@@ -262,9 +262,9 @@ export async function run(h, size) {
   await t.page.getByRole("button", { name: "Add event" }).click();
   const late = t.page.getByRole("dialog", { name: "Add event" });
   await late.getByLabel("Title").fill("Pizza after");
-  await late.getByLabel("Date").fill("2027-03-21");
+  await late.getByLabel("Date", { exact: true }).fill("2027-03-21");
   await late.getByLabel("Start").fill("20:00");
-  await late.getByLabel("End").fill("21:00");
+  await late.getByLabel("End · PT").fill("21:00");
   await late.getByRole("button", { name: "Add event" }).click();
   await late.waitFor({ state: "hidden" });
   const waiting = t.page.locator(".gd-event", { hasText: "Pizza after" });
@@ -326,9 +326,9 @@ export async function run(h, size) {
   await t.page.getByRole("button", { name: "Add event" }).click();
   const twice = t.page.getByRole("dialog", { name: "Add event" });
   await twice.getByLabel("Title").fill("Twice");
-  await twice.getByLabel("Date").fill("2027-04-02");
+  await twice.getByLabel("Date", { exact: true }).fill("2027-04-02");
   await twice.getByLabel("Start").fill("18:00");
-  await twice.getByLabel("End").fill("19:00");
+  await twice.getByLabel("End · PT").fill("19:00");
   await twice.getByRole("button", { name: "Add event" }).click();
   await twice.waitFor({ state: "hidden" });
   await t.page
