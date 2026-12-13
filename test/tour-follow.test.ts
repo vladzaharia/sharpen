@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { BURST_FRAMES, type FollowEnv, follow } from "../web/tour/follow";
+import {
+  BURST_FRAMES,
+  type FollowEnv,
+  follow,
+} from "../packages/ui/src/tour-follow";
 
 function setup() {
   const frames: (() => void)[] = [];

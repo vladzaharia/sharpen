@@ -1,5 +1,4 @@
 import type { TourStep } from "../../src/core/tours";
-import type { Box } from "./place";
 
 export const DIALOG =
   'dialog[open], [role="dialog"]:not(.coach), [role="alertdialog"]';
@@ -65,28 +64,4 @@ export function returnFocus(from?: HTMLElement | null) {
   target.focus({ preventScroll: true });
 }
 
-export function clearOf(layer: Box, inDialog = false): Box {
-  const viewport = window.visualViewport;
-  let top = Math.max(layer.top, viewport?.offsetTop ?? 0);
-  let bottom = Math.min(
-    layer.top + layer.height,
-    (viewport?.height ?? innerHeight) + (viewport?.offsetTop ?? 0),
-  );
-  for (const node of inDialog
-    ? []
-    : document.querySelectorAll("[data-tour-clear], .app-header, .app-nav")) {
-    if (node.matches(".app-nav") && getComputedStyle(node).position !== "fixed")
-      continue;
-    const rect = node.getBoundingClientRect();
-    if (rect.width === 0) continue;
-    if (rect.top > layer.top + layer.height / 2)
-      bottom = Math.min(bottom, rect.top);
-    else top = Math.max(top, rect.bottom);
-  }
-  return {
-    left: layer.left,
-    width: layer.width,
-    top,
-    height: Math.max(0, bottom - top),
-  };
-}
+export { clearOf } from "../../packages/ui/src/tour-page-env";
