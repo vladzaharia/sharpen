@@ -102,12 +102,30 @@ async function checkForms(page) {
   assert.equal(await jersey.inputValue(), "26");
   assert.equal(await error.count(), 0);
   await jersey.fill("");
+  // A form can contain a closed disclosure and a hidden, invalid control.
+  // The first reachable field must open without disturbing its React state.
+  await jersey.evaluate((input) => {
+    const field = input.closest(".field");
+    const hidden = document.createElement("input");
+    hidden.hidden = true;
+    hidden.required = true;
+    const group = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Details";
+    field.before(hidden, group);
+    group.append(summary, field);
+  });
   await button(page, "Save player").press("Enter");
   await focused(page, jersey);
   assert.equal(await error.textContent(), "Required.");
   await page.keyboard.insertText("00");
   assert.equal(await jersey.inputValue(), "00");
   assert.equal(await error.count(), 0);
+  await jersey.evaluate((input) => {
+    const group = input.closest("details");
+    group.previousElementSibling.remove();
+    group.replaceWith(input.closest(".field"));
+  });
   const picker = page.getByRole("combobox", { name: "Position" });
   await picker.press("Enter");
   const region = page.getByRole("region", { name: "Position choices" });

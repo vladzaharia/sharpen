@@ -13,6 +13,7 @@ import {
 import { Button, IconButton } from "./buttons.js";
 import { Notice } from "./feedback.js";
 import { layerOpener, nameFocusGuards } from "./focus-guards.js";
+import { focusInvalidControl, revealFieldError } from "./form-focus.js";
 
 const FIELD =
   'input:not([type="hidden"]),select,textarea,[role="combobox"],[role="radio"],[role="checkbox"]';
@@ -151,6 +152,12 @@ function useLayerSubmission(busy: boolean) {
     const source = event.target;
     // Portal events also bubble to any layers beneath the submitted one.
     if (busy || !(source instanceof Element) || !layer.contains(source)) return;
+    // Native validation is handled by Form and can update a Field without
+    // rendering the layer. Do not arm a later background update.
+    if (event.type === "submit" && source.matches("form:invalid")) {
+      pending.current = null;
+      return;
+    }
     // A confirm action has no form. Other buttons inside the body (pickers,
     // expandable details) must not arm the next background refresh.
     if (
@@ -159,7 +166,9 @@ function useLayerSubmission(busy: boolean) {
     )
       return;
     const errors = () =>
-      layer.querySelectorAll<HTMLElement>(".notice--error, .failure");
+      layer.querySelectorAll<HTMLElement>(
+        ".notice--error, .failure, .field-error",
+      );
     const before = new Map(
       Array.from(errors(), (node) => [node, node.textContent]),
     );
@@ -171,11 +180,15 @@ function useLayerSubmission(busy: boolean) {
       if (active !== document.body && active !== focused && active !== layer)
         return;
       for (const error of errors()) {
-        if (
-          before.get(error) === error.textContent ||
-          !error.getClientRects().length
-        )
+        if (before.get(error) === error.textContent) continue;
+        if (error.classList.contains("field-error")) {
+          const control = error
+            .closest(".field")
+            ?.querySelector("label")?.control;
+          if (control && focusInvalidControl(control)) break;
           continue;
+        }
+        if (!error.getClientRects().length) continue;
         revealLayerFailure(layer, error);
         break;
       }
@@ -215,6 +228,8 @@ function observeLayer(popup: HTMLDivElement | null) {
       popup.scrollHeight > popup.clientHeight + 1,
     );
     popup.toggleAttribute("data-unpinned", room < 90);
+    const active = document.activeElement;
+    if (active && popup.contains(active)) revealFieldError(active);
   };
   const observer = new ResizeObserver(measure);
   for (const node of [popup, ...popup.children])
