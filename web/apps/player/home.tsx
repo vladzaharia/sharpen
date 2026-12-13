@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { NO_GOALIE } from "../../../src/copy";
 import {
   JerseyDisc,
@@ -10,7 +11,8 @@ import {
 } from "../../brand";
 import { rinkPositionName } from "../../brand/rink";
 import { playerPaths } from "../../routes";
-import { Badge, Failure } from "../../ui";
+import { useSessionClock } from "../../session-clock";
+import { Badge, Failure, focusAfterDialog } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import {
   type Hero,
@@ -43,7 +45,6 @@ import {
   SubReply,
   useAnswerer,
   useGameStarted,
-  useNow,
   WaitlistLine,
 } from "./shared";
 
@@ -276,7 +277,27 @@ function streamKey(item: StreamItem) {
 
 function HomeBody({ data }: { data: Read<PlayerHome> }) {
   const { guild } = useWorkspace();
-  const now = useNow(data.serverClock);
+  const now = Math.floor(
+    useSessionClock(
+      data.stream.flatMap((item) =>
+        item.kind === "ice" ? [item.session] : [],
+      ),
+      data.timeZone,
+      data.serverClock,
+      30,
+    ),
+  );
+  // A removed pick also removes the control the sheet would return to.
+  const focused = useRef<HTMLElement | null>(null);
+  const more = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!focused.current || focused.current.isConnected) return;
+    focused.current = null;
+    if (document.activeElement === document.body)
+      return focusAfterDialog(
+        () => more.current ?? document.getElementById("app-content"),
+      );
+  });
   const hero = data.hero;
   const featured = data.stream.find((item) => item.kind === "ask");
   const row = hero?.game ?? featured?.ask.game;
@@ -331,6 +352,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
       <div className="player-stream-heading">
         <h2>Coming up</h2>
         <Link
+          ref={more}
           className="button button--quiet player-more-link"
           to={playerPaths.schedule}
           search={playerSearch(guild)}
@@ -338,7 +360,14 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
           Schedule <ChevronRight aria-hidden size={17} />
         </Link>
       </div>
-      <ul className="player-rows" aria-label="Coming up">
+      <ul
+        className="player-rows calendar-list"
+        aria-label="Coming up"
+        onFocusCapture={(event) => {
+          if (event.currentTarget.contains(event.target))
+            focused.current = event.target;
+        }}
+      >
         {rows(urgent)}
         <OfferRows offers={offers} now={now} timeZone={data.timeZone} />
         {rows(rest)}

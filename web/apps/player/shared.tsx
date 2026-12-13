@@ -80,6 +80,7 @@ import {
   toast,
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { IceRow } from "../calendar/ice-pick";
 import {
   type ActionName,
   type Actions,
@@ -1411,23 +1412,14 @@ export function IceStreamRow({
   now: number;
   timeZone: string;
 }) {
+  const serverClock = useContext(GameClock);
   return (
-    <Row
-      day={{ startsAt: session.startsAt, timeZone, now }}
-      action={<IceGoing session={session} />}
-    >
-      <p className="player-row__title">{session.title}</p>
-      <p className="player-facts">
-        <Fact>
-          <b>{clock(session.startsAt, timeZone)}</b>
-        </Fact>
-        <Fact>
-          {session.name
-            ? `${session.rinkName} · ${session.name}`
-            : session.rinkName}
-        </Fact>
-      </p>
-    </Row>
+    <IceRow
+      session={session}
+      now={now}
+      timeZone={timeZone}
+      serverClock={serverClock}
+    />
   );
 }
 
