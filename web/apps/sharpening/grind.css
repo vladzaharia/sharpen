@@ -1,6 +1,11 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
+  .work-pane-tools {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+  }
   .grind-more {
     display: grid;
     gap: 8px;

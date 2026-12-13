@@ -33,6 +33,7 @@ import {
   StaffServer,
 } from "../shell";
 import styles from "./grind.css?url";
+import { GrindPlans } from "./work-tours";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -74,6 +75,15 @@ export function GrindHeader({
   return (
     <>
       <WorkStyles />
+      {direct ? (
+        <GrindPlans />
+      ) : (
+        pathname !== routePaths.scan &&
+        pathname !== grindPaths.walkIn &&
+        !(pathname === grindPaths.history && search.event) && (
+          <GrindPlans pair={{ steps: ["grind-scan"], offer: false }} />
+        )
+      )}
       <link rel="stylesheet" href={styles} precedence="grind" />
       <AppHeader
         app="sharpening"
@@ -114,6 +124,7 @@ export function GrindHeader({
               </Link>
               <Link
                 to={grindPaths.walkIn}
+                data-tour="grind-walk"
                 activeOptions={{ includeSearch: false }}
                 aria-label={WALK_IN}
                 search={bench}
