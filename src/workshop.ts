@@ -7107,9 +7107,7 @@ export class Workshop extends DurableObject<Env> {
     const ring = this.stock().find((h) => h.id === hollow);
     if (!ring) throw new InputError("Unknown hollow.");
     if (ring.generation !== expectedGeneration)
-      throw new InputError(
-        "The ring was already replaced. Refresh the dashboard.",
-      );
+      throw new InputError("This ring was replaced.", "generation");
     this.changeEquipment(
       "replace",
       { hollow, generation: ring.generation, actorId, at: Date.now() },
@@ -7121,8 +7119,8 @@ export class Workshop extends DurableObject<Env> {
     // An earlier form with no epoch can only belong to the original equipment.
     if (epoch !== this.equipmentEpoch())
       throw new InputError(
-        "The equipment pool changed. Refresh the dashboard.",
-        undefined,
+        "The equipment pool changed.",
+        "equipmentEpoch",
         "The equipment pool changed. Open the rings list again.",
       );
   }
@@ -7137,7 +7135,7 @@ export class Workshop extends DurableObject<Env> {
     this.checkEquipmentEpoch(equipmentEpoch);
     const ring = this.stock().find((h) => h.id === hollow);
     if (ring && generation !== ring.generation)
-      throw new InputError("This ring was replaced. Refresh the dashboard.");
+      throw new InputError("This ring was replaced.", "generation");
     if (
       !ring ||
       !Number.isInteger(remaining) ||
@@ -8456,8 +8454,10 @@ export class Workshop extends DurableObject<Env> {
     const saved = canonical
       ? (JSON.parse(canonical.result) as T & { error?: string })
       : result;
+    // The pool can reject a replacement or adjustment after another server
+    // installed a ring between our local check and delivery. Replays agree.
     if ("error" in saved && saved.error)
-      throw new InputError(String(saved.error));
+      throw new InputError(String(saved.error), "generation");
     return saved;
   }
   private async assertPanelPermissions(
