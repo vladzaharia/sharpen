@@ -20,11 +20,11 @@ const chapters = [
   { href: "/docs", name: "Guides", Icon: BookOpen },
 ] as const;
 function Navigation() {
-  const [active, select] = useState("#week");
+  const [active, select] = useState<string>(chapters[0].href);
   useLayoutEffect(() => {
     const scroll = document.getElementById("app-content");
     if (!scroll) return;
-    const chapters = [
+    const sections = [
       ...scroll.querySelectorAll<HTMLElement>("[data-chapter]"),
     ].reverse();
     const update = () => {
@@ -33,10 +33,10 @@ function Navigation() {
       const cutoff =
         scroll.getBoundingClientRect().top +
         Math.min(scroll.clientHeight * 0.31, 96);
-      const current = chapters.find(
+      const current = sections.find(
         (section) => section.getBoundingClientRect().top <= cutoff,
       );
-      select(current?.dataset.chapter ?? "#week");
+      select(current?.dataset.chapter ?? chapters[0].href);
     };
     update();
     scroll.addEventListener("scroll", update, { passive: true });

@@ -179,6 +179,10 @@ async function checkOpening(page, width) {
       );
     }
   }
+  assert.equal(
+    await page.locator('.app-nav a[aria-current="page"]').getAttribute("href"),
+    "#mobile-apps",
+  );
   const header = page.getByRole("banner");
   assert.equal(await page.getByRole("main").count(), 1);
   assert.equal(await page.getByRole("contentinfo").count(), 1);
