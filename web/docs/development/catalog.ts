@@ -16,9 +16,9 @@ export const examples = [
       "Arrow keys change the selected reply. During a save, pass the last confirmed value and mark the new choice pending.",
     api: {
       AnswerControl:
-        "label, options, value, onChange, pending?, disabled?. Supply two or three AnswerOption items with value and label.",
+        "Pass label, value, onChange and two or three options. Each AnswerOption needs a value and label. Set pending to the proposed value and disabled to block changes.",
       Panel:
-        "children, title?, actions?, className?. Group related rows under one heading.",
+        "Group related children. A title adds a heading with optional actions. Use className for layout.",
     },
   },
   {
@@ -26,10 +26,10 @@ export const examples = [
     title: "Setup",
     file: "main.tsx",
     usage:
-      'Install the archive with React 19 and React DOM 19. Set data-sharpen-ui on the document root and add a div with id="root". Place both files together. Keep the stylesheet’s relative font URLs.',
+      'Install the archive with React 19 and React DOM 19. Add data-sharpen-ui to the document root and a div with id="root" to the body.',
     api: {
       ComponentProvider:
-        "children. Wrap each React root once to support overlays and notifications.",
+        "Wrap each React root once for overlays and notifications. Keep main.tsx beside GameReply.tsx and preserve the CSS font URLs.",
     },
   },
   {
@@ -37,18 +37,17 @@ export const examples = [
     title: "Sub offers",
     file: "SubOffer.tsx",
     usage:
-      "Choose a reply, then confirm it, fill the spot or simulate an error. Reset offer cancels the pending reply.",
+      "Install lucide-react as a direct dependency for the reset icon. Choose a reply, then confirm it, fill the spot or simulate an error. Reset offer cancels the pending reply.",
     api: {
       Button:
-        'Native button props, variant? (primary, secondary, quiet, danger or ink). Defaults to type="button" and secondary.',
-      IconButton:
-        "Button props and a required label. Hide the decorative icon from assistive technology.",
+        'Accepts native button props. The defaults are type="button" and variant="secondary". Other variants are primary, quiet, danger and ink.',
+      IconButton: "Add a label to Button props and mark the icon decorative.",
       InFlight:
-        "children. Announce the pending action and keep its controls in place.",
+        "Pass the pending action as children. Keep its controls in place.",
       Failure:
-        "error (Error), retry?, action?. An explicit action replaces Retry.",
+        "Pass an Error as error. Supply a retry callback or a custom action that replaces Retry.",
       Notice:
-        "children, tone? (neutral, success, warning or error). Errors interrupt as alerts.",
+        "Pass the message as children. The optional tone accepts any Tone (neutral, success, warning or error). Errors interrupt as alerts.",
     },
   },
   {
@@ -60,11 +59,11 @@ export const examples = [
     api: {
       Form: "Native form props. Checks constraints before calling onSubmit.",
       Field:
-        "label, children, error?, suffix?, className?. Supply one control that accepts id, aria-invalid and aria-describedby.",
+        "Pass label and one child that accepts id, aria-invalid and aria-describedby. Add error, suffix or className as needed.",
       Options:
-        "Native select props, options with id and name, empty? for an initial blank choice.",
+        "Pass native select props and options with id and name. Set empty to label a blank choice.",
       SelectField:
-        "label, options, value, onValueChange, name?, required?, disabled?, empty?, hideLabel?, renderValue?, className?. Each SelectOption takes value, label and optional content.",
+        "Pass label, options, value and onValueChange. Each SelectOption takes value, label and optional content. Optional props include name, required, disabled, empty, hideLabel, renderValue and className.",
       toast:
         "toast(title, tone?, scope?). Use success, neutral or error and keep the same scope for retries.",
       clearToasts:
@@ -79,11 +78,11 @@ export const examples = [
       "Mount a layer while open. Tab stays inside it and Escape closes it. A destructive confirmation starts on Cancel.",
     api: {
       Modal:
-        "LayerProps include title, children, onClose, busy?, initialFocus?, footer?, titleContent?, className? and wide?.",
+        "LayerProps require title, children and onClose. Optional props include busy, initialFocus, footer, titleContent, className and wide.",
       Sheet:
-        "LayerProps for a bottom sheet. Use initialFocus to choose the first focus target.",
+        "Accepts LayerProps for a bottom sheet. Pass a ref to initialFocus to choose the first focus target.",
       ConfirmDialog:
-        "title, confirm, onConfirm, onClose, children?, cancel?, tone? (primary or danger), busy?, disabled?, error?.",
+        "Pass title, confirm, onConfirm and onClose. Choose a primary or danger tone. Add children, cancel, busy, disabled or error as needed.",
     },
   },
   {
@@ -94,14 +93,14 @@ export const examples = [
       "Keep jersey numbers as strings. A missing number and an open spot have different meanings.",
     api: {
       Table:
-        "label, headers, rows with key, cells and optional className, empty?, numeric?, wide?, widths?. Match cell and header order.",
+        "Pass label, headers and rows. Each row needs a key and cells in header order, with an optional className. Add empty, numeric, wide or widths as needed.",
       JerseyDisc:
-        "number?, size? (24, 32, 40, 44, 48 or 92), variant? (default, me or gap), rollCall? (notMarked, here, late, noShow or excused).",
+        "All props are optional. Pass number, size (JerseySize of 24, 32, 40, 44, 48 or 92), variant (JerseyVariant of default, me or gap) and rollCall (RollCall of notMarked, here, late, noShow or excused).",
       Badge:
-        "children, tone? (neutral, success, warning or error), fill? (neutral, warning or danger). Mark an exception or outcome.",
-      Pending: "page? reserves space for a page load.",
+        "Pass the exception or outcome as children. Choose any Tone for tone and an optional neutral, warning or danger fill.",
+      Pending: "Set page to reserve space for a page load.",
       Empty:
-        "children, heading?, action?. State the fact and offer a way forward.",
+        "State the fact as children. Include a heading or action when useful.",
     },
   },
   {
@@ -134,7 +133,7 @@ export const examples = [
       "Render a single frame at the root of an app. In this preview, pass a function to onExit to return to the guide.",
     api: {
       Frame:
-        "label, header?, children, dock?, skipTo? and native main props. The skip target defaults to app-content.",
+        "Pass label and children. Add header, dock, skipTo or native main props as needed. The skip target defaults to app-content.",
       FrameHeader:
         "Native header props. Keep the app identity and navigation together.",
       FramePage: "Native div props. The default id is app-content.",

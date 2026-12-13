@@ -137,3 +137,8 @@ html:has(.example-app[open]) { overflow: hidden; }
   .kit-files { justify-content: space-between; }
   .kit-files .button { inline-size: 100%; }
 }
+/* WebKit can keep punctuation-heavy JSX together even with overflow-wrap.
+   At large text sizes it must be possible to break between any characters. */
+@container samples (max-width: 21rem) {
+  .kit-detail code { line-break: anywhere; }
+}
