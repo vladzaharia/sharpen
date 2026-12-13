@@ -81,12 +81,14 @@ function HollowInventory({ data }: { data: Dashboard }) {
       if (action.kind === "availability") {
         await write.mutateAsync({
           action: "inventory",
+          equipmentEpoch: action.equipmentEpoch,
           ids: form.getAll("hollows"),
         });
         toast("Availability saved.");
       } else if (action.kind === "usage") {
         await write.mutateAsync({
           action: "usage",
+          equipmentEpoch: action.equipmentEpoch,
           hollow,
           uses: Number(form.get("uses")),
           cyclesPerBlade: Number(form.get("cyclesPerBlade")),

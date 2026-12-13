@@ -8,6 +8,7 @@ import {
   creation,
   guildId,
   interaction,
+  namespace,
   nextId,
   workshop,
 } from "./helpers";
@@ -110,6 +111,89 @@ describe("shared Discord and web controls", () => {
       data: { custom_id: `sharpen:create:${override}` },
     });
   });
+  it("keeps open usage and availability controls tied to their equipment pool", async () => {
+    const here = workshop();
+    const other = nextId();
+    const peer = namespace().getByName(other);
+    const hollow = "radius-1_2";
+    const stock = async () => {
+      // Read the local ledger first to settle queued deliveries before inspecting the peer.
+      const local = (await here.dashboard(admin, guildId)).hollows.find(
+        (ring) => ring.id === hollow,
+      );
+      expect(
+        (await peer.dashboard(admin, other)).hollows.find(
+          (ring) => ring.id === hollow,
+        ),
+      ).toEqual(local);
+      return local;
+    };
+    const configure = { hollow: ["radius-5_8"] };
+    const usage = { hollow: [hollow], uses: "2", cycles: ["6"] };
+    const click = (custom_id: string) =>
+      here.handle(operator({ type: 3, data: { custom_id } }));
+    const target = await peer.equipmentDescriptor(admin, other);
+    await here.connectEquipment(admin, guildId, target);
+    const { epoch } = await here.equipmentDescriptor(admin, guildId);
+    for (const data of [
+      { action: "usage", hollow, uses: 2, cyclesPerBlade: 6 },
+      { action: "inventory", ids: configure.hollow },
+    ]) {
+      for (const equipmentEpoch of [0, undefined]) {
+        const request = {
+          ...data,
+          equipmentEpoch,
+          requestId: crypto.randomUUID(),
+        };
+        expect(await here.submit(admin, guildId, request)).toMatchObject({
+          error: expect.stringMatching(/equipment.*refresh/i),
+        });
+      }
+    }
+    const log = `hollows:usage:${hollow}`;
+    const toggle = `hollows:toggle:${hollow}`;
+    for (const refusal of [
+      await click(log),
+      await click(toggle),
+      await here.handle(submit("hollows:usage-submit", usage)),
+      await here.handle(submit("hollows:configure-submit", configure)),
+    ])
+      expect(JSON.stringify(refusal)).toContain("equipment");
+    expect(await stock()).toMatchObject({
+      enabled: 1,
+      uses: 0,
+      cycles_used: 0,
+    });
+    const ring = JSON.stringify(await click(`hollows:ring:${hollow}`));
+    expect(ring).toContain(`${toggle}:e${epoch}`);
+    expect(ring).toContain(`${log}:e${epoch}`);
+    const current = `hollows:usage-submit:e${epoch}`;
+    expect(await click(`${log}:e${epoch}`)).toMatchObject({
+      type: 9,
+      data: { custom_id: current },
+    });
+    const record = submit(current, usage);
+    await here.handle(record);
+    await here.handle(record);
+    const edit = `hollows:configure-submit:e${epoch}`;
+    expect(await click("hollows:configure")).toMatchObject({
+      type: 9,
+      data: { custom_id: edit },
+    });
+    await here.handle(submit(edit, configure));
+    expect(await stock()).toMatchObject({
+      enabled: 0,
+      uses: 2,
+      cycles_used: 24,
+    });
+    await click(`${toggle}:e${epoch}`);
+    expect(await stock()).toMatchObject({
+      enabled: 1,
+      uses: 2,
+      cycles_used: 24,
+    });
+  });
+
   it("logs, replaces, and reconciles rings through Discord using the web's inventory and history", async () => {
     const log = submit("hollows:usage-submit", {
       hollow: ["radius-1_2"],
