@@ -1539,6 +1539,27 @@ describe("player actions", () => {
     ).toBe("Choose a duty.");
   });
 
+  it("keeps excluded positions and rank gaps on the private read only", async () => {
+    const positions = { kind: "skater", C: 1, W: null, D: 3 };
+    const keep = { action: "settings-save", positions };
+    expect(await act("player", keep)).toEqual({ result: { saved: true } });
+    const mine = await readMe("player");
+    expect(mine.positions).toEqual(["C", "D"]);
+    expect(mine.ranking).toEqual({ C: 1, W: null, D: 3 });
+    const shared = await workshop().player(actor("other"), "person", {
+      id: "player",
+    });
+    expect(shared).toMatchObject({ name: "Rookie", positions: ["C", "D"] });
+    expect(shared).not.toHaveProperty("ranking");
+    expect(shared).not.toHaveProperty("testDmAvailableAt");
+    await act("player", { ...keep, positions: { kind: "goalie" } });
+    expect(await readMe("player")).toMatchObject({
+      kind: "goalie",
+      positions: [],
+      ranking: null,
+    });
+  });
+
   it("settings-save refuses an empty save", async () => {
     expect(await refusal("player", { action: "settings-save" })).toBe(
       "This request is out of date.",
@@ -1638,6 +1659,16 @@ describe("player test DM", () => {
     const requestId = crypto.randomUUID();
     await act("player", { action: "test-dm" }, requestId);
     vi.setSystemTime(new Date("2026-12-14T15:00:15Z"));
+    const available = Date.parse("2026-12-14T15:01:00Z") / 1000;
+    expect(await workshop().player(actor("player"), "me")).toMatchObject({
+      testDmAvailableAt: available,
+    });
+    expect(await workshop().player(actor("other"), "me")).not.toHaveProperty(
+      "testDmAvailableAt",
+    );
+    expect(
+      await workshop().player(actor("other"), "person", { id: "player" }),
+    ).not.toHaveProperty("testDmAvailableAt");
     expect(await refusal("player", { action: "test-dm" })).toBe(
       "Test DM sent a moment ago. Try again in 45 seconds.",
     );
@@ -1647,6 +1678,9 @@ describe("player test DM", () => {
     });
     expect(await queued("player")).toHaveLength(1);
     vi.setSystemTime(new Date("2026-12-14T15:01:00Z"));
+    expect(await workshop().player(actor("player"), "me")).not.toHaveProperty(
+      "testDmAvailableAt",
+    );
     await act("player", { action: "test-dm" });
     expect(await queued("player")).toHaveLength(1);
   });
