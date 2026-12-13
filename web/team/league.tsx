@@ -642,8 +642,12 @@ function LeagueReview({ data }: { data: View }) {
   const found = data.held.find((row) => row.id === search.change);
   const selected = found ?? (wide ? data.held[0] : undefined);
 
-  // Cold links and decisions completed elsewhere have no local opener.
+  // A save and the refreshed list can both dismiss this change before
+  // the browser finishes a single trip back to the review list.
+  const closing = useRef<string | undefined>(undefined);
   const close = useCallback(() => {
+    if (!search.change || closing.current === search.change) return;
+    closing.current = search.change;
     if (router.history.location.state.reviewList) router.history.back();
     else
       void router.navigate({
@@ -654,7 +658,8 @@ function LeagueReview({ data }: { data: View }) {
       });
   }, [guild, router, search]);
   useEffect(() => {
-    if (search.change && !found) close();
+    if (!search.change) closing.current = undefined;
+    else if (!found) close();
   }, [search.change, found, close]);
 
   if (!data.held.length) return <Empty>No changes to review.</Empty>;
