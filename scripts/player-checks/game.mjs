@@ -498,6 +498,28 @@ async function clearToasts(page) {
 const url = (origin) => playerUrl(origin, "/games/g1");
 
 export default async function ({ browser, origin, output }) {
+  // A withdrawn goalie leaves the other published lines in place.
+  {
+    const { page, context } = await open(browser, origin, 390, "lineup");
+    const game = payload("lineup", PINNED_NOW);
+    game.lineup.goalies = [];
+    game.whoIsIn = who();
+    await page.route(`${origin}/api/player/games/*`, (route) =>
+      route.fulfill({ json: { ...game, csrf: "csrf", guildId } }),
+    );
+    await page.goto(url(origin));
+    await page.getByLabel("Lineup").waitFor();
+    const gap = page.getByText("No goalie", { exact: true });
+    assert.equal(await gap.count(), 1);
+    await gap.scrollIntoViewIfNeeded();
+    await settle(page);
+    await page.screenshot({ path: `${output}/game-goalie-out.png` });
+    assert.equal(
+      await page.getByLabel("Lineup").getByText("Kim Lee").count(),
+      1,
+    );
+    await context.close();
+  }
   const states = [
     "upcoming",
     "opponent",

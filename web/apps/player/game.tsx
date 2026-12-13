@@ -516,31 +516,31 @@ function Sheet({
           </p>
         ) : null}
       </div>
+      {!who.viewerIsSub && !data.lineup?.goalies.length && (
+        <Goalies data={data} meId={meId} fresh={fresh} />
+      )}
       {who.viewerIsSub ? null : data.lineup ? (
         <Lineup lineup={data.lineup} />
       ) : (
-        <>
-          <Goalies data={data} meId={meId} fresh={fresh} />
-          <div className="pgame-skaters">
-            {groups.map(({ key, rows }) => (
-              <div className="pgame-group" key={key}>
-                <h3>
-                  {GROUP_WORDS[key]} <span>{rows.length}</span>
-                </h3>
-                <ul className="pgame-people">
-                  {rows.map((row) => (
-                    <Person
-                      key={row.personId}
-                      row={row}
-                      meId={meId}
-                      fresh={fresh}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </>
+        <div className="pgame-skaters">
+          {groups.map(({ key, rows }) => (
+            <div className="pgame-group" key={key}>
+              <h3>
+                {GROUP_WORDS[key]} <span>{rows.length}</span>
+              </h3>
+              <ul className="pgame-people">
+                {rows.map((row) => (
+                  <Person
+                    key={row.personId}
+                    row={row}
+                    meId={meId}
+                    fresh={fresh}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       )}
     </IceSheet>
   );
