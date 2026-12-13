@@ -2603,12 +2603,43 @@ try {
         await page.getByRole("list", { name: "Members" }).waitFor();
         await screenshot("team-members");
         // The rank menu, then the page with no members, while loading and when the read fails.
-        await page
-          .getByRole("button", { name: "Change rank: Nadia Okafor" })
-          .click();
+        const rank = page.getByRole("button", {
+          name: "Change rank: Nadia Okafor",
+        });
+        await rank.click();
         await page.getByRole("menuitem", { name: "Use roles" }).waitFor();
         await screenshot("team-members-menu");
+        // While the menu is open the trigger can move outside the viewport.
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        await page.waitForFunction(() => {
+          const menu = document
+            .querySelector(".row-menu-popup")
+            ?.getBoundingClientRect();
+          return (
+            menu &&
+            menu.left >= 0 &&
+            menu.right <= innerWidth &&
+            menu.top >= 0 &&
+            menu.bottom <= innerHeight &&
+            document.documentElement.scrollWidth <= innerWidth
+          );
+        });
         await page.keyboard.press("Escape");
+        await rank.and(page.locator(":focus-visible")).waitFor();
+        assert.ok(
+          await rank.evaluate((button) => {
+            const { left, top, width, height } = button.getBoundingClientRect();
+            return button.contains(
+              document.elementFromPoint(left + width / 2, top + height / 2),
+            );
+          }),
+          "Escape returns focus to the visible rank button",
+        );
+        await page.evaluate(() => {
+          document.documentElement.style.removeProperty("font-size");
+        });
         teamState = "empty";
         await page.reload();
         await page.getByText("No members.").waitFor();

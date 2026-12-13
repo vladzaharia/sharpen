@@ -19,12 +19,23 @@ export function RowMenu({
         className="button button--quiet icon-button"
         aria-label={label}
         disabled={disabled}
+        onFocus={({ currentTarget }) => {
+          // The row can move behind a pinned bar as text size changes while
+          // its menu is open. Bring the returning keyboard focus into view.
+          if (currentTarget.matches(":focus-visible"))
+            currentTarget.scrollIntoView({
+              block: "nearest",
+              inline: "nearest",
+            });
+        }}
       >
         <Ellipsis size={18} aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner
           className="row-menu-positioner"
+          positionMethod="fixed"
+          sticky
           side="bottom"
           align="end"
           sideOffset={6}
