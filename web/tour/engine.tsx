@@ -50,7 +50,10 @@ const anchorOf = (tour: TourDescriptor | null, index: number) => {
   if (!step) return null;
   const name = stepAnchor(step, matchMedia(NARROW).matches);
   const node = target(name);
-  return node && (!step.within || node.closest(DIALOG)) ? node : null;
+  if (!node || !step.within || node.closest(DIALOG)) return node ?? null;
+  return step.within === "pane" && node.closest("[data-tour-pane]")
+    ? node
+    : null;
 };
 
 /** A fixed app frame clips its contents. scrollIntoView would scroll that
@@ -408,7 +411,15 @@ export default function TourEngine({
       clearTimeout(lost);
       lost = 0;
       if (watched !== anchor) {
-        if (watched) watching.unobserve(watched);
+        if (watched) {
+          watching.unobserve(watched);
+          // A responsive replacement may live in a different scroll area.
+          if (
+            !watched.isConnected &&
+            state.tour?.steps[state.index]?.within === "pane"
+          )
+            reveal(anchor);
+        }
         watching.observe(anchor);
         watched = anchor;
       }
@@ -502,7 +513,8 @@ export default function TourEngine({
       state.hidden ||
       (focusedStep.current?.index === state.index &&
         focusedStep.current.node === heading.current) ||
-      (state.tour?.steps[state.index]?.within && !host)
+      (state.tour?.steps[state.index]?.within &&
+        anchorOf(state.tour, state.index)?.closest(DIALOG) !== host)
     )
       return;
     focusedStep.current = { index: state.index, node: heading.current };
