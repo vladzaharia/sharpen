@@ -1,12 +1,14 @@
 # /// script
 # dependencies = ["fonttools==4.69.1", "brotli==1.2.1"]
 # ///
-"""Build Sharpen Clock with uv. The checked-in WOFF2 needs no build-time tools."""
+"""Build the plain and two-tone Sharpen Clock faces with uv."""
 
 from math import atan2, ceil, cos, pi, sin, tan
 from pathlib import Path
 from sys import argv
 
+from fontTools.colorLib.builder import ColorPaletteType
+from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 
@@ -14,6 +16,7 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 # line, radius and 45-degree cuts. Add a unit above and below for leading.
 UNIT = 64
 WIDTH = 9.5
+ROOT = Path(__file__).resolve().parents[1]
 
 # Starting at the top, a–f run clockwise around the perimeter. g is the middle.
 SEGMENTS = (
@@ -21,11 +24,16 @@ SEGMENTS = (
 )
 
 
+# The default face and six stylistic sets each prefer a different segment.
+# When it is absent, use the first lit alternative at a similar height.
+STROKES = ("ce", "ab", "bf", "dc", "edfc", "fb", "gac")
+
+
 def digit(number):
     # One has a shoulder. Its stem and both uprights of zero share the blade cut.
     if number == 1:
-        yield [(1, 3.875), (3.875, 1), (6.5, 1), (6.5, 6.0625), (3.75, 8.8125), (3.75, 3.875)]
-        yield [(3.75, 9.9375), (6.5, 7.1875), (6.5, 15), (3.75, 15)]
+        yield "b", [(1, 3.875), (3.875, 1), (6.5, 1), (6.5, 6.0625), (3.75, 8.8125), (3.75, 3.875)]
+        yield "c", [(3.75, 9.9375), (6.5, 7.1875), (6.5, 15), (3.75, 15)]
         return
 
     lit = SEGMENTS[number]
@@ -47,7 +55,7 @@ def digit(number):
         if bar in lit:
             start = end(set(left).intersection(lit))
             finish = end(set(right).intersection(lit))
-            yield [(x, y + dy) for x, dy in start] + [(WIDTH - x, y - dy) for x, dy in finish]
+            yield bar, [(x, y + dy) for x, dy in start] + [(WIDTH - x, y - dy) for x, dy in finish]
 
     for bar in "fbec":
         if bar not in lit:
@@ -70,7 +78,7 @@ def digit(number):
             left = 0 if bar in "fe" else WIDTH - thickness
             y = 8.75 if upper else 9.875
             mid = [(x, y - (x - left)) for x, _ in (edge[-1], edge[0])]
-        yield edge + mid
+        yield bar, edge + mid
 
 
 def contour(pen, points, bearing):
@@ -102,7 +110,7 @@ def contour(pen, points, bearing):
     pen.closePath()
 
 
-def build(path):
+def build(path, color=False):
     font = FontBuilder(18 * UNIT, isTTF=True)
     cmap = {}
     metrics = {".notdef": (11 * UNIT, 0)}
@@ -119,22 +127,76 @@ def build(path):
         for char in chars:
             cmap[ord(char)] = name
 
+    layers = {}
+    substitutions = [[] for _ in STROKES]
     for n in range(10):
-        add(str(n), f"d{n}", 11, 0.75, digit(n))
+        base = f"d{n}"
+        paths = dict(digit(n))
+        add(str(n), base, 11, 0.75, paths.values())
+        if not color:
+            continue
+
+        # Keep each original segment once. The foreground index follows
+        # the live product or team color. Every other segment uses ink 0.
+        for bar, path_points in paths.items():
+            add("", f"{base}.{bar}", 11, 0.75, [path_points])
+        variants = {}
+        for i, order in enumerate(STROKES):
+            chosen = next(bar for bar in order if bar in paths)
+            if chosen not in variants:
+                name = base
+                if i:
+                    # If COLR is unsupported, the alternate still draws
+                    # the entire original digit with exactly its advance.
+                    name = f"{base}.alt{chosen}"
+                    pen = TTGlyphPen(outlines)
+                    pen.addComponent(base, (1, 0, 0, 1, 0, 0))
+                    outlines[name] = pen.glyph()
+                    metrics[name] = metrics[base]
+                layers[name] = [
+                    (f"{base}.{bar}", 0xFFFF if bar == chosen else 0) for bar in paths
+                ]
+                variants[chosen] = name
+            if variants[chosen] != base:
+                substitutions[i].append(f"sub {base} by {variants[chosen]};")
+
     dots = [[(0, y), (2.5, y), (2.5, y + 2.5), (0, y + 2.5)] for y in (4, 9.5)]
     dash = [(0, 9.25), (0, 8.125), (1.375, 6.75), (6, 6.75), (6, 7.875), (4.625, 9.25)]
     add(":", "colon", 5, 1.25, dots)
     add("-–", "endash", 9, 1.5, [dash])
+    if color:
+        # Punctuation keeps the main ink in every set.
+        add("", "dots", 5, 1.25, dots)
+        add("", "dash", 9, 1.5, [dash])
+        layers["colon"] = [("dots", 0)]
+        layers["endash"] = [("dash", 0)]
     font.setupGlyphOrder(list(outlines))
     font.setupCharacterMap(cmap)
     font.setupGlyf(outlines)
+    if color:
+        font.setupCOLR(layers, version=0)
+        font.setupCPAL(
+            [[(1.0, 1.0, 1.0, 1.0)], [(0.0, 0.0, 0.0, 1.0)]],
+            paletteTypes=[
+                ColorPaletteType.USABLE_WITH_DARK_BACKGROUND,
+                ColorPaletteType.USABLE_WITH_LIGHT_BACKGROUND,
+            ],
+        )
+        addOpenTypeFeaturesFromString(
+            font.font,
+            "\n".join(
+                f"feature ss{i:02} {{ {' '.join(rules)} }} ss{i:02};"
+                for i, rules in enumerate(substitutions) if rules
+            ),
+        )
     font.setupHorizontalMetrics(metrics)
     font.setupHorizontalHeader(ascent=16 * UNIT, descent=-2 * UNIT)
+    family = "Sharpen Clock Blade" if color else "Sharpen Clock"
     font.setupNameTable({
-        "familyName": "Sharpen Clock",
+        "familyName": family,
         "styleName": "Regular",
-        "fullName": "Sharpen Clock",
-        "psName": "SharpenClock",
+        "fullName": family,
+        "psName": family.replace(" ", ""),
         "version": "Version 1.0",
         "designer": "Sharpen",
     })
@@ -155,5 +217,6 @@ def build(path):
 
 
 if __name__ == "__main__":
-    default = Path(__file__).resolve().parents[1] / "public/fonts/sharpen-clock.woff2"
-    build(Path(argv[1]) if len(argv) > 1 else default)
+    plain = Path(argv[1]) if len(argv) > 1 else ROOT / "public/fonts/sharpen-clock.woff2"
+    build(plain)
+    build(plain.with_stem(plain.stem + "-blade"), color=True)

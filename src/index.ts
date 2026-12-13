@@ -26,9 +26,11 @@ import {
   apiSession,
   authenticate,
   authRoute,
+  browserNavigation,
   clearPlantedSession,
   endSession,
   forgetServers,
+  HANDOFF_PATH,
   loginSession,
   managedServers,
   revokeSession,
@@ -39,6 +41,7 @@ import {
   validJsonWrite,
   validOrigin,
 } from "./auth";
+import { signInHandoff } from "./auth-handoff";
 import {
   guildChoices,
   installUrl,
@@ -375,6 +378,13 @@ async function route(
   }
   const hosted = hostRedirect(request, url);
   if (hosted) return hosted;
+  if (
+    url.pathname === HANDOFF_PATH &&
+    !url.search &&
+    browserNavigation(request) &&
+    (role === "auth" || hostMode(url.hostname) === "single")
+  )
+    return signInHandoff(request, env);
   if (request.method === "GET") {
     const path = internalPath(url);
     if (path === "/docs/sitemap.xml") return docsSitemap();
@@ -1137,7 +1147,9 @@ export default {
     let response: Response;
     try {
       response = await route(
-        head ? new Request(request, { method: "GET" }) : request,
+        head && url.pathname !== HANDOFF_PATH
+          ? new Request(request, { method: "GET" })
+          : request,
         env,
         ctx,
       );

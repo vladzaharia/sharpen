@@ -3,6 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { AppPending } from "./apps/shell";
+import { clockFeature } from "./brand/clock-feature";
 import { queryClient } from "./query-client";
 import { router } from "./router";
 import { resetTheme } from "./theme";
@@ -16,6 +17,11 @@ const platform =
   location.pathname.startsWith("/platform/");
 const root = document.getElementById("root");
 if (root) {
+  // One stroke for this document, independent of navigation and score updates.
+  document.documentElement.style.setProperty(
+    "--clock-feature",
+    clockFeature(Math.random()),
+  );
   if (!platform) resetTheme();
   createRoot(root).render(
     <ComponentProvider>

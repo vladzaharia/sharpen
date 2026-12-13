@@ -265,7 +265,7 @@ import {
   SHARPENING_ACTIONS,
 } from "./player/actions";
 import { playerRead } from "./player/home";
-import { registrationTeams } from "./player/registration";
+import { ownPlayerIdentity, registrationTeams } from "./player/registration";
 import type { PlayerReply, PlayerView } from "./player/views";
 import {
   type GuildMember,
@@ -7486,6 +7486,14 @@ export class Workshop extends DurableObject<Env> {
   async apps(actor: Actor): Promise<AppGrants> {
     return { apps: this.appAccess(actor).apps };
   }
+  /** A live member's own sweater. A visit must never create a profile. */
+  signInIdentity(actor: Pick<Actor, "id" | "name">) {
+    return ownPlayerIdentity(
+      this.ctx.storage.sql,
+      actor,
+      this.enabledModules().has("team"),
+    );
+  }
   private appAccess(actor: Actor) {
     const settings = this.settings();
     const modules = this.enabledModules();
@@ -7555,6 +7563,9 @@ export class Workshop extends DurableObject<Env> {
   }
   async sessionRevoked(key: string) {
     return new SignIns(this.ctx.storage.sql).revoked(key);
+  }
+  claimSignInHandoff(key: string, expires: number) {
+    return new SignIns(this.ctx.storage.sql).claimHandoff(key, expires);
   }
   async revokeSession(key: string, expires: number) {
     new SignIns(this.ctx.storage.sql).revoke(key, expires);

@@ -1,0 +1,132 @@
+/* Two views of one garment occupy the same space even at high text zoom. */
+.sweater-turn .sweater {
+  grid-area: 1 / 1;
+  transform-origin: 50% 3%;
+}
+.sweater-turn .sweater-edge,
+.sweater-turn .sweater-front {
+  opacity: 0;
+}
+.sweater-turn .sweater-edge {
+  z-index: 1;
+}
+.handoff-person h1 {
+  display: flex;
+  align-items: last baseline;
+  gap: 0.16em;
+}
+.handoff-person bdi {
+  min-inline-size: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+@container entry (max-width: 16rem) {
+  .handoff-person h1 {
+    font-size: 1.25rem;
+  }
+  .handoff-person bdi {
+    -webkit-line-clamp: 2;
+  }
+}
+#continue {
+  min-block-size: max(54px, var(--control-height));
+  font-size: var(--text-md);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sweater-turn .sweater-front {
+    opacity: 1;
+  }
+  .sweater-turn .sweater-back {
+    opacity: 0;
+  }
+  .sweater-turn.turning {
+    --turn: 720ms 80ms both;
+  }
+  .sweater-turn.turning .sweater[data-kit] {
+    animation:
+      sweater-turn var(--turn),
+      sweater-fold var(--turn);
+  }
+  .sweater-turn.turning .sweater-edge {
+    animation: sweater-sleeve var(--turn);
+  }
+  .sweater-turn.turning .sweater-front {
+    animation: sweater-front var(--turn) step-end;
+  }
+  .sweater-turn.turning .sweater-back {
+    animation: sweater-back var(--turn) step-end;
+  }
+  /* Change sides behind the near sleeve, then settle on the hook. */
+  @keyframes sweater-turn {
+    0% {
+      transform: perspective(1400px) rotateZ(0deg) rotateY(0deg);
+      animation-timing-function: cubic-bezier(0.4, 0, 0.79, 0.46);
+    }
+    44% {
+      transform: perspective(1400px) rotateZ(1.7deg) rotateY(89deg);
+      animation-timing-function: step-end;
+    }
+    46% {
+      transform: perspective(1400px) rotateZ(1.7deg) rotateY(-89deg);
+      animation-timing-function: cubic-bezier(0.21, 0.54, 0.2, 1);
+    }
+    88% {
+      transform: perspective(1400px) rotateZ(-0.75deg) rotateY(4deg);
+      animation-timing-function: ease-in-out;
+    }
+    100% {
+      transform: none;
+    }
+  }
+  @keyframes sweater-fold {
+    0%,
+    42%,
+    48%,
+    100% {
+      opacity: 1;
+    }
+    43%,
+    47% {
+      opacity: 0;
+    }
+  }
+  @keyframes sweater-sleeve {
+    0%,
+    37% {
+      opacity: 0;
+      transform: rotateZ(1.7deg) skewX(-9deg) scaleX(0.68);
+    }
+    40% {
+      opacity: 1;
+      transform: rotateZ(1.7deg) skewX(-5deg) scaleX(0.98);
+    }
+    45% {
+      opacity: 1;
+      transform: rotateZ(1.7deg);
+    }
+    50% {
+      opacity: 1;
+      transform: rotateZ(1.7deg) skewX(5deg) scaleX(0.98);
+    }
+    53%,
+    100% {
+      opacity: 0;
+      transform: rotateZ(1.7deg) skewX(9deg) scaleX(0.68);
+    }
+  }
+  @keyframes sweater-front {
+    45%,
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes sweater-back {
+    45%,
+    100% {
+      opacity: 1;
+    }
+  }
+}

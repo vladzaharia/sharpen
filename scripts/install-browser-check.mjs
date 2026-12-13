@@ -5,6 +5,7 @@ import {
   APP_SNOW,
   APP_THEME,
 } from "../src/core/app-names.ts";
+import { checkAuthHandoff } from "./auth-handoff-browser-check.mjs";
 
 // Each app route at phone width: the manifest and home-screen icon are in the served document, and the manifest is JSON.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -120,6 +121,7 @@ try {
     }
   }
   await tab.close();
+  await checkAuthHandoff(browser, origin);
   console.log("install: ok");
 } finally {
   await browser.close();
