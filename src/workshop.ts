@@ -2969,6 +2969,7 @@ export class Workshop extends DurableObject<Env> {
   }
   /** The Players page; null for anyone but managers and C/A (design 11.6). */
   async teamPlayers(actor: Actor, filter: PlayerFilter) {
+    const { timeZone } = this.settings();
     const rosterTeams = new Set(
       [...teamOffers(this.leagueCore())]
         .filter(([, offer]) => offers(offer, "roster"))
@@ -2978,16 +2979,14 @@ export class Workshop extends DurableObject<Env> {
       this.ctx.storage.sql,
       this.teamGamesWho(actor),
       filter,
-      todayIn(
-        Math.floor(Date.now() / 1000),
-        this.settings().timeZone,
-      ).toString(),
+      todayIn(Math.floor(Date.now() / 1000), timeZone).toString(),
       rosterTeams,
     );
     // League statuses exist only for teams whose source reads rosters.
     return (
       view && {
         ...view,
+        timeZone,
         league: { roster: rosterTeams.size > 0 },
       }
     );
