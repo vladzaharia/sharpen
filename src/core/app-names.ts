@@ -38,7 +38,7 @@ export const APP_DEFAULT_ACCENTS = {
   dashboard: APP_MARK_ACCENTS.dashboard.snow,
 } as const satisfies Record<Product, string>;
 
-/** Apps and guides share the product colors. The homepage keeps appMarkPath. */
+/** Apps, guides and the homepage share the same product colors. */
 export const interfaceMarkPath = (
   app: Product = "launcher",
   variant: "ink" | "snow" = "ink",
