@@ -359,6 +359,8 @@
   }
   .player-place .line-diagram {
     flex: none;
+    inline-size: clamp(2.75rem, 16cqi, 3.75rem);
+    color: var(--muted);
   }
   .player-late {
     flex: none;
@@ -367,11 +369,6 @@
   .player-late[data-late] {
     background: var(--tone-warning);
     color: var(--warning);
-  }
-  @container place (max-width: 26rem) {
-    .player-place:has(.player-late) .line-diagram {
-      display: none;
-    }
   }
   @container place (max-width: 20rem) {
     .player-late > svg {
@@ -382,11 +379,32 @@
   .pgame-mine {
     container: self / inline-size;
   }
-  @container self (max-width: 17.5rem) {
+  @container self (max-width: 18.5rem) {
     .player-place {
       flex-direction: column;
       align-items: stretch;
     }
+  }
+  .player-duties {
+    display: grid;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+  .player-duties > header,
+  .pgame-duty {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pgame-duty {
+    min-block-size: var(--control-height);
+    font-weight: var(--weight-strong);
+    padding-block: 6px;
+  }
+  .pgame-duty + .pgame-duty {
+    border-block-start: 1px solid var(--line);
   }
   .player-late__choices {
     margin: 0;

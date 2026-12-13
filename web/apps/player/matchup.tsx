@@ -1,15 +1,16 @@
 import { Timer } from "lucide-react";
 import { type ReactNode, useContext } from "react";
+import { slotTitle } from "../../../src/team/lineup-slots";
 import {
   GAME_COUNTDOWN_SECONDS,
   GameHero,
   gameMatchup,
   JerseyDisc,
   LineDiagram,
-  type RinkPosition,
   rinkPositionForSlot,
   useChangeMotion,
 } from "../../brand";
+import { rinkPositionName } from "../../brand/rink";
 import { Pending } from "../../ui";
 import type { Hero, PlayerGameRow } from "./api";
 import { usePlayerIdentity } from "./app";
@@ -98,15 +99,6 @@ export function Matchup({
   );
 }
 
-const positionName: Record<RinkPosition, string> = {
-  C: "Center",
-  LW: "Left wing",
-  RW: "Right wing",
-  LD: "Left defense",
-  RD: "Right defense",
-  G: "Goalie",
-};
-
 /** Show the matchup straight away. When this game has a personal spot,
  * resolve the name and number before putting controls underneath them.
  * A refresh or a failed identity read never hides the actions. */
@@ -140,22 +132,34 @@ export function PlayerPlace({
   const { data: me } = usePlayerIdentity();
   const team = me && profileTeams(me).find((team) => team.id === row.teamId);
   const number = team?.numeral || me?.numeral;
-  const position = lineup?.slot ? rinkPositionForSlot(lineup.slot) : null;
-  const place =
-    position && position !== "G" && lineup
-      ? `${position.endsWith("D") ? "D pair" : "Line"} ${lineup.label.slice(1)} · ${positionName[position]}`
-      : row.spot || (position ? positionName[position] : null);
-  const ref = useChangeMotion<HTMLSpanElement>(place ?? undefined, "receipt");
-  if (!me?.name && !place && !children) return null;
+  const slot = lineup?.slot;
+  const position = slot ? rinkPositionForSlot(slot) : null;
+  const title = position ? rinkPositionName(position) : me?.name;
+  const detail =
+    position && slot
+      ? position === "G"
+        ? slot === "G1"
+          ? "Starter"
+          : "Backup"
+        : slotTitle(slot)
+      : row.spot;
+  const ref = useChangeMotion<HTMLDivElement>(
+    slot ?? detail ?? undefined,
+    "receipt",
+  );
+  if (!title && !detail && !children) return null;
   return (
     <div className="player-place">
       <div className="player-place__person">
-        {number && <JerseyDisc number={number} size={44} />}
-        <div>
-          {me?.name && <b className="display">{me.name}</b>}
-          {place && <span ref={ref}>{place}</span>}
+        {position ? (
+          <LineDiagram position={position} />
+        ) : (
+          number && <JerseyDisc number={number} size={40} />
+        )}
+        <div ref={ref} aria-live="polite" aria-atomic="true">
+          {title && <b className="display">{title}</b>}
+          {detail && <span>{detail}</span>}
         </div>
-        <LineDiagram position={position} />
       </div>
       {children}
     </div>
