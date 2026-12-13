@@ -4,6 +4,7 @@ import { InputError } from "../errors";
 import { lastGoalieOut, seated, shownAnswers } from "./availability";
 import { recountGame, todayIn } from "./discipline";
 import { openWarningRows } from "./discipline-record";
+import { gameDuties } from "./duties";
 import {
   eligibility,
   gameApprovals,
@@ -24,7 +25,9 @@ import { nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
 import { playoffCounters } from "./playoff";
 import { restorable } from "./restorable";
+import { resultSummary } from "./result";
 import { seasonKey } from "./rules/resolve";
+import type { GoalRow } from "./scoring";
 import {
   fixtureHome,
   type MarkRow,
@@ -49,7 +52,9 @@ import { methodOf, wireOf } from "./smartmatch/method";
 import { markGameDirty } from "./smartmatch/store";
 import { acceptedSpot } from "./sub-seat";
 import { ROLL_CALL_BEFORE } from "./timing";
+import { waitingFor } from "./waitlist";
 import { watchOf } from "./watch";
+import { teamMemberIds } from "./whos-in";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -1428,7 +1433,26 @@ export function gamedaySnapshot(
     revision: game.gameday_revision,
   };
 }
-export type GamedaySnapshot = ReturnType<typeof gamedaySnapshot>;
+/** Only the authorized single-game read needs the full headcount and score sheet.
+ * A waiting or suspended In cannot fill a place on the announced lineup. */
+function gameInformation(sql: Sql, game: Game) {
+  const answers = shownAnswers(sql, game.id);
+  const answered = new Set(answers.map((row) => row.person_id));
+  return {
+    seated: [...seated(sql, game.id)],
+    maybe: answers.filter((row) => row.status === "maybe").length,
+    out: answers.filter((row) => row.status === "out").length,
+    noReply: teamMemberIds(sql, game.team_id).filter((id) => !answered.has(id))
+      .length,
+    waitlist: waitingFor(sql, game.id).length,
+    duties: gameDuties(sql, game.id).length,
+  };
+}
+
+export type GamedaySnapshot = ReturnType<typeof gamedaySnapshot> & {
+  information?: ReturnType<typeof gameInformation>;
+  goalRows?: GoalRow[];
+};
 
 /** `GET /api/gameday/game`: one game of a team the caller is Captain or Alternate of; unchanged when the device's revision is current. */
 export function gamedayGame(
@@ -1446,7 +1470,22 @@ export function gamedayGame(
   if (game.archived_at) return null;
   if (since !== null && since === game.gameday_revision)
     return { unchanged: true, revision: game.gameday_revision, now };
-  return gamedaySnapshot(sql, gameId, zone, now, links);
+  const snapshot = gamedaySnapshot(sql, gameId, zone, now, links);
+  return {
+    ...snapshot,
+    information: gameInformation(sql, game),
+    ...(game.status === "final" || game.status === "forfeit"
+      ? {
+          goalRows: resultSummary(
+            sql,
+            gameId,
+            snapshot.people.find(
+              (person) => person.discordId === caller.discordId,
+            )?.id,
+          ).goalRows,
+        }
+      : {}),
+  };
 }
 
 /** Candidates for unfinished wrap-up. A confirmed game only needs an MVP if someone can receive it. */

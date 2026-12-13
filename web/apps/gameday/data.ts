@@ -147,7 +147,7 @@ export function useGameRead(
   const key = gameKey(guild, id ?? "");
   return useQuery({
     enabled: Boolean(id),
-    refetchOnMount: !fromHome,
+    refetchOnMount: fromHome ? false : "always",
     refetchOnWindowFocus: fromHome ? false : "always",
     queryKey: key,
     queryFn: async (query) => {
@@ -165,7 +165,11 @@ export function useGameRead(
           }
       >("/api/gameday/game", {
         guild,
-        values: { id, ...(asked ? { since: asked.revision } : {}) },
+        // The Home cache lacks the extra fields in a direct game read.
+        values: {
+          id,
+          ...(asked?.information ? { since: asked.revision } : {}),
+        },
         signal,
       });
       // Read again: a save may have patched the cache while the poll was out.
