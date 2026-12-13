@@ -208,19 +208,29 @@ async function checkActions(page, reduced) {
 }
 
 async function checkForms(page) {
+  const form = page.getByRole("form", { name: "Roster entry" });
   const jersey = page.getByRole("textbox", { name: "Jersey number" });
-  const error = page
-    .getByRole("form", { name: "Roster entry" })
-    .locator(".field-error");
+  const error = form.locator(".field-error");
+  // The form can scroll on focus. Measure the controls against their grid.
+  const firstRow = () =>
+    form.locator(".form-grid").evaluate((grid) => {
+      const top = grid.getBoundingClientRect().top;
+      const offsets = Array.from(grid.querySelectorAll("label"), (label) =>
+        Math.round(label.control.getBoundingClientRect().top - top),
+      );
+      return offsets.filter((offset) => offset === offsets[0]);
+    });
   await jersey.fill("123");
   assert.equal(await error.count(), 0);
   await jersey.fill("");
+  const before = await firstRow();
   await button(page, "Save player").press("Enter");
   await focused(page, jersey);
   assert.equal(await jersey.getAttribute("aria-invalid"), "true");
   assert.equal(await error.textContent(), "Required.");
   await jersey.fill("123");
   assert.equal(await error.textContent(), "Enter one or two digits.");
+  assert.deepEqual(await firstRow(), before);
   await jersey.fill("");
   assert.equal(await error.textContent(), "Required.");
   await jersey.fill("00");
