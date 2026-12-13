@@ -17,7 +17,6 @@ import {
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { WALK_IN } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
-import { dayLabel, gameDay } from "../../../src/core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { DayBlock, SessionHero } from "../../brand";
 import {
@@ -29,7 +28,7 @@ import {
   type SharpeningEvents,
   workspaceKey,
 } from "../../client";
-import { useEventRoster } from "../../event-reservations";
+import { canRetainWork, useEventRoster } from "../../event-reservations";
 import { SessionWork } from "../../event-view";
 import { ListRow, RowList } from "../../list";
 import { PlayerPicker } from "../../player";
@@ -193,7 +192,7 @@ export function Scanner() {
     enabled: !embedded,
     refetchOnMount: "always",
   });
-  if (embedded || !events.data || events.error)
+  if (embedded || !events.data || !canRetainWork(events.error))
     return (
       <GrindPage header={<GrindHeader direct={Boolean(code)} />}>
         {embedded ? (
@@ -237,6 +236,7 @@ export function Scanner() {
     <WorkSurface
       key={[guild, code, search.walkin, events.data.operatorId].join(":")}
       data={events.data}
+      error={events.error}
       directCode={code}
       refresh={() => void events.refetch()}
     />
@@ -301,7 +301,6 @@ function UpcomingSessions({
   onChoose: (id: string) => void;
 }) {
   const [first, ...later] = events;
-  const date = first && dayLabel(first.startsAt, zone);
   return (
     <AppShell
       app="sharpening"
@@ -316,17 +315,13 @@ function UpcomingSessions({
             title={first.description}
             when={sessionWhen(first, now, zone)}
             actions={
-              <div className="grind-next">
-                <span>
-                  <CalendarDays size={18} aria-hidden />
-                  {gameDay(first.startsAt, now, zone) === date
-                    ? "Next session"
-                    : date}
-                </span>
-                <Button variant="primary" onClick={() => onChoose(first.id)}>
-                  Open session
-                </Button>
-              </div>
+              <Button
+                variant="primary"
+                className="grind-next"
+                onClick={() => onChoose(first.id)}
+              >
+                Open session
+              </Button>
             }
           />
         ) : (
@@ -350,10 +345,12 @@ function UpcomingSessions({
 
 function WorkSurface({
   data,
+  error,
   directCode,
   refresh,
 }: {
   data: SharpeningEvents;
+  error: Error | null;
   directCode?: string;
   refresh: () => void;
 }) {
@@ -466,6 +463,12 @@ function WorkSurface({
   const warning = unavailable && (
     <Notice tone="warning">This session is no longer available.</Notice>
   );
+  if (error && !event)
+    return (
+      <GrindPage header={header}>
+        <Failure error={error} retry={refresh} />
+      </GrindPage>
+    );
   if (!target || unavailable) {
     if (!directCode)
       return (
@@ -510,7 +513,7 @@ function WorkSurface({
       </GrindPage>
     );
   }
-  if (event && (!roster.data || roster.error))
+  if (event && (!roster.data || !canRetainWork(roster.error)))
     return (
       <GrindPage header={header}>
         {roster.error ? (
@@ -559,16 +562,25 @@ function WorkSurface({
       }}
       onExit={exit}
     >
-      {(start, pick) => {
+      {(start, pick, view) => {
         const actions = {
           onScan: () => start("camera"),
           onFind: () => start("people"),
-          onWalkIn: () => start("options"),
+          reviewing: view === "review",
+          scanning: view !== "work",
         };
         return (
           <>
             {event && roster.data ? (
-              <SessionWork event={roster.data} grind={actions} />
+              <SessionWork
+                event={roster.data}
+                error={roster.error || error}
+                retry={() => {
+                  if (error) refresh();
+                  void roster.refetch();
+                }}
+                grind={actions}
+              />
             ) : (
               <div className="app-content grind-start">
                 <header className="session-work__heading">

@@ -1,16 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ScanLine, UserRound, X } from "lucide-react";
+import { ArrowRight, ScanLine, UserRound, X } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   useDeferredValue,
   useEffect,
   useId,
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
 import {
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
@@ -21,7 +21,12 @@ import type { Profile } from "../src/profiles";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { bookedWork, bookingOutcome } from "../src/sharpening/work";
 import { JerseyDisc } from "./brand";
-import { directoryQuery, type Hollow, type ProfileContext } from "./client";
+import {
+  ApiError,
+  directoryQuery,
+  type Hollow,
+  type ProfileContext,
+} from "./client";
 import { ListRow, RowList } from "./list";
 import { ScanFooter } from "./scan-result";
 import {
@@ -29,6 +34,7 @@ import {
   WorkChoice,
   WorkControls,
   WorkFacts,
+  WorkPane,
   WorkPlayer,
   WorkStyles,
   type WorkTarget,
@@ -37,13 +43,13 @@ import {
   Avatar,
   Button,
   Empty,
+  Failure,
   formData,
   HollowSelect,
   HollowValue,
   IconButton,
   Notice,
   Pending,
-  Sheet,
   toast,
   when,
 } from "./ui";
@@ -276,6 +282,15 @@ function activeReservations(profile: Profile, rinkDay: Intl.DateTimeFormat) {
 }
 
 type WorkMode = "receipt" | "edit" | "correct";
+type SessionEditor = {
+  inline: boolean;
+  qualifier?: string;
+  next?: () => void;
+  close: () => void;
+  error?: Error | null;
+  retry: () => void;
+  setBusy: (busy: boolean) => void;
+};
 type Receipt = {
   description: string;
   completedAt: number;
@@ -337,10 +352,10 @@ function priorWork(
 export function SharpenForm({
   context,
   scanTarget,
-  eventName,
   onSaved,
   busyChange,
-  actionHost,
+  layout,
+  session,
   onNext,
   receipt,
   mode,
@@ -351,17 +366,17 @@ export function SharpenForm({
   receipt?: Receipt;
   mode?: WorkMode;
   onMode?: (mode: WorkMode) => void;
-  eventName?: string;
   onSaved: (message: string) => void;
   busyChange?: (busy: boolean) => void;
-  /** Where a scan result shows its resolving action: the sheet footer. */
-  actionHost?: HTMLElement | null;
+  layout?: (form: ReactNode, actions: ReactNode, busy: boolean) => ReactNode;
+  session?: SessionEditor;
   onNext?: () => void;
 }) {
   const formId = useId();
   const scan = Boolean(scanTarget);
   const { hollows, guildId, csrf } = context;
   const [profile, setProfile] = useState(context.profile);
+  const [source, setSource] = useState(context.profile);
   const [preferred, setPreferred] = useState(profile.preferred_hollow || "");
   const [current, setCurrent] = useState(profile.current_hollow || "");
   const rinkDay = new Intl.DateTimeFormat("en-US", {
@@ -386,10 +401,22 @@ export function SharpenForm({
   const target = scanTarget ?? chosen;
   const correcting = mode === "correct";
   const latest = mode === "receipt" ? receipt : undefined;
-  const [equipment] = useState(context.equipment);
+  const [equipment, setEquipment] = useState(context.equipment);
   const [override, setOverride] = useState<string>();
   const [cycles, setCycles] = useState<string>();
   const [confirming, setConfirming] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const completeButton = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+  useEffect(() => {
+    // A resize can replace the button which opened the confirmation.
+    // Restore it once the previous dialog's focus trap has been released.
+    if (wasConfirming.current && !confirming && !saved)
+      queueMicrotask(() => completeButton.current?.focus());
+    wasConfirming.current = confirming;
+  }, [confirming, saved]);
+  const submitting = useRef(false);
   const write = useWrite(guildId, csrf, true);
   const booking =
     target.kind === "event"
@@ -402,6 +429,32 @@ export function SharpenForm({
       : undefined;
   const reversing = correcting && bookingOutcome(booking ?? {}) === "sharpened";
   const hollow = override ?? (booking?.hollow_id || preferred || "");
+  const ring = equipment?.rings?.find((item) => item.id === hollow);
+  const latestRing = context.equipment?.rings?.find(
+    (item) => item.id === hollow,
+  );
+  const equipmentChanged =
+    !reversing &&
+    !latest &&
+    (equipment?.epoch !== context.equipment?.epoch ||
+      equipment?.id !== context.equipment?.id ||
+      ring?.generation !== latestRing?.generation);
+  const profileChanged =
+    context.profile !== source &&
+    (context.profile.current_hollow !== profile.current_hollow ||
+      context.profile.preferred_hollow !== profile.preferred_hollow ||
+      (session &&
+        booking &&
+        context.profile.reservations.some(
+          (entry) =>
+            entry.session_id === booking.session_id &&
+            entry.slot === booking.slot &&
+            (entry.hollow_id !== booking.hollow_id ||
+              entry.hollow_change !== booking.hollow_change),
+        )));
+  const conflict =
+    equipmentChanged || profileChanged || Boolean(session?.error);
+  const locked = write.isPending || saved || conflict;
   const baseline = current;
   const corrected = current !== (profile.current_hollow || "");
   const changed = Boolean(
@@ -413,7 +466,7 @@ export function SharpenForm({
       booking && (corrected ? current !== hollow : booking.hollow_change),
     );
   const completeFields = Boolean(preferred && current);
-  const canComplete = Boolean(booking) || completeFields;
+  const canComplete = Boolean(booking) || (!session && completeFields);
   const minimumPasses = needsPasses ? HOLLOW_CHANGE_PASSES : 1;
   const defaultPasses = Math.max(
     minimumPasses,
@@ -431,8 +484,10 @@ export function SharpenForm({
   };
 
   async function save(onlyHollows = false, skipped = false) {
-    if (!skipped && !canComplete) return;
+    if (submitting.current || locked) return;
+    if (!onlyHollows && !skipped && !canComplete) return;
     if (onlyHollows && !completeFields) return;
+    submitting.current = true;
     busyChange?.(true);
     try {
       if (onlyHollows) {
@@ -441,7 +496,10 @@ export function SharpenForm({
           profileId: profile.discord_id,
           ...profileFields,
         });
-        if (result.profile) setProfile(result.profile);
+        if (result.profile) {
+          setProfile(result.profile);
+          setSource(context.profile);
+        }
         toast("Hollows saved.");
       } else {
         await write.mutateAsync({
@@ -449,16 +507,23 @@ export function SharpenForm({
           profileId: profile.discord_id,
           sessionId: booking?.session_id,
           slot: booking?.slot,
+          expectedBookedHollow: booking?.hollow_id,
+          expectedCompletedAt: booking
+            ? (booking.completed_at ?? null)
+            : undefined,
           eventId: target.kind === "event" && !booking ? target.id : undefined,
           hollow: skipped ? booking?.hollow_id : hollow,
           pairs: skipped ? 0 : undefined,
           correct: correcting || undefined,
           equipmentEpoch: equipment?.epoch,
+          ringGeneration: skipped ? undefined : ring?.generation,
           cyclesPerBlade: skipped ? 0 : passes,
           hollowChangeConfirmed: changed,
           confirmProfileHollows: completeFields && !skipped,
           ...profileFields,
         });
+        setSaved(true);
+        setConfirming(false);
         onSaved(
           skipped
             ? "Not sharpened."
@@ -467,9 +532,11 @@ export function SharpenForm({
               : "Sharpening recorded.",
         );
       }
-    } catch {
+    } catch (error) {
       // Keep draft values and the operation ID for a retry.
+      if (error instanceof ApiError && error.status < 500) session?.retry();
     } finally {
+      submitting.current = false;
       busyChange?.(false);
     }
   }
@@ -488,8 +555,8 @@ export function SharpenForm({
     : "";
   const notSharpened = booking && (!correcting || reversing) && (
     <Button
-      variant={reversing ? "primary" : undefined}
-      disabled={write.isPending}
+      variant={reversing ? "primary" : "quiet"}
+      disabled={locked}
       onClick={() => void save(false, true)}
     >
       Not sharpened
@@ -497,23 +564,43 @@ export function SharpenForm({
   );
   const complete = !reversing && (
     <Button
+      ref={completeButton}
       variant="primary"
       type="submit"
       form={formId}
-      disabled={!canComplete || !hollow || !validPasses || write.isPending}
+      disabled={!canComplete || !hollow || !validPasses || locked}
+      aria-busy={write.isPending || undefined}
     >
       {booking ? "Complete reservation" : "Record sharpening"}
     </Button>
   );
-  const resolving = latest
-    ? onNext && (
+  const resolving = latest ? (
+    session ? (
+      <Button
+        variant="primary"
+        onClick={session.next ?? session.close}
+        disabled={write.isPending}
+      >
+        {session.next ? (
+          <>
+            Next player <ArrowRight size={18} aria-hidden />
+          </>
+        ) : (
+          "Done"
+        )}
+      </Button>
+    ) : (
+      onNext && (
         <Button variant="primary" onClick={onNext}>
           <ScanLine size={18} aria-hidden /> Scan next
         </Button>
       )
-    : reversing
-      ? notSharpened
-      : complete;
+    )
+  ) : reversing ? (
+    notSharpened
+  ) : (
+    complete
+  );
   const playerHollows = (
     <>
       <div className="form-grid scan-hollows">
@@ -523,7 +610,7 @@ export function SharpenForm({
           value={preferred}
           onChange={(value) => editHollow(setPreferred, value)}
           required={!booking && !latest}
-          disabled={write.isPending}
+          disabled={locked}
         />
         <HollowSelect
           label="Current hollow"
@@ -531,13 +618,13 @@ export function SharpenForm({
           value={current}
           onChange={(value) => editHollow(setCurrent, value)}
           required={!booking && !latest}
-          disabled={write.isPending}
+          disabled={locked}
         />
       </div>
       {dirty && (
         <Button
           className="inline-action"
-          disabled={!completeFields || write.isPending}
+          disabled={!completeFields || locked}
           onClick={() => void save(true)}
         >
           Save hollows
@@ -546,17 +633,26 @@ export function SharpenForm({
     </>
   );
   const player = {
-    name: profile.person.name || profile.discord_name,
-    number: profile.person.number,
+    name: context.profile.person.name || context.profile.discord_name,
+    number: context.profile.person.number,
   };
-  return (
+  const correct = latest?.booked && (
+    <Button
+      variant="quiet"
+      disabled={locked}
+      onClick={() => onMode?.("correct")}
+    >
+      Correct outcome
+    </Button>
+  );
+  const form = (
     <form
       id={formId}
       className="stack work-form"
       onSubmit={(event) => {
         formData(event);
         if (
-          write.isPending ||
+          locked ||
           reversing ||
           !canComplete ||
           !hollow ||
@@ -570,26 +666,56 @@ export function SharpenForm({
       }}
     >
       <WorkStyles />
-      <fieldset disabled={write.isPending} className="stack">
-        {scan && (
-          <WorkPlayer
-            {...player}
-            detail={
-              latest?.description ||
-              (booking?.hollow_id
-                ? `${hollowLabel(booking.hollow_id)} booked`
-                : target.kind === "adhoc"
-                  ? WALK_IN
-                  : eventName)
-            }
-            outcome={latest?.outcome}
-          />
-        )}
-        {scan && booking && (
-          <div className="work-context">
-            <strong>{booking.description}</strong>
-            <span>{when(booking.starts_at, context.timeZone)}</span>
-          </div>
+      {session?.error && (
+        <Failure error={session.error} retry={session.retry} />
+      )}
+      {(equipmentChanged || profileChanged) && !session?.error && (
+        <div className="stack">
+          <Notice tone="warning">
+            {equipmentChanged
+              ? "The equipment changed."
+              : "Player hollows changed."}
+          </Notice>
+          <Button
+            disabled={write.isPending}
+            onClick={() => {
+              if (profileChanged) {
+                setSource(context.profile);
+                setProfile(context.profile);
+                setCurrent(context.profile.current_hollow || "");
+                setPreferred(context.profile.preferred_hollow || "");
+              }
+              setEquipment(context.equipment);
+              setConfirming(false);
+              write.reset();
+            }}
+          >
+            {profileChanged ? "Use latest hollows" : "Use current ring"}
+          </Button>
+        </div>
+      )}
+      <fieldset disabled={locked} className="stack">
+        {session && booking && !reversing ? (
+          <dl className="work-hollow-pair">
+            <div>
+              <dt>Booked</dt>
+              <dd>{hollowLabel(booking.hollow_id).replace('"', "″")}</dd>
+            </div>
+            <div>
+              <dt>Current hollow</dt>
+              <dd>
+                {current ? hollowLabel(current).replace('"', "″") : "Not set"}
+              </dd>
+            </div>
+          </dl>
+        ) : (
+          scan &&
+          booking && (
+            <div className="work-context">
+              <strong>{booking.description}</strong>
+              <span>{when(booking.starts_at, context.timeZone)}</span>
+            </div>
+          )
         )}
         {latest ? (
           <>
@@ -602,11 +728,7 @@ export function SharpenForm({
             {target.kind === "adhoc" && (
               <Button onClick={() => onMode?.("edit")}>Sharpen again</Button>
             )}
-            {latest.booked && (
-              <Button onClick={() => onMode?.("correct")}>
-                Correct outcome
-              </Button>
-            )}
+            {!session && correct}
           </>
         ) : reversing ? (
           <WorkFacts usage={0} />
@@ -627,10 +749,11 @@ export function SharpenForm({
             {(!booking || !scan) && playerHollows}
             <WorkControls
               identify={Boolean(onNext)}
+              ring={conflict ? undefined : latestRing}
               ready={canComplete || !scan}
               catalog={hollows}
               hollow={hollow}
-              busy={write.isPending}
+              busy={locked}
               onHollow={(value) => {
                 editHollow(setOverride, value);
                 if (
@@ -654,15 +777,19 @@ export function SharpenForm({
           </>
         )}
         {scan && !reversing && (latest || booking) && (
-          <details className="work-hollows">
+          <details
+            className="work-hollows"
+            open={expanded}
+            onToggle={(event) => setExpanded(event.currentTarget.open)}
+          >
             <summary>Player hollows</summary>
             <div className="stack">{playerHollows}</div>
           </details>
         )}
-        {write.error && !confirming && (
+        {write.error && !confirming && !conflict && (
           <Notice tone="error">{write.error.message}</Notice>
         )}
-        {!latest && !actionHost && (
+        {!latest && !layout && (
           <div className="scan-submit">
             {complete}
             {notSharpened}
@@ -672,18 +799,10 @@ export function SharpenForm({
           <Button onClick={() => onMode?.("receipt")}>Back</Button>
         )}
       </fieldset>
-      {actionHost &&
-        resolving &&
-        createPortal(
-          <>
-            {resolving}
-            {!latest && !reversing && notSharpened}
-          </>,
-          actionHost,
-        )}
-      {confirming && (
+      {confirming && !conflict && (
         <HollowConfirmation
           {...player}
+          detail={session?.qualifier}
           booked={booking?.hollow_id}
           actual={hollow}
           passes={passes}
@@ -694,6 +813,16 @@ export function SharpenForm({
         />
       )}
     </form>
+  );
+  if (!layout) return form;
+  return layout(
+    form,
+    <>
+      {resolving}
+      {!latest && !reversing && notSharpened}
+      {session && correct}
+    </>,
+    write.isPending,
   );
 }
 
@@ -706,6 +835,7 @@ export function PlayerWorkSheet({
   onNext,
   onFind,
   onOptions,
+  session,
 }: {
   context: ProfileContext;
   target: WorkTarget;
@@ -716,9 +846,8 @@ export function PlayerWorkSheet({
   onNext?: () => void;
   onFind?: () => void;
   onOptions?: () => void;
+  session?: SessionEditor;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [host, setHost] = useState<HTMLDivElement | null>(null);
   const search = useSearch({ strict: false });
   const { profile } = context;
   const receipt = priorWork(
@@ -731,52 +860,84 @@ export function PlayerWorkSheet({
   const title = [
     profile.person.number && `Jersey ${profile.person.number}`,
     name,
+    session?.qualifier,
   ]
     .filter(Boolean)
     .join(" · ");
+  const booking =
+    target.kind === "event"
+      ? profile.reservations.find(
+          (r) => r.session_id === target.id && !r.cancelled,
+        )
+      : undefined;
+  const detail = session
+    ? [profile.team_name, session.qualifier].filter(Boolean).join(" · ")
+    : mode === "receipt"
+      ? receipt?.description
+      : booking?.hollow_id
+        ? `${hollowLabel(booking.hollow_id)} booked`
+        : target.kind === "adhoc"
+          ? WALK_IN
+          : eventName;
   return (
-    <Sheet
-      title={title}
-      onClose={onClose}
-      busy={busy}
-      titleContent={
-        <div className="scan-title">
-          <h2>
-            {mode === "receipt"
-              ? "Work receipt"
+    <SharpenForm
+      context={context}
+      scanTarget={target}
+      mode={mode}
+      receipt={receipt}
+      onMode={setMode}
+      onSaved={(message) => onSaved(message, name)}
+      busyChange={session?.setBusy}
+      onNext={onNext}
+      session={session}
+      layout={(form, actions, busy) => (
+        <WorkPane
+          inline={session?.inline ?? false}
+          title={title}
+          onClose={onClose}
+          busy={busy}
+          heading={
+            mode === "receipt"
+              ? (session && eventName) || "Work receipt"
               : mode === "correct"
                 ? "Correct outcome"
-                : "Sharpening"}
-          </h2>
-          <Link
-            className="button button--quiet icon-button"
-            to="/profile"
-            search={scopedSearch(search, context.guildId, {
-              id: profile.discord_id,
-            })}
-            aria-label="Profile"
-            title="Profile"
-          >
-            <UserRound size={19} aria-hidden />
-          </Link>
-        </div>
-      }
-      footer={
-        <ScanFooter host={setHost} onFind={onFind} onOptions={onOptions} />
-      }
-    >
-      <SharpenForm
-        context={context}
-        scanTarget={target}
-        mode={mode}
-        receipt={receipt}
-        onMode={setMode}
-        eventName={eventName}
-        onSaved={(message) => onSaved(message, name)}
-        busyChange={setBusy}
-        actionHost={host}
-        onNext={onNext}
-      />
-    </Sheet>
+                : "Sharpening"
+          }
+          profile={
+            <Link
+              className="button button--quiet icon-button"
+              to="/profile"
+              search={scopedSearch(search, context.guildId, {
+                id: profile.discord_id,
+              })}
+              disabled={busy}
+              aria-label="Profile"
+              title="Profile"
+            >
+              <UserRound size={19} aria-hidden />
+            </Link>
+          }
+          player={
+            <WorkPlayer
+              name={name}
+              number={profile.person.number}
+              detail={detail}
+              prominent={Boolean(session)}
+              outcome={mode === "receipt" ? receipt?.outcome : undefined}
+            />
+          }
+          footer={
+            <ScanFooter
+              primary={actions}
+              busy={busy}
+              onFind={onFind}
+              onOptions={onOptions}
+            />
+          }
+        >
+          {form}
+        </WorkPane>
+      )}
+    />
   );
 }
