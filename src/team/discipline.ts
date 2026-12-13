@@ -2114,6 +2114,34 @@ function heldOptions(
   return null;
 }
 
+/** Match the exact held reference. A different league or season can reuse it. */
+function heldLeagueLabel(sql: Sql, field: string, detail: ReviewDetail) {
+  if (
+    (field !== "person" && field !== "origin") ||
+    typeof detail.league !== "string"
+  )
+    return;
+  const league = leagueRow(sql, detail.provider, detail.leagueRef, detail.key);
+  if (!league) return;
+  if (field === "origin")
+    return league.league_team_ref === detail.league
+      ? leagueTeamLabel(sql, league)?.trim()
+      : undefined;
+  if (league.player_ref !== detail.league) return;
+  return sql
+    .exec<{ name: string }>(
+      `SELECT name FROM league_players
+      WHERE provider = ?1 AND league_ref = ?2 AND player_ref = ?3
+        AND NOT EXISTS (SELECT 1 FROM excluded_league_players
+          WHERE provider = ?1 AND league_ref = ?2 AND player_ref = ?3)`,
+      league.provider,
+      league.league_ref,
+      league.player_ref,
+    )
+    .toArray()[0]
+    ?.name.trim();
+}
+
 export type SuspensionView = {
   id: string;
   personId: string;
@@ -2224,12 +2252,16 @@ export function disciplineView(
     })
     .map((row) => {
       const detail = JSON.parse(row.detail) as ReviewDetail;
+      const leagueLabel = who.access.manager
+        ? heldLeagueLabel(sql, row.field, detail)
+        : undefined;
       return {
         id: row.id,
         field: row.field,
         personId: detail.personId ?? null,
         suspensionId: detail.suspensionId ?? detail.entryId ?? null,
         league: detail.league as HeldValue,
+        ...(leagueLabel ? { leagueLabel } : {}),
         yours: detail.yours as HeldValue,
         teams: detail.teams ?? null,
         version: row.updated_at,
@@ -2319,7 +2351,10 @@ function leagueTeamName(sql: Sql, row: SuspensionRow) {
     row.league_ref as string,
     row.league_key as string,
   );
-  if (!league) return null;
+  return league ? leagueTeamLabel(sql, league) : null;
+}
+
+function leagueTeamLabel(sql: Sql, league: LeagueSuspensionRow) {
   return (
     sql
       .exec<{ name: string }>(
