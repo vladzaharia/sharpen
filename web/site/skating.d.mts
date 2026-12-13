@@ -6,6 +6,7 @@ export function skating(ink?: (svg: string) => string): {
     single: boolean,
   ): () => {
     bench: SVGSVGElement;
+    reframe: () => void;
     legs: Animation[];
     cycle: Animation[];
     introSet: Animation[];

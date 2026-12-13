@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 const originalBench = source("bench.html");
 export const benchStyles = source("bench.css");
-export const rinkStyles = source("rinkside.css");
+export const sharedRinkStyles = source("rinkside.css");
+export const rinkStyles = [sharedRinkStyles, source("rinkside/quiet.css")].join(
+  "\n",
+);
 export const playback = source("playback.js");
 
 // The original motion studies share their drawings with the homepage.

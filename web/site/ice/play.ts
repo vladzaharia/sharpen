@@ -27,12 +27,17 @@ export function play(root: HTMLElement, rush: boolean) {
     observer.disconnect();
     document.removeEventListener("visibilitychange", sync);
   }
+  let tracking: ResizeObserver | undefined;
   const reset = () => {
+    tracking?.disconnect();
     stopped = true;
     disconnect();
     for (const a of root.getAnimations({ subtree: true })) a.cancel();
     root.querySelector("#play,.pack")?.replaceChildren();
-    root.querySelector(".benchview")?.setAttribute("viewBox", "0 0 1440 360");
+    root.querySelector(".crossing svg")?.removeAttribute("viewBox");
+    root
+      .querySelector(".benchview")
+      ?.setAttribute("preserveAspectRatio", "xMaxYMax slice");
     root.classList.remove("moving");
     delete root.dataset.stage;
   };
@@ -64,10 +69,11 @@ export function play(root: HTMLElement, rush: boolean) {
     });
     return reset;
   }
-  const { bench, legs, cycle, introSet, figures, thePuck } = actors.game(
-    root,
-    true,
-  )();
+  const { bench, legs, cycle, introSet, figures, thePuck, reframe } =
+    actors.game(root, true)();
+  bench.setAttribute("preserveAspectRatio", "xMidYMax slice");
+  tracking = new ResizeObserver(reframe);
+  tracking.observe(bench);
   for (const a of [...cycle, ...legs, ...introSet]) {
     a.pause();
     a.currentTime = 0;
