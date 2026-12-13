@@ -259,7 +259,18 @@ export async function run(h, size) {
     await shot(t, "subs-list");
 
     // A row's controls show when it is chosen; the first cannot move up.
-    await t.page.locator(".gd-sub-name", { hasText: "Cole" }).click();
+    const cole = t.page.locator(".gd-sub-name", { hasText: "Cole" });
+    await cole.click();
+    const lines = await cole
+      .locator("strong")
+      .evaluate((name) =>
+        Math.round(
+          name.getBoundingClientRect().height /
+            Number.parseFloat(getComputedStyle(name).lineHeight),
+        ),
+      );
+    assert.equal(lines, 1, "Opening reorder controls split Cole's name");
+    await noOverflow(t, "subs-reorder");
     await t.page.getByRole("button", { name: "Move Cole up" }).click();
     await until(() => moves(fake).length === 1, "move up saved");
     assert.deepEqual(

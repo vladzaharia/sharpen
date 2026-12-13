@@ -18,7 +18,7 @@
     border-block-start: 1px solid var(--line);
   }
   .gd-sub {
-    align-items: center;
+    row-gap: 0;
   }
   .gd-grip {
     flex: none;
@@ -46,17 +46,19 @@
     cursor: grabbing;
   }
   .gd-sub-name {
-    flex: 1;
-    min-inline-size: 0;
-    text-align: start;
+    /* Keep room for the jersey and name before fitting the action buttons. */
+    flex-basis: min(11rem, 50%);
   }
   .gd-sub:has(.gd-sub-name[aria-pressed="true"]) {
     background: var(--raised);
   }
   .gd-sub-moves {
-    flex: none;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-inline-start: auto;
     gap: 0.15rem;
+    padding-block: 0.35rem;
     padding-inline-end: 0.35rem;
   }
   @media (prefers-reduced-motion: no-preference) {
