@@ -591,6 +591,8 @@ try {
     await page
       .locator(".platform-reports .pending")
       .waitFor({ state: "hidden" });
+    if (name === "tablet")
+      await page.locator(".toast").waitFor({ state: "hidden" });
     assert.equal(await summaryTop(), topBefore, `${name}: no layout jump`);
     await page.screenshot({ path: `${output}/server-paused-${name}.png` });
     assert.deepEqual(
