@@ -95,6 +95,8 @@ export type PlayerCtx = {
   sharpeningOn?: boolean;
   /** False while the Team module is off; unset reads as on. */
   teamOn?: boolean;
+  /** False when the Ice times module did not start or was switched off. */
+  iceOn?: boolean;
 };
 
 export const DAY = 86400;

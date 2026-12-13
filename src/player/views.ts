@@ -1,3 +1,4 @@
+import type { IceListing } from "../stick-puck/ice-times";
 import type { GameAnnouncement } from "../team/announcements";
 import type { OwnDiscipline } from "../team/discipline-own";
 import type { EventGame } from "../team/events";
@@ -166,7 +167,29 @@ export type Hero = {
   } | null;
 };
 
+/** A personal view for both calendars. The member lists stay in Workshop. */
+export type PlayerIce = {
+  from: string;
+  to: string;
+  now: number;
+  timeZone: string;
+  iceTimeZone: string | null;
+  areaName: string | null;
+  status: "available" | "off" | "unconfigured" | "unavailable";
+  types: IceListing["kind"][];
+  sessions: IceSession[];
+  arenas: {
+    rinkId: string;
+    name: string;
+    region?: string;
+    listings: IceListing[];
+  }[];
+  regions: { id: string; name: string }[];
+};
+
 export type IceSession = {
+  /** A Home pick carries its own source. Calendar shares one per rink and kind. */
+  source?: { url: string; areaName: string; timeZone: string };
   key: string;
   kind: "stick-puck" | "drop-in";
   /** "Stick and Puck" or "Drop in". */
@@ -592,6 +615,7 @@ export type PlayerReply =
   | PlayerProfile
   | PlayerMe
   | PlayerSchedule
+  | PlayerIce
   | PlayerSharpening
   | PlayerRules;
 
@@ -625,6 +649,7 @@ export type PlayerView =
   | "person"
   | "me"
   | "schedule"
+  | "ice"
   | "sharpening"
   | "rules";
 

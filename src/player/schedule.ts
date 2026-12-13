@@ -43,6 +43,7 @@ export function iceSession(
   arena: Pick<IceTimes["arenas"][number], "rinkId" | "name">,
   s: IceTimesSession,
   defaultAs: "skater" | "goalie",
+  area: IceTimes["area"],
 ): IceSession {
   const kindName = KIND_NAMES[s.kind];
   const left = {
@@ -61,11 +62,10 @@ export function iceSession(
     endsAt: s.endsAt,
     surface: s.surface,
     name: s.name,
-    group: s.group
-      ? (Object.values(PACKS)
-          .map((pack) => groupWords(pack, s.kind, s.group as string))
-          .find(Boolean) ?? null)
-      : null,
+    group:
+      area && s.group
+        ? (groupWords(PACKS[area], s.kind, s.group) ?? null)
+        : null,
     spots: s.kind === "drop-in" ? dropInSpotsLabel(left) : spotsLabel(left),
     goingCount: s.going.length,
     goingSkaters: s.going.length - s.goingGoalies.length,
@@ -100,14 +100,20 @@ const list = (value: string | undefined) =>
 
 /** The role a Drop in Going preselects: goalie for a goalie, else skater. */
 export const defaultAs = (ctx: PlayerCtx): "skater" | "goalie" =>
-  ctx.personId && playerKind(ctx.sql, ctx.personId, null) === "goalie"
+  ctx.teamOn !== false &&
+  ctx.personId &&
+  playerKind(ctx.sql, ctx.personId, null) === "goalie"
     ? "goalie"
     : "skater";
 
-export function scheduleView(
-  ctx: PlayerCtx,
-  params: { from?: string; to?: string; types?: string; arenas?: string },
-): PlayerSchedule {
+/** A bounded run of club dates, including short and long civil days. */
+export function scheduleRange(
+  ctx: Pick<PlayerCtx, "now" | "zone">,
+  params: { from?: string; to?: string },
+) {
+  for (const day of [params.from, params.to])
+    if (day !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(day))
+      throw new InputError(ICE_DATE_RANGE);
   const today = dateOf(ctx.now, ctx.zone);
   const from = params.from ? plain(params.from) : today;
   const to = params.to ? plain(params.to) : from.add({ days: 13 });
@@ -116,13 +122,24 @@ export function scheduleView(
     from.until(to, { largestUnit: "days" }).days >= 8 * 7
   )
     throw new InputError(ICE_DATE_RANGE);
+  return {
+    from: from.toString(),
+    to: to.toString(),
+    start: instantOf(from, ctx.zone),
+    end: instantOf(to.add({ days: 1 }), ctx.zone),
+  };
+}
+
+export function scheduleView(
+  ctx: PlayerCtx,
+  params: { from?: string; to?: string; types?: string; arenas?: string },
+): PlayerSchedule {
+  const { from, to, start, end } = scheduleRange(ctx, params);
   const asked = list(params.types);
   if (asked?.some((t) => !TYPES.includes(t as ItemType)))
     throw new InputError("Choose what to show.");
   const wants = (type: ItemType) => !asked || asked.includes(type);
   const rinks = list(params.arenas);
-  const start = instantOf(from, ctx.zone);
-  const end = instantOf(to.add({ days: 1 }), ctx.zone);
   const teams =
     ctx.teamOn === false || (!wants("game") && !wants("event"))
       ? []
@@ -158,7 +175,7 @@ export function scheduleView(
   let arenas: PlayerSchedule["arenas"] = [];
   let regions: PlayerSchedule["regions"] = [];
   let iceTimeZone: string | null = null;
-  if (kinds.length) {
+  if (kinds.length && ctx.iceOn !== false) {
     const ice = iceOrOff(
       ctx.core,
       {
@@ -188,7 +205,7 @@ export function scheduleView(
         items.push({
           type: "ice",
           startsAt: s.startsAt,
-          session: iceSession(arena, s, as),
+          session: iceSession(arena, s, as, ice.area),
         });
     }
   }
@@ -196,8 +213,8 @@ export function scheduleView(
   return {
     ...gameDayFlag(ctx, teamIds),
     teams,
-    from: from.toString(),
-    to: to.toString(),
+    from,
+    to,
     items,
     arenas,
     regions,

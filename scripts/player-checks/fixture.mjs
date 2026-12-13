@@ -516,7 +516,97 @@ export function schedulePayload({
   };
 }
 
-export function homePayload(stage, now, events = false, eventAnswers = {}) {
+/** The personal read carries no names or IDs of people going to a session. */
+export function calendarIcePayload({
+  now = PINNED_NOW,
+  picks = {},
+  empty = false,
+  ...options
+} = {}) {
+  const today =
+    options.today ??
+    Temporal.Instant.fromEpochMilliseconds(now * 1000)
+      .toZonedDateTimeISO(zone)
+      .toPlainDate()
+      .toString();
+  const read = schedulePayload({
+    ...options,
+    today,
+    now,
+    types: "stick-puck,drop-in",
+  });
+  const first = Temporal.PlainDate.from(read.from);
+  const weeks = [];
+  for (
+    let date = first.subtract({ days: first.dayOfWeek - 1 });
+    date.toString() <= read.to;
+    date = date.add({ weeks: 1 })
+  )
+    weeks.push(date);
+  const types = read.iceTimeZone ? ["stick-puck", "drop-in"] : [];
+  const sessions = empty
+    ? []
+    : read.items
+        .filter((item) => item.type === "ice")
+        .map(({ session }) => {
+          const { kind, key, startsAt } = session;
+          const as = picks[key];
+          const mine = !!as;
+          const goingCount = session.goingCount + Number(mine);
+          const goingGoalies =
+            kind === "drop-in" ? Number(as === "goalie") + 1 : 0;
+          return {
+            ...session,
+            mine,
+            as: mine && kind === "drop-in" ? as : null,
+            goingCount,
+            goingGoalies,
+            goingSkaters: goingCount - goingGoalies,
+            spots:
+              session.state === "full"
+                ? "Skaters full · 1 goalie spot left"
+                : null,
+            canGo: startsAt > now,
+            state: startsAt > now ? session.state : "started",
+            goingAs:
+              kind === "drop-in" && startsAt > now ? ["skater", "goalie"] : [],
+          };
+        });
+  return {
+    from: read.from,
+    to: read.to,
+    timeZone: read.timeZone,
+    now,
+    areaName: types.length ? "Seattle" : null,
+    iceTimeZone: read.iceTimeZone,
+    status: types.length ? "available" : "off",
+    regions: read.regions,
+    sessions,
+    types,
+    arenas: read.arenas.map(({ rinkId, name, region, urls, knownThrough }) => ({
+      rinkId,
+      name,
+      region,
+      listings: types.map((kind) => ({
+        kind,
+        url: urls[kind],
+        weeks: weeks.map((date) => ({
+          monday: date.toString(),
+          through: [knownThrough, date.add({ days: 6 }).toString()].sort()[0],
+          stale: false,
+        })),
+      })),
+    })),
+  };
+}
+
+export function homePayload(
+  stage,
+  now,
+  events = false,
+  eventAnswers = {},
+  picks = {},
+) {
   const heroGame =
     stage === "quiet" || stage === "quiet-ice" ? null : hero(stage, now);
   const askGame = game("g-ask", now, {
@@ -578,7 +668,15 @@ export function homePayload(stage, now, events = false, eventAnswers = {}) {
         kind: "ice",
         actBy: null,
         startsAt: now + 3 * DAY,
-        session: iceSession(now),
+        session: iceSession(now, {
+          mine: true,
+          as: picks["ice-1"] ?? "goalie",
+          source: {
+            url: "https://iceplex.example/drop",
+            areaName: "Seattle",
+            timeZone: zone,
+          },
+        }),
       },
       ...(events
         ? eventFixtures(
@@ -596,7 +694,9 @@ export function homePayload(stage, now, events = false, eventAnswers = {}) {
             event,
           }))
         : []),
-    ]),
+    ]).filter(
+      (item) => item.kind !== "ice" || picks[item.session.key] !== null,
+    ),
     lastGame: heroGame?.stage === "final" ? null : last,
     sharpening:
       stage === "quiet-ice"
@@ -1158,6 +1258,7 @@ export async function mockPlayer(page, origin, initial = {}) {
     slow: 0,
     gamesRequests: [],
     eventAnswers: {},
+    icePicks: {},
     ...initial,
   };
   // Opponents carry a logo of their own, so the home team's is never shown for them.
@@ -1235,6 +1336,7 @@ export async function mockPlayer(page, origin, initial = {}) {
               state.now,
               state.events,
               state.eventAnswers,
+              state.icePicks,
             ),
             ...(state.offers ? { sharpening: state.offers } : {}),
             sharpening: (
@@ -1320,6 +1422,32 @@ export async function mockPlayer(page, origin, initial = {}) {
           ),
         }),
       });
+    }
+    if (path === "/api/player/ice") {
+      if (state.iceFail)
+        return route.fulfill({
+          status: 503,
+          json: { error: "Rink times unavailable." },
+        });
+      const today = state.today;
+      const now =
+        state.scheduleNow && today
+          ? Temporal.PlainDate.from(today).toZonedDateTime({
+              timeZone: zone,
+              plainTime: "09:00",
+            }).epochMilliseconds / 1000
+          : state.now;
+      const read = calendarIcePayload({
+        from: url.searchParams.get("from") ?? undefined,
+        to: url.searchParams.get("to") ?? undefined,
+        today,
+        now,
+        ice: !state.scheduleNoIce,
+        regions: state.scheduleRegions,
+        picks: state.icePicks,
+        empty: state.empty,
+      });
+      return route.fulfill({ json: { ...base, ...read } });
     }
     if (path === "/api/player/schedule") {
       if (state.scheduleFail)
@@ -1497,7 +1625,8 @@ export async function mockPlayer(page, origin, initial = {}) {
           },
         });
       }
-      if (body.action === "ice-pick")
+      if (body.action === "ice-pick") {
+        state.icePicks[body.key] = body.going ? (body.as ?? "going") : null;
         return route.fulfill({
           json: {
             going: body.going,
@@ -1506,6 +1635,7 @@ export async function mockPlayer(page, origin, initial = {}) {
             as: body.as ?? null,
           },
         });
+      }
       if (body.action === "sub-reply")
         return route.fulfill({
           json: { state: body.reply === "accept" ? "subbing" : "passed" },
