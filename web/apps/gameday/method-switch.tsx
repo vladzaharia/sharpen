@@ -1,5 +1,6 @@
 import { AlignLeft } from "lucide-react";
 import {
+  LINEUP_METHOD_HELD_SAVING,
   LINEUP_METHOD_SWITCH_LABEL,
   LINEUP_METHODS,
   lineupMethodLine,
@@ -47,7 +48,10 @@ export function MethodSwitch({
         aria-checked={hone}
         aria-disabled={held || undefined}
         aria-label={LINEUP_METHOD_SWITCH_LABEL}
-        aria-describedby="method-switch-line"
+        aria-description={
+          held ? undefined : lineupMethodLine(method, leagueLinked)
+        }
+        aria-describedby={held ? "method-switch-line" : undefined}
         className="method-switch-control"
         data-side={hone ? "hone" : "traditional"}
         onClick={() => {
@@ -64,8 +68,13 @@ export function MethodSwitch({
           {LINEUP_METHODS[1].label}
         </span>
       </button>
-      <p id="method-switch-line" className="method-switch-line">
-        {reason ?? lineupMethodLine(method, leagueLinked)}
+      {/* Keep the filters in place even when the saving reason wraps. */}
+      <p
+        id="method-switch-line"
+        className="method-switch-line"
+        aria-hidden={!held}
+      >
+        {reason ?? LINEUP_METHOD_HELD_SAVING}
       </p>
     </div>
   );

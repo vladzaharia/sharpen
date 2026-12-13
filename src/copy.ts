@@ -1236,7 +1236,7 @@ export const LINEUP_METHODS = [
   { value: "smart", label: "Hone" },
   { value: "traditional", label: "Traditional" },
 ] as const;
-/** The line under the Game Day switch: what the chosen method does, or why the switch is held. */
+/** The accessible description of the selected lineup method. */
 export const lineupMethodLine = (
   method: "smart" | "traditional",
   leagueLinked: boolean,
