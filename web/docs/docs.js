@@ -189,12 +189,36 @@
           Number.parseFloat(style.outlineWidth) +
             Number.parseFloat(style.outlineOffset),
         );
-        const edge = Math.max(0, header.getBoundingClientRect().bottom);
+        const edge =
+          getComputedStyle(header).position === "sticky"
+            ? Math.max(0, header.getBoundingClientRect().bottom)
+            : 0;
         if (top >= edge + ring && bottom <= innerHeight - ring) return;
         // Keep the reader's place on a picture taller than the reading area.
         const room = innerHeight - edge;
         const visible = Math.min(innerHeight, bottom) - Math.max(edge, top);
-        if (height + 2 * ring > room && visible >= room * 0.75) return;
+        const fits = height + 2 * ring <= room;
+        if (!fits && visible >= room * 0.75) return;
+        // A picture can fit on screen but exceed the scroll padding's bounds.
+        // In that case nearest can leave one edge clipped. Move only that edge.
+        if (fits && target.matches(".zoom")) {
+          const { scrollPaddingTop, scrollPaddingBottom } =
+            getComputedStyle(root);
+          const padding =
+            Number.parseFloat(scrollPaddingTop) +
+            Number.parseFloat(scrollPaddingBottom);
+          if (height > innerHeight - padding) {
+            const offset = top - edge - ring;
+            scrollBy({
+              top:
+                offset < 0
+                  ? Math.floor(offset)
+                  : Math.ceil(bottom + ring - innerHeight),
+              behavior: "instant",
+            });
+            return;
+          }
+        }
         target.scrollIntoView({
           block: "nearest",
           inline: "nearest",
