@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from "react";
+import { type ReactNode, type RefObject, useId } from "react";
 import styles from "./profile-form.css?url";
 import { Button, Form, Modal, Sheet } from "./ui";
 
@@ -9,6 +9,7 @@ export function ProfileFormStyles() {
 /** One explicit commit for an editor, with Cancel and the field controls in the same layer. */
 export function ProfileForm({
   title,
+  initialFocus,
   sheet,
   busy,
   disabled,
@@ -17,6 +18,7 @@ export function ProfileForm({
   children,
 }: {
   title: string;
+  initialFocus?: RefObject<HTMLElement | null>;
   sheet?: boolean;
   busy: boolean;
   disabled: boolean;
@@ -42,7 +44,13 @@ export function ProfileForm({
     </>
   );
   return (
-    <Layer title={title} onClose={onClose} busy={busy} footer={footer}>
+    <Layer
+      initialFocus={initialFocus}
+      title={title}
+      onClose={onClose}
+      busy={busy}
+      footer={footer}
+    >
       <Form
         id={form}
         className="profile-form"

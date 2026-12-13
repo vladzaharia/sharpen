@@ -14,6 +14,7 @@ import type { ProfileContext } from "./client";
 import { ProfileForm, ProfileFormStyles } from "./profile-form";
 import { Segmented } from "./team/segmented";
 import { Button, SelectField, toast } from "./ui";
+import { useTabletUp } from "./use-tablet-up";
 import { useWrite } from "./use-write";
 import { WriteError } from "./write-error";
 
@@ -205,14 +206,18 @@ export function PositionsPanel({
   ranking: Ranking | null;
 }) {
   const write = useWrite(data.guildId, data.csrf, "team");
+  const sheet = !useTabletUp();
   return (
     <PositionPreference
       guild={data.guildId}
+      sheet={sheet}
       kind={kind}
       ranking={ranking}
       save={async (positions) => {
-        await write.mutateAsync({ action: "positions", positions });
-        toast("Positions saved.");
+        await write.mutateAsync(
+          { action: "positions", positions },
+          { onSuccess: () => toast("Positions saved.") },
+        );
       }}
     />
   );

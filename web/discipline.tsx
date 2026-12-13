@@ -1,101 +1,169 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import {
+  APPEAL_RECORD,
+  APPEAL_RECORD_CONFIRM,
   appealSent,
   gamesLeft,
   inTwelveMonths,
   MAJORS,
   THREE_PENALTY_GAMES,
 } from "../src/copy";
+import type { OwnDiscipline, OwnSuspension } from "../src/team/discipline-own";
+import { DEFAULT_TIMEZONE } from "../src/zones";
 import { AppealDeadline } from "./appeal-deadline";
-import type { ProfileContext } from "./client";
-import { ListRow, RowList } from "./list";
-import { useRinkDay } from "./session-clock";
+import { type ProfileContext, profileQuery } from "./client";
+import { type ServerClock, useRinkDay } from "./session-clock";
 import { dateLabel } from "./team/format";
-import { Button, Panel, toast, when } from "./ui";
+import { Button, ConfirmDialog, when } from "./ui";
 import { useWrite } from "./use-write";
 
-/** The member's own suspensions, next covered game and 12-month counts. */
-export function DisciplinePanel({
-  data,
+/** Both personal routes show the same rulings and confirm the exact version on screen. */
+export function DisciplineRecords({
+  person,
+  busy,
+  save,
+  displayTime,
 }: {
-  data: ProfileContext & {
-    discipline: NonNullable<ProfileContext["discipline"]>;
+  person: {
+    discipline?: OwnDiscipline | null;
+    timeZone?: string;
+    serverClock?: ServerClock;
   };
+  busy: boolean;
+  save: (row: OwnSuspension) => Promise<void>;
+  displayTime: (startsAt: number, zone: string) => string;
 }) {
-  const { suspensions, next, threePenalty, majors } = data.discipline;
-  const today = useRinkDay(data.timeZone, data.serverClock);
-  const write = useWrite(data.guildId, data.csrf, "team");
-  const sendAppeal = (id: string, expectedVersion: number) =>
-    write
-      .mutateAsync({ action: "susp-appeal", id, expectedVersion })
-      .catch((error: unknown) =>
-        toast(
-          error instanceof Error ? error.message : "Unable to save.",
-          "error",
-        ),
-      );
+  const [recording, setRecording] = useState<OwnSuspension | null>(null);
+  const [failure, setFailure] = useState<Error | null>(null);
+  const found = person.discipline;
+  const zone = person.timeZone ?? DEFAULT_TIMEZONE;
+  const today = useRinkDay(zone, person.serverClock);
+  if (!found) return null;
+  const { suspensions, next, threePenalty, majors } = found;
+  const changed =
+    recording &&
+    !suspensions.some(
+      (row) =>
+        row.id === recording.id &&
+        row.version === recording.version &&
+        row.appealable &&
+        !row.appealSentOn,
+    );
   return (
-    <Panel title="Discipline">
-      {suspensions.length > 0 && (
-        <RowList label="Suspensions" cells={{ action: true }}>
-          {suspensions.map((row) => {
-            const appeal =
-              row.appealable &&
-              (row.appealSentOn ? (
-                appealSent(dateLabel(row.appealSentOn))
-              ) : row.appealDeadline ? (
-                <AppealDeadline deadline={row.appealDeadline} today={today} />
-              ) : null);
-            return (
-              <ListRow
-                key={row.id}
-                name={gamesLeft(row.left)}
-                meta={
-                  row.teamName && appeal ? (
-                    <>
-                      {row.teamName} · {appeal}
-                    </>
-                  ) : (
-                    row.teamName || appeal
-                  )
-                }
-                action={
-                  row.appealable &&
-                  !row.appealSentOn && (
-                    <Button
-                      disabled={write.isPending}
-                      onClick={() => void sendAppeal(row.id, row.version)}
-                    >
-                      Appeal sent
-                    </Button>
-                  )
-                }
-              />
-            );
-          })}
-        </RowList>
-      )}
-      <div className="record-list">
+    <section
+      className="profile-panel profile-rulings"
+      data-active={suspensions.length > 0 || undefined}
+    >
+      <h2>Discipline</h2>
+      <ul className="profile-list profile-discipline">
+        {suspensions.map((row) => (
+          <li key={row.id} className="profile-line">
+            <Ruling row={row} today={today} />
+            {row.appealable && !row.appealSentOn && (
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() => {
+                  setFailure(null);
+                  setRecording(row);
+                }}
+              >
+                {APPEAL_RECORD}
+              </Button>
+            )}
+          </li>
+        ))}
         {next && (
-          <div className="record">
-            <span className="record-label">
-              <strong>
-                {next.teamName} vs {next.opponent}
-              </strong>
-              <span>{when(next.startsAt, data.timeZone)}</span>
-            </span>
-          </div>
+          <li className="profile-line">
+            <b>
+              {next.teamName} vs {next.opponent}
+            </b>
+            <span>{displayTime(next.startsAt, zone)}</span>
+          </li>
         )}
-        <div className="record">
-          <span className="record-label">
-            {inTwelveMonths(THREE_PENALTY_GAMES)}
-          </span>
-          <strong>{threePenalty}</strong>
-        </div>
-        <div className="record">
-          <span className="record-label">{inTwelveMonths(MAJORS)}</span>
-          <strong>{majors}</strong>
-        </div>
-      </div>
-    </Panel>
+        <li className="profile-line">
+          <span>{inTwelveMonths(THREE_PENALTY_GAMES)}</span>
+          <b>{threePenalty}</b>
+        </li>
+        <li className="profile-line">
+          <span>{inTwelveMonths(MAJORS)}</span>
+          <b>{majors}</b>
+        </li>
+      </ul>
+      {recording && (
+        <ConfirmDialog
+          title={APPEAL_RECORD}
+          confirm={APPEAL_RECORD_CONFIRM}
+          onClose={() => setRecording(null)}
+          busy={busy}
+          disabled={!!changed}
+          error={changed ? null : failure}
+          onConfirm={async () => {
+            if (changed || busy) return;
+            setFailure(null);
+            try {
+              await save(recording);
+              setRecording(null);
+            } catch (error) {
+              setFailure(
+                error instanceof Error
+                  ? error
+                  : new Error("Couldn’t record the appeal."),
+              );
+            }
+          }}
+        >
+          <Ruling row={recording} today={today} />
+          <p>
+            {changed
+              ? "The ruling changed. Review it again."
+              : "Have you already sent your appeal to the league?"}
+          </p>
+        </ConfirmDialog>
+      )}
+    </section>
+  );
+}
+
+function Ruling({ row, today }: { row: OwnSuspension; today: string }) {
+  return (
+    <div className="profile-ruling">
+      <b>
+        {gamesLeft(row.left)}
+        {row.teamName ? ` · ${row.teamName}` : null}
+      </b>
+      {row.appealSentOn ? (
+        <span>{appealSent(dateLabel(row.appealSentOn))}</span>
+      ) : row.appealable && row.appealDeadline ? (
+        <AppealDeadline deadline={row.appealDeadline} today={today} />
+      ) : null}
+    </div>
+  );
+}
+
+export function DisciplinePanel({ data }: { data: ProfileContext }) {
+  const client = useQueryClient();
+  const write = useWrite(data.guildId, data.csrf, "team");
+  return (
+    <DisciplineRecords
+      person={data}
+      busy={write.isPending}
+      displayTime={when}
+      save={async ({ id, version }) => {
+        try {
+          await write.mutateAsync({
+            action: "susp-appeal",
+            id,
+            expectedVersion: version,
+          });
+        } catch (err) {
+          await client.invalidateQueries({
+            queryKey: profileQuery(data.guildId).queryKey,
+          });
+          throw err;
+        }
+      }}
+    />
   );
 }

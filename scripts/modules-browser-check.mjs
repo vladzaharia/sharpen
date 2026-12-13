@@ -641,7 +641,8 @@ try {
           const before = reads.length;
           await refresh();
           await page
-            .getByRole("heading", { name: "My profile", exact: true })
+            .getByRole("region", { name: "My profile", exact: true })
+            .getByRole("heading", { level: 1 })
             .waitFor();
           assert.equal(reads.slice(before).includes("/api/dashboard"), false);
           assert.equal(await menu.count(), 0);
@@ -691,7 +692,8 @@ try {
         ]) {
           await page.goto(`${origin}/${path}?guild=${guild}`);
           await page
-            .getByRole("heading", { name: "My profile", exact: true })
+            .getByRole("region", { name: "My profile", exact: true })
+            .getByRole("heading", { level: 1 })
             .waitFor();
           assert.equal(new URL(page.url()).pathname, "/profile");
         }

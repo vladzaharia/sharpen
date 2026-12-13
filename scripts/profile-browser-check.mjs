@@ -26,6 +26,7 @@ import {
   officeDestinations,
   officeLink,
 } from "./office-navigation.mjs";
+import { checkProfileEditors } from "./profile-editor-check.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -1115,6 +1116,7 @@ try {
       }
     };
     const profileRequests = [];
+    const phoneRequests = [];
     const clubClock = {
       now: appealDay.epochMilliseconds / 1000,
       timeZone: appealDay.timeZoneId,
@@ -1353,7 +1355,7 @@ try {
             status: 400,
             json: { error: "Profile not found." },
           });
-        if (managerPhone)
+        if (managerPhone && u.searchParams.has("id"))
           return route.fulfill({
             json: {
               ...common,
@@ -1407,6 +1409,7 @@ try {
         });
       }
       if (u.pathname === "/api/person-phone") {
+        phoneRequests.push(u);
         if (!grants.manager || !teamsOn)
           errors.push(`${device} phone read without Teams manager access`);
         return route.fulfill({
@@ -2225,7 +2228,7 @@ try {
     }
     for (const [path, heading] of [
       ["profiles", "People"],
-      ["profile", "My profile"],
+      ["profile", profile.person.name],
       ["teams", "Teams"],
       ["labels", "Labels"],
     ]) {
@@ -2235,6 +2238,8 @@ try {
         .waitFor({ timeout: 8000 });
       if (path === "profile") {
         assert.equal(profileRequests.at(-1)?.searchParams.has("id"), false);
+        await page.getByRole("region", { name: "My profile" }).waitFor();
+        assert.equal(phoneRequests.length, 0);
         await page
           .getByRole("button", { name: "Change hollow", exact: true })
           .waitFor();
@@ -2242,9 +2247,21 @@ try {
           await page.getByRole("button", { name: /^Switch server/ }).count(),
           0,
         );
+        assert.deepEqual(
+          await page.locator(".staff-hollows dt").allTextContents(),
+          ["On skates", "Preferred hollow"],
+        );
+        assert.deepEqual(
+          await page
+            .locator(".staff-hollows img")
+            .evaluateAll((images) =>
+              images.map((img) => img.getAttribute("src")),
+            ),
+          ["/ring-icons/radius-1_2.webp", "/ring-icons/fire-5_8.webp"],
+        );
         assert.equal(
-          await page.locator(".staff-person .hollow-value img").count(),
-          1,
+          await page.getByRole("button", { name: "Edit phone" }).count(),
+          0,
         );
         if (device === "phone") {
           await page.setViewportSize({ width: 320, height: 568 });
@@ -2268,7 +2285,7 @@ try {
           });
           await page.setViewportSize({ width, height });
         }
-        const own = page.locator(".panel", {
+        const own = page.locator(".profile-rulings", {
           has: page.getByRole("heading", { name: "Discipline", exact: true }),
         });
         // A stale profile can still contain team data after Teams is disabled.
@@ -2287,9 +2304,19 @@ try {
         await own.getByText("Fog Hawks vs Ice Owls").waitFor();
         await own.scrollIntoViewIfNeeded();
         await screenshot("profile-discipline");
+        const beforeAppeal = writes.length;
+        const startAppeal = own.getByRole("button", { name: "Record appeal" });
+        await startAppeal.click();
+        const appeal = page.getByRole("dialog", { name: "Record appeal" });
+        await appeal.getByText(/already sent your appeal/).waitFor();
+        await appeal.getByRole("button", { name: "Cancel" }).click();
+        await appeal.waitFor({ state: "hidden" });
+        assert.equal(writes.length, beforeAppeal);
+        await startAppeal.click();
         const ownAppeal = await written(() =>
-          own.getByRole("button", { name: "Appeal sent" }).click(),
+          appeal.getByRole("button", { name: "Record", exact: true }).click(),
         );
+        await appeal.waitFor({ state: "hidden" });
         assert.equal(ownAppeal.action, "susp-appeal");
         assert.equal(ownAppeal.expectedVersion, 2);
         await page.evaluate(() => window.scrollTo(0, 0));
@@ -3905,7 +3932,7 @@ try {
     teamsManager = false;
     await page.goto(`${origin}/profile?guild=${guildId}`);
     await page
-      .getByRole("heading", { name: "My profile", exact: true })
+      .getByRole("region", { name: "My profile", exact: true })
       .waitFor();
     for (const name of ["Games", "League"])
       assert.equal((await officeDestinations(page)).includes(name), false);
@@ -5634,7 +5661,7 @@ try {
     ]) {
       await page.goto(origin + entry);
       await page
-        .getByRole("heading", { name: "My profile", exact: true })
+        .getByRole("region", { name: "My profile", exact: true })
         .waitFor()
         .catch(async (error) => {
           throw new Error(
@@ -5670,7 +5697,7 @@ try {
     await page.goto(`${origin}/profile?guild=${guildId}`);
     const header = page.locator(".office-member .app-header");
     await page
-      .getByRole("heading", { name: "My profile", exact: true })
+      .getByRole("region", { name: "My profile", exact: true })
       .waitFor();
     // Captains switch apps from the wordmark, with no administration menu.
     await header
@@ -5715,7 +5742,7 @@ try {
     teamsManager = true;
     await page.goto(`${origin}/profile?guild=${guildId}`);
     await page
-      .getByRole("heading", { name: "My profile", exact: true })
+      .getByRole("region", { name: "My profile", exact: true })
       .waitFor();
     const links = page.getByRole("navigation", {
       name: "Dashboard",
@@ -5743,7 +5770,7 @@ try {
     await screenshot("manager-check-again");
     await page.goto(`${origin}/profile?guild=${guildId}`);
     await page
-      .getByRole("heading", { name: "My profile", exact: true })
+      .getByRole("region", { name: "My profile", exact: true })
       .waitFor();
     await links.getByRole("link", { name: "Players", exact: true }).click();
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
@@ -5764,16 +5791,26 @@ try {
     await screenshot("manager-people");
     await page.getByRole("link", { name: /Jordan Reed/ }).click();
     await page
-      .getByRole("heading", { name: "Player profile", exact: true })
+      .getByRole("region", { name: "Player profile", exact: true })
+      .getByRole("heading", { name: "Jordan Reed", exact: true })
       .waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Edit profile" }).count(),
+      0,
+    );
+    assert.equal(
+      await page.getByRole("button", { name: "Sharpen", exact: true }).count(),
+      0,
+    );
+    assert.equal(phoneRequests.length, 0);
     for (const name of ["Reservations", "Sharpening history"])
       assert.equal(
         await page.getByRole("heading", { name, exact: true }).count(),
         0,
         `${device} manager sees ${name}`,
       );
-    const editPhone = page.getByRole("button", { name: "Edit profile" });
-    const phoneModal = page.getByRole("dialog", { name: "Edit profile" });
+    const editPhone = page.getByRole("button", { name: "Edit phone" });
+    const phoneModal = page.getByRole("dialog", { name: "Edit phone" });
     if (device === "phone") {
       const phoneSave = phoneModal.getByRole("button", {
         name: "Save",
@@ -5788,10 +5825,25 @@ try {
       );
       await editPhone.click();
       await phoneModal.getByText("Phone editing unavailable.").waitFor();
-      assert.ok(await phoneSave.isDisabled());
+      assert.equal(await phoneSave.count(), 0);
       assert.equal(await phoneModal.getByRole("textbox").count(), 0);
       await screenshot("manager-phone-unavailable");
       await page.keyboard.press("Escape");
+      await phoneModal.waitFor({ state: "hidden" });
+      await page.route(
+        endpoint,
+        (route) =>
+          route.fulfill({ json: { edit: false, phone: null, refused: true } }),
+        { times: 1 },
+      );
+      await editPhone.click();
+      await phoneModal
+        .getByText("They asked us not to keep a number.")
+        .waitFor();
+      assert.equal(await phoneSave.count(), 0);
+      assert.equal(await phoneModal.getByRole("textbox").count(), 0);
+      await screenshot("manager-phone-refused");
+      await phoneModal.getByRole("button", { name: "Back to player" }).click();
       await phoneModal.waitFor({ state: "hidden" });
       const hold = Promise.withResolvers();
       await page.route(
@@ -5807,10 +5859,10 @@ try {
       );
       await editPhone.click();
       await phoneModal.getByRole("status").waitFor();
-      assert.ok(await phoneSave.isDisabled());
+      assert.equal(await phoneSave.count(), 0);
       hold.resolve();
       await phoneModal.getByRole("alert").waitFor();
-      assert.ok(await phoneSave.isDisabled());
+      assert.equal(await phoneSave.count(), 0);
       await screenshot("manager-phone-error");
       assert.equal(writes.length, beforePhone);
       await phoneModal
@@ -5828,7 +5880,7 @@ try {
     await phoneModal
       .getByText("Their Captains, Alternates and managers see it.")
       .waitFor();
-    for (const name of ["Name", "Number", "Team", "Hollow"])
+    for (const name of ["Name", "Number", "Jersey number", "Team", "Hollow"])
       assert.equal(
         await phoneModal.getByLabel(name, { exact: true }).count(),
         0,
@@ -5845,10 +5897,15 @@ try {
       phoneModal.getByRole("button", { name: "Save", exact: true }).click(),
     );
     assert.equal(phoneSaved.action, "phone-save");
-    assert.equal(phoneSaved.phone, "415 555 0132");
+    assert.equal(
+      phoneRequests.at(-1)?.searchParams.get("person"),
+      jordan.person.id,
+    );
+    assert.equal(phoneSaved.personId, jordan.person.id);
+    assert.equal(phoneSaved.phone, "(415) 555-0132");
     await page
       .getByRole("status")
-      .filter({ hasText: "Profile saved." })
+      .filter({ hasText: "Phone saved." })
       .waitFor();
     assert.equal(
       writes.some((w) => w.action === "profile-save"),
@@ -5860,9 +5917,9 @@ try {
     teamsManager = true;
     teamsOn = true;
     await page.goto(`${origin}/profile?guild=${guildId}`);
-    const panel = page.locator("section.panel", {
-      has: page.getByRole("heading", { name: "Positions", exact: true }),
-    });
+    const editRanks = page.getByRole("button", { name: "Edit positions" });
+    await editRanks.click();
+    const panel = page.getByRole("dialog", { name: "Positions", exact: true });
     const pick = async (position, rank) => {
       await panel
         .getByRole("combobox", { name: position, exact: true })
@@ -5888,12 +5945,16 @@ try {
       W: 1,
       D: 3,
     });
+    await panel.waitFor({ state: "hidden" });
+    await editRanks.click();
     await pick("Wing", "2nd");
     await panel.getByText("Use each rank once", { exact: true }).waitFor();
     assert.equal(await save.isDisabled(), true);
     await screenshot("positions-error");
-    // A Goalie answers in one step: the ranking goes away.
-    await pick("Plays", "Goalie");
+    // Goalie removes the ranking only on Save.
+    const beforeGoalie = writes.length;
+    await panel.getByRole("button", { name: "Goalie", exact: true }).click();
+    assert.equal(writes.length, beforeGoalie);
     assert.equal(
       await panel
         .getByRole("combobox", { name: "Center", exact: true })
@@ -5902,8 +5963,22 @@ try {
     );
     assert.equal(await save.isDisabled(), false);
     const goalieSaved = await written(() => save.click());
-    assert.equal(goalieSaved.positions.kind, "goalie");
+    assert.deepEqual(goalieSaved.positions, { kind: "goalie" });
+    await panel.waitFor({ state: "hidden" });
+    await page.locator(".member-positions").getByText("Goalie").waitFor();
     await screenshot("positions-goalie");
+    if (device === "phone")
+      await checkProfileEditors({
+        page,
+        origin,
+        guildId,
+        profile,
+        jordan,
+        loadedRing,
+        hollows: fixture.hollows,
+        team,
+        screenshot,
+      });
     // A manager with no Sharpener role opens team pages in the dashboard shell.
     managerSettings = true;
     teamsOn = true;
@@ -6089,9 +6164,9 @@ try {
       const path = self ? "/profiles" : `/teams/${team.id}`;
       await page.goto(`${origin}${path}?guild=${guildId}`);
       if (self) await (await officeLink(page, "My profile")).click();
-      const list = page.getByRole("list", {
-        name: self ? "Suspensions" : "Discipline",
-      });
+      const list = self
+        ? page.locator(".profile-discipline")
+        : page.getByRole("list", { name: "Discipline" });
       await list.getByText("Appeal by Dec 14").waitFor();
       await list.scrollIntoViewIfNeeded();
       const view = self
@@ -6110,7 +6185,9 @@ try {
       const passed = "Appeal deadline passed Dec 14";
       await view.getByText(passed).waitFor();
       assert.ok(
-        await view.getByRole("button", { name: "Appeal sent" }).isEnabled(),
+        await view
+          .getByRole("button", { name: self ? "Record appeal" : "Appeal sent" })
+          .isEnabled(),
       );
       await screenshot(
         self ? "profile-appeal-passed" : "team-appeal-sheet-passed",

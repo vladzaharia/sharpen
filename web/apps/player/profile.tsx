@@ -2,27 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { lazy, useState } from "react";
-import {
-  APPEAL_RECORD,
-  APPEAL_RECORD_CONFIRM,
-  appealSent,
-  gamesLeft,
-  inTwelveMonths,
-  MAJORS,
-  MY_PROFILE,
-  THREE_PENALTY_GAMES,
-} from "../../../src/copy";
+import { MY_PROFILE } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
-import type { OwnSuspension } from "../../../src/team/discipline-own";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { AppealDeadline } from "../../appeal-deadline";
 import { Crest } from "../../brand";
 import { SegmentTime } from "../../brand/segment";
+import { DisciplineRecords } from "../../discipline";
 import { playerPaths } from "../../routes";
-import { useRinkDay } from "../../session-clock";
-import { dateLabel, zoneLabel } from "../../team/format";
-import { Button, ConfirmDialog, Failure, RingImage } from "../../ui";
+import { zoneLabel } from "../../team/format";
+import { Failure, RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import {
   meQuery,
@@ -289,118 +278,30 @@ function Skates({ person }: { person: PlayerMe }) {
   );
 }
 
-function Ruling({ row, today }: { row: OwnSuspension; today: string }) {
-  return (
-    <div className="profile-ruling">
-      <b>
-        {gamesLeft(row.left)}
-        {row.teamName ? ` · ${row.teamName}` : null}
-      </b>
-      {row.appealSentOn ? (
-        <span>{appealSent(dateLabel(row.appealSentOn))}</span>
-      ) : row.appealable && row.appealDeadline ? (
-        <AppealDeadline deadline={row.appealDeadline} today={today} />
-      ) : null}
-    </div>
-  );
-}
-
 function Discipline({ person }: { person: Read<PlayerMe> }) {
   const { busy, write } = useProfileWrite();
-  const [recording, setRecording] = useState<OwnSuspension | null>(null);
-  const [failure, setFailure] = useState<Error | null>(null);
-  const found = person.discipline;
-  const zone = person.timeZone ?? DEFAULT_TIMEZONE;
-  const today = useRinkDay(zone, person.serverClock);
-  if (!found) return null;
-  const { suspensions, next, threePenalty, majors } = found;
-  const changed =
-    recording &&
-    !suspensions.some(
-      (row) =>
-        row.id === recording.id &&
-        row.version === recording.version &&
-        row.appealable &&
-        !row.appealSentOn,
-    );
   return (
-    <section
-      className="profile-panel profile-rulings"
-      data-active={suspensions.length > 0 || undefined}
-    >
-      <h2>Discipline</h2>
-      <ul className="profile-list profile-discipline">
-        {suspensions.map((row) => (
-          <li key={row.id} className="profile-line">
-            <Ruling row={row} today={today} />
-            {row.appealable && !row.appealSentOn && (
-              <Button
-                variant="primary"
-                disabled={busy !== null}
-                onClick={() => {
-                  setFailure(null);
-                  setRecording(row);
-                }}
-              >
-                {APPEAL_RECORD}
-              </Button>
-            )}
-          </li>
-        ))}
-        {next && (
-          <li className="profile-line">
-            <b>
-              {next.teamName} vs {next.opponent}
-            </b>
-            <span>
-              {dateShort(next.startsAt, zone)} {clock(next.startsAt, zone)}
-            </span>
-          </li>
-        )}
-        <li className="profile-line">
-          <span>{inTwelveMonths(THREE_PENALTY_GAMES)}</span>
-          <b>{threePenalty}</b>
-        </li>
-        <li className="profile-line">
-          <span>{inTwelveMonths(MAJORS)}</span>
-          <b>{majors}</b>
-        </li>
-      </ul>
-      {recording && (
-        <ConfirmDialog
-          title={APPEAL_RECORD}
-          confirm={APPEAL_RECORD_CONFIRM}
-          onClose={() => setRecording(null)}
-          busy={busy !== null}
-          disabled={!!changed}
-          error={changed ? null : failure}
-          onConfirm={async () => {
-            if (changed || busy !== null) return;
-            setFailure(null);
-            const outcome = await write(
-              recording.id,
-              "appeal",
-              { id: recording.id, expectedVersion: recording.version },
-              {
-                waitForRead: true,
-                saysChanged: true,
-                inlineFailure: true,
-                recheck: true,
-              },
-            );
-            if (outcome.ok) setRecording(null);
-            else setFailure(new Error(outcome.message));
-          }}
-        >
-          <Ruling row={recording} today={today} />
-          <p>
-            {changed
-              ? "The ruling changed. Review it again."
-              : "Have you already sent your appeal to the league?"}
-          </p>
-        </ConfirmDialog>
-      )}
-    </section>
+    <DisciplineRecords
+      person={person}
+      busy={busy !== null}
+      displayTime={(startsAt, zone) =>
+        [dateShort(startsAt, zone), clock(startsAt, zone)].join(" ")
+      }
+      save={async ({ id, version }) => {
+        const outcome = await write(
+          id,
+          "appeal",
+          { id, expectedVersion: version },
+          {
+            waitForRead: true,
+            saysChanged: true,
+            inlineFailure: true,
+            recheck: true,
+          },
+        );
+        if (!outcome.ok) throw new Error(outcome.message);
+      }}
+    />
   );
 }
 

@@ -891,15 +891,6 @@
     flex: 1;
     min-inline-size: 3rem;
   }
-  .profile-hollows {
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.7rem;
-    border-block-start: 1px solid var(--line);
-    padding-block-start: 0.75rem;
-  }
   .hollow-readout {
     display: flex;
     flex-wrap: wrap;
@@ -913,35 +904,9 @@
     font-size: var(--text-md);
     font-weight: var(--weight-strong);
   }
-  .history-hollows {
-    padding-block-end: 0.5rem;
-  }
-  .quick-hollows {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.25rem), 1fr));
-    gap: var(--space-sm);
-  }
-  .quick-hollow > input {
-    margin: 0;
-    flex: none;
-  }
-  :where(.quick-hollow, .office-profile, .people-line) .hollow-value > span {
+  :where(.people-line) .hollow-value > span {
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-  .quick-hollow {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    min-block-size: var(--control-height);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    padding: 0.25rem 0.5rem;
-    cursor: pointer;
-  }
-  .quick-hollow:has(input:checked) {
-    background: var(--raised);
-    border-color: var(--accent);
   }
   .upload-control {
     justify-self: start;
@@ -4312,8 +4277,7 @@
     font-weight: var(--label-weight);
     font-size: var(--text-sm);
   }
-  .people,
-  .office-profile {
+  .people {
     display: grid;
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
@@ -4325,148 +4289,6 @@
   .people > .empty {
     justify-content: start;
     gap: var(--space);
-  }
-  .office-profile {
-    gap: clamp(16px, 2.2dvw, 24px);
-    container: staff-profile / inline-size;
-  }
-  .staff-person {
-    --focus: var(--accent);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: center;
-    min-inline-size: 0;
-    gap: var(--space);
-    padding: clamp(14px, 2cqi, 24px);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-    color: var(--ink);
-  }
-  .staff-person .notice {
-    grid-column: 1 / -1;
-  }
-  .person-line {
-    display: flex;
-    align-items: center;
-    min-inline-size: 0;
-    gap: var(--space-sm);
-  }
-  .person-line .jersey-disc--default {
-    color: var(--inverse);
-    background: var(--snow);
-  }
-  .person-line__text {
-    display: grid;
-    gap: var(--space-xs);
-    margin-inline-start: var(--space-xs);
-    min-inline-size: 0;
-  }
-  .person-line h2 {
-    margin: 0;
-    line-height: var(--leading-tight);
-    font-size: clamp(1.5rem, 1.3rem + 1.25cqi, 2.375rem);
-    overflow-wrap: anywhere;
-  }
-  .person-line__team {
-    display: flex;
-    align-items: center;
-    min-inline-size: 0;
-    gap: var(--space-sm);
-    overflow-wrap: anywhere;
-    color: var(--silver);
-    font-weight: var(--label-weight);
-    font-size: var(--text-action);
-  }
-  .staff-person .profile-hollows {
-    border-color: var(--muted);
-  }
-  .staff-person .hollow-readout dt {
-    color: var(--silver);
-  }
-  .staff-person .hollow-readout dd {
-    font-size: var(--text-lg);
-  }
-  .profile-sections {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
-    gap: var(--space);
-    align-items: start;
-  }
-  .profile-sections .position-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  @container (inline-size >= 32rem) {
-    .profile-sections .position-fields:has(> :nth-child(2)) {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-  @container (inline-size < 15rem) {
-    .profile-sections .position-fields {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  .profile-sections .history-row {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    min-block-size: calc(var(--control-height) + var(--space));
-  }
-  .profile-sections .history-row > :empty {
-    display: none;
-  }
-  .profile-sections .reservation-row-label > * {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  @container staff-profile (inline-size >= 46rem) {
-    .staff-person {
-      grid-template-columns: minmax(0, 1fr) minmax(min-content, auto);
-      column-gap: var(--pad);
-    }
-    .staff-person .profile-hollows {
-      border: 0;
-      border-inline-start: 1px solid var(--muted);
-      padding: 0;
-      padding-inline-start: var(--space);
-      gap: var(--space);
-    }
-  }
-  @container staff-profile (inline-size < 16rem) {
-    .person-line {
-      flex-wrap: wrap;
-    }
-    .person-line__text {
-      flex-basis: 100%;
-      margin-inline-start: 0;
-    }
-    .staff-person .profile-hollows > .button {
-      flex: 1 1 100%;
-    }
-  }
-  @container (inline-size < 22rem) {
-    .profile-sections .history-row {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: var(--space-xs) var(--space-sm);
-    }
-    .profile-sections .history-row .record-label {
-      grid-column: 1 / -1;
-    }
-    .profile-sections .reservation-row {
-      grid-template-columns: auto minmax(0, 1fr);
-      gap: var(--space-sm);
-    }
-    .profile-sections .reservation-row > .badge {
-      grid-column: 2;
-      grid-row: 3;
-      justify-self: start;
-    }
-    .profile-sections .reservation-row > :empty {
-      display: none;
-    }
-  }
-  .history-hollow {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-    margin-inline-end: var(--space);
   }
 }
 
