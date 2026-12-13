@@ -142,10 +142,9 @@ const players = (gameId: string, ...ranks: Ranks[]) =>
     }),
   );
 
-let games = 0;
 const game = (startsAt = nowSeconds() + 6 * 3600) =>
   inServer((sql) => {
-    const id = `g${++games}`;
+    const id = crypto.randomUUID();
     sql.exec(
       `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
        VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
@@ -795,6 +794,19 @@ describe("availability-for", () => {
 });
 
 describe("alerts", () => {
+  it("accepts the issued alert id for a UUID game only on that game and team", async () => {
+    const { g, alert } = await lateOut();
+    const body = { action: "alert-claim", gameId: g, alertId: alert.id };
+    expect(await code(op(rival, body))).toBe("not-captain");
+    expect(await code(op(alt, { ...body, gameId: await game() }))).toBe(
+      "bad-input",
+    );
+    expect(await code(op(alt, { ...body, alertId: "a".repeat(500) }))).toBe(
+      "bad-input",
+    );
+    expect(await code(op(alt, body))).toBe("saved");
+  });
+
   it("shows a late out with its place, the player who left and the offer", async () => {
     const { ids, alert } = await lateOut();
     expect(alert).toMatchObject({ personId: ids[1], claimedBy: null });
