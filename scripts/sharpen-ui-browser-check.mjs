@@ -311,26 +311,8 @@ async function checkSourceLinks(page, scripts) {
 // Let the reader reach the static article before React can measure its grids.
 async function checkBookmark(page) {
   const bundle = /\/assets\/sharpen-ui-[a-f0-9]+\.js$/;
-  const held = Promise.withResolvers();
-  await page.route(bundle, async (route) => {
-    await held.promise;
-    await route.fallback();
-  });
   const heading = page.locator("#sharpen-queue");
-  try {
-    await page.goto(url(`${articlePath("structure")}#sharpen-queue`).href, {
-      waitUntil: "commit",
-    });
-    await heading.evaluate((node) => {
-      document.documentElement.style.overflowAnchor = "none";
-      node.scrollIntoView();
-    });
-  } finally {
-    held.resolve();
-  }
-  await page.waitForLoadState("load");
-  await page.unroute(bundle);
-  await page.locator("#ui-examples fieldset:enabled").first().waitFor();
+  const grid = page.locator("#bench-picks + nav + fieldset");
   const visible = () =>
     heading.evaluate(async (node) => {
       await document.fonts.ready;
@@ -343,19 +325,56 @@ async function checkBookmark(page) {
       const { top } = node.getBoundingClientRect();
       return top >= edge && top < innerHeight;
     });
-  assert(await visible(), "The grid above the bookmark changed height");
-  // A second reflow can arrive independently of hydration, as with web fonts.
-  const grid = page.locator("#bench-picks + nav + fieldset");
-  await grid.evaluate((node) => {
-    node.hidden = true;
-  });
-  assert(await visible(), "The bookmark moved behind the header");
-  await page.keyboard.press("Home");
-  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-  await grid.evaluate((node) => {
-    node.hidden = false;
-  });
-  assert(!(await visible()), "Resizing pulled the reader back to the bookmark");
+  for (const late of [false, true]) {
+    const held = Promise.withResolvers();
+    await page.route(bundle, async (route) => {
+      await held.promise;
+      await route.fallback();
+    });
+    try {
+      if (late) await page.reload({ waitUntil: "commit" });
+      else
+        await page.goto(url(`${articlePath("structure")}#sharpen-queue`).href, {
+          waitUntil: "commit",
+        });
+      await heading.evaluate((node, late) => {
+        document.documentElement.style.overflowAnchor = "none";
+        node.scrollIntoView();
+        // WebKit can fire pageshow with the heading above the viewport and
+        // finish its native fragment scroll only after hydration.
+        if (late)
+          addEventListener(
+            "pageshow",
+            () => scrollBy({ top: innerHeight, behavior: "instant" }),
+            { once: true },
+          );
+      }, late);
+    } finally {
+      held.resolve();
+    }
+    await page.waitForLoadState("load");
+    await page.unroute(bundle);
+    await page.locator("#ui-examples fieldset:enabled").first().waitFor();
+    if (late)
+      await heading.evaluate((node) =>
+        node.scrollIntoView({ behavior: "instant" }),
+      );
+    assert(await visible(), "The grid above the bookmark changed height");
+    // A second reflow can arrive independently of hydration, as with web fonts.
+    await grid.evaluate((node) => {
+      node.hidden = true;
+    });
+    assert(await visible(), "The bookmark moved behind the header");
+    if (!late) await page.keyboard.press("Home");
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await grid.evaluate((node) => {
+      node.hidden = false;
+    });
+    assert(
+      !(await visible()),
+      "Resizing pulled the reader back to the bookmark",
+    );
+  }
 }
 
 const browser = await engine.launch();
