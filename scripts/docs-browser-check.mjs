@@ -335,6 +335,9 @@ try {
           ["Motion"],
           `${label}: current section`,
         );
+        await page.goto(guideUrl("/docs/development/sharpen-ui#ConfirmDialog"));
+        await page.locator("#ConfirmDialog").waitFor();
+        await page.locator('.toc a[href="#dialogs"][aria-current]').waitFor();
       }
       await page
         .locator(`a[href="${guideLink("/docs")}"]:visible`)

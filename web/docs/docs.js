@@ -131,17 +131,23 @@
       const line = top + (innerHeight - top) / 4;
       const offsets = heads.map((h) => h.getBoundingClientRect().top);
       const end = scrollY + innerHeight >= root.scrollHeight - 1;
-      const target = links.findIndex((a) => a.hash === location.hash);
+      const target = document.querySelector(".guide-main :target");
+      const rect = target?.getBoundingClientRect();
       let at = offsets.findLastIndex((offset) => offset <= line);
-      // Several short sections can share one scroll position near the footer.
-      // Keep the requested heading current until the reader scrolls past it.
+      // A bookmark can point to a step or an API inside a section. Several
+      // sections can also share the same scroll position near the footer.
       if (
-        target >= 0 &&
-        offsets[target] >= top - 1 &&
-        offsets[target] < innerHeight &&
-        (end || offsets[target] <= line)
+        rect?.height &&
+        rect.top >= top - 1 &&
+        rect.top < innerHeight &&
+        (end || rect.top <= line)
       )
-        at = target;
+        at = heads.findLastIndex(
+          (head) =>
+            head === target ||
+            head.compareDocumentPosition(target) &
+              Node.DOCUMENT_POSITION_FOLLOWING,
+        );
       else if (end && scrollY > 0) at = heads.length - 1;
       if (current === at) return;
       links[current]?.removeAttribute("aria-current");
