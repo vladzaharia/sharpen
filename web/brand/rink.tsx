@@ -153,7 +153,10 @@ function Slot({
   const label = open
     ? openLabel || (position === "G" ? "Open goal" : "Open")
     : name.trim() || "Player";
-  const ref = useChangeMotion<HTMLSpanElement>(open ? "open" : "filled", "pop");
+  // The plate owns this motion. A number, vacancy and newly resolved
+  // name can change together without playing a second jersey animation.
+  const plate = JSON.stringify([open, label, number, mine, late, lateMinutes]);
+  const ref = useChangeMotion<HTMLSpanElement>(plate, "pop");
   const content = (
     <>
       <span className="rink-plate" ref={ref}>
@@ -167,6 +170,7 @@ function Slot({
           </span>
         ) : (
           <JerseyDisc
+            key={plate}
             number={number}
             variant={open ? "gap" : mine ? "me" : "default"}
             size={position === "G" ? 44 : 32}

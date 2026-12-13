@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef } from "react";
 import { ROLL_CALL_BEFORE } from "../../../src/team/timing";
+import { useActiveRule } from "../../brand/motion";
 import { useSessionClock } from "../../session-clock";
 import { clock, dayLabel } from "../../team/format";
 import type { Game } from "./ops";
@@ -19,7 +20,7 @@ const MINUTE = 60;
 const LEAD = 90 * MINUTE;
 const LENGTH = 90 * MINUTE;
 
-/** When Roll call and Wrap-up begin, in seconds; the default step and the track both read these. */
+/** When Roll call and Wrap-up begin, in seconds; used for the default step and the notes under each step. */
 export function stepStarts(game: { startsAt: number; endsAt?: unknown }) {
   return {
     roll: game.startsAt - LEAD,
@@ -98,6 +99,7 @@ export function Steps({
   game: StepGame;
 }) {
   const list = useRef<HTMLOListElement>(null);
+  useActiveRule(list, "step");
   const at = STEPS.findIndex(({ key }) => key === step);
   useEffect(() => {
     if (focusStep !== step) return;
@@ -125,7 +127,7 @@ export function Steps({
   };
   return (
     <nav className="gd-steps" aria-label="Steps">
-      <ol ref={list} onKeyDown={onKey} style={{ "--at": at } as never}>
+      <ol ref={list} onKeyDown={onKey}>
         {STEPS.map(({ key, label }, index) => (
           <li
             key={key}

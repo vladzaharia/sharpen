@@ -61,15 +61,12 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .gd-sub[data-moved] {
-      animation: gd-moved 900ms var(--gd-ease) both;
+      animation: gd-moved var(--gd-slow) var(--gd-ease);
     }
   }
   @keyframes gd-moved {
     from {
-      background: var(--raised);
-    }
-    to {
-      background: transparent;
+      background: var(--selected);
     }
   }
   .gd-find-mode {

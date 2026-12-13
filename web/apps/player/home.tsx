@@ -4,12 +4,7 @@ import { ArrowRight, ChevronRight } from "lucide-react";
 import { lazy, useEffect, useRef } from "react";
 import { NO_GOALIE } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
-import {
-  JerseyDisc,
-  motionClass,
-  rinkPositionForSlot,
-  useChangeMotion,
-} from "../../brand";
+import { JerseyDisc, rinkPositionForSlot, useChangeMotion } from "../../brand";
 import { rinkPositionName } from "../../brand/rink";
 import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
@@ -90,7 +85,16 @@ function IceCard({ hero }: { hero: Hero }) {
       {row.guest ? (
         <GuestGame row={row} />
       ) : (
-        <PlayerPlace row={row} lineup={lineup}>
+        <PlayerPlace
+          row={row}
+          lineup={lineup}
+          reply={
+            !started &&
+            !row.reconfirm && (
+              <GameReply row={row} value={value} busy={busy} answer={answer} />
+            )
+          }
+        >
           {!started &&
             !row.reconfirm &&
             hero.stage === "day" &&
@@ -105,13 +109,7 @@ function IceCard({ hero }: { hero: Hero }) {
         </PlayerPlace>
       )}
       {!started && !row.guest && <WaitlistLine row={row} />}
-      {!started &&
-        !row.guest &&
-        (row.reconfirm ? (
-          <Reconfirm row={row} />
-        ) : (
-          <GameReply row={row} value={value} busy={busy} answer={answer} />
-        ))}
+      {!started && !row.guest && row.reconfirm && <Reconfirm row={row} />}
       {!started && !row.guest && <ClashLine row={row} />}
       <div className="player-ice__summary">
         <p className="player-count" ref={ref} aria-live="polite">
@@ -229,7 +227,7 @@ function FinalCard({ row }: { row: Hero["game"] }) {
       {mvp || words ? (
         <div className="player-duo">
           {mvp ? (
-            <p className={`player-duo__item ${motionClass.enter}`}>
+            <p className="player-duo__item">
               <span>
                 <span className="player-lineup__label">MVP</span>
                 <b>{mvp}</b>
@@ -237,9 +235,9 @@ function FinalCard({ row }: { row: Hero["game"] }) {
             </p>
           ) : null}
           {words ? (
-            <p className={`player-duo__item ${motionClass.enter}`}>
+            <p className="player-duo__item">
               {numeral ? (
-                <span className={motionClass.pop}>
+                <span>
                   <JerseyDisc number={numeral} size={44} />
                 </span>
               ) : null}

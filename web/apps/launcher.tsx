@@ -90,7 +90,11 @@ export function Launcher() {
             }
           />
           <figure className="launcher-identity">
-            <HockeySweater guild={guild} identity={identity} />
+            <HockeySweater
+              key={guild ? "club" : "guest"}
+              guild={guild}
+              identity={identity}
+            />
             {identity && (
               <figcaption>
                 {identity.name}

@@ -123,10 +123,12 @@ export function MatchContent({
 export function PlayerPlace({
   row,
   lineup,
+  reply,
   children,
 }: {
   row: PlayerGameRow;
   lineup: Hero["lineup"];
+  reply?: ReactNode;
   children?: ReactNode;
 }) {
   const { data: me } = usePlayerIdentity();
@@ -147,20 +149,32 @@ export function PlayerPlace({
     slot ?? detail ?? undefined,
     "receipt",
   );
-  if (!title && !detail && !children) return null;
+  if (!title && !detail && !children && !reply) return null;
   return (
-    <div className="player-place">
-      <div className="player-place__person">
-        {position ? (
-          <LineDiagram position={position} />
-        ) : (
-          number && <JerseyDisc number={number} size={40} />
-        )}
-        <div ref={ref} aria-live="polite" aria-atomic="true">
-          {title && <b className="display">{title}</b>}
-          {detail && <span>{detail}</span>}
+    <div className="player-place" data-assigned={position || undefined}>
+      {title && (
+        <div className="player-place__person">
+          {position ? (
+            <LineDiagram position={position} />
+          ) : (
+            number && <JerseyDisc number={number} size={40} />
+          )}
+          <div
+            ref={position ? ref : undefined}
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <b className="display">{title}</b>
+            {position && detail && <span>{detail}</span>}
+          </div>
         </div>
-      </div>
+      )}
+      {reply}
+      {!position && detail && (
+        <div className="player-place__spot" ref={ref} aria-live="polite">
+          {detail}
+        </div>
+      )}
       {children}
     </div>
   );

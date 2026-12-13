@@ -23,7 +23,7 @@ import {
   interfaceMarkPath,
 } from "../../src/core/app-names";
 import { activeTeamColor, type TeamColor } from "../../src/core/theme";
-import { Crest, clubCrest, JerseyDisc } from "../brand";
+import { Crest, clubCrest, JerseyDisc, useActiveRule } from "../brand";
 import { appHref, appsQuery, embedded, type Server } from "../client";
 import { useOwnProfilePath } from "../own-profile";
 import { accessLost } from "../query-client";
@@ -113,8 +113,11 @@ export function AppNav({
   label: string;
   children: ReactNode;
 }) {
+  const nav = useRef<HTMLElement>(null);
+  useLayoutEffect(() => observeBottomBar(nav.current), []);
+  useActiveRule(nav, "page");
   return (
-    <nav className="app-nav" aria-label={label} ref={observeBottomBar}>
+    <nav className="app-nav" aria-label={label} ref={nav}>
       {children}
     </nav>
   );

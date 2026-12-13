@@ -9,7 +9,7 @@ import {
   WAITLIST,
 } from "../../../src/copy";
 import { slotTitle } from "../../../src/team/lineup-slots";
-import { JerseyDisc, play, rinkPositionForSlot } from "../../brand";
+import { JerseyDisc, rinkPositionForSlot, useChangeMotion } from "../../brand";
 import { GameFigures } from "../../brand/game-figures";
 import {
   PublishedRink,
@@ -71,16 +71,26 @@ function MyBar({ data }: { data: PlayerGame }) {
   const row = data.game;
   const { value, busy, receipt, answer, runningLate, onTime, dialog } =
     useAnswerer(row, "inline");
-  const receiptNode = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (receipt && receiptNode.current) play(receiptNode.current, "receipt");
-  }, [receipt]);
+  const receiptNode = useChangeMotion<HTMLParagraphElement>(
+    receipt ?? undefined,
+    "receipt",
+  );
   const open = row.state === "scheduled" || row.state === "started";
   const started = useGameStarted(row, true) || data.hero.stage === "started";
   const late = data.runningLate;
   return (
     <section className="pgame-mine" aria-label="Your answer">
-      <PlayerPlace row={row} lineup={data.hero.lineup}>
+      <PlayerPlace
+        row={row}
+        lineup={data.hero.lineup}
+        reply={
+          open &&
+          !started &&
+          !row.reconfirm && (
+            <GameReply row={row} value={value} busy={busy} answer={answer} />
+          )
+        }
+      >
         {!started && late && !row.reconfirm && value === "in" && (
           <LateControl
             row={row}
@@ -91,13 +101,7 @@ function MyBar({ data }: { data: PlayerGame }) {
         )}
       </PlayerPlace>
       {open && !started && <WaitlistLine row={row} />}
-      {open && !started ? (
-        row.reconfirm ? (
-          <Reconfirm row={row} />
-        ) : (
-          <GameReply row={row} value={value} busy={busy} answer={answer} />
-        )
-      ) : null}
+      {open && !started && row.reconfirm && <Reconfirm row={row} />}
       {open && !started ? <ClashLine row={row} /> : null}
       {row.mine?.note && <p className="pgame-line">{row.mine.note}</p>}
       {open && !started && receipt ? (

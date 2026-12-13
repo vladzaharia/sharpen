@@ -3,54 +3,83 @@
 @layer tokens {
   :root {
     --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-    --motion-spring: var(--motion-ease);
+    --blade-cut: skewX(-35deg);
     --motion-enter: 200ms;
     --motion-pop: 220ms;
+    --motion-count: 260ms;
     --motion-receipt: 200ms;
-    --motion-count: 280ms;
   }
 }
 
 @layer components {
-  @keyframes nr-enter {
-    from {
-      opacity: 0.7;
+  /* A skate edge follows the new choice. Start it on an existing control
+     changing state, never on mount. Keep the underline reserved for today. */
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    :is(.segmented > .button, .calendar-days button, .schedule-days .button),
+    .theme-swatch {
+      position: relative;
     }
-  }
-  @keyframes nr-pop {
-    from {
-      opacity: 0.6;
-      scale: 0.84;
+    :is(
+      .segmented > .button,
+      .calendar-days button,
+      .schedule-days .button
+    )::before {
+      content: "";
+      position: absolute;
+      inset: 2px 0 auto;
+      margin-inline: auto;
+      inline-size: min(45%, 3rem);
+      block-size: 2px;
+      border-radius: 1px;
+      transform: var(--blade-cut);
+      scale: 0.3 1;
+      pointer-events: none;
     }
-    65% {
-      scale: 1.05;
+    .theme-swatch::after {
+      content: "";
+      position: absolute;
+      inset: -5px;
+      border: 2px solid transparent;
+      border-radius: inherit;
+      scale: 0.8;
+      pointer-events: none;
     }
-  }
-  @keyframes nr-receipt {
-    from {
-      opacity: 0.5;
+    .theme-option:has(input:checked) .theme-swatch::after {
+      border-color: currentColor;
     }
-  }
-  @keyframes nr-count {
-    from {
-      opacity: 0.4;
-      translate: 0 0.24em;
+    :is(
+      .segmented > .button,
+      .calendar-days button,
+      .schedule-days .button
+    )[aria-pressed="true"]::before {
+      background: currentColor;
+    }
+    :is(
+      .segmented > .button,
+      .calendar-days button,
+      .schedule-days .button
+    )[aria-pressed="true"]::before,
+    .theme-option:has(input:checked) .theme-swatch::after {
+      scale: 1 1;
+      opacity: 0;
+      transition:
+        scale var(--motion-pop) var(--motion-ease),
+        opacity var(--motion-count) ease-in;
     }
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    .nr-enter {
-      animation: nr-enter var(--motion-enter) var(--motion-ease);
+  @keyframes nr-pop {
+    from {
+      scale: 0.91;
     }
-    .nr-pop {
-      animation: nr-pop var(--motion-pop) var(--motion-ease);
+    70% {
+      scale: 1.035;
     }
-    .nr-receipt {
-      animation: nr-receipt var(--motion-receipt) var(--motion-ease);
-    }
-    .nr-count {
-      display: inline-block;
-      animation: nr-count var(--motion-count) var(--motion-ease);
+  }
+
+  @keyframes nr-receipt {
+    from {
+      translate: 0 2px;
     }
   }
 }

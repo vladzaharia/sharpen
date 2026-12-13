@@ -79,9 +79,6 @@
     .method-switch-thumb {
       transition: transform var(--gd-slow) var(--gd-ease);
     }
-    .method-switch[data-queued] .method-switch-line {
-      animation: roll-sending 1s ease-in-out infinite alternate;
-    }
   }
   img.method-switch-mark {
     opacity: 0.7;

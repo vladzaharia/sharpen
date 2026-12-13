@@ -195,11 +195,13 @@
     min-inline-size: 0;
   }
   .player-answer[aria-disabled="true"] {
-    opacity: 0.55;
+    opacity: 1;
     cursor: wait;
   }
   .player-answer[aria-disabled="true"] .answer-control {
     pointer-events: none;
+    outline: 1px dashed var(--line-strong);
+    outline-offset: -1px;
   }
   .player-row__body > .player-pair,
   .player-row__body > .player-answer {
@@ -210,9 +212,6 @@
   }
   .player-row__action:has(.player-answer--open) > .player-chip {
     justify-self: end;
-  }
-  .player-answer:disabled {
-    opacity: 0.55;
   }
   .player-facts > .player-fact + .player-fact::before {
     content: "·";
@@ -333,17 +332,27 @@
       }
     }
   }
-  .player-place,
+  /* Reply controls precede any new spot, waitlist or arrival details.
+     Only put Running late beside a known position when both fit. */
+  .player-place {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: clamp(8px, 1dvw, 14px);
+    row-gap: inherit;
+    min-inline-size: 0;
+    container: place / inline-size;
+  }
+  .player-place__person,
+  .player-place > .pgame-mine__bar {
+    grid-column: 1 / -1;
+  }
   .player-place__person {
     display: flex;
     gap: clamp(8px, 1dvw, 14px);
     align-items: center;
     min-inline-size: 0;
-  }
-  .player-place {
-    justify-content: space-between;
     min-block-size: var(--control-height);
-    container: place / inline-size;
   }
   .player-place__person > div {
     display: grid;
@@ -353,6 +362,7 @@
   .player-place__person b {
     font-size: calc(var(--text-lg) * 1.18);
   }
+  .player-place__spot,
   .player-place__person :where(span:not(.jersey-disc)) {
     font-size: var(--text-sm);
     color: var(--muted);
@@ -363,8 +373,19 @@
     color: var(--muted);
   }
   .player-late {
-    flex: none;
     padding-inline: clamp(10px, 1.1dvw, 16px);
+  }
+  .player-place > .player-late {
+    grid-column: 2;
+  }
+  .player-place[data-assigned] > .player-place__person {
+    grid-column: 1;
+  }
+  .player-place[data-assigned] > .player-late {
+    grid-row: 1;
+  }
+  .player-place__spot:last-child {
+    grid-column: 1 / -1;
   }
   /* The longest arrival keeps the button and the player's position fixed. */
   .player-late__label {
@@ -393,10 +414,13 @@
   .pgame-mine {
     container: self / inline-size;
   }
-  @container self (max-width: 18.5rem) {
+  @container self (inline-size < 21rem) {
     .player-place {
-      flex-direction: column;
-      align-items: stretch;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .player-place > .player-late,
+    .player-place[data-assigned] > .player-late {
+      grid-area: auto / 1;
     }
   }
   .player-duties {
@@ -553,7 +577,7 @@
   }
   @keyframes player-sharp-cut {
     from {
-      clip-path: inset(0 100% 0 0);
+      clip-path: inset(0 35% 0 0);
     }
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -564,26 +588,6 @@
   @media (hover: hover) {
     :is(.player-ask__game, .player-teams):hover b {
       text-decoration: underline;
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .player-row--leaving {
-      overflow: hidden;
-      animation: player-row-leave var(--motion-enter) var(--motion-ease)
-        forwards;
-    }
-    @keyframes player-row-leave {
-      from {
-        max-block-size: 8rem;
-        opacity: 1;
-      }
-      to {
-        max-block-size: 0;
-        min-block-size: 0;
-        padding-block: 0;
-        border-block-width: 0;
-        opacity: 0;
-      }
     }
   }
 }

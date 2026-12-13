@@ -114,6 +114,16 @@ describe("motion", () => {
     play({ animate } as unknown as Element, "pop", motion);
     expect(animate).toHaveBeenCalledOnce();
   });
+  it("never fades a number or receipt while calling attention to it", () => {
+    const animate = vi.fn<Element["animate"]>();
+    for (const kind of ["count", "pop", "receipt"] as const)
+      play({ animate }, kind, motion);
+    for (const [frames] of animate.mock.calls) {
+      expect(frames).toBeInstanceOf(Array);
+      for (const frame of frames as Keyframe[])
+        expect(frame).not.toHaveProperty("opacity");
+    }
+  });
   it("does not move controls or their parent cards", () => {
     const animate = vi.fn();
     const button = { animate, matches: () => true } as unknown as Element;
