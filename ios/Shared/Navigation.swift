@@ -57,7 +57,7 @@ extension Product {
     private func validScope(_ items: [URLQueryItem]) -> Bool {
         let guilds = items.filter { $0.name == "guild" }
         let signatures = items.filter { $0.name == "sig" }
-        return !items.contains { $0.name == "frame_id" }
+        return !items.contains { $0.name == "frame_id" || $0.name == "legacyInstall" }
             && guilds.count <= 1 && signatures.count <= guilds.count
             && guilds.allSatisfy { item in
                 guard let value = item.value else { return false }
@@ -83,6 +83,15 @@ extension Product {
             var parts = URLComponents(string: value)
         else { return nil }
         if parts.percentEncodedPath == "/go" { parts.path = root }
+        if parts.percentEncodedPath == "/apps" {
+            // A session can expire on My apps. Return to this product with
+            // the same server, without passing the chooser's query options.
+            let items = parts.queryItems ?? []
+            guard validScope(items) else { return nil }
+            let scope = items.filter { $0.name == "guild" || $0.name == "sig" }
+            parts.path = root
+            parts.queryItems = scope.isEmpty ? nil : scope
+        }
         guard
             parts.percentEncodedPath.hasPrefix(root)
                 || (parts.percentEncodedPath == "/profile" && id == "stride"),
@@ -130,7 +139,8 @@ extension Product {
         }
         guard get, tapped else { return .reject }
         if host != nil { return .external }
-        // Only explicit player contact actions may leave via a URL scheme.
+        // Account support and explicit player contact actions use system apps.
+        if url.absoluteString == "mailto:\(support)" { return .external }
         if ["sms", "tel"].contains(url.scheme?.lowercased() ?? ""),
             url.absoluteString.range(of: #"^(sms|tel):\+?[0-9]{7,15}$"#, options: .regularExpression) != nil
         {

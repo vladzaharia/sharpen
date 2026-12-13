@@ -52,6 +52,20 @@ final class AuthenticationTests: XCTestCase {
             product.root + "?guild=100000000000000002")
     }
 
+    func testExpiredLauncherSessionReturnsOnlyToThisProduct() throws {
+        let scope = "guild=100000000000000002&sig=" + String(repeating: "a", count: 22)
+        let selection = "/apps?from=app&" + scope
+        XCTAssertEqual(
+            product.navigation(to: try entry(selection), method: "GET", tapped: true),
+            .signIn(next: product.root + "?" + scope))
+        XCTAssertEqual(product.destination("/apps?from=app"), product.root)
+        XCTAssertNil(product.destination(selection + "&guild=wrong"))
+        XCTAssertNil(product.destination(selection + "&frame_id=x"))
+        XCTAssertNil(product.destination(selection + "&legacyInstall=1"))
+        XCTAssertNil(product.destination(product.root + "?legacyInstall=1"))
+        XCTAssertNil(product.destination("/apps/other"))
+    }
+
     func testSystemBrowserChallengeAndBoundFormExchange() throws {
         let next = product.calendar + "?guild=100000000000000002&note=Blue%20Team%2B4"
         let flow = try XCTUnwrap(Authentication(product: product, next: next))

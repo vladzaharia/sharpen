@@ -50,6 +50,7 @@
     <key>host</key><string>$(PRODUCT_HOST)</string>
     <key>root</key><string>$(PRODUCT_ROOT)</string>
     <key>auth</key><string>$(AUTH_HOST)</string>
+    <key>support</key><string>$(SUPPORT_EMAIL)</string>
     <key>launcher</key><string>$(LAUNCHER_HOST)</string>
     <key>calendar</key><string>$(CALENDAR_PATH)</string>
   </dict>

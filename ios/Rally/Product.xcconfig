@@ -2,5 +2,6 @@
 PRODUCT_HOST = rally.sharpen.here
 PRODUCT_ROOT = /apps/gameday
 AUTH_HOST = auth.sharpen.here
+SUPPORT_EMAIL = support@sharpen.here
 LAUNCHER_HOST = home.sharpen.here
 CALENDAR_PATH = /apps/gameday/team/calendar

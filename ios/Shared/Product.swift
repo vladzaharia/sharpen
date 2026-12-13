@@ -6,6 +6,7 @@ struct Product: Sendable {
     let host: String
     let root: String
     let auth: String
+    let support: String
     let launcher: String
     let calendar: String
 
@@ -13,11 +14,13 @@ struct Product: Sendable {
         guard let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
             let config = Bundle.main.object(forInfoDictionaryKey: "Sharpen") as? [String: String],
             let host = config["host"], let root = config["root"], let auth = config["auth"],
-            let launcher = config["launcher"], let calendar = config["calendar"]
+            let support = config["support"], let launcher = config["launcher"], let calendar = config["calendar"]
         else {
             preconditionFailure("Missing product configuration")
         }
-        return Product(name: name, host: host, root: root, auth: auth, launcher: launcher, calendar: calendar)
+        return Product(
+            name: name, host: host, root: root, auth: auth, support: support, launcher: launcher,
+            calendar: calendar)
     }()
 
     var id: String { name.lowercased() }
