@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { grindPaths } from "../../web/routes.ts";
 import { openOfficeGroup } from "../office-navigation.mjs";
+import { chooseTour, mockTours } from "../tours/harness.mjs";
 import { installAdmin, shift, team } from "./admin-mock.mjs";
 import {
   capture,
@@ -110,7 +111,59 @@ async function changeHollow(page) {
   await text(page, "26 cycles").waitFor();
   await page.getByRole("spinbutton", { name: "Passes per blade" }).blur();
 }
+const benchTour = {
+  path: "/apps/sharpening",
+  role: "sharpener",
+  only: "phone",
+  setup: (p) =>
+    mockTours(p, origin, [
+      "grindPair",
+      "grindHollow",
+      "grindFinish",
+      "grindReceipt",
+    ]),
+  ready: async (p) => {
+    await onShift(p);
+    await button(p, "Scan label").waitFor();
+  },
+};
+
 const screens = [
+  {
+    name: "tour-access",
+    only: "desktop",
+    path: "/settings",
+    setup: async (p) => {
+      await p.setViewportSize({ width: 1440, height: 1200 });
+      await mockTours(p, origin, ["officeAccess", "officeIce"]);
+    },
+    photo: { fit: true },
+    ready: (p) => dialog(p, "Check server access").waitFor(),
+    act: async (p) => {
+      await button(p, "Start tour").click();
+      await button(p, "Next").click();
+      await p.locator('.coach[data-anchor="office-server-roles"]').waitFor();
+    },
+  },
+  {
+    ...benchTour,
+    name: "tour-grind-list",
+    act: async (p) => {
+      const picker = await chooseTour(p);
+      await button(picker, "Finish a pair").waitFor();
+    },
+    photo: { selector: "dialog.choice-dialog[open]:has(.tour-list)", pad: 0 },
+  },
+  {
+    ...benchTour,
+    name: "tour-grind-step",
+    act: async (p) => {
+      await chooseTour(p, "Find a pair");
+      await p.locator('.coach[data-anchor="grind-scan"]').waitFor();
+      await button(p, "Next").click();
+      await p.locator('.coach[data-anchor="grind-roster-search"]').waitFor();
+    },
+  },
   {
     name: "overview",
     path: "/dashboard",
