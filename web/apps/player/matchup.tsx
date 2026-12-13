@@ -2,7 +2,7 @@ import { Timer } from "lucide-react";
 import { type ReactNode, useContext } from "react";
 import {
   GameHero,
-  gameTime,
+  gameMatchup,
   JerseyDisc,
   LineDiagram,
   type RinkPosition,
@@ -39,32 +39,39 @@ export function Matchup({
   rink,
   lockerRoom,
   jersey,
+  showEnd,
 }: {
   row: PlayerGameRow;
   stage?: Hero["stage"];
   rink?: string;
   lockerRoom?: string | null;
   jersey?: string | null;
+  showEnd?: boolean;
 }) {
   const sample = useContext(GameClock);
   const now = useNow(sample, stage === "day" ? 1000 : 30_000);
   const state =
     row.state === "scheduled" && stage === "started" ? "started" : row.state;
-  const timing = { startsAt: row.startsAt, now, timeZone: row.timeZone, state };
-  // Keep the game-day countdown before the three-hour dial window.
+  const timing = {
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    now,
+    timeZone: row.timeZone,
+  };
+  // Preserve the longer game-day countdown before the last three hours.
   const early =
-    stage === "day" && state === "scheduled" && !gameTime(timing).detail;
+    stage === "day" && state === "scheduled" && row.startsAt - now > 3 * 3600;
   return (
     <GameHero
       {...timing}
-      left={ownTeam(row)}
-      right={row.kind === "practice" ? null : opponentTeam(row)}
-      score={
-        row.result && {
-          left: row.result.goalsFor,
-          right: row.result.goalsAgainst,
-        }
-      }
+      {...gameMatchup({
+        team: ownTeam(row),
+        opponent: row.kind === "practice" ? null : opponentTeam(row),
+        status: state,
+        result: row.result,
+        home: row.home,
+      })}
+      showEnd={showEnd}
       rink={rink ?? rinkOf(row, lockerRoom)}
       lockerRoom={lockerRoom}
       jersey={jersey}
@@ -75,7 +82,9 @@ export function Matchup({
           </span>
         ) : early && row.startsAt > now ? (
           <span className="player-until">
-            <Timer aria-hidden /> Puck drop in {countdown(row.startsAt - now)}
+            <Timer aria-hidden />{" "}
+            {row.kind === "practice" ? "Practice" : "Puck drop"} in{" "}
+            {countdown(row.startsAt - now)}
           </span>
         ) : null
       }

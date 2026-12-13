@@ -1,209 +1,275 @@
-import {
-  DoorOpen,
-  type LucideIcon,
-  MapPin,
-  Shirt,
-  UserRound,
-} from "lucide-react";
+import { Clock3, DoorOpen, type LucideIcon, MapPin, Shirt } from "lucide-react";
 import type { ReactNode } from "react";
 import { lockerRoomName, OPPONENT_FALLBACK } from "../../src/copy";
-import type { GameTime } from "./clock";
+import { type GameState, type GameTime, gameTime } from "./clock";
 import { Crest, type CrestTeam } from "./crest";
-import { Dial, GameDial, type GameScore, ProgressDial } from "./dial";
 import { type Fact, FactsRow } from "./facts-row";
+import { useChangeMotion } from "./motion";
+import { SegmentScore, SegmentTime } from "./segment";
 
-type HeroProps = {
+type MatchupProps = {
+  left: CrestTeam;
+  /** Practices have a team and a clock, without an opponent. */
+  right: CrestTeam | null;
   rink?: string | null;
+  lockerRoom?: string | null;
+  jersey?: string | null;
   facts?: readonly Fact[];
   under?: ReactNode;
   heading?: "h1" | "h2";
   headingId?: string;
-};
-
-type MatchupProps = HeroProps & {
-  left: CrestTeam;
-  /** Practices have a team and a clock, without an opponent. */
-  right: CrestTeam | null;
-  lockerRoom?: string | null;
-  jersey?: string | null;
+  compact?: boolean;
 };
 
 export type GameHeroProps = MatchupProps &
   (
-    | (GameTime & { score?: GameScore | null })
+    | Omit<GameTime, "practice">
     | { top: { icon?: LucideIcon; text: string }; children: ReactNode }
   );
 
-export type SessionHeroProps = HeroProps & {
-  title: string;
-  when?: ReactNode;
-  staff?: string | null;
-  reviewed?: number | null;
-  total?: number | null;
-};
-
-/** Shared ice, angled edge and fact strip for a matchup or a work session. */
-function Hero({
-  title,
-  meter,
-  rink,
-  facts,
-  under,
-}: Pick<HeroProps, "rink" | "facts" | "under"> & {
-  title: ReactNode;
-  meter: ReactNode;
+/** Keep the home club on the left, including its score. Without a recorded
+ * side the reader's club comes first and the venue stays unqualified. */
+export function gameMatchup({
+  team,
+  opponent,
+  home,
+  status,
+  result,
+}: {
+  team: CrestTeam;
+  opponent: CrestTeam | null;
+  home?: boolean | null;
+  status?: string;
+  result?: {
+    goalsFor: number | null;
+    goalsAgainst: number | null;
+    decidedIn?: string | null;
+    unofficial?: boolean;
+    forfeit?: boolean;
+  } | null;
 }) {
-  const items: Fact[] = [];
-  if (rink?.trim()) items.push({ icon: MapPin, text: rink.trim() });
-  if (facts) items.push(...facts);
+  const away = opponent && home === false;
+  const side =
+    !opponent || home == null
+      ? undefined
+      : home
+        ? ("home" as const)
+        : ("away" as const);
+  const score =
+    result && opponent
+      ? {
+          left: away ? result.goalsAgainst : result.goalsFor,
+          right: away ? result.goalsFor : result.goalsAgainst,
+          decidedIn: result.decidedIn,
+          unofficial: result.unofficial,
+        }
+      : null;
+  const state: GameState =
+    status === "cancelled" || status === "postponed"
+      ? status
+      : status === "forfeit" || result?.forfeit
+        ? "forfeit"
+        : status === "final" || (score?.left != null && score.right != null)
+          ? "final"
+          : status === "started" || status === "ended"
+            ? status
+            : "scheduled";
+  return {
+    left: away ? opponent : team,
+    right: away ? team : opponent,
+    side,
+    score,
+    state,
+  };
+}
+
+function Faceoff() {
   return (
-    <section className="game-hero">
-      <div className="sport-stage">
-        <div className="sport-ice" aria-hidden="true">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 1000 430"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3"
-          >
-            <path d="M500 0v430" strokeDasharray="6 5" strokeWidth="5" />
-            <path d="M365 0v430M635 0v430" strokeWidth="8" />
-            <circle cx="500" cy="215" r="78" />
-            <circle cx="500" cy="215" r="6" fill="currentColor" />
-            {[0, 660].flatMap((x) =>
-              [0, 220].map((y) => (
-                <g key={`${x}-${y}`} transform={`translate(${x} ${y})`}>
-                  <circle cx="170" cy="105" r="76" />
-                  <path d="M143 95h16V81M197 95h-16V81M143 115h16v14M197 115h-16v14M160 29V14M180 29V14M160 181v15M180 181v15" />
-                  <circle cx="170" cy="105" r="5" fill="currentColor" />
-                </g>
-              )),
-            )}
-          </svg>
-        </div>
-        {title}
-        {meter}
-      </div>
-      {under && <div className="sport-note">{under}</div>}
-      <FactsRow items={items} />
-    </section>
+    <svg viewBox="-58 -62 116 124" aria-hidden="true">
+      <circle r="51" />
+      <circle r="4" />
+      <path d="M-19-6h12V-16M19-6H7V-16M-19 6h12V16M19 6H7V16M-7-51v-8m14 8v-8M-7 51v8m14-8v8" />
+    </svg>
   );
 }
 
-/** Supply epoch seconds from the same clock that controls the actions.
- * Custom readouts also share the ice and facts with timed matchups. */
+function Ice() {
+  return (
+    <div className="sport-ice" aria-hidden="true">
+      <div>
+        <Faceoff />
+        <Faceoff />
+      </div>
+      <svg
+        viewBox="0 0 206 200"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+      >
+        <path strokeWidth="5" d="M103 0v200" strokeDasharray="4 4" />
+        <circle cx="103" cy="100" r="67" />
+      </svg>
+      <div>
+        <Faceoff />
+        <Faceoff />
+      </div>
+    </div>
+  );
+}
+
+function GameReading({
+  timing,
+  startsAt,
+}: {
+  timing: ReturnType<typeof gameTime>;
+  startsAt: number | null;
+}) {
+  const { top, score, struck, time, detail, label, won } = timing;
+  const reading = useChangeMotion<HTMLDivElement>(
+    score ? "score" : (time ?? label),
+    "count",
+  );
+  const context = useChangeMotion<HTMLSpanElement>(
+    detail ?? undefined,
+    "count",
+  );
+  const stage = useChangeMotion<HTMLSpanElement>(top, "receipt");
+  const timeText =
+    time && startsAt != null ? (
+      <SegmentTime
+        time={time}
+        dateTime={new Date(startsAt * 1000).toISOString()}
+      />
+    ) : null;
+  return (
+    <>
+      {top && (
+        <span className="game-hero__top" ref={stage}>
+          {top}
+        </span>
+      )}
+      <div
+        className="sport-reading"
+        ref={reading}
+        data-score={!!score || undefined}
+        data-wide={
+          (score
+            ? score.left >= 10 && score.right >= 10
+            : time?.indexOf(":") === 2) || undefined
+        }
+      >
+        {score ? (
+          <SegmentScore home={score.left} away={score.right} />
+        ) : timeText ? (
+          struck ? (
+            <s>{timeText}</s>
+          ) : (
+            timeText
+          )
+        ) : label !== top ? (
+          <strong>{label}</strong>
+        ) : null}
+      </div>
+      {detail && (
+        <span
+          ref={context}
+          className="sport-detail"
+          data-won={won || undefined}
+        >
+          {detail}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Supply epoch seconds from the same clock that controls the actions. */
 export function GameHero(props: GameHeroProps) {
-  const { left, right, rink, lockerRoom, jersey, headingId, under } = props;
-  const Heading = props.heading ?? ("top" in props ? "h2" : "h1");
+  const { left, right, rink, lockerRoom, jersey, headingId, under, compact } =
+    props;
+  const Heading = props.heading ?? ("top" in props || compact ? "h2" : "h1");
   const first = { ...left, name: left.name.trim() || "Team" };
   const second = right && {
     ...right,
     name: right.name.trim() || OPPONENT_FALLBACK,
   };
-  const teams = second ? [first, second] : [first];
   const title = second
     ? `${first.name} vs ${second.name}`
     : `${first.name} practice`;
+  const timing =
+    "top" in props ? null : gameTime({ ...props, practice: !second });
+  const side =
+    "side" in props && second && props.side
+      ? props.side === "home"
+        ? "Home"
+        : "Away"
+      : null;
+  const venue = [side, rink?.trim()].filter(Boolean).join(" · ");
   const facts: Fact[] = [];
-  if (lockerRoom?.trim())
-    facts.push({ icon: DoorOpen, text: lockerRoomName(lockerRoom) });
-  if (jersey === "dark" || jersey === "light") {
-    facts.push({
-      icon: Shirt,
-      text: jersey === "dark" ? "Dark jersey" : "Light jersey",
-    });
+  if (venue) facts.push({ icon: MapPin, text: venue });
+  if (timing?.resultTime) facts.push({ icon: Clock3, text: timing.resultTime });
+  if (!timing || timing.stage === "scheduled" || timing.stage === "started") {
+    if (lockerRoom?.trim())
+      facts.push({ icon: DoorOpen, text: lockerRoomName(lockerRoom) });
+    if (jersey === "dark" || jersey === "light") {
+      facts.push({
+        icon: Shirt,
+        text: jersey === "dark" ? "Dark jersey" : "Light jersey",
+      });
+    }
   }
   if (props.facts) facts.push(...props.facts);
-  const top = "top" in props ? props.top : null;
-  const Icon = top?.icon;
+  const Icon = "top" in props ? props.top.icon : null;
   return (
-    <Hero
-      rink={rink}
-      facts={facts}
-      under={under}
-      title={
-        <Heading
-          className="sport-matchup"
-          data-long={teams.some((team) => team.name.length > 13) || undefined}
-          id={headingId}
-          tabIndex={headingId ? -1 : undefined}
-          aria-label={title}
-        >
-          {teams.map((team, i) => (
-            <span
-              className={`game-hero__team${i === 0 ? "" : " game-hero__team--right"}`}
-              key={i === 0 ? "left" : "right"}
-            >
-              <Crest team={team} size={48} decorative />
+    <section className="game-hero" data-compact={compact || undefined}>
+      <div className="sport-stage">
+        <Ice />
+        <div className="sport-board" data-practice={!second || undefined}>
+          <Heading
+            className="sport-matchup"
+            id={headingId}
+            tabIndex={headingId ? -1 : undefined}
+            aria-label={title}
+          >
+            <span className="game-hero__team">
+              <Crest team={first} size={56} decorative />
               <span className="game-hero__name">
-                {team.name}
+                {first.name}
                 {!second && " practice"}
               </span>
             </span>
-          ))}
-        </Heading>
-      }
-      meter={
-        "top" in props ? (
-          <Dial
-            label={
-              <>
-                {Icon ? <Icon aria-hidden /> : null}
-                {props.top.text}
-              </>
-            }
-          >
-            {props.children}
-          </Dial>
-        ) : (
-          <GameDial
-            startsAt={props.startsAt}
-            timeZone={props.timeZone}
-            now={props.now}
-            state={props.state}
-            score={props.score}
-          />
-        )
-      }
-    />
-  );
-}
-
-export function SessionHero({
-  title,
-  when,
-  reviewed,
-  total,
-  rink,
-  staff,
-  facts = [],
-  heading: Heading = "h1",
-  headingId,
-  under,
-}: SessionHeroProps) {
-  return (
-    <Hero
-      rink={rink}
-      facts={
-        staff?.trim()
-          ? [{ icon: UserRound, text: staff.trim() }, ...facts]
-          : facts
-      }
-      under={under}
-      title={
-        <div className="sport-session">
-          <Heading id={headingId} tabIndex={headingId ? -1 : undefined}>
-            {title}
+            {second && (
+              <span className="game-hero__team game-hero__team--right">
+                <Crest team={second} size={56} decorative />
+                <span className="game-hero__name">{second.name}</span>
+              </span>
+            )}
           </Heading>
-          {when && <span>{when}</span>}
+          <div className="game-hero__when">
+            {"top" in props ? (
+              <>
+                <span className="game-hero__top">
+                  {Icon && <Icon aria-hidden />}
+                  {props.top.text}
+                </span>
+                <div className="sport-reading">{props.children}</div>
+              </>
+            ) : (
+              timing && (
+                <GameReading timing={timing} startsAt={props.startsAt} />
+              )
+            )}
+          </div>
         </div>
-      }
-      meter={
-        reviewed != null && total != null ? (
-          <ProgressDial label="Reviewed" value={reviewed} total={total} />
-        ) : null
-      }
-    />
+      </div>
+      <FactsRow
+        items={facts}
+        leading={
+          timing?.unofficial && (
+            <span className="badge badge--warning">Unofficial</span>
+          )
+        }
+      />
+      {under && <div className="sport-note">{under}</div>}
+    </section>
   );
 }

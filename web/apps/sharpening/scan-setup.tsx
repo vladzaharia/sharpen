@@ -315,7 +315,7 @@ function UpcomingSessions({
           <SessionHero
             title={first.description}
             when={sessionWhen(first, now, zone)}
-            under={
+            actions={
               <div className="grind-next">
                 <span>
                   <CalendarDays size={18} aria-hidden />

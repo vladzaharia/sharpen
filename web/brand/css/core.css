@@ -24,8 +24,8 @@
     inline-size: var(--plate);
     block-size: var(--plate);
     border-radius: min(18%, var(--radius-control));
-    background: var(--ink);
-    color: var(--snow);
+    background: var(--well);
+    color: var(--frost);
     font: 850 calc(var(--plate) * 0.62) / 1 var(--font-display);
     font-stretch: 76%;
     letter-spacing: -0.01em;
@@ -54,7 +54,7 @@
   }
   .jersey-disc--me {
     background: var(--accent);
-    color: var(--ink);
+    color: var(--inverse);
   }
   .jersey-disc--notMarked:not(.jersey-disc--me),
   .jersey-disc--gap {
@@ -84,8 +84,8 @@
     block-size: var(--glyph-chip);
     border: 0.125rem solid var(--surface);
     border-radius: 50%;
-    background: var(--ink);
-    color: var(--snow);
+    background: var(--frost);
+    color: var(--inverse);
   }
   .jersey-disc__glyph svg {
     inline-size: 0.625rem;
@@ -118,145 +118,166 @@
     block-size: 1.23em;
   }
 
-  /* The angled ice is behind the names. It never clips text or focus. */
+  /* The ice spans the page. Only its markings are clipped. */
   .game-hero {
     container: hero / inline-size;
     min-inline-size: 0;
-    background: var(--ink);
-    color: var(--snow);
-    text-align: start;
-  }
-  .sport-stage,
-  .sport-note,
-  .game-hero > .facts-row {
-    --edge: var(--gutter);
-    padding-inline: var(--edge);
+    background: var(--ice);
+    color: var(--ink);
+    border-block-end: 1px solid var(--line);
   }
   .sport-stage {
-    --cut-top: calc(100% - var(--edge) - 14.7rem);
-    --cut-bottom: calc(100% - var(--edge) - 19.8rem);
-    --stripe: 8px;
     position: relative;
     isolation: isolate;
-    display: grid;
-    align-items: center;
-    grid-template-columns: minmax(0, 1fr) 15rem;
-    min-block-size: 10.5rem;
-  }
-  .sport-ice,
-  .sport-ice::before {
-    position: absolute;
-    inset: 0;
-    background: var(--accent);
-    clip-path: polygon(0 0, var(--cut-top) 0, var(--cut-bottom) 100%, 0 100%);
   }
   .sport-ice {
+    position: absolute;
+    inset: 0;
     z-index: -1;
     overflow: clip;
     pointer-events: none;
-  }
-  .sport-ice::before {
-    content: "";
-    background: var(--snow);
-    clip-path: polygon(
-      0 0,
-      calc(var(--cut-top) - var(--stripe)) 0,
-      calc(var(--cut-bottom) - var(--stripe)) 100%,
-      0 100%
-    );
+    color: color-mix(in srgb, var(--ice-line) 38%, var(--ice));
   }
   .sport-ice svg {
     position: absolute;
-    inset-block-start: 50%;
-    translate: 0 -50%;
-    inline-size: 100%;
-    max-inline-size: none;
-    color: var(--ice-line);
-    opacity: 0.32;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
   }
-  .sport-matchup,
-  .sport-session {
+  .sport-ice > svg {
+    inset: 0;
+    margin: auto;
+    inline-size: min(36%, 15.3125rem);
+    block-size: 100%;
+    opacity: 0.8;
+  }
+  .sport-ice > div {
+    position: absolute;
+    inset-block: 0;
+    inline-size: clamp(34%, 36cqi - 1rem, 36%);
+    border-inline-end: clamp(3px, 0.4cqi, 6px) solid;
+  }
+  .sport-ice > div:last-child {
+    inset-inline-end: 0;
+    scale: -1 1;
+  }
+  .sport-ice > div > svg {
+    inset-inline-start: 7%;
+    inline-size: clamp(4.25rem, 18cqi, 9.75rem);
+    block-size: auto;
+  }
+  .sport-ice > div > svg:where(:first-child) {
+    inset-block-end: 58%;
+  }
+  .sport-ice > div > svg:where(:last-child) {
+    inset-block-start: 58%;
+  }
+  .sport-board {
+    --columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
     display: grid;
-    gap: 0.625rem;
-    max-inline-size: calc(100% - 5.5rem);
-    padding-block: 1.25rem;
-    color: var(--ink);
+    grid-template-columns: var(--columns);
+    align-items: center;
+    column-gap: 4px;
+    text-align: center;
+    max-inline-size: 60rem;
+    min-block-size: clamp(8.625rem, 21cqi, 10.25rem);
+    margin-inline: auto;
+    padding-block: 1rem;
+    padding-inline: max(5px, 1.5cqi, env(safe-area-inset-left))
+      max(5px, 1.5cqi, env(safe-area-inset-right));
     overflow-wrap: anywhere;
-    min-inline-size: 0;
   }
-  .sport-matchup,
-  .sport-session > :is(h1, h2) {
+  .sport-board[data-practice] {
+    --columns: repeat(2, minmax(0, 1fr));
+    max-inline-size: 38rem;
+  }
+  .sport-matchup {
+    display: grid;
+    grid-area: 1 / 1 / 2 / -1;
+    grid-template-columns: var(--columns);
+    column-gap: inherit;
     margin: 0;
-    font:
-      var(--display-weight) clamp(1.5rem, 1rem + 2.5cqi, 3.3rem) / 1.05
-      var(--font-display);
-    font-stretch: 88%;
-    letter-spacing: -0.02em;
-    word-spacing: var(--display-word-space);
+    font: 700 clamp(0.92rem, 0.73rem + 0.7cqi, 1.38rem) / 1.17 var(--font-body);
+    letter-spacing: -0.035em;
+    word-spacing: normal;
     text-wrap: balance;
-    color: var(--ink);
-  }
-  .sport-session > span {
-    font-size: 1.08rem;
-    font-weight: 750;
+    color: inherit;
   }
   .game-hero__team {
-    display: flex;
-    align-items: center;
-    gap: 1.15rem;
-    min-inline-size: 0;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(5px, 0.8cqi, 7px);
+  }
+  .game-hero__team--right {
+    grid-column: -2;
+  }
+  .game-hero__team .crest {
+    inline-size: clamp(3.375rem, 16.5cqi, 5.25rem);
+    max-inline-size: 100%;
+    block-size: auto;
   }
   .game-hero__name {
     min-inline-size: 0;
+    max-inline-size: 100%;
   }
   .game-hero__when {
-    --reading: 3.1rem;
-    position: relative;
-    isolation: isolate;
+    --reading: clamp(2.4rem, 1.5rem + 7.2cqi, 4.95rem);
+    grid-area: 1 / 2;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.13rem;
-    place-content: center;
+    gap: 6px;
     justify-items: center;
-    font-size: 0.89rem;
-    font-weight: 670;
-    line-height: 1.4;
+    font:
+      var(--label-weight) clamp(0.79rem, 0.75rem + 0.23cqi, 0.99rem) / 1.2
+      var(--font-body);
+    letter-spacing: -0.018em;
     font-variant-numeric: tabular-nums;
-    text-align: center;
-    overflow-wrap: anywhere;
-    color: var(--snow);
-  }
-  .game-hero__when:where(:not(.sport-stage > *)) {
-    min-block-size: 10.5rem;
-    background: var(--ink);
-  }
-  .sport-dial {
-    position: absolute;
-    place-self: center;
-    z-index: -1;
-    inline-size: 10rem;
-    max-inline-size: 100%;
-    color: var(--accent);
-  }
-  .sport-dial path {
-    stroke: var(--muted);
-  }
-  .sport-dial [data-lit] {
-    stroke: currentColor;
+    text-wrap: balance;
   }
   .game-hero__top {
     display: inline-flex;
-    justify-content: center;
     align-items: center;
+    justify-content: center;
     gap: 0.4rem;
+    color: var(--accent);
   }
   .sport-reading {
     max-inline-size: 100%;
     line-height: 1;
   }
+  .sport-reading:empty {
+    display: none;
+  }
+  .sport-reading .nr-seg {
+    font-weight: var(--display-weight);
+    letter-spacing: -0.042em;
+    font-variant-numeric: proportional-nums;
+  }
+  .sport-reading .nr-seg small {
+    font-size: 0.38em;
+    font-stretch: 86%;
+    letter-spacing: -0.024em;
+    margin-inline-start: 0.23em;
+  }
+  .sport-reading[data-score] .nr-seg {
+    letter-spacing: -0.025em;
+    font-stretch: var(--display-width);
+  }
+  .sport-reading[data-wide] {
+    --reading: clamp(2rem, 1rem + 7cqi, 4.95rem);
+  }
+  .sport-reading strong {
+    font:
+      var(--display-weight) calc(0.7 * var(--reading)) / 1 var(--font-display);
+    font-stretch: var(--display-width);
+  }
   .sport-reading > s {
     display: inline-flex;
     position: relative;
+    color: var(--muted);
+    text-decoration: none;
   }
   .sport-reading > s::after {
     content: "";
@@ -265,210 +286,172 @@
     border-block-start: 0.12em solid;
   }
   .sport-detail {
-    color: var(--accent);
+    color: var(--frost);
+  }
+  .sport-detail[data-won] {
+    color: var(--completed);
   }
   .sport-note {
-    padding-block: 0.5rem;
+    padding: var(--space-sm) var(--gutter);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
+    text-align: center;
   }
   .game-hero > .facts-row {
+    justify-content: center;
+    gap: var(--space-sm) clamp(12px, 3.8cqi, 48px);
     min-block-size: 3rem;
-    padding-block: 0.66rem;
-    gap: 0.55rem 2.4rem;
-    font-size: 0.93rem;
-    font-weight: 630;
+    padding-block: 0.5rem;
+    padding-inline: max(7px, 2cqi, env(safe-area-inset-left))
+      max(7px, 2cqi, env(safe-area-inset-right));
+    border-block-start: 1px solid var(--line);
+    font-size: clamp(var(--text-xs), 0.7rem + 0.33cqi, var(--text-action));
+    font-weight: 610;
     color: inherit;
   }
   .game-hero .facts-row__item {
-    gap: 0.8rem;
+    gap: clamp(5px, 0.8cqi, 8px);
   }
   .game-hero .facts-row__item svg {
-    color: var(--silver);
+    color: var(--muted);
+    inline-size: clamp(15px, 4.1cqi, 20px);
+    block-size: auto;
   }
-
-  @container hero (width <= 68rem) {
-    .sport-stage {
-      --cut-top: calc(100% - var(--edge) - 12rem);
-      --cut-bottom: calc(100% - var(--edge) - 16rem);
-      grid-template-columns: minmax(0, 1fr) 13rem;
-      min-block-size: 11rem;
-    }
-    .sport-ice svg {
-      inline-size: min(100%, 62.5rem);
-    }
-    .sport-matchup,
-    .sport-session {
-      max-inline-size: calc(100% - 3.5rem);
-      padding-block: 1.5rem;
-    }
-    .game-hero__when {
-      --reading: 3rem;
+  @container hero (inline-size < 24rem) {
+    .sport-matchup {
       font-size: var(--text-sm);
-      gap: 0.25rem;
-    }
-    .game-hero > .facts-row {
-      min-block-size: 3.55rem;
-      column-gap: 1.5rem;
-    }
-  }
-
-  @container hero (width <= 48rem) {
-    .sport-stage {
-      --cut-top: 67%;
-      --cut-bottom: 56%;
-      --stripe: 6px;
-      grid-template-columns: minmax(0, 1fr) 33%;
-      min-block-size: clamp(8.5rem, 41cqi, 11rem);
-    }
-    .sport-ice svg {
-      inline-size: 475px;
-      inset-inline-start: -160px;
-      opacity: 0.38;
-    }
-    .sport-matchup,
-    .sport-session {
-      max-inline-size: 84%;
-    }
-    .sport-matchup {
-      font-size: clamp(1.5rem, 1rem + 3.3cqi, 2.5rem);
-      gap: 0.53rem;
-    }
-    .sport-session > :is(h1, h2) {
-      font-size: 2rem;
-    }
-    .sport-session > span {
-      font-size: 0.88rem;
-    }
-    .game-hero__team {
-      gap: 0.65rem;
-    }
-    .game-hero__team .crest {
-      inline-size: clamp(2rem, 8.8cqi, 3rem);
-      block-size: auto;
     }
     .game-hero__when {
-      --reading: clamp(1.9rem, 1rem + 5.2cqi, 3rem);
-      font-size: 0.78rem;
-      margin-inline: -1.8cqi;
-    }
-    .sport-dial {
-      inline-size: min(34cqi, 10.25rem);
+      --reading: 2.7rem;
     }
     .game-hero > .facts-row {
-      justify-content: space-between;
-      font-size: 0.85rem;
-      column-gap: 0.45rem;
+      column-gap: var(--space-sm);
     }
     .game-hero .facts-row__item {
-      gap: 0.35rem;
-    }
-    .game-hero .facts-row__item svg {
-      inline-size: 0.95rem;
-      block-size: 0.95rem;
+      gap: 3px;
     }
   }
-  @container hero (width <= 30rem) {
-    .sport-matchup {
-      font-stretch: 84%;
-      font-size: 1.7rem;
+  /* Reserve room for two-digit hours and scores in short calendar rows. */
+  .game-hero[data-compact] .sport-board {
+    min-block-size: 6.5rem;
+    padding-block: var(--space-sm);
+    max-inline-size: 40rem;
+  }
+  .game-hero[data-compact] .game-hero__team .crest {
+    inline-size: 2.5rem;
+  }
+  .game-hero[data-compact] .sport-matchup {
+    font-size: var(--text-action);
+  }
+  .game-hero[data-compact] .game-hero__when {
+    --reading: 2rem;
+    gap: 3px;
+    font-size: var(--text-xs);
+  }
+  .game-hero[data-compact] .sport-reading[data-wide] {
+    --reading: 2rem;
+  }
+  @container hero (inline-size < 19rem) {
+    .sport-board {
+      --columns: repeat(2, minmax(0, 1fr));
+      row-gap: var(--space);
     }
-    .game-hero__team {
-      gap: 0.42rem;
+    .sport-matchup {
+      grid-row: 2;
+    }
+    .sport-board[data-practice] .game-hero__team {
+      grid-column: 1 / -1;
     }
     .game-hero__team .crest {
-      inline-size: 2rem;
-    }
-    .sport-session > :is(h1, h2) {
-      font-size: 2.15rem;
-      font-stretch: 84%;
-    }
-    .sport-session > span {
-      font-size: 0.9rem;
-    }
-    .game-hero > .facts-row {
-      font-size: 0.76rem;
-      column-gap: 0.4rem;
-    }
-    .game-hero .facts-row__item {
-      gap: 0.25rem;
-    }
-    .game-hero .facts-row__item svg {
-      inline-size: 0.85rem;
-    }
-  }
-  @container hero (width < 23.5rem) {
-    .sport-matchup {
-      font-size: 1.42rem;
-    }
-    .sport-session > :is(h1, h2) {
-      font-size: 1.95rem;
+      inline-size: 3rem;
     }
     .game-hero__when {
-      --reading: 1.9rem;
-      font-size: 0.72rem;
-      gap: 0.05rem;
+      grid-column: 1 / -1;
+      --reading: 2.3rem;
     }
-    .game-hero > .facts-row {
-      font-size: 0.75rem;
-    }
-    .game-hero .facts-row__item svg {
-      display: none;
+    .sport-ice > div {
+      inline-size: 24%;
     }
   }
-  @container hero (width <= 48rem) {
-    .sport-matchup[data-long] {
-      font-size: clamp(1.12rem, 0.75rem + 1.6cqi, 1.9rem);
+  @media (orientation: landscape) and (max-height: 28rem) {
+    .sport-board {
+      min-block-size: 6.5rem;
+      padding-block: var(--space-sm);
+    }
+    .sport-matchup {
+      font-size: var(--text-sm);
+    }
+    .game-hero__team .crest {
+      inline-size: 2.8rem;
+    }
+    .game-hero__when,
+    .sport-reading[data-wide] {
+      --reading: 2rem;
+      gap: 2px;
+      font-size: var(--text-xs);
+    }
+    .game-hero > .facts-row {
+      min-block-size: 2.5rem;
+      padding-block: 5px;
     }
   }
 
-  /* Short rows stack at high text scales or inside narrow panel columns. */
-  @container hero (width < 20rem) {
-    .sport-stage {
-      grid-template-columns: minmax(0, 1fr);
-      padding-inline: 0;
-      min-block-size: 0;
-    }
-    .sport-ice,
-    .sport-dial {
-      display: none;
-    }
-    .sport-matchup,
-    .sport-session {
-      max-inline-size: 100%;
-      padding: 0.85rem var(--edge);
-      background: var(--snow);
-      border-block-end: 0.2rem solid var(--accent);
-    }
-    .sport-session > :is(h1, h2) {
-      font-size: 1.5rem;
-    }
-    .sport-matchup {
-      font-size: 1.24rem;
-    }
-    .game-hero__when {
-      --reading: 1.4rem;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.35rem;
-      padding: 0.7rem var(--edge);
-      margin: 0;
-    }
-    .game-hero > .facts-row {
-      justify-content: start;
-      min-block-size: 0;
-    }
-  }
-
-  .sport-stage:not(:has(.game-hero__when)) {
+  /* Session controls stay in the title row as the count changes. */
+  .sport-session {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
-    --cut-top: 105%;
-    --cut-bottom: 96%;
+    gap: var(--space-sm);
+    padding-block-start: clamp(18px, 2.2dvw, 24px);
+    padding-inline: max(var(--gutter), env(safe-area-inset-left))
+      max(var(--gutter), env(safe-area-inset-right));
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
-  .sport-stage:not(:has(.game-hero__when)) .sport-session {
-    max-inline-size: 96%;
+  .sport-session[data-compact] {
+    padding: 0;
+    inline-size: 100%;
+  }
+  .session-title,
+  .sport-session__actions,
+  .session-when {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space);
+  }
+  .session-title {
+    justify-content: space-between;
+    column-gap: var(--space-sm);
+  }
+  .session-title > :is(h1, h2) {
+    flex: 1 1 min-content;
+    min-inline-size: min(100%, 9rem);
+    margin: 0;
+    text-wrap: balance;
+  }
+  .sport-session__actions {
+    gap: var(--space-sm);
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .session-when {
+    font-size: clamp(var(--text-sm), 0.82rem + 0.28dvw, var(--text-md));
+    color: var(--muted);
+    font-weight: var(--label-weight);
+    font-variant-numeric: tabular-nums;
+  }
+  .session-reviewed {
+    font-weight: inherit;
+    color: var(--frost);
+  }
+  @media (orientation: landscape) and (max-height: 28rem) {
+    .sport-session {
+      padding-block-start: 6px;
+      gap: var(--space-xs);
+    }
+    .session-title h1 {
+      font-size: 1.6rem;
+    }
   }
 
   /* One native radio group. Reserving the segment's full target prevents
@@ -478,7 +461,7 @@
     flex-wrap: wrap;
     padding: 4px;
     border-radius: calc(var(--radius-control) + 4px);
-    background: var(--well);
+    background: var(--raised);
   }
   .answer-control__segment {
     position: relative;
@@ -518,7 +501,7 @@
   }
   .answer-control__segment.is-chosen {
     background: var(--accent);
-    color: var(--ink);
+    color: var(--inverse);
     font-weight: 745;
   }
   .answer-control__segment:has(:focus-visible) {
@@ -536,9 +519,6 @@
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .sport-dial path {
-      transition: stroke var(--motion-pop) var(--motion-ease);
-    }
     .answer-control__segment > svg path {
       stroke-dasharray: 28;
       transition: stroke-dashoffset var(--motion-count) var(--motion-ease);
@@ -556,16 +536,12 @@
     .sport-ice {
       display: none;
     }
-    .game-hero,
-    .game-hero__when:where(:not(.sport-stage > *)) {
+    .game-hero {
       background: Canvas;
       color: CanvasText;
     }
-    .game-hero__when,
+    .game-hero__top,
     .sport-detail,
-    .sport-matchup,
-    .sport-session,
-    .sport-session > :is(h1, h2),
     .game-hero .facts-row__item svg {
       color: CanvasText;
     }
@@ -575,11 +551,29 @@
     .crest__initials {
       fill: Canvas;
     }
-    .sport-dial {
-      color: Highlight;
+  }
+}
+@layer print {
+  @media print {
+    .sport-ice,
+    .sport-session__actions {
+      display: none;
     }
-    .sport-dial path:not([data-lit]) {
-      stroke: GrayText;
+    .game-hero,
+    .jersey-disc:not(.jersey-disc--blank),
+    .jersey-disc__glyph {
+      background: white;
+      color: black;
+    }
+    .game-hero__top,
+    .sport-detail,
+    .sport-detail[data-won],
+    .session-reviewed,
+    .session-when {
+      color: black;
+    }
+    .jersey-disc:not(.jersey-disc--blank) {
+      border: 1px solid;
     }
   }
 }

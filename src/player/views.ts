@@ -45,6 +45,8 @@ export type GameResultView = {
   unofficial: boolean;
   goalsFor: number | null;
   goalsAgainst: number | null;
+  decidedIn?: string | null;
+  forfeit?: boolean;
   mvp: string | null;
   /** Player app game fields: the MVP's person id and jersey number, on the game screen only; absent for someone only asked to sub. */
   mvpPersonId?: string | null;
@@ -60,6 +62,7 @@ export type PlayerGameRow = {
   /** Path of the opponent's stored logo, or null. */
   opponentLogo: string | null;
   kind: string;
+  home?: boolean | null;
   startsAt: number;
   endsAt: number;
   timeZone: string;

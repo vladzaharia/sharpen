@@ -820,6 +820,42 @@ describe("Player API reads", () => {
 });
 
 describe("Player app fields", () => {
+  it("carries the result decision, forfeit and actual home ice independently of the viewer’s answer", async () => {
+    await seed();
+    const id = await addGame(NOW - 3600, "t1", {
+      status: "final",
+      goals: [3, 2],
+    });
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET home = 1, decided_in = 'OT', result_source = 'ca' WHERE id = ?",
+        id,
+      );
+    });
+    const fixture = async () =>
+      ((await read("game", NOW, undefined, { id })) as PlayerGame).game;
+    expect(await fixture()).toMatchObject({
+      home: true,
+      result: {
+        decidedIn: "OT",
+        forfeit: false,
+        unofficial: true,
+        score: "Won 3–2 in overtime",
+      },
+    });
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET home = NULL, status = 'forfeit', decided_in = NULL, goals_for = NULL, goals_against = NULL WHERE id = ?",
+        id,
+      );
+    });
+    expect(await fixture()).toMatchObject({
+      home: null,
+      state: "final",
+      result: { decidedIn: null, forfeit: true, score: null },
+    });
+  });
+
   const NOW = la("2026-12-15", "09:00");
   const insertGame = (
     id: string,

@@ -49,7 +49,7 @@ import {
   gameStats,
   leaders,
 } from "../team/stats";
-import { teamMarks } from "../team/team-marks";
+import { fixtureHome, teamMarks } from "../team/team-marks";
 import { ASK_STOP_BEFORE } from "../team/timing";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
 import { people, whoIsIn } from "../team/whos-in";
@@ -295,6 +295,7 @@ export function gameRow(
     opponent: row.opponent,
     opponentLogo: opponentLogoPath(ctx.core, row),
     kind: row.kind,
+    home: fixtureHome(row),
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     timeZone: row.time_zone,
@@ -335,6 +336,8 @@ export function gameRow(
             unofficial: words?.unofficial ?? false,
             goalsFor: row.goals_for,
             goalsAgainst: row.goals_against,
+            decidedIn: row.decided_in,
+            forfeit: row.status === "forfeit",
             mvp: guest ? null : (facts.mvps.get(row.id) ?? null),
           }
         : null,

@@ -2,7 +2,7 @@ import { teamMemberIds } from "./card";
 import { todayIn } from "./discipline";
 import type { GamedayLinks } from "./gameday";
 import { failedGamePosts, readableTeams, type Who } from "./games";
-import { opponentMark, teamMarks } from "./team-marks";
+import { fixtureHome, opponentMark, teamMarks } from "./team-marks";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -13,6 +13,8 @@ type Row = {
   id: string;
   team_id: string;
   starts_at: number;
+  ends_at: number;
+  home: number | null;
   local_date: string;
   local_time: string;
   opponent: string;
@@ -52,7 +54,7 @@ export function overviewGames(
   const rows = teams.length
     ? sql
         .exec<Row>(
-          `SELECT id, team_id, starts_at, local_date, local_time, opponent, opponent_team_id, provider, league_ref, season_ref, opponent_ref, rink, locker_room, jersey, kind FROM games WHERE team_id IN (${teams.map(() => "?").join(",")}) AND archived_at IS NULL AND status = 'scheduled' AND ends_at >= ? ORDER BY starts_at, id LIMIT ?`,
+          `SELECT id, team_id, starts_at, ends_at, home, local_date, local_time, opponent, opponent_team_id, provider, league_ref, season_ref, opponent_ref, rink, locker_room, jersey, kind FROM games WHERE team_id IN (${teams.map(() => "?").join(",")}) AND archived_at IS NULL AND status = 'scheduled' AND ends_at >= ? ORDER BY starts_at, id LIMIT ?`,
           ...teams.map((team) => team.id),
           now,
           LIMIT,
@@ -110,6 +112,8 @@ export function overviewGames(
         id: row.id,
         teamId: row.team_id,
         startsAt: row.starts_at,
+        endsAt: row.ends_at,
+        home: fixtureHome(row),
         date: row.local_date,
         time: row.local_time,
         opponent: row.opponent,
