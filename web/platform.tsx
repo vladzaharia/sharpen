@@ -27,6 +27,7 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  clearToasts,
   Empty,
   Field,
   IconButton,
@@ -629,6 +630,7 @@ function DetailView({ detail }: { detail: Detail }) {
   const summary = live ?? server.summary;
   const paused = live ? live.suspended : server.suspendedAt !== null;
   const queryKey = detailQuery(server.id).queryKey;
+  const receiptScope = `platform:${server.id}`;
   const write = useMutation({
     mutationFn: ({ action, value }: { action: Action; value?: string }) =>
       post<unknown>(
@@ -646,7 +648,8 @@ function DetailView({ detail }: { detail: Detail }) {
         // Retire the open action and its values before checking current access.
         await client.resetQueries({ queryKey });
         // A stale form can be refused even when the fresh read succeeds.
-        if (client.getQueryData(queryKey)) toast(error.message, "error");
+        if (client.getQueryData(queryKey))
+          toast(error.message, "error", receiptScope);
       } else if (action === "remove" || action === "suspend") {
         // The server may have been renamed. A failed departure can also
         // pause it. Keep the typed value for the same server and grant.
@@ -673,12 +676,14 @@ function DetailView({ detail }: { detail: Detail }) {
     if (stale) setStep(null);
   }, [stale]);
   function choose(next: Step | null) {
+    clearToasts(receiptScope);
     write.reset();
     setStep(next);
   }
   function submit(action: Action, value?: string) {
     if (writing.current) return;
     writing.current = true;
+    clearToasts(receiptScope);
     write.mutate({ action, value });
   }
   return (
