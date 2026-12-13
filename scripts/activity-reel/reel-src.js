@@ -1,418 +1,319 @@
-// The Activity preview reel: a 9.93 second loop (298 frames at 30 fps) drawn on the 1024 x 576 canvas.
-// The story is timed on a 12 second scale (draw(s)); a piecewise-linear warp maps play time to story time,
-// so the repo's check (just under 10 s, Discord's preview limit) holds. window.frame(t) draws play time t.
-// frame(T) equals frame(0), and draw(12) looks the same as draw(0). Nothing depends on wall time.
-(() => {
-  const { C } = Art;
-  const T = 298 / 30;
-  // Story knots (12 s scale) and where they fall in play time. The end hold is stretched, the rest tightened.
-  const KS = [0, 1.5, 2.2, 4.0, 6.6, 9.3, 10.7, 11.5, 12];
-  const KD = [0, 1.05, 1.6, 3.05, 5.05, 7.25, 8.45, 9.45, T];
-  const pw = (from, to) => (v) => {
-    let i = 0;
-    while (i < from.length - 2 && v > from[i + 1]) i++;
-    return (
-      to[i] + ((v - from[i]) * (to[i + 1] - to[i])) / (from[i + 1] - from[i])
-    );
-  };
-  const warp = pw(KD, KS),
-    disp = pw(KS, KD);
-  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-  const seg = (t, a, b) => clamp((t - a) / (b - a));
-  const lerp = (a, b, k) => a + (b - a) * k;
-  const bez = (x1, y1, x2, y2) => {
-    const cx = 3 * x1,
-      bx = 3 * (x2 - x1) - cx,
-      ax = 1 - cx - bx,
-      cy = 3 * y1,
-      by = 3 * (y2 - y1) - cy,
-      ay = 1 - cy - by;
-    const bx3 = (s) => ((ax * s + bx) * s + cx) * s,
-      by3 = (s) => ((ay * s + by) * s + cy) * s;
-    return (x) => {
-      if (x <= 0) return 0;
-      if (x >= 1) return 1;
-      let lo = 0,
-        hi = 1,
-        s = x;
-      for (let i = 0; i < 30; i++) {
-        const v = bx3(s);
-        if (Math.abs(v - x) < 1e-6) break;
-        if (v < x) lo = s;
-        else hi = s;
-        s = (lo + hi) / 2;
-      }
-      return by3(s);
-    };
-  };
-  const puckE = bez(0.2, 0.8, 0.2, 1); // the site's "puck on ice"
-  const inOut = bez(0.45, 0, 0.55, 1);
-  const $ = (id) => document.getElementById(id);
-  const set = (el, a) => {
-    for (const k in a) el.setAttribute(k, a[k]);
-  };
-  const r = Art.r;
+// The goalie ask and follow-up are two different perspectives. Remy replies
+// privately in Discord. In Rally, the captain places 30, then updates the lineup.
+import { APP_DEFAULT_ACCENTS, APP_NAMES } from "../../src/core/app-names.ts";
+import {
+  at,
+  dot,
+  frost,
+  group,
+  iceLine,
+  ink,
+  lime,
+  line,
+  lineStrong,
+  lockup,
+  oval,
+  path,
+  raised,
+  rect,
+  silver,
+  snow,
+  source,
+  steel,
+  text,
+  token,
+} from "./arena.mjs";
+import {
+  contact,
+  ice,
+  keeperParts,
+  net,
+  puck,
+  rig,
+  stands,
+} from "./goalie.mjs";
 
-  // ---------- Layout ----------
-  const L = {
-    W: 1024,
-    cx: 512,
-    truss: 10,
-    banks: [92, 302, 512, 722, 932],
-    bankW: 160,
-    bankY: 38,
-    seats0: 92,
-    seats1: 214,
-    y0: 262,
-    y1: 470,
-    blueU: 300,
-    circleU: 80,
-    dotU: 190,
-  };
-  const BASE = 2.6;
-  const kAt = (y) => Art.depth(L, y, BASE);
-  const PUB = `font-family="'Public Sans', sans-serif"`;
+export const fps = 30;
+export const frames = 297;
+const answer = 57;
+const captain = 93;
+const place = 126;
+const publish = 153;
+const match = 178;
+const impact = 219;
 
-  // The game card (a Discord message), its count and facepile.
-  const CARD = { w: 520, h: 338, x: 252, x2: 40, y: 119 };
-  const PEOPLE = [
-    ["K", C.glassS],
-    ["R", C.slate],
-    ["L", C.clockD],
-    ["S", "#3F4147"],
-    ["M", C.glassS],
-    ["B", C.slate],
-    ["T", C.clockD],
-    ["J", "#3F4147"],
-    ["N", C.glassS],
-    ["O", C.slate],
-    ["G", C.clockD],
-    ["D", "#3F4147"],
-  ];
-  const TAP0 = 2.2,
-    TAPG = 0.15;
-  const pileX = (i) => 176 + i * 24,
-    PILE_Y = 196;
-  // The lineup panel and its six spots: goalie, the defence pair, the forward line.
-  const RINK = { x: 590, y: 119, w: 400, h: 340 };
-  const SLOTS = [
-    [0.2, 0.5, 11, "Dee"],
-    [0.41, 0.29, 8, "Nik"],
-    [0.41, 0.71, 9, "Ola"],
-    [0.62, 0.22, 0, "Kim"],
-    [0.66, 0.5, 3, "Sam"],
-    [0.62, 0.78, 7, "Jo"],
-  ];
-  const FLY0 = 4.9,
-    FLYG = 0.16,
-    FLYD = 0.5;
-  // The lockup at the end.
-  const LK = { cx: 512, cy: 246, h: 112 };
+const progress = (frame, from, to) =>
+  Math.max(0, Math.min(1, (frame - from) / (to - from)));
+function smooth(frame, from, to) {
+  const p = progress(frame, from, to);
+  return p * p * (3 - 2 * p);
+}
+const turn = (angle, x, y, drawing) =>
+  group(`rotate(${angle} ${x} ${y})`, drawing);
+const label = (x, y, body, size, color = snow, anchor = "start") =>
+  text(x, y, body, size, color, "Inter", 650, anchor);
+const arena = stands() + rig() + ice();
+const brand = lockup(47, 99, 66);
+const cage = net();
+const success = token("completed");
+const rose = APP_DEFAULT_ACCENTS.gameday;
+const pennant = source("public/app-icons/gameday/snow.svg")
+  .toString()
+  .match(/<path[^>]+>/g)
+  .join("");
+const rally = at(47, 66, 4.3, pennant) + text(119, 125, APP_NAMES.gameday, 71);
 
-  const avatar = (letter, fill, rad, size) =>
-    `<circle r="${rad}" fill="${fill}" stroke="#2B2D31" stroke-width="3"/><text y="${r(size * 0.36)}" font-size="${size}" font-weight="700" fill="${C.ice}" text-anchor="middle" ${PUB}>${letter}</text>`;
+// Flat equivalents of Discord's answer_in / answer_out custom emoji.
+const check = (x, y, k = 1) =>
+  at(
+    x,
+    y,
+    k,
+    dot(0, 0, 24, success, snow, 5) +
+      `<path d="M-11 0l7 7 15-16" stroke-linejoin="round" stroke-linecap="round" stroke-width="6" fill="none" stroke="${ink}"/>`,
+  );
+const danger = token("danger");
+const decline = (x, y) =>
+  dot(x, y, 24, steel, snow, 5) + rect(x - 12, y - 3.5, 24, 7, danger, 3.5);
 
-  const build = () => {
-    let s = `<defs>${Art.defs()}<clipPath id="cnt"><rect x="0" y="-54" width="200" height="66"/></clipPath></defs>`;
-    s += `<g id="arena">${Art.arena(L, { k: 0, on: [0, 0, 0, 0, 0], ids: true })}</g>`;
+// Back of a hockey glove. A sewn number gives the player a continuous identity
+// across the cut to the tactical board. The captain has a C on the cuff.
+function tap(i, beat, x, y, byCaptain = false) {
+  if (i <= beat - 13 || i >= beat + 10) return "";
+  const lift = smooth(i, beat - 13, beat - 2) - smooth(i, beat + 1, beat + 10);
+  const dy = (1 - lift) * (610 - y);
+  const touch = 1 - Math.min(1, Math.abs(i - beat) / 3);
+  const trim = byCaptain ? rose : lime;
+  const glove =
+    path(
+      "M-21 157L-63 100Q-72 81-55 76Q-44 73-28 87L-21 90V24Q-21 0-2 0Q19 0 19 24V57Q41 51 52 67Q71 62 81 79Q105 76 107 102L101 146L86 175L-6 179Z",
+      steel,
+      ink,
+      7,
+    ) +
+    path("M-14 27Q-14 7-2 7Q12 7 12 27Z", snow) +
+    line(
+      "M-17 36H16M-17 63H17M18 55V105M51 66V106M80 78V107M-21 89L-3 117H99M-22 147H94",
+      ink,
+      7,
+    ) +
+    path("M-16 123H92L88 139H-11Z", trim) +
+    path("M-21 161L100 155 111 214 -6 222Z", snow, ink, 7) +
+    path("M-4 224L109 216 137 388H-5Z", steel, ink, 6) +
+    text(43, 205, byCaptain ? "C" : "30", 51, ink, "Archivo", 900, "middle");
+  return at(
+    x + 0.55 * dy,
+    y + dy + 5 * touch,
+    0.82,
+    turn(-21 + 6 * touch, 0, 0, glove),
+  );
+}
 
-    // The play: the far nets and goalies stay put; five skaters and the puck move.
-    s += `<g id="play" opacity="0">`;
-    s +=
-      Art.place(880, 382, kAt(382), 1, Art.net) +
-      Art.place(860, 386, kAt(386), -1, Art.goalie("d"));
-    for (const [id, team] of [
-      ["W", "w"],
-      ["D1", "d"],
-      ["C", "w"],
-      ["D2", "d"],
-    ])
-      s += `<g id="sk-${id}">${Art.skater(team, [0, 0], "both")}</g>`;
-    s += `<g id="puck">${Art.puck()}</g></g>`;
-    s += Art.near(L);
-    s += `<rect id="dim" width="1024" height="576" fill="${C.rafters}" opacity="0"/>`;
+function question(i) {
+  const push = smooth(i, 0, 90);
+  const goal = at(247 - 81 * push, 149 - 47 * push, 0.69 + 0.1 * push, cage);
+  const panel = path("M0 0H574V430Q574 454 550 454H0Z", ink);
+  const buttons =
+    rect(50, 321, 246, 90, steel, 20) +
+    check(103, 366) +
+    label(149, 382, "I'm in", 45) +
+    rect(315, 321, 222, 90, steel, 20) +
+    decline(361, 366) +
+    label(402, 382, "Can't", 45);
+  const ask =
+    text(50, 213, "Goalie for Ice Owls,", 62) +
+    text(50, 281, "Thu 9:30 PM?", 62) +
+    buttons;
+  const inReply = at(
+    0,
+    4 * (1 - smooth(i, answer, answer + 6)),
+    1,
+    check(94, 206, 1.56) +
+      text(161, 237, "You're in", 89) +
+      text(50, 310, "Ice Owls", 62) +
+      label(52, 370, "Thu 9:30 PM", 46, frost),
+  );
+  return goal + panel + (i < answer ? ask : inReply) + tap(i, answer, 194, 380);
+}
 
-    // Stage: the card, the lineup panel and the players flying between them.
-    s += `<g id="stage" opacity="0">`;
-    s += `<g id="card"><rect width="${CARD.w}" height="${CARD.h}" rx="8" fill="#2B2D31" stroke="#3F4147"/><rect width="5" height="${CARD.h}" rx="2" fill="${C.clock}"/>`;
-    s += `<text x="28" y="58" font-size="32" font-weight="700" fill="${C.ice}" ${PUB}>Ice Owls vs Northshore</text>`;
-    s += `<text x="28" y="94" font-size="21" font-weight="500" fill="#DBDEE1" ${PUB}>Thursday, December 17 at 9:30 PM</text>`;
-    s += `<text x="28" y="124" font-size="18" font-weight="500" fill="${C.steel}" ${PUB}>Kirkland · Rink 2 · Locker room 3 · Dark jersey</text>`;
-    s += `<rect x="28" y="146" width="${CARD.w - 56}" height="1" fill="#3F4147"/>`;
-    // "In" and the rolling count
-    s += `<g transform="translate(28 218)"><text font-size="64" fill="${C.ice}" ${Art.WORD}>In</text><g clip-path="url(#cnt)">`;
-    s += `<g id="tens" transform="translate(54 0)">${["", "1"].map((d, i) => `<text x="15" y="${i * 66}" font-size="64" fill="${C.ice}" text-anchor="middle" ${Art.WORD}>${d}</text>`).join("")}</g>`;
-    s += `<g id="units" transform="translate(54 0)">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((d, i) => `<text x="15" y="${i * 66}" font-size="64" fill="${C.ice}" text-anchor="middle" ${Art.WORD}>${d}</text>`).join("")}</g>`;
-    s += `</g></g>`;
-    s += PEOPLE.map(
-      ([l, f], i) =>
-        `<g id="pf${i}" transform="translate(${pileX(i)} ${PILE_Y}) scale(0)">${avatar(l, f, 16, 14)}</g>`,
-    ).join("");
-    s += `<text id="full" x="160" y="246" font-size="18" font-weight="600" fill="${C.clockL}" opacity="0" ${PUB}>Full lineup</text>`;
-    s += `<rect id="btn-in" x="28" y="268" width="110" height="44" rx="6" fill="${C.clock}"/><text x="83" y="296" font-size="18" font-weight="600" fill="${C.ice}" text-anchor="middle" ${PUB}>In</text>`;
-    s += `<rect x="148" y="268" width="110" height="44" rx="6" fill="${C.glassS}"/><text x="203" y="296" font-size="18" font-weight="600" fill="${C.ice}" text-anchor="middle" ${PUB}>Maybe</text>`;
-    s += `<rect x="268" y="268" width="110" height="44" rx="6" fill="${C.glassS}"/><text x="323" y="296" font-size="18" font-weight="600" fill="${C.ice}" text-anchor="middle" ${PUB}>Out</text>`;
-    s += `</g>`;
-    s += `<g id="rinkp" opacity="0">${Art.halfRink(RINK.x, RINK.y, RINK.w, RINK.h)}`;
-    s += SLOTS.map(([fx, fy, , name], j) => {
-      const x = RINK.x + RINK.w * fx,
-        y = RINK.y + RINK.h * fy;
-      return (
-        `<circle id="slot${j}" cx="${r(x)}" cy="${r(y)}" r="21" fill="${C.bench}" stroke="${C.steel}" stroke-width="2" stroke-dasharray="5 4"/>` +
-        `<text id="name${j}" x="${r(x)}" y="${r(y + 42)}" font-size="16" font-weight="600" fill="${C.frost}" text-anchor="middle" opacity="0" ${PUB}>${name}</text>`
+// A coaching diagram of the defensive zone. Two defenders flank the only open
+// spot. The shirt drops onto the goal line only after a Place in goal action.
+const zone =
+  rect(0, 0, 1024, 576, ink) +
+  path(
+    "M549 577V221Q549 52 729 52H834Q1014 52 1014 221V577",
+    raised,
+    iceLine,
+    5,
+  ) +
+  line("M560 147H1004 M550 534H1013", iceLine, 5) +
+  path("M712 147V169A69 69 0 0 0 850 169V147Z", steel, iceLine, 5) +
+  path("M735 146V120Q735 111 744 111H820Q829 111 829 120V146", ink, silver, 5) +
+  [667, 895]
+    .map((x) => dot(x, 378, 79, "none", iceLine, 4) + dot(x, 378, 8, iceLine))
+    .join("");
+const sweater = (x, y, k, n, main) =>
+  at(
+    x,
+    y,
+    k,
+    path(
+      "M-29-50L-59-37 -77 6 -52 18 -41 2 -41 55H41V2L52 18 77 6 59-37 29-50 16-52Q0-32-16-52Z",
+      main ? ink : steel,
+      main ? snow : silver,
+      5,
+    ) +
+      line("M-68-9L-45 1 M68-9L45 1 M-39 42H39", main ? lime : silver, 8) +
+      text(0, 22, n, 62, main ? snow : frost, "Archivo", 900, "middle"),
+  );
+const board =
+  zone + sweater(667, 387, 0.95, "4") + sweater(895, 387, 0.95, "2");
+const forward = line("M367 370H402M387 354L403 370L387 386", ink, 5);
+function tactics(i) {
+  const placed = i >= place;
+  const updated = i >= publish;
+  const button =
+    rect(51, 323, 386, 94, rose, 21) +
+    (placed
+      ? label(244, 386, "Update lineup", 46, ink, "middle")
+      : label(74, 386, "Place in goal", 45, ink) + forward);
+  const state = updated
+    ? text(51, 204, "Remy", 67) + text(51, 286, "Lineup updated", 61, success)
+    : text(51, 204, placed ? "Remy" : "Remy accepted", 67) +
+      label(53, 282, placed ? "Not published" : "Not placed", 46, silver) +
+      button;
+  const t = smooth(i, place, place + 10);
+  const jersey = sweater(
+    465 + 316 * t,
+    268 - 73 * t - 66 * Math.sin(Math.PI * t),
+    0.8 + 0.4 * t,
+    "30",
+    true,
+  );
+  const slot = placed
+    ? ""
+    : `<circle cx="781" cy="194" r="55" fill="none" stroke="${silver}" stroke-dasharray="13 9" stroke-width="5"/>` +
+      text(781, 214, "G", 57, silver, "Archivo", 820, "middle");
+  return (
+    board +
+    rally +
+    slot +
+    state +
+    jersey +
+    tap(i, place, 247, 382, true) +
+    tap(i, publish, 247, 382, true)
+  );
+}
+
+// The ice plane stays fixed as the pads pivot down. Derive the lift at each
+// knee from the toe's arc, and couple the blocker to the stick's grip.
+const parts = keeperParts();
+function lift(angle, x, y) {
+  const a = (angle * Math.PI) / 180;
+  return x * Math.sin(a) - y * (1 - Math.cos(a));
+}
+function keeper(i) {
+  const ready = 1 - smooth(i, 195, impact - 1);
+  const lean = 1 - smooth(i, 179, impact);
+  const rebound = smooth(i, impact + 9, 272);
+  const reach = 1 - smooth(i, 181, impact - 8);
+  const left = 30 * ready + 5 * rebound;
+  const right = 29 * ready + 10 * rebound;
+  const leftLift = lift(left, 235, 75);
+  const rightLift = lift(right, 246, 53);
+  const rise = (leftLift + rightLift) * 0.54;
+  const blade = 22 * ready + 4 * rebound;
+  const move = 138 * lean - 23 * rebound;
+  const body = at(
+    0,
+    -rise,
+    1,
+    turn(
+      5 * lean - 7 * rebound,
+      560,
+      400,
+      parts.sweater +
+        parts.pants +
+        turn(9 * reach - 10 * rebound, 554, 248, parts.head) +
+        turn(-17 * reach + 14 * rebound, 736, 314, parts.catcher),
+    ),
+  );
+  const pads =
+    at(0, -leftLift, 1, turn(-left, 516, 411, parts.leftPad)) +
+    at(0, -rightLift, 1, turn(right, 613, 417, parts.rightPad));
+  const grip = at(
+    24 * reach - 19 * rebound,
+    -lift(blade, 235, 136),
+    1,
+    turn(blade, 422, 339, parts.stick) +
+      turn(blade * 0.65, 422, 339, parts.blocker),
+  );
+  return at(move, 0, 1, contact() + body + pads + grip);
+}
+
+// The inbound puck reaches the outside of the near pad at (230,466). Film
+// more tightly spaced instants just after contact so the rebound is readable.
+function shot(i) {
+  if (i < 193) return "";
+  const d = i - impact;
+
+  const time = d < 0 ? 0 : 3 * (1 - Math.exp(-d / 3)) + 0.004 * d * d;
+  const x = 230 + (d < 0 ? 14 * d : -6.8 * time);
+  const y = 466 + (d < 0 ? -3 * d : 9.1 * time);
+  const size = 1.1 + (d < 0 ? -0.024 * d : 0.042 * time);
+  const spray = [
+    [81, 84],
+    [49, 53],
+    [36, 103],
+    [113, 23],
+    [71, 12],
+    [34, 4],
+    [85, -12],
+    [49, 74],
+    [109, 44],
+  ]
+    .map(([vx, vy], n) => {
+      const age = time / (4.3 + n * 0.23);
+      if (age <= 0 || age >= 1) return "";
+      return at(
+        258 - vx * age,
+        464 - vy * age + 68 * age * age,
+        Math.sin(Math.PI * age),
+        turn(
+          -17 + n * 13,
+          0,
+          0,
+          path("M-10-3L9 0 4 4Z", n % 3 ? lineStrong : silver),
+        ),
       );
-    }).join("");
-    s += `</g>`;
-    s += SLOTS.map(
-      ([, , p], j) =>
-        `<g id="fly${j}" opacity="0"><g id="flys${j}">${avatar(PEOPLE[p][0], PEOPLE[p][1], 20, 17)}</g></g>`,
-    ).join("");
-    s += `</g>`;
+    })
+    .join("");
+  return (
+    spray +
+    oval(x, y + 16 * size, 25 * size, 4 * size, silver) +
+    puck(x, y, size)
+  );
+}
 
-    // The lockup: four bars that slide in, the word, the line under it.
-    const ls = LK.h / 15,
-      lx = LK.cx - 32.5 * ls,
-      ly = LK.cy - LK.h / 2;
-    s += `<g id="lock" opacity="0"><g transform="translate(${r(lx)} ${r(ly)}) scale(${r(ls * 1000) / 1000})">${Art.markBars(C.ice, C.clock, ["b0", "b1", "b2", "b3"])}</g>`;
-    s += Art.word(
-      lx + 18.595 * ls,
-      ly + 12 * ls,
-      15 * ls,
-      C.ice,
-      "start",
-      "lword",
-    );
-    s += `<text id="tag" x="512" y="384" font-size="31" font-weight="600" fill="${C.frost}" text-anchor="middle" ${PUB}>Run your hockey team from Discord</text></g>`;
-    $("reel").innerHTML = s;
-  };
+function save(i) {
+  return at(54, 57, 0.865, cage + keeper(i) + shot(i));
+}
 
-  // ---------- The play ----------
-  const P0 = 6.6;
-  const SHOT = 1.85,
-    GOAL = 2.15;
-  const NET = { x: 880, y: 382 };
-  // The carrier rushes in from the left, shoots at SHOT and glides to a stop.
-  const cX = (P) =>
-    P <= SHOT
-      ? -60 + 380 * P
-      : -60 + 380 * SHOT + 95 * (1 - Math.exp(-4 * (P - SHOT)));
-  const SK = {
-    W: {
-      y: 318,
-      team: "w",
-      x: (P) => cX(P) - 90 + (P > GOAL ? 40 * seg(P, GOAL, GOAL + 0.8) : 0),
-      f: 1,
-      up: GOAL + 0.12,
-      period: 0.42,
-      phase: 0.13,
-    },
-    D1: {
-      y: 362,
-      team: "d",
-      x: (P) => Math.min(cX(P) + 220 - 60 * P, 800),
-      f: -1,
-      period: 0.52,
-      phase: 0.3,
-      amp: 15,
-    },
-    C: { y: 404, team: "w", x: cX, f: 1, up: GOAL, period: 0.4, phase: 0 },
-    D2: {
-      y: 448,
-      team: "d",
-      x: (P) => cX(P) - 150 + 15 * P,
-      f: 1,
-      period: 0.4,
-      phase: 0.07,
-    },
-  };
-  const blade = (id, P) => {
-    const s = SK[id],
-      k = kAt(s.y);
-    return [s.x(P) + 31 * k * s.f, s.y - 1, k];
-  };
-  const puckAt = (P) => {
-    const hop = (a, b, A, B) => {
-      const e = puckE(seg(P, A, B));
-      return [lerp(a[0], b[0], e), lerp(a[1], b[1], e), lerp(a[2], b[2], e)];
-    };
-    if (P < 0.7) return blade("C", P);
-    if (P < 0.9) return hop(blade("C", 0.7), blade("W", 0.9), 0.7, 0.9);
-    if (P < 1.3) return blade("W", P);
-    if (P < 1.5) return hop(blade("W", 1.3), blade("C", 1.5), 1.3, 1.5);
-    if (P < SHOT) return blade("C", P);
-    const tgt = [NET.x + 22, NET.y - 3, kAt(NET.y)];
-    return hop(blade("C", SHOT), tgt, SHOT, GOAL);
-  };
-
-  const draw = (t) => {
-    // Lights: on centre-out from 0.25, off outside-in from 9.3.
-    const onAt = [0.65, 0.45, 0.25, 0.45, 0.65],
-      offAt = [9.3, 9.42, 9.54, 9.42, 9.3];
-    onAt.forEach((a, i) => {
-      set($(`bank${i}`), { fill: t >= a && t < offAt[i] ? C.ice : C.glass });
-    });
-    const k = inOut(seg(t, 0.75, 1.25)) * (1 - inOut(seg(t, 9.35, 9.85)));
-    const tn = Art.sheetTones(k);
-    set($("ice"), { fill: tn.ice });
-    set($("kick"), { fill: tn.kick });
-    set($("rim"), { fill: tn.rim });
-    set($("blue"), { fill: tn.line });
-    set($("circle"), { stroke: tn.line });
-    set($("dots"), { fill: tn.dot });
-    set($("centre"), { fill: tn.centre });
-
-    // Dim the arena behind the card and lineup, and behind the lockup.
-    const dim =
-      0.72 * puckE(seg(t, 1.45, 1.9)) * (1 - inOut(seg(t, 6.65, 7.05))) +
-      0.85 * inOut(seg(t, 9.3, 9.8)) * (1 - inOut(seg(t, 11.55, 12)));
-    set($("dim"), { opacity: r(dim) });
-
-    // The card posts, teammates tap In, the lineup fills.
-    const enter = puckE(seg(t, 1.5, 2.0)),
-      exit = inOut(seg(t, 6.6, 7.0));
-    set($("stage"), {
-      opacity: r(
-        t < 1.5 || t > 7.0 ? 0 : Math.min(1, seg(t, 1.5, 1.75)) * (1 - exit),
-      ),
-      transform: `translate(0 ${r(24 * exit)})`,
-    });
-    const cx = lerp(CARD.x, CARD.x2, puckE(seg(t, 4.4, 4.9)));
-    set($("card"), {
-      transform: `translate(${r(cx)} ${r(CARD.y + 40 * (1 - enter))})`,
-    });
-    let n = 0;
-    for (let i = 0; i < 12; i++) if (t >= TAP0 + i * TAPG) n = i + 1;
-    const p = n
-      ? n -
-        1 +
-        puckE(seg(t, TAP0 + (n - 1) * TAPG, TAP0 + (n - 1) * TAPG + 0.12))
-      : 0;
-    const tensP = clamp(p - 9);
-    set($("units"), {
-      transform: `translate(${r(54 + 30 * tensP)} ${r(-66 * (p >= 10 ? p - 10 : p))})`,
-    });
-    set($("tens"), { transform: `translate(54 ${r(-66 * tensP)})` });
-    for (let i = 0; i < 12; i++) {
-      const sc = puckE(seg(t, TAP0 + i * TAPG, TAP0 + i * TAPG + 0.18));
-      set($(`pf${i}`), {
-        transform: `translate(${pileX(i)} ${PILE_Y}) scale(${r(sc)})`,
-      });
-    }
-    const flash =
-      n && t - (TAP0 + (n - 1) * TAPG) < 0.09 && t < TAP0 + 12 * TAPG;
-    set($("btn-in"), { fill: flash ? C.clockD : C.clock });
-    set($("full"), { opacity: r(puckE(seg(t, 4.05, 4.3))) });
-    const pin = puckE(seg(t, 4.45, 4.95));
-    set($("rinkp"), {
-      opacity: r(seg(t, 4.45, 4.6)),
-      transform: `translate(${r(460 * (1 - pin))} 0)`,
-    });
-    SLOTS.forEach(([fx, fy, pi], j) => {
-      const s0 = FLY0 + j * FLYG,
-        e = puckE(seg(t, s0, s0 + FLYD)),
-        landed = t >= s0 + FLYD;
-      const a = [cx + pileX(pi), CARD.y + PILE_Y],
-        b = [RINK.x + RINK.w * fx, RINK.y + RINK.h * fy];
-      const c = [(a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 130];
-      const x = (1 - e) ** 2 * a[0] + 2 * (1 - e) * e * c[0] + e * e * b[0],
-        y = (1 - e) ** 2 * a[1] + 2 * (1 - e) * e * c[1] + e * e * b[1];
-      const pop = landed
-        ? 1 + 0.14 * (1 - puckE(seg(t, s0 + FLYD, s0 + FLYD + 0.22)))
-        : lerp(0.8, 1, e);
-      set($(`fly${j}`), {
-        opacity: t >= s0 ? 1 : 0,
-        transform: `translate(${r(x)} ${r(y)})`,
-      });
-      set($(`flys${j}`), { transform: `scale(${r(pop)})` });
-      set(
-        $(`slot${j}`),
-        landed
-          ? { stroke: C.clock, "stroke-width": 3, "stroke-dasharray": "none" }
-          : { stroke: C.steel, "stroke-width": 2, "stroke-dasharray": "5 4" },
-      );
-      set($(`name${j}`), {
-        opacity: r(puckE(seg(t, s0 + FLYD, s0 + FLYD + 0.2))),
-      });
-    });
-
-    // The play: a rush, two passes, a shot, a goal and a celly.
-    const P = t - P0;
-    set($("play"), {
-      opacity:
-        t < P0 || t > 9.9
-          ? 0
-          : r(seg(t, P0, P0 + 0.2) * (1 - seg(t, 9.7, 9.9))),
-    });
-    for (const id in SK) {
-      const s = SK[id],
-        kk = kAt(s.y),
-        x = s.x(P);
-      const glide = s.up !== undefined ? seg(P, s.up, s.up + 0.4) : 0;
-      const amp = (s.amp || 24) * (1 - 0.7 * glide);
-      const a =
-        amp * Math.sin((2 * Math.PI * (Math.max(P, 0) + s.phase)) / s.period);
-      const g = $(`sk-${id}`);
-      set(g, {
-        transform: `translate(${r(x)} ${s.y}) scale(${r(kk * s.f * 1000) / 1000} ${r(kk * 1000) / 1000})`,
-      });
-      const legs = g.querySelectorAll(".lg");
-      set(legs[0], { transform: `rotate(${r(a)})` });
-      set(legs[1], { transform: `rotate(${r(-a)})` });
-      const up = s.up !== undefined && P >= s.up;
-      g.querySelector(".arm").style.display = up ? "none" : "";
-      g.querySelector(".up").style.display = up ? "" : "none";
-    }
-    const [px, py, pk] = puckAt(Math.max(P, 0));
-    set($("puck"), {
-      transform: `translate(${r(px)} ${r(py)}) scale(${r(pk * 1000) / 1000})`,
-    });
-
-    // The lockup builds: bars slide in, green last; the word rises; the line follows.
-    const out = 1 - seg(t, 11.5, 11.8);
-    set($("lock"), { opacity: t < 9.6 ? 0 : r(out) });
-    for (let i = 0; i < 4; i++) {
-      const e = puckE(seg(t, 9.65 + 0.09 * i, 9.65 + 0.09 * i + 0.45));
-      set($(`b${i}`), {
-        transform: `translate(${r(-6 * (1 - e))} 0)`,
-        opacity: r(seg(t, 9.65 + 0.09 * i, 9.65 + 0.09 * i + 0.2)),
-      });
-    }
-    const we = puckE(seg(t, 9.95, 10.45));
-    set($("lword"), {
-      transform: `translate(0 ${r(18 * (1 - we))})`,
-      opacity: r(we),
-    });
-    const te = puckE(seg(t, 10.25, 10.7));
-    set($("tag"), {
-      transform: `translate(0 ${r(14 * (1 - te))})`,
-      opacity: r(te),
-    });
-  };
-
-  const frame = (t) => draw(warp(((t % T) + T) % T));
-
-  build();
-  window.frame = frame;
-  window.REEL = { T, draw, disp };
-  const params = new URLSearchParams(location.search);
-  if (params.has("render")) {
-    frame(0);
-    return;
-  }
-  if (params.has("t")) {
-    frame(+params.get("t"));
-    return;
-  }
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    draw(10.8);
-    return;
-  }
-  document.fonts.ready.then(() => {
-    const start = performance.now();
-    const tick = (now) => {
-      frame(((now - start) / 1000) % T);
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
-})();
+// The camera passes behind a glass stanchion on the way back to the empty net.
+export function draw(i) {
+  if (i < captain) return arena + question(i) + brand;
+  if (i < match) return tactics(i);
+  if (i <= 268) return arena + save(i) + brand;
+  if (i >= 292) return arena + question(0) + brand;
+  const edge = -44 + 1112 * smooth(i, 268, 292);
+  const x = Math.max(0, Math.min(edge, 1024));
+  return (
+    arena +
+    `<defs><clipPath id="opening">${rect(0, 0, x, 576, snow)}</clipPath><clipPath id="closing">${rect(x, 0, 1024 - x, 576, snow)}</clipPath></defs>` +
+    `<g clip-path="url(#closing)">${save(i)}</g>` +
+    `<g clip-path="url(#opening)">${question(0).replaceAll("mesh", "nextMesh")}</g>` +
+    brand +
+    rect(edge - 33, 0, 66, 576, steel) +
+    rect(edge + 11, 0, 5, 576, iceLine)
+  );
+}
