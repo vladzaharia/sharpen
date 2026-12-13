@@ -26,7 +26,7 @@ import { QueryContent, QueryFailure } from "../dashboard";
 import { ListRow, PageActions, RowList } from "../list";
 import { useOwnProfilePath } from "../own-profile";
 import { RowMenuItem } from "../row-menu";
-import { useSessionClock } from "../session-clock";
+import { useSessionClock, withServerClock } from "../session-clock";
 import {
   Button,
   ConfirmDialog,
@@ -67,20 +67,21 @@ export function GamePage() {
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team-game", gameId],
     queryFn: ({ signal }) =>
-      get<Game>("/api/team/game", { guild, values: { id: gameId }, signal }),
+      get<Game>("/api/team/game", {
+        guild,
+        values: { id: gameId },
+        signal,
+      }).then(withServerClock),
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
   const start = query.data?.starts_at;
   const scheduled = query.data?.status === "scheduled";
   const now = useSessionClock(
-    scheduled && start !== undefined
-      ? [
-          { startsAt: start },
-          { startsAt: (Math.floor(Date.now() / 60_000) + 1) * 60 },
-        ]
-      : [],
+    scheduled && start !== undefined ? [{ startsAt: start }] : [],
     query.data?.timeZone,
+    query.data?.serverClock,
+    scheduled,
   );
   // A page left open through puck drop needs a fresh result grant from the server.
   const { refetch } = query;

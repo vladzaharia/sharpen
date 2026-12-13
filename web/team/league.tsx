@@ -22,6 +22,11 @@ import { QueryContent, QueryFailure } from "../dashboard";
 import { ListRow, RowList } from "../list";
 import { RowMenu, RowMenuItem } from "../row-menu";
 import {
+  type ServerClock,
+  useSessionClock,
+  withServerClock,
+} from "../session-clock";
+import {
   Badge,
   Button,
   Empty,
@@ -66,7 +71,7 @@ const leagueKey = (guild: string) => [...workspaceKey(guild), "team-league"];
 export const fetchLeague = (guild: string) => ({
   queryKey: leagueKey(guild),
   queryFn: ({ signal }: { signal: AbortSignal }) =>
-    get<View>("/api/team/league", { guild, signal }),
+    get<View>("/api/team/league", { guild, signal }).then(withServerClock),
   retry: (count: number, error: Error) =>
     !(error instanceof ApiError && error.status < 500) && count < 2,
 });
@@ -114,12 +119,18 @@ export function LeaguePage() {
   );
 }
 
-function League({ data }: { data: View }) {
+function League({ data }: { data: View & { serverClock: ServerClock } }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "team");
   const [uploading, setUploading] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const [now] = useState(() => Math.floor(Date.now() / 1000));
+  const now = useSessionClock(
+    data.teams.flatMap((team) =>
+      team.syncOpensAt === null ? [] : [{ startsAt: team.syncOpensAt }],
+    ),
+    data.timeZone,
+    data.serverClock,
+  );
   const cooling = (team: Team) =>
     team.syncOpensAt !== null && team.syncOpensAt > now;
   const blocked = data.paused;
@@ -365,12 +376,14 @@ const RESULT_WORDS: Record<string, string> = {
 };
 
 /** "2026-12-12 20:30" in the league's zone, as seconds. */
-const wallSeconds = (value: unknown) => {
+const wallSeconds = (value: unknown, zone: string | null) => {
   const [date = "", time = ""] = String(value).split(" ");
   try {
     return (
-      Temporal.ZonedDateTime.from(`${date}T${time}[${DEFAULT_TIMEZONE}]`)
-        .epochMilliseconds / 1000
+      Temporal.ZonedDateTime.from(
+        `${date}T${time}[${zone ?? DEFAULT_TIMEZONE}]`,
+        { disambiguation: "reject", overflow: "reject" },
+      ).epochMilliseconds / 1000
     );
   } catch {
     return null;
@@ -378,9 +391,9 @@ const wallSeconds = (value: unknown) => {
 };
 
 /** Times on one day show the clock; a move to another day shows the day too. */
-function heldTimes(league: unknown, yours: unknown, timeZone: string) {
-  const one = wallSeconds(league);
-  const two = wallSeconds(yours);
+function heldTimes(row: Held, timeZone: string) {
+  const one = row.leagueAt ?? wallSeconds(row.league, row.sourceZone);
+  const two = row.startsAt ?? wallSeconds(row.yours, row.sourceZone);
   if (one === null || two === null) return ["Not set", "Not set"];
   const sameDay = dayLabel(one, timeZone) === dayLabel(two, timeZone);
   const show = sameDay ? clock : stamp;
@@ -427,7 +440,7 @@ function HeldChange({ row, data }: { row: Held; data: View }) {
   if (row.kind === "edited") {
     const [one, two] =
       row.field === "time"
-        ? heldTimes(league, yours, data.timeZone)
+        ? heldTimes(row, data.timeZone)
         : row.field === "status"
           ? [
               STATUS_WORDS[String(league)] ?? "Changed",

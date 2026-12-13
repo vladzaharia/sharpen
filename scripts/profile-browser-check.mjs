@@ -102,6 +102,7 @@ let teamRelease = null;
 let managerPhoneSaved = "";
 const nowSeconds = Math.floor(Date.now() / 1000);
 const leagueBase = {
+  now: nowSeconds,
   seasons: [
     {
       id: "78",
@@ -243,6 +244,15 @@ const leagueStates = {
         field: "time",
         league: "2026-12-12 20:30",
         yours: "2026-12-12 21:00",
+        leagueAt: Date.parse("2026-12-13T01:30:00Z") / 1000,
+        startsAt: Date.parse("2026-12-13T02:00:00Z") / 1000,
+      }),
+      heldRow("r1-legacy", "edited", {
+        field: "time",
+        league: "2026-12-12 20:30",
+        yours: "2026-12-12 21:00",
+        sourceZone: "America/Los_Angeles",
+        startsAt: Date.parse("2026-12-13T05:00:00Z") / 1000,
       }),
       heldRow("r1b", "edited", {
         field: "status",
@@ -283,8 +293,9 @@ const leagueStates = {
   },
   cooling: {
     ...leagueBase,
+    now: nowSeconds - 3600,
     teams: [
-      { ...leagueBase.teams[0], syncOpensAt: nowSeconds + 900 },
+      { ...leagueBase.teams[0], syncOpensAt: nowSeconds - 2700 },
       leagueBase.teams[1],
     ],
   },
@@ -818,6 +829,7 @@ const gameDetail = (id) => {
   const published = id === "g-next" || id === "g-today";
   return {
     ...row,
+    now: Math.floor(Date.now() / 1000),
     roster,
     counts: countsOf(roster, { lineup: published ? "published" : null }),
     lineup: published ? lineupFixture : null,
@@ -3366,6 +3378,14 @@ try {
     await page.keyboard.press("Escape");
     assert.equal(await (await updateItem("last")).isEnabled(), true);
     await page.keyboard.press("Escape");
+    // The device is an hour ahead. Resuming after the server's wait reopens the same action.
+    await page.evaluate(() => {
+      const advanced = Date.now() + 901000;
+      Date.now = () => advanced;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    assert.equal(await (await updateItem("first")).isEnabled(), true);
+    await page.keyboard.press("Escape");
     leagueState = leagueStates.paused;
     await page.goto(`${origin}/league?guild=${guildId}`);
     await page
@@ -3408,6 +3428,7 @@ try {
     await page.goto(`${origin}/league?guild=${guildId}`);
     await page.getByRole("region", { name: "Changes to review" }).waitFor();
     await page.getByText("League: 8:30 PM · Yours: 9:00 PM").waitFor();
+    await page.getByText("League: 5:30 PM · Yours: 6:00 PM").waitFor();
     await page.getByText("League: Postponed · Yours: Scheduled").waitFor();
     await page.getByText("League: Won 3–2 · Yours: Lost 2–3").waitFor();
     // Cancel game and Remove from team are destructive.
@@ -4139,12 +4160,38 @@ try {
       );
     else assert.ok(boxes[0].y < boxes[1].y && boxes[1].y < boxes[2].y);
     // A tab reopened at puck drop refreshes its result permission before showing the action.
-    const drop = gameDetail("g-next");
+    const drop = {
+      ...gameDetail("g-next"),
+      now: nowSeconds - 3600,
+      starts_at: nowSeconds - 2700,
+      timeZone: "America/Los_Angeles",
+      csrf: "fixture-csrf",
+      guildId,
+    };
     assert.equal(drop.mayEnterResult, false);
+    // The device is already past puck drop but the server still has 15 minutes to go.
+    await page.route(
+      "**/api/team/game?*",
+      (route) => route.fulfill({ json: drop }),
+      { times: 1 },
+    );
+    await page.reload();
+    await page.locator(".game-hero__top").waitFor();
+    assert.notEqual(
+      await page.locator(".game-hero__top").textContent(),
+      "Started",
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Enter result", exact: true })
+        .count(),
+      0,
+    );
     const grantAtDrop = (route) =>
       route.fulfill({
         json: {
           ...drop,
+          now: drop.starts_at,
           mayEnterResult: true,
           timeZone: "America/Los_Angeles",
           csrf: "fixture-csrf",
@@ -4152,10 +4199,11 @@ try {
         },
       });
     await page.route("**/api/team/game?*", grantAtDrop);
-    await page.evaluate((starts) => {
-      Date.now = () => starts * 1000;
+    await page.evaluate((elapsed) => {
+      const advanced = Date.now() + elapsed * 1000;
+      Date.now = () => advanced;
       document.dispatchEvent(new Event("visibilitychange"));
-    }, drop.starts_at);
+    }, drop.starts_at - drop.now);
     await page.locator(".game-hero__top", { hasText: /^Started$/ }).waitFor();
     await page
       .getByRole("button", { name: "Enter result", exact: true })

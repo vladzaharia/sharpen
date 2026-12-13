@@ -1009,8 +1009,10 @@ export function readGame(
       `game:${id}:`,
     )
     .toArray().length;
+  const now = Math.floor(Date.now() / 1000);
   return {
     ...withSettings(sql, game),
+    now,
     team: team ?? null,
     opponentTeam: opponent,
     season,
@@ -1035,7 +1037,7 @@ export function readGame(
         rank: who.rank,
         manager: who.access.manager,
       },
-      Math.floor(Date.now() / 1000),
+      now,
       id,
     ),
     /** Check again re-reads the league's sheet of a finished game. */
