@@ -125,6 +125,152 @@ export async function checkGameDates({
     await page.keyboard.press("Escape");
     await editor.waitFor({ state: "hidden" });
     await button("Add game").and(page.locator(":focus")).waitFor();
+
+    // The first 300 games precede today. The office calendar still finds
+    // tomorrow's games, and its page/season follow the game detail links.
+    const club = Array.from({ length: 311 }, (_, i) => {
+      const other = i === 1 || i === 310;
+      return gameRow(
+        i === 252 ? "g-next" : `game-${i}`,
+        i < 303 ? i - 303 : i - 302,
+        {
+          team_id: other ? team2.id : team.id,
+          season_ref: other ? "s2" : "s1",
+          rink: other ? "Studio" : "Arena",
+          opponent: i === 0 || i === 309 ? "Orcas" : `Owls ${i}`,
+          opponent_team_id: null,
+        },
+      );
+    });
+    const reads = [];
+    const calendar = async (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      reads.push(Object.fromEntries(params));
+      const period = params.get("when");
+      const season = params.get("season") ?? "s1";
+      const q = params.get("q")?.toLowerCase() ?? "";
+      if (params.get("team") === "gone")
+        return route.fulfill({
+          status: 400,
+          json: { error: "Team unavailable." },
+        });
+      if (q === "denied")
+        return route.fulfill({
+          status: 403,
+          json: { error: "Game access changed." },
+        });
+      const matched = club.filter(
+        (game) =>
+          (season === "all" || season === game.season_ref) &&
+          (!params.has("team") || params.get("team") === game.team_id) &&
+          (game.opponent.toLowerCase().includes(q) ||
+            game.rink.toLowerCase().includes(q)),
+      );
+      const ahead = matched.filter((game) => game.ends_at >= model.now);
+      const done = matched.filter((game) => game.ends_at < model.now).reverse();
+      const range = period === "past" ? done : ahead;
+      const pages = Math.max(1, Math.ceil(range.length / 50));
+      const number = Math.min(pages, Number(params.get("page")) || 1);
+      return route.fulfill({
+        json: {
+          ...model,
+          games: range.slice((number - 1) * 50, number * 50),
+          page: {
+            number,
+            pages,
+            upcoming: ahead.length,
+            past: done.length,
+            boundary: null,
+            chooseSeason: true,
+          },
+        },
+      });
+    };
+    await page.route(pattern, calendar);
+    try {
+      await page.goto(list);
+      await page.getByText("Owls 303", { exact: false }).waitFor();
+      assert.equal(reads.at(-1).calendar, "1");
+      assert.equal(await rows.count(), 7);
+      assert.match(await past.textContent(), /302 games/);
+      await past.click();
+      const forward = button("Next page");
+      await forward.waitFor();
+      assert.equal(await rows.count(), 50);
+      await forward.press("Enter");
+      await page.waitForURL((url) => url.searchParams.get("page") === "2");
+      await page.locator(".games-schedule h2:focus").waitFor();
+      const open = rows.first().getByRole("link");
+      const detail = new URL(await open.getAttribute("href"), origin);
+      assert.equal(detail.pathname, "/games/g-next");
+      assert.equal(detail.searchParams.get("page"), "2");
+      assert.equal(detail.searchParams.get("range"), "past");
+      await open.click();
+      await page
+        .locator("#main")
+        .getByRole("link", { name: "Games", exact: true })
+        .click();
+      await button("Page 2 of 7").waitFor();
+      assert.equal(
+        await button("Page 2 of 7").getAttribute("aria-current"),
+        "page",
+      );
+      assert.equal(
+        await open.getAttribute("href"),
+        detail.pathname + detail.search,
+      );
+      await button("Previous page").click();
+      await page.waitForURL((url) => !url.searchParams.has("page"));
+      await forward.waitFor();
+      await page.goBack();
+      await button("Page 2 of 7").waitFor();
+      const search = page.getByRole("searchbox", { name: "Opponent or rink" });
+      await search.fill("ORCAS");
+      await page.getByText("Orcas", { exact: false }).first().waitFor();
+      assert.equal(await rows.count(), 1);
+      assert.equal(new URL(page.url()).searchParams.has("page"), false);
+      assert.equal(await forward.count(), 0);
+      assert.match(await upcoming.textContent(), /1 game$/);
+      assert.match(await past.textContent(), /1 game$/);
+      await upcoming.click();
+      await page.waitForURL((url) => !url.searchParams.has("range"));
+      await rows.first().waitFor();
+      assert.match(await open.getAttribute("href"), /game-309/);
+      await search.fill("studio");
+      await page.getByText("No games.").waitFor();
+      await pick("Season", "All seasons");
+      await page.getByText("Owls 310", { exact: false }).waitFor();
+      await pick("Team", team2.name);
+      await rows.first().waitFor();
+      assert.equal(reads.at(-1).team, team2.id);
+      assert.equal(reads.at(-1).season, "all");
+      await page.goto(`${list}&range=past&page=7`);
+      const last = button("Page 7 of 7");
+      await last.waitFor();
+      assert.equal(await rows.count(), 2);
+      assert.equal(await forward.getAttribute("aria-disabled"), "true");
+      await screenshot("games-page");
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      await last.scrollIntoViewIfNeeded();
+      await screenshot("games-page-large");
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "";
+      });
+      await page.goto(`${list}&team=gone`);
+      await page
+        .getByRole("link", { name: "Clear filters", exact: true })
+        .click();
+      await rows.first().waitFor();
+      assert.equal(reads.at(-1).team, undefined);
+      await search.fill("denied");
+      await page.getByText("Game access changed.").waitFor();
+      assert.equal(await rows.count(), 0);
+      assert.equal(await button("Add game").count(), 0);
+    } finally {
+      await page.unroute(pattern, calendar);
+    }
   } finally {
     resolve();
     await page.unroute(pattern, fixture);
