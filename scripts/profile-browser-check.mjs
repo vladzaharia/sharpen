@@ -6,6 +6,7 @@ import jsQR from "jsqr";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
+import { sessionStatus, workOpen } from "../src/session-state.ts";
 import {
   assertAppHeader,
   assertLayerFits,
@@ -1114,7 +1115,7 @@ try {
       }
     };
     const profileRequests = [];
-    const appealClock = {
+    const clubClock = {
       now: appealDay.epochMilliseconds / 1000,
       timeZone: appealDay.timeZoneId,
     };
@@ -1304,18 +1305,17 @@ try {
           },
         });
       if (u.pathname === "/api/event-roster") {
-        const event = upcoming.find(
+        const event = [...upcoming, ...fixture.sessions].find(
           (e) => e.id === u.searchParams.get("event"),
         );
         assert(event);
+        const shift = { capacity: 18, slotMinutes: slotSeconds / 60, ...event };
         return route.fulfill({
           json: {
-            ...event,
-            timeZone: "America/Los_Angeles",
-            capacity: 18,
-            slotMinutes: slotSeconds / 60,
-            status: "scheduled",
-            workOpen: true,
+            ...shift,
+            timeZone: clubClock.timeZone,
+            status: sessionStatus(shift, clubClock.now),
+            workOpen: workOpen(shift, clubClock.now),
             walkups: event.id === sunday ? [walkIn] : [],
             offers: teamsOn
               ? { sent: 3, reserved: 1, open: 1 }
@@ -1373,7 +1373,7 @@ try {
         return route.fulfill({
           json: {
             ...common,
-            ...appealClock,
+            ...clubClock,
             profile:
               [jordan, sam].find(
                 (p) => p.discord_id === u.searchParams.get("id"),
@@ -1836,7 +1836,7 @@ try {
       if (u.pathname === "/api/team/discipline") {
         assert.equal(u.searchParams.get("team"), team.id);
         return route.fulfill({
-          json: { ...disciplineFixture, ...appealClock, guildId },
+          json: { ...disciplineFixture, ...clubClock, guildId },
         });
       }
       if (u.pathname === "/api/team/team") {
@@ -4587,6 +4587,8 @@ try {
     await page.goto(`${origin}/settings/offers?guild=${guildId}`);
     await page.getByRole("heading", { name: "Offers", exact: true }).waitFor();
     await screenshot("settings-offers");
+    // Friday and Sunday are relative to this run, independent of the appeal date.
+    clubClock.now = nowSeconds;
     await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
     await page.getByText("Offers: 3 sent, 1 reserved, 1 open").waitFor();
     await screenshot("event-offers");
@@ -6018,17 +6020,71 @@ try {
       .waitFor();
     assert.equal(await page.locator(".game-hero").count(), 0);
     managerSettings = false;
-    // The device is already on Dec 15. The club has one second left on Dec 14.
-    const midnight = appealDay.add({ days: 1 }).epochMilliseconds;
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Emulation.setTimezoneOverride", {
       timezoneId: "America/New_York",
     });
     teamsOn = true;
     operator = true;
+    // Seven minutes into the shift, a fast device would already have closed it.
+    if (device === "phone") {
+      const shift = fixture.sessions[0];
+      clubClock.now = shift.startsAt + 7 * 60;
+      const startsAt = clubClock.now + 38 * 60;
+      const puckDrop = Temporal.Instant.fromEpochMilliseconds(
+        startsAt * 1000,
+      ).toZonedDateTimeISO(clubClock.timeZone);
+      const date = puckDrop.toPlainDate().toString();
+      await page.route(`${origin}/api/team/overview-games**`, (route) =>
+        route.fulfill({
+          json: {
+            today: date,
+            teams: [captainTeam],
+            games: [
+              {
+                id: captainGame.id,
+                teamId: team.id,
+                opponent: captainGame.opponent,
+                date,
+                time: puckDrop
+                  .toPlainTime()
+                  .toString({ smallestUnit: "minute" }),
+                startsAt,
+                endsAt: startsAt + 90 * 60,
+                counts: { in: 12, maybe: 1, out: 3, noReply: 4 },
+              },
+            ],
+          },
+        }),
+      );
+      const active = page.getByText(shift.description, { exact: true });
+      for (const skew of [-7200, 7200]) {
+        await page.clock.setFixedTime((clubClock.now + skew) * 1000);
+        await page.goto(`${origin}/dashboard?guild=${guildId}`);
+        assert.match(
+          await page.locator(".game-hero").textContent(),
+          /In 38 min/,
+        );
+        assert.ok(
+          await active.isVisible(),
+          "Overview skipped the active shift",
+        );
+      }
+      await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
+      await page.locator(".session summary").first().waitFor();
+      assert.ok(await active.isVisible(), "The active shift left Upcoming");
+      await page.goto(`${origin}/events/${shift.id}?guild=${guildId}`);
+      await page.getByRole("heading", { name: shift.description }).waitFor();
+      assert.ok(
+        await page.getByRole("link", { name: "Scan in Grind" }).isVisible(),
+        "The active shift lost Scan in Grind",
+      );
+    }
+    // The device is already on Dec 15. The club has one minute left on Dec 14.
+    const midnight = appealDay.add({ days: 1 }).epochMilliseconds;
     for (const self of [true, false]) {
       teamsManager = !self;
-      appealClock.now = midnight / 1000 - 1;
+      clubClock.now = midnight / 1000 - 60;
       await page.clock.setFixedTime(midnight);
       const path = self ? "/profiles" : `/teams/${team.id}`;
       await page.goto(`${origin}${path}?guild=${guildId}`);
@@ -6045,8 +6101,9 @@ try {
         await list.getByRole("button", { name: "Grace Liu" }).click();
         await view.getByText("Appeal by Dec 14").waitFor();
       }
-      appealClock.now++;
-      await page.clock.setFixedTime(midnight + 1000);
+      clubClock.now += 60;
+      await page.clock.setFixedTime(midnight + 60_000);
+      await page.clock.fastForward(60_000);
       await page.evaluate(() =>
         document.dispatchEvent(new Event("visibilitychange")),
       );
