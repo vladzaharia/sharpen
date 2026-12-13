@@ -527,7 +527,7 @@ export function heroFor(
   let first: Row | undefined;
   const today: Row[] = [];
   for (const row of candidates) {
-    if (today.length && row.starts_at !== today[0].starts_at) break;
+    if (today[0] && row.starts_at !== today[0].starts_at) break;
     const stage = heroStage(row, ctx.now)?.stage;
     if (!stage) continue;
     first ??= row;
