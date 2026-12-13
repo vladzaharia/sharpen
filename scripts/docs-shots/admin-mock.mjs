@@ -130,8 +130,8 @@ export const leagueBase = {
   },
   paused: false,
   uploadTeams: [
-    { id: team.id, name: team.name },
-    { id: team2.id, name: team2.name },
+    { id: team.id, name: team.name, schedule: true, roster: true },
+    { id: team2.id, name: team2.name, schedule: true, roster: true },
   ],
   teams: [
     {

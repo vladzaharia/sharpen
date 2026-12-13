@@ -358,9 +358,8 @@ const screens = [
   },
   {
     name: "league-rink",
-    path: "/league",
+    path: "/league?part=review&change=r0",
     role: "manager",
-    only: "desktop",
     setup: (p) =>
       p.route(`${origin}/api/team/league?**`, (r) =>
         r.fulfill({
@@ -383,12 +382,9 @@ const screens = [
           },
         }),
       ),
-    ready: (p) =>
-      p
-        .getByRole("list", { name: "Changes to review" })
-        .getByText("Rink schedule: 9:30 PM · Yours: 9:15 PM")
-        .waitFor(),
-    photo: { fit: true },
+    ready: (p) => button(p, "Use rink schedule").waitFor(),
+    photo: (_, kind) =>
+      kind === "phone" ? { selector: "[role=dialog]", pad: 0 } : { fit: true },
   },
   {
     name: "players-detail",
