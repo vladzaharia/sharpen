@@ -263,9 +263,9 @@ export type Actions = {
     body: {
       positions?: {
         kind: "skater" | "goalie";
-        C?: number;
-        W?: number;
-        D?: number;
+        C?: number | null;
+        W?: number | null;
+        D?: number | null;
       };
       subRequests?: string;
       subPositions?: string[];

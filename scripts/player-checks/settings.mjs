@@ -5,6 +5,7 @@ import {
   guildId,
   mePayload,
   mockPlayer,
+  PINNED_NOW,
   playerUrl,
   setTextScale,
   teams,
@@ -15,6 +16,7 @@ const heights = { 320: 568, 390: 844, 820: 1180, 1440: 900 };
 
 const me = (o = {}) => ({
   csrf: "csrf",
+  now: PINNED_NOW,
   guildId,
   ...mePayload(),
   kind: "skater",
@@ -61,15 +63,33 @@ async function open(browser, origin, width, payload, refusing) {
         { teamId: body.teamId, duties: [...duties] },
       ];
     }
-    if (body.action === "settings-save" && body.positions) {
-      const p = body.positions;
-      saved.kind = p.kind;
-      saved.positions =
-        p.kind === "goalie" ? [] : ["C", "W", "D"].sort((a, b) => p[a] - p[b]);
+    if (body.action === "phone-save") {
+      saved.phone = body.phone || null;
+      saved.phoneSource = {
+        by: body.phone ? "self" : null,
+        refused: !body.phone,
+      };
+    }
+    if (body.action === "settings-save") {
+      for (const field of ["reminders", "subRequests", "subPositions"]) {
+        if (body[field] !== undefined)
+          saved.prefs = { ...saved.prefs, [field]: body[field] };
+      }
+      if (body.positions) {
+        const { kind, ...ranks } = body.positions;
+        saved.kind = kind;
+        saved.ranking = kind === "goalie" ? null : ranks;
+        saved.positions =
+          kind === "goalie"
+            ? []
+            : ["C", "W", "D"]
+                .filter((p) => ranks[p] != null)
+                .sort((a, b) => ranks[a] - ranks[b]);
+      }
     }
     return route.fulfill({ json: { saved: true } });
   });
-  return { page, context, state };
+  return { page, context, state, saved };
 }
 
 const noOverflow = async (page, label) =>
@@ -92,7 +112,20 @@ const settled = (page) =>
       ),
   );
 
+const button = (scope, name) =>
+  scope.getByRole("button", { name, exact: true });
+const area = (page, label) =>
+  button(page.locator(".settings-areas"), label).click();
+async function selectRank(page, position, rank) {
+  await page
+    .getByRole("dialog")
+    .getByRole("combobox", { name: position, exact: true })
+    .click();
+  await page.getByRole("option", { name: rank, exact: true }).click();
+}
+
 export default async function ({ browser, origin, output }) {
+  await exactRanks(browser, origin, output);
   for (const width of widths) {
     for (const [name, payload] of [
       ["skater", me()],
@@ -102,7 +135,12 @@ export default async function ({ browser, origin, output }) {
       await page.goto(playerUrl(origin, "/settings"), {
         waitUntil: "domcontentloaded",
       });
-      await page.getByRole("textbox", { name: "Phone" }).waitFor();
+      await page.getByRole("heading", { name: "Phone", exact: true }).waitFor();
+      assert.equal(
+        await page.getByRole("textbox", { name: "Phone" }).count(),
+        0,
+      );
+      assert.equal(await page.getByText("(206) 555-0199").count(), 0);
       await page
         .getByText("Your Captains, Alternates and managers see it.")
         .waitFor();
@@ -130,7 +168,12 @@ export default async function ({ browser, origin, output }) {
       await page.goto(playerUrl(origin, "/settings"), {
         waitUntil: "domcontentloaded",
       });
-      await page.getByRole("textbox", { name: "Phone" }).waitFor();
+      await page.getByRole("heading", { name: "Phone", exact: true }).waitFor();
+      assert.equal(
+        await page.getByRole("textbox", { name: "Phone" }).count(),
+        0,
+      );
+      assert.equal(await page.getByText("(206) 555-0199").count(), 0);
       await page.getByText(line, { exact: true }).waitFor();
       await page
         .getByText("Your Captains, Alternates and managers see it.")
@@ -178,6 +221,7 @@ export default async function ({ browser, origin, output }) {
     await page.goto(playerUrl(origin, "/settings"), {
       waitUntil: "domcontentloaded",
     });
+    await area(page, "Messages");
     const all = page.getByRole("radio", { name: /^All/ });
     await all.waitFor();
     await setTextScale(page, 150);
@@ -225,7 +269,7 @@ export default async function ({ browser, origin, output }) {
   }
 
   // Writes, from the phone.
-  const { page, state, context } = await open(
+  const { page, state, context, saved } = await open(
     browser,
     origin,
     390,
@@ -238,6 +282,7 @@ export default async function ({ browser, origin, output }) {
     waitUntil: "domcontentloaded",
   });
   const phone = page.getByRole("textbox", { name: "Phone" });
+  await button(page, "Edit phone").click();
   await phone.waitFor();
   assert.equal(await phone.inputValue(), "(206) 555-0199", "saved number");
   assert.equal(
@@ -245,6 +290,10 @@ export default async function ({ browser, origin, output }) {
     0,
     "no role line for my own number",
   );
+  await button(page.getByRole("dialog"), "Cancel").click();
+  assert.equal(await phone.count(), 0);
+  assert.equal(state.actions.length, 0);
+  await area(page, "Messages");
   assert.equal(
     await page.getByRole("radio", { name: /^All/ }).isChecked(),
     true,
@@ -264,7 +313,9 @@ export default async function ({ browser, origin, output }) {
     .first()
     .waitFor();
   assert.deepEqual(state.actions.at(-1).subPositions, ["C", "W", "D"]);
-  const save = page.getByRole("button", { name: "Save" });
+  await area(page, "Player");
+  await button(page, "Edit phone").click();
+  const save = button(page, "Save");
   const clear = page.getByRole("button", { name: "Clear" });
 
   // The number formats as it is typed; Save waits for a whole number.
@@ -281,6 +332,9 @@ export default async function ({ browser, origin, output }) {
   const phoneWrite = state.actions.find((a) => a.action === "phone-save");
   assert.equal(phoneWrite.phone, "(206) 555-0142");
   assert.match(phoneWrite.requestId, /^[0-9a-f-]{36}$/);
+  await phone.waitFor({ state: "hidden" });
+  assert.equal(await phone.count(), 0);
+  await button(page, "Edit phone").click();
   assert.equal(await phone.inputValue(), "(206) 555-0142");
   assert.equal(await save.isDisabled(), true);
 
@@ -295,8 +349,16 @@ export default async function ({ browser, origin, output }) {
 
   // Clear sends an empty number and empties the field.
   await clear.click();
+  const confirm = page.getByRole("dialog", { name: "Clear phone number?" });
+  await button(confirm, "Cancel").click();
+  assert.equal(await phone.inputValue(), "(206) 555-0000");
+  assert.notEqual(state.actions.at(-1).phone, "");
+  await clear.click();
+  await button(confirm, "Clear").click();
   await page.getByText("Phone cleared.").waitFor();
+  await page.getByText("Nobody can add one for you.").waitFor();
   assert.equal(state.actions.at(-1).phone, "");
+  await button(page, "Add phone").click();
   assert.equal(await phone.inputValue(), "");
 
   // A gateway failure is also ambiguous. Editing the form starts a different write.
@@ -317,6 +379,9 @@ export default async function ({ browser, origin, output }) {
   assert.equal(phoneAttempts[0].requestId, phoneAttempts[1].requestId);
   assert.notEqual(phoneAttempts[1].requestId, phoneAttempts[2].requestId);
 
+  await button(page.getByRole("dialog"), "Cancel").click();
+  await area(page, "Messages");
+
   // The Test DM queues one DM and says so.
   const testDm = page.getByRole("button", { name: "Test DM", exact: true });
   await testDm.scrollIntoViewIfNeeded();
@@ -330,6 +395,8 @@ export default async function ({ browser, origin, output }) {
     requests.push(body.requestId);
     receipts.add(body.requestId);
     if (requests.length === 1) return route.abort("connectionreset");
+    if (requests.length === 2) saved.testDmAvailableAt = PINNED_NOW + 60;
+    else delete saved.testDmAvailableAt;
     return route.fulfill({ json: { sent: true } });
   };
   await page.route(actionUrl, sendDm);
@@ -344,6 +411,12 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("Test DM sent", { exact: true }).waitFor();
   assert.match(requests[0], /^[0-9a-f-]{36}$/);
   assert.equal(receipts.size, 1, "the retry replays the accepted test DM");
+  await page.getByText(/Test DM sent a moment ago\./).waitFor();
+  assert.ok(await testDm.isDisabled());
+  await page.clock.fastForward(61000);
+  await page
+    .getByText(/Test DM sent a moment ago\./)
+    .waitFor({ state: "hidden" });
   const another = actionDone(page, (body) => body.action === "test-dm");
   await testDm.click();
   await another;
@@ -353,8 +426,11 @@ export default async function ({ browser, origin, output }) {
     "a new press after the receipt sends a new DM",
   );
   await page.unroute(actionUrl, sendDm);
+  // A successful press stays locked through the next settings read.
+  await testDm.and(page.locator(":enabled")).waitFor();
   assert.equal(await testDm.isDisabled(), false, "ready for another press");
 
+  await area(page, "Player");
   // The rink shows both possible wings until a specific first choice is made.
   const spots = () =>
     page
@@ -364,13 +440,23 @@ export default async function ({ browser, origin, output }) {
       );
   assert.deepEqual(await spots(), ["LW", "RW"]);
 
-  // Positions: move Center up, then switch to Goalie.
-  await page.getByRole("button", { name: "Move Center up" }).click();
+  // A rank swap and a role change each require their own explicit save.
+  await button(page, "Edit positions").click();
+  await selectRank(page, "Center", "1st");
+  await page.getByText("Use each rank once").waitFor();
+  assert.ok(await save.isDisabled());
+  await selectRank(page, "Wing", "2nd");
+  assert.equal(state.actions.filter((a) => a.positions).length, 0);
+  await save.click();
   await page.getByText("Center first.").waitFor();
   assert.deepEqual(await spots(), ["C"]);
   const ranked = state.actions.find((a) => a.positions);
   assert.deepEqual(ranked.positions, { kind: "skater", C: 1, W: 2, D: 3 });
-  await page.getByText("Goalie", { exact: true }).first().click();
+  await button(page, "Edit positions").click();
+  await button(page.getByRole("dialog"), "Goalie").click();
+  assert.equal(await page.getByRole("dialog").getByRole("combobox").count(), 0);
+  assert.equal(state.actions.filter((a) => a.positions).length, 1);
+  await save.click();
   await page.getByText("Goalie first.").waitFor();
   assert.deepEqual(state.actions.at(-1).positions, { kind: "goalie" });
   assert.deepEqual(await spots(), ["G"]);
@@ -426,6 +512,15 @@ export default async function ({ browser, origin, output }) {
     false,
   );
 
+  await button(page, "Purple Team").click();
+  assert.equal(await pucks.isChecked(), false);
+  await pucks.click();
+  await page.waitForFunction(
+    () => !document.querySelector('input[role="switch"]:disabled'),
+  );
+  assert.equal(state.actions.at(-1).teamId, "t2");
+  await area(page, "Messages");
+
   // Reminders and sub requests say what they bring and write one value.
   await page.getByText("Game day", { exact: true }).click();
   await page.getByText("Reminders: game day.").waitFor();
@@ -433,6 +528,14 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("My teams", { exact: true }).click();
   await page.getByText("Sub requests: my teams.").waitFor();
   assert.equal(state.actions.at(-1).subRequests, "teams");
+
+  await page.getByText("Off", { exact: true }).click();
+  await page.getByText("Sub requests: off.").waitFor();
+  assert.equal(
+    await page.getByRole("heading", { name: "Sub positions" }).count(),
+    0,
+  );
+  await area(page, "Player");
 
   // A failed write restores the control.
   await page.route(`${origin}/api/player/action*`, (route) =>
@@ -449,4 +552,61 @@ export default async function ({ browser, origin, output }) {
   );
   assert.deepEqual(errors, []);
   await context.close();
+}
+
+async function exactRanks(browser, origin, output) {
+  for (const precise of [true, false]) {
+    const payload = me({
+      positions: ["W", "C"],
+      ...(precise ? { ranking: { W: 1, C: 3, D: null } } : {}),
+      teams: [],
+      prefs: undefined,
+    });
+    const { page, state, context } = await open(browser, origin, 390, payload);
+    try {
+      await page.goto(playerUrl(origin, "/settings"));
+      const summary = page.locator(".member-positions");
+      await summary.getByText("Wing").waitFor();
+      assert.equal(await button(page, "Messages").count(), 0);
+      assert.equal(
+        await page.getByRole("heading", { name: "Duties" }).count(),
+        0,
+      );
+      assert.deepEqual(await summary.locator("dd").allTextContents(), [
+        "1st",
+        precise ? "3rd" : "2nd",
+        "No",
+      ]);
+      await button(page, "Edit positions").click();
+      const dialog = page.getByRole("dialog", { name: "Positions" });
+      const save = button(dialog, "Save");
+      assert.ok(await save.isDisabled());
+      await selectRank(page, "Wing", "No");
+      await dialog.getByText("Pick a 1st choice").waitFor();
+      assert.ok(await save.isDisabled());
+      await button(dialog, "Goalie").click();
+      await button(dialog, "Skater").click();
+      await dialog.getByText("Pick a 1st choice").waitFor();
+      await button(dialog, "Cancel").click();
+      assert.equal(state.actions.length, 0);
+      await button(page, "Edit positions").click();
+      await selectRank(page, "Center", precise ? "2nd" : "3rd");
+      await page.screenshot({
+        path: `${output}/rank-gap-${precise ? "exact" : "legacy"}.png`,
+      });
+      await save.click();
+      await dialog.waitFor({ state: "hidden" });
+      assert.deepEqual(
+        state.actions.map((a) => a.positions),
+        [{ kind: "skater", C: precise ? 2 : 3, W: 1, D: null }],
+      );
+      assert.deepEqual(await summary.locator("dd").allTextContents(), [
+        "1st",
+        precise ? "2nd" : "3rd",
+        "No",
+      ]);
+    } finally {
+      await context.close();
+    }
+  }
 }
