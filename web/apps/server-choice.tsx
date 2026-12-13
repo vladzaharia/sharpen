@@ -8,7 +8,7 @@ type Server = Pick<AppServer, "guildId" | "name" | "icon" | "identity">;
 
 function ServerLabel({ server }: { server: Server }) {
   return (
-    <span className="server-current">
+    <span className="server-current" title={server.name}>
       <Crest
         team={{ name: server.name, logoUrl: server.icon }}
         size={22}

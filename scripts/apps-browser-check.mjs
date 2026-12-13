@@ -126,9 +126,11 @@ try {
       await fixtureMedia(page);
       page.on("pageerror", (error) => failures.push(error.message));
       let current = list;
-      await page.route(`${origin}/api/apps**`, (route) =>
-        route.fulfill({ json: current }),
-      );
+      const pending = name === "several" ? Promise.withResolvers() : null;
+      await page.route(`${origin}/api/apps**`, async (route) => {
+        if (pending) await pending.promise;
+        return route.fulfill({ json: current });
+      });
       // The app pages and the profile need no answer here: only the way in is checked.
       await page.route(`${origin}/api/**`, (route) =>
         new URL(route.request().url()).pathname === "/api/apps"
@@ -152,6 +154,30 @@ try {
       await page
         .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
+      if (pending) {
+        const account = page.locator(".launcher-account");
+        const title = page.locator(".launcher-title");
+        await page.evaluate(() => document.fonts.ready);
+        const before = [await title.boundingBox(), await account.boundingBox()];
+        assert.equal(await account.getAttribute("href"), null);
+        assert.equal(await stitches(page).locator("text, use").count(), 0);
+        assert.equal(await page.locator(".app-row").count(), 0);
+        pending.resolve();
+        await page
+          .getByRole("link", { name: "Account", exact: true })
+          .waitFor();
+        assert.equal(
+          new URL(await account.getAttribute("href"), origin).searchParams.get(
+            "guild",
+          ),
+          first,
+        );
+        assert.deepEqual(
+          [await title.boundingBox(), await account.boundingBox()],
+          before,
+          `${size}: My apps and Account stay put through sign-in`,
+        );
+      }
       if (name === "none") {
         await page.getByText("No apps available for this account.").waitFor();
         await page.getByRole("link", { name: "App guide" }).waitFor();

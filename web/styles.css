@@ -2605,6 +2605,9 @@
     background: var(--ink);
     border-block-end: 1px solid #ffffff18;
   }
+  .launcher-screen .wardrobe .app-header {
+    flex-wrap: nowrap;
+  }
   .wardrobe .app-switcher,
   .wardrobe .app-context {
     max-inline-size: 100%;
@@ -2618,14 +2621,28 @@
     letter-spacing: -0.035em;
     line-height: var(--leading-tight);
   }
-  .wardrobe .app-wordmark > strong {
-    position: static;
-    overflow: visible;
-    clip-path: none;
-    inline-size: auto;
-    block-size: auto;
-    font: inherit;
-    white-space: normal;
+  /* Reserve two lines for the server before membership arrives. The compact
+     mark leaves the full server button within reach at large text sizes. */
+  .launcher-screen .wardrobe .app-wordmark {
+    min-block-size: max(var(--control-height), 2.4 * var(--text-action));
+  }
+  .wardrobe .server-current > :last-child {
+    line-height: 1.2;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  @container app-header (inline-size >= 17rem) {
+    .wardrobe .app-wordmark > strong {
+      position: static;
+      overflow: visible;
+      clip-path: none;
+      inline-size: auto;
+      block-size: auto;
+      font: inherit;
+      white-space: normal;
+    }
   }
   .wardrobe :is(.app-wordmark, .site-lockup) > img {
     inline-size: 30px;
@@ -2880,7 +2897,7 @@
     margin-block-start: var(--space-sm);
   }
   .entry-footer a:hover,
-  .launcher-account:hover,
+  .launcher-account[href]:hover,
   .launcher-profile:hover .launcher-person {
     text-decoration: underline;
     color: var(--ink);
@@ -2976,8 +2993,9 @@
     .entry-footer {
       max-inline-size: min(39dvw, 38rem);
     }
+    /* Keep My apps and Account anchored as the app list fills in. */
     .launcher-screen .entry-body {
-      margin-block-start: auto;
+      margin-block-start: clamp(0px, 50dvh - 20rem, 25dvh);
     }
     .launcher-title {
       margin-block-end: 28px;
@@ -3030,9 +3048,6 @@
     }
     .entry-body {
       padding-block: 6px;
-    }
-    .launcher-screen .entry-body {
-      margin-block-start: auto;
     }
     .launcher-title {
       margin-block-end: 4px;
