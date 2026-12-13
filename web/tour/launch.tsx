@@ -14,6 +14,7 @@ import type { ModuleId } from "../../src/core/module-registry";
 import {
   DEMO_TOUR,
   mergeProgress,
+  resumeStep,
   TOUR_DEMO_FLAG,
   TOURS,
   type TourDescriptor,
@@ -247,21 +248,31 @@ export function TourProvider({
           !jobs.some((tour) => tour.id === running.tour.id))) ||
       query.isError);
 
-  function begin(tour: TourDescriptor, at = 0) {
+  function begin(tour: TourDescriptor, at?: number) {
+    // Manual replay on an active task may continue at an already visible
+    // step, including during a live view with all invitations suppressed.
+    const stored = data?.progress[tour.id];
+    const source = registry.find((item) => item.id === tour.id);
+    const previous = source?.steps[resumeStep(source, stored)];
+    const resume =
+      previous &&
+      stored?.status === "started" &&
+      matches(previous, location) &&
+      visible.has(previous.anchor)
+        ? tour.steps.indexOf(previous)
+        : -1;
     setHandled(context);
     setRunning({
       tour,
-      at,
+      at: at ?? Math.max(0, resume),
       team,
       subject: plans[tour.id]?.subject,
       scope: data?.scope,
     });
   }
-  // This fixture is available only through the internal browser-test flag.
   useEffect(() => {
-    if (demo && due) begin(due.tour, due.at);
     if (ended) setRunning(null);
-  });
+  }, [ended]);
 
   function record(tour: TourDescriptor, status: TourStatus, at: number) {
     const original = registry.find((item) => item.id === tour.id);
@@ -289,7 +300,6 @@ export function TourProvider({
       surface: product,
       team,
       scope: data.scope,
-      discordId: viewer,
     })
       .then((reply) => {
         if (reply?.progress) remember(reply.progress);
@@ -309,7 +319,7 @@ export function TourProvider({
         {children}
         <Contained>
           <Suspense fallback={null}>
-            {due && !demo && (
+            {due && (
               <Offer
                 key={due.tour.id}
                 {...due}

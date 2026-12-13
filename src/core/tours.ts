@@ -274,11 +274,12 @@ export const TOURS: readonly TourDescriptor[] = [
 ];
 
 /**
- * An internal tour that exercises the engine in the browser check. Never offered: it starts
- * only behind the test-only flag `TOUR_DEMO_FLAG`. It crosses from Hollows to Requests.
+ * An internal tour that exercises the engine in the browser check. Only offered
+ * behind the test-only flag `TOUR_DEMO_FLAG`. It crosses from Hollows to Requests.
  */
 export const DEMO_TOUR: TourDescriptor = {
   id: "demo",
+  label: "Review equipment",
   module: "sharpening",
   ranks: ["administrator", "sharpener"],
   version: 1,
@@ -329,7 +330,7 @@ export const DEMO_TOUR: TourDescriptor = {
     },
   ],
 };
-/** localStorage key the browser check sets to start the demo tour. */
+/** localStorage key the browser check sets to offer the demo tour. */
 export const TOUR_DEMO_FLAG = "sharpen-tour-demo";
 
 /** Every tour whose progress may be stored. */

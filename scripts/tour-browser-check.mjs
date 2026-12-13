@@ -183,7 +183,10 @@ try {
     }
     const statuses = () =>
       tours.map((write) => `${write.status} ${write.step}`);
-    const started = await written(() => page.goto(`${origin}/hollows`));
+    await page.goto(`${origin}/hollows`);
+    const started = await written(() =>
+      coach.getByRole("button", { name: "Start tour" }).click(),
+    );
     assert.deepEqual(
       [started.tour, started.status, started.step, started.version],
       ["demo", "started", 0, 1],
@@ -272,8 +275,9 @@ try {
     await placed("requests", "requests-list");
     await shot("requests");
 
-    // A reload resumes at the stored step on its page.
+    // A reload waits for an explicit choice to resume on the saved page.
     await page.reload();
+    await coach.getByRole("button", { name: "Resume" }).click();
     await card("Requests").waitFor();
     await placed("resumed", "requests-list");
 
@@ -291,9 +295,17 @@ try {
     );
     await coach.waitFor({ state: "detached" });
     assert.equal(await page.locator(".tour-spot").count(), 0);
-    // Focus lands on the page heading, and no container shows a focus ring.
+    // Done hands the task back to the highlighted action. Escape returns to
+    // the entry control. Neither leaves a focus ring on a container.
     await page.waitForFunction(
-      () => document.activeElement?.matches("main h1") === true,
+      (outcome) =>
+        document.activeElement ===
+        document.querySelector(
+          outcome === "done"
+            ? '[data-tour="requests-list"] button:not(:disabled)'
+            : ".app-switcher .app-wordmark",
+        ),
+      outcome,
     );
     assert.deepEqual(
       await page.evaluate(() =>
@@ -329,6 +341,7 @@ try {
       };
       tours.length = 0;
       await page.goto(`${origin}/hollows`);
+      await coach.getByRole("button", { name: "Resume" }).click();
       await card("Set availability").waitFor();
     };
     // A marker write queues behind earlier ones, so what they sent has arrived once it lands.
@@ -364,14 +377,15 @@ try {
       `${name}: a quiet end records nothing`,
     );
 
-    // Focus goes to the page heading when the end leaves it nowhere, and stays where the
+    // Focus returns to the app switcher after closing, and stays where the
     // person put it otherwise.
     await resume();
     await coach.getByRole("heading", { name: "Set availability" }).focus();
     await page.keyboard.press("Escape");
     await coach.waitFor({ state: "detached" });
     await page.waitForFunction(
-      () => document.activeElement?.matches("main h1") === true,
+      () =>
+        document.activeElement?.matches(".app-switcher .app-wordmark") === true,
     );
     await resume();
     await away().focus();
