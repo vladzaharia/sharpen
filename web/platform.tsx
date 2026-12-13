@@ -15,25 +15,25 @@ import type {
 } from "../src/core/platform";
 import { AppMark, AppNav } from "./apps/shell";
 import { Crest, useChangeMotion } from "./brand";
-import { ApiError, appHref, get, post, signOut } from "./client";
-import { signedOutHref } from "./hosts";
+import { ApiError, appHref, get, post } from "./client";
+import { QueryContent } from "./dashboard";
 import { ListRow, RowList } from "./list";
+import { accessLost } from "./query-client";
 import {
   Badge,
   Button,
   ConfirmDialog,
   Empty,
-  Failure,
   Field,
   IconButton,
   PageHeading,
   Panel,
-  Pending,
   STATUS,
   StatusBadge,
   toast,
   when,
 } from "./ui";
+import { ExternalLink, useSignOut } from "./workspace";
 
 const moduleName = (id: string) =>
   (MODULE_NAMES as Record<string, string>)[id] ?? "Unknown module";
@@ -53,6 +53,7 @@ type Detail = {
 };
 
 const serversQuery = () => ({
+  refetchOnWindowFocus: "always" as const,
   queryKey: ["platform", "servers"],
   queryFn: ({ pageParam }: { pageParam: string | null }) =>
     get<Servers>(
@@ -64,10 +65,12 @@ const serversQuery = () => ({
   getNextPageParam: (last: Servers) => last.next,
 });
 const auditQuery = () => ({
+  refetchOnWindowFocus: "always" as const,
   queryKey: ["platform", "audit"],
   queryFn: () => get<Audit>("/api/platform/audit"),
 });
 const detailQuery = (id: string) => ({
+  refetchOnWindowFocus: "always" as const,
   queryKey: ["platform", "server", id],
   queryFn: () => get<Detail>(`/api/platform/servers/${id}`),
 });
@@ -75,28 +78,25 @@ const detailQuery = (id: string) => ({
 const nameOf = (server: Pick<PlatformServer, "id" | "name">) =>
   server.name ?? server.id;
 
-function Query<T>({
-  query,
-  children,
-}: {
-  query: {
-    isPending: boolean;
-    isError: boolean;
-    data: T | undefined;
-    error: Error | null;
-    refetch: () => unknown;
-  };
-  children: (data: T) => ReactNode;
-}) {
-  if (query.isPending) return <Pending page />;
-  if (query.isError && query.data === undefined)
+/** Platform pages are private even to the sign-in router. Keep the tab and
+ * recheck it when the operator returns from signing in. */
+function accessAction(error: Error | null) {
+  if (!(error instanceof ApiError)) return;
+  if (error.status === 401)
     return (
-      <Failure
-        error={query.error ?? new Error("Unable to load.")}
-        retry={() => void query.refetch()}
-      />
+      <ExternalLink
+        className="button button--primary"
+        href={appHref("/signin")}
+      >
+        Sign in
+      </ExternalLink>
     );
-  return <>{children(query.data as T)}</>;
+  if (error.status === 404)
+    return (
+      <a className="button button--primary" href={appHref("/platform")}>
+        Servers
+      </a>
+    );
 }
 
 function serverState(
@@ -155,7 +155,7 @@ function ServerList() {
   return (
     <>
       <PageHeading title="Servers" />
-      <Query query={query}>
+      <QueryContent query={query} accessAction={accessAction(query.error)}>
         {() =>
           servers.length === 0 ? (
             <Empty>No servers yet.</Empty>
@@ -181,7 +181,7 @@ function ServerList() {
             </>
           )
         }
-      </Query>
+      </QueryContent>
     </>
   );
 }
@@ -226,7 +226,9 @@ function ServerDetail({ id }: { id: string }) {
   return (
     <>
       {!query.data && <PageHeading title="Server" />}
-      <Query query={query}>{(detail) => <DetailView detail={detail} />}</Query>
+      <QueryContent query={query} accessAction={accessAction(query.error)}>
+        {(detail) => <DetailView detail={detail} />}
+      </QueryContent>
     </>
   );
 }
@@ -261,6 +263,15 @@ function DetailView({ detail }: { detail: Detail }) {
       }
     },
     onError: (error) => {
+      if (accessLost(error)) {
+        // Retire the open action and its values before checking current access.
+        const queryKey = detailQuery(server.id).queryKey;
+        void queryClient.resetQueries({ queryKey }).then(() => {
+          // A stale form can be refused even when the fresh read succeeds.
+          if (queryClient.getQueryData(queryKey)) toast(error.message, "error");
+        });
+        return;
+      }
       if (!step) toast(error.message, "error");
     },
   });
@@ -447,7 +458,7 @@ function AuditList() {
   return (
     <>
       <PageHeading title="Audit" />
-      <Query query={query}>
+      <QueryContent query={query} accessAction={accessAction(query.error)}>
         {({ audit }) =>
           audit.length === 0 ? (
             <Empty>No actions yet.</Empty>
@@ -470,7 +481,7 @@ function AuditList() {
             </RowList>
           )
         }
-      </Query>
+      </QueryContent>
     </>
   );
 }
@@ -479,22 +490,7 @@ export function PlatformApp() {
   const path = location.pathname.replace(/\/$/, "");
   const detail = /^\/platform\/servers\/(\d{17,20})$/.exec(path)?.[1];
   const audit = path === "/platform/audit";
-  const [leaving, setLeaving] = useState(false);
-  async function leave() {
-    setLeaving(true);
-    try {
-      await signOut();
-      location.assign(signedOutHref(location));
-    } catch (failure) {
-      toast(
-        failure instanceof ApiError || failure instanceof Error
-          ? failure.message
-          : "Unable to sign out.",
-        "error",
-      );
-      setLeaving(false);
-    }
-  }
+  const { pending: leaving, signOut } = useSignOut();
   return (
     <div className="office platform">
       <a className="skip-link" href="#main">
@@ -527,7 +523,7 @@ export function PlatformApp() {
             label="Sign out"
             variant="quiet"
             disabled={leaving}
-            onClick={() => void leave()}
+            onClick={signOut}
           >
             <LogOut size={18} aria-hidden />
           </IconButton>

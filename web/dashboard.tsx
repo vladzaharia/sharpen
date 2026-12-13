@@ -15,8 +15,9 @@ import { SignIn, useWorkspace } from "./workspace";
 export function QueryFailure({
   error,
   action,
+  accessAction,
   ...props
-}: ComponentProps<typeof Failure>) {
+}: ComponentProps<typeof Failure> & { accessAction?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const blocked = accessLost(error);
   useEffect(() => {
@@ -32,11 +33,12 @@ export function QueryFailure({
       <Failure
         error={error}
         action={
-          error instanceof ApiError && error.status === 401 ? (
+          accessAction ??
+          (error instanceof ApiError && error.status === 401 ? (
             <SignIn />
           ) : (
             action
-          )
+          ))
         }
         {...props}
       />
@@ -47,12 +49,18 @@ export function QueryFailure({
 export function QueryContent<T>({
   query,
   children,
+  accessAction,
 }: {
   query: UseQueryResult<T, Error>;
+  accessAction?: ReactNode;
   children: (data: T) => ReactNode;
 }) {
   const failure = query.isError && (
-    <QueryFailure error={query.error} retry={() => void query.refetch()} />
+    <QueryFailure
+      error={query.error}
+      retry={() => void query.refetch()}
+      accessAction={accessAction}
+    />
   );
   if (query.isPending) return <Pending page />;
   if (query.isError && (query.data === undefined || accessLost(query.error)))

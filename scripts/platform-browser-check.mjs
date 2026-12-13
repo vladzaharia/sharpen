@@ -154,6 +154,7 @@ try {
         outside.push(path);
     });
     const writes = [];
+    let refusal;
     const paused = new Map();
     // The preview signs nobody in, so the page answers 404 there. Serve the app itself instead.
     const shell = await (await fetch(`${origin}/hollows`)).text();
@@ -165,6 +166,11 @@ try {
     await page.route(`${origin}/api/platform/**`, async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
+      if (refusal)
+        return route.fulfill({
+          status: refusal,
+          json: { error: "Access changed." },
+        });
       if (request.method() === "POST") {
         writes.push({ path, body: request.postDataJSON() });
         const target = path.split("/")[4];
@@ -201,6 +207,41 @@ try {
       );
       assert.equal(wide, false, `${name} ${label}: wider than the viewport`);
     };
+
+    // Returning from another tab must retire even recently loaded private records.
+    const resume = () =>
+      page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    async function deny(status, action, trigger = resume) {
+      refusal = status;
+      await trigger();
+      const failure = page
+        .getByRole("alert")
+        .filter({ hasText: "Access changed." });
+      await failure.locator(":focus").waitFor();
+      assert.equal(
+        await failure
+          .locator(":focus")
+          .textContent()
+          .then((text) => text.trim()),
+        action,
+      );
+      assert.equal(await page.getByRole("dialog").count(), 0);
+      assert.equal(
+        await page
+          .getByText(/Harbor Hockey|North Shore|Old Rink|Zulu Rink|Operator /)
+          .count(),
+        0,
+      );
+      if (status === 401) {
+        const link = failure.getByRole("link", { name: "Sign in" });
+        assert.equal(await link.getAttribute("href"), "/signin");
+        assert.equal(await link.getAttribute("target"), "_blank");
+      }
+      refusal = undefined;
+      if (status === 403) await page.keyboard.press("Enter");
+      else await resume();
+      await failure.waitFor({ state: "hidden" });
+    }
 
     await page.goto(`${origin}/platform`);
     await page.getByText("Harbor Hockey").first().waitFor();
@@ -263,6 +304,10 @@ try {
       "the last page has no Load more",
     );
 
+    if (name === "desktop") {
+      await page.getByRole("link", { name: /Zulu Rink/ }).focus();
+      await deny(403, "Retry");
+    }
     await page.getByText("Harbor Hockey").first().click();
     await page.getByRole("heading", { name: "Harbor Hockey" }).waitFor();
     await page.getByText("Problems", { exact: true }).waitFor();
@@ -317,6 +362,40 @@ try {
     await noOverflow("detail");
     await page.screenshot({ path: `${output}/server-${name}.png` });
 
+    if (name === "tablet") {
+      const retryPath = `${origin}/api/platform/servers/${servers[0].id}/retry/posts`;
+      await page.route(
+        retryPath,
+        (route) =>
+          route.fulfill({
+            status: 403,
+            json: { error: "This page is out of date." },
+          }),
+        { times: 1 },
+      );
+      await page.getByRole("button", { name: "Retry failed posts" }).click();
+      await page
+        .getByText("This page is out of date.", { exact: true })
+        .waitFor();
+      await page.getByRole("heading", { name: "Harbor Hockey" }).waitFor();
+    }
+    if (name === "desktop" || name === "phone") {
+      await page.getByRole("button", { name: "Pause" }).click();
+      await page.getByRole("textbox").fill("Harbor Hockey");
+      // Either a foreground refresh or a denied write removes the entire open action.
+      await deny(
+        401,
+        "Sign in",
+        name === "phone"
+          ? () =>
+              page
+                .getByRole("dialog")
+                .getByRole("button", { name: "Pause" })
+                .click()
+          : resume,
+      );
+      await page.getByRole("heading", { name: "Harbor Hockey" }).waitFor();
+    }
     // Pausing moves nothing: the summary stays where it was.
     const summaryTop = async () =>
       (await page.getByRole("heading", { name: "Summary" }).boundingBox())?.y;
@@ -412,6 +491,10 @@ try {
     );
     await page.screenshot({ path: `${output}/audit-${name}.png` });
 
+    if (name === "desktop") {
+      await page.getByRole("link", { name: /Old Rink/ }).focus();
+      await deny(404, "Servers");
+    }
     await page.getByRole("link", { name: /Old Rink/ }).click();
     await page.getByRole("heading", { name: "Old Rink" }).waitFor();
     assert.equal(
@@ -421,12 +504,18 @@ try {
     );
     assert.deepEqual(outside, [], "Platform never reads staff or player data");
     await page.route(`${origin}/api/session`, (route) =>
-      route.fulfill({ json: { csrf: "fixture" } }),
+      name === "small"
+        ? route.fulfill({
+            status: 401,
+            json: { error: "Sign in with Discord." },
+          })
+        : route.fulfill({ json: { csrf: "fixture" } }),
     );
     await page.route(`${origin}/api/logout`, (route) =>
       route.fulfill({ json: { ok: true } }),
     );
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: "Sign out" }).focus();
+    await page.keyboard.press("Enter");
     await page.waitForURL(`${origin}/`);
     await context.close();
   }

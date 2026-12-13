@@ -21,7 +21,41 @@ const fail = (status: number) => {
 
 afterEach(() => queryClient.clear());
 
-describe("private dashboard reads", () => {
+describe("private reads", () => {
+  it.each(
+    [
+      ["apps"],
+      ["servers", true],
+      ["servers", false],
+      ["label-owner", "code"],
+      ["platform", "servers"],
+      ["platform", "audit"],
+      ["platform", "server", "one"],
+    ].map((queryKey) => ({ queryKey })),
+  )(
+    "retires $queryKey data on denial but not a service interruption",
+    async ({ queryKey }) => {
+      let status = 503;
+      queryClient.setQueryData(queryKey, member);
+      const observer = new QueryObserver<string>(queryClient, {
+        queryKey,
+        queryFn: async () => fail(status),
+        refetchOnMount: false,
+        retry: false,
+      });
+      const stop = observer.subscribe(() => {});
+      try {
+        expect((await observer.refetch()).data).toBe(member);
+        status = 403;
+        expect((await observer.refetch()).data).toBeUndefined();
+        status = 503;
+        expect((await observer.refetch()).data).toBeUndefined();
+      } finally {
+        stop();
+      }
+    },
+  );
+
   it.each([401, 403, 404])(
     "forgets a %i denial while observed, then recovers once",
     async (status) => {

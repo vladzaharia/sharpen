@@ -213,17 +213,21 @@ export function useSignOut() {
     setPending(true);
     try {
       await signOutRequest();
-      queryClient.clear();
-      // Nothing one person queued is sent under the next person's session.
-      await clearQueues().catch(() => undefined);
-      location.assign(signedOutHref(location));
     } catch (failure) {
-      toast(
-        failure instanceof Error ? failure.message : "Unable to sign out.",
-        "error",
-      );
-      setPending(false);
+      // A session that expired in another tab is already signed out.
+      if (!(failure instanceof ApiError && failure.status === 401)) {
+        toast(
+          failure instanceof Error ? failure.message : "Unable to sign out.",
+          "error",
+        );
+        setPending(false);
+        return;
+      }
     }
+    queryClient.clear();
+    // Nothing one person queued is sent under the next person's session.
+    await clearQueues().catch(() => undefined);
+    location.assign(signedOutHref(location));
   }
   return { pending, signOut: () => void signOut() };
 }

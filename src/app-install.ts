@@ -1,4 +1,4 @@
-import { APP_THEME } from "./core/app-names";
+import { APP_THEME, type AppId } from "./core/app-names";
 import { APPS, type AppDefinition } from "./core/apps";
 import { hostMode, hostRole, internalPath, ownerOf } from "./hosts";
 import { dashboardPage } from "./web-routes";
@@ -100,6 +100,17 @@ export async function appInstallRoute(
     ) ??
     (dashboardPage(path) &&
       APPS.find(({ route }) => ownerOf(route) === ownerOf(path)));
+  return app ? appDocument(env, url, app.id, host?.id === app.id) : null;
+}
+
+/** Render the app head only after the caller has admitted the route. */
+export async function appDocument(
+  env: Env,
+  url: URL,
+  id: AppId,
+  hosted = false,
+) {
+  const app = APPS.find((item) => item.id === id);
   if (!app) return null;
   const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
   const icons = `/app-icons/${app.id}`;
@@ -117,7 +128,7 @@ export async function appInstallRoute(
             `<link rel="icon" type="image/png" sizes="32x32" href="${icons}/32.png">` +
             `<link rel="icon" type="image/svg+xml" sizes="any" href="${icons}/favicon.svg">` +
             `<link rel="apple-touch-icon" sizes="180x180" href="${icons}/180.png">` +
-            installHead(app, host?.id === app.id),
+            installHead(app, hosted),
           { html: true },
         );
         title.setInnerContent(app.name);
