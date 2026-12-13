@@ -813,9 +813,11 @@ try {
     const expectedPasses = entered === 5 ? 10 : entered;
     await completion.locator('[name="cyclesPerBlade"]').fill(String(entered));
     await screenshot("completion");
-    await completion
-      .getByRole("button", { name: "Complete", exact: true })
-      .click();
+    const complete = completion.getByRole("button", {
+      name: "Complete",
+      exact: true,
+    });
+    await complete.click();
     const hollowChange = page.getByRole("dialog", { name: "Hollow changed" });
     await hollowChange.getByText(targetHollow, { exact: true }).waitFor();
     const confirm = hollowChange.getByRole("button", {
@@ -823,7 +825,29 @@ try {
       exact: true,
     });
     await confirm.waitFor();
+    // The confirmation must cover the still-mounted form, even where the two
+    // dialogs don't overlap. A second backdrop behind both isn't enough.
+    assert.ok(
+      await hollowChange.evaluate((active) => {
+        const parent = document
+          .querySelector("#completion-form")
+          .closest('[role="dialog"]');
+        const box = parent.getBoundingClientRect();
+        const below = document
+          .elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+          .find((node) => !active.contains(node));
+        return below?.classList.contains("scrim");
+      }),
+      "The confirmation backdrop blocks the previous form",
+    );
     await screenshot("completion-confirm");
+    await hollowChange.getByRole("button", { name: "Back" }).click();
+    await complete.and(page.locator(":focus")).waitFor();
+    assert.equal(
+      await completion.locator('[name="cyclesPerBlade"]').inputValue(),
+      String(expectedPasses),
+    );
+    await complete.press("Enter");
     const sharpened = await written(() => confirm.click());
     await page
       .getByRole("status")
