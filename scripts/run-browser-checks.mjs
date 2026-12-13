@@ -20,10 +20,17 @@ const suites = [
   "player-browser-check",
   "scan-browser-check",
   "docs-browser-check",
+  "sharpen-ui-browser-check",
 ];
 
 const groups = {
-  profile: { suites: ["profile-browser-check", "brand-kit-check"] },
+  profile: {
+    suites: [
+      "profile-browser-check",
+      "brand-kit-check",
+      "settings-browser-check",
+    ],
+  },
   "gameday-1": {
     suites: [
       "gameday-browser-check",
@@ -33,8 +40,18 @@ const groups = {
     gameDayShard: "1/2",
   },
   "gameday-2": {
-    suites: ["gameday-browser-check", "docs-browser-check"],
+    suites: ["gameday-browser-check"],
     gameDayShard: "2/2",
+  },
+  guides: {
+    suites: [
+      "docs-browser-check",
+      "sharpen-ui-browser-check",
+      "site-browser-check",
+      "tour-browser-check",
+      "tour-content-browser-check",
+      "install-browser-check",
+    ],
   },
 };
 
