@@ -116,6 +116,12 @@
       }
     }
   }
+  /* The cue brings each control to the top on short screens. Keep the
+     count in flow through the final return of focus to the jersey. */
+  body:has(.coach[data-anchor^="gd-roll-"]) .gd-roll-head,
+  .gd-roll:has([data-tour="gd-roll-status"]:focus) .gd-roll-head {
+    position: relative;
+  }
   .gd-roll-tools {
     display: flex;
     align-items: center;

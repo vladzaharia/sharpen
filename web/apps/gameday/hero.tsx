@@ -2,11 +2,13 @@ import { useSyncExternalStore } from "react";
 import { startShort } from "../../../src/copy";
 import { clubCrest, GameHero, gameMatchup } from "../../brand";
 import { useSessionClock } from "../../session-clock";
+import { useTourPlan } from "../../tour/context";
 import type { Game } from "./ops";
 import { readShort, subscribeShort } from "./roll-bar";
 
 type HeroGame = Pick<
   Game,
+  | "id"
   | "serverClock"
   | "team"
   | "opponent"
@@ -37,11 +39,39 @@ export const heroMatchup = (game: HeroGame) =>
   });
 
 /** The facts, score and countdown all belong to this game. */
-export function Hero({ game, showEnd }: { showEnd?: boolean; game: HeroGame }) {
+export function Hero({
+  game,
+  showEnd,
+  replies,
+}: {
+  game: HeroGame;
+  showEnd?: boolean;
+  replies?: { nudge: { count: number } };
+}) {
   const now = useSessionClock([], game.timeZone, game.serverClock, 1);
   const short = useSyncExternalStore(subscribeShort, readShort);
+  const check =
+    replies &&
+    game.kind !== "practice" &&
+    game.status === "scheduled" &&
+    !game.result &&
+    now < game.startsAt;
+  useTourPlan(
+    "rallyReplies",
+    check
+      ? {
+          subject: `${game.id}:${replies.nudge.count > 0}`,
+          steps: [
+            "gd-game-time",
+            "gd-reply-counts",
+            ...(replies.nudge.count ? ["gd-no-reply"] : []),
+          ],
+        }
+      : { steps: [] },
+  );
   return (
     <GameHero
+      tour={check ? "gd-game-time" : undefined}
       {...heroMatchup(game)}
       startsAt={game.startsAt}
       endsAt={game.endsAt}

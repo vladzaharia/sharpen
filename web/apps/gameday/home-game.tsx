@@ -107,6 +107,7 @@ function NeedsPanel({
             </span>
             {beforeStart && (
               <ListNudge
+                replies={!roll}
                 gameId={game.id}
                 count={nudge.count}
                 guild={guild}
@@ -254,7 +255,10 @@ function Day({
   );
   return (
     <AppPage className="gd-page">
-      <Hero game={game} />
+      <Hero
+        game={game}
+        replies={online && !roll && game.people.length ? standing : undefined}
+      />
       <div className="app-content gd-work">
         <GameLinks props={screen} onOptions={() => setOptions(true)} />
         <GameChanges props={screen} />
@@ -268,7 +272,7 @@ function Day({
               <RollCall {...screen} />
             ) : (
               <div className="gd-day-open" data-tour="gd-who">
-                <h2>
+                <h2 data-tour={beforeStart ? "gd-reply-counts" : undefined}>
                   {step === "after"
                     ? "Game over"
                     : `${plural(standing.in, "player")} in`}
