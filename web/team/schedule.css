@@ -267,6 +267,10 @@
   .office-result-dialog form {
     container: result / inline-size;
   }
+  /* Keep the team name beside its score when validation moves focus. */
+  .office-result-dialog .form-grid input[aria-invalid="true"] {
+    scroll-margin-block-start: min(2rem, 9dvh);
+  }
   .office-result-dialog .form-grid > .field:last-child {
     grid-column: 1 / -1;
   }
