@@ -14,6 +14,7 @@ import {
   leagueBase,
   leagueId,
   savedCalendar,
+  season,
   team,
 } from "./admin-mock.mjs";
 import { guildId, origin, pinned } from "./common.mjs";
@@ -158,7 +159,87 @@ const settings = [
   photo: (_, kind) => (kind === "desktop" ? { fit: true } : {}),
 }));
 
+const summer = {
+  id: "76",
+  key: `${leagueId}:9941:76`,
+  name: "Summer playoffs 2026",
+  source: season.source,
+  first: Date.UTC(2026, 7, 18, 2) / 1000,
+  last: Date.UTC(2026, 7, 30, 1) / 1000,
+  status: "archived",
+};
+function endedSeason(p, deleted) {
+  const { first, last } = summer;
+  return p.route(`${origin}/api/team/season**`, (route) =>
+    route.fulfill({
+      json: {
+        ...season,
+        ...summer,
+        startedAt: first - 86400,
+        firstGameAt: first,
+        lastGameAt: last,
+        schedule: season.schedule.map((row) => ({
+          ...row,
+          first,
+          last,
+          games: 4,
+        })),
+        removal: {
+          token: "guide",
+          version: 1,
+          deletedAt: deleted ? pinned - 3600 : null,
+          first,
+          last,
+          teams: season.teams.map(({ name }) => name),
+          games: 8,
+          connected: 2,
+          blocking: 0,
+          firstBlocker: null,
+          missing: 1,
+          reviews: deleted ? 0 : 2,
+        },
+      },
+    }),
+  );
+}
+
 const screens = [
+  {
+    name: "seasons",
+    path: "/league?part=seasons",
+    only: "desktop",
+    setup: (p) =>
+      p.route(`${origin}/api/team/league?**`, (route) =>
+        route.fulfill({
+          json: { ...leagueBase, seasons: [...leagueBase.seasons, summer] },
+        }),
+      ),
+    ready: (p) => text(p, summer.name).waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "season-delete",
+    path: "/league/seasons/76",
+    only: "phone",
+    setup: (p) => endedSeason(p, false),
+    act: async (p) => {
+      await openMenu(p, "More actions", "Delete season");
+      await item(p, "Delete season").click();
+      await dialog(p, "Delete season?").getByRole("checkbox").waitFor();
+    },
+    photo: { selector: ".modal--confirm", pad: 0 },
+  },
+  {
+    name: "season-restore",
+    path: "/league/seasons/76",
+    only: "desktop",
+    setup: (p) => endedSeason(p, true),
+    act: async (p) => {
+      await button(p, "Restore season").click();
+      await dialog(p, "Restore season?").waitFor();
+    },
+    photo: { selector: ".modal--confirm", pad: 0 },
+  },
   ...settings,
   {
     name: "settings-leagues",

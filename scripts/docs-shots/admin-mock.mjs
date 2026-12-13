@@ -95,6 +95,8 @@ export const leagueBase = {
   seasons: [
     {
       id: "78",
+      key: `${leagueId}:9941:78`,
+      source: league.name,
       name: "Spring 2027",
       status: "not-started",
       first: 1804224600,
@@ -102,6 +104,8 @@ export const leagueBase = {
     },
     {
       id: "77",
+      key: `${leagueId}:9941:77`,
+      source: league.name,
       name: "Winter 2026",
       status: "running",
       first: 1793943000,
@@ -197,6 +201,7 @@ export const heldRow = (id, kind, extra) => ({
 export const season = {
   id: "77",
   key: `${leagueId}:9941:77`,
+  source: league.name,
   name: "Winter 2026",
   status: "running",
   startedAt: 1793638800,
