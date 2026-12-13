@@ -5,6 +5,7 @@ import { examples as color } from "./groups/color.ts";
 import { examples as data } from "./groups/data.ts";
 import { examples as dates } from "./groups/dates.ts";
 import { examples as display } from "./groups/display.ts";
+import { examples as editor } from "./groups/editor.ts";
 import { examples as fields } from "./groups/fields.ts";
 import { examples as hockey } from "./groups/hockey.ts";
 import { examples as inputs } from "./groups/inputs.ts";
@@ -69,6 +70,7 @@ export const groups = [
   { key: "charts", title: "Charts and metrics", examples: charts },
   { key: "media", title: "Images and media", examples: media },
   { key: "maps", title: "Maps and books", examples: maps },
+  { key: "editor", title: "Writing and code", examples: editor },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;
 export const articles = [

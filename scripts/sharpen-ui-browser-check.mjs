@@ -12,6 +12,7 @@ import { check as color } from "./sharpen-ui/color.mjs";
 import { check as data } from "./sharpen-ui/data.mjs";
 import { check as dates } from "./sharpen-ui/dates.mjs";
 import { check as display } from "./sharpen-ui/display.mjs";
+import { check as editor } from "./sharpen-ui/editor.mjs";
 import { check as fields } from "./sharpen-ui/fields.mjs";
 import { check as hockey } from "./sharpen-ui/hockey.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
@@ -42,6 +43,7 @@ const checks = {
   charts,
   media,
   maps,
+  editor,
   hockey,
 };
 const requested = new Set(process.argv.slice(2));

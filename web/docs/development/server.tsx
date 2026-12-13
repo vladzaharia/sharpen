@@ -8,6 +8,7 @@ import { previews as color } from "./groups/color-previews";
 import { previews as data } from "./groups/data-previews";
 import { previews as dates } from "./groups/dates-previews";
 import { previews as display } from "./groups/display-previews";
+import { previews as editor } from "./groups/editor-previews";
 import { previews as fields } from "./groups/fields-previews";
 import { previews as hockey } from "./groups/hockey-previews";
 import { previews as inputs } from "./groups/inputs-previews";
@@ -50,6 +51,7 @@ const galleries = {
   charts,
   media,
   maps,
+  editor,
   hockey,
 };
 export const publicNames = Object.keys(ui);
