@@ -214,6 +214,9 @@ type RowFacts = {
   app: AppFacts;
 };
 
+const confirmedIn = (answer?: AnswerRow) =>
+  answer?.status === "in" && !answer.reconfirm && answer.wait_seq === null;
+
 /** The reads behind `gameRow`, one query per kind over every game listed. */
 export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
   const { sql, personId, now } = ctx;
@@ -235,12 +238,7 @@ export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
   const marks = (list: readonly string[]) => list.map(() => "?").join(",");
   const spots = publishedSpots(
     sql,
-    ids.filter((id) => {
-      const answer = answers.get(id);
-      return (
-        answer?.status === "in" && !answer.reconfirm && answer.wait_seq === null
-      );
-    }),
+    ids.filter((id) => confirmedIn(answers.get(id))),
     personId,
   );
   if (spots.size)
@@ -527,14 +525,27 @@ export function heroFor(
     LIMIT,
   );
   let first: Row | undefined;
+  const today: Row[] = [];
   for (const row of candidates) {
+    if (today.length && row.starts_at !== today[0].starts_at) break;
     const stage = heroStage(row, ctx.now)?.stage;
     if (!stage) continue;
     first ??= row;
-    if (stage === "day" || stage === "started") return heroOf(ctx, row);
+    if (stage === "day" || stage === "started") today.push(row);
     if (stage === "week" || stage === "far") break;
   }
-  return first ? heroOf(ctx, first) : null;
+  // Only simultaneous game-day starts need a tie-break. Preserve ID order
+  // between two confirmed seats or when neither game has one.
+  if (today.length > 1 && ctx.personId) {
+    const answers = answersOf(ctx.sql, ctx.personId, today);
+    const seat = today.find(
+      (row) =>
+        row.guest?.state === "accepted" || confirmedIn(answers.get(row.id)),
+    );
+    if (seat) return heroOf(ctx, seat);
+  }
+  const selected = today[0] ?? first;
+  return selected ? heroOf(ctx, selected) : null;
 }
 
 // Player app fields
