@@ -7,6 +7,7 @@ import { articlePath, resources } from "../packages/ui/llms.mjs";
 import { publicUrl } from "../src/hosts.ts";
 import { articles, names } from "../web/docs/development/catalog.ts";
 import { check as actions } from "./sharpen-ui/actions.mjs";
+import { check as color } from "./sharpen-ui/color.mjs";
 import { check as dates } from "./sharpen-ui/dates.mjs";
 import { check as display } from "./sharpen-ui/display.mjs";
 import { check as fields } from "./sharpen-ui/fields.mjs";
@@ -24,6 +25,7 @@ const checks = {
   fields,
   selection,
   dates,
+  color,
   navigation,
   overlays,
   display,

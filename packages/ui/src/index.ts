@@ -1,4 +1,5 @@
 export * from "./actions.js";
+export * from "./color.js";
 export * from "./dates.js";
 export * from "./display.js";
 export * from "./fields.js";
