@@ -356,21 +356,38 @@ window.addEventListener('message', (event) => {
 
     const beforePicking = writes.length;
     await frame.getByRole("link", { name: /Yuki/ }).click();
-    const eventSheet = frame.getByRole("dialog", {
-      name: "Jersey 19 · Yuki",
-      exact: true,
-    });
-    await eventSheet.getByText(game.description, { exact: true }).waitFor();
-    await eventSheet
+    const eventEditor = frame.getByRole(
+      name === "desktop" ? "region" : "dialog",
+      {
+        name: "Jersey 19 · Yuki",
+        exact: true,
+      },
+    );
+    await eventEditor
       .getByRole("button", { name: "Complete reservation", exact: true })
       .waitFor();
+    assert.equal(
+      await frame.locator(".sport-session h1").textContent(),
+      game.description,
+    );
+    assert.equal(await frame.locator(".work-form").count(), 1);
+    assert.equal(
+      await eventEditor
+        .locator(".work-hollow-pair > div")
+        .filter({ hasText: "Booked" })
+        .locator("dd")
+        .textContent(),
+      fixture.hollows
+        .find((h) => h.id === booking.hollow_id)
+        .label.replace('"', "″"),
+    );
     await page.screenshot({
       path: `${output}/activity-event-reservation-${name}.png`,
     });
-    await eventSheet
+    await eventEditor
       .getByRole("button", { name: "Close", exact: true })
       .click();
-    await eventSheet.waitFor({ state: "hidden" });
+    await eventEditor.waitFor({ state: "hidden" });
     await frame
       .getByRole("list", { name: "Reservations" })
       .getByRole("button", { name: /Yuki/ })
