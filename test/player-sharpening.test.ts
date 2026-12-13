@@ -19,6 +19,7 @@ import {
 import { OFFER_SWEEP_KEY } from "../src/core/offers";
 import type {
   PlayerHome,
+  PlayerSchedule,
   PlayerSharpening,
   SharpeningSession,
 } from "../src/player/views";
@@ -174,6 +175,12 @@ describe("player sharpening read", () => {
         canChange: true,
         canCancel: true,
       }),
+    ]);
+    const calendar = (await workshop().player(me, "schedule", {
+      types: "sharpening",
+    })) as PlayerSchedule;
+    expect(calendar.items).toMatchObject([
+      { slot: 2, startsAt: sessionOf(after, id).startsAt + 5 * 60 },
     ]);
     // The other player's reservation never shows in mine.
     expect(JSON.stringify(after)).not.toContain(other.id);

@@ -166,10 +166,10 @@ export function scheduleView(
       items.push({ type: "event", startsAt: event.startsAt, event });
   if (wants("sharpening") && ctx.sharpeningOn !== false)
     for (const r of sharpeningView(ctx).reservations)
-      if (r.startsAt >= start && r.startsAt < end)
+      if (r.at >= start && r.at < end)
         items.push({
           type: "sharpening",
-          startsAt: r.startsAt,
+          startsAt: r.at,
           sessionId: r.sessionId,
           description: r.description,
           slot: r.slot,

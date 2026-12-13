@@ -418,15 +418,17 @@ describe("personal ice in Calendar", () => {
   });
 
   it("keeps only my booking visible without Teams, and refuses all team reads", async () => {
+    // 11:57 PM. Every slot after the first falls on the next club date.
+    const opening = startsAt + 12 * 60;
     await store((storage) => {
-      storage.kv.put("settings", { timeZone: "America/New_York" });
+      storage.kv.put("settings", { timeZone: "America/Los_Angeles" });
       if (!brokenMode) setModule(storage, "team", false, admin.id, morning);
       const { sql } = storage;
       sql.exec(
         "INSERT INTO sessions (id, config) VALUES ('sh1', ?)",
         JSON.stringify({
           id: "sh1",
-          startsAt,
+          startsAt: opening,
           description: "Tuesday",
           capacity: 5,
           channelId: "100000000000000777",
@@ -440,9 +442,10 @@ describe("personal ice in Calendar", () => {
           actor.id,
         );
     });
-    const bookings = () =>
+    const bookings = (date = day) =>
       workshop().player(member, "schedule", {
-        ...range,
+        from: date,
+        to: date,
         types: "sharpening",
         userId: other.id,
       }) as Promise<PlayerSchedule>;
@@ -450,9 +453,33 @@ describe("personal ice in Calendar", () => {
     expect(view).toMatchObject({
       teams: [],
       arenas: [],
-      items: [{ type: "sharpening", slot: 2, sessionId: "sh1" }],
+      items: [
+        {
+          type: "sharpening",
+          slot: 2,
+          sessionId: "sh1",
+          startsAt: opening + 5 * 60,
+        },
+      ],
     });
     expect(view).not.toHaveProperty("gameDay");
+    expect((await bookings(monday)).items).toEqual([]);
+    await store(({ sql }) => {
+      sql.exec("UPDATE reservations SET slot = 4 WHERE user_id = ?", member.id);
+    });
+    expect((await bookings()).items).toMatchObject([
+      { slot: 5, startsAt: opening + 20 * 60 },
+    ]);
+    await store(({ sql }) => {
+      sql.exec(
+        "UPDATE reservations SET hollow_change = 1 WHERE user_id = ?",
+        member.id,
+      );
+    });
+    expect((await bookings()).items).toEqual([]);
+    expect((await bookings(monday)).items).toMatchObject([
+      { slot: 5, startsAt: opening },
+    ]);
     await runInDurableObject(workshop(), async (instance, { storage }) => {
       for (const view of [
         "home",
