@@ -432,10 +432,17 @@ const template = readFileSync(join(DIR, "layout.html"), "utf8");
 const css = readFileSync(join(DIR, "docs.css"), "utf8");
 const discord = readFileSync(join(DIR, "discord.css"), "utf8");
 const script = readFileSync(join(DIR, "docs.js"), "utf8");
-const localFonts = (css) => css.replaceAll("./fonts/", "/fonts/");
+// The Guide already opts the full document into the same published styles.
+// Keep the guard on universal and pseudo selectors that can match html itself.
+if (!/<html\b[^>]*\bdata-sharpen-ui\b/.test(template))
+  throw new Error("The Guide root must opt into SharpenUI");
+const guideStyles = (css) =>
+  css
+    .replaceAll("./fonts/", "/fonts/")
+    .replace(/:where\(\[data-sharpen-ui\]\) (?=[.a-z])/g, "");
 // Static articles use the package's tokens, base rules, header and controls.
 // Drop unattached rules for overlays, selections, toasts and other live controls.
-const articleStyles = postcss.parse(localFonts(ui.stylesFor(new Set())));
+const articleStyles = postcss.parse(guideStyles(ui.stylesFor(new Set())));
 articleStyles.walkAtRules("layer", (layer) => {
   if (!["components", "features"].includes(layer.params)) return;
   layer.walkRules((rule) => {
@@ -525,7 +532,7 @@ for (const page of pages) {
       page.group === "none" ? '<meta name="robots" content="noindex">\n' : "",
     style: compact(
       [
-        dev ? localFonts(page.styles) : articleStyles.toString(),
+        dev ? guideStyles(page.styles) : articleStyles.toString(),
         css,
         body.includes('class="dc') && discord,
         shown.size && iceStyles,
