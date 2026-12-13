@@ -98,7 +98,8 @@ function watch(figure: Figure, manual = false) {
     }
     stage.classList.add("primed");
     observer = new IntersectionObserver(
-      ([entry]) => {
+      (entries) => {
+        const entry = entries.at(-1);
         if (
           entry?.isIntersecting &&
           entry.intersectionRatio >= 0.29 &&
