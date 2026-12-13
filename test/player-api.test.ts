@@ -1164,6 +1164,58 @@ describe("Player app fields", () => {
     expect(me.stats[0]?.line).toMatchObject({ games: 2, goals: 2, pim: 8 });
   });
 
+  it("distinguishes a late In without a published spot from a scratch, spare and waitlist", async () => {
+    await seed();
+    const now = la("2026-12-18", "18:22");
+    const id = await addGame(now + 38 * 60);
+    const publish = (slot?: string) =>
+      inServer((sql) => {
+        const slots = [{ slot: "L1C", personId: "mate", rankUsed: 1 }];
+        if (slot) slots.push({ slot, personId: "me", rankUsed: 1 });
+        sql.exec(
+          "INSERT OR REPLACE INTO rosters (game_id,state,published_slots,updated_at) VALUES (?, 'published', ?, 0)",
+          id,
+          JSON.stringify(slots),
+        );
+      });
+    const game = async () => (await home(now)).hero?.game;
+    await publish();
+    expect(await game()).toMatchObject({
+      mine: null,
+      spot: null,
+      waitlist: null,
+    });
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO availability (game_id,person_id,status,set_by,set_at,first_set_at,source) VALUES (?, 'me', 'in', 'me', 1, 1, 'web')",
+        id,
+      );
+    });
+    expect(await game()).toMatchObject({
+      mine: { status: "in" },
+      spot: "No published spot",
+      waitlist: null,
+    });
+    expect(await read("game", now, undefined, { id })).toMatchObject({
+      game: { spot: "No published spot" },
+      hero: { lineup: null },
+      runningLate: true,
+    });
+    for (const [slot, word] of [
+      ["SC1", "You're out of the lineup"],
+      ["S1", "You're a spare"],
+      ["UN1", "Your spot is not set yet"],
+      ["L1W1", "You're on Line 1 · Wing"],
+    ] as const) {
+      await publish(slot);
+      expect((await game())?.spot).toBe(word);
+    }
+    await inServer((sql) => {
+      sql.exec("UPDATE availability SET wait_seq = 1 WHERE game_id = ?", id);
+    });
+    expect(await game()).toMatchObject({ spot: null, waitlist: { place: 1 } });
+  });
+
   it("the hero shows my line, line mates and goalie from a published lineup only", async () => {
     await seed();
     await inServer((sql) => {

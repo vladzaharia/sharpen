@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
   A_MANAGER,
+  NO_PUBLISHED_SPOT,
   PHONE_AT,
   PHONE_CLEARED,
   PHONE_CLEARED_LINE,
@@ -237,7 +238,12 @@ export function spotLine(
   const awaiting = "Your spot is not set yet";
   if (spot === undefined) return awaiting;
   const now = changed ? "now " : "";
-  if (!spot) return `${icon("roster_scratch")}You're out of the lineup`;
+  // Only a lineup change establishes that a missing spot was removed.
+  // A late In or a move off the waitlist can follow the last publication.
+  if (!spot)
+    return changed
+      ? `${icon("roster_scratch")}You're out of the lineup`
+      : NO_PUBLISHED_SPOT;
   const n = slotLine(spot.slot);
   const position = slotPosition(spot.slot);
   switch (slotKind(spot.slot)) {
