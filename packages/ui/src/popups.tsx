@@ -179,6 +179,9 @@ export function Popover({
   label,
   trigger,
   anchor,
+  openOnHover,
+  delay,
+  closeDelay,
   open,
   defaultOpen,
   onOpenChange,
@@ -193,9 +196,18 @@ export function Popover({
   initialFocus?: boolean | Anchor;
   finalFocus?: boolean | Anchor;
 } & (
-    | { trigger: ReactElement; anchor?: never }
+    | {
+        trigger: ReactElement;
+        anchor?: never;
+        openOnHover?: boolean;
+        delay?: number;
+        closeDelay?: number;
+      }
     | {
         trigger?: never;
+        openOnHover?: never;
+        delay?: never;
+        closeDelay?: never;
         anchor: Anchor;
         open: boolean;
         onOpenChange: (open: boolean) => void;
@@ -209,7 +221,15 @@ export function Popover({
       onOpenChange={onOpenChange}
       modal={false}
     >
-      {trigger && <BasePopover.Trigger render={trigger} ref={button} />}
+      {trigger && (
+        <BasePopover.Trigger
+          render={trigger}
+          ref={button}
+          openOnHover={openOnHover}
+          delay={delay}
+          closeDelay={closeDelay}
+        />
+      )}
       <BasePopover.Portal>
         <BasePopover.Positioner
           {...position}
