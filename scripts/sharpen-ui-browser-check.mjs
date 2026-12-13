@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { build } from "esbuild";
+import { unzipSync } from "fflate";
 import { chromium, firefox, webkit } from "playwright";
 import { articlePath, resources } from "../packages/ui/llms.mjs";
+import ui from "../packages/ui/package.json" with { type: "json" };
 import { publicUrl } from "../src/hosts.ts";
 import { articles, names } from "../web/docs/development/catalog.ts";
 import { check as actions } from "./sharpen-ui/actions.mjs";
@@ -69,6 +72,10 @@ const preview = new URL(
 );
 const url = (path) => new URL(publicUrl(path, preview.origin), preview);
 const guide = url(resources.guide);
+const archiveName = `sharpen-ui-${ui.version}.tgz`;
+const starterName = `sharpen-ui-starter-${ui.version}.zip`;
+const examplePath = ({ file }) =>
+  join(import.meta.dirname, "../web/docs/development/examples", file);
 const requestedEngine = process.env.SHARPEN_BROWSER || "chromium";
 const engine = [chromium, firefox, webkit].find(
   (candidate) => candidate.name() === requestedEngine,
@@ -112,13 +119,7 @@ async function checkReference(page, response, { key, examples }) {
   if (key === "setup") await checkPackage(page);
   const markdown = await examplesMarkdown(page);
   for (const example of examples) {
-    const source = await readFile(
-      new URL(
-        `../web/docs/development/examples/${example.file}`,
-        import.meta.url,
-      ),
-      "utf8",
-    );
+    const source = await readFile(examplePath(example), "utf8");
     assert.equal(
       await page.locator(`#code-${example.id}`).textContent(),
       source,
@@ -137,12 +138,7 @@ async function checkPackage(page) {
     .locator('link[rel="alternate"][type="text/markdown"]')
     .getAttribute("href");
   assert.equal(new URL(article, guide).href, url(resources.examples).href);
-  for (const [path, type] of [
-    [resources.examples, /^text\/markdown/],
-    [resources.instructions, /^text\/markdown/],
-    [resources.index, /^text\/plain/],
-    [resources.archive, /^application\/(?:gzip|x-gzip|octet-stream)/],
-  ]) {
+  const get = async (path, type, name) => {
     const href = url(path).href;
     assert.equal(
       await links
@@ -155,9 +151,95 @@ async function checkPackage(page) {
     );
     const resource = await page.request.get(href, { maxRedirects: 0 });
     assert.equal(resource.status(), 200, href);
-    assert.match(resource.headers()["content-type"], type);
+    const headers = resource.headers();
+    assert.match(headers["content-type"], type);
+    const bytes = await resource.body();
+    if (!name) return bytes;
+    assert.equal(
+      headers["content-disposition"],
+      `attachment; filename="${name}"`,
+    );
+    assert.equal(
+      headers["content-digest"],
+      `sha-256=:${createHash("sha256").update(bytes).digest("base64")}:`,
+      name,
+    );
+    return bytes;
+  };
+  const markdown = await get(resources.examples, /^text\/markdown/);
+  reference = markdown.toString("utf8");
+  await get(resources.instructions, /^text\/markdown/);
+  await get(resources.index, /^text\/plain/);
+  const archive = await get(
+    resources.archive,
+    /^application\/(?:gzip|x-gzip|octet-stream)/,
+    archiveName,
+  );
+  const starter = await get(
+    resources.starter,
+    /^application\/zip$/,
+    starterName,
+  );
+  await checkStarter(unzipSync(starter), archive);
+}
+
+async function checkStarter(files, archive) {
+  const text = (file) => {
+    assert(files[file]?.length, `Starter ZIP missing ${file}`);
+    return Buffer.from(files[file]).toString("utf8");
+  };
+  assert(
+    files[archiveName] && archive.equals(files[archiveName]),
+    `Starter ZIP must contain the same ${archiveName}`,
+  );
+  for (const file of ["AGENTS.md", "llms.txt", "tsconfig.json"]) text(file);
+  assert.match(
+    text("index.html"),
+    /<script\b[^>]*\bsrc=["'](?:\.?\/)?examples\/main\.tsx["']/,
+  );
+  const project = JSON.parse(text("package.json"));
+  assert.equal(project.private, true);
+  assert.equal(project.dependencies["@sharpen/ui"], `file:./${archiveName}`);
+  for (const name of ["@types/react", "@types/react-dom", "typescript", "vite"])
+    assert(project.devDependencies?.[name], `Starter ZIP needs ${name}`);
+
+  const examples = articles.flatMap((article) => article.examples);
+  assert.equal(
+    Object.keys(files).filter((file) => file.endsWith(".tsx")).length,
+    examples.length,
+    "Starter ZIP example count",
+  );
+  for (const example of examples) {
+    const path = `examples/${example.file}`;
+    assert.equal(
+      text(path),
+      await readFile(examplePath(example), "utf8"),
+      path,
+    );
+  }
+  // Inspect the local examples without executing the ZIP or resolving
+  // imports from the package's own dependencies.
+  const { metafile } = await build({
+    entryPoints: examples.map(examplePath),
+    outdir: "out",
+    write: false,
+    metafile: true,
+  });
+  for (const { entryPoint, imports } of Object.values(metafile.outputs)) {
+    for (const { path } of imports) {
+      if (path.startsWith(".")) continue;
+      const name = path
+        .split("/")
+        .slice(0, path.startsWith("@") ? 2 : 1)
+        .join("/");
+      assert(
+        project.dependencies[name],
+        `${entryPoint} needs ${name} in Starter ZIP dependencies`,
+      );
+    }
   }
 }
+
 async function checkHeaderClearance(page) {
   const { height, padding } = await page
     .locator("header.top")
@@ -330,13 +412,22 @@ async function checkSource(page) {
   });
 }
 
-async function checkInstall(page) {
+async function checkInstall(page, scripts) {
+  for (const [name, path] of [
+    [`Download ${ui.version}`, resources.archive],
+    ["Starter ZIP", resources.starter],
+  ]) {
+    const link = page.getByRole("link", { name, exact: true });
+    assert(await link.isVisible(), name);
+    assert.equal(
+      await link.evaluate((a) => a.hasAttribute("download") && a.href),
+      url(path).href,
+      name,
+    );
+  }
   const entry = await page.locator("#dependency").textContent();
-  const archive = await page.locator(".kit-files a[download]").textContent();
-  assert.equal(
-    entry,
-    `"@sharpen/ui": "file:./sharpen-ui-${archive.replace("Download ", "")}.tgz"`,
-  );
+  assert.equal(entry, `"@sharpen/ui": "file:./${archiveName}"`);
+  if (!scripts) return;
   // A late refusal from the previous copy must leave the newer result alone.
   await page.evaluate(() => {
     window.delayCopy = true;
@@ -636,6 +727,7 @@ try {
       if (!scripts) {
         await checkReference(page, response, article);
         if (key === "setup") {
+          await checkInstall(page, scripts);
           assert.equal(await page.locator(".kit-find").isVisible(), false);
         }
         assert.equal(await page.locator("button[commandfor]").count(), 0);
@@ -653,7 +745,7 @@ try {
           });
         }
         if (key === "setup") {
-          await checkInstall(page);
+          await checkInstall(page, scripts);
           await checkDirectory(page);
         } else
           await checks[key]({
