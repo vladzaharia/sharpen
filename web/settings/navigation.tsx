@@ -78,7 +78,15 @@ function SettingsLink({
             ? "settings-sharpening"
             : entry.part === "league"
               ? "settings-teams"
-              : undefined
+              : entry.section === "roles"
+                ? "office-server-roles"
+                : entry.section === "channels"
+                  ? "office-server-channels"
+                  : entry.section === "ice-times"
+                    ? entry.part === "rinks"
+                      ? "office-ice-rinks"
+                      : "office-ice-posts"
+                    : undefined
       }
     >
       {rail ? (

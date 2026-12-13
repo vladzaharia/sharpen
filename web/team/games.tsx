@@ -22,6 +22,7 @@ import {
   useSessionClock,
   withServerClock,
 } from "../session-clock";
+import { useTourPlan } from "../tour/context";
 import {
   Button,
   Empty,
@@ -298,6 +299,21 @@ function Games({
   // Name the team on a row only when several teams are in view.
   const today = gameDateTime(now, data.timeZone).toPlainDate().toString();
   const oneTeam = Boolean(team) || data.teams.length === 1;
+  useTourPlan(
+    "officeGames",
+    pending
+      ? undefined
+      : {
+          subject: nextId || "calendar",
+          steps: !data.teams.length
+            ? ["office-no-team"]
+            : !hasGames
+              ? ["games-add"]
+              : nextId
+                ? ["office-game-dates", "office-next-game", "office-game-facts"]
+                : ["office-game-dates"],
+        },
+  );
   if (data.teams.length === 0)
     return (
       <>
@@ -308,6 +324,7 @@ function Games({
               <Link
                 className="button"
                 to="/teams"
+                data-tour="office-no-team"
                 search={scopedSearch({}, guild)}
               >
                 Teams
@@ -582,7 +599,6 @@ function GameRow({
   const room = lockerRoomName(game.locker_room);
   return (
     <ListRow
-      tour={next ? "office-next-game" : undefined}
       className={[
         next ? "list-row--next" : "",
         calledOff ? "list-row--cancelled" : "",
@@ -625,6 +641,7 @@ function GameRow({
       }
       open={
         <Link
+          data-tour={next ? "office-next-game" : undefined}
           to="/games/$gameId"
           params={{ gameId: game.id }}
           search={gameSearch(filters, guild)}

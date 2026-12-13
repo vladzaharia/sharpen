@@ -66,6 +66,7 @@ export function ModulesSection({ data }: { data: ManagerSettings }) {
       <div
         className="setting-list settings-switches"
         data-tour="settings-modules"
+        data-tour-control=".module-toggle:has(:enabled)"
       >
         {MODULES.map(({ id }) => (
           <ModuleToggle

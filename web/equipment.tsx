@@ -21,6 +21,7 @@ import { hollows as hollowsPage } from "./navigation";
 import { grindPaths } from "./routes";
 import { WorkControls, WorkStyles } from "./sharpening";
 import { plural } from "./team-badges";
+import { useTourPlan } from "./tour/context";
 import {
   Button,
   ConfirmDialog,
@@ -150,6 +151,26 @@ function HollowInventory({ data }: { data: Dashboard }) {
       : action && ringChanged(action, data, selected);
   const refresh = useDashboardRefresh(() => choose());
   const owned = data.hollows.filter((item) => item.enabled);
+  useTourPlan(
+    "officeRing",
+    grind
+      ? undefined
+      : stale || !data.hollows.length
+        ? { steps: [] }
+        : {
+            subject: [
+              data.equipment.epoch,
+              ...owned.map(
+                (ring) => `${ring.id}:${ring.generation}:${remaining(ring)}`,
+              ),
+            ].join("/"),
+            steps: [
+              ...(owned.length ? ["office-ring-cycles"] : []),
+              "hollows-availability",
+              "office-common-hollows",
+            ],
+          },
+  );
   function choose(next?: RingAction) {
     write.reset();
     setAction(
@@ -406,7 +427,11 @@ function HollowInventory({ data }: { data: Dashboard }) {
               {action.kind === "availability" && (
                 <>
                   <fieldset className="stack">
-                    <legend>Common hollows</legend>
+                    <legend
+                      data-tour={grind ? undefined : "office-common-hollows"}
+                    >
+                      Common hollows
+                    </legend>
                     <RingChoices
                       rings={catalog.filter((ring) => ring.common)}
                       catalog={catalog}

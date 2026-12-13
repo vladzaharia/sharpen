@@ -52,7 +52,7 @@ const optionsOf = (own: Record<string, unknown> | undefined, id: string) => {
 
 export type GroupView = {
   title?: string;
-  tour?: string;
+  part?: "area" | "rinks" | "schedule" | "destinations" | "restricted";
   fields: readonly SectionField[];
 };
 
@@ -357,6 +357,7 @@ export function SettingsForm({
       <Form
         id={formId}
         className="settings-groups"
+        data-tour-silent={dirty || busy ? "" : undefined}
         onSubmit={(event) => {
           event.preventDefault();
           if (busy || !dirty || stale) return;
@@ -371,14 +372,35 @@ export function SettingsForm({
             ? "setting-list"
             : section.id === "time"
               ? "form-grid settings-time"
-              : group.tour === "office-ice-schedule"
+              : group.part === "schedule"
                 ? "form-grid settings-schedule"
                 : "form-grid";
           return (
             <section
               key={group.rows[0]?.field.id}
               className="settings-group"
-              data-tour={group.tour}
+              data-tour={
+                group.part === "area"
+                  ? "office-ice-area"
+                  : group.part === "rinks"
+                    ? "office-ice-follow"
+                    : group.part === "schedule"
+                      ? "office-ice-schedule"
+                      : group.part === "destinations"
+                        ? "office-ice-destinations"
+                        : group.part === "restricted"
+                          ? "office-access-limited"
+                          : undefined
+              }
+              data-tour-control={
+                group.part === "rinks"
+                  ? "legend"
+                  : group.part === "destinations"
+                    ? ".setting-value"
+                    : group.part === "area" || group.part === "schedule"
+                      ? '[role="combobox"]'
+                      : undefined
+              }
             >
               {group.title && <h2>{group.title}</h2>}
               <div className={fields}>
