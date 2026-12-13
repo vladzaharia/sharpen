@@ -830,6 +830,12 @@ try {
             `${size} ${state}: time or score`,
           );
           await page.getByText("Locker room 3").waitFor();
+          await page.getByText("Dark jersey").waitFor();
+          await page.getByText("Home · Kirkland Rink 2").waitFor();
+          assert.doesNotMatch(
+            await page.locator(".game-toolbar").textContent(),
+            /\b(Home|Away)\b/,
+          );
           await shot("page");
           if (enter) {
             // The shared result form: both score fields, how it ended, Save in the footer, nothing wider than the screen.

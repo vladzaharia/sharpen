@@ -202,11 +202,6 @@ function GameView({ data, now }: { data: Game; now: number }) {
     data.kind === "scrimmage" || data.kind === "playoff"
       ? KINDS[data.kind]
       : null,
-    data.home == null || data.kind === "practice"
-      ? null
-      : data.home
-        ? "Home"
-        : "Away",
     data.season,
   ]
     .filter(Boolean)
@@ -467,6 +462,7 @@ export function GameSummary({
       rink={data.rink}
       lockerRoom={data.locker_room}
       jersey={data.jersey}
+      keepGear
       facts={facts}
       under={
         matchup.state === "scheduled" && data.previous_starts_at !== null

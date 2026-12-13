@@ -14,6 +14,8 @@ type MatchupProps = {
   rink?: string | null;
   lockerRoom?: string | null;
   jersey?: string | null;
+  /** Administrative records retain the original room and jersey after play. */
+  keepGear?: boolean;
   facts?: readonly Fact[];
   under?: ReactNode;
   heading?: "h1" | "h2";
@@ -207,7 +209,12 @@ export function GameHero(props: GameHeroProps) {
   const facts: Fact[] = [];
   if (venue) facts.push({ icon: MapPin, text: venue });
   if (timing?.resultTime) facts.push({ icon: Clock3, text: timing.resultTime });
-  if (!timing || timing.stage === "scheduled" || timing.stage === "started") {
+  if (
+    props.keepGear ||
+    !timing ||
+    timing.stage === "scheduled" ||
+    timing.stage === "started"
+  ) {
     if (lockerRoom?.trim())
       facts.push({ icon: DoorOpen, text: lockerRoomName(lockerRoom) });
     if (jersey === "dark" || jersey === "light") {
