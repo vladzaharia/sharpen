@@ -44,9 +44,15 @@
   .game-days .button {
     gap: var(--space-sm);
   }
+  .office-games > .pagination {
+    justify-content: center;
+  }
   .game-total {
     color: var(--muted);
     font-weight: var(--weight-strong);
+  }
+  .game-days[aria-busy] .game-total {
+    visibility: hidden;
   }
   .game-days [aria-pressed="true"] .game-total {
     color: var(--accent-ink);

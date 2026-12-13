@@ -831,11 +831,16 @@ export function readableTeams(sql: Sql, who: Who): string[] {
   return who.access.manager ? ids : ids.filter((id) => mayWrite(who, id));
 }
 
+const GAME_LIMIT = 300;
+const CALENDAR_PAGE = 50;
+
 export type GameFilter = {
   team?: string;
   /** The season reference; empty for manual games only. */
   season?: string;
   when?: "upcoming" | "past";
+  /** Front Office uses season keys and includes manual games with every season. */
+  calendar?: { page: number; q: string };
 };
 
 const withSettings = (sql: Sql, game: GameRow) => ({
@@ -844,18 +849,22 @@ const withSettings = (sql: Sql, game: GameRow) => ({
   settings: gameSettings(sql, game.team_id),
 });
 
+function gameScope(teams: string[], who: Who, team?: string) {
+  if ((team && !teams.includes(team)) || (!teams.length && !who.access.manager))
+    throw new InputError(
+      "Only a Captain, an Alternate or a manager can see games.",
+    );
+  return team ? [team] : teams;
+}
+
+const gameRow = (game: GameRow) => ({
+  ...game,
+  edited: JSON.parse(game.edited) as string[],
+});
+
 /** `/api/team/games` (design 15.6). Archived games stay out of the default view. */
 export function listGames(sql: Sql, who: Who, now: number, filter: GameFilter) {
-  const teams = readableTeams(sql, who);
-  if (filter.team && !teams.includes(filter.team))
-    throw new InputError(
-      "Only a Captain, an Alternate or a manager can see games.",
-    );
-  if (!teams.length && !who.access.manager)
-    throw new InputError(
-      "Only a Captain, an Alternate or a manager can see games.",
-    );
-  const scope = filter.team ? [filter.team] : teams;
+  const scope = gameScope(readableTeams(sql, who), who, filter.team);
   const where = [`team_id IN (${scope.map(() => "?").join(",")})`];
   const values: (string | number)[] = [...scope];
   if (filter.season !== undefined) {
@@ -870,11 +879,11 @@ export function listGames(sql: Sql, who: Who, now: number, filter: GameFilter) {
   }
   return sql
     .exec<GameRow>(
-      `SELECT * FROM games WHERE ${where.join(" AND ")} ORDER BY starts_at ${filter.when === "past" ? "DESC" : "ASC"}, id LIMIT 300`,
+      `SELECT * FROM games WHERE ${where.join(" AND ")} ORDER BY starts_at ${filter.when === "past" ? "DESC" : "ASC"}, id LIMIT ${GAME_LIMIT}`,
       ...values,
     )
     .toArray()
-    .map((game) => ({ ...game, edited: JSON.parse(game.edited) as string[] }));
+    .map(gameRow);
 }
 
 type TimeSettings = {
@@ -1114,10 +1123,139 @@ export function failedGamePosts(sql: Sql): { id: string }[] {
     .toArray();
 }
 
+type GameSeason = Pick<GameRow, "provider" | "league_ref" | "season_ref">;
+
+const keyOf = (game: GameSeason) =>
+  game.season_ref && `${game.provider}:${game.league_ref}:${game.season_ref}`;
+
+function gameSeasons(seasons: SeasonRow[], rows: GameSeason[]) {
+  const used = new Set(rows.map(keyOf));
+  const shown = seasons.filter((season) => used.has(seasonKey(season)));
+  const active = shown.find((season) => season.started_at) ?? shown[0];
+  return { shown, active };
+}
+
+/** Small calendars keep instant local filtering. For bigger clubs we only hydrate
+ * the visible page. Count both ranges from the same scoped cursor and use the
+ * browser's Unicode substring match, including literal SQL wildcard characters. */
+function calendarGames(
+  sql: Sql,
+  who: Who,
+  teamIds: string[],
+  now: number,
+  filter: GameFilter,
+  seasons: SeasonRow[],
+) {
+  const { calendar } = filter;
+  if (!calendar) return null;
+  const scope = gameScope(teamIds, who, filter.team);
+  const refs = sql
+    .exec<GameSeason & { games: number }>(
+      `SELECT provider,league_ref,season_ref,COUNT(*) AS games FROM games
+       WHERE archived_at IS NULL AND team_id IN (${teamIds.map(() => "?").join(",") || "NULL"})
+       GROUP BY provider,league_ref,season_ref`,
+      ...teamIds,
+    )
+    .toArray();
+  if (refs.reduce((n, r) => n + r.games, 0) <= GAME_LIMIT) return null;
+  const { shown, active } = gameSeasons(seasons, refs);
+  const only = shown[0];
+  const chooseSeason =
+    shown.length > 1 ||
+    Boolean(
+      only &&
+        refs.some((row) => row.season_ref && keyOf(row) !== seasonKey(only)),
+    );
+  const selected = chooseSeason
+    ? filter.season === undefined
+      ? active
+      : shown.find((row) => seasonKey(row) === filter.season)
+    : undefined;
+  const past = filter.when === "past";
+  const order = past ? "starts_at DESC, id DESC" : "starts_at, id";
+  const requested =
+    Number.isSafeInteger(calendar.page) && calendar.page > 0
+      ? calendar.page
+      : 1;
+  const needle = calendar.q.trim().toLowerCase();
+  const rows = sql.exec<Pick<GameRow, "id" | "ends_at" | "opponent" | "rink">>(
+    `SELECT id, ends_at, opponent, rink FROM games
+       WHERE archived_at IS NULL AND team_id IN (${scope.map(() => "?").join(",")})
+         ${selected ? "AND (season_ref IS NULL OR (provider = ? AND league_ref = ? AND season_ref = ?))" : ""}
+       ORDER BY ${order}`,
+    ...scope,
+    ...(selected
+      ? [selected.provider, selected.league_ref, selected.season_ref]
+      : []),
+  );
+  let upcoming = 0,
+    ended = 0;
+  let boundary: number | null = null;
+  let last: string[] = [];
+  let picked: string[] | undefined;
+  for (const game of rows) {
+    if (
+      needle &&
+      !game.opponent.toLowerCase().includes(needle) &&
+      !game.rink.toLowerCase().includes(needle)
+    )
+      continue;
+    const finished = game.ends_at < now;
+    if (finished) ended++;
+    else {
+      upcoming++;
+      boundary = Math.min(boundary ?? Infinity, game.ends_at + 1);
+    }
+    if (finished !== past) continue;
+    const index = (past ? ended : upcoming) - 1;
+    if (index % CALENDAR_PAGE === 0) {
+      last = [];
+      if (index / CALENDAR_PAGE + 1 === requested) picked = last;
+    }
+    last.push(game.id);
+  }
+  // Deletions between requests can remove the requested page. Return the last real one.
+  const ids = picked ?? last;
+  const games = ids.length
+    ? sql
+        .exec<GameRow>(
+          `SELECT * FROM games WHERE id IN (${ids.map(() => "?").join(",")}) ORDER BY ${order}`,
+          ...ids,
+        )
+        .toArray()
+        .map(gameRow)
+    : [];
+  const pages = Math.max(
+    1,
+    Math.ceil((past ? ended : upcoming) / CALENDAR_PAGE),
+  );
+  return {
+    games,
+    shown,
+    active,
+    page: {
+      number: Math.min(requested, pages),
+      pages,
+      upcoming,
+      past: ended,
+      boundary,
+      chooseSeason,
+    },
+  };
+}
+
 /** `/api/team/games` for the Games page: the games with what the list shows beside each, the teams the caller reads and the seasons. */
 export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
-  const games = listGames(sql, who, now, filter);
   const teamIds = readableTeams(sql, who);
+  const seasons = sql
+    .exec<SeasonRow>(
+      "SELECT * FROM league_seasons WHERE state != 'archived' AND removed_at IS NULL ORDER BY COALESCE(started_at, first_game_at, discovered_at) DESC",
+    )
+    .toArray();
+  const calendar = calendarGames(sql, who, teamIds, now, filter, seasons);
+  const games =
+    calendar?.games ?? listGames(sql, who, now, filter.calendar ? {} : filter);
+  const { shown, active } = calendar ?? gameSeasons(seasons, games);
   const teams = sql
     .exec<{
       id: string;
@@ -1147,21 +1285,10 @@ export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
       "held",
     );
   }
-  const seasons = sql
-    .exec<SeasonRow>(
-      "SELECT * FROM league_seasons WHERE state != 'archived' AND removed_at IS NULL ORDER BY COALESCE(started_at, first_game_at, discovered_at) DESC",
-    )
-    .toArray();
-  const keyOf = (
-    game: Pick<GameRow, "provider" | "league_ref" | "season_ref">,
-  ) =>
-    game.season_ref && `${game.provider}:${game.league_ref}:${game.season_ref}`;
-  const used = new Set(games.map(keyOf));
-  const shown = seasons.filter((season) => used.has(seasonKey(season)));
-  const active = shown.find((season) => season.started_at) ?? shown[0];
   return {
     manager: who.access.manager,
     now,
+    ...(calendar && { page: calendar.page }),
     teams: teams.map(({ channel_id: _, ...team }) => team),
     seasons: shown.map((season) => ({
       ref: seasonKey(season),

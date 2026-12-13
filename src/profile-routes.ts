@@ -429,6 +429,13 @@ export async function profileRoute(
           team,
           season: season ?? undefined,
           when: when === "upcoming" || when === "past" ? when : undefined,
+          calendar:
+            url.searchParams.get("calendar") === "1"
+              ? {
+                  page: Number(url.searchParams.get("page")),
+                  q: url.searchParams.get("q") ?? "",
+                }
+              : undefined,
         })),
         ...meta,
       });
