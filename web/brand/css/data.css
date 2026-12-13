@@ -40,6 +40,9 @@
       var(--font-display);
     letter-spacing: normal;
     word-spacing: normal;
+    /* Preserve fractional advances. Rounding each Linux glyph separately
+       can push a five-character score outside its reserved column. */
+    text-rendering: geometricPrecision;
     font-variant-numeric: tabular-nums;
     font-feature-settings: var(--clock-feature, normal);
     font-palette: inherit;
