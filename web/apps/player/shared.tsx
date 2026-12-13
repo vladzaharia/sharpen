@@ -855,10 +855,11 @@ export function AnswerBlock({
 
 /** Keep the confirmed version between the write and the following read. */
 export function useEventAnswerer(event: TeamEvent, saved?: () => void) {
-  const { isBusy, write } = useWrite();
+  const { isBusy, write, reload } = useWrite();
   const key = `event-${event.id}`;
   const [latest, setLatest] = useState<Actions["event-answer"]["result"]>();
   const ahead =
+    !event.cancelled &&
     latest?.answer.eventId === event.id &&
     latest.answer.version > (event.myAnswerVersion ?? -1)
       ? latest
@@ -876,6 +877,14 @@ export function useEventAnswerer(event: TeamEvent, saved?: () => void) {
     );
     if (!outcome.ok) {
       if (outcome.kind === "changed") setLatest(undefined);
+      // A closed event or lost membership can invalidate the entire page.
+      // A transport error keeps the same reply available for an exact retry.
+      if (
+        outcome.kind === "failed" &&
+        outcome.status &&
+        [400, 401, 403, 404].includes(outcome.status)
+      )
+        void reload();
       return;
     }
     setLatest(outcome.data);
@@ -1006,6 +1015,7 @@ export function TeamEventRow({
           <Badge>Cancelled</Badge>
         </span>
       )}
+      {!event.cancelled && tick >= event.endsAt && <span>Ended</span>}
       {event.note && <span>{event.note}</span>}
       {game && origin && (
         <GameDetailsLink

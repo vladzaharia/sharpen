@@ -23,12 +23,13 @@ import {
   type StreamItem,
 } from "./api";
 import { PlayerApp, usePlayerIdentity } from "./app";
+import { GameExtras, linkedEvents } from "./game-extras";
 import { GameDetailsLink } from "./game-link";
+import { GameReply } from "./game-reply";
 import { MatchContent, Matchup, PlayerPlace } from "./matchup";
 import { NoGames } from "./no-games";
 import {
   ClashLine,
-  GameAnswer,
   GameClock,
   GameStatusBadge,
   GuestGame,
@@ -109,7 +110,7 @@ function IceCard({ hero }: { hero: Hero }) {
         (row.reconfirm ? (
           <Reconfirm row={row} />
         ) : (
-          <GameAnswer value={value} busy={busy} answer={answer} />
+          <GameReply row={row} value={value} busy={busy} answer={answer} />
         ))}
       {!started && !row.guest && <ClashLine row={row} />}
       <div className="player-ice__summary">
@@ -302,9 +303,17 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
   const hero = data.hero;
   const featured = data.stream.find((item) => item.kind === "ask");
   const row = hero?.game ?? featured?.ask.game;
+  const related = new Set(
+    hero ? linkedEvents(hero).map((event) => event.id) : [],
+  );
   const acts = data.stream.filter(
     (item) =>
       item !== featured &&
+      !(
+        item.kind === "event" &&
+        (related.has(item.event.id) ||
+          !data.teams.some((team) => team.id === item.event.teamId))
+      ) &&
       !(
         row &&
         (item.kind === "game" ||
@@ -375,8 +384,9 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
       </ul>
     </section>
   );
-  const side = (duties || hasStream) && (
+  const side = (line || duties || hasStream) && (
     <div className="player-home__side">
+      {line}
       {duties}
       {activity}
       {last && (
@@ -401,35 +411,37 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
         className="player-home__decisions"
         personal={!!hero && !row.guest}
       >
-        {hero ? (
-          hero.stage === "final" ? (
-            <FinalCard row={row} />
+        <div className="player-home__game" key={row.id}>
+          {hero ? (
+            hero.stage === "final" ? (
+              <FinalCard row={row} />
+            ) : (
+              <IceCard hero={hero} />
+            )
           ) : (
-            <IceCard hero={hero} key={row.id} />
-          )
-        ) : (
-          featured && (
-            <section className="player-ice">
-              <SubReply row={row} ask={featured.ask} />
-              <GameLink row={row} />
-            </section>
-          )
-        )}
-        {hero && featured && (
-          <ul className="player-rows player-home__invitation">
-            {rows([featured])}
-          </ul>
-        )}
-        {line}
-        {!hasStream && hero?.stage === "far" && (
-          <Link
-            className="button button--secondary"
-            to={playerPaths.schedule}
-            search={playerSearch(guild)}
-          >
-            View calendar
-          </Link>
-        )}
+            featured && (
+              <section className="player-ice">
+                <SubReply row={row} ask={featured.ask} />
+                <GameLink row={row} />
+              </section>
+            )
+          )}
+          {hero && featured && (
+            <ul className="player-rows player-home__invitation">
+              {rows([featured])}
+            </ul>
+          )}
+          {hero && <GameExtras hero={hero} now={now} home />}
+          {!hasStream && hero?.stage === "far" && (
+            <Link
+              className="button button--secondary"
+              to={playerPaths.schedule}
+              search={playerSearch(guild)}
+            >
+              View calendar
+            </Link>
+          )}
+        </div>
         {side}
       </MatchContent>
     </div>
@@ -443,19 +455,31 @@ export function HomePage() {
   const scope = useWorkspace();
   const { guild } = scope;
   const teamOn = moduleOn(scope, "team");
-  const home = useQuery({ ...homeQuery(guild), enabled: teamOn });
+  const home = useQuery({
+    ...homeQuery(guild),
+    enabled: teamOn,
+    refetchOnMount: "always",
+    refetchInterval: (query) => (query.state.data?.hero ? 20_000 : false),
+  });
   if (!teamOn) return <PersonalHome />;
+  const read =
+    home.isSuccess && home.isFetchedAfterMount && home.data.guildId === guild
+      ? home.data
+      : undefined;
   const hasMatchup =
-    home.data?.hero || home.data?.stream.some((item) => item.kind === "ask");
+    read?.hero || read?.stream.some((item) => item.kind === "ask");
   return (
     <PlayerApp title="Home" fullBleed={!!hasMatchup && !home.isError}>
-      {home.isPending ? (
+      {home.isError || home.isPaused || (home.isFetchedAfterMount && !read) ? (
+        <Failure
+          error={home.error ?? new Error("Home unavailable.")}
+          retry={() => void home.refetch()}
+        />
+      ) : !read ? (
         <PlayerLoading />
-      ) : home.isError ? (
-        <Failure error={home.error} retry={() => void home.refetch()} />
       ) : (
-        <GameClock value={home.data.serverClock}>
-          <HomeBody data={home.data} />
+        <GameClock value={read.serverClock}>
+          <HomeBody key={guild} data={read} />
         </GameClock>
       )}
     </PlayerApp>

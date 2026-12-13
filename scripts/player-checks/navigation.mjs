@@ -366,6 +366,8 @@ export default async function ({ browser, origin, output }) {
       const box = await trigger.boundingBox();
       assert.ok(box.width >= 44 && box.height >= 44);
     }
+    // The Home refresh reads the server clock as the page clock advances.
+    home.now = PINNED_NOW + 60;
     await page.clock.fastForward(60_000);
     await page.getByText("In 37 min", { exact: true }).waitFor();
     assert.equal(
