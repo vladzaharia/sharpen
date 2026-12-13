@@ -58,6 +58,7 @@ export function HomeFrame({
   title,
   counts,
   team,
+  themeTeamId,
   teamLoading,
   today,
   back,
@@ -66,6 +67,7 @@ export function HomeFrame({
   title: string;
   counts?: Pick<TeamHome, "players" | "subs">;
   team?: Today["teams"][number];
+  themeTeamId?: string | null;
   teamLoading?: boolean;
   today?: Today;
   back?: GameBack;
@@ -79,6 +81,7 @@ export function HomeFrame({
       header={
         <GameHeader
           team={team}
+          themeTeamId={themeTeamId}
           teamLoading={teamLoading}
           counts={counts}
           today={today}

@@ -53,8 +53,9 @@
     font-stretch: 68%;
   }
   .jersey-disc--me {
-    background: var(--accent);
-    color: var(--inverse);
+    background: var(--primary);
+    border: 1px solid var(--primary-edge);
+    color: var(--primary-ink);
   }
   .jersey-disc--notMarked:not(.jersey-disc--me),
   .jersey-disc--gap {
@@ -479,6 +480,7 @@
     min-block-size: var(--control-height);
     min-inline-size: 0;
     padding: 0.45rem 0.25rem;
+    border: 1px solid transparent;
     border-radius: var(--radius-control);
     color: color-mix(in srgb, var(--ink), var(--muted) 55%);
     font-size: var(--text-action);
@@ -506,8 +508,9 @@
     opacity: 0;
   }
   .answer-control__segment.is-chosen {
-    background: var(--accent);
-    color: var(--inverse);
+    background: var(--primary);
+    border: 1px solid var(--primary-edge);
+    color: var(--primary-ink);
     font-weight: 745;
   }
   .answer-control__segment:has(:focus-visible) {
@@ -515,7 +518,9 @@
     outline-offset: 1px;
   }
   .answer-control__segment:has(:disabled) {
-    opacity: 0.5;
+    color: var(--muted);
+    background: var(--raised);
+    border: 1px dashed var(--line-strong);
     cursor: not-allowed;
   }
   @media (hover: hover) {

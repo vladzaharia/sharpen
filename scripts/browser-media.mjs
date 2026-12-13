@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import {
-  APP_ACCENT,
+  APP_MARK_ACCENTS,
   APP_NAMES,
   APP_THEME,
   interfaceMarkPath,
@@ -313,10 +313,10 @@ export async function assertAppHeader(page, team) {
   assert.equal(await mark.getAttribute("src"), interfaceMarkPath(app, "snow"));
   assert.equal(
     await header.evaluate((node) =>
-      getComputedStyle(node).getPropertyValue("--accent").trim(),
+      getComputedStyle(node).getPropertyValue("--primary").trim(),
     ),
-    APP_ACCENT,
-    "Product marks keep the shared action colour separate",
+    APP_MARK_ACCENTS[app].snow,
+    "Primary controls use the current product color by default",
   );
   assert.ok(
     await mark.evaluate(async (node) => {

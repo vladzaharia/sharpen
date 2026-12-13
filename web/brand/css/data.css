@@ -266,8 +266,10 @@
   }
   @media (hover: hover) {
     button.rink-slot:hover :is(.jersey-disc, .rink-open) {
-      background: var(--accent);
-      color: var(--inverse);
+      background: var(--primary);
+      outline: 1px solid var(--primary-edge);
+      outline-offset: -1px;
+      color: var(--primary-ink);
     }
   }
   @container rink (width < 24rem) {

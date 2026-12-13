@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { contrastingInk, isColor } from "../../src/core/theme";
 
 export type CrestSize = 22 | 32 | 48 | 56;
 
@@ -16,21 +17,6 @@ export function clubCrest(team: {
   color?: string | null;
 }): CrestTeam {
   return { name: team.name, logoUrl: team.logo, colour: team.color };
-}
-
-/** A real team colour can be very dark or very light. Compare in linear
- * space so green and blue plates get legible initials too. */
-function crestInk(colour: string) {
-  const linear = (offset: number) => {
-    const channel = Number.parseInt(colour.slice(offset, offset + 2), 16) / 255;
-    return channel <= 0.04045
-      ? channel / 12.92
-      : ((channel + 0.055) / 1.055) ** 2.4;
-  };
-  const light = 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5);
-  // Choose whichever gives greater contrast. The two extremes guarantee
-  // at least 4.5:1 even for colours midway between the theme’s foregrounds.
-  return (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? "#000" : "#fff";
 }
 
 function CrestImage({
@@ -64,8 +50,7 @@ function CrestImage({
         className="crest"
       />
     );
-  const colour =
-    team.colour && /^#[0-9a-f]{6}$/i.test(team.colour) ? team.colour : null;
+  const colour = isColor(team.colour) ? team.colour : null;
   const letters =
     team.initials?.trim() ||
     name
@@ -94,7 +79,7 @@ function CrestImage({
         x="20"
         y="26"
         fontSize={initials.length > 1 ? 18 : 22}
-        fill={colour ? crestInk(colour) : "var(--snow)"}
+        fill={colour ? contrastingInk(colour) : "var(--snow)"}
       >
         {initials}
       </text>

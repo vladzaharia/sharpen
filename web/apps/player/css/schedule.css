@@ -298,9 +298,10 @@
     text-underline-offset: 3px;
   }
   .sched-cell[aria-pressed="true"] {
-    background: var(--accent);
+    background: var(--primary);
+    border: 1px solid var(--primary-edge);
     font-weight: var(--weight-strong);
-    color: var(--inverse);
+    color: var(--primary-ink);
   }
   .sched-cell[aria-current="date"][aria-pressed="true"] .sched-cell__n {
     color: inherit;
