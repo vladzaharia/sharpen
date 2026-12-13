@@ -31,6 +31,7 @@ import {
 } from "../../../../src/copy";
 import { type ServerClock, serverNowMs } from "../../../session-clock";
 import { Segmented } from "../../../team/segmented";
+import { useTourPlan } from "../../../tour/context";
 import { Badge, Button, Empty, Failure, Pending, Sheet } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
 import { readFailure, useGameRead } from "../data";
@@ -81,6 +82,7 @@ export function FindSubPanel({
   kind,
   position,
   placement,
+  goalieVacancy,
   onClose,
 }: {
   guild: string;
@@ -92,6 +94,7 @@ export function FindSubPanel({
   position: string | null;
   onClose?: () => void;
   placement?: (personId: string) => ReactNode;
+  goalieVacancy?: boolean;
 }) {
   const scope = useSearch({ strict: false });
   const online = useOnline();
@@ -122,44 +125,13 @@ export function FindSubPanel({
     return () => clearTimeout(timer);
   }, [busy]);
 
-  const surface = (children: ReactNode, footer?: ReactNode) =>
-    onClose ? (
-      <Sheet
-        title={findWho(kind, position)}
-        onClose={onClose}
-        footer={footer}
-        className="gd-find-sheet"
-      >
-        <div className="gd-find">{children}</div>
-      </Sheet>
-    ) : (
-      <section className="player-panel gd-panel gd-find">
-        <header className="gd-panel-head">
-          <h2>{findWho(kind, position)}</h2>
-        </header>
-        {children}
-        {footer && <footer className="gd-find-foot">{footer}</footer>}
-      </section>
-    );
-  if (read.error || (!read.data && read.isPaused))
-    return surface(
-      <Failure
-        error={readFailure(read.error, online)}
-        retry={() => void read.refetch()}
-      />,
-    );
-  if (!read.data) return surface(<Pending />);
-
-  const zone = read.data.timeZone;
-  const { step, until, stops, left, lastTurn, closed } = askWindow(
-    startTime,
-    now,
-    zone,
-    read.data.game?.scheduled,
-  );
-  const pool = read.data.candidates[kind].filter(
-    (who) => !position || !who.position || who.position === position,
-  );
+  const deadline =
+    read.data &&
+    askWindow(startTime, now, read.data.timeZone, read.data.game?.scheduled);
+  const pool =
+    read.data?.candidates[kind].filter(
+      (who) => !position || !who.position || who.position === position,
+    ) ?? [];
   const askable = pool.filter((who) => !who.off);
   const mine = queue.ops.filter((op) => {
     const payload = op.payload as Record<string, unknown>;
@@ -175,6 +147,80 @@ export function FindSubPanel({
   const payloads = mine.map((op) => op.payload as Record<string, unknown>);
   const starting = payloads.some((payload) => payload.action === "ask-start");
   const stopping = payloads.some((payload) => payload.action === "ask-stop");
+  const goalie =
+    kind === "goalie" &&
+    goalieVacancy &&
+    online &&
+    !busy &&
+    !mine.length &&
+    !read.error &&
+    read.data?.game?.scheduled;
+  const canAsk =
+    goalie &&
+    deadline &&
+    !deadline.closed &&
+    !live &&
+    !accepted &&
+    askable.length > 0;
+  const filled =
+    goalie &&
+    accepted?.acceptedBy &&
+    accepted.askedPeople.some(
+      (who) => who.personId === accepted.acceptedBy?.personId,
+    );
+  const sourceOfFirst = canAsk ? askable[0]?.source : undefined;
+  useTourPlan(
+    "rallyGoalie",
+    filled
+      ? {
+          subject: `${gameId}:${accepted.askId}`,
+          steps: ["gd-goalie-filled"],
+          offer: false,
+        }
+      : canAsk
+        ? {
+            subject: `${gameId}:${mode}`,
+            steps: [
+              "gd-goalie-gap",
+              "gd-goalie-options",
+              mode === "order" ? "gd-goalie-order" : "gd-goalie-mode",
+            ],
+          }
+        : { steps: [] },
+  );
+
+  const surface = (children: ReactNode, footer?: ReactNode) =>
+    onClose ? (
+      <Sheet
+        title={findWho(kind, position)}
+        onClose={onClose}
+        footer={footer}
+        className="gd-find-sheet"
+      >
+        <div className="gd-find">{children}</div>
+      </Sheet>
+    ) : (
+      <section className="player-panel gd-panel gd-find">
+        <header className="gd-panel-head">
+          <h2 data-tour={canAsk ? "gd-goalie-gap" : undefined}>
+            {findWho(kind, position)}
+          </h2>
+        </header>
+        {children}
+        {footer && <footer className="gd-find-foot">{footer}</footer>}
+      </section>
+    );
+  if (read.error || (!read.data && read.isPaused))
+    return surface(
+      <Failure
+        error={readFailure(read.error, online)}
+        retry={() => void read.refetch()}
+      />,
+    );
+  if (!read.data || !deadline) return surface(<Pending />);
+
+  const zone = read.data.timeZone;
+  const { step, until, stops, left, lastTurn, closed } = deadline;
   const shownMode: Mode = live ? (live.current ? "order" : "all") : mode;
   const numeral = numerals(read.data);
 
@@ -207,6 +253,9 @@ export function FindSubPanel({
           <Segmented label={ASK_MODE_LABEL} hideLabel fill>
             <Button
               variant={shownMode === "all" ? "primary" : "secondary"}
+              data-tour={
+                canAsk && mode === "all" ? "gd-goalie-mode" : undefined
+              }
               aria-pressed={shownMode === "all"}
               disabled={Boolean(asking) || starting}
               onClick={() => setMode("all")}
@@ -215,6 +264,9 @@ export function FindSubPanel({
             </Button>
             <Button
               variant={shownMode === "order" ? "primary" : "secondary"}
+              data-tour={
+                canAsk && mode === "order" ? "gd-goalie-order" : undefined
+              }
               aria-pressed={shownMode === "order"}
               disabled={Boolean(asking) || starting}
               onClick={() => setMode("order")}
@@ -249,7 +301,13 @@ export function FindSubPanel({
           return (
             <div key={source} className="gd-section">
               <h3 className="player-group gd-group">
-                {name}
+                <span
+                  data-tour={
+                    sourceOfFirst === source ? "gd-goalie-options" : undefined
+                  }
+                >
+                  {name}
+                </span>
                 <span className="gd-count">{group.length}</span>
               </h3>
               <ul className="player-rows">
@@ -347,7 +405,10 @@ function AskRows({
   const answer = (who: AskedPerson) => {
     if (ask.acceptedBy?.personId === who.personId)
       return (
-        <span className="gd-ask-end">
+        <span
+          className="gd-ask-end"
+          data-tour={ask.kind === "goalie" ? "gd-goalie-filled" : undefined}
+        >
           <Badge tone="success">{SUB_ACCEPTED}</Badge>
         </span>
       );

@@ -563,6 +563,21 @@
     display: grid;
     min-inline-size: 0;
   }
+  /* Keep the lineup and its actions in reach on a landscape phone. */
+  @media (33rem <= width < 46rem) and (max-height: 28rem) {
+    .app[data-app="gameday"]:has([data-step="lineup"][aria-current])
+      .app-dock:has(
+        .gd-dock-line:is([data-line="quiet"], [data-line="saving"])
+      ) {
+      flex-wrap: nowrap;
+      gap: var(--space);
+
+      & .scan-footer {
+        flex: 0 0 auto;
+        max-inline-size: 56%;
+      }
+    }
+  }
   @media (min-width: 46rem) {
     .app[data-app="gameday"] .app-dock {
       flex-wrap: nowrap;
