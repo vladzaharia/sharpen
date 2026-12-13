@@ -123,6 +123,8 @@ export default async function check({ browser, origin, output }) {
     const base = { guildId, csrf: "csrf" };
     const api = `${origin}/api/player`;
     let denied = false;
+    let lost;
+    let loseNext = false;
     let held;
     await page.route(`${api}?*`, (route) =>
       route.fulfill({ json: { ...base, ...home } }),
@@ -144,6 +146,8 @@ export default async function check({ browser, origin, output }) {
           status: 400,
           json: { error: "Event not found." },
         });
+      if (lost && lost.requestId === body.requestId)
+        return route.fulfill({ json: lost.result });
       if (body.expectedVersion !== event.myAnswerVersion)
         return route.fulfill({
           status: 409,
@@ -152,17 +156,24 @@ export default async function check({ browser, origin, output }) {
       event.myAnswer = body.answer;
       event.myAnswerVersion = (event.myAnswerVersion ?? -1) + 1;
       event.counts = { in: 0, maybe: 0, out: 0, [body.answer]: 1 };
-      return route.fulfill({
-        json: {
-          answer: {
-            eventId: event.id,
-            status: event.myAnswer,
-            version: event.myAnswerVersion,
-            changed: true,
-          },
-          counts: event.counts,
+      const result = {
+        answer: {
+          eventId: event.id,
+          status: event.myAnswer,
+          version: event.myAnswerVersion,
+          changed: true,
         },
-      });
+        counts: event.counts,
+      };
+      if (loseNext) {
+        loseNext = false;
+        lost = { requestId: body.requestId, result };
+        return route.fulfill({
+          status: 503,
+          json: { error: "Reply not confirmed." },
+        });
+      }
+      return route.fulfill({ json: result });
     });
     const refresh = async () => {
       const result = page.waitForResponse((response) =>
@@ -226,6 +237,7 @@ export default async function check({ browser, origin, output }) {
     assert.ok(
       await page.getByRole("radio", { name: "In", exact: true }).isChecked(),
     );
+    await page.clock.fastForward(6000);
     await link(page, "All announcements").click();
     await announcements.getByText("Bring dark jerseys.").waitFor();
     await link(page, "Back to Home").waitFor();
@@ -247,15 +259,43 @@ export default async function check({ browser, origin, output }) {
     await open(blue);
     gathering.myAnswerVersion++;
     gathering.myAnswer = "in";
+    gathering.counts = { in: 1, maybe: 0, out: 0 };
     await button(replies(page), "Maybe").click();
     await replies(page)
       .locator("button[aria-pressed=true]", { hasText: "In" })
       .waitFor();
     assert.equal(state.actions.at(-1).expectedVersion, 0);
     await page.keyboard.press("Escape");
+    // A moved game invalidates a personal note, but never shifts the event
+    // or changes its reply. A postponement leaves the gathering available.
+    await button(page, "Add note").click();
+    await note.fill("Arriving at the old start.");
+    game.previousStartsAt = start;
+    game.startsAt += 900;
+    game.endsAt += 900;
+    game.reconfirm = true;
+    gathering.game.startsAt = game.startsAt;
+    await refresh();
+    await button(page, "Still in").waitFor();
+    await note.waitFor({ state: "hidden" });
+    await page
+      .locator(".player-moved")
+      .getByText(/was 9:30/)
+      .waitFor();
+    assert.match(await blue.textContent(), /11:35\s*PM/);
+    await blue.getByRole("button", { name: /^In,/ }).waitFor();
+    await shot("moved");
+    game.state = "postponed";
+    gathering.game.status = "postponed";
+    await refresh();
+    await page.locator(".game-hero").getByText("Postponed").waitFor();
+    await blue.getByRole("button", { name: /^In,/ }).waitFor();
+    assert.equal(await page.locator(".pgame-mine").count(), 0);
+    game.reconfirm = false;
     game.state = "started";
+    gathering.game.status = "scheduled";
     data.hero.stage = "started";
-    data.now = start;
+    data.now = game.startsAt;
     await refresh();
     await page.getByText("In progress", { exact: true }).waitFor();
     assert.equal(await page.getByRole("radio").count(), 0);
@@ -268,8 +308,14 @@ export default async function check({ browser, origin, output }) {
     data.now = game.endsAt;
     await refresh();
     await page.getByText("Published lineup", { exact: true }).waitFor();
+    loseNext = true;
+    await button(replies(page), "Out").click();
+    await page.getByText("Reply not confirmed.").waitFor();
+    assert.ok(state.actions.at(-1).requestId);
     await button(replies(page), "Out").click();
     await replies(page).waitFor({ state: "hidden" });
+    assert.deepEqual(state.actions.at(-2), state.actions.at(-1));
+    assert.equal(gathering.myAnswerVersion, 2);
     assert.equal(state.actions.at(-1).expectedVersion, 1);
     await button(page, "Line 1").click();
     const lineup = page.locator(".pgame-published");
@@ -286,11 +332,27 @@ export default async function check({ browser, origin, output }) {
     await setTextScale(page, 200);
     await shot("final-zoom");
     await setTextScale(page, null);
+    // A gathering closes by its own clock even if its stale payload says
+    // that a reply is still allowed.
+    await open(blue);
+    await replies(page).waitFor();
+    data.now = gathering.endsAt;
+    await refresh();
+    await blue.getByText("Ended").waitFor();
+    assert.equal(await blue.getByRole("button").count(), 0);
+    await replies(page).waitFor({ state: "hidden" });
+    gathering.endsAt += 1800;
     game.state = "cancelled";
+    gathering.game.status = "cancelled";
     game.result = null;
     await refresh();
     await page.locator(".game-hero").getByText("Cancelled").waitFor();
     assert.equal(await lineup.count(), 0);
+    assert.equal(
+      await replies(page).count(),
+      0,
+      "Extending the gathering must not reopen an expired sheet",
+    );
     await open(blue);
     denied = true;
     await button(replies(page), "In").click();
@@ -327,6 +389,13 @@ export default async function check({ browser, origin, output }) {
         .count(),
       0,
     );
+    // The same guest has a different team membership on Home.
+    home.teams = home.teams.filter((team) => team.id === twin.teamId);
+    await link(page, "Back to Home").click();
+    await page.locator(".player-guest").waitFor();
+    await purple.waitFor();
+    assert.equal(await blue.count(), 0);
+    assert.equal(await announcements.count(), 0);
   } finally {
     await context.close();
   }

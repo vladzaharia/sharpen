@@ -988,6 +988,10 @@ export function TeamEventRow({
   const subject = [event.title, team, date].filter(Boolean).join(", ");
   const game = event.game;
   const canReply = event.canAnswer && !event.cancelled && tick < event.endsAt;
+  // Extending an event after it closed must not bring back a dismissed sheet.
+  useEffect(() => {
+    if (!canReply) setOpen(false);
+  }, [canReply]);
   const clock = {
     startsAt: event.startsAt,
     endsAt: event.endsAt,
