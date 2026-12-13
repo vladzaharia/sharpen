@@ -898,7 +898,10 @@ function WorkspaceScope() {
     return (
       <WorkspaceContext.Provider key={key} value={scope}>
         <Tours
-          viewer={own.data.profile.discord_id}
+          viewer={JSON.stringify([
+            own.data.profile.discord_id,
+            own.data.profile.person?.id,
+          ])}
           surface={
             pathname.startsWith("/apps/player")
               ? "player"

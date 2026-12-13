@@ -92,6 +92,7 @@ export function Matchup({
     row.startsAt - now > GAME_COUNTDOWN_SECONDS;
   return (
     <GameHero
+      tour="player-game-time"
       headingId={headingId}
       {...game}
       showEnd={showEnd}

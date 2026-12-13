@@ -390,7 +390,9 @@ function FilterSheet(props: Props & { close: () => void }) {
   );
 }
 
-export function CalendarFilter(props: Props) {
+export function CalendarFilter(
+  props: Props & { publicIceGuide?: "picker" | "filtered" },
+) {
   const [open, setOpen] = useState(false);
   const { filters, apply, choices } = props;
   const { active } = summary(filters, choices);
@@ -399,6 +401,13 @@ export function CalendarFilter(props: Props) {
     <>
       <Button
         className="calendar-filter"
+        data-tour={
+          props.publicIceGuide === "picker"
+            ? "player-ice-filter"
+            : props.publicIceGuide === "filtered"
+              ? "player-ice-filtered"
+              : undefined
+        }
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >

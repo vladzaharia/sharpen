@@ -199,6 +199,7 @@ function StrideCalendar({ home }: { home: boolean }) {
     >
       <GameClock value={clock}>
         <Calendar
+          publicIceGuide
           guild={guild}
           range={range}
           search={search}

@@ -282,7 +282,10 @@ export default function TourEngine({
         return;
       }
       // A dialog the person has open pauses the wait: they may be on their way.
-      if (!dialogOver(null) || step?.within) waited += LOOK_MS;
+      const loading = document.querySelector(
+        "main .pending, main [aria-busy=true]:not(.coach)",
+      );
+      if (!loading && (!dialogOver(null) || step?.within)) waited += LOOK_MS;
       if (waited >= SEEK_MS) {
         done = true;
         dispatch({ type: "missing" });
@@ -390,13 +393,7 @@ export default function TourEngine({
         lost ||= window.setTimeout(() => {
           lost = 0;
           if (anchorOf(state.tour, state.index)) watching.schedule();
-          else
-            dispatch({
-              type:
-                state.tour?.overview || state.tour?.id === "demo"
-                  ? "lost"
-                  : "stop",
-            });
+          else dispatch({ type: "lost" });
         }, LOST_MS);
         return;
       }

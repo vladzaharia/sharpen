@@ -25,10 +25,15 @@ export function planTour(
   plan: TourPlan | undefined,
   reach: (route: string) => boolean,
   scheduler: boolean,
+  pathname?: string,
 ): TourDescriptor {
   const steps =
     plan?.steps?.flatMap((name) => {
-      const step = tour.steps.find(({ anchor }) => anchor === name);
+      // A selected game shares controls on Home and its own detail page.
+      const candidates = tour.steps.filter(({ anchor }) => anchor === name);
+      const step =
+        (pathname && candidates.find((item) => onPage(item.route, pathname))) ||
+        candidates[0];
       return step ? [step] : [];
     }) ?? tour.steps;
   return {

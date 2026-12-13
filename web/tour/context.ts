@@ -7,6 +7,8 @@ import type { TourDescriptor } from "../../src/core/tours";
 export type TourPlan = {
   steps?: readonly string[];
   subject?: string;
+  /** A Stride reply guide uses this game to verify its team on the server. */
+  game?: string;
   /** False suppresses invitations only. The chooser stays available. */
   offer?: boolean;
 };

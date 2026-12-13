@@ -286,6 +286,7 @@ export async function profileRoute(
         ...(await workshop.tours(auth.actor, undefined, {
           surface: url.searchParams.get("surface") ?? undefined,
           team: url.searchParams.get("team") ?? undefined,
+          game: url.searchParams.get("game") ?? undefined,
         })),
         csrf: auth.csrf,
       });
