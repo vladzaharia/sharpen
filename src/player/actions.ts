@@ -169,6 +169,8 @@ export type PlayerAction =
       /** A team's id, or "custom" for Other / Independent. */
       teamId: string;
       customTeam: string;
+      /** The roster shown when this form was opened. Older clients omit it. */
+      expectedMemberships?: { id: string; numeral: string }[];
       hollow: string | null;
     };
 
@@ -177,6 +179,34 @@ const text = (value: unknown, field: string, max = 200): string => {
     throw new InputError(REQUEST_OUT_OF_DATE, field);
   return value;
 };
+
+function observedMemberships(raw: unknown) {
+  if (raw === undefined) return undefined;
+  const invalid = () =>
+    new InputError(REQUEST_OUT_OF_DATE, "expectedMemberships");
+  if (!Array.isArray(raw)) throw invalid();
+  const seen = new Set<string>();
+  return raw.map((item: unknown) => {
+    if (
+      !item ||
+      typeof item !== "object" ||
+      !("id" in item) ||
+      !("numeral" in item)
+    )
+      throw invalid();
+    const { id, numeral } = item;
+    if (
+      typeof id !== "string" ||
+      !id.trim() ||
+      seen.has(id) ||
+      typeof numeral !== "string" ||
+      !/^\d{0,2}$/.test(numeral)
+    )
+      throw invalid();
+    seen.add(id);
+    return { id, numeral };
+  });
+}
 
 function observedAnswer(body: Record<string, unknown>): ObservedAnswer {
   const { expectedVersion, expectedStartsAt } = body;
@@ -454,12 +484,19 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
     case "register": {
       // The values are the registration form's, checked by the one domain function that saves them.
       const word = (value: unknown) => (typeof value === "string" ? value : "");
+      if (
+        body.hollow !== undefined &&
+        body.hollow !== null &&
+        typeof body.hollow !== "string"
+      )
+        throw new InputError("Choose a valid hollow.", "hollow");
       return {
         action: name,
         name: word(body.name),
         number: word(body.number),
         teamId: word(body.teamId),
         customTeam: word(body.customTeam),
+        expectedMemberships: observedMemberships(body.expectedMemberships),
         hollow:
           typeof body.hollow === "string" && body.hollow ? body.hollow : null,
       };

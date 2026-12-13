@@ -2404,6 +2404,20 @@ export class Workshop extends DurableObject<Env> {
       { action: "register" }
     >,
   ) {
+    const memberships = this.registrationTeams(actor);
+    if (action.expectedMemberships) {
+      const expected = new Map(
+        action.expectedMemberships.map((team) => [team.id, team.numeral]),
+      );
+      if (
+        expected.size !== memberships.length ||
+        memberships.some((team) => expected.get(team.id) !== team.numeral)
+      )
+        throw new InputError(
+          "Your teams changed. Review your profile.",
+          "expectedMemberships",
+        );
+    }
     this.profiles.ensure(actor);
     const override = action.customTeam.trim();
     this.profiles.register(
@@ -2418,9 +2432,9 @@ export class Workshop extends DurableObject<Env> {
             : this.profiles.teams().find((t) => t.id === action.teamId)
                 ?.name) ||
           "",
-        preferredHollow: action.hollow,
+        preferredHollow: this.sharpeningOn() ? action.hollow : undefined,
       },
-      this.registrationTeams(actor),
+      memberships,
     );
     return { saved: true };
   }
