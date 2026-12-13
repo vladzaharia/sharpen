@@ -10,7 +10,8 @@ import type { Actor, Settings } from "../settings";
 import { effectiveRank } from "../team/ranks";
 import { type MarkRow, teamMark } from "../team/team-marks";
 import type { Access } from "./access";
-import { APP_BACKGROUND, APP_NAMES, APP_THEME, type AppId } from "./app-names";
+import { installFor } from "./app-head";
+import { APP_NAMES, type AppId } from "./app-names";
 import { clock, gameDateTime, gameDay } from "./game-clock";
 
 export type { AppId } from "./app-names";
@@ -43,14 +44,7 @@ export interface AppDefinition {
   embedded: "frame" | "browser";
   /** Where sign-in lands a person with no other app. It does not count toward the one-app rule. */
   fallback?: true;
-  /** How the app pins to a phone's home screen. `icons` is the base path of its PNGs. Absent for an app that is not installed on its own. */
-  install?: {
-    name: string;
-    shortName: string;
-    icons: string;
-    themeColor: string;
-    backgroundColor: string;
-  };
+  install: ReturnType<typeof installFor>;
   allowed(context: AppContext): AppGrant | null;
 }
 
@@ -148,13 +142,7 @@ export const APPS: AppDefinition[] = [
     id: "player",
     name: APP_NAMES.player,
     route: "/apps/player",
-    install: {
-      name: APP_NAMES.player,
-      shortName: APP_NAMES.player,
-      icons: "/app-icons/player",
-      themeColor: APP_THEME,
-      backgroundColor: APP_BACKGROUND,
-    },
+    install: installFor("player"),
     embedded: "browser",
     fallback: true,
     // Every member of a server holds it, with or without a team.
@@ -176,13 +164,7 @@ export const APPS: AppDefinition[] = [
     id: "gameday",
     name: APP_NAMES.gameday,
     route: "/apps/gameday",
-    install: {
-      name: APP_NAMES.gameday,
-      shortName: APP_NAMES.gameday,
-      icons: "/app-icons/gameday",
-      themeColor: APP_THEME,
-      backgroundColor: APP_BACKGROUND,
-    },
+    install: installFor("gameday"),
     embedded: "frame",
     // Administrators and managers without a Captain or Alternate rank get none.
     allowed(context) {
@@ -196,13 +178,7 @@ export const APPS: AppDefinition[] = [
     id: "sharpening",
     name: APP_NAMES.sharpening,
     route: "/apps/sharpening",
-    install: {
-      name: APP_NAMES.sharpening,
-      shortName: APP_NAMES.sharpening,
-      icons: "/app-icons/sharpening",
-      themeColor: APP_THEME,
-      backgroundColor: APP_BACKGROUND,
-    },
+    install: installFor("sharpening"),
     embedded: "browser",
     allowed(context) {
       if (!context.modules.has("sharpening") || !context.access.sharpener)
@@ -220,6 +196,7 @@ export const APPS: AppDefinition[] = [
     id: "dashboard",
     name: APP_NAMES.dashboard,
     route: "/dashboard",
+    install: installFor("dashboard"),
     embedded: "browser",
     // Every tier above a plain member opens the dashboard, as the pages themselves admit.
     allowed({ access }) {

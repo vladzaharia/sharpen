@@ -26,6 +26,8 @@ export default defineConfig({
         "/",
         "/index.html",
         "/manifest.webmanifest",
+        "/favicon.ico",
+        "/apple-touch-icon.png",
         "/robots.txt",
         "/sitemap.xml",
       ],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_NAMES } from "../src/core/app-names";
+import { APP_MARK_ACCENTS } from "../src/core/app-names";
 
 const sizes = {
   "16": 16,
@@ -17,9 +17,8 @@ const icons = import.meta.glob("../public/app-icons/*/*.png", {
 }) as Record<string, string>;
 
 describe("app icons", () => {
-  for (const app of ["launcher", ...Object.keys(APP_NAMES)]) {
+  for (const app of Object.keys(APP_MARK_ACCENTS)) {
     for (const [name, size] of Object.entries(sizes)) {
-      if (app === "launcher" && size > 180) continue;
       it(`${app}/${name}.png is a ${size} px PNG`, () => {
         const uri = icons[`../public/app-icons/${app}/${name}.png`];
         expect(uri, "missing").toBeDefined();

@@ -68,7 +68,10 @@ function page(title, bodyClass, content) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, follow"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#0F161C">
 <title>${title} · Sharpen</title><link rel="canonical" href="https://sharpen.here/">
-<link rel="icon" href="/brand/four-favicon-32.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="16x16" href="/app-icons/launcher/16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/app-icons/launcher/32.png">
+<link rel="icon" type="image/svg+xml" sizes="any" href="/app-icons/launcher/favicon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="/app-icons/launcher/180.png">
 <link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>${palette}\n${editionStyles}\n${paperStyles}\n${review ? rinkStyles : ""}</style></head>

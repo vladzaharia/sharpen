@@ -561,7 +561,7 @@ try {
     );
     const account = page.getByRole("link", { name: "Account", exact: true });
     const url = new URL(await account.getAttribute("href"), origin);
-    assert.equal(url.pathname, "/signin");
+    assert.equal(url.pathname, "/account");
     assert.equal(url.searchParams.get("guild"), "100000000000000002");
     // Team-aware pages retain the selection when resuming work or opening Overview.
     await teamControl.click();
