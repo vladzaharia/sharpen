@@ -21,12 +21,12 @@ import { clock, gameDateTime } from "../src/core/game-clock";
 import { sessionReview } from "../src/sharpening/work";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import {
-  CapacityTicks,
   Crest,
   type CrestTeam,
   type Fact,
   FactsRow,
   GameHero,
+  gameMatchup,
   HeadcountBar,
   SessionHero,
   useChangeMotion,
@@ -41,6 +41,8 @@ export type OverviewGame = {
   id: string;
   teamId: string;
   startsAt: number;
+  endsAt?: number;
+  home?: boolean | null;
   date: string;
   time: string;
   opponent: string;
@@ -217,11 +219,15 @@ export function Metric({
 type Session = Dashboard["sessions"][number];
 
 function WorkHero({
+  compact,
+  actions,
   session,
   now,
   timeZone,
 }: {
   session: Session;
+  compact?: boolean;
+  actions?: ReactNode;
   now: number;
   timeZone: string;
 }) {
@@ -238,10 +244,12 @@ function WorkHero({
       icon: CalendarDays,
       text: `${session.reservations.length} of ${session.capacity} booked`,
     });
-  if (session.slotMinutes)
+  if (session.slotMinutes && !compact)
     facts.push({ icon: Clock3, text: `${session.slotMinutes} min slots` });
   return (
     <SessionHero
+      compact={compact}
+      actions={actions}
       heading="h2"
       title={session.description}
       when={sessionWhen(session, now, timeZone)}
@@ -383,8 +391,12 @@ export function OverviewDay({
       {first && sides ? (
         <GameHero
           heading="h2"
-          left={sides[0]}
-          right={sides[1]}
+          {...gameMatchup({
+            team: sides[0],
+            opponent: sides[1],
+            home: first.home,
+          })}
+          endsAt={first.endsAt}
           startsAt={first.startsAt}
           timeZone={timeZone}
           now={now}
@@ -467,24 +479,23 @@ export function OverviewDay({
           {(metrics || showSession) && (
             <div className="overview-summary">
               {showSession && (
-                <section className="next-session">
-                  <div>
-                    <h2>{session.description}</h2>
-                    <span>{sessionWhen(session, now, timeZone)}</span>
-                  </div>
-                  <div className="actions">
-                    {session.capacity > 0 &&
-                      session.reservations.length >= session.capacity && (
-                        <StatusBadge status="full" />
-                      )}
-                    <SessionLink session={session} link={link} />
-                  </div>
-                  <CapacityTicks
-                    label="Booked"
-                    filled={session.reservations.length}
-                    capacity={session.capacity}
+                <div className="next-session">
+                  <WorkHero
+                    compact
+                    session={session}
+                    now={now}
+                    timeZone={timeZone}
+                    actions={
+                      <div className="actions">
+                        {session.capacity > 0 &&
+                          session.reservations.length >= session.capacity && (
+                            <StatusBadge status="full" />
+                          )}
+                        <SessionLink session={session} link={link} />
+                      </div>
+                    }
                   />
-                </section>
+                </div>
               )}
               {metrics}
             </div>

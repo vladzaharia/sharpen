@@ -1,13 +1,21 @@
 import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 export type Fact = { icon: LucideIcon; text: string };
 
 /** Keep each fact together. Allow a very long venue to wrap inside its item. */
-export function FactsRow({ items }: { items: readonly Fact[] }) {
+export function FactsRow({
+  items,
+  leading,
+}: {
+  items: readonly Fact[];
+  leading?: ReactNode;
+}) {
   const facts = items.filter((item) => item.text.trim());
-  if (!facts.length) return null;
+  if (!leading && !facts.length) return null;
   return (
     <ul className="facts-row">
+      {leading && <li className="facts-row__item">{leading}</li>}
       {facts.map(({ icon: Icon, text }, i) => (
         <li
           className="facts-row__item"

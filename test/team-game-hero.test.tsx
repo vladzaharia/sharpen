@@ -47,16 +47,15 @@ describe("game summary", () => {
   });
   it("uses the shared game clock and one heading for tonight's game", () => {
     const html = render(game(), STARTS - 38 * 60);
-    expect(html).toContain("Tonight");
-    expect(html).toContain("Sat Dec 12");
+    expect(html).toContain("Sat Dec 12 · PT");
     expect(html).toContain("In 38 min");
-    expect(html.match(/data-lit="true"/g)).toHaveLength(38);
+    expect(html).not.toContain("data-lit");
     expect(html).toContain('aria-label="Ice Owls vs Northshore"');
     expect(html.match(/<h[1-6] /g)).toHaveLength(1);
     expect(html).toContain("<h1 ");
     expect(
       render(game({ starts_at: STARTS - 8 * 3600 }), STARTS - 9 * 3600),
-    ).toContain("Today");
+    ).toContain("Sat Dec 12 · PT");
   });
   it("shows a practice with one team and a time, and no opponent or stale result", () => {
     const html = render(
@@ -104,7 +103,7 @@ describe("game summary", () => {
     );
     expect(html).toContain('aria-label="5 to 3"');
     expect(html).toContain("Final");
-    expect(html).toContain("Overtime");
+    expect(html).toContain("Won in overtime");
     expect(html).not.toContain('aria-label="7:15 PM"');
   });
   it("puts the away team's score on the right", () => {
@@ -130,9 +129,10 @@ describe("game summary", () => {
     expect(html).toContain("Unofficial");
     expect(html).not.toContain("Lost 1–3");
   });
-  it("says No result for a started game with none, and the MVP as a fact", () => {
-    expect(render(game(), STARTS + 3600)).toContain("No result");
-    expect(render(game(), STARTS - 3600)).not.toContain("No result");
+  it("waits for a result after the game and names the MVP as a fact", () => {
+    expect(render(game(), STARTS + 3600)).toContain("Awaiting result");
+    expect(render(game(), STARTS + 3599)).toContain("In progress");
+    expect(render(game(), STARTS - 3600)).not.toContain("Awaiting result");
     expect(
       render(
         game({

@@ -1,11 +1,20 @@
-import { clock, dayLabel, gameDay } from "../../src/core/game-clock";
+import { BY_FORFEIT, DECIDED_IN_WORDS, OUTCOME_WORDS } from "../../src/copy";
+import {
+  clock,
+  dayLabel,
+  gameDateTime,
+  gameDay,
+} from "../../src/core/game-clock";
+import { zoneLabel } from "../team/format";
 
 export { gameDay };
 
 export type GameState =
   | "scheduled"
   | "started"
+  | "ended"
   | "final"
+  | "forfeit"
   | "cancelled"
   | "postponed";
 
@@ -23,51 +32,153 @@ function duration(minutes: number) {
     .join(" ");
 }
 
+export type GameScore = {
+  /** Goals follow the two clubs on screen. */
+  left: number | null;
+  right: number | null;
+  decidedIn?: string | null;
+  unofficial?: boolean;
+};
+
 export type GameTime = {
   startsAt: number | null;
+  endsAt?: number | null;
   now: number;
   timeZone: string;
   state?: GameState;
+  side?: "home" | "away";
+  score?: GameScore | null;
+  practice?: boolean;
+  showEnd?: boolean;
 };
 
-/** A tick is a minute in the final hour. Outside it, show just the time
- * and, up to three hours before puck drop, the remaining duration. */
-export function gameTime({
+/** A clock can close a game but cannot declare a result. */
+export function gameStage({
+  state,
   startsAt,
+  endsAt,
   now,
-  timeZone,
-  state = "scheduled",
-}: GameTime) {
-  const scheduled = state === "scheduled";
-  const calledOff = state === "postponed" || state === "cancelled";
-  const started =
-    state === "started" || (scheduled && startsAt !== null && now >= startsAt);
-  const minutes =
-    scheduled && startsAt !== null ? deadlineMinutes(startsAt, now) : 0;
-  const day = startsAt === null ? null : dayLabel(startsAt, timeZone);
+  score,
+  practice,
+}: GameTime): GameState {
+  if (state === "cancelled" || state === "postponed" || state === "ended")
+    return state;
+  if (state === "forfeit" || state === "final")
+    return practice ? "ended" : state;
+  if (!practice && !state && score?.left != null && score.right != null)
+    return "final";
+  if (
+    endsAt != null &&
+    now >= endsAt &&
+    (startsAt == null || endsAt > startsAt)
+  )
+    return "ended";
+  if (state === "started" || (startsAt != null && now >= startsAt))
+    return "started";
+  return "scheduled";
+}
+
+function outcome(
+  ours: number,
+  theirs: number,
+  decision: string | null | undefined,
+  forfeit: boolean,
+) {
+  const word =
+    ours === theirs
+      ? OUTCOME_WORDS.tied
+      : ours > theirs
+        ? OUTCOME_WORDS.won
+        : OUTCOME_WORDS.lost;
+  const qualifier = forfeit ? BY_FORFEIT : DECIDED_IN_WORDS[decision ?? ""];
+  return qualifier ? `${word} ${qualifier}` : word;
+}
+
+/** The date always belongs to the scheduled start, including a game left
+ * open after local midnight. Show the end's actual date when that changes. */
+export function gameTime(game: GameTime) {
+  const { startsAt, endsAt, now, timeZone, practice, side, showEnd } = game;
+  const stage = gameStage(game);
+  const struck = stage === "postponed" || stage === "cancelled";
+  const final = stage === "final" || stage === "forfeit";
+  const score =
+    final && game.score?.left != null && game.score.right != null
+      ? { left: game.score.left, right: game.score.right }
+      : null;
+  const won =
+    score &&
+    (side === "away" ? score.right > score.left : score.left > score.right);
   const label =
-    state === "cancelled"
+    stage === "cancelled"
       ? "Cancelled"
-      : state === "postponed"
+      : stage === "postponed"
         ? "Postponed"
-        : state === "final"
-          ? "Final"
-          : started
-            ? "Started"
-            : startsAt === null
-              ? "Time to be set"
-              : gameDay(startsAt, now, timeZone);
+        : stage === "forfeit"
+          ? "Forfeit"
+          : stage === "final"
+            ? "Final"
+            : stage === "ended"
+              ? practice
+                ? "Ended"
+                : "Awaiting result"
+              : stage === "started"
+                ? endsAt == null
+                  ? "Started"
+                  : "In progress"
+                : startsAt == null
+                  ? "Time to be set"
+                  : gameDay(startsAt, now, timeZone);
+  const date =
+    startsAt == null ? null : gameDateTime(startsAt, timeZone).toPlainDate();
+  const zone = date && zoneLabel(timeZone, date.toString());
+  const day = startsAt == null ? null : dayLabel(startsAt, timeZone);
+  const dated = day && `${day} · ${zone}`;
+  const start = startsAt == null ? null : clock(startsAt, timeZone);
+  const time = final ? null : start;
+  const minutes =
+    stage === "scheduled" && startsAt != null
+      ? deadlineMinutes(startsAt, now)
+      : 0;
+  let top = label;
+  let detail: string | null = dated;
+  if (final) {
+    top = score ? ["Final", day].filter(Boolean).join(" · ") : (day ?? "");
+    detail = score
+      ? outcome(
+          side === "away" ? score.right : score.left,
+          side === "away" ? score.left : score.right,
+          game.score?.decidedIn,
+          stage === "forfeit",
+        )
+      : "No score reported";
+  } else if (stage === "scheduled" && date && startsAt != null) {
+    top = dated ?? label;
+    detail =
+      minutes > 0 && minutes <= 180
+        ? `In ${duration(minutes)}`
+        : label !== day
+          ? label
+          : null;
+    if (showEnd && endsAt != null && endsAt > startsAt) {
+      const endDate = gameDateTime(endsAt, timeZone).toPlainDate();
+      const endZone = zoneLabel(timeZone, endDate.toString());
+      if (zone === endZone && day) top = day;
+      const nextDay = date.equals(endDate)
+        ? ""
+        : `${dayLabel(endsAt, timeZone)} `;
+      detail = `Ends ${nextDay}${clock(endsAt, timeZone)} ${endZone}`;
+    }
+  }
   return {
+    stage,
     label,
-    time:
-      startsAt === null || state === "final" ? null : clock(startsAt, timeZone),
-    struck: calledOff,
-    detail:
-      !scheduled || started
-        ? day
-        : minutes > 0 && minutes <= 180
-          ? `In ${duration(minutes)}`
-          : null,
-    ticks: minutes > 0 && minutes <= 60 ? minutes : null,
+    top,
+    time,
+    score,
+    won,
+    struck,
+    detail,
+    resultTime: final && start ? `${start} ${zone}` : null,
+    unofficial: final && game.score?.unofficial === true,
   };
 }

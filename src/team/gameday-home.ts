@@ -32,7 +32,7 @@ import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
 import { readRoster, slotKind, slotLine, slotOrder, slotWords } from "./roster";
 import { gameSettings } from "./settings";
-import { opponentMark, teamMarks } from "./team-marks";
+import { fixtureHome, opponentMark, teamMarks } from "./team-marks";
 import { benchCount, seated, waitingFor } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -83,6 +83,9 @@ export type GameLine = {
   opponentLogo: string | null;
   opponentColor: string | null;
   rink: string;
+  lockerRoom?: string;
+  jersey?: string | null;
+  home?: boolean | null;
 };
 
 export type GamedayHome = {
@@ -123,6 +126,9 @@ type GameRow = Record<string, SqlStorageValue> & {
   opponent_team_id: string | null;
   local_time: string;
   rink: string;
+  locker_room: string;
+  jersey: string | null;
+  home: number | null;
 };
 
 /** The people of a set of ids, by id: one query for a whole request. */
@@ -163,6 +169,9 @@ function line(
     opponent: row.opponent,
     ...opponentMark(row, marks, links?.opponentLogo),
     rink: row.rink,
+    lockerRoom: row.locker_room,
+    jersey: row.jersey,
+    home: fixtureHome(row),
   };
 }
 

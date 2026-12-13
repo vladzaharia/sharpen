@@ -311,7 +311,11 @@ export default async function ({ browser, origin, output }) {
     const screen = await page.locator(".game-hero").boundingBox();
     assert.equal(screen.x, 0);
     assert.equal(screen.width, width);
-    assert.equal(await page.locator(".sport-dial [data-lit]").count(), 38);
+    assert.equal(
+      await page.locator(".game-hero .sport-detail").textContent(),
+      "In 38 min",
+    );
+    assert.equal(await page.locator(".sport-dial, [data-lit]").count(), 0);
     assert.equal(await page.locator(".player-until").count(), 0);
     assert.equal(
       (await page.locator(".game-hero").textContent()).match(/Locker room 3/g)
@@ -363,7 +367,11 @@ export default async function ({ browser, origin, output }) {
     }
     await page.clock.fastForward(60_000);
     await page.getByText("In 37 min", { exact: true }).waitFor();
-    assert.equal(await page.locator(".sport-dial [data-lit]").count(), 37);
+    assert.equal(
+      await page.locator(".game-hero .sport-detail").textContent(),
+      "In 37 min",
+    );
+    assert.deepEqual(await page.locator(".game-hero").boundingBox(), screen);
     await page.screenshot({ path: `${output}/player-dock-${width}.png` });
     if (width === 320) {
       // A failed identity read still leaves the game's own actions usable.

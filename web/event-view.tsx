@@ -19,7 +19,7 @@ import { OFFERS_LIVE } from "../src/core/offers";
 import { hollowLabel } from "../src/hollows";
 import { workEndsAt } from "../src/session-state";
 import { sessionReview } from "../src/sharpening/work";
-import { SessionHero, useChangeMotion } from "./brand";
+import { FactsRow, SessionHero, useChangeMotion } from "./brand";
 import {
   ApiError,
   appHref,
@@ -199,70 +199,69 @@ export function SessionWork({
         when={sessionWhen(event, now)}
         reviewed={review.reviewed}
         total={review.total}
-        facts={facts}
+        actions={
+          <>
+            {event.status === "cancelled" && <StatusBadge status="cancelled" />}
+            {grind ? (
+              canScan && (
+                <Button variant="quiet" onClick={grind.onWalkIn}>
+                  <Plus size={18} aria-hidden /> {WALK_IN}
+                </Button>
+              )
+            ) : (
+              <div className="actions">
+                <PageActions
+                  primary={
+                    canScan &&
+                    (embedded ? (
+                      <ExternalLink
+                        className="button button--primary"
+                        href={appHref(
+                          `/apps/sharpening?guild=${encodeURIComponent(guild)}&event=${encodeURIComponent(event.id)}`,
+                        )}
+                      >
+                        {scanButton}
+                      </ExternalLink>
+                    ) : (
+                      <Link
+                        className="button button--primary"
+                        to="/apps/sharpening"
+                        search={scopedSearch(search, guild, {
+                          event: event.id,
+                        })}
+                      >
+                        {scanButton}
+                      </Link>
+                    ))
+                  }
+                >
+                  {event.reservations.length > 0 && (
+                    <RowMenuItem onClick={() => setExpanded(!expanded)}>
+                      {expanded ? "Hide slot times" : "Show slot times"}
+                    </RowMenuItem>
+                  )}
+                  <RowMenuItem
+                    render={
+                      <Link
+                        to="/sessions"
+                        search={scopedSearch(search, guild, {
+                          session: event.id,
+                        })}
+                      />
+                    }
+                  >
+                    Sessions
+                  </RowMenuItem>
+                </PageActions>
+              </div>
+            )}
+          </>
+        }
       />
       <div className="app-content session-work">
         <div className="session-work__columns">
           <section className="session-work__roster" aria-label="Skates">
-            <header className="session-work__heading">
-              <h2>Skates</h2>
-              {event.status === "cancelled" && (
-                <StatusBadge status="cancelled" />
-              )}
-              {grind ? (
-                canScan && (
-                  <Button variant="quiet" onClick={grind.onWalkIn}>
-                    <Plus size={18} aria-hidden /> {WALK_IN}
-                  </Button>
-                )
-              ) : (
-                <div className="actions">
-                  <PageActions
-                    primary={
-                      canScan &&
-                      (embedded ? (
-                        <ExternalLink
-                          className="button button--primary"
-                          href={appHref(
-                            `/apps/sharpening?guild=${encodeURIComponent(guild)}&event=${encodeURIComponent(event.id)}`,
-                          )}
-                        >
-                          {scanButton}
-                        </ExternalLink>
-                      ) : (
-                        <Link
-                          className="button button--primary"
-                          to="/apps/sharpening"
-                          search={scopedSearch(search, guild, {
-                            event: event.id,
-                          })}
-                        >
-                          {scanButton}
-                        </Link>
-                      ))
-                    }
-                  >
-                    {event.reservations.length > 0 && (
-                      <RowMenuItem onClick={() => setExpanded(!expanded)}>
-                        {expanded ? "Hide slot times" : "Show slot times"}
-                      </RowMenuItem>
-                    )}
-                    <RowMenuItem
-                      render={
-                        <Link
-                          to="/sessions"
-                          search={scopedSearch(search, guild, {
-                            session: event.id,
-                          })}
-                        />
-                      }
-                    >
-                      Sessions
-                    </RowMenuItem>
-                  </PageActions>
-                </div>
-              )}
-            </header>
+            <h2 className="sr-only">Skates</h2>
             {OFFERS_LIVE && event.offers.sent > 0 && (
               <div className="muted">
                 Offers: {event.offers.sent} sent, {event.offers.reserved}{" "}
@@ -276,6 +275,7 @@ export function SessionWork({
               filters={!grind}
               onSelect={selectPlayer}
             />
+            <FactsRow items={facts} />
           </section>
           <RingUsage review={review} />
         </div>

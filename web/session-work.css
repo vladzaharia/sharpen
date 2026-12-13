@@ -263,6 +263,9 @@
     background: var(--well);
     border-radius: var(--radius-control);
   }
+  .pass-input > :focus-visible {
+    z-index: 1;
+  }
   .pass-input > .button {
     padding: 0;
   }
@@ -406,60 +409,11 @@
       min-block-size: var(--control-height);
       flex-direction: row;
     }
-    .game-hero:has(.grind-next) {
-      --session-height: clamp(86px, 33dvh, 164px);
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) min(45%, max(9rem, 33%));
-    }
-    .game-hero:has(.grind-next) .sport-stage {
-      --angle: min(5cqi, 36px);
-      --cut-top: 100%;
-      --cut-bottom: calc(100% - var(--angle));
-      min-block-size: var(--session-height);
-      padding-inline-end: calc(var(--angle) + var(--stripe) + 8px);
-    }
-    .game-hero:has(.grind-next) .sport-session {
-      max-inline-size: 100%;
-      padding-block: 6px;
-      gap: 4px;
-      line-height: 1.15;
-      text-wrap: balance;
-    }
-    .game-hero:has(.grind-next) .sport-session h1 {
-      font-size: clamp(1.25rem, 5cqi, 2rem);
-    }
-    .sport-note:has(.grind-next) {
-      display: grid;
-      min-block-size: var(--session-height);
-      align-self: start;
-      align-items: center;
-      padding: 6px max(var(--pad), env(safe-area-inset-right)) 6px 8px;
-    }
-    .grind-next {
-      flex-direction: column;
-      justify-content: center;
-    }
     .grind-next > .button {
       padding-inline: var(--space-sm);
     }
     .app > .app-page > .grind-later {
       padding-block-start: var(--space-sm);
-    }
-    @container hero (inline-size < 20rem) {
-      .game-hero:has(.grind-next) .sport-stage {
-        padding-inline: 0;
-      }
-      .game-hero:has(.grind-next) .sport-session {
-        padding-inline: max(var(--pad), env(safe-area-inset-left)) 10px;
-      }
-    }
-    @container hero (inline-size < 16rem) {
-      .game-hero:has(.grind-next) > * {
-        grid-column: 1 / -1;
-      }
-      .sport-note:has(.grind-next) {
-        padding-inline-start: max(var(--pad), env(safe-area-inset-left));
-      }
     }
   }
   .shift-list .list-rows > ul {

@@ -40,6 +40,18 @@ export function teamMarks(
   return marks;
 }
 
+/** Only the fixture determines home ice. A player's skipped dates do not. */
+export function fixtureHome({
+  kind,
+  home,
+}: {
+  kind: string;
+  home: number | null;
+}) {
+  if (kind === "practice") return null;
+  return home === 1 ? true : home === 0 ? false : null;
+}
+
 /** The selected club mark takes precedence over the league image. */
 export function opponentMark(
   game: Record<string, SqlStorageValue> & {

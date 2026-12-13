@@ -82,12 +82,20 @@ function Section() {
 }`,
     async check(page) {
       const match = page.locator("[data-match]");
-      assert.equal(await match.locator(".sport-dial [data-lit]").count(), 38);
+      assert.equal(
+        await match.locator(".sport-detail").textContent(),
+        "In 38 min",
+      );
+      assert.equal(
+        await match.locator(".game-hero__top").textContent(),
+        "Sat Dec 12 · PT",
+      );
+      assert.equal(await page.locator(".sport-dial, [data-lit]").count(), 0);
       assert.equal(await match.locator(".facts-row__item").count(), 3);
       assert.equal(await match.locator(".crest--logo").count(), 2);
       assert.equal(
-        await page.locator("[data-session] .sport-dial [data-lit]").count(),
-        45,
+        await page.locator("[data-session] .session-reviewed").textContent(),
+        "3 of 4 reviewed",
       );
       assert.equal(await page.locator(".rink-line button").count(), 1);
       assert.equal(
@@ -280,7 +288,7 @@ const overview = {
 const router = createRouter({
   history:createMemoryHistory({initialEntries:["/"]}),
   routeTree:createRootRoute({component:()=>(
-    <OverviewDay data={overview} team="all" link={()=>({})} extra={{lowRings:0,requests:0,likely:0}} />
+    <OverviewDay data={overview} team="all" now={Date.UTC(2030,0,1,20)/1000} link={()=>({})} extra={{lowRings:0,requests:0,likely:0}} />
   )}),
 });
 function Section() {
@@ -494,10 +502,22 @@ try {
         const next = tab
           .locator("[data-section=overview] .facts-row__item")
           .first();
+        const header = tab.locator("[data-section=overview] .game-hero");
         assert.equal(
-          await next.textContent(),
-          "Monday, January 7 · 9:30 PM · in 6 days",
+          await header.locator(".game-hero__top").textContent(),
+          "Mon Jan 7 · PT",
         );
+        assert.equal(
+          await header
+            .locator(".sport-reading .nr-seg")
+            .getAttribute("aria-label"),
+          "9:30 PM",
+        );
+        assert.equal(
+          await header.getByText("In 6 days", { exact: true }).count(),
+          1,
+        );
+        assert.equal(await next.textContent(), "Kirkland · Rink 2");
         assert.ok(
           await next.evaluate((el) => {
             const { right, left, height } = el.getBoundingClientRect();
@@ -508,7 +528,7 @@ try {
               height > Number.parseFloat(getComputedStyle(el).lineHeight)
             );
           }),
-          "the full Overview date wraps within the panel",
+          "the full Overview venue wraps within the panel",
         );
         await tab
           .locator("[data-section=overview]")

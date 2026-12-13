@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 import { startShort } from "../../../src/copy";
-import { clubCrest, GameHero } from "../../brand";
+import { clubCrest, GameHero, gameMatchup } from "../../brand";
 import { useSessionClock } from "../../session-clock";
 import type { Game } from "./ops";
 import { readShort, subscribeShort } from "./roll-bar";
 
-/** The facts, score and last-hour dial all belong to this game. */
+/** The facts, score and countdown all belong to this game. */
 export function Hero({
   game,
 }: {
@@ -18,41 +18,34 @@ export function Hero({
     | "opponentColor"
     | "kind"
     | "startsAt"
+    | "endsAt"
     | "timeZone"
     | "rink"
   > &
-    Partial<Pick<Game, "status" | "result" | "lockerRoom" | "jersey">>;
+    Partial<Pick<Game, "status" | "result" | "home" | "lockerRoom" | "jersey">>;
 }) {
   const now = useSessionClock([], game.timeZone, game.serverClock, 1);
   const short = useSyncExternalStore(subscribeShort, readShort);
-  const result = game.result;
-  const score =
-    result?.goalsFor != null && result.goalsAgainst != null
-      ? { left: result.goalsFor, right: result.goalsAgainst }
-      : null;
   return (
     <GameHero
-      left={game.team ? clubCrest(game.team) : { name: "" }}
-      right={
-        game.kind === "practice"
-          ? null
-          : {
-              name: game.opponent ? String(game.opponent) : "",
-              colour: game.opponentColor,
-              logoUrl: game.opponentLogo,
-            }
-      }
+      {...gameMatchup({
+        team: game.team ? clubCrest(game.team) : { name: "" },
+        opponent:
+          game.kind === "practice"
+            ? null
+            : {
+                name: game.opponent ? String(game.opponent) : "",
+                colour: game.opponentColor,
+                logoUrl: game.opponentLogo,
+              },
+        result: game.result,
+        status: game.status,
+        home: game.home,
+      })}
       startsAt={game.startsAt}
+      endsAt={game.endsAt}
       now={now}
       timeZone={game.timeZone}
-      state={
-        game.status === "cancelled" || game.status === "postponed"
-          ? game.status
-          : score || game.status === "final" || game.status === "forfeit"
-            ? "final"
-            : "scheduled"
-      }
-      score={score}
       rink={game.rink}
       lockerRoom={game.lockerRoom}
       jersey={typeof game.jersey === "string" ? game.jersey : null}

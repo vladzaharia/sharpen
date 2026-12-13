@@ -140,18 +140,21 @@ export async function run(h, size) {
           const name = document.querySelector(
             ".game-hero__team--right .game-hero__name",
           );
-          const dial = document
-            .querySelector(".sport-dial")
+          const column = document
+            .querySelector(".game-hero__when")
             .getBoundingClientRect();
           const time = document
             .querySelector(".sport-reading")
             .getBoundingClientRect();
-          // The longest ticks leave 85% of the diameter clear.
+          // Keep the reading within its own column and clear of both clubs.
           return {
             oneLine:
               name.offsetHeight <=
               Math.ceil(parseFloat(getComputedStyle(name).lineHeight)),
-            inside: time.width < dial.width * 0.85,
+            inside:
+              time.left >= column.left - 1 &&
+              time.right <= column.right + 1 &&
+              time.right <= name.getBoundingClientRect().left,
           };
         }, scale);
         assert.deepEqual(
@@ -194,7 +197,8 @@ export async function run(h, size) {
       await order.evaluate((button) => {
         const { backgroundColor, color } = getComputedStyle(button);
         const sample = document.createElement("span");
-        sample.style.cssText = "background: var(--ink); color: var(--snow)";
+        sample.style.cssText =
+          "background: var(--segment-active); color: var(--ink)";
         button.append(sample);
         const palette = getComputedStyle(sample);
         const retained =
@@ -318,7 +322,7 @@ export async function run(h, size) {
     const enter = p.getByRole("button", { name: "Enter result" });
     assert.equal(await enter.count(), 0);
     // The phone corrects its own clock without leaving the page. Its next
-    // unchanged read must update both the dial and the slower score gate.
+    // unchanged read must update both the countdown and the slower score gate.
     t.server.now += minute;
     await p.clock.setSystemTime(t.server.now * 1000);
     const refresh = p.waitForResponse((r) =>
@@ -331,7 +335,7 @@ export async function run(h, size) {
     await t.context.setOffline(true);
     await p.getByText("Offline", { exact: true }).waitFor();
     await t.advance((29 * minute - 11) * 1000);
-    await p.getByText("Started", { exact: true }).waitFor();
+    await p.getByText("In progress", { exact: true }).waitFor();
     await enter.waitFor();
     await step(t, "lineup").click();
     assert.ok(
