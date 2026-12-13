@@ -1,10 +1,10 @@
 import { Clock3, DoorOpen, type LucideIcon, MapPin, Shirt } from "lucide-react";
 import type { ReactNode } from "react";
+import { Matchup } from "../../packages/ui/src/matchup";
 import { lockerRoomName, OPPONENT_FALLBACK } from "../../src/copy";
 import { type GameState, type GameTime, gameTime } from "./clock";
-import { Crest, type CrestTeam } from "./crest";
-import { type Fact, FactsRow } from "./facts-row";
-import { useChangeMotion } from "./motion";
+import type { CrestTeam } from "./crest";
+import type { Fact } from "./facts-row";
 import { SegmentScore, SegmentTime } from "./segment";
 
 type MatchupProps = {
@@ -85,40 +85,6 @@ export function gameMatchup({
   };
 }
 
-function Faceoff() {
-  return (
-    <svg viewBox="-58 -62 116 124" aria-hidden="true">
-      <circle r="51" />
-      <circle r="4" />
-      <path d="M-19-6h12V-16M19-6H7V-16M-19 6h12V16M19 6H7V16M-7-51v-8m14 8v-8M-7 51v8m14-8v8" />
-    </svg>
-  );
-}
-
-function Ice({ phase }: { phase?: GameState }) {
-  const ref = useChangeMotion<HTMLDivElement>(phase, "ice");
-  return (
-    <div ref={ref} className="sport-ice" aria-hidden="true">
-      <div>
-        <Faceoff />
-        <Faceoff />
-      </div>
-      <svg
-        viewBox="0 0 206 200"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-      >
-        <path strokeWidth="5" d="M103 0v200" strokeDasharray="4 4" />
-        <circle cx="103" cy="100" r="67" />
-      </svg>
-      <div>
-        <Faceoff />
-        <Faceoff />
-      </div>
-    </div>
-  );
-}
-
 function GameReading({
   timing,
   startsAt,
@@ -126,64 +92,30 @@ function GameReading({
   timing: ReturnType<typeof gameTime>;
   startsAt: number | null;
 }) {
-  const { top, score, struck, time, detail, label, won } = timing;
-  const reading = useChangeMotion<HTMLDivElement>(
-    score ? undefined : (time ?? label),
-    "count",
-  );
-  const context = useChangeMotion<HTMLSpanElement>(
-    score ? undefined : (detail ?? undefined),
-    "count",
-  );
-  const timeText =
-    time && startsAt != null ? (
+  const { top, score, struck, time, label } = timing;
+  if (score) return <SegmentScore home={score.left} away={score.right} />;
+  if (time && startsAt != null) {
+    const clock = (
       <SegmentTime
         time={time}
         dateTime={new Date(startsAt * 1000).toISOString()}
       />
-    ) : null;
-  return (
-    <>
-      {top && <span className="game-hero__top">{top}</span>}
-      <div className="sport-reading" ref={reading}>
-        {score ? (
-          <SegmentScore home={score.left} away={score.right} />
-        ) : timeText ? (
-          struck ? (
-            <s>{timeText}</s>
-          ) : (
-            timeText
-          )
-        ) : label !== top ? (
-          <strong>{label}</strong>
-        ) : null}
-      </div>
-      {detail && (
-        <span
-          ref={context}
-          className="sport-detail"
-          data-won={won || undefined}
-        >
-          {detail}
-        </span>
-      )}
-    </>
-  );
+    );
+    return struck ? <s>{clock}</s> : clock;
+  }
+  return label !== top ? <strong>{label}</strong> : null;
 }
 
 /** Supply epoch seconds from the same clock that controls the actions. */
 export function GameHero(props: GameHeroProps) {
   const { left, right, rink, lockerRoom, jersey, headingId, under, compact } =
     props;
-  const Heading = props.heading ?? ("top" in props || compact ? "h2" : "h1");
+  const heading = props.heading ?? ("top" in props || compact ? "h2" : "h1");
   const first = { ...left, name: left.name.trim() || "Team" };
   const second = right && {
     ...right,
     name: right.name.trim() || OPPONENT_FALLBACK,
   };
-  const title = second
-    ? `${first.name} vs ${second.name}`
-    : `${first.name} practice`;
   const timing =
     "top" in props ? null : gameTime({ ...props, practice: !second });
   const side =
@@ -214,56 +146,39 @@ export function GameHero(props: GameHeroProps) {
   if (props.facts) facts.push(...props.facts);
   const Icon = "top" in props ? props.top.icon : null;
   return (
-    <section className="game-hero" data-compact={compact || undefined}>
-      <div className="sport-stage">
-        <Ice phase={timing?.stage} />
-        <div className="sport-board" data-practice={!second || undefined}>
-          <Heading
-            className="sport-matchup"
-            id={headingId}
-            tabIndex={headingId ? -1 : undefined}
-            aria-label={title}
-          >
-            <span className="game-hero__team">
-              <Crest team={first} size={56} decorative />
-              <span className="game-hero__name">
-                {first.name}
-                {!second && " practice"}
-              </span>
-            </span>
-            {second && (
-              <span className="game-hero__team game-hero__team--right">
-                <Crest team={second} size={56} decorative />
-                <span className="game-hero__name">{second.name}</span>
-              </span>
-            )}
-          </Heading>
-          <div className="game-hero__when">
-            {"top" in props ? (
-              <>
-                <span className="game-hero__top">
-                  {Icon && <Icon aria-hidden />}
-                  {props.top.text}
-                </span>
-                <div className="sport-reading">{props.children}</div>
-              </>
-            ) : (
-              timing && (
-                <GameReading timing={timing} startsAt={props.startsAt} />
-              )
-            )}
-          </div>
-        </div>
-      </div>
-      <FactsRow
-        items={facts}
-        leading={
-          timing?.unofficial && (
-            <span className="badge badge--warning">Unofficial</span>
-          )
-        }
-      />
-      {under && <div className="sport-note">{under}</div>}
-    </section>
+    <Matchup
+      left={first}
+      right={second}
+      heading={heading}
+      headingId={headingId}
+      compact={compact}
+      facts={facts}
+      leading={
+        timing?.unofficial && (
+          <span className="badge badge--warning">Unofficial</span>
+        )
+      }
+      under={under}
+      phase={timing?.stage}
+      readingKey={
+        timing && !timing.score ? (timing.time ?? timing.label) : undefined
+      }
+      detail={timing?.detail}
+      won={timing?.won || undefined}
+      top={
+        "top" in props ? (
+          <>
+            {Icon && <Icon aria-hidden />}
+            {props.top.text}
+          </>
+        ) : (
+          timing?.top
+        )
+      }
+    >
+      {"top" in props
+        ? props.children
+        : timing && <GameReading timing={timing} startsAt={props.startsAt} />}
+    </Matchup>
   );
 }

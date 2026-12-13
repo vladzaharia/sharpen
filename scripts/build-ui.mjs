@@ -26,6 +26,8 @@ const fonts = [
   "Archivo-LICENSE.txt",
   "inter-latin.woff2",
   "Inter-LICENSE.txt",
+  "sharpen-clock-blade.woff2",
+  "sharpen-clock.woff2",
 ];
 
 /** The apps own the document. Consumers explicitly opt their page into the
