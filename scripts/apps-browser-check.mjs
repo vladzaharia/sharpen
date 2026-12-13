@@ -718,6 +718,7 @@ async function checkChooser(size, viewport) {
   const dialog = page.getByRole("dialog", { name: "Switch apps" });
   const current = dialog.locator('[aria-current="page"]');
   const home = dialog.getByRole("link", { name: "My apps", exact: true });
+  const mine = profileLink(dialog);
   const focused = (control) => control.and(page.locator(":focus")).waitFor();
   const resumed = async () => {
     await dialog.waitFor({ state: "detached" });
@@ -744,9 +745,23 @@ async function checkChooser(size, viewport) {
   assert.equal(page.url(), task);
   assert.equal(await current.getAttribute("href"), task);
   await checkHome(home, first);
+  assert.equal(
+    await mine.getAttribute("href"),
+    `/apps/player/profile?guild=${first}`,
+  );
+  await assertTapTargets(home.or(mine));
+  const [left, right] = await Promise.all([
+    home.boundingBox(),
+    mine.boundingBox(),
+  ]);
+  assert.equal(left.y, right.y);
+  assert.equal(left.height, right.height);
+  assert.ok(
+    left.x + left.width <= right.x && Math.abs(left.width - right.width) < 1,
+  );
   const rows = dialog.locator(".app-row");
   assert.deepEqual(await rows.allTextContents(), Object.values(APP_NAMES));
-  assert.equal(await dialog.getByRole("link").count(), 5);
+  assert.equal(await dialog.getByRole("link").count(), 6);
   for (const [i, app] of apps.entries()) {
     const row = rows.nth(i);
     const mark = row.locator("img");
@@ -791,6 +806,14 @@ async function checkChooser(size, viewport) {
   await resumed();
   await trigger.locator("strong").click();
   await focused(current);
+  const tab =
+    engine === webkit && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  await page.keyboard.press("End");
+  await focused(rows.last());
+  await page.keyboard.press(tab);
+  await focused(home);
+  await page.keyboard.press(tab);
+  await focused(mine);
   await page.keyboard.press("Escape");
   await resumed();
   await trigger.locator("img").click();
@@ -814,12 +837,28 @@ async function checkChooser(size, viewport) {
   assert.equal(await current.count(), 0);
   assert.equal(await rows.getAttribute("href"), `/apps/player?guild=${second}`);
   await checkHome(home, second);
+  assert.equal(
+    await mine.getAttribute("href"),
+    `/apps/player/profile?guild=${second}`,
+  );
   await page.goBack();
   await resumed();
   await checkThemePicker(page, trigger, resumed, size);
   await checkLoadingGeometry(page, trigger, dialog, apps, size);
   if (size === "phone") {
     await checkChooserAccess(page, trigger, dialog, home, apps);
+    await trigger.click();
+    await focused(current);
+    await mine.press("Enter");
+    await page.waitForURL(`${origin}/apps/player/profile?guild=${first}`);
+    await page.locator(".profile-head").waitFor();
+    // Returning to the already-open profile dismisses the chooser without duplicating the page.
+    await trigger.click();
+    await mine.click();
+    await dialog.waitFor({ state: "detached" });
+    await page.goBack();
+    await page.waitForURL(task);
+    assert.equal(await dialog.count(), 0);
     await trigger.click();
     await focused(current);
     await switcher(dialog).click();
@@ -952,6 +991,8 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   await dialog.getByText("Ice Owls", { exact: true }).waitFor();
   const rows = dialog.locator(".app-row");
   assert.equal(await rows.count(), 0);
+  const mine = profileLink(dialog);
+  assert.equal(await mine.count(), 0);
   await home.focus();
   pending.resolve();
   await rows.last().waitFor();
@@ -982,6 +1023,30 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   await page.mouse.up();
   assert.equal(page.url(), task);
   await dialog.waitFor();
+  // A fresh membership can keep the club while changing the personal destination.
+  await mine.focus();
+  list = apps.slice(1);
+  await resume(page);
+  await rows
+    .getByText("Stride", { exact: true })
+    .waitFor({ state: "detached" });
+  await mine.and(page.locator(":focus")).waitFor();
+  assert.equal(await mine.getAttribute("href"), `/profile?guild=${first}`);
+  const profileBox = await mine.boundingBox();
+  await page.mouse.move(
+    profileBox.x + profileBox.width / 2,
+    profileBox.y + profileBox.height / 2,
+  );
+  await page.mouse.down();
+  list = apps;
+  await resume(page);
+  await rows.getByText("Stride", { exact: true }).waitFor();
+  assert.equal(
+    await mine.getAttribute("href"),
+    `/apps/player/profile?guild=${first}`,
+  );
+  await page.mouse.up();
+  assert.equal(page.url(), task);
   await switcher(dialog).click();
   await picker(page).waitFor();
   status = 403;
@@ -990,6 +1055,7 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   await retry.and(page.locator(":focus")).waitFor();
   assert.equal(await picker(page).count(), 0);
   assert.equal(await rows.count(), 0);
+  assert.equal(await mine.count(), 0);
   assert.equal(await dialog.getByText("Ice Owls", { exact: true }).count(), 0);
   status = 200;
   list = [apps[0]];
@@ -1002,9 +1068,11 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   await resume(page);
   await dialog.getByText("Server unavailable.").waitFor();
   assert.equal(await rows.count(), 0);
+  assert.equal(await mine.count(), 0);
   status = 503;
   await retry.click();
   await dialog.getByRole("alert").getByText("Unavailable.").waitFor();
+  assert.equal(await mine.count(), 0);
   await dialog.getByText("Ice Owls", { exact: true }).waitFor();
   await dialog.getByRole("button", { name: "Close" }).click();
   await dialog.waitFor({ state: "detached" });
@@ -1015,6 +1083,7 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   await dialog.getByRole("alert").waitFor();
   await dialog.getByText("Ice Owls", { exact: true }).waitFor();
   assert.equal(await rows.count(), 0);
+  assert.equal(await mine.count(), 0);
   await page.context().setOffline(false);
   await rows.nth(3).waitFor();
   await page.keyboard.press("Escape");
