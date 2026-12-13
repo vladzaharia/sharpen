@@ -162,6 +162,42 @@
     sync();
   }
 
+  // Firefox can stop scrolling as soon as part of a control is visible.
+  // Let native Tab navigation finish before revealing a clipped target.
+  function revealTabFocus() {
+    const header = document.querySelector(".top");
+    let pending;
+    const cancel = () => cancelAnimationFrame(pending);
+    addEventListener("pointerdown", cancel, true);
+    addEventListener("keydown", (event) => {
+      cancel();
+      if (event.key !== "Tab" || event.defaultPrevented) return;
+      const previous = document.activeElement;
+      pending = requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (
+          event.defaultPrevented ||
+          active === previous ||
+          !active?.matches(".guide-main :focus-visible, .foot :focus-visible")
+        )
+          return;
+        const target = active.closest("label") || active;
+        const { top, bottom, height } = target.getBoundingClientRect();
+        const edge = Math.max(0, header.getBoundingClientRect().bottom);
+        if (top >= edge && bottom <= innerHeight) return;
+        // Keep the reader's place on a picture taller than the reading area.
+        const room = innerHeight - edge;
+        const visible = Math.min(innerHeight, bottom) - Math.max(edge, top);
+        if (height > room && visible >= room * 0.75) return;
+        target.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+          behavior: "instant",
+        });
+      });
+    });
+  }
+
   // Keep wide tables keyboard-scrollable. A stacked table needs no extra focus stop.
   function tables() {
     const observer = new ResizeObserver((entries) => {
@@ -273,6 +309,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     contents();
     navigation();
+    revealTabFocus();
     tables();
     viewer();
     copy();
