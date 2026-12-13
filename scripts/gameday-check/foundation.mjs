@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkRail } from "../native-browser-check.mjs";
 
 const HOUR = 3600;
 
@@ -228,6 +229,7 @@ export async function run(h, size) {
     const t = await open(size);
     await t.page.goto(url());
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
+    if (name === "phone") await checkRail(t.page);
     assert.equal(await t.page.locator(".gd-team-chip").count(), 0);
     assert.equal(await t.page.locator(".gd-chooser").count(), 0);
     await t.context.close();

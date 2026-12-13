@@ -2,6 +2,11 @@
 
 /* Keep the game and session actions in view on short app pages. */
 @layer components {
+  /* A WebView tile straddling the scrolling score and action rows can
+     repaint a second score over the form after a fold. Isolate the score. */
+  :root[data-native="Android"] .game-hero {
+    transform: translateZ(0);
+  }
   @media (orientation: landscape) and (max-height: 28rem) {
     .sport-board {
       min-block-size: 6.5rem;

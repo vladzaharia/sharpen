@@ -1,0 +1,78 @@
+name: iOS TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version X.Y.Z
+        type: string
+        required: true
+        default: "1.0.0"
+      product:
+        description: Apps to upload
+        type: choice
+        options: [Both, Stride, Rally]
+permissions: {}
+concurrency:
+  group: ios-distribution
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main' && github.repository == 'vladzaharia/sharpen'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.release.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the deployed revision
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: bash scripts/mobile/guard.sh
+  build:
+    needs: validate
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mobile.yml
+    with:
+      platform: ios
+      version: ${{ inputs.version }}
+      code: ${{ needs.validate.outputs.code }}
+  upload:
+    needs: [validate, build]
+    environment: iOS TestFlight
+    runs-on: xcode-27
+    timeout-minutes: 100
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Select the SDK
+        run: bash scripts/mobile/xcode.sh
+      - name: Archive, verify signatures, upload and check processing
+        env:
+          VERSION: ${{ inputs.version }}
+          CODE: ${{ needs.validate.outputs.code }}
+          PRODUCT: ${{ inputs.product }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          for app in Stride Rally; do
+            [[ "$PRODUCT" == Both || "$PRODUCT" == "$app" ]] || continue
+            python3 scripts/mobile/apple.py upload --app "$app" --name "$VERSION" \
+              --code "$CODE" --output "$RUNNER_TEMP/TestFlight"
+          done

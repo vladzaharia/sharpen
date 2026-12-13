@@ -620,6 +620,23 @@ export async function grind({
     await offer(page).waitFor();
     assert.equal(await offer(page).locator("h2").textContent(), "Find a pair");
     assert.deepEqual(tours.writes, []);
+    // The unsolicited tour offer is non-modal. A sharpener returning
+    // after reload can go straight to a name or jersey with the keyboard.
+    await page.keyboard.press("/");
+    const lookup = page
+      .getByRole("dialog", { name: "Find player" })
+      .getByRole("searchbox");
+    await lookup.waitFor();
+    await offer(page).waitFor({ state: "detached" });
+    await lookup.fill("Alex");
+    await lookup.press("/");
+    assert.equal(await lookup.inputValue(), "Alex/");
+    await page.keyboard.press("Escape");
+    await lookup.waitFor({ state: "detached" });
+    assert.deepEqual(tours.writes, []);
+    assert.equal(await cameraCount(), 0);
+    await page.reload();
+    await offer(page).waitFor();
     await shot("invite");
     await button(offer(page), "Start tour").click();
     await step("scan", "1 of 3", null);

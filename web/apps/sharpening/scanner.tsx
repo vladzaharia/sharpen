@@ -307,6 +307,7 @@ export function ScannerExperience({
       if (
         !guild ||
         error ||
+        event.defaultPrevented ||
         event.isComposing ||
         event.key !== "/" ||
         event.altKey ||
@@ -318,7 +319,11 @@ export function ScannerExperience({
         return;
       if (
         view.kind === "work" &&
-        !document.querySelector('[role="dialog"],[role="menu"]')
+        // The passive tour invitation dismisses on focus elsewhere. Keep
+        // the shortcut available until a tour or a real task takes focus.
+        !document.querySelector(
+          'dialog[open],[role="dialog"]:not(.coach--offer),[role="alertdialog"],[role="menu"]',
+        )
       ) {
         event.preventDefault();
         const find = document.querySelector<HTMLInputElement>(

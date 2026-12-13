@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   CircleUserRound,
   Compass,
+  RefreshCw,
 } from "lucide-react";
 import {
   lazy,
@@ -29,6 +30,7 @@ import {
   type AppId,
   interfaceMarkPath,
 } from "../../src/core/app-names";
+import { nativeUpdateHref } from "../../src/core/native-client";
 import { activeTeamColor, type TeamColor } from "../../src/core/theme";
 import { Crest, clubCrest, JerseyDisc } from "../brand";
 import { appsQuery, embedded, type Server } from "../client";
@@ -250,6 +252,7 @@ function AppChooser({
   const { guild, server } = useWorkspace();
   const [selected, setSelected] = useState(guild);
   const tours = useTours();
+  const updater = nativeUpdateHref(app, window.location, navigator.userAgent);
   const router = useRouter();
   const tourTrigger = useRef<HTMLButtonElement>(null);
   const { clubs, list, error, pendingCount } = useAppDirectory(selected);
@@ -352,6 +355,11 @@ function AppChooser({
       <div className="choice-utilities">
         <MyAppsLink guild={selected} chooser />
         {club && <ClubProfileLink club={club} dismiss={dismiss} />}
+        {updater && (
+          <a className="native-update" href={updater} onClick={dismiss}>
+            <RefreshCw size={16} aria-hidden /> Check for updates
+          </a>
+        )}
       </div>
       {toursOpen && canTour && tours && (
         <Suspense fallback={null}>

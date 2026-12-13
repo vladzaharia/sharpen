@@ -1,5 +1,6 @@
 @layer tokens, base, components, layout, features, print;
 @import "./office-shell.css";
+@import "./apps/native.css";
 @import "./settings/controls.css";
 @import "./settings/style.css";
 @import "./setup/style.css";
@@ -1048,6 +1049,15 @@
     inline-size: 1px;
     block-size: 50%;
     background: var(--rule);
+  }
+  .choice-utilities .native-update {
+    grid-column: 1 / -1;
+    border-block-start: 1px solid var(--line);
+    margin-block-start: var(--space-sm);
+    padding-block-start: var(--space-sm);
+  }
+  .choice-utilities > a.native-update::before {
+    content: none;
   }
   .choice-utilities {
     border-block-start: 1px solid var(--line);

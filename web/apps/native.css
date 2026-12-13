@@ -1,0 +1,104 @@
+/* The system owns the corner, time and connectivity indicators. On an
+   outer display WebKit supplies the unobstructed part of that side. Keep
+   the existing links in the same tab order and leave the page full height. */
+@layer features {
+  :root:has(.app:is([data-app="player"], [data-app="gameday"])) {
+    --sharpen-adaptive-edges: 1;
+  }
+  :root[data-sharpen-rail] {
+    --rail-width-available: max(
+      var(--sharpen-inset-left),
+      var(--sharpen-inset-right)
+    );
+    --rail-left: auto;
+    --rail-right: 0px;
+  }
+  :root[data-sharpen-rail="left"] {
+    --rail-left: 0px;
+    --rail-right: auto;
+  }
+
+  /* The side allowance is paid once, around the frame and its overlays.
+     WebKit may also expose the same space in env(safe-area-inset-*). */
+  :root[data-sharpen-rail]
+    :is(
+      .app > .app-dock,
+      .sheet-viewport,
+      .modal-viewport,
+      .toast-viewport,
+      .choice-dialog
+    ) {
+    left: var(--sharpen-inset-left);
+    right: var(--sharpen-inset-right);
+  }
+  :root[data-sharpen-rail] .app {
+    padding-left: var(--sharpen-inset-left);
+    padding-right: var(--sharpen-inset-right);
+    background: var(--bar);
+  }
+  :root[data-sharpen-rail] .app > .app-page {
+    background: var(--canvas);
+  }
+  :root[data-sharpen-rail] .app .sport-board {
+    padding-inline: max(5px, 1.5cqi);
+  }
+  :root[data-sharpen-rail] .app .game-hero > .facts-row {
+    padding-inline: max(7px, 2cqi);
+  }
+  :root[data-sharpen-rail] .choice-dialog {
+    inline-size: auto;
+    padding-inline: var(--choice-gap);
+  }
+  :root[data-sharpen-rail] .toast-viewport {
+    inline-size: min(
+      26rem,
+      calc(100% - var(--sharpen-inset-left) - var(--sharpen-inset-right) - 16px)
+    );
+  }
+  :root[data-sharpen-rail] .app > .app-header {
+    padding-inline: var(--app-header-x);
+  }
+  :root[data-sharpen-rail] .app :is(.app-content, .app-dock, .sport-session) {
+    padding-inline: var(--gutter);
+  }
+  :root[data-sharpen-rail] .app :is(.profile-width, .player-page > .settings) {
+    padding-inline: var(--pad);
+  }
+  :root[data-sharpen-rail] .app .game-notice {
+    inline-size: min(38rem, calc(100% - 2 * var(--space-sm)));
+  }
+  :root[data-sharpen-rail] :is(.modal, .sheet) {
+    --layer-start: var(--layer-pad);
+    --layer-end: var(--layer-pad);
+  }
+  :root[data-sharpen-rail] .app .app-nav {
+    position: fixed;
+    inset: var(--sharpen-rail-top) var(--rail-right) var(--sharpen-rail-bottom)
+      var(--rail-left);
+    inline-size: var(--rail-width-available);
+    max-block-size: none;
+    padding: 0;
+    border: 0;
+    flex-flow: column nowrap;
+    align-items: stretch;
+    justify-content: safe center;
+    gap: 0;
+    --nav-action-y: 6px;
+    --nav-safe-bottom: 0px;
+  }
+  :root[data-sharpen-rail] .app .app-nav > :is(a, button) {
+    flex: 0 0 auto;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: clamp(60px, 11dvh, 80px);
+    padding-inline: 3px;
+    overflow-wrap: anywhere;
+  }
+  :root[data-sharpen-rail] .app .app-nav > :is(a, button)::before {
+    inset: 0 var(--rail-left) 0 var(--rail-right);
+    inline-size: 4px;
+    block-size: min(32px, 60%);
+    transform: skewY(-16deg);
+    margin: auto 0;
+  }
+}

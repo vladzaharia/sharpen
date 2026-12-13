@@ -442,6 +442,11 @@ try {
         bar.y >= 0 && bar.y + bar.height <= header.height,
         "every tab sits inside the header",
       );
+      const server = tabBar.getByRole("button", {
+        name: "Server",
+        exact: true,
+      });
+      await server.focus();
       for (const next of [1100, 820, width]) {
         await page.setViewportSize({ width: next, height });
         assert.equal(
@@ -450,6 +455,10 @@ try {
         );
         await assertTapTargets(tabBar.locator("a,button"));
         await screenshot(next === 820 ? "tablet-dock" : `header-${next}`);
+        assert(
+          await server.evaluate((node) => node.matches(":focus")),
+          `Server lost keyboard focus at ${next}px`,
+        );
       }
     }
     const tabs = await tabBar.locator("a,button").all();
@@ -501,6 +510,15 @@ try {
       const focused = (label) =>
         menu.locator("a:focus").filter({ hasText: label }).waitFor();
       await focused(first);
+      if (name === "desktop" && group === "Server") {
+        for (const next of [820, width]) {
+          await page.setViewportSize({ width: next, height });
+          await page
+            .locator(next === 820 ? ".office-menu" : ".office-popup")
+            .waitFor();
+          await focused(first);
+        }
+      }
       await assertTapTargets(menu.getByRole("link"));
       await screenshot(`menu-${group.toLowerCase().replace(" ", "-")}`);
       await page.keyboard.press("ArrowUp");
