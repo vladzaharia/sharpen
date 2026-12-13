@@ -20,15 +20,21 @@ type FieldChild = ReactElement<{
   "aria-describedby"?: string;
 }>;
 
-function validityMessage(control: HTMLInputElement) {
+type NativeField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+function validityMessage(control: NativeField) {
   const { validity } = control;
   const custom = control.dataset.invalid;
   if (custom && !validity.valueMissing) return custom;
   if (validity.valueMissing) return "Required.";
-  if (validity.rangeUnderflow) return `Minimum ${control.min}.`;
-  if (validity.rangeOverflow) return `Maximum ${control.max}.`;
-  if (validity.tooShort) return `At least ${control.minLength} characters.`;
-  if (validity.tooLong) return `At most ${control.maxLength} characters.`;
+  if (validity.rangeUnderflow && "min" in control)
+    return `Minimum ${control.min}.`;
+  if (validity.rangeOverflow && "max" in control)
+    return `Maximum ${control.max}.`;
+  if (validity.tooShort && "minLength" in control)
+    return `At least ${control.minLength} characters.`;
+  if (validity.tooLong && "maxLength" in control)
+    return `At most ${control.maxLength} characters.`;
   if (validity.stepMismatch || validity.badInput) return "Invalid value.";
   if (validity.typeMismatch || validity.patternMismatch)
     return "Invalid format.";
@@ -50,9 +56,9 @@ export function Field({
   suffix?: ReactNode;
 }) {
   const id = useId();
-  const [invalid, setInvalid] = useState("");
+  const [invalid, setInvalid] = useState<string | null>(null);
   function report(event: SyntheticEvent) {
-    const control = event.target as HTMLInputElement;
+    const control = event.target as NativeField;
     if (control.id !== id) return;
     event.preventDefault();
     setInvalid(validityMessage(control));
@@ -60,12 +66,31 @@ export function Field({
   // Batch the error update with the child's onChange. A native listener can
   // render the previous controlled value before React reads the first edit.
   function refresh(event: SyntheticEvent) {
-    const control = event.target as HTMLInputElement;
-    if (control.id !== id || !invalid) return;
+    const control = event.target as NativeField;
+    if (control.id !== id || invalid === null) return;
+    // A native edit can look valid before React applies the new constraints.
+    // The layout check below retires the error once the edit is committed.
     setInvalid(control.validity.valid ? "" : validityMessage(control));
   }
   const message = error || invalid;
   const field = useRef<HTMLDivElement>(null);
+  // A picker or a linked field can update a controlled value or its constraints
+  // without an input event. Refresh only an error already shown after submit.
+  useLayoutEffect(() => {
+    if (invalid === null) return;
+    const control = field.current?.querySelector("label")?.control;
+    if (
+      !(
+        control instanceof HTMLInputElement ||
+        control instanceof HTMLSelectElement ||
+        control instanceof HTMLTextAreaElement
+      ) ||
+      !control.willValidate
+    )
+      return;
+    const next = control.validity.valid ? null : validityMessage(control);
+    if (next !== invalid) setInvalid(next);
+  });
   // The input can already have focus when its validation or server error
   // arrives. An update on a different field must leave focus alone.
   useLayoutEffect(() => {
