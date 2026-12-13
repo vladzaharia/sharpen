@@ -12,6 +12,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -45,23 +46,20 @@ import {
 } from "./workspace";
 
 const actions = "Staff actions";
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    officeMenu?: { label: string; owner: string };
-  }
-}
 
 function Destination({
   item,
   current,
   first,
   primary,
+  replace = true,
   profileId,
 }: {
   item: NavItem;
   current?: NavItem;
   first?: RefObject<HTMLAnchorElement | null>;
   primary?: boolean;
+  replace?: boolean;
   profileId?: string;
 }) {
   const { guild } = useWorkspace();
@@ -77,7 +75,7 @@ function Destination({
         view: item.view,
         id: item.to === "/labels" ? profileId : undefined,
       })}
-      replace={!primary}
+      replace={replace}
       preload={false}
       activeOptions={{ exact: true }}
       aria-current={item === current ? "page" : undefined}
@@ -161,23 +159,21 @@ function Destinations({
   );
 }
 
-function StaffActions({
-  viewer,
-  first,
-  close,
-}: {
-  viewer: ProfileContext;
-  first: RefObject<HTMLElement | null>;
-  close: () => void;
-}) {
+// A pending action outlives the popover. Keep it scoped to this workspace,
+// including when the person closes and reopens the menu.
+function useStaffActions(viewer: ProfileContext) {
   const { guild } = useWorkspace();
-  const search = scopedSearch(useSearch({ strict: false }), guild);
   const queryClient = useQueryClient();
   const { pending: signingOut, signOut } = useSignOut();
   const [refreshing, setRefreshing] = useState(false);
-  const user = viewer.profile;
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   async function refresh() {
-    close();
     setRefreshing(true);
     try {
       // Check access first. Refreshing in parallel could replay a private read.
@@ -185,19 +181,44 @@ function StaffActions({
         ...profileQuery(guild),
         staleTime: 0,
       });
-      if (profileAccessKey(current) !== profileAccessKey(viewer)) return;
-      await queryClient.invalidateQueries({
-        queryKey: workspaceKey(guild),
-        predicate: ({ queryKey }) =>
-          queryKey[2] !== "profile" || queryKey[3] !== "self",
-      });
-      toast("Updated.");
+      if (
+        !active.current ||
+        profileAccessKey(current) !== profileAccessKey(viewer)
+      )
+        return;
+      await queryClient.invalidateQueries(
+        {
+          queryKey: workspaceKey(guild),
+          predicate: ({ queryKey }) =>
+            queryKey[2] !== "profile" || queryKey[3] !== "self",
+        },
+        { throwOnError: true },
+      );
+      if (active.current) toast("Updated.");
     } catch {
-      // The active profile observer renders the failure and retry.
+      // The active page renders the failure and retry.
     } finally {
       setRefreshing(false);
     }
   }
+  return { refreshing, refresh, signingOut, signOut };
+}
+
+function StaffActions({
+  viewer,
+  first,
+  close,
+  tools,
+}: {
+  viewer: ProfileContext;
+  first: RefObject<HTMLElement | null>;
+  close: () => void;
+  tools: ReturnType<typeof useStaffActions>;
+}) {
+  const { guild } = useWorkspace();
+  const search = scopedSearch(useSearch({ strict: false }), guild);
+  const { refreshing, refresh, signingOut, signOut } = tools;
+  const user = viewer.profile;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(search))
     if (value) params.set(key, value);
@@ -232,8 +253,11 @@ function StaffActions({
           embedded ? (first as RefObject<HTMLButtonElement | null>) : undefined
         }
         variant="quiet"
-        disabled={refreshing}
-        onClick={() => void refresh()}
+        disabled={refreshing || signingOut}
+        onClick={() => {
+          close();
+          void refresh();
+        }}
       >
         <RotateCw size={18} aria-hidden /> Refresh
       </Button>
@@ -253,6 +277,7 @@ function StaffActions({
 }
 
 type MenuState = {
+  tools: ReturnType<typeof useStaffActions>;
   wide: boolean;
   loadingTeams: boolean;
   active?: string;
@@ -318,7 +343,12 @@ function OfficeMenu({
       }
     />
   ) : (
-    <StaffActions viewer={viewer} first={first} close={menu.close} />
+    <StaffActions
+      viewer={viewer}
+      first={first}
+      close={menu.close}
+      tools={menu.tools}
+    />
   );
   if (menu.wide)
     return (
@@ -383,7 +413,7 @@ export function OfficeHeader({
   const dismissed = useRef<typeof state>(null);
   const search = useSearch({ strict: false });
   const active =
-    state.officeMenu?.owner === owner ? state.officeMenu.label : undefined;
+    state.headerMenu?.owner === owner ? state.headerMenu.label : undefined;
   const teams = useTeamOverview(
     scope.guild,
     active === MODULE_NAMES.team || pathname.startsWith("/league"),
@@ -405,6 +435,7 @@ export function OfficeHeader({
     return () => observer.disconnect();
   }, []);
   const menu: MenuState = {
+    tools: useStaffActions(viewer),
     wide,
     loadingTeams: teams.isFetching,
     active,
@@ -414,7 +445,7 @@ export function OfficeHeader({
         to: ".",
         search: true,
         hash: true,
-        state: (previous) => ({ ...previous, officeMenu: { label, owner } }),
+        state: (previous) => ({ ...previous, headerMenu: { label, owner } }),
         replace: !!active,
         resetScroll: false,
         hashScrollIntoView: false,
@@ -422,7 +453,7 @@ export function OfficeHeader({
     },
     close: () => {
       const entry = router.history.location.state;
-      const visible = entry.officeMenu;
+      const visible = entry.headerMenu;
       if (
         !active ||
         visible?.owner !== owner ||
@@ -443,7 +474,12 @@ export function OfficeHeader({
       nav={
         <AppNav label="Dashboard">
           {navigation.direct && (
-            <Destination item={navigation.direct} primary current={current} />
+            <Destination
+              item={navigation.direct}
+              primary
+              current={current}
+              replace={!!active}
+            />
           )}
           {navigation.groups.map((group) => (
             <OfficeMenu

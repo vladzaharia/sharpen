@@ -19,8 +19,8 @@
     justify-content: flex-start;
     gap: var(--space);
   }
-  .office .empty > .actions {
-    max-inline-size: 100%;
+  .office > main:not(.app-content) > .pending--page {
+    padding-inline: var(--gutter);
   }
   .office .page-heading > h1 {
     flex-basis: auto;
@@ -54,7 +54,7 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: clip;
-    overflow-wrap: normal;
+    overflow-wrap: anywhere;
     text-overflow: ellipsis;
   }
   @container app-header (inline-size < 22rem) {

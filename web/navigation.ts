@@ -207,6 +207,11 @@ export function officeNavigation(
 export const groupItems = (group: NavGroup) =>
   group.items.concat(group.more?.items ?? []);
 
+// The posts-only settings reader also shows its channel and time zone.
+// Managers reach these fields in Server. Operators have no Server group.
+const postingContext = (path: string) =>
+  path === "/settings/channels" || path === "/settings/time";
+
 /** One match per location, including settings subsections and nested detail pages.
  * A person's own profile is independent of the staff directory. */
 export function currentDestination(
@@ -223,6 +228,10 @@ export function currentDestination(
     const links = items.filter(
       (item) => item.section && pathname === `/settings/${item.section}`,
     );
+    if (!links.length && postingContext(pathname))
+      return items.find(
+        (item) => item.section === "sharpening" && item.part === "posts",
+      );
     return links.find((item) => item.part === search.part) ?? links[0];
   }
   if (pathname === "/sessions" && search.view === "reports") {
@@ -262,7 +271,11 @@ export function dashboardOpens(pathname: string, who: Viewer) {
   const { operator, manager } = who;
   const access = officeAccess(who);
   if (pathname === home.to) return access.home;
-  if (pathname === settings.to || pathname === "/settings/sharpening")
+  if (
+    pathname === settings.to ||
+    pathname === "/settings/sharpening" ||
+    postingContext(pathname)
+  )
     return manager || access.sharpening;
   if (pathname === "/settings/ice-times") return who.administrator;
   if (isCurrent(settings.to, pathname)) return manager;

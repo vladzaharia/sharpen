@@ -639,6 +639,53 @@ try {
         await page.waitForURL(address);
         assert.ok(!reads.includes("/api/team/overview-games"));
 
+        if (!compact) {
+          // The app switcher and direct home link both replace a header menu.
+          await openOfficeGroup(page, "Server");
+          await page
+            .getByRole("link", { name: "Front Office, Switch apps" })
+            .click();
+          const chooser = page.getByRole("dialog", { name: "Switch apps" });
+          await chooser.waitFor();
+          await server.waitFor({ state: "hidden" });
+          await page.goBack();
+          await chooser.waitFor({ state: "hidden" });
+          assert.equal(await server.count(), 0);
+          assert.equal(page.url(), address);
+
+          await openOfficeGroup(page, "Server");
+          await bar.getByRole("link", { name: "Home", exact: true }).click();
+          await page.waitForURL(`${origin}/dashboard?guild=${guild}`);
+          await page.goBack();
+          await page.waitForURL(address);
+          assert.equal(await server.count(), 0);
+        }
+
+        // Closing and reopening a menu must not submit an action twice.
+        const held = Promise.withResolvers();
+        const loaded = page.waitForRequest(
+          (request) => new URL(request.url()).pathname === "/api/profile",
+        );
+        await page.route(
+          `${origin}/api/profile?*`,
+          async (route) => {
+            await held.promise;
+            await route.fallback();
+          },
+          { times: 1 },
+        );
+        const staff = await openStaffActions(page);
+        const refresh = staff.getByRole("button", { name: "Refresh" });
+        await refresh.click();
+        await loaded;
+        await staff.waitFor({ state: "hidden" });
+        await openStaffActions(page);
+        assert.equal(await refresh.isDisabled(), true);
+        held.resolve();
+        await page.getByText("Updated.", { exact: true }).waitFor();
+        assert.equal(await refresh.isEnabled(), true);
+        await closeOfficeMenu(staff);
+
         // A background access refresh removes a currently open staff menu.
         const team = await openOfficeGroup(page, "Teams");
         await shot("team-menu");

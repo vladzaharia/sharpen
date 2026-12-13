@@ -76,6 +76,7 @@ type Interface = AppId | "launcher";
 declare module "@tanstack/react-router" {
   interface HistoryState {
     appChooser?: "apps" | "server";
+    headerMenu?: { label: string; owner: string };
   }
 }
 
@@ -344,7 +345,10 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
       to: ".",
       search: true,
       hash: true,
-      state: (state) => ({ ...state, appChooser: next }),
+      // Switching from an open header menu transfers its history entry.
+      // A server picker within the chooser still gets a separate Back step.
+      replace: !!router.history.location.state.headerMenu,
+      state: (state) => ({ ...state, headerMenu: undefined, appChooser: next }),
       resetScroll: false,
       hashScrollIntoView: false,
     });

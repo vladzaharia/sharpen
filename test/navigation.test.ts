@@ -278,6 +278,16 @@ describe("current destination", () => {
     expect(current("/settings/teams", { part: "missing" })).toBe(
       "League and rinks",
     );
+    expect(current("/settings/channels")).toBe("Channels");
+    expect(current("/settings/time")).toBe("Time zone");
+    for (const path of ["/settings/channels", "/settings/time"]) {
+      expect(
+        currentDestination(officeNavigation(operator), path, {})?.label,
+      ).toBe("Session posts");
+      expect(dashboardOpens(path, { ...operator, enabledModules: [] })).toBe(
+        false,
+      );
+    }
     expect(current("/profile")).toBeUndefined();
     expect(current("/profile", { id: "p1" })).toBe("People");
     expect(
@@ -341,8 +351,6 @@ describe("who has the dashboard shell", () => {
   it("reserves server and ice sections for their roles", () => {
     for (const path of [
       "/settings/roles",
-      "/settings/channels",
-      "/settings/time",
       "/settings/teams",
       "/settings/offers",
     ]) {
@@ -375,6 +383,8 @@ describe("who has the dashboard shell", () => {
       "/profiles",
       "/profile",
       "/settings",
+      "/settings/channels",
+      "/settings/time",
       "/settings/sharpening",
     ]) {
       expect(dashboardOpens(path, member), path).toBe(false);
