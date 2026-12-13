@@ -47,6 +47,7 @@ export {
   SelectField,
   type SelectOption,
   Sheet,
+  Switch,
   Table,
   type Tone,
   toast,

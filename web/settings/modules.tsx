@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { type ParsedLocation, useLocation } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   counted,
   MODULE_OFF_EFFECT,
@@ -12,17 +13,27 @@ import {
   moduleOn,
 } from "../../src/core/module-registry";
 import { type ManagerSettings, workspaceKey } from "../client";
-import { ConfirmDialog, Notice, toast } from "../ui";
+import { ConfirmDialog, focusAfterDialog, Notice, toast } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
 import { ModuleToggle } from "./controls";
 
+type Change = { id: ModuleId; on: boolean };
+// New grants remount the workspace and remove the dialog's original opener.
+// Only the current visit can restore its replacement after a committed write.
+const returnTo = new WeakMap<
+  ParsedLocation,
+  Change & { guild: string; actor: string }
+>();
+
 /** The switches always display the last confirmed state. */
 export function ModulesSection({ data }: { data: ManagerSettings }) {
-  const { guild } = useWorkspace();
+  const { guild, enabledModules } = useWorkspace();
+  const visit = useLocation();
+  const switches = useRef<HTMLDivElement>(null);
   const client = useQueryClient();
   const write = useWrite(guild, data.csrf, "settings");
-  const [intent, setIntent] = useState<{ id: ModuleId; on: boolean }>();
+  const [intent, setIntent] = useState<Change>();
   const sending = useRef(false);
   const { broken, counts } = data.teamModule;
   const canSwitch = data.actor.canSwitchModules && data.access.administrator;
@@ -39,6 +50,24 @@ export function ModulesSection({ data }: { data: ManagerSettings }) {
   useEffect(() => {
     if (intent && !switching) setIntent(undefined);
   }, [intent, switching]);
+  useLayoutEffect(() => {
+    const saved = returnTo.get(visit);
+    if (!saved || enabledModules.includes(saved.id) !== saved.on) return;
+    returnTo.delete(visit);
+    if (
+      saved.actor !== data.actor.id ||
+      saved.guild !== guild ||
+      moduleOn(data, saved.id) !== saved.on ||
+      document.activeElement !== document.body
+    )
+      return;
+    return focusAfterDialog(
+      () =>
+        switches.current?.querySelector<HTMLInputElement>(
+          `input[name="${saved.id}"]:enabled`,
+        ) ?? null,
+    );
+  }, [visit, data, guild, enabledModules]);
   const change = () => {
     if (!intent || !switching || sending.current) return;
     sending.current = true;
@@ -47,6 +76,7 @@ export function ModulesSection({ data }: { data: ManagerSettings }) {
       { action: "module-state", module: switching.id, on },
       {
         onSuccess: () => {
+          returnTo.set(visit, { ...intent, guild, actor: data.actor.id });
           setIntent(undefined);
           toast(`${switching.name} turned ${on ? "on" : "off"}.`);
         },
@@ -64,6 +94,7 @@ export function ModulesSection({ data }: { data: ManagerSettings }) {
         <Notice tone="error">{TEAMS_UNAVAILABLE_NOTICE}</Notice>
       )}
       <div
+        ref={switches}
         className="setting-list settings-switches"
         data-tour="settings-modules"
         data-tour-control=".module-toggle:has(:enabled)"
@@ -73,8 +104,12 @@ export function ModulesSection({ data }: { data: ManagerSettings }) {
             key={id}
             id={id}
             on={moduleOn(data, id)}
-            disabled={!canChange(id) || write.isPending}
+            disabled={
+              !canChange(id) || (write.isPending && switching?.id !== id)
+            }
+            pending={write.isPending && switching?.id === id}
             onChange={(on) => {
+              returnTo.delete(visit);
               write.reset();
               setIntent({ id, on });
             }}

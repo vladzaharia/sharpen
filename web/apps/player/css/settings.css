@@ -90,61 +90,22 @@
     flex: none;
     order: 1;
   }
-  .settings-switch > input {
-    appearance: none;
-    flex: none;
-    display: grid;
-    place-items: center;
-    inline-size: 44px;
-    block-size: 44px;
+  .settings-list .ui-binary--switch {
+    align-items: stretch;
+    min-block-size: calc(var(--control-height) + 8px);
+    align-content: stretch;
   }
-  .settings-switch > input::before,
-  .settings-switch > input::after {
-    content: "";
-    grid-area: 1 / 1;
-    border-radius: 99px;
+  .settings-list .ui-binary--switch > label {
+    font-weight: var(--weight-regular);
   }
-  .settings-switch > input::before {
-    inline-size: 44px;
-    block-size: 26px;
-    background: var(--line-strong);
-  }
-  .settings-switch > input::after {
-    inline-size: 20px;
-    block-size: 20px;
-    background: var(--snow);
-    translate: -9px;
-  }
-  .settings-switch > input:checked::before {
-    background: var(--primary);
-    border: 1px solid var(--primary-edge);
-  }
-  .settings-switch > input:checked::after {
-    background: var(--primary-ink);
-    translate: 9px;
+  @container settings (width < 11rem) {
+    ul.settings-list {
+      padding-inline: var(--space-sm);
+      font-size: var(--text-action);
+    }
   }
   .settings-row:has(:disabled) {
     opacity: 0.56;
     cursor: default;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .settings-switch > input::before,
-    .settings-switch > input::after {
-      transition:
-        background-color 0.15s,
-        translate 0.18s ease-out;
-    }
-  }
-  @media (forced-colors: active) {
-    .settings-switch > input::before {
-      border: 2px solid ButtonText;
-    }
-    .settings-switch > input::after {
-      forced-color-adjust: none;
-      background: ButtonText;
-    }
-    .settings-switch > input:checked::after {
-      background: Highlight;
-    }
   }
 }

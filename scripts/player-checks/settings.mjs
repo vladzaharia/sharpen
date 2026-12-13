@@ -307,20 +307,44 @@ export default async function ({ browser, origin, output }) {
     true,
     "reminders start on the saved level",
   );
-  assert.equal(
-    await page.getByRole("switch", { name: "Center", exact: true }).isChecked(),
-    true,
+  const actionUrl = `${origin}/api/player/action*`;
+  const center = page.getByRole("switch", { name: "Center", exact: true });
+  const wing = page.getByRole("switch", { name: "Wing", exact: true });
+  assert.equal(await center.isChecked(), true);
+  assert.equal(await wing.isChecked(), false);
+
+  // All positions share one save. Keep its opener focused and block further edits.
+  const positionsReceived = Promise.withResolvers();
+  const releasePositions = Promise.withResolvers();
+  await page.route(
+    actionUrl,
+    async (route) => {
+      positionsReceived.resolve();
+      await releasePositions.promise;
+      await route.fallback();
+    },
+    { times: 1 },
   );
-  assert.equal(
-    await page.getByRole("switch", { name: "Wing", exact: true }).isChecked(),
-    false,
-  );
-  await page.getByRole("switch", { name: "Wing", exact: true }).click();
+  await wing.press("Space");
+  await positionsReceived.promise;
+  try {
+    assert.equal(await wing.getAttribute("aria-busy"), "true");
+    assert.equal(await wing.isDisabled(), true);
+    assert.equal(await center.isDisabled(), true);
+    await page.keyboard.press("Space");
+    assert.equal(await wing.isChecked(), true);
+    assert.ok(await wing.evaluate((node) => node === document.activeElement));
+  } finally {
+    releasePositions.resolve();
+  }
   await page
     .getByText(/Sub at/)
     .first()
     .waitFor();
+  assert.equal(state.actions.length, 1);
   assert.deepEqual(state.actions.at(-1).subPositions, ["C", "W", "D"]);
+  assert.ok(await wing.evaluate((node) => node === document.activeElement));
+  assert.ok(await center.isEnabled());
   await area(page, "Player");
   await button(page, "Edit phone").click();
   const save = button(page, "Save");
@@ -376,7 +400,6 @@ export default async function ({ browser, origin, output }) {
   assert.equal(await phone.inputValue(), "");
 
   // A gateway failure is also ambiguous. Editing the form starts a different write.
-  const actionUrl = `${origin}/api/player/action*`;
   const phoneAttempts = [];
   const unavailable = (route) => {
     phoneAttempts.push(route.request().postDataJSON());
@@ -501,6 +524,8 @@ export default async function ({ browser, origin, output }) {
       "the pending choice is visible",
     );
     assert.equal(await pucks.isDisabled(), true);
+    assert.equal(await pucks.getAttribute("aria-busy"), "true");
+    assert.ok(await pucks.evaluate((node) => node === document.activeElement));
     const beer = page.getByRole("switch", { name: "Beer" }).first();
     await beer.click();
     await page.getByText("Beer off.").waitFor();
@@ -530,7 +555,10 @@ export default async function ({ browser, origin, output }) {
   assert.equal(await pucks.isChecked(), false);
   await pucks.click();
   await page.waitForFunction(
-    () => !document.querySelector('input[role="switch"]:disabled'),
+    () =>
+      !document.querySelector(
+        'input[role="switch"]:is(:disabled, [aria-disabled="true"])',
+      ),
   );
   assert.equal(state.actions.at(-1).teamId, "t2");
   await area(page, "Messages");
@@ -559,7 +587,9 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("Couldn’t save that.").first().waitFor();
   await page.waitForFunction(
     () =>
-      !document.querySelector('input[role="switch"]:disabled') &&
+      !document.querySelector(
+        'input[role="switch"]:is(:disabled, [aria-disabled="true"])',
+      ) &&
       ![...document.querySelectorAll('input[role="switch"]')].some(
         (i) => i.closest("li")?.textContent === "Snacks" && i.checked,
       ),
