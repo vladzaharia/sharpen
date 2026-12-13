@@ -59,17 +59,20 @@ export function Field({
       event.preventDefault();
       setInvalid(validityMessage(control));
     }
-    function clear(event: Event) {
+    function refresh(event: Event) {
       const control = event.target as HTMLInputElement;
-      if (control.id === id && control.validity.valid) setInvalid("");
+      if (control.id !== id) return;
+      const message = control.validity.valid ? "" : validityMessage(control);
+      // Edits can change the reason for an error, but only validation starts one.
+      setInvalid((shown) => (shown ? message : ""));
     }
     node.addEventListener("invalid", report, true);
-    node.addEventListener("input", clear);
-    node.addEventListener("change", clear);
+    node.addEventListener("input", refresh);
+    node.addEventListener("change", refresh);
     return () => {
       node.removeEventListener("invalid", report, true);
-      node.removeEventListener("input", clear);
-      node.removeEventListener("change", clear);
+      node.removeEventListener("input", refresh);
+      node.removeEventListener("change", refresh);
     };
   }, [id]);
   const message = error || invalid;

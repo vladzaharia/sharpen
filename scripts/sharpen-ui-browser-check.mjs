@@ -209,11 +209,22 @@ async function checkActions(page, reduced) {
 
 async function checkForms(page) {
   const jersey = page.getByRole("textbox", { name: "Jersey number" });
+  const error = page
+    .getByRole("form", { name: "Roster entry" })
+    .locator(".field-error");
+  await jersey.fill("123");
+  assert.equal(await error.count(), 0);
+  await jersey.fill("");
   await button(page, "Save player").press("Enter");
   await focused(page, jersey);
   assert.equal(await jersey.getAttribute("aria-invalid"), "true");
-  await page.getByText("Required.", { exact: true }).waitFor();
+  assert.equal(await error.textContent(), "Required.");
+  await jersey.fill("123");
+  assert.equal(await error.textContent(), "Enter one or two digits.");
+  await jersey.fill("");
+  assert.equal(await error.textContent(), "Required.");
   await jersey.fill("00");
+  assert.equal(await error.count(), 0);
   const picker = page.getByRole("combobox", { name: "Position" });
   await picker.press("Enter");
   const region = page.getByRole("region", { name: "Position choices" });
