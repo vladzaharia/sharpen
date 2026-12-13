@@ -167,6 +167,18 @@ try {
       APP_THEME,
       `${id}: status bar`,
     );
+    assert.match(
+      await attribute('meta[name="viewport"]', "content"),
+      /viewport-fit=cover/,
+      `${id}: safe areas`,
+    );
+    assert.equal(
+      await page
+        .locator('meta[name="apple-mobile-web-app-status-bar-style"]')
+        .count(),
+      0,
+      `${id}: keep the system status bar`,
+    );
     const manifest = await attribute('link[rel="manifest"]', "href");
     assert.equal(manifest, `/apps/${id}/manifest.webmanifest`, `${id}: link`);
     assert.equal(

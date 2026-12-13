@@ -59,7 +59,8 @@ export function productHead(id: Product, hosted?: boolean) {
       `<meta name="apple-mobile-web-app-title" content="${title}">`,
       '<meta name="mobile-web-app-capable" content="yes">',
       '<meta name="apple-mobile-web-app-capable" content="yes">',
-      '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
+      // Keep the default iOS status bar. Translucent bars can reserve the
+      // status height twice and leave a gap below an installed app.
       ...startupImages.map(
         ({ file, media }) =>
           `<link rel="apple-touch-startup-image" media="${media}" href="${icons}/startup/${file}">`,

@@ -159,9 +159,7 @@ describe("app document head", () => {
     expect(html).toContain(
       '<meta name="apple-mobile-web-app-capable" content="yes">',
     );
-    expect(html).toContain(
-      '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
-    );
+    expect(html).not.toContain("apple-mobile-web-app-status-bar-style");
     expect(html).toContain("<title>Rally</title>");
   });
 
@@ -338,6 +336,7 @@ describe("host-rooted manifests", () => {
       );
       expect(html).not.toContain(`/apps/${id}/manifest.webmanifest`);
       expect(html).toContain('rel="apple-touch-icon"');
+      expect(html).not.toContain("apple-mobile-web-app-status-bar-style");
       for (const [orientation, dimensions] of [
         ["portrait", "1170x2532"],
         ["landscape", "2532x1170"],
