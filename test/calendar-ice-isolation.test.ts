@@ -133,6 +133,46 @@ beforeEach(async () => {
 });
 
 describe("personal ice in Calendar", () => {
+  it("uses working modules for profile grants while Settings keeps the saved switches", async () => {
+    const all = ["team", "sharpening", "stick-puck"];
+    const personal = ["sharpening", "stick-puck"];
+    await store((storage) => {
+      setModule(storage, "team", true, admin.id, morning);
+      storage.kv.put("module-broken:team", true);
+    });
+    expect(await workshop().profileModules(member)).toMatchObject({
+      enabledModules: personal,
+      player: true,
+      gameday: false,
+      settings: false,
+    });
+    expect(await workshop().profileModules(admin)).toMatchObject({
+      enabledModules: personal,
+      player: true,
+      settings: true,
+    });
+    expect((await workshop().settingsRead(admin)).enabledModules).toEqual(all);
+    await store(({ kv }) => {
+      // The fault run still has a failing Teams migration and no game tables.
+      if (!brokenMode) kv.delete("module-broken:team");
+      kv.put("module-broken:stick-puck", true);
+    });
+    expect((await workshop().profileModules(member)).enabledModules).toEqual(
+      brokenMode ? ["sharpening"] : ["team", "sharpening"],
+    );
+    expect((await workshop().settingsRead(admin)).enabledModules).toEqual(all);
+    await store((storage) => {
+      storage.kv.delete("module-broken:stick-puck");
+      setModule(storage, "team", false, admin.id, morning);
+    });
+    expect((await workshop().profileModules(member)).enabledModules).toEqual(
+      personal,
+    );
+    expect((await workshop().settingsRead(admin)).enabledModules).toEqual(
+      personal,
+    );
+  });
+
   it("keeps only posted kinds and followed rinks, by club date, even with no roster", async () => {
     expect(await read()).toMatchObject({
       status: "unconfigured",
