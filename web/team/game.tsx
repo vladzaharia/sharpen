@@ -161,7 +161,11 @@ function GameView({ data, now }: { data: Game; now: number }) {
     data.kind === "practice" ? "practice" : `vs ${opponentName(data)}`
   }`;
   useEffect(() => {
+    const previous = document.title;
     document.title = `${title} · ${APP_NAMES.dashboard}`;
+    return () => {
+      document.title = previous;
+    };
   }, [title]);
   const scheduled = data.posts.filter(
     (post) => post.state === "planned" && post.key !== "result",

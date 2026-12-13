@@ -1,7 +1,7 @@
 import { QueryObserver } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, workspaceKey } from "./client";
+import { ApiError, appsQuery, profileQuery, workspaceKey } from "./client";
 import { QueryContent } from "./dashboard";
 import { queryClient } from "./query-client";
 
@@ -50,6 +50,88 @@ describe("private reads", () => {
         expect((await observer.refetch()).data).toBeUndefined();
         status = 503;
         expect((await observer.refetch()).data).toBeUndefined();
+      } finally {
+        stop();
+      }
+    },
+  );
+
+  it("retires dependent pages and registrations when the viewer loses a server", async () => {
+    const viewer = profileQuery("one").queryKey;
+    const apps = appsQuery().queryKey;
+    queryClient.setQueryData(key, member);
+    queryClient.setQueryData(other, "Other server");
+    queryClient.setQueryData(apps, { apps: [] });
+    const read = (queryKey: readonly unknown[], status: number) =>
+      queryClient.fetchQuery({
+        queryKey,
+        queryFn: async () => fail(status),
+        staleTime: 0,
+        retry: false,
+      });
+
+    // A different person's record or a network failure only affects that read.
+    await expect(
+      read(profileQuery("one", "teammate").queryKey, 403),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(read(viewer, 503)).rejects.toMatchObject({ status: 503 });
+    expect(queryClient.getQueryData(key)).toBe(member);
+    expect(queryClient.getQueryData(apps)).toBeDefined();
+    await expect(read(viewer, 403)).rejects.toMatchObject({ status: 403 });
+    expect(queryClient.getQueryData(key)).toBeUndefined();
+    expect(queryClient.getQueryData(apps)).toBeUndefined();
+    expect(queryClient.getQueryData(other)).toBe("Other server");
+  });
+
+  it.each(["account", "grants"])(
+    "retires dependent pages without replaying a read after a change of %s",
+    async (change) => {
+      vi.stubGlobal("location", { origin: "https://sharpen.example" });
+      const view = (id: string, manager: boolean) =>
+        Response.json({
+          guildId: "one",
+          profile: { discord_id: id },
+          enabledModules: [],
+          manager,
+        });
+      vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(view("original", true))
+        .mockResolvedValueOnce(
+          change === "account" ? view("new", true) : view("original", false),
+        );
+      const viewer = { ...profileQuery("one"), staleTime: 0, retry: false };
+      const lists = [
+        ["servers", true],
+        ["servers", false],
+      ];
+      await queryClient.fetchQuery(viewer);
+      for (const entry of [key, ["apps"], ...lists])
+        queryClient.setQueryData(entry, member);
+      queryClient.setQueryData(other, "Other server");
+
+      // App registrations can update before the previous staff menu unmounts.
+      const options = {
+        queryKey: key,
+        queryFn: vi.fn(async () => member),
+        refetchOnMount: false,
+      };
+      const menu = new QueryObserver(queryClient, options);
+      const stop = menu.subscribe(() => {});
+      try {
+        const changed = await queryClient.fetchQuery(viewer);
+        menu.setOptions(options);
+        expect(options.queryFn).not.toHaveBeenCalled();
+        expect(queryClient.getQueryData(viewer.queryKey)).toEqual(changed);
+        expect(queryClient.getQueryData(key)).toBeUndefined();
+        expect(queryClient.getQueryData(["apps"])).toBeUndefined();
+        for (const list of lists) {
+          expect(queryClient.getQueryState(list)?.isInvalidated).toBe(true);
+          if (change === "account")
+            expect(queryClient.getQueryData(list)).toBeUndefined();
+        }
+        expect(queryClient.getQueryData(other)).toBe(
+          change === "account" ? undefined : "Other server",
+        );
       } finally {
         stop();
       }

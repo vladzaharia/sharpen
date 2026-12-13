@@ -20,9 +20,10 @@ import {
   rememberedServer,
   rememberServer,
 } from "../client";
+import { QueryFailure } from "../dashboard";
 import { HockeySweater } from "../entry-sweater";
 import { ownProfilePath } from "../own-profile";
-import { Empty, Failure, Pending } from "../ui";
+import { Empty, Pending } from "../ui";
 import {
   ExternalLink,
   MembershipActions,
@@ -59,7 +60,11 @@ function AppContext({ text }: { text: string }) {
 export function Launcher() {
   const search = useSearch({ strict: false });
   const router = useRouter();
-  const apps = useQuery({ ...appsQuery(), refetchOnMount: "always" });
+  const apps = useQuery({
+    ...appsQuery(),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
   const navigate = useNavigate();
   const target =
     apps.isSuccess && apps.isFetchedAfterMount && search.from !== "app"
@@ -135,6 +140,7 @@ export function Launcher() {
             home={{ to: "/apps", search: home(requested) }}
             context={
               <ServerChoice
+                key={all.map(({ guildId }) => guildId).join(":")}
                 selected={selected}
                 servers={all}
                 onChange={(id) => {
@@ -167,7 +173,11 @@ export function Launcher() {
               )}
             </div>
             {apps.error && !target ? (
-              <Failure error={apps.error} retry={refreshMembership} />
+              <QueryFailure
+                error={apps.error}
+                retry={refreshMembership}
+                accessAction={<MembershipActions retry={refreshMembership} />}
+              />
             ) : !list || target ? (
               <Pending />
             ) : !rows.length ? (

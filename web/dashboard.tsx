@@ -1,5 +1,5 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import {
   ApiError,
   type Dashboard,
@@ -8,25 +8,17 @@ import {
   settingsQuery,
 } from "./client";
 import { accessLost } from "./query-client";
-import { Failure, Pending } from "./ui";
+import { Failure, Pending, useRecoveryFocus } from "./ui";
 import { SignIn, useWorkspace } from "./workspace";
 
-/** Focus recovery only when the page lost the previous focus target. */
 export function QueryFailure({
   error,
   action,
   accessAction,
   ...props
 }: ComponentProps<typeof Failure> & { accessAction?: ReactNode }) {
-  const root = useRef<HTMLDivElement>(null);
   const blocked = accessLost(error);
-  useEffect(() => {
-    if (!blocked || document.activeElement !== document.body) return;
-    const target =
-      root.current?.querySelector<HTMLElement>("a[href], button:enabled") ??
-      root.current;
-    target?.focus();
-  }, [blocked]);
+  const root = useRecoveryFocus(blocked);
   if (!blocked) return <Failure error={error} action={action} {...props} />;
   return (
     <div ref={root} tabIndex={-1}>
