@@ -405,6 +405,11 @@ async function back(browser, origin) {
   const list = page.locator(".app-page");
   const back = page.getByRole("link", { name: "Back to Calendar" });
   await match.waitFor();
+  await action(row(page, "Team dinner")).focus();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await row(page, "Team dinner")
+    .locator(".calendar-action button:focus")
+    .waitFor();
   for (const from of ["browser", "link", "reload", "removed"]) {
     await settle(page);
     await match.evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -700,6 +705,10 @@ async function feeds(browser, origin, output) {
   await page.getByText("Couldn’t load that.").first().waitFor();
   assert.equal(query(page).get("teams"), "t1");
   await shot(page, output, "plans-unavailable");
+  await day(page, "2026-12-11").click();
+  await expectDay(page, "2026-12-11");
+  assert.equal(query(page).get("teams"), "t1");
+  assert.equal(query(page).get("types"), "team,drop-in");
   state.scheduleFail = false;
   await button(page, "Retry").click();
   await row(page, "Team dinner").waitFor();
@@ -710,6 +719,12 @@ async function feeds(browser, origin, output) {
   await page.getByText("Rink times unavailable.").first().waitFor();
   assert.equal(query(page).get("rinks"), "r1");
   await shot(page, output, "rinks-unavailable");
+  await button(page, "Month").click();
+  await page.locator(".calendar[data-view=month]").waitFor();
+  assert.equal(query(page).get("rinks"), "r1");
+  await button(page, "Agenda").click();
+  await page.locator(".calendar[data-view=agenda]").waitFor();
+  assert.equal(query(page).get("types"), "team,drop-in");
   state.iceFail = false;
   await button(page, "Retry").click();
   await row(page, "Drop-In").filter({ hasText: "Kraken" }).waitFor();

@@ -2144,7 +2144,7 @@ describe("Player app profile fields", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       type: "sharpening",
-      startsAt: start,
+      startsAt: la("2026-12-17", "19:05"),
       sessionId: "sh1",
       slot: 2,
       hollow: expect.any(String),

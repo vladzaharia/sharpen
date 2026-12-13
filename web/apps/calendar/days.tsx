@@ -129,9 +129,12 @@ function Marker({ entries }: { entries?: CalendarItem[] }) {
   if (!entries?.length) return null;
   const team = entries.find((entry) => entry.marker?.logoUrl)?.marker;
   return (
-    <span className="calendar-marker" aria-hidden>
+    <span
+      className="calendar-marker"
+      aria-hidden
+      data-extra={entries.length > 1 ? `+${entries.length - 1}` : undefined}
+    >
       {team?.logoUrl ? <Crest team={team} size={22} decorative /> : <i />}
-      {entries.length > 1 && `+${entries.length - 1}`}
     </span>
   );
 }
