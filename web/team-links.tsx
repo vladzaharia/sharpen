@@ -2,10 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import type { Team } from "../src/profiles";
 import { type ChannelChoice, type Teams, workspaceKey } from "./client";
+import { FilterBar, ListRow, RowList } from "./list";
 import { type Link, plural, roleGone } from "./team-badges";
 import {
   Button,
   ConfirmDialog,
+  Empty,
   Failure,
   Modal,
   Notice,
@@ -63,24 +65,32 @@ function useLinkWrite(csrf: string, onDone: () => void) {
   return { write, run };
 }
 
-function Search({
+function LinkOptions({
   label,
-  value,
+  query,
   onChange,
+  children,
 }: {
   label: string;
-  value: string;
+  query: string;
   onChange: (value: string) => void;
+  children: ReactNode[];
 }) {
   return (
-    <div className="search-row">
-      <input
-        type="search"
-        placeholder={label}
-        aria-label={label}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
+    <div className="link-options">
+      <FilterBar
+        search={{ placeholder: `Search ${label}`, value: query, onChange }}
       />
+      {children.length > 0 ? (
+        <RowList
+          label={label}
+          cells={{ check: true, badge: true, action: true }}
+        >
+          {children}
+        </RowList>
+      ) : (
+        <Empty>No {label}.</Empty>
+      )}
     </div>
   );
 }
@@ -104,6 +114,8 @@ export function RolesDialog({
   preselect?: string;
   onClose: () => void;
 }) {
+  // Compare with the version the editor opened, even after a background read.
+  const [expected] = useState(link.stamp);
   const current = link.roles
     .filter((role) => !roleGone(data, role))
     .map((role) => role.id);
@@ -174,7 +186,7 @@ export function RolesDialog({
                     action: "team-link-roles",
                     teamId: team.id,
                     roleIds: [],
-                    expected: link.stamp,
+                    expected,
                   },
                   "Roles cleared.",
                 )
@@ -192,7 +204,7 @@ export function RolesDialog({
                   action: "team-link-roles",
                   teamId: team.id,
                   roleIds: chosen,
-                  expected: link.stamp,
+                  expected,
                   move: taken.length > 0,
                 },
                 "Roles saved.",
@@ -204,64 +216,69 @@ export function RolesDialog({
         </>
       }
     >
-      <Search label="Search roles" value={query} onChange={setQuery} />
-      <div className="option-list">
+      <LinkOptions label="roles" query={query} onChange={setQuery}>
         {options.map((role) => {
           const holder = holders(data, team, role.id);
           const evidence = suggested.get(role.id);
+          const id = `team-role-${role.id}`;
           return (
-            <label className="option-row" key={role.id}>
-              <input
-                type="checkbox"
-                checked={chosen.includes(role.id)}
-                disabled={busy}
-                onChange={(event) =>
-                  setChosen(
-                    event.target.checked
-                      ? [...chosen, role.id]
-                      : chosen.filter((id) => id !== role.id),
-                  )
-                }
-              />
-              <span className="option-name">
-                <span
-                  className="role-dot"
-                  style={role.color ? { background: role.color } : undefined}
-                />
-                @{role.name}
-              </span>
-              {evidence && (
-                <Button
-                  variant="quiet"
+            <ListRow
+              key={role.id}
+              check={
+                <input
+                  id={id}
+                  type="checkbox"
+                  checked={chosen.includes(role.id)}
                   disabled={busy}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    void run(
-                      {
-                        action: "team-suggestion-dismiss",
-                        kind: "team-role",
-                        teamId: team.id,
-                        targetRef: role.id,
-                      },
-                      "Suggestion dismissed.",
-                    );
-                  }}
-                >
-                  Dismiss
-                </Button>
-              )}
-              {(holder || evidence) && (
-                <span className="note">
-                  {[holder?.name, evidence ? reasons(evidence) : ""]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              )}
-            </label>
+                  onChange={(event) =>
+                    setChosen(
+                      event.target.checked
+                        ? [...chosen, role.id]
+                        : chosen.filter((id) => id !== role.id),
+                    )
+                  }
+                />
+              }
+              name={
+                <label htmlFor={id}>
+                  {role.color && (
+                    <span
+                      className="role-dot"
+                      style={{ background: role.color }}
+                    />
+                  )}
+                  @{role.name}
+                </label>
+              }
+              meta={[holder?.name, evidence ? reasons(evidence) : ""]
+                .filter(Boolean)
+                .join(" · ")}
+              action={
+                evidence && (
+                  <Button
+                    variant="quiet"
+                    disabled={busy}
+                    aria-label={`Dismiss @${role.name}`}
+                    onClick={() =>
+                      void run(
+                        {
+                          action: "team-suggestion-dismiss",
+                          kind: "team-role",
+                          teamId: team.id,
+                          targetRef: role.id,
+                        },
+                        "Suggestion dismissed.",
+                      )
+                    }
+                  >
+                    Dismiss
+                  </Button>
+                )
+              }
+            />
           );
         })}
-        {options.length === 0 && <p className="empty">No roles.</p>}
-      </div>
+      </LinkOptions>
       {warning && <Notice tone="warning">{warning}</Notice>}
       {write.error && <Notice tone="error">{write.error.message}</Notice>}
     </Modal>
@@ -298,6 +315,7 @@ export function ChannelDialog({
   onClose: () => void;
   retry: () => void;
 }) {
+  const [expected] = useState(link.stamp);
   const [chosen, setChosen] = useState(preselect ?? link.channelId ?? "");
   const [query, setQuery] = useState("");
   const [confirming, setConfirming] = useState<"clear" | "move">();
@@ -333,7 +351,7 @@ export function ChannelDialog({
   const base = {
     action: "team-link-channel",
     teamId: team.id,
-    expected: link.stamp,
+    expected,
   };
   function save() {
     if (link.channelId && link.posts && chosen !== link.channelId)
@@ -415,59 +433,61 @@ export function ChannelDialog({
     >
       {data.channels ? (
         <>
-          <Search label="Search channels" value={query} onChange={setQuery} />
-          <div className="option-list" role="radiogroup" aria-label="Channels">
+          <LinkOptions label="channels" query={query} onChange={setQuery}>
             {options.map((channel) => {
               const why = reasonsOf(channel);
               const owner = holderTeam(channel.id);
+              const id = `team-channel-${channel.id}`;
               return (
-                <label className="option-row" key={channel.id}>
-                  <input
-                    type="radio"
-                    name="channel"
-                    checked={chosen === channel.id}
-                    disabled={busy}
-                    onChange={() => setChosen(channel.id)}
-                  />
-                  <span className="option-name">#{channel.name}</span>
-                  {suggested.has(channel.id) && (
-                    <Button
-                      variant="quiet"
+                <ListRow
+                  key={channel.id}
+                  check={
+                    <input
+                      id={id}
+                      type="radio"
+                      name="channel"
+                      checked={chosen === channel.id}
                       disabled={busy}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        void run(
-                          {
-                            action: "team-suggestion-dismiss",
-                            kind: "team-channel",
-                            teamId: team.id,
-                            targetRef: channel.id,
-                          },
-                          "Suggestion dismissed.",
-                        );
-                      }}
-                    >
-                      Dismiss
-                    </Button>
-                  )}
-                  {channel.state === "public" && (
-                    <StatusBadge status="public" />
-                  )}
-                  {channel.state === "no-access" && (
-                    <StatusBadge status="no-access" />
-                  )}
-                  {(why.length > 0 || owner) && (
-                    <span className="note">
-                      {[owner?.name, why.length ? reasons(why) : ""]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  )}
-                </label>
+                      onChange={() => setChosen(channel.id)}
+                    />
+                  }
+                  name={<label htmlFor={id}>#{channel.name}</label>}
+                  meta={[owner?.name, why.length ? reasons(why) : ""]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  badge={
+                    channel.state === "public" ? (
+                      <StatusBadge status="public" />
+                    ) : channel.state === "no-access" ? (
+                      <StatusBadge status="no-access" />
+                    ) : null
+                  }
+                  action={
+                    suggested.has(channel.id) && (
+                      <Button
+                        variant="quiet"
+                        disabled={busy}
+                        aria-label={`Dismiss #${channel.name}`}
+                        onClick={() =>
+                          void run(
+                            {
+                              action: "team-suggestion-dismiss",
+                              kind: "team-channel",
+                              teamId: team.id,
+                              targetRef: channel.id,
+                            },
+                            "Suggestion dismissed.",
+                          )
+                        }
+                      >
+                        Dismiss
+                      </Button>
+                    )
+                  }
+                />
               );
             })}
-            {options.length === 0 && <p className="empty">No channels.</p>}
-          </div>
+          </LinkOptions>
           {other && (
             <Notice tone="warning">{other.name} keeps no channel.</Notice>
           )}
