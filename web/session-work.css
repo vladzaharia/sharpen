@@ -11,6 +11,7 @@
     container: session-work / inline-size;
   }
   .session-work__columns,
+  .session-work__side,
   .session-work__roster {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -19,8 +20,12 @@
     min-inline-size: 0;
     gap: var(--space);
   }
-  .session-work__columns {
+  .session-work__columns,
+  .session-work__side {
     row-gap: 24px;
+  }
+  .session-work__editor:empty {
+    display: none;
   }
   .session-work__roster {
     gap: 12px;
@@ -38,56 +43,150 @@
   .session-work__heading .button--quiet,
   .ring-usage :where(footer) .button {
     padding-inline: var(--space-sm);
+  }
+  .session-work__heading .button--quiet {
     margin-inline-end: calc(-1 * var(--space-sm));
   }
   .session-work .filter-bar {
     margin: 0;
-    gap: var(--space);
+    gap: var(--space-sm) var(--space);
   }
-  .skate-actions {
-    display: grid;
-    gap: clamp(8px, 1dvw, 14px);
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  /* Keep the title and time together before the full-width primary action. */
+  @media (width < 44rem) and (height > 28rem), (max-width: 28rem) {
+    .sport-session:has(.session-scan, .grind-next) {
+      container: work-title / inline-size;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      column-gap: var(--space-sm);
+    }
+    .sport-session:has(.session-scan, .grind-next)
+      :is(.session-title, .sport-session__actions) {
+      display: contents;
+    }
+    .sport-session:has(.session-scan, .grind-next) h1 {
+      min-inline-size: 0;
+    }
+    .sport-session:has(.grind-next) h1 {
+      grid-column: 1 / -1;
+    }
+    .sport-session:has(.session-scan, .grind-next) .session-when {
+      grid-area: 2 / 1 / auto / -1;
+    }
+    .sport-session :is(.session-scan, .grind-next) {
+      grid-area: 3 / 1 / auto / -1;
+      margin-block-start: var(--space-xs);
+    }
+    .sport-session:has(.session-scan) .button--quiet {
+      padding-inline: var(--space-xs);
+    }
+    @container work-title (width < 13rem) {
+      .sport-session:has(.session-scan) .session-title h1 {
+        grid-column: 1 / -1;
+      }
+      .sport-session:has(.session-scan) .sport-session__actions {
+        display: flex;
+        grid-area: 3 / 1 / auto / -1;
+      }
+      .sport-session:has(.session-scan) .sport-session__actions .button {
+        flex: 1 1 auto;
+        margin: 0;
+      }
+    }
   }
-  .skate-actions .button {
-    padding-inline: var(--space-sm);
-  }
-
-  /* The roster uses the same row as Sessions, without the extra action cell. */
+  /* Keep the hollow aligned in a dedicated column across all outcomes. */
   .roster-skates {
     background: var(--surface);
     border-radius: var(--radius-panel);
-    padding-inline: clamp(10px, 3dvw, 16px);
   }
-  :is(.session-skates, .roster-skates) .list-row__badge {
+  :is(.session-skates, .roster-skates) .list-row__badge,
+  .roster-skates .list-row__action {
     pointer-events: none;
   }
   .roster-skates .list-rows .list-row {
-    min-block-size: max(68px, var(--control-height));
-    padding-inline: 0;
+    min-block-size: max(clamp(62px, 5dvw, 70px), var(--control-height));
+    padding-inline: clamp(10px, 3.6dvw, 18px);
+  }
+  .roster-skates .list-row:first-child {
+    border-start-start-radius: var(--radius-panel);
+    border-start-end-radius: var(--radius-panel);
+  }
+  .roster-skates .list-row:last-child {
+    border-end-start-radius: var(--radius-panel);
+    border-end-end-radius: var(--radius-panel);
   }
   .roster-skates .list-rows > ul {
-    column-gap: clamp(6px, 2.2dvw, 14px);
-    grid-template-columns: 2rem minmax(0, 1fr) 16px;
+    column-gap: clamp(8px, 3dvw, 14px);
   }
-  .roster-skates .list-row__last {
-    grid-column: -2;
+  .roster-skates .list-row__action {
+    text-align: end;
+    font: var(--display-weight) 1.375rem / 1.1 var(--font-display);
+    font-stretch: var(--display-width);
+    font-variant-numeric: tabular-nums;
+    max-inline-size: 6rem;
+  }
+  .roster-skates .list-rows .list-row:has([aria-current]) {
+    background: var(--selected);
+  }
+  .roster-skates .list-row:has([aria-current])::before {
+    content: "";
+    position: absolute;
+    inset-block: 12px;
+    inset-inline-start: 0;
+    border-inline-start: 4px solid var(--accent);
+    border-radius: 0 4px 4px 0;
+  }
+  .roster-skates
+    :where(.list-row:has([aria-current]))
+    .jersey-disc:not(.jersey-disc--blank),
+  .work-player[data-prominent] .jersey-disc {
+    background: var(--accent);
+    color: var(--inverse);
+  }
+  .roster-skates .list-row__open:disabled {
+    cursor: not-allowed;
+    color: var(--muted);
   }
   .session-skates .list-row__lead .jersey-disc {
     --plate: 32px;
   }
-  @container list-rows (min-width: 18rem) {
+  @container list-rows (max-width: 34rem) {
     .roster-skates .list-rows > ul {
-      grid-template-columns: 2rem minmax(0, 1fr) auto 16px;
+      grid-template-columns: minmax(32px, max-content) minmax(0, 1fr) auto;
     }
     .roster-skates .list-row__end {
       display: contents;
     }
-    .roster-skates .list-row__badge {
-      display: flex;
+    .roster-skates .list-row__lead {
+      grid-area: 1 / 1 / 3;
+    }
+    .roster-skates .list-row__action {
+      grid-area: 1 / -2 / 3;
       justify-content: flex-end;
+      max-inline-size: 5.5rem;
+    }
+    .roster-skates .list-row__badge {
+      grid-area: 2 / 2;
+      margin-block-start: var(--space-xs);
+    }
+    .roster-skates
+      .list-row:has(:where(.list-row__badge:empty))
+      .list-row__text {
+      grid-row: 1 / 3;
+    }
+  }
+  @container list-rows (max-width: 16rem) {
+    .roster-skates .list-rows .list-row {
+      row-gap: var(--space-xs);
+    }
+    .roster-skates .list-row .list-row__lead,
+    .roster-skates .list-row .list-row__action {
       grid-row: 1;
-      grid-column: 3;
+    }
+    .roster-skates .list-rows .list-row .list-row__text {
+      grid-area: 2 / 1 / auto / -1;
+    }
+    .roster-skates .list-row__badge {
+      grid-area: 3 / 1 / auto / -1;
     }
   }
 
@@ -136,19 +235,20 @@
   }
   @container session-work (min-width: 58rem) {
     .session-work__columns {
-      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
       column-gap: clamp(24px, 3.2dvw, 46px);
     }
-    .ring-usage {
-      border-radius: var(--radius-panel);
-      padding: 24px;
-      background: var(--surface);
+    .session-work__roster {
+      --work-inline: 1;
+    }
+    .session-work__side {
+      gap: 36px;
     }
     .ring-usage > .session-work__heading {
       padding-block-end: 14px;
     }
     .ring-usage__group {
-      padding-block: 21px;
+      padding-block: 12px;
     }
     .ring-usage footer {
       padding-block-start: var(--space);
@@ -196,6 +296,56 @@
 }
 
 @layer features {
+  .work-pane {
+    --work-inset: clamp(16px, 1.7dvw, 24px);
+    min-inline-size: 0;
+    padding: var(--work-inset);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+  }
+  .work-pane__heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    margin-block-start: calc(-1 * var(--work-inset));
+    margin-inline: calc(-1 * var(--work-inset));
+    padding: var(--work-inset);
+    padding-inline-end: var(--space-sm);
+    background: var(--raised);
+    border-start-start-radius: inherit;
+    border-start-end-radius: inherit;
+    overflow-wrap: anywhere;
+  }
+  .work-player:where([data-prominent]) strong,
+  .work-hollow-pair dd {
+    font: var(--display-weight) var(--text-xl) / 1.1 var(--font-display);
+    font-stretch: var(--display-width);
+  }
+  .work-hollow-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+    gap: var(--space-sm) 0;
+    border-block-end: 1px solid var(--line);
+    padding-block-end: var(--space);
+    overflow-wrap: anywhere;
+  }
+  .work-hollow-pair dt {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .work-hollow-pair dd {
+    margin-block-start: var(--space-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  @container work-form (min-width: 14rem) {
+    .work-hollow-pair > div + div {
+      padding-inline-start: var(--space);
+      border-inline-start: 1px solid var(--line);
+    }
+  }
+  .work-usage {
+    font-variant-numeric: tabular-nums;
+  }
   .work-player,
   .work-context,
   .work-facts > div {
@@ -315,7 +465,7 @@
     overflow-wrap: anywhere;
   }
   @container work-form (min-width: 20rem) {
-    .work-controls > .field {
+    .work-controls:not(.work-hollow-pair + .work-controls) > .field {
       grid-template-columns: minmax(0, 1fr) minmax(10.5rem, 52%);
       align-items: center;
       row-gap: var(--space-xs);
@@ -384,23 +534,6 @@
   }
 }
 @layer features {
-  .grind-next,
-  .grind-next > span {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-  }
-  .grind-next {
-    justify-content: space-between;
-  }
-  .grind-next > span {
-    font-weight: var(--weight-strong);
-    font-size: var(--text-action);
-  }
-  .grind-next > span svg {
-    color: var(--silver);
-  }
   /* In short landscape the date and action sit beside the session, clear
      of both pinned bars. Very narrow text columns stack in reading order. */
   @media (orientation: landscape) and (max-height: 28rem) {
@@ -409,7 +542,7 @@
       min-block-size: var(--control-height);
       flex-direction: row;
     }
-    .grind-next > .button {
+    .grind-next {
       padding-inline: var(--space-sm);
     }
     .app > .app-page > .grind-later {

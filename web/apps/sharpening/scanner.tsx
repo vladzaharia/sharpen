@@ -33,7 +33,7 @@ import {
   type ProfileContext,
   type Server,
 } from "../../client";
-import { serviceOrder } from "../../event-reservations";
+import { orderedReservations } from "../../event-reservations";
 import { PlayerPicker, PlayerWorkSheet } from "../../player";
 import { labelFailure, ScanResult } from "../../scan-result";
 import { WorkStyles, type WorkTarget } from "../../sharpening";
@@ -105,6 +105,7 @@ export function ScannerExperience({
   children: (
     enter: (entry: EntryMode) => void,
     pick: (player: Profile) => void,
+    view: ScannerView["kind"],
   ) => ReactNode;
   onStart: () => void;
   onChange: () => void;
@@ -340,9 +341,8 @@ export function ScannerExperience({
     void lookup(typedCode, true);
   }
   const progress = roster && sessionReview(roster);
-  const nextUp = roster?.reservations
-    .filter((r) => !r.completed_at)
-    .sort((a, b) => serviceOrder(a) - serviceOrder(b) || a.slot - b.slot)[0];
+  const nextUp =
+    roster && orderedReservations(roster).find((r) => !r.completed_at);
   const returnSearch = scopedSearch(search, guild);
   const toOptions = () => setView({ kind: "options" });
   const toPeople = () => setView({ kind: "people" });
@@ -463,7 +463,7 @@ export function ScannerExperience({
     >
       <WorkStyles />
       <AppPage hidden={armed} inert={armed}>
-        {children(enter, (player) => void pick(player))}
+        {children(enter, (player) => void pick(player), view.kind)}
       </AppPage>
       {armed && (
         <video ref={camera.video} playsInline muted autoPlay aria-hidden />

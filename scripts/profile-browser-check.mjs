@@ -1111,6 +1111,7 @@ try {
     };
     const profileRequests = [];
     let profileFixture = structuredClone(profile);
+    const loadedRing = { id: "radius-5_8", generation: 2, remaining: 135 };
     const inventory = structuredClone(labels);
     const previousBatch = {
       ...labels[1],
@@ -1368,7 +1369,17 @@ try {
               [jordan, sam].find(
                 (p) => p.discord_id === u.searchParams.get("id"),
               ) ?? profileFixture,
-            equipment: { epoch: 0, cyclesPerBlade: 6 },
+            equipment: {
+              epoch: 0,
+              cyclesPerBlade: 6,
+              rings: u.searchParams.has("id")
+                ? [
+                    loadedRing,
+                    { id: "fire-1_2", generation: 5, remaining: 110 },
+                    { id: "radius-1_2", generation: 3, remaining: 196 },
+                  ]
+                : undefined,
+            },
             events: [
               {
                 id: "100000000000000085",
@@ -4387,7 +4398,9 @@ try {
     await page.goto(`${origin}/games/g-next?guild=${guildId}`);
     // The rink and the locker room are separate facts under the crests.
     await page
-      .locator(".facts-row__item", { hasText: /^Kraken Iceplex, Rink 2$/ })
+      .locator(".facts-row__item", {
+        hasText: /^Home · Kraken Iceplex, Rink 2$/,
+      })
       .waitFor();
     await page
       .locator(".facts-row__item", { hasText: /^Locker room 5$/ })
@@ -4756,8 +4769,11 @@ try {
             exact: true,
           })
           .click();
-        if (entry === "Options")
+        if (entry === "Options") {
+          const lookup = page.getByRole("dialog", { name: "Find player" });
+          await lookup.getByRole("button", { name: "Options" }).click();
           await page.getByRole("dialog", { name: "Scan skates" }).waitFor();
+        }
         return;
       }
       const setup = page.getByRole("form", { name: "Open label", exact: true });
@@ -5167,6 +5183,210 @@ try {
       starts_at: sundayStarts + 3 * slotSeconds,
       hollow_id: "fire-1_2",
     });
+    if (device === "desktop") {
+      const previousProfile = structuredClone(profileFixture);
+      const originalSam = sam.person,
+        originalJordan = jordan.person;
+      const beforeWork = writes.length;
+      // Same printed name and plate still identify different bookings. A numeric
+      // search is exact even when a Walk-in has a double zero.
+      const near = { name: walkIn.name, number: "0" };
+      sam.person = { ...sam.person, ...near };
+      jordan.person = { ...jordan.person, ...near };
+      const bookingIndex = profileFixture.reservations.findIndex(
+        (r) => r.session_id === sunday,
+      );
+      const booked = profileFixture.reservations[bookingIndex];
+      profileFixture.reservations[bookingIndex] = {
+        ...booked,
+        hollow_id: "radius-1_2",
+        hollow_change: 0,
+      };
+      const roster = page.getByRole("list", { name: "Reservations" });
+      const findJersey = page.getByPlaceholder("Name or jersey");
+      const action = (where, name) =>
+        where.getByRole("button", { name, exact: true });
+      const reviewName = "Jersey 87 · Alex Skater";
+      const currentEditor = page.getByRole("region", { name: reviewName });
+      const currentSheet = page.getByRole("dialog", { name: reviewName });
+      const open = page.getByRole("button", { name: /Alex Skater.*slot 4/ });
+      const refocus = () =>
+        page.evaluate(() =>
+          window.dispatchEvent(new Event("visibilitychange")),
+        );
+      const expectFocus = (locator) =>
+        locator.and(page.locator(":focus")).waitFor();
+      await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
+      await findJersey.fill("#0");
+      assert.equal(await roster.getByRole("button").count(), 2);
+      await roster.getByText(/Slot 1$/).waitFor();
+      await roster.getByText("Slot 2", { exact: true }).waitFor();
+      await findJersey.fill("00");
+      assert.equal(await roster.getByRole("button").count(), 1);
+      await roster
+        .getByRole("button", { name: /Morgan Li.*jersey 00/ })
+        .waitFor();
+      await findJersey.fill("");
+      await open.click();
+      await currentEditor
+        .getByRole("combobox", { name: "Actual hollow" })
+        .click();
+      await page.getByRole("option", { name: '5/8"', exact: true }).click();
+      await currentEditor.getByRole("spinbutton").fill("13");
+      await currentEditor.getByText("26 cycles", { exact: true }).waitFor();
+      await currentEditor
+        .getByText("135 left on ring", { exact: true })
+        .waitFor();
+      // Move the same draft and then its nested confirmation across the breakpoint.
+      await currentEditor.getByText("Player hollows", { exact: true }).click();
+      await currentEditor
+        .getByRole("combobox", { name: "Preferred hollow" })
+        .waitFor();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await currentSheet
+        .getByRole("combobox", { name: "Preferred hollow" })
+        .waitFor();
+      await currentSheet.getByText("Player hollows", { exact: true }).click();
+      assert.equal(
+        await currentSheet.getByRole("spinbutton").inputValue(),
+        "13",
+      );
+      assert.equal(await page.locator(".work-form").count(), 1);
+      await action(currentSheet, "Complete reservation").click();
+      await hollowChanged.getByText("26 cycles", { exact: true }).waitFor();
+      await hollowChanged.getByText('5/8"', { exact: true }).waitFor();
+      await hollowChanged.getByText('1/2"', { exact: true }).waitFor();
+      await screenshot("work-swap-compact");
+      await page.setViewportSize({ width, height });
+      await page.locator(".session-work__editor .work-form").waitFor();
+      await action(hollowChanged, "Back").click();
+      const complete = action(currentEditor, "Complete reservation");
+      await expectFocus(complete);
+      assert.equal(
+        await currentEditor.getByRole("spinbutton").inputValue(),
+        "13",
+      );
+      assert.equal(writes.length, beforeWork);
+      // A failed read suspends edits. Incoming stock and player changes must be
+      // acknowledged without losing the unfinished pass count.
+      await page.route(
+        (url) =>
+          url.pathname === "/api/profile" &&
+          url.searchParams.get("id") === profile.discord_id,
+        (route) =>
+          route.fulfill({
+            status: 408,
+            json: { error: "Update unavailable." },
+          }),
+        { times: 1 },
+      );
+      await refocus();
+      await currentEditor.getByText("Update unavailable.").waitFor();
+      assert.ok(await complete.isDisabled());
+      await action(currentEditor, "Retry").click();
+      await currentEditor
+        .getByText("135 left on ring", { exact: true })
+        .waitFor();
+      assert.equal(
+        await currentEditor.getByRole("spinbutton").inputValue(),
+        "13",
+      );
+      loadedRing.generation += 1;
+      loadedRing.remaining = 320;
+      await refocus();
+      await currentEditor
+        .getByText("The equipment changed.", { exact: true })
+        .waitFor();
+      assert.ok(await complete.isDisabled());
+      assert.equal(
+        await currentEditor.getByText("135 left on ring").count(),
+        0,
+      );
+      await action(currentEditor, "Use current ring").click();
+      await currentEditor
+        .getByText("320 left on ring", { exact: true })
+        .waitFor();
+      profileFixture.current_hollow = "fire-1_2";
+      await refocus();
+      await currentEditor.getByText("Player hollows changed.").waitFor();
+      assert.ok(await complete.isDisabled());
+      await action(currentEditor, "Use latest hollows").click();
+      assert.equal(
+        await currentEditor.getByRole("spinbutton").inputValue(),
+        "13",
+      );
+      await complete.click();
+      await action(hollowChanged, "Confirm 13 passes").waitFor();
+      // Lose the initial reply while resizing. Double activation and retry must
+      // carry one operation ID for the original skater and ring.
+      const captured = Promise.withResolvers();
+      const release = Promise.withResolvers();
+      await page.route(
+        "**/api/profile-action**",
+        async (route) => {
+          captured.resolve(route.request().postDataJSON());
+          await release.promise;
+          return route.fulfill({
+            status: 503,
+            json: { error: "Unable to confirm sharpening." },
+          });
+        },
+        { times: 1 },
+      );
+      await action(hollowChanged, "Confirm 13 passes").evaluate((button) => {
+        button.click();
+        button.click();
+      });
+      const lost = await captured.promise;
+      await page.keyboard.press("Escape");
+      assert.ok(await action(hollowChanged, "Confirm 13 passes").isDisabled());
+      assert.ok(await action(hollowChanged, "Back").isDisabled());
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator(".work-sheet .work-form").waitFor();
+      assert.equal(await page.locator(".work-form").count(), 1);
+      assert.ok(await action(hollowChanged, "Confirm 13 passes").isDisabled());
+      assert.equal(writes.length, beforeWork);
+      release.resolve();
+      await hollowChanged.getByText("Unable to confirm sharpening.").waitFor();
+      await screenshot("work-retry");
+      const saved = await written(() =>
+        action(hollowChanged, "Confirm 13 passes").click(),
+      );
+      assert.deepEqual(saved, lost);
+      assert.equal(saved.profileId, profile.discord_id);
+      assert.equal(saved.slot, 3);
+      assert.equal(saved.sessionId, sunday);
+      assert.equal(saved.cyclesPerBlade, 13);
+      assert.equal(saved.ringGeneration, loadedRing.generation);
+      assert.equal(saved.hollow, "radius-5_8");
+      await currentSheet.getByText("26 cycles", { exact: true }).waitFor();
+      await screenshot("work-13-passes");
+      assert.equal(writes.length, beforeWork + 1);
+      await action(currentSheet, "Close").click();
+      await expectFocus(open);
+      await page.setViewportSize({ width, height });
+      await roster.getByText('13 passes · Was 1/2"', { exact: true }).waitFor();
+      await page.getByText("3 of 4 reviewed", { exact: true }).waitFor();
+      await screenshot("work-roster");
+      const sameRow = roster.getByRole("button", {
+        name: /Morgan Li.*jersey 0, slot 2/,
+      });
+      await sameRow.click();
+      const duplicate = page.getByRole("region", {
+        name: "Jersey 0 · Morgan Li · Slot 2",
+      });
+      await duplicate.getByRole("spinbutton").waitFor();
+      const reservation = sam.reservations;
+      sam.reservations = [];
+      await refocus();
+      await page.getByText("This work is no longer available.").waitFor();
+      assert.equal(await page.locator(".work-form").count(), 0);
+      assert.equal(writes.length, beforeWork + 1);
+      sam.reservations = reservation;
+      profileFixture = previousProfile;
+      sam.person = originalSam;
+      jordan.person = originalJordan;
+    }
     await page.goto(`${origin}/apps/sharpening?guild=${guildId}`);
     await chooseSession(friday);
     const runRoster = page.getByRole("list", { name: "Reservations" });
@@ -5195,8 +5415,9 @@ try {
     const completedRow = runRoster
       .getByRole("listitem")
       .filter({ hasText: "Jordan Reed" });
+    await completedRow.getByText("5/8″", { exact: true }).waitFor();
     await completedRow
-      .getByText('5/8" · 13 passes · Was 1/2"', { exact: true })
+      .getByText('13 passes · Was 1/2"', { exact: true })
       .waitFor();
     const usage = page.getByRole("region", { name: "Ring usage", exact: true });
     await usage.getByText("44 cycles", { exact: true }).waitFor();
@@ -5204,7 +5425,14 @@ try {
     await screenshot("event-reservation-picker");
     const beforePick = writes.length;
     await runRoster.getByRole("button", { name: /Morgan Li/ }).click();
-    const receipt = page.getByRole("dialog", { name: "Jersey 00 · Morgan Li" });
+    const inline = device === "desktop";
+    function sessionEditor(name) {
+      return page.getByRole(inline ? "region" : "dialog", {
+        name,
+        exact: true,
+      });
+    }
+    const receipt = sessionEditor("Jersey 00 · Morgan Li");
     await receipt.getByText("Passes per blade", { exact: true }).waitFor();
     await receipt.getByText("9", { exact: true }).waitFor();
     await receipt.getByText("18 cycles", { exact: true }).waitFor();
@@ -5218,11 +5446,10 @@ try {
     await receipt.getByRole("button", { name: "Close", exact: true }).click();
     await receipt.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: /Jordan Reed.*Sharpened/ }).click();
-    const jordanSheet = page.getByRole("dialog", {
-      name: "Jersey 12 · Jordan Reed",
-      exact: true,
-    });
-    await jordanSheet.getByText("Sunday practice", { exact: true }).waitFor();
+    const jordanSheet = sessionEditor("Jersey 12 · Jordan Reed");
+    await (inline ? page : jordanSheet)
+      .getByRole("heading", { name: "Sunday practice", exact: true })
+      .waitFor();
     await jordanSheet.getByText("26 cycles", { exact: true }).waitFor();
     await jordanSheet.getByText("13", { exact: true }).waitFor();
     await screenshot("event-booked-receipt");
@@ -5243,15 +5470,29 @@ try {
       .waitFor();
     await screenshot("event-view");
     await page.getByRole("button", { name: /Alex Skater/ }).click();
-    await review.getByText("Sunday practice", { exact: true }).waitFor();
-    await review
+    const bookingEditor = sessionEditor("Jersey 87 · Alex Skater");
+    await bookingEditor
+      .getByText("110 left on ring", { exact: true })
+      .waitFor();
+    await bookingEditor.getByText("Booked", { exact: true }).waitFor();
+    await bookingEditor
+      .getByRole("term")
+      .filter({ hasText: "Current hollow" })
+      .waitFor();
+    await bookingEditor
       .getByRole("combobox", { name: "Actual hollow" })
       .getByText('1/2" FIRE', { exact: true })
       .waitFor();
-    assert.equal(await review.getByRole("radio").count(), 0);
-    await assertLayerFits(review, "Session booking");
+    assert.equal(await bookingEditor.getByRole("radio").count(), 0);
+    if (inline) {
+      const rosterBox = await runRoster.boundingBox();
+      const editorBox = await bookingEditor.boundingBox();
+      assert.ok(editorBox.x >= rosterBox.x + rosterBox.width);
+      assert.ok(editorBox.x + editorBox.width <= width);
+      assert.equal(await page.getByRole("dialog").count(), 0);
+    } else await assertLayerFits(bookingEditor, "Session booking");
     await screenshot("event-view-sheet");
-    await review
+    await bookingEditor
       .getByRole("button", { name: "Complete reservation", exact: true })
       .click();
     const completed = await written(() =>
@@ -5259,13 +5500,22 @@ try {
         .getByRole("button", { name: "Confirm 10 passes", exact: true })
         .click(),
     );
-    await review.waitFor({ state: "hidden" });
     assert.equal(completed.sessionId, sunday);
     assert.equal(completed.slot, 3);
+    assert.equal(completed.expectedBookedHollow, "fire-1_2");
+    assert.equal(completed.expectedCompletedAt, null);
+    assert.equal(completed.ringGeneration, 5);
     await page
       .getByRole("status")
       .filter({ hasText: "Reservation completed." })
       .waitFor();
+    await bookingEditor.getByText("20 cycles", { exact: true }).waitFor();
+    await bookingEditor.getByRole("button", { name: "Next player" }).waitFor();
+    await screenshot("event-receipt");
+    await bookingEditor
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await bookingEditor.waitFor({ state: "hidden" });
     await page
       .getByRole("list", { name: "Reservations" })
       .getByRole("button", { name: /Alex Skater.*Sharpened/ })
@@ -5277,14 +5527,24 @@ try {
     await runRoster
       .getByRole("button", { name: /Alex Skater.*Sharpened/ })
       .click();
-    await review.getByRole("button", { name: "Correct outcome" }).click();
+    await bookingEditor
+      .getByRole("button", { name: "Correct outcome" })
+      .click();
     const reversed = await written(() =>
-      review.getByRole("button", { name: "Not sharpened" }).click(),
+      bookingEditor.getByRole("button", { name: "Not sharpened" }).click(),
     );
     assert.equal(reversed.correct, true);
     assert.equal(reversed.pairs, 0);
     assert.equal(reversed.cyclesPerBlade, 0);
-    await review.waitFor({ state: "hidden" });
+    assert.ok(reversed.expectedCompletedAt);
+    await bookingEditor.getByText("0 cycles", { exact: true }).waitFor();
+    await bookingEditor.getByRole("button", { name: "Next player" }).click();
+    const nextEditor = sessionEditor("Jersey 31 · Sam Chen");
+    await nextEditor.getByText("196 left on ring", { exact: true }).waitFor();
+    await nextEditor
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await nextEditor.waitFor({ state: "hidden" });
     await runRoster
       .getByRole("button", { name: /Alex Skater.*Not sharpened/ })
       .waitFor();
