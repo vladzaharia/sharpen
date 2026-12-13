@@ -7,7 +7,16 @@ import {
 } from "../../../src/session-state";
 import type { Dashboard } from "../../client";
 import { zoneLabel } from "../../team/format";
-import { Button, Field, Form, Modal, Notice, Options, when } from "../../ui";
+import {
+  Button,
+  Field,
+  Form,
+  Modal,
+  Notice,
+  Options,
+  TextField,
+  when,
+} from "../../ui";
 import type { Session } from "./session-status";
 
 function fields(session: Session, zone: string) {
@@ -164,12 +173,20 @@ export function EditSession({
             required
           />
         </Field>
-        <Field label="Date">
-          <input {...control("date")} type="date" disabled={busy} required />
-        </Field>
-        <Field label={`Time (${zoneLabel(zone, draft.date || undefined)})`}>
-          <input {...control("time")} type="time" disabled={busy} required />
-        </Field>
+        <TextField
+          label="Date"
+          {...control("date")}
+          type="date"
+          disabled={busy}
+          required
+        />
+        <TextField
+          label={`Time (${zoneLabel(zone, draft.date || undefined)})`}
+          {...control("time")}
+          type="time"
+          disabled={busy}
+          required
+        />
         <Field label="Slots">
           <input
             {...control("slots")}

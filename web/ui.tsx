@@ -30,11 +30,13 @@ import { ApiError, type Hollow } from "./client";
 export {
   Badge,
   Button,
+  Checkbox,
   ComponentProvider,
   ConfirmDialog,
   clearToasts,
   Empty,
   Field,
+  Fieldset,
   Form,
   IconButton,
   InFlight,
@@ -49,6 +51,8 @@ export {
   Sheet,
   Switch,
   Table,
+  TextArea,
+  TextField,
   type Tone,
   toast,
 } from "../packages/ui/src";

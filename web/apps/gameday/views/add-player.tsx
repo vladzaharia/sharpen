@@ -14,7 +14,7 @@ import {
   playerAdded,
 } from "../../../../src/copy";
 import { ApiError, post } from "../../../client";
-import { Button, Field, Form, Notice, Sheet, toast } from "../../../ui";
+import { Button, Form, Notice, Sheet, TextField, toast } from "../../../ui";
 import { todayKey } from "../game-actions";
 
 type Kind = keyof typeof PLAYER_KIND_NAMES;
@@ -147,33 +147,33 @@ export function AddPlayer({
           void send(false);
         }}
       >
-        <Field label={PLAYER_NAME_LABEL} error={on("name")}>
-          <input
-            value={name}
-            maxLength={PLAYER_NAME_MAX}
-            autoComplete="off"
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
-        <Field label={PLAYER_JERSEY_LABEL} error={on("jersey")}>
-          <input
-            value={jersey}
-            inputMode="numeric"
-            maxLength={2}
-            autoComplete="off"
-            onChange={(event) => setJersey(event.target.value)}
-          />
-        </Field>
+        <TextField
+          label={PLAYER_NAME_LABEL}
+          error={on("name")}
+          value={name}
+          maxLength={PLAYER_NAME_MAX}
+          autoComplete="off"
+          onChange={(event) => setName(event.target.value)}
+        />
+        <TextField
+          label={PLAYER_JERSEY_LABEL}
+          error={on("jersey")}
+          value={jersey}
+          inputMode="numeric"
+          maxLength={2}
+          autoComplete="off"
+          onChange={(event) => setJersey(event.target.value)}
+        />
         <div className="gd-phone-field">
-          <Field label={PHONE} error={on("phone")}>
-            <input
-              type="tel"
-              inputMode="tel"
-              autoComplete="off"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-            />
-          </Field>
+          <TextField
+            label={PHONE}
+            error={on("phone")}
+            type="tel"
+            inputMode="tel"
+            autoComplete="off"
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+          />
           <p className="gd-contact-who">{PHONE_WHO_THEIRS}</p>
         </div>
         <Choice<Kind>
