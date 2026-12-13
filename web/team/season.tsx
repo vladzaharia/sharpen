@@ -22,7 +22,6 @@ import {
   Button,
   ConfirmDialog,
   Empty,
-  Failure,
   Field,
   Form,
   Modal,
@@ -56,8 +55,6 @@ export function SeasonPage() {
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
-  if (query.isError && query.data === undefined)
-    return <Failure error={query.error} retry={() => void query.refetch()} />;
   return (
     <QueryContent query={query}>
       {(data) => <Season data={data} />}

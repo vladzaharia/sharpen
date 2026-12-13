@@ -1,7 +1,25 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "./client";
 
+/** A hidden team or person can return 404 as well as an explicit denial. */
+export function accessLost(error: unknown) {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status);
+}
+
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError(error, query) {
+      // A network failure after a denial must not revive the last good read.
+      // Preserve the error and observers so recovery remains an explicit retry.
+      if (
+        query.queryKey[0] === "workshop" &&
+        query.state.data !== undefined &&
+        accessLost(error)
+      ) {
+        query.setState({ data: undefined, dataUpdatedAt: 0 });
+      }
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 15_000,

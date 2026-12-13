@@ -1,5 +1,5 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import {
   ApiError,
   type Dashboard,
@@ -7,8 +7,42 @@ import {
   type SettingsData,
   settingsQuery,
 } from "./client";
+import { accessLost } from "./query-client";
 import { Failure, Pending } from "./ui";
 import { SignIn, useWorkspace } from "./workspace";
+
+/** Focus recovery only when the page lost the previous focus target. */
+export function QueryFailure({
+  error,
+  action,
+  ...props
+}: ComponentProps<typeof Failure>) {
+  const root = useRef<HTMLDivElement>(null);
+  const blocked = accessLost(error);
+  useEffect(() => {
+    if (!blocked || document.activeElement !== document.body) return;
+    const target =
+      root.current?.querySelector<HTMLElement>("a[href], button:enabled") ??
+      root.current;
+    target?.focus();
+  }, [blocked]);
+  if (!blocked) return <Failure error={error} action={action} {...props} />;
+  return (
+    <div ref={root} tabIndex={-1}>
+      <Failure
+        error={error}
+        action={
+          error instanceof ApiError && error.status === 401 ? (
+            <SignIn />
+          ) : (
+            action
+          )
+        }
+        {...props}
+      />
+    </div>
+  );
+}
 
 export function QueryContent<T>({
   query,
@@ -18,18 +52,11 @@ export function QueryContent<T>({
   children: (data: T) => ReactNode;
 }) {
   const failure = query.isError && (
-    <Failure
-      error={query.error}
-      retry={() => void query.refetch()}
-      action={
-        query.error instanceof ApiError && query.error.status === 401 ? (
-          <SignIn />
-        ) : undefined
-      }
-    />
+    <QueryFailure error={query.error} retry={() => void query.refetch()} />
   );
   if (query.isPending) return <Pending page />;
-  if (query.isError && query.data === undefined) return failure;
+  if (query.isError && (query.data === undefined || accessLost(query.error)))
+    return failure;
   return (
     <>
       {failure}

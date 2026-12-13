@@ -1789,6 +1789,11 @@ try {
       }
       if (u.pathname === "/api/team/team") {
         assert.equal(u.searchParams.get("id"), team.id);
+        if (typeof teamState === "number")
+          return route.fulfill({
+            status: teamState,
+            json: { error: "Access changed." },
+          });
         if (teamState === "error")
           return route.fulfill({
             status: 500,
@@ -2588,6 +2593,34 @@ try {
         assert.equal(methodSet.action, "lineup-method");
         assert.equal(methodSet.method, "traditional");
         assert.equal(methodSet.teamId, team.id);
+        // Losing access during a roster refresh removes the old members and focuses recovery.
+        for (const status of [401, 403]) {
+          await page.reload();
+          await page.getByRole("list", { name: "Members" }).waitFor();
+          await method.click();
+          teamState = status;
+          await written(() =>
+            page.getByRole("option", { name: "Traditional" }).click(),
+          );
+          const problem = page.locator("main .failure");
+          await problem.getByText("Access changed.").waitFor();
+          assert.equal(
+            await page.getByText("Nadia Okafor", { exact: true }).count(),
+            0,
+          );
+          assert.equal(
+            await page.getByRole("list", { name: "Members" }).count(),
+            0,
+          );
+          const recovery = problem.getByRole("link", {
+            name: status === 401 ? "Sign in" : "Teams",
+            exact: true,
+          });
+          await recovery.waitFor();
+          await problem.locator("a:focus").waitFor();
+          await screenshot(`team-access-${status}`);
+          teamState = null;
+        }
         // A manager who is not an administrator sets the method but not ranks; anyone else has no select.
         teamAccess = { administrator: false, manager: true };
         await page.reload();

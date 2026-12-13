@@ -18,14 +18,13 @@ import type { LeagueView } from "../../src/team/league/page";
 import { DEFAULT_TIMEZONE } from "../../src/zones";
 import { Crest } from "../brand";
 import { ApiError, get, post, workspaceKey } from "../client";
-import { QueryContent } from "../dashboard";
+import { QueryContent, QueryFailure } from "../dashboard";
 import { ListRow, RowList } from "../list";
 import { RowMenu, RowMenuItem } from "../row-menu";
 import {
   Badge,
   Button,
   Empty,
-  Failure,
   Field,
   Form,
   Modal,
@@ -96,10 +95,11 @@ export function LeaguePage() {
   if (offered === false) return <LeaveLeague guild={guild} />;
   if (overview.isError)
     return (
-      <Failure error={overview.error} retry={() => void overview.refetch()} />
+      <QueryFailure
+        error={overview.error}
+        retry={() => void overview.refetch()}
+      />
     );
-  if (query.isError && query.data === undefined)
-    return <Failure error={query.error} retry={() => void query.refetch()} />;
   if (query.isPending)
     return (
       <>

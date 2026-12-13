@@ -7,13 +7,12 @@ import { gameDateTime } from "../../src/core/game-clock";
 import type { gamesView } from "../../src/team/games";
 import { Crest, DayBlock, SegmentScore } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
-import { QueryContent } from "../dashboard";
+import { QueryContent, QueryFailure } from "../dashboard";
 import { FilterBar, ListRow, PageActions, RowList } from "../list";
 
 import {
   Button,
   Empty,
-  Failure,
   Modal,
   PageHeading,
   Panel,
@@ -66,7 +65,7 @@ export function GamesPage() {
     return (
       <>
         <PageHeading title="Games" />
-        <Failure error={query.error} retry={() => void query.refetch()} />
+        <QueryFailure error={query.error} retry={() => void query.refetch()} />
       </>
     );
   return (

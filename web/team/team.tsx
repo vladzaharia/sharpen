@@ -16,14 +16,13 @@ import type { Member, TeamPage as TeamData } from "../../src/team/page";
 import type { Rank } from "../../src/team/ranks";
 import { JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
-import { QueryContent } from "../dashboard";
+import { QueryContent, QueryFailure } from "../dashboard";
 import { EmptyRowMenu, ListRow, RowList } from "../list";
 import { useOwnProfilePath } from "../own-profile";
 import { RowMenu, RowMenuItem } from "../row-menu";
 import {
   Button,
   Empty,
-  Failure,
   PageHeading,
   Panel,
   SelectField,
@@ -55,7 +54,7 @@ const rankLabel = (rank: Rank | null) =>
 
 export function TeamPage() {
   const { teamId } = useParams({ from: "/teams/$teamId" });
-  const { guild, operator } = useWorkspace();
+  const { guild, manager } = useWorkspace();
   const mine = useOwnProfilePath(guild);
   const search = useSearch({ strict: false });
   const query = useQuery({
@@ -67,16 +66,16 @@ export function TeamPage() {
   });
   if (query.isError && query.data === undefined)
     return (
-      <Failure
+      <QueryFailure
         error={query.error}
         retry={() => void query.refetch()}
         action={
           <Link
             className="button"
-            to={operator ? "/teams" : mine}
+            to={manager ? "/teams" : mine}
             search={scopedSearch(search, guild)}
           >
-            {operator ? "Teams" : "My profile"}
+            {manager ? "Teams" : "My profile"}
           </Link>
         }
       />

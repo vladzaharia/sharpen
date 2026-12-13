@@ -18,7 +18,7 @@ import {
 import type { PlayerRow, playersView, Status } from "../../src/team/players";
 import { JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
-import { QueryContent } from "../dashboard";
+import { QueryContent, QueryFailure } from "../dashboard";
 import {
   EmptyRowMenu,
   FilterBar,
@@ -33,7 +33,6 @@ import {
   Button,
   ConfirmDialog,
   Empty,
-  Failure,
   Form,
   Modal,
   PageHeading,
@@ -159,14 +158,7 @@ export function PlayersPage() {
     return (
       <>
         <PageHeading title="Players" />
-        <Failure
-          error={query.error}
-          retry={
-            query.error instanceof ApiError && query.error.status < 500
-              ? undefined
-              : () => void query.refetch()
-          }
-        />
+        <QueryFailure error={query.error} retry={() => void query.refetch()} />
       </>
     );
   return (
