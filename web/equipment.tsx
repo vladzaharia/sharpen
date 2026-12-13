@@ -42,8 +42,7 @@ import { scopedSearch, useWorkspace } from "./workspace";
 type Ring = Dashboard["hollows"][number];
 type RingAction =
   | { kind: "availability" | "usage" }
-  | { kind: "replace"; ring: Ring }
-  | { kind: "remaining"; ring: Ring; equipmentEpoch: number };
+  | { kind: "replace" | "remaining"; ring: Ring };
 
 function remaining(ring: Ring) {
   return Math.max(
@@ -142,12 +141,14 @@ export function Hollows() {
 function HollowInventory({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf);
-  const [action, setAction] = useState<RingAction>();
+  const [action, setAction] = useState<
+    RingAction & { equipmentEpoch: number }
+  >();
   const [hollow, setHollow] = useState("");
   const owned = data.hollows.filter((item) => item.enabled);
   function choose(next?: RingAction) {
     write.reset();
-    setAction(next);
+    setAction(next && { ...next, equipmentEpoch: data.equipment.epoch });
     setHollow(owned[0]?.id ?? data.hollows[0]?.id ?? "");
   }
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -181,12 +182,13 @@ function HollowInventory({ data }: { data: Dashboard }) {
       choose();
     } catch {}
   }
-  async function replace(ring: Ring) {
+  async function replace(ring: Ring, equipmentEpoch: number) {
     try {
       await write.mutateAsync({
         action: "replace-ring",
         hollow: ring.id,
         generation: ring.generation,
+        equipmentEpoch,
       });
       toast("New ring installed.");
       choose();
@@ -264,13 +266,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
                         </RowMenuItem>
                       )}
                       <RowMenuItem
-                        onClick={() =>
-                          choose({
-                            kind: "remaining",
-                            ring,
-                            equipmentEpoch: data.equipment.epoch,
-                          })
-                        }
+                        onClick={() => choose({ kind: "remaining", ring })}
                       >
                         Set remaining
                       </RowMenuItem>
@@ -314,7 +310,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
         <ConfirmDialog
           title={ACTION_TITLES.replace}
           confirm="Replace ring"
-          onConfirm={() => void replace(action.ring)}
+          onConfirm={() => void replace(action.ring, action.equipmentEpoch)}
           onClose={() => choose()}
           busy={write.isPending}
           error={write.error}
