@@ -78,6 +78,34 @@ export async function run(h, size) {
       await t.page
         .locator('[data-step="lineup"][aria-current="step"]')
         .waitFor();
+      if (name === "phone") {
+        await t.page.setViewportSize({ width: 320, height: 568 });
+        await t.page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        const times = await t.page
+          .locator(".gd-steps small")
+          .evaluateAll((notes) =>
+            notes.slice(1).map((note) => {
+              const start = note.textContent.search(/\d+:\d\d\s[AP]M/);
+              if (start < 0) return false;
+              const time = document.createRange();
+              time.selectNodeContents(note);
+              time.setStart(note.firstChild, start);
+              return time.getClientRects().length === 1;
+            }),
+          );
+        assert.deepEqual(times, [true, true], "Step times stay with AM or PM");
+        await noOverflow(t, "enlarged steps");
+        await t.page.locator('[data-step="lineup"]').press("ArrowDown");
+        await t.page
+          .locator('[data-step="roll"][aria-current="step"]:focus')
+          .waitFor();
+        await t.page.keyboard.press("ArrowUp");
+        await t.page
+          .locator('[data-step="lineup"][aria-current="step"]:focus')
+          .waitFor();
+      }
     }
     await t.context.close();
   }

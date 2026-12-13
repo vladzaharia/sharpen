@@ -111,9 +111,9 @@ export function Steps({
   }, [step]);
   const onKey = (event: KeyboardEvent) => {
     const next =
-      event.key === "ArrowRight"
+      event.key === "ArrowRight" || event.key === "ArrowDown"
         ? Math.min(at + 1, STEPS.length - 1)
-        : event.key === "ArrowLeft"
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
           ? Math.max(at - 1, 0)
           : event.key === "Home"
             ? 0
