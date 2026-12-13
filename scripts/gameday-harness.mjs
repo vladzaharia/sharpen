@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import { Temporal } from "@js-temporal/polyfill";
 import { chromium } from "playwright";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
@@ -19,6 +20,13 @@ export const sizes = [
   ["tablet", 820, 1180],
   ["desktop", Number(process.env.SHARPEN_DESKTOP_WIDTH) || 1280, 900],
 ];
+const timeZone = "America/Los_Angeles";
+export const clubDate = (seconds) =>
+  Temporal.Instant.fromEpochMilliseconds(seconds * 1000)
+    .toZonedDateTimeISO(timeZone)
+    .toPlainDate()
+    .toString();
+
 const calledOff = (item) => ["cancelled", "postponed"].includes(item.status);
 export const browser = await chromium.launch({ headless: true });
 
@@ -143,7 +151,8 @@ export async function open(size, setup, { hasTouch = false } = {}) {
       if (server.today) return server.today(route);
       return route.fulfill({
         json: {
-          date: "2026-12-09",
+          date: clubDate(server.now),
+          now: server.now,
           games: server.games.filter((item) => !calledOff(item)),
           calledOff: server.games.filter(calledOff),
           teams: server.teams,
@@ -154,7 +163,19 @@ export async function open(size, setup, { hasTouch = false } = {}) {
         },
       });
     }
-    if (path === "/api/gameday/home") {
+    if (path === "/api/player/ice")
+      return route.fulfill({
+        json: {
+          status: "off",
+          now: server.now,
+          sessions: [],
+          timeZone,
+          csrf: server.csrf,
+          viewer: server.viewer,
+          guildId,
+        },
+      });
+    if (path === "/api/gameday/home" || path === "/api/gameday/calendar") {
       if (server.today) return server.today(route);
       const team = server.teams.find(
         (item) => item.id === url.searchParams.get("team"),
@@ -184,6 +205,49 @@ export async function open(size, setup, { hasTouch = false } = {}) {
           }),
         },
       });
+      if (path === "/api/gameday/calendar") {
+        const from = url.searchParams.get("from");
+        const to = url.searchParams.get("to");
+        const fixtures = new Map(mine.map((g) => [g.id, g]));
+        for (const g of server.played ?? [])
+          if (g.teamId === team.id) fixtures.set(g.id, g);
+        const games = [];
+        for (const g of fixtures.values()) {
+          const endsAt = g.endsAt ?? g.startsAt + g.minutes * 60;
+          const date = clubDate(g.startsAt);
+          if (date > to || (date < from && clubDate(endsAt - 1) < from))
+            continue;
+          const current = g.status === "scheduled" && endsAt > server.now;
+          games.push({
+            ...g,
+            date,
+            endsAt,
+            timeZone,
+            standing: current
+              ? {
+                  ...standing(g),
+                  nudgeCount:
+                    g.nudgeable?.filter((id) => id !== server.viewer.personId)
+                      .length ?? 0,
+                }
+              : null,
+          });
+        }
+        return route.fulfill({
+          json: {
+            team,
+            games,
+            from,
+            to,
+            now: server.now,
+            leagueLinked: server.leagueLinked ?? false,
+            timeZone,
+            csrf: server.csrf,
+            viewer: server.viewer,
+            guildId,
+          },
+        });
+      }
       const upcoming = live.slice(isToday ? 1 : 0);
       return route.fulfill({
         json: {
