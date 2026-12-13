@@ -1,5 +1,5 @@
-import { Temporal } from "@js-temporal/polyfill";
-import { ICE_DATE_RANGE, KIND_NAMES } from "../copy";
+import { KIND_NAMES } from "../copy";
+import { scheduleRange } from "../core/calendar-range";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import {
@@ -80,21 +80,6 @@ export function iceSession(
   };
 }
 
-const dateOf = (epoch: number, zone: string) =>
-  Temporal.Instant.fromEpochMilliseconds(epoch * 1000)
-    .toZonedDateTimeISO(zone)
-    .toPlainDate();
-
-const instantOf = (date: Temporal.PlainDate, zone: string) =>
-  Math.floor(date.toZonedDateTime(zone).epochMilliseconds / 1000);
-
-const plain = (value: string) => {
-  try {
-    return Temporal.PlainDate.from(value, { overflow: "reject" });
-  } catch {
-    throw new InputError(ICE_DATE_RANGE);
-  }
-};
 const list = (value: string | undefined) =>
   value ? value.split(",").filter(Boolean) : undefined;
 
@@ -105,30 +90,6 @@ export const defaultAs = (ctx: PlayerCtx): "skater" | "goalie" =>
   playerKind(ctx.sql, ctx.personId, null) === "goalie"
     ? "goalie"
     : "skater";
-
-/** A bounded run of club dates, including short and long civil days. */
-export function scheduleRange(
-  ctx: Pick<PlayerCtx, "now" | "zone">,
-  params: { from?: string; to?: string },
-) {
-  for (const day of [params.from, params.to])
-    if (day !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(day))
-      throw new InputError(ICE_DATE_RANGE);
-  const today = dateOf(ctx.now, ctx.zone);
-  const from = params.from ? plain(params.from) : today;
-  const to = params.to ? plain(params.to) : from.add({ days: 13 });
-  if (
-    Temporal.PlainDate.compare(from, to) > 0 ||
-    from.until(to, { largestUnit: "days" }).days >= 8 * 7
-  )
-    throw new InputError(ICE_DATE_RANGE);
-  return {
-    from: from.toString(),
-    to: to.toString(),
-    start: instantOf(from, ctx.zone),
-    end: instantOf(to.add({ days: 1 }), ctx.zone),
-  };
-}
 
 export function scheduleView(
   ctx: PlayerCtx,

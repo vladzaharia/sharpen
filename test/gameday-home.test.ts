@@ -427,6 +427,105 @@ describe("home: standing", () => {
   });
 });
 
+describe("Rally Calendar", () => {
+  it("lists the whole selected range, never other teams, archived rows or private notes", async () => {
+    await seed();
+    const now = at("2030-01-12T20:00:00Z");
+    vi.setSystemTime(now * 1000);
+    const ids = [];
+    for (let i = -8; i <= 16; i++) {
+      const id = await game(now + i * 86400, "t1", {
+        note: "private game note",
+        ...(i === -8 && {
+          status: "final",
+          goals_for: 3,
+          goals_against: 2,
+          decided_in: "OT",
+          result_source: "ca",
+          result: "W",
+        }),
+        ...(i === 12 && { kind: "practice", rink: "North", opponent: "" }),
+        ...(i === 14 && { status: "cancelled" }),
+        ...(i === 15 && { status: "postponed", source: "league" }),
+      });
+      ids.push(id);
+    }
+    await game(now, "t2");
+    await game(now, "t1", { archived_at: 1 });
+    await game(at("2030-02-01T08:00:00Z"));
+    await answer(ids[9] as string, "alt", "in");
+    const input = { team: "t1", from: "2030-01-01", to: "2030-01-31" };
+    const { view } = await workshop().gamedayCalendar(alternate, input);
+    expect(view?.games.map((item) => item.id)).toEqual(ids);
+    expect(view?.games[0]).toMatchObject({
+      result: {
+        goalsFor: 3,
+        goalsAgainst: 2,
+        decidedIn: "OT",
+        unofficial: true,
+      },
+      wrapUp: true,
+    });
+    expect(view?.games[9]?.standing).toMatchObject({ in: 1 });
+    expect(view?.games[20]).toMatchObject({
+      kind: "practice",
+      rink: "North",
+      opponentLogo: null,
+    });
+    expect(view?.games[22]).toMatchObject({
+      status: "cancelled",
+      restorable: true,
+      standing: null,
+    });
+    expect(view?.games[23]).toMatchObject({
+      status: "postponed",
+      restorable: false,
+    });
+    expect(JSON.stringify(view)).not.toMatch(
+      /private game note|discordId|personId|answers|nudgeable|people|phone/,
+    );
+    expect(
+      (await workshop().gamedayCalendar(manager, { ...input, team: "t2" })).view
+        ?.games,
+    ).toHaveLength(1);
+    const foreign = await workshop().gamedayCalendar(rival, input);
+    expect(foreign).toEqual(await workshop().gamedayCalendar(player, input));
+    expect(foreign.code).toBe("not-captain");
+    await inServer((sql) =>
+      sql.exec("DELETE FROM team_roles WHERE team_id = 't1'"),
+    );
+    expect(await workshop().gamedayCalendar(alternate, input)).toEqual(foreign);
+  });
+
+  it.each([
+    ["2027-03-14", "2027-03-14T08:00:00Z", "2027-03-15T07:00:00Z"],
+    ["2027-11-07", "2027-11-07T07:00:00Z", "2027-11-08T08:00:00Z"],
+  ])(
+    "includes an ongoing overnight game in %s and respects both local midnights",
+    async (day, first, after) => {
+      await seed();
+      const start = at(first);
+      vi.setSystemTime((start + 30) * 1000);
+      const overnight = await game(start - HOUR / 2);
+      await game(start - HOUR / 2, "t1", { status: "cancelled" });
+      await game(start - HOUR);
+      const last = await game(at(after) - 1);
+      await game(at(after));
+      const read = async () =>
+        (
+          await workshop().gamedayCalendar(captain, {
+            team: "t1",
+            from: day,
+            to: day,
+          })
+        ).view?.games.map(({ id }) => id);
+      expect(await read()).toEqual([overnight, last]);
+      vi.setSystemTime((start + HOUR / 2) * 1000);
+      expect(await read()).toEqual([last]);
+    },
+  );
+});
+
 describe("home: attention", () => {
   it("lists the open alerts of the team with the ids the game's own alerts carry", async () => {
     await seed();
@@ -577,6 +676,7 @@ describe("Game Day team reads: who may open which team", () => {
   };
   const expected = {
     home: team,
+    calendar: { team: team.team, games: expect.any(Array) },
     players: team,
     rules: { entries: [], canEdit: false, canBind: false },
     discipline: { teamId: "t1", open: [] },
@@ -687,6 +787,87 @@ describe("Game Day team reads: who may open which team", () => {
         expect(await action.json(), `${name} action`).toEqual(REFUSED);
       }
     }
+  });
+
+  it("validates calendar dates, duplicate parameters and permissions before reading fixtures", async () => {
+    vi.setSystemTime(at("2030-01-01T12:00:00Z") * 1000);
+    await seed();
+    const path = "/api/gameday/calendar?team=t1&from=2030-01-01";
+    for (const query of [
+      "&to=2030-02-26",
+      "&to=2030-02-30",
+      "&to=2029-12-31",
+      "&to=",
+      "&to=2030-1-3",
+      "&from=2030-02-02",
+      "&to=2030-01-01&to=2030-01-02",
+    ]) {
+      const read = await as([teamRole, captainRole], path + query);
+      expect(read.status, query).toBe(400);
+      expect(await read.json()).toMatchObject({ code: "bad-input" });
+    }
+    expect((await as([managerRole], `${path}&team=t2`)).status).toBe(403);
+    const ok = await as([teamRole, alternateRole], `${path}&to=2030-02-25`);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({
+      from: "2030-01-01",
+      to: "2030-02-25",
+      games: [],
+      now: expect.any(Number),
+    });
+    expect((await as([teamRole], `${path}&to=bad`)).status).toBe(403);
+  });
+
+  it("follows a newly created practice through a month change, cancellation, and restoration", async () => {
+    vi.setSystemTime(at("2030-01-01T12:00:00Z") * 1000);
+    await seed();
+    const read = async (day: string) => {
+      const response = await call(
+        `/api/gameday/calendar?team=t1&from=${day}&to=${day}`,
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { games: { id: string }[] }).games;
+    };
+    const act = (action: string, fields: object) =>
+      as([teamRole, alternateRole], "/api/gameday/action", {
+        action,
+        opId: crypto.randomUUID(),
+        ...fields,
+      });
+    const added = await act("game-add", {
+      teamId: "t1",
+      kind: "practice",
+      date: "2030-02-28",
+      time: "23:30",
+      minutes: 90,
+      rink: "North",
+    });
+    expect(added.status).toBe(200);
+    const [practice] = await read("2030-02-28");
+    expect(practice).toMatchObject({ kind: "practice", rink: "North" });
+    const gameId = practice?.id;
+    expect(
+      (
+        await act("game-edit", {
+          gameId,
+          date: "2030-03-14",
+          time: "17:15",
+          rink: "South",
+        })
+      ).status,
+    ).toBe(200);
+    expect(await read("2030-02-28")).toEqual([]);
+    expect(await read("2030-03-14")).toMatchObject([
+      { id: gameId, rink: "South", date: "2030-03-14" },
+    ]);
+    expect((await act("game-cancel", { gameId })).status).toBe(200);
+    expect(await read("2030-03-14")).toMatchObject([
+      { id: gameId, status: "cancelled", restorable: true },
+    ]);
+    expect((await act("game-restore", { gameId })).status).toBe(200);
+    expect(await read("2030-03-14")).toMatchObject([
+      { id: gameId, status: "scheduled", restorable: false },
+    ]);
   });
 
   it("returns open suspensions to the team's Alternate without the private note", async () => {

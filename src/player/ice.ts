@@ -1,9 +1,10 @@
+import { scheduleRange } from "../core/calendar-range";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { iceTimes } from "../stick-puck/ice-times";
 import { PACKS } from "../stick-puck/packs";
 import { SESSION_KINDS } from "../stick-puck/types";
 import type { PlayerCtx } from "./games";
-import { defaultAs, iceSession, scheduleRange } from "./schedule";
+import { defaultAs, iceSession } from "./schedule";
 import type { PlayerIce } from "./views";
 
 /** Only the club's followed rinks, configured sources and the caller's

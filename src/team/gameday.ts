@@ -69,6 +69,7 @@ type Sql = Pick<SqlStorage, "exec">;
  * Routes (session cookie, same guild gate as /api/team/*):
  *   GET  /api/gameday/today        the current game of each team the caller is Captain or Alternate of
  *   GET  /api/gameday/game?id&since   one game, or {unchanged, revision, now} when `since` is current
+ *   GET  /api/gameday/calendar?team&from&to    one team’s fixtures in a bounded range of inclusive club dates
  *   GET  /api/gameday/home?team    one team's Home: today's game, upcoming with standing, called off, played, attention (gameday-home.ts)
  *   GET  /api/gameday/players?team one team's players by position (gameday-home.ts)
  *   POST /api/gameday/action       one op: {opId (uuid), action, gameId, ...}
@@ -1637,6 +1638,7 @@ export function gamedayToday(
     .sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id))
     .slice(0, CALLED_OFF_LIMIT);
   return {
+    now,
     date: dayOf(now, zone),
     games,
     calledOff,

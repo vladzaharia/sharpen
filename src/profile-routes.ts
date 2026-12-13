@@ -165,6 +165,7 @@ const DASHBOARD_FREE = [
 
 const GAMEDAY_TEAM_READS = new Set([
   "/api/gameday/home",
+  "/api/gameday/calendar",
   "/api/gameday/players",
   "/api/gameday/rules",
   "/api/gameday/discipline",
@@ -469,14 +470,24 @@ export async function profileRoute(
       const off = await workshop.teamRefusal();
       if (off) return gamedayRefusal(off, "teams-off");
       const team = url.searchParams.get("team");
+      const single = (key: string) => {
+        const values = url.searchParams.getAll(key);
+        return values.length > 1 ? "" : values[0];
+      };
       const read =
-        url.pathname === "/api/gameday/home"
-          ? await workshop.gamedayHome(auth.actor, team)
-          : url.pathname === "/api/gameday/discipline"
-            ? await workshop.gamedayDiscipline(auth.actor, team)
-            : url.pathname === "/api/gameday/rules"
-              ? await workshop.gamedayRules(auth.actor, team)
-              : await workshop.gamedayPlayers(auth.actor, team);
+        url.pathname === "/api/gameday/calendar"
+          ? await workshop.gamedayCalendar(auth.actor, {
+              team: single("team"),
+              from: single("from"),
+              to: single("to"),
+            })
+          : url.pathname === "/api/gameday/home"
+            ? await workshop.gamedayHome(auth.actor, team)
+            : url.pathname === "/api/gameday/discipline"
+              ? await workshop.gamedayDiscipline(auth.actor, team)
+              : url.pathname === "/api/gameday/rules"
+                ? await workshop.gamedayRules(auth.actor, team)
+                : await workshop.gamedayPlayers(auth.actor, team);
       if (read.code) return gamedayRefusal(read.error, read.code);
       return Response.json({
         ...read.view,
