@@ -468,6 +468,64 @@ describe("profile and label HTTP boundaries", () => {
     );
     expect(response.status).toBe(403);
   });
+  it("checks the reviewed label before sending a preview, print or revoke", async () => {
+    const code = await inventory();
+    const cookie = await login();
+    const details = async () => {
+      const response = await SELF.fetch(
+        `https://sharpen.example/api/label-details?guild=${guildId}&code=${code}`,
+        { headers: { Cookie: cookie } },
+      );
+      expect(response.status).toBe(200);
+      const { revision } = await response.json<{ revision: string }>();
+      expect(revision).toMatch(/^[0-9a-f]{64}$/);
+      return revision;
+    };
+    const image = (revision: string, theme: string) =>
+      SELF.fetch(
+        `https://sharpen.example/api/profile-label?guild=${guildId}&code=${code}&theme=${theme}`,
+        { headers: { Cookie: cookie, "If-Match": `"${revision}"` } },
+      );
+    const old = await details();
+    await workshop().profileMutation(admin, {
+      action: "label-assign",
+      code,
+      expectedProfileId: null,
+      label: "Other skates",
+      requestId: crypto.randomUUID(),
+    });
+    const fresh = await details();
+    expect(fresh).not.toBe(old);
+    for (const theme of ["light", "dark"]) {
+      const refused = await image(old, theme);
+      expect(refused.status).toBe(412);
+      expect(await refused.text()).not.toContain("Other skates");
+      const current = await image(fresh, theme);
+      expect(current.status).toBe(200);
+      expect(current.headers.get("content-type")).toContain("image/svg+xml");
+      expect(await current.text()).toContain(code);
+    }
+    const stale = await SELF.fetch(
+      `https://sharpen.example/api/profile-action?guild=${guildId}`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: "https://sharpen.example",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf,
+        },
+        body: JSON.stringify({
+          action: "label-revoke",
+          code,
+          expectedLabelRevision: old,
+          requestId: crypto.randomUUID(),
+        }),
+      },
+    );
+    expect(stale.status).toBe(412);
+    expect(await details()).toBe(fresh);
+  });
   it("prints unassigned square labels but requires a linked registered player for personalized labels", async () => {
     expectLogs("request_failed:input");
     const code = await inventory();

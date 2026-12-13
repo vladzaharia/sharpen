@@ -714,7 +714,17 @@ export async function profileRoute(
       url.pathname === "/api/profile-label"
     ) {
       const code = url.searchParams.get("code") ?? "";
-      const { profile, label } = await workshop.labelDetails(auth.actor, code);
+      const { profile, label, revision } = await workshop.labelDetails(
+        auth.actor,
+        code,
+      );
+      const expected = request.headers.get("If-Match");
+      if (
+        url.pathname === "/api/profile-label" &&
+        expected !== null &&
+        expected !== `"${revision}"`
+      )
+        return jsonError("This label changed. Refresh the label.", 412);
       let svg: string;
       if (url.pathname === "/api/profile-qr") svg = qrSvg(code);
       else {
@@ -986,7 +996,10 @@ export async function profileRoute(
       }
     }
     const outcome = await workshop.submitProfile(auth.actor, payload);
-    if ("error" in outcome) throw new InputError(outcome.error);
+    if ("error" in outcome) {
+      if (outcome.staleLabel) return jsonError(outcome.error, 412);
+      throw new InputError(outcome.error);
+    }
     const result = outcome.result;
     if (payload.action === "profile-hollows")
       return Response.json({

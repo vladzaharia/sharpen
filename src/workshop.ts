@@ -311,6 +311,7 @@ import {
   isOperator,
   type Settings,
 } from "./settings";
+import { sha256Hex } from "./sha256";
 import {
   drainEquipment,
   nextEquipmentAttempt,
@@ -878,13 +879,38 @@ export class Workshop extends DurableObject<Env> {
   }
   async labelDetails(actor: Actor, code: string) {
     this.sharpeningRefusal();
-    const label = this.profiles.label(code);
-    if (label.revoked_at) throw new InputError("This QR code was revoked.");
     this.operator(actor);
-    return {
-      label,
-      profile: label.profile_id ? this.profiles.read(label.profile_id) : null,
-    };
+    const details = this.reviewedLabel(code);
+    if (details.label.revoked_at)
+      throw new InputError("This QR code was revoked.");
+    return details;
+  }
+
+  // Bind an editor and its SVG to the same code, assignment and printed identity.
+  // An unrelated booking or hollow change must not invalidate a label.
+  private reviewedLabel(code: string) {
+    const label = this.profiles.label(code);
+    const profile = label.profile_id
+      ? this.profiles.read(label.profile_id)
+      : null;
+    const revision = sha256Hex(
+      new TextEncoder().encode(
+        JSON.stringify([
+          label.id,
+          label.code,
+          label.profile_id,
+          label.label,
+          label.revoked_at,
+          profile?.registered_at,
+          profile?.person.name,
+          profile?.person.number,
+          profile?.team_name,
+          profile?.team?.logo_emoji_id,
+          profile?.team?.label_color,
+        ]),
+      ),
+    );
+    return { label, profile, revision };
   }
 
   async bootstrap(guildId: string, brand?: { name?: unknown; icon?: unknown }) {
@@ -3458,6 +3484,17 @@ export class Workshop extends DurableObject<Env> {
           teamId?: string;
         };
       this.writeRefusal(payload.action);
+      if (
+        (payload.action === "label-assign" ||
+          payload.action === "label-revoke") &&
+        payload.expectedLabelRevision !== undefined &&
+        this.reviewedLabel(String(payload.code)).revision !==
+          payload.expectedLabelRevision
+      )
+        throw new InputError(
+          "This label changed. Refresh the label.",
+          "expectedLabelRevision",
+        );
       // Team setup is manager and administrator work, not a Sharpener's.
       if (
         (payload.action === "team-save" || payload.action === "team-delete") &&
@@ -8485,13 +8522,16 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     payload: Record<string, unknown>,
   ): Promise<
-    | { error: string }
+    | { error: string; staleLabel?: true }
     | { result: Awaited<ReturnType<Workshop["profileMutation"]>> }
   > {
     try {
       return { result: await this.profileMutation(actor, payload) };
     } catch (error) {
-      if (error instanceof InputError) return { error: error.message };
+      if (error instanceof InputError)
+        return error.field === "expectedLabelRevision"
+          ? { error: error.message, staleLabel: true }
+          : { error: error.message };
       throw error;
     }
   }
