@@ -350,48 +350,52 @@ function OfficeMenu({
       tools={menu.tools}
     />
   );
-  if (menu.wide)
-    return (
-      <Popover
-        trigger={trigger}
-        label={title}
-        open={open}
-        onOpenChange={(next) => {
-          if (next) menu.show(title);
-          // Base UI dismisses the previous popover on the same click that
-          // opens the next one. Let that click replace its history entry first.
-          else requestAnimationFrame(menu.close);
-        }}
-        initialFocus={first}
-        align={group ? "start" : "end"}
-        className="office-popup"
-      >
-        <header>
-          <h2>{title}</h2>
-          <IconButton variant="quiet" label="Close" onClick={menu.close}>
-            <X size={18} aria-hidden />
-          </IconButton>
-        </header>
-        {contents}
-      </Popover>
-    );
+  // Keep one trigger mounted across the header breakpoint. Replacing it
+  // with a different wrapper loses keyboard focus whenever the dock moves.
   return (
     <>
       {cloneElement(trigger, {
         onClick: () => {
           button.current?.focus({ preventScroll: true });
-          menu.show(title);
+          if (open) menu.close();
+          else menu.show(title);
         },
       })}
-      {open && (
-        <Sheet
-          title={title}
-          onClose={menu.close}
+      {menu.wide ? (
+        <Popover
+          anchor={button}
+          finalFocus={button}
+          label={title}
+          open={open}
+          onOpenChange={(next) => {
+            if (next) menu.show(title);
+            // Base UI dismisses the previous popover on the same click that
+            // opens the next one. Let that click replace its history entry first.
+            else requestAnimationFrame(menu.close);
+          }}
           initialFocus={first}
-          className="office-menu"
+          align={group ? "start" : "end"}
+          className="office-popup"
         >
+          <header>
+            <h2>{title}</h2>
+            <IconButton variant="quiet" label="Close" onClick={menu.close}>
+              <X size={18} aria-hidden />
+            </IconButton>
+          </header>
           {contents}
-        </Sheet>
+        </Popover>
+      ) : (
+        open && (
+          <Sheet
+            title={title}
+            onClose={menu.close}
+            initialFocus={first}
+            className="office-menu"
+          >
+            {contents}
+          </Sheet>
+        )
       )}
     </>
   );
