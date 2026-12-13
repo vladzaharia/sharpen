@@ -43,6 +43,7 @@ import {
   StatusBadge,
   toast,
 } from "./ui";
+import { useDraftPage } from "./use-current-page";
 import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
 
@@ -152,6 +153,7 @@ function LabelList({
   const navigate = useNavigate();
   const router = useRouter();
   const location = useLocation();
+  const { markInput, isDraftCurrent } = useDraftPage();
   const { grind, value: creating, show } = useWorkDialog<true>();
   const path = grind ? grindPaths.labels : "/labels";
   const write = useWrite(guild, data.csrf, true);
@@ -193,9 +195,11 @@ function LabelList({
   // biome-ignore lint/correctness/useExhaustiveDependencies: filter captures the current route, but this timer is only for an unpublished query.
   useEffect(() => {
     if (creating || code || query === (search.q || undefined)) return;
-    const timer = setTimeout(() => filter({ q: query }), 250);
+    const timer = setTimeout(() => {
+      if (isDraftCurrent()) filter({ q: query });
+    }, 250);
     return () => clearTimeout(timer);
-  }, [query, search.q, creating, code]);
+  }, [query, search.q, creating, code, isDraftCurrent]);
 
   const submitting = useRef(false);
   const active = useRef(false);
@@ -270,7 +274,10 @@ function LabelList({
               search={{
                 placeholder: "Code or player",
                 value: needle,
-                onChange: setNeedle,
+                onChange: (value) => {
+                  markInput();
+                  setNeedle(value);
+                },
               }}
               selects={[
                 {
