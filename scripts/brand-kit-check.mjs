@@ -134,6 +134,52 @@ function Section() {
     },
   },
   {
+    name: "Published lineup",
+    imports: `
+import { PublishedRink, PublishedLineup } from "./web/brand/published-lineup";`,
+    source: `
+function Section() {
+  const [updated, refresh] = useState(false);
+  const slots = [
+    {slot:"L1W1",name:"Sam Ortiz",number:"00"},
+    {slot:"L1C",name:"Jo Park",number:"7"},
+    {slot:"L1W2",name:"Frankie Lee",number:"14",lateMinutes:updated ? 15 : null},
+    {slot:"L3W2",name:"Kim Lee",number:"0",mine:true},
+    {slot:"P1L",name:"Alex Wu",number:"88"},
+    {slot:"P1R",name:"Avery Johnson-Washington",number:"31"},
+    {slot:"G1",name:null}
+  ];
+  return <section className="kit-content" data-section="published">
+    <h2>Published lineup</h2>
+    <div className="kit-grid">
+      <PublishedRink slots={slots} />
+      <PublishedLineup slots={slots} />
+    </div>
+    <button type="button" className="button" onClick={()=>refresh(true)}>Refresh lineup</button>
+  </section>;
+}`,
+    async check(page) {
+      const root = page.locator('[data-section="published"]');
+      const rink = root.locator(".published-rink");
+      assert.equal(
+        await rink.locator('[aria-pressed="true"]').textContent(),
+        "Line 3",
+      );
+      assert.equal(await rink.locator(".jersey-disc--me").textContent(), "0");
+      assert.equal(await rink.locator("[data-place=RD]").count(), 0);
+      const first = rink.getByRole("button", { name: "Line 1" });
+      await first.focus();
+      await page.keyboard.press("Enter");
+      await root.getByRole("button", { name: "Refresh lineup" }).click();
+      await rink.getByText("15 minutes late").waitFor();
+      assert.equal(await first.getAttribute("aria-pressed"), "true");
+      assert.equal(
+        await rink.locator("[data-place=LW] .jersey-disc").textContent(),
+        "00",
+      );
+    },
+  },
+  {
     name: "Core",
     imports: `
 import { CalendarDays, DoorOpen, Shirt, MapPin } from "lucide-react";
@@ -353,6 +399,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <link rel="stylesheet" href="/web/brand/css/motion.css">
 <link rel="stylesheet" href="/web/brand/css/core.css">
 <link rel="stylesheet" href="/web/brand/css/data.css">
+<link rel="stylesheet" href="/web/brand/css/published-lineup.css">
 <link rel="stylesheet" href="/web/styles.css"><link rel="stylesheet" href="/kit.css">
 <style>@layer features{.kit-content{padding:1rem var(--gutter,1rem)}.kit-content > h2{margin:1.25rem 0 .5rem}
 .kit-grid{display:grid;gap:1rem}.kit-grid > *{min-inline-size:0;width:100%}
@@ -419,7 +466,7 @@ async function checkLayout(tab, name, scale) {
       );
     }
     for (const el of all(
-      ".game-hero__name, .sport-session, .sport-reading, .nr-headcount li, .rink-slot, .rink-name, .facts-row__item, .answer-control__segment",
+      ".game-hero__name, .sport-session, .sport-reading, .nr-headcount li, .rink-slot, .rink-name, .published-place, .facts-row__item, .answer-control__segment",
     )) {
       if (el.scrollWidth > el.clientWidth + 1)
         problems.push(
@@ -518,6 +565,9 @@ try {
       .locator(".tactical-rink")
       .first()
       .screenshot({ path: path.join(output, `rink-${width}.png`) });
+    await tab.locator("[data-section=published]").screenshot({
+      path: path.join(output, `published-${width}.png`),
+    });
     await tab.screenshot({
       path: path.join(output, `br3a-${name}-${width}.png`),
       fullPage: true,

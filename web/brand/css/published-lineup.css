@@ -1,0 +1,133 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer components {
+  .published-rink {
+    display: grid;
+    gap: var(--space);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .published-rink fieldset {
+    min-inline-size: 0;
+    padding: 0;
+    margin: 0;
+    border: none;
+  }
+  .published-rink .tactical-rink {
+    inline-size: 100%;
+  }
+  .published-lineup {
+    container: formation / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    align-content: start;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .published-lineup h3 {
+    margin: 0;
+  }
+  .published-goalies,
+  .published-units header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    justify-content: space-between;
+  }
+  .published-goalies {
+    padding-block: var(--space-sm) var(--space);
+    border-block-end: 1px solid var(--line);
+  }
+  .published-units ul {
+    padding: 0;
+    margin: var(--space-sm) 0 0;
+    list-style: none;
+  }
+  .published-units header > span,
+  .published-unit,
+  .published-position {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .published-units li {
+    display: grid;
+    grid-template-columns: 3rem repeat(3, minmax(0, 1fr));
+    gap: var(--space-sm);
+    align-items: center;
+    padding-block: 12px;
+  }
+  .published-units li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .published-place {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+    font-size: var(--text-action);
+  }
+  .published-place small {
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--warning);
+  }
+  @container formation (inline-size >= 18rem) {
+    .published-place[data-position="RW"] {
+      grid-column: 4;
+    }
+    .published-place:is([data-position="C"], [data-position="RD"]) {
+      grid-column: 3;
+    }
+    .published-position {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      clip-path: inset(50%);
+      overflow: clip;
+    }
+  }
+  @container formation (18rem <= inline-size < 32rem) {
+    .published-units li {
+      align-items: start;
+      column-gap: 4px;
+    }
+    .published-units[data-pairs] li {
+      grid-template-columns: 3rem repeat(2, minmax(0, 1fr));
+    }
+    .published-unit {
+      align-self: center;
+    }
+    .published-units .published-place {
+      flex-direction: column;
+      text-align: center;
+      gap: 4px;
+      font-size: var(--text-sm);
+    }
+    :where(.published-units) .published-place > span {
+      max-inline-size: 100%;
+    }
+    .published-units header > span {
+      font-size: var(--text-xs);
+    }
+  }
+  @container formation (inline-size < 18rem) {
+    .published-goalies,
+    .published-units li {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .published-units header > span {
+      display: none;
+    }
+    .published-units .published-place {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 3px var(--space-sm);
+    }
+    .published-position {
+      grid-column: 1 / -1;
+      font-size: var(--text-xs);
+    }
+  }
+}

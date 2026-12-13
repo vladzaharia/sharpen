@@ -13,6 +13,8 @@ const places = {
   G: { name: "Goalie", x: 43, y: 9 },
 } as const;
 export type RinkPosition = keyof typeof places;
+export const rinkPositionName = (position: RinkPosition) =>
+  places[position].name;
 const positions = Object.keys(places) as RinkPosition[];
 
 /** Use the published place, never the player's position preference. */
@@ -131,6 +133,7 @@ export type RinkSlot = {
   number?: string | number | null;
   lateMinutes?: number | null;
   runningLate?: boolean;
+  mine?: boolean;
   onSelect?: () => void;
   openLabel?: string;
 };
@@ -141,6 +144,7 @@ function Slot({
   number,
   lateMinutes,
   runningLate,
+  mine,
   onSelect,
   openLabel,
 }: RinkSlot) {
@@ -164,16 +168,21 @@ function Slot({
         ) : (
           <JerseyDisc
             number={number}
-            variant={open ? "gap" : "default"}
+            variant={open ? "gap" : mine ? "me" : "default"}
             size={position === "G" ? 44 : 32}
           />
         )}
       </span>
-      <span className="rink-name">{label}</span>
-      <span className="rink-position">
-        {places[position].name}
-        {late ? `, ${runningLateWords(lateMinutes)}` : ""}
+      <span className="rink-name">
+        {label}
+        {mine && !String(number ?? "").trim() && (
+          <span className="sr-only">, you</span>
+        )}
       </span>
+      <span className="rink-position">{places[position].name}</span>
+      {late && (
+        <span className="rink-delay">{runningLateWords(lateMinutes)}</span>
+      )}
     </>
   );
   return (
