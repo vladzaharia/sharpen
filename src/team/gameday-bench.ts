@@ -14,6 +14,7 @@ import {
   editEvent,
   eventTeam,
   eventTimes,
+  readEvent,
   teamEvents,
 } from "./events";
 import {
@@ -129,7 +130,8 @@ type GameRow = {
 /** The team's game an id names (a merged-away id is followed); another team's game is not found. */
 function teamGame(sql: Sql, team: string, gameId: unknown): GameRow {
   const game = resolveGame(sql, gameId);
-  if (!game || game.team_id !== team) throw notFound();
+  if (!game || game.team_id !== team || game.archived_at !== null)
+    throw notFound();
   return game;
 }
 
@@ -455,7 +457,7 @@ export function playerReliability(
   return { personId: person, reliability: reliability(sql, person, team) };
 }
 
-/** The team's events that start in [from, to), cancelled ones included. */
+/** The team's events overlapping [from, to), cancelled ones included. */
 export function events(
   sql: Sql,
   caller: BenchCaller,
@@ -470,7 +472,7 @@ export function events(
   )
     throw bad("Choose a start and an end.", "from");
   return {
-    events: teamEvents(sql, [team], from as number, to as number).map(
+    events: teamEvents(sql, [team], from as number, to as number, true).map(
       (event) => ({
         ...event,
         counts: eventAnswerCounts(sql, event.id),
@@ -765,7 +767,16 @@ export function authorizeEventReplay(
   team: string,
   input: Record<string, unknown>,
   requestId: string,
+  result: BenchResult,
 ) {
+  const current =
+    "conflict" in result
+      ? result.conflict.current
+      : "current" in result
+        ? result.current
+        : null;
+  if (current && "gameId" in current && current.gameId != null)
+    teamGame(sql, team, current.gameId);
   const id = input.action === "event-add" ? requestId : input.eventId;
   if (typeof id !== "string" || eventTeam(sql, id) !== team) throw notFound();
 }
@@ -792,7 +803,17 @@ export function eventAction(
     throw new GamedayRefusal("Unknown action.", "unknown-action");
   const { team } = open(sql, caller, input.team);
   const who = { personId: caller.personId, mayManage: true };
+  if (
+    input.confirmGameStartsAt !== undefined &&
+    !Number.isSafeInteger(input.confirmGameStartsAt)
+  )
+    throw bad(REQUEST_OUT_OF_DATE, "gameId");
   const fields = {
+    gameId:
+      input.gameId === null || input.gameId === undefined
+        ? input.gameId
+        : teamGame(sql, team, input.gameId).id,
+    confirmGameStartsAt: input.confirmGameStartsAt as number | undefined,
     title: optionalText(input.title, "title"),
     place: optionalText(input.place, "place"),
     note: optionalText(input.note, "note"),
@@ -805,6 +826,7 @@ export function eventAction(
       {
         date: input.date as string,
         start: input.start as string,
+        endDate: optionalText(input.endDate, "endDate"),
         end: input.end as string,
       },
       zone,
@@ -822,12 +844,8 @@ export function eventAction(
     return { saved: true, changed: true, current: event };
   }
   const eventId = text(input.eventId, "eventId");
-  const read = () =>
-    teamEvents(sql, [team], 0, Number.MAX_SAFE_INTEGER).find(
-      (e) => e.id === eventId,
-    );
-  const event = read();
-  if (!event) throw notFound();
+  const event = readEvent(sql, eventId);
+  if (!event || event.teamId !== team) throw notFound();
   const version = input.expectedVersion;
   if (!Number.isInteger(version))
     throw bad(REQUEST_OUT_OF_DATE, "expectedVersion");
@@ -839,7 +857,10 @@ export function eventAction(
     return { saved: true, changed: !event.cancelled, current: done };
   }
   if (event.version !== version) return conflict(sql, event);
-  const patch = local.some((v) => v !== undefined) ? times() : {};
+  const patch =
+    input.endDate !== undefined || local.some((v) => v !== undefined)
+      ? times()
+      : {};
   const done = editEvent(
     sql,
     actor,

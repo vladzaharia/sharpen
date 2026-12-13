@@ -1,6 +1,8 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "../src/settings";
+import { deleteGame, type GameRow } from "../src/team/games";
+import { moveDependents, takeRinkField } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { guildId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -182,5 +184,316 @@ describe("current access to team events", () => {
         (sql) => sql.exec("SELECT COUNT(*) n FROM team_events").one().n,
       ),
     ).toBe(1);
+  });
+});
+
+const edit = (eventId: string, expectedVersion: number, patch: object) => ({
+  requestId: crypto.randomUUID(),
+  team: "t1",
+  action: "event-edit",
+  eventId,
+  expectedVersion,
+  ...patch,
+});
+const detail = (who: Actor, id = "g1") =>
+  workshop().player(who, "game", { id });
+const home = (who: Actor) => workshop().player(who, "home");
+const schedule = (who: Actor, day = "2030-01-01") =>
+  workshop().player(who, "schedule", { from: day, to: day, types: "event" });
+const snapshot = (who: Actor, id = "g1", since: number | null = null) =>
+  workshop().gamedayGame(who, id, since);
+const revision = (id = "g1") =>
+  inServer(
+    (sql) =>
+      sql
+        .exec<{ gameday_revision: number }>(
+          "SELECT gameday_revision FROM games WHERE id = ?",
+          id,
+        )
+        .one().gameday_revision,
+  );
+
+describe("gatherings attached to one game", () => {
+  it("shares one overnight event across both apps, with a separate answer on the other team", async () => {
+    const body = gathering({
+      gameId: "g1",
+      start: "23:45",
+      end: "00:45",
+      endDate: "2030-01-02",
+    });
+    const original = await revision();
+    const results = await Promise.all([
+      write(people.cap, body),
+      write(people.cap, body),
+    ]);
+    expect(results[1]).toEqual(results[0]);
+    const event = {
+      id: body.requestId,
+      teamId: "t1",
+      gameId: "g1",
+      startsAt: Date.parse("2030-01-02T07:45Z") / 1000,
+      endsAt: Date.parse("2030-01-02T08:45Z") / 1000,
+      game: {
+        id: "g1",
+        kind: "game",
+        status: "scheduled",
+        opponent: "Wolves",
+        startsAt: now + 3600,
+        linkedStartsAt: now + 3600,
+        timeZone: zone,
+      },
+    };
+    expect(results[0]).toMatchObject({ result: { current: event } });
+    expect(await revision()).toBe(original + 1);
+    expect(await snapshot(people.alt, "g1", original)).toMatchObject({
+      game: { events: [event] },
+    });
+    expect(await workshop().gamedayHome(people.cap, "t1")).toMatchObject({
+      view: { today: { events: [event] } },
+    });
+    const twin = gathering({ team: "t2", gameId: "g2", place: "Red lobby" });
+    expect(await write(people.mgr, twin)).toHaveProperty("result.saved", true);
+    await answer(people.both, reply(body.requestId, "out"));
+    await answer(people.both, reply(twin.requestId, "maybe"));
+    const mine = {
+      ...event,
+      teamName: "Blue",
+      myAnswer: "out",
+      myAnswerVersion: 0,
+      counts: { in: 0, out: 1, maybe: 0 },
+    };
+    expect(await detail(people.both)).toMatchObject({
+      hero: { events: [mine] },
+    });
+    expect(await detail(people.both, "g2")).toMatchObject({
+      hero: {
+        events: [{ id: twin.requestId, myAnswer: "maybe", teamName: "Red" }],
+      },
+    });
+    expect(await home(people.player)).toMatchObject({
+      hero: { events: [{ ...event, myAnswer: null }] },
+      stream: [
+        { kind: "unanswered", game: { id: "g3" } },
+        { kind: "event", event: { id: body.requestId } },
+      ],
+    });
+    for (const day of ["2030-01-01", "2030-01-02"])
+      expect(await schedule(people.player, day)).toMatchObject({
+        items: [{ type: "event", event }],
+      });
+    expect(JSON.stringify(await detail(people.player))).not.toMatch(
+      /Private game note|Red lobby|1000000000000002/,
+    );
+    expect(await detail(people.player, "g2")).toBeNull();
+    expect(await write(people.cap, gathering({ gameId: "g2" }))).toMatchObject({
+      code: "unknown-game",
+    });
+    expect(await write(people.mgr, gathering({ gameId: "g2" }))).toMatchObject({
+      code: "unknown-game",
+    });
+    expect(await answer(people.player, reply(twin.requestId))).toEqual({
+      error: "Event not found.",
+    });
+    expect(
+      await inServer(
+        (sql) => sql.exec("SELECT COUNT(*) n FROM availability").one().n,
+      ),
+    ).toBe(0);
+  });
+
+  it("links, switches and detaches without losing answers or the gathering's clock", async () => {
+    const body = gathering();
+    const id = body.requestId;
+    expect(await write(people.alt, body)).toMatchObject({
+      result: { current: { gameId: null, game: null } },
+    });
+    await answer(people.player, reply(id));
+    const linked = await write(people.cap, edit(id, 1, { gameId: "g1" }));
+    expect(linked).toMatchObject({
+      result: { current: { gameId: "g1", version: 2 } },
+    });
+    const left = await revision();
+    const right = await revision("g3");
+    expect(
+      await write(people.alt, edit(id, 1, { gameId: "g3" })),
+    ).toMatchObject({
+      result: { conflict: { current: { gameId: "g1", version: 2 } } },
+    });
+    expect(
+      await write(people.mgr, edit(id, 2, { gameId: "g3" })),
+    ).toMatchObject({ result: { current: { gameId: "g3", version: 3 } } });
+    expect(await revision()).toBe(left + 1);
+    expect(await revision("g3")).toBe(right + 1);
+    expect(await detail(people.player)).toMatchObject({ hero: { events: [] } });
+    expect(await detail(people.player, "g3")).toMatchObject({
+      hero: { events: [{ id, myAnswer: "in" }] },
+    });
+    expect(
+      await write(people.alt, edit(id, 3, { gameId: null })),
+    ).toMatchObject({ result: { current: { game: null, gameId: null } } });
+    expect(await schedule(people.player)).toMatchObject({
+      items: [{ event: { id, myAnswer: "in", game: null } }],
+    });
+    expect(await detail(people.player, "g3")).toMatchObject({
+      hero: { events: [] },
+    });
+  });
+
+  it("keeps the gathering independent of a moved, postponed or cancelled game until explicitly reviewed", async () => {
+    const body = gathering({ gameId: "g1" });
+    const id = body.requestId;
+    await write(people.cap, body);
+    await answer(people.player, reply(id));
+    const shifted = now + 2 * 86400;
+    await inServer((sql) => {
+      const before = sql
+        .exec<GameRow>("SELECT * FROM games WHERE id = 'g1'")
+        .one();
+      takeRinkField(sql, before, "time", shifted, now, "rink");
+    });
+    for (const [version, patch] of [
+      [1, { place: "Cafe" }],
+      [2, { gameId: "g1", title: "Food" }],
+    ] as const)
+      expect(await write(people.alt, edit(id, version, patch))).toMatchObject({
+        result: {
+          current: { game: { startsAt: shifted, linkedStartsAt: now + 3600 } },
+        },
+      });
+    for (const status of ["postponed", "cancelled", "final"]) {
+      await inServer((sql) => {
+        sql.exec("UPDATE games SET status = ? WHERE id = 'g1'", status);
+      });
+      expect(await detail(people.player)).toMatchObject({
+        hero: {
+          events: [
+            {
+              id,
+              myAnswer: "in",
+              cancelled: false,
+              canAnswer: true,
+              startsAt: Date.parse("2030-01-02T03:00Z") / 1000,
+              game: { status, startsAt: shifted, linkedStartsAt: now + 3600 },
+            },
+          ],
+        },
+      });
+    }
+    expect(
+      await write(people.cap, edit(id, 3, { confirmGameStartsAt: now + 3600 })),
+    ).toMatchObject({ code: "bad-input" });
+    expect(
+      await write(people.cap, edit(id, 3, { confirmGameStartsAt: shifted })),
+    ).toMatchObject({
+      result: { current: { version: 4, game: { linkedStartsAt: shifted } } },
+    });
+    expect(
+      await write(people.cap, edit(id, 4, { action: "event-cancel" })),
+    ).toHaveProperty("result.saved", true);
+    expect(await detail(people.player)).toMatchObject({
+      hero: { events: [{ cancelled: true, myAnswer: null, canAnswer: false }] },
+    });
+    expect(await answer(people.player, reply(id))).toHaveProperty("error");
+  });
+
+  it("rejects invalid end dates and skipped or repeated times before creating anything", async () => {
+    for (const [date, endDate, end] of [
+      ["2030-03-09", "2030-03-10", "02:30"],
+      ["2030-11-02", "2030-11-03", "01:30"],
+      ["2030-02-28", "2030-02-29", "03:00"],
+      ["2030-01-01", "2030-01-01", "00:45"],
+      ["2030-01-01", null, "00:45"],
+    ])
+      expect(
+        await write(
+          people.alt,
+          gathering({ date, start: "23:45", endDate, end, gameId: "g1" }),
+        ),
+      ).toMatchObject({ code: "bad-input" });
+    expect(await revision()).toBe(0);
+    expect(await events(people.cap)).toMatchObject({ view: { events: [] } });
+  });
+
+  it("moves the association on merge, including queued attachments, and detaches on true deletion", async () => {
+    const body = gathering({ gameId: "g1" });
+    await write(people.cap, body);
+    await answer(people.player, reply(body.requestId));
+    await inServer((sql) => {
+      moveDependents(sql, "g1", "g3", now);
+      sql.exec("DELETE FROM games WHERE id = 'g1'");
+    });
+    expect(await detail(people.player, "g3")).toMatchObject({
+      hero: {
+        events: [
+          {
+            id: body.requestId,
+            gameId: "g3",
+            myAnswer: "in",
+            game: { linkedStartsAt: now + 3600 },
+          },
+        ],
+      },
+    });
+    expect(await write(people.alt, gathering({ gameId: "g1" }))).toMatchObject({
+      result: { current: { gameId: "g3" } },
+    });
+    await inServer((sql) => {
+      deleteGame(
+        sql,
+        {
+          actorId: people.cap.id,
+          access: { manager: false },
+          rank: () => "captain",
+        },
+        "g3",
+      );
+    });
+    expect(await write(people.cap, body)).toMatchObject({
+      code: "unknown-game",
+    });
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec(
+            "SELECT game_id,linked_starts_at,version FROM team_events WHERE id=?",
+            body.requestId,
+          )
+          .one(),
+      ),
+    ).toEqual({ game_id: null, linked_starts_at: null, version: 3 });
+    expect(await schedule(people.player)).toHaveProperty(
+      "items",
+      expect.arrayContaining([
+        expect.objectContaining({
+          event: expect.objectContaining({
+            id: body.requestId,
+            game: null,
+            myAnswer: "in",
+          }),
+        }),
+      ]),
+    );
+  });
+
+  it("hides an archived fixture without taking the gathering away from its active team", async () => {
+    const body = gathering({ gameId: "g1" });
+    await write(people.cap, body);
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET archived_at = ? WHERE id = 'g1'", now);
+    });
+    expect(await write(people.cap, body)).toMatchObject({
+      code: "unknown-game",
+    });
+    expect(await write(people.mgr, gathering({ gameId: "g1" }))).toMatchObject({
+      code: "unknown-game",
+    });
+    expect(await answer(people.player, reply(body.requestId))).toHaveProperty(
+      "result.counts.in",
+      1,
+    );
+    expect(await detail(people.player)).toBeNull();
+    expect(await events(people.alt)).toMatchObject({
+      view: { events: [{ id: body.requestId, gameId: null, game: null }] },
+    });
   });
 });

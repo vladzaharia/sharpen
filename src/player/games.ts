@@ -17,6 +17,7 @@ import {
 } from "../team/card";
 import { spotLine } from "../team/dm-messages";
 import { type Duty, dutiesHeldBy, dutiesOn, gameDuties } from "../team/duties";
+import { playerGameExtras } from "../team/game-extras";
 import { teamMembership } from "../team/league/matching";
 import { answersOf, clashingGames, outOtherLabel } from "../team/my-games";
 import { placeLine } from "../team/place";
@@ -496,6 +497,7 @@ function heroOf(ctx: PlayerCtx, row: Row): Hero | null {
   if (!found) return null;
   return {
     stage: found.stage,
+    ...playerGameExtras(ctx.sql, ctx, row.id),
     game: gameRow(ctx, row),
     counts: countsOf(ctx, row, found.stage),
     lockerRoom: row.locker_room?.trim()
@@ -921,6 +923,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
         : gameRowView,
     hero: {
       stage,
+      ...playerGameExtras(ctx.sql, ctx, row.id),
       game: gameRowView,
       counts: countsOf(ctx, row, stage),
       lockerRoom: row.locker_room?.trim()
