@@ -1,7 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
+  APPEAL_RECORD,
+  APPEAL_RECORD_CONFIRM,
   appealSent,
   counted,
   GAMES_SERVED,
@@ -34,13 +36,12 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  clearToasts,
   Empty,
   Field,
   Form,
-  formData,
   Modal,
   Notice,
-  Panel,
   SelectField,
   Sheet,
   StatusBadge,
@@ -122,7 +123,9 @@ export function DisciplineSummary({
           <strong>
             {player?.name ??
               ruling?.name ??
-              (first.field === "person" ? String(first.league) : "Discipline")}
+              (first.field === "person"
+                ? (first.leagueLabel ?? "League player")
+                : "Discipline")}
           </strong>
           <span>
             {date ? (
@@ -152,8 +155,6 @@ export function DisciplinePanel({
   manager: boolean;
 }) {
   const query = useDiscipline(teamId);
-  const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState<string | null | false>(false);
   if (query.isError)
     return (
       <QueryFailure error={query.error} retry={() => void query.refetch()} />
@@ -166,10 +167,7 @@ export function DisciplinePanel({
           teamName={teamName}
           teamId={teamId}
           members={members}
-          open={open}
-          setOpen={setOpen}
-          adding={adding}
-          setAdding={setAdding}
+          key={String(manager && data.manager)}
         />
       )}
     </QueryContent>
@@ -182,47 +180,94 @@ const CHOICES = ["person", "origin", "pair"] as const;
 const isChoice = (field: string): field is (typeof CHOICES)[number] =>
   (CHOICES as readonly string[]).includes(field);
 
-/** The league's value and the team's, in words, for a held change. */
-function heldText(row: Held) {
-  if (row.field === "listed") return "No longer on the league list";
-  if (row.field === "person" || row.field === "origin")
-    return `League: ${String(row.league)}`;
+const lengthOf = (games: number | null) =>
+  games === null ? gamesLeft(null) : counted(games, "game");
+const playerLabel = ({ name, number }: Member) =>
+  number ? `${name} · #${number}` : name;
+
+function Comparison({ row, team }: { row: Held; team: string }) {
+  if (row.field === "listed") return <p>No longer on the league list</p>;
+  if (row.field === "person") return null;
+  if (row.field === "origin")
+    return <p>League team · {row.leagueLabel ?? String(row.league)}</p>;
   if (row.field === "pair") {
     const league = row.league as { games: number; onDate: string };
-    return `League: ${gamesLeft(league.games)} · ${day(league.onDate)}`;
+    return (
+      <p>
+        League · {lengthOf(league.games)} · {day(league.onDate)}
+      </p>
+    );
   }
   const show = (value: Held["league"]) =>
     row.field === "games"
-      ? gamesLeft(typeof value === "number" ? value : null)
+      ? lengthOf(typeof value === "number" ? value : null)
       : day(String(value));
-  return `League: ${show(row.league)} · Yours: ${show(row.yours)}`;
+  return (
+    <dl className="roster-facts">
+      <div>
+        <dt>{team}</dt>
+        <dd>{show(row.yours)}</dd>
+      </div>
+      <div>
+        <dt>League</dt>
+        <dd>{show(row.league)}</dd>
+      </div>
+    </dl>
+  );
 }
 
-/** Held changes a manager decides here: a length, a date, a suspension the league no longer lists, or who or which it is. */
-function LeagueChanges({
-  rows,
-  names,
-  busy,
-  run,
-}: {
-  rows: Held[];
-  names: Map<string, string>;
+type Decision = {
   busy: boolean;
-  run: (payload: object, done?: () => void) => void;
+  error: Error | null;
+  reset: () => void;
+  run: (
+    payload: { action: string; [key: string]: unknown },
+    done?: () => void,
+  ) => void;
+};
+
+/** A held change carries its original version until the reviewer closes it. */
+function LeagueChanges({
+  data,
+  team,
+  members,
+  today,
+  action,
+}: {
+  data: View;
+  team: string;
+  members: Member[];
+  today: string;
+  action: Decision;
 }) {
+  const { busy, error, reset, run } = action;
   const [applying, setApplying] = useState<Held | null>(null);
   const [target, setTarget] = useState("");
-  if (!rows.length) return null;
+  const current = data.reviews.find((row) => row.id === applying?.id);
+  const changed = applying && current?.version !== applying.version;
+  const player = (row: Held) =>
+    members.find((member) => member.personId === row.personId);
+  const ruling = (row: Held) =>
+    data.suspensions.find((entry) => entry.id === row.suspensionId);
   const nameOf = (row: Held) =>
     row.field === "person"
-      ? String(row.league)
-      : (names.get(row.personId ?? "") ?? "Player");
+      ? (row.leagueLabel ?? `League player ${String(row.league)}`)
+      : (player(row)?.name ??
+        ruling(row)?.name ??
+        data.record.find((entry) => entry.personId === row.personId)?.name ??
+        "Player");
+  const teamOf = (row: Held) =>
+    ruling(row)?.teamId === data.teamId ? team : "Current";
   const label = (row: Held) =>
     isChoice(row.field)
       ? HELD_CHOICE
       : row.field === "listed"
         ? LIFT_SUSPENSION
         : USE_LEAGUE;
+  const close = () => {
+    setApplying(null);
+    reset();
+  };
   const decide = (row: Held, decision: "apply" | "keep", done?: () => void) =>
     run(
       {
@@ -235,28 +280,57 @@ function LeagueChanges({
       done,
     );
   return (
-    <div className="discipline-held">
-      <ul className="discipline-list">
-        {rows.map((row) => (
-          <li key={row.id}>
-            <span>{nameOf(row)}</span>
-            <span className="discipline-meta">{heldText(row)}</span>
-            <Button
-              disabled={busy}
-              onClick={() => {
-                setTarget(row.options?.[0]?.value ?? "");
-                setApplying(row);
-              }}
-            >
-              {label(row)}
-            </Button>
-            {!isChoice(row.field) && (
-              <Button disabled={busy} onClick={() => decide(row, "keep")}>
-                {KEEP_OURS}
-              </Button>
-            )}
-          </li>
-        ))}
+    <section className="discipline-held" data-tour="office-league-ruling">
+      <h2>{data.reviews.length === 1 ? "League change" : "League changes"}</h2>
+      <ul>
+        {data.reviews.map((row, index) => {
+          const number = player(row)?.number;
+          const suspension = ruling(row);
+          const date =
+            suspension?.appealable && !suspension.appealSentOn
+              ? suspension.appealDeadline
+              : null;
+          const missing = isChoice(row.field) && !row.options?.length;
+          return (
+            <li key={row.id}>
+              <div className="team-person">
+                {number && <JerseyDisc number={number} size={32} />}
+                <div>
+                  <strong>{nameOf(row)}</strong>
+                  {date && (
+                    <span>
+                      <AppealDeadline deadline={date} today={today} />
+                    </span>
+                  )}
+                </div>
+              </div>
+              <Comparison row={row} team={teamOf(row)} />
+              {missing && <Empty>No matches.</Empty>}
+              <div className="actions">
+                {!isChoice(row.field) && (
+                  <Button disabled={busy} onClick={() => decide(row, "keep")}>
+                    {KEEP_OURS}
+                  </Button>
+                )}
+                <Button
+                  variant={
+                    index === 0 && row.field !== "listed"
+                      ? "primary"
+                      : "secondary"
+                  }
+                  disabled={busy || missing}
+                  onClick={() => {
+                    reset();
+                    setTarget("");
+                    setApplying(row);
+                  }}
+                >
+                  {label(row)}
+                </Button>
+              </div>
+            </li>
+          );
+        })}
       </ul>
       {applying && (
         <ConfirmDialog
@@ -266,24 +340,50 @@ function LeagueChanges({
               : `${label(applying)} for ${nameOf(applying)}?`
           }
           confirm={label(applying)}
+          tone={applying.field === "listed" ? "danger" : "primary"}
           busy={busy}
-          onClose={() => setApplying(null)}
-          onConfirm={() => decide(applying, "apply", () => setApplying(null))}
+          disabled={
+            !!changed ||
+            (isChoice(applying.field) &&
+              !current?.options?.some((option) => option.value === target))
+          }
+          error={changed ? null : error}
+          onClose={close}
+          onConfirm={() => decide(applying, "apply", close)}
         >
-          {applying.options ? (
-            <SelectField
-              label={nameOf(applying)}
-              hideLabel
-              options={applying.options}
-              value={target}
-              onValueChange={setTarget}
-            />
+          <Comparison row={applying} team={teamOf(applying)} />
+          {changed ? (
+            <Notice tone="error">
+              This change was updated. Review it again.
+            </Notice>
           ) : (
-            <p>{heldText(applying)}</p>
+            applying.options && (
+              <SelectField
+                label={
+                  applying.field === "person"
+                    ? "Player"
+                    : applying.field === "origin"
+                      ? "Team"
+                      : "Suspension"
+                }
+                empty="Choose one"
+                options={applying.options.map((option) => {
+                  const member =
+                    applying.field === "person" &&
+                    members.find((item) => item.personId === option.value);
+                  return member
+                    ? { ...option, label: playerLabel(member) }
+                    : option;
+                })}
+                disabled={busy}
+                value={target}
+                onValueChange={setTarget}
+              />
+            )
           )}
         </ConfirmDialog>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -292,40 +392,51 @@ function DisciplineContent({
   teamName,
   teamId,
   members,
-  open,
-  setOpen,
-  adding,
-  setAdding,
 }: {
   data: View & { serverClock: ServerClock };
   teamName: string;
   teamId: string;
   members: Member[];
-  open: string | null;
-  setOpen: (id: string | null) => void;
-  adding: string | null | false;
-  setAdding: (id: string | null | false) => void;
 }) {
   const { guild } = useWorkspace();
+  const [open, setOpen] = useState<string>();
+  const [adding, setAdding] = useState(false);
   const today = useRinkDay(data.timeZone, data.serverClock);
   const write = useWrite(guild, data.csrf, "team");
+  const client = useQueryClient();
   const denied = useRosterDenial(guild, "team-discipline");
-  const run = (payload: object, done?: () => void) => {
+  const receipt = `${guild}:discipline:${teamId}`;
+  const run: Decision["run"] = async (payload, done) => {
     if (!data.manager || write.isPending) return;
-    write
-      .mutateAsync(
-        (payload as { action: string }).action === "susp-add"
-          ? { teamId, ...payload }
-          : payload,
-      )
-      .then(() => done?.())
-      .catch((error: unknown) => {
-        if (denied(error)) return;
+    clearToasts(receipt);
+    try {
+      await write.mutateAsync(
+        payload.action === "susp-add" ? { teamId, ...payload } : payload,
+      );
+      done?.();
+      toast(
+        payload.action === "susp-appeal" ? "Appeal recorded." : "Saved.",
+        "success",
+        receipt,
+      );
+    } catch (error) {
+      if (denied(error)) return;
+      if (error instanceof ApiError && error.status === 400 && !error.field)
+        void client.invalidateQueries({
+          queryKey: [...workspaceKey(guild), "team-discipline", teamId],
+        });
+      if (!done)
         toast(
           error instanceof Error ? error.message : "Unable to save.",
           "error",
         );
-      });
+    }
+  };
+  const action = {
+    run,
+    busy: write.isPending,
+    error: write.error,
+    reset: write.reset,
   };
   const people = new Map<
     string,
@@ -334,7 +445,7 @@ function DisciplineContent({
   for (const row of data.record)
     people.set(row.personId, { name: row.name, record: row });
   for (const suspension of data.suspensions) {
-    if (suspension.state !== "active") continue;
+    if (suspension.state !== "active" && !data.manager) continue;
     const known = people.get(suspension.personId);
     people.set(suspension.personId, {
       name: suspension.name,
@@ -345,11 +456,13 @@ function DisciplineContent({
     const active = data.suspensions.filter(
       (row) => row.personId === personId && row.state === "active",
     );
-    const appealDate = active
+    const appealDates = active
       .filter((row) => row.appealable && !row.appealSentOn)
       .map((row) => row.appealDeadline)
       .filter((date): date is string => !!date)
-      .sort()[0];
+      .sort();
+    const appealDate =
+      appealDates.find((date) => date >= today) ?? appealDates.at(-1);
     const owed = owedOf(data.standing[personId]);
     const member = members.find((member) => member.personId === personId);
     return (
@@ -361,21 +474,30 @@ function DisciplineContent({
             <JerseyDisc number={member.number} size={32} />
           ) : null
         }
-        open={<button type="button" onClick={() => setOpen(personId)} />}
+        open={
+          <button
+            type="button"
+            onClick={() => {
+              write.reset();
+              setOpen(personId);
+            }}
+          />
+        }
         meta={
           <>
-            {owed && (
-              <>
-                <strong>{owed}</strong> ·{" "}
-              </>
+            {owed ? (
+              <strong>{owed}</strong>
+            ) : !active.length && !record ? (
+              "Lifted"
+            ) : null}
+            {record && (
+              <span className="discipline-counts">
+                {THREE_PENALTY_GAMES} {record.threePenalty} · {MAJORS}{" "}
+                {record.majors}
+              </span>
             )}
-            {THREE_PENALTY_GAMES}&nbsp;{record?.threePenalty ?? 0} · {MAJORS}
-            &nbsp;{record?.majors ?? 0}
             {appealDate && (
-              <>
-                <br />
-                <AppealDeadline deadline={appealDate} today={today} />
-              </>
+              <AppealDeadline deadline={appealDate} today={today} />
             )}
           </>
         }
@@ -385,106 +507,107 @@ function DisciplineContent({
   });
   const person = open ? people.get(open) : undefined;
   return (
-    <Panel
-      title={`Discipline · ${teamName}`}
-      actions={
-        data.manager && (
-          <Button
-            disabled={write.isPending || members.length === 0}
-            onClick={() => {
-              write.reset();
-              setAdding(null);
-            }}
-          >
-            <Plus size={17} aria-hidden /> Add suspension
-          </Button>
-        )
-      }
-    >
-      {rows.length ? (
-        <RowList
-          label="Discipline"
-          cells={{ lead: true, badge: true, last: true }}
-        >
-          {rows}
-        </RowList>
-      ) : (
-        <Empty>No penalties in 12 months.</Empty>
-      )}
-      {data.manager && (
+    <div className="team-columns team-rulings">
+      {data.manager && data.reviews.length > 0 && (
         <LeagueChanges
-          rows={data.reviews}
-          names={
-            new Map([
-              ...data.suspensions.map(
-                (row) => [row.personId, row.name] as const,
-              ),
-              ...[...people].map(([id, row]) => [id, row.name] as const),
-            ])
-          }
-          busy={write.isPending}
-          run={run}
+          data={data}
+          team={teamName}
+          members={members}
+          today={today}
+          action={action}
         />
       )}
+      <section className="roster-list" data-tour="office-discipline-records">
+        <div className="team-section-title">
+          <h2>Records</h2>
+          {data.manager && (
+            <Button
+              disabled={write.isPending || members.length === 0}
+              onClick={() => {
+                write.reset();
+                setAdding(true);
+              }}
+            >
+              <Plus size={17} aria-hidden /> Add suspension
+            </Button>
+          )}
+        </div>
+        {rows.length ? (
+          <RowList
+            label="Discipline"
+            cells={{ lead: true, badge: true, last: true }}
+          >
+            {rows}
+          </RowList>
+        ) : (
+          <Empty>No penalties in 12 months.</Empty>
+        )}
+      </section>
       {open && person && (
         <PersonSheet
+          key={open}
           data={data}
           today={today}
           personId={open}
           name={person.name}
-          busy={write.isPending}
-          run={run}
-          onAdd={() => {
-            write.reset();
-            setAdding(open);
-          }}
-          onClose={() => setOpen(null)}
+          members={members}
+          action={action}
+          onClose={() => setOpen(undefined)}
         />
       )}
-      {data.manager && adding !== false && (
+      {data.manager && adding && (
         <SuspensionForm
           members={members}
-          personId={adding}
-          busy={write.isPending}
-          error={write.error}
-          onClose={() => {
-            setAdding(false);
-            write.reset();
-          }}
-          onSave={(fields) =>
-            run({ action: "susp-add", ...fields }, () => setAdding(false))
-          }
+          action={action}
+          today={today}
+          onClose={() => setAdding(false)}
         />
       )}
-    </Panel>
+    </div>
   );
 }
+
+type RulingIntent = "lift" | "restore" | "appeal" | "edit";
 
 function PersonSheet({
   data,
   today,
   personId,
   name,
-  busy,
-  run,
-  onAdd,
+  members,
+  action,
   onClose,
 }: {
   data: View;
   today: string;
   personId: string;
   name: string;
-  busy: boolean;
-  run: (payload: object, done?: () => void) => void;
-  onAdd: () => void;
+  members: Member[];
+  action: Decision;
   onClose: () => void;
 }) {
-  const [lifting, setLifting] = useState<Suspension | null>(null);
+  const { busy, run, error, reset } = action;
+  const [confirm, setConfirm] = useState<{
+    row: Suspension;
+    kind: RulingIntent;
+  }>();
+  const [adding, setAdding] = useState(false);
   const [reason, setReason] = useState("league");
-  const [editing, setEditing] = useState<Suspension | null>(null);
+  const ask = (row: Suspension, kind: RulingIntent) => {
+    reset();
+    setReason("league");
+    setConfirm({ row, kind });
+  };
+  const close = () => {
+    reset();
+    setConfirm(undefined);
+  };
+  const member = members.find((row) => row.personId === personId);
   const suspensions = data.suspensions.filter(
     (row) => row.personId === personId,
   );
+  const current = suspensions.find((row) => row.id === confirm?.row.id);
+  const changed = !!confirm && current?.version !== confirm.row.version;
   const warnings = data.warnings.filter((row) => row.personId === personId);
   const standing = data.standing[personId];
   const covered = (standing?.covered ?? []).filter(
@@ -498,11 +621,28 @@ function PersonSheet({
   return (
     <Sheet
       title={name}
+      titleContent={
+        <div className="team-person">
+          {member?.number && <JerseyDisc number={member.number} size={32} />}
+          <div>
+            <h2>{name}</h2>
+            {owedOf(standing) && <span>{owedOf(standing)}</span>}
+          </div>
+        </div>
+      }
       onClose={onClose}
       busy={busy}
       footer={
-        data.manager && (
-          <Button variant="primary" onClick={onAdd} disabled={busy}>
+        data.manager &&
+        member && (
+          <Button
+            variant="primary"
+            onClick={() => {
+              reset();
+              setAdding(true);
+            }}
+            disabled={busy}
+          >
             Add suspension
           </Button>
         )
@@ -511,11 +651,7 @@ function PersonSheet({
       {suspensions.map((row) => (
         <section className="discipline-block" key={row.id}>
           <header className="discipline-line">
-            <h3>
-              {row.openEnded
-                ? gamesLeft(null)
-                : counted(row.games ?? 0, "game")}
-            </h3>
+            <h3>{lengthOf(row.openEnded ? null : row.games)}</h3>
             {row.state === "lifted" && <Badge>Lifted</Badge>}
           </header>
           <p className="discipline-meta">
@@ -525,6 +661,14 @@ function PersonSheet({
             {row.leagueTeam ? ` · ${row.leagueTeam}` : ""}
           </p>
           {row.note && <p>{row.note}</p>}
+          {row.state === "lifted" && row.liftReason && (
+            <span className="discipline-meta">
+              {
+                LIFT_REASONS.find((item) => item.value === row.liftReason)
+                  ?.label
+              }
+            </span>
+          )}
           {row.state === "active" && row.appealable && (
             <p className="discipline-meta">
               {row.appealSentOn ? (
@@ -534,54 +678,36 @@ function PersonSheet({
               ) : null}
             </p>
           )}
-          <div className="actions">
-            {data.manager && row.state === "active" && (
-              <>
-                <Button disabled={busy} onClick={() => setEditing(row)}>
-                  Edit
-                </Button>
-                {row.appealable && !row.appealSentOn && (
-                  <Button
-                    disabled={busy}
-                    onClick={() =>
-                      run({
-                        action: "susp-appeal",
-                        id: row.id,
-                        expectedVersion: row.version,
-                      })
-                    }
-                  >
-                    Appeal sent
+          {data.manager && (
+            <div className="actions">
+              {row.state === "active" ? (
+                <>
+                  <Button disabled={busy} onClick={() => ask(row, "edit")}>
+                    Edit
                   </Button>
-                )}
-                <Button
-                  variant="quiet"
-                  className="is-danger"
-                  disabled={busy}
-                  onClick={() => {
-                    setReason("league");
-                    setLifting(row);
-                  }}
-                >
-                  Lift
-                </Button>
-              </>
-            )}
-            {data.manager && row.state === "lifted" && (
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  run({
-                    action: "susp-restore",
-                    id: row.id,
-                    expectedVersion: row.version,
-                  })
-                }
-              >
-                Restore
-              </Button>
-            )}
-          </div>
+                  {row.appealable && !row.appealSentOn && (
+                    <Button disabled={busy} onClick={() => ask(row, "appeal")}>
+                      Appeal sent
+                    </Button>
+                  )}
+                  <Button
+                    variant="quiet"
+                    className="is-danger"
+                    disabled={busy}
+                    onClick={() => ask(row, "lift")}
+                  >
+                    Lift
+                  </Button>
+                </>
+              ) : (
+                row.state === "lifted" && (
+                  <Button disabled={busy} onClick={() => ask(row, "restore")}>
+                    Restore
+                  </Button>
+                )
+              )}
+            </div>
+          )}
           {row.served.length > 0 && (
             <div className="discipline-games">
               <h4>{GAMES_SERVED}</h4>
@@ -591,7 +717,7 @@ function PersonSheet({
                     <span>{gameLabel(served.gameId)}</span>
                     {data.manager ? (
                       <SelectField
-                        label={`Mark ${day(data.games[served.gameId]?.localDate ?? row.onDate)}`}
+                        label={`Mark ${gameLabel(served.gameId)}`}
                         hideLabel
                         options={MARKS}
                         value={served.state}
@@ -664,102 +790,146 @@ function PersonSheet({
       {!suspensions.length && !warnings.length && (
         <Empty>No suspensions.</Empty>
       )}
-      {data.manager && lifting && (
+      {data.manager && confirm && confirm.kind !== "edit" && (
         <ConfirmDialog
-          title={`Lift suspension for ${name}?`}
-          confirm="Lift"
-          tone="danger"
+          title={
+            confirm.kind === "appeal"
+              ? `${APPEAL_RECORD} for ${name}?`
+              : `${confirm.kind === "lift" ? "Lift" : "Restore"} suspension for ${name}?`
+          }
+          confirm={
+            confirm.kind === "appeal"
+              ? APPEAL_RECORD_CONFIRM
+              : confirm.kind === "lift"
+                ? "Lift"
+                : "Restore"
+          }
+          tone={confirm.kind === "appeal" ? "primary" : "danger"}
           busy={busy}
-          onClose={() => setLifting(null)}
+          disabled={changed}
+          error={changed ? null : error}
+          onClose={close}
           onConfirm={() =>
             run(
               {
-                action: "susp-lift",
-                id: lifting.id,
-                reason,
-                expectedVersion: lifting.version,
+                action: `susp-${confirm.kind}`,
+                id: confirm.row.id,
+                ...(confirm.kind === "lift" ? { reason } : {}),
+                expectedVersion: confirm.row.version,
               },
-              () => setLifting(null),
+              close,
             )
           }
         >
-          <SelectField
-            label="Reason"
-            options={LIFT_REASONS}
-            value={reason}
-            onValueChange={setReason}
-          />
+          <p>
+            {lengthOf(confirm.row.openEnded ? null : confirm.row.games)} ·{" "}
+            {day(confirm.row.onDate)}
+          </p>
+          {changed ? (
+            <Notice tone="error">The ruling changed. Review it again.</Notice>
+          ) : confirm.kind === "lift" ? (
+            <SelectField
+              label="Reason"
+              options={LIFT_REASONS}
+              value={reason}
+              onValueChange={setReason}
+              disabled={busy}
+            />
+          ) : confirm.kind === "appeal" ? (
+            <>
+              {confirm.row.appealDeadline && (
+                <AppealDeadline
+                  deadline={confirm.row.appealDeadline}
+                  today={today}
+                />
+              )}
+              <p>Was the appeal already sent to the league?</p>
+            </>
+          ) : null}
         </ConfirmDialog>
       )}
-      {data.manager && editing && (
+      {data.manager && confirm?.kind === "edit" && (
         <SuspensionForm
-          edit={editing}
-          members={[]}
+          edit={confirm.row}
+          current={current}
+          members={members}
+          today={today}
+          action={action}
+          onClose={close}
+        />
+      )}
+      {data.manager && adding && (
+        <SuspensionForm
           personId={personId}
-          busy={busy}
-          onClose={() => setEditing(null)}
-          onSave={(fields) =>
-            run(
-              {
-                action: "susp-edit",
-                id: editing.id,
-                expectedVersion: editing.version,
-                ...fields,
-              },
-              () => setEditing(null),
-            )
-          }
+          members={members}
+          action={action}
+          today={today}
+          onClose={() => setAdding(false)}
         />
       )}
     </Sheet>
   );
 }
 
-type Fields = {
-  personId?: string;
-  games?: number;
-  openEnded?: boolean;
-  date: string;
-  note: string;
-};
-
 function SuspensionForm({
   edit,
+  current,
   members,
   personId,
-  busy,
-  error,
+  today,
+  action,
   onClose,
-  onSave,
 }: {
   edit?: Suspension;
+  current?: Suspension;
   members: Member[];
-  personId: string | null;
-  busy: boolean;
-  error?: Error | null;
+  personId?: string;
+  today: string;
+  action: Decision;
   onClose: () => void;
-  onSave: (fields: Fields) => void;
 }) {
-  const [who, setWho] = useState(personId ?? "");
+  const { busy, run, error, reset } = action;
+  const [base, setBase] = useState(edit);
+  const [who, setWho] = useState(personId ?? edit?.personId ?? "");
   const [games, setGames] = useState(String(edit?.games ?? ""));
   const [open, setOpen] = useState(edit?.openEnded ?? false);
-  const id = "suspension-form";
+  const [date, setDate] = useState(edit?.onDate ?? today);
+  const [note, setNote] = useState(edit?.note ?? "");
+  const player = members.find((member) => member.personId === who);
+  const changed = base && current?.version !== base.version;
+  const missing = !base && !!who && !player;
+  const id = useId();
+  const blocked = busy || !who || missing || !!changed;
+  const close = () => {
+    reset();
+    onClose();
+  };
+  const field = error instanceof ApiError ? error.field : undefined;
+  const update = (saveDraft: boolean) => {
+    if (!current || !base) return;
+    if (
+      !saveDraft ||
+      (open === base.openEnded && (open || games === String(base.games)))
+    ) {
+      setOpen(current.openEnded);
+      setGames(String(current.games ?? ""));
+    }
+    if (!saveDraft || date === base.onDate) setDate(current.onDate);
+    if (!saveDraft || note === base.note) setNote(current.note);
+    setBase(current);
+    reset();
+  };
   return (
     <Modal
       title={edit ? "Edit suspension" : "Add suspension"}
-      onClose={onClose}
+      onClose={close}
       busy={busy}
       footer={
         <>
-          <Button onClick={onClose} disabled={busy}>
+          <Button onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            form={id}
-            variant="primary"
-            disabled={busy || (!edit && !who)}
-          >
+          <Button type="submit" form={id} variant="primary" disabled={blocked}>
             Save
           </Button>
         </>
@@ -769,64 +939,146 @@ function SuspensionForm({
         id={id}
         className="stack"
         onSubmit={(event) => {
-          const form = formData(event);
-          onSave({
-            ...(edit ? {} : { personId: who }),
-            ...(open
-              ? { openEnded: true }
-              : { games: Number(form.get("games")) }),
-            date: String(form.get("date") ?? ""),
-            note: String(form.get("note") ?? ""),
-          });
+          event.preventDefault();
+          if (blocked) return;
+          run(
+            {
+              ...(base
+                ? {
+                    action: "susp-edit",
+                    id: base.id,
+                    expectedVersion: base.version,
+                  }
+                : { action: "susp-add", personId: who }),
+              ...(open ? { openEnded: true } : { games: Number(games) }),
+              date,
+              note,
+            },
+            close,
+          );
         }}
       >
-        {!edit && !personId && (
+        {edit || personId ? (
+          <div className="team-person">
+            {player?.number && <JerseyDisc number={player.number} size={32} />}
+            <strong>{player?.name ?? base?.name}</strong>
+          </div>
+        ) : (
           <SelectField
             label="Player"
+            empty="Choose a player"
             options={members.map((member) => ({
               value: member.personId,
-              label: member.name,
+              label: playerLabel(member),
             }))}
             value={who}
             onValueChange={setWho}
+            disabled={busy}
             required
           />
         )}
-        <SelectField
-          label="Length"
-          options={[
-            { value: "games", label: "Games" },
-            { value: "open", label: "Until the league rules" },
-          ]}
-          value={open ? "open" : "games"}
-          onValueChange={(value) => setOpen(value === "open")}
-        />
-        {!open && (
-          <Field label="Games">
-            <input
-              name="games"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={99}
-              required
-              value={games}
-              onChange={(event) => setGames(event.target.value)}
-            />
-          </Field>
+        {missing && (
+          <Notice tone="error">This player is no longer on the team.</Notice>
         )}
-        <Field label="Date">
-          <input name="date" type="date" defaultValue={edit?.onDate ?? ""} />
+        {(changed ||
+          (error && !["date", "games", "note"].includes(field ?? ""))) && (
+          <div className="roster-conflict">
+            <Notice tone="error">
+              {changed
+                ? "The ruling changed. Review it again."
+                : error?.message}
+            </Notice>
+            {changed && current?.state === "active" && (
+              <>
+                <dl className="roster-facts">
+                  <div>
+                    <dt>Current</dt>
+                    <dd>
+                      {lengthOf(current.openEnded ? null : current.games)} ·{" "}
+                      {day(current.onDate)}
+                    </dd>
+                  </div>
+                  {current.note && (
+                    <div>
+                      <dt>Note</dt>
+                      <dd>{current.note}</dd>
+                    </div>
+                  )}
+                </dl>
+                <div className="actions">
+                  <Button onClick={() => update(false)}>Use current</Button>
+                  <Button onClick={() => update(true)}>Keep my edits</Button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        <div className="suspension-length">
+          <SelectField
+            label="Length"
+            options={[
+              { value: "games", label: "Games" },
+              { value: "open", label: gamesLeft(null) },
+            ]}
+            value={open ? "open" : "games"}
+            disabled={busy}
+            onValueChange={(value) => setOpen(value === "open")}
+          />
+          {!open && (
+            <Field
+              label="Games"
+              error={field === "games" ? error?.message : undefined}
+            >
+              <input
+                name="games"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={99}
+                required
+                value={games}
+                disabled={busy}
+                onChange={(event) => {
+                  setGames(event.target.value);
+                  if (field === "games") reset();
+                }}
+              />
+            </Field>
+          )}
+        </div>
+        <Field
+          label="Date"
+          error={field === "date" ? error?.message : undefined}
+        >
+          <input
+            name="date"
+            type="date"
+            max={today}
+            required
+            value={date}
+            disabled={busy}
+            onChange={(event) => {
+              setDate(event.target.value);
+              if (field === "date") reset();
+            }}
+          />
         </Field>
-        <Field label="Note for managers, Captains and Alternates">
+        <Field
+          label="Note for managers, Captains and Alternates"
+          error={field === "note" ? error?.message : undefined}
+        >
           <textarea
             rows={2}
             name="note"
             maxLength={SUSPENSION_NOTE_MAX}
-            defaultValue={edit?.note ?? ""}
+            value={note}
+            disabled={busy}
+            onChange={(event) => {
+              setNote(event.target.value);
+              if (field === "note") reset();
+            }}
           />
         </Field>
-        {error && <Notice tone="error">{error.message}</Notice>}
       </Form>
     </Modal>
   );

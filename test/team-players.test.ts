@@ -367,6 +367,103 @@ describe("conflicts", () => {
       expect(links(sql)).toEqual([]);
     }));
 
+  it("verifies the selected suggestions before confirming or dismissing any of them", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+      rostered(sql, KRAKEN_RED, "900011", "Mika Rowan", "22");
+      person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
+      person(sql, "pd", "Mika Rowan", "22", CAPTAIN, [RED_ROLE]);
+      refreshPlayerSuggestions(sql);
+      const items = [
+        { personId: "pa", expectedSuggestions: [target("900001")] },
+        { personId: "pd", expectedSuggestions: [target("900099")] },
+      ];
+      for (const action of ["player-link", "player-dismiss"]) {
+        expect(() => act(sql, manager, { action, items })).toThrow(
+          "These matches changed.",
+        );
+        expect(links(sql)).toEqual([]);
+        expect(rowOf(sql, manager, "pa")?.suggestions).toHaveLength(1);
+      }
+      const revision = playersView(
+        sql,
+        manager,
+        {},
+        undefined,
+        new Set(["blue"]),
+      )?.matchReview?.revision;
+      expect(() =>
+        applyPlayerAction(
+          {
+            sql,
+            who: manager,
+            now: 1_800_000_000,
+            rosterTeams: new Set(["red"]),
+          },
+          { action: "player-confirm-strong", expectedMatches: revision },
+        ),
+      ).toThrow("These matches changed.");
+      expect(links(sql)).toEqual([]);
+      act(sql, manager, { action: "player-link", items: [items[0]] });
+      expect(links(sql)).toEqual(["pa=900001"]);
+    }));
+
+  it("moves only the reviewed holder, account and previous link, including same-name replacements", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+      rostered(sql, KRAKEN_BLUE, "900005", "Jane Doe", "18");
+      rostered(sql, KRAKEN_RED, "900011", "Jane Doe", "00");
+      person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
+      person(sql, "pg", "Jane Doe", "18", USER_B, [BLUE_ROLE]);
+      person(sql, "pd", "Jane Doe", "00", CAPTAIN, [RED_ROLE]);
+      linkRow(sql, "pa", "900001");
+      linkRow(sql, "pg", "900005");
+      const items = [{ personId: "pg", targetRef: target("900001") }];
+      const expected = {
+        holderId: "pa",
+        previous: target("900005"),
+        accountId: USER_B,
+      };
+      const move = (expectedLink: unknown) =>
+        act(sql, manager, {
+          action: "player-link",
+          move: true,
+          items,
+          expectedLink,
+        });
+      for (const invalid of [
+        null,
+        {},
+        false,
+        { ...expected, accountId: userId },
+        { ...expected, previous: null },
+        { ...expected, holderId: null },
+      ]) {
+        expect(() => move(invalid)).toThrow("These matches changed.");
+      }
+      const account = playersView(sql, manager)?.accounts.find(
+        (a) => a.personId === "pg",
+      );
+      expect(Object.values(account?.leagueLinkRefs ?? {})).toEqual([
+        target("900005"),
+      ]);
+      expect(playersView(sql, captainOf("blue"))?.accounts).toEqual([]);
+      sql.exec(
+        "UPDATE player_league_links SET person_id='pd' WHERE person_id='pa'",
+      );
+      expect(() => move(expected)).toThrow("These matches changed.");
+      expect(links(sql)).toEqual(["pd=900001", "pg=900005"]);
+      sql.exec(
+        "UPDATE player_league_links SET player_ref='900011' WHERE person_id='pg'",
+      );
+      expect(() => move({ ...expected, holderId: "pd" })).toThrow(
+        "These matches changed.",
+      );
+      expect(links(sql)).toEqual(["pd=900001", "pg=900011"]);
+      move({ ...expected, holderId: "pd", previous: target("900011") });
+      expect(links(sql)).toEqual(["pg=900001"]);
+    }));
+
   it("refuses to move a link silently, from either side", () =>
     inServer((sql) => {
       rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
@@ -975,6 +1072,61 @@ describe("/api/team/players and the team action route", () => {
     expect(text(await off.json())).toContain("Teams are off.");
     await teamsOn();
     expect((await get()).status).toBe(403);
+  });
+
+  it("checks the whole manager review inside the action even from a filtered page", async () => {
+    const roles = await liveServer();
+    await teamsOn();
+    await tick();
+    const boss = actor(MANAGER, roles[MANAGER] ?? []);
+    const captain = actor(CAPTAIN, roles[CAPTAIN] ?? []);
+    const read = () => workshop().teamPlayers(boss, { team: "red" });
+    const first = await read();
+    expect(first?.players.some((row) => row.personId === "pa")).toBe(false);
+    expect(first?.matchReview?.matches).toMatchObject([
+      {
+        name: "Jane Doe",
+        number: "17",
+        targetName: "Jane Doe",
+        teamName: "Blue Team",
+        evidence: ["name", "number", "role"],
+      },
+    ]);
+    expect(await workshop().teamPlayers(captain, {})).not.toHaveProperty(
+      "matchReview",
+    );
+    const payload = (expectedMatches: unknown) => ({
+      action: "player-confirm-strong",
+      requestId: crypto.randomUUID(),
+      expectedMatches,
+    });
+    const revision = first?.matchReview?.revision;
+    expect(typeof revision).toBe("string");
+    expect(await workshop().submitTeam(captain, payload(revision))).toEqual({
+      error: "Only a manager can do this.",
+    });
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      rostered(sql, KRAKEN_BLUE, "900007", "Jane Doe", "17");
+      sql.exec(
+        "UPDATE link_suggestions SET target_ref=? WHERE subject_id='pa'",
+        target("900007"),
+      );
+    });
+    const current = await read();
+    expect(current?.strong.count).toBe(first?.strong.count);
+    expect(current?.matchReview?.revision).not.toBe(revision);
+    for (const stale of [revision, null, {}, false, ""]) {
+      expect(await workshop().submitTeam(boss, payload(stale))).toMatchObject({
+        field: "matches",
+      });
+    }
+    expect(await storedLinks()).toEqual([]);
+    const accepted = payload(current?.matchReview?.revision);
+    const saved = await workshop().submitTeam(boss, accepted);
+    expect(saved).toMatchObject({ result: { confirmed: 1 } });
+    expect(await workshop().submitTeam(boss, accepted)).toEqual(saved);
+    expect(await storedLinks()).toEqual(["pa=900007"]);
   });
 
   it("reads per team and writes idempotently on the team action route", async () => {

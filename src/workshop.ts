@@ -3141,14 +3141,17 @@ export class Workshop extends DurableObject<Env> {
       this.settings().timeZone,
     );
   }
-  /** The Players page; null for anyone but managers and C/A (design 11.6). */
-  async teamPlayers(actor: Actor, filter: PlayerFilter) {
-    const { timeZone } = this.settings();
-    const rosterTeams = new Set(
+  private rosterTeams() {
+    return new Set(
       [...teamOffers(this.leagueCore())]
         .filter(([, offer]) => offers(offer, "roster"))
         .map(([id]) => id),
     );
+  }
+  /** The Players page; null for anyone but managers and C/A (design 11.6). */
+  async teamPlayers(actor: Actor, filter: PlayerFilter) {
+    const { timeZone } = this.settings();
+    const rosterTeams = this.rosterTeams();
     const view = playersView(
       this.ctx.storage.sql,
       this.teamGamesWho(actor),
@@ -3467,7 +3470,17 @@ export class Workshop extends DurableObject<Env> {
       } else if (isPlayerAction(action)) {
         seedRules(this.ctx.storage);
         const { claimOutcomes, ...rest } = applyPlayerAction(
-          { sql, who, now },
+          {
+            sql,
+            who,
+            now,
+            rosterTeams:
+              action === "player-confirm-strong" &&
+              payload.expectedMatches !== undefined &&
+              who.access.manager
+                ? this.rosterTeams()
+                : undefined,
+          },
           payload,
         );
         queueClaimOutcomes(
