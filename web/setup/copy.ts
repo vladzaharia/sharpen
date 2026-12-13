@@ -17,8 +17,3 @@ export function slotLabel(slot: string, role: boolean) {
     return role ? `${roleName} role` : `${channelName} channel`;
   return role ? roleName : channelName;
 }
-
-/** What to do when a picker has nothing to list. */
-export const NO_CHANNELS =
-  "No channel Sharpen can post in. Add Sharpen to one in Discord.";
-export const NO_ROLES = "No roles yet. Make one in Discord's server settings.";

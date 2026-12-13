@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import type { SetupView } from "../../src/core/onboarding";
 import { type Choice, serversQuery } from "../client";
 import { fetchLeague } from "../team/league";
 import {
@@ -116,7 +117,10 @@ export function ServicePanel({
 }
 
 /** The equipment pool as the page's Save sees it: the source being chosen and whether it differs from the stored one. */
-export function useEquipmentPool(data: PageData, editable: boolean) {
+export function useEquipmentPool(
+  data: PageData | { scope: "manager"; equipment: SetupView["equipment"] },
+  editable: boolean,
+) {
   const { guild } = useWorkspace();
   const servers = useQuery(serversQuery());
   const [chosen, setChosen] = useState<string>();

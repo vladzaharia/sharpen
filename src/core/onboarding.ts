@@ -200,8 +200,14 @@ export type StepView = {
   values: Record<string, StepValue>;
   /** "N of M with a role", for the Teams step. */
   progress?: { done: number; total: number };
+  /** Groups offered by this area's rink settings, if the schedule step is available. */
+  groupChoices?: { value: string; label: string }[];
+  postTimeLabel?: string;
 };
 export type SetupView = {
+  paused: boolean;
+  /** The actual service panel destination, including a fallback chosen earlier. */
+  panelChannelId: string | null;
   /** Send the person to setup: nothing was saved yet, or setup is under way. */
   offered: boolean;
   finishedAt: number | null;
@@ -224,7 +230,7 @@ export type SetupView = {
   };
 };
 
-export type SetupSource = {
+export type SetupSource = Pick<SetupView, "paused" | "panelChannelId"> & {
   state: OnboardingState;
   hasSettings: boolean;
   modules: ModuleSource;
@@ -247,6 +253,7 @@ export function setupView(source: SetupSource): SetupView {
       ? valueAt(source.settings, found.field.path ?? id)
       : source.own[found.section]?.[id];
   };
+  const ice = source.own["ice-times"];
   const facts: StepFacts = {
     value,
     teams: source.teams,
@@ -259,6 +266,8 @@ export function setupView(source: SetupSource): SetupView {
         moduleOffered(state, owner, modules, source.hasSettings);
   return {
     offered,
+    paused: source.paused,
+    panelChannelId: source.panelChannelId,
     finishedAt: state.finished_at ?? null,
     modules: MODULES.map(({ id, name }) => ({
       id,
@@ -281,6 +290,16 @@ export function setupView(source: SetupSource): SetupView {
         values: Object.fromEntries(
           entry.fields.map((id) => [id, value(id) as StepValue]),
         ),
+        ...(entry.module === "stick-puck" && entry.id === "schedule"
+          ? {
+              ...(Array.isArray(ice?.groupChoices) && ice.groupChoices.length
+                ? { groupChoices: ice.groupChoices as StepView["groupChoices"] }
+                : {}),
+              ...(typeof ice?.postTimeLabel === "string"
+                ? { postTimeLabel: ice.postTimeLabel }
+                : {}),
+            }
+          : {}),
         ...(entry.needs === "teams"
           ? {
               progress: {

@@ -7922,6 +7922,10 @@ export class Workshop extends DurableObject<Env> {
           )
           .toArray()[0] ?? { total: 0, withRole: 0 });
     return setupView({
+      paused: this.suspended(),
+      panelChannelId: this.sharpeningOn()
+        ? channelOf(resolveChannel(this.slotCore(), "sharpening.panel")) || null
+        : null,
       state: readOnboarding(storage),
       hasSettings: storage.kv.get("settings") !== undefined,
       modules: modulesOf(storage),
@@ -7974,7 +7978,8 @@ export class Workshop extends DurableObject<Env> {
         result = await this.initialise(
           actor,
           guildId,
-          payload.panel === true,
+          payload.panel,
+          payload.panelChannelId,
           payload.requestId,
         );
       else if (payload.action === "setup-finish")
@@ -8084,7 +8089,8 @@ export class Workshop extends DurableObject<Env> {
   private async initialise(
     actor: Actor,
     guildId: string,
-    panel: boolean,
+    panel: unknown,
+    consentedChannel: unknown,
     requestId: string,
   ) {
     const key = `setup-init:${actor.id}:${requestId}`;
@@ -8100,10 +8106,17 @@ export class Workshop extends DurableObject<Env> {
       resolveChannel(slotCore, "sharpening.panel"),
     );
     const wantsPanel =
-      panel &&
-      moduleOn(modules, "sharpening") &&
-      isSnowflake(panelChannel) &&
-      readInit(this.ctx.storage, "panel")?.status !== "done";
+      panel === true && readInit(this.ctx.storage, "panel")?.status !== "done";
+    // A click approves the channel that was displayed. A different fallback
+    // must be shown again before any permission check or attempt to post.
+    if (
+      !replay &&
+      wantsPanel &&
+      (!moduleOn(modules, "sharpening") ||
+        !isSnowflake(panelChannel) ||
+        panelChannel !== consentedChannel)
+    )
+      throw new InputError(SETUP_PANEL_CHANGED);
     let panelError: string | undefined;
     const health: Record<string, string> = {};
     const roles: Record<string, string> = {};
@@ -8143,6 +8156,8 @@ export class Workshop extends DurableObject<Env> {
       }
     }
     return runMutation(this.ctx.storage, "mutations", key, () => {
+      this.pauseRefusal();
+      this.requireManager(actor);
       const { kv } = this.ctx.storage;
       const now = Date.now();
       const seconds = Math.floor(now / 1000);
@@ -8184,14 +8199,21 @@ export class Workshop extends DurableObject<Env> {
         requestReplan(this.leagueCore(), seconds);
         writeInit(this.ctx.storage, "league", { status: "done", at: now });
       }
-      if (wantsPanel) {
+      const previousPanel = readInit(this.ctx.storage, "panel");
+      // Explicitly declining an optional post can retire a failed attempt.
+      // An unrelated recheck never discards it or reopens a successful post.
+      if (panel === false && previousPanel?.status === "failed")
+        kv.delete("init:panel");
+      if (wantsPanel && previousPanel?.status !== "done") {
         // The channel was checked before the transaction; one chosen meanwhile is not posted to.
         const current = channelOf(
           resolveChannel(this.slotCore(), "sharpening.panel"),
         );
         const error =
           panelError ??
-          (current === panelChannel ? undefined : SETUP_PANEL_CHANGED);
+          (this.sharpeningOn() && current === panelChannel
+            ? undefined
+            : SETUP_PANEL_CHANGED);
         if (error) {
           writeInit(this.ctx.storage, "panel", {
             status: "failed",

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { officeRead } from "./office-home-fixture.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
@@ -70,20 +70,29 @@ const FILLED = {
 };
 
 const failures = [];
-const browser = await chromium.launch({ headless: true });
+const browser = await (process.env.SHARPEN_BROWSER === "webkit"
+  ? webkit
+  : chromium
+).launch({ headless: true });
 try {
   // The second pass is a server with no other server to share equipment with.
   for (const [lone, size, width, height] of [
+    [false, "narrow", 320, 568],
     [false, "phone", 390, 844],
     [false, "tablet", 820, 1180],
-    [false, "desktop", 1280, 900],
+    [false, "desktop", 1440, 900],
     [true, "phone", 390, 844],
-    [true, "desktop", 1280, 900],
+    [true, "desktop", 1440, 900],
   ]) {
     if (process.env.SETUP_SIZE && process.env.SETUP_SIZE !== size) continue;
     const compact = width < 720;
     // What the fake server keeps: the marks of each step, the chosen modules and the initialise state.
     const kept = {
+      grants: administrator,
+      values: { ...FILLED },
+      paused: false,
+      roles: ROLES,
+      channels: CHANNELS,
       marks: new Map(),
       on: { team: true, sharpening: true, "stick-puck": true },
       init: new Map(),
@@ -95,6 +104,12 @@ try {
       reads: [],
     };
     const view = () => ({
+      paused: kept.paused,
+      panelChannelId: kept.on.sharpening
+        ? kept.values.panelChannelId ||
+          kept.values.announcementsChannelId ||
+          null
+        : null,
       equipment: {
         id: guild,
         members: kept.pooled ? [guild, OTHER] : [],
@@ -109,21 +124,24 @@ try {
         offered: kept.on[item.id] && !kept.finishedAt,
         finishedAt: null,
       })),
-      steps: kept.finishedAt
-        ? []
-        : ONBOARDING.filter(
-            (entry) => entry.module === "core" || kept.on[entry.module],
-          ).map((entry) => ({
-            module: entry.module,
-            id: entry.id,
-            status: kept.marks.get(`${entry.module}/${entry.id}`) ?? "todo",
-            values: Object.fromEntries(
-              entry.fields.map((id) => [id, FILLED[id] ?? null]),
-            ),
-            ...(entry.needs === "teams"
-              ? { progress: { done: 1, total: 2 } }
-              : {}),
-          })),
+      steps:
+        kept.finishedAt && !kept.late
+          ? []
+          : ONBOARDING.filter((entry) =>
+              kept.late
+                ? entry.module === kept.late
+                : entry.module === "core" || kept.on[entry.module],
+            ).map((entry) => ({
+              module: entry.module,
+              id: entry.id,
+              status: kept.marks.get(`${entry.module}/${entry.id}`) ?? "todo",
+              values: Object.fromEntries(
+                entry.fields.map((id) => [id, kept.values[id] ?? null]),
+              ),
+              ...(entry.needs === "teams"
+                ? { progress: { done: 1, total: 2 } }
+                : {}),
+            })),
       init: [...kept.init].map(([step, state]) => ({
         step,
         at: 1,
@@ -136,26 +154,35 @@ try {
       hasTouch: compact,
     });
     const page = await context.newPage();
-    await page.route(`${origin}/api/servers`, (r) =>
+    page.on("pageerror", (error) => failures.push(error.message));
+    await page.route(`${origin}/api/tours**`, (r) =>
+      r.fulfill({ json: { progress: {}, available: [], csrf: fixture.csrf } }),
+    );
+    await page.route(`${origin}/api/apps**`, (r) =>
+      r.fulfill({ json: { apps: [] } }),
+    );
+    await page.route(`${origin}/api/servers**`, (r) =>
       r.fulfill({
         json: {
           servers: [
-            { ...server, ...administrator },
+            { ...server, ...kept.grants },
             ...(lone ? [] : [{ id: OTHER, name: "Rink B", ...administrator }]),
           ],
           installUrl: "https://discord.com/oauth2/authorize?client_id=1",
         },
       }),
     );
-    await page.route(`${origin}/api/profile-servers`, (r) =>
+    await page.route(`${origin}/api/profile-servers**`, (r) =>
       r.fulfill({ json: { servers: [server] } }),
     );
     await page.route(`${origin}/api/profile?*`, (r) =>
       r.fulfill({
         json: {
-          enabledModules: MODULES.map((item) => item.id),
+          enabledModules: MODULES.filter((item) => kept.on[item.id]).map(
+            (item) => item.id,
+          ),
           settings: true,
-          ...administrator,
+          ...kept.grants,
           guildId: guild,
           server,
           csrf: "fixture-csrf",
@@ -199,7 +226,9 @@ try {
         ) ?? {
           ...fixture,
           scope: "manager",
-          enabledModules: MODULES.map((item) => item.id),
+          enabledModules: MODULES.filter((item) => kept.on[item.id]).map(
+            (item) => item.id,
+          ),
           channels: CHANNELS,
           csrf: "fixture-csrf",
         },
@@ -209,7 +238,7 @@ try {
       const payload = route.request().postDataJSON();
       kept.writes.push(payload);
       if (payload.action === "equipment-pool") {
-        kept.pooled = true;
+        kept.pooled = payload.sourceGuildId !== "own";
         kept.marks.set("sharpening/pool", "done");
       }
       return route.fulfill({ json: { saved: true } });
@@ -284,7 +313,7 @@ try {
             ...view(),
             csrf: "fixture-csrf",
             ...(url.searchParams.has("lists")
-              ? { channels: CHANNELS, roles: ROLES }
+              ? { channels: kept.channels, roles: kept.roles }
               : {}),
           },
         });
@@ -298,7 +327,26 @@ try {
           json: { error: "Couldn’t save that." },
         });
       }
+      if (
+        payload.action === "setup-init" &&
+        payload.panel &&
+        payload.panelChannelId !== view().panelChannelId
+      )
+        return route.fulfill({
+          status: 400,
+          json: { error: "The panel channel changed. Run it again." },
+        });
       if (payload.action === "setup-step") {
+        if (kept.conflict && payload.step === "basics") {
+          kept.conflict = false;
+          kept.values.announcementsChannelId = CHANNELS[1].id;
+          return route.fulfill({
+            status: 400,
+            json: { error: "Another administrator changed this setting." },
+          });
+        }
+        if (payload.step !== "modules" && payload.values)
+          Object.assign(kept.values, payload.values);
         if (payload.module === "core" && payload.step === "modules")
           Object.assign(kept.on, payload.values);
         kept.marks.set(
@@ -313,11 +361,14 @@ try {
             json: { error: "Steps are still open.", code: "SETUP_STEPS_OPEN" },
           });
         kept.finishedAt = 1;
+        kept.late = null;
       } else {
         kept.queuedReads = 0;
         if (!kept.init.has("members"))
           kept.init.set("members", { status: "queued" });
         kept.init.set("league", { status: "done" });
+        if (!payload.panel && kept.init.get("panel")?.status === "failed")
+          kept.init.delete("panel");
         if (payload.panel)
           kept.init.set(
             "panel",
@@ -355,10 +406,10 @@ try {
         json: { saved: true, setup: view() },
       });
     });
-    const shot = (name) =>
+    const shot = async (name) =>
       page.screenshot({
         path: `${output}/${name}${lone ? "-lone" : ""}-${size}.png`,
-        fullPage: true,
+        fullPage: !(await page.getByRole("dialog").isVisible()),
       });
     /** Nothing is wider than the viewport, and nothing clickable lacks a pointer. */
     const layout = async (name) => {
@@ -405,7 +456,8 @@ try {
       );
       assert.equal(
         await page.locator("[aria-current=step]").textContent(),
-        name,
+        { "Server basics": "Basics", "Choose modules": "Modules" }[name] ??
+          name,
       );
       const buttons = await page
         .locator(".setup-actions button")
@@ -441,11 +493,11 @@ try {
         unavailable = false;
         await page.getByRole("button", { name: "Retry", exact: true }).click();
       }
-      await step("Modules", "1-modules");
-      assert.equal(await page.getByRole("checkbox").count(), 3);
-      await assertTapTargets(page.getByRole("checkbox"));
+      await step("Choose modules", "1-modules");
+      assert.equal(await page.getByRole("switch").count(), 3);
+      await assertTapTargets(page.getByRole("switch"));
       await next("Continue").click();
-      await step("Basics", "2-basics");
+      await step("Server basics", "2-basics");
       await next("Continue").click();
       await step("Teams", "3-teams");
       await page
@@ -477,7 +529,7 @@ try {
         await heading("Teams");
         await next("Continue").click();
         await heading("Sharpening");
-        const field = page.getByRole("combobox", {
+        const field = page.getByRole("button", {
           name: "Sharpeners",
           exact: true,
         });
@@ -520,8 +572,13 @@ try {
       await next("Continue").click();
       await step("Ice times", "5-ice-times");
       await next("Continue").click();
-      await step("Final steps", "6-finish");
-      await assertTapTargets(page.getByRole("checkbox"));
+      await step("Final checks", "6-finish");
+      const postPanel = page.getByRole("checkbox", {
+        name: "Post the service panel in #team-games",
+      });
+      await assertTapTargets(postPanel);
+      assert.equal(await postPanel.isChecked(), false);
+      if (!lone) await postPanel.check();
       if (landscape) {
         await rotate(true);
         await next("Set up").click();
@@ -545,11 +602,21 @@ try {
       await next("Set up").click();
       if (!lone) {
         await page.getByText("Failed", { exact: true }).waitFor();
+        assert.equal(await postPanel.isChecked(), true);
         await shot("7-failed");
         await layout("failed");
         await next("Retry").click();
       }
       await next("Finish").waitFor();
+      for (const write of kept.writes.filter(
+        (item) => item.action === "setup-init",
+      )) {
+        assert.equal(write.panel, !lone);
+        assert.equal(
+          write.panelChannelId,
+          lone ? undefined : FILLED.panelChannelId,
+        );
+      }
       const checks = page.locator(".setup-checks");
       for (const label of [
         "Managers",
@@ -569,10 +636,10 @@ try {
       );
       await shot("7-initialised");
       await next("Finish").click();
-      const finish = page.getByRole("link", { name: "Open dashboard" });
+      const finish = page.getByRole("link", { name: "Open Home" });
       await finish.waitFor();
       await page.waitForFunction(
-        () => document.activeElement?.textContent === "Open dashboard",
+        () => document.activeElement?.textContent === "Open Home",
       );
       await shot("8-done");
       await layout("done");
@@ -599,6 +666,16 @@ try {
       await page.waitForURL(dashboard);
       await heading("Server overview");
       await page.getByText("Server settings", { exact: true }).waitFor();
+      if (!lone && (size === "narrow" || size === "phone"))
+        await setupRecovery({
+          page,
+          kept,
+          heading,
+          next,
+          shot,
+          layout,
+          large: size === "narrow",
+        });
     } catch (error) {
       await shot("failed-run").catch(() => {});
       throw error;
@@ -610,4 +687,223 @@ try {
   console.log(`setup-browser-check: screenshots in ${output}`);
 } finally {
   await browser.close();
+}
+
+async function setupRecovery({
+  page,
+  kept,
+  heading,
+  next,
+  shot,
+  layout,
+  large,
+}) {
+  const point = async (name) => {
+    await layout(name);
+    await shot(name);
+  };
+  const open = async () => {
+    await page.goto(`${origin}/setup?guild=${guild}`);
+    if (large)
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+  };
+  const dialog = page.getByRole("dialog");
+  const choose = (name) =>
+    dialog.getByRole("button", { name, exact: true }).click();
+  const check = (name) => dialog.getByRole("checkbox", { name, exact: true });
+  const edit = async (name) => {
+    await next(name).click();
+    await dialog.waitFor();
+  };
+  const dismiss = async () => {
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+  };
+  const switchFor = (name) => page.getByRole("switch", { name, exact: true });
+
+  // A paused server keeps its state. A new server can finish with all modules off.
+  kept.paused = true;
+  kept.finishedAt = null;
+  kept.marks.clear();
+  kept.init.clear();
+  kept.writes.length = 0;
+  kept.pooled = false;
+  kept.values = { ...FILLED, panelChannelId: null };
+  await open();
+  await heading("Server paused");
+  assert.equal(await page.getByRole("switch").count(), 0);
+  await point("paused");
+  kept.paused = false;
+  await next("Retry").click();
+  await heading("Choose modules");
+  for (const { name } of MODULES) {
+    const control = switchFor(name);
+    await control.focus();
+    await page.keyboard.press("Space");
+    assert.equal(await control.isChecked(), false);
+  }
+  await page.getByText("Step 1 of 3").waitFor();
+  await point("all-off");
+  assert.equal(kept.writes.length, 0);
+  await next("Continue").click();
+  await heading("Server basics");
+  assert.deepEqual(kept.on, {
+    team: false,
+    sharpening: false,
+    "stick-puck": false,
+  });
+  await edit("Managers");
+  await check("@Managers").check();
+  await point("managers");
+  await dismiss();
+  await edit("Managers");
+  assert.equal(await check("@Managers").isChecked(), false);
+  await check("@Managers").check();
+  await choose("Done");
+  await edit("Announcements");
+  const search = dialog.getByRole("searchbox");
+  await search.fill("unmatched");
+  await dialog.getByText("No matches.").waitFor();
+  await choose("Clear search");
+  await search.fill("games");
+  await dialog.getByRole("radio", { name: "#team-games" }).check();
+  await point("announcements");
+  await choose("Done");
+  // A second editor saved a change. The draft must survive the refusal.
+  kept.conflict = true;
+  await next("Continue").click();
+  await next("Keep mine").waitFor();
+  await point("conflict");
+  await next("Keep mine").click();
+  await next("Continue").click();
+  await heading("Final checks");
+  assert.deepEqual(kept.values.managerRoleIds, [ROLES[0].id]);
+  assert.equal(kept.values.announcementsChannelId, CHANNELS[0].id);
+  assert.equal(kept.writes.at(-1).base.announcementsChannelId, CHANNELS[1].id);
+  assert.equal(await page.getByRole("checkbox").count(), 0);
+  await point("minimum");
+  await next("Set up").click();
+  await next("Finish").waitFor();
+  await page
+    .locator(".setup-checks")
+    .getByRole("button", { name: /Managers/ })
+    .click();
+  await check("@Captains").check();
+  await point("repair");
+  await choose("Save");
+  await next("Recheck").click();
+  await next("Finish").click();
+  await heading("Setup complete");
+  await page
+    .getByRole("link", { name: "Open settings", exact: true })
+    .waitFor();
+  await point("minimum-done");
+  assert.deepEqual(kept.values.managerRoleIds, [ROLES[0].id, ROLES[1].id]);
+  assert.equal(
+    kept.writes.some((item) => item.panel),
+    false,
+  );
+
+  // An administrator enables only Sharpening later. No other steps are replayed.
+  kept.marks.clear();
+  kept.on.sharpening = true;
+  kept.late = "sharpening";
+  kept.channels = [];
+  kept.roles = [];
+  kept.pooled = true;
+  await open();
+  await heading("Sharpening");
+  await page.getByText("Step 1 of 2").waitFor();
+  await next("Refresh roles").waitFor();
+  await next("Refresh channels").waitFor();
+  await point("late-empty");
+  kept.channels = CHANNELS;
+  kept.roles = ROLES;
+  await next("Refresh channels").click();
+  await edit("Passes");
+  const passes = dialog.getByRole("spinbutton");
+  await passes.fill("-1");
+  await choose("Done");
+  await dialog.locator(".field-error").waitFor();
+  await point("invalid");
+  await passes.fill("9");
+  await choose("Done");
+  await page.getByRole("combobox", { name: "Source" }).click();
+  await page.getByRole("option", { name: "Own equipment" }).click();
+  await next("Continue").click();
+  await page.getByText("Leaving cannot be undone.").waitFor();
+  await point("pool-leave");
+  await dismiss();
+  assert.equal(kept.pooled, true);
+  await next("Continue").click();
+  await page.getByRole("button", { name: "Leave permanently" }).click();
+  await heading("Final checks");
+  assert.equal(kept.pooled, false);
+  assert.equal(kept.values.cyclesPerBlade, 9);
+  assert.equal(
+    kept.writes.find((item) => item.action === "equipment-pool")
+      .confirmLeavePool,
+    guild,
+  );
+  const consent = page.getByRole("checkbox", {
+    name: /Post the service panel/,
+  });
+  // Kept the fallback from the server basics. Reopening an editor does not opt out.
+  await consent.check();
+  await next("Back").click();
+  await heading("Sharpening");
+  await next("Continue").click();
+  await heading("Final checks");
+  assert.equal(await consent.isChecked(), true);
+  kept.values.panelChannelId = CHANNELS[1].id;
+  await next("Recheck").click();
+  await page
+    .getByRole("checkbox", { name: "Post the service panel in #rink-alerts" })
+    .waitFor();
+  assert.equal(await consent.isChecked(), false);
+  await point("channel-changed");
+  kept.failPanel = true;
+  await consent.check();
+  await next("Recheck").click();
+  await heading("Setup interrupted");
+  await consent.uncheck();
+  await next("Retry").click();
+  await next("Finish").click();
+  await heading("Setup complete");
+  assert.equal(
+    kept.writes.filter((item) => item.action === "setup-init").at(-1).panel,
+    false,
+  );
+
+  // A manager may set team ranks and channels, never change module switches or league sync.
+  kept.grants = {
+    manager: true,
+    administrator: false,
+    operator: false,
+    scheduler: false,
+  };
+  kept.finishedAt = null;
+  kept.on.team = true;
+  kept.writes.length = 0;
+  kept.marks.clear();
+  await open();
+  await heading("Teams");
+  assert.equal(await page.getByRole("switch").count(), 0);
+  assert.equal(await next("Change default league").count(), 0);
+  await point("manager");
+  await edit("Game posts");
+  await dialog.getByRole("radio", { name: "#team-games" }).check();
+  await choose("Done");
+  await next("Save").click();
+  await heading("Ask an administrator to finish setup");
+  assert.ok(kept.writes.length);
+  assert.ok(
+    kept.writes.every(
+      (item) => item.module === "team" && item.step !== "league",
+    ),
+  );
+  await page.getByRole("link", { name: "My apps", exact: true }).waitFor();
+  await point("handoff");
 }

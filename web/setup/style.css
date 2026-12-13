@@ -1,0 +1,278 @@
+@layer features {
+  .office > .app-content:has(> .setup, > .settings-layout) {
+    container: office-page / inline-size;
+  }
+  .setup,
+  .setup-progress,
+  .setup-panel,
+  .setup-content,
+  .setup-section,
+  .setup-checks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--setup-gap);
+    min-inline-size: 0;
+  }
+  .setup {
+    --setup-gap: clamp(18px, 2.5cqi, 28px);
+    inline-size: 100%;
+    max-inline-size: 39rem;
+    margin-inline: auto;
+    overflow-wrap: anywhere;
+  }
+  .setup-position {
+    display: flex;
+    align-items: center;
+    gap: var(--space);
+  }
+  .setup-position strong {
+    display: block;
+    font-size: var(--text-lg);
+    line-height: 1.15;
+  }
+  .setup-position p {
+    margin-block-start: 4px;
+    font-size: var(--text-action);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .setup-crest {
+    display: grid;
+    flex: none;
+    place-items: center;
+    position: relative;
+    inline-size: 66px;
+    block-size: 66px;
+  }
+  .setup-ring {
+    inline-size: 100%;
+    position: absolute;
+    inset: 0;
+    transform: rotate(-90deg);
+  }
+  .setup-ring circle {
+    fill: none;
+    stroke: var(--well);
+    stroke-width: 6;
+  }
+  .setup-crest [data-progress="current"] {
+    stroke: var(--accent-ink);
+  }
+  .setup-crest [data-progress="done"] {
+    stroke: color-mix(in srgb, var(--accent-ink) 48%, var(--well));
+  }
+  .setup-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .setup-step {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 42px;
+    color: var(--muted);
+    font-size: var(--text-action);
+    font-weight: var(--weight-strong);
+  }
+  .setup-step::before {
+    content: "";
+    inline-size: 20px;
+    block-size: 4px;
+    border-radius: 2px;
+    background: var(--well);
+    flex: none;
+  }
+  .setup-step[data-done]::before {
+    background: var(--muted);
+  }
+  .setup-step[aria-current] {
+    color: var(--ink);
+  }
+  .setup-step[aria-current]::before {
+    background: var(--accent-ink);
+  }
+  .setup-panel h1:focus {
+    outline: none;
+  }
+  .setup-section,
+  .setup .settings-group {
+    gap: 10px;
+  }
+  .setup-section > .button {
+    justify-self: start;
+  }
+  .setup-pair,
+  .setup-check,
+  .setup-consent {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    min-inline-size: 0;
+    gap: 8px 16px;
+    font-size: var(--text-action);
+  }
+  .setup-check {
+    padding: 14px var(--space);
+    min-block-size: calc(var(--control-height) + 12px);
+  }
+  .setup-check:has(.setup-consent) {
+    padding-block: 0;
+  }
+  .setup-consent {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    min-block-size: calc(var(--control-height) + 12px);
+    padding-block: 12px;
+    cursor: pointer;
+  }
+  .setup-consent input {
+    flex: none;
+    inline-size: 21px;
+    block-size: 21px;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--accent);
+  }
+  .setup-consent:has(:disabled),
+  .setup-consent :disabled {
+    cursor: default;
+    color: var(--muted);
+  }
+  .setup-note,
+  .setup-problem {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .setup-problem {
+    flex-basis: 100%;
+    padding-block-end: 12px;
+  }
+  .setup-next > * + * {
+    border-block-start: 1px solid var(--line);
+  }
+  .setup-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    min-inline-size: 0;
+    padding-block: 16px max(16px, env(safe-area-inset-bottom));
+    border-block-start: 1px solid var(--line);
+    background: var(--canvas);
+  }
+  .setup-actions .button {
+    min-inline-size: min(6rem, 100%);
+    max-inline-size: 100%;
+    padding-inline: 14px;
+  }
+  .setup-actions .button--quiet {
+    margin-inline-end: auto;
+  }
+  .setup-actions .button--primary {
+    min-inline-size: min(8rem, 100%);
+  }
+  @media (min-height: 32rem) {
+    @container office-page (inline-size >= 18rem) {
+      .setup-actions {
+        position: sticky;
+        z-index: 2;
+        inset-block-end: var(--app-nav-clearance, 0px);
+      }
+      .setup-panel
+        :where(.setting-value, .setup-consent, .select-trigger, .failure) {
+        scroll-margin-block-end: calc(var(--control-height) + 36px);
+      }
+    }
+  }
+  @container office-page (inline-size >= 46rem) {
+    .setup {
+      grid-template-columns: minmax(13rem, 1fr) minmax(0, 2.25fr);
+      max-inline-size: 57rem;
+      gap: clamp(36px, 5cqi, 66px);
+      padding-block-start: clamp(16px, 5dvh, 64px);
+    }
+    .setup .module-toggle {
+      min-block-size: clamp(64px, 9dvh, 80px);
+      font-size: var(--text-lg);
+    }
+    .setup-progress {
+      position: sticky;
+      inset-block-start: calc(var(--app-header-height, 80px) + 24px);
+    }
+  }
+  @container office-page (inline-size < 46rem) {
+    .setup-steps {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .setup-actions .button {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+      padding-inline: 12px;
+    }
+    .setup-actions .button--quiet {
+      flex-grow: 0;
+    }
+    .setup-actions .button--primary {
+      flex-grow: 2;
+    }
+  }
+  @container office-page (inline-size < 20rem) {
+    .setup-actions {
+      gap: 8px;
+    }
+    .setup-actions .button {
+      padding-inline: 10px;
+    }
+  }
+  @container office-page (inline-size < 17rem) {
+    .setup-panel h1 {
+      font-size: var(--text-xl);
+    }
+    .setup-actions .button {
+      flex: 1 1 max-content;
+    }
+    .setup .module-toggle > svg {
+      display: none;
+    }
+  }
+  @media (max-height: 32rem) {
+    .setup {
+      --setup-gap: 14px;
+      padding-block-start: 0;
+    }
+  }
+
+  @media (max-height: 32rem) and (min-aspect-ratio: 3 / 2) {
+    @container office-page (inline-size >= 29rem) {
+      .setup {
+        max-inline-size: 54rem;
+        grid-template-columns: minmax(8rem, 1fr) minmax(0, 2.2fr);
+        gap: 24px;
+      }
+      .setup-position {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+      }
+      .setup-progress {
+        position: sticky;
+        inset-block-start: calc(var(--app-header-height, 80px) + 12px);
+      }
+      .setup-steps {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+    }
+  }
+}
