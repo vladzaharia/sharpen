@@ -9,6 +9,8 @@ import { zoneLabel } from "../team/format";
 
 export { gameDay };
 
+export const GAME_COUNTDOWN_SECONDS = 3 * 3600;
+
 export type GameState =
   | "scheduled"
   | "started"
@@ -90,14 +92,42 @@ function outcome(
       : ours > theirs
         ? OUTCOME_WORDS.won
         : OUTCOME_WORDS.lost;
-  const qualifier = forfeit ? BY_FORFEIT : DECIDED_IN_WORDS[decision ?? ""];
+  const qualifier = forfeit
+    ? BY_FORFEIT
+    : decision && Object.hasOwn(DECIDED_IN_WORDS, decision)
+      ? DECIDED_IN_WORDS[decision]
+      : null;
   return qualifier ? `${word} ${qualifier}` : word;
+}
+
+function stageLabel(
+  stage: GameState,
+  { startsAt, endsAt, now, timeZone, practice }: GameTime,
+) {
+  switch (stage) {
+    case "cancelled":
+      return "Cancelled";
+    case "postponed":
+      return "Postponed";
+    case "forfeit":
+      return "Forfeit";
+    case "final":
+      return "Final";
+    case "ended":
+      return practice ? "Ended" : "Awaiting result";
+    case "started":
+      return endsAt == null ? "Started" : "In progress";
+    case "scheduled":
+      return startsAt == null
+        ? "Time to be set"
+        : gameDay(startsAt, now, timeZone);
+  }
 }
 
 /** The date always belongs to the scheduled start, including a game left
  * open after local midnight. Show the end's actual date when that changes. */
 export function gameTime(game: GameTime) {
-  const { startsAt, endsAt, now, timeZone, practice, side, showEnd } = game;
+  const { startsAt, endsAt, now, timeZone, side, showEnd } = game;
   const stage = gameStage(game);
   const struck = stage === "postponed" || stage === "cancelled";
   const final = stage === "final" || stage === "forfeit";
@@ -108,26 +138,7 @@ export function gameTime(game: GameTime) {
   const won =
     score &&
     (side === "away" ? score.right > score.left : score.left > score.right);
-  const label =
-    stage === "cancelled"
-      ? "Cancelled"
-      : stage === "postponed"
-        ? "Postponed"
-        : stage === "forfeit"
-          ? "Forfeit"
-          : stage === "final"
-            ? "Final"
-            : stage === "ended"
-              ? practice
-                ? "Ended"
-                : "Awaiting result"
-              : stage === "started"
-                ? endsAt == null
-                  ? "Started"
-                  : "In progress"
-                : startsAt == null
-                  ? "Time to be set"
-                  : gameDay(startsAt, now, timeZone);
+  const label = stageLabel(stage, game);
   const date =
     startsAt == null ? null : gameDateTime(startsAt, timeZone).toPlainDate();
   const zone = date && zoneLabel(timeZone, date.toString());
@@ -154,7 +165,7 @@ export function gameTime(game: GameTime) {
   } else if (stage === "scheduled" && date && startsAt != null) {
     top = dated ?? label;
     detail =
-      minutes > 0 && minutes <= 180
+      minutes > 0 && minutes <= GAME_COUNTDOWN_SECONDS / 60
         ? `In ${duration(minutes)}`
         : label !== day
           ? label

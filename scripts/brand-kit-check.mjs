@@ -43,10 +43,12 @@ function Section() {
   const [count,review] = useState(3);
   const [score,finish] = useState(null);
   const [minutes,tick] = useState(38);
+  const [puckDrop,reschedule] = useState(startsAt);
+  const [players,answer] = useState(9);
   const slots = [...shifts, {position:"G",name:filled?"Cole Reed":null,number:filled?"00":null,onSelect:()=>fill(!filled)}];
   return (
     <section data-section="sport">
-      <div data-match><GameHero {...game} now={startsAt - minutes*60} score={score} /></div>
+      <div data-match><GameHero {...game} startsAt={puckDrop} now={puckDrop - minutes*60} score={score} /></div>
       <div className="kit-content">
         <div className="kit-grid">
           <div className="kit-tools">
@@ -54,6 +56,7 @@ function Section() {
               <JerseyDisc number="19" size={44}/><b>Kim Lee</b><LineDiagram position="C" />
             </div>
             <AnswerControl label="Availability" options={opts3} value={chosen} onChange={choose}/>
+            <HeadcountBar counts={{in:players,maybe:0,out:2,noReply:10-players}} roll />
             <AnswerControl label="Closed" options={opts3} value="in" disabled onChange={choose}/>
           </div>
           <TacticalRink slots={slots} />
@@ -61,12 +64,16 @@ function Section() {
       </div>
       <div data-session><SessionHero title="Saturday skate" when="Tonight · 7–9 PM" rink={game.rink} staff="Kim Lee" reviewed={count} total={4} heading="h2" /></div>
       <div className="kit-content kit-row">
+        <button type="button" className="button" data-move onClick={()=>reschedule(startsAt+3600)}>Change time</button>
+        <button type="button" className="button" data-answer onClick={()=>answer(10)}>Join</button>
         <button type="button" className="button" data-review onClick={()=>review(count===3?4:3)}>Review</button>
         <button type="button" className="button" data-final onClick={()=>finish({left:(score?.left??0)+1,right:0})}>Score</button>
         <button type="button" className="button" data-tick onClick={()=>tick(minutes-1)}>Minute</button>
       </div>
       <div data-stress>
         <GameHero {...game} heading="h2" left={{name:"Port Angeles Long Hockey Club"}} right={{name:"NorthshoreWinterHockeyClubWithAnExceptionallyLongName"}} startsAt={startsAt+3600} now={startsAt+1800} rink="LongArenaLocationWithoutWordBreaksLongArenaLocationWithoutWordBreaks" />
+        <GameHero {...game} heading="h2" score={{left:10,right:12}} compact />
+        <GameHero {...game} heading="h2" right={null} compact />
         <div className="kit-content">
           <TacticalRink slots={[
             {...shifts[0],name:"Avery Johnson-Washington"},
@@ -200,10 +207,6 @@ function Section() {
   );
 }`,
     async check(page) {
-      const widthOf = (selector) =>
-        page.$$eval(selector, (nodes) =>
-          nodes.map((n) => n.getBoundingClientRect().width),
-        );
       const rootSize = await page.evaluate(() =>
         Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
       );
@@ -230,10 +233,31 @@ function Section() {
         "12–10",
         "11:11",
       ]);
-      const bars = await widthOf(".nr-headcount__bar > i");
+      const counts = page.locator("[data-section=data] .nr-headcount");
+      assert.deepEqual(await counts.first().locator("li").allTextContents(), [
+        "In 12",
+        "Waitlist 2",
+        "Maybe 3",
+        "Out 1",
+        "No reply 5",
+      ]);
       assert.ok(
-        bars.every((w) => w >= 4),
-        `segment widths ${bars}`,
+        await counts
+          .first()
+          .locator("b")
+          .evaluateAll((totals) =>
+            totals.every((node) => {
+              const style = getComputedStyle(node);
+              const label = getComputedStyle(node.parentElement);
+              return (
+                style.fontVariantNumeric === "tabular-nums" &&
+                Number.parseFloat(style.fontSize) >
+                  Number.parseFloat(label.fontSize) &&
+                style.color !== label.color
+              );
+            }),
+          ),
+        "readable tabular totals beside each label",
       );
       assert.equal(
         await page
@@ -256,11 +280,13 @@ function Section() {
         await page.locator(".nr-capacity__ticks").nth(1).locator("i").count(),
         2,
       );
-      assert.equal(
-        await page.locator(".nr-headcount__bar").nth(1).locator("i").count(),
-        2,
-        "zero segments omitted",
-      );
+      assert.deepEqual(await counts.nth(1).locator("li").allTextContents(), [
+        "In 30",
+        "Maybe 0",
+        "Out 1",
+        "No reply 0",
+      ]);
+      assert.equal(await counts.locator("i").count(), 0);
       assert.equal(await page.locator(".nr-day--today").count(), 1);
       assert.equal(
         await page
@@ -281,7 +307,7 @@ const overview = {
   teams: [{id:"t1",name:"Ice Owls",logo:null}],
   games: [{
     id:"g1",teamId:"t1",date:"2030-01-07",time:"21:30",opponent:"Northshore",
-    startsAt:Date.UTC(2030,0,8,5,30)/1000, rink:"Kirkland · Rink 2",lockerRoom:"3",jersey:"dark",
+    startsAt:Date.UTC(2030,0,8,5,30)/1000, rink:"Kirkland Community Ice Arena · Rink 2",lockerRoom:"3",jersey:"dark",
     kind:"game",counts:{in:12,maybe:1,out:3,noReply:4},lineup:"published",postFailed:false,
   }],
 };
@@ -393,7 +419,7 @@ async function checkLayout(tab, name, scale) {
       );
     }
     for (const el of all(
-      ".game-hero__name, .sport-session, .sport-reading, .rink-slot, .rink-name, .facts-row__item, .answer-control__segment",
+      ".game-hero__name, .sport-session, .sport-reading, .nr-headcount li, .rink-slot, .rink-name, .facts-row__item, .answer-control__segment",
     )) {
       if (el.scrollWidth > el.clientWidth + 1)
         problems.push(
@@ -517,7 +543,10 @@ try {
           await header.getByText("In 6 days", { exact: true }).count(),
           1,
         );
-        assert.equal(await next.textContent(), "Kirkland · Rink 2");
+        assert.equal(
+          await next.textContent(),
+          "Kirkland Community Ice Arena · Rink 2",
+        );
         assert.ok(
           await next.evaluate((el) => {
             const { right, left, height } = el.getBoundingClientRect();
@@ -555,7 +584,29 @@ try {
       await tab
         .locator("[data-section=sport]")
         .screenshot({ path: path.join(output, "contrast.png") });
-    await tab.emulateMedia({ forcedColors: "none" });
+    const userMark = tab
+      .locator(".jersey-disc--me:not(.jersey-disc--blank)")
+      .first();
+    assert.equal(
+      await userMark.evaluate((node) => getComputedStyle(node).outlineStyle),
+      "double",
+    );
+    await tab.emulateMedia({ forcedColors: "none", media: "print" });
+    assert.equal(
+      await tab.locator("[data-match] .sport-ice").isVisible(),
+      false,
+    );
+    assert.equal(
+      await userMark.evaluate((node) => getComputedStyle(node).outlineStyle),
+      "solid",
+    );
+    assert.equal(
+      await tab
+        .locator("[data-match] .sport-detail")
+        .evaluate((node) => getComputedStyle(node).color),
+      "rgb(0, 0, 0)",
+    );
+    await tab.emulateMedia({ media: "screen" });
     await checkHockeyMotion(tab);
     if (external.length)
       failures.push(`${name}: external requests ${external.join(", ")}`);

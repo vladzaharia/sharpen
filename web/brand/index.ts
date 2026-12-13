@@ -1,6 +1,7 @@
 export { AnswerControl, type AnswerOption } from "./answer-control";
 export {
   deadlineMinutes,
+  GAME_COUNTDOWN_SECONDS,
   type GameScore,
   type GameState,
   type GameTime,

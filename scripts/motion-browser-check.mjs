@@ -139,6 +139,8 @@ export async function checkHockeyMotion(page) {
     await page.evaluate(() => document.fonts.ready);
     for (const [selector, changed, result] of [
       ["[data-tick]", ".sport-detail", "In 37 min"],
+      ["[data-move]", ".sport-reading", "10:30 PM"],
+      ["[data-answer]", ".nr-headcount b", "In 10"],
       [
         '[data-section="sport"] input[value="out"]',
         ".answer-control__segment",

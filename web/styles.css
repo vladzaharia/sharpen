@@ -4817,9 +4817,15 @@
   }
   .overview-lead .nr-headcount {
     flex: 1 1 19rem;
-  }
-  .overview-lead .nr-headcount__legend {
+    justify-content: center;
+    column-gap: clamp(18px, 4.5cqi, 62px);
     font-size: var(--text-action);
+  }
+  .overview-lead :where(.nr-headcount) > li {
+    gap: 0.625rem;
+  }
+  .overview-lead .nr-headcount b {
+    font-size: 1.6rem;
   }
   .overview-columns,
   .overview-agenda,
@@ -4857,7 +4863,7 @@
     margin: 0;
     padding: 0;
   }
-  .overview-list li {
+  .overview-list > li {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space);
@@ -5003,11 +5009,15 @@
     .overview-lead .nr-headcount {
       flex: 1 1 100%;
       order: -1;
-    }
-    .overview-lead .nr-headcount__legend {
       font-size: var(--text-sm);
       justify-content: space-between;
       gap: var(--space-sm);
+    }
+    .overview-lead .nr-headcount li {
+      gap: 0.375rem;
+    }
+    .overview-lead .nr-headcount b {
+      font-size: 1.35rem;
     }
   }
   @container overview (17rem <= inline-size < 21rem) {
@@ -5027,7 +5037,7 @@
       flex: 1 1 100%;
       max-inline-size: 100%;
     }
-    .overview-lead .nr-headcount__legend {
+    .overview-lead .nr-headcount {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
     }

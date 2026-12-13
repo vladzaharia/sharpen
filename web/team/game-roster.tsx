@@ -41,7 +41,7 @@ const GROUPS = [
 /** Places are numbered per seat: skaters and goalies each have a first in line. */
 const goalieWaiter = (row: RosterRow) => row.position === "G";
 
-/** People grouped by answer in the order the bar reads. A group nobody is in is left out. */
+/** People grouped by answer in the order the totals appear. A group nobody is in is left out. */
 export function answerGroups(roster: readonly RosterRow[]) {
   return GROUPS.flatMap(([answer, label]) => {
     const rows = roster.filter((row) =>
@@ -58,7 +58,8 @@ export function answerGroups(roster: readonly RosterRow[]) {
   });
 }
 
-/** The bar's counts: In, Waitlist and No reply are the read's own counts (what Game Day's Home shows); Maybe and Out come from the rows. A player waiting to reconfirm a moved game has no standing answer, so reads as No reply here and as In on the seat line. */
+/** In, Waitlist and No reply match Game Day. Maybe and Out come from the rows.
+ * Reconfirming a moved game keeps the seat, with no standing answer. */
 export function headcountOf(
   roster: readonly RosterRow[],
   counts: Pick<Counts, "in" | "noReply" | "waitlist">,

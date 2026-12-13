@@ -377,6 +377,18 @@ try {
             await page
               .getByRole("link", { name: /Post failed.+Night Owls vs Wolves/ })
               .waitFor();
+            assert.ok(
+              await page
+                .locator(".overview-list :is(.nr-headcount, .facts-row) > li")
+                .evaluateAll(
+                  (items) =>
+                    items.length > 0 &&
+                    items.every(
+                      (item) => getComputedStyle(item).display === "flex",
+                    ),
+                ),
+              "Nested totals and facts retain their inline labels",
+            );
             // Wide: facts and headcount columns line up from game to game.
             if ((page.viewportSize()?.width ?? 0) >= 1000) {
               for (const column of [".facts-row", ".nr-headcount"]) {

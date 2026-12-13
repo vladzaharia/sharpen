@@ -411,6 +411,9 @@
     color: var(--snow);
     font-size: var(--text-sm);
   }
+  .sport-note .player-moved {
+    justify-content: center;
+  }
   .player-row.player-row--ask {
     display: block;
     padding-block: 18px;
