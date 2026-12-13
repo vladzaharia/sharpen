@@ -43,6 +43,7 @@ import { internalPath } from "../src/hosts";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, appHref, type Choice, type Hollow } from "./client";
 import { HockeySweater } from "./entry-sweater";
+import { useProductTheme } from "./theme";
 import { useTourHere } from "./tour/context";
 
 export type Tone = "neutral" | "warning" | "success" | "error";
@@ -1407,6 +1408,7 @@ export function AccessCard({
   const actions = useRecoveryFocus();
   const address = new URL(location.pathname + location.search, location.origin);
   const app = entryApp(internalPath(address) + address.search);
+  useProductTheme(app ?? "launcher");
   return (
     <div className="access-surface">
       <div className="wardrobe">

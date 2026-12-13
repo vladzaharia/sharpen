@@ -1331,6 +1331,13 @@ function DashboardShell({
     }
   }
   const app = shell ? "dashboard" : "player";
+  const scopedTeams =
+    teamScoped(pathname) && manager && on("team")
+      ? teamsOn.isSuccess
+        ? teamsOn.data.teams
+        : []
+      : undefined;
+  const scopedTeam = resolveTeamScope(search.team, scopedTeams);
   const selectServer = (id: string) => {
     rememberServer(id);
     void navigate({
@@ -1361,6 +1368,14 @@ function DashboardShell({
       </a>
       <AppHeader
         app={app}
+        themeTeams={scopedTeams}
+        themeTeamId={
+          scopedTeam !== "all"
+            ? scopedTeam
+            : scopedTeams && (scopedTeams.length > 1 || search.team)
+              ? null
+              : undefined
+        }
         nav={
           shell && (
             <DashboardNav

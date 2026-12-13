@@ -101,6 +101,7 @@ export function PlayerApp({
   back,
   children,
   team: selected,
+  themeTeamId,
   teamLoading,
   fullBleed,
   actions,
@@ -110,6 +111,7 @@ export function PlayerApp({
   back?: GameBack;
   children: ReactNode;
   team?: Team;
+  themeTeamId?: string | null;
   teamLoading?: boolean;
   fullBleed?: boolean;
   actions?: ReactNode;
@@ -143,6 +145,12 @@ export function PlayerApp({
       header={
         <AppHeader
           app="player"
+          themeTeams={
+            teamOn && !teamLoading && me.isSuccess && me.data.guildId === guild
+              ? me.data.teams
+              : []
+          }
+          themeTeamId={themeTeamId === undefined ? selected?.id : themeTeamId}
           back={back}
           nav={
             <AppNav label={APP_NAMES.player}>

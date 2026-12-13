@@ -139,8 +139,9 @@
     :where(.list-row:has([aria-current]))
     .jersey-disc:not(.jersey-disc--blank),
   .work-player[data-prominent] .jersey-disc {
-    background: var(--accent);
-    color: var(--inverse);
+    background: var(--primary);
+    border: 1px solid var(--primary-edge);
+    color: var(--primary-ink);
   }
   .roster-skates .list-row__open:disabled {
     cursor: not-allowed;
@@ -629,11 +630,12 @@
     min-inline-size: 0;
   }
   .schedule-days .button[aria-pressed="true"] {
-    background: var(--accent);
-    color: var(--inverse);
+    background: var(--primary);
+    border: 1px solid var(--primary-edge);
+    color: var(--primary-ink);
   }
   .schedule-days .button[aria-pressed="true"] :is(.nr-day, b) {
-    color: var(--inverse);
+    color: var(--primary-ink);
   }
   .schedule-start .field-suffix,
   #schedule-form .field-suffix,

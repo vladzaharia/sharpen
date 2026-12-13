@@ -21,11 +21,13 @@ import {
   type AppId,
   interfaceMarkPath,
 } from "../../src/core/app-names";
+import { activeTeamColor, type TeamColor } from "../../src/core/theme";
 import { Crest, clubCrest, JerseyDisc } from "../brand";
 import { appHref, appsQuery, embedded, type Server } from "../client";
 import { useOwnProfilePath } from "../own-profile";
 import { accessLost } from "../query-client";
 import type { playerPaths } from "../routes";
+import { useProductTheme } from "../theme";
 import { Empty, Failure, Pending, Sheet } from "../ui";
 import {
   MembershipActions,
@@ -235,6 +237,7 @@ export function AppMark({ app }: { app: Interface }) {
 
 /** Until the workspace is known, only the requested app is safe to show. */
 export function AppPending({ app }: { app: AppId }) {
+  useProductTheme(app);
   return (
     <main aria-label={appName(app)}>
       <header className="app-header" aria-hidden>
@@ -383,6 +386,8 @@ export function AppHeader({
   app,
   title: fallback,
   team: selected,
+  themeTeams,
+  themeTeamId,
   back,
   children,
   utility,
@@ -393,6 +398,8 @@ export function AppHeader({
   app: Interface;
   title?: string;
   team?: HeaderTeam;
+  themeTeams?: readonly TeamColor[];
+  themeTeamId?: string | null;
   back?: GameBack;
   children?: ReactNode;
   utility?: boolean;
@@ -402,15 +409,28 @@ export function AppHeader({
 }) {
   const { guild } = useWorkspace();
   const staff = app === "dashboard" || app === "sharpening";
-  const { data } = useQuery({
+  const grants = useQuery({
     ...appsQuery(),
     enabled: staff && !selected && context === undefined,
   });
-  const teams = staff
-    ? data?.apps
+  const grant = grants.isSuccess
+    ? grants.data.apps
         .find((item) => item.id === app)
-        ?.servers?.find((server) => server.guildId === guild)?.teams
+        ?.servers.find((server) => server.guildId === guild)
     : undefined;
+  const teams = staff ? grant?.teams : undefined;
+  // The selected page determines the team. A directory refresh may revoke
+  // the app or one of the captain's teams while that page is still open.
+  const eligible =
+    app === "gameday" && grant?.teams
+      ? themeTeams?.filter(({ id }) =>
+          grant.teams?.some((team) => team.id === id),
+        )
+      : (themeTeams ?? teams);
+  useProductTheme(
+    app,
+    grant ? activeTeamColor(eligible, themeTeamId) : undefined,
+  );
   const team = selected ?? (teams?.length === 1 ? teams[0] : undefined);
   const title = team?.name ?? (teams && teams.length > 1 ? "Home" : fallback);
   const Heading = utility ? "span" : "h1";

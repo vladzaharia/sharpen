@@ -15,8 +15,8 @@ export const APP_BACKGROUND = APP_THEME;
 export const APP_SNOW = "#f3f7f8";
 export const APP_ACCENT = "#c9fa3d";
 
-/** Mark accents only. Pair the deeper shade with ink on light surfaces,
- * the brighter shade with snow on dark ones. Controls keep Sharpen's colour. */
+/** Marks keep their colors. On dark surfaces the snow variant also
+ * supplies the product’s default control fill. */
 export const APP_MARK_ACCENTS = {
   launcher: { ink: "#638000", snow: APP_ACCENT },
   player: { ink: "#007bca", snow: "#55c8ff" },

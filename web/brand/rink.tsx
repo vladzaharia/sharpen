@@ -91,8 +91,8 @@ export function LineDiagram({
             cx={places[spot].x}
             cy={places[spot].y}
             r={active ? 6 : 4}
-            fill={active ? "var(--accent)" : "currentColor"}
-            stroke={active ? "var(--inverse)" : "none"}
+            fill={active ? "var(--primary)" : "currentColor"}
+            stroke={active ? "var(--primary-edge)" : "none"}
             strokeWidth="1.5"
           />
         );
