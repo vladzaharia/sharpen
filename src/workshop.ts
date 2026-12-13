@@ -9044,16 +9044,11 @@ export class Workshop extends DurableObject<Env> {
     ) {
       const config = this.config(String(payload.sessionId));
       if (!config) throw new InputError("Session not found.");
-      if (payload.action === "complete")
-        if (
-          payload.equipmentEpoch !== undefined &&
-          Number(payload.pairs ?? 1) !== 0 &&
-          Number(payload.equipmentEpoch) !==
-            (this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0)
-        )
-          throw new InputError(
-            "The equipment pool changed. Open the form again.",
-          );
+      if (
+        payload.action === "cancel-session" &&
+        payload.expectedSession !== undefined
+      )
+        this.reviewedPost(config, settings, payload.expectedSession);
       if (payload.action === "complete") {
         const booking = this.bookings(config.id).find(
           (r) => r.slot === Number(payload.slot),
@@ -9064,6 +9059,42 @@ export class Workshop extends DurableObject<Env> {
           booking?.user_id !== payload.profileId
         )
           throw new InputError("That reservation is no longer available.");
+        // Check the reviewed booking before reversing a receipt or charging a ring.
+        if (
+          payload.expectedBookedHollow !== undefined &&
+          payload.expectedBookedHollow !== (booking?.hollow_id ?? null)
+        )
+          throw new InputError(
+            "The booked hollow changed.",
+            "expectedBookedHollow",
+          );
+        if (
+          payload.expectedCompletedAt !== undefined &&
+          payload.expectedCompletedAt !== (booking?.completed_at ?? null)
+        )
+          throw new InputError(
+            "This reservation changed.",
+            "expectedCompletedAt",
+          );
+        if (Number(payload.pairs ?? 1) !== 0) {
+          if (
+            (payload.equipmentEpoch !== undefined ||
+              payload.ringGeneration !== undefined) &&
+            Number(payload.equipmentEpoch) !== this.equipmentEpoch()
+          )
+            throw new InputError(
+              "The equipment pool changed. Open the form again.",
+              "equipmentEpoch",
+            );
+          if (
+            payload.ringGeneration !== undefined &&
+            this.stock().find(
+              (ring) =>
+                ring.id === (payload.actualHollow ?? booking?.hollow_id),
+            )?.generation !== payload.ringGeneration
+          )
+            throw new InputError("This ring was replaced.", "ringGeneration");
+        }
         if (booking && payload.correct === true)
           this.reopenForCorrection(
             config,
@@ -9171,9 +9202,7 @@ export class Workshop extends DurableObject<Env> {
     ) {
       const config = this.config(String(payload.sessionId));
       if (!config) throw new InputError("Session not found.");
-      const post = this.ctx.storage.sql
-        .exec<Post>("SELECT * FROM posts WHERE id = ?", config.id)
-        .toArray()[0];
+      const post = this.reviewedPost(config, settings, payload.expectedSession);
       const now = Math.floor(Date.now() / 1000);
       if (
         config.cancelled ||
@@ -9214,6 +9243,31 @@ export class Workshop extends DurableObject<Env> {
     return { saved: true };
   }
 
+  // Compare inside runMutation, after any asynchronous channel checks. A
+  // replay returns its original result before reaching this guard.
+  private reviewedPost(
+    session: SessionConfig,
+    settings: Settings,
+    expected: unknown,
+  ) {
+    const post = this.ctx.storage.sql
+      .exec<Post>("SELECT * FROM posts WHERE id = ?", session.id)
+      .toArray()[0];
+    if (
+      expected !== undefined &&
+      !matchesSessionEdit(
+        expected,
+        { ...session, messageId: post?.active ? post.message_id : null },
+        settings.timeZone,
+      )
+    )
+      throw new InputError(
+        "This session changed. Review the latest details.",
+        "expectedSession",
+      );
+    return post;
+  }
+
   // Applies the scheduling rules to one upcoming session and queues the
   // Discord post for an update, or for a fresh send when it is not out yet.
   private editSession(
@@ -9225,20 +9279,7 @@ export class Workshop extends DurableObject<Env> {
     if (!old) throw new InputError("Session not found.");
     if (sessionStatus(old) !== "scheduled")
       throw new InputError("Only upcoming sessions can be edited.");
-    const post = this.ctx.storage.sql
-      .exec<Post>("SELECT * FROM posts WHERE id = ?", old.id)
-      .toArray()[0];
-    // Compare inside runMutation, after any asynchronous channel checks. A
-    // replay returns its original result before reaching this guard.
-    if (
-      payload.expectedSession !== undefined &&
-      !matchesSessionEdit(
-        payload.expectedSession,
-        { ...old, messageId: post?.active ? post.message_id : null },
-        settings.timeZone,
-      )
-    )
-      throw new InputError("This session changed. Review the latest details.");
+    const post = this.reviewedPost(old, settings, payload.expectedSession);
     const posted = Boolean(post?.message_id && post.active);
     const channelId = String(payload.channelId || old.channelId);
     if (!isSnowflake(channelId))
