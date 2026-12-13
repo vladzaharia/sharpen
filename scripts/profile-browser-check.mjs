@@ -31,6 +31,7 @@ import {
   openOfficeGroup,
 } from "./office-navigation.mjs";
 import { checkOfficePeople } from "./office-people-check.mjs";
+import { checkRulings } from "./office-rulings-check.mjs";
 import { checkTeamEditors } from "./office-teams-check.mjs";
 import { checkProfileEditors } from "./profile-editor-check.mjs";
 
@@ -501,7 +502,7 @@ const appealDay = Temporal.PlainDate.from(appealDeadline).toZonedDateTime(
   "America/Los_Angeles",
 );
 const disciplineFixture = {
-  teamId: "t1",
+  teamId: team.id,
   manager: true,
   csrf: "fixture-csrf",
   suspensions: [
@@ -509,7 +510,7 @@ const disciplineFixture = {
       id: "s1",
       personId: "p4",
       name: "Grace Liu",
-      teamId: "t1",
+      teamId: team.id,
       leagueTeam: null,
       source: "league",
       state: "active",
@@ -580,7 +581,7 @@ const disciplineFixture = {
       name: "Priya Shah",
       kind: "three-penalty",
       gameId: "g1",
-      teamId: "t1",
+      teamId: team.id,
       opponent: "Fog Hawks",
       startsAt: 1900000000,
       localDate: "2026-12-05",
@@ -606,13 +607,13 @@ const disciplineFixture = {
       opponent: "Fog Hawks",
       startsAt: 1900000000,
       localDate: "2026-12-05",
-      teamId: "t1",
+      teamId: team.id,
     },
     g2: {
       opponent: "Ice Owls",
       startsAt: 1900600000,
       localDate: "2026-12-12",
-      teamId: "t1",
+      teamId: team.id,
     },
   },
 };
@@ -1889,7 +1890,6 @@ try {
         return route.fulfill({
           json: {
             ...disciplineFixture,
-            teamId: team.id,
             ...clubClock,
             guildId,
           },
@@ -2969,8 +2969,8 @@ try {
         await page.waitForURL(
           (url) => url.searchParams.get("part") === "discipline",
         );
-        const record = page.locator("section.panel", {
-          has: page.getByRole("heading", { name: /Discipline/ }),
+        const record = page.locator("section.roster-list", {
+          has: page.getByRole("heading", { name: "Records", exact: true }),
         });
         await record.waitFor();
         assert.equal(
@@ -2994,9 +2994,12 @@ try {
         await record.scrollIntoViewIfNeeded();
         await screenshot("team-discipline");
         const held = page
-          .locator(".discipline-list > li")
-          .filter({ hasText: "League:" });
-        await held.getByText(/League: 2 games left/).waitFor();
+          .locator(".discipline-held li")
+          .filter({ hasText: "Grace Liu" });
+        await held.getByText("League", { exact: true }).waitFor();
+        await held.getByText("2 games", { exact: true }).waitFor();
+        await held.getByText("Ice Owls", { exact: true }).waitFor();
+        await held.getByText("3 games", { exact: true }).waitFor();
         await held.scrollIntoViewIfNeeded();
         await screenshot("team-discipline-league-change");
         const deciding = await written(async () => {
@@ -3017,9 +3020,16 @@ try {
         await sheet.getByText("Games served").waitFor();
         await sheet.getByText("Appeal by Dec 14").waitFor();
         await screenshot("team-discipline-sheet");
+        await sheet.getByRole("button", { name: "Appeal sent" }).click();
+        const appeal = page.getByRole("dialog", {
+          name: "Record appeal for Grace Liu?",
+        });
+        await appeal.getByText("Appeal by Dec 14").waitFor();
+        await screenshot("team-discipline-record-appeal");
         const appealed = await written(() =>
-          sheet.getByRole("button", { name: "Appeal sent" }).click(),
+          appeal.getByRole("button", { name: "Record", exact: true }).click(),
         );
+        await appeal.waitFor({ state: "hidden" });
         assert.equal(appealed.action, "susp-appeal");
         assert.equal(appealed.id, "s1");
         assert.equal(appealed.expectedVersion, 2);
@@ -3087,6 +3097,16 @@ try {
           .getByRole("button", { name: "Team actions" })
           .and(page.locator(":focus"))
           .waitFor();
+        if (device === "phone")
+          await checkRulings({
+            page,
+            origin,
+            guildId,
+            team,
+            disciplineFixture,
+            clubClock,
+            screenshot,
+          });
         teamsOn = false;
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page.getByRole("list", { name: "Teams" }).waitFor();
