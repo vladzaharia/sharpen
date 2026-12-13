@@ -2,7 +2,8 @@
 @layer features {
   .method-switch {
     display: grid;
-    gap: var(--control-gap);
+    gap: var(--space-xs);
+    margin-block-end: calc(var(--space-xs) - var(--space));
   }
   .method-switch-control {
     position: relative;
@@ -65,10 +66,13 @@
   }
   .method-switch-line {
     margin: 0;
-    min-block-size: 1lh;
     color: var(--muted);
     font-size: var(--text-sm);
     line-height: var(--leading);
+  }
+
+  .method-switch-line[aria-hidden="true"] {
+    visibility: hidden;
   }
 
   @media (prefers-reduced-motion: no-preference) {
