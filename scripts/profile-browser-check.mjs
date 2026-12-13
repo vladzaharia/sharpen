@@ -4501,16 +4501,19 @@ try {
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
     assert.equal(gameDeleted.action, "game-delete");
     await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
-    const messagesPanel = page.getByRole("region", { name: "Messages" });
-    await page
-      .getByRole("heading", { name: "Messages", exact: true })
-      .waitFor();
-    await page.getByText("Default 7 days before").waitFor();
-    await assertTouchLink(
-      messagesPanel.getByRole("link", { name: /vs Fog Hawks/ }),
-    );
+    const messagesPanel = page.locator("section.panel", {
+      has: page.getByRole("heading", { name: "Messages", exact: true }),
+    });
+    await messagesPanel.getByText("Default 7 days before").waitFor();
+    const nextGameLink = messagesPanel.getByRole("link", {
+      name: /vs Fog Hawks/,
+    });
+    await nextGameLink.scrollIntoViewIfNeeded();
+    await assertTouchLink(nextGameLink);
     await screenshot("team-messages");
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await messagesPanel
+      .getByRole("button", { name: "Edit", exact: true })
+      .click();
     const messages = page.getByRole("dialog", { name: "Messages · Ice Owls" });
     await messages.waitFor();
     await messages
@@ -4534,7 +4537,6 @@ try {
       resetMessages.getByRole("button", { name: "Use defaults" }).click(),
     );
     assert.equal(usedDefaults.useDefaults, true);
-    void messagesPanel;
     await page.goto(`${origin}/settings/offers?guild=${guildId}`);
     await page.getByRole("heading", { name: "Offers", exact: true }).waitFor();
     await screenshot("settings-offers");
