@@ -1,22 +1,22 @@
 <!--
 title: For Sharpeners
-description: Run a sharpening session in Grind or Discord. Scan a skate label, check the hollow, record a Walk-in and correct a reservation.
-aliases: Grind, Walk-ins, scan a skate label, passes, cycles
+description: Schedule sharpening, run the bench, record a Walk-in and check ring life in Grind. Confirm reservations in Discord.
+aliases: Grind, Walk-ins, Bench, scan a skate label, passes, cycles, sharpening reports, schedule a sharpening
 group: sharpeners
 order: 5
 -->
 <p><a href="{{signin}}">Sign in with Discord</a> and open <strong>Grind</strong>. You need the Sharpener role or server administrator access to record work.</p>
 
 <h2 id="before-the-session">Choose the right roster</h2>
-<p id="check-the-session-list" tabindex="-1">Check the server and session name first. Grind opens the first available session today. Otherwise, choose <strong>Open session</strong> or pick one under <strong>Later sessions</strong>. Choose <strong>Session</strong> to switch.</p>
+<p id="check-the-session-list" tabindex="-1">Check the server and session at the top of <strong>Bench</strong>. Grind opens the first available session today. For a different roster, open <strong>Session actions</strong> and choose <strong>Switch session</strong>. You can also choose a date in <strong>Sessions</strong> and select <strong>Open session</strong>.</p>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/admin-scan-desktop.webp" alt="Before Northshore in Grind. Kim’s booking opens beside the roster. Both Booked and Current hollow are 1/2 inch. Four passes per blade would use eight cycles."></figure>
-<figure class="shot phone"><img src="/docs/img/admin-scan-phone.webp" alt="Scan label and Walk-in appear above the Before Northshore roster. Kim and Nik are pending. The separate Walk-in tab is at the bottom."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-scan-phone.webp" alt="The Before Northshore bench shows three of five pairs reviewed. Kim is up next. Scan label sits above the roster and Walk-in is in the bottom bar."></figure>
 </div>
 <dl class="defs">
 <div><dt>Reservation</dt><dd>Choose a row or <strong>Scan label</strong>. Search <strong>Name or jersey</strong> or filter by <strong>Pending</strong> and <strong>Reviewed</strong>.</dd></div>
-<div id="walk-ins" tabindex="-1"><dt>Extra pair at this session</dt><dd>Choose <strong>Walk-in</strong> beside the session name. Scan or find the player. This pair will appear in the session totals.</dd></div>
-<div><dt>Separate visit</dt><dd>Use the <strong>Walk-in</strong> tab in the main navigation for work outside a session.</dd></div>
+<div id="walk-ins" tabindex="-1"><dt>Extra pair at this session</dt><dd>From the open roster, choose <strong>Walk-in</strong>. Check that <strong>Session</strong> names this visit. Find the player or scan the label. This pair counts toward the session totals.</dd></div>
+<div><dt>Separate visit</dt><dd>Choose <strong>Walk-in</strong> and set <strong>Session</strong> to <strong>No session</strong>. Use the same steps if someone brings a pair outside the session.</dd></div>
 </dl>
 <p id="work-the-session-in-order" tabindex="-1">Work through regular slots first, then hollow changes. Players changing hollows arrive at the session start. Reviewed pairs follow the pending rows.</p>
 <p>Session work stays open until 30 minutes after the last slot ends. Six five-minute slots starting at 8:30 PM end at 9 PM, so this roster stays open until 9:30 PM.</p>
@@ -36,7 +36,8 @@ order: 5
 <figure class="shot phone"><img src="/docs/img/admin-enter-code-phone.webp" alt="Enter code accepts the sample code 0123456789AB or the full skate link. Look up opens the matching player."></figure>
 
 <h3>Find someone without a label</h3>
-<p>Choose <strong>Find player</strong> or press <kbd>/</kbd> outside a field. Search by name, number or team. Use the arrow keys to move through results. Enter opens a single match. Check #0 and #00 carefully. Registered players can have either jersey.</p>
+<p>For a booking, open <strong>Session actions</strong> and choose <strong>Find player</strong>. For a Walk-in, search by name, jersey or team. Use the arrow keys to move through matches. Check #0 and #00 carefully. Different players can wear those numbers.</p>
+<figure class="shot phone"><img src="/docs/img/admin-grind-walk-in-phone.webp" alt="A separate Walk-in with No session selected. Find player, Scan label, Enter code and Scan image are available."></figure>
 
 <h2 id="sharpen-the-skates">Record the work</h2>
 <ol class="steps">
@@ -56,7 +57,7 @@ order: 5
 <p>A reservation sends the player <strong>Skates sharpened</strong> or <strong>Not sharpened</strong>. Walk-ins skip that message. A booking alone and a pair marked Not sharpened both use zero cycles.</p>
 
 <h2 id="after-you-save">Check a receipt or correct a result</h2>
-<p>On a roster receipt, choose <strong>Next player</strong> or <strong>Done</strong>. Active scanning resumes after you save. For older sessions, choose <strong>History</strong> to open past sessions in Front Office.</p>
+<p>Choose <strong>Next player</strong> on a receipt to open the next pair. With a filter on, <strong>Next in results</strong> stays inside the filter. Choose <strong>Done</strong> to return to the bench. For an older receipt, open <strong>More</strong>, then <strong>Past sessions</strong>.</p>
 <p>If you see <strong>Already recorded at</strong>, check the time and the work. Retrying the same save adds no cycles. <strong>Sharpen again</strong> records another standalone visit.</p>
 <ol class="steps">
 <li>Open the reviewed reservation and choose <strong>Correct outcome</strong>. For a sharpened pair, choose <strong>Not sharpened</strong> first. That reverses the original usage.</li>
@@ -100,6 +101,20 @@ order: 5
 </figure>
 <p>Look for <strong>Sharpening confirmed</strong> or <strong>Not sharpened</strong>. A session creator who only has scheduling access sees <strong>View session</strong> in place of the work controls.</p>
 
+<h2 id="schedule-in-grind">Schedule a session in Grind</h2>
+<p>With scheduling access, open <strong>Sessions</strong> and choose <strong>Schedule</strong>. To add several different dates at once, open <strong>Session tools</strong> and choose <strong>Import schedule</strong>.</p>
+<ol class="steps">
+<li>Enter the name players will see, the date, start time and number of slots. Use the time zone shown beside the time.</li>
+<li>Choose <strong>Repeat</strong> for a regular schedule. Check the dates in the preview.</li>
+<li>Under <strong>Announcement</strong>, select the channel and how many days ahead to post. Expand <strong>Priority booking</strong> to give a role first choice.</li>
+<li>Check when booking closes and when the announcement will appear, then choose <strong>Schedule</strong>.</li>
+</ol>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-grind-schedule-desktop.webp" alt="A six-slot session starts at 6:30 PM on December 27. The preview shows the end time, booking cutoff, channel and post time."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-grind-sessions-phone.webp" alt="Sessions shows three dates, a Schedule button, search and the Upcoming and Past filters."></figure>
+</div>
+<p>For one change, use the session’s menu and choose <strong>Edit session</strong>. See <a href="/docs/admin/sharpening#sessions">scheduling and cancellations</a> for repeating sessions.</p>
+
 <h2 id="create-the-session">Create a session in Discord</h2>
 <p>If you have <a href="/docs/admin/sharpening">scheduling access</a>, use <code>/sharpen</code> alone or with an announcement channel. Supplying all the session details in the command skips the form.</p>
 <ol class="steps">
@@ -110,8 +125,15 @@ order: 5
 <p>Before the start, <strong>Manage session</strong> offers <strong>Cancel session</strong>. Confirm to remove open bookings. Finished work stays.</p>
 
 <h2 id="rings-and-cycles">Check ring life</h2>
-<p>Choose <strong>Hollows</strong> in Grind to open <a href="/docs/admin/sharpening#hollows-and-rings">Front Office</a>. One pass on one blade uses one cycle. A new ring holds 320 cycles. The default low warning is 20%.</p>
+<p>Open <strong>Hollows</strong> to see remaining cycles and an estimate of how many pairs each ring can sharpen. Check the ring before choosing <strong>Replace ring</strong>. Use <strong>Record usage</strong> only for work you haven’t already recorded.</p>
+<p>Each pass on one blade uses one cycle. Four passes on both blades use eight cycles. For totals and a CSV, open <strong>More</strong>, then <strong>Reports</strong>. Select <strong>By hollow</strong> or <strong>By person</strong> and choose <strong>Export CSV</strong>.</p>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/admin-grind-hollows-phone.webp" alt="Ring life lists cycles left for each hollow. The Requests link opens outstanding requests."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-grind-reports-phone.webp" alt="Reports shows reservations, completed work and cycles left by hollow. The By person view and Export CSV are available."></figure>
+</div>
+<p>For a requested hollow, open <strong>More</strong>, then <strong>Requests</strong>. Check the player and hollow before choosing <strong>Mark fulfilled</strong>. See <a href="/docs/admin/sharpening#requests">hollow requests</a>.</p>
 <p>In Discord, open <code>/profile</code> and choose <strong>Manage rings</strong>. Choose the hollow to <strong>Enable</strong> or <strong>Disable</strong> it, <strong>Replace ring</strong>, <strong>Set ring life</strong> or <strong>Log sharpening</strong>. Only log work you haven’t recorded already.</p>
 
 <h2>Labels</h2>
-<p>Use <a href="/docs/admin/sharpening#labels-and-qr-codes">Labels in Front Office</a> to assign codes and print labels for the skates. If a label goes missing, revoke the code before assigning a replacement.</p>
+<p>Open <strong>More</strong>, then <strong>Labels</strong>. Choose <strong>New batch</strong> for unused labels, or search for a code or player. Check the name, jersey and crest in the preview before printing. If the label changed while you were editing it, choose <strong>Refresh label</strong> and check it again.</p>
+<p>Revoke a lost code before assigning a new one. See <a href="/docs/admin/sharpening#labels-and-qr-codes">assign and print labels</a>.</p>
