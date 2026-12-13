@@ -4470,68 +4470,6 @@
   }
 }
 
-/* row menu (shared) */
-@layer features {
-  .row-menu-positioner {
-    z-index: 40;
-    outline: 0;
-  }
-  .row-menu-popup {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-inline-size: min(10rem, var(--available-width));
-    max-inline-size: min(22rem, var(--available-width));
-    max-block-size: var(--available-height);
-    overflow: auto;
-    overscroll-behavior: contain;
-    overflow-wrap: anywhere;
-    padding: 0.25rem;
-    background: var(--overlay);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-overlay);
-    outline: 0;
-  }
-  .button[aria-expanded="true"]:where(
-    [aria-haspopup="menu"],
-    [aria-haspopup="dialog"]
-  ) {
-    background: var(--well);
-    color: var(--ink);
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-  .row-menu-item {
-    display: flex;
-    min-inline-size: 0;
-    align-items: center;
-    min-block-size: var(--control-height);
-    padding: 0.35rem 0.6rem;
-    border-radius: var(--radius-control);
-    color: inherit;
-    text-decoration: none;
-    cursor: pointer;
-    outline: 0;
-  }
-  .row-menu-item:has(> svg) {
-    gap: 0.5rem;
-  }
-  .row-menu-item[data-highlighted] {
-    background: var(--well);
-  }
-  .row-menu-item:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-  .row-menu-item[data-disabled] {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .row-menu-item[data-destructive] {
-    color: var(--danger);
-  }
-}
-
 /* sessions and labels: rows follow the people row (DB11) */
 @layer features {
   .session-actions {

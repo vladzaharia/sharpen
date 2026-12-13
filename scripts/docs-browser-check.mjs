@@ -79,6 +79,9 @@ async function checkGuideSearch(drawer) {
     ["invitation", "/docs/player/team"],
     ["Answer a sub request", "/docs/player/team"],
     ["Find a sub", "/docs/captain/subs"],
+    ["Modal", "/docs/development/sharpen-ui/navigation#Modal"],
+    ["LayerProps", "/docs/development/sharpen-ui/navigation#LayerProps"],
+    ["jersey disc", "/docs/development/sharpen-ui/hockey#JerseyDisc"],
     ["walk in", "/docs/admin/sharpening", "/docs/player/sharpeners"],
     [
       "announcements",
@@ -436,15 +439,18 @@ try {
       assert.equal(await page.locator("h1").textContent(), "SharpenUI");
       if (width === 1440) {
         // Several short sections share the last screen. Mark the one chosen.
-        await page.locator('.toc a[href="#motion"]').click();
-        await page.locator("#motion:focus").waitFor();
-        await page.locator('.toc a[href="#motion"][aria-current]').waitFor();
+        await page.locator('.toc a[href="#display"]').click();
+        await page.locator("#display:focus").waitFor();
+        await page.locator('.toc a[href="#display"][aria-current]').waitFor();
         assert.deepEqual(
           await page.locator(".toc a[aria-current]").allTextContents(),
-          ["Motion"],
+          ["Layout and feedback"],
           `${label}: current section`,
         );
         await page.goto(guideUrl("/docs/development/sharpen-ui#ConfirmDialog"));
+        await page.waitForURL(
+          guideUrl("/docs/development/sharpen-ui/navigation#ConfirmDialog"),
+        );
         await page.locator("#ConfirmDialog").waitFor();
         await page.locator('.toc a[href="#dialogs"][aria-current]').waitFor();
       }

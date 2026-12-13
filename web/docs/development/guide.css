@@ -143,3 +143,79 @@ html:has(.example-app[open]) { overflow: hidden; }
 @container samples (max-width: 21rem) {
   .kit-detail code { line-break: anywhere; }
 }
+
+.kit-directory {
+  hyphens: none;
+  overflow-wrap: anywhere;
+}
+.kit-directory section {
+  padding-block: var(--space);
+  border-block-start: 1px solid var(--line);
+}
+.kit-directory h2 {
+  margin: 0;
+}
+.kit-directory a,
+.kit-names a {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  text-decoration: none;
+  scroll-margin-block-start: var(--space);
+}
+.kit-directory h2 a {
+  justify-content: space-between;
+  gap: var(--space);
+  color: var(--ink);
+}
+.kit-directory h2 svg {
+  flex-shrink: 0;
+}
+.kit-directory ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, max(10rem, 30%)),1fr));
+  column-gap: var(--space);
+  list-style: none;
+}
+.kit-directory li a {
+  color: var(--frost);
+  font-size: var(--text-action);
+}
+.kit-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space);
+}
+.kit-names a {
+  color: var(--accent);
+  font-size: var(--text-action);
+  font-weight: var(--weight-strong);
+}
+.kit-directory a:is(:hover,:focus-visible,:target),
+.kit-names a:is(:hover,:focus-visible) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.kit-directory .kit-bookmark:not(:target) {
+  display: none;
+}
+.kit-install {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space);
+  padding: var(--space-sm) var(--space);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.kit-install code {
+  flex: 1 1 15rem;
+  min-inline-size: 0;
+  font: var(--text-sm) / 1.55 ui-monospace, monospace;
+  user-select: all;
+}
+.kit-install button {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
