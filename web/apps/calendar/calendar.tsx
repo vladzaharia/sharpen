@@ -65,6 +65,7 @@ export function Calendar({
   const position = useCalendarReturn(guild, teamId, selection, pending);
   const followingToday = useRef(!calendarDate(search.day));
   const previousToday = useRef(range.today);
+  const replacing = useRef<string | null>(null);
 
   useEffect(() => {
     // Give a direct link a complete, stable return address. Do not discard
@@ -73,10 +74,15 @@ export function Calendar({
     if (followingToday.current && range.today !== previousToday.current) {
       previousToday.current = range.today;
       onChange({ ...selection, day: range.today }, teamId);
-    } else if (
-      !incomplete &&
-      JSON.stringify(calendarSelection(search)) !== JSON.stringify(selection)
-    ) {
+      return;
+    }
+    const current = JSON.stringify(calendarSelection(search));
+    const target = JSON.stringify(selection);
+    // Navigation is asynchronous. An unrelated render can arrive with the
+    // old search while the router is still replacing this very same entry.
+    if (current === target) replacing.current = null;
+    else if (!incomplete && replacing.current !== target) {
+      replacing.current = target;
       onChange(selection, teamId);
     }
   }, [pending, incomplete, onChange, range.today, selection, search, teamId]);
