@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useMemo, useState } from "react";
-import { lockerRoomName, OPPONENT_FALLBACK } from "../../src/copy";
+import { useEffect, useId, useMemo, useState } from "react";
+import { counted, lockerRoomName, OPPONENT_FALLBACK } from "../../src/copy";
 import { gameDateTime } from "../../src/core/game-clock";
 import type { gamesView } from "../../src/team/games";
-import { Crest, DayBlock, SegmentScore } from "../brand";
+import { Crest, DayBlock, SegmentScore, useChangeMotion } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
 import { FilterBar, ListRow, PageActions, RowList } from "../list";
+import type { Search } from "../router";
 import {
   type ServerClock,
   useSessionClock,
@@ -24,10 +25,11 @@ import {
   StatusBadge,
   toast,
 } from "../ui";
-import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { calledOffKey, clock, dayLabel, monthLabel } from "./format";
 import { AddGameForm, type ScheduleError } from "./game-form";
+import { gameSearch, ScheduleStyles, useScheduleWrite } from "./schedule";
+import { Segmented } from "./segmented";
 
 type View = ReturnType<typeof gamesView> & {
   timeZone: string;
@@ -50,14 +52,21 @@ const KIND_NOTE: Record<string, string> = {
 };
 
 export function GamesPage() {
-  const { guild } = useWorkspace();
+  const { guild, manager } = useWorkspace();
   const query = useQuery({
+    enabled: manager,
     queryKey: [...workspaceKey(guild), "team-games"],
     queryFn: ({ signal }) =>
       get<View>("/api/team/games", { guild, signal }).then(withServerClock),
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
+  if (!manager || query.data?.manager === false)
+    return (
+      <QueryFailure
+        error={new ApiError("Only a manager can view games.", 403)}
+      />
+    );
   if (query.isPending) {
     return (
       <>
@@ -74,7 +83,18 @@ export function GamesPage() {
       </>
     );
   return (
-    <QueryContent query={query}>{(data) => <Games data={data} />}</QueryContent>
+    <QueryContent query={query}>
+      {(data) =>
+        data.guildId === guild ? (
+          <Games key={guild} data={data} />
+        ) : (
+          <QueryFailure
+            error={new Error("Server changed.")}
+            retry={() => void query.refetch()}
+          />
+        )
+      }
+    </QueryContent>
   );
 }
 
@@ -88,8 +108,10 @@ function Games({ data }: { data: View & { serverClock: ServerClock } }) {
     ),
   );
   const { guild } = useWorkspace();
-  const [teamFilter, setTeam] = useState("");
-  const [seasonFilter, setSeason] = useState(data.season ?? "");
+  const query = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const teamFilter = query.team ?? "";
+  const seasonFilter = query.season ?? data.season ?? "";
   const team = data.teams.some((item) => item.id === teamFilter)
     ? teamFilter
     : "";
@@ -105,16 +127,45 @@ function Games({ data }: { data: View & { serverClock: ServerClock } }) {
     chooseSeason && data.seasons.some((item) => item.ref === seasonFilter)
       ? seasonFilter
       : "";
-  const [show, setShow] = useState<"upcoming" | "past">("upcoming");
-  const upcoming = show === "upcoming";
-  const [search, setSearch] = useState("");
+  const upcoming = query.range !== "past";
+  const q = query.q ?? "";
+  const [draft, setDraft] = useState({ q, text: q });
+  if (draft.q !== q)
+    setDraft({ q, text: draft.text.trim() === q ? draft.text : q });
+  const term = draft.text.trim();
+  const filters = gameSearch(
+    { ...query, team, season: chooseSeason ? season : undefined, q: term },
+    guild,
+  );
+  const apply = (changes: Search) =>
+    void navigate({
+      to: "/games",
+      search: gameSearch({ ...filters, ...changes }, guild),
+      resetScroll: false,
+    });
+  // Search locally on every key. Commit one URL after typing so history
+  // keeps team and period changes, without adding a stop per character.
+  useEffect(() => {
+    if (term === q.trim()) return;
+    const timer = setTimeout(
+      () =>
+        void navigate({
+          to: "/games",
+          search: gameSearch({ ...query, q: term }, guild),
+          replace: true,
+          resetScroll: false,
+        }),
+      200,
+    );
+    return () => clearTimeout(timer);
+  }, [term, q, navigate, guild, query]);
   const [adding, setAdding] = useState(false);
   const logo = useMemo(
     () => new Map(data.teams.map((item) => [item.id, item])),
     [data.teams],
   );
-  const needle = search.trim().toLowerCase();
-  const shown = useMemo(() => {
+  const needle = term.toLowerCase();
+  const dates = useMemo(() => {
     const rows = data.games.filter((game) => {
       if (team && game.team_id !== team) return false;
       if (
@@ -123,16 +174,18 @@ function Games({ data }: { data: View & { serverClock: ServerClock } }) {
         (game.seasonKey ?? game.season_ref) !== season
       )
         return false;
-      const over = game.ends_at < now;
-      if (over === upcoming) return false;
       return (
         !needle ||
         game.opponent.toLowerCase().includes(needle) ||
         game.rink.toLowerCase().includes(needle)
       );
     });
-    return upcoming ? rows : [...rows].reverse();
-  }, [data.games, now, team, season, upcoming, needle]);
+    return {
+      upcoming: rows.filter((game) => game.ends_at >= now),
+      past: rows.filter((game) => game.ends_at < now).reverse(),
+    };
+  }, [data.games, now, team, season, needle]);
+  const shown = upcoming ? dates.upcoming : dates.past;
   const nextId = shown.find(
     (game) => game.ends_at >= now && game.status === "scheduled",
   )?.id;
@@ -140,7 +193,9 @@ function Games({ data }: { data: View & { serverClock: ServerClock } }) {
     const groups = new Map<string, Game[]>();
     for (const game of shown) {
       const key = monthLabel(game.starts_at, data.timeZone);
-      groups.set(key, [...(groups.get(key) ?? []), game]);
+      const group = groups.get(key);
+      if (group) group.push(game);
+      else groups.set(key, [game]);
     }
     return [...groups];
   }, [shown, data.timeZone]);
@@ -169,7 +224,8 @@ function Games({ data }: { data: View & { serverClock: ServerClock } }) {
       </>
     );
   return (
-    <>
+    <div className="office-games">
+      <ScheduleStyles />
       <PageHeading title="Games">
         <PageActions
           primary={
@@ -185,61 +241,79 @@ function Games({ data }: { data: View & { serverClock: ServerClock } }) {
         />
       </PageHeading>
       {data.games.length > 0 && (
-        <FilterBar
-          search={{
-            placeholder: "Search opponent or rink",
-            value: search,
-            onChange: setSearch,
-          }}
-          selects={[
-            ...(data.teams.length > 1
-              ? [
-                  {
-                    label: "Team",
-                    value: team,
-                    onChange: setTeam,
-                    empty: "All teams",
-                    options: data.teams.map((item) => ({
-                      value: item.id,
-                      label: item.name,
-                      content: <TeamName team={item} />,
-                    })),
-                    renderValue: (value: string) => {
-                      const picked = logo.get(value);
-                      return picked ? (
-                        <TeamName team={picked} />
-                      ) : (
-                        <span>All teams</span>
-                      );
+        <div
+          className="game-pickers"
+          data-filters={Number(data.teams.length > 1) + Number(chooseSeason)}
+        >
+          <FilterBar
+            search={{
+              placeholder: "Opponent or rink",
+              value: draft.text,
+              onChange: (text) => setDraft({ q, text }),
+            }}
+            selects={[
+              ...(data.teams.length > 1
+                ? [
+                    {
+                      label: "Team",
+                      value: team,
+                      onChange: (team: string) => apply({ team }),
+                      empty: "All teams",
+                      options: data.teams.map((item) => ({
+                        value: item.id,
+                        label: item.name,
+                        content: <TeamName team={item} />,
+                      })),
+                      renderValue: (value: string) => {
+                        const picked = logo.get(value);
+                        return picked ? (
+                          <TeamName team={picked} />
+                        ) : (
+                          <span>All</span>
+                        );
+                      },
                     },
-                  },
-                ]
-              : []),
-            ...(chooseSeason
-              ? [
-                  {
-                    label: "Season",
-                    value: season,
-                    onChange: setSeason,
-                    empty: "All seasons",
-                    options: data.seasons.map((item) => ({
-                      value: item.ref,
-                      label: item.name,
-                    })),
-                  },
-                ]
-              : []),
-          ]}
-          segment={{
-            label: "Show",
-            value: show,
-            onChange: (value) => setShow(value as "upcoming" | "past"),
-            options: [
-              { value: "upcoming", label: "Upcoming" },
-              { value: "past", label: "Past" },
-            ],
-          }}
-        />
+                  ]
+                : []),
+              ...(chooseSeason
+                ? [
+                    {
+                      label: "Season",
+                      value: season,
+                      onChange: (season: string) => apply({ season }),
+                      empty: "All seasons",
+                      renderValue: (value: string) => (
+                        <span>
+                          {data.seasons.find((item) => item.ref === value)
+                            ?.name ?? "All"}
+                        </span>
+                      ),
+                      options: data.seasons.map((item) => ({
+                        value: item.ref,
+                        label: item.name,
+                      })),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+          <div className="game-days" data-tour="office-game-dates">
+            <Segmented label="Game dates" hideLabel fill>
+              <Range
+                label="Upcoming"
+                value={dates.upcoming.length}
+                active={upcoming}
+                onSelect={() => apply({ range: undefined })}
+              />
+              <Range
+                label="Past"
+                value={dates.past.length}
+                active={!upcoming}
+                onSelect={() => apply({ range: "past" })}
+              />
+            </Segmented>
+          </div>
+        </div>
       )}
       {months.length === 0 ? (
         <Empty
@@ -247,9 +321,8 @@ function Games({ data }: { data: View & { serverClock: ServerClock } }) {
             (needle || team || season) && data.games.length > 0 ? (
               <Button
                 onClick={() => {
-                  setSearch("");
-                  setTeam("");
-                  setSeason("");
+                  setDraft({ q, text: "" });
+                  apply({ team: undefined, season: "", q: undefined });
                 }}
               >
                 Clear filters
@@ -273,6 +346,7 @@ function Games({ data }: { data: View & { serverClock: ServerClock } }) {
                     key={game.id}
                     game={game}
                     next={game.id === nextId}
+                    filters={filters}
                     timeZone={data.timeZone}
                     today={today}
                     team={oneTeam ? undefined : logo.get(game.team_id)}
@@ -296,7 +370,38 @@ function Games({ data }: { data: View & { serverClock: ServerClock } }) {
           onClose={() => setAdding(false)}
         />
       )}
-    </>
+    </div>
+  );
+}
+
+function Range({
+  label,
+  value,
+  active,
+  onSelect,
+}: {
+  label: string;
+  value: number;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  const id = useId();
+  const ref = useChangeMotion<HTMLSpanElement>(value, "count");
+  return (
+    <Button
+      aria-label={label}
+      aria-describedby={id}
+      aria-pressed={active}
+      onClick={onSelect}
+    >
+      {label}
+      <span className="game-total" ref={ref} aria-hidden>
+        {value.toLocaleString("en-US")}
+      </span>
+      <span id={id} className="sr-only">
+        {counted(value, "game")}
+      </span>
+    </Button>
   );
 }
 
@@ -316,6 +421,7 @@ const crestOf = (team: TeamRef | undefined, name: string) => ({
 });
 
 function GameRow({
+  filters,
   game,
   next,
   timeZone,
@@ -323,6 +429,7 @@ function GameRow({
   team,
   opponent,
 }: {
+  filters: Search;
   game: Game;
   next: boolean;
   timeZone: string;
@@ -344,15 +451,16 @@ function GameRow({
   const official = game.result_source === "league" || game.kind === "scrimmage";
   const { goals_for: ours, goals_against: theirs } = game;
   const scored = !practice && ours !== null && theirs !== null;
+  const rink = game.rink.trim();
   const meta = [
     clock(game.starts_at, timeZone),
-    ...[game.rink.trim(), lockerRoomName(game.locker_room)].filter(Boolean),
     !practice && note ? note : "",
     scored && !calledOff && !official ? "Unofficial" : "",
-    team?.name ?? "",
   ].filter(Boolean);
+  const room = lockerRoomName(game.locker_room);
   return (
     <ListRow
+      tour={next ? "office-next-game" : undefined}
       className={[
         next ? "list-row--next" : "",
         calledOff ? "list-row--cancelled" : "",
@@ -368,12 +476,36 @@ function GameRow({
           <span className="sr-only"> {dayLabel(game.starts_at, timeZone)}</span>
         </>
       }
-      meta={meta.join(" · ")}
+      meta={
+        <>
+          {team && (
+            <span className="game-club">
+              {team.name}
+              <span> · </span>
+            </span>
+          )}
+          <span className="game-place">
+            {meta.join(" · ")}
+            {rink && (
+              <span className="game-venue">
+                <span> · </span>
+                {rink}
+              </span>
+            )}
+            {room && (
+              <span className="game-room">
+                <span> · </span>
+                {room}
+              </span>
+            )}
+          </span>
+        </>
+      }
       open={
         <Link
           to="/games/$gameId"
           params={{ gameId: game.id }}
-          search={scopedSearch({}, guild)}
+          search={gameSearch(filters, guild)}
         />
       }
       lead={
@@ -419,21 +551,27 @@ function AddGame({
   initialTeam: string;
   onClose: () => void;
 }) {
-  const write = useWrite(guild, data.csrf, "team");
+  const write = useScheduleWrite(guild, data.csrf, "team-games");
   return (
     <Modal
       title="Add game"
+      className="office-game-dialog"
       onClose={onClose}
       busy={write.isPending}
       footer={
-        <Button
-          type="submit"
-          form="add-game"
-          variant="primary"
-          disabled={write.isPending}
-        >
-          Add game
-        </Button>
+        <>
+          <Button disabled={write.isPending} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="add-game"
+            variant="primary"
+            disabled={write.isPending}
+          >
+            Add game
+          </Button>
+        </>
       }
     >
       <AddGameForm
