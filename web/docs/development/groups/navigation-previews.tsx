@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Previews } from "../catalog";
 import GameTour from "../examples/GameTour";
+import JerseyOrder from "../examples/JerseyOrder";
 import LineNotes from "../examples/LineNotes";
 import LineupActions from "../examples/LineupActions";
 import RinkDoors from "../examples/RinkDoors";
+import RinkWalk from "../examples/RinkWalk";
 import SeasonGames from "../examples/SeasonGames";
 import TeamFrame from "../examples/TeamFrame";
 import TeamNote from "../examples/TeamNote";
@@ -48,6 +50,8 @@ function FramePreview() {
 }
 
 export const previews = {
+  "RinkWalk.tsx": RinkWalk,
+  "JerseyOrder.tsx": JerseyOrder,
   "TeamNote.tsx": TeamNote,
   "TeamFrame.tsx": FramePreview,
   "LineupActions.tsx": LineupActions,

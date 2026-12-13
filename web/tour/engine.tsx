@@ -10,6 +10,15 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { follow } from "../../packages/ui/src/tour-follow";
+import { pageEnv } from "../../packages/ui/src/tour-page-env";
+import {
+  ACROSS_MIN,
+  type Box,
+  DOCK_WIDTH,
+  type Placement,
+  placeCard,
+} from "../../packages/ui/src/tour-place";
 import { TOUR_COPY } from "../../src/copy";
 import {
   onPage,
@@ -20,7 +29,6 @@ import {
 import type { Search } from "../router";
 import { Button, IconButton } from "../ui";
 import { DIALOG, over as dialogOver, POPUP, target } from "./anchors";
-import { follow } from "./follow";
 import {
   arrival,
   canGoBack,
@@ -32,14 +40,6 @@ import {
   type TourState,
   tourReducer,
 } from "./machine";
-import { pageEnv } from "./page-env";
-import {
-  ACROSS_MIN,
-  type Box,
-  DOCK_WIDTH,
-  type Placement,
-  placeCard,
-} from "./place";
 import { matches } from "./plan";
 
 /** How long a step waits for its anchor, or for its page, before it is skipped. */

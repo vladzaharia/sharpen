@@ -1,4 +1,11 @@
-import { AppNav, Button, Frame, FrameHeader, FramePage } from "@sharpen/ui";
+import {
+  AppNav,
+  Button,
+  Frame,
+  FrameHeader,
+  FramePage,
+  PageHeading,
+} from "@sharpen/ui";
 import { useState } from "react";
 
 export default function TeamFrame({ onExit }: { onExit: () => void }) {
@@ -28,7 +35,7 @@ export default function TeamFrame({ onExit }: { onExit: () => void }) {
     >
       <FramePage>
         <div className="app-content">
-          <h1>{page}</h1>
+          <PageHeading title={page} />
           <p>{page === "Lineup" ? "Sam at center" : "Kim brings pucks"}</p>
         </div>
       </FramePage>

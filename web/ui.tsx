@@ -43,6 +43,7 @@ export {
   Modal,
   Notice,
   Options,
+  PageHeading,
   Pagination,
   Panel,
   Pending,
@@ -56,27 +57,6 @@ export {
   type Tone,
   toast,
 } from "../packages/ui/src";
-
-export function PageHeading({
-  title,
-  leading,
-  children,
-}: {
-  title: string;
-  /** A logo or picture that names the page's subject. */
-  leading?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <header className="page-heading">
-      <h1 className={leading ? "logo-name" : undefined}>
-        {leading}
-        {title}
-      </h1>
-      {children && <div className="actions">{children}</div>}
-    </header>
-  );
-}
 
 /** The linked mark and wordmark in an app shell's menu. */
 export function Brand({

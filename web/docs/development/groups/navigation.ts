@@ -32,6 +32,8 @@ export const examples = [
       FrameHeader:
         "Native header props. Keep the app identity and navigation together.",
       FramePage: "Native div props. The default id is app-content.",
+      PageHeading:
+        "Set title and, when it helps identify the subject, leading. The page actions wrap after the heading.",
       AppNav:
         'label and children. Indicate the current page with aria-current="page".',
     },
@@ -107,6 +109,36 @@ export const examples = [
         "Pass ancestor links as children and current for the last item. Supply label to name the navigation.",
       Pagination:
         "Pass page, pageCount and an optional label. Supply onPageChange for local updates or href as a function from a page number to a URL.",
+    },
+  },
+  {
+    id: "order-jersey",
+    title: "Multi-step form",
+    file: "JerseyOrder.tsx",
+    usage:
+      "Give each step stable fields. Keep jersey numbers as text so 00 survives review.",
+    api: {
+      Wizard:
+        "Pass label, steps, a finish button label and onComplete for the final FormData. Back preserves prior values. Supply busy while saving, back and next to translate, or onStepChange for one-based progress.",
+    },
+    types: {
+      WizardStep:
+        "Each step has a unique id, a label and children. Set disabled to block progression during a check.",
+    },
+  },
+  {
+    id: "rink-walk",
+    title: "Guided tour",
+    file: "RinkWalk.tsx",
+    usage:
+      "Mount a tour beside visible controls. Moving between stops leaves the controls unchanged.",
+    api: {
+      GuidedTour:
+        "Supply steps, a one-based current position, onStepChange, a returnFocus ref and onClose. Unmount when closed. onClose receives true only when the last step is completed. Use labels to translate actions and position.",
+    },
+    types: {
+      TourStep:
+        "Provide a target ref and a title. Add content for a short instruction.",
     },
   },
 ] as const satisfies readonly Example[];
