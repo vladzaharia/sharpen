@@ -1,5 +1,12 @@
-import { type MouseEvent, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type FocusEvent,
+  type MouseEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import type { Search } from "../../router";
+import { focusAfterDialog } from "../../ui";
 
 type Position = {
   scope: string;
@@ -47,6 +54,23 @@ export function useCalendarReturn(
 ) {
   const root = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
+  const focused = useRef<HTMLElement | null>(null);
+  function track(event: FocusEvent<HTMLDivElement>) {
+    // Portals carry the sheet's focus through React, but are outside the list.
+    if (event.currentTarget.contains(event.target))
+      focused.current = getRow(event.target) ? event.target : null;
+  }
+  useEffect(() => {
+    if (!focused.current || focused.current.isConnected) return;
+    focused.current = null;
+    if (document.activeElement === document.body)
+      return focusAfterDialog(
+        () =>
+          root.current?.querySelector<HTMLElement>(
+            "[data-day][aria-pressed=true]",
+          ) ?? null,
+      );
+  });
   const scope = JSON.stringify([location.pathname, guild, teamId, selection]);
   function save(event: MouseEvent) {
     if (
@@ -118,5 +142,5 @@ export function useCalendarReturn(
     });
     return () => cancelAnimationFrame(frame);
   }, [scope, busy]);
-  return { ref: root, onClickCapture: save };
+  return { ref: root, onClickCapture: save, onFocusCapture: track };
 }

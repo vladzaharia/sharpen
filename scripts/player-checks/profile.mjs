@@ -373,10 +373,10 @@ export default async function ({ browser, origin, output }) {
         fullPage: true,
       });
       if (kind === "empty") {
-        await page.getByRole("link", { name: "View schedule" }).click();
+        await page.getByRole("link", { name: "View calendar" }).click();
         await page.waitForURL(playerUrl(origin, "/schedule"));
         await page
-          .getByRole("heading", { name: "Schedule", exact: true })
+          .getByRole("heading", { name: "Calendar", exact: true })
           .waitFor();
       }
       assert.deepEqual(errors, []);

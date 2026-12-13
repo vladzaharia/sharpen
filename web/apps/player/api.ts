@@ -108,6 +108,9 @@ export type ScheduleParams = {
 export const scheduleQuery = (guild: string, params: ScheduleParams = {}) =>
   queryOptions({
     queryKey: [...root(guild), "schedule", params],
+    // A different month reuses this mounted observer. Revalidate its grants
+    // even if we visited it recently and it is still in the query cache.
+    staleTime: 0,
     queryFn: (query) =>
       get<Read<PlayerSchedule>>("/api/player/schedule", {
         guild,
@@ -125,6 +128,7 @@ export const iceQuery = (
 ) =>
   queryOptions({
     queryKey: [...root(guild), "ice", { from, to }],
+    staleTime: 0,
     queryFn: (query) =>
       get<Read<PlayerIce>>("/api/player/ice", {
         guild,
@@ -230,7 +234,11 @@ export type Actions = {
     result: { passed: true };
   };
   "event-answer": {
-    body: { eventId: string; answer: AnswerStatus };
+    body: {
+      eventId: string;
+      answer: AnswerStatus;
+      expectedVersion?: number | null;
+    };
     result: {
       answer: {
         eventId: string;

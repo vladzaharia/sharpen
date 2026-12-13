@@ -312,7 +312,9 @@ function FilterSheet(props: Props & { close: () => void }) {
             >
               <ArrowLeft size={18} aria-hidden />
             </IconButton>
-            <h2>{sections[group]}</h2>
+            <span className="display" aria-hidden>
+              {sections[group]}
+            </span>
           </div>
         )
       }

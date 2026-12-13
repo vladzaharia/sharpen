@@ -299,11 +299,12 @@ export default async function ({ browser, origin, output }) {
       await header.locator(".app-identity .jersey-disc").textContent(),
       numeral,
     );
-    assert.equal(await ice.locator(".jersey-disc").textContent(), numeral);
+    // A published slot puts the rink diagram in place of a second jersey.
+    assert.equal(await ice.locator(".jersey-disc").count(), 0);
     assert.equal(await header.getByRole("link", { name: "Rally" }).count(), 0);
     assert.deepEqual(await dock.getByRole("link").allTextContents(), [
       "Home",
-      "Schedule",
+      "Calendar",
       "Games",
       "Sharpening",
       "Profile",
@@ -374,6 +375,9 @@ export default async function ({ browser, origin, output }) {
     assert.deepEqual(await page.locator(".game-hero").boundingBox(), screen);
     await page.screenshot({ path: `${output}/player-dock-${width}.png` });
     if (width === 320) {
+      home.hero.lineup = null;
+      await page.reload({ waitUntil: "domcontentloaded" });
+      assert.equal(await ice.locator(".jersey-disc").textContent(), numeral);
       // A failed identity read still leaves the game's own actions usable.
       // Mounting the lineup must not prompt another profile read.
       let requests = 0;

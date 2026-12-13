@@ -94,6 +94,11 @@
     color: var(--accent);
     text-decoration: none;
   }
+  .calendar-action .button[data-reply] {
+    background: var(--selected);
+    color: var(--ink);
+    border-color: var(--accent);
+  }
   .calendar-action .button[data-late] {
     color: var(--warning);
   }
@@ -126,6 +131,9 @@
     block-size: 1em;
   }
   @media (hover: hover) {
+    .calendar-action .button[data-reply]:hover {
+      background: var(--selected-hover);
+    }
     .calendar-link > :is(a, button):hover strong {
       color: var(--accent);
     }

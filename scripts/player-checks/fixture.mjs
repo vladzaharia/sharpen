@@ -259,6 +259,8 @@ export function eventFixtures(startsAt, answers = {}) {
     return {
       id,
       teamId: "t1",
+      teamName: "Blue Team",
+      myAnswerVersion: answer ? 0 : null,
       title,
       startsAt: startsAt[id],
       endsAt: startsAt[id] + HOUR,
@@ -425,6 +427,8 @@ export function schedulePayload({
         event: {
           id: `e-${date}`,
           teamId: "t1",
+          teamName: "Blue Team",
+          myAnswerVersion: null,
           title: "Team dinner",
           startsAt: at(date, "18:30"),
           endsAt: at(date, "20:00"),
@@ -491,6 +495,7 @@ export function schedulePayload({
   return {
     from: start.toString(),
     to: end.toString(),
+    teams: !ask || ask.includes("game") || ask.includes("event") ? teams : [],
     items,
     arenas: ice
       ? rinks.map((rink) => ({
@@ -1291,12 +1296,31 @@ export async function mockPlayer(page, origin, initial = {}) {
           ...base,
           operator: false,
           settings: false,
-          enabledModules: ["team", "sharpening"],
+          enabledModules: state.enabledModules ?? [
+            "team",
+            "sharpening",
+            "stick-puck",
+          ],
+          timeZone: zone,
           server: { id: guildId, name: "Ice Owls", icon: serverIcon },
           profile: {
             discord_id: "200000000000000001",
             name: "Kim",
             display_name: "Kim",
+            person: {
+              id: "p1",
+              name: "Kim",
+              number: "19",
+              team_override: null,
+            },
+            team: null,
+            registered_at: PINNED_NOW,
+            current_hollow: null,
+            preferred_hollow: null,
+            avatar: null,
+            reservations: [],
+            history: [],
+            used_hollows: [],
             ...state.profileExtra,
           },
           equipment: { epoch: 0, cyclesPerBlade: 6 },
@@ -1487,7 +1511,10 @@ export async function mockPlayer(page, origin, initial = {}) {
         json: {
           ...base,
           ...read,
-          items: state.empty ? [] : read.items,
+          items: state.empty
+            ? []
+            : lateShown(state, answered(state, read.items)),
+          teams: state.calendarTeams ?? read.teams,
         },
       });
     }

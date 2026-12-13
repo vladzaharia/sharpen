@@ -3,15 +3,24 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
+  Navigate,
+  useSearch,
 } from "@tanstack/react-router";
 import { type ComponentType, lazy } from "react";
+import { moduleOn } from "../src/core/module-registry";
 import { embedded } from "./client";
 import { hostRewrite, installedWindow } from "./hosts";
 import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated } from "./sharpening-gate";
 import { Crashed } from "./ui";
-import { NotFound, Workspace, WorkspacePending } from "./workspace";
+import {
+  NotFound,
+  scopedSearch,
+  useWorkspace,
+  Workspace,
+  WorkspacePending,
+} from "./workspace";
 
 export type Search = Record<string, string | undefined>;
 const root = createRootRoute({
@@ -200,12 +209,45 @@ const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
   path: P,
   load: () => Promise<Record<string, unknown>>,
   name: string,
-) =>
-  createRoute({
+) => {
+  const needsTeam = [
+    playerPaths.games,
+    playerPaths.game,
+    playerPaths.rules,
+    playerPaths.person,
+    playerPaths.settings,
+  ].some((route) => route === path);
+  return createRoute({
     getParentRoute: () => root,
     path,
-    component: lazyRouteComponent(load as never, name as never),
+    component: lazyRouteComponent(async () => {
+      const Page = (await load())[name] as ComponentType;
+      return {
+        default: function PlayerRoute() {
+          const scope = useWorkspace();
+          const search = useSearch({ strict: false });
+          if (
+            (needsTeam && !moduleOn(scope, "team")) ||
+            (path === playerPaths.sharpening && !moduleOn(scope, "sharpening"))
+          ) {
+            return (
+              <Navigate
+                replace
+                to={
+                  path === playerPaths.settings
+                    ? playerPaths.profile
+                    : playerPaths.schedule
+                }
+                search={scopedSearch(search, scope.guild)}
+              />
+            );
+          }
+          return <Page />;
+        },
+      };
+    }),
   });
+};
 const playerHome = playerRoute(
   playerPaths.home,
   () => import("./apps/player/home"),

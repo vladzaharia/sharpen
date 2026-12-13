@@ -67,7 +67,7 @@
   }
   @media (max-width: 29rem) {
     [data-app="player"] .app-header:has(.player-header__rules) {
-      gap: 4px;
+      gap: 2px;
     }
     [data-app="player"] .app-header:has(> .icon-button:first-child) {
       padding-inline: max(7px, env(safe-area-inset-left))

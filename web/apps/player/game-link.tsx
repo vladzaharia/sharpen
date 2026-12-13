@@ -20,7 +20,7 @@ export function useGameBack(gameId?: string) {
   );
   const { to } = destination;
   useEffect(() => {
-    if (!gameId) return;
+    if (!gameId || to === playerPaths.schedule) return;
     returning = undefined;
     return () => {
       returning = { guild, to, gameId };

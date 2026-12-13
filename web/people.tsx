@@ -337,8 +337,10 @@ function PeopleList({
 
 export function PlayerProfile({
   selfOnly = false,
+  memberApp = false,
 }: {
   selfOnly?: boolean;
+  memberApp?: boolean;
 } = {}) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -346,7 +348,12 @@ export function PlayerProfile({
   return (
     <QueryContent query={useQuery(profileQuery(guild, id))}>
       {(data) => (
-        <ProfileView key={data.profile.discord_id} data={data} self={!id} />
+        <ProfileView
+          key={data.profile.discord_id}
+          data={data}
+          self={!id}
+          memberApp={memberApp}
+        />
       )}
     </QueryContent>
   );
@@ -363,7 +370,15 @@ function reservationStatus(
   return undefined;
 }
 
-function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
+function ProfileView({
+  data,
+  self,
+  memberApp,
+}: {
+  data: ProfileContext;
+  self: boolean;
+  memberApp: boolean;
+}) {
   const { profile, guildId, hollows } = data;
   const search = useSearch({ strict: false });
   const [mode, setMode] = useState<"edit" | "hollow" | "sharpen">();
@@ -385,7 +400,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
   return (
     <>
       <PageHeading title={self ? MY_PROFILE : "Player profile"}>
-        {data.operator && sharpening && (
+        {!memberApp && data.operator && sharpening && (
           <Link
             className="button button--secondary desktop-only"
             to="/labels"
@@ -422,22 +437,24 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
           )}
           {pending && <Notice tone="warning">{CHANGE_RULE}</Notice>}
         </section>
-        {self && (data.positions || data.discipline) && (
-          <div className="profile-sections">
-            {data.positions && (
-              <PositionsPanel
-                data={data}
-                kind={data.positions.kind}
-                ranking={data.positions.ranking}
-              />
-            )}
-            {data.discipline && (
-              <DisciplinePanel
-                data={{ ...data, discipline: data.discipline }}
-              />
-            )}
-          </div>
-        )}
+        {self &&
+          moduleOn(data, "team") &&
+          (data.positions || data.discipline) && (
+            <div className="profile-sections">
+              {data.positions && (
+                <PositionsPanel
+                  data={data}
+                  kind={data.positions.kind}
+                  ranking={data.positions.ranking}
+                />
+              )}
+              {data.discipline && (
+                <DisciplinePanel
+                  data={{ ...data, discipline: data.discipline }}
+                />
+              )}
+            </div>
+          )}
         {sharpening && (
           <div className="profile-sections">
             <Panel title="Reservations">
@@ -560,7 +577,9 @@ function EditProfile({
     profile.team?.id || (profile.person.team_override ? OTHER : ""),
   );
   const write = useWrite(guildId, data.csrf, true);
-  const canReadPhone = data.manager && moduleOn(data, "team");
+  const teamOn = moduleOn(data, "team");
+  const sharpening = moduleOn(data, "sharpening");
+  const canReadPhone = data.manager && teamOn;
   const phone = useQuery({
     ...personPhoneQuery(guildId, profile.person.id),
     enabled: canReadPhone,
@@ -589,11 +608,13 @@ function EditProfile({
         profileId: profile.discord_id,
         name: fields.get("name"),
         number: fields.get("number"),
-        team:
-          team === OTHER
+        team: !teamOn
+          ? profile.person.team_override || profile.team_name || "Independent"
+          : team === OTHER
             ? fields.get("teamOverride")
             : teams.find((t) => t.id === team)?.name || "Independent",
-        preferredHollow: profile.registered_at ? undefined : preferred,
+        preferredHollow:
+          profile.registered_at || !sharpening ? undefined : preferred,
       });
       onSaved("Profile saved.");
     } catch {}
@@ -634,18 +655,20 @@ function EditProfile({
                   required
                 />
               </Field>
-              <SelectField
-                label="Team"
-                value={team}
-                onValueChange={setTeam}
-                empty="Independent"
-                options={[
-                  ...teams.map((t) => ({ value: t.id, label: t.name })),
-                  { value: OTHER, label: "Other" },
-                ]}
-              />
+              {teamOn && (
+                <SelectField
+                  label="Team"
+                  value={team}
+                  onValueChange={setTeam}
+                  empty="Independent"
+                  options={[
+                    ...teams.map((t) => ({ value: t.id, label: t.name })),
+                    { value: OTHER, label: "Other" },
+                  ]}
+                />
+              )}
             </div>
-            {team === OTHER && (
+            {teamOn && team === OTHER && (
               <Field label="Team name">
                 <input
                   name="teamOverride"
@@ -655,7 +678,7 @@ function EditProfile({
                 />
               </Field>
             )}
-            {!profile.registered_at && (
+            {sharpening && !profile.registered_at && (
               <HollowSelect
                 label="Hollow"
                 catalog={hollows}

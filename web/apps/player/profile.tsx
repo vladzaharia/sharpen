@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { Pencil, Settings } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useRef, useState } from "react";
 import {
   APPEAL_RECORD,
   APPEAL_RECORD_CONFIRM,
@@ -15,6 +15,7 @@ import {
   POSITION_NAMES,
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
+import { moduleOn } from "../../../src/core/module-registry";
 import { Crest, countRoll, IceSheet, JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
 import { dateLabel } from "../../team/format";
@@ -530,7 +531,7 @@ function Body(
                       }
                       search={playerSearch(guild)}
                     >
-                      {self.teams.length ? "Upcoming games" : "View schedule"}
+                      {self.teams.length ? "Upcoming games" : "View calendar"}
                     </Link>
                   ) : undefined
                 }
@@ -610,11 +611,21 @@ function Theirs({ id }: { id: string }) {
   );
 }
 
+const PersonalProfile = lazy(async () => ({
+  default: (await import("../../people")).PlayerProfile,
+}));
 export function ProfilePage() {
+  const teamOn = moduleOn(useWorkspace(), "team");
   const { personId } = useParams({ strict: false }) as { personId?: string };
   return (
     <PlayerApp title={personId ? "Player" : "Profile"} customHeading>
-      {personId ? <Theirs id={personId} /> : <Mine />}
+      {!teamOn ? (
+        <PersonalProfile selfOnly memberApp />
+      ) : personId ? (
+        <Theirs id={personId} />
+      ) : (
+        <Mine />
+      )}
     </PlayerApp>
   );
 }
