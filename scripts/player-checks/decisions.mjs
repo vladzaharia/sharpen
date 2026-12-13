@@ -74,6 +74,7 @@ export default async function decisions({ browser, origin, output }) {
     row.waitlist =
       state.waiting && status === "in" ? { place: 3, seat: "skater" } : null;
     detail.runningLate = status === "in";
+    if (state.waiting) row.spot = "Waiting for a place in the lineup";
     return route.fulfill({
       json: {
         answer: {
@@ -100,20 +101,48 @@ export default async function decisions({ browser, origin, output }) {
   const pending = Promise.withResolvers();
   state.hold = pending.promise;
   await page.locator(".pgame-mine").waitFor();
+  const answerBar = page.locator(".pgame-mine__bar");
+  const targets = () =>
+    answerBar.locator("label,button").evaluateAll((controls) =>
+      controls.map((el) => {
+        const box = el.getBoundingClientRect();
+        const parent = el.closest(".pgame-mine").getBoundingClientRect();
+        return [box.x - parent.x, box.y - parent.y, box.width, box.height].map(
+          Math.round,
+        );
+      }),
+    );
+  await page.evaluate(() => document.fonts.ready);
+  const before = await targets();
   await radio("In").focus();
   await page.keyboard.press("ArrowRight");
   await page.locator('.player-answer[aria-disabled="true"]').waitFor();
   assert.ok(
     await radio("Maybe").evaluate((el) => el === document.activeElement),
   );
+  assert.deepEqual(await targets(), before);
+  assert.equal(
+    await answerBar.locator("[data-sending] input").inputValue(),
+    "maybe",
+  );
+  assert.equal(await answerBar.locator(".is-chosen input").inputValue(), "in");
+  assert.equal(
+    await answerBar
+      .locator(".player-answer")
+      .evaluate((el) => getComputedStyle(el).opacity),
+    "1",
+  );
   pending.resolve();
   await page
     .locator('.player-answer[aria-disabled="false"] input[value=maybe]:checked')
     .waitFor();
+  assert.deepEqual(await targets(), before);
+  assert.equal(await answerBar.locator("[data-sending]").count(), 0);
   await page.keyboard.press("ArrowRight");
   await page
     .locator('.player-answer[aria-disabled="false"] input[value=out]:checked')
     .waitFor();
+  assert.deepEqual(await targets(), before);
   assert.deepEqual(
     state.actions.map((a) => [a.status, a.expectedVersion]),
     [
@@ -149,14 +178,32 @@ export default async function decisions({ browser, origin, output }) {
   row.previousStartsAt = null;
   row.mine = null;
   state.waiting = true;
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.reload();
+  await answerBar.waitFor();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+    return document.fonts.ready;
+  });
+  const stacked = await targets();
   await page.locator(".pgame-mine").getByText("In", { exact: true }).click();
   await page.getByText(/3rd on the skater waitlist/).waitFor();
+  await button("Running late").waitFor();
+  assert.deepEqual(
+    await targets(),
+    stacked,
+    "new context follows the answer targets",
+  );
+  await page.evaluate(() =>
+    document.documentElement.style.removeProperty("font-size"),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
   row.waitlist.place = 1;
   state.now += 21;
   await page.clock.fastForward(21000);
   await page.getByText(/1st on the skater waitlist/).waitFor();
   row.waitlist = null;
+  row.spot = null;
   state.now += 21;
   await page.clock.fastForward(21000);
   await page.getByText("Moved in.").waitFor();

@@ -70,6 +70,7 @@
     --tone-warning: #3b3022;
     --tone-error: #402422;
     --scrim: #050709ac;
+    --motion-veil: 160ms ease-out;
     --team-color: #c9fa3d;
 
     /* Keep foreground and inverse text separate from the surfaces they sit on. */
@@ -564,6 +565,11 @@
   .button--discord {
     background: #5865f2;
     color: #fff;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .button--discord {
+      transition: background-color var(--motion-veil);
+    }
   }
   .icon-button {
     flex: none;
@@ -1517,21 +1523,18 @@
     }
   }
   @media (prefers-reduced-motion: no-preference) {
+    /* Only the shade enters. The controls, focus and exit are immediate. */
     .scrim {
-      transition: opacity 160ms ease-out;
+      animation: open-shade var(--motion-veil);
     }
-    .scrim:is([data-starting-style], [data-ending-style]) {
-      opacity: 0;
+    @keyframes open-shade {
+      from {
+        opacity: 0.28;
+      }
     }
     .toast > svg,
     .notice--success > svg {
-      animation: outcome 200ms ease-out;
-    }
-    @keyframes outcome {
-      from {
-        opacity: 0.3;
-        scale: 0.8;
-      }
+      animation: nr-pop var(--motion-pop) var(--motion-ease);
     }
   }
   /* Scanner review */
@@ -2744,8 +2747,13 @@
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .choice-dialog :is([aria-current], [aria-pressed="true"]) > svg {
-      animation: nr-pop var(--motion-pop) var(--motion-ease);
+    .choice-dialog[open]::backdrop {
+      transition: opacity var(--motion-veil);
+    }
+    @starting-style {
+      .choice-dialog[open]::backdrop {
+        opacity: 0.28;
+      }
     }
   }
   .app-identity {
@@ -2912,7 +2920,9 @@
     inline-size: min(32px, 60%);
     block-size: 4px;
     background: var(--action);
-    border-radius: 0 0 4px 4px;
+    border-radius: 1px;
+    transform: var(--blade-cut);
+    pointer-events: none;
   }
   @container app-header (min-width: 64rem) {
     .app-nav {
@@ -2958,7 +2968,6 @@
       inset-block: auto 0;
       inline-size: 68%;
       background: var(--accent);
-      border-radius: 4px 4px 0 0;
     }
   }
   @media (forced-colors: active) {
@@ -3385,6 +3394,33 @@
     font-stretch: 89%;
     font-size: var(--app-name);
     letter-spacing: -0.025em;
+  }
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .entry-body .app-row .display {
+      position: relative;
+    }
+    .entry-body .app-row .display::after {
+      content: "";
+      position: absolute;
+      inset: auto auto -0.15em 0;
+      block-size: 2px;
+      inline-size: min(2rem, 80%);
+      background: var(--accent);
+      transform: var(--blade-cut);
+      transform-origin: left;
+      scale: 0 1;
+      pointer-events: none;
+    }
+    .entry-body .app-row:focus-visible .display::after {
+      scale: 1 1;
+      transition: scale var(--motion-enter) var(--motion-ease);
+    }
+    @media (hover: hover) {
+      .entry-body .app-row:hover .display::after {
+        scale: 1 1;
+        transition: scale var(--motion-enter) var(--motion-ease);
+      }
+    }
   }
   .app-row small {
     font-size: var(--text-sm);

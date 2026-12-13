@@ -256,10 +256,6 @@
 
   /* A matched roster entry and both of its choices are one reading group. */
   .claim-row {
-    display: grid;
-    grid-template-rows: 1fr;
-  }
-  .claim-row__inner {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -283,25 +279,10 @@
   .claim-row__act > * {
     flex: 1 1 6rem;
   }
-  .claim-row--leaving {
-    overflow: hidden;
-    pointer-events: none;
-  }
   @media (hover: hover) {
     .profile-last:hover .profile-last__vs,
     .profile-nx:hover .profile-nx__when b {
       text-decoration: underline;
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .claim-row--leaving {
-      animation: claim-leave var(--motion-enter) var(--motion-ease) forwards;
-    }
-    @keyframes claim-leave {
-      to {
-        grid-template-rows: 0fr;
-        opacity: 0;
-      }
     }
   }
 }

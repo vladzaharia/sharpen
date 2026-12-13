@@ -56,9 +56,6 @@ import {
   type CrestTeam,
   DayBlock,
   LineDiagram,
-  MOTION,
-  motionClass,
-  prefersReducedMotion,
   useChangeMotion,
 } from "../../brand";
 import { type Hollow, profileQuery } from "../../client";
@@ -826,6 +823,7 @@ export function GameAnswer({
     <fieldset
       className="player-answer"
       aria-disabled={pending}
+      aria-busy={pending}
       onClickCapture={(event) => {
         if (pending) event.preventDefault();
       }}
@@ -838,6 +836,7 @@ export function GameAnswer({
         label={label}
         options={ANSWER_OPTIONS}
         value={value}
+        pending={busy}
         onChange={(next) => {
           if (!pending) void answer(next as AnswerStatus);
         }}
@@ -1739,7 +1738,7 @@ export function ReserveLayer({
         required
       />
       {change && from && to ? (
-        <div key={`${from.id}-${to.id}`} className={motionClass.enter}>
+        <div key={`${from.id}-${to.id}`}>
           <HollowChange from={from} to={to} />
         </div>
       ) : null}
@@ -1801,29 +1800,25 @@ export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
   );
 }
 
-/** No thanks: Discord's decline of the reader's own open offer; the row leaves once the server says so. */
-function DeclineButton({
-  offer,
-  leaving,
-  onDeclined,
-}: {
-  offer: SharpeningOffer;
-  leaving: boolean;
-  onDeclined: (offer: SharpeningOffer) => void;
-}) {
+/** The refreshed list owns removal. Never hold a stale offer for animation. */
+function DeclineButton({ offer }: { offer: SharpeningOffer }) {
   const { isBusy, write, reload } = useWrite();
   const key = `decline:${offer.sessionId}`;
   return (
     <Button
       variant="secondary"
-      disabled={isBusy(key) || leaving}
+      disabled={isBusy(key)}
       onClick={async () => {
-        const outcome = await write(key, "offer-decline", {
-          sessionId: offer.sessionId,
-        });
-        if (outcome.ok) onDeclined(offer);
+        const outcome = await write(
+          key,
+          "offer-decline",
+          {
+            sessionId: offer.sessionId,
+          },
+          { waitForRead: true },
+        );
         // An offer that already ended leaves the list too.
-        else void reload();
+        if (!outcome.ok) void reload();
       }}
     >
       {NO_THANKS}
@@ -1835,36 +1830,17 @@ export function OfferRow({
   offer,
   now,
   timeZone,
-  leaving = false,
-  onDeclined = () => {},
-  onGone = () => {},
 }: {
   offer: SharpeningOffer;
   now: number;
   timeZone: string;
-  leaving?: boolean;
-  onDeclined?: (offer: SharpeningOffer) => void;
-  onGone?: () => void;
 }) {
-  // The row's collapse takes MOTION.enterMs; it goes when that is over.
-  const goneRef = useRef(onGone);
-  goneRef.current = onGone;
-  useEffect(() => {
-    if (!leaving) return;
-    const timer = setTimeout(() => goneRef.current(), MOTION.enterMs + 60);
-    return () => clearTimeout(timer);
-  }, [leaving]);
   return (
     <Row
       day={{ startsAt: offer.startsAt, timeZone, now }}
-      className={leaving ? "player-row--leaving" : ""}
       action={
-        <div className="player-row__buttons" inert={leaving}>
-          <DeclineButton
-            offer={offer}
-            leaving={leaving}
-            onDeclined={onDeclined}
-          />
+        <div className="player-row__buttons">
+          <DeclineButton offer={offer} />
           <ReserveButton offer={offer} />
         </div>
       }
@@ -1879,7 +1855,6 @@ export function OfferRow({
   );
 }
 
-/** Home's offers. A declined offer stays long enough to leave: it collapses, then goes. */
 export function OfferRows({
   offers,
   now,
@@ -1889,45 +1864,30 @@ export function OfferRows({
   now: number;
   timeZone: string;
 }) {
-  const [leaving, setLeaving] = useState<
-    { offer: SharpeningOffer; at: number }[]
-  >([]);
-  const gone = (id: string) =>
-    setLeaving((was) => was.filter((l) => l.offer.sessionId !== id));
-  const shown = offers.filter(
-    (offer) => !leaving.some((l) => l.offer.sessionId === offer.sessionId),
-  );
-  // A declined row keeps its place while it collapses.
-  for (const l of leaving.toSorted((a, b) => a.at - b.at))
-    shown.splice(Math.min(l.at, shown.length), 0, l.offer);
-  return shown.map((offer, index) => {
-    const out = leaving.some((l) => l.offer.sessionId === offer.sessionId);
-    return (
-      <OfferRow
-        key={offer.sessionId}
-        offer={offer}
-        now={now}
-        timeZone={timeZone}
-        leaving={out}
-        onDeclined={(declined) => {
-          if (prefersReducedMotion()) return;
-          setLeaving((was) => [...was, { offer: declined, at: index }]);
-        }}
-        onGone={() => gone(offer.sessionId)}
-      />
-    );
-  });
+  return offers.map((offer) => (
+    <OfferRow
+      key={offer.sessionId}
+      offer={offer}
+      now={now}
+      timeZone={timeZone}
+    />
+  ));
 }
 
 export function GameResult({ row }: { row: PlayerGameRow }) {
   const result = row.result;
+  const score = useChangeMotion<HTMLSpanElement>(
+    result?.score ?? undefined,
+    "count",
+  );
   const gf = result?.goalsFor;
   const ga = result?.goalsAgainst;
   const outcome =
     gf == null || ga == null || gf === ga ? "" : gf > ga ? "win" : "loss";
   return (
     <span
-      className={`player-result ${outcome ? `player-result--${outcome}` : ""} ${motionClass.pop}`}
+      ref={score}
+      className={`player-result ${outcome ? `player-result--${outcome}` : ""}`}
     >
       {row.kind === "practice"
         ? "Ended"
@@ -2014,5 +1974,3 @@ export function PlayerLoading({
     </div>
   );
 }
-
-export { motionClass };

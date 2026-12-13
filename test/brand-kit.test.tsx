@@ -97,6 +97,21 @@ describe("AnswerControl", () => {
     expect(out).toMatch(/checked=""[^>]*value="maybe"/);
     expect(out.match(/is-chosen/g)).toHaveLength(1);
   });
+  it("marks only the submitted answer and keeps the confirmed check", () => {
+    const out = html(
+      <AnswerControl
+        label="Going"
+        options={options}
+        value="in"
+        pending="out"
+        onChange={() => {}}
+      />,
+    );
+    expect(out.match(/data-sending/g)).toHaveLength(1);
+    expect(out).toMatch(/data-sending="true"[^>]*><input[^>]*value="out"/);
+    expect(out.match(/checked=""/g)).toHaveLength(1);
+    expect(out).toMatch(/checked=""[^>]*value="in"/);
+  });
   it("reports the value of the option that changed", () => {
     const onChange = vi.fn();
     const tree = AnswerControl({

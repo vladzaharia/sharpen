@@ -8,13 +8,7 @@ import {
   matchupName,
   OPPONENT_FALLBACK,
 } from "../../../src/copy";
-import {
-  Crest,
-  DayBlock,
-  gameTime,
-  JerseyDisc,
-  motionClass,
-} from "../../brand";
+import { Crest, DayBlock, gameTime, JerseyDisc } from "../../brand";
 import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
 import { Segmented } from "../../team/segmented";
@@ -494,7 +488,7 @@ function Leaders({ data }: { data: PlayerGames }) {
   return (
     <div className="player-leaders">
       {skaters.length ? (
-        <Panel className={motionClass.enter}>
+        <Panel>
           <table className="player-table">
             <thead>
               <tr>
@@ -561,7 +555,7 @@ function Leaders({ data }: { data: PlayerGames }) {
         </Panel>
       ) : null}
       {goalies.length ? (
-        <Panel className={motionClass.enter}>
+        <Panel>
           <table className="player-table player-table--goalies">
             <thead>
               <tr>

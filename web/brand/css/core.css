@@ -137,7 +137,8 @@
     z-index: -1;
     overflow: clip;
     pointer-events: none;
-    color: color-mix(in srgb, var(--ice-line) 38%, var(--ice));
+    --markings: color-mix(in srgb, var(--ice-line) 38%, var(--ice));
+    color: var(--markings);
   }
   .sport-ice svg {
     position: absolute;
@@ -146,6 +147,8 @@
     stroke-width: 1.5;
   }
   .sport-ice > svg {
+    /* Keep the ice behind the score constant through a phase change. */
+    color: var(--markings);
     inset: 0;
     margin: auto;
     inline-size: min(36%, 15.3125rem);
@@ -471,12 +474,14 @@
     background: var(--raised);
   }
   .answer-control__segment {
+    --check-size: 1.23em;
+    --check-gap: 0.45rem;
     position: relative;
     display: flex;
     flex: 1 1 5.1rem;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
+    gap: var(--check-gap);
     min-block-size: var(--control-height);
     min-inline-size: 0;
     padding: 0.45rem 0.25rem;
@@ -499,8 +504,8 @@
   }
   .answer-control .answer-control__segment > svg {
     pointer-events: none;
-    inline-size: 1.23em;
-    block-size: 1.23em;
+    inline-size: var(--check-size);
+    block-size: var(--check-size);
     stroke-width: 2.6;
   }
   .answer-control__segment:not(.is-chosen) > svg {
@@ -512,6 +517,17 @@
     border: 1px solid var(--primary-edge);
     color: var(--primary-ink);
     font-weight: 745;
+  }
+  .answer-control__segment[data-sending]::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 2px;
+    margin-inline: auto;
+    inline-size: 20%;
+    block-size: 2px;
+    background: currentColor;
+    transform: var(--blade-cut);
+    pointer-events: none;
   }
   .answer-control__segment:has(:focus-visible) {
     outline: 3px solid var(--focus);
@@ -532,13 +548,31 @@
   @media (prefers-reduced-motion: no-preference) {
     .answer-control__segment > svg path {
       stroke-dasharray: 28;
+    }
+    .answer-control__segment.is-chosen > svg path {
       transition: stroke-dashoffset var(--motion-count) var(--motion-ease);
     }
+    /* The check is already legible when confirmed. Extend only its tip. */
     .answer-control__segment:not(.is-chosen) > svg path {
-      stroke-dashoffset: 28;
+      stroke-dashoffset: -8;
+    }
+    .answer-control__segment[data-sending]::before {
+      animation: sending-answer 640ms ease-in-out infinite alternate;
+    }
+    @keyframes sending-answer {
+      from {
+        translate: -75% 0;
+      }
+      to {
+        translate: 75% 0;
+      }
     }
   }
   @media (forced-colors: active) {
+    .answer-control__segment[data-sending]::before {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
     .jersey-disc:not(.jersey-disc--blank),
     .answer-control__segment.is-chosen {
       outline: 2px solid CanvasText;

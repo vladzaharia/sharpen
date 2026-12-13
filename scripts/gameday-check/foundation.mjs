@@ -7,7 +7,7 @@ export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, guildId, game, now, logo } = h;
   const name = size[0];
 
-  // The steps track: the default follows the clock, the track fills to the step, keys move between steps.
+  // The steps track: the default follows the clock, only the active step is marked, keys move between steps.
   for (const [label, startsAt, want, states] of [
     ["soon", now + 38 * 60, "roll", ["done", "now", "next"]],
     ["later", now + 3 * HOUR, "lineup", ["now", "next", "next"]],
@@ -37,16 +37,30 @@ export async function run(h, size) {
         `${label} ${name}: a step is a full control`,
       );
     }
-    const fill = await t.page.locator(".gd-steps ol").evaluate((node) => ({
-      scale: Number.parseFloat(getComputedStyle(node, "::after").scale),
-      moves: getComputedStyle(node, "::after").transitionDuration,
-    }));
-    assert.equal(
-      fill.scale,
-      states.indexOf("now") / 2,
-      `${label}: the fill reaches the step`,
+    const cuts = await t.page.locator("[data-step]").evaluateAll((buttons) =>
+      buttons.flatMap((button) => {
+        const style = getComputedStyle(button, "::before");
+        if (style.content === "none") return [];
+        const width = Number.parseFloat(style.width);
+        return [
+          {
+            step: button.dataset.step,
+            inside: width > 0 && width < button.clientWidth,
+            centered:
+              Math.abs(
+                Number.parseFloat(style.marginLeft) -
+                  Number.parseFloat(style.marginRight),
+              ) < 0.1,
+            still: button.getAnimations({ subtree: true }).length === 0,
+          },
+        ];
+      }),
     );
-    assert.equal(fill.moves, "0s", "reduced motion: the fill does not animate");
+    assert.deepEqual(
+      cuts,
+      [{ step: want, inside: true, centered: true, still: true }],
+      `${label}: only the current step has a centered, static rule under reduced motion`,
+    );
     await noOverflow(t, `steps ${label}`);
     if (label === "soon") {
       await shot(t, "game-roll");

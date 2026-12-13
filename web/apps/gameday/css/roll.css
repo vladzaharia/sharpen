@@ -310,6 +310,7 @@
     background: var(--tone-warning);
     color: var(--warning);
   }
+  .roll-disc--sending::after,
   .roll-disc--queued::after,
   .roll-disc--held::after,
   .roll-disc--conflict::after {
@@ -325,13 +326,13 @@
     border: 2px dotted var(--warning);
   }
   @media (prefers-reduced-motion: no-preference) {
-    .roll-disc--sending .roll-disc__face {
+    .roll-disc--sending::after {
       animation: roll-sending 1s ease-in-out infinite alternate;
     }
   }
   @keyframes roll-sending {
     to {
-      opacity: 0.45;
+      scale: 1.1;
     }
   }
 }

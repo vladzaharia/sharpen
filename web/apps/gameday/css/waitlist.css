@@ -1,4 +1,4 @@
-/* The waitlist: seat rows with their moves; a queued move dims its row until the server answers. */
+/* The waitlist: seat rows with their moves; a pending move keeps the row readable. */
 @layer tokens, base, components, layout, features, print;
 @layer features {
   .gd-waitlist .gd-wait-actions {
@@ -13,12 +13,7 @@
   }
 
   .gd-waitlist .player-row.is-queued {
-    opacity: 0.6;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .gd-waitlist .player-row {
-      transition: opacity 0.15s ease;
-    }
+    outline: 1px dashed var(--line-strong);
+    outline-offset: -1px;
   }
 }

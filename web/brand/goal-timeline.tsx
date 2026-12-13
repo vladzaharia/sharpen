@@ -20,14 +20,14 @@ export function GoalTimeline({
   plain?: readonly string[];
 }) {
   const rows = goals?.length ? goals : plain;
-  const list = useChangeMotion<HTMLOListElement>(rows?.length, "receipt");
+  const count = useChangeMotion<HTMLHeadingElement>(rows?.length, "receipt");
   if (!rows?.length) return null;
   const seen = new Map<string, number>();
   return (
     <section className="goal-timeline" aria-label="Goals by period">
-      <h2>{team ? `${team} goals` : "Goals"}</h2>
+      <h2 ref={count}>{team ? `${team} goals` : "Goals"}</h2>
       {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops lists with hidden markers. */}
-      <ol ref={list} role="list">
+      <ol role="list">
         {rows.map((goal) => {
           const key = JSON.stringify(goal);
           const occurrence = (seen.get(key) ?? 0) + 1;

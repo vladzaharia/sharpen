@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { Pencil, Settings } from "lucide-react";
-import { lazy, useEffect, useRef, useState } from "react";
+import { lazy, useState } from "react";
 import {
   APPEAL_RECORD,
   APPEAL_RECORD_CONFIRM,
@@ -16,7 +16,7 @@ import {
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
-import { Crest, countRoll, IceSheet, JerseyDisc } from "../../brand";
+import { Crest, IceSheet, JerseyDisc, useChangeMotion } from "../../brand";
 import { playerPaths } from "../../routes";
 import { dateLabel } from "../../team/format";
 import { Button, ConfirmDialog, Failure, Panel } from "../../ui";
@@ -84,7 +84,7 @@ const inGoal = (person: Person, line: StatsLine) =>
     line.goalieGames > 0 &&
     line.goalieGames >= line.games);
 
-/** A number that rolls up to its value once; a value that is not a whole number just shows. */
+/** Draw the actual statistic immediately. Only a revision gets a cue. */
 function Stat({
   value,
   label,
@@ -94,19 +94,7 @@ function Stat({
   label: string;
   lit?: boolean;
 }) {
-  const node = useRef<HTMLElement>(null);
-  const before = useRef(0);
-  useEffect(() => {
-    const element = node.current;
-    if (!element) return;
-    if (/^\d+$/.test(value)) {
-      const to = Number(value);
-      const cancel = countRoll(element, to, before.current);
-      before.current = to;
-      return cancel;
-    }
-    element.textContent = value;
-  }, [value]);
+  const node = useChangeMotion<HTMLElement>(value, "count");
   return (
     <div className="profile-stat">
       <b

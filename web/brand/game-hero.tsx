@@ -95,9 +95,10 @@ function Faceoff() {
   );
 }
 
-function Ice() {
+function Ice({ phase }: { phase?: GameState }) {
+  const ref = useChangeMotion<HTMLDivElement>(phase, "ice");
   return (
-    <div className="sport-ice" aria-hidden="true">
+    <div ref={ref} className="sport-ice" aria-hidden="true">
       <div>
         <Faceoff />
         <Faceoff />
@@ -127,14 +128,13 @@ function GameReading({
 }) {
   const { top, score, struck, time, detail, label, won } = timing;
   const reading = useChangeMotion<HTMLDivElement>(
-    score ? "score" : (time ?? label),
+    score ? undefined : (time ?? label),
     "count",
   );
   const context = useChangeMotion<HTMLSpanElement>(
-    detail ?? undefined,
+    score ? undefined : (detail ?? undefined),
     "count",
   );
-  const stage = useChangeMotion<HTMLSpanElement>(top, "receipt");
   const timeText =
     time && startsAt != null ? (
       <SegmentTime
@@ -144,11 +144,7 @@ function GameReading({
     ) : null;
   return (
     <>
-      {top && (
-        <span className="game-hero__top" ref={stage}>
-          {top}
-        </span>
-      )}
+      {top && <span className="game-hero__top">{top}</span>}
       <div
         className="sport-reading"
         ref={reading}
@@ -229,7 +225,7 @@ export function GameHero(props: GameHeroProps) {
   return (
     <section className="game-hero" data-compact={compact || undefined}>
       <div className="sport-stage">
-        <Ice />
+        <Ice phase={timing?.stage} />
         <div className="sport-board" data-practice={!second || undefined}>
           <Heading
             className="sport-matchup"

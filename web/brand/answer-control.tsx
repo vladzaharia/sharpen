@@ -8,12 +8,14 @@ export function AnswerControl({
   label,
   options,
   value,
+  pending,
   onChange,
   disabled,
 }: {
   label: string;
   options: readonly [AnswerOption, AnswerOption, AnswerOption?];
   value: string | null;
+  pending?: string | null;
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
@@ -27,6 +29,7 @@ export function AnswerControl({
         return (
           <label
             htmlFor={id}
+            data-sending={option.value === pending || undefined}
             className={`answer-control__segment${chosen ? " is-chosen" : ""}`}
             key={option.value}
           >

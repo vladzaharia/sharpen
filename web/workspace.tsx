@@ -40,6 +40,7 @@ import {
   StaffServer,
 } from "./apps/shell";
 import { Crest, clubCrest } from "./brand";
+import { type ActiveRules, RuleHistory } from "./brand/motion";
 import {
   ApiError,
   activityStage,
@@ -612,16 +613,17 @@ function GamedayRedirect({
 
 /** The launcher has no server of its own: it lists every server's apps. */
 export function Workspace() {
+  const rules = useRef<ActiveRules>({});
   // The committed match, not the pending location: the old page must stay
   // inside its scope until the launcher replaces it.
   const launcher = useRouterState({
     select: (state) => state.matches.some((match) => match.routeId === "/apps"),
   });
   return (
-    <>
+    <RuleHistory value={rules}>
       <LegacyHostNotice />
       {launcher ? <Outlet /> : <WorkspaceScope />}
-    </>
+    </RuleHistory>
   );
 }
 

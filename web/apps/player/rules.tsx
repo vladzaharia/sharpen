@@ -1,7 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
-import { motionClass } from "../../brand";
 import { RuleLibrary, RuleLookup } from "../../team/rule-library";
 import { Button, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -71,10 +70,7 @@ export function RulesPage() {
             No rules found
           </PlayerEmpty>
         ) : data && entries ? (
-          <div
-            className={motionClass.enter}
-            aria-busy={read.isPlaceholderData || read.isFetching}
-          >
+          <div aria-busy={read.isPlaceholderData || read.isFetching}>
             <RuleLibrary
               groups={data.groups}
               entries={entries}
