@@ -3978,19 +3978,6 @@
     gap: 0.45rem;
     min-inline-size: 0;
   }
-  .league-game {
-    display: grid;
-    gap: 0.1rem;
-  }
-  .league-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    justify-content: flex-end;
-  }
-  .league-actions .button {
-    white-space: nowrap;
-  }
   .form-grid--one {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -5746,13 +5733,24 @@
   }
 }
 
-/* list standard: league, season (DB22) */
+/* League and season */
 @layer features {
-  @media (max-width: 34rem) {
-    .league-team-row .list-row__meta {
-      overflow: visible;
-      text-overflow: clip;
-      white-space: normal;
+  .league-desk {
+    container: league-desk / inline-size;
+  }
+  .league-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space);
+  }
+  @container league-desk (width >= 56rem) {
+    .league-columns:has(> :nth-child(2)) {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      column-gap: clamp(var(--space), 3cqi, 42px);
+    }
+    .league-columns .panel-heading {
+      min-block-size: var(--control-height);
     }
   }
 }
