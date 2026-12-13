@@ -33,6 +33,11 @@ import {
 import type { TeamEvent } from "../../../src/team/events";
 import { DayBlock } from "../../brand";
 import { ApiError, get } from "../../client";
+import {
+  type ServerClock,
+  serverNowMs,
+  useSessionClock,
+} from "../../session-clock";
 import { clock, dayLabel, zoneLabel } from "../../team/format";
 import {
   Badge,
@@ -582,18 +587,20 @@ export function useTeamEvents({
   guild,
   team,
   timeZone,
+  serverClock,
 }: {
   guild: string;
   team: string;
   timeZone: string;
+  serverClock?: ServerClock;
 }) {
   const key = eventKey(guild, team);
   const read = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => {
       const from = Math.floor(
-        Temporal.Now.zonedDateTimeISO(timeZone).startOfDay().epochMilliseconds /
-          1000,
+        zoned(serverNowMs(serverClock) / 1000, timeZone).startOfDay()
+          .epochMilliseconds / 1000,
       );
       return get<Read>("/api/gameday/bench/events", {
         guild,
@@ -635,16 +642,16 @@ export function useTeamEvents({
     read.error instanceof ApiError && read.error.status === 403
       ? read.error
       : null;
+  const now = useSessionClock([], timeZone, serverClock, true);
   const rows = useMemo(() => {
     if (denied) return [];
-    const now = Date.now() / 1000;
     return withQueued(
       read.data?.events ?? [],
       offline.ops,
       timeZone,
       team,
     ).filter((row) => row.event.endsAt >= now);
-  }, [denied, read.data, offline.ops, timeZone, team]);
+  }, [denied, read.data, offline.ops, timeZone, team, now]);
 
   const target = (id: string) => rows.find((row) => row.event.id === id)?.event;
   const review = drafts.records.find(

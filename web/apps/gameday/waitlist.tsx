@@ -75,11 +75,13 @@ const IN_KEYS = new Set(["goalies", "C", "W", "D", "any"]);
 export function WaitlistPanel({
   game,
   online,
+  frozen,
   ops,
   send,
 }: {
   game: Game;
   online: boolean;
+  frozen: boolean;
   ops: { payload: object }[];
   send: (payload: WaitlistPayload) => Promise<void>;
 }) {
@@ -108,7 +110,7 @@ export function WaitlistPanel({
       (payload) => isWaitlistPayload(payload) && payload.gameId === game.id,
     );
   const queuedFor = new Set(queued.map((payload) => payload.personId));
-  const busy = queued.length > 0 || list.isFetching;
+  const busy = frozen || queued.length > 0 || list.isFetching;
   const stamp = (id: string) => {
     const at = read.answered[id]?.at;
     return at
@@ -246,7 +248,7 @@ export function WaitlistPanel({
           </ul>
         </section>
       )}
-      {anyway && asked && (
+      {!frozen && anyway && asked && (
         <ConfirmDialog
           title={`${anyway.seat === "goalies" ? "Goalies" : "Skaters"} ${anyway.in + 1} of ${anyway.max}`}
           confirm={WAITLIST_MOVE_IN_ANYWAY}

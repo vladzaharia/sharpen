@@ -27,6 +27,7 @@ import {
 } from "react";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { ApiError } from "../../client";
+import { serverNowMs } from "../../session-clock";
 import { plural } from "../../team/format";
 import {
   Button,
@@ -64,7 +65,7 @@ import {
 } from "./ops";
 import { RallyQueues, useRallyQueues } from "./queues";
 import { RollCall } from "./roll-call";
-import { defaultStep, type GameStep, isGameStep } from "./steps";
+import { defaultStep, type GameStep, isGameStep, useGameTime } from "./steps";
 import { useTeam } from "./team";
 
 // Every stylesheet in css/ and the kit's own load with the app, as links: the page's policy allows no inline style.
@@ -275,7 +276,9 @@ export function OpenGame({
   const client = useQueryClient();
   const navigate = useNavigate();
   const asked = (search as { tab?: unknown }).tab;
-  const [opened] = useState(() => Date.now());
+  // Stay on the step the captain opened. Home and each step's controls keep ticking.
+  const [opened] = useState(() => serverNowMs(game.serverClock));
+  const time = useGameTime(game);
   const step: GameStep = isGameStep(asked) ? asked : defaultStep(game, opened);
   const setStep = useCallback(
     (next: GameStep) => {
@@ -437,6 +440,7 @@ export function OpenGame({
   const count = ops.length;
   const props: ScreenProps = {
     home: Boolean(renderHome),
+    time,
     game,
     guild,
     online,

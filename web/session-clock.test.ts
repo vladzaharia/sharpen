@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   nextRinkDay,
+  serverNowMs,
   sessionClockTime,
   sessionStamp,
   sessionWhen,
@@ -66,6 +67,30 @@ describe("Rink session clock", () => {
     expect(after.now).toBe(serverSeconds + 300);
     expect(after.wakeAtMs).toBe(reply.serverClock.receivedAtMs + 900000);
   });
+  it.each([-3600, 0, 3600])(
+    "uses the same second for a countdown and a press with a device offset of %i s",
+    (offset) => {
+      const serverSeconds = seconds("2030-01-03T04:52:00Z");
+      const receivedAtMs = (serverSeconds + offset) * 1000 + 812;
+      const sample = { serverSeconds, receivedAtMs };
+      const cutoff = serverSeconds + 8 * 60;
+      const pressAt = receivedAtMs + 8 * 60_000;
+      expect(serverNowMs(sample, pressAt - 1)).toBe(cutoff * 1000 - 1);
+      expect(serverNowMs(sample, pressAt)).toBe(cutoff * 1000);
+      expect(
+        sessionClockTime([], pressAt - 1, undefined, sample, "seconds"),
+      ).toEqual({
+        now: cutoff - 0.001,
+        wakeAtMs: pressAt,
+      });
+      expect(
+        sessionClockTime([], receivedAtMs - 1000, undefined, sample, "seconds"),
+      ).toEqual({
+        now: serverSeconds,
+        wakeAtMs: receivedAtMs + 1000,
+      });
+    },
+  );
   it("wakes at server midnight, or earlier at a minute or game boundary", () => {
     const zone = "America/New_York";
     const serverSeconds = seconds("2026-11-01T23:58:45-05:00");

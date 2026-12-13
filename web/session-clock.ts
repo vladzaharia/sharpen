@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { clock, gameDateTime, gameDay } from "../src/core/game-clock";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
+import { type ServerClock, serverNowMs } from "./server-clock";
+
+export { type ServerClock, serverNowMs, withServerClock } from "./server-clock";
 
 /** A rink's next calendar day can be 23 or 25 hours away. */
 export function nextRinkDay(now: number, zone = DEFAULT_TIMEZONE) {
@@ -12,30 +15,17 @@ export function nextRinkDay(now: number, zone = DEFAULT_TIMEZONE) {
 }
 
 type Session = { startsAt: number; endsAt?: number; cancelled?: boolean };
-export type ServerClock = { serverSeconds: number; receivedAtMs: number };
-
-/** Stamp the read once. Later local cache edits must not restart a cooldown. */
-export function withServerClock<T extends { now: number }>(data: T) {
-  return {
-    ...data,
-    serverClock: { serverSeconds: data.now, receivedAtMs: Date.now() },
-  };
-}
 
 export function sessionClockTime(
   sessions: Session[],
   localMs: number,
   zone = DEFAULT_TIMEZONE,
   sample?: ServerClock,
-  tickMinutes = false,
+  tick: boolean | "seconds" = false,
 ) {
-  const offset =
-    sample && Number.isFinite(sample.serverSeconds)
-      ? sample.serverSeconds * 1000 - sample.receivedAtMs
-      : 0;
-  // A read may have arrived since the component's last tick.
-  const now =
-    (Math.max(localMs, sample?.receivedAtMs ?? localMs) + offset) / 1000;
+  const nowMs = serverNowMs(sample, localMs);
+  const now = nowMs / 1000;
+  const interval = tick === "seconds" ? 1 : 60;
   const next = sessions.reduce(
     (next, session) => {
       if (session.cancelled) return next;
@@ -44,16 +34,18 @@ export function sessionClockTime(
         next = Math.min(next, session.endsAt);
       return next;
     },
-    tickMinutes ? (Math.floor(now / 60) + 1) * 60 : nextRinkDay(now, zone),
+    tick ? (Math.floor(now / interval) + 1) * interval : nextRinkDay(now, zone),
   );
-  return { now, wakeAtMs: next * 1000 - offset };
+  // A new read can arrive between ticks. Count the wait from that receipt.
+  const from = Math.max(localMs, sample?.receivedAtMs ?? localMs);
+  return { now, wakeAtMs: from + next * 1000 - nowMs };
 }
 
 export function useSessionClock(
   sessions: Session[],
   zone = DEFAULT_TIMEZONE,
   sample?: ServerClock,
-  tickMinutes = false,
+  tick: boolean | "seconds" = false,
 ) {
   const [localMs, setLocalMs] = useState(() => Date.now());
   const { now, wakeAtMs } = sessionClockTime(
@@ -61,15 +53,17 @@ export function useSessionClock(
     localMs,
     zone,
     sample,
-    tickMinutes,
+    tick,
   );
   useEffect(() => {
     const update = () => setLocalMs(Date.now());
     const timer = window.setTimeout(update, Math.max(1, wakeAtMs - Date.now()));
     document.addEventListener("visibilitychange", update);
+    window.addEventListener("pageshow", update);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", update);
+      window.removeEventListener("pageshow", update);
     };
   }, [wakeAtMs]);
   return now;

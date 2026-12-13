@@ -29,12 +29,12 @@ import {
   SUB_UP_NOW,
   SUB_WAITLIST,
 } from "../../../../src/copy";
+import { type ServerClock, serverNowMs } from "../../../session-clock";
 import { Segmented } from "../../../team/segmented";
 import { Badge, Button, Empty, Failure, Pending, Sheet } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
 import { readFailure, useGameRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
-import { useNow } from "../hero";
 import { ListFailure, ToHome } from "../home";
 import { Jersey } from "../parts";
 import { useRallyQueues } from "../queues";
@@ -43,6 +43,7 @@ import {
   askWindow,
   HeldNotice,
   UnclaimedSubs,
+  useAskClock,
   whenWords,
 } from "../sub-parts";
 import {
@@ -76,6 +77,7 @@ export function FindSubPanel({
   team,
   gameId,
   startsAt,
+  serverClock,
   kind,
   position,
   placement,
@@ -85,6 +87,7 @@ export function FindSubPanel({
   team: string;
   gameId: string;
   startsAt: number;
+  serverClock?: ServerClock;
   kind: "skater" | "goalie";
   position: string | null;
   onClose?: () => void;
@@ -96,8 +99,11 @@ export function FindSubPanel({
   const { subs: queue } = useRallyQueues();
   const [mode, setMode] = useState<Mode>("all");
   const [busy, setBusy] = useState(false);
-  const now = Math.floor(useNow(1000) / 1000);
-  const startTime = read.data?.game?.startsAt ?? startsAt;
+  const { now, sample, startTime } = useAskClock(
+    startsAt,
+    serverClock,
+    read.data,
+  );
   const seat = (ask: AskLine) =>
     ask.kind === kind &&
     (kind === "goalie" || (ask.position ?? null) === position);
@@ -173,7 +179,8 @@ export function FindSubPanel({
   const numeral = numerals(read.data);
 
   const start = () => {
-    if (busy || starting || closed || Date.now() >= stops * 1000) return;
+    if (busy || starting || closed || serverNowMs(sample) >= stops * 1000)
+      return;
     setBusy(true);
     void queue
       .run({
@@ -488,6 +495,7 @@ export default function FindSub({ team, guild }: ViewProps) {
       team={team.id}
       gameId={gameId}
       startsAt={startsAt}
+      serverClock={read.data.serverClock}
       kind={kind}
       position={position}
     />

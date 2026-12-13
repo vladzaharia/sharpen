@@ -266,6 +266,7 @@ export function subs(
     positions: positionsOf(row.person_id),
   }));
   return {
+    now,
     ...subListView(sql, team),
     game: game
       ? {

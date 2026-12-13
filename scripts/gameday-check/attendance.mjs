@@ -63,13 +63,13 @@ export async function run(h, size) {
       t.server.revision++;
     };
     change(2);
-    await p.clock.fastForward(11_000);
+    await t.advance(11_000);
     const sam = dialog(p, "Sam Ortiz Jr");
     await button(sam, "Here").click();
     const warning = dialog(p, "Sam Ortiz Jr is suspended");
     await warning.getByText(/Game 1 of 2/i).waitFor();
     change(3);
-    await p.clock.fastForward(11_000);
+    await t.advance(11_000);
     await warning.getByText(/Game 1 of 3/i).waitFor();
     await button(warning, "Cancel").click();
     await warning.waitFor({ state: "detached" });
@@ -224,7 +224,7 @@ export async function run(h, size) {
     const g = game("g1", { startsAt: now + 18 * 3600 + 60 });
     const t = await open(size, (s) => (s.games = [g]));
     const p = t.page;
-    await p.clock.install({ time: now * 1000 });
+    await p.clock.install({ time: (now + 3600) * 1000 });
     await p.goto(`${url("/g1")}&tab=roll`);
     await p.getByText(/^Roll call opens/).waitFor();
     await allClosed(p);
@@ -232,13 +232,13 @@ export async function run(h, size) {
     await p.getByText(/^Roll call opens/).waitFor();
     await allClosed(p);
     await step(t, "roll").click();
-    await p.clock.fastForward(65_000);
+    await t.advance(65_000);
     await button(p, "Find player").click();
     await dialog(p, "Find player").waitFor();
     g.status = "cancelled";
     g.startsAt = now + 38 * 60;
     t.server.revision++;
-    await p.clock.fastForward(11_000);
+    await t.advance(11_000);
     await p.getByText("Cancelled.").waitFor();
     await allClosed(p);
     assert.equal(

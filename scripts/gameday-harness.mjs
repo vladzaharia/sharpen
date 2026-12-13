@@ -54,6 +54,7 @@ export async function open(size, setup, { hasTouch = false } = {}) {
       { timeout: 10_000 },
     );
   const server = {
+    now,
     // The waitlist of the game: see `benchSeed`; null is nobody waiting.
     bench: null,
     games: [game("g1")],
@@ -91,6 +92,7 @@ export async function open(size, setup, { hasTouch = false } = {}) {
     );
     return {
       ...found,
+      now: server.now,
       rollCall: server.rollCall ?? found.rollCall,
       attendance: [...found.attendance, ...rows],
       revision: server.revision,
@@ -167,7 +169,7 @@ export async function open(size, setup, { hasTouch = false } = {}) {
         .sort((a, b) => a.startsAt - b.startsAt);
       const live = mine.filter((item) => !calledOff(item));
       // Today is the first game when it starts within the day; the rest are upcoming.
-      const isToday = live[0] && live[0].startsAt < now + 20 * 3600;
+      const isToday = live[0] && live[0].startsAt < server.now + 20 * 3600;
       const standing = (item) => ({
         in: item.answers?.filter((a) => a.status === "in").length ?? 0,
         noReply: item.nudgeable?.length ?? 2,
@@ -186,6 +188,7 @@ export async function open(size, setup, { hasTouch = false } = {}) {
       return route.fulfill({
         json: {
           date: "2026-12-09",
+          now: server.now,
           team: { ...team, minDressed: 6 },
           teams: server.teams,
           today: isToday
@@ -225,6 +228,7 @@ export async function open(size, setup, { hasTouch = false } = {}) {
         return route.fulfill({
           json: {
             unchanged: true,
+            now: server.now,
             revision: server.revision,
             csrf: server.csrf,
             viewer: server.viewer,
@@ -807,6 +811,11 @@ export async function open(size, setup, { hasTouch = false } = {}) {
     page,
     context,
     server,
+    // A time jump advances the Worker and browser together, preserving any phone skew.
+    advance(ms) {
+      server.now += ms / 1000;
+      return page.clock.fastForward(ms);
+    },
     writes,
     benchWrites,
     written,

@@ -14,6 +14,7 @@ import {
   slotKind,
   slotTitle,
 } from "../../../src/team/lineup-slots";
+import type { ServerClock } from "../../server-clock";
 import { defaultClassify, type Outcome } from "../queue-controller";
 import type { Op } from "../queue-store";
 
@@ -23,8 +24,8 @@ export type Game = GamedaySnapshot & {
   csrf: string;
   guildId: string;
   viewer: Viewer;
-  /** Device clock when the full game, including the server's time, was read. */
-  receivedAt?: number;
+  /** Anchored on receipt of the most recent server time, even for an unchanged game. */
+  serverClock?: ServerClock;
   /** Device only: the newest revision a save or conflict answer reported; an older poll is not applied. */
   savedRevision?: number;
 };

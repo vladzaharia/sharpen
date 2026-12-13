@@ -1,18 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { startShort } from "../../../src/copy";
 import { GameHero } from "../../brand";
+import { useSessionClock } from "../../session-clock";
 import type { Game } from "./ops";
 import { readShort, subscribeShort } from "./roll-bar";
-
-/** Updates on the minute, so a countdown never goes stale on a screen that stays open. */
-export function useNow(every = 30_000) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), every);
-    return () => clearInterval(tick);
-  }, [every]);
-  return now;
-}
 
 /** The facts, score and last-hour dial all belong to this game. */
 export function Hero({
@@ -20,11 +11,17 @@ export function Hero({
 }: {
   game: Pick<
     Game,
-    "team" | "opponent" | "opponentLogo" | "startsAt" | "timeZone" | "rink"
+    | "serverClock"
+    | "team"
+    | "opponent"
+    | "opponentLogo"
+    | "startsAt"
+    | "timeZone"
+    | "rink"
   > &
     Partial<Pick<Game, "status" | "result" | "lockerRoom" | "jersey">>;
 }) {
-  const now = useNow(1000);
+  const now = useSessionClock([], game.timeZone, game.serverClock, "seconds");
   const short = useSyncExternalStore(subscribeShort, readShort);
   const result = game.result;
   const score =
@@ -39,7 +36,7 @@ export function Hero({
         logoUrl: game.opponentLogo,
       }}
       startsAt={game.startsAt}
-      now={now / 1000}
+      now={now}
       timeZone={game.timeZone}
       state={
         game.status === "cancelled" || game.status === "postponed"

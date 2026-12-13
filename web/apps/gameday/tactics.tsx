@@ -7,7 +7,6 @@ import { plural } from "../../team/format";
 import { Button } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import type { ScreenProps } from "./frame";
-import { useNow } from "./hero";
 import { FillSlot, PlayerSheet } from "./lineup";
 import {
   effectiveAnswers,
@@ -38,8 +37,7 @@ export function Tactics({
     rows.map((row) => row.slot),
     choice,
   );
-  const now = useNow();
-  const frozen = game.status !== "scheduled" || now >= game.startsAt * 1000;
+  const { beforeStart } = props.time;
   const slots = rows.flatMap((row): RinkSlot[] => {
     const position = positions.get(row.slot);
     if (!position) return [];
@@ -54,7 +52,7 @@ export function Tactics({
         number: player?.number,
         lateMinutes: arrival?.runningLateMinutes,
         runningLate: Boolean(arrival?.runningLateAt),
-        onSelect: player || !frozen ? () => onSelect(row) : undefined,
+        onSelect: player || beforeStart ? () => onSelect(row) : undefined,
       },
     ];
   });
@@ -120,8 +118,7 @@ export function RinkPanel({ props }: { props: ScreenProps }) {
     () => new Map(game.people.map((p) => [p.id, p])),
     [game.people],
   );
-  const now = useNow();
-  const frozen = game.status !== "scheduled" || now >= game.startsAt * 1000;
+  const { beforeStart, lineupOpen } = props.time;
   const all = lineup.flatMap((group) => group.rows);
   const place =
     picked &&
@@ -133,7 +130,7 @@ export function RinkPanel({ props }: { props: ScreenProps }) {
   const person = place?.personId && people.get(place.personId);
   const close = () => setPicked(null);
   const move = (from: string, to: string) => {
-    if (!frozen) void send(moveOp(game, from, to));
+    if (lineupOpen) void send(moveOp(game, from, to));
     close();
   };
   return (
@@ -149,7 +146,7 @@ export function RinkPanel({ props }: { props: ScreenProps }) {
             answers={answers}
             person={person}
             slot={place.slot}
-            frozen={frozen}
+            frozen={!lineupOpen}
             send={send}
             online={online}
             onAnswer={(status) =>
@@ -165,13 +162,13 @@ export function RinkPanel({ props }: { props: ScreenProps }) {
             onClose={close}
           />
         ) : (
-          !frozen && (
+          beforeStart && (
             <FillSlot
               game={game}
               people={people}
               lineup={lineup}
               fill={place.slot}
-              move={move}
+              move={lineupOpen ? move : undefined}
               onClose={close}
             />
           )

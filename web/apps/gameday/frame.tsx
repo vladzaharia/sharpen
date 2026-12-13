@@ -38,12 +38,19 @@ import type {
   Today,
 } from "./ops";
 import { ConflictReview } from "./review";
-import { type GameStep, STEP_PANEL_ID, STEPS, Steps } from "./steps";
+import {
+  type GameStep,
+  STEP_PANEL_ID,
+  STEPS,
+  Steps,
+  type useGameTime,
+} from "./steps";
 import { TeamSwitch } from "./team";
 
 export type ScreenProps = {
   home?: boolean;
   game: Game;
+  time: ReturnType<typeof useGameTime>;
   guild: string;
   online: boolean;
   ops: Op[];

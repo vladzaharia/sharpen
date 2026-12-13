@@ -4,13 +4,13 @@ import { lazy, type ReactNode, Suspense, useState } from "react";
 import { findWho, NO_GOALIE } from "../../../src/copy";
 import { slotKind, slotTitle } from "../../../src/team/lineup-slots";
 import { useChangeMotion } from "../../brand";
+import { serverNowMs } from "../../session-clock";
 import { Button, Pending, Sheet } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import type { ScreenProps } from "./frame";
-import { useNow } from "./hero";
 import { moveOp } from "./lineup-model";
 import type { Game } from "./ops";
-import { askingNow, askWindow } from "./sub-parts";
+import { askingNow, askWindow, useAskClock } from "./sub-parts";
 import { useSubsRead } from "./sub-queue";
 
 const FindSubPanel = lazy(() =>
@@ -92,10 +92,10 @@ function GoalieChange({
   onOpen: () => void;
 }) {
   const { data, error } = useSubsRead(game.guildId, game.teamId, game.id);
-  const now = Math.floor(useNow(1000) / 1000);
+  const { now, startTime } = useAskClock(game.startsAt, game.serverClock, data);
   const search = useSearch({ strict: false });
   const window = askWindow(
-    data?.game?.startsAt ?? game.startsAt,
+    startTime,
     now,
     game.timeZone,
     data?.game?.scheduled,
@@ -174,7 +174,7 @@ function GoalieChange({
  * open to show its outcome, and only offer a move from an actual unplaced seat. */
 export function GameChanges({ props }: { props: ScreenProps }) {
   const { game, guild, online, ops, conflicts, send } = props;
-  const now = useNow();
+  const { beforeStart, lineupOpen } = props.time;
   const [asking, setAsking] = useState(false);
   const slots = game.roster?.slots ?? [];
   const open = slots.find((s) => slotKind(s.slot) === "goal" && !s.personId);
@@ -188,16 +188,17 @@ export function GameChanges({ props }: { props: ScreenProps }) {
   );
   const name = (personId?: string | null) =>
     game.people.find((person) => person.id === personId)?.name;
-  const active = game.status === "scheduled" && now < game.startsAt * 1000;
   const moving = ops.some(
     (op) => (op.payload as { action: string }).action === "roster-move",
   );
   const blocked =
     !online ||
+    !lineupOpen ||
     moving ||
     conflicts.some((c) => c.kind === "roster" || c.kind === "answer");
   const show =
-    active && (needsGoalie || scratches.length > 0 || placements.length > 0);
+    beforeStart &&
+    (needsGoalie || scratches.length > 0 || placements.length > 0);
   return (
     <>
       {show && (
@@ -230,7 +231,7 @@ export function GameChanges({ props }: { props: ScreenProps }) {
                     disabled={blocked}
                     aria-label={`Place in goal, ${sub.name}`}
                     onClick={() => {
-                      if (Date.now() < game.startsAt * 1000)
+                      if (serverNowMs(game.serverClock) < game.startsAt * 1000)
                         void send(moveOp(game, from, open.slot));
                     }}
                   >
@@ -272,6 +273,7 @@ export function GameChanges({ props }: { props: ScreenProps }) {
             team={game.teamId}
             gameId={game.id}
             startsAt={game.startsAt}
+            serverClock={game.serverClock}
             kind="goalie"
             position={null}
           />
