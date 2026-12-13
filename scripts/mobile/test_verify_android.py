@@ -7,6 +7,7 @@ import os
 import subprocess
 from pathlib import Path
 from unittest import TestCase, mock
+from urllib.error import HTTPError
 from urllib.request import Request
 from zipfile import ZipFile
 
@@ -19,6 +20,7 @@ RELEASE = "https://github.com/vladzaharia/sharpen/releases/download/android-v1.2
 DIRECT = apk.BASE + "/android"
 ENTRY = apk.REPO + "/entry.jar"
 INDEX = apk.REPO + "/index-v2.json"
+SWITCHES = ((), ("stride",), ("rally",), ("stride", "rally"))
 
 
 def digest(data):
@@ -163,6 +165,141 @@ class VerifyAndroid(TestCase):
             ],
         )
         self.assertFalse(any(p.exists() for p in self.verified))
+
+    def switch_to_play(self, *products):
+        for app in products:
+            self.files[f"{DIRECT}/{app}.json"] = json.dumps(
+                {
+                    "channel": "play",
+                    "versionCode": CODE,
+                    "versionName": VERSION,
+                    "packageName": "here.sharpen." + app,
+                }
+            ).encode()
+
+    def publication(self):
+        paths = (
+            "android/stride.json",
+            "android/rally.json",
+            "android/SHA256SUMS",
+            "fdroid/repo/entry.jar",
+            "fdroid/repo/index-v2.json",
+        )
+        return "\n".join(
+            f"{digest(self.files[apk.BASE + '/' + path])}  {path}" for path in paths
+        )
+
+    def test_repeatable_play_flags_keep_all_release_and_pages_checks(self):
+        for play in SWITCHES:
+            with self.subTest(play=play), mock.patch.dict(self.files):
+                self.switch_to_play(*play)
+                self.requests.reset_mock()
+                self.verified.clear()
+                argv = ["verify_android.py", "--version", VERSION]
+                for app in play:
+                    argv.extend(["--play", app])
+                argv.extend(["--wait-for-pages", self.publication()])
+                with (
+                    mock.patch("sys.argv", argv),
+                    mock.patch("sys.stdout", io.StringIO()) as output,
+                ):
+                    android.main()
+                self.assertIn(self.sums.decode(), output.getvalue())
+                self.assertEqual(len(self.verified), 4)
+                self.assertCountEqual(
+                    [c.args[0] for c in self.requests.call_args_list], self.files
+                )
+
+    def test_each_product_must_use_its_expected_channel(self):
+        for observed in SWITCHES:
+            with mock.patch.dict(self.files):
+                self.switch_to_play(*observed)
+                for approved in SWITCHES:
+                    if approved == observed:
+                        continue
+                    with (
+                        self.subTest(observed=observed, approved=approved),
+                        self.assertRaisesRegex(ValueError, "feed"),
+                    ):
+                        android.verify(VERSION, approved)
+
+    def test_play_feed_refuses_installer_fields_stale_and_wrong_identities(self):
+        url = DIRECT + "/stride.json"
+        installer = json.loads(self.files[url])
+        self.switch_to_play("stride")
+        feed = json.loads(self.files[url])
+        for change in (
+            {"url": installer["url"]},
+            {"size": installer["size"]},
+            {"sha256": installer["sha256"]},
+            {"packageName": "here.sharpen.rally"},
+            {"versionName": "1.0.0"},
+            {"versionCode": CODE - 1},
+        ):
+            with (
+                self.subTest(change=change),
+                self.assertRaisesRegex(ValueError, "feed"),
+            ):
+                self.files[url] = json.dumps({**feed, **change}).encode()
+                android.verify(VERSION, ["stride"])
+
+    def test_play_handoff_cannot_hide_a_changed_direct_apk(self):
+        self.switch_to_play("rally")
+        self.files[DIRECT + "/rally-1042.apk"] = b"wrong"
+        with self.assertRaisesRegex(ValueError, "Pages download"):
+            android.verify(VERSION, ["rally"])
+
+    def test_unknown_play_choices_and_incomplete_metadata_never_download(self):
+        with self.assertRaises(ValueError):
+            android.verify(VERSION, ["other"])
+        for invalid in ("", self.publication().replace("rally.json", "other.json")):
+            with self.assertRaisesRegex(ValueError, "Pages metadata"):
+                android.verify(VERSION, published=invalid)
+        self.requests.assert_not_called()
+
+    def test_waits_only_for_the_deployed_metadata(self):
+        published = self.publication()
+        missing = DIRECT + "/stride.json"
+        attempts = []
+
+        def propagating(url, timeout):
+            if url == ENTRY and url not in attempts:
+                attempts.append(url)
+                with mock.patch.dict(self.files, {url: b"previous deployment"}):
+                    return self.open(url, timeout)
+            if url == missing and url not in attempts:
+                attempts.append(url)
+                raise HTTPError(url, 404, "Not found", {}, None)
+            return self.open(url, timeout)
+
+        self.requests.side_effect = propagating
+        with mock.patch("time.sleep") as sleep, mock.patch("sys.stdout", io.StringIO()):
+            self.assertEqual(android.verify(VERSION, published=published)[0], CODE)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertCountEqual(
+            [c.args[0] for c in self.requests.call_args_list],
+            [*self.files, ENTRY, missing],
+        )
+
+    def test_propagation_budget_is_finite_and_integrity_failures_are_final(self):
+        published = self.publication()
+        with mock.patch("time.sleep") as sleep, mock.patch("sys.stdout", io.StringIO()):
+            with (
+                mock.patch.dict(self.files, {ENTRY: b"old"}),
+                self.assertRaisesRegex(ValueError, "did not publish"),
+            ):
+                android.verify(VERSION, published=published)
+            self.assertEqual(sleep.call_count, 20)
+            sleep.reset_mock()
+            with self.assertRaisesRegex(ValueError, "feed"):
+                android.verify(VERSION, ["stride"], published=published)
+            self.repo_certificate = certificate("stride")
+            with self.assertRaisesRegex(ValueError, "signing certificate"):
+                android.verify(VERSION, published=published)
+            self.requests.side_effect = HTTPError(ENTRY, 500, "Error", {}, None)
+            with self.assertRaisesRegex(ValueError, "HTTP 500"):
+                android.verify(VERSION, published=published)
+            sleep.assert_not_called()
 
     def test_malformed_version_cannot_select_a_download(self):
         with self.assertRaises(ValueError):

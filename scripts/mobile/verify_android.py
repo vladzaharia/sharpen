@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
@@ -49,11 +50,57 @@ def fetch(url, limit=MAX_METADATA):
             data = response.read(limit + 1)
     except HTTPError as error:
         # Do not log a redirected URL with its temporary query parameters.
+        if error.code == 404:
+            raise FileNotFoundError(f"HTTP 404 for {url}") from error
         raise ValueError(f"HTTP {error.code} for {url}") from error
     except (OSError, HTTPException) as error:
         raise ValueError(f"Download failed for {url}") from error
     require(0 < len(data) <= limit, f"Unexpected file size for {url}")
     return data
+
+
+def pages_reader(checksums):
+    """Wait only for the exact metadata uploaded by this Pages deployment."""
+    if checksums is None:
+        return fetch
+    expected = {}
+    for line in checksums.splitlines():
+        digest, _, path = line.partition("  ")
+        require(re.fullmatch("[0-9a-f]{64}", digest), "Invalid Pages digest")
+        url = apk.BASE + "/" + path
+        require(url not in expected, "Duplicate Pages file")
+        expected[url] = digest
+    require(
+        set(expected)
+        == {
+            *(f"{DIRECT}/{app}.json" for app in apk.APPS),
+            DIRECT + "/SHA256SUMS",
+            apk.REPO + "/entry.jar",
+            apk.REPO + "/index-v2.json",
+        },
+        "Unexpected Pages metadata",
+    )
+    # Share ten minutes of polling across all files. A failed signature,
+    # wrong channel, APK mismatch or transport error is never retried.
+    remaining = 20
+
+    def read(url):
+        nonlocal remaining
+        digest = expected[url]
+        while True:
+            try:
+                data = fetch(url)
+            except FileNotFoundError:
+                pass
+            else:
+                if hashlib.sha256(data).hexdigest() == digest:
+                    return data
+            require(remaining, f"Pages did not publish the expected {url}")
+            remaining -= 1
+            print(f"Waiting for Pages to publish {url}", flush=True)
+            time.sleep(30)
+
+    return read
 
 
 def metadata(data):
@@ -72,8 +119,8 @@ def metadata(data):
     return value
 
 
-def signed_entry(path):
-    path.write_bytes(fetch(apk.REPO + "/entry.jar"))
+def signed_entry(path, data):
+    path.write_bytes(data)
     with ZipFile(path) as jar:
         # Only the signed index reference and its signing metadata belong here.
         names = {
@@ -115,9 +162,9 @@ def signed_entry(path):
         return metadata(jar.read("entry.json"))
 
 
-def repository(directory):
-    entry = signed_entry(directory / "entry.jar")
-    payload = fetch(apk.REPO + "/index-v2.json")
+def repository(directory, read):
+    entry = signed_entry(directory / "entry.jar", read(apk.REPO + "/entry.jar"))
+    payload = read(apk.REPO + "/index-v2.json")
     index = entry["index"]
     require(
         type(entry["version"]) is int
@@ -177,29 +224,33 @@ def verify_fdroid(package, app, path, digest, code, version):
     )
 
 
-def verify(version):
+def verify(version, play=(), *, published=None):
     apk.check_version(1, version)
+    play = frozenset(play)
+    require(play.issubset(apk.APPS), "Unknown Google Play product")
+    channels = {app: "play" if app in play else "direct" for app in apk.APPS}
+    read = pages_reader(published)
     release = RELEASE + version
     with tempfile.TemporaryDirectory() as work:
         directory = Path(work)
-        packages = repository(directory)
-        feeds = {app: metadata(fetch(f"{DIRECT}/{app}.json")) for app in apk.APPS}
+        packages = repository(directory, read)
+        feeds = {app: metadata(read(f"{DIRECT}/{app}.json")) for app in apk.APPS}
         code = feeds[apk.APPS[0]]["versionCode"]
         require(type(code) is int, "Invalid version code")
         apk.check_version(code, version)
         for app, feed in feeds.items():
             require(
-                feed["channel"] == "direct"
+                feed["channel"] == channels[app]
                 and feed["versionName"] == version
                 and type(feed["versionCode"]) is int
                 and feed["versionCode"] == code
-                and type(feed["size"]) is int,
-                f"Wrong or stale direct feed for {app}",
+                and (channels[app] == "play" or type(feed["size"]) is int),
+                f"Wrong or stale {channels[app]} feed for {app}",
             )
         sums = fetch(release + "/SHA256SUMS")
         lines = sums.splitlines()
         require(
-            fetch(DIRECT + "/SHA256SUMS") == sums
+            read(DIRECT + "/SHA256SUMS") == sums
             and len(lines) == len(apk.APPS) * len(apk.CHANNELS),
             "Missing or different release checksums",
         )
@@ -215,8 +266,12 @@ def verify(version):
                 )
                 apk.inspect(path, app, channel, code, version, True)
                 if channel == "direct":
-                    expected = apk.manifest(app, code, version, path, channel)
-                    require(feeds[app] == expected, f"Wrong direct feed for {app}")
+                    # A Play handoff only changes the update feed. The signed
+                    # direct installer must still match GitHub and Pages.
+                    expected = apk.manifest(app, code, version, path, channels[app])
+                    require(
+                        feeds[app] == expected, f"Wrong {channels[app]} feed for {app}"
+                    )
                     base = DIRECT
                 else:
                     package = packages["here.sharpen." + app]
@@ -230,19 +285,38 @@ def verify(version):
         return code, sums.decode("ascii")
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--version", required=True)
+    parser.add_argument(
+        "--play",
+        action="append",
+        choices=apk.APPS,
+        default=[],
+        help="Expect Google Play updates for this app. Repeat for both apps.",
+    )
+    parser.add_argument(
+        "--wait-for-pages",
+        metavar="CHECKSUMS",
+        help="Wait for the Pages metadata checksums from the release workflow.",
+    )
     args = parser.parse_args()
     if not os.environ.get("ANDROID_HOME"):
         parser.error("Set ANDROID_HOME to the Android SDK directory.")
     try:
-        build, checksums = verify(args.version)
+        build, checksums = verify(
+            args.version, args.play, published=args.wait_for_pages
+        )
     except (KeyError, TypeError, BadZipFile, json.JSONDecodeError) as error:
         parser.exit(1, f"Invalid Android publication metadata: {error}\n")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Android verification failed: {error}\n")
-    print(
-        f"Verified Android {args.version} (build {build}) on GitHub, direct and F-Droid"
-    )
+    print(f"Verified Android {args.version} (build {build}) on GitHub and Pages")
+    for app in apk.APPS:
+        channel = "Google Play" if app in args.play else "direct"
+        print(f"{app.title()} · {channel} update feed and F-Droid")
     print(checksums, end="")
+
+
+if __name__ == "__main__":
+    main()
