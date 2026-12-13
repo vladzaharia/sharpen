@@ -19,3 +19,4 @@ export * from "./status.js";
 export * from "./structure.js";
 export * from "./transitions.js";
 export * from "./typography.js";
+export * from "./utilities.js";

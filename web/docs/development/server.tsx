@@ -23,6 +23,7 @@ import { previews as status } from "./groups/status-previews";
 import { previews as structure } from "./groups/structure-previews";
 import { previews as transitions } from "./groups/transitions-previews";
 import { previews as typography } from "./groups/typography-previews";
+import { previews as utilities } from "./groups/utilities-previews";
 import { Guide } from "./guide";
 import { searchTerms } from "./search-terms";
 import { previews as setup } from "./setup";
@@ -59,6 +60,7 @@ const galleries = {
   editor,
   conversation,
   transitions,
+  utilities,
   hockey,
 };
 export const publicNames = Object.keys(ui);

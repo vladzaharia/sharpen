@@ -28,6 +28,7 @@ import { check as status } from "./sharpen-ui/status.mjs";
 import { check as structure } from "./sharpen-ui/structure.mjs";
 import { check as transitions } from "./sharpen-ui/transitions.mjs";
 import { check as typography } from "./sharpen-ui/typography.mjs";
+import { check as utilities } from "./sharpen-ui/utilities.mjs";
 
 const checks = {
   inputs,
@@ -50,6 +51,7 @@ const checks = {
   editor,
   conversation,
   transitions,
+  utilities,
   hockey,
 };
 const requested = new Set(process.argv.slice(2));
