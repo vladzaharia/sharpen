@@ -16,7 +16,7 @@ import { GameLinks, gameLink } from "./game-links";
 import { OpenGame } from "./gameday";
 import { Hero } from "./hero";
 import { ListFailure, Page } from "./home";
-import { arrival, type Game } from "./ops";
+import { arrival, type Game, privateGameUnavailable } from "./ops";
 import { Jersey } from "./parts";
 import { RollCall } from "./roll-call";
 import { defaultStep, type GameStep } from "./steps";
@@ -168,12 +168,7 @@ export function HomeGame({
   const search = useSearch({ strict: false });
   const gameRead = useGameRead(guild, today.id, false, true);
   const game = gameRead.data;
-  if (
-    gameRead.error &&
-    (!game ||
-      ("status" in gameRead.error &&
-        [401, 403, 404].includes(Number(gameRead.error.status))))
-  ) {
+  if (gameRead.error && (!game || privateGameUnavailable(gameRead.error))) {
     return (
       <Page>
         <ListFailure

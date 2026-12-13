@@ -23,7 +23,7 @@
   .gd-linked-events h2 {
     margin: 0;
   }
-  .gd-linked-events .calendar-body .button {
+  .calendar-body .button.gd-event-replies {
     justify-self: start;
     padding-inline: 0;
     color: var(--accent);

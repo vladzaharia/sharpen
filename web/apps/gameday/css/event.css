@@ -55,6 +55,10 @@
     padding-block: var(--space-sm);
     overflow-wrap: anywhere;
   }
+  .gd-event-options .button {
+    flex-shrink: 0;
+    min-inline-size: var(--control-height);
+  }
   .gd-event-options li + li {
     border-block-start: 1px solid var(--line);
   }

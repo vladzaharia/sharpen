@@ -1,9 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import {
-  type QueryClient,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 import {
   EVENT_ADDED,
@@ -24,7 +20,7 @@ import {
 } from "../../../src/copy";
 import type { TeamEvent } from "../../../src/team/events";
 import { DayBlock } from "../../brand";
-import { ApiError, get, workspaceKey } from "../../client";
+import { ApiError, get } from "../../client";
 import {
   type ServerClock,
   serverNowMs,
@@ -41,8 +37,8 @@ import {
 } from "../../ui";
 import { calendarDay, calendarTime } from "../calendar/dates";
 import { useOfflineQueue } from "../queue";
-import { classifyTeamWrite } from "./announcement-queue";
 import { retryRead, todayKey } from "./data";
+import { refreshEvents, useEventGrant, viewerKey } from "./event-access";
 import {
   type EventPayload,
   type EventRow,
@@ -62,10 +58,16 @@ import {
 } from "./event-range";
 import { AttachEvent, EventReplies } from "./event-relations";
 import { EventSheet } from "./event-sheet";
-import { type Game, privateGameUnavailable, type Viewer } from "./ops";
+import {
+  classifyTeamWrite,
+  type Game,
+  privateGameUnavailable,
+  type Viewer,
+} from "./ops";
 import { useReviews } from "./queue-reviews";
 import { type QueueSession, useRallyQueues } from "./queues";
 
+export { refreshEvents } from "./event-access";
 export { eventTimes, withQueued } from "./event-model";
 export type { EventRow, TeamEvent };
 
@@ -193,34 +195,6 @@ function CancelEvent({
   );
 }
 
-const eventKey = (guild: string, team: string) => [
-  ...todayKey(guild),
-  "events",
-  team,
-];
-/** A link change affects both games, even if the former game is absent from the reply. */
-export async function refreshEvents(
-  client: QueryClient,
-  guild: string,
-  team: string,
-) {
-  await Promise.all([
-    client.invalidateQueries({ queryKey: eventKey(guild, team) }),
-    client.invalidateQueries({ queryKey: [...todayKey(guild), "home", team] }),
-    client.invalidateQueries({
-      queryKey: [...workspaceKey(guild), "gameday-game"],
-      predicate: ({ state }) =>
-        (state.data as { teamId?: string } | undefined)?.teamId === team,
-    }),
-  ]);
-}
-
-const viewerKey = (guild: string, team: string, viewer: Viewer) => [
-  ...eventKey(guild, team),
-  viewer.discordId,
-  viewer.personId,
-];
-
 type EventDraft = {
   team: string;
   id: string;
@@ -238,6 +212,10 @@ export function useEventQueue(session: QueueSession) {
     clearToasts(receipt(id));
     if (privateGameUnavailable(error))
       void client.invalidateQueries({ queryKey: todayKey(guild), exact: true });
+    if ((error as { field?: string })?.field === "gameId")
+      void client.invalidateQueries({
+        queryKey: [...todayKey(guild), "calendar", id],
+      });
     void refreshEvents(client, guild, id);
   };
   const drafts = useReviews<EventDraft>(
@@ -379,7 +357,17 @@ export function useTeamEvents({
     team: activeTeam,
   } = useRallyQueues();
   const [chosen, setChosen] = useState<Layer | null>(null);
-  const when = chosen?.kind === "replies" ? chosen.event : undefined;
+  const replies = chosen?.kind === "replies" ? chosen.event : undefined;
+  const when =
+    game && replies
+      ? game.events?.find(
+          (event) =>
+            event.id === replies.id &&
+            event.teamId === team &&
+            event.gameId === game.id &&
+            !event.cancelled,
+        )
+      : replies;
   const read = useQuery({
     queryKey: [
       ...viewerKey(guild, team, viewer),
@@ -387,7 +375,14 @@ export function useTeamEvents({
       ...(range
         ? [range.from, range.to]
         : game
-          ? [game.id, when?.id, when?.startsAt, when?.endsAt]
+          ? [
+              game.id,
+              when?.id,
+              when?.startsAt,
+              when?.endsAt,
+              when?.version,
+              when?.counts,
+            ]
           : []),
     ],
     enabled:
@@ -424,8 +419,10 @@ export function useTeamEvents({
     refetchOnWindowFocus: "always",
     retry: retryRead,
   });
-  const denied = privateGameUnavailable(read.error) || activeTeam !== team;
-  const busy = read.isLoading || (read.isFetching && !read.isFetchedAfterMount);
+  const denied = !useEventGrant(guild, team, read.error) || activeTeam !== team;
+  const busy =
+    read.isLoading ||
+    (read.isFetching && (Boolean(game) || !read.isFetchedAfterMount));
   const available = denied || busy ? undefined : read.data;
   const now = useSessionClock([], timeZone, serverClock, true);
   const rows = useMemo(() => {
@@ -481,6 +478,7 @@ export function useTeamEvents({
         guild={guild}
         game={game}
         event={event}
+        current={event && target(event.id)}
         zone={timeZone}
         today={calendarDay(now, timeZone)}
         day={range?.day}
@@ -563,19 +561,21 @@ export function useTeamEvents({
         }
       />
     );
-  } else if (when) {
-    const listing = available?.events.find(
-      (e) =>
-        e.teamId === team &&
-        e.id === when.id &&
-        e.gameId === when.gameId &&
-        !e.cancelled,
-    );
+  } else if (replies) {
+    const listing =
+      when &&
+      available?.events.find(
+        (e) =>
+          e.teamId === team &&
+          e.id === when.id &&
+          e.gameId === when.gameId &&
+          !e.cancelled,
+      );
     layers = (
       <EventReplies
-        event={when}
+        event={when ?? replies}
         listing={listing}
-        busy={busy}
+        busy={busy || read.isFetching}
         failure={failure}
         onClose={close}
         zone={timeZone}
@@ -589,7 +589,11 @@ export function useTeamEvents({
       return (
         edit.action === "event-edit" &&
         edit.team === team &&
-        edit.gameId === game.id &&
+        edit.gameId !== undefined &&
+        (edit.gameId === game.id ||
+          game.events?.some(
+            (event) => event.teamId === team && event.id === edit.eventId,
+          )) &&
         !rows.some(({ event }) => event.id === edit.eventId)
       );
     });
@@ -606,7 +610,10 @@ export function useTeamEvents({
     },
     replies: (id: string) => {
       const event = target(id);
-      if (event) setLayer({ kind: "replies", event });
+      if (event) {
+        if (!game) void read.refetch();
+        setLayer({ kind: "replies", event });
+      }
     },
     layers: denied ? null : layers,
   };

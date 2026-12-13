@@ -3,7 +3,7 @@ import type { GameAnnouncement } from "../../../src/team/announcements";
 import { clearToasts, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { gameKey, todayKey } from "./data";
-import { classifyGameday } from "./ops";
+import { classifyTeamWrite } from "./ops";
 import { useReviews } from "./queue-reviews";
 import type { QueueSession } from "./queues";
 
@@ -26,14 +26,6 @@ export const waitingForGame = (op: object, team: string, gameId: string) => {
     change.audience === "team"
   );
 };
-
-/** A withdrawn grant must never turn into a new post if the person is later
- * made captain again. A stale page still follows the normal token refresh. */
-export function classifyTeamWrite(error: unknown) {
-  const { status, code } = (error ?? {}) as { status?: number; code?: string };
-  if (status === 403 && code !== "stale-page") return "drop";
-  return classifyGameday(error);
-}
 
 export function useAnnouncementQueue(session: QueueSession) {
   const { guild, viewer, team, gameId } = session;
