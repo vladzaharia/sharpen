@@ -155,6 +155,10 @@ export function DiscordPicker(
       .includes(search.trim().toLocaleLowerCase()),
   );
   const value = multi ? selected : (selected[0] ?? "");
+  const removed = selected.some(
+    (key) =>
+      !items.some((item) => item.id === key) && !chosen(draft).includes(key),
+  );
   return (
     <Modal
       title={label}
@@ -167,7 +171,7 @@ export function DiscordPicker(
           </Button>
           <Button
             variant="primary"
-            disabled={busy}
+            disabled={busy || removed}
             onClick={() => commit(value)}
           >
             {action}

@@ -2,11 +2,12 @@
 // loads, one field per panel is edited and saved, and a failed save, a stale save and a channel
 // Discord no longer has are shown. Layout checks run at phone, tablet and desktop widths.
 // Usage: SHARPEN_PREVIEW_URL=http://127.0.0.1:<port> node scripts/settings-browser-check.mjs
-// SETTINGS_ONLY=<scenario> and SETTINGS_SIZE=<phone|tablet|desktop> narrow a run.
+// SETTINGS_ONLY=<scenario> and SETTINGS_SIZE=<narrow|phone|tablet|laptop|desktop> narrow a run.
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
+import { assertLayerFits } from "./browser-media.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
@@ -78,9 +79,13 @@ const put = (target, path, value) => {
 const same = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
 
 const failures = [];
-const browser = await chromium.launch({ headless: true });
+const browser = await (process.env.SHARPEN_BROWSER === "webkit"
+  ? webkit
+  : chromium
+).launch({ headless: true });
 try {
   for (const [size, width, height] of [
+    ["narrow", 320, 568],
     ["phone", 390, 844],
     ["tablet", 820, 1180],
     ["laptop", 1280, 900],
@@ -147,6 +152,18 @@ try {
         }));
       }
       const enabled = [...modules];
+      const channels = options.long
+        ? [
+            ...CHANNELS,
+            {
+              id: "100000000000000009",
+              name: "International-北海岸アイスホッケー協会-".repeat(4),
+            },
+          ]
+        : CHANNELS;
+      const messages = structuredClone(fixture.messageDefaults);
+      const setupModules = [];
+      const equipment = structuredClone(fixture.equipment);
       const writes = [];
       const behaviour = { fail: false, stale: null, delay: 0 };
       const context = await browser.newContext({
@@ -165,7 +182,15 @@ try {
         scheduler: enabled.includes("sharpening") && !sharpener,
       };
       const listed = { servers: [{ ...server, ...grants }] };
-      await page.route(`${origin}/api/servers`, (r) =>
+      await page.route(`${origin}/api/tours**`, (r) =>
+        r.fulfill({
+          json: { progress: {}, available: [], csrf: fixture.csrf },
+        }),
+      );
+      await page.route(`${origin}/api/apps**`, (r) =>
+        r.fulfill({ json: { apps: [] } }),
+      );
+      await page.route(`${origin}/api/servers**`, (r) =>
         r.fulfill({
           json: {
             servers: [
@@ -179,7 +204,7 @@ try {
         writes.push(route.request().postDataJSON());
         return route.fulfill({ json: { saved: true } });
       });
-      await page.route(`${origin}/api/profile-servers`, (r) =>
+      await page.route(`${origin}/api/profile-servers**`, (r) =>
         r.fulfill({ json: listed }),
       );
       const actor = {
@@ -391,6 +416,7 @@ try {
         sharpener
           ? {
               scope: "posts",
+              paused: options.paused ?? false,
               access,
               actor,
               settings: {
@@ -400,18 +426,23 @@ try {
               },
               panels: [],
               enabledModules: enabled,
-              channels: CHANNELS,
+              channels,
               csrf: "fixture-csrf",
             }
           : {
               ...fixture,
               scope: "manager",
+              paused: options.paused ?? false,
+              setupModules,
+              equipment,
+              messageDefaults: messages,
+              panelChannelId: stored.announcementChannelId,
               access,
               actor,
               settings: stored,
               own,
               enabledModules: enabled,
-              channels: CHANNELS,
+              channels,
               csrf: "fixture-csrf",
             };
       await page.route(`${origin}/api/dashboard**`, (r) =>
@@ -427,7 +458,25 @@ try {
           return route.fulfill({ json: read() });
         const payload = route.request().postDataJSON();
         writes.push(payload);
+        if (behaviour.revoke) {
+          access.administrator = false;
+          grants.administrator = false;
+          return route.fulfill({
+            status: 403,
+            json: { error: "Only an administrator can change this." },
+          });
+        }
         if (payload.action === "module-state") {
+          if (behaviour.reject) {
+            behaviour.reject = false;
+            return route.fulfill({
+              status: 409,
+              json: { error: "Teams could not be enabled." },
+            });
+          }
+          if (payload.on) setupModules.push(payload.module);
+          else if (setupModules.includes(payload.module))
+            setupModules.splice(setupModules.indexOf(payload.module), 1);
           const index = enabled.indexOf(payload.module);
           if (payload.on && index < 0) enabled.push(payload.module);
           if (!payload.on && index >= 0) enabled.splice(index, 1);
@@ -465,7 +514,10 @@ try {
         }
         for (const [id, value] of Object.entries(payload.values)) {
           const field = section.fields.find((item) => item.id === id);
-          if (field.kind === "messages") continue;
+          if (field.kind === "messages") {
+            Object.assign(messages, value);
+            continue;
+          }
           if (field.path) put(stored, field.path, value);
           else own[section.id][id] = value;
         }
@@ -477,14 +529,13 @@ try {
           fullPage: true,
         });
       const written = async (trigger) => {
-        const before = writes.length;
+        const response = page.waitForResponse(
+          (item) =>
+            item.request().method() === "POST" &&
+            item.url().startsWith(`${origin}/api/`),
+        );
         await trigger();
-        await page.waitForFunction(() => true);
-        const started = Date.now();
-        while (writes.length === before) {
-          if (Date.now() - started > 5000) throw new Error("no write landed");
-          await page.waitForTimeout(25);
-        }
+        await response;
         return writes.at(-1);
       };
       /** Nothing is wider than the viewport, and nothing clickable lacks a pointer. */
@@ -515,16 +566,27 @@ try {
           ? page.locator(".settings-group", {
               has: page.getByRole("heading", { name, exact: true }),
             })
-          : page.locator(".settings-group").first();
+          : page.locator(".settings-groups");
       const open = async (path) => {
-        await page.goto(`${origin}/settings${path}?guild=${guild}`);
+        await page.goto(
+          `${origin}/settings${path}${path.includes("?") ? "&" : "?"}guild=${guild}`,
+        );
         await page.locator("main").waitFor();
       };
       const pick = async (scope, name, option) => {
+        const row = scope.getByRole("button", { name });
+        if (await row.count()) {
+          await row.click();
+          const dialog = page.getByRole("dialog", { name });
+          const radio = dialog.getByRole("radio", { name: option });
+          await radio.check();
+          await dialog.getByRole("button", { name: "Done" }).click();
+          await dialog.waitFor({ state: "hidden" });
+          return;
+        }
         await scope.getByRole("combobox", { name }).click();
         // The popup settles on its side of the trigger before an option is clicked.
         await page.getByRole("listbox").waitFor();
-        await page.waitForTimeout(300);
         const item = page.getByRole("option", { name: option, exact: true });
         await item.waitFor({ timeout: 3000 }).catch(async () => {
           throw new Error(
@@ -549,6 +611,10 @@ try {
           writes,
           enabled,
           league,
+          equipment,
+          access,
+          grants,
+          setupModules,
         });
       } catch (error) {
         await shot("failed").catch(() => {});
@@ -595,7 +661,7 @@ try {
             },
           }),
         );
-        await open("/teams");
+        await open("/teams?part=rulebooks");
         const add = page.getByRole("link", { name: "Add team", exact: true });
         await add.waitFor();
         await add.scrollIntoViewIfNeeded();
@@ -616,7 +682,7 @@ try {
       "rulebooks",
       {},
       async ({ page, open, pick, shot, layout }) => {
-        await open("/teams");
+        await open("/teams?part=rulebooks");
         const change = page.getByRole("button", {
           name: "Change rulebook for Blue Liners",
         });
@@ -654,6 +720,9 @@ try {
           ["league", "League", "Kraken Hockey League"],
           ["rulebook", "Rulebook", "USA Hockey"],
         ]) {
+          await open(
+            `/teams?part=${type === "rulebook" ? "rulebooks" : "league"}`,
+          );
           await page
             .getByRole("button", { name: `Change default ${type}` })
             .click();
@@ -729,8 +798,7 @@ try {
       assert.equal(writes.length, 1);
 
       await open("/channels");
-      for (const name of ["Server channels", "Team channels"])
-        await panel(name).waitFor();
+      for (const name of ["Server", "Teams"]) await panel(name).waitFor();
       await shot("channels");
       await layout("channels");
       assert.equal(
@@ -740,8 +808,8 @@ try {
         1,
       );
       assert.equal(await save.count(), 1);
-      await pick(panel("Team channels"), "Captains", "captains");
-      await pick(panel("Server channels"), "Announcements", "rink-alerts");
+      await pick(panel("Teams"), "Captains", "captains");
+      await pick(panel("Server"), "Announcements", "rink-alerts");
       saved = await written(() => save.click());
       assert.equal(saved.section, "channels");
       assert.equal(saved.values.captainsChannelId, "100000000000000005");
@@ -761,10 +829,11 @@ try {
       await open("/teams");
       const teams = panel();
       await teams.waitFor();
-      await page.getByRole("heading", { name: "Team defaults" }).waitFor();
+      await page.getByRole("heading", { name: "League and rinks" }).waitFor();
+      assert.equal(await teams.getByLabel("Skater maximum").count(), 0);
       assert.equal(
-        await page.getByText("Messages", { exact: true }).count(),
-        1,
+        await teams.getByText("Messages", { exact: true }).count(),
+        0,
       );
       await shot("teams");
       await layout("teams");
@@ -772,9 +841,7 @@ try {
       saved = await written(() => save.click());
       assert.deepEqual(saved.values, { fetchScope: "schedule" });
       // Each team's league source is chosen in a dialog; stopping asks first.
-      const leagues = page.locator("section.panel", {
-        has: page.getByRole("heading", { name: "Leagues", exact: true }),
-      });
+      const leagues = page.locator(".settings-leagues");
       await leagues.waitFor();
       await shot("league-list");
       await layout("league-list");
@@ -847,6 +914,9 @@ try {
         .getByRole("heading", { name: "Stop syncing Rink Rats?" })
         .waitFor();
       await shot("league-stop");
+      await page.keyboard.press("Escape");
+      await stop.waitFor({ state: "hidden" });
+      await dialog.getByRole("button", { name: "Save" }).click();
       await written(() =>
         stop.getByRole("button", { name: "Stop syncing" }).click(),
       );
@@ -963,7 +1033,9 @@ try {
       await layout("calendar-link-failed");
       await dialog.getByRole("button", { name: "Replace" }).click();
       assert.equal(await dialog.getByLabel("Calendar link").inputValue(), "");
-      await dialog.getByRole("button", { name: "Cancel" }).waitFor();
+      await dialog
+        .getByRole("button", { name: "Cancel replacement" })
+        .waitFor();
       await shot("calendar-link-replacing");
       await layout("calendar-link-replacing");
       await page.keyboard.press("Escape");
@@ -1000,6 +1072,18 @@ try {
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "hidden" });
+      await open("/teams?part=messages");
+      await page.getByRole("heading", { name: "Messages", level: 1 }).waitFor();
+      await shot("messages");
+      await layout("messages");
+      await pick(teams, "Players get the Who's in card", "3 days before");
+      saved = await written(() => save.click());
+      assert.deepEqual(saved.values, { messages: { open_days: 3 } });
+      assert.equal(saved.base.messages.open_days, 7);
+      await open("/teams?part=defaults");
+      await page.getByRole("heading", { name: "Team defaults" }).waitFor();
+      await shot("defaults");
+      await layout("defaults");
       // The maximums and the duties that are on show and save with the page.
       assert.equal(await teams.getByLabel("Skater maximum").inputValue(), "12");
       assert.equal(await teams.getByLabel("Goalie maximum").inputValue(), "2");
@@ -1014,66 +1098,66 @@ try {
       });
 
       await open("/sharpening");
-      for (const name of ["Bookings", "Posts", "Rings", "Equipment pool"])
-        await panel(name).waitFor();
-      await panel("Posts")
-        .getByRole("button", { name: "Post service panel" })
-        .waitFor();
+      await page.getByRole("heading", { name: "Bookings" }).waitFor();
       await shot("sharpening");
       await layout("sharpening");
-      // One panel, one Save, at the end; Save stays disabled until something changes.
-      assert.equal(await page.locator("main section.panel").count(), 1);
       assert.equal(await save.count(), 1);
       assert.equal(await save.isDisabled(), true);
       const place = await save.boundingBox();
-      const last = await panel("Equipment pool").boundingBox();
-      assert.ok(place.y > last.y, "Save follows the last group");
-      await panel("Bookings").getByLabel("Maximum slots").fill("12");
-      await panel("Posts").getByLabel("Post", { exact: true }).fill("2");
-      await panel("Rings").getByLabel("Passes", { exact: true }).fill("5");
-      await panel("Rings").getByLabel("Low at or below").fill("25");
+      const first = await panel().boundingBox();
+      assert.ok(
+        place.y + place.height <= first.y,
+        "Save beside the title comes before the form",
+      );
+      await panel().getByLabel("Maximum slots").fill("12");
+      saved = await written(() => save.click());
+      assert.deepEqual(saved.values, { maxSlots: 12 });
+      assert.deepEqual(Object.keys(saved.base), ["maxSlots"]);
+      await open("/sharpening?part=posts");
+      await page.getByRole("button", { name: "Post service panel" }).waitFor();
+      await shot("session-posts");
+      await layout("session-posts");
+      await panel().getByLabel("Post", { exact: true }).fill("2");
+      saved = await written(() => save.click());
+      assert.deepEqual(saved.values, { announcementDaysBefore: 2 });
+      assert.deepEqual(Object.keys(saved.base), ["announcementDaysBefore"]);
+      await open("/sharpening?part=equipment");
+      await panel("Equipment pool").waitFor();
+      await shot("equipment");
+      await layout("equipment");
+      await panel().getByLabel("Passes", { exact: true }).fill("5");
+      await panel().getByLabel("Low at or below").fill("25");
       assert.equal(await save.isDisabled(), false);
       const before = writes.length;
       saved = await written(() => save.click());
       assert.equal(saved.section, "sharpening");
-      assert.deepEqual(saved.values, {
-        maxSlots: 12,
-        announcementDaysBefore: 2,
-        cyclesPerBlade: 5,
-        lowRingPercent: 25,
-      });
+      assert.deepEqual(saved.values, { cyclesPerBlade: 5, lowRingPercent: 25 });
       assert.deepEqual(Object.keys(saved.base).sort(), [
-        "announcementDaysBefore",
         "cyclesPerBlade",
         "lowRingPercent",
-        "maxSlots",
       ]);
-      // One request for the whole page.
       assert.equal(writes.length, before + 1);
-      await page.getByText("Sharpening saved.").waitFor();
-      await save.waitFor();
+      await page.getByText("Equipment saved.").waitFor();
       assert.equal(await save.isDisabled(), true);
       // The equipment pool follows in the same press: the section first, then the pool.
-      await panel("Rings").getByLabel("Passes", { exact: true }).fill("6");
+      await panel().getByLabel("Passes", { exact: true }).fill("6");
       await pick(panel("Equipment pool"), "Source", "Rink B");
       const count = writes.length;
-      await save.click();
-      await page.waitForFunction(() => true);
-      const began = Date.now();
-      while (writes.length < count + 2) {
-        if (Date.now() - began > 5000)
-          throw new Error(
-            `no pool write landed: ${JSON.stringify(writes.slice(count))}`,
-          );
-        await page.waitForTimeout(25);
-      }
+      await Promise.all([
+        page.waitForResponse(
+          (item) =>
+            item.url().startsWith(`${origin}/api/action`) &&
+            item.request().method() === "POST",
+        ),
+        save.click(),
+      ]);
       assert.deepEqual(
         writes.slice(count).map((item) => item.action),
         ["settings-section", "equipment-pool"],
       );
       assert.equal(writes.at(-1).sourceGuildId, OTHER);
 
-      await open("/ice-times");
+      await open("/ice-times?part=posts");
       const ice = panel();
       await ice.waitFor();
       await shot("ice-times");
@@ -1090,7 +1174,7 @@ try {
         postDay: 5,
         postHour: 20,
       });
-      await page.getByText("Ice times saved.").waitFor();
+      await page.getByText("Weekly posts saved.").waitFor();
       await save.waitFor();
       assert.equal(await save.isDisabled(), true);
 
@@ -1099,7 +1183,7 @@ try {
       await offers.waitFor();
       await shot("offers");
       await layout("offers");
-      if (size === "phone") {
+      if (size === "phone" || size === "narrow") {
         await page.evaluate(() => {
           document.documentElement.style.fontSize = "200%";
         });
@@ -1122,10 +1206,14 @@ try {
             behavior: "instant",
           }),
         );
+        await save.evaluate((button) =>
+          button.scrollIntoView({ block: "nearest", behavior: "instant" }),
+        );
         const last = await save.boundingBox();
+        const header = await page.locator(".app-header").boundingBox();
         const bar = await page.locator(".app-nav").boundingBox();
         assert.ok(
-          last.y >= 0 && last.y + last.height <= bar.y,
+          last.y >= header.y + header.height && last.y + last.height <= bar.y,
           "Save clears the bottom bar",
         );
         await page.evaluate(() =>
@@ -1141,7 +1229,7 @@ try {
     // Ice times: both channels and groups are chosen, saved and kept; a channel can be cleared.
     await scenario("ice", {}, async (t) => {
       const { page, save, panel, open, pick, written, shot, layout, own } = t;
-      await open("/ice-times");
+      await open("/ice-times?part=posts");
       const ice = panel();
       await ice.waitFor();
       await shot("default");
@@ -1158,7 +1246,7 @@ try {
         "drop-in:female",
         "drop-in:named:mh's chill",
       ]);
-      await page.getByText("Ice times saved.").waitFor();
+      await page.getByText("Weekly posts saved.").waitFor();
       await page.reload();
       await ice.waitFor();
       assert.equal(
@@ -1177,19 +1265,31 @@ try {
       await pick(ice, "Stick and Puck channel", "None");
       saved = await written(() => save.click());
       assert.equal(saved.values.channelId, "");
-      await page.getByText("Ice times saved.").waitFor();
+      await page.getByText("Weekly posts saved.").waitFor();
       await shot("cleared");
       await layout("ice-times cleared");
-      // A changed, unsaved area hides the old area's groups and sends none.
+      await open("/ice-times?part=rinks");
+      await ice.waitFor();
+      // A changed, unsaved area hides old options and sends none.
       await pick(ice, "Area", "None");
       assert.equal(
         await ice.getByLabel("Drop in · Female only", { exact: true }).count(),
         0,
       );
-      saved = await written(() => save.click());
+      await save.click();
+      const clear = page.getByRole("dialog", { name: "Clear area?" });
+      await clear
+        .getByText("Rink choices and additional groups will reset.")
+        .waitFor();
+      await shot("clear-area");
+      await clear.getByRole("button", { name: "Cancel" }).click();
+      await save.click();
+      saved = await written(() =>
+        clear.getByRole("button", { name: "Clear area" }).click(),
+      );
       assert.equal(saved.values.area, "");
       assert.equal("groups" in saved.values, false);
-      await page.getByText("Ice times saved.").waitFor();
+      await page.getByText("Area and rinks saved.").waitFor();
     });
 
     // Rinks: all are followed and one is unticked, saved and kept; a grouped area ticks a region with its rinks beneath.
@@ -1208,7 +1308,7 @@ try {
         saved.values.follow,
         SEATTLE_RINKS.slice(1).map(([value]) => value),
       );
-      await page.getByText("Ice times saved.").waitFor();
+      await page.getByText("Area and rinks saved.").waitFor();
       await page.reload();
       await ice.waitFor();
       assert.equal(await kraken.isChecked(), false);
@@ -1223,7 +1323,13 @@ try {
       // A changed, unsaved area hides the old area's rinks and sends none.
       await pick(ice, "Area", "None");
       assert.equal(await ice.getByLabel(SEATTLE.rinks[1].name).count(), 0);
-      saved = await written(() => save.click());
+      await save.click();
+      saved = await written(() =>
+        page
+          .getByRole("dialog", { name: "Clear area?" })
+          .getByRole("button", { name: "Clear area" })
+          .click(),
+      );
       assert.equal("follow" in saved.values, false);
     });
     await scenario("rinks-grouped", { grouped: true }, async (t) => {
@@ -1247,7 +1353,7 @@ try {
       await shot("rinks-grouped-edited");
       const saved = await written(() => save.click());
       assert.deepEqual(saved.values.follow, ["region:north", "region:east"]);
-      await page.getByText("Ice times saved.").waitFor();
+      await page.getByText("Area and rinks saved.").waitFor();
       await page.reload();
       await ice.waitFor();
       assert.equal(await region.isChecked(), true);
@@ -1296,9 +1402,15 @@ try {
       await field.fill("23:30");
       behaviour.stale = ["team.quietStart", "21:00"];
       await written(() => save.click());
-      await page.getByText(SETTINGS_STALE).first().waitFor();
+      await page
+        .getByText("Quiet hours from changed while you were editing.")
+        .waitFor();
+      await page.getByText("Saved · 21:00").waitFor();
+      await page.getByText("Your choice · 23:30").waitFor();
+      assert.equal(await save.isDisabled(), true);
       assert.equal(await field.inputValue(), "23:30");
       await shot("stale-save");
+      await page.getByRole("button", { name: "Keep mine" }).click();
       // Saving again goes against the values another editor left.
       const saved = await written(() => save.click());
       assert.deepEqual(saved.base, { quietStart: "21:00" });
@@ -1309,10 +1421,10 @@ try {
     await scenario("unknown", { alerts: GONE }, async (t) => {
       const { page, save, panel, open, pick, written, shot, layout } = t;
       await open("/channels");
-      const team = panel("Team channels");
+      const team = panel("Teams");
       await team.waitFor();
       await team
-        .getByRole("combobox", { name: "League alerts" })
+        .getByRole("button", { name: "League alerts" })
         .filter({ hasText: "Unknown channel" })
         .waitFor();
       await shot("unknown-channel");
@@ -1328,17 +1440,20 @@ try {
     await scenario("manager", { tier: "manager" }, async (t) => {
       const { panel, open, shot, layout } = t;
       await open("/sharpening");
-      const bookings = panel("Bookings");
+      const bookings = panel();
       await bookings.waitFor();
       const slots = bookings.getByLabel("Maximum slots");
       assert.equal(await slots.isDisabled(), true);
-      const posts = panel("Posts");
+      await open("/sharpening?part=posts");
+      const posts = panel();
       assert.equal(
         await posts.getByLabel("Post", { exact: true }).isDisabled(),
         true,
       );
       assert.equal(
-        await posts.getByRole("button", { name: "Post service panel" }).count(),
+        await t.page
+          .getByRole("button", { name: "Post service panel" })
+          .count(),
         0,
       );
       await shot("manager-disabled");
@@ -1346,7 +1461,7 @@ try {
       await open("/time");
       const time = panel();
       await time.waitFor();
-      assert.equal(await time.getByLabel("Time zone").isDisabled(), true);
+      assert.equal(await time.getByLabel("Club time").isDisabled(), true);
       assert.equal(
         await time.getByLabel("Quiet hours from").isDisabled(),
         false,
@@ -1356,14 +1471,31 @@ try {
     await scenario(
       "manager-sharpener",
       { tier: "manager", operator: true },
-      async ({ page, open, panel }) => {
-        await open("/sharpening");
-        const posts = panel("Posts");
+      async ({ page, open, shot, writes, written }) => {
+        await open("/sharpening?part=posts");
+        const posts = page.locator("main");
         await posts.getByRole("button", { name: "Post service panel" }).click();
-        await page
-          .getByRole("dialog", { name: "Post service panel" })
-          .getByRole("button", { name: "Post and pin" })
-          .waitFor();
+        const modal = page.getByRole("dialog", { name: "Post service panel" });
+        const submit = modal.getByRole("button", { name: "Post and pin" });
+        await submit.waitFor();
+        assert.equal(
+          await modal.getByLabel("Channel").inputValue(),
+          CHANNELS[0].id,
+        );
+        await modal.getByLabel("Channel").selectOption(CHANNELS[2].id);
+        await modal.getByRole("button", { name: "Cancel" }).click();
+        assert.equal(writes.length, 0);
+        await posts.getByRole("button", { name: "Post service panel" }).click();
+        assert.equal(
+          await modal.getByLabel("Channel").inputValue(),
+          CHANNELS[0].id,
+        );
+        await modal.getByLabel("Channel").selectOption(CHANNELS[1].id);
+        await shot("panel");
+        const payload = await written(() => submit.click());
+        assert.equal(payload.action, "panel");
+        assert.equal(payload.channelId, CHANNELS[1].id);
+        await modal.waitFor({ state: "hidden" });
       },
     );
 
@@ -1376,18 +1508,22 @@ try {
       assert.equal(await page.getByText("Organizers").count(), 0);
       const menu = page.locator("nav.settings-menu");
       assert.equal(
-        await menu.locator("a", { hasText: /^Sharpening$/ }).count(),
+        await menu
+          .locator("a", { hasText: /Bookings|Session posts|Equipment/ })
+          .count(),
         0,
       );
       assert.equal(await menu.locator("a", { hasText: "Offers" }).count(), 0);
       assert.equal(
-        await menu.locator("a", { hasText: "League and messages" }).count(),
+        await menu.locator("a", { hasText: "League and rinks" }).count(),
         1,
       );
       await shot("module-off");
       await layout("module-off");
       await open("");
-      await page.getByRole("button", { name: "Turn on Sharpening" }).waitFor();
+      await page
+        .getByRole("switch", { name: "Sharpening", checked: false })
+        .waitFor();
     });
 
     // A sharpener sees the Sharpening posts fields only, lands on the first, and saves one.
@@ -1397,41 +1533,48 @@ try {
       await page.waitForURL((url) => url.pathname.startsWith("/settings/"));
       assert.equal(await page.getByText("Choose a section").count(), 0);
       const menu = page.locator("nav.settings-menu");
-      await menu.waitFor({ state: "attached" });
-      const links = await menu.locator("a").allTextContents();
-      assert.deepEqual(links, ["Channels", "Time", "Sharpening"]);
-      const sections = page.getByRole("button", {
-        name: "Sections",
-        exact: true,
-      });
-      const picker = page.getByRole("dialog", {
-        name: "Settings",
-        exact: true,
-      });
-      if (await sections.isVisible()) {
-        await sections.focus();
-        await page.keyboard.press("Enter");
-        await picker.waitFor();
-        await shot("sections");
-        await page.keyboard.press("Escape");
-        await picker.waitFor({ state: "hidden" });
-        await page.waitForFunction(
-          () => document.activeElement?.textContent.trim() === "Sections",
+      for (const source of [
+        null,
+        "/channels",
+        "/time",
+        "/sharpening?part=booking",
+      ]) {
+        if (source) await open(source);
+        await page.waitForURL(
+          (url) =>
+            url.pathname === "/settings/sharpening" &&
+            url.searchParams.get("part") === "posts",
         );
-        await sections.click();
-        await picker.waitFor();
+        await page.getByRole("heading", { name: "Session posts" }).waitFor();
+        assert.equal(await menu.count(), 0);
+        assert.equal(
+          await page
+            .getByRole("button", {
+              name: "Sessions",
+              disabled: true,
+              exact: true,
+            })
+            .count(),
+          1,
+        );
+        assert.equal(await panel().getByLabel("Time zone").isDisabled(), true);
+        assert.equal(await panel().getByLabel("Maximum slots").count(), 0);
       }
-      await menu.getByRole("link", { name: "Sharpening", exact: true }).click();
-      await page.waitForURL((url) => url.pathname === "/settings/sharpening");
-      await picker.waitFor({ state: "hidden" });
       const posts = panel();
       await posts.waitFor();
       assert.equal(await posts.getByRole("heading").count(), 0);
       assert.equal(
-        await posts.getByRole("button", { name: "Post service panel" }).count(),
+        await t.page
+          .getByRole("button", { name: "Post service panel" })
+          .count(),
         0,
       );
-      assert.equal(await posts.locator("input, [role=combobox]").count(), 1);
+      assert.equal(
+        await posts
+          .locator("input:not(:disabled), [role=combobox]:not([disabled])")
+          .count(),
+        1,
+      );
       await shot("posts");
       await layout("posts");
       await posts.getByLabel("Post", { exact: true }).fill("4");
@@ -1440,6 +1583,290 @@ try {
       assert.equal(saved.section, "sharpening");
       assert.deepEqual(saved.values, { announcementDaysBefore: 4 });
     });
+
+    // Staged switch changes survive rejection as the same requested change.
+    await scenario(
+      "switches",
+      { modules: [] },
+      async ({ page, open, writes, behaviour, shot, layout }) => {
+        await open("");
+        const control = page.getByRole("switch", {
+          name: "Teams",
+          exact: true,
+        });
+        await control.waitFor();
+        assert.equal(await control.isChecked(), false);
+        assert.equal(await page.getByRole("switch").count(), 3);
+        assert.deepEqual(
+          await page
+            .locator("nav.settings-menu a")
+            .evaluateAll((nodes) =>
+              nodes.map((node) => node.getAttribute("aria-label")),
+            ),
+          ["Roles", "Channels", "Time zone"],
+        );
+        await shot("zero");
+        await layout("zero");
+        await control.press("Space");
+        const enable = page.getByRole("dialog", { name: "Turn on Teams?" });
+        await enable.waitFor();
+        await assertLayerFits(enable, "enable");
+        // The dialog deliberately removes the source control from the accessibility tree.
+        assert.equal(
+          await page
+            .locator('.settings-switches input[aria-label="Teams"]')
+            .isChecked(),
+          false,
+        );
+        await page.keyboard.press("Escape");
+        await enable.waitFor({ state: "hidden" });
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute("role") === "switch",
+        );
+        assert.equal(writes.length, 0);
+        behaviour.reject = true;
+        await control.click();
+        await enable.getByRole("button", { name: "Turn on" }).click();
+        await enable.getByText("Teams could not be enabled.").waitFor();
+        await shot("rejected");
+        await enable.getByRole("button", { name: "Turn on" }).click();
+        await page
+          .getByRole("switch", { name: "Teams", checked: true })
+          .waitFor();
+        const setup = page.getByRole("link", { name: "Set up Teams" });
+        await setup.waitFor();
+        const url = new URL(await setup.getAttribute("href"), origin);
+        assert.equal(url.pathname, "/setup");
+        assert.equal(url.searchParams.get("guild"), guild);
+        await page.getByRole("link", { name: "League and rinks" }).waitFor();
+        assert.deepEqual(
+          writes.map((item) => item.on),
+          [true, true],
+        );
+        await shot("setup");
+        await control.click();
+        const disable = page.getByRole("dialog", { name: "Turn off Teams?" });
+        await disable.getByRole("button", { name: "Turn off" }).click();
+        await page
+          .getByRole("switch", { name: "Teams", checked: false })
+          .waitFor();
+        assert.equal(await setup.count(), 0);
+      },
+    );
+
+    await scenario(
+      "roles",
+      {},
+      async ({ page, open, save, written, shot, layout, writes }) => {
+        await open("/roles");
+        const button = page.getByRole("button", {
+          name: "Managers",
+          exact: true,
+        });
+        await button.press("Enter");
+        const dialog = page.getByRole("dialog", { name: "Managers" });
+        await dialog
+          .getByRole("checkbox", { name: "@Operators", checked: true })
+          .waitFor();
+        const filter = dialog.getByRole("searchbox", { name: "Search roles" });
+        await filter.fill("no match");
+        await dialog.getByText("No matches.").waitFor();
+        await dialog.getByRole("button", { name: "Clear search" }).click();
+        await filter.fill("TEAM");
+        await dialog.getByRole("checkbox", { name: "@Team" }).check();
+        await shot("find");
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        assert.equal(await save.isDisabled(), true);
+        assert.equal(writes.length, 0);
+        await button.press("Space");
+        await dialog
+          .getByRole("checkbox", { name: "@Team", checked: false })
+          .check();
+        await shot("multiple");
+        await layout("multiple");
+        await dialog.getByRole("button", { name: "Done" }).click();
+        await page
+          .locator("main")
+          .getByRole("link", { name: "Settings", exact: true })
+          .click();
+        const discard = page.getByRole("dialog", { name: "Discard changes?" });
+        await discard.getByRole("button", { name: "Cancel" }).click();
+        assert.equal(await save.isEnabled(), true);
+        const first = await written(() => save.click());
+        assert.deepEqual(first.values.managerRoleIds.sort(), [
+          "100000000000000500",
+          "100000000000000501",
+        ]);
+        await page.getByText("Roles saved.").waitFor();
+        await button.click();
+        await dialog.getByRole("checkbox", { name: "@Team" }).uncheck();
+        await dialog.getByRole("checkbox", { name: "@Operators" }).uncheck();
+        await dialog.getByRole("button", { name: "Done" }).click();
+        await button.getByText("Administrators only").waitFor();
+        const second = await written(() => save.click());
+        assert.deepEqual(second.values, { managerRoleIds: [] });
+      },
+    );
+
+    await scenario("routing", {}, async ({ page, open, shot, writes }) => {
+      await open("");
+      await page.getByRole("link", { name: "Channels", exact: true }).click();
+      const weekly = page
+        .getByRole("main")
+        .getByRole("link", { name: "Weekly posts", exact: true })
+        .last();
+      await weekly.waitFor();
+      if (!compact)
+        assert.equal(
+          await page.locator(".settings-rail [aria-current=page]").count(),
+          1,
+        );
+      await weekly.click();
+      const header = page.getByRole("heading", {
+        name: "Weekly posts",
+        exact: true,
+      });
+      await header.waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("part"), "posts");
+      assert.equal(new URL(page.url()).searchParams.get("guild"), guild);
+      await page.locator('[data-tour="office-ice-schedule"]').waitFor();
+      await page.locator('[data-tour="office-ice-destinations"]').waitFor();
+      await page.getByLabel("Drop in · Youth", { exact: true }).check();
+      await page.goBack();
+      const discard = page.getByRole("dialog", { name: "Discard changes?" });
+      await discard.waitFor();
+      await shot("discard");
+      await discard
+        .getByRole("button", { name: "Discard", exact: true })
+        .click();
+      await page.getByRole("heading", { name: "Channels", level: 1 }).waitFor();
+      await page.goForward();
+      await header.waitFor();
+      assert.equal(
+        await page.getByLabel("Drop in · Youth", { exact: true }).isChecked(),
+        false,
+      );
+      assert.equal(writes.length, 0);
+    });
+
+    await scenario(
+      "paused",
+      { paused: true },
+      async ({ page, open, panel, save, writes, shot, written }) => {
+        await open("");
+        await page.getByText("Sharpen is paused on this server").waitFor();
+        assert.equal(
+          await page.getByRole("switch", { disabled: true }).count(),
+          3,
+        );
+        await shot("overview");
+        await open("/teams?part=league");
+        assert.equal(
+          await page
+            .getByRole("button", { name: "Change default league" })
+            .isDisabled(),
+          true,
+        );
+        assert.equal(
+          await page
+            .getByRole("button", { name: "League for Blue Liners" })
+            .isDisabled(),
+          true,
+        );
+        await open("/teams?part=rulebooks");
+        assert.equal(
+          await page
+            .getByRole("button", { name: "Enable USA Hockey" })
+            .isDisabled(),
+          true,
+        );
+        await open("/sharpening?part=posts");
+        assert.equal(
+          await page
+            .getByRole("button", { name: "Post service panel" })
+            .isDisabled(),
+          true,
+        );
+        await open("/sharpening?part=equipment");
+        await panel("Equipment pool").waitFor();
+        assert.equal(
+          await panel().getByRole("combobox", { name: "Source" }).isEnabled(),
+          false,
+        );
+        await panel().getByLabel("Passes", { exact: true }).fill("8");
+        assert.equal(writes.length, 0);
+        const result = await written(() => save.click());
+        assert.deepEqual(result.values, { cyclesPerBlade: 8 });
+      },
+    );
+
+    await scenario(
+      "withdrawn",
+      {},
+      async ({ page, open, panel, pick, save, behaviour, writes, shot }) => {
+        await open("/channels");
+        await panel("Server").waitFor();
+        await pick(panel("Server"), "Announcements", "rink-alerts");
+        behaviour.revoke = true;
+        await save.click();
+        await page.locator('[data-tour="office-access-limited"]').waitFor();
+        const row = page.getByRole("button", {
+          name: "Announcements",
+          disabled: true,
+        });
+        await row.getByText("None").waitFor();
+        assert.equal(await save.isDisabled(), true);
+        assert.equal(
+          await page.getByRole("button", { name: "Game posts" }).isEnabled(),
+          true,
+        );
+        assert.equal(
+          await page.getByRole("link", { name: "Weekly posts" }).count(),
+          0,
+        );
+        assert.equal(writes.length, 1);
+        await shot("no-admin");
+      },
+    );
+
+    await scenario(
+      "book-confirm",
+      {},
+      async ({ page, open, league, shot, writes }) => {
+        league.rulebooks.books[0].enabled = true;
+        league.rulebooks.teams[1].suspensions = 1;
+        await open("/teams?part=rulebooks");
+        await page
+          .getByRole("button", { name: "Change rulebook for Blue Liners" })
+          .click();
+        const edit = page.getByRole("dialog", {
+          name: "Blue Liners",
+          exact: true,
+        });
+        await edit.getByRole("checkbox", { name: "USA Hockey" }).check();
+        await edit.getByRole("button", { name: "Save" }).click();
+        const confirm = page.getByRole("dialog", {
+          name: "Change rulebook for Blue Liners?",
+        });
+        await confirm.waitFor();
+        await shot("suspensions");
+        await page.keyboard.press("Escape");
+        await confirm.waitFor({ state: "hidden" });
+        assert.equal(
+          await edit.getByRole("checkbox", { name: "USA Hockey" }).isChecked(),
+          true,
+        );
+        assert.equal(writes.length, 0);
+        await edit.getByRole("button", { name: "Save" }).click();
+        await confirm
+          .getByRole("button", { name: "Change", exact: true })
+          .click();
+        await edit.waitFor({ state: "hidden" });
+        assert.equal(writes.length, 1);
+        assert.equal(writes[0].confirmed, true);
+      },
+    );
 
     // Saving twice at once sends one request.
     await scenario("double", {}, async (t) => {

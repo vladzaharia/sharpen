@@ -2,7 +2,7 @@ import type { Access } from "./core/access";
 import type { Core } from "./core/module";
 import type { EnabledModules, ModuleId } from "./core/module-registry";
 import type { officeAccess } from "./core/office";
-import { valueAt, viewableFields } from "./core/sections";
+import { assignments } from "./core/sections";
 import { Profiles } from "./profiles";
 import type { Settings } from "./settings";
 import { followedRinks, packOf } from "./stick-puck/packs";
@@ -27,29 +27,6 @@ type ServerSummary = {
   /** An area has not been chosen when rinks is null. */
   ice?: { rinks: number | null };
 };
-
-/** Count explicit server assignments once. A fallback or a team's own
- * channel is not another server setting. Ice times has a separate store. */
-function assignments(
-  settings: Settings,
-  access: Access,
-  available: EnabledModules,
-  ice?: ReturnType<typeof spSettings>,
-) {
-  const roles = new Set<string>();
-  const channels = new Set<string>();
-  for (const { field } of viewableFields(access, available)) {
-    if (!field.slot) continue;
-    const value = field.path
-      ? valueAt(settings, field.path)
-      : valueAt(ice, field.id);
-    const ids = field.kind === "channel" ? channels : roles;
-    for (const id of Array.isArray(value) ? value : [value]) {
-      if (typeof id === "string" && id) ids.add(id);
-    }
-  }
-  return { roles: roles.size, channels: channels.size };
-}
 
 function serverSummary(
   core: Core,

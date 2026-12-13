@@ -1,22 +1,14 @@
-import { ChevronDown } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import {
   DUTY_NAMES,
   FETCH_SCOPE_NAMES,
   FIELD_LABELS,
   hourName,
   ROLE_SLOT_COPY,
-  ROLE_UNSET,
   SLOT_COPY,
-  UNKNOWN_CHANNEL,
-  UNKNOWN_ROLE,
   WEEKDAY_NAMES,
 } from "../../src/copy";
-import {
-  ROLE_REGISTRY,
-  type RoleSlotId,
-  type SlotId,
-} from "../../src/core/module-registry";
+import type { RoleSlotId, SlotId } from "../../src/core/module-registry";
 import {
   type FieldKind,
   type SectionField,
@@ -24,7 +16,7 @@ import {
 } from "../../src/core/sections";
 import { PACKS } from "../../src/stick-puck/packs/index";
 import type { GameSettings } from "../../src/team/settings";
-import { DEFAULT_TIMEZONE } from "../../src/zones";
+import { DEFAULT_TIMEZONE, zoneLabel } from "../../src/zones";
 import type { Choice } from "../client";
 import {
   MessageFields,
@@ -32,7 +24,8 @@ import {
   toValues,
   type Values,
 } from "../team/messages";
-import { Button, Field, Modal, Options, SelectField } from "../ui";
+import { Field, Options, SelectField } from "../ui";
+import { DiscordSetting, discordValue } from "./controls";
 
 /** What a control needs besides its own value. */
 export type FieldEnv = {
@@ -92,174 +85,35 @@ const asText = (value: unknown) => (typeof value === "string" ? value : "");
 const asList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((id) => typeof id === "string") : [];
 
-/** A channel or role select shows a stored value Discord no longer has as unknown, and the person can replace it. */
-const unknownShown = (
-  options: Choice[],
-  value: string,
-  unknown: string,
-  empty: string,
-) => (
-  <span>
-    {value
-      ? (options.find((item) => item.id === value)?.name ?? unknown)
-      : empty}
-  </span>
-);
-const choiceOptions = (options: Choice[]) =>
-  options.map(({ id, name }) => ({ value: id, label: name }));
+export function fieldSummary(props: ControlProps) {
+  const { field, draft } = props;
+  const value = String(draft ?? "");
+  if (field.slot) return discordValue(props);
+  if (field.id === "timeZone") return zoneLabel(value || DEFAULT_TIMEZONE);
+  if (field.kind === "boolean") return draft ? "Yes" : "No";
+  if (field.kind === "choice") return CHOICES[field.id]?.[value] ?? "None";
+  if (!value) return "None";
+  if (field.kind === "weekday") return WEEKDAY_NAMES[Number(value)] ?? "None";
+  if (field.kind === "choices")
+    return (
+      (
+        props.options ??
+        Object.entries(CHOICES[field.id] ?? {}).map(([value, label]) => ({
+          value,
+          label,
+        }))
+      )
+        .filter((item) => Array.isArray(draft) && draft.includes(item.value))
+        .map((item) => item.label)
+        .join(", ") || "None"
+    );
+  if (field.id === "postHour") return hourName(Number(value));
+  if (field.unit) return value + (field.unit === "%" ? "" : " ") + field.unit;
+  return value;
+}
+
 const Problem = ({ error }: { error?: string | null }) =>
   error ? <p className="field-error">{error}</p> : null;
-
-function ChannelControl({
-  label,
-  draft,
-  onChange,
-  disabled,
-  error,
-  env,
-}: ControlProps) {
-  const value = asText(draft);
-  return (
-    <div className="stack">
-      <SelectField
-        label={label}
-        value={value}
-        onValueChange={onChange}
-        options={choiceOptions(env.channels)}
-        renderValue={(next) =>
-          unknownShown(env.channels, next, UNKNOWN_CHANNEL, "None")
-        }
-        empty="None"
-        disabled={disabled}
-      />
-      <Problem error={error} />
-    </div>
-  );
-}
-
-function RoleControl({
-  label,
-  draft,
-  onChange,
-  disabled,
-  error,
-  env,
-  field,
-}: ControlProps) {
-  const value = asText(draft);
-  const slot = ROLE_REGISTRY[field.slot as RoleSlotId];
-  return (
-    <div className="stack">
-      <SelectField
-        label={label}
-        name={field.id}
-        value={value}
-        onValueChange={onChange}
-        options={choiceOptions(env.roles)}
-        renderValue={(next) =>
-          unknownShown(
-            env.roles,
-            next,
-            UNKNOWN_ROLE,
-            slot ? ROLE_UNSET[slot.unset] : "None",
-          )
-        }
-        empty={slot ? ROLE_UNSET[slot.unset] : "None"}
-        disabled={disabled}
-      />
-      <Problem error={error} />
-    </div>
-  );
-}
-
-function RolesControl({
-  label,
-  draft,
-  onChange,
-  disabled,
-  error,
-  env,
-  field,
-}: ControlProps) {
-  const [open, setOpen] = useState(false);
-  const value = asList(draft);
-  const [chosen, setChosen] = useState(value);
-  const limit = ROLE_REGISTRY[field.slot as RoleSlotId]?.many ?? 1;
-  const name = (id: string) =>
-    env.roles.find((role) => role.id === id)?.name ?? UNKNOWN_ROLE;
-  const names = value.map(name);
-  const shown = [
-    ...env.roles,
-    ...chosen
-      .filter((id) => !env.roles.some((role) => role.id === id))
-      .map((id) => ({ id, name: UNKNOWN_ROLE })),
-  ];
-  return (
-    <div className="field">
-      <span className="field-label" id={`${field.id}-label`}>
-        {label}
-      </span>
-      <button
-        type="button"
-        className="select-trigger"
-        aria-labelledby={`${field.id}-label`}
-        disabled={disabled}
-        onClick={() => {
-          setChosen(value);
-          setOpen(true);
-        }}
-      >
-        <span>
-          {names.length
-            ? `${names[0]}${names.length > 1 ? ` +${names.length - 1}` : ""}`
-            : "None"}
-        </span>
-        <ChevronDown size={16} aria-hidden />
-      </button>
-      <Problem error={error} />
-      {open && (
-        <Modal
-          title={label}
-          onClose={() => setOpen(false)}
-          footer={
-            <>
-              <Button onClick={() => setOpen(false)}>Cancel</Button>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  onChange(chosen);
-                  setOpen(false);
-                }}
-              >
-                Done
-              </Button>
-            </>
-          }
-        >
-          <div className="stack">
-            {shown.map(({ id, name: text }) => (
-              <label key={id} className="check-row">
-                <input
-                  type="checkbox"
-                  checked={chosen.includes(id)}
-                  disabled={!chosen.includes(id) && chosen.length >= limit}
-                  onChange={(event) =>
-                    setChosen(
-                      event.target.checked
-                        ? [...chosen, id]
-                        : chosen.filter((item) => item !== id),
-                    )
-                  }
-                />
-                {text}
-              </label>
-            ))}
-          </div>
-        </Modal>
-      )}
-    </div>
-  );
-}
 
 function IntegerControl({
   field,
@@ -277,7 +131,7 @@ function IntegerControl({
         inputMode="numeric"
         min={field.min}
         max={field.max}
-        required
+        required={!field.optional}
         value={String(draft ?? "")}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
@@ -488,7 +342,7 @@ function ChoicesControl({
   return (
     <fieldset disabled={disabled} className="fieldset-plain">
       <legend className="field-label">{label}</legend>
-      <div>
+      <div className="setting-choices">
         {choices.map(({ value, label: words, parent }) => (
           <label
             key={value}
@@ -567,14 +421,14 @@ function MessagesControl({ draft, onChange, disabled, error }: ControlProps) {
 
 /** Every kind of field the pages can edit, by kind. */
 export const RENDERERS: Partial<Record<FieldKind, Renderer>> = {
-  channel: { Control: ChannelControl, toDraft: asText },
-  role: { Control: RoleControl, toDraft: asText },
-  roles: { Control: RolesControl, toDraft: asList },
+  channel: { Control: DiscordSetting, toDraft: asText },
+  role: { Control: DiscordSetting, toDraft: asText },
+  roles: { Control: DiscordSetting, toDraft: asList },
   integer: {
     Control: (props) =>
       (INTEGER_CONTROLS[props.field.id] ?? IntegerControl)(props),
     toDraft: (stored) => String(stored ?? ""),
-    toValue: (draft) => (draft === "" ? Number.NaN : Number(draft)),
+    toValue: (draft) => (draft === "" ? null : Number(draft)),
   },
   boolean: {
     Control: BooleanControl,
