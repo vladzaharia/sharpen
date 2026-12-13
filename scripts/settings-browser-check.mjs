@@ -161,7 +161,7 @@ try {
       const grants = {
         administrator: admin,
         manager: !sharpener,
-        operator: sharpener || admin,
+        operator: sharpener || admin || options.operator === true,
         scheduler: enabled.includes("sharpening") && !sharpener,
       };
       const listed = { servers: [{ ...server, ...grants }] };
@@ -382,8 +382,8 @@ try {
         tier,
         administrator: admin,
         manager: !sharpener,
-        sharpener: true,
-        organizer: !sharpener,
+        sharpener: grants.operator,
+        organizer: grants.scheduler,
         captain: false,
         alternate: false,
       };
@@ -1016,6 +1016,9 @@ try {
       await open("/sharpening");
       for (const name of ["Bookings", "Posts", "Rings", "Equipment pool"])
         await panel(name).waitFor();
+      await panel("Posts")
+        .getByRole("button", { name: "Post service panel" })
+        .waitFor();
       await shot("sharpening");
       await layout("sharpening");
       // One panel, one Save, at the end; Save stays disabled until something changes.
@@ -1329,6 +1332,15 @@ try {
       await bookings.waitFor();
       const slots = bookings.getByLabel("Maximum slots");
       assert.equal(await slots.isDisabled(), true);
+      const posts = panel("Posts");
+      assert.equal(
+        await posts.getByLabel("Post", { exact: true }).isDisabled(),
+        true,
+      );
+      assert.equal(
+        await posts.getByRole("button", { name: "Post service panel" }).count(),
+        0,
+      );
       await shot("manager-disabled");
       await layout("manager-disabled");
       await open("/time");
@@ -1340,6 +1352,20 @@ try {
         false,
       );
     });
+
+    await scenario(
+      "manager-sharpener",
+      { tier: "manager", operator: true },
+      async ({ page, open, panel }) => {
+        await open("/sharpening");
+        const posts = panel("Posts");
+        await posts.getByRole("button", { name: "Post service panel" }).click();
+        await page
+          .getByRole("dialog", { name: "Post service panel" })
+          .getByRole("button", { name: "Post and pin" })
+          .waitFor();
+      },
+    );
 
     // A module that is off leaves the menu and its fields leave the pages; Modules still lists it.
     await scenario("off", { modules: ["team"] }, async (t) => {
@@ -1401,6 +1427,10 @@ try {
       const posts = panel();
       await posts.waitFor();
       assert.equal(await posts.getByRole("heading").count(), 0);
+      assert.equal(
+        await posts.getByRole("button", { name: "Post service panel" }).count(),
+        0,
+      );
       assert.equal(await posts.locator("input, [role=combobox]").count(), 1);
       await shot("posts");
       await layout("posts");
