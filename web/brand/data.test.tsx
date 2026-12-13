@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { CapacityTicks } from "./capacity-ticks";
+import { clockFeature } from "./clock-feature";
 import { DayBlock } from "./day-block";
 import { HeadcountBar, headcountLegend } from "./headcount-bar";
 import { countRoll, MOTION, play, prefersReducedMotion } from "./motion";
@@ -10,12 +11,28 @@ const reduced = { matchMedia: () => ({ matches: true }) } as unknown as Window;
 const motion = { matchMedia: () => ({ matches: false }) } as unknown as Window;
 
 describe("game numbers", () => {
+  it("selects exactly the seven clock sets across the range of a draw", () => {
+    const sets = [
+      "normal",
+      '"ss01"',
+      '"ss02"',
+      '"ss03"',
+      '"ss04"',
+      '"ss05"',
+      '"ss06"',
+    ];
+    for (const [i, set] of sets.entries()) {
+      expect(clockFeature(i / sets.length)).toBe(set);
+      expect(clockFeature((i + 0.99) / sets.length)).toBe(set);
+    }
+  });
   it("renders all ten digits in the shared display face", () => {
     for (let i = 0; i < 10; i++) {
       const out = renderToStaticMarkup(<SegmentScore home={i} away={9 - i} />);
       expect(out).toContain(`${i}–${9 - i}`);
       expect(out).toContain(`aria-label="${i} to ${9 - i}"`);
       expect(out).not.toContain("<svg");
+      expect(out).not.toContain("font-feature-settings");
     }
   });
   it("supports the clock's non-breaking space, a separate period and no period", () => {
