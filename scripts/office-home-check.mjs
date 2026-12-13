@@ -1,0 +1,264 @@
+import assert from "node:assert/strict";
+import { assertLayerFits } from "./browser-media.mjs";
+import { officeRead } from "./office-home-fixture.mjs";
+import { openStaffActions } from "./office-navigation.mjs";
+import { administrator, staffProfile } from "./staff-fixture.mjs";
+
+const north = "100000000000000002";
+const harbor = "100000000000000009";
+const source = JSON.stringify([
+  "8c82ab0a-2f09-4ed5-a304-207680419327",
+  "results",
+]);
+const history = [
+  {
+    id: source,
+    name: "North Shore",
+    task: "Results",
+    attempts: Array.from({ length: 12 }, (_, i) => ({
+      id: String(i + 1),
+      at: Date.UTC(2030, 0, 1, 12, -i),
+      outcome: i % 6 === 0 ? "Failed" : "Updated",
+      reason: i === 0 ? "Incomplete league data" : undefined,
+    })),
+  },
+  {
+    id: "members",
+    name: "Discord",
+    task: "Members",
+    attempts: [
+      { id: "2", at: Date.UTC(2030, 0, 1, 11), outcome: "Updated" },
+      { id: "1", at: Date.UTC(2030, 0, 1, 10), outcome: "Failed" },
+    ],
+  },
+  {
+    id: "rink",
+    name: "Community rink",
+    task: "Schedule",
+    attempts: [
+      {
+        id: "3",
+        at: Date.UTC(2030, 0, 1, 10),
+        outcome: "Retrying",
+        retryAt: Date.UTC(2030, 0, 1, 13),
+      },
+    ],
+  },
+];
+
+export async function checkOfficeHome(browser, origin, fixture, output) {
+  const context = await browser.newContext({
+    hasTouch: true,
+    viewport: { width: 320, height: 568 },
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Stockholm",
+  });
+  const page = await context.newPage();
+  const failures = [];
+  let live = administrator;
+  let ringCount = null;
+  let fail;
+  let rows = history;
+  let holdHome;
+  page.on("pageerror", (error) => failures.push(error.message));
+  await page.route(`${origin}/api/**`, async (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    const guild = searchParams.get("guild");
+    const json = (payload) => route.fulfill({ json: payload });
+    if (pathname === "/api/profile")
+      return staffProfile(route, fixture.enabledModules, live);
+    if (pathname === "/api/servers")
+      return json({
+        servers: [
+          { id: north, name: "North Shore", ...administrator },
+          { id: harbor, name: "Harbor Hockey", ...administrator },
+        ],
+      });
+    if (pathname === "/api/apps") return json({ apps: [] });
+    if (pathname === "/api/setup") return json({ offered: false });
+    if (pathname === "/api/tours") return json({ available: [], progress: {} });
+    if (pathname === "/api/settings" && route.request().method() === "GET") {
+      if (fail && searchParams.has(fail))
+        return route.fulfill({
+          status: 400,
+          json: { error: "Read failed." },
+        });
+      if (searchParams.has("sync") && live.manager)
+        return json(guild === north ? rows : []);
+      const data = officeRead(
+        searchParams,
+        fixture,
+        fixture.enabledModules,
+        live,
+      );
+      if (data && searchParams.has("home")) {
+        data.registered = guild === north ? 11 : 24;
+        if (data.sharpening) data.sharpening.lowRings = ringCount;
+        const hold = holdHome;
+        if (hold) {
+          holdHome = undefined;
+          await hold.promise;
+        }
+        return json(data);
+      }
+    }
+    failures.push(`Unexpected read or write ${pathname}`);
+    return route.fulfill({ status: 403, json: { error: "Denied." } });
+  });
+  const refresh = async () => {
+    const menu = await openStaffActions(page);
+    await menu.getByRole("button", { name: "Refresh" }).click();
+    await menu.waitFor({ state: "hidden" });
+  };
+  const main = page.getByRole("main");
+  const totals = main.locator(".office-totals");
+  const failed = totals.getByRole("link", { name: /Failed sync/ });
+  const result = main.getByRole("link", { name: /North Shore · Results/ });
+  const sheet = page.getByRole("dialog", { name: "North Shore · Results" });
+  const noOverflow = async (label) => {
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+      label,
+    );
+  };
+  try {
+    const home = `${origin}/dashboard?guild=${north}`;
+    await page.goto(home);
+    await failed.waitFor();
+    const problem = main.getByRole("alert").filter({ hasText: "ring life" });
+    await problem.waitFor();
+    ringCount = 1;
+    await problem.getByRole("button", { name: "Retry" }).click();
+    await main.getByText("1 low ring").waitFor();
+    assert.equal(await result.locator("[data-outcome]").count(), 10);
+    const times = main.getByText(/Next attempt/);
+    assert.match(await times.first().textContent(), /5:00 AM PST/);
+    await noOverflow("320 px Home");
+
+    // A failed refetch must remove its previous result. History is independent.
+    fail = "sync";
+    await refresh();
+    const failure = main.getByRole("alert").filter({ hasText: "Read failed." });
+    await failure.waitFor();
+    assert.equal(await result.count(), 0);
+    assert.equal(await failed.count(), 0);
+    await totals.getByText("11", { exact: true }).waitFor();
+    fail = undefined;
+    await failure.getByRole("button", { name: "Retry" }).click();
+    await failed.waitFor();
+    fail = "home";
+    await refresh();
+    await failure.waitFor();
+    assert.equal(await totals.count(), 0);
+    fail = undefined;
+    await failure.getByRole("button", { name: "Retry" }).click();
+    await failed.waitFor();
+
+    await failed.tap();
+    const sources = main.getByRole("list", { name: "Sources" });
+    const all = main.getByRole("button", { name: "All", exact: true });
+    await main.getByRole("button", { name: "Failed", pressed: true }).waitFor();
+    await result.waitFor();
+    assert.equal(await sources.getByRole("link").count(), 1);
+    await all.click();
+    await main.getByText("Recovered", { exact: true }).waitFor();
+    assert.equal(await sources.getByRole("link").count(), 3);
+    await result.focus();
+    await page.keyboard.press("Enter");
+    await sheet.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("source"), source);
+    assert.equal(await sheet.getByRole("listitem").count(), 12);
+    await sheet.getByText("Incomplete league data").waitFor();
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    await sources.locator("a:focus").waitFor();
+    await page.evaluate(
+      () => (document.documentElement.style.fontSize = "200%"),
+    );
+    await result.tap();
+    await sheet.waitFor();
+    await assertLayerFits(sheet, "Sync at 200%");
+    await page.screenshot({ path: `${output}/sync-sheet-200.png` });
+    await page.goBack();
+    await sheet.waitFor({ state: "hidden" });
+    await noOverflow("320 px Sync history at 200%");
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate(() =>
+      document.documentElement.style.removeProperty("font-size"),
+    );
+    await page.goto(
+      `${origin}/sync-history?guild=${north}&source=${encodeURIComponent(source)}`,
+    );
+    await main
+      .getByRole("heading", { name: "North Shore · Results" })
+      .waitFor();
+    const retry = main.getByRole("button", { name: "Refresh", exact: true });
+    rows = [history[1]];
+    await retry.click();
+    await page.waitForURL((url) => !url.searchParams.has("source"));
+    await main.getByRole("heading", { name: "Discord · Members" }).waitFor();
+    rows = [];
+    await retry.click();
+    await main.getByText("No sync history.").waitFor();
+    await main.getByRole("button", { name: "Failed", exact: true }).click();
+    await main.getByText("No recorded failures.").waitFor();
+
+    // Return an old manager response only after the same person's grant changes.
+    rows = history;
+    const hold = Promise.withResolvers();
+    holdHome = hold;
+    const [previous] = await Promise.all([
+      page.waitForRequest((request) =>
+        new URL(request.url()).searchParams.has("home"),
+      ),
+      page.waitForResponse((response) =>
+        new URL(response.url()).searchParams.has("sync"),
+      ),
+      page.goto(home),
+    ]);
+    live = {
+      ...administrator,
+      manager: false,
+      administrator: false,
+      scheduler: false,
+    };
+    await refresh();
+    await main
+      .getByRole("heading", { name: "Sharpening", exact: true })
+      .waitFor();
+    await main.getByText("Tools", { exact: true }).waitFor();
+    assert.equal(holdHome, undefined);
+    hold.resolve();
+    await previous.response();
+    assert.equal(await main.getByText("Server settings").count(), 0);
+    assert.equal(await result.count(), 0);
+    live = administrator;
+    await refresh();
+    await result.waitFor();
+    await page
+      .getByRole("button", { name: "Switch server, North Shore" })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Switch server" })
+      .getByRole("button", { name: "Harbor Hockey" })
+      .click();
+    await totals.getByText("24", { exact: true }).waitFor();
+    await main.getByText("No sync history.").waitFor();
+    assert.equal(await result.count(), 0);
+    assert.equal(await totals.getByText("11", { exact: true }).count(), 0);
+    for (const link of await main.getByRole("link").all())
+      assert.equal(
+        new URL(await link.getAttribute("href"), origin).searchParams.get(
+          "guild",
+        ),
+        harbor,
+      );
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+}
