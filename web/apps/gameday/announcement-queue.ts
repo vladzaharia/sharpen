@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useLayoutEffect, useRef } from "react";
 import type { GameAnnouncement } from "../../../src/team/announcements";
 import { clearToasts, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { gameKey, todayKey } from "./data";
-import { classifyTeamWrite } from "./ops";
+import { classifyTeamWrite, type Game } from "./ops";
 import { useReviews } from "./queue-reviews";
 import type { QueueSession } from "./queues";
 
@@ -34,8 +35,18 @@ export function useAnnouncementQueue(session: QueueSession) {
   const drafts = useReviews<AnnouncementChange>(
     `sharpen-queue:gameday-announcements:${scope}:review`,
   );
-  const receipt = (target: Target) =>
+  const receipt = (target: Pick<Target, "team" | "gameId">) =>
     `announcement:${scope}:${target.team}:${target.gameId}`;
+  const visible =
+    gameId && !session.privateUnavailable ? receipt({ team, gameId }) : null;
+  const active = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    active.current = visible;
+    return () => {
+      if (visible) clearToasts(visible);
+      active.current = null;
+    };
+  }, [visible]);
   const failure = (id: string) => `announcement-failure:${scope}:${id}`;
   const refresh = async (target: Target) => {
     // A replay may acknowledge an earlier version. Read the authorized game
@@ -71,12 +82,25 @@ export function useAnnouncementQueue(session: QueueSession) {
       beforeReplay: drafts.load,
       async onResult(op, answer, awaiting) {
         const change = op.payload as AnnouncementChange;
-        const here = change.team === team && change.gameId === gameId;
         clearToasts(failure(op.opId));
         await refresh(change);
+        const here = receipt(change) === active.current;
         if ("conflict" in answer) {
           if (!awaiting || !here) await drafts.save(offline.store, op, change);
         } else if (here) {
+          // The newly visible announcement confirms a live save. A removal
+          // or a replay still needs a receipt of its own.
+          const latest = client.getQueryData<Game>(
+            gameKey(guild, change.gameId),
+          )?.announcements?.[0];
+          if (
+            awaiting &&
+            answer.changed &&
+            answer.current &&
+            latest?.id === answer.current.id &&
+            latest.version === answer.current.version
+          )
+            return;
           toast(
             change.action === "announcement-remove"
               ? "Announcement removed."

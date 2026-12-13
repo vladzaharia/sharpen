@@ -15,6 +15,7 @@ import { Button, ConfirmDialog, Field, Form, Notice, Sheet } from "../../ui";
 import { CalendarTime } from "../calendar/row";
 import { AnnouncementText, GameAnnouncements } from "../game-announcements";
 import { type AnnouncementChange, waitingForGame } from "./announcement-queue";
+import { gameKey, todayKey } from "./data";
 import { gameLink } from "./game-links";
 import { gameTitle } from "./gameday";
 import type { Game } from "./ops";
@@ -223,6 +224,15 @@ export function RallyAnnouncements({
     <div>
       <GameAnnouncements
         gameId={game.id}
+        reader={{
+          guild: game.guildId,
+          team: game.teamId,
+          viewer: game.viewer.discordId,
+          csrf: game.csrf,
+          queryKey: home
+            ? [...todayKey(game.guildId), "home", game.teamId]
+            : gameKey(game.guildId, game.id),
+        }}
         announcements={game.announcements}
         now={now}
         timeZone={game.timeZone}
