@@ -136,6 +136,7 @@ export async function rally({
   const state = await mockTours(page, origin, [
     "rallyReplies",
     "rallyScore",
+    "rallyRoll",
     "gameday-captain",
   ]);
   const shot = (id) =>
@@ -157,6 +158,21 @@ export async function rally({
       false,
     );
     await button(offer(page), "Start tour").click();
+  };
+  const uncovered = async (name) => {
+    const node = target(page, name);
+    assert.equal(
+      await node.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+        return el.contains(hit);
+      }),
+      true,
+      name,
+    );
   };
   const cue = async (name, position) => {
     await checkCue(page, name, position);
@@ -185,6 +201,56 @@ export async function rally({
     await done();
     assert.equal(state.progress.rallyReplies.status, "done");
     assert.equal(await target(page, "gd-no-reply").textContent(), "Nudge 2");
+
+    // Neither the live board nor the dedicated list may interrupt roll call.
+    server.current = game("g1", {
+      attendance: [
+        { personId: "p6", status: "here", version: 1, byId: "someone" },
+      ],
+    });
+    for (const tab of ["roll", ""]) {
+      const progress = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/tours" &&
+          response.request().method() === "GET",
+      );
+      await show(tab);
+      await target(page, "gd-roll-total").waitFor();
+      await progress;
+      assert.equal(await offer(page).count(), 0);
+      const picker = await chooseTour(page);
+      await button(picker, "Mark arrivals").click();
+      await cue("gd-roll-total", "1 of 3");
+      if (tab) await shot("roll-tab");
+      await next();
+      await cue("gd-roll-filter", "2 of 3");
+      await uncovered("gd-roll-filter");
+      await next();
+      await cue("gd-roll-status", "3 of 3");
+      await uncovered("gd-roll-status");
+      if (tab) await shot("mark-tab");
+      assert.equal(
+        await target(page, "gd-roll-status").getAttribute("aria-label"),
+        "#7 Sam Ortiz: not marked. Mark here",
+      );
+      await done();
+      await uncovered("gd-roll-status");
+      assert.equal(
+        await target(page, "gd-roll-filter").getAttribute("aria-pressed"),
+        "false",
+      );
+      assert.equal(
+        await target(page, "gd-roll-total").textContent(),
+        "1 of 6 here",
+      );
+    }
+    assert.equal(state.progress.rallyRoll.status, "done");
+    assert.deepEqual(
+      state.writes
+        .filter((w) => w.tour === "rallyRoll" && w.status === "done")
+        .map((w) => w.step),
+      [2, 5],
+    );
 
     server.current = final();
     await show("after");
