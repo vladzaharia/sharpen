@@ -9,6 +9,7 @@ import {
   sharpeningPayload,
   zone,
 } from "../player-checks/fixture.mjs";
+import { mockTours } from "../tours/harness.mjs";
 import { people, server, slots, teams } from "./cast.mjs";
 import {
   capture,
@@ -694,6 +695,7 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
       }
       return route.fallback();
     });
+    if (scenario.tours) await mockTours(page, origin, scenario.tours);
     await page.goto(playerUrl(origin, path), { waitUntil: "domcontentloaded" });
     await visit(page, (name, options) => capture(page, label(name), options));
   } finally {

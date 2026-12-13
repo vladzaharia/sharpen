@@ -221,7 +221,7 @@ const screens = [
       if (kind === "desktop") {
         await text(p, "Friday skills class").click();
         await p.getByRole("link", { name: "Event view" }).waitFor();
-      } else await openMenu(p, "More actions", "Import");
+      } else await button(p, "Import").waitFor();
     },
     photo: { fit: true },
   },

@@ -1,4 +1,5 @@
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
+import { offer } from "../tours/harness.mjs";
 import { guildId, origin } from "./common.mjs";
 import { button, dialog, focus, notice, scene } from "./player-club.mjs";
 
@@ -26,6 +27,41 @@ export async function run(browser, kinds) {
     const open = (names, path, options, visit) =>
       scene(browser, kind, names, path, options, visit);
     const home = kind === "phone" ? "next-game" : "home";
+    if (kind === "phone")
+      await open(
+        ["tour-entry", "tour-picker", "tour-invite", "tour-reminders"],
+        "/profile",
+        { tours: ["strideJoin", "strideMessages", "strideIce", "strideSlot"] },
+        async (page, shot) => {
+          const invitation = offer(page);
+          await button(invitation, "Start tour").waitFor();
+          await shot("tour-invite");
+          await button(invitation, "Not now").click();
+          await invitation.waitFor({ state: "detached" });
+          await page.locator(".app-switcher .app-wordmark").click();
+          const switcher = page.getByRole("dialog", { name: "Switch apps" });
+          await button(switcher, "Tours").waitFor();
+          await shot("tour-entry", {
+            selector: 'dialog[aria-label="Switch apps"]',
+            pad: 0,
+          });
+          await button(switcher, "Tours").click();
+          const picker = page.getByRole("dialog", {
+            name: "Tours",
+            exact: true,
+          });
+          await button(picker, "Set reminders").waitFor();
+          await shot("tour-picker", {
+            selector: "dialog.choice-dialog[open]:has(.tour-list)",
+            pad: 0,
+          });
+          await button(picker, "Set reminders").click();
+          await page
+            .locator('.coach[data-anchor="player-settings-link"]')
+            .waitFor();
+          await shot("tour-reminders");
+        },
+      );
     await open([home], "", {}, async (page, shot) => {
       await page.getByRole("link", { name: "Game details" }).waitFor();
       await page.getByText("Post-game drinks", { exact: true }).waitFor();
