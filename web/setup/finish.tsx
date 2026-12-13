@@ -28,7 +28,7 @@ export function finished(data: SetupData) {
     !data.init.some((item) => item.status !== "done")
   );
 }
-function findings(data: SetupData) {
+export function findings(data: SetupData) {
   const check = data.init.find((item) => item.step === "check");
   return [
     ...Object.entries(check?.slots ?? {}).map(([slot, health]) => ({

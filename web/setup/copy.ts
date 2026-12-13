@@ -4,7 +4,7 @@ import type { InitStep } from "../../src/core/module-registry";
 /** What each initialise step does, in the person's words. */
 export const INIT_NAMES: Record<InitStep, string> = {
   members: "Load members",
-  league: "Fetch the league",
+  league: "Request league update",
   panel: "Post the service panel",
   check: "Check channels and roles",
 };

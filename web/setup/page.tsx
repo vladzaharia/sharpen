@@ -36,7 +36,7 @@ import {
   stepKey,
 } from "./data";
 import { fieldSummary, SetupEditor } from "./editor";
-import { Finish, finished } from "./finish";
+import { Finish, findings, finished } from "./finish";
 import { Steps } from "./steps";
 
 /** A finished first run may have a new module to configure later. */
@@ -227,7 +227,9 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
         ? "Server basics"
         : page.key === "finish"
           ? complete
-            ? "Setup complete"
+            ? findings(data).length
+              ? "Setup saved"
+              : "Setup complete"
             : failed
               ? "Setup interrupted"
               : ranChecks && !dirty

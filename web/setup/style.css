@@ -183,17 +183,25 @@
         inset-block-end: var(--app-nav-clearance, 0px);
       }
       .setup-panel
-        :where(.setting-value, .setup-consent, .select-trigger, .failure) {
+        :where(
+          .button,
+          .setting-value,
+          .setup-consent,
+          .select-trigger,
+          .failure,
+          input
+        ):not(.setup-actions *) {
         scroll-margin-block-end: calc(var(--control-height) + 36px);
       }
     }
   }
   @container office-page (inline-size >= 46rem) {
     .setup {
+      --setup-gap: 20px;
       grid-template-columns: minmax(13rem, 1fr) minmax(0, 2.25fr);
       max-inline-size: 57rem;
       gap: clamp(36px, 5cqi, 66px);
-      padding-block-start: clamp(16px, 5dvh, 64px);
+      padding-block-start: clamp(16px, 4dvh, 52px);
     }
     .setup .module-toggle {
       min-block-size: clamp(64px, 9dvh, 80px);

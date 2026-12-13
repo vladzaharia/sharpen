@@ -402,6 +402,8 @@ try {
                 }),
           });
       }
+      if (kept.clearFindings && payload.action === "setup-init")
+        kept.init.set("check", { status: "done", slots: {} });
       return route.fulfill({
         json: { saved: true, setup: view() },
       });
@@ -500,6 +502,51 @@ try {
       await step("Server basics", "2-basics");
       await next("Continue").click();
       await step("Teams", "3-teams");
+      await page
+        .getByRole("button", { name: "Change default league" })
+        .waitFor();
+      if (!lone) {
+        const capture = (name) =>
+          page.screenshot({ path: `${output}/3-teams-${name}-${size}.png` });
+        await capture("start");
+        for (const [i, label] of [
+          "Change default league",
+          "League for Rink Rats",
+          "League for Blue Liners",
+        ].entries()) {
+          const control = page.getByRole("button", { name: label });
+          await control.focus();
+          await capture(`focus-${i + 1}`);
+          const bounds = await control.evaluate((node) => {
+            const rect = node.getBoundingClientRect();
+            const top = document
+              .querySelector(".app-header")
+              .getBoundingClientRect().bottom;
+            const bottom = document
+              .querySelector(".setup-actions")
+              .getBoundingClientRect().top;
+            const clear = [rect.top + 2, rect.bottom - 2].every((y) =>
+              node.contains(
+                document.elementFromPoint(rect.x + rect.width / 2, y),
+              ),
+            );
+            return { clear, y: rect.top, edge: rect.bottom, top, bottom };
+          });
+          assert.ok(
+            bounds.clear &&
+              bounds.y >= bounds.top &&
+              bounds.edge <= bounds.bottom,
+            `${size}: ${label} is occluded: ${JSON.stringify(bounds)}`,
+          );
+        }
+        await page.evaluate(() =>
+          window.scrollTo({
+            top: document.documentElement.scrollHeight,
+            behavior: "instant",
+          }),
+        );
+        await capture("end");
+      }
       await page
         .getByRole("button", { name: "League for Rink Rats" })
         .waitFor();
@@ -638,6 +685,7 @@ try {
       await next("Finish").click();
       const finish = page.getByRole("link", { name: "Open Home" });
       await finish.waitFor();
+      await heading("Setup saved");
       await page.waitForFunction(
         () => document.activeElement?.textContent === "Open Home",
       );
@@ -795,7 +843,7 @@ async function setupRecovery({
   await choose("Save");
   await next("Recheck").click();
   await next("Finish").click();
-  await heading("Setup complete");
+  await heading("Setup saved");
   await page
     .getByRole("link", { name: "Open settings", exact: true })
     .waitFor();
@@ -869,6 +917,7 @@ async function setupRecovery({
   await next("Recheck").click();
   await heading("Setup interrupted");
   await consent.uncheck();
+  kept.clearFindings = true;
   await next("Retry").click();
   await next("Finish").click();
   await heading("Setup complete");
