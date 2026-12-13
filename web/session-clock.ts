@@ -11,11 +11,31 @@ export function nextRinkDay(now: number, zone = DEFAULT_TIMEZONE) {
   );
 }
 
-export function useSessionClock(
-  sessions: { startsAt: number; endsAt?: number; cancelled?: boolean }[],
+type Session = { startsAt: number; endsAt?: number; cancelled?: boolean };
+export type ServerClock = { serverSeconds: number; receivedAtMs: number };
+
+/** Stamp the read once. Later local cache edits must not restart a cooldown. */
+export function withServerClock<T extends { now: number }>(data: T) {
+  return {
+    ...data,
+    serverClock: { serverSeconds: data.now, receivedAtMs: Date.now() },
+  };
+}
+
+export function sessionClockTime(
+  sessions: Session[],
+  localMs: number,
   zone = DEFAULT_TIMEZONE,
+  sample?: ServerClock,
+  tickMinutes = false,
 ) {
-  const [now, setNow] = useState(() => Date.now() / 1000);
+  const offset =
+    sample && Number.isFinite(sample.serverSeconds)
+      ? sample.serverSeconds * 1000 - sample.receivedAtMs
+      : 0;
+  // A read may have arrived since the component's last tick.
+  const now =
+    (Math.max(localMs, sample?.receivedAtMs ?? localMs) + offset) / 1000;
   const next = sessions.reduce(
     (next, session) => {
       if (session.cancelled) return next;
@@ -24,20 +44,34 @@ export function useSessionClock(
         next = Math.min(next, session.endsAt);
       return next;
     },
-    nextRinkDay(now, zone),
+    tickMinutes ? (Math.floor(now / 60) + 1) * 60 : nextRinkDay(now, zone),
+  );
+  return { now, wakeAtMs: next * 1000 - offset };
+}
+
+export function useSessionClock(
+  sessions: Session[],
+  zone = DEFAULT_TIMEZONE,
+  sample?: ServerClock,
+  tickMinutes = false,
+) {
+  const [localMs, setLocalMs] = useState(() => Date.now());
+  const { now, wakeAtMs } = sessionClockTime(
+    sessions,
+    localMs,
+    zone,
+    sample,
+    tickMinutes,
   );
   useEffect(() => {
-    const update = () => setNow(Date.now() / 1000);
-    const timer = window.setTimeout(
-      update,
-      Math.max(1, next * 1000 - Date.now()),
-    );
+    const update = () => setLocalMs(Date.now());
+    const timer = window.setTimeout(update, Math.max(1, wakeAtMs - Date.now()));
     document.addEventListener("visibilitychange", update);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [next]);
+  }, [wakeAtMs]);
   return now;
 }
 
