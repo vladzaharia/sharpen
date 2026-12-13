@@ -6,6 +6,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { DateField, localSeconds } from "../../../packages/ui/src";
 import { counted } from "../../../src/copy";
 import { clock, gameDateTime } from "../../../src/core/game-clock";
 import type { RepeatRule } from "../../../src/recurrence";
@@ -29,7 +30,6 @@ import {
   Options,
   PageHeading,
   Panel,
-  TextField,
 } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { dayButtonLabel, weekday } from "../calendar/dates";
@@ -227,7 +227,10 @@ export function Schedule({
     if (
       importing
         ? !draft.schedule
-        : !draft.date || !draft.time || !draft.description.trim()
+        : !draft.date ||
+          !draft.time ||
+          !draft.description.trim() ||
+          localSeconds(draft.date, draft.time, timeZone) === null
     )
       return {};
     try {
@@ -237,7 +240,7 @@ export function Schedule({
         error: failure instanceof Error ? failure.message : "Invalid schedule.",
       };
     }
-  }, [draft, settings, now, importing, repeat]);
+  }, [draft, settings, now, importing, repeat, timeZone]);
   function update(change: Partial<ScheduleInput>) {
     setDraft((old) => ({ ...old, ...change }));
     setInvalid("");
@@ -327,12 +330,13 @@ export function Schedule({
       <Field label="Name players see" className="wide">
         <input {...control("description")} maxLength={200} required />
       </Field>
-      <TextField
+      <DateField
         label="Date"
-        {...control("date")}
-        type="date"
+        name="date"
+        value={draft.date}
+        onValueChange={(date) => update({ date })}
         required
-        data-tour={
+        tour={
           grind
             ? undefined
             : inline
@@ -340,10 +344,14 @@ export function Schedule({
               : "office-schedule-date"
         }
       />
-      <TextField
+      <DateField
         label={`Time (${zone})`}
-        {...control("time")}
+        name="time"
+        value={draft.time}
+        onValueChange={(time) => update({ time })}
         type="time"
+        date={draft.date}
+        timeZone={timeZone}
         required
       />
       <Field label="Slots" suffix={`of ${settings.maxSlots}`}>

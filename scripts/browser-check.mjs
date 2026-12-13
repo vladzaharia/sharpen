@@ -339,18 +339,14 @@ try {
       ["history", "home"],
     );
     const totals = page.locator('[data-tour="office-totals"]');
-    assert.deepEqual(await totals.locator("a > span").allTextContents(), [
-      "Modules on",
-      "Registered profiles",
-      "Sharpenings",
-      "Failed sync",
-    ]);
-    assert.deepEqual(await totals.locator("a > strong").allTextContents(), [
-      "3",
-      "9",
-      String(fixture.stats.completed),
-      "1",
-    ]);
+    assert.deepEqual(
+      await totals.locator(".ui-metric > span").allTextContents(),
+      ["Modules on", "Registered profiles", "Sharpenings", "Failed sync"],
+    );
+    assert.deepEqual(
+      await totals.locator(".ui-metric > strong").allTextContents(),
+      ["3", "9", String(fixture.stats.completed), "1"],
+    );
     await assertTapTargets(totals.getByRole("link"));
     await page
       .getByText(/hollow requests?/)
@@ -599,8 +595,20 @@ try {
       await reports.getByRole("button", { name: group }).click();
       await reports.getByRole("region", { name: label }).waitFor();
       assert.equal(await reports.locator("table").count(), 1);
-      if (group === "By person")
+      const chart = reports.getByRole("figure", {
+        name: "Sharpenings by hollow",
+      });
+      if (group === "By person") {
+        assert.equal(await chart.count(), 0);
         await assertTapTargets(reports.getByRole("link"));
+      } else {
+        assert.deepEqual(await chart.locator("dd").allTextContents(), [
+          "33.3%",
+          "22.2%",
+          "22.2%",
+          "22.2%",
+        ]);
+      }
       const pending = page.waitForEvent("download");
       await reports.getByRole("button", { name: "Export CSV" }).click();
       const csv = await pending;

@@ -198,6 +198,15 @@ const navigation = groups.map((group) =>
       },
 );
 
+// The Guide home links to the component directory. Individual chapters
+// remain available from that directory, the sidebar and search.
+const homeNavigation = navigation.map((group) => ({
+  ...group,
+  pages: group.pages.filter(
+    ({ path }) => !path.startsWith(`${uiResources.guide}/`),
+  ),
+}));
+
 const esc = (s) =>
   s
     .replaceAll("&", "&amp;")
@@ -501,7 +510,7 @@ for (const page of pages) {
       ...body.matchAll(/<h2\b[^>]*\sid="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g),
     ].map(([, id, text]) => [id, text.replace(/<[^>]+>/g, "").trim()]);
   } else if (home) {
-    body = page.body.replace("{{directory}}", () => directory(navigation));
+    body = page.body.replace("{{directory}}", () => directory(homeNavigation));
     toc = [];
   } else {
     const block = blocks(page, withEmoji);

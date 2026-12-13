@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useContext, useEffect, useRef, useState } from "react";
+import { DateField } from "../../../packages/ui/src";
 import {
   LEADERS_EMPTY,
   LEADERS_GOALIES,
@@ -18,7 +19,6 @@ import {
   ConfirmDialog,
   Empty,
   Failure,
-  Field,
   Form,
   Modal,
   Panel,
@@ -187,25 +187,22 @@ function SkipGames({
           void submit(selected);
         }}
       >
-        <Field label="From">
-          <input
-            type="date"
-            required={!!range.to}
-            value={range.from}
-            disabled={busy !== null}
-            onChange={(event) => dates({ ...range, from: event.target.value })}
-          />
-        </Field>
-        <Field label="To">
-          <input
-            type="date"
-            required={!!range.from}
-            min={range.from || undefined}
-            value={range.to}
-            disabled={busy !== null}
-            onChange={(event) => dates({ ...range, to: event.target.value })}
-          />
-        </Field>
+        <DateField
+          label="From"
+          required={!!range.to}
+          max={range.to || undefined}
+          value={range.from}
+          disabled={busy !== null}
+          onValueChange={(from) => dates({ ...range, from })}
+        />
+        <DateField
+          label="To"
+          required={!!range.from}
+          min={range.from || undefined}
+          value={range.to}
+          disabled={busy !== null}
+          onValueChange={(to) => dates({ ...range, to })}
+        />
         <fieldset className="player-skip" disabled={busy !== null}>
           <legend>
             {shown.length

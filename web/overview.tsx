@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { CalendarDays, RotateCw, Settings } from "lucide-react";
 import { Children, type ReactNode } from "react";
+import { Metric } from "../packages/ui/src";
 import { counted, MODULE_NAMES } from "../src/copy";
 import { moduleOn } from "../src/core/module-registry";
 import { officeAccess } from "../src/core/office";
 import { zoneLabel } from "../src/zones";
-import { useChangeMotion } from "./brand";
 import { type OfficeHome, officeHomeQuery, syncHistoryQuery } from "./client";
 import { QueryFailure } from "./dashboard";
 import { ListRow, RowList } from "./list";
@@ -20,16 +20,6 @@ import {
 import { accessLost } from "./query-client";
 import { Badge, Button, Failure, PageHeading, Pending } from "./ui";
 import { scopedSearch, useWorkspace } from "./workspace";
-
-function Total({ value, label }: { value: number; label: string }) {
-  const ref = useChangeMotion<HTMLElement>(value, "count");
-  return (
-    <>
-      <strong ref={ref}>{value.toLocaleString("en-US")}</strong>
-      <span>{label}</span>
-    </>
-  );
-}
 
 function Entries({
   title,
@@ -158,7 +148,7 @@ export function HomeSummary({
       >
         {server && (
           <Link to="/settings" search={link}>
-            <Total
+            <Metric
               value={server.modulesOn}
               label={server.modulesOn === 1 ? "Module on" : "Modules on"}
             />
@@ -166,7 +156,7 @@ export function HomeSummary({
         )}
         {registered != null && (
           <Link to="/profiles" search={{ ...link, registered: "1" }}>
-            <Total
+            <Metric
               value={registered}
               label={
                 registered === 1 ? "Registered profile" : "Registered profiles"
@@ -176,7 +166,7 @@ export function HomeSummary({
         )}
         {work && (
           <Link to="/sessions" search={reports("hollow")}>
-            <Total
+            <Metric
               value={work.completed}
               label={work.completed === 1 ? "Sharpening" : "Sharpenings"}
             />
@@ -184,7 +174,7 @@ export function HomeSummary({
         )}
         {!server && work && (
           <Link to="/sessions" search={reports("people")}>
-            <Total
+            <Metric
               value={work.served}
               label={work.served === 1 ? "Person served" : "People served"}
             />
@@ -196,7 +186,7 @@ export function HomeSummary({
             params={{ section: "roles" }}
             search={link}
           >
-            <Total
+            <Metric
               value={server.roles}
               label={server.roles === 1 ? "Role" : "Roles"}
             />
@@ -208,7 +198,7 @@ export function HomeSummary({
             params={{ section: "channels" }}
             search={link}
           >
-            <Total
+            <Metric
               value={server.channels}
               label={server.channels === 1 ? "Channel" : "Channels"}
             />
@@ -216,7 +206,7 @@ export function HomeSummary({
         )}
         {server && failed != null && (
           <Link to="/sync-history" search={{ ...link, status: "failed" }}>
-            <Total
+            <Metric
               value={failed}
               label={failed === 1 ? "Failed sync" : "Failed syncs"}
             />

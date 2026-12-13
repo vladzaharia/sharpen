@@ -45,18 +45,18 @@ async function checkLinkedFields(page) {
   assert.equal(await error.count(), 0);
   // Missing and repeated Pacific times are invalid. Keep the error until
   // the same time actually exists exactly once on the linked day.
-  for (const [date, hour, corrected] of [
-    ["2027-03-14", "02:30", "2027-03-15"],
-    ["2027-11-07", "01:30", "2027-11-08"],
+  for (const [date, hour, corrected, warning] of [
+    ["2027-03-14", "02:30", "2027-03-15", /Clocks skip this time/],
+    ["2027-11-07", "01:30", "2027-11-08", /This time occurs twice/],
   ]) {
     await day.fill(date);
     await time.fill(hour);
     await submit.press("Enter");
     await focused(page, time);
-    assert.match(await error.textContent(), /unambiguous/);
+    assert.match(await error.textContent(), warning);
     assert.equal(await form.locator("output").count(), 0);
     await time.fill(hour.replace(":30", ":15"));
-    assert.match(await error.textContent(), /unambiguous/);
+    assert.match(await error.textContent(), warning);
     await day.fill(corrected);
     assert.equal(await error.count(), 0);
     assert.equal(await time.getAttribute("aria-invalid"), null);
@@ -226,7 +226,7 @@ async function checkPair(page) {
   await focused(page, time);
   assert.equal(await error.textContent(), "Required.");
   await time.fill("02:30");
-  assert.match(await error.textContent(), /unambiguous/);
+  assert.match(await error.textContent(), /Clocks skip this time/);
   await date.fill("2027-03-12");
   assert.equal(await error.count(), 0);
   await submit.click();
