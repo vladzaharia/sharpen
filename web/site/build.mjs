@@ -11,6 +11,7 @@ import { napkinPreview } from "../../src/napkin-preview.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
 import { buildHome } from "./ice/build.mjs";
+import { renderModule } from "./ice/compile.mjs";
 import { prepareNapkins } from "./napkin/studies.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
@@ -246,6 +247,11 @@ const legacy = homepage(html, "current")
     (_, css) =>
       `<style>${transformSync(css, { loader: "css", minifyWhitespace: true }).code}</style>`,
   );
+const { supportPage } = await renderModule("support.tsx");
+for (const name of ["bot", "emojis", "terms", "privacy"]) {
+  const article = readFileSync(join(DIR, "..", `${name}.html`), "utf8");
+  writeGenerated(`${name}.html`, supportPage(name, article));
+}
 const { page: current, asset } = await buildHome(stage, source, metadata);
 for (const [name, page] of [
   ["site", current],
