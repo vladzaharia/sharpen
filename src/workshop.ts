@@ -61,6 +61,7 @@ import {
   SETUP_STEPS_OPEN,
   SHARPENING_OFF,
   SLOT_CHANNEL_REFUSED,
+  STICK_PUCK_UNAVAILABLE,
   TEAMS_OFF,
   TEAMS_ON_DASHBOARD,
   TEAMS_UNAVAILABLE,
@@ -2127,9 +2128,20 @@ export class Workshop extends DurableObject<Env> {
     view: PlayerView,
     params: Record<string, string | undefined> = {},
   ): Promise<PlayerReply | null> {
-    const who = this.teamGamesWho(actor);
+    const enabled = this.enabledModules();
+    const teamOn = enabled.has("team");
+    // An ice pick is personal. A booking-only agenda also needs no team.
+    // Every other read retains the existing Teams refusal and rank check.
+    const bookings = view === "schedule" && params.types === "sharpening";
+    const who =
+      view === "ice" || (!teamOn && bookings)
+        ? undefined
+        : this.teamGamesWho(actor);
     const sql = this.ctx.storage.sql;
-    if (view === "sharpening" && !this.sharpeningOn())
+    if (
+      (view === "sharpening" || (!teamOn && bookings)) &&
+      !this.sharpeningOn()
+    )
       throw new InputError(SHARPENING_OFF);
     const guildId = this.serverIdOrNull();
     const viewable =
@@ -2142,15 +2154,16 @@ export class Workshop extends DurableObject<Env> {
         sql,
         actorId: actor.id,
         actorName: actor.name,
-        personId: personOf(sql, actor.id),
-        rank: who.rank,
+        personId: teamOn ? personOf(sql, actor.id) : undefined,
+        rank: who?.rank ?? (() => null),
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
         roles: actor.roles,
         guildId,
         viewable,
         sharpeningOn: this.sharpeningOn(),
-        teamOn: this.enabledModules().has("team"),
+        teamOn,
+        iceOn: enabled.has("stick-puck"),
       },
       view,
       params,
@@ -7571,6 +7584,8 @@ export class Workshop extends DurableObject<Env> {
         `ice-pick:${actor.id}:${payload.requestId}`,
         () => {
           this.writeRefusal("ice-pick");
+          if (!this.enabledModules().has("stick-puck"))
+            throw new InputError(STICK_PUCK_UNAVAILABLE);
           return {
             sent,
             ...pickIce(
