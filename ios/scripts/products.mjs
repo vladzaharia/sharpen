@@ -30,6 +30,7 @@ for (const id of ["player", "gameday"]) {
 PRODUCT_HOST = ${app.hostname}
 PRODUCT_ROOT = ${root}
 AUTH_HOST = ${hostOf("auth").hostname}
+SUPPORT_EMAIL = support@${new URL(CANONICAL_ORIGIN).hostname}
 LAUNCHER_HOST = ${hostOf("home").hostname}
 CALENDAR_PATH = ${new URL(publicUrl(calendar, CANONICAL_ORIGIN)).pathname}
 `,

@@ -89,7 +89,9 @@ final class NavigationTests: XCTestCase {
     }
 
     func testManualExternalLinksOnly() throws {
-        for text in ["tel:+12065551234", "sms:+12065551234", "https://example.invalid/rink"] {
+        for text in [
+            "mailto:\(product.support)", "tel:+12065551234", "sms:+12065551234", "https://example.invalid/rink",
+        ] {
             let url = try XCTUnwrap(URL(string: text))
             XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: true), .external)
             XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: false), .reject)
@@ -97,6 +99,7 @@ final class NavigationTests: XCTestCase {
         }
         for text in [
             "http://other.invalid/", "https://other.invalid:8888/", "file:///tmp", "data:text/html,hello",
+            "mailto:other@example.invalid", "mailto:\(product.support)?body=attached",
             "javascript:alert(1)", "customapp://callback", "tel:*1234", "sms:1234567?body=something",
             "https://name:password@example.invalid/", product.publicURL("/native/callback").absoluteString,
         ] {
