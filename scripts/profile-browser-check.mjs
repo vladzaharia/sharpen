@@ -31,7 +31,7 @@ import {
   openOfficeGroup,
 } from "./office-navigation.mjs";
 import { checkOfficePeople } from "./office-people-check.mjs";
-import { checkGameDates } from "./office-schedule-check.mjs";
+import { checkGameDates, checkGameRights } from "./office-schedule-check.mjs";
 import { checkTeamEditors } from "./office-teams-check.mjs";
 import { checkProfileEditors } from "./profile-editor-check.mjs";
 
@@ -926,6 +926,7 @@ const gameDetail = (id) => {
         label: "Game day",
         at: at - 7 * 3600,
         state: row.problem === "failed" ? "failed" : "planned",
+        retryable: row.problem === "failed",
         channelId: null,
         messageId: null,
         error: row.problem === "failed" ? "The channel is missing." : null,
@@ -4263,6 +4264,7 @@ try {
       teamsOn = true;
     }
     // Games, the game page, Add game, team Messages and the settings panels.
+    await checkGameRights({ page, origin, guildId, gameDetail, screenshot });
     await checkGameDates({
       page,
       origin,
@@ -4497,6 +4499,21 @@ try {
       heroBox.width,
       await page.evaluate(() => document.documentElement.clientWidth),
     );
+    await page.locator('[data-tour="office-game-facts"]').waitFor();
+    const gameDetails = page.getByRole("group", { name: "Game details" });
+    const selectGamePanel = async (name) => {
+      if (!(await gameDetails.isVisible())) return;
+      const button = gameDetails.getByRole("button", { name, exact: true });
+      await button.focus();
+      await page.keyboard.press("Enter");
+      await button.and(page.locator('[aria-pressed="true"]')).waitFor();
+    };
+    if (width >= 1024) {
+      await page
+        .getByRole("link", { name: "1 failed post", exact: true })
+        .click();
+      await page.waitForURL((url) => url.hash === "#game-posts");
+    } else await selectGamePanel("Posts");
     await page.getByRole("link", { name: "Open in Discord" }).waitFor();
     assert.equal(
       await page.locator("img.crest[src*='/league-logos/']").count(),
@@ -4504,6 +4521,8 @@ try {
     );
     await page.getByText("The channel is missing.").waitFor();
     await page.getByText("Post failed", { exact: true }).waitFor();
+    await screenshot("game-posts");
+    await selectGamePanel("Who's in");
     // Who's in: counts from the rows, answers in order, an empty group left out, exception badges only.
     const whosIn = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Who's in", exact: true }),
@@ -4529,6 +4548,7 @@ try {
       "Suspended",
     ]);
     // The lineup by line and pair, with the open place shown.
+    await selectGamePanel("Lineup");
     const ice = page.locator(".game-lineup");
     await ice.waitFor();
     const rink = ice.locator(".tactical-rink");
@@ -4550,17 +4570,40 @@ try {
     );
     assert.equal(await ice.locator(".game-seat--open").count(), 1);
     assert.equal(await ice.locator(".jersey-disc--gap").count(), 1);
-    // Who's in comes first, the lineup next, posts last; the two sit side by side only on a wide screen.
-    const boxes = await Promise.all(
-      ["Who's in", "Lineup", "Posts"].map((name) =>
-        page.getByRole("heading", { name, exact: true }).boundingBox(),
-      ),
-    );
-    if (width >= 1024)
-      assert.ok(
-        Math.abs(boxes[0].y - boxes[1].y) < 4 && boxes[0].x < boxes[1].x,
+    await screenshot("game-lineup-full");
+    // Phone and tablet keep every area a single tap away. Wide screens
+    // place the lineup and posts in a second column alongside attendance.
+    if (width >= 1024) {
+      assert.equal(await gameDetails.isVisible(), false);
+      const boxes = await Promise.all(
+        ["Who's in", "Lineup", "Posts"].map((name) =>
+          page.getByRole("heading", { name, exact: true }).boundingBox(),
+        ),
       );
-    else assert.ok(boxes[0].y < boxes[1].y && boxes[1].y < boxes[2].y);
+      assert.ok(
+        Math.abs(boxes[0].y - boxes[1].y) < 4 &&
+          boxes[0].x < boxes[1].x &&
+          boxes[1].y < boxes[2].y,
+      );
+    } else {
+      assert.deepEqual(
+        await gameDetails
+          .getByRole("button")
+          .evaluateAll((buttons) =>
+            buttons.map((button) => button.getAttribute("aria-label")),
+          ),
+        ["Who's in", "Lineup", "Posts"],
+      );
+      assert.equal(
+        await page.locator(".game-panels .panel:visible").count(),
+        1,
+      );
+      assert.equal(new URL(page.url()).searchParams.get("part"), "lineup");
+      await page.goBack();
+      await whosIn.waitFor();
+      await page.goForward();
+      await ice.locator(".game-seat--open").waitFor();
+    }
     if (device === "phone") {
       // A private matchup leaves the browser tab on navigation or lost access.
       await (await officeLink(page, "Games")).click();
@@ -4649,6 +4692,7 @@ try {
     await page.getByRole("heading", { name: /^No reply 15$/ }).waitFor();
     assert.equal(await page.locator(".game-group").count(), 1);
     assert.equal(await page.locator(".game-lineup").count(), 0);
+    await selectGamePanel("Lineup");
     await page.getByText("No lineup yet.").waitFor();
     await page.goto(`${origin}/games/g-next?guild=${guildId}`);
     // The rink and the locker room are separate facts under the crests.
@@ -4661,6 +4705,7 @@ try {
       .locator(".facts-row__item", { hasText: /^Locker room 5$/ })
       .waitFor();
     await screenshot("game");
+    await selectGamePanel("Posts");
     const postRetried = await written(() =>
       page.getByRole("button", { name: "Retry", exact: true }).click(),
     );
@@ -4758,6 +4803,16 @@ try {
     await page.getByText(/^Moved from \w{3} \w{3} \d+, 7:00\sPM$/).waitFor();
     assert.equal(await page.getByText("Postponed").count(), 0);
     await screenshot("game-moved");
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const editMoved = page.getByRole("dialog");
+    await editMoved.getByLabel("Opponent", { exact: true }).fill("Ravens");
+    await screenshot("game-edit-moved");
+    const renamed = await written(() =>
+      editMoved.getByRole("button", { name: "Save", exact: true }).click(),
+    );
+    await editMoved.waitFor({ state: "hidden" });
+    assert.equal(renamed.action, "game-edit");
+    assert.equal(renamed.opponent, "Ravens");
     await page.goto(`${origin}/games/g-channel?guild=${guildId}`);
     await page
       .getByRole("heading", { name: "Ice Owls practice", exact: true })
@@ -4766,6 +4821,13 @@ try {
     await page.getByRole("button", { name: "Delete game" }).click();
     await page.getByRole("dialog", { name: "Delete this game?" }).waitFor();
     await screenshot("game-delete");
+    await page.keyboard.press("Escape");
+    const deleteOpener = page.getByRole("button", {
+      name: "Delete game",
+      exact: true,
+    });
+    await deleteOpener.and(page.locator(":focus")).waitFor();
+    await page.keyboard.press("Enter");
     const gameDeleted = await written(() =>
       page
         .getByRole("dialog", { name: "Delete this game?" })

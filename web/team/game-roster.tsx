@@ -324,7 +324,7 @@ export function LineupSheet({
 
 export function LineupEmpty() {
   return (
-    <Panel title="Lineup">
+    <Panel title="Lineup" className="game-lineup-empty">
       <Empty>No lineup yet.</Empty>
     </Panel>
   );
