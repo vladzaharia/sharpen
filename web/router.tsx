@@ -3,8 +3,6 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
-  Navigate,
-  useSearch,
 } from "@tanstack/react-router";
 import { type ComponentType, lazy } from "react";
 import { moduleOn } from "../src/core/module-registry";
@@ -16,10 +14,10 @@ import { gated } from "./sharpening-gate";
 import { Crashed } from "./ui";
 import {
   NotFound,
-  scopedSearch,
   useWorkspace,
   Workspace,
   WorkspacePending,
+  WorkspaceRedirect,
 } from "./workspace";
 
 export type Search = Record<string, string | undefined>;
@@ -225,20 +223,18 @@ const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
       return {
         default: function PlayerRoute() {
           const scope = useWorkspace();
-          const search = useSearch({ strict: false });
           if (
             (needsTeam && !moduleOn(scope, "team")) ||
             (path === playerPaths.sharpening && !moduleOn(scope, "sharpening"))
           ) {
             return (
-              <Navigate
-                replace
+              <WorkspaceRedirect
+                guild={scope.guild}
                 to={
                   path === playerPaths.settings
                     ? playerPaths.profile
                     : playerPaths.schedule
                 }
-                search={scopedSearch(search, scope.guild)}
               />
             );
           }
