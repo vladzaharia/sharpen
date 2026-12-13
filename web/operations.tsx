@@ -20,6 +20,7 @@ import { parseRepeat, type RepeatRule } from "../src/recurrence";
 import { sessionStatus, workEndsAt } from "../src/session-state";
 import { packOf } from "../src/stick-puck/packs";
 import { DEFAULT_TIMEZONE } from "../src/zones";
+import { dayButtonLabel, weekday } from "./apps/calendar/dates";
 import { DayBlock } from "./brand";
 import { type Dashboard, dashboardQuery, settingsQuery } from "./client";
 import { DashboardContent, download } from "./dashboard";
@@ -1382,12 +1383,12 @@ function Schedule({
             {days.map((day) => (
               <Button
                 key={day.toString()}
-                aria-label={day.toLocaleString("en-US", { dateStyle: "full" })}
+                aria-label={dayButtonLabel(day)}
                 aria-pressed={date === day.toString()}
                 onClick={() => setDate(day.toString())}
               >
                 <DayBlock
-                  weekday={day.toLocaleString("en-US", { weekday: "short" })}
+                  weekday={weekday(day)}
                   date={day.day}
                   today={day.equals(today)}
                 />
