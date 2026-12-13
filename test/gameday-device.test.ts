@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  classifyTeamWrite,
   gameScreen,
   privateGameUnavailable,
   VOLATILE,
@@ -157,6 +158,20 @@ describe("Game Day on the device", () => {
     const warn = volatileWarning((message) => told.push(message));
     warn({ durable: () => true });
     expect(told).toEqual([]);
+  });
+
+  it("retires refused team posts and event changes while allowing a session refresh", () => {
+    for (const code of ["not-captain", "teams-off", "forbidden"])
+      expect(classifyTeamWrite(new ApiError("Access lost", 403, code))).toBe(
+        "drop",
+      );
+    expect(classifyTeamWrite(new ApiError("Reload", 403, "stale-page"))).toBe(
+      "hold",
+    );
+    expect(classifyTeamWrite(new ApiError("Sign in", 401))).toBe("hold");
+    expect(classifyTeamWrite(new ApiError("Changed", 400, "bad-input"))).toBe(
+      "drop",
+    );
   });
 
   it("leaves the game for the refusal when the poll says not a Captain or Teams off", () => {

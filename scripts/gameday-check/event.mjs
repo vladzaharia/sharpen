@@ -17,7 +17,8 @@ const PATH = "/api/gameday/bench/events";
 
 /** Team events: the form, refused times, a saved event, an edit, a conflict, a cancel, offline, and a player. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, origin, game, now } = h;
+  const { open, shot, noOverflow, url, origin, game } = h;
+  const now = at("2026-12-12T18:00:00-08:00");
   /** Serve the events route from a list the check can change. */
   const serve = async (t, state) => {
     t.posts = [];
@@ -125,11 +126,13 @@ export async function run(h, size) {
     ],
   };
   const t = await open(size, (s) => {
+    s.now = now;
     s.games = [
       game("g2", { startsAt: now + 2 * 86400 }),
       game("g3", { startsAt: now + 5 * 86400 }),
     ];
   });
+  await t.page.clock.install({ time: now * 1000 });
   await serve(t, state);
   await t.page.goto(url());
   await t.page.getByRole("heading", { name: "Games" }).waitFor();
