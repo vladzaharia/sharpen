@@ -537,6 +537,7 @@ export function NudgeButton({
 /** Nudge from Home: the button says how many players get a message, and the answer is toasted. */
 export function ListNudge({
   context,
+  replies,
   gameId,
   count,
   guild,
@@ -544,6 +545,7 @@ export function ListNudge({
   online,
 }: {
   context?: string;
+  replies?: boolean;
   gameId: string;
   count: number;
   guild: string;
@@ -554,6 +556,7 @@ export function ListNudge({
   const [busy, setBusy] = useState(false);
   return (
     <Button
+      data-tour={replies ? "gd-no-reply" : undefined}
       aria-label={context ? `Nudge ${count} for ${context}` : undefined}
       disabled={!online || busy}
       onClick={() => {

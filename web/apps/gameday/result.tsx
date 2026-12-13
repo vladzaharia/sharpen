@@ -16,6 +16,7 @@ import {
   resultDefaults,
   resultProblem,
 } from "../../team/result-form";
+import { useTourPlan } from "../../tour/context";
 import { Button, Form, InFlight, Sheet } from "../../ui";
 import { needsOf, pendingKeys } from "./alerts-model";
 import { gameTitle } from "./gameday";
@@ -71,6 +72,29 @@ export function ResultRow({
   const { queued, saved } = shownResult(game, ops);
   const review = reviews(game);
   const may = mayEnter(game, nowMs);
+  const eligible =
+    online &&
+    !queued &&
+    game.kind !== "practice" &&
+    game.status !== "cancelled" &&
+    game.status !== "postponed";
+  useTourPlan(
+    "rallyScore",
+    !eligible
+      ? { steps: [] }
+      : saved?.words
+        ? {
+            subject: `${game.id}:saved`,
+            steps: ["gd-saved-score"],
+            offer: false,
+          }
+        : may && !saved
+          ? {
+              subject: game.id,
+              steps: ["gd-enter-score", "gd-score-fields", "gd-score-decision"],
+            }
+          : { steps: [] },
+  );
   if (game.kind === "practice") return null;
   const words = queued
     ? `${Number(queued.goalsFor)}–${Number(queued.goalsAgainst)}`
@@ -80,7 +104,11 @@ export function ResultRow({
     <>
       <div className="gd-result" data-tour="gd-result">
         <div className="gd-result-line">
-          <h2>{words ?? "No result"}</h2>
+          <h2
+            data-tour={saved?.words && !queued ? "gd-saved-score" : undefined}
+          >
+            {words ?? "No result"}
+          </h2>
           {!queued && saved?.unofficial && <small>{UNOFFICIAL}</small>}
           {queued &&
             (online ? (
@@ -94,7 +122,10 @@ export function ResultRow({
             ))}
         </div>
         {(may || review.length > 0) && (
-          <Button onClick={() => setOpen(true)}>
+          <Button
+            data-tour={may && !scored ? "gd-enter-score" : undefined}
+            onClick={() => setOpen(true)}
+          >
             {may ? resultAction(scored) : RESULT_REVIEW}
           </Button>
         )}
@@ -204,6 +235,7 @@ function ResultSheet({
           }}
         >
           <ResultFields
+            rally
             us={game.team?.name ?? gameTitle(game)}
             them={opponent}
             values={values}
