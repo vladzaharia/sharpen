@@ -119,7 +119,7 @@ export async function checkPhotos(page) {
     const opener = gallery.getByRole("button", { name: /^Enlarge / });
     const tabs = gallery.locator(".shot-tabs button");
     const alternatives = await tabs.count();
-    available.push(alternatives);
+    available.push(await tabs.allTextContents());
     const views = new Set();
     for (let i = 0; i < Math.max(1, alternatives); i++) {
       if (alternatives) {
@@ -148,7 +148,13 @@ export async function checkPhotos(page) {
     await closeDialog(page, opener);
     if (alternatives) await tabs.first().press("Enter");
   }
-  assert.deepEqual(available, [3, 0, 3, 3, 0]);
+  assert.deepEqual(available, [
+    ["Next game", "Calendar", "Profile"],
+    [],
+    ["Lineup", "Roll call", "Wrap-up"],
+    ["Roster", "Hollow", "Confirm"],
+    ["Server overview", "Sync history", "Settings"],
+  ]);
 }
 
 export async function checkPositions(page) {
