@@ -388,7 +388,7 @@ try {
       [["sharpening-manage", "dismissed"]],
     );
     await page.reload();
-    await page.getByRole("button", { name: "More actions" }).waitFor();
+    await button(page, "Import").waitFor();
     assert.equal(
       await offer.count(),
       0,
@@ -475,13 +475,20 @@ try {
       ["teams", "Manage teams", "Add a team"],
     ]) {
       await page.goto(`${origin}/${path}`);
-      await button(page, "More actions").click();
-      await page.getByRole("menu").waitFor();
-      assert.equal(
-        await page.getByRole("menuitem", { name: "Tour", exact: true }).count(),
-        0,
-      );
-      await page.keyboard.press("Escape");
+      if (path === "teams") {
+        await button(page, "More actions").click();
+        await page.getByRole("menu").waitFor();
+        assert.equal(
+          await page
+            .getByRole("menuitem", { name: "Tour", exact: true })
+            .count(),
+          0,
+        );
+        await page.keyboard.press("Escape");
+      } else {
+        await button(page, "Import").waitFor();
+        assert.equal(await button(page, "More actions").count(), 0);
+      }
       const picker = await chooseTour(page);
       await shot(`${path}-menu`);
       await button(picker, label).click();

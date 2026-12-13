@@ -636,18 +636,18 @@ function SessionsContent({ data }: { data: Dashboard }) {
     <>
       <WorkStyles />
       <PageHeading title={history ? "Past sessions" : "Sessions"}>
-        {scheduler && !privateSessions && (
+        {scheduler && (!privateSessions || !grind) && (
           <Button
             aria-haspopup="dialog"
             disabled={write.isPending}
             onClick={() => show({ kind: "import" })}
           >
-            <Upload size={18} aria-hidden /> Import
+            {!privateSessions && <Upload size={18} aria-hidden />} Import
           </Button>
         )}
         {scheduler && privateSessions && !history && (
           <PageActions
-            menuLabel={grind ? "Session tools" : undefined}
+            menuLabel="Session tools"
             primary={
               <Button
                 variant="primary"
@@ -660,12 +660,14 @@ function SessionsContent({ data }: { data: Dashboard }) {
               </Button>
             }
           >
-            <RowMenuItem
-              disabled={write.isPending}
-              onClick={() => show({ kind: "import" })}
-            >
-              {grind ? "Import schedule" : "Import"}
-            </RowMenuItem>
+            {grind && (
+              <RowMenuItem
+                disabled={write.isPending}
+                onClick={() => show({ kind: "import" })}
+              >
+                Import schedule
+              </RowMenuItem>
+            )}
             {grind && (
               <RowMenuItem
                 render={
