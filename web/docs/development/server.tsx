@@ -21,6 +21,7 @@ import { previews as overlays } from "./groups/overlays-previews";
 import { previews as selection } from "./groups/selection-previews";
 import { previews as status } from "./groups/status-previews";
 import { previews as structure } from "./groups/structure-previews";
+import { previews as transitions } from "./groups/transitions-previews";
 import { previews as typography } from "./groups/typography-previews";
 import { Guide } from "./guide";
 import { searchTerms } from "./search-terms";
@@ -57,6 +58,7 @@ const galleries = {
   files,
   editor,
   conversation,
+  transitions,
   hockey,
 };
 export const publicNames = Object.keys(ui);
