@@ -153,7 +153,7 @@ async function checkSearchHistory(page) {
   await check(development);
 }
 
-// Read the shared styles as they actually render on sign-in and the Guide.
+// Read the shared styles as they render in Home, Auth and the Guides.
 const tokens = (page) =>
   page.evaluate(() => {
     const root = getComputedStyle(document.documentElement);
@@ -184,9 +184,27 @@ const tokens = (page) =>
 const browser = await chromium.launch();
 try {
   const access = await browser.newPage();
-  await access.goto(guideUrl("/signin"));
+  // Home supplies the neutral palette. Keep the signed-out preview on Home.
+  await access.route("**/api/apps**", (route) =>
+    route.fulfill({ json: { apps: [] } }),
+  );
+  await access.goto(guideUrl("/apps?from=app"));
+  await access.getByRole("heading", { name: "My apps", exact: true }).waitFor();
   const app = await tokens(access);
   for (const [key, value] of Object.entries(app)) assert.ok(value, key);
+  assert.equal(app["--primary"], "#c9fa3d", "Home primary");
+  await access.goto(guideUrl("/signin"));
+  assert.deepEqual(
+    await tokens(access),
+    {
+      ...app,
+      "--primary": "#ff873d",
+      "--primary-hover": "#ff9d60",
+      "--accent": "#ff9858",
+      "--focus": "#ff9858",
+    },
+    "default Auth palette",
+  );
   await access.close();
 
   for (const reduce of [false, true]) {
