@@ -197,7 +197,7 @@ export function usageModal(
 }
 
 // Before the first equipment move, the original generation-only controls are still safe.
-const ringTarget = (ring: HollowStock, epoch: number) =>
+export const ringTarget = (ring: HollowStock, epoch: number) =>
   `${ring.id}:${ring.generation}${epoch ? `:e${epoch}` : ""}`;
 
 export function remainingModal(ring: HollowStock, epoch = 0) {
@@ -279,7 +279,7 @@ export function ringMessage(
             type: 2,
             style: 2,
             label: "Replace ring",
-            custom_id: `hollows:replace:${ring.id}:${ring.generation}`,
+            custom_id: `hollows:replace:${ringTarget(ring, epoch)}`,
           },
           {
             type: 2,

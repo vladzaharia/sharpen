@@ -437,7 +437,11 @@ describe("shared and separate equipment", () => {
         }),
       );
     });
-    const replace = change("replace-ring", { hollow, generation: 1 });
+    const replace = change("replace-ring", {
+      hollow,
+      generation: 1,
+      equipmentEpoch: (await stub.equipmentDescriptor(admin, guildId)).epoch,
+    });
     expect(await stub.mutate(admin, guildId, replace)).toMatchObject({
       saved: true,
     });
@@ -493,7 +497,12 @@ describe("shared and separate equipment", () => {
     await second.mutate(
       admin,
       secondId,
-      change("replace-ring", { hollow: "radius-1_2", generation: 1 }),
+      change("replace-ring", {
+        hollow: "radius-1_2",
+        generation: 1,
+        equipmentEpoch: (await second.equipmentDescriptor(admin, secondId))
+          .epoch,
+      }),
     );
     await runDurableObjectAlarm(pool(shared.id));
     const snapshot = await second.dashboard(admin, secondId);
