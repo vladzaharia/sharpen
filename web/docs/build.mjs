@@ -28,7 +28,7 @@ import {
 import { publicUrl } from "../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { emojiDefs } from "../site/emoji.mjs";
-import { icePlayback, iceStyles, renderIceScene } from "../site/ice/art.mjs";
+import { icePlayback, renderIceScene, sceneStyles } from "../site/ice/art.mjs";
 import { buildDevelopment } from "./development/build.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
@@ -540,7 +540,7 @@ for (const page of pages) {
         css,
         body.includes('class="dc') && discord,
         body.includes("ice-digits") && clockFaces,
-        shown.size && iceStyles,
+        shown.size && sceneStyles(shown),
         page.css,
       ]
         .filter(Boolean)

@@ -88,12 +88,47 @@ sheet.walkRules((rule) => {
     (selector) => `:where(.ice-art) ${selector}`,
   );
 });
-export const iceStyles = [
-  sheet.toString(),
-  file("drawings.css"),
-  file("replays.css"),
-  file("bench.css"),
-].join("\n");
+const drawings = [file("drawings.css"), file("replays.css")].join("\n");
+const bench = file("bench.css");
+export const iceStyles = [sheet.toString(), drawings, bench].join("\n");
+
+// Guide chapters show a small subset of the site's scenes. Only drop plain
+// class selectors for props absent from the rendered artwork.
+// Runtime states (run, primed, done) and compound selectors stay intact.
+function figureClasses(names) {
+  const classes = new Set(["run", "primed", "done"]);
+  for (const key of names) {
+    const markup = figures.get(key).content;
+    for (const [, list] of markup.matchAll(/\bclass="([^"]+)"/g))
+      for (const name of list.split(/\s+/)) classes.add(name);
+  }
+  return classes;
+}
+
+export function sceneStyles(names) {
+  const classes = figureClasses(names);
+  const selected = sheet.clone();
+  selected.walkRules((rule) => {
+    const kept = rule.selectors.filter((selector) => {
+      const name = /^(?::where\(\.ice-art\) )?\.([\w-]+)$/.exec(selector)?.[1];
+      return !name || classes.has(name);
+    });
+    if (!kept.length) rule.remove();
+    else if (kept.length !== rule.selectors.length) rule.selectors = kept;
+  });
+  const motions = new Set();
+  selected.walkDecls(/^animation(-name)?$/, (decl) => {
+    for (const word of decl.value.match(/[\w-]+/g) ?? []) motions.add(word);
+  });
+  selected.walkAtRules("keyframes", (rule) => {
+    if (!motions.has(rule.params)) rule.remove();
+  });
+  return [
+    selected.toString(),
+    drawings,
+    names.has("bench") || names.has("net") ? bench : "",
+  ].join("\n");
+}
 export const icePlayback = playback;
 
 export { ink };
