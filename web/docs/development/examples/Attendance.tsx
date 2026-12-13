@@ -12,7 +12,10 @@ export default function Attendance() {
       </strong>
       <div className="actions">
         <Button onClick={() => setCount((n) => n + 1)}>Add skater</Button>
-        <Button disabled={!count} onClick={() => setCount((n) => n - 1)}>
+        <Button
+          aria-disabled={!count}
+          onClick={count ? () => setCount(count - 1) : undefined}
+        >
           Remove skater
         </Button>
       </div>

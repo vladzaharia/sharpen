@@ -3,19 +3,23 @@ import { useState } from "react";
 
 export default function RollCall() {
   const [state, setState] = useState<"full" | "loading" | "empty">("full");
+  const full = state === "full";
 
   return (
     <div className="stack">
       <div className="actions">
         <Button onClick={() => setState("loading")}>Load roster</Button>
         <Button onClick={() => setState("empty")}>Clear roster</Button>
-        <Button disabled={state === "full"} onClick={() => setState("full")}>
+        <Button
+          aria-disabled={full}
+          onClick={full ? undefined : () => setState("full")}
+        >
           Show players
         </Button>
       </div>
       {state === "loading" && <Pending />}
       {state === "empty" && <Empty>No players on the roster.</Empty>}
-      {state === "full" && (
+      {full && (
         <Table
           label="Roll call"
           headers={["Player", "Jersey", "Arrival"]}

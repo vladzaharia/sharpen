@@ -1,3 +1,5 @@
+import ui from "../../../packages/ui/package.json" with { type: "json" };
+
 type PublicName = keyof typeof import("@sharpen/ui");
 type Example = {
   id: string;
@@ -25,11 +27,10 @@ export const examples = [
     id: "setup",
     title: "Setup",
     file: "main.tsx",
-    usage:
-      'Install the archive with React 19 and React DOM 19. Add data-sharpen-ui to the document root and a div with id="root" to the body.',
+    usage: `Save the archive beside package.json. Add "@sharpen/ui": "file:./sharpen-ui-${ui.version}.tgz" to dependencies and install with React 19 and React DOM 19. Add data-sharpen-ui to the document root and a div with id="root" to the body.`,
     api: {
       ComponentProvider:
-        "Use one React root and one ComponentProvider per page for overlays and notifications. Use createPortal from react-dom for other mount points. Keep main.tsx beside GameReply.tsx and preserve the CSS font URLs.",
+        "Use one React root and one ComponentProvider per page for overlays and notifications. Use createPortal from react-dom for other mount points. Keep main.tsx beside GameReply.tsx. Configure your bundler to resolve .woff2 URLs relative to styles.css.",
     },
   },
   {
@@ -40,7 +41,7 @@ export const examples = [
       "Install lucide-react as a direct dependency for the reset icon. Choose a reply, then confirm it, fill the spot or simulate an error. Reset offer cancels the pending reply.",
     api: {
       Button:
-        'Accepts native button props. The defaults are type="button" and variant="secondary". Other variants are primary, quiet, danger and ink.',
+        'Accepts native button props. The defaults are type="button" and variant="secondary". Other variants are primary, quiet, danger and ink. When a type="button" action disables itself, set aria-disabled="true" and omit onClick to keep focus.',
       IconButton: "Add a label to Button props and mark the icon decorative.",
       InFlight:
         "Pass the pending action as children. Keep its controls in place.",

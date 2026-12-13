@@ -38,7 +38,10 @@ export default function TeamColor() {
         <Button variant="primary" onClick={() => setApplied(color)}>
           Apply to page
         </Button>
-        <Button disabled={!applied} onClick={() => setApplied("")}>
+        <Button
+          aria-disabled={!applied}
+          onClick={applied ? () => setApplied("") : undefined}
+        >
           Reset page
         </Button>
       </div>

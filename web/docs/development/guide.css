@@ -25,6 +25,7 @@
 }
 #ui-examples {
   container: samples / inline-size;
+  hyphens: none;
   overflow-wrap: anywhere;
 }
 .kit-example {
