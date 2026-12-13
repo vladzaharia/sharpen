@@ -1,4 +1,5 @@
 export * from "./actions.js";
+export * from "./data.js";
 export * from "./display.js";
 export * from "./fields.js";
 export * from "./hockey.js";

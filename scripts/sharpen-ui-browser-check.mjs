@@ -7,6 +7,7 @@ import { articlePath, resources } from "../packages/ui/llms.mjs";
 import { publicUrl } from "../src/hosts.ts";
 import { articles, names } from "../web/docs/development/catalog.ts";
 import { check as actions } from "./sharpen-ui/actions.mjs";
+import { check as data } from "./sharpen-ui/data.mjs";
 import { check as display } from "./sharpen-ui/display.mjs";
 import { check as fields } from "./sharpen-ui/fields.mjs";
 import { check as hockey } from "./sharpen-ui/hockey.mjs";
@@ -24,6 +25,7 @@ const checks = {
   overlays,
   display,
   typography,
+  data,
   hockey,
 };
 const requested = new Set(process.argv.slice(2));

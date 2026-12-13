@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { examples as actions } from "./groups/actions.ts";
+import { examples as data } from "./groups/data.ts";
 import { examples as display } from "./groups/display.ts";
 import { examples as fields } from "./groups/fields.ts";
 import { examples as hockey } from "./groups/hockey.ts";
@@ -51,6 +52,7 @@ export const groups = [
   { key: "overlays", title: "Menus and panels", examples: overlays },
   { key: "display", title: "Layout and feedback", examples: display },
   { key: "typography", title: "Typography", examples: typography },
+  { key: "data", title: "Tables and filtering", examples: data },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;
 export const articles = [
