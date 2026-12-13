@@ -1,0 +1,253 @@
+@layer components {
+  .ui-image {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    position: relative;
+    inline-size: 100%;
+    overflow: hidden;
+    border-radius: var(--radius-control);
+  }
+  .ui-image > img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .ui-image > span {
+    color: var(--muted);
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  .ui-qr {
+    display: block;
+    max-inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 1;
+    forced-color-adjust: none;
+  }
+  .ui-preview-frame {
+    display: grid;
+    inline-size: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    margin: 0 auto;
+    background: var(--well);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+    padding: var(--space-xs);
+  }
+  .ui-preview-frame > figcaption {
+    overflow-wrap: anywhere;
+    padding: var(--space-sm) var(--space);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    text-align: center;
+  }
+  .ui-preview-frame > div {
+    overflow: hidden;
+    border-radius: 0 0 var(--radius-control) var(--radius-control);
+    background: var(--canvas);
+  }
+  .ui-preview-frame .ui-image {
+    border-radius: 0;
+  }
+  .ui-preview-frame[data-device="phone"] {
+    inline-size: min(100%, 17rem);
+    border-radius: 1.5rem;
+    padding: var(--space-sm);
+  }
+  .ui-preview-frame:where([data-device="phone"]) > div {
+    border-radius: 1rem;
+  }
+  .ui-preview-frame[data-device="browser"] > figcaption {
+    margin: var(--space-xs) var(--space-xs) var(--space-sm);
+    background: var(--surface);
+    border-radius: var(--radius-control);
+    text-align: start;
+  }
+
+  .ui-carousel,
+  .ui-image-compare,
+  .ui-crop-tools,
+  .ui-playback {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-inline-size: 0;
+    gap: var(--space-sm);
+    overflow-wrap: anywhere;
+  }
+  .ui-slide,
+  .ui-compare-images {
+    touch-action: pan-y pinch-zoom;
+  }
+  .ui-slide-nav {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-sm);
+    text-align: center;
+    font-weight: var(--weight-strong);
+  }
+  .ui-slide-nav > [role="status"] {
+    display: grid;
+    line-height: 1.2;
+    gap: var(--space-xs);
+  }
+  .ui-slide-nav > :where([role="status"]) > span:where(:last-child) {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .ui-slide-nav:where(:dir(rtl)) svg {
+    scale: -1 1;
+  }
+  .ui-thumbnails {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 82px), 1fr));
+    inline-size: min(100%, 452px);
+    margin-inline: auto;
+    gap: var(--space-sm);
+  }
+  .ui-thumbnails > .button {
+    padding: 2px;
+    background: var(--surface);
+    border: 2px solid transparent;
+  }
+  .ui-thumbnails > .button[aria-current] {
+    border-color: var(--accent);
+    opacity: 1;
+    cursor: default;
+  }
+  .ui-thumbnails .ui-image {
+    border-radius: 8px;
+  }
+  .ui-compare-images,
+  .ui-crop-stage {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-control);
+    user-select: none;
+  }
+  .ui-compare-images {
+    cursor: ew-resize;
+  }
+  .ui-compare-images > div,
+  .ui-compare-images .ui-image {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    pointer-events: none;
+  }
+  .ui-compare-images > span:where(:last-child) {
+    position: absolute;
+    inset-block: 0;
+    translate: -50% 0;
+    inline-size: 5px;
+    background: var(--accent);
+    border-inline: 1px solid var(--ground);
+    pointer-events: none;
+  }
+  .ui-crop {
+    display: grid;
+    align-items: center;
+    grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+    gap: var(--space);
+  }
+  .ui-crop-stage {
+    inline-size: min(100%, 16rem, 44dvh);
+    justify-self: center;
+    cursor: grab;
+    touch-action: pinch-zoom;
+  }
+  .ui-crop-stage:active {
+    cursor: grabbing;
+  }
+  .ui-crop-stage > img {
+    position: absolute;
+    max-inline-size: none;
+    max-block-size: none;
+    pointer-events: none;
+  }
+
+  .ui-zoom-window {
+    overflow: auto;
+    max-block-size: min(60dvh, 32rem);
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    overscroll-behavior: contain;
+    border-radius: var(--radius-control);
+  }
+  .ui-zoom-window:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .ui-playback :is(audio, video) {
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+  .ui-playback video {
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
+  }
+  .ui-playback details > div {
+    padding-block-end: var(--space-sm);
+  }
+  .ui-waveform {
+    position: relative;
+    direction: ltr;
+    block-size: var(--control-height);
+    color: var(--muted);
+  }
+  .ui-waveform > svg,
+  .ui-waveform > input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    padding: 0;
+    margin: 0;
+  }
+  .ui-waveform > svg > path:last-child {
+    stroke: var(--accent);
+  }
+  .ui-waveform > span {
+    position: absolute;
+    inset-block: 0;
+    inline-size: 3px;
+    translate: -50% 0;
+    background: var(--accent);
+  }
+  .ui-waveform > input {
+    opacity: 0;
+    cursor: pointer;
+  }
+  .ui-waveform:has(input:disabled) {
+    opacity: 0.45;
+  }
+  .ui-waveform:has(input:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  @media (forced-colors: active) {
+    .ui-waveform > span,
+    .ui-compare-images > span:where(:last-child) {
+      background: CanvasText;
+      border-inline: 1px solid Canvas;
+      forced-color-adjust: none;
+    }
+    .ui-waveform > svg > path:last-child {
+      stroke: Highlight;
+    }
+    .ui-thumbnails > .button[aria-current] {
+      outline: 2px solid Highlight;
+      outline-offset: -4px;
+    }
+  }
+}

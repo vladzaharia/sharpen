@@ -11,6 +11,7 @@ import { previews as display } from "./groups/display-previews";
 import { previews as fields } from "./groups/fields-previews";
 import { previews as hockey } from "./groups/hockey-previews";
 import { previews as inputs } from "./groups/inputs-previews";
+import { previews as media } from "./groups/media-previews";
 import { previews as navigation } from "./groups/navigation-previews";
 import { previews as overlays } from "./groups/overlays-previews";
 import { previews as selection } from "./groups/selection-previews";
@@ -46,6 +47,7 @@ const galleries = {
   data,
   structure,
   charts,
+  media,
   hockey,
 };
 export const publicNames = Object.keys(ui);
