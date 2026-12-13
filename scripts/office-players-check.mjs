@@ -59,6 +59,7 @@ export async function checkPlayerDecisions({
   const writes = [];
   let deny = false;
   let stale = true;
+  let addedClaim = false;
   let failed = true;
   const onRead = (route) => {
     const url = new URL(route.request().url());
@@ -94,6 +95,17 @@ export async function checkPlayerDecisions({
         revision: "second",
         matches: [{ ...reviewMatches[0], targetName: "Caroline Lind" }],
       };
+      return route.fulfill({
+        status: 400,
+        json: {
+          field: "matches",
+          error: "These matches changed. Review them again.",
+        },
+      });
+    }
+    if (payload.action === "player-add" && !addedClaim) {
+      addedClaim = true;
+      get(null).candidates = [{ personId: "pnew", name: "Sam Irving" }];
       return route.fulfill({
         status: 400,
         json: {
@@ -247,6 +259,33 @@ export async function checkPlayerDecisions({
     assert.equal(movedLink.expectedLink.holderId, "pa");
     assert.equal(movedLink.expectedLink.previous, null);
     assert.equal(movedLink.items[0].targetRef, move.suggestions[0].ref);
+    assert.deepEqual(movedLink.expectedCandidates, ["pb"]);
+    const sam = await open("Sam Ilves");
+    const separate = dialog("Add Sam Ilves as a separate player?");
+    await button(sam, "Add as player").click();
+    await separate.getByText("Passes over Jane Dow.").waitFor();
+    await assertLayerFits(separate, "Separate league player");
+    await screenshot("players-separate");
+    await button(separate, "Cancel").click();
+    await closed(separate);
+    assert.equal(writes.at(-1), movedLink);
+    await button(sam, "Add as player").click();
+    await button(separate, "Add as player").click();
+    await closed(separate);
+    assert.deepEqual(writes.at(-1).expectedCandidates, ["pq"]);
+    await sam.getByText("Sam Irving", { exact: true }).waitFor();
+    await button(sam, "Add as player").click();
+    await separate.getByText("Passes over Sam Irving.").waitFor();
+    const created = await submit(separate, "Add as player");
+    assert.deepEqual(created.expectedCandidates, ["pnew"]);
+    const mika = await open("Mika Rowan");
+    await button(mika, "Confirm").click();
+    const contested = dialog(/^Link Mika Rowan/);
+    await contested.getByText("Passes over", { exact: true }).waitFor();
+    await screenshot("players-contested");
+    const resolved = await submit(contested, "Confirm");
+    assert.deepEqual(resolved.expectedCandidates, ["pd", "pe"]);
+    assert.equal("move" in resolved, false);
     const jane = await open("Jane Doe");
     const link = new URL(
       await jane

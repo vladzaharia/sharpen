@@ -3639,6 +3639,7 @@ try {
     );
     assert.equal(relink.action, "player-link");
     assert.equal(relink.move, true);
+    assert.deepEqual(relink.expectedCandidates, ["pq"]);
     assert.equal(relink.items[0].personId, "pm");
     assert.equal(relink.expectedLink.holderId, null);
     assert.ok(relink.expectedLink.previous.endsWith(":990009"));

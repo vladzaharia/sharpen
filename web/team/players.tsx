@@ -173,6 +173,7 @@ const selectionKey = (row: PlayerRow) =>
     row.status,
     row.links,
     row.suggestions,
+    row.candidates,
   ]);
 const playerName = (row: PlayerRow) =>
   row.name || row.discord?.name || "Player";
@@ -941,7 +942,7 @@ type Intent =
   | { kind: "move"; suggestion: Suggestion }
   | { kind: "unlink"; player: LeaguePlayer }
   | { kind: "remove"; team: Pick<TeamRef, "id" | "name"> }
-  | { kind: "undo" }
+  | { kind: "undo" | "add" }
   | { kind: "merge" | "link"; account: Account };
 
 function PlayerSheet({
@@ -999,6 +1000,19 @@ function PlayerSheet({
     if (account) ask({ kind: personId ? "merge" : "link", account });
   };
   const linking = intent?.kind === "link" ? intent.account : undefined;
+  const candidateIds = row.candidates.map((item) => item.personId);
+  const add = () =>
+    run(
+      {
+        action: "player-add",
+        targetRef: target,
+        expectedCandidates: candidateIds,
+      },
+      onClose,
+    );
+  const passOver = row.candidates
+    .filter((item) => item.personId !== linking?.personId)
+    .map(otherPlayer);
   const replacing =
     linking && target ? linking.leagueLinks[leagueKey(target)] : undefined;
   const previous =
@@ -1036,6 +1050,10 @@ function PlayerSheet({
       {
         action: "player-link",
         items: [item(s)],
+        expectedCandidates: [
+          personId,
+          ...s.others.map((item) => item.personId),
+        ],
         ...(move ? { move: true } : {}),
         expectedLink: {
           holderId: s.holder?.personId ?? null,
@@ -1061,7 +1079,9 @@ function PlayerSheet({
           variant={row.suggestions.length === 1 ? "primary" : "secondary"}
           disabled={busy}
           onClick={() =>
-            moving ? ask({ kind: "move", suggestion: s }) : link(s, false)
+            moving || s.others.length
+              ? ask({ kind: "move", suggestion: s })
+              : link(s, false)
           }
         >
           {moving ? "Move link" : "Confirm"}
@@ -1081,6 +1101,7 @@ function PlayerSheet({
       onClose,
     );
   const moving = intent?.kind === "move" ? intent.suggestion : undefined;
+  const replaces = moving && !!(moving.holder || previousLink(moving));
   return (
     <Sheet
       title={name}
@@ -1103,7 +1124,7 @@ function PlayerSheet({
             variant="primary"
             disabled={busy}
             onClick={() =>
-              run({ action: "player-add", targetRef: target }, onClose)
+              row.candidates.length ? ask({ kind: "add" }) : add()
             }
           >
             Add as player
@@ -1304,6 +1325,17 @@ function PlayerSheet({
           </Button>
         </div>
       )}
+      {intent?.kind === "add" && (
+        <ConfirmDialog
+          {...confirmProps}
+          title={`Add ${name} as a separate player?`}
+          confirm="Add as player"
+          tone="danger"
+          onConfirm={add}
+        >
+          <p>Passes over {passOver.join(", ")}.</p>
+        </ConfirmDialog>
+      )}
       {intent?.kind === "unlink" && (
         <ConfirmDialog
           {...confirmProps}
@@ -1354,6 +1386,7 @@ function PlayerSheet({
               {
                 action: "player-link",
                 items: [{ personId: linking.personId, targetRef: target }],
+                expectedCandidates: candidateIds,
                 ...(replacing ? { move: true } : {}),
                 expectedLink: {
                   holderId: null,
@@ -1366,12 +1399,7 @@ function PlayerSheet({
           }
         >
           {replacing && <p>{linkAccountReplaces(replacing)}</p>}
-          {row.candidates.length > 0 && (
-            <p>
-              Possible matches ·{" "}
-              {row.candidates.map((item) => item.name).join(", ")}
-            </p>
-          )}
+          {passOver.length > 0 && <p>Passes over {passOver.join(", ")}.</p>}
         </ConfirmDialog>
       )}
       {intent?.kind === "remove" && personId && (
@@ -1417,11 +1445,11 @@ function PlayerSheet({
       {moving && (
         <ConfirmDialog
           {...confirmProps}
-          title={`Move ${chipText(moving)}?`}
-          confirm="Move link"
-          cancel="Keep current"
+          title={`${replaces ? "Move" : "Link"} ${chipText(moving)}?`}
+          confirm={replaces ? "Move link" : "Confirm"}
+          cancel={replaces ? "Keep current" : "Cancel"}
           tone="danger"
-          onConfirm={() => link(moving, true)}
+          onConfirm={() => link(moving, !!replaces)}
         >
           <dl className="roster-facts">
             {moving.holder && (
@@ -1437,6 +1465,12 @@ function PlayerSheet({
                 {row.number ? ` #${row.number}` : ""}
               </dd>
             </div>
+            {moving.others.length > 0 && (
+              <div>
+                <dt>Passes over</dt>
+                <dd>{moving.others.map(otherPlayer).join(", ")}</dd>
+              </div>
+            )}
             {previousLink(moving) && (
               <div>
                 <dt>Replaces</dt>
