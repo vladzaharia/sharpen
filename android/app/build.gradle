@@ -1,0 +1,112 @@
+plugins {
+    id 'com.android.application'
+}
+
+def buildNumber = providers.gradleProperty('versionCode').orElse('1').get().toInteger()
+def releaseName = providers.gradleProperty('versionName').orElse('1.0.0').get()
+if (buildNumber < 1 || buildNumber > 2100000000 || releaseName.length() > 64
+        || !(releaseName ==~ /\d+\.\d+\.\d+([.-][a-zA-Z0-9.-]+)?/)) {
+    throw new GradleException('Expected a positive versionCode and a three-part versionName')
+}
+
+def credentials = ['KEYSTORE', 'STORE_PASSWORD', 'KEY_ALIAS', 'KEY_PASSWORD'].collectEntries { field ->
+    [(field): providers.environmentVariable("SHARPEN_ANDROID_${field}").orNull]
+}
+def sign = credentials.values().any()
+if (sign && !credentials.values().every()) {
+    throw new GradleException('Incomplete Android signing configuration')
+}
+
+android {
+    namespace = 'here.sharpen.mobile'
+    compileSdk = 36
+    defaultConfig {
+        minSdk = 26
+        targetSdk = 36
+        versionCode = buildNumber
+        versionName = releaseName
+        testInstrumentationRunner = 'here.sharpen.mobile.OfflineRunner'
+    }
+
+    flavorDimensions 'product', 'distribution'
+    productFlavors {
+        stride {
+            dimension = 'product'
+            applicationId = 'here.sharpen.stride'
+            manifestPlaceholders = [appHost: 'stride.sharpen.here']
+            buildConfigField 'String', 'PRODUCT', '"stride"'
+        }
+        rally {
+            dimension = 'product'
+            applicationId = 'here.sharpen.rally'
+            manifestPlaceholders = [appHost: 'rally.sharpen.here']
+            buildConfigField 'String', 'PRODUCT', '"rally"'
+        }
+        direct {
+            dimension = 'distribution'
+            buildConfigField 'String', 'CHANNEL', '"direct"'
+        }
+        play {
+            dimension = 'distribution'
+            buildConfigField 'String', 'CHANNEL', '"play"'
+        }
+        fdroid {
+            dimension = 'distribution'
+            buildConfigField 'String', 'CHANNEL', '"fdroid"'
+        }
+    }
+    sourceSets {
+        play.java.srcDir 'src/managed/java'
+        fdroid.java.srcDir 'src/managed/java'
+    }
+    signingConfigs {
+        if (sign) {
+            release {
+                storeFile = rootProject.file(credentials.KEYSTORE)
+                storePassword = credentials.STORE_PASSWORD
+                keyAlias = credentials.KEY_ALIAS
+                keyPassword = credentials.KEY_PASSWORD
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix = '.debug'
+        }
+        release {
+            if (sign) signingConfig = signingConfigs.release
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { buildConfig = true }
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        disable 'GradleDependency', 'OldTargetApi'
+    }
+}
+
+// AGP's lint task covers only the default variant. Exercise both apps and every channel.
+def lintAll = tasks.register('lintAll') { group = 'verification' }
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def task = "lint${variant.name.capitalize()}"
+    lintAll.configure { dependsOn(task) }
+}
+
+dependencies {
+    implementation 'androidx.activity:activity:1.13.0'
+    implementation 'androidx.browser:browser:1.10.0'
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'androidx.window:window-java:1.5.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+}
