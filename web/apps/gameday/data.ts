@@ -1,14 +1,17 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { gamedayDiscipline } from "../../../src/team/gameday-captain";
-import type { GamedayHome } from "../../../src/team/gameday-home";
+import type {
+  GamedayCalendar,
+  GamedayHome,
+} from "../../../src/team/gameday-home";
 import { ApiError, get, workspaceKey } from "../../client";
 import {
   clockForRead,
   type ServerClock,
   sessionClockTime,
 } from "../../session-clock";
-import { loadToday, todayKey } from "./game-actions";
-import { applyPoll, type Game, type Viewer } from "./ops";
+import type { CalendarRange } from "../calendar/model";
+import { applyPoll, type Game, type Today, type Viewer } from "./ops";
 
 export const retryRead = (count: number, error: Error) =>
   !(error instanceof ApiError) && count < 1;
@@ -18,16 +21,74 @@ export const readFailure = (error: unknown, online: boolean) =>
     ? error
     : new Error("You are offline.");
 
+export const todayKey = (guild: string) => [
+  ...workspaceKey(guild),
+  "gameday-today",
+];
+
+export function todayQuery(guild: string) {
+  return queryOptions({
+    queryKey: todayKey(guild),
+    queryFn: (query) =>
+      get<Today>("/api/gameday/today", { guild, signal: query.signal }).then(
+        clockForRead(query),
+      ),
+    retry: retryRead,
+  });
+}
+
 /**
  * The one place Home and the team views read the day's games, the teams and the viewer.
  * When the read changes shape, this is the file that changes.
  */
 export function useToday(guild: string, enabled = true) {
   return useQuery({
-    queryKey: todayKey(guild),
-    queryFn: ({ signal }) => loadToday(guild, signal),
+    ...todayQuery(guild),
     enabled,
     refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
+}
+
+export type CalendarRead = GamedayCalendar &
+  Pick<Game, "timeZone" | "csrf" | "viewer" | "guildId" | "serverClock">;
+
+/** Home is intentionally short. Calendar reads every game in the selected club dates. */
+export function useCalendarGames(
+  guild: string,
+  team: string,
+  viewer: Viewer,
+  { from, to }: Pick<CalendarRange, "from" | "to">,
+) {
+  return useQuery({
+    queryKey: [
+      ...todayKey(guild),
+      "calendar",
+      team,
+      viewer.discordId,
+      from,
+      to,
+    ],
+    queryFn: async (query) => {
+      const stamp = clockForRead(query);
+      const data = await get<CalendarRead>("/api/gameday/calendar", {
+        guild,
+        values: { team, from, to },
+        signal: query.signal,
+      });
+      if (
+        data.guildId !== guild ||
+        data.team.id !== team ||
+        data.viewer.discordId !== viewer.discordId ||
+        data.viewer.personId !== viewer.personId
+      )
+        throw new ApiError("Sign in again.", 401);
+      return stamp(data);
+    },
+    // Revisiting a cached month on the same observer still needs a new grant.
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
     retry: retryRead,
   });
 }

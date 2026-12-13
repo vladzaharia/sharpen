@@ -12,6 +12,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Navigate,
   useLocation,
   useNavigate,
   useParams,
@@ -41,6 +42,7 @@ import {
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { After } from "./after";
 import { AnywayDialog, anywayOf } from "./anyway";
+import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
 import type { ScreenProps } from "./frame";
@@ -115,6 +117,7 @@ export const gameTitle = (game: {
 
 export function GameDay() {
   const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
   const { gameId, view } = useParams({ strict: false }) as {
     gameId?: string;
     view?: string;
@@ -126,6 +129,8 @@ export function GameDay() {
       ))}
       {gameId ? (
         <GameScreen key={`${guild}:${gameId}`} id={gameId} />
+      ) : view === "games" ? (
+        <Navigate {...calendarLink(search, guild, search.team)} replace />
       ) : view ? (
         <TeamView key={`${guild}:${view}`} view={view} />
       ) : (
@@ -140,8 +145,14 @@ function TeamView({ view }: { view: string }) {
   const { guild } = useWorkspace();
   const online = useOnline();
   const list = useToday(guild);
-  const { team, teams } = useTeam(list.data?.teams, guild, list.data?.timeZone);
+  const calendar = view === "calendar";
+  // Reconfirm the captain's grant on a fresh entry. A failed request must
+  // never leave a private team's name, menu or actions on screen.
+  const waiting = calendar && !list.isFetchedAfterMount && !list.isPaused;
+  const today = list.error || waiting ? undefined : list.data;
+  const { team, teams } = useTeam(today?.teams, guild, today?.timeZone);
   const search = useSearch({ strict: false });
+  const types = calendar ? rallySelection(search).types?.split(",") : undefined;
   const load = views[`./views/${view}.tsx`];
   const loaded = useQuery({
     queryKey: ["gameday-view", view],
@@ -161,10 +172,11 @@ function TeamView({ view }: { view: string }) {
         search: scopedSearch(search, guild, { team: team?.id }),
       }}
       team={team}
-      teamLoading={list.isLoading}
-      today={list.data}
+      themeTeamId={types && !types.includes("team") ? null : team?.id}
+      teamLoading={list.isLoading || waiting}
+      today={today}
     >
-      <Page title={title}>{children}</Page>
+      <Page title={calendar ? undefined : title}>{children}</Page>
     </HomeFrame>
   );
   if (!load || loaded.isError)
@@ -181,21 +193,21 @@ function TeamView({ view }: { view: string }) {
         retry={() => void list.refetch()}
       />,
     );
-  if (list.data && !team)
+  if (today && !team)
     return frame(
       <Empty action={<ToHome />}>
         {teams.length ? "Team not found." : "No teams."}
       </Empty>,
     );
-  if (!View || !list.data || !team) return frame(<Pending page />);
+  if (!View || !today || !team) return frame(<Pending page />);
   return frame(
     <RallyQueues
       guild={guild}
       team={team.id}
-      identity={list.data}
+      identity={today}
       refresh={list.refetch}
     >
-      <View key={team.id} team={team} guild={guild} today={list.data} />
+      <View key={team.id} team={team} guild={guild} today={today} />
     </RallyQueues>,
     loaded.data?.title,
   );

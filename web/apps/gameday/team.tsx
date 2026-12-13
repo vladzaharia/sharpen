@@ -9,6 +9,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { rememberRun, runKey, storedRun } from "../run";
 import { ServerChoice } from "../server-choice";
 import { HeaderTeamLabel } from "../shell";
+import { rallySelection } from "./calendar-search";
 import type { Today } from "./ops";
 
 type Team = Today["teams"][number];
@@ -22,7 +23,7 @@ export function useTeam(
   guild: string,
   timeZone?: string,
 ) {
-  const search = useSearch({ strict: false }) as { team?: string };
+  const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const { view, gameId } = useParams({ strict: false });
   const key = runKey("gameday", "team", guild);
@@ -49,7 +50,10 @@ export function useTeam(
       void navigate({
         // A seat belongs to one game. Choose the next game from the new team's Home.
         to: gameId || view === "find-sub" ? "/apps/gameday" : ".",
-        search: scopedSearch(search, guild, { team: next }),
+        search: scopedSearch(search, guild, {
+          ...(view === "calendar" && rallySelection(search)),
+          team: next,
+        }),
         replace: true,
       } as never);
     },

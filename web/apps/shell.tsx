@@ -55,7 +55,7 @@ export type GameBack = {
             | "sharpening"];
       params?: never;
     }
-  | { to: "/apps/gameday/team/$view"; params: { view: "games" } }
+  | { to: "/apps/gameday/team/$view"; params: { view: "calendar" } }
   | { to: typeof playerPaths.person; params: { personId: string } }
 );
 export type HeaderTeam = {

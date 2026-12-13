@@ -3,13 +3,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { Plus, UserRoundPlus, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { EVENT_ADD, OPPONENT_FALLBACK, SYNC_CHECKING } from "../../../src/copy";
-import {
-  Crest,
-  DayBlock,
-  gameMatchup,
-  gameTime,
-  SessionHero,
-} from "../../brand";
+import { Crest, DayBlock, SessionHero } from "../../brand";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { clock, plural } from "../../team/format";
 import { Badge, Button, InFlight } from "../../ui";
@@ -23,6 +17,7 @@ import {
   ListNudge,
   RestoreButton,
 } from "./game-actions";
+import { gameOutcome, lineupWords } from "./game-facts";
 import { gameLink } from "./game-links";
 import { Hero } from "./hero";
 import { Jersey } from "./parts";
@@ -70,23 +65,14 @@ function Versus({
   );
 }
 
-const lineupWords = (lineup: Upcoming["standing"]["lineup"]) =>
-  lineup === "published"
-    ? "Lineup published"
-    : lineup === "draft"
-      ? "Draft lineup"
-      : "No lineup yet";
-
 type Layer = { kind: "edit" | "cancel"; id: string } | null;
 
 /** The team's games: coming up, called off and played, with Add game and the way to edit one. */
-export function GamesSection({
+function GamesSection({
   home,
   guild,
   online,
-  onBoard,
 }: {
-  onBoard?: boolean;
   home: Home;
   guild: string;
   online: boolean;
@@ -122,35 +108,7 @@ export function GamesSection({
   );
   const empty = coming.length === 0 && home.played.length === 0;
   const open = (id: string, tab: "game" | "after" = "game") =>
-    gameLink(scope, guild, { id, teamId: home.team.id }, tab, !onBoard);
-  const playedTime = (game: Played) => {
-    // The list names only the opponent. Put our tally first at either rink.
-    const timing = gameTime({
-      ...gameMatchup({
-        team: home.team,
-        opponent:
-          game.kind === "practice"
-            ? null
-            : { name: game.opponent || OPPONENT_FALLBACK },
-        status: game.status,
-        result: game.result,
-      }),
-      startsAt: game.startsAt,
-      endsAt: game.endsAt,
-      now: home.now,
-      timeZone: zone,
-      practice: game.kind === "practice",
-    });
-    return [
-      timing.score &&
-        [timing.detail, `${timing.score.left}–${timing.score.right}`].join(" "),
-      timing.unofficial && "Unofficial",
-      !timing.score && timing.label,
-      game.rink,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  };
+    gameLink(scope, guild, { id, teamId: home.team.id }, tab, false);
   return (
     <>
       <section
@@ -161,11 +119,8 @@ export function GamesSection({
         aria-labelledby="games-head"
       >
         <header className="gd-panel-head">
-          <h2
-            id="games-head"
-            className={empty && onBoard ? "sr-only" : undefined}
-          >
-            {empty && !onBoard ? "No games" : "Games"}
+          <h2 id="games-head" className={empty ? "sr-only" : undefined}>
+            Games
           </h2>
           {home.leagueLinked && (
             <span className="gd-sync-state">
@@ -281,7 +236,14 @@ export function GamesSection({
                     <Day at={game.startsAt} zone={zone} />
                     <span className="gd-game-body">
                       <Versus line={game} />
-                      <small>{playedTime(game)}</small>
+                      <small>
+                        {[
+                          gameOutcome(game, home.team, home.now, zone),
+                          game.rink,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </small>
                     </span>
                   </Link>
                   {game.wrapUp && (
@@ -311,6 +273,7 @@ export function GamesSection({
       )}
       {layer && (
         <GameLayer
+          team={home.team.id}
           kind={layer.kind}
           id={layer.id}
           guild={guild}
@@ -415,7 +378,7 @@ export function HomeManage({
               : undefined
           }
         >
-          <GamesSection onBoard home={home} guild={guild} online={online} />
+          <GamesSection home={home} guild={guild} online={online} />
           <NoReplyPanel home={home} guild={guild} online={online} />
         </div>
       </div>

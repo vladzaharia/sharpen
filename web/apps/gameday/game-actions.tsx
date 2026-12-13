@@ -20,16 +20,12 @@ import {
   toast,
 } from "../../ui";
 import { scopedSearch } from "../../workspace";
+import { gameKey, retryRead, todayKey, todayQuery } from "./data";
 import { gameTitle } from "./gameday";
 import { nudgeSent, nudgeWords } from "./nudge-words";
 import { type Game, type GamePayload, sendFresh, type Today } from "./ops";
 
-export const todayKey = (guild: string) => [
-  ...workspaceKey(guild),
-  "gameday-today",
-];
-export const loadToday = (guild: string, signal?: AbortSignal) =>
-  get<Today>("/api/gameday/today", { guild, signal });
+export { todayKey };
 
 const calledOff = (game: { status: string }) =>
   game.status === "cancelled" || game.status === "postponed";
@@ -65,12 +61,16 @@ export const nudgeTargets = (game: Game) =>
 export function AddGameSheet({
   guild,
   teamId,
+  initialDate,
+  onSaved,
   onClose,
   stay = false,
 }: {
   guild: string;
   /** The team the form starts on. */
   teamId?: string;
+  initialDate?: string;
+  onSaved?: (day: string, team: string) => void;
   onClose: () => void;
   /** Stay on the page that opened the form instead of opening the new game. */
   stay?: boolean;
@@ -79,8 +79,7 @@ export function AddGameSheet({
   const search = useSearch({ strict: false });
   const client = useQueryClient();
   const list = useQuery({
-    queryKey: todayKey(guild),
-    queryFn: ({ signal }) => loadToday(guild, signal),
+    ...todayQuery(guild),
     staleTime: 30_000,
   });
   const csrf = useRef("");
@@ -104,6 +103,7 @@ export function AddGameSheet({
           ),
         async () => {
           const fresh = await list.refetch();
+          if (fresh.error) throw fresh.error;
           if (fresh.data?.csrf) csrf.current = fresh.data.csrf;
         },
       );
@@ -111,12 +111,15 @@ export function AddGameSheet({
     onError: (error) => {
       if (error instanceof ApiError && error.status < 500)
         attempt.current = null;
+      if (accessLost(error))
+        void client.invalidateQueries({ queryKey: todayKey(guild) });
     },
-    onSuccess: (result) => {
+    onSuccess: (result, fields) => {
       attempt.current = null;
       toast("Game added.");
       void client.invalidateQueries({ queryKey: todayKey(guild) });
       onClose();
+      onSaved?.(String(fields.date), String(fields.teamId));
       if (!stay)
         void navigate({
           to: "/apps/gameday/$gameId",
@@ -136,13 +139,13 @@ export function AddGameSheet({
           type="submit"
           form="add-game"
           variant="primary"
-          disabled={write.isPending || !list.data}
+          disabled={write.isPending || !list.data || !!list.error}
         >
           Add game
         </Button>
       }
     >
-      {list.data ? (
+      {list.data && !list.error ? (
         <AddGameForm
           id="add-game"
           teams={teams}
@@ -150,6 +153,7 @@ export function AddGameSheet({
           initialTeam={
             teams.find((team) => team.id === teamId)?.id ?? teams[0]?.id ?? ""
           }
+          initialDate={initialDate}
           timeZone={list.data.timeZone}
           error={write.error as ScheduleError}
           pending={write.isPending}
@@ -164,16 +168,38 @@ export function AddGameSheet({
   );
 }
 
+const accessLost = (error: unknown) =>
+  error instanceof ApiError && [401, 403, 404].includes(error.status);
+
 /** Sends one op straight from the list, which has no game queue: the person waits for the answer. */
 export function useListSend(guild: string) {
   const client = useQueryClient();
-  return (payload: GamePayload) => {
+  return async (payload: GamePayload) => {
     const opId = crypto.randomUUID();
     const csrf = () => client.getQueryData<Today>(todayKey(guild))?.csrf ?? "";
-    return sendFresh(
-      () => post("/api/gameday/action", guild, csrf(), { ...payload, opId }),
-      () => client.refetchQueries({ queryKey: todayKey(guild) }),
-    );
+    // A move can cross several cached windows and change a linked event's
+    // fixture. Refresh all active lists and mark the other dates stale.
+    const refresh = () => {
+      void client.invalidateQueries({ queryKey: todayKey(guild) });
+      void client.invalidateQueries({
+        queryKey: gameKey(guild, payload.gameId),
+      });
+    };
+    try {
+      const result = await sendFresh(
+        () => post("/api/gameday/action", guild, csrf(), { ...payload, opId }),
+        () =>
+          client.refetchQueries(
+            { queryKey: todayKey(guild), exact: true },
+            { throwOnError: true },
+          ),
+      );
+      refresh();
+      return result;
+    } catch (error) {
+      if (accessLost(error)) refresh();
+      throw error;
+    }
   };
 }
 
@@ -186,8 +212,10 @@ export function EditGameSheet({
   send,
   onClose,
   onCancel,
+  onSaved,
 }: {
   game: EditableGame;
+  onSaved?: (day: string) => void;
   send: SendOp;
   onClose: () => void;
   onCancel?: () => void;
@@ -242,6 +270,7 @@ export function EditGameSheet({
             () => {
               toast("Game saved.");
               onClose();
+              if (typeof fields.date === "string") onSaved?.(fields.date);
             },
           );
         }}
@@ -313,7 +342,11 @@ export function GameLayer({
   guild,
   onKind,
   onClose,
+  team,
+  onSaved,
 }: {
+  team: string;
+  onSaved?: (day: string) => void;
   kind: "edit" | "cancel";
   id: string;
   guild: string;
@@ -322,13 +355,22 @@ export function GameLayer({
 }) {
   const send = useListSend(guild);
   const read = useQuery({
-    queryKey: [...workspaceKey(guild), "gameday-home-game", id],
-    queryFn: ({ signal }) =>
-      get<Game>("/api/gameday/game", { guild, values: { id }, signal }),
+    queryKey: [...workspaceKey(guild), "gameday-home-game", team, id],
+    queryFn: async ({ signal }) => {
+      const game = await get<Game>("/api/gameday/game", {
+        guild,
+        values: { id },
+        signal,
+      });
+      if (game.teamId !== team || game.guildId !== guild)
+        throw new ApiError("Game not found.", 404);
+      return game;
+    },
+    retry: retryRead,
     gcTime: 0,
     staleTime: 0,
   });
-  if (!read.data)
+  if (!read.data || read.error)
     return (
       <Sheet title="Edit game" onClose={onClose}>
         {read.error ? (
@@ -344,6 +386,7 @@ export function GameLayer({
       game={game}
       send={send}
       onClose={onClose}
+      onSaved={onSaved}
       onCancel={() => onKind("cancel")}
     />
   ) : (
@@ -493,12 +536,14 @@ export function NudgeButton({
 
 /** Nudge from Home: the button says how many players get a message, and the answer is toasted. */
 export function ListNudge({
+  context,
   gameId,
   count,
   guild,
   timeZone,
   online,
 }: {
+  context?: string;
   gameId: string;
   count: number;
   guild: string;
@@ -509,6 +554,7 @@ export function ListNudge({
   const [busy, setBusy] = useState(false);
   return (
     <Button
+      aria-label={context ? `Nudge ${count} for ${context}` : undefined}
       disabled={!online || busy}
       onClick={() => {
         setBusy(true);
@@ -530,10 +576,12 @@ export function ListNudge({
 
 /** Bring a called-off game back from Home's list. */
 export function RestoreButton({
+  context,
   gameId,
   guild,
   online,
 }: {
+  context?: string;
   gameId: string;
   guild: string;
   online: boolean;
@@ -542,6 +590,7 @@ export function RestoreButton({
   const [busy, setBusy] = useState(false);
   return (
     <Button
+      aria-label={context ? `Restore ${context}` : undefined}
       disabled={!online || busy}
       onClick={() => {
         setBusy(true);

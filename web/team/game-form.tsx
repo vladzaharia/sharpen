@@ -169,6 +169,7 @@ export function AddGameForm({
   teams,
   chooseTeam,
   initialTeam,
+  initialDate,
   timeZone,
   error,
   pending,
@@ -179,6 +180,7 @@ export function AddGameForm({
   /** Show the Team select; a Captain of one team has nothing to choose. */
   chooseTeam: boolean;
   initialTeam: string;
+  initialDate?: string;
   timeZone: string;
   error: ScheduleError;
   pending: boolean;
@@ -189,7 +191,7 @@ export function AddGameForm({
   const [kind, setKind] = useState("scrimmage");
   const [opponentTeam, setOpponentTeam] = useState("");
   const [opponent, setOpponent] = useState("");
-  const schedule = useSchedule(error);
+  const schedule = useSchedule(error, { date: initialDate ?? "", time: "" });
   const force = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (schedule.nearby === team)
