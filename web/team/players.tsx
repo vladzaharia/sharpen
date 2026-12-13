@@ -54,6 +54,7 @@ type View = NonNullable<ReturnType<typeof playersView>> & {
   /** What the teams' league sources offer: `roster` is whether any reads rosters. */
   league: { roster: boolean };
   csrf: string;
+  timeZone: string;
   guildId: string;
 };
 type Suggestion = PlayerRow["suggestions"][number];
@@ -890,7 +891,9 @@ function PlayerSheet({
           {row.passedOver.map((item) => (
             <div className="history-row" key={`${item.at}-${item.chosen}`}>
               <span>{`Passed over for ${item.chosen} by ${item.by}`}</span>
-              <span className="muted">{when(item.at / 1000)}</span>
+              <span className="muted">
+                {when(item.at / 1000, data.timeZone)}
+              </span>
             </div>
           ))}
         </div>
@@ -908,7 +911,9 @@ function PlayerSheet({
                     ? "Linked"
                     : "Unlinked"}
               </span>
-              <span className="muted">{when(item.at / 1000)}</span>
+              <span className="muted">
+                {when(item.at / 1000, data.timeZone)}
+              </span>
             </div>
           ))}
         </div>

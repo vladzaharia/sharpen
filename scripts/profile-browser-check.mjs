@@ -1575,7 +1575,18 @@ try {
                       players: [...playersFixture.players, ...handAdded]
                         .map((p) =>
                           p.name === "Jane Doe"
-                            ? { ...p, suspended: true }
+                            ? {
+                                ...p,
+                                suspended: true,
+                                history: p.history.map((entry) => ({
+                                  ...entry,
+                                  at: Date.parse("2026-01-02T05:30:00Z"),
+                                })),
+                                passedOver: p.passedOver.map((entry) => ({
+                                  ...entry,
+                                  at: Date.parse("2026-01-02T04:30:00Z"),
+                                })),
+                              }
                             : p.key === "px" && playersMerged
                               ? {
                                   ...p,
@@ -1607,6 +1618,7 @@ try {
                         ),
                     }),
                 league: { roster: leagueOffered },
+                timeZone: "America/Toronto",
                 csrf: "fixture-csrf",
                 guildId,
               },
@@ -3009,6 +3021,12 @@ try {
     ]) {
       await players.getByRole("button", { name }).first().click();
       await page.getByRole("dialog").waitFor();
+      if (name === "Jane Doe") {
+        // Either side of midnight on the server, still the same Pacific date.
+        const player = page.getByRole("dialog");
+        await player.getByText(/Jan 1(?:,| at) 11:30\sPM EST/).waitFor();
+        await player.getByText(/Jan 2(?:,| at) 12:30\sAM EST/).waitFor();
+      }
       await screenshot(shot);
       await page.keyboard.press("Escape");
       await page.getByRole("dialog").waitFor({ state: "detached" });

@@ -985,6 +985,7 @@ describe("/api/team/players and the team action route", () => {
     const boss = actor(MANAGER, roles[MANAGER] ?? []);
     expect(await workshop().teamPlayers(actor(USER_B, []), {})).toBeNull();
     const red = await workshop().teamPlayers(captain, {});
+    expect(red?.timeZone).toBe("America/Los_Angeles");
     expect(red?.teams.map((t) => t.id)).toEqual(["red"]);
     expect(
       red?.players.every((row) =>
@@ -995,7 +996,15 @@ describe("/api/team/players and the team action route", () => {
         ].includes("red"),
       ),
     ).toBe(true);
-    expect((await workshop().teamPlayers(boss, {}))?.teams).toHaveLength(2);
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("settings", {
+        ...state.storage.kv.get<object>("settings"),
+        timeZone: "America/Toronto",
+      });
+    });
+    const all = await workshop().teamPlayers(boss, {});
+    expect(all?.timeZone).toBe("America/Toronto");
+    expect(all?.teams).toHaveLength(2);
     // The dashboard route is for managers: a Captain works in Discord.
     const refused = await workshop().submitTeam(captain, {
       requestId: crypto.randomUUID(),
