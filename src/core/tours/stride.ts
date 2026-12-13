@@ -10,10 +10,63 @@ export const STRIDE_PAGES = {
     "apps/player/sharpening.tsx",
     "apps/player/shared.tsx",
   ],
+  "/apps/player/schedule": [
+    "apps/calendar/calendar.tsx",
+    "apps/calendar/filters.tsx",
+    "apps/calendar/ice-pick.tsx",
+  ],
   "/apps/player/settings": ["apps/player/settings.tsx"],
 } as const;
 
 export const STRIDE_TOURS: readonly TourDescriptor[] = [
+  {
+    id: "strideIce",
+    module: "stick-puck",
+    surface: "player",
+    label: "Find public ice",
+    ranks: ["member"],
+    version: 1,
+    where: "/apps/player/schedule",
+    steps: [
+      {
+        route: "/apps/player/schedule",
+        anchor: "player-ice-all",
+        kind: "do",
+        title: "Public ice",
+        body: "Show all events for public ice.",
+      },
+      {
+        route: "/apps/player/schedule",
+        anchor: "player-ice-filter",
+        search: { mode: "all" },
+        kind: "point",
+        title: "Nearby rinks",
+        body: "Filter by rink or ice type.",
+      },
+      {
+        route: "/apps/player/schedule",
+        anchor: "player-ice-time",
+        kind: "do",
+        title: "Rink times",
+        body: "Open this session to check the time.",
+      },
+      {
+        route: "/apps/player/schedule",
+        anchor: "player-ice-going",
+        kind: "point",
+        within: "dialog",
+        title: "Tell the club",
+        body: "Book separately with the rink.",
+      },
+      {
+        route: "/apps/player/schedule",
+        anchor: "player-ice-filtered",
+        kind: "point",
+        title: "Ice types",
+        body: "Include public ice to see rink times.",
+      },
+    ],
+  },
   {
     id: "strideJoin",
     module: "team",

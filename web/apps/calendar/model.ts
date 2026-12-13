@@ -27,6 +27,7 @@ export type CalendarItem = {
   teamId?: string;
   rinkId?: string;
   mine?: boolean;
+  canPick?: boolean;
   marker?: CrestTeam | null;
   row: ReactNode;
 };

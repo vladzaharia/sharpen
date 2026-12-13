@@ -182,11 +182,13 @@ export async function stride({
     const open = async (path, ...available) => {
       state.available = available;
       for (const id of available) delete state.progress[id];
-      await page.goto(playerUrl(origin, path));
+      const [route, query] = path.split("?");
+      await page.goto(playerUrl(origin, route) + (query ? `&${query}` : ""));
       await setTextScale(page, scale);
     };
     const visit = { page, player, state, open, shot, width };
     await joinAndReserve(visit);
+    await publicIce(visit);
     assert.deepEqual(errors, []);
     assert.deepEqual(player.actions, []);
   } catch (error) {
@@ -323,5 +325,58 @@ async function joinAndReserve({ page, player, open, shot, width }) {
       .waitFor();
     assert.equal(await target(page, "player-reserve").count(), 0);
     assert.equal(await offer(page).count(), 0);
+  }
+}
+
+async function publicIce({ page, player, open, shot, width }) {
+  // Public ice works without a roster, a team, or the sharpening module.
+  player.enabledModules = ["stick-puck"];
+  const search = "day=2026-12-11&mode=all&view=agenda&types=drop-in&rinks=r2";
+  await open(`/schedule?${search}`, "strideIce", "strideMessages");
+  await start(page, "Find public ice");
+  const cue = await checkCue(page, "player-ice-filter", "1 of 3");
+  await shot("calendar");
+  await button(cue, "Next").click();
+  await checkCue(page, "player-ice-time", "2 of 3");
+  const time = target(page, "player-ice-time");
+  assert.match(await time.getAttribute("aria-label"), /Iceplex/);
+  await shot("rink");
+  await time.click();
+  await checkCue(page, "player-ice-going", "3 of 3");
+  await shot("ice");
+  assert.equal(await page.locator(".ice-sheet .coach").count(), 1);
+  await finish(page);
+  await page.keyboard.press("Escape");
+  await page.locator(".ice-sheet").waitFor({ state: "detached" });
+  for (const [key, value] of new URLSearchParams(search))
+    assert.equal(new URL(page.url()).searchParams.get(key), value);
+  assert.deepEqual(player.icePicks, {});
+  player.enabledModules = undefined;
+  if (width === 390) {
+    await open("/schedule?day=2026-12-10&mode=mine&view=agenda", "strideIce");
+    await start(page, "Find public ice");
+    await checkCue(page, "player-ice-all", "1 of 4");
+    assert.equal(new URL(page.url()).searchParams.get("mode"), "mine");
+    await target(page, "player-ice-all").click();
+    await checkCue(page, "player-ice-filter", "2 of 4");
+    await button(cue, "Next").click();
+    await checkCue(page, "player-ice-time", "3 of 4");
+    assert.equal(new URL(page.url()).searchParams.get("mode"), "all");
+    await button(cue, "Close tour").click();
+    await cue.waitFor({ state: "detached" });
+    await open(
+      "/schedule?day=2026-12-10&mode=all&view=agenda&types=team",
+      "strideIce",
+    );
+    await target(page, "player-ice-filtered").waitFor();
+    await chooseTour(page, "Find public ice");
+    await checkCue(page, "player-ice-filtered");
+    await finish(page);
+    assert.equal(new URL(page.url()).searchParams.get("types"), "team");
+    player.empty = true;
+    await open("/schedule?mode=all", "strideIce");
+    await page.getByText("No events.", { exact: true }).waitFor();
+    assert.equal(await offer(page).count(), 0);
+    player.empty = false;
   }
 }
