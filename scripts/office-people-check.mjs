@@ -112,7 +112,9 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       return json({ saved: true });
     }
     if (req.method() === "GET") {
-      if (pathname === "/api/servers" || pathname === "/api/profile-servers")
+      // This staff server is known. Only a mistaken trip to My profile
+      // would look up member servers while opening someone from People.
+      if (pathname === "/api/servers")
         return json({
           servers: [{ id: guildId, name: "Ice Owls", ...administrator }],
         });
@@ -317,6 +319,10 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await page.waitForURL((url) => url.searchParams.get("q") === "Alex");
     const profile = rows.getByRole("link", { name: /Alex Skater/ });
     await profile.focus();
+    assert.equal(await count.textContent(), "1");
+    assert.ok(
+      await profile.evaluate((link) => link === document.activeElement),
+    );
     await page.keyboard.press("Enter");
     await main
       .getByRole("heading", { name: "Alex Skater", exact: true })
@@ -325,6 +331,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       new URL(page.url()).searchParams.get("id"),
       member(0, false).discord_id,
     );
+    assert.deepEqual(failures, []);
     await page.goBack();
     await rows.waitFor();
     assert.equal(await search.inputValue(), "Alex");
