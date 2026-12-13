@@ -7,6 +7,12 @@ import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 import { removeTeamGames } from "./team/games";
 import { pruneDivisionRows } from "./team/league/division-rows";
+import {
+  sameTeam,
+  TEAM_EDIT_CHANGED,
+  TEAM_EDIT_REMOVED,
+  teamSnapshot,
+} from "./team-edit";
 
 export type Team = {
   id: string;
@@ -335,29 +341,30 @@ export class Profiles {
     if (!name) throw new InputError("Enter a team name.");
     const id = input.id ? String(input.id) : crypto.randomUUID();
     if (!validUuid(id)) throw new InputError("Choose a valid team.");
+    const teams = this.teams();
+    const before = teams.find((team) => team.id === id);
+    // Existing web editors send a baseline. Check it inside the caller's
+    // mutation transaction, after replay detection and before the upsert.
+    if (input.expectedTeam !== undefined) {
+      if (!before) throw new InputError(TEAM_EDIT_REMOVED);
+      const state = new TeamLogos(this.sql).state(id);
+      if (!state || !sameTeam(teamSnapshot(before, state), input.expectedTeam))
+        throw new InputError(TEAM_EDIT_CHANGED);
+    }
     const logo = input.logoEmojiId || null;
     const logoName = logo ? text(input.logoEmojiName || "team", 32) : null;
     if (logo) logoEmoji(logo, logoName);
     if (
-      this.teams().some(
+      teams.some(
         (t) =>
           t.id !== id &&
           t.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
       )
     )
       throw new InputError("That team name is already assigned.");
-    const color =
-      input.labelColor ??
-      this.teams().find((t) => t.id === id)?.label_color ??
-      "#C3E8DE";
+    const color = input.labelColor ?? before?.label_color ?? "#C3E8DE";
     if (typeof color !== "string" || !/^#[a-f\d]{6}$/i.test(color))
       throw new InputError("Choose a label color.");
-    const before = this.sql
-      .exec<{ logo_emoji_id: string | null }>(
-        "SELECT logo_emoji_id FROM teams WHERE id = ?",
-        id,
-      )
-      .toArray()[0];
     this.sql.exec(
       "INSERT INTO teams (id, name, logo_emoji_id, logo_emoji_name, label_color) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, logo_emoji_id=excluded.logo_emoji_id, logo_emoji_name=excluded.logo_emoji_name, label_color=excluded.label_color",
       id,
