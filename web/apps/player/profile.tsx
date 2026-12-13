@@ -29,6 +29,7 @@ import {
 } from "./api";
 import { PlayerApp } from "./app";
 import { Claims, PlayerTeams } from "./claims";
+import { GameDetailsLink } from "./game-link";
 import { RegisterDialog } from "./register";
 import {
   ANSWER_WORDS,
@@ -172,7 +173,6 @@ function Season({ person, teams }: { person: Person; teams: Person["stats"] }) {
 }
 
 function LastGames({ person }: { person: Person }) {
-  const { guild } = useWorkspace();
   const zone = person.timeZone ?? ZONE;
   if (!person.lastGames.length) return null;
   return (
@@ -180,11 +180,10 @@ function LastGames({ person }: { person: Person }) {
       <ol className="profile-list" aria-label="Last games">
         {person.lastGames.map((game: Last) => (
           <li key={game.gameId}>
-            <Link
+            <GameDetailsLink
               className="profile-last"
-              to={playerPaths.game}
-              params={{ gameId: game.gameId }}
-              search={playerSearch(guild)}
+              origin="profile"
+              gameId={game.gameId}
             >
               <b className="profile-last__vs">
                 <Crest
@@ -209,7 +208,7 @@ function LastGames({ person }: { person: Person }) {
               <time dateTime={new Date(game.startsAt * 1000).toISOString()}>
                 {dateShort(game.startsAt, zone)}
               </time>
-            </Link>
+            </GameDetailsLink>
           </li>
         ))}
       </ol>
@@ -224,17 +223,11 @@ function NextTogether({
   next: NonNullable<PlayerProfile["nextTogether"]>;
   mine: boolean;
 }) {
-  const { guild } = useWorkspace();
   const { game, answer } = next;
   return (
     <section className="profile-next" aria-label="Next game">
       <h2 className="profile-h">Next game</h2>
-      <Link
-        className="profile-nx"
-        to={playerPaths.game}
-        params={{ gameId: game.id }}
-        search={playerSearch(guild)}
-      >
+      <GameDetailsLink className="profile-nx" origin="profile" gameId={game.id}>
         <span className="profile-nx__pair">
           <Crest team={ownTeam(game)} size={22} decorative />
           {game.kind !== "practice" && (
@@ -256,7 +249,7 @@ function NextTogether({
         ) : (
           <b>{answer ? ANSWER_WORDS[answer] : "No answer"}</b>
         )}
-      </Link>
+      </GameDetailsLink>
     </section>
   );
 }

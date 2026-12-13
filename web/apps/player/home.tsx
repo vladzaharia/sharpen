@@ -14,6 +14,7 @@ import {
   type StreamItem,
 } from "./api";
 import { PlayerApp, usePlayerIdentity } from "./app";
+import { GameDetailsLink } from "./game-link";
 import { MatchContent, Matchup, PlayerPlace } from "./matchup";
 import { NoGames } from "./no-games";
 import {
@@ -51,16 +52,14 @@ function dutyFact(row: Hero["game"]) {
 }
 
 function GameLink({ row }: { row: Hero["game"] }) {
-  const { guild } = useWorkspace();
   return (
-    <Link
+    <GameDetailsLink
       className="player-hero__game button button--quiet"
-      to={playerPaths.game}
-      params={{ gameId: row.id }}
-      search={playerSearch(guild)}
+      origin="home"
+      gameId={row.id}
     >
       Open game <ArrowUpRight size={17} aria-hidden />
-    </Link>
+    </GameDetailsLink>
   );
 }
 
@@ -186,7 +185,6 @@ function lineupDetails(hero: Hero, viewer: string | null | undefined) {
 }
 
 function FinalCard({ row }: { row: Hero["game"] }) {
-  const { guild } = useWorkspace();
   const me = usePlayerIdentity();
   const line = row.myLine ?? null;
   const words = myLineWords(line);
@@ -229,14 +227,13 @@ function FinalCard({ row }: { row: Hero["game"] }) {
             <b>{points}.</b>
           </p>
         ) : null}
-        <Link
+        <GameDetailsLink
           className="button button--ink"
-          to={playerPaths.game}
-          params={{ gameId: row.id }}
-          search={playerSearch(guild)}
+          origin="home"
+          gameId={row.id}
         >
           <ChartNoAxesColumn size={17} aria-hidden /> {GAME_STATS}
-        </Link>
+        </GameDetailsLink>
       </div>
       <GameStatusBadge row={row} />
     </div>

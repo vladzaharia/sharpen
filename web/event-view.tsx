@@ -11,9 +11,8 @@ import {
   Clock3,
   Plus,
   ScanLine,
-  Search,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cycles, pairs, passes, WALK_IN } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { hollowLabel } from "../src/hollows";
@@ -27,19 +26,24 @@ import {
   embedded,
   profileQuery,
 } from "./client";
-import { ReservationRows, useEventRoster } from "./event-reservations";
+import {
+  canRetainWork,
+  ReservationRows,
+  skateQualifier,
+  useEventRoster,
+  useReservationFilter,
+} from "./event-reservations";
 import { PageActions } from "./list";
 import { PlayerWorkSheet } from "./player";
 import { RowMenuItem } from "./row-menu";
 import { sessionWhen, useSessionClock } from "./session-clock";
-import { WorkFacts, WorkPlayer, WorkStyles } from "./sharpening";
+import { WorkFacts, WorkPane, WorkPlayer, WorkStyles } from "./sharpening";
 import {
   Button,
   Failure,
   Notice,
   PageHeading,
   Pending,
-  Sheet,
   StatusBadge,
   toast,
   when,
@@ -51,8 +55,15 @@ export function EventView() {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const query = useEventRoster(guild, eventId);
-  if (!query.isError && query.data)
-    return <SessionWork key={query.data.id} event={query.data} />;
+  if (query.data && canRetainWork(query.error))
+    return (
+      <SessionWork
+        key={`${guild}:${query.data.id}`}
+        event={query.data}
+        error={query.error}
+        retry={() => void query.refetch()}
+      />
+    );
   if (query.isPending)
     return (
       <div className="app-content">
@@ -86,42 +97,82 @@ export function EventView() {
 type GrindActions = {
   onScan: () => void;
   onFind: () => void;
-  onWalkIn: () => void;
+  scanning: boolean;
+  reviewing: boolean;
 };
 
-function SkateActions({
-  onScan,
-  onFind,
-}: Pick<GrindActions, "onScan" | "onFind">) {
-  return (
-    <div className="skate-actions">
-      <Button variant="primary" onClick={onScan}>
-        <ScanLine size={18} aria-hidden /> Scan label
-      </Button>
-      <Button onClick={onFind}>
-        <Search size={18} aria-hidden /> Find player
-      </Button>
-    </div>
-  );
+/** CSS owns the breakpoint, including when text zoom leaves less room. */
+function useWorkColumns() {
+  const roster = useRef<HTMLElement>(null);
+  const [inline, setInline] = useState<boolean>();
+  useLayoutEffect(() => {
+    const node = roster.current;
+    if (!node) return;
+    const measure = () => {
+      if (node.clientWidth)
+        setInline(
+          getComputedStyle(node).getPropertyValue("--work-inline").trim() ===
+            "1",
+        );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  return { roster, inline };
 }
+
+type SessionProps = {
+  event: EventRoster;
+  error: Error | null;
+  retry: () => void;
+};
 
 export function SessionWork({
   event,
   grind,
-}: {
-  event: EventRoster;
-  grind?: GrindActions;
-}) {
+  error,
+  retry,
+}: SessionProps & { grind?: GrindActions }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const [expanded, setExpanded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { roster, inline } = useWorkColumns();
+  const filter = useReservationFilter(event);
   const navigate = useNavigate();
-  const selected = event.reservations.find(
-    (r) => r.user_id === search.reservation,
+  // Pick a starting row once. Never retarget edits on a poll, reorder or filter.
+  const [first, setFirst] = useState(() =>
+    search.reservation || event.status === "cancelled"
+      ? undefined
+      : (filter.reservations[0]?.user_id ?? filter.walkIns[0]?.user_id),
   );
-  const walkIn = event.walkups.find((r) => r.user_id === search.reservation);
-  const player = selected?.user_id;
+  const [pinned, setPinned] = useState(false);
+  const visible =
+    first &&
+    (filter.reservations.some((r) => r.user_id === first) ||
+      filter.walkIns.some((w) => w.user_id === first));
+  const player =
+    search.reservation ??
+    (pinned || (inline && visible && !grind?.scanning) ? first : undefined);
+  const pending = filter.reservations.find(
+    (r) => !r.completed_at && r.user_id !== player,
+  );
+  const focus = useRef<"roster" | "editor" | null>(null);
+  const returnTo = useRef<string | undefined>(undefined);
+  const editor = useRef<HTMLDivElement>(null);
   function selectPlayer(id?: string) {
+    if (busy) return;
+    if (id === player && id && inline) {
+      editor.current?.focus();
+      return;
+    }
+    focus.current = id ? "editor" : "roster";
+    if (!id) {
+      returnTo.current = player;
+      setFirst(undefined);
+    }
     if (grind) {
       void navigate({
         to: "/apps/sharpening",
@@ -142,47 +193,38 @@ export function SessionWork({
       resetScroll: false,
     });
   }
-  const lookup = profileQuery(guild, player);
-  const profile = useQuery({
-    ...lookup,
-    // A live completion or correction must also refresh an open booking.
-    queryKey: [
-      ...lookup.queryKey,
-      "reservation",
-      event.id,
-      [
-        selected?.slot,
-        selected?.hollow_id,
-        selected?.completed_at,
-        selected?.outcome,
-        selected?.actual_hollow_id,
-        selected?.actual_cycles_per_blade,
-        selected?.actual_pairs,
-      ].join(":"),
-    ],
-    enabled: Boolean(player) && event.status !== "cancelled",
-    gcTime: 0,
-  });
-  const confirmed =
-    profile.data?.profile.discord_id === player &&
-    profile.data?.profile.reservations.some(
-      (r) =>
-        r.session_id === event.id && r.slot === selected?.slot && !r.cancelled,
-    );
+  useLayoutEffect(() => {
+    if (!focus.current) return;
+    if (focus.current === "roster" && !player) {
+      focus.current = null;
+      const list = roster.current;
+      const opener = list?.querySelector<HTMLElement>(
+        `[data-player="${CSS.escape(returnTo.current ?? "")}"]`,
+      );
+      (
+        opener ??
+        list?.querySelector<HTMLElement>("input[type=search]") ??
+        list
+      )?.focus();
+    } else if (focus.current === "editor" && player) {
+      focus.current = null;
+      if (inline) editor.current?.focus();
+    }
+  }, [player, inline, roster]);
   const now = useSessionClock(
     [{ startsAt: event.startsAt, endsAt: workEndsAt(event) }],
     event.timeZone,
   );
   const review = sessionReview(event);
+  const canScan =
+    event.workOpen &&
+    event.status !== "cancelled" &&
+    (!event.capacity || now < workEndsAt(event));
   const scanButton = (
     <>
       <ScanLine size={18} aria-hidden /> Scan in Grind
     </>
   );
-  const canScan =
-    event.workOpen &&
-    event.status !== "cancelled" &&
-    (!event.capacity || now < workEndsAt(event));
   const facts = [];
   if (event.capacity)
     facts.push({
@@ -191,6 +233,7 @@ export function SessionWork({
     });
   if (event.slotMinutes)
     facts.push({ icon: Clock3, text: `${event.slotMinutes} min slots` });
+  const close = () => selectPlayer();
   return (
     <>
       <WorkStyles />
@@ -204,37 +247,27 @@ export function SessionWork({
             {event.status === "cancelled" && <StatusBadge status="cancelled" />}
             {grind ? (
               canScan && (
-                <Button variant="quiet" onClick={grind.onWalkIn}>
-                  <Plus size={18} aria-hidden /> {WALK_IN}
-                </Button>
+                <>
+                  <Button
+                    variant="quiet"
+                    onClick={grind.onFind}
+                    disabled={busy || !!error}
+                  >
+                    <Plus size={18} aria-hidden /> {WALK_IN}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="session-scan"
+                    onClick={grind.onScan}
+                    disabled={busy || !!error}
+                  >
+                    <ScanLine size={18} aria-hidden /> Scan label
+                  </Button>
+                </>
               )
             ) : (
-              <div className="actions">
-                <PageActions
-                  primary={
-                    canScan &&
-                    (embedded ? (
-                      <ExternalLink
-                        className="button button--primary"
-                        href={appHref(
-                          `/apps/sharpening?guild=${encodeURIComponent(guild)}&event=${encodeURIComponent(event.id)}`,
-                        )}
-                      >
-                        {scanButton}
-                      </ExternalLink>
-                    ) : (
-                      <Link
-                        className="button button--primary"
-                        to="/apps/sharpening"
-                        search={scopedSearch(search, guild, {
-                          event: event.id,
-                        })}
-                      >
-                        {scanButton}
-                      </Link>
-                    ))
-                  }
-                >
+              <>
+                <PageActions>
                   {event.reservations.length > 0 && (
                     <RowMenuItem onClick={() => setExpanded(!expanded)}>
                       {expanded ? "Hide slot times" : "Show slot times"}
@@ -253,14 +286,39 @@ export function SessionWork({
                     Sessions
                   </RowMenuItem>
                 </PageActions>
-              </div>
+                {canScan &&
+                  (embedded ? (
+                    <ExternalLink
+                      className="button button--primary session-scan"
+                      href={appHref(
+                        `/apps/sharpening?guild=${encodeURIComponent(guild)}&event=${encodeURIComponent(event.id)}`,
+                      )}
+                    >
+                      {scanButton}
+                    </ExternalLink>
+                  ) : (
+                    <Link
+                      className="button button--primary session-scan"
+                      to="/apps/sharpening"
+                      disabled={busy || !!error}
+                      search={scopedSearch(search, guild, { event: event.id })}
+                    >
+                      {scanButton}
+                    </Link>
+                  ))}
+              </>
             )}
           </>
         }
       />
       <div className="app-content session-work">
         <div className="session-work__columns">
-          <section className="session-work__roster" aria-label="Skates">
+          <section
+            ref={roster}
+            className="session-work__roster"
+            aria-label="Skates"
+            tabIndex={-1}
+          >
             <h2 className="sr-only">Skates</h2>
             {OFFERS_LIVE && event.offers.sent > 0 && (
               <div className="muted">
@@ -268,69 +326,184 @@ export function SessionWork({
                 reserved, {event.offers.open} open
               </div>
             )}
-            {grind && canScan && <SkateActions {...grind} />}
+            {error && <Failure error={error} retry={retry} />}
             <ReservationRows
               event={event}
               expanded={expanded}
-              filters={!grind}
+              filter={filter}
+              selected={player}
+              inline={!!inline}
+              busy={busy || !!error}
               onSelect={selectPlayer}
+              onFind={canScan ? grind?.onFind : undefined}
             />
             <FactsRow items={facts} />
           </section>
-          <RingUsage review={review} />
+          <div className="session-work__side">
+            {player && inline !== undefined && !grind?.reviewing && (
+              <div
+                ref={editor}
+                className="session-work__editor"
+                tabIndex={inline ? -1 : undefined}
+                onFocusCapture={() => setPinned(true)}
+                onPointerDownCapture={() => setPinned(true)}
+              >
+                <SessionPlayer
+                  key={player}
+                  event={event}
+                  error={error}
+                  retry={retry}
+                  id={player}
+                  inline={inline || !!grind?.scanning}
+                  close={close}
+                  setBusy={setBusy}
+                  next={
+                    pending ? () => selectPlayer(pending.user_id) : undefined
+                  }
+                />
+              </div>
+            )}
+            <RingUsage review={review} event={event} />
+          </div>
         </div>
       </div>
-      {walkIn ? (
-        <WalkInReceipt
-          work={walkIn}
-          event={event}
-          onClose={() => selectPlayer()}
-        />
-      ) : (
-        search.reservation &&
-        (player &&
-        profile.data &&
-        !profile.isError &&
-        confirmed &&
-        event.status !== "cancelled" ? (
-          <PlayerWorkSheet
-            key={player}
-            context={profile.data}
-            target={{ kind: "event", id: event.id }}
-            eventName={event.description}
-            onClose={() => selectPlayer()}
-            onSaved={(msg) => {
-              toast(msg);
-              selectPlayer();
-            }}
-          />
-        ) : (
-          <Sheet
-            title={selected?.name || "Reservation"}
-            onClose={() => selectPlayer()}
-          >
-            {event.status === "cancelled" ? (
-              <Notice>Session cancelled.</Notice>
-            ) : !player ? (
-              <Notice>This work is no longer available.</Notice>
-            ) : profile.error ? (
-              <Failure
-                error={profile.error}
-                retry={() => void profile.refetch()}
-              />
-            ) : profile.data && !profile.isFetching ? (
-              <Notice>This reservation is no longer available.</Notice>
-            ) : (
-              <Pending />
-            )}
-          </Sheet>
-        ))
-      )}
     </>
   );
 }
 
-function RingUsage({ review }: { review: ReturnType<typeof sessionReview> }) {
+function SessionPlayer({
+  event,
+  error,
+  retry,
+  id,
+  inline,
+  close,
+  setBusy,
+  next,
+}: SessionProps & {
+  id: string;
+  inline: boolean;
+  close: () => void;
+  setBusy: (busy: boolean) => void;
+  next?: () => void;
+}) {
+  const { guild } = useWorkspace();
+  const selected = event.reservations.find((r) => r.user_id === id);
+  const walkIn = event.walkups.find((r) => r.user_id === id);
+  const lookup = profileQuery(guild, id);
+  const revision = [
+    selected?.slot,
+    selected?.completed_at,
+    selected?.outcome,
+    selected?.actual_hollow_id,
+    selected?.actual_cycles_per_blade,
+    selected?.actual_pairs,
+  ].join(":");
+  const active = !!selected && !walkIn && event.status !== "cancelled";
+  const profile = useQuery({
+    ...lookup,
+    queryKey: [...lookup.queryKey, "reservation", event.id, revision],
+    enabled: active,
+    gcTime: 0,
+    staleTime: 0,
+  });
+  // A live roster change can affect the skater or consume cycles on their
+  // ring. Unchanged polls keep the same object and need no extra profile read.
+  const before = useRef({ event, revision });
+  const refreshProfile = profile.refetch;
+  useEffect(() => {
+    if (
+      active &&
+      before.current.event !== event &&
+      before.current.revision === revision
+    )
+      void refreshProfile({ cancelRefetch: false });
+    before.current = { event, revision };
+  }, [event, revision, active, refreshProfile]);
+  if (walkIn)
+    return (
+      <WalkInReceipt
+        event={event}
+        work={walkIn}
+        inline={inline}
+        onClose={close}
+      />
+    );
+  const context = profile.data;
+  const booking = context?.profile.reservations.find(
+    (r) =>
+      r.session_id === event.id && r.slot === selected?.slot && !r.cancelled,
+  );
+  const authorized =
+    selected &&
+    booking &&
+    context?.operator &&
+    context.guildId === guild &&
+    context.profile.discord_id === id;
+  const confirmed =
+    authorized &&
+    booking.completed_at === selected.completed_at &&
+    booking.outcome === selected.outcome &&
+    booking.actual_hollow_id === selected.actual_hollow_id &&
+    booking.actual_cycles_per_blade === selected.actual_cycles_per_blade &&
+    booking.actual_pairs === selected.actual_pairs;
+  function refresh() {
+    retry();
+    void refreshProfile();
+  }
+  if (confirmed && canRetainWork(profile.error) && event.status !== "cancelled")
+    return (
+      <PlayerWorkSheet
+        key={revision}
+        context={context}
+        target={{ kind: "event", id: event.id }}
+        eventName={event.description}
+        onClose={close}
+        onSaved={(message) => toast(message)}
+        session={{
+          inline,
+          next,
+          close,
+          setBusy,
+          qualifier: skateQualifier(event, selected),
+          error:
+            error ||
+            profile.error ||
+            (booking.hollow_id !== selected.hollow_id
+              ? new Error("This reservation changed.")
+              : null),
+          retry: refresh,
+        }}
+      />
+    );
+  const title = selected?.name || "Reservation";
+  return (
+    <WorkPane inline={inline} title={title} heading={title} onClose={close}>
+      {event.status === "cancelled" ? (
+        <Notice>Session cancelled.</Notice>
+      ) : !selected ? (
+        <Notice>This work is no longer available.</Notice>
+      ) : profile.error ? (
+        <Failure error={profile.error} retry={refresh} />
+      ) : profile.data && !profile.isFetching ? (
+        <Failure
+          error={new Error("This reservation is no longer available.")}
+          retry={refresh}
+        />
+      ) : (
+        <Pending />
+      )}
+    </WorkPane>
+  );
+}
+
+function RingUsage({
+  review,
+  event,
+}: {
+  review: ReturnType<typeof sessionReview>;
+  event: EventRoster;
+}) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const ref = useChangeMotion<HTMLSpanElement>(
@@ -359,9 +532,13 @@ function RingUsage({ review }: { review: ReturnType<typeof sessionReview> }) {
               <div key={work.user_id}>
                 <dt>
                   {work.name}
-                  {work.number &&
-                    names.indexOf(work.name) !== names.lastIndexOf(work.name) &&
-                    ` #${work.number}`}
+                  {names.indexOf(work.name) !== names.lastIndexOf(work.name) &&
+                    ` ${[
+                      work.number && `#${work.number}`,
+                      skateQualifier(event, work),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}`}
                 </dt>
                 <dd>
                   {[
@@ -399,8 +576,10 @@ function WalkInReceipt({
   event,
   work,
   onClose,
+  inline,
 }: {
   event: EventRoster;
+  inline: boolean;
   work: EventRoster["walkups"][number];
   onClose: () => void;
 }) {
@@ -408,18 +587,22 @@ function WalkInReceipt({
     .filter(Boolean)
     .join(" · ");
   return (
-    <Sheet
+    <WorkPane
+      inline={inline}
       title={title}
-      titleContent={<h2>Work receipt</h2>}
+      heading="Work receipt"
       onClose={onClose}
       footer={<Button onClick={onClose}>Done</Button>}
+      player={
+        <WorkPlayer
+          name={work.name}
+          number={work.number}
+          detail={skateQualifier(event, work)}
+          outcome="sharpened"
+          prominent
+        />
+      }
     >
-      <WorkPlayer
-        name={work.name}
-        number={work.number}
-        detail={WALK_IN}
-        outcome="sharpened"
-      />
       <div className="work-context">
         <strong>{event.description}</strong>
         {work.created_at && (
@@ -432,6 +615,6 @@ function WalkInReceipt({
         passes={work.passes_per_blade}
         usage={work.cycles}
       />
-    </Sheet>
+    </WorkPane>
   );
 }

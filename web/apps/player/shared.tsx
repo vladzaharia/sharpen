@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   Beer,
@@ -44,6 +44,7 @@ import {
   STILL_IN,
   sameDayWords,
   TIME_CHANGED,
+  UNOFFICIAL,
 } from "../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { HERO_FROM_HOUR } from "../../../src/player/timing";
@@ -61,7 +62,6 @@ import {
 } from "../../brand";
 import type { Hollow } from "../../client";
 import type { Search } from "../../router";
-import { playerPaths } from "../../routes";
 import {
   type ServerClock,
   serverNowMs,
@@ -97,6 +97,7 @@ import {
   type TeamEvent,
   useAct,
 } from "./api";
+import { GameDetailsLink, useGameBack } from "./game-link";
 
 /** Retain only the embedded activity context and this club, never another game's filters. */
 export const playerSearch = (guild: string) => (current: Search) =>
@@ -910,17 +911,17 @@ export function Row({
 }
 
 /** "[R] Red Team vs Ice Hogs [H]"; it opens the game. */
-export function TeamsLine({ row }: { row: PlayerGameRow }) {
-  const { guild } = useWorkspace();
+export function TeamsLine({
+  row,
+  origin = "schedule",
+}: {
+  row: PlayerGameRow;
+  origin?: "schedule" | "home";
+}) {
   return (
-    <Link
-      className="player-teams"
-      to={playerPaths.game}
-      params={{ gameId: row.id }}
-      search={playerSearch(guild)}
-    >
+    <GameDetailsLink className="player-teams" origin={origin} gameId={row.id}>
       <b>{matchupName(row.teamName, row)}</b>
-    </Link>
+    </GameDetailsLink>
   );
 }
 
@@ -1058,7 +1059,7 @@ export function GameStreamRow({
       <GameStatusBadge row={row} />
       {title ? <p className="player-row__title">{title}</p> : null}
       <WaitlistLine row={row} />
-      <TeamsLine row={row} />
+      <TeamsLine row={row} origin="home" />
       <GameFacts row={row} />
       {row.duties.map((duty) => (
         <DutyLine className="player-row__note" duty={duty} key={duty} />
@@ -1162,6 +1163,7 @@ export function SubReply({
 }) {
   const { guild } = useWorkspace();
   const navigate = useNavigate();
+  const back = useGameBack();
   const client = useQueryClient();
   const act = useAct(guild);
   const mutationKey = [...playerKey(guild), "sub-reply", ask.askId];
@@ -1207,8 +1209,9 @@ export function SubReply({
         const queryKey = gameQuery(guild, row.id).queryKey;
         if (client.getQueryCache().find({ queryKey })?.isActive())
           await navigate({
-            to: playerPaths.games,
-            search: playerSearch(guild),
+            to: back.to,
+            params: back.params,
+            search: back.search,
             replace: true,
           });
         client.removeQueries({ queryKey, exact: true });
@@ -1244,11 +1247,10 @@ export function SubReply({
         </span>
       </div>
       {showGame ? (
-        <Link
+        <GameDetailsLink
           className="player-ask__game"
-          to={playerPaths.game}
-          params={{ gameId: row.id }}
-          search={playerSearch(guild)}
+          origin="home"
+          gameId={row.id}
         >
           <Crest team={ownTeam(row)} size={32} decorative />
           <span>
@@ -1259,7 +1261,7 @@ export function SubReply({
             </span>
             {row.place && <span>{row.place}</span>}
           </span>
-        </Link>
+        </GameDetailsLink>
       ) : (
         <div className="player-ask__position">
           <LineDiagram position={position} />
@@ -1712,20 +1714,34 @@ export function OfferRows({
   });
 }
 
+export function GameResult({ row }: { row: PlayerGameRow }) {
+  const result = row.result;
+  const gf = result?.goalsFor;
+  const ga = result?.goalsAgainst;
+  const outcome =
+    gf == null || ga == null || gf === ga ? "" : gf > ga ? "win" : "loss";
+  return (
+    <span
+      className={`player-result ${outcome ? `player-result--${outcome}` : ""} ${motionClass.pop}`}
+    >
+      {row.kind === "practice"
+        ? "Ended"
+        : result?.score ||
+          (result?.forfeit ? "Forfeit" : "Final · No score reported")}
+      {result?.unofficial && ` · ${UNOFFICIAL}`}
+    </span>
+  );
+}
+
 /** Last game: the final and its score line. */
 export function LastGameRow({ row, now }: { row: PlayerGameRow; now: number }) {
-  const result = row.result;
-  const score =
-    result && result.goalsFor !== null && result.goalsAgainst !== null
-      ? `${result.goalsFor}–${result.goalsAgainst}`
-      : null;
   const line = myLineWords(row.myLine);
   return (
     <Row day={{ ...row, now }}>
       <p className="player-row__note">Last game</p>
-      <TeamsLine row={row} />
+      <TeamsLine row={row} origin="home" />
       <p className="player-facts">
-        {score ? <Fact>Final {score}</Fact> : null}
+        <GameResult row={row} />
         {line ? <Fact>{line}</Fact> : null}
         <GameStatusBadge row={row} />
       </p>

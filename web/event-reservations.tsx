@@ -5,11 +5,21 @@ import { hollowLabel } from "../src/hollows";
 import type { Reservation } from "../src/model";
 import { bookingOutcome } from "../src/sharpening/work";
 import { JerseyDisc, useChangeMotion } from "./brand";
-import { type EventRoster, get, workspaceKey } from "./client";
+import { ApiError, type EventRoster, get, workspaceKey } from "./client";
 import { FilterBar, ListRow, RowList } from "./list";
-import { Empty, STATUS, StatusBadge, when } from "./ui";
+import { Button, Empty, STATUS, StatusBadge, when } from "./ui";
 
 const ROSTER_POLL_MS = 5_000;
+
+/** A failed refresh can leave a draft visible, never a revoked read. */
+export function canRetainWork(error: unknown) {
+  return (
+    !(error instanceof ApiError) ||
+    error.status >= 500 ||
+    error.status === 408 ||
+    error.status === 429
+  );
+}
 
 /**
  * The roster refreshes on an interval while the tab is visible. After the
@@ -39,9 +49,15 @@ export function useEventRoster(guild: string, eventId: string, enabled = true) {
   });
 }
 
-export function serviceOrder(reservation: EventRoster["reservations"][number]) {
+function serviceOrder(reservation: EventRoster["reservations"][number]) {
   if (reservation.completed_at) return 2;
   return reservation.hollow_change ? 1 : 0;
+}
+
+export function orderedReservations(event: EventRoster) {
+  return [...event.reservations].sort(
+    (a, b) => serviceOrder(a) - serviceOrder(b) || a.slot - b.slot,
+  );
 }
 
 type Person = {
@@ -51,7 +67,28 @@ type Person = {
   number?: string | null;
 };
 
-type OpenRow = Pick<ComponentProps<typeof ListRow>, "open" | "action">;
+/** Keep a duplicate distinguishable even when a filter hides its namesake. */
+export function skateQualifier(event: EventRoster, person: Person) {
+  const same = (other: Person) =>
+    other.user_id !== person.user_id &&
+    other.name.trim().toLocaleLowerCase() ===
+      person.name.trim().toLocaleLowerCase() &&
+    (other.number ?? "") === (person.number ?? "");
+  const reservation = event.reservations.find(
+    (r) => r.user_id === person.user_id,
+  );
+  if (reservation)
+    return event.reservations.some(same) || event.walkups.some(same)
+      ? `Slot ${reservation.slot + 1}`
+      : undefined;
+  const index = event.walkups.findIndex((w) => w.user_id === person.user_id);
+  if (index >= 0)
+    return event.walkups.some(same) ? `${WALK_IN} ${index + 1}` : WALK_IN;
+}
+
+type OpenRow = Pick<ComponentProps<typeof ListRow>, "open" | "action"> & {
+  roster?: boolean;
+};
 
 function SkateRow({
   person,
@@ -59,25 +96,36 @@ function SkateRow({
   meta,
   outcome,
   change,
+  hollow,
+  roster,
+  qualifier,
   ...row
 }: OpenRow & {
   person: Person;
   slot?: number;
+  hollow?: string;
+  qualifier?: string;
   meta: string;
   outcome?: ReturnType<typeof bookingOutcome>;
   change?: boolean;
 }) {
   const ref = useChangeMotion<HTMLSpanElement>(outcome, "receipt");
+  const size = useChangeMotion<HTMLSpanElement>(hollow, "receipt");
+  const label = hollow && hollowLabel(hollow).replace('"', "″");
   return (
     <ListRow
       {...row}
+      action={roster ? <span ref={size}>{label}</span> : row.action}
       lead={<JerseyDisc number={person.number} />}
       name={
         <>
           {person.name}
           <span className="sr-only">
             {person.number && `, jersey ${person.number}`}
-            {slot ? `, slot ${slot}` : `, ${WALK_IN}`}
+            {slot ? `, slot ${slot}` : `, ${qualifier ?? WALK_IN}`}
+            {roster &&
+              label &&
+              `, ${outcome === "sharpened" ? "actual" : "booked"} ${label}`}
             {outcome
               ? `, ${STATUS[outcome].label}`
               : change
@@ -109,7 +157,9 @@ export function BookingRow({
   const sharpened = outcome === "sharpened";
   const hollow = (sharpened && booking.actual_hollow_id) || booking.hollow_id;
   const meta = [
-    hollow && `${hollowLabel(hollow)}${sharpened ? "" : " booked"}`,
+    !row.roster &&
+      hollow &&
+      `${hollowLabel(hollow)}${sharpened ? "" : " booked"}`,
     sharpened &&
       booking.actual_cycles_per_blade &&
       passes(booking.actual_cycles_per_blade),
@@ -124,6 +174,7 @@ export function BookingRow({
     <SkateRow
       {...row}
       person={booking}
+      hollow={hollow}
       slot={booking.slot + 1}
       meta={meta}
       outcome={outcome}
@@ -134,16 +185,19 @@ export function BookingRow({
 
 export function WalkInRow({
   work,
+  qualifier = WALK_IN,
   ...row
-}: OpenRow & { work: EventRoster["walkups"][number] }) {
+}: OpenRow & { work: EventRoster["walkups"][number]; qualifier?: string }) {
   return (
     <SkateRow
       {...row}
       person={work}
+      hollow={work.hollow_id}
+      qualifier={qualifier}
       meta={[
-        hollowLabel(work.hollow_id),
+        !row.roster && hollowLabel(work.hollow_id),
         work.passes_per_blade && passes(work.passes_per_blade),
-        WALK_IN,
+        qualifier,
       ]
         .filter(Boolean)
         .join(" · ")}
@@ -163,7 +217,7 @@ export function SkateList({
     <div className={actions ? "session-skates" : "roster-skates"}>
       <RowList
         label="Reservations"
-        cells={{ lead: true, badge: true, action: actions, last: true }}
+        cells={{ lead: true, badge: true, action: true, last: actions }}
       >
         {children}
       </RowList>
@@ -171,41 +225,66 @@ export function SkateList({
   );
 }
 
-export function ReservationRows({
-  event,
-  expanded = false,
-  filters,
-  onSelect,
-}: {
-  event: EventRoster;
-  expanded?: boolean;
-  filters?: boolean;
-  onSelect: (id: string) => void;
-}) {
+export function useReservationFilter(event: EventRoster) {
   const [term, setTerm] = useState("");
   const [review, setReview] = useState("all");
-  if (!event.reservations.length && !event.walkups.length)
-    return <Empty>No reservations.</Empty>;
   const query = term.trim().toLocaleLowerCase();
+  const jersey = /^#?(\d+)$/.exec(query)?.[1];
   const matches = (player: Person) =>
     !query ||
-    player.name.toLocaleLowerCase().includes(query) ||
-    (!!player.number && `#${player.number}`.includes(query));
-  const reservations = event.reservations
-    .filter(
-      (r) =>
-        matches(r) &&
-        (review === "all" ||
-          Boolean(bookingOutcome(r)) === (review === "reviewed")),
-    )
-    .sort((a, b) => serviceOrder(a) - serviceOrder(b) || a.slot - b.slot);
+    (jersey !== undefined
+      ? player.number === jersey
+      : player.name.toLocaleLowerCase().includes(query));
+  const reservations = orderedReservations(event).filter(
+    (r) =>
+      matches(r) &&
+      (review === "all" ||
+        Boolean(bookingOutcome(r)) === (review === "reviewed")),
+  );
   const walkIns = review === "pending" ? [] : event.walkups.filter(matches);
+  return { term, setTerm, review, setReview, reservations, walkIns };
+}
+
+export function ReservationRows({
+  event,
+  expanded,
+  filter,
+  selected,
+  inline,
+  busy,
+  onSelect,
+  onFind,
+}: {
+  event: EventRoster;
+  expanded: boolean;
+  filter: ReturnType<typeof useReservationFilter>;
+  selected?: string;
+  inline: boolean;
+  busy: boolean;
+  onSelect: (id: string) => void;
+  onFind?: () => void;
+}) {
+  const { term, setTerm, review, setReview, reservations, walkIns } = filter;
+  const find = onFind && (
+    <Button onClick={onFind} disabled={busy}>
+      Find player
+    </Button>
+  );
+  if (!event.reservations.length && !event.walkups.length)
+    return <Empty action={find}>No reservations.</Empty>;
   const open = (id: string) => (
-    <button type="button" aria-haspopup="dialog" onClick={() => onSelect(id)} />
+    <button
+      type="button"
+      aria-haspopup={inline ? undefined : "dialog"}
+      aria-current={selected === id || undefined}
+      data-player={id}
+      disabled={busy}
+      onClick={() => onSelect(id)}
+    />
   );
   return (
     <>
-      {filters && (
+      <search aria-label="Reservations">
         <FilterBar
           search={{
             value: term,
@@ -223,32 +302,43 @@ export function ReservationRows({
             ],
           }}
         />
-      )}
+      </search>
       {!reservations.length && !walkIns.length ? (
-        <Empty>No matches.</Empty>
+        <Empty
+          action={
+            find || (
+              <Button
+                onClick={() => {
+                  setTerm("");
+                  setReview("all");
+                }}
+              >
+                Clear filters
+              </Button>
+            )
+          }
+        >
+          No matches.
+        </Empty>
       ) : (
         <SkateList>
           {reservations.map((r) => {
-            const ambiguous = event.reservations.some(
-              (other) =>
-                other.name === r.name &&
-                other.number === r.number &&
-                other.user_id !== r.user_id,
-            );
+            const qualifier = skateQualifier(event, r);
             return (
               <BookingRow
                 key={r.user_id}
+                roster
                 booking={r}
-                time={
-                  expanded
-                    ? when(
-                        event.startsAt + r.slot * event.slotMinutes * 60,
-                        event.timeZone,
-                      )
-                    : ambiguous
-                      ? `Slot ${r.slot + 1}`
-                      : undefined
-                }
+                time={[
+                  qualifier,
+                  expanded &&
+                    when(
+                      event.startsAt + r.slot * event.slotMinutes * 60,
+                      event.timeZone,
+                    ),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
                 open={open(r.user_id)}
               />
             );
@@ -256,6 +346,8 @@ export function ReservationRows({
           {walkIns.map((w) => (
             <WalkInRow
               key={`walkup:${w.user_id}`}
+              roster
+              qualifier={skateQualifier(event, w)}
               work={w}
               open={open(w.user_id)}
             />

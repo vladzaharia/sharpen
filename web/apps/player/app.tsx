@@ -27,6 +27,7 @@ import {
   AppNav,
   AppPage,
   AppShell,
+  type GameBack,
   type HeaderTeam,
   HeaderTeamLabel,
 } from "../shell";
@@ -97,6 +98,7 @@ function PlayerTeam({
 
 export function PlayerApp({
   title,
+  back,
   children,
   team: selected,
   teamLoading,
@@ -105,6 +107,7 @@ export function PlayerApp({
   customHeading,
 }: {
   title: string;
+  back?: GameBack;
   children: ReactNode;
   team?: Team;
   teamLoading?: boolean;
@@ -140,6 +143,7 @@ export function PlayerApp({
       header={
         <AppHeader
           app="player"
+          back={back}
           nav={
             <AppNav label={APP_NAMES.player}>
               {tabs.map(({ to, label, icon: Icon }) => (

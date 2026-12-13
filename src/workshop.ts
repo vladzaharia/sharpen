@@ -3492,7 +3492,8 @@ export class Workshop extends DurableObject<Env> {
       ) {
         this.operator(actor);
         if (
-          payload.equipmentEpoch !== undefined &&
+          (payload.equipmentEpoch !== undefined ||
+            payload.ringGeneration !== undefined) &&
           payload.pairs !== 0 &&
           Number(payload.equipmentEpoch) !==
             (this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0)

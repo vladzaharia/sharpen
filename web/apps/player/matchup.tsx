@@ -36,6 +36,7 @@ function rinkOf(row: PlayerGameRow, room?: string | null) {
 /** The same puck drop, travel details and moved time on Home and detail. */
 export function Matchup({
   row,
+  headingId,
   stage,
   rink,
   lockerRoom,
@@ -43,6 +44,7 @@ export function Matchup({
   showEnd,
 }: {
   row: PlayerGameRow;
+  headingId?: string;
   stage?: Hero["stage"];
   rink?: string;
   lockerRoom?: string | null;
@@ -66,6 +68,7 @@ export function Matchup({
     row.startsAt - now > GAME_COUNTDOWN_SECONDS;
   return (
     <GameHero
+      headingId={headingId}
       {...timing}
       {...gameMatchup({
         team: ownTeam(row),

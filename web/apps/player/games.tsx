@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   LEADERS_EMPTY,
   LEADERS_GOALIES,
@@ -8,7 +8,14 @@ import {
   matchupName,
   OPPONENT_FALLBACK,
 } from "../../../src/copy";
-import { Crest, DayBlock, JerseyDisc, motionClass } from "../../brand";
+import {
+  Crest,
+  DayBlock,
+  gameTime,
+  JerseyDisc,
+  motionClass,
+} from "../../brand";
+import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
 import { Segmented } from "../../team/segmented";
 import {
@@ -23,7 +30,7 @@ import {
   Panel,
   SelectField,
 } from "../../ui";
-import { useWorkspace } from "../../workspace";
+import { scopedSearch, useWorkspace } from "../../workspace";
 import {
   type GamesParams,
   type GamesSegment,
@@ -33,6 +40,8 @@ import {
   type SkipGame,
 } from "./api";
 import { PlayerApp } from "./app";
+import { GameDetailsLink } from "./game-link";
+import { gamesParams, gamesSearch } from "./game-search";
 import { NoGames } from "./no-games";
 import {
   AnswerBlock,
@@ -43,6 +52,7 @@ import {
   dayKey,
   dayNumber,
   GameClock,
+  GameResult,
   GuestGame,
   monthName,
   myLineWords,
@@ -57,6 +67,7 @@ import {
   previousTime,
   Reconfirm,
   TimeChangedBadge,
+  useNow,
   useWrite,
   WaitlistLine,
   weekday,
@@ -249,7 +260,6 @@ function GameItem({
   score?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const { guild } = useWorkspace();
   const cancelled = row.state === "cancelled" || row.state === "postponed";
   const rail = !compact && needsAnswer(row);
   const date = dateShort(row.startsAt, row.timeZone);
@@ -257,11 +267,10 @@ function GameItem({
     <li
       className={`player-game${rail ? " player-game--rail" : ""}${cancelled || compact ? " player-game--quiet" : ""}`}
     >
-      <Link
+      <GameDetailsLink
         className="player-teams player-tv"
-        to={playerPaths.game}
-        params={{ gameId: row.id }}
-        search={playerSearch(guild)}
+        origin="games"
+        gameId={row.id}
       >
         <time
           className="player-tv__day"
@@ -302,7 +311,7 @@ function GameItem({
             ))}
           {row.place && <span className="player-tv__place">{row.place}</span>}
         </span>
-      </Link>
+      </GameDetailsLink>
       {cancelled ? (
         <Badge>{row.state === "cancelled" ? "Cancelled" : "Postponed"}</Badge>
       ) : (
@@ -315,17 +324,25 @@ function GameItem({
 function UpcomingRow({
   row,
   compact,
+  now,
 }: {
   row: PlayerGameRow;
   compact: boolean;
+  now: number;
 }) {
+  const stage = gameTime({ ...row, now, practice: row.kind === "practice" });
+  const underway = stage.stage === "started" || stage.stage === "ended";
   const showNotes =
     row.reconfirm ||
     row.previousStartsAt ||
     row.waitlist ||
     row.duties.length > 0;
   return (
-    <GameItem row={row} compact={compact}>
+    <GameItem
+      row={row}
+      compact={compact}
+      score={underway ? <b>{stage.label}</b> : null}
+    >
       {!compact && showNotes ? (
         <div className="player-game__notes">
           {row.reconfirm ? <TimeChangedBadge /> : null}
@@ -338,7 +355,7 @@ function UpcomingRow({
       ) : null}
       {row.guest ? (
         <GuestGame row={row} />
-      ) : !compact && row.state === "scheduled" ? (
+      ) : !compact && stage.stage === "scheduled" ? (
         row.reconfirm ? (
           <Reconfirm row={row} />
         ) : (
@@ -354,6 +371,7 @@ function UpcomingRow({
 
 function Upcoming({ data }: { data: PlayerGames }) {
   const { guild } = useWorkspace();
+  const now = useNow(useContext(GameClock));
   if (!data.games.length)
     return (
       <PlayerEmpty
@@ -384,7 +402,7 @@ function Upcoming({ data }: { data: PlayerGames }) {
         aria-label="Upcoming games"
       >
         {before.map((row) => (
-          <UpcomingRow key={row.id} row={row} compact={false} />
+          <UpcomingRow key={row.id} row={row} compact={false} now={now} />
         ))}
         {divider !== null && after.length ? (
           <li className="player-divider" aria-label="Further out">
@@ -393,7 +411,7 @@ function Upcoming({ data }: { data: PlayerGames }) {
           </li>
         ) : null}
         {after.map((row) => (
-          <UpcomingRow key={row.id} row={row} compact />
+          <UpcomingRow key={row.id} row={row} compact now={now} />
         ))}
       </ul>
     </Panel>
@@ -406,34 +424,9 @@ function Results({ data }: { data: PlayerGames }) {
     <Panel className="player-games__panel">
       <ul className="player-rows player-games__list" aria-label="Results">
         {data.games.map((row) => {
-          const result = row.result;
-          const gf = result?.goalsFor ?? null;
-          const ga = result?.goalsAgainst ?? null;
-          const known = gf !== null && ga !== null;
-          const word = !known
-            ? null
-            : gf > ga
-              ? "Win"
-              : gf < ga
-                ? "Loss"
-                : "Tie";
           const words = myLineWords(row.myLine);
           return (
-            <GameItem
-              key={row.id}
-              row={row}
-              score={
-                known ? (
-                  <span
-                    className={`player-result player-result--${word?.toLowerCase()} ${motionClass.pop}`}
-                  >
-                    {word} {gf}–{ga}
-                  </span>
-                ) : (
-                  "Final"
-                )
-              }
-            >
+            <GameItem key={row.id} row={row} score={<GameResult row={row} />}>
               {words || row.mark ? (
                 <p className="player-game__line">
                   {row.mark ? <NoShowBadge /> : <span>{words}</span>}
@@ -630,27 +623,53 @@ function Leaders({ data }: { data: PlayerGames }) {
 
 export function GamesPage() {
   const { guild } = useWorkspace();
-  const [segment, setSegment] = useState<GamesSegment>("upcoming");
-  const [team, setTeam] = useState(ALL);
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const params = gamesParams(search);
+  const { segment, team, season } = params;
   const [skipping, setSkipping] = useState(false);
-  const [season, setSeason] = useState("");
-  const params: GamesParams = {
-    segment,
-    ...(team !== ALL ? { team } : {}),
-    ...(season && segment !== "upcoming" ? { season } : {}),
+  const select = (selection: GamesParams) => {
+    void navigate({
+      to: playerPaths.games,
+      search: scopedSearch(search, guild, gamesSearch(selection)),
+      replace: true,
+      resetScroll: false,
+    });
   };
   // A segment, team or season has its own list: nothing carries over while it loads.
   const games = useQuery(gamesQuery(guild, params));
   const data = games.data;
   // The team list outlives a load, so the control bar keeps its shape.
   const known = useRef(data);
-  if (data) known.current = data;
+  if (data || known.current?.guildId !== guild) known.current = data;
   const teams = (data ?? known.current)?.teams ?? [];
   const leaders = segment === "leaders";
   const seasons = segment === "upcoming" ? [] : (known.current?.seasons ?? []);
-  const pickedSeason = season || data?.season || seasons[0]?.id || "";
+  const pickedSeason =
+    season ?? (leaders ? (data?.season ?? seasons[0]?.id) : null) ?? ALL;
+  // Old bookmarks can outlive a membership or a season. Recover once from
+  // a rejected filter. The next read remains scoped to the current viewer.
+  const missingTeam =
+    team &&
+    ((games.error instanceof ApiError && games.error.status === 400) ||
+      (data && !teams.some((entry) => entry.id === team)));
+  const missingSeason =
+    data && season && !seasons.some((entry) => entry.id === season);
+  useEffect(() => {
+    if (!missingTeam && !missingSeason) return;
+    void navigate({
+      to: playerPaths.games,
+      replace: true,
+      search: (current) =>
+        scopedSearch(
+          current,
+          guild,
+          gamesSearch({ segment, team: missingTeam ? undefined : team }),
+        ),
+    });
+  }, [missingTeam, missingSeason, navigate, guild, segment, team]);
   // A team that left the list (or a new server) falls back to all.
-  const picked = teams.some((entry) => entry.id === team) ? team : ALL;
+  const picked = team && teams.some((entry) => entry.id === team) ? team : ALL;
   const selected =
     teams.find((entry) => entry.id === picked) ??
     (leaders
@@ -692,7 +711,7 @@ export function GamesPage() {
               <Button
                 key={option.value}
                 aria-pressed={option.value === segment}
-                onClick={() => setSegment(option.value)}
+                onClick={() => select({ ...params, segment: option.value })}
               >
                 {option.label}
               </Button>
@@ -704,7 +723,9 @@ export function GamesPage() {
               hideLabel
               className="player-games__team"
               value={selected?.id ?? ALL}
-              onValueChange={setTeam}
+              onValueChange={(next) =>
+                select({ segment, team: next === ALL ? undefined : next })
+              }
               options={[
                 ...(leaders ? [] : [{ value: ALL, label: "All teams" }]),
                 ...teams.map((entry) => ({
@@ -714,21 +735,26 @@ export function GamesPage() {
               ]}
             />
           ) : null}
-          {seasons.length > 1 ? (
+          {seasons.length > (leaders ? 1 : 0) ? (
             <SelectField
               label="Season"
               hideLabel
               className="player-games__team"
               value={pickedSeason}
-              onValueChange={setSeason}
-              options={seasons.map((entry) => ({
-                value: entry.id,
-                label: entry.name,
-              }))}
+              onValueChange={(next) =>
+                select({ ...params, season: next === ALL ? undefined : next })
+              }
+              options={[
+                ...(leaders ? [] : [{ value: ALL, label: "All seasons" }]),
+                ...seasons.map((entry) => ({
+                  value: entry.id,
+                  label: entry.name,
+                })),
+              ]}
             />
           ) : null}
         </div>
-        {games.isPending ? (
+        {games.isPending || missingTeam || missingSeason ? (
           <PlayerLoading hero={false} />
         ) : games.isError ? (
           <Failure error={games.error} retry={() => void games.refetch()} />
@@ -742,7 +768,7 @@ export function GamesPage() {
           <Leaders data={games.data} />
         )}
       </div>
-      {skipping && data ? (
+      {skipping && data && segment === "upcoming" ? (
         <SkipGames
           games={data.skip ?? []}
           team={picked}

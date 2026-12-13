@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { ArrowLeft, ChevronDown, NotebookPen } from "lucide-react";
+import { ChevronDown, NotebookPen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   assistsOf,
@@ -37,12 +37,12 @@ import {
   type Timing,
 } from "./api";
 import { PlayerApp, usePlayerIdentity } from "./app";
+import { useGameBack } from "./game-link";
 import { MatchContent, Matchup, PlayerPlace } from "./matchup";
 import {
   answerScope,
   ClashLine,
   DutyLine,
-  dateShort,
   GameAnswer,
   GameClock,
   GuestGame,
@@ -211,7 +211,6 @@ function MyBar({ data }: { data: PlayerGame }) {
   const mine = data.duties.filter((duty) => duty.mine);
   const late = data.runningLate;
   const answered = value !== null;
-  const { guild } = useWorkspace();
   const noteButton = (
     <Button
       disabled={busy !== null || !answered}
@@ -240,16 +239,7 @@ function MyBar({ data }: { data: PlayerGame }) {
         ) : (
           <div className="pgame-mine__bar">
             <GameAnswer value={value} busy={busy} answer={answer} />
-            <div className="pgame-mine__acts">
-              {noteButton}
-              <Link
-                to={playerPaths.games}
-                search={playerSearch(guild)}
-                className="button button--quiet"
-              >
-                <ArrowLeft size={17} aria-hidden /> Games
-              </Link>
-            </div>
+            <div className="pgame-mine__acts">{noteButton}</div>
           </div>
         )
       ) : null}
@@ -893,6 +883,10 @@ function GameBody({ data }: { data: Read<PlayerGame> }) {
   const { guild } = useWorkspace();
   const me = usePlayerIdentity();
   const meId = me.data?.personId ?? undefined;
+  useEffect(() => {
+    if (document.activeElement === document.body)
+      document.getElementById("player-matchup")?.focus({ preventScroll: true });
+  }, []);
   // The server's instant when the read has one; the device clock only moves it on.
   const now = useNow(data.serverClock);
   const row = data.game;
@@ -927,6 +921,7 @@ function GameBody({ data }: { data: Read<PlayerGame> }) {
   return (
     <div className="pgame">
       <Matchup
+        headingId="player-matchup"
         row={row}
         stage={data.hero.stage}
         lockerRoom={data.lockerRoom}
@@ -950,15 +945,6 @@ function GameBody({ data }: { data: Read<PlayerGame> }) {
           )}
           {final ? <Highlights data={data} meId={meId} /> : null}
           {data.sharpening ? <Offer data={data} now={now} /> : null}
-          {(cancelled || row.state === "final" || who.viewerIsSub) && (
-            <Link
-              className="button button--quiet pgame-all"
-              to={playerPaths.games}
-              search={playerSearch(guild)}
-            >
-              <ArrowLeft size={17} aria-hidden /> All games
-            </Link>
-          )}
         </div>
         {final && data.played ? (
           <Played played={data.played} meId={meId} />
@@ -983,17 +969,16 @@ function GameBody({ data }: { data: Read<PlayerGame> }) {
 export function GamePage() {
   const { guild } = useWorkspace();
   const { gameId } = useParams({ strict: false }) as { gameId?: string };
+  const back = useGameBack(gameId);
   const game = useQuery({
     ...gameQuery(guild, gameId ?? ""),
     enabled: Boolean(gameId),
     refetchInterval: 20_000,
   });
-  const title = game.data
-    ? dateShort(game.data.game.startsAt, game.data.game.timeZone)
-    : "Game";
   return (
     <PlayerApp
-      title={title}
+      title="Game details"
+      back={back}
       fullBleed={game.isSuccess}
       teamLoading={game.isLoading}
       team={
@@ -1017,10 +1002,12 @@ export function GamePage() {
           action={
             <Link
               className="button button--primary"
-              to={playerPaths.games}
-              search={playerSearch(guild)}
+              to={back.to}
+              search={back.search}
+              params={back.params}
+              replace
             >
-              View games
+              Back to {back.label}
             </Link>
           }
         >

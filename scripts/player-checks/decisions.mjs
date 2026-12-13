@@ -96,7 +96,7 @@ export default async function decisions({ browser, origin, output }) {
     page.locator(".pgame-mine").getByRole("radio", { name, exact: true });
   await goto();
   await page.locator(".player-hero__game").click();
-  await page.waitForURL(playerUrl(origin, "/games/g1"));
+  await page.waitForURL(`${playerUrl(origin, "/games/g1")}&origin=home`);
   const pending = Promise.withResolvers();
   state.hold = pending.promise;
   await page.locator(".pgame-mine").waitFor();
