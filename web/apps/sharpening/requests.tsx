@@ -306,21 +306,24 @@ export function RequestList({ data }: { data: Dashboard }) {
             onConfirm={() => void settle()}
           >
             <div className="stack">
-              <div className="spread" data-tour="grind-request-stock">
-                <HollowValue id={selected.hollow_id} catalog={data.hollows} />
-                {available(ring) && <span>Available now</span>}
-              </div>
-              {selected.note && <p>{selected.note}</p>}
               <p data-tour="grind-request-notify">
                 {dismiss
                   ? `Notify ${selected.name} that their request was dismissed.`
                   : `Notify ${selected.name} that their request is complete.`}
               </p>
-              {!dismiss && !available(ring) && (
-                <Notice tone="warning">
-                  This hollow stays unavailable for booking.
-                </Notice>
-              )}
+              <div className="request-stock" data-tour="grind-request-stock">
+                <HollowValue id={selected.hollow_id} catalog={data.hollows} />
+                {available(ring) ? (
+                  <span>Available now</span>
+                ) : (
+                  !dismiss && (
+                    <Notice tone="warning">
+                      This hollow stays unavailable for booking.
+                    </Notice>
+                  )
+                )}
+              </div>
+              {selected.note && <p>{selected.note}</p>}
             </div>
           </ConfirmDialog>
         ))}

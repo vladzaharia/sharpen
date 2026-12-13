@@ -523,11 +523,6 @@
       grid-template-columns: minmax(0, 1fr) minmax(12.5rem, 55%);
     }
   }
-  @container layer-screen (max-height: 42rem) {
-    .sheet:has(.work-form) .layer-footer {
-      position: static;
-    }
-  }
   .work-form > fieldset.stack {
     gap: 12px;
   }
@@ -762,6 +757,15 @@
 }
 
 @layer features {
+  .request-stock {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .request-stock > .notice {
+    flex: 1 1 12rem;
+  }
   .filter-bar:has(+ .labels) {
     align-items: stretch;
   }
@@ -833,11 +837,6 @@
   }
   .label-preview img[data-stale] {
     opacity: 0.45;
-  }
-  @container layer-screen (max-height: 42rem) {
-    .label-editor .layer-footer {
-      position: static;
-    }
   }
   @container label-editor (max-width: 19rem) {
     .layer-footer > .button {
