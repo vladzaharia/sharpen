@@ -318,6 +318,7 @@
   /* Rings inside scroll containers are drawn inside so they are never clipped. */
   :where(.lookup-results, .select-popup, .table-scroll, .record-list)
     :focus-visible,
+  :where(main, .app-page)[tabindex="-1"]:focus-visible,
   .record--link:focus-visible {
     outline-offset: -2px;
   }
