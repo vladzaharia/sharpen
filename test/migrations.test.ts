@@ -547,10 +547,11 @@ it("keeps pre-link team gatherings and replies through the game migrations and a
   await runInDurableObject(server, (_, state) => {
     const { sql } = state.storage;
     runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+    sql.exec("DROP TABLE announcement_dismissals");
     sql.exec("DROP TABLE game_announcements");
     sql.exec("DROP TABLE team_events");
     sql.exec(
-      "DELETE FROM _migrations WHERE name IN ('team-0023-events','team-0046-game-events','team-0047-game-announcements')",
+      "DELETE FROM _migrations WHERE name IN ('team-0023-events','team-0046-game-events','team-0047-game-announcements','team-0048-announcement-dismissals')",
     );
     runMigrations(
       state.storage,
@@ -567,7 +568,7 @@ it("keeps pre-link team gatherings and replies through the game migrations and a
     runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
     const current = schema(state.storage);
     sql.exec(
-      "DELETE FROM _migrations WHERE name IN ('team-0046-game-events','team-0047-game-announcements')",
+      "DELETE FROM _migrations WHERE name IN ('team-0046-game-events','team-0047-game-announcements','team-0048-announcement-dismissals')",
     );
     runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
     expect(schema(state.storage)).toEqual(current);
@@ -593,5 +594,8 @@ it("keeps pre-link team gatherings and replies through the game migrations and a
         .one(),
     ).toEqual({ status: "maybe", version: 1 });
     expect(sql.exec("SELECT id FROM game_announcements").toArray()).toEqual([]);
+    expect(sql.exec("SELECT 1 FROM announcement_dismissals").toArray()).toEqual(
+      [],
+    );
   });
 });

@@ -785,14 +785,12 @@ export function authorizeEventReplay(
     const game = teamGame(sql, team, input.gameId);
     if (
       current &&
-      !gameAnnouncements(
-        sql,
-        team,
-        game.id,
-        input.action === "announcement-add"
-          ? requestId
-          : text(input.announcementId, "announcementId"),
-      ).length
+      !gameAnnouncements(sql, team, game.id, {
+        id:
+          input.action === "announcement-add"
+            ? requestId
+            : text(input.announcementId, "announcementId"),
+      }).length
     )
       throw notFound();
     return;

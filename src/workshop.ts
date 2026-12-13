@@ -327,6 +327,7 @@ import {
   checkThreadAgain,
   forgetTeamThreads,
 } from "./team/alerts";
+import { dismissAnnouncement } from "./team/announcements";
 import { opponentLogoPath } from "./team/card";
 import {
   applyDisciplineAction,
@@ -2209,6 +2210,24 @@ export class Workshop extends DurableObject<Env> {
   private gamedayViewer(actor: Actor) {
     const personId = personOf(this.ctx.storage.sql, actor.id) ?? null;
     return { discordId: actor.id, personId };
+  }
+  /** Both apps dismiss the same version for the signed-in account, without writing a game action. */
+  async dismissAnnouncement(actor: Actor, input: Record<string, unknown>) {
+    try {
+      const dismissed = this.ctx.storage.transactionSync(() => {
+        this.pauseRefusal();
+        return dismissAnnouncement(
+          this.ctx.storage.sql,
+          this.teamGamesWho(actor),
+          input,
+        );
+      });
+      return { result: { dismissed } };
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, field: error.field };
+      throw error;
+    }
   }
   // P14 Player API writes: everything a player does in the Player app.
   /**

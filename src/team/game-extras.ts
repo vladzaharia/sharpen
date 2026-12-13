@@ -69,7 +69,7 @@ export function eventsFor(
 /** For private player reads. A game invitation by itself grants no team information. */
 export function playerGameExtras(
   sql: Sql,
-  viewer: Viewer & { rank: (teamId: string) => Rank | null },
+  viewer: Viewer & { actorId?: string; rank: (teamId: string) => Rank | null },
   gameId: string,
 ) {
   if (!viewer.personId) return null;
@@ -82,7 +82,9 @@ export function playerGameExtras(
     .toArray()[0];
   if (!team || !viewer.rank(team.id)) return null;
   return {
-    announcements: gameAnnouncements(sql, team.id, gameId),
+    announcements: gameAnnouncements(sql, team.id, gameId, {
+      actorId: viewer.actorId,
+    }),
     events: playerEvents(
       sql,
       gameEvents(sql, team.id, gameId),

@@ -467,7 +467,7 @@ export type GamedayCalendar = ReturnType<typeof gamedayCalendar>;
  */
 export function gamedayHome(
   sql: Sql,
-  caller: Pick<GamedayCaller, "rank" | "manager">,
+  caller: Pick<GamedayCaller, "rank" | "manager"> & { discordId?: string },
   teamId: unknown,
   now: number,
   zone: string,
@@ -558,7 +558,7 @@ export function gamedayHome(
     teams: gamedayTeams(sql, caller, "all").map((team) => teamRef(sql, team)),
     today: todayId
       ? {
-          ...gamedaySnapshot(sql, todayId, zone, now, links),
+          ...gamedaySnapshot(sql, todayId, zone, now, links, caller.discordId),
           standing: standing(sql, todayId, context),
         }
       : null,

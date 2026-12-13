@@ -14,11 +14,12 @@ import {
   now,
   people,
   reply,
+  seedGameExtras,
   setupGameExtras,
   write,
   zone,
 } from "./game-extras-fixture";
-import { workshop } from "./helpers";
+import { namespace, nextId, workshop } from "./helpers";
 
 setupGameExtras();
 
@@ -431,6 +432,135 @@ const withdraw = (announcementId: string, expectedVersion: number) => ({
   expectedVersion,
 });
 
+const dismissal = (announcementId: string, expectedVersion = 1) => ({
+  team: "t1",
+  gameId: "g1",
+  announcementId,
+  expectedVersion,
+});
+
+describe("private announcement dismissals", () => {
+  it("remembers only my exact version across Stride, Rally and a restart, without changing the game", async () => {
+    const notice = announce("Side door");
+    const id = notice.requestId;
+    await write(people.cap, notice);
+    await write(people.alt, announce("White jerseys"));
+    const before = await revision();
+    const dismiss = () =>
+      workshop().dismissAnnouncement(people.alt, dismissal(id));
+    const saved = { result: { dismissed: true } };
+    expect(await Promise.all([dismiss(), dismiss()])).toEqual([saved, saved]);
+    await evictDurableObject(workshop());
+    expect(await dismiss()).toEqual(saved);
+    const announcements = [
+      { text: "White jerseys", dismissed: false },
+      { text: "Side door", id, version: 1, dismissed: true },
+    ];
+    for (const view of [await detail(people.alt), await home(people.alt)])
+      expect(view).toMatchObject({ hero: { announcements } });
+    expect(await workshop().gamedayHome(people.alt, "t1")).toMatchObject({
+      view: { today: { announcements } },
+    });
+    expect(await workshop().gamedayToday(people.alt)).toMatchObject({
+      view: { games: [{ announcements }] },
+    });
+    expect(await snapshot(people.alt)).toMatchObject({
+      game: { announcements },
+    });
+    expect((await snapshot(people.alt, "g1", before)).game).toEqual({
+      unchanged: true,
+      revision: before,
+      now,
+      dismissedAnnouncements: [{ id, version: 1 }],
+    });
+    expect((await snapshot(people.cap, "g1", before)).game).toEqual({
+      unchanged: true,
+      revision: before,
+      now,
+    });
+    expect(await detail(people.cap)).toHaveProperty(
+      "hero.announcements.1.dismissed",
+      false,
+    );
+    const other = nextId();
+    await seedGameExtras(other);
+    const club = namespace().getByName(other);
+    await club.gamedayEventAction(people.cap, notice);
+    expect(await club.player(people.alt, "game", { id: "g1" })).toHaveProperty(
+      "hero.announcements.0.dismissed",
+      false,
+    );
+  });
+
+  it("never applies a late dismissal to an edit and clears withdrawn versions", async () => {
+    const notice = announce("Side door");
+    const id = notice.requestId;
+    await write(people.cap, notice);
+    const dismiss = (version: number) =>
+      workshop().dismissAnnouncement(people.player, dismissal(id, version));
+    const stored = () =>
+      inServer((sql) =>
+        sql.exec("SELECT version FROM announcement_dismissals").toArray(),
+      );
+    expect(await dismiss(2)).toEqual({ result: { dismissed: false } });
+    await Promise.all([
+      dismiss(1),
+      write(people.alt, revise(id, 1, "Front door")),
+      dismiss(1),
+    ]);
+    await evictDurableObject(workshop());
+    expect(await dismiss(1)).toEqual({ result: { dismissed: false } });
+    expect(await stored()).toEqual([]);
+    expect(await detail(people.player)).toMatchObject({
+      hero: {
+        announcements: [{ version: 2, text: "Front door", dismissed: false }],
+      },
+    });
+    expect(await dismiss(2)).toEqual({ result: { dismissed: true } });
+    await write(people.alt, revise(id, 2, "Front door"));
+    expect(await dismiss(1)).toEqual({ result: { dismissed: false } });
+    expect(await stored()).toEqual([{ version: 2 }]);
+    await write(people.alt, withdraw(id, 2));
+    expect(await dismiss(2)).toEqual({ result: { dismissed: false } });
+    expect(await stored()).toEqual([]);
+    expect(await home(people.player)).toHaveProperty("hero.announcements", []);
+  });
+
+  it("rechecks the team and game before every write, including a duplicate", async () => {
+    const notice = announce("Side door");
+    await write(people.cap, notice);
+    const body = dismissal(notice.requestId);
+    const dismiss = (actor: Actor, patch: object = {}) =>
+      workshop().dismissAnnouncement(actor, { ...body, ...patch });
+    const unavailable = { result: { dismissed: false } };
+    expect(
+      await dismiss(people.player, { expectedVersion: "1" }),
+    ).toHaveProperty("error");
+    expect(await dismiss(people.rival)).toEqual(unavailable);
+    expect(await dismiss(people.sub)).toEqual(unavailable);
+    expect(await dismiss(people.both, { team: "t2" })).toEqual(unavailable);
+    expect(await dismiss(people.mgr, { gameId: "g3" })).toEqual(unavailable);
+    expect(
+      await dismiss(people.cap, { announcementId: crypto.randomUUID() }),
+    ).toEqual(unavailable);
+    expect(await dismiss(people.cap)).toEqual({ result: { dismissed: true } });
+    const revoked = { ...people.cap, roles: [] };
+    expect(await dismiss(revoked)).toEqual(unavailable);
+    expect((await snapshot(revoked, "g1", await revision())).game).toBeNull();
+    expect(await dismiss(people.mgr)).toEqual({ result: { dismissed: true } });
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET archived_at=1 WHERE id='g1'");
+    });
+    expect(await dismiss(people.mgr)).toEqual(unavailable);
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET archived_at=NULL WHERE id='g1'; UPDATE teams SET archived_at=1 WHERE id='t1'",
+      );
+    });
+    expect(await dismiss(people.mgr)).toEqual(unavailable);
+  });
+});
+
 describe("team-only game announcements", () => {
   it("orders multiple notices by latest change and keeps reads consistent without delivering anything", async () => {
     const first = announce("  Use the side door  ");
@@ -726,18 +856,34 @@ it("keeps private reads scoped to current membership, including announcement byl
 it("moves game announcements on merge but never hands one to another team", async () => {
   const notice = announce("Use the ramp");
   await write(people.cap, notice);
+  const body = dismissal(notice.requestId);
+  expect(
+    await workshop().dismissAnnouncement(people.player, body),
+  ).toHaveProperty("result.dismissed", true);
   await inServer((sql) => {
     moveDependents(sql, "g1", "g3", now);
     sql.exec("DELETE FROM games WHERE id='g1'");
+    expect(sql.exec("SELECT 1 FROM announcement_dismissals").toArray()).toEqual(
+      [],
+    );
   });
   expect(await detail(people.player, "g3")).toMatchObject({
     hero: {
-      announcements: [{ gameId: "g3", id: notice.requestId, version: 2 }],
+      announcements: [
+        { gameId: "g3", id: notice.requestId, version: 2, dismissed: false },
+      ],
     },
   });
   expect(
     await write(people.alt, revise(notice.requestId, 1, "Late edit")),
   ).toHaveProperty("result.conflict.current.gameId", "g3");
+  expect(
+    await workshop().dismissAnnouncement(people.player, {
+      ...body,
+      gameId: "g3",
+      expectedVersion: 2,
+    }),
+  ).toHaveProperty("result.dismissed", true);
   await inServer((sql) => {
     sql.exec("UPDATE games SET team_id = 't2' WHERE id = 'g3'");
   });
@@ -759,6 +905,9 @@ it("moves game announcements on merge but never hands one to another team", asyn
       "g3",
     );
     expect(sql.exec("SELECT id FROM game_announcements").toArray()).toEqual([]);
+    expect(sql.exec("SELECT 1 FROM announcement_dismissals").toArray()).toEqual(
+      [],
+    );
   });
 });
 
@@ -769,6 +918,9 @@ it("refuses duplicate delivery while paused or with Teams disabled", async () =>
   await write(people.cap, notice);
   await write(people.alt, body);
   await answer(people.player, called);
+  const dismiss = () =>
+    workshop().dismissAnnouncement(people.player, dismissal(notice.requestId));
+  expect(await dismiss()).toHaveProperty("result.dismissed", true);
   for (const paused of [true, false]) {
     await inServer((_, storage) => {
       if (paused) storage.kv.put("suspended", { at: now });
@@ -781,6 +933,7 @@ it("refuses duplicate delivery while paused or with Teams disabled", async () =>
       await write(people.cap, notice),
       await write(people.alt, body),
       await answer(people.player, called),
+      await dismiss(),
     ]) {
       expect(result).toHaveProperty("error");
       expect(result).not.toHaveProperty("result");
