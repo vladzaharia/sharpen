@@ -1,20 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { ChevronDown, NotebookPen } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ChevronDown,
+  NotebookPen,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
-  assistsOf,
-  counted,
   DUTY_NAMES,
-  goalsOf,
   NO_GOALIE,
-  pointsOf,
+  runningLateWords,
   TIMING_CHOICES,
   WAITLIST,
 } from "../../../src/copy";
-import { CapacityTicks, IceSheet, JerseyDisc, play } from "../../brand";
-import { GoalTimeline } from "../../brand/goal-timeline";
-import { type Headcount, HeadcountBar } from "../../brand/headcount-bar";
+import { slotTitle } from "../../../src/team/lineup-slots";
+import { JerseyDisc, play, rinkPositionForSlot } from "../../brand";
+import { GameFigures } from "../../brand/game-figures";
+import {
+  PublishedRink,
+  type PublishedSlot,
+} from "../../brand/published-lineup";
+import { rinkPositionName } from "../../brand/rink";
 import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
 import {
@@ -26,6 +33,7 @@ import {
   Form,
   Modal,
   SelectField,
+  Sheet,
   toast,
 } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -38,17 +46,18 @@ import {
 } from "./api";
 import { PlayerApp, usePlayerIdentity } from "./app";
 import { useGameBack } from "./game-link";
+import { GameReport, OpponentLines } from "./game-report";
 import { MatchContent, Matchup, PlayerPlace } from "./matchup";
 import {
   answerScope,
   ClashLine,
-  DutyLine,
   GameAnswer,
   GameClock,
   GuestGame,
   LateControl,
   OfferRow,
   ordinal,
+  PlayerDuties,
   PlayerLoading,
   playerSearch,
   plural,
@@ -74,45 +83,11 @@ const GROUP_WORDS: Record<string, string> = {
 const dutyName = (duty: string) =>
   DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty;
 
-/** A stable key per item, with a suffix only where two share one. */
-function uniqueKeys<T extends object>(
-  items: readonly T[],
-  base: (item: T) => string,
-): Map<T, string> {
-  const seen = new Map<string, number>();
-  const keys = new Map<T, string>();
-  for (const item of items) {
-    const key = base(item);
-    const n = seen.get(key) ?? 0;
-    seen.set(key, n + 1);
-    keys.set(item, n === 0 ? key : `${key}#${n}`);
-  }
-  return keys;
-}
-
 const allRows = (who: WhosIn) => who.groups.flatMap((group) => group.rows);
 const rowsOf = (who: WhosIn, ...keys: string[]) =>
   who.groups.filter((group) => keys.includes(group.key)).flatMap((g) => g.rows);
 
-/** The server's counts where it gives them (In and the waitlist); the rest are the rows it sent. */
-function headcountOf(data: PlayerGame): Headcount {
-  const who = data.whoIsIn;
-  const server = data.hero.counts;
-  const count = (...keys: string[]) => rowsOf(who, ...keys).length;
-  return {
-    in: server
-      ? server.skaters.in + server.goalies.in
-      : who.header.skaters.in + who.header.goalies,
-    waitlist: server
-      ? server.waitlist.skaters + server.waitlist.goalies
-      : count("waitlist", "goalieWaitlist"),
-    maybe: count("maybe"),
-    out: count("out"),
-    noReply: count("none"),
-  };
-}
-
-/* My bar: answer, note, running late, duties */
+/* My answer, note and running late */
 
 const timingOf = (late: boolean, early: boolean): Timing =>
   late ? (early ? "late_early" : "late") : early ? "early" : "on_time";
@@ -200,7 +175,6 @@ function MyBar({ data }: { data: PlayerGame }) {
   const row = data.game;
   const { value, busy, receipt, answer, runningLate, onTime, dialog } =
     useAnswerer(row, "inline");
-  const { busy: dutyBusy, write } = useWrite();
   const [noting, setNoting] = useState(false);
   const receiptNode = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -208,11 +182,12 @@ function MyBar({ data }: { data: PlayerGame }) {
   }, [receipt]);
   const open = row.state === "scheduled" || row.state === "started";
   const started = useGameStarted(row, true) || data.hero.stage === "started";
-  const mine = data.duties.filter((duty) => duty.mine);
   const late = data.runningLate;
   const answered = value !== null;
   const noteButton = (
     <Button
+      variant="quiet"
+      aria-haspopup="dialog"
       disabled={busy !== null || !answered}
       onClick={() => setNoting(true)}
     >
@@ -239,31 +214,12 @@ function MyBar({ data }: { data: PlayerGame }) {
         ) : (
           <div className="pgame-mine__bar">
             <GameAnswer value={value} busy={busy} answer={answer} />
-            <div className="pgame-mine__acts">{noteButton}</div>
+            {noteButton}
           </div>
         )
       ) : null}
       {open && !started ? <ClashLine row={row} /> : null}
-      {mine.map((duty) => (
-        <p className="pgame-duty" key={duty.duty}>
-          <DutyLine duty={duty.duty} as="span" />
-          {duty.mayPass && !started ? (
-            <Button
-              disabled={dutyBusy === duty.duty}
-              onClick={async () => {
-                const outcome = await write(duty.duty, "cant-do-it", {
-                  gameId: row.id,
-                  duty: duty.duty,
-                });
-                if (outcome.ok)
-                  outcome.notify(`${dutyName(duty.duty)} passed.`);
-              }}
-            >
-              Can't do it
-            </Button>
-          ) : null}
-        </p>
-      ))}
+      {row.mine?.note && <p className="pgame-line">{row.mine.note}</p>}
       {open && !started && receipt ? (
         <p className="pgame-line" ref={receiptNode} aria-live="polite">
           <b>{receipt}</b>
@@ -299,7 +255,8 @@ function Person({
   const facts = [
     ...(row.duties ?? []).map(dutyName),
     row.sub ? "Sub" : "",
-    row.late ? "Late" : "",
+    row.reconfirm ? "Awaiting confirmation" : "",
+    row.late ? runningLateWords(row.lateMinutes) : "",
     row.leavesEarly ? "Leaves early" : "",
   ].filter(Boolean);
   return (
@@ -335,11 +292,8 @@ function Goalies({
   data,
   meId,
   fresh,
-}: {
-  data: PlayerGame;
-  meId: string | undefined;
-  fresh: boolean;
-}) {
+  summary = false,
+}: ReplyListProps & { summary?: boolean }) {
   const who = data.whoIsIn;
   const goalies = rowsOf(who, "goalies");
   const counts = data.hero.counts?.goalies;
@@ -351,12 +305,14 @@ function Goalies({
     <div
       className={`pgame-group pgame-group--goalies${gap ? " pgame-group--gap" : ""}`}
     >
-      <h3>
-        Goalies{" "}
-        <span>
-          {counts?.max ? `${counts.in} of ${counts.max}` : goalies.length}
-        </span>
-      </h3>
+      {!(summary && gap) && (
+        <h3>
+          Goalies{" "}
+          <span>
+            {counts?.max ? `${counts.in} of ${counts.max}` : goalies.length}
+          </span>
+        </h3>
+      )}
       <ul className="pgame-people">
         {goalies.map((row) => (
           <Person key={row.personId} row={row} meId={meId} fresh={fresh} />
@@ -393,6 +349,14 @@ function LineupCell({
   position: boolean;
 }) {
   const { guild } = useWorkspace();
+  const exact = slot.slot && rinkPositionForSlot(slot.slot);
+  const place = exact
+    ? exact === "G"
+      ? slot.slot === "G1"
+        ? "Starter"
+        : "Backup"
+      : rinkPositionName(exact)
+    : position && slot.position;
   return (
     <Link
       className="pgame-lineup__slot"
@@ -407,9 +371,7 @@ function LineupCell({
         variant={slot.mine ? "me" : "default"}
       />
       <b className="pgame-lineup__name">{slot.name}</b>
-      {position && slot.position ? (
-        <i className="pgame-lineup__pos">{slot.position}</i>
-      ) : null}
+      {place ? <i className="pgame-lineup__pos">{place}</i> : null}
     </Link>
   );
 }
@@ -426,7 +388,7 @@ function Lineup({ lineup }: { lineup: LineupData }) {
     })),
   ];
   return (
-    <section className="pgame-lineup" aria-label="Lineup">
+    <div className="pgame-lineup">
       {rows.map(({ label, slots, pair }) => {
         const mine = slots.some((slot) => slot.mine);
         return (
@@ -435,7 +397,7 @@ function Lineup({ lineup }: { lineup: LineupData }) {
             key={label}
           >
             <h3>
-              {label}
+              {slots[0]?.slot ? slotTitle(slots[0].slot) : label}
               {mine ? <span>You</span> : null}
             </h3>
             <div
@@ -452,124 +414,210 @@ function Lineup({ lineup }: { lineup: LineupData }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+type ReplyListProps = {
+  data: PlayerGame;
+  meId?: string;
+  fresh: boolean;
+};
+
+function GameLineup({ lineup, who }: { lineup: LineupData; who: WhosIn }) {
+  const [open, setOpen] = useState(false);
+  const people = new Map(allRows(who).map((row) => [row.personId, row]));
+  const players = [
+    ...lineup.goalies,
+    ...lineup.lines.flatMap((line) => line.slots),
+  ];
+  if (!players.length) return null;
+  // Older responses know only the unit. Do not infer left and right from array order.
+  const slots = players.flatMap((row): PublishedSlot[] => {
+    if (!row.slot || !rinkPositionForSlot(row.slot)) return [];
+    const person = people.get(row.personId);
+    return [
+      {
+        slot: row.slot,
+        name: row.name,
+        number: row.numeral,
+        mine: row.mine,
+        runningLate: person?.late,
+        lateMinutes: person?.lateMinutes,
+      },
+    ];
+  });
+  return (
+    <section className="pgame-published" aria-label="Lineup">
+      <div className="pgame-head">
+        <h2>Lineup</h2>
+        <span>Published</span>
+      </div>
+      {slots.length === players.length ? (
+        <>
+          <PublishedRink slots={slots} openGoal={!!who.gap} />
+          <div className="pgame-head">
+            <span>{plural(who.header.skaters.in, "skater")}</span>
+            <Button
+              variant="quiet"
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
+            >
+              Full lineup <ArrowUpRight aria-hidden />
+            </Button>
+          </div>
+          {open && (
+            <Sheet title="Full lineup" onClose={() => setOpen(false)}>
+              <Lineup lineup={lineup} />
+            </Sheet>
+          )}
+        </>
+      ) : (
+        <Lineup lineup={lineup} />
+      )}
     </section>
   );
 }
 
-function Sheet({
+function ReplyList({ data, meId, fresh }: ReplyListProps) {
+  const who = data.whoIsIn;
+  return (
+    <div className="pgame-sheet">
+      <Goalies data={data} meId={meId} fresh={fresh} />
+      {SKATER_GROUPS.map((key) => {
+        const rows = rowsOf(who, key);
+        return rows.length ? (
+          <div className="pgame-group" key={key}>
+            <h3>
+              {GROUP_WORDS[key]} <span>{rows.length}</span>
+            </h3>
+            <ul className="pgame-people">
+              {rows.map((row) => (
+                <Person
+                  key={row.personId}
+                  row={row}
+                  meId={meId}
+                  fresh={fresh}
+                />
+              ))}
+            </ul>
+          </div>
+        ) : null;
+      })}
+      <Bench who={who} meId={meId} />
+    </div>
+  );
+}
+
+function Replies({
   data,
   meId,
   fresh,
-}: {
-  data: PlayerGame;
-  meId: string | undefined;
-  fresh: boolean;
-}) {
+  team,
+}: ReplyListProps & { team: boolean }) {
+  const [open, setOpen] = useState(false);
   const who = data.whoIsIn;
-  const counts = data.hero.counts?.skaters ?? who.header.skaters;
-  const goalieCount = data.hero.counts?.goalies.in ?? who.header.goalies;
-  const ticks = useRef<HTMLDivElement>(null);
-  const last = useRef(counts.in);
-  useEffect(() => {
-    if (counts.in > last.current && ticks.current) {
-      const tick = ticks.current.querySelectorAll(".nr-capacity__ticks i")[
-        Math.min(counts.in, counts.max ?? counts.in) - 1
-      ];
-      if (tick) play(tick, "pop");
-    }
-    last.current = counts.in;
-  }, [counts.in, counts.max]);
-  const full = counts.max != null && counts.max > 0 && counts.in >= counts.max;
-  const groups = SKATER_GROUPS.flatMap((key) => {
-    const rows = rowsOf(who, key);
-    return rows.length ? [{ key, rows }] : [];
-  });
+  const counts = data.hero.counts;
+  const skaters = counts?.skaters ?? who.header.skaters;
+  const goalies = counts?.goalies.in ?? who.header.goalies;
+  const waitlist = counts
+    ? counts.waitlist.skaters + counts.waitlist.goalies
+    : rowsOf(who, "waitlist", "goalieWaitlist").length;
+  const noReply = rowsOf(who, "none").length;
+  const capacity =
+    skaters.max && skaters.max > 0
+      ? skaters.in >= skaters.max
+        ? "Full bench"
+        : `${plural(skaters.max - skaters.in, "skater spot")} open`
+      : "";
+  const facts = [
+    capacity,
+    team && waitlist && `${waitlist} on the waitlist`,
+    team && noReply && `${noReply} with no reply`,
+  ].filter(Boolean);
+  const names = team && allRows(who).length > 0;
+  const rinkHasGap =
+    !!who.gap &&
+    data.lineup?.lines.some((line) => line.slots.some((row) => row.slot));
   return (
-    <IceSheet className="pgame-sheet">
-      <div className="pgame-sheet__head" ref={ticks}>
-        {counts.max ? (
-          <CapacityTicks
-            label="Skaters"
-            filled={counts.in}
-            capacity={counts.max}
-          />
-        ) : (
-          <p className="pgame-line">
-            Skaters <b>{counts.in}</b>
-          </p>
+    <section className="pgame-replies">
+      <div className="pgame-head">
+        <h2>Who's in</h2>
+        {names && (
+          <Button
+            variant="quiet"
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+          >
+            All replies <ArrowUpRight aria-hidden />
+          </Button>
         )}
-        {who.viewerIsSub ? (
-          <p className="pgame-line">{plural(goalieCount, "goalie")}</p>
-        ) : null}
-        {full ? (
-          <p className="pgame-line">
-            <b>Full bench</b>
-          </p>
-        ) : null}
       </div>
-      {!who.viewerIsSub && !data.lineup?.goalies.length && (
-        <Goalies data={data} meId={meId} fresh={fresh} />
+      <GameFigures
+        items={[
+          { label: "Skaters", value: skaters.in },
+          { label: "Goalies", value: goalies },
+          ...(team
+            ? [
+                { label: "Maybe", value: rowsOf(who, "maybe").length },
+                { label: "Out", value: rowsOf(who, "out").length },
+              ]
+            : []),
+        ]}
+      />
+      {!!facts.length && <p className="pgame-line">{facts.join(" · ")}</p>}
+      {team &&
+        !data.lineup?.goalies.length &&
+        !rinkHasGap &&
+        (who.gap || goalies > 0) && (
+          <Goalies summary data={data} meId={meId} fresh={fresh} />
+        )}
+      {names && open && (
+        <Sheet title="All replies" onClose={() => setOpen(false)}>
+          <ReplyList data={data} meId={meId} fresh={fresh} />
+        </Sheet>
       )}
-      {who.viewerIsSub ? null : data.lineup ? (
-        <Lineup lineup={data.lineup} />
-      ) : (
-        <div className="pgame-skaters">
-          {groups.map(({ key, rows }) => (
-            <div className="pgame-group" key={key}>
-              <h3>
-                {GROUP_WORDS[key]} <span>{rows.length}</span>
-              </h3>
-              <ul className="pgame-people">
-                {rows.map((row) => (
-                  <Person
-                    key={row.personId}
-                    row={row}
-                    meId={meId}
-                    fresh={fresh}
-                  />
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      )}
-    </IceSheet>
+    </section>
   );
 }
 
 function Bench({ who, meId }: { who: WhosIn; meId: string | undefined }) {
   const [showOut, setShowOut] = useState(false);
-  const waitlist = who.groups
-    .filter((g) => g.key === "waitlist" || g.key === "goalieWaitlist")
-    .flatMap((g) =>
-      g.rows.map((row) => ({ row, goalie: g.key === "goalieWaitlist" })),
-    );
+  const waitlist = who.groups.filter(
+    (group) =>
+      (group.key === "waitlist" || group.key === "goalieWaitlist") &&
+      group.rows.length,
+  );
   const maybe = rowsOf(who, "maybe");
   const none = rowsOf(who, "none");
   const out = rowsOf(who, "out");
   if (!waitlist.length && !maybe.length && !none.length && !out.length)
     return null;
   return (
-    <div className="pgame-bench panel">
-      {waitlist.length ? (
-        <div className="pgame-group">
+    <div className="pgame-bench">
+      {waitlist.map(({ key, rows }) => (
+        <div className="pgame-group" key={key}>
           <h3>
-            {WAITLIST} <span>{waitlist.length}</span>
+            {key === "goalieWaitlist"
+              ? "Goalie waitlist"
+              : waitlist.length > 1
+                ? "Skater waitlist"
+                : WAITLIST}{" "}
+            <span>{rows.length}</span>
           </h3>
-          <ul className="pgame-people pgame-people--list">
-            {waitlist.map(({ row }) => (
+          <ul className="pgame-people">
+            {rows.map((row) => (
               <Person
                 key={row.personId}
                 row={row}
                 meId={meId}
                 place={row.place}
                 position
-                fresh
               />
             ))}
           </ul>
         </div>
-      ) : null}
+      ))}
       {maybe.length ? (
         <div className="pgame-group">
           <h3>
@@ -633,242 +681,6 @@ function Bench({ who, meId }: { who: WhosIn; meId: string | undefined }) {
   );
 }
 
-/* Final */
-
-function Highlights({
-  data,
-  meId,
-}: {
-  data: PlayerGame;
-  meId: string | undefined;
-}) {
-  const played = data.played;
-  const result = data.game.result;
-  const mine = played?.skaters.find((skater) => skater.personId === meId);
-  const mineWords = mine
-    ? mine.p === 0
-      ? "No points"
-      : [
-          mine.g ? plural(mine.g, "goal") : "",
-          mine.a ? plural(mine.a, "assist") : "",
-        ]
-          .filter(Boolean)
-          .join(", ")
-    : null;
-  return (
-    <>
-      {result?.mvp || mineWords ? (
-        <div className="pgame-duo">
-          {result?.mvp ? (
-            <div>
-              <JerseyDisc number={result.mvpNumeral} size={48} />
-              <p>
-                <small>MVP</small>
-                <b>{result.mvp}</b>
-              </p>
-            </div>
-          ) : null}
-          {mineWords ? (
-            <div>
-              <JerseyDisc number={mine?.numeral} size={48} variant="me" />
-              <p>
-                <small>You</small>
-                <b>{mineWords}</b>
-              </p>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-      <GoalTimeline
-        team={data.game.teamName}
-        goals={played?.goalRows}
-        plain={played?.goals}
-      />
-    </>
-  );
-}
-
-function Played({
-  played,
-  meId,
-}: {
-  played: NonNullable<PlayerGame["played"]>;
-  meId: string | undefined;
-}) {
-  const { guild } = useWorkspace();
-  const count = played.goalies.length + played.skaters.length;
-  if (!count) return null;
-  const skaters = [...played.skaters].sort(
-    (a, b) => b.p - a.p || b.g - a.g || a.name.localeCompare(b.name),
-  );
-  const goalieKeys = uniqueKeys(
-    played.goalies,
-    (goalie) => `g-${goalie.personId ?? goalie.name}`,
-  );
-  const skaterKeys = uniqueKeys(
-    skaters,
-    (skater) => `s-${skater.personId ?? skater.name}`,
-  );
-  return (
-    <IceSheet className="pgame-sheet pgame-played">
-      <div className="pgame-played__head">
-        <h2>
-          Who played <span>{count}</span>
-        </h2>
-        <span className="pgame-gap3" aria-hidden="true">
-          <span>G</span>
-          <span>A</span>
-          <span>P</span>
-        </span>
-      </div>
-      <ul className="pgame-played__rows">
-        {played.goalies.map((goalie) => {
-          return (
-            <li className="pgame-played__row" key={goalieKeys.get(goalie)}>
-              <PlayedWho
-                guild={guild}
-                personId={goalie.personId}
-                name={goalie.name}
-                numeral={goalie.numeral}
-                position={goalie.position}
-                me={goalie.personId === meId}
-              />
-              <span className="pgame-played__stat">
-                {plural(goalie.saves, "save")}
-                {goalie.savePct ? ` · ${goalie.savePct}` : ""}
-              </span>
-            </li>
-          );
-        })}
-        {skaters.map((skater) => {
-          return (
-            <li
-              className={`pgame-played__row${skater.personId === meId ? " pgame-played__row--me" : ""}`}
-              key={skaterKeys.get(skater)}
-            >
-              <PlayedWho
-                guild={guild}
-                personId={skater.personId}
-                name={skater.name}
-                numeral={skater.numeral}
-                position={skater.position}
-                me={skater.personId === meId}
-              />
-              <StatFigures g={skater.g} a={skater.a} p={skater.p} />
-            </li>
-          );
-        })}
-      </ul>
-    </IceSheet>
-  );
-}
-
-function PlayedWho({
-  guild,
-  personId,
-  name,
-  numeral,
-  position,
-  me,
-}: {
-  guild: string;
-  personId: string | null;
-  name: string;
-  numeral?: string | null;
-  position?: string | null;
-  me: boolean;
-}) {
-  const inner = (
-    <>
-      <JerseyDisc number={numeral} size={32} variant={me ? "me" : "default"} />
-      <span className="pgame-person__text">
-        <b>{name}</b>
-        {position && position !== "S" ? <i>{position}</i> : null}
-      </span>
-    </>
-  );
-  return personId ? (
-    <Link
-      className="pgame-person__who"
-      to={playerPaths.person}
-      params={{ personId }}
-      search={playerSearch(guild)}
-    >
-      {inner}
-    </Link>
-  ) : (
-    <span className="pgame-person__who">{inner}</span>
-  );
-}
-
-/* The page */
-
-/** A skater's figures: the columns stay as drawn, each figure is announced with its meaning. */
-function StatFigures({
-  g,
-  a,
-  p,
-  games,
-}: {
-  g: number;
-  a: number;
-  p: number;
-  games?: number;
-}) {
-  return (
-    <span className={`pgame-gap3${games === undefined ? "" : " pgame-gap4"}`}>
-      <span role="img" aria-label={goalsOf(g)}>
-        {g}
-      </span>
-      <span role="img" aria-label={assistsOf(a)}>
-        {a}
-      </span>
-      <b role="img" aria-label={pointsOf(p)}>
-        {p}
-      </b>
-      {games === undefined ? null : (
-        <span role="img" aria-label={counted(games, "game")}>
-          {games}
-        </span>
-      )}
-    </span>
-  );
-}
-
-/** The opponent's published league lines; nothing at all when there are none. */
-function OpponentLines({ opponent }: { opponent: PlayerGame["opponent"] }) {
-  if (!opponent?.skaters.length) return null;
-  const keys = uniqueKeys(opponent.skaters, (s) => `o-${s.name}`);
-  return (
-    <IceSheet className="pgame-sheet pgame-played pgame-opponent">
-      <div className="pgame-played__head">
-        <h2>{opponent.name}</h2>
-        <span className="pgame-gap3 pgame-gap4" aria-hidden="true">
-          <span>G</span>
-          <span>A</span>
-          <span>P</span>
-          <span>GP</span>
-        </span>
-      </div>
-      <ul className="pgame-played__rows">
-        {opponent.skaters.map((skater) => (
-          <li className="pgame-played__row" key={keys.get(skater)}>
-            <span className="pgame-person__who pgame-opponent__name">
-              {skater.name}
-            </span>
-            <StatFigures
-              g={skater.goals}
-              a={skater.assists}
-              p={skater.points}
-              games={skater.games}
-            />
-          </li>
-        ))}
-      </ul>
-    </IceSheet>
-  );
-}
-
 function Offer({ data, now }: { data: PlayerGame; now: number }) {
   const offer = data.sharpening;
   if (!offer) return null;
@@ -879,7 +691,13 @@ function Offer({ data, now }: { data: PlayerGame; now: number }) {
   );
 }
 
-function GameBody({ data }: { data: Read<PlayerGame> }) {
+function GameBody({
+  data,
+  back,
+}: {
+  data: Read<PlayerGame>;
+  back: ReturnType<typeof useGameBack>;
+}) {
   const { guild } = useWorkspace();
   const me = usePlayerIdentity();
   const meId = me.data?.personId ?? undefined;
@@ -890,10 +708,21 @@ function GameBody({ data }: { data: Read<PlayerGame> }) {
   // The server's instant when the read has one; the device clock only moves it on.
   const now = useNow(data.serverClock);
   const row = data.game;
-  const final = row.state === "final" && data.played !== null;
+  const final = row.state === "final";
   const cancelled = row.state === "cancelled" || row.state === "postponed";
   const who = data.whoIsIn;
-  const counts = headcountOf(data);
+  const team = !row.guest && !who.viewerIsSub && !data.ask;
+  const lineup =
+    team &&
+    data.lineup &&
+    (data.lineup.goalies.length || data.lineup.lines.length)
+      ? data.lineup
+      : null;
+  // Without a published lineup, put replies in its place when the other column has content.
+  const repliesFirst =
+    team &&
+    !lineup &&
+    !!(data.opponent?.skaters.length || data.duties.length || data.sharpening);
   // A move up the waitlist, or onto the bench, is said once and the row lights.
   const place = row.waitlist?.place ?? null;
   const lastPlace = useRef(place);
@@ -918,6 +747,7 @@ function GameBody({ data }: { data: Read<PlayerGame> }) {
     return () => clearTimeout(timer);
   }, [fresh]);
 
+  const replies = <Replies data={data} meId={meId} fresh={fresh} team={team} />;
   return (
     <div className="pgame">
       <Matchup
@@ -929,39 +759,47 @@ function GameBody({ data }: { data: Read<PlayerGame> }) {
         rink={data.rink}
         showEnd
       />
-      <MatchContent
-        className="player-columns"
-        personal={
-          !row.guest && !who.viewerIsSub && !data.ask && !cancelled && !final
-        }
-      >
-        <div className="pgame__head">
-          {data.ask ? (
-            <SubReply row={row} ask={data.ask} />
-          ) : row.guest && !cancelled && row.state !== "final" ? (
-            <GuestGame row={row} />
-          ) : who.viewerIsSub || final || cancelled ? null : (
-            <MyBar data={data} />
+      {!cancelled && (
+        <MatchContent className="player-columns" personal={team}>
+          {final ? (
+            team && <GameReport data={data} me={me.data} />
+          ) : (
+            <>
+              <div className="pgame-stack">
+                {data.ask ? (
+                  <SubReply row={row} ask={data.ask} />
+                ) : row.guest ? (
+                  <GuestGame row={row} />
+                ) : (
+                  team && <MyBar data={data} />
+                )}
+                {lineup && <GameLineup lineup={lineup} who={who} />}
+                {repliesFirst && replies}
+              </div>
+              <div className="pgame-stack">
+                {team && <OpponentLines data={data} />}
+                {!repliesFirst && replies}
+                {team && <PlayerDuties row={row} assignments={data.duties} />}
+                {data.sharpening && <Offer data={data} now={now} />}
+              </div>
+            </>
           )}
-          {final ? <Highlights data={data} meId={meId} /> : null}
-          {data.sharpening ? <Offer data={data} now={now} /> : null}
+        </MatchContent>
+      )}
+      {(final || cancelled) && (
+        <div className="app-content pgame-return">
+          <Link
+            className="button button--quiet"
+            to={back.to}
+            params={back.params}
+            search={back.search}
+            replace
+            aria-label={`Return to ${back.label}`}
+          >
+            {back.label} <ArrowRight size={18} aria-hidden />
+          </Link>
         </div>
-        {final && data.played ? (
-          <Played played={data.played} meId={meId} />
-        ) : cancelled || row.state === "final" ? null : (
-          <section className="pgame__who">
-            <h2>Who's in</h2>
-            {who.viewerIsSub ? null : <HeadcountBar counts={counts} roll />}
-            <Sheet data={data} meId={meId} fresh={fresh} />
-            {who.viewerIsSub ? null : (
-              <>
-                <Bench who={who} meId={meId} />
-                <OpponentLines opponent={data.opponent} />
-              </>
-            )}
-          </section>
-        )}
-      </MatchContent>
+      )}
     </div>
   );
 }
@@ -1017,7 +855,7 @@ export function GamePage() {
         <Failure error={game.error} retry={() => void game.refetch()} />
       ) : (
         <GameClock value={game.data.serverClock}>
-          <GameBody key={game.data.game.id} data={game.data} />
+          <GameBody key={game.data.game.id} data={game.data} back={back} />
         </GameClock>
       )}
     </PlayerApp>

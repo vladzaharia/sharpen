@@ -1,73 +1,124 @@
 @layer features {
-  .pgame__head,
-  .pgame__who,
+  .pgame-stack,
   .pgame-mine,
   .pgame-mine__bar,
-  .pgame-sheet {
+  .pgame-sheet,
+  .pgame-bench {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: 12px;
     align-content: start;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
-  .pgame__head:only-child {
+  .pgame-stack,
+  .pgame-skaters {
+    container: report / inline-size;
+    gap: clamp(18px, 2dvw, 28px);
+  }
+  .pgame .player-columns > :only-child {
     justify-self: center;
     inline-size: min(100%, 42rem);
   }
-  .pgame-all {
-    justify-self: start;
+  .pgame .player-columns:empty {
+    display: none;
+  }
+  .pgame-return {
+    padding-block: 0;
+    justify-items: start;
+  }
+  .pgame-return .button {
+    padding-inline: 0;
+    color: var(--accent-ink);
+  }
+  @container player (inline-size < 30rem) {
+    .pgame .player-columns:has(.pgame-mine) {
+      padding-block-start: 10px;
+    }
+    .pgame-mine {
+      gap: 8px;
+    }
+    .pgame-stack:has(> .pgame-published) {
+      gap: 10px;
+    }
+    .pgame-published .rink-line {
+      min-block-size: max(14rem, 64.7cqi);
+    }
   }
   .pgame-mine__bar {
-    gap: 8px;
+    gap: 6px;
+    align-items: center;
   }
-  .pgame-mine__acts,
-  .pgame-duty,
-  .pgame-sheet__head,
-  .pgame-gap,
-  .pgame-duo,
-  .pgame-duo > div {
+  .pgame-mine__bar .button {
+    padding-inline: 4px;
+    gap: 6px;
+  }
+  @container report (inline-size >= 21rem) {
+    .pgame-mine__bar {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .pgame-mine__bar .answer-control__segment {
+      flex-basis: auto;
+    }
+  }
+  .pgame-head,
+  .pgame-opponent h2,
+  .pgame-award,
+  .pgame-gap {
     display: flex;
-    gap: 8px 12px;
     align-items: center;
     flex-wrap: wrap;
+    gap: 6px 12px;
     justify-content: space-between;
   }
-  .pgame-duty {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: 12px;
-    font-weight: var(--weight-strong);
+  .pgame-head,
+  .pgame-opponent h2 {
+    min-block-size: var(--control-height);
+  }
+  .pgame-head .button {
+    padding-inline: 4px;
+    color: var(--accent-ink);
+    gap: 6px;
+  }
+  .pgame-head :where(.button) svg {
+    inline-size: 1.1em;
+    block-size: 1.1em;
   }
   .pgame-line,
   .pgame-who-sees,
   .pgame-out__names,
-  .pgame-duo small,
-  .pgame-played__stat {
+  .pgame-award small,
+  .pgame-head > span:where(:not(.pgame-person__who)) {
     font-size: var(--text-sm);
     color: var(--muted);
   }
   .pgame-line b {
     color: var(--ink);
   }
+  .pgame-line {
+    margin-block-start: var(--space-sm);
+  }
   .pgame-bare .player-row {
     padding-inline: 0;
   }
-
-  /* The roster and the scoring sheet keep the same plate and name alignment. */
-  .pgame-sheet {
-    padding: clamp(12px, 3.6dvw, 20px);
+  .pgame-published > .pgame-head:first-child {
+    min-block-size: 0;
+  }
+  .pgame-published {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: 12px;
+  }
+  .pgame-published .published-rink {
+    margin-block-start: 12px;
+    gap: 12px;
+  }
+  .pgame-sheet,
+  .pgame-lineup {
     container: roster / inline-size;
+    overflow-wrap: anywhere;
   }
-  .pgame-sheet__head > .nr-capacity {
-    flex: 1;
-    gap: 8px;
-    justify-content: start;
-  }
-  .pgame-sheet__head {
-    font-variant-numeric: tabular-nums;
-  }
-  .pgame-skaters {
-    display: grid;
-    gap: 14px 20px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  .pgame-replies .pgame-group {
+    margin-block-start: var(--space);
   }
   .pgame-group h3,
   .pgame-out__title,
@@ -79,23 +130,19 @@
     margin-block-end: 4px;
   }
   .pgame-out__title span,
-  .pgame-group h3 > span,
-  .pgame-played__head h2 span {
+  .pgame-group h3 > span {
     font-variant-numeric: tabular-nums;
     font-weight: var(--weight-strong);
     color: var(--ink);
     margin-inline-start: 3px;
   }
-  .pgame-sheet > .pgame-group,
-  .pgame-skaters .pgame-group,
-  .pgame-bench > .pgame-group + .pgame-group,
-  .pgame-lineup__row,
-  .pgame-played__row {
+  .pgame-bench > .pgame-group,
+  .pgame-sheet > .pgame-group + .pgame-group,
+  :where(.pgame-lineup__row) + .pgame-lineup__row {
     border-block-start: 1px solid var(--line);
     padding-block-start: 12px;
   }
-  .pgame-people,
-  .pgame-played__rows {
+  .pgame-people {
     list-style: none;
     margin: 0;
     padding: 0;
@@ -103,9 +150,7 @@
   .pgame-person,
   .pgame-person__who,
   .pgame-lineup__slot,
-  .pgame-out,
-  .pgame-played__head,
-  .pgame-played__row {
+  .pgame-out {
     display: flex;
     align-items: center;
     min-inline-size: 0;
@@ -119,6 +164,9 @@
     flex: 1;
     min-block-size: var(--control-height);
     padding-block: 4px;
+  }
+  .pgame-head .pgame-person__who {
+    flex: 0 1 auto;
   }
   .pgame-person__text {
     display: flex;
@@ -197,69 +245,108 @@
     flex: none;
     inline-size: 18px;
   }
-  .pgame-out[aria-expanded="true"] > svg {
+  .pgame-out:where([aria-expanded="true"]) > svg {
     rotate: 180deg;
   }
 
-  /* Periods read top to bottom. The totals stay in aligned columns with large type. */
-  .pgame-duo {
-    justify-content: start;
-    gap: 16px 28px;
-  }
-  .pgame-duo > div {
-    justify-content: start;
-    flex-wrap: nowrap;
-    min-inline-size: 0;
-  }
-  .pgame-duo p {
-    display: grid;
-    gap: 2px;
-  }
-  .pgame-played__head,
-  .pgame-played__row {
-    justify-content: space-between;
+  .pgame-table {
+    table-layout: fixed;
+    font-size: var(--text-action);
     font-variant-numeric: tabular-nums;
-    padding-block: 4px;
+    overflow-wrap: anywhere;
   }
-  .pgame-played__row:last-child {
-    padding-block-end: 0;
-  }
-  .pgame-gap3 {
-    display: grid;
-    flex: none;
-    grid-template-columns: repeat(3, 2.5ch);
-    gap: 4px;
-    text-align: center;
-  }
-  .pgame-gap4 {
-    grid-template-columns: repeat(4, 2.5ch);
-  }
-  .pgame-gap3[aria-hidden] {
-    color: var(--muted);
-    font-weight: var(--weight-strong);
-  }
-  .pgame-played__stat {
-    flex: 0 0 9.5ch;
+  .pgame-table :is(th, td) {
+    padding: 10px 2px;
     text-align: end;
+    white-space: normal;
   }
-  @container roster (max-width: 18rem) {
-    .pgame-played__head,
-    .pgame-played__row {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 4px;
-      padding-block: 10px;
+  .pgame-table :is(td, th:not(:first-child)) {
+    inline-size: clamp(3ch, 11cqi, 3rem);
+  }
+  .pgame-table thead th {
+    background: transparent;
+  }
+  .pgame-table th:first-child {
+    padding-inline-start: 0;
+    text-align: start;
+  }
+  .pgame-table th:has(.pgame-person__who) {
+    padding-block: 0;
+  }
+  .pgame-table abbr {
+    text-decoration: none;
+  }
+  .pgame-award {
+    justify-content: start;
+    font-size: var(--text-action);
+    padding-block: 6px;
+    border-block-start: 1px solid var(--line);
+  }
+  .pgame-award > svg {
+    color: var(--accent-ink);
+  }
+  .pgame-award > span:last-child {
+    display: grid;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    margin-inline-start: auto;
+  }
+  @container report (inline-size < 16rem) {
+    .pgame-award .pgame-person__who {
+      flex-basis: calc(100% - 3rem);
     }
-    .pgame-gap3 {
-      justify-content: end;
+    .pgame-award > :last-child {
+      margin-inline-start: auto;
     }
-    .pgame-played__stat {
-      flex-basis: auto;
+    .pgame-lineup__slot {
+      flex-wrap: wrap;
+    }
+    .pgame-lineup__name {
+      flex-basis: calc(100% - 3rem);
+    }
+    .pgame-table {
+      font-size: var(--text-sm);
+    }
+  }
+  /* Keep the row headers intact when names and four stats cannot share a line. */
+  @container report (inline-size < 15rem) {
+    .pgame-table,
+    .pgame-table tbody {
+      display: block;
+    }
+    .pgame-table thead {
+      position: absolute;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: clip;
+    }
+    .pgame-table tbody tr {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      padding-block: 8px;
+    }
+    .pgame-opponent .pgame-table tbody tr {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .pgame-table tbody th:first-child {
+      grid-column: 1 / -1;
+    }
+    .pgame-table tbody td {
+      display: grid;
+      inline-size: auto;
+      padding: 0;
+      text-align: start;
+    }
+    .pgame-table tbody td::before {
+      content: attr(data-label);
+      color: var(--muted);
+      font-size: var(--text-xs);
     }
   }
   @media (hover: hover) {
     .pgame-lineup__slot:hover b,
-    .pgame-person__who:is(a):hover b,
+    a.pgame-person__who:hover b,
     .pgame-out:hover .pgame-out__title {
       text-decoration: underline;
     }

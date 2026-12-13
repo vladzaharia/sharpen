@@ -1,6 +1,8 @@
 /* One linked sheet for the player routes, including lazy dialogs. */
 @layer tokens, base, components, layout, features, print;
 @import "../../brand/css/goal-timeline.css";
+@import "../../brand/css/game-figures.css";
+@import "../../brand/css/published-lineup.css";
 @import "./css/shared.css";
 @import "./css/app.css";
 @import "./css/register.css";
