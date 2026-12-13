@@ -96,7 +96,17 @@ async function checkForms(page) {
   assert.deepEqual(await firstRow(), before);
   await jersey.fill("");
   assert.equal(await error.textContent(), "Required.");
-  await jersey.fill("00");
+  // A controlled input must keep the first keyboard or pasted edit even
+  // when that edit also dismisses an existing validation error.
+  await jersey.pressSequentially("26");
+  assert.equal(await jersey.inputValue(), "26");
+  assert.equal(await error.count(), 0);
+  await jersey.fill("");
+  await button(page, "Save player").press("Enter");
+  await focused(page, jersey);
+  assert.equal(await error.textContent(), "Required.");
+  await page.keyboard.insertText("00");
+  assert.equal(await jersey.inputValue(), "00");
   assert.equal(await error.count(), 0);
   const picker = page.getByRole("combobox", { name: "Position" });
   await picker.press("Enter");
