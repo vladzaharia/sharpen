@@ -5,10 +5,11 @@ import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
 import { providerHost } from "./alerts";
 import type { FeedStatus } from "./feed";
 import { effectiveScope, syncOpensAt } from "./jobs";
-import { leagueFeatures, sourceCapabilities } from "./offer";
+import { featuresOf, offers, sourceCapabilities, teamOffers } from "./offer";
 
 const DAY = 24 * 60 * 60;
 const RUNS = 50;
+const REVIEWS = 200;
 /** The kinds a manager decides on the League page; the others belong to their own pages. */
 const HELD_KINDS = ["edited", "result", "missing", "adopt", "roster_removed"];
 const heldWhere = `r.decision IS NULL AND r.kind IN (${HELD_KINDS.map(() => "?").join(",")})`;
@@ -123,7 +124,7 @@ export function leagueView(
          (SELECT name FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
        FROM league_review r LEFT JOIN games g ON g.id = r.game_id
        WHERE ${heldWhere}
-       ORDER BY r.created_at, r.id LIMIT 200`,
+       ORDER BY r.created_at, r.id LIMIT ${REVIEWS}`,
       ...HELD_KINDS,
     )
     .toArray()
@@ -225,11 +226,20 @@ export function leagueView(
     status?.paused
   )
     notices.push({ tone: "error", text: LEAGUE_UNREADABLE });
+  const sources = teamOffers(core);
   const uploadTeams = sql
     .exec<{ id: string; name: string }>(
       "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
     )
-    .toArray();
+    .toArray()
+    .flatMap((team) => {
+      const source = sources.get(team.id);
+      // Teams without a source can upload either kind. A linked source
+      // accepts only the file types allowed by the import transaction.
+      const schedule = !source || offers(source, "schedule");
+      const roster = !source || offers(source, "roster");
+      return schedule || roster ? [{ ...team, schedule, roster }] : [];
+    });
   const { seasons, newSeason, deletedSeasons } = leagueSeasons(sql, admin);
   const provider = rows[0]?.provider ?? null;
   return {
@@ -248,11 +258,12 @@ export function leagueView(
         }
       : null,
     notices,
-    features: leagueFeatures(core),
+    features: featuresOf(sources.values()),
     paused: Boolean(status?.paused),
     teams,
     uploadTeams,
     held,
+    heldTotal: held.length < REVIEWS ? held.length : heldCount(sql),
     runs,
     seasons,
     deletedSeasons,
