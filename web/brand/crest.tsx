@@ -28,7 +28,9 @@ function crestInk(colour: string) {
       : ((channel + 0.055) / 1.055) ** 2.4;
   };
   const light = 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5);
-  return light > 0.19 ? "var(--ink)" : "var(--snow)";
+  // Choose whichever gives greater contrast. The two extremes guarantee
+  // at least 4.5:1 even for colours midway between the theme’s foregrounds.
+  return (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? "#000" : "#fff";
 }
 
 function CrestImage({
@@ -83,7 +85,7 @@ function CrestImage({
     >
       <path
         d="M3 3H37V23Q37 32 20 39Q3 32 3 23Z"
-        fill={colour ?? "var(--ink)"}
+        fill={colour ?? "var(--inverse)"}
         stroke="currentColor"
         strokeWidth="1.5"
       />

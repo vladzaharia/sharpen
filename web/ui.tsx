@@ -504,7 +504,7 @@ export function Empty({
 }
 
 /** The team colour token's value in styles.css; a test keeps the two equal. */
-export const TEAM_COLOR_FALLBACK = "#ff693e";
+export const TEAM_COLOR_FALLBACK = "#c9fa3d";
 
 /* One tone map and one status vocabulary */
 

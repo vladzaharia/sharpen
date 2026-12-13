@@ -28,6 +28,16 @@ try {
     await page.goto(url, { waitUntil: "commit" });
     const attribute = (selector, name) =>
       page.locator(selector).getAttribute(name, { timeout: 5000 });
+    assert.equal(
+      await attribute('meta[name="color-scheme"]', "content"),
+      "dark",
+      `${id}: native controls and initial canvas`,
+    );
+    assert.equal(
+      await attribute('meta[name="theme-color"]', "content"),
+      APP_THEME,
+      `${id}: status bar`,
+    );
     const manifest = await attribute('link[rel="manifest"]', "href");
     assert.equal(manifest, `/apps/${id}/manifest.webmanifest`, `${id}: link`);
     assert.equal(
@@ -47,6 +57,8 @@ try {
       /application\/manifest\+json/,
     );
     const json = await response.json();
+    assert.equal(json.theme_color, APP_THEME);
+    assert.equal(json.background_color, APP_THEME);
     assert.equal(json.start_url, `/apps/${id}`);
     assert.ok(json.start_url.startsWith(json.scope), `${id}: scope`);
     await page.getByRole("heading", { name: "JavaScript required" }).waitFor();
@@ -65,7 +77,7 @@ try {
   }
   // Tabs follow the browser scheme independently of the page's own theme.
   const tab = await context.newPage();
-  for (const id of Object.keys(APP_NAMES)) {
+  for (const id of ["launcher", ...Object.keys(APP_NAMES)]) {
     await tab.goto(`${origin}/app-icons/${id}/favicon.svg`);
     for (const colorScheme of ["light", "dark"]) {
       await tab.emulateMedia({ colorScheme });

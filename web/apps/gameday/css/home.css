@@ -2,7 +2,7 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
   .gd-decisions {
-    background: var(--snow);
+    background: var(--raised);
     border-radius: var(--radius-panel);
   }
   .gd-decision {

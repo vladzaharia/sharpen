@@ -119,7 +119,7 @@
   .settings-switch > input::before {
     inline-size: 44px;
     block-size: 26px;
-    background: var(--muted);
+    background: var(--line-strong);
   }
   .settings-switch > input::after {
     inline-size: 20px;
@@ -131,7 +131,7 @@
     background: var(--action);
   }
   .settings-switch > input:checked::after {
-    background: var(--ink);
+    background: var(--inverse);
     translate: 9px;
   }
   .settings-row:has(:disabled) {

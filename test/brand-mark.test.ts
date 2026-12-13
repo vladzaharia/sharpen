@@ -58,6 +58,7 @@ describe("brand mark", () => {
     expect(index).toContain('href="/app-icons/launcher/favicon.svg"');
     expect(index).toContain('href="/app-icons/launcher/32.png"');
     expect(index).toContain(`content="${APP_THEME}"`);
+    expect(index).toContain('<meta name="color-scheme" content="dark"');
     for (const font of ["inter", "archivo"]) {
       expect(index).toContain(`href="/fonts/${font}-latin.woff2"`);
     }
@@ -67,6 +68,7 @@ describe("brand mark", () => {
     expect(html).toContain('href="/app-icons/launcher/favicon.svg"');
     expect(html).toContain('href="/app-icons/launcher/32.png"');
     expect(html).toContain(`content="${APP_THEME}"`);
+    expect(html).toContain('<meta name="color-scheme" content="dark"');
     expect(html).toContain(`src="${interfaceMarkPath("launcher", "snow")}"`);
     for (const font of ["inter", "archivo"]) {
       expect(html).toContain(
@@ -76,9 +78,10 @@ describe("brand mark", () => {
     expect(html).not.toContain("<script");
   });
   it("reserves the shared accent for Sharpen on both surfaces", () => {
+    expect(APP_MARK_ACCENTS.launcher.snow).toBe(APP_ACCENT);
+    expect(APP_MARK_ACCENTS.launcher.ink).toBe("#638000");
     const marks = Object.values(APP_MARK_ACCENTS);
     for (const variant of ["ink", "snow"] as const) {
-      expect(APP_MARK_ACCENTS.launcher[variant]).toBe(APP_ACCENT);
       const accents = new Set(marks.map((mark) => mark[variant]));
       expect(accents.size).toBe(marks.length);
     }
