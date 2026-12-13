@@ -479,6 +479,9 @@ export function myLineWords(line: PlayerGameRow["myLine"] | undefined) {
 export const answerScope = (guild: string, gameId: string) =>
   JSON.stringify(["player", guild, "answer", gameId]);
 
+export const reservationScope = (guild: string, sessionId: string) =>
+  JSON.stringify(["player", guild, "reserve", sessionId]);
+
 // The control key tracks a pending click. The feedback belongs to the
 // underlying decision, even if the retry uses a different button or view.
 function feedbackScope(
@@ -495,7 +498,10 @@ function feedbackScope(
     if ("duty" in body) return scope(action, body.gameId, body.duty);
     return scope(action === "on-time" ? "running-late" : action, body.gameId);
   }
-  if ("sessionId" in body) return scope(action, body.sessionId);
+  if ("sessionId" in body)
+    return action === "offer-decline"
+      ? scope(action, body.sessionId)
+      : reservationScope(guild, body.sessionId);
   if ("eventId" in body) return scope(action, body.eventId);
   if ("rinkId" in body)
     return scope(action, body.kind, body.rinkId, body.monday, body.key);
@@ -1669,6 +1675,8 @@ export function ReserveLayer({
   );
   const [current, setCurrent] = useState(onSkates ?? "");
   const form = "player-reserve";
+  const editing = target.at != null;
+  const title = editing ? "Change reservation" : "Reserve slot";
   const from = HOLLOW_CATALOG.find((entry) => entry.id === current);
   const to = available.find((entry) => entry.id === hollow);
   const change = Boolean(from && to && from.id !== to.id);
@@ -1679,7 +1687,7 @@ export function ReserveLayer({
         Go back
       </Button>
       <Button type="submit" form={form} variant="primary" disabled={working}>
-        Confirm reservation
+        {editing ? "Save changes" : "Confirm reservation"}
       </Button>
     </>
   );
@@ -1699,11 +1707,12 @@ export function ReserveLayer({
         // Older replay receipts predate the slot timestamp. Never substitute
         // the session start for a confirmed arrival.
         const at = outcome.data.reserved.at;
-        outcome.notify(
+        const receipt = editing ? "Reservation updated" : "Reserved";
+        const when =
           at == null
-            ? "Reserved."
-            : `Reserved ${weekday(at, timeZone)} ${calendarTime({ startsAt: at, timeZone }).local}.`,
-        );
+            ? ""
+            : `${editing ? " for" : ""} ${weekday(at, timeZone)} ${calendarTime({ startsAt: at, timeZone }).local}`;
+        outcome.notify(`${receipt}${when}.`);
         onClose();
       }}
     >
@@ -1737,21 +1746,11 @@ export function ReserveLayer({
     </Form>
   );
   return wide ? (
-    <Modal
-      title="Reserve slot"
-      onClose={onClose}
-      busy={working}
-      footer={footer}
-    >
+    <Modal title={title} onClose={onClose} busy={working} footer={footer}>
       {body}
     </Modal>
   ) : (
-    <Sheet
-      title="Reserve slot"
-      onClose={onClose}
-      busy={working}
-      footer={footer}
-    >
+    <Sheet title={title} onClose={onClose} busy={working} footer={footer}>
       {body}
     </Sheet>
   );

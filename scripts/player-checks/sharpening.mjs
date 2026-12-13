@@ -242,6 +242,7 @@ export default async function ({ browser, origin, output }) {
     await checkSlot(dialog);
     await dialog.getByRole("button", { name: "Keep slot" }).click();
     await next.getByRole("button", { name: "Change" }).click();
+    await page.getByRole("dialog", { name: "Change reservation" }).waitFor();
     await checkSlot(dialog);
     await dialog.getByRole("combobox", { name: "Hollow", exact: true }).click();
     await page.getByRole("option", { name: '1/2"' }).click();
@@ -262,8 +263,13 @@ export default async function ({ browser, origin, output }) {
         ],
       };
     };
-    await dialog.getByRole("button", { name: "Confirm reservation" }).click();
-    await page.getByText("Reserved Fri 11:58 PM PT.").waitFor();
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await page.getByText("Reservation updated for Fri 11:58 PM PT.").waitFor();
+    const saved = state.actions.filter(({ action }) => action === "reserve");
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].sessionId, mine.sessionId);
+    assert.equal(saved[0].changeConfirmed, true);
+    assert.equal(state.sharpening.reservations.length, 1);
     await next.getByText("Sat 2:58 AM EST").waitFor();
     await page.getByRole("link", { name: "Profile", exact: true }).click();
     const booking = page.locator(".reservation-row", { hasText: "Late skate" });
@@ -303,6 +309,7 @@ export default async function ({ browser, origin, output }) {
 
     // Reserve. Opening the layer reserves nothing.
     await reserveGame().click();
+    await page.getByRole("dialog", { name: "Reserve slot" }).waitFor();
     await dialog.getByText("Hollow on skates").waitFor();
     assert.equal(wrote("reserve").length, 0);
     // The saved hollow differs from the one on the skates: the change and its cost show.
@@ -347,7 +354,11 @@ export default async function ({ browser, origin, output }) {
 
     // Change reopens the layer for that session with its hollow.
     await page.getByRole("button", { name: "Change" }).first().click();
+    await page.getByRole("dialog", { name: "Change reservation" }).waitFor();
+    await dialog.getByRole("button", { name: "Save changes" }).waitFor();
+    await page.getByText(/^Reserved /).waitFor({ state: "hidden" });
     await dialog.getByText("Hollow on skates").waitFor();
+    await shot("change");
     await dialog.getByRole("button", { name: "Go back" }).click();
     await gone();
 
