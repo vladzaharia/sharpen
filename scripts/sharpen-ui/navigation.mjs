@@ -378,8 +378,70 @@ async function checkPages(page) {
   await picker.waitFor({ state: "hidden" });
 }
 
+async function checkFieldReveal(page) {
+  await button(page, "Edit note").press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Edit note" });
+  const note = dialog.getByRole("textbox", { name: "Note for the Ice Owls" });
+  const submit = button(dialog, "Save note");
+  await note.fill("");
+  // Constrain the available height as a phone keyboard does. Leave room for
+  // the field and its error between two pinned bars, with the input at the edge.
+  await dialog.evaluate((layer) => {
+    const head = layer.querySelector(".layer-heading");
+    const footer = layer.querySelector(".layer-footer");
+    layer.style.maxBlockSize = `min(100%, ${head.offsetHeight + footer.offsetHeight + 175}px)`;
+    layer.querySelector(".layer-body").style.paddingBlockStart = "12rem";
+  });
+  await dialog.and(page.locator("[data-scrollable]")).waitFor();
+  await submit.focus();
+  const edge = await dialog.evaluate((layer) => {
+    const footer = layer.querySelector(".layer-footer");
+    const input = layer.querySelector("input");
+    layer.scrollTop +=
+      input.getBoundingClientRect().bottom -
+      footer.getBoundingClientRect().top +
+      8;
+    return {
+      position: getComputedStyle(footer).position,
+      unpin: layer.hasAttribute("data-unpinned"),
+    };
+  });
+  assert.equal(edge.position, edge.unpin ? "static" : "sticky");
+  await page.keyboard.press("Enter");
+  await focused(page, note);
+  await dialog.getByText("Required.", { exact: true }).waitFor();
+  const clear = async () => {
+    const gaps = await dialog.evaluate((layer) => {
+      const bounds = (selector) =>
+        layer.querySelector(selector).getBoundingClientRect();
+      const visible = layer.getBoundingClientRect();
+      return [
+        bounds("input").top -
+          Math.max(visible.top, bounds(".layer-heading").bottom),
+        Math.min(visible.bottom, bounds(".layer-footer").top) -
+          bounds(".field-error").bottom,
+      ];
+    });
+    assert(
+      gaps.every((gap) => gap >= 4),
+      `Clipped field or error in Edit note (${gaps.join(", ")}px)`,
+    );
+  };
+  await clear();
+  // The keyboard can arrive after validation, making the whole modal scroll.
+  await dialog.evaluate((layer) => {
+    layer.style.maxBlockSize = "186px";
+  });
+  await dialog.and(page.locator("[data-unpinned]")).waitFor();
+  await focused(page, note);
+  await clear();
+  await page.keyboard.press("Escape");
+  await focused(page, button(page, "Edit note"));
+}
+
 export async function check({ page, tab }) {
   await checkDialogs(page);
+  await checkFieldReveal(page);
   await checkFrame(page);
   await checkMenu(page);
   await checkTour(page, tab);

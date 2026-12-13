@@ -3287,6 +3287,7 @@ try {
         .click(),
     );
     await addDialog.getByText("Enter a name.", { exact: true }).waitFor();
+    await addDialog.getByLabel("Name").and(page.locator(":focus")).waitFor();
     await screenshot("players-add-name-error");
     await addDialog.getByLabel("Name").fill("Bea Marsh");
     await addDialog.getByLabel("Jersey number").fill("12");
@@ -3296,6 +3297,10 @@ try {
         .click(),
     );
     await addDialog.getByText("Cara Lind has number 12.").waitFor();
+    await addDialog
+      .getByLabel("Jersey number")
+      .and(page.locator(":focus"))
+      .waitFor();
     await screenshot("players-add-jersey-error");
     await addDialog.getByLabel("Jersey number").fill("");
     await addDialog.getByLabel("Name").fill("Jane Doe");

@@ -1,9 +1,10 @@
 import { Button, ConfirmDialog, Field, Form, Modal, Sheet } from "@sharpen/ui";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 const original = "Bring light and dark jerseys.";
 
 export default function TeamNote() {
+  const form = useId();
   const [note, setNote] = useState(original);
   const [layer, setLayer] = useState<"edit" | "preview" | "reset">();
   const close = () => setLayer(undefined);
@@ -17,8 +18,17 @@ export default function TeamNote() {
         <Button onClick={() => setLayer("reset")}>Reset note</Button>
       </div>
       {layer === "edit" && (
-        <Modal title="Edit note" onClose={close}>
+        <Modal
+          title="Edit note"
+          onClose={close}
+          footer={
+            <Button type="submit" form={form} variant="primary">
+              Save note
+            </Button>
+          }
+        >
           <Form
+            id={form}
             className="stack"
             onSubmit={(event) => {
               event.preventDefault();
@@ -30,9 +40,6 @@ export default function TeamNote() {
             <Field label="Note for the Ice Owls">
               <input name="note" required maxLength={60} defaultValue={note} />
             </Field>
-            <Button type="submit" variant="primary">
-              Save note
-            </Button>
           </Form>
         </Modal>
       )}

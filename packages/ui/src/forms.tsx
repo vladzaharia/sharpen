@@ -7,10 +7,12 @@ import {
   type ReactNode,
   type SyntheticEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { nameFocusGuards } from "./focus-guards.js";
+import { focusInvalidControl, revealFieldError } from "./form-focus.js";
 
 type FieldChild = ReactElement<{
   id?: string;
@@ -63,6 +65,14 @@ export function Field({
     setInvalid(control.validity.valid ? "" : validityMessage(control));
   }
   const message = error || invalid;
+  const field = useRef<HTMLDivElement>(null);
+  // The input can already have focus when its validation or server error
+  // arrives. An update on a different field must leave focus alone.
+  useLayoutEffect(() => {
+    if (!message) return;
+    const active = document.activeElement;
+    if (active && field.current?.contains(active)) revealFieldError(active);
+  }, [message]);
   const describedBy =
     [
       children.props["aria-describedby"],
@@ -78,6 +88,7 @@ export function Field({
   });
   return (
     <div
+      ref={field}
       className={`field ${className}`}
       onInvalidCapture={report}
       onInput={refresh}
@@ -120,10 +131,15 @@ export function Form({
         const form = event.currentTarget;
         if (!form.checkValidity()) {
           event.preventDefault();
-          const first = form.querySelector<HTMLElement>(
-            ":is(input, select, textarea):invalid",
-          );
-          first?.focus();
+          for (const control of form.elements)
+            if (
+              control instanceof HTMLElement &&
+              control.matches(
+                "input:invalid, select:invalid, textarea:invalid",
+              ) &&
+              focusInvalidControl(control)
+            )
+              break;
           return;
         }
         onSubmit?.(event);
