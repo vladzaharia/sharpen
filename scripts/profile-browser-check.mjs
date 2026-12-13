@@ -30,6 +30,7 @@ import {
   officeLink,
   openOfficeGroup,
 } from "./office-navigation.mjs";
+import { checkOfficePeople } from "./office-people-check.mjs";
 import { checkProfileEditors } from "./profile-editor-check.mjs";
 
 import { checkSeasonChanges } from "./season-browser-check.mjs";
@@ -1097,6 +1098,7 @@ for (const theme of ["dark", "light"])
 const browser = await chromium.launch({ headless: true });
 const errors = [];
 try {
+  await checkOfficePeople(browser, origin, fixture, output);
   for (const [device, width, height] of [
     ["phone", 390, 844],
     ["tablet", 820, 1180],

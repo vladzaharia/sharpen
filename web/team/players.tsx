@@ -16,7 +16,7 @@ import {
   undoMergeTitle,
 } from "../../src/copy";
 import type { PlayerRow, playersView, Status } from "../../src/team/players";
-import { Crest, JerseyDisc, useChangeMotion } from "../brand";
+import { JerseyDisc, useChangeMotion } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
 import {
@@ -26,6 +26,7 @@ import {
   PageActions,
   RowList,
 } from "../list";
+import { TeamCrest } from "../office-roster";
 import { RowMenu, RowMenuItem } from "../row-menu";
 import {
   type BadgeState,
@@ -532,27 +533,6 @@ function Players({
       )}
     </>
   );
-}
-
-function TeamCrest({
-  team,
-  displayName,
-}: {
-  team?: TeamRef;
-  displayName?: string | null;
-}) {
-  return team ? (
-    <Crest
-      team={{
-        name: displayName || team.name,
-        logoUrl: team.logo_emoji_id
-          ? `/team-logos/${team.logo_emoji_id}.png`
-          : null,
-      }}
-      size={22}
-      decorative
-    />
-  ) : null;
 }
 
 function TeamName({ team }: { team: TeamRef }) {
