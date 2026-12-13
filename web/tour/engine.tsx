@@ -33,7 +33,13 @@ import {
   tourReducer,
 } from "./machine";
 import { pageEnv } from "./page-env";
-import { type Box, DOCK_WIDTH, type Placement, placeCard } from "./place";
+import {
+  ACROSS_MIN,
+  type Box,
+  DOCK_WIDTH,
+  type Placement,
+  placeCard,
+} from "./place";
 import { matches } from "./plan";
 
 /** How long a step waits for its anchor, or for its page, before it is skipped. */
@@ -491,7 +497,7 @@ export default function TourEngine({
       );
       setPlace({
         ...placed,
-        across,
+        across: across && placed.width >= ACROSS_MIN,
         left: placed.left - left,
         top: placed.top - top,
       });

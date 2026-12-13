@@ -15,6 +15,8 @@ const GAP = 14;
 const CARD = 288;
 /** At or below this width the card docks to the top or bottom edge, as on a phone. */
 export const DOCK_WIDTH = 600;
+/** With less room the buttons need their own row. */
+export const ACROSS_MIN = 380;
 
 function overlap(a: Box, b: Box) {
   const w =
@@ -65,9 +67,19 @@ export function placeCard(
   // beside an action when the app has a fixed footer in landscape.
   const beside =
     Math.max(anchor.left - start, right - anchor.left - anchor.width) - GAP;
+  // A fixed header and footer can leave too little vertical space even
+  // for the horizontal layout. Fit a stacked card beside the field instead.
+  const stackBeside =
+    area.height >= 190 &&
+    beside >= 300 &&
+    Math.max(anchor.top - area.top, bottom - anchor.top - anchor.height) < 120;
   const width = dock
     ? spans
-    : Math.min(preferredWidth, spans, across && beside >= 380 ? beside : spans);
+    : Math.min(
+        preferredWidth,
+        spans,
+        across && (beside >= ACROSS_MIN || stackBeside) ? beside : spans,
+      );
   const left = clamp(anchor.left + anchor.width - width, start, right - width);
   const arrow = clamp(anchor.left + anchor.width / 2 - left, 16, width - 16);
   const middle = clamp(
