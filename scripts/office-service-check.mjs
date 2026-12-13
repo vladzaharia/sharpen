@@ -238,8 +238,8 @@ export async function checkOfficeService(browser, origin, fixture, output) {
       date: "2030-04-29",
     });
 
-    await button("More actions").tap();
-    await by("menuitem", "Import").tap();
+    assert.equal(await button("More actions").count(), 0);
+    await button("Import").tap();
     const importing = by("dialog", "Import schedule");
     const dates = importing.locator("textarea");
     const event = "2030-02-08 | 18:30 | Friday skate | 4";

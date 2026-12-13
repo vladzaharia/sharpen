@@ -1,6 +1,12 @@
 import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Check, ChevronDown } from "lucide-react";
-import { Fragment, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useContext,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { FULL, GOALIES_FULL, IM_GOING, SKATERS_FULL } from "../../../src/copy";
 import { useChangeMotion } from "../../brand";
 import { type ServerClock, serverNowMs } from "../../server-clock";
@@ -9,7 +15,7 @@ import { useWorkspace } from "../../workspace";
 import { type IceSession, playerKey, useAct } from "../player/api";
 import styles from "./ice.css?url";
 import { iceClock, iceCount, iceName, iceRole } from "./ice-listings";
-import { CalendarRow } from "./row";
+import { CalendarEntry, CalendarRow } from "./row";
 
 type Props = {
   session: IceSession;
@@ -20,6 +26,10 @@ type Props = {
 type Choice = "goalie" | "skater" | "going" | "remove";
 const subscribe = (update: () => void) => onlineManager.subscribe(update);
 const online = () => onlineManager.isOnline() && navigator.onLine;
+
+export function useIceOnline() {
+  return useSyncExternalStore(subscribe, online, () => true);
+}
 
 export function RinkSite({ url, label }: { url: string; label: string }) {
   return (
@@ -64,6 +74,7 @@ function PickSheet({
   onClose: () => void;
 }) {
   const { guild, server } = useWorkspace();
+  const guide = useContext(CalendarEntry)?.publicIceGuide;
   const act = useAct(guild);
   const client = useQueryClient();
   const [pending, setPending] = useState(false);
@@ -166,7 +177,7 @@ function PickSheet({
               ? `Show ${server.name} I’m going`
               : "Show my club I’m going"}
           </legend>
-          <div>
+          <div data-tour={guide ? "player-ice-going" : undefined}>
             {choices.map((choice) => (
               <Button
                 key={choice}
@@ -207,7 +218,8 @@ function PickSheet({
 
 export function IceRow({ session, timeZone, now, serverClock }: Props) {
   const [open, setOpen] = useState(false);
-  const connected = useSyncExternalStore(subscribe, online, () => true);
+  const connected = useIceOnline();
+  const guide = useContext(CalendarEntry)?.publicIceGuide;
   const { startsAt, endsAt, kind, mine, spots, as } = session;
   const expired =
     !session.canGo || now >= startsAt
@@ -243,6 +255,9 @@ export function IceRow({ session, timeZone, now, serverClock }: Props) {
         <>
           <Button
             aria-haspopup="dialog"
+            data-tour={
+              guide && !expired && connected ? "player-ice-time" : undefined
+            }
             aria-label={`${label} · ${title} · ${place(session)} · ${date} · ${local}`}
             onClick={show}
           >

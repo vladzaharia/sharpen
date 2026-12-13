@@ -45,11 +45,13 @@ export const resultDefaults = (
 
 function Score({
   name,
+  rally,
   label,
   value,
   error,
 }: {
   name: "goalsFor" | "goalsAgainst";
+  rally?: boolean;
   label: string;
   value: string;
   error?: string | null;
@@ -58,6 +60,7 @@ function Score({
     <Field label={label} error={error}>
       <input
         name={name}
+        data-tour={rally ? "gd-score-fields" : undefined}
         type="number"
         inputMode="numeric"
         min={0}
@@ -75,7 +78,9 @@ export function ResultFields({
   them,
   values,
   errors = {},
+  rally,
 }: {
+  rally?: boolean;
   us: string;
   them: string;
   values: ResultValues;
@@ -85,6 +90,7 @@ export function ResultFields({
     <div className="form-grid form-grid--two">
       <Score
         name="goalsFor"
+        rally={rally}
         label={us}
         value={values.goalsFor}
         error={errors.goalsFor}
@@ -96,7 +102,11 @@ export function ResultFields({
         error={errors.goalsAgainst}
       />
       <Field label={RESULT_ENDED_IN} error={errors.decidedIn}>
-        <select name="decidedIn" defaultValue={values.decidedIn}>
+        <select
+          data-tour={rally ? "gd-score-decision" : undefined}
+          name="decidedIn"
+          defaultValue={values.decidedIn}
+        >
           {ENDED.map(([value, label]) => (
             <option key={value} value={value}>
               {label}

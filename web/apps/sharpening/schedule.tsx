@@ -331,7 +331,13 @@ export function Schedule({
           {...control("date")}
           type="date"
           required
-          data-tour={grind ? undefined : "office-schedule-date"}
+          data-tour={
+            grind
+              ? undefined
+              : inline
+                ? "office-inline-date"
+                : "office-schedule-date"
+          }
         />
       </Field>
       <Field label={`Time (${zone})`}>
@@ -340,7 +346,13 @@ export function Schedule({
       <Field label="Slots" suffix={`of ${settings.maxSlots}`}>
         <input
           {...control("slots")}
-          data-tour={grind ? undefined : "office-schedule-slots"}
+          data-tour={
+            grind
+              ? undefined
+              : inline
+                ? "office-inline-slots"
+                : "office-schedule-slots"
+          }
           type="number"
           min="1"
           max={settings.maxSlots}
@@ -356,6 +368,13 @@ export function Schedule({
     >
       <input
         {...control("daysBefore")}
+        data-tour={
+          grind || importing
+            ? undefined
+            : inline
+              ? "office-inline-post"
+              : "office-schedule-post"
+        }
         type="number"
         min="0"
         max="60"
@@ -367,7 +386,13 @@ export function Schedule({
     <Field label="Channel" className={grind || importing ? "" : "wide"}>
       <Options
         {...control("channelId")}
-        data-tour={grind ? undefined : "office-schedule-channel"}
+        data-tour={
+          grind || importing
+            ? undefined
+            : inline
+              ? "office-inline-channel"
+              : "office-schedule-channel"
+        }
         options={data.channels}
         empty="Default channel"
       />
@@ -504,6 +529,7 @@ export function Schedule({
       <Form
         id={formId}
         className="schedule-start"
+        data-tour-silent={edited ? "" : undefined}
         aria-label="Schedule session"
         onSubmit={submit}
       >

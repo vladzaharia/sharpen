@@ -283,7 +283,11 @@ export async function profileRoute(
     // Any member reads their own tour progress.
     if (url.pathname === "/api/tours")
       return Response.json({
-        ...(await workshop.tours(auth.actor)),
+        ...(await workshop.tours(auth.actor, undefined, {
+          surface: url.searchParams.get("surface") ?? undefined,
+          team: url.searchParams.get("team") ?? undefined,
+          game: url.searchParams.get("game") ?? undefined,
+        })),
         csrf: auth.csrf,
       });
     // Any member reads the rules while Teams is on.

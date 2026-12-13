@@ -21,6 +21,7 @@ import { PlayerApp, usePlayerIdentity } from "./app";
 import { GameExtras, linkedEvents } from "./game-extras";
 import { GameDetailsLink } from "./game-link";
 import { GameReply } from "./game-reply";
+import { useGameTour } from "./game-tour";
 import { MatchContent, Matchup, PlayerPlace, useMatchup } from "./matchup";
 import { NoGames } from "./no-games";
 import {
@@ -57,6 +58,7 @@ function dutyFact(row: Hero["game"]) {
 function GameLink({ row }: { row: Hero["game"] }) {
   return (
     <GameDetailsLink
+      guide
       className="player-hero__game button button--quiet"
       origin="home"
       gameId={row.id}
@@ -66,7 +68,7 @@ function GameLink({ row }: { row: Hero["game"] }) {
   );
 }
 
-function IceCard({ hero }: { hero: Hero }) {
+function IceCard({ hero, full }: { hero: Hero; full: boolean }) {
   const { game: row, counts, lineup } = hero;
   const { value, busy, isBusy, receipt, answer, runningLate, onTime, dialog } =
     useAnswerer(row, "inline");
@@ -93,7 +95,13 @@ function IceCard({ hero }: { hero: Hero }) {
           reply={
             !started &&
             !row.reconfirm && (
-              <GameReply row={row} value={value} busy={busy} answer={answer} />
+              <GameReply
+                full={full}
+                row={row}
+                value={value}
+                busy={busy}
+                answer={answer}
+              />
             )
           }
         >
@@ -110,8 +118,8 @@ function IceCard({ hero }: { hero: Hero }) {
             )}
         </PlayerPlace>
       )}
-      {!started && !row.guest && <WaitlistLine row={row} />}
-      {!started && !row.guest && row.reconfirm && <Reconfirm row={row} />}
+      {!started && !row.guest && <WaitlistLine guide row={row} />}
+      {!started && !row.guest && row.reconfirm && <Reconfirm guide row={row} />}
       {!started && !row.guest && <ClashLine row={row} />}
       <div className="player-ice__summary">
         <p className="player-count" ref={ref} aria-live="polite">
@@ -329,6 +337,16 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
   const coming = acts.length > 0 || offers.length > 0;
   const hasStream = coming || !!last;
   const me = usePlayerIdentity();
+  const full = useGameTour({
+    row,
+    hero,
+    me: me.data,
+    now,
+    ask: hero ? undefined : featured?.ask,
+    roster: !!hero,
+    late: hero?.stage === "day",
+    home: true,
+  });
   const line =
     hero && hero.stage !== "final" && !hero.game.guest
       ? lineupDetails(hero, me.data?.personId)
@@ -416,7 +434,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
             hero.stage === "final" ? (
               <FinalCard row={row} />
             ) : (
-              <IceCard hero={hero} />
+              <IceCard hero={hero} full={full} />
             )
           ) : (
             featured && (

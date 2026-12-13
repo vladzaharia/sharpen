@@ -122,9 +122,17 @@ try {
           (pathname === "/api/setup" && !manager) ||
           (pathname.startsWith("/api/team/") &&
             (!manager || !enabledModules.includes("team"))) ||
-          (["/api/settings", "/api/tours"].includes(pathname) &&
-            !manager &&
-            !operator) ||
+          (pathname === "/api/settings" && !manager && !operator) ||
+          (pathname === "/api/tours" &&
+            (request.method() !== "GET" ||
+              ![
+                "player",
+                ...(manager || operator || scheduler ? ["dashboard"] : []),
+                ...(operator ? ["sharpening"] : []),
+                ...(role === "captain" || manager ? ["gameday"] : []),
+              ].includes(
+                new URL(request.url()).searchParams.get("surface"),
+              ))) ||
           (pathname === "/api/dashboard" &&
             (!enabledModules.includes("sharpening") ||
               (!operator && !scheduler))) ||

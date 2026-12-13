@@ -273,6 +273,46 @@ it.each(["all", "order"] as const)(
   },
 );
 
+it("scopes a reply tour to an active invitation and rejects a cached screen after a decline", async () => {
+  const view = { surface: "player", game: gameId };
+  const read = (who: Person) => workshop().tours(actors[who], undefined, view);
+  const allowed = "strideAnswer";
+  expect((await read("first")).available).not.toContain(allowed);
+  const askId = await ask("order");
+  const offered = await read("first");
+  expect(offered.available).toContain(allowed);
+  expect(offered.gameScope).toBeTruthy();
+  expect((await read("second")).available).not.toContain(allowed);
+  expect((await read("stranger")).available).not.toContain(allowed);
+  const record = {
+    ...view,
+    tour: allowed,
+    scope: offered.gameScope,
+    version: 1,
+    status: "started",
+    step: 0,
+    requestId: crypto.randomUUID(),
+  };
+  expect(await workshop().submitTour(actors.first, record)).toHaveProperty(
+    "result",
+  );
+  expect((await read("first")).progress[allowed]?.status).toBe("started");
+  expect(await workshop().submitTour(actors.stranger, record)).toHaveProperty(
+    "error",
+  );
+  expect((await read("center")).progress[allowed]).toBeUndefined();
+  await reply("first", askId, "decline");
+  const closed = await read("first");
+  expect(closed.available).not.toContain(allowed);
+  expect(closed.progress[allowed]).toBeUndefined();
+  expect(
+    await workshop().submitTour(actors.first, { ...record, status: "done" }),
+  ).toHaveProperty("error");
+  expect((await read("second")).available).toContain(allowed);
+  vi.setSystemTime(stop * 1000);
+  expect((await read("second")).available).not.toContain(allowed);
+});
+
 it("lets only a previously invited guest answer after their turn, while another turn is open", async () => {
   const askId = await ask("order");
   await noAccess("second");

@@ -2555,16 +2555,138 @@
 }
 
 @layer features {
-  /* Tour: spotlight on the step's anchor and the coach card beside it. Both sit under the
-     scrim of a Modal or Sheet (z-index 20) and the toast lane, which the layer leaves free; a
-     step inside a dialog renders them in the dialog itself. The spot's spread shadow is the
-     tour's scrim, not a decoration. */
+  .tour-app-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding-inline-end: 10px;
+    border-radius: var(--radius);
+    background: var(--raised);
+    flex-wrap: wrap;
+  }
+  .choice-dialog .tour-app-row .app-row[aria-current] {
+    flex: 1 1 auto;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    min-width: 0;
+    width: auto;
+    max-width: 100%;
+    padding-inline-end: 0;
+    background: transparent;
+  }
+  :where(.tour-app-row) .app-row > svg {
+    display: none;
+  }
+  .tour-app-row .tour-entry.button {
+    flex: none;
+    background: transparent;
+    color: var(--accent);
+    padding-inline: 8px;
+    max-width: 100%;
+    margin-inline-start: auto;
+  }
+  .tour-app-row .tour-entry.button:is(:hover, :focus-visible) {
+    background: var(--well);
+  }
+  .tour-app-row :is(svg, img),
+  .tour-product img {
+    flex: none;
+  }
+  @container chooser (width < 18rem) {
+    .tour-app-row {
+      gap: 6px;
+    }
+    .tour-app-row .tour-entry.button svg {
+      display: none;
+    }
+    .choice-dialog .tour-app-row .app-row[aria-current] {
+      gap: 10px;
+      padding-inline-start: 10px;
+    }
+  }
+  @container chooser (width < 14rem) {
+    .tour-app-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+      padding: 2px 8px 8px;
+    }
+    .choice-dialog .tour-app-row .app-row[aria-current] {
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
+      overflow-wrap: anywhere;
+    }
+    .tour-app-row .tour-entry.button {
+      width: 100%;
+      justify-content: center;
+    }
+    .tour-app-row .tour-entry.button svg {
+      display: block;
+    }
+  }
+  .tour-product {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .choice-dialog:has(.tour-product) {
+    --size: min(24rem, calc(100% - 24px));
+  }
+  .choice-dialog:has(.tour-product) > .choice-heading {
+    margin-block-end: 6px;
+    padding-inline-start: 10px;
+  }
+  .tour-product h1 {
+    font-size: var(--text-xl);
+    margin: 0;
+  }
+  .tour-list {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+  .tour-list li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .tour-list button {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-block-size: max(var(--control-height), 58px);
+    inline-size: 100%;
+    padding: 10px 12px;
+    font: inherit;
+    text-align: start;
+    background: transparent;
+    color: var(--ink);
+    border: none;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  .tour-list svg {
+    color: var(--muted);
+    flex: none;
+  }
+  .tour-list button:is(:hover, :focus-visible) :is(strong, svg) {
+    color: var(--accent);
+  }
+  .tour-list button:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--radius-control);
+  }
+  @container chooser (width < 15rem) {
+    .tour-list button {
+      gap: 8px;
+      padding: 14px 8px;
+    }
+  }
+  /* The spotlight never captures a pointer or hides the user's work. */
   .tour-spot {
     position: fixed;
     z-index: 18;
     border-radius: 0.65rem;
     outline: 2px solid var(--focus);
-    box-shadow: 0 0 0 100vmax var(--scrim);
     pointer-events: none;
   }
   .tour-layer {
@@ -2581,6 +2703,14 @@
     html:not([data-toast]) .tour-layer {
       inset-block-end: var(--app-nav-clearance, env(safe-area-inset-bottom));
     }
+  }
+  /* The header and dock behind a modal are inert. A cue inside that
+     modal can use the full visible viewport, clear of any receipt. */
+  html .tour-layer[data-in-dialog] {
+    inset-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  }
+  html[data-toast] .tour-layer[data-in-dialog] {
+    inset-block-start: var(--toast-size);
   }
   .coach {
     --focus: var(--accent);
@@ -2601,13 +2731,37 @@
   .coach[data-side] {
     container: tour-card / inline-size;
   }
-  @container tour-card (inline-size < 14rem) {
-    .coach .coach-heading h2 {
-      font-size: var(--text-lg);
-    }
+  .coach-copy {
+    display: grid;
+    align-content: start;
+    gap: inherit;
+  }
+  .coach[data-limited] {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .coach[data-limited] .coach-copy {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: 8px 8px 0;
+    margin: -8px -8px 0;
+  }
+  .coach-scroll {
+    position: absolute;
+    inset-inline-end: 4px;
+    inline-size: 3px;
+    border-radius: 2px;
+    background: var(--line);
+    pointer-events: none;
+  }
+  .coach-scroll > i {
+    position: absolute;
+    inline-size: 100%;
+    border-radius: inherit;
+    background: var(--muted);
   }
   .coach .button--quiet {
-    color: var(--snow);
+    color: var(--ink);
   }
   .coach .button--quiet:hover {
     background: var(--well);
@@ -2639,6 +2793,7 @@
     overflow-wrap: anywhere;
   }
   .coach-footer {
+    margin-top: 6px;
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
@@ -2649,7 +2804,7 @@
     display: grid;
     gap: var(--space-xs);
     margin-inline-end: auto;
-    color: var(--silver);
+    color: var(--muted);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -2672,31 +2827,119 @@
     }
   }
   .coach--offer {
-    position: static;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    box-shadow: none;
-    border: 0;
-    padding-inline: var(--space);
+    gap: 16px;
   }
   .coach--offer .coach-footer {
-    margin-inline-start: auto;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 0;
+  }
+  .coach p {
+    font-size: var(--text-action);
+    line-height: 1.35;
+  }
+  .coach .button--primary {
+    min-inline-size: min(6rem, 100%);
+  }
+  @container tour-card (width < 17rem) {
+    .coach .coach-heading h2 {
+      font-size: var(--text-lg);
+    }
+    .coach .coach-footer .button {
+      padding-inline: 10px;
+      min-inline-size: 0;
+    }
+    .coach p {
+      font-size: var(--text-sm);
+    }
+  }
+  @container tour-card (width < 13rem) {
+    .coach .coach-copy {
+      gap: 4px;
+    }
+    .coach p {
+      line-height: 1.15;
+    }
+    .coach .coach-footer .button {
+      flex: 1 1 auto;
+      font-size: var(--text-sm);
+    }
+    .coach .coach-heading h2 {
+      font-size: var(--text-md);
+    }
+    .coach .coach-position {
+      font-size: var(--text-xs);
+    }
+    .coach .coach-position > span {
+      min-inline-size: 0;
+    }
+    .coach .coach-footer {
+      margin-top: 0;
+      gap: 8px;
+    }
+    .coach:not(.coach--offer) .coach-footer .button {
+      flex: none;
+      padding-inline: 6px;
+    }
+  }
+  @media (max-width: 23rem), (max-height: 27rem) {
+    .coach:not(.coach--offer) {
+      padding: 12px;
+      gap: 8px;
+    }
+  }
+  /* On short landscape screens the action stays beside the sentence.
+     The engine reserves a wider card and uses the nearest open side. */
+  .coach[data-across] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+  }
+  .coach[data-across] .coach-copy {
+    gap: 4px;
+  }
+  .coach[data-across] .coach-footer {
+    margin: 0;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .coach[data-across] .coach-footer .button {
+    min-inline-size: 54px;
+    padding-inline: 10px;
+  }
+  .coach[data-across] .coach-position {
+    margin-inline-end: 8px;
+  }
+  .coach[data-across] .coach-heading > .icon-button {
+    margin-inline-end: 0;
+  }
+  .coach[data-across] .coach-heading h2 {
+    font-size: var(--text-lg);
+  }
+  .coach[data-across] p {
+    font-size: var(--text-sm);
+  }
+  @media print {
+    .coach,
+    .tour-spot,
+    .tour-layer {
+      display: none;
+    }
   }
   .coach-arrow {
     position: absolute;
-    inline-size: 0.9rem;
-    block-size: 0.9rem;
-    margin-inline-start: -0.45rem;
+    inline-size: 14px;
+    block-size: 14px;
+    margin-inline-start: -7px;
     background: var(--overlay);
     transform: rotate(45deg);
   }
   .coach[data-side="below"] > .coach-arrow {
-    top: -0.5rem;
+    top: -7px;
   }
   .coach[data-side="above"] > .coach-arrow {
-    bottom: -0.5rem;
+    bottom: -7px;
     transform: rotate(225deg);
   }
 }

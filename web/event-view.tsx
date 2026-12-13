@@ -27,6 +27,11 @@ import {
   RosterHeading,
 } from "./apps/sharpening/bench";
 import { useWorkProfile } from "./apps/sharpening/player-query";
+import {
+  GrindPlans,
+  RosterTours,
+  SelectedTours,
+} from "./apps/sharpening/work-tours";
 import { FactsRow, SessionHero, useChangeMotion } from "./brand";
 import { ApiError, appHref, type EventRoster, embedded } from "./client";
 import {
@@ -302,6 +307,19 @@ export function SessionWork({
   return (
     <>
       <WorkStyles />
+      {(grind || history) &&
+        !player &&
+        !grind?.scanning &&
+        (operator && !error && !busy ? (
+          <RosterTours
+            event={event}
+            filter={filter}
+            canScan={canScan}
+            bench={!!grind}
+          />
+        ) : (
+          <GrindPlans />
+        ))}
       {grind ? (
         <BenchHeader
           event={event}
@@ -375,6 +393,8 @@ export function SessionWork({
           <section
             ref={roster}
             className="session-work__roster"
+            data-tour={grind || history ? "grind-reviewed-filter" : undefined}
+            data-tour-control=".filter-bar .segmented button:last-child"
             aria-label="Skates"
             tabIndex={-1}
           >
@@ -394,6 +414,7 @@ export function SessionWork({
               event={event}
               expanded={expanded}
               bench={!!grind && canScan}
+              reviewTour={!!grind || history}
               filter={filter}
               selected={player}
               inline={!!inline}
@@ -405,6 +426,7 @@ export function SessionWork({
                   <Link
                     className="button"
                     to={grindPaths.walkIn}
+                    data-tour="grind-empty-walk"
                     disabled={busy || !!error}
                     search={scopedSearch(search, guild, { event: event.id })}
                   >
@@ -485,6 +507,7 @@ function SessionPlayer({
       <WalkInReceipt
         event={event}
         work={walkIn}
+        blocked={!!error}
         inline={inline}
         onClose={close}
       />
@@ -551,6 +574,14 @@ function SessionPlayer({
           />
         }
       >
+        <SelectedTours
+          event={event.id}
+          player={selected.user_id}
+          completed={selected.completed_at}
+          slot={selected.slot}
+          review="cancelled"
+          blocked={!!error}
+        />
         <div className="work-context">
           <strong>{event.description}</strong>
           <StatusBadge status="cancelled" />
@@ -567,6 +598,12 @@ function SessionPlayer({
   }
   return (
     <WorkPane inline={inline} title={title} heading={title} onClose={close}>
+      {(event.status === "cancelled" ||
+        !selected ||
+        profile.error ||
+        (profile.data && !profile.isFetching)) && (
+        <SelectedTours event={event.id} player={id} blocked />
+      )}
       {event.status === "cancelled" ? (
         <Notice>Session cancelled.</Notice>
       ) : !selected ? (
@@ -678,6 +715,7 @@ function RingUsage({
 }
 
 function WalkInReceipt({
+  blocked,
   event,
   work,
   onClose,
@@ -685,6 +723,7 @@ function WalkInReceipt({
 }: {
   event: EventRoster;
   inline: boolean;
+  blocked: boolean;
   work: EventRoster["walkups"][number];
   onClose: () => void;
 }) {
@@ -708,6 +747,13 @@ function WalkInReceipt({
         />
       }
     >
+      <SelectedTours
+        event={event.id}
+        player={work.user_id}
+        completed={work.created_at}
+        review="walk"
+        blocked={blocked}
+      />
       <div className="work-context">
         <strong>{event.description}</strong>
         {work.created_at && (
@@ -717,6 +763,7 @@ function WalkInReceipt({
       </div>
       <WorkFacts
         actual={work.hollow_id}
+        walkIn
         passes={work.passes_per_blade}
         usage={work.cycles}
       />

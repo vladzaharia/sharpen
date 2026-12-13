@@ -45,6 +45,7 @@ import {
   WorkStyles,
 } from "./sharpening";
 import { Segmented } from "./team/segmented";
+import { useTourPlan } from "./tour/context";
 import {
   Button,
   ConfirmDialog,
@@ -421,6 +422,32 @@ function SessionsContent({ data }: { data: Dashboard }) {
     imported: boolean;
   }>();
   const [repost, setRepost] = useState<{ session?: Session; error: unknown }>();
+  // For a scheduler without the private list, sessions-schedule submits
+  // the inline form. Never guide an activation of that button.
+  useTourPlan(
+    "officeSessions",
+    grind
+      ? undefined
+      : !scheduler || changed
+        ? { steps: [] }
+        : {
+            subject: `${zone}:${privateSessions}:${receipt?.sequence ?? 0}`,
+            steps: privateSessions
+              ? [
+                  "sessions-schedule",
+                  "office-schedule-date",
+                  "office-schedule-slots",
+                  "office-schedule-post",
+                  ...(data.channels.length ? ["office-schedule-channel"] : []),
+                ]
+              : [
+                  "office-inline-date",
+                  "office-inline-slots",
+                  "office-inline-post",
+                  ...(data.channels.length ? ["office-inline-channel"] : []),
+                ],
+          },
+  );
   const show = (next?: SessionAction) => {
     if (
       grind &&
@@ -636,18 +663,18 @@ function SessionsContent({ data }: { data: Dashboard }) {
     <>
       <WorkStyles />
       <PageHeading title={history ? "Past sessions" : "Sessions"}>
-        {scheduler && !privateSessions && (
+        {scheduler && (!privateSessions || !grind) && (
           <Button
             aria-haspopup="dialog"
             disabled={write.isPending}
             onClick={() => show({ kind: "import" })}
           >
-            <Upload size={18} aria-hidden /> Import
+            {!privateSessions && <Upload size={18} aria-hidden />} Import
           </Button>
         )}
         {scheduler && privateSessions && !history && (
           <PageActions
-            menuLabel={grind ? "Session tools" : undefined}
+            menuLabel="Session tools"
             primary={
               <Button
                 variant="primary"
@@ -660,12 +687,14 @@ function SessionsContent({ data }: { data: Dashboard }) {
               </Button>
             }
           >
-            <RowMenuItem
-              disabled={write.isPending}
-              onClick={() => show({ kind: "import" })}
-            >
-              {grind ? "Import schedule" : "Import"}
-            </RowMenuItem>
+            {grind && (
+              <RowMenuItem
+                disabled={write.isPending}
+                onClick={() => show({ kind: "import" })}
+              >
+                Import schedule
+              </RowMenuItem>
+            )}
             {grind && (
               <RowMenuItem
                 render={

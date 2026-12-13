@@ -14,12 +14,12 @@ import { TOUR_COPY } from "../../src/copy";
 import {
   onPage,
   type TourDescriptor,
-  type TourProgress,
   type TourStatus,
   type TourStep,
 } from "../../src/core/tours";
-import { get, post } from "../client";
+import type { Search } from "../router";
 import { Button, IconButton } from "../ui";
+import { DIALOG, over as dialogOver, POPUP, target } from "./anchors";
 import { follow } from "./follow";
 import {
   arrival,
@@ -33,7 +33,14 @@ import {
   tourReducer,
 } from "./machine";
 import { pageEnv } from "./page-env";
-import { type Box, DOCK_WIDTH, type Placement, placeCard } from "./place";
+import {
+  ACROSS_MIN,
+  type Box,
+  DOCK_WIDTH,
+  type Placement,
+  placeCard,
+} from "./place";
+import { matches } from "./plan";
 
 /** How long a step waits for its anchor, or for its page, before it is skipped. */
 const SEEK_MS = 1500;
@@ -44,36 +51,100 @@ const LOST_MS = 170;
 /** Room between the anchor and the spotlight's outline. */
 const SPOT_PAD = 5;
 const NARROW = `(max-width: ${DOCK_WIDTH}px)`;
-const DIALOG = '[role="dialog"], [role="alertdialog"]';
-
-type Tours = {
-  progress: Record<string, TourProgress>;
-  available: string[];
-  csrf: string;
-};
-
 const anchorOf = (tour: TourDescriptor | null, index: number) => {
   const step = tour?.steps[index];
   if (!step) return null;
   const name = stepAnchor(step, matchMedia(NARROW).matches);
-  const node = document.querySelector<HTMLElement>(
-    `[data-tour="${CSS.escape(name)}"]`,
-  );
-  if (!node) return null;
-  const rect = node.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0 ? node : null;
+  const node = target(name);
+  if (!node || !step.within || node.closest(DIALOG)) return node ?? null;
+  return step.within === "pane" && node.closest("[data-tour-pane]")
+    ? node
+    : null;
 };
 
-/** A Modal, Sheet or ConfirmDialog is open that does not hold the anchor. */
-const dialogOver = (anchor: Element | null) =>
-  [...document.querySelectorAll(DIALOG)].some(
-    (dialog) =>
-      !dialog.classList.contains("coach") &&
-      !(anchor && dialog.contains(anchor)),
+function scrollParent(anchor: HTMLElement) {
+  for (
+    let parent = anchor.parentElement;
+    parent;
+    parent = parent.parentElement
+  ) {
+    if (
+      parent.scrollHeight > parent.clientHeight &&
+      ["auto", "scroll"].includes(getComputedStyle(parent).overflowY)
+    )
+      return parent;
+  }
+  return document.scrollingElement;
+}
+
+/** A fixed app frame clips its contents. scrollIntoView would scroll that
+ * clipping ancestor too, carrying the header and the switcher off screen. */
+function reveal(anchor: HTMLElement) {
+  const parent = scrollParent(anchor);
+  if (parent && parent !== document.scrollingElement) {
+    const panel = parent.getBoundingClientRect();
+    const control = anchor.getBoundingClientRect();
+    const sticky = (selector: string) => {
+      const node = parent?.querySelector(selector);
+      return node &&
+        getComputedStyle(node).position === "sticky" &&
+        !node.contains(anchor)
+        ? node.getBoundingClientRect().height
+        : 0;
+    };
+    const before = sticky(":scope > .layer-heading");
+    const after = sticky(":scope > .layer-footer");
+    const room = panel.height - before - after - control.height;
+    const inset =
+      before +
+      (panel.height <= 540 && !parent.matches(DIALOG)
+        ? 16
+        : Math.max(12, room / 2));
+    parent.scrollBy({
+      top: control.top - panel.top - inset,
+      behavior: "instant",
+    });
+    return;
+  }
+  anchor.scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+    behavior: "instant",
+  });
+}
+
+/** Nearest scrolling may leave a control halfway down a short page with
+ * no room on either side. At first placement only, use the free document
+ * scroll to put it near an edge, keeping the label and both bars clear. */
+function makeRoom(anchor: HTMLElement, spot: Box, frame: Box) {
+  const root = document.scrollingElement;
+  if (!root || frame.height > 540 || scrollParent(anchor) !== root)
+    return false;
+  const above = spot.top - frame.top - 10;
+  const below = frame.top + frame.height - spot.top - spot.height - 10;
+  const up = Math.min(
+    above,
+    root.scrollHeight - root.clientHeight - root.scrollTop,
   );
+  const down = Math.min(below, root.scrollTop);
+  if (Math.max(above + down, below + up) <= Math.max(above, below))
+    return false;
+  const start = anchor.getBoundingClientRect().top;
+  window.scrollBy({
+    top: above + down > below + up ? -down : up,
+    behavior: "instant",
+  });
+  return Math.abs(start - anchor.getBoundingClientRect().top) >= 1;
+}
 
 const focusable =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const actionOf = (anchor: HTMLElement | null | undefined) =>
+  anchor?.matches(focusable)
+    ? anchor
+    : (anchor?.querySelector<HTMLElement>(focusable) ??
+      anchor?.closest("label")?.control);
 
 const sameBox = (a: Box | null, b: Box | null) =>
   a === b ||
@@ -92,58 +163,50 @@ const round = (rect: DOMRect | Box): Box => ({
   height: Math.round(rect.height),
 });
 
-/**
- * Runs one tour across its pages: a spotlight on each step's anchor and the coach card beside
- * it. Opens a step's page on Next or Back, waits while a used do step takes the person there,
- * and ends quietly when they leave the tour's pages or a page is closed to them. Records each
- * step shown, so a reload resumes there, and how it ended; a quiet end records nothing more.
- */
-/**
- * The part of the layer a card may use: not under a bar the page marks `data-tour-clear` (Game
- * Day's header and dock), which sits in the top or bottom half of the screen.
- */
-function clearOf(layer: Box): Box {
-  let top = layer.top;
-  let bottom = layer.top + layer.height;
-  for (const node of document.querySelectorAll("[data-tour-clear]")) {
-    const rect = node.getBoundingClientRect();
-    if (rect.width === 0) continue;
-    if (rect.top > layer.top + layer.height / 2)
-      bottom = Math.min(bottom, rect.top);
-    else top = Math.max(top, rect.bottom);
-  }
-  return { ...layer, top, height: Math.max(0, bottom - top) };
-}
+import { clearOf } from "./anchors";
 
 export default function TourEngine({
   tour,
-  guild,
+  record,
   at = 0,
   reach,
   open,
   onEnd,
 }: {
   tour: TourDescriptor;
-  guild: string;
+  record: (status: TourStatus, step: number) => void;
   /** The step to start at: a reload resumes where the person was. */
   at?: number;
   /** Whether this person can see that page. */
   reach: (pathname: string) => boolean;
   /** Goes to that page, keeping the server. */
-  open: (pathname: string) => Promise<unknown>;
+  open: (pathname: string, search?: Search) => Promise<unknown>;
   onEnd: (outcome: TourState["outcome"]) => void;
 }) {
   const router = useRouter();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const location = useRouterState({ select: (s) => s.location });
+  const { pathname } = location;
   const [state, dispatch] = useReducer(tourReducer, IDLE);
   const [spot, setSpot] = useState<Box | null>(null);
-  const [place, setPlace] = useState<Placement | null>(null);
+  const [place, setPlace] = useState<(Placement & { across: boolean }) | null>(
+    null,
+  );
   const [host, setHost] = useState<Element | null>(null);
+  const [reading, setReading] = useState<{
+    track: number;
+    top: number;
+    length: number;
+    offset: number;
+  } | null>(null);
   const card = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const copy = useRef<HTMLElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
-  const focusedStep = useRef(-1);
+  const focusedStep = useRef<{
+    index: number;
+    node: HTMLElement | null;
+  } | null>(null);
   const held = useRef<{
     step: TourStep;
     n: number;
@@ -154,29 +217,10 @@ export default function TourEngine({
   const recorded = useRef(-1);
   /** Where each step showed, so Back can return to a page the engine cannot name. */
   const seen = useRef(new Map<number, string>());
-  const csrf = useRef<Promise<string> | null>(null);
+  const filters = useRef(new Map<number, Search>());
   const titleId = useId();
   const bodyId = useId();
   const positionId = useId();
-
-  function record(status: TourStatus, step: number) {
-    csrf.current ??= get<Tours>("/api/tours", { guild }).then((t) => t.csrf);
-    const token = csrf.current;
-    void token
-      .then((value) =>
-        post("/api/tours", guild, value, {
-          requestId: crypto.randomUUID(),
-          tour: tour.id,
-          status,
-          step,
-          version: tour.version,
-        }),
-      )
-      .catch(() => {
-        // An unrecorded tour is offered again; the next write fetches a fresh token.
-        if (csrf.current === token) csrf.current = null;
-      });
-  }
 
   // The latest values, so the effects below run on state changes only.
   const live = useRef({ record, onEnd, reach, open });
@@ -184,7 +228,9 @@ export default function TourEngine({
 
   // Start once; unmounting (the module went off) ends it without a record.
   useEffect(() => {
-    opener.current = document.activeElement;
+    opener.current =
+      document.activeElement?.closest(".app-wordmark") ??
+      document.querySelector(".app-switcher .app-wordmark");
     dispatch({ type: "start", tour, at });
     return () => dispatch({ type: "stop" });
   }, [tour, at]);
@@ -200,21 +246,36 @@ export default function TourEngine({
     if (state.outcome !== "quiet")
       live.current.record(state.outcome, Math.max(0, before.index));
     const active = document.activeElement;
-    if (!active || active === document.body) {
-      // The control that started the tour, else the page's heading; never a panel the tour
-      // made focusable.
-      const from = opener.current;
+    if (!active || active === document.body || active === host) {
+      // A read-only fact has no action of its own. Keep focus inside the
+      // current sheet or pane instead of reaching for the switcher behind it.
+      const anchor = anchorOf(before.tour, before.index);
+      const boundary =
+        [...document.querySelectorAll<HTMLElement>(DIALOG)].at(-1) ??
+        anchor?.closest("[data-tour-pane]");
+      const local = actionOf(anchor);
+      const from =
+        boundary || (state.outcome === "done" && local)
+          ? local
+          : opener.current;
       const target: HTMLElement | null =
         from instanceof HTMLElement &&
         from.isConnected &&
+        (!boundary || boundary.contains(from)) &&
         from.matches(focusable)
           ? from
-          : document.querySelector<HTMLElement>("main h1");
+          : boundary
+            ? (boundary.querySelector<HTMLElement>(
+                ".layer-heading > button:not(:disabled)",
+              ) ?? boundary.querySelector<HTMLElement>(focusable))
+            : document.querySelector<HTMLElement>(
+                ".app-switcher .app-wordmark, main h1",
+              );
       if (target && !target.matches(focusable)) target.tabIndex = -1;
       target?.focus();
     }
     live.current.onEnd(state.outcome);
-  }, [state]);
+  }, [state, host]);
 
   // A new page: carry on there, jump to a later step on it, or end if the tour has none.
   const page = useRef(pathname);
@@ -228,7 +289,12 @@ export default function TourEngine({
   // Seeking: reach the step's page, wait for the anchor, then bring it into view.
   useEffect(() => {
     if (state.phase !== "seeking") return;
-    const where = arrival(state, pathname, seen.current);
+    const step = state.tour?.steps[state.index];
+    const place = arrival(state, pathname, seen.current);
+    const where =
+      place.kind === "here" && step && !matches(step, location) && !state.wait
+        ? { kind: "open" as const, to: pathname }
+        : place;
     if (where.kind === "missing") {
       dispatch({ type: "missing" });
       return;
@@ -240,11 +306,15 @@ export default function TourEngine({
         return;
       }
       void live.current
-        .open(where.to)
+        .open(where.to, filters.current.get(state.index) ?? step?.search)
         .catch(() => undefined)
         .then(() => {
           // Still away once the move settles: the page is closed to this person.
-          if (!done && !onPage(where.to, router.state.location.pathname))
+          if (
+            !done &&
+            (!onPage(where.to, router.state.location.pathname) ||
+              (step && !matches(step, router.state.location)))
+          )
             dispatch({ type: "stop" });
         });
       return () => {
@@ -254,21 +324,22 @@ export default function TourEngine({
     let waited = 0;
     const look = () => {
       if (done) return;
-      const anchor = where.kind === "here" && anchorOf(state.tour, state.index);
-      if (anchor) {
+      const anchor =
+        where.kind === "here" &&
+        step &&
+        matches(step, location) &&
+        anchorOf(state.tour, state.index);
+      if (anchor && !dialogOver(anchor)) {
         done = true;
-        anchor.scrollIntoView({
-          block: "center",
-          inline: "nearest",
-          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "auto"
-            : "smooth",
-        });
+        reveal(anchor);
         dispatch({ type: "found" });
         return;
       }
       // A dialog the person has open pauses the wait: they may be on their way.
-      if (!dialogOver(null)) waited += LOOK_MS;
+      const loading = document.querySelector(
+        "main .pending, main [aria-busy=true]:not(.coach)",
+      );
+      if (!loading && (!dialogOver(null) || step?.within)) waited += LOOK_MS;
       if (waited >= SEEK_MS) {
         done = true;
         dispatch({ type: "missing" });
@@ -280,16 +351,17 @@ export default function TourEngine({
       done = true;
       clearInterval(poll);
     };
-  }, [state, pathname, router]);
+  }, [state, pathname, router, location]);
 
   // Each step shown is recorded with its page, so a reload resumes and Back can return.
   useEffect(() => {
     if (state.phase !== "showing") return;
     seen.current.set(state.index, pathname);
+    filters.current.set(state.index, { ...location.search });
     if (recorded.current === state.index) return;
     recorded.current = state.index;
     live.current.record("started", state.index);
-  }, [state.phase, state.index, pathname]);
+  }, [state.phase, state.index, pathname, location.search]);
 
   // Hidden while a dialog that does not hold the anchor is up.
   useEffect(() => {
@@ -314,7 +386,15 @@ export default function TourEngine({
       .map((name) => `[data-tour="${CSS.escape(name)}"]`)
       .join(", ");
     const used = (event: MouseEvent) => {
-      if (event.target instanceof Element && event.target.closest(selector))
+      if (
+        !event.defaultPrevented &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.shiftKey &&
+        event.target instanceof Element &&
+        !event.target.closest(".coach") &&
+        event.target.closest(selector)
+      )
         dispatch({ type: "used" });
     };
     document.addEventListener("click", used, true);
@@ -326,15 +406,16 @@ export default function TourEngine({
     if (state.phase === "idle" || state.hidden) return;
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (
-        (event.target as Element | null)?.closest?.(
-          '[role="listbox"], [role="menu"]',
-        )
-      )
-        return;
+      if (document.querySelector(POPUP)) return;
       // A dialog of the person's own takes its Esc; one holding the step leaves it to the tour.
       if (dialogOver(anchorOf(state.tour, state.index))) return;
-      if (host) event.stopPropagation();
+      if (
+        host &&
+        !(event.target instanceof Element && event.target.closest(".coach"))
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
       dispatch({ type: "close" });
     };
     document.addEventListener("keydown", key, true);
@@ -356,7 +437,13 @@ export default function TourEngine({
     }
     let lost = 0;
     let watched: Element | null = null;
-    let previous: { spot: Box; layer: Box; height: number } | null = null;
+    let previous: {
+      spot: Box;
+      layer: Box;
+      frame: Box;
+      dialog: Box | null;
+      height: number;
+    } | null = null;
     const measure = () => {
       const anchor = anchorOf(state.tour, state.index);
       if (!anchor) {
@@ -373,34 +460,89 @@ export default function TourEngine({
       clearTimeout(lost);
       lost = 0;
       if (watched !== anchor) {
-        if (watched) watching.unobserve(watched);
+        if (watched) {
+          watching.unobserve(watched);
+          // A responsive replacement may live in a different scroll area.
+          if (
+            !watched.isConnected &&
+            state.tour?.steps[state.index]?.within === "pane"
+          )
+            reveal(anchor);
+        }
         watching.observe(anchor);
         watched = anchor;
       }
-      setHost(
-        state.tour?.steps[state.index]?.within ? anchor.closest(DIALOG) : null,
-      );
+      const owner = state.tour?.steps[state.index]?.within
+        ? anchor.closest(DIALOG)
+        : null;
+      if (owner !== host) {
+        setHost(owner);
+        return;
+      }
       if (!layer.current || !card.current) return;
+      // Overlay scrollbars disappear even while copy remains hidden. Keep
+      // the unread portion visible without changing the card's dimensions.
+      const text = copy.current;
+      if (text && text.scrollHeight > text.clientHeight + 2) {
+        const track =
+          text.clientWidth === text.offsetWidth
+            ? Math.max(0, text.clientHeight - 8)
+            : 0;
+        const top = text.offsetTop + 4;
+        const length = Math.round(
+          (track * text.clientHeight) / text.scrollHeight,
+        );
+        const offset = Math.round((track * text.scrollTop) / text.scrollHeight);
+        setReading((old) =>
+          old?.track === track &&
+          old.top === top &&
+          old.length === length &&
+          old.offset === offset
+            ? old
+            : { track, top, length, offset },
+        );
+      } else setReading(null);
       const rect = anchor.getBoundingClientRect();
+      // The input alone may not identify the decision (for example,
+      // two scores). Reserve its label as part of the same target.
+      const caption = anchor
+        .closest(".field")
+        ?.querySelector(":scope > label:not(.sr-only)")
+        ?.getBoundingClientRect();
+      const fieldTop =
+        caption?.height && caption.bottom <= rect.top ? caption.top : rect.top;
+      const frame = clearOf(layer.current.getBoundingClientRect(), !!host);
       const next = {
+        frame: round(frame),
+        dialog: host && round(host.getBoundingClientRect()),
         spot: round({
           left: rect.left - SPOT_PAD,
-          top: rect.top - SPOT_PAD,
+          top: fieldTop - SPOT_PAD,
           width: rect.width + 2 * SPOT_PAD,
-          height: rect.height + 2 * SPOT_PAD,
+          height: rect.bottom - fieldTop + 2 * SPOT_PAD,
         }),
         layer: round(layer.current.getBoundingClientRect()),
         height:
           card.current.offsetHeight +
-          Math.max(0, card.current.scrollHeight - card.current.clientHeight),
+          // A pointing arrow extends beyond an unrestricted card. Only
+          // measure overflowing text when layout actually caps its height.
+          (card.current.style.maxBlockSize
+            ? Math.max(0, card.current.scrollHeight - card.current.clientHeight)
+            : 0) +
+          (copy.current
+            ? Math.max(0, copy.current.scrollHeight - copy.current.clientHeight)
+            : 0),
       };
       if (
         previous &&
         sameBox(previous.spot, next.spot) &&
         sameBox(previous.layer, next.layer) &&
+        sameBox(previous.frame, next.frame) &&
+        sameBox(previous.dialog, next.dialog) &&
         previous.height === next.height
       )
         return;
+      const entering = !previous;
       previous = next;
       // Inside a dialog the layer's origin may not be the viewport's: place relative to it.
       const { left, top } = next.layer;
@@ -409,16 +551,31 @@ export default function TourEngine({
         left: next.spot.left - left,
         top: next.spot.top - top,
       });
+      const across = matchMedia(
+        "(min-width: 33rem) and (max-height: 430px)",
+      ).matches;
       const placed = placeCard(
-        clearOf(next.layer),
+        frame,
         next.spot,
         next.height,
-        18 *
-          Number.parseFloat(
-            getComputedStyle(document.documentElement).fontSize,
-          ),
+        across ? 462 : Math.max(328, Math.min(384, next.layer.width * 0.295)),
+        { across, dialog: next.dialog ?? undefined },
       );
-      setPlace({ ...placed, left: placed.left - left, top: placed.top - top });
+      if (
+        entering &&
+        placed.maxHeight &&
+        !host &&
+        makeRoom(anchor, next.spot, frame)
+      ) {
+        measure();
+        return;
+      }
+      setPlace({
+        ...placed,
+        across: across && placed.width >= ACROSS_MIN,
+        left: placed.left - left,
+        top: placed.top - top,
+      });
     };
     const watching = follow(measure, pageEnv());
     if (card.current) watching.observe(card.current);
@@ -427,7 +584,7 @@ export default function TourEngine({
       clearTimeout(lost);
       watching.stop();
     };
-  }, [state.phase, state.hidden, state.index, state.tour]);
+  }, [state.phase, state.hidden, state.index, state.tour, host]);
 
   // Focus moves to the card once per step, when it first shows.
   useEffect(() => {
@@ -435,13 +592,17 @@ export default function TourEngine({
       !place ||
       state.phase !== "showing" ||
       state.hidden ||
-      focusedStep.current === state.index
+      (focusedStep.current?.index === state.index &&
+        focusedStep.current.node === heading.current) ||
+      (state.tour?.steps[state.index]?.within &&
+        anchorOf(state.tour, state.index)?.closest(DIALOG) !== host)
     )
       return;
-    focusedStep.current = state.index;
+    focusedStep.current = { index: state.index, node: heading.current };
     if (card.current) card.current.scrollTop = 0;
+    if (copy.current) copy.current.scrollTop = 0;
     heading.current?.focus({ preventScroll: true });
-  }, [place, state.phase, state.hidden, state.index]);
+  }, [place, state.phase, state.hidden, state.index, state.tour, host]);
 
   // The card stays up, marked busy, while the next step is sought: no flash of the bare page,
   // and focus stays on it.
@@ -451,7 +612,9 @@ export default function TourEngine({
       step,
       n: position(state).n,
       of: position(state).of,
-      back: canGoBack(state),
+      back:
+        canGoBack(state) &&
+        (!step.within || !!state.tour?.steps[state.index - 1]?.within),
       last: isLast(state),
     };
   else if (state.phase === "idle") held.current = null;
@@ -482,14 +645,23 @@ export default function TourEngine({
           }}
         />
       )}
-      <div className="tour-layer" ref={layer}>
+      <div
+        className="tour-layer"
+        data-in-dialog={host ? "" : undefined}
+        ref={layer}
+      >
         <section
           ref={card}
           className="coach"
           role="dialog"
           aria-modal="false"
           aria-busy={busy || undefined}
-          aria-labelledby={`${titleId} ${positionId}`}
+          aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
+          data-anchor={view.step.anchor}
+          data-across={place?.across ? "" : undefined}
+          data-limited={
+            place?.maxHeight && place.maxHeight >= 142 ? "" : undefined
+          }
           aria-describedby={view.step.body ? bodyId : undefined}
           data-side={place?.side}
           style={cardStyle}
@@ -497,26 +669,44 @@ export default function TourEngine({
           {place?.arrow !== undefined && (
             <i className="coach-arrow" style={{ left: place.arrow }} />
           )}
-          <header className="coach-heading">
-            <h2 id={titleId} ref={heading} tabIndex={-1}>
-              {view.step.title}
-            </h2>
-            <IconButton
-              label={TOUR_COPY.close}
-              variant="quiet"
-              onClick={() => dispatch({ type: "close" })}
+          {!!reading?.track && (
+            <span
+              aria-hidden
+              className="coach-scroll"
+              style={{ top: reading.top, height: reading.track }}
             >
-              <X size={16} aria-hidden />
-            </IconButton>
-          </header>
-          {view.step.body && <p id={bodyId}>{view.step.body}</p>}
-          <footer className="coach-footer">
-            <span id={positionId} className="coach-position">
-              {TOUR_COPY.position(n, of)}
-              <span aria-hidden>
-                <i style={{ transform: `scaleX(${n / of})` }} />
-              </span>
+              <i style={{ top: reading.offset, height: reading.length }} />
             </span>
+          )}
+          <section
+            className="coach-copy"
+            ref={copy}
+            aria-labelledby={reading ? titleId : undefined}
+            tabIndex={reading ? 0 : undefined}
+          >
+            <header className="coach-heading">
+              <h2 id={titleId} ref={heading} tabIndex={-1}>
+                {view.step.title}
+              </h2>
+              <IconButton
+                label={TOUR_COPY.close}
+                variant="quiet"
+                onClick={() => dispatch({ type: "close" })}
+              >
+                <X size={16} aria-hidden />
+              </IconButton>
+            </header>
+            {view.step.body && <p id={bodyId}>{view.step.body}</p>}
+          </section>
+          <footer className="coach-footer">
+            {of > 1 && (
+              <span id={positionId} className="coach-position">
+                {TOUR_COPY.position(n, of)}
+                <span aria-hidden>
+                  <i style={{ transform: `scaleX(${n / of})` }} />
+                </span>
+              </span>
+            )}
             {view.back && (
               <Button
                 variant="quiet"
@@ -527,13 +717,20 @@ export default function TourEngine({
               </Button>
             )}
             {view.step.kind === "do" ? (
-              // The person uses the highlighted control itself; the card repeats none of it.
+              // Move only keyboard focus. A person always activates their
+              // control themselves, including when it opens a real dialog.
               <Button
                 variant="quiet"
                 disabled={busy}
-                onClick={() => dispatch({ type: "skip" })}
+                onClick={() => {
+                  if (tour.overview) dispatch({ type: "skip" });
+                  else
+                    actionOf(anchorOf(tour, state.index))?.focus({
+                      preventScroll: true,
+                    });
+                }}
               >
-                {TOUR_COPY.skip}
+                {tour.overview ? TOUR_COPY.skip : TOUR_COPY.focus}
               </Button>
             ) : (
               <Button

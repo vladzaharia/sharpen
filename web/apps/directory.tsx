@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { Check, IdCard, LayoutGrid } from "lucide-react";
-import { type MouseEvent, useCallback, useRef } from "react";
+import { type MouseEvent, type ReactNode, useCallback, useRef } from "react";
 import { MY_APPS, MY_PROFILE } from "../../src/copy";
 import {
   APP_NAMES,
@@ -197,9 +197,11 @@ export function AppLinks({
   club,
   current,
   dismiss,
+  tours,
 }: {
   club: Club;
   current?: AppId;
+  tours?: ReactNode;
   dismiss?: () => void;
 }) {
   const search = scopedSearch(useSearch({ strict: false }), club.guildId);
@@ -232,7 +234,10 @@ export function AppLinks({
             </>
           );
           return (
-            <li key={`${club.guildId}:${app.id}`}>
+            <li
+              key={`${club.guildId}:${app.id}`}
+              className={active && tours ? "tour-app-row" : undefined}
+            >
               {active && dismiss ? (
                 <a
                   className="app-row"
@@ -269,6 +274,7 @@ export function AppLinks({
                   {content}
                 </Link>
               )}
+              {active && tours}
             </li>
           );
         })}

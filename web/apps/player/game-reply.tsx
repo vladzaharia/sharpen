@@ -89,17 +89,24 @@ function NoteModal({
 
 /** Quick game responses and the private note stay together on Home and Game details. */
 export function GameReply({
+  full,
   row,
   value,
   busy,
   answer,
 }: Pick<ReturnType<typeof useAnswerer>, "value" | "busy" | "answer"> & {
   row: PlayerGameRow;
+  full: boolean;
 }) {
   const [noting, setNoting] = useState(false);
   return (
     <div className="pgame-mine__bar">
-      <GameAnswer value={value} busy={busy} answer={answer} />
+      <GameAnswer
+        guide={full ? "full" : "open"}
+        value={value}
+        busy={busy}
+        answer={answer}
+      />
       <Button
         variant="quiet"
         aria-haspopup="dialog"

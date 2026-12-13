@@ -23,6 +23,7 @@ import type { Profile } from "../src/profiles";
 import { reservationArrival } from "../src/session-state";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { bookedWork, bookingOutcome } from "../src/sharpening/work";
+import { SelectedTours } from "./apps/sharpening/work-tours";
 import { JerseyDisc } from "./brand";
 import {
   ApiError,
@@ -618,6 +619,7 @@ export function SharpenForm({
   const notSharpened = booking && (!correcting || reversing) && (
     <Button
       variant={reversing ? "primary" : "quiet"}
+      data-tour={scan && !correcting ? "grind-outcome" : undefined}
       disabled={locked}
       onClick={() => void save(false, true)}
     >
@@ -627,6 +629,7 @@ export function SharpenForm({
   const complete = !reversing && (
     <Button
       ref={completeButton}
+      data-tour={scan && !correcting ? "grind-complete" : undefined}
       variant="primary"
       type="submit"
       form={formId}
@@ -668,7 +671,11 @@ export function SharpenForm({
   );
   const playerHollows = (
     <>
-      <div className="form-grid scan-hollows">
+      <div
+        className="form-grid scan-hollows"
+        data-tour={scan && !booking && !latest ? "grind-preferred" : undefined}
+        data-tour-control=".select-trigger"
+      >
         <HollowSelect
           label="Preferred hollow"
           catalog={hollows}
@@ -705,6 +712,7 @@ export function SharpenForm({
     <Button
       variant="quiet"
       disabled={locked}
+      data-tour="grind-correct"
       onClick={() => onMode?.("correct")}
     >
       Correct outcome
@@ -714,6 +722,9 @@ export function SharpenForm({
     <form
       id={formId}
       className="stack work-form"
+      data-tour={scan && !latest && !correcting ? "grind-actual" : undefined}
+      data-tour-control=".work-controls .select-trigger"
+      data-tour-silent={scan ? "" : undefined}
       onSubmit={(event) => {
         formData(event);
         if (
@@ -731,6 +742,33 @@ export function SharpenForm({
       }}
     >
       <WorkStyles />
+      {scan && (
+        <SelectedTours
+          event={target.kind === "event" ? target.id : undefined}
+          player={profile.discord_id}
+          completed={latest?.completedAt}
+          slot={
+            target.kind === "event"
+              ? profile.reservations.find(
+                  (row) => row.session_id === target.id && !row.cancelled,
+                )?.slot
+              : undefined
+          }
+          review={latest ? (latest.booked ? "booking" : "walk") : undefined}
+          booked={!!booking}
+          blocked={
+            !context.operator ||
+            !!onNext ||
+            locked ||
+            !!write.error ||
+            correcting ||
+            confirming
+          }
+          ready={canComplete}
+          changed={needsPasses}
+          canSave={canComplete && !!hollow && validPasses}
+        />
+      )}
       {state?.error && <Failure error={state.error} retry={state.retry} />}
       {(equipmentChanged || profileChanged) && !state?.error && (
         <div className="stack">
@@ -760,9 +798,18 @@ export function SharpenForm({
       {unconfirmed && !state?.error && !confirming && (
         <Failure error={write.error} retry={retryWrite} />
       )}
-      <fieldset disabled={locked} className="stack">
+      <fieldset
+        disabled={locked}
+        className="stack"
+        data-tour={scan && !latest && !correcting ? "grind-passes" : undefined}
+        data-tour-control=".pass-input"
+      >
         {scan && booking && !reversing && (
-          <dl className="work-hollow-pair">
+          <dl
+            className="work-hollow-pair"
+            data-tour="grind-requested"
+            data-tour-control="div:first-child"
+          >
             <div>
               <dt>Booked</dt>
               <dd>{hollowLabel(booking.hollow_id).replace('"', "″")}</dd>
@@ -781,7 +828,7 @@ export function SharpenForm({
               <StatusBadge status={latest.outcome} />
               <span>{`Already recorded at ${recordedAt}`}</span>
             </div>
-            <WorkFacts {...latest} />
+            <WorkFacts {...latest} walkIn={!latest.booked} />
             {target.kind === "adhoc" && (
               <Button onClick={() => onMode?.("edit")}>Sharpen again</Button>
             )}

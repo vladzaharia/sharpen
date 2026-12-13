@@ -81,7 +81,8 @@ function nearest(s: TourState, from: number, dir: 1 | -1) {
 
 function forward(s: TourState, wait = false): TourState {
   const i = nearest(s, s.index + 1, 1);
-  if (i < 0) return end(reachable(s) < MIN_SHOWN ? "quiet" : "done");
+  if (i < 0)
+    return end(count(s) > 1 && reachable(s) < MIN_SHOWN ? "quiet" : "done");
   return { ...s, index: i, dir: 1, phase: "seeking", wait };
 }
 
@@ -97,12 +98,15 @@ export function tourReducer(s: TourState, a: TourAction): TourState {
       return s.phase === "seeking" ? { ...s, phase: "showing" } : s;
     case "missing": {
       if (s.phase !== "seeking") return s;
+      // A task depends on the preceding control. Losing it cannot be
+      // counted as success or open a different page on the person's behalf.
+      if (!s.tour?.overview) return end("quiet");
       const next = { ...s, skipped: [...s.skipped, s.index] };
       if (reachable(next) < MIN_SHOWN) return end("quiet");
       const ahead = nearest(next, s.index + s.dir, s.dir);
       // Backing into a missing first step carries on forward instead.
       const i = ahead >= 0 ? ahead : nearest(next, s.index + 1, 1);
-      if (i < 0) return end("done");
+      if (i < 0) return end("quiet");
       return { ...next, index: i, dir: ahead >= 0 ? s.dir : 1, wait: false };
     }
     case "next":
@@ -112,7 +116,7 @@ export function tourReducer(s: TourState, a: TourAction): TourState {
       return s.phase === "showing" ? forward(s, true) : s;
     case "lost":
       return s.phase === "showing"
-        ? { ...s, phase: "seeking", wait: false }
+        ? { ...s, phase: "seeking", wait: !s.tour?.overview }
         : s;
     case "jump":
       return a.to > s.index && a.to < count(s)

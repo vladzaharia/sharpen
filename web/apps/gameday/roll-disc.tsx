@@ -27,6 +27,7 @@ export const nextAction = (status: Mark, runningLate = false) => {
  * A player who is running late and not yet marked shows Late as a suggestion.
  */
 export function RollDisc({
+  arrival,
   name,
   number,
   status,
@@ -35,6 +36,7 @@ export function RollDisc({
   describedBy,
   onTap,
 }: {
+  arrival?: boolean;
   name: string;
   number: string | null | undefined;
   status: Mark;
@@ -49,6 +51,7 @@ export function RollDisc({
   return (
     <button
       type="button"
+      data-tour={arrival ? "gd-roll-status" : undefined}
       className={`roll-disc roll-disc--${sync}${suggest ? " roll-disc--suggest" : ""}`}
       aria-label={label}
       aria-describedby={describedBy}

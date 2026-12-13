@@ -3,9 +3,10 @@ import fs from "node:fs/promises";
 import { chromium } from "playwright";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
+import { button, chooseTour } from "./tours/harness.mjs";
 
 // Runs the Sharpening tour as an administrator: the offer on Sessions, Not now (recorded, not
-// offered again), the header Tour button, every step through to the Settings menu, a version bump
+// offered again), the active app’s Tours picker, every step through to the Settings menu, a version bump
 // that offers it again, and a person whose settings pages are closed to them.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -59,6 +60,27 @@ try {
               name: "Harbor Hockey",
               ...administrator,
               icon: serverIcon,
+            },
+          ],
+        },
+      }),
+    );
+    await page.route(`${origin}/api/apps**`, (route) =>
+      route.fulfill({
+        json: {
+          apps: [
+            {
+              id: "dashboard",
+              route: "/dashboard",
+              embedded: "browser",
+              servers: [
+                {
+                  guildId: "100000000000000009",
+                  name: "Harbor Hockey",
+                  icon: serverIcon,
+                  context: "",
+                },
+              ],
             },
           ],
         },
@@ -235,7 +257,8 @@ try {
     const shot = (label) =>
       page.screenshot({ path: `${output}/tour-${label}-${name}.png` });
     const offer = page.getByRole("dialog", {
-      name: "Take the Sharpening tour?",
+      name: "Manage sharpening",
+      exact: true,
     });
     const card = (title) =>
       page
@@ -271,16 +294,22 @@ try {
         );
       }, selector);
     };
-    // Teams comes first, even for an administrator who lands on Sessions.
+    // Both jobs are new. Only the one belonging to the current page may appear.
     const teamsOffer = page.getByRole("dialog", {
-      name: "Take the Teams tour?",
+      name: "Manage teams",
+      exact: true,
     });
     await page.goto(`${origin}/sessions`);
+    await offer.waitFor();
+    assert.equal(await teamsOffer.count(), 0);
+    assert.equal(await offer.getAttribute("data-anchor"), "sessions-schedule");
+    assert.deepEqual(writes, []);
+    await page.goto(`${origin}/teams`);
     await teamsOffer.waitFor();
     assert.equal(await offer.count(), 0, "one offer at a time");
     await shot("offer-teams");
     await teamsOffer
-      .getByRole("button", { name: "Start", exact: true })
+      .getByRole("button", { name: "Start tour", exact: true })
       .click();
     await card("Add a team").waitFor();
     await shot("teams-step-1");
@@ -331,11 +360,13 @@ try {
     await offer.waitFor();
     await page.getByText("Sunday team game").first().waitFor();
     assert.equal(
-      await page.evaluate(
-        () => document.getElementById("main")?.lastElementChild?.className,
-      ),
-      "coach-slot",
-      "the offer is the last thing on the page",
+      await offer.evaluate((el) => getComputedStyle(el.parentElement).position),
+      "fixed",
+    );
+    assert.equal(
+      await offer.evaluate((el) => el.contains(document.activeElement)),
+      false,
+      "invitation keeps the existing focus",
     );
     await shot("offer");
     assert.equal(
@@ -343,15 +374,21 @@ try {
       0,
       "the offer has no spotlight",
     );
+    const dismissed = page.waitForRequest(
+      (req) =>
+        req.method() === "POST" &&
+        req.url().includes("/api/tours") &&
+        req.postDataJSON().status === "dismissed",
+    );
     await offer.getByRole("button", { name: "Not now", exact: true }).click();
+    await dismissed;
     await offer.waitFor({ state: "detached" });
-    while (!writes.length) await page.waitForTimeout(50);
     assert.deepEqual(
       writes.map((w) => [w.tour, w.status]),
       [["sharpening-manage", "dismissed"]],
     );
     await page.reload();
-    await page.getByRole("button", { name: "More actions" }).waitFor();
+    await button(page, "Import").waitFor();
     assert.equal(
       await offer.count(),
       0,
@@ -370,7 +407,9 @@ try {
     };
     await page.reload();
     await offer.waitFor();
-    await offer.getByRole("button", { name: "Start", exact: true }).click();
+    await offer
+      .getByRole("button", { name: "Start tour", exact: true })
+      .click();
 
     const titles = [
       "Schedule a session",
@@ -381,10 +420,20 @@ try {
       "Requests",
       "Sharpening settings",
     ];
+    const completed = page.waitForRequest(
+      (req) =>
+        req.method() === "POST" &&
+        req.url().includes("/api/tours") &&
+        req.postDataJSON().status === "done",
+    );
     for (const [index, title] of titles.entries()) {
       await card(title).waitFor();
       if (title === "Sharpening settings")
         await settingsTarget("sharpening", "booking");
+      await page.waitForFunction(
+        (title) => document.activeElement?.textContent === title,
+        title,
+      );
       if (index === 0 || index === 3 || index === 6)
         await shot(`step-${index + 1}`);
       assert.equal(
@@ -403,27 +452,50 @@ try {
         .click();
     }
     await page.locator(".coach").waitFor({ state: "detached" });
-    while (writes.at(-1)?.status !== "done") await page.waitForTimeout(50);
+    await completed;
 
-    // The page menu's Tour item starts it again.
-    await page.goto(`${origin}/sessions`);
-    await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Tour", exact: true }).waitFor();
-    await shot("sessions-menu");
-    await page.getByRole("menuitem", { name: "Tour", exact: true }).click();
-    await card("Schedule a session").waitFor();
-    await page.keyboard.press("Escape");
-    await page.locator(".coach").waitFor({ state: "detached" });
-
-    // Teams starts its tour from the page menu too.
-    await page.goto(`${origin}/teams`);
-    await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Tour", exact: true }).waitFor();
-    await shot("teams-menu");
-    await page.getByRole("menuitem", { name: "Tour", exact: true }).click();
-    await page.locator(".coach").waitFor();
-    await page.keyboard.press("Escape");
-    await page.locator(".coach").waitFor({ state: "detached" });
+    // Reports has no matching anchor and never inherits a Sessions trigger.
+    stored = {};
+    await page.goto(`${origin}/sessions?view=reports`);
+    await page
+      .getByRole("heading", { name: "Reports", exact: true })
+      .first()
+      .waitFor();
+    assert.equal(await page.locator(".coach").count(), 0);
+    assert.equal(await button(page, "Tour").count(), 0);
+    // The current app offers replay. More actions stays local to its page.
+    stored = Object.fromEntries(
+      ["teams-manage", "sharpening-manage"].map((id) => [
+        id,
+        { status: "done", version: 1, step: 0, updatedAt: 1 },
+      ]),
+    );
+    for (const [path, label, heading] of [
+      ["sessions", "Manage sharpening", "Schedule a session"],
+      ["teams", "Manage teams", "Add a team"],
+    ]) {
+      await page.goto(`${origin}/${path}`);
+      if (path === "teams") {
+        await button(page, "More actions").click();
+        await page.getByRole("menu").waitFor();
+        assert.equal(
+          await page
+            .getByRole("menuitem", { name: "Tour", exact: true })
+            .count(),
+          0,
+        );
+        await page.keyboard.press("Escape");
+      } else {
+        await button(page, "Import").waitFor();
+        assert.equal(await button(page, "More actions").count(), 0);
+      }
+      const picker = await chooseTour(page);
+      await shot(`${path}-menu`);
+      await button(picker, label).click();
+      await card(heading).waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator(".coach").waitFor({ state: "detached" });
+    }
     console.log(`${name}: sharpening tour passed`);
     await context.close();
   }

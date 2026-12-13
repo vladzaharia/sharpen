@@ -1,6 +1,7 @@
 // Calendar, game details, team announcements, linked gatherings, score and tour.
 import { calendarIcePayload } from "../player-checks/fixture.mjs";
-import { guildId, pinned, wanted } from "./common.mjs";
+import { chooseTour, mockTours } from "../tours/harness.mjs";
+import { guildId, origin, pinned, wanted } from "./common.mjs";
 import {
   announcementText,
   button,
@@ -179,7 +180,9 @@ export async function run(kinds) {
       g.announcements = [];
     },
     async ({ page, go, shot }) => {
+      await mockTours(page, origin, ["gameday-captain"]);
       await go();
+      await chooseTour(page, "Run a game");
       const coach = page.locator(".coach");
       await coach.getByText("1 of 7", { exact: true }).waitFor();
       await button(coach, "Next").waitFor();

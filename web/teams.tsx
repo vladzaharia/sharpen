@@ -45,6 +45,7 @@ import {
   teamBadges,
   useLinkAction,
 } from "./team-links";
+import { useTourPlan } from "./tour/context";
 import {
   type BadgeState,
   Button,
@@ -263,6 +264,17 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
     ...rank(data.setup?.alternateRoleId),
   ];
   const stats = data.manager && data.teamModule && moduleOn(scope, "team");
+  useTourPlan(
+    "officeTeam",
+    stats
+      ? {
+          subject: data.teams.length ? "existing" : "first",
+          steps: data.teams.length
+            ? ["office-team-roles", "office-team-ranks"]
+            : ["teams-add", "office-team-name", "office-team-color"],
+        }
+      : { steps: [] },
+  );
   const route = scopedSearch(search, guild);
   return (
     <div className="office-teams">
@@ -516,7 +528,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                           variant="secondary"
                           data-tour={
                             linkPrimary === "roles"
-                              ? "office-team-roles"
+                              ? "office-link-team-roles"
                               : "office-team-channel"
                           }
                           onClick={() => setDialog({ kind: linkPrimary, team })}
@@ -622,12 +634,12 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                 <h2>Discord</h2>
                 <RowList label="Discord" cells={{ last: true }}>
                   <ListRow
-                    tour="office-team-ranks"
                     name="Captains and alternates"
                     meta={ranks.join(" ")}
                     open={
                       <Link
                         to="/settings/$section"
+                        data-tour="office-team-ranks"
                         params={{ section: "roles" }}
                         search={route}
                       />
@@ -1177,7 +1189,11 @@ function TeamEditor({
         </div>
       )}
       <Form id="team-form" className="stack" onSubmit={(e) => void save(e)}>
-        <div className="form-grid form-grid--one">
+        <div
+          className="form-grid form-grid--one"
+          data-tour={team ? undefined : "office-team-name"}
+          data-tour-control='[role="combobox"], input[name="name"]'
+        >
           {directory && directory.teams.length > 0 && (
             <SelectField
               label="Name"
@@ -1369,6 +1385,7 @@ function TeamEditor({
           <Field label="Color" suffix={color}>
             <input
               type="color"
+              data-tour={team ? undefined : "office-team-color"}
               disabled={busy}
               value={color}
               onChange={(e) => setColor(e.target.value)}
