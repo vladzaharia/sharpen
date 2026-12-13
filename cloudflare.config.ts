@@ -1,4 +1,5 @@
 import { bindings, defineConfig, exports } from "cf/config";
+import { GUIDE_MEDIA } from "./src/guide-media.ts";
 
 export default defineConfig({
   worker: {
@@ -31,6 +32,7 @@ export default defineConfig({
         "/apple-touch-icon-precomposed.png",
         "/robots.txt",
         "/sitemap.xml",
+        ...GUIDE_MEDIA,
       ],
     },
     exports: {
