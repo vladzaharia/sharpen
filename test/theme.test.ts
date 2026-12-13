@@ -5,7 +5,9 @@ import {
   contrast,
   isTheme,
   palette,
+  readTheme,
   themeColor,
+  themeCookie,
 } from "../src/core/theme";
 
 describe("product colors", () => {
@@ -116,6 +118,41 @@ describe("product colors", () => {
         ).toBeGreaterThanOrEqual(3);
         expect(contrast("#f3f7f8", surface), fill).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  });
+});
+
+describe("device theme preference", () => {
+  it("shares one validated choice among app hosts", () => {
+    const url = new URL("https://stride.sharpen.here/?guild=23&team=42");
+    const encoded = themeCookie("team", url);
+    expect(encoded).toBe(
+      "sharpen_theme=team; Domain=sharpen.here; Path=/; Max-Age=31536000; Secure; SameSite=Lax",
+    );
+    expect(readTheme("viewer=other; sharpen_theme=team; user=21")).toBe("team");
+    expect(
+      readTheme(themeCookie("teal", new URL("http://127.0.0.1:8886"))),
+    ).toBe("teal");
+    expect(themeCookie("teal", new URL("http://127.0.0.1:8886"))).not.toContain(
+      "Domain=",
+    );
+    expect(
+      themeCookie("lime", new URL("http://rally.sharpen.localhost:8886")),
+    ).toContain("Domain=sharpen.localhost;");
+  });
+
+  it("falls back safely on unknown, empty and ambiguous values", () => {
+    for (const value of [
+      null,
+      "",
+      "sharpen_theme=",
+      "xsharpen_theme=team",
+      "sharpen_theme=TEAL",
+      "sharpen_theme=%23abcd00",
+      "sharpen_theme=team; sharpen_theme=teal",
+      "sharpen_theme=constructor",
+    ]) {
+      expect(readTheme(value)).toBe("app");
     }
   });
 });

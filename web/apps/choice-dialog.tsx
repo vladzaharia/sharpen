@@ -97,7 +97,7 @@ export function ChoiceDialog({
     return focusAfterDialog(
       () =>
         panel.querySelector<HTMLElement>(
-          '[aria-current], [aria-pressed="true"]',
+          '[aria-current], [aria-pressed="true"], input[type="radio"]:checked',
         ) ??
         panel.querySelector<HTMLElement>(
           "li a, li button, .failure button, .empty button",

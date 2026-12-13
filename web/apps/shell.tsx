@@ -12,6 +12,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -27,7 +28,7 @@ import { appHref, appsQuery, embedded, type Server } from "../client";
 import { useOwnProfilePath } from "../own-profile";
 import { accessLost } from "../query-client";
 import type { playerPaths } from "../routes";
-import { useProductTheme } from "../theme";
+import { type ProductTheme, useProductTheme } from "../theme";
 import { Empty, Failure, Pending, Sheet } from "../ui";
 import {
   MembershipActions,
@@ -38,6 +39,7 @@ import {
 import { ChoiceDialog } from "./choice-dialog";
 import { AppLinks, MyAppsLink, plainClick, useAppDirectory } from "./directory";
 import { ServerChoice, ServerLabel } from "./server-choice";
+import { ThemeButton } from "./theme-picker";
 
 export type GameBack = {
   label?: string;
@@ -256,12 +258,14 @@ const SWITCH_APPS = "Switch apps";
 
 function AppChooser({
   app,
+  theme,
   anchor,
   serverOpen,
   chooseServer,
   dismiss,
 }: {
   app: AppId;
+  theme: ProductTheme;
   anchor: RefObject<HTMLAnchorElement | null>;
   serverOpen: boolean;
   chooseServer: () => void;
@@ -270,6 +274,11 @@ function AppChooser({
   const { guild, server } = useWorkspace();
   const [selected, setSelected] = useState(guild);
   const { clubs, list, error, pendingCount } = useAppDirectory(selected);
+  const { setDifferentClub } = theme;
+  useLayoutEffect(() => {
+    setDifferentClub(selected !== guild);
+    return () => setDifferentClub(false);
+  }, [selected, guild, setDifferentClub]);
   const club = clubs.find(({ guildId }) => guildId === selected);
   const retry = useMembershipRefresh("apps", !!list && !club);
   const fallback = !list && !accessLost(error) && server && selected === guild;
@@ -287,25 +296,28 @@ function AppChooser({
         error || (list && !club) ? "retry" : club ? selected : "pending"
       }
       heading={
-        clubs.length ? (
-          <ServerChoice
-            selected={club}
-            servers={clubs}
-            onChange={setSelected}
-            chooser={{
-              anchor,
-              open: serverOpen,
-              show: chooseServer,
-              close: dismiss,
-            }}
-          />
-        ) : fallback ? (
-          <ServerLabel
-            server={{ name: server.name, icon: server.icon ?? null }}
-          />
-        ) : (
-          <h1>{SWITCH_APPS}</h1>
-        )
+        <>
+          {clubs.length ? (
+            <ServerChoice
+              selected={club}
+              servers={clubs}
+              onChange={setSelected}
+              chooser={{
+                anchor,
+                open: serverOpen,
+                show: chooseServer,
+                close: dismiss,
+              }}
+            />
+          ) : fallback ? (
+            <ServerLabel
+              server={{ name: server.name, icon: server.icon ?? null }}
+            />
+          ) : (
+            <h1>{SWITCH_APPS}</h1>
+          )}
+          <ThemeButton theme={theme} />
+        </>
       }
     >
       {error ? (
@@ -341,7 +353,7 @@ function AppChooser({
   );
 }
 
-function AppSwitcher({ app }: { app: AppId }) {
+function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const anchor = useRef<HTMLAnchorElement>(null);
@@ -350,6 +362,18 @@ function AppSwitcher({ app }: { app: AppId }) {
   const layer = useLocation({
     select: (location) => location.state.appChooser,
   });
+  // Done dismisses both the picker and chooser. When both native dialogs
+  // close together the browser can lose the return target of the inner one.
+  const hadChooser = useRef(false);
+  useLayoutEffect(() => {
+    if (
+      !layer &&
+      hadChooser.current &&
+      document.activeElement === document.body
+    )
+      anchor.current?.focus({ preventScroll: true });
+    hadChooser.current = !!layer;
+  }, [layer]);
   // Leave the task URL and its filters untouched. Back dismisses one chooser at a time.
   const show = (next: "apps" | "server") =>
     void router.navigate({
@@ -385,6 +409,7 @@ function AppSwitcher({ app }: { app: AppId }) {
         <AppChooser
           key={guild}
           app={app}
+          theme={theme}
           anchor={anchor}
           serverOpen={layer === "server"}
           chooseServer={() => show("server")}
@@ -440,7 +465,7 @@ export function AppHeader({
           grant.teams?.some((team) => team.id === id),
         )
       : (themeTeams ?? teams);
-  useProductTheme(
+  const theme = useProductTheme(
     app,
     grant ? activeTeamColor(eligible, themeTeamId) : undefined,
   );
@@ -470,7 +495,7 @@ export function AppHeader({
           <AppMark app={app} />
         </span>
       ) : (
-        <AppSwitcher app={app} />
+        <AppSwitcher app={app} theme={theme} />
       )}
       {nav}
       {context !== undefined ? (
@@ -492,6 +517,7 @@ export function AppHeader({
         </>
       )}
       {children}
+      {app === "launcher" && <ThemeButton theme={theme} />}
       {identity && <div className="app-identity">{identity}</div>}
     </header>
   );

@@ -697,6 +697,15 @@
     background: var(--segment-active);
     color: var(--ink);
   }
+  @media screen {
+    :root[data-dark-fill]
+      .segmented
+      > .button[aria-pressed="true"]:not(:disabled) {
+      background: var(--primary);
+      color: var(--primary-ink);
+      border-color: var(--primary-edge);
+    }
+  }
   :where(.segmented) > .button:focus-visible {
     outline-offset: 0;
   }
@@ -2391,8 +2400,9 @@
     min-block-size: calc(var(--choice-row) + 6px);
     padding-inline-start: 6px;
   }
-  .choice-heading h1 {
+  .choice-heading :is(h1, h2) {
     font-size: 1.75rem;
+    overflow-wrap: anywhere;
   }
   .choice-heading .server-switch {
     display: flex;
@@ -2404,6 +2414,145 @@
     border: none;
     background: none;
     border-radius: var(--radius);
+  }
+  .theme-trigger.button {
+    flex: none;
+    padding-inline: 6px;
+    gap: 6px;
+    color: var(--accent);
+  }
+  .choice-heading:has(.theme-trigger) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 4px;
+    min-block-size: max(calc(var(--choice-row) + 6px), 2.8rem);
+  }
+  .choice-heading .server-current > :last-child {
+    line-height: 1.2;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .choice-heading .server-switch {
+    justify-self: start;
+    max-inline-size: 100%;
+  }
+  .choice-heading :is(.server-switch, .server-current) {
+    font-size: var(--text-md);
+  }
+  @container chooser (inline-size < 16rem) {
+    .choice-heading:has(.theme-trigger) {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 4px;
+      padding-block: 6px;
+    }
+    .choice-heading .theme-trigger {
+      grid-row: 2;
+      grid-column: 1 / -1;
+      justify-self: start;
+      padding-inline: 0;
+    }
+  }
+  /* Show the live page behind the picker. The chooser stays mounted so
+     the server selection, its scroll position and return target survive. */
+  .choice-dialog:has(.theme-trigger[aria-expanded="true"]) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .choice-dialog:has(.theme-form)::backdrop {
+    background: #05070966;
+  }
+  .choice-dialog:has(.theme-trigger[aria-expanded="true"])::backdrop {
+    background: transparent;
+  }
+  .theme-form {
+    padding: 0 6px 10px;
+  }
+  .theme-option {
+    inline-size: 100%;
+    background: none;
+    border: none;
+    text-align: start;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    min-block-size: max(var(--choice-row), var(--control-height));
+    padding: 8px 4px 8px 0;
+    font-weight: var(--weight-strong);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .theme-option + .theme-option {
+    border-block-start: 1px solid var(--line);
+  }
+  .theme-swatch {
+    inline-size: 26px;
+    aspect-ratio: 1;
+    background: var(--swatch);
+    border: 1px solid var(--swatch-edge);
+    border-radius: 50%;
+  }
+  .theme-form input[type="radio"] {
+    inline-size: max(20px, 1.1rem);
+    block-size: max(20px, 1.1rem);
+    border-radius: 50%;
+  }
+  .theme-form input[type="radio"]:checked:not(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  button.theme-option {
+    padding-inline: 6px;
+  }
+  button.theme-option[aria-pressed="true"] {
+    border-radius: var(--radius);
+    border-block-start-color: transparent;
+  }
+  .theme-option > svg {
+    color: var(--accent);
+  }
+  .theme-actions {
+    display: flex;
+    gap: 12px;
+    margin-block-start: 24px;
+  }
+  .theme-actions .button {
+    flex: 1 1 0;
+    padding-inline: 6px;
+  }
+  @media (min-width: 44rem) and (height > 29rem) {
+    .choice-dialog:has(.theme-form) {
+      --left: calc(100dvw - var(--size) - var(--choice-gap));
+      --top: max(70px, env(safe-area-inset-top));
+    }
+  }
+  @media (max-height: 29rem) {
+    .theme-actions {
+      margin-block-start: 10px;
+    }
+  }
+  @media (hover: hover) {
+    .theme-form .theme-option:hover {
+      color: var(--accent);
+    }
+  }
+  @media (forced-colors: active) {
+    .theme-swatch {
+      forced-color-adjust: none;
+      border-color: CanvasText;
+    }
+    .choice-dialog:has(.theme-form) {
+      border-color: CanvasText;
+    }
+  }
+  @media print {
+    .theme-trigger,
+    .choice-dialog {
+      display: none;
+    }
   }
   .choice-heading .icon-button {
     color: var(--muted);
@@ -2906,8 +3055,30 @@
     background: var(--surface);
     border-block-end: 1px solid var(--line);
   }
+  .wardrobe .site-top:has(.theme-trigger) {
+    container: app-header / inline-size;
+  }
+  .wardrobe .site-top:has(.theme-trigger),
   .launcher-screen .wardrobe .app-header {
-    flex-wrap: nowrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .wardrobe :is(.app-header, .site-top) .theme-trigger {
+    color: var(--accent);
+    grid-column: 3;
+    grid-row: 1;
+  }
+  @container app-header (inline-size < 13rem) {
+    .wardrobe .site-top .entry-server,
+    .wardrobe .app-header .app-context {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      margin-inline-start: 0;
+    }
+    .launcher-screen:has(.launcher-pending) .app-context:empty {
+      display: block;
+      min-block-size: max(var(--control-height), 2.4 * var(--text-action));
+    }
   }
   .wardrobe .app-context {
     max-inline-size: 100%;
@@ -2934,7 +3105,17 @@
     -webkit-line-clamp: 2;
     overflow: hidden;
   }
-  @container app-header (inline-size >= 17rem) {
+  @container app-header (inline-size < 24rem) {
+    .wardrobe .site-top:has(.entry-server) .site-lockup > span,
+    .wardrobe .app-wordmark > strong {
+      position: absolute;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+    }
+  }
+  @container app-header (inline-size >= 24rem) {
     .wardrobe .app-wordmark > strong {
       position: static;
       overflow: visible;
@@ -2943,6 +3124,15 @@
       block-size: auto;
       font: inherit;
       white-space: normal;
+    }
+  }
+  @container app-header (inline-size < 14rem) {
+    .wardrobe .site-lockup > span {
+      position: absolute;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
     }
   }
   .wardrobe :is(.app-wordmark, .site-lockup) > img {
@@ -2994,6 +3184,7 @@
   }
   .sweater {
     --sweater-fabric: #252a30;
+    --accent: var(--team-color);
     --yoke: var(--team-color);
     --sweater-stroke: var(--inverse);
     display: block;

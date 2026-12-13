@@ -1,3 +1,4 @@
+import { cookieDomain, hostMode } from "../hosts.ts";
 import { APP_ACCENT, APP_DEFAULT_ACCENTS, type AppId } from "./app-names.ts";
 
 export const THEMES = {
@@ -13,6 +14,38 @@ export type TeamColor = { id: string; color?: string | null };
 
 export function isTheme(value: unknown): value is Theme {
   return typeof value === "string" && Object.hasOwn(THEMES, value);
+}
+
+const PREFERENCE = "sharpen_theme";
+
+export function readTheme(cookies: string | null): Theme {
+  const matches = cookies
+    ?.split(";")
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(`${PREFERENCE}=`));
+  const value =
+    matches?.length === 1
+      ? matches[0]?.slice(PREFERENCE.length + 1)
+      : undefined;
+  return isTheme(value) ? value : "app";
+}
+
+/** One harmless choice shared by the product hosts. Never persist team
+ * identities, club details or a user's custom color. */
+export function themeCookie(choice: Theme, url: URL) {
+  const domain = cookieDomain(url.hostname);
+  const secure =
+    url.protocol === "https:" || hostMode(url.hostname) === "production";
+  return [
+    `${PREFERENCE}=${isTheme(choice) ? choice : "app"}`,
+    domain && `Domain=${domain}`,
+    "Path=/",
+    "Max-Age=31536000",
+    secure && "Secure",
+    "SameSite=Lax",
+  ]
+    .filter(Boolean)
+    .join("; ");
 }
 
 export function isColor(value: unknown): value is string {

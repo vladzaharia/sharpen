@@ -1,6 +1,7 @@
 import { base64url, hex } from "./bytes";
 import { ACCESS_ERRORS } from "./copy";
 import { type StaffGrants, staffGrants } from "./core/access";
+import { readTheme } from "./core/theme";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import {
@@ -652,6 +653,7 @@ export async function accessPage(
     next,
     session?.csrf,
     new URL(request.url).origin,
+    readTheme(request.headers.get("Cookie")),
   );
 }
 async function formLogout(request: Request, env: Env): Promise<Response> {
@@ -708,6 +710,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       signInDestination(url.searchParams),
       undefined,
       url.origin,
+      readTheme(request.headers.get("Cookie")),
     );
   if (url.pathname === "/auth/discord") {
     const verifier = randomToken();
