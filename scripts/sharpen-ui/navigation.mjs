@@ -35,8 +35,10 @@ async function checkDialogs(page) {
     .getByText("Wear dark jerseys.", { exact: true })
     .waitFor();
   await button(page, "Close").click();
+  await focused(page, button(page, "Preview"));
   await button(page, "Reset note").click();
   await button(page, "Reset").click();
+  await focused(page, button(page, "Reset note"));
   await page
     .getByText("Bring light and dark jerseys.", { exact: true })
     .waitFor();

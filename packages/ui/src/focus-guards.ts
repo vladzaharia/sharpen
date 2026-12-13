@@ -26,3 +26,33 @@ export function nameFocusGuards(
     }
   });
 }
+
+// A pointer press on a button need not move focus (notably in WebKit).
+// Keep that opener only for a layer mounted by this activation. Keyboard
+// openings already have Base UI's previously focused element.
+let pressed: HTMLElement | undefined;
+export function trackLayerOpener() {
+  const remember = (event: MouseEvent) => {
+    if (!event.detail || !(event.target instanceof Element)) return;
+    const trigger = event.target.closest<HTMLElement>(
+      'button, a[href], [role="button"]',
+    );
+    if (!trigger || trigger === document.activeElement) return;
+    pressed = trigger;
+    requestAnimationFrame(() => {
+      if (pressed === trigger) pressed = undefined;
+    });
+  };
+  document.addEventListener("click", remember, true);
+  return () => {
+    document.removeEventListener("click", remember, true);
+    pressed = undefined;
+  };
+}
+
+export function layerOpener() {
+  const trigger = pressed;
+  if (!trigger) return;
+  return () =>
+    trigger.isConnected && !trigger.matches(":disabled") ? trigger : true;
+}
