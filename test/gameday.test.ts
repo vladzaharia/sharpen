@@ -6,6 +6,8 @@ import {
 } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
+import { originOf } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Actor } from "../src/settings";
 import { applyDisciplineAction } from "../src/team/discipline";
 import {
@@ -885,7 +887,12 @@ describe("/api/gameday", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
     });
-  const call = async (path: string, body?: Record<string, unknown>) => {
+  const call = async (
+    path: string,
+    body?: Record<string, unknown>,
+    origin = "https://sharpen.example",
+    token = csrf,
+  ) => {
     const cookie = sessionCookie(
       await signCookie(
         { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
@@ -893,17 +900,63 @@ describe("/api/gameday", () => {
       ),
     );
     const join = path.includes("?") ? "&" : "?";
-    return SELF.fetch(`https://sharpen.example${path}${join}guild=${guildId}`, {
+    return SELF.fetch(`${origin}${path}${join}guild=${guildId}`, {
       method: body ? "POST" : "GET",
       headers: {
         Cookie: cookie,
-        Origin: "https://sharpen.example",
+        Origin: origin,
         "Content-Type": "application/json",
-        "X-CSRF-Token": csrf,
+        "X-CSRF-Token": token,
       },
       body: body && JSON.stringify(body),
     });
   };
+
+  it("dismisses only for the signed-in account on either host and rechecks live access on replay", async () => {
+    mockDiscord([teamRole, captainRole]);
+    await seed();
+    const gameId = await game(nowSeconds() + HOUR);
+    const announcementId = crypto.randomUUID();
+    const target = { team: "t1", gameId };
+    await workshop().gamedayEventAction(captain, {
+      ...target,
+      action: "announcement-add",
+      requestId: announcementId,
+      text: "Side door",
+    });
+    const path = "/api/announcements/dismiss";
+    const body = {
+      ...target,
+      announcementId,
+      expectedVersion: 1,
+      actorId: captain.id,
+      personId: "cap",
+    };
+    const stride = originOf(CANONICAL_ORIGIN, "player");
+    const rally = originOf(CANONICAL_ORIGIN, "gameday");
+    expect(
+      (
+        await SELF.fetch(`${stride}${path}?guild=${guildId}`, {
+          method: "POST",
+        })
+      ).status,
+    ).toBe(401);
+    expect((await call(path, body, stride, "another-session")).status).toBe(
+      403,
+    );
+    expect(await rows("announcement_dismissals")).toEqual([]);
+    for (const host of [stride, rally])
+      expect(await (await call(path, body, host)).json()).toEqual({
+        dismissed: true,
+      });
+    expect(await rows("announcement_dismissals")).toEqual([
+      { announcement_id: announcementId, discord_id: userId, version: 1 },
+    ]);
+    mockDiscord([]);
+    expect(await (await call(path, body, rally)).json()).toEqual({
+      dismissed: false,
+    });
+  });
 
   it("returns the shared refusal while Teams is off and leaves sharpening alone", async () => {
     vi.setSystemTime(Date.now() + 61_000);

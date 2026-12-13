@@ -1,7 +1,11 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
-import { type GameAnnouncement, gameAnnouncements } from "./announcements";
+import {
+  dismissedAnnouncements,
+  type GameAnnouncement,
+  gameAnnouncements,
+} from "./announcements";
 import { lastGoalieOut, seated, shownAnswers } from "./availability";
 import { recountGame, todayIn } from "./discipline";
 import { openWarningRows } from "./discipline-record";
@@ -68,7 +72,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *
  * Routes (session cookie, same guild gate as /api/team/*):
  *   GET  /api/gameday/today        the current game of each team the caller is Captain or Alternate of
- *   GET  /api/gameday/game?id&since   one game, or {unchanged, revision, now} when `since` is current
+ *   GET  /api/gameday/game?id&since   one game, or {unchanged, revision, now, dismissedAnnouncements?} when `since` is current
  *   GET  /api/gameday/calendar?team&from&to    one team’s fixtures in a bounded range of inclusive club dates
  *   GET  /api/gameday/home?team    one team's Home: today's game, upcoming with standing, called off, played, attention (gameday-home.ts)
  *   GET  /api/gameday/players?team one team's players by position (gameday-home.ts)
@@ -1223,6 +1227,7 @@ export function gamedaySnapshot(
   zone: string,
   now: number,
   links?: GamedayLinks,
+  actorId?: string,
 ) {
   const game = sql
     .exec<
@@ -1297,7 +1302,7 @@ export function gamedaySnapshot(
     events: eventsWithAnswers(sql, gameEvents(sql, game.team_id, game.id)).map(
       ({ event, counts }) => ({ ...event, counts }),
     ),
-    announcements: gameAnnouncements(sql, game.team_id, game.id),
+    announcements: gameAnnouncements(sql, game.team_id, game.id, { actorId }),
     team: team
       ? {
           ...team,
@@ -1479,14 +1484,41 @@ export function gamedayGame(
   zone: string,
   now: number,
   links?: GamedayLinks,
-): GamedaySnapshot | { unchanged: true; revision: number; now: number } | null {
+):
+  | GamedaySnapshot
+  | {
+      unchanged: true;
+      revision: number;
+      now: number;
+      dismissedAnnouncements?: ReturnType<typeof dismissedAnnouncements>;
+    }
+  | null {
   const game = findGame(sql, gameId);
   if (!game) throw unseenGame();
   gamedayTeam(sql, caller, game.team_id);
   if (game.archived_at !== null) return null;
-  if (since !== null && since === game.gameday_revision)
-    return { unchanged: true, revision: game.gameday_revision, now };
-  const snapshot = gamedaySnapshot(sql, gameId, zone, now, links);
+  if (since !== null && since === game.gameday_revision) {
+    const dismissed = dismissedAnnouncements(
+      sql,
+      game.team_id,
+      game.id,
+      caller.discordId,
+    );
+    return {
+      unchanged: true,
+      revision: game.gameday_revision,
+      now,
+      ...(dismissed.length && { dismissedAnnouncements: dismissed }),
+    };
+  }
+  const snapshot = gamedaySnapshot(
+    sql,
+    gameId,
+    zone,
+    now,
+    links,
+    caller.discordId,
+  );
   const information = gameInformation(sql, game);
   if (game.status !== "final" && game.status !== "forfeit")
     return { ...snapshot, information };
@@ -1620,7 +1652,7 @@ export function gamedayToday(
   const games = teams
     .map((teamId) => currentGame(sql, teamId, now, zone))
     .filter((id) => id !== null)
-    .map((id) => gamedaySnapshot(sql, id, zone, now, links))
+    .map((id) => gamedaySnapshot(sql, id, zone, now, links, caller.discordId))
     .sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id));
   const calledOff = teams
     .flatMap((teamId) =>
@@ -1634,7 +1666,9 @@ export function gamedayToday(
         )
         .toArray(),
     )
-    .map((row) => gamedaySnapshot(sql, row.id, zone, now, links))
+    .map((row) =>
+      gamedaySnapshot(sql, row.id, zone, now, links, caller.discordId),
+    )
     .sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id))
     .slice(0, CALLED_OFF_LIMIT);
   return {

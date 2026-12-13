@@ -9,6 +9,7 @@ import {
   pinned,
   sizes,
   wanted,
+  westEntrance,
 } from "./common.mjs";
 
 export let shared;
@@ -63,18 +64,8 @@ export const draft = () => ({
   published: null,
 });
 
-export const announcementText =
-  "Use the west entrance. The lobby doors are locked.";
-const announcement = {
-  id: "n1",
-  gameId: "g1",
-  text: announcementText,
-  by: "Nik",
-  audience: "team",
-  createdAt: pinned - 600,
-  updatedAt: pinned - 600,
-  version: 1,
-};
+const announcement = westEntrance("g1");
+export const announcementText = announcement.text;
 const replies = players.slice(0, 7).map(({ id, name, number }, i) => ({
   personId: id,
   name,

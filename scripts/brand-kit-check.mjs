@@ -279,6 +279,38 @@ function Section() {
         "12–10",
         "11:11",
       ]);
+      assert.ok(
+        await page.$$eval(".kit .nr-seg", async (readings) => {
+          const face = "Sharpen Clock";
+          const fonts = await document.fonts.load(
+            `36px "${face}"`,
+            "0123456789:–",
+          );
+          const pen = document.createElement("canvas").getContext("2d");
+          // Canvas uses a case-sensitive enum. Computed CSS lowercases it.
+          pen.textRendering = "geometricPrecision";
+          return (
+            fonts.length > 0 &&
+            readings.every((node) => {
+              const style = getComputedStyle(node);
+              const suffix = node.querySelector("small");
+              pen.font = `${style.fontSize} ${style.fontFamily}`;
+              const width = pen.measureText(node.firstChild.textContent).width;
+              const digits = document.createRange();
+              digits.selectNodeContents(node.firstChild);
+              const column = Number.parseFloat(style.gridTemplateColumns);
+              return (
+                style.fontFamily.includes(face) &&
+                (!suffix ||
+                  !getComputedStyle(suffix).fontFamily.includes(face)) &&
+                Math.abs(width - column) < 1 &&
+                Math.abs(digits.getBoundingClientRect().width - column) < 1
+              );
+            })
+          );
+        }),
+        "Clock digits fit their reserved space and AM/PM stays in the display face",
+      );
       const counts = page.locator("[data-section=data] .nr-headcount");
       assert.deepEqual(await counts.first().locator("li").allTextContents(), [
         "In 12",

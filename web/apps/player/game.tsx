@@ -635,6 +635,7 @@ function GameBody({
   const extras =
     team &&
     data.hero.game.id === row.id &&
+    data.hero.game.teamId === row.teamId &&
     (!!data.hero.announcements?.length || !!data.hero.events?.length);
   const report = final && team ? gameReport(data, me.data) : null;
   const published = !cancelled && lineup && (
@@ -675,7 +676,7 @@ function GameBody({
                 ) : (
                   team && <MyBar data={data} />
                 ))}
-              {extras && <GameExtras hero={data.hero} now={now} />}
+              {extras && <GameExtras read={data} hero={data.hero} now={now} />}
               {lineupFirst && published}
               {repliesFirst && replies}
               {report?.highlights}

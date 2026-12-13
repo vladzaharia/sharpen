@@ -431,7 +431,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
               {rows([featured])}
             </ul>
           )}
-          {hero && <GameExtras hero={hero} now={now} home />}
+          {hero && <GameExtras read={data} hero={hero} now={now} home />}
           {!hasStream && hero?.stage === "far" && (
             <Link
               className="button button--secondary"

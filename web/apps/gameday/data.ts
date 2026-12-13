@@ -10,6 +10,10 @@ import {
   type ServerClock,
   sessionClockTime,
 } from "../../session-clock";
+import {
+  type AnnouncementVersion,
+  applyDismissals,
+} from "../announcement-notices";
 import type { CalendarRange } from "../calendar/model";
 import { applyPoll, type Game, type Today, type Viewer } from "./ops";
 
@@ -221,6 +225,7 @@ export function useGameRead(
         | Game
         | {
             unchanged: true;
+            dismissedAnnouncements?: AnnouncementVersion[];
             revision: number;
             now: number;
             csrf: string;
@@ -239,9 +244,23 @@ export function useGameRead(
       const before = client.getQueryData<Game>(key);
       if ("unchanged" in next) {
         // A cleared session must never restore the previous viewer's snapshot.
-        if (!before || before.viewer.discordId !== next.viewer.discordId)
+        if (
+          !before ||
+          before.viewer.discordId !== next.viewer.discordId ||
+          before.viewer.personId !== next.viewer.personId ||
+          before.id !== id ||
+          before.guildId !== guild
+        )
           throw new ApiError("Couldn’t load the game.", 409);
-        const game = { ...before, csrf: next.csrf, viewer: next.viewer };
+        const game = {
+          ...before,
+          csrf: next.csrf,
+          viewer: next.viewer,
+          announcements: applyDismissals(
+            before.announcements,
+            next.dismissedAnnouncements,
+          ),
+        };
         // An old Worker may omit the time. Never stamp a cached snapshot again.
         return Number.isFinite(next.now)
           ? stamp({ ...game, now: next.now })

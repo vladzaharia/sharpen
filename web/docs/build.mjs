@@ -50,7 +50,6 @@ const GROUPS = [
   ["captain", "Captains and Alternates"],
   ["player", "Players"],
   ["sharpeners", "Sharpeners"],
-  ["reference", "Reference"],
   ["development", "Development"],
 ];
 const GROUP_NAMES = new Map(GROUPS);
@@ -119,6 +118,7 @@ function readPage(file) {
     file,
     path: urlOf(file),
     title: meta.title,
+    aliases: meta.aliases,
     description: meta.description,
     group: meta.group,
     order,

@@ -1,5 +1,17 @@
 @layer tokens, base, components, layout, features, print;
 
+@font-face {
+  font-family: "Sharpen Clock";
+  src: url("/fonts/sharpen-clock-blade.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sharpen Clock Plain";
+  src: url("/fonts/sharpen-clock.woff2") format("woff2");
+  font-display: swap;
+}
+
 /* Steps track tokens for Lineup, Roll call and Wrap-up. A track is a bar along the top of each step: off, on, and the step in progress. */
 @layer tokens {
   :root {
@@ -18,24 +30,46 @@
 
 @layer components {
   .nr-seg {
-    display: inline-block;
+    display: inline-grid;
+    align-items: baseline;
+    text-align: center;
     font:
-      850 var(--reading, clamp(2rem, 1rem + 12cqi, 3.25rem)) / 1
+      400 min(var(--reading, clamp(2rem, 1rem + 12cqi, 3.25rem)), 23vi) / 1
+      "Sharpen Clock",
+      "Sharpen Clock Plain",
       var(--font-display);
-    font-stretch: 76%;
-    letter-spacing: -0.025em;
-    word-spacing: var(--display-word-space);
+    letter-spacing: normal;
+    word-spacing: normal;
+    /* Preserve fractional advances. Rounding each Linux glyph separately
+       can push a five-character score outside its reserved column. */
+    text-rendering: geometricPrecision;
     font-variant-numeric: tabular-nums;
-    color: inherit;
+    font-feature-settings: var(--clock-feature, normal);
+    font-palette: inherit;
+    /* The selected stroke follows the theme. The light font palette uses
+       black for the remaining strokes and needs a darker accent. */
+    color: light-dark(
+      color-mix(in srgb, var(--accent) 45%, black),
+      var(--accent)
+    );
     white-space: nowrap;
+  }
+  /* Forced colors can suppress color fonts. Keep the same glyph advances. */
+  @media print, (forced-colors: active) {
+    .nr-seg {
+      font-family: "Sharpen Clock Plain", var(--font-display);
+      color: CanvasText;
+    }
   }
   .nr-seg--compact {
     --reading: 2rem;
   }
   .nr-seg small {
-    font-size: max(0.34em, 0.75rem);
-    letter-spacing: -0.04em;
-    margin-inline-start: 0.16em;
+    color: light-dark(#101214, var(--ink));
+    font: var(--display-weight) max(0.36em, 0.75rem) / 1 var(--font-display);
+    font-stretch: var(--display-width);
+    letter-spacing: -0.024em;
+    margin-inline-start: 0.28em;
   }
 
   .nr-headcount {

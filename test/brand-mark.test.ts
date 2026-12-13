@@ -4,7 +4,11 @@ import source from "../assets/brand/four-reverse.svg?raw";
 import icon from "../assets/icon.svg?raw";
 import hone from "../assets/interface/hone.svg?raw";
 import slotCut from "../assets/interface/slot-cut.svg?raw";
+import slotLock from "../assets/interface/slot-lock.svg?raw";
 import index from "../index.html?raw";
+import authTab from "../public/app-icons/auth/favicon.svg?raw";
+import authInk from "../public/app-icons/auth/ink.svg?raw";
+import authSnow from "../public/app-icons/auth/snow.svg?raw";
 import honeSwitch from "../public/app-icons/gameday/hone-mono.svg?raw";
 import favicon from "../public/app-icons/launcher/favicon.svg?raw";
 import ink from "../public/app-icons/launcher/ink.svg?raw";
@@ -23,7 +27,12 @@ import {
 import { TEAL } from "../src/core/theme";
 import labelIcon from "../src/label-icon.json";
 import { qrSvg } from "../src/labels";
-import { signedInPage, signInPage } from "../src/web-routes";
+import {
+  accessError,
+  errorPage,
+  signedInPage,
+  signInPage,
+} from "../src/web-routes";
 import bot from "../web/bot.html?raw";
 import emojis from "../web/emojis.html?raw";
 import privacy from "../web/privacy.html?raw";
@@ -61,23 +70,30 @@ describe("brand mark", () => {
     expect(d.length).toBeGreaterThan(0);
     for (const path of d) expect(body).toContain(path);
   });
-  it("Home, sign-in and Account use the app icons even for saved shortcuts", async () => {
+  it("keeps Home and Auth distinct on the page, in tabs and on saved shortcuts", async () => {
     const account = signedInPage(
       { id: "1", name: "Alex", csrf: "test" },
       "https://sharpen.example",
     );
-    for (const html of [
-      index,
-      await signInPage().text(),
-      await account.text(),
-    ]) {
-      expect(html).toContain(`src="${interfaceMarkPath("launcher", "snow")}"`);
-      expect(html).toContain('href="/app-icons/launcher/favicon.svg"');
-      expect(html).toContain('href="/app-icons/launcher/16.png"');
-      expect(html).toContain('href="/app-icons/launcher/32.png"');
+    for (const [app, html] of [
+      ["launcher", index],
+      ["auth", await signInPage().text()],
+      ["auth", await account.text()],
+      ["auth", await accessError("expired", 401).text()],
+      ["auth", await errorPage().text()],
+    ] as const) {
+      expect(html).toContain(`src="${interfaceMarkPath(app, "snow")}"`);
+      expect(html).toContain(`href="/app-icons/${app}/favicon.svg"`);
+      expect(html).toContain(`href="/app-icons/${app}/16.png"`);
+      expect(html).toContain(`href="/app-icons/${app}/32.png"`);
       expect(html).toContain(
-        'rel="apple-touch-icon" sizes="180x180" href="/app-icons/launcher/180.png"',
+        `rel="apple-touch-icon" sizes="180x180" href="/app-icons/${app}/180.png"`,
       );
+      if (app === "auth") {
+        expect(html).toContain('data-product="auth"');
+        expect(html).toContain('<image href="/app-icons/auth/snow.svg"');
+        expect(html).not.toContain('rel="manifest"');
+      }
     }
   });
   it("the app shell uses its own theme and licensed faces", () => {
@@ -98,27 +114,35 @@ describe("brand mark", () => {
     }
     expect(html).not.toContain("<script");
   });
-  it("reserves the shared accent for Sharpen on both surfaces", () => {
+  it("shares Sharpen's two accent colors only with Front Office", () => {
     expect(APP_MARK_ACCENTS.launcher.snow).toBe(APP_ACCENT);
     expect(APP_MARK_ACCENTS.launcher.ink).toBe("#638000");
-    const marks = Object.values(APP_MARK_ACCENTS);
+    const { dashboard, ...others } = APP_MARK_ACCENTS;
+    expect(dashboard).toEqual(others.launcher);
+    const marks = Object.values(others);
     for (const variant of ["ink", "snow"] as const) {
       const accents = new Set(marks.map((mark) => mark[variant]));
       expect(accents.size).toBe(marks.length);
     }
   });
-  it("uses Slot cut for the launcher and both tab schemes", () => {
-    expect(slotCut).toContain('viewBox="0 0 16 16"');
-    expect(slotCut).toContain(`id="blade" fill="${APP_ACCENT}"`);
-    expect(snow).toBe(slotCut);
-    expect(ink).toBe(
-      slotCut
-        .replaceAll(APP_SNOW, APP_THEME)
-        .replaceAll(APP_ACCENT, APP_MARK_ACCENTS.launcher.ink),
-    );
-    const paths = slotCut.match(/ d="[^"]+"/g);
-    expect(paths).toHaveLength(2);
-    expect(favicon.match(/ d="[^"]+"/g)).toEqual(paths);
+  it("uses the original Home and Auth drawings for both tab schemes", () => {
+    for (const [app, drawing, light, dark, tab] of [
+      ["launcher", slotCut, ink, snow, favicon],
+      ["auth", slotLock, authInk, authSnow, authTab],
+    ] as const) {
+      const accent = APP_MARK_ACCENTS[app];
+      expect(drawing).toContain('viewBox="0 0 16 16"');
+      expect(drawing).toContain(`id="blade" fill="${accent.snow}"`);
+      expect(dark).toBe(drawing);
+      expect(light).toBe(
+        drawing
+          .replaceAll(APP_SNOW, APP_THEME)
+          .replaceAll(accent.snow, accent.ink),
+      );
+      const paths = drawing.match(/ d="[^"]+"/g);
+      expect(paths).toHaveLength(2);
+      expect(tab.match(/ d="[^"]+"/g)).toEqual(paths);
+    }
   });
   it("keeps Hone's three blades in one ink on the lineup switch", () => {
     expect(hone).toContain('viewBox="0 0 16 16"');

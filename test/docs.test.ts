@@ -446,6 +446,27 @@ describe("the guides under /docs", () => {
     );
   });
 
+  it("retires Words from the guides and sends old bookmarks to the index", async () => {
+    const old = "/docs/reference/words";
+    expect(paths).not.toContain(old);
+    expect(docs.index).not.toContain(old);
+    for (const [path, html] of Object.entries(pages)) {
+      expect(html, path).not.toContain("/reference/words");
+      expect(html, path).not.toContain('data-name="Reference"');
+    }
+    for (const [base, path] of [
+      [origin, old],
+      ["https://sharpen.here", old],
+      ["https://docs.sharpen.here", "/reference/words/"],
+    ] as const) {
+      const { response } = await fetchPage(`${path}?from=team`, base);
+      expect(response.status).toBe(301);
+      expect(response.headers.get("Location")).toBe(
+        new URL(publicUrl("/docs?from=team", base), base).href,
+      );
+    }
+  });
+
   it("permanently redirects old bookmarks and trailing slashes with their query", async () => {
     const base = "https://docs.sharpen.here";
     for (const host of [

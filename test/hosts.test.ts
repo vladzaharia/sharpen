@@ -1,5 +1,11 @@
-import { SELF } from "cloudflare:test";
+import {
+  createExecutionContext,
+  env,
+  SELF,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import type { Env } from "../src/env";
 import {
   cookieDomain,
   hostMode,
@@ -9,7 +15,7 @@ import {
   ownerOf,
   publicUrl,
 } from "../src/hosts";
-import { hostRedirect } from "../src/index";
+import worker, { hostRedirect } from "../src/index";
 import { dashboardPage } from "../src/web-routes";
 
 const GAME = "123e4567-e89b-42d3-a456-426614174000";
@@ -143,7 +149,14 @@ describe("hosts answer", () => {
 
   it("answers /health on every host", async () => {
     for (const host of HOSTS) {
-      const response = await get(`https://${host}/health`);
+      const ctx = createExecutionContext();
+      const response = await worker.fetch(
+        new Request(`https://${host}/health`, { redirect: "manual" }),
+        env as unknown as Env,
+        ctx,
+      );
+      // Finish the directory bootstrap before the test resets storage.
+      await waitOnExecutionContext(ctx);
       expect(response.status, host).toBe(200);
     }
   });

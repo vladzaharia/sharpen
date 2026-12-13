@@ -1,8 +1,10 @@
+import { REQUEST_OUT_OF_DATE } from "../copy";
 import {
   ANNOUNCEMENT_MISSING,
   announcementTextError,
 } from "../core/game-announcements";
 import { InputError } from "../errors";
+import type { Who } from "./games";
 import { onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
 
@@ -18,6 +20,8 @@ export type GameAnnouncement = {
   createdAt: number;
   updatedAt: number;
   version: number;
+  /** Only on a viewer's game read. The announcement stays in the list. */
+  dismissed?: boolean;
 };
 
 type Row = {
@@ -29,6 +33,7 @@ type Row = {
   created_at: number;
   updated_at: number;
   version: number;
+  dismissed: number;
 };
 
 /** Only the latest writer's current roster name may appear. Never fall back to account details. */
@@ -42,22 +47,29 @@ function author(row: Row, members: Set<string>) {
     : null;
 }
 
+// Every lookup uses the viewer's account and a live game that still belongs to the named team.
+const ACTIVE_ANNOUNCEMENTS = `FROM game_announcements a
+  JOIN games g ON g.id = a.game_id AND g.team_id = a.team_id AND g.archived_at IS NULL
+  JOIN teams t ON t.id = a.team_id AND t.archived_at IS NULL
+  LEFT JOIN announcement_dismissals d ON d.announcement_id = a.id AND d.version = a.version AND d.discord_id = ?`;
+const FOR_GAME = "WHERE a.team_id = ? AND a.game_id = ? AND a.text IS NOT NULL";
+
 /** Used only after a current roster or management grant. The game and team must still agree. */
 export function gameAnnouncements(
   sql: Sql,
   teamId: string,
   gameId: string,
-  id?: string,
+  { id, actorId }: { id?: string; actorId?: string } = {},
 ): GameAnnouncement[] {
   const rows = sql
     .exec<Row>(
-      `SELECT a.id, a.game_id, a.text, a.updated_by, p.name, a.created_at, a.updated_at, a.version
-     FROM game_announcements a
-     JOIN games g ON g.id = a.game_id AND g.team_id = a.team_id AND g.archived_at IS NULL
-     JOIN teams t ON t.id = a.team_id AND t.archived_at IS NULL
+      `SELECT a.id, a.game_id, a.text, a.updated_by, p.name, a.created_at, a.updated_at, a.version,
+             d.version IS NOT NULL AS dismissed
+     ${ACTIVE_ANNOUNCEMENTS}
      LEFT JOIN people p ON p.id = a.updated_by AND p.merged_into IS NULL
-     WHERE a.team_id = ? AND a.game_id = ? AND a.text IS NOT NULL ${id === undefined ? "" : "AND a.id = ?"}
+     ${FOR_GAME} ${id === undefined ? "" : "AND a.id = ?"}
      ORDER BY a.updated_at DESC, a.change_number DESC, a.id`,
+      actorId ?? null,
       teamId,
       gameId,
       ...(id === undefined ? [] : [id]),
@@ -74,7 +86,64 @@ export function gameAnnouncements(
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     version: row.version,
+    ...(actorId && { dismissed: Boolean(row.dismissed) }),
   }));
+}
+
+/** A personal dismissal doesn't change the team's revision. Include only this account's versions on a poll. */
+export function dismissedAnnouncements(
+  sql: Sql,
+  teamId: string,
+  gameId: string,
+  actorId: string,
+) {
+  return sql
+    .exec<{ id: string; version: number }>(
+      `SELECT a.id, a.version ${ACTIVE_ANNOUNCEMENTS} ${FOR_GAME} AND d.version IS NOT NULL`,
+      actorId,
+      teamId,
+      gameId,
+    )
+    .toArray();
+}
+
+/** Recheck access and the exact version inside the Workshop transaction, even for a retry. */
+export function dismissAnnouncement(
+  sql: Sql,
+  who: Who,
+  input: Record<string, unknown>,
+) {
+  const { team, gameId, announcementId: id, expectedVersion } = input;
+  if (
+    typeof team !== "string" ||
+    !team ||
+    typeof gameId !== "string" ||
+    !gameId ||
+    typeof id !== "string" ||
+    !id ||
+    !Number.isSafeInteger(expectedVersion)
+  )
+    throw new InputError(REQUEST_OUT_OF_DATE);
+  if (!who.access.manager && !who.rank(team)) return false;
+  const [notice] = sql
+    .exec(
+      `SELECT d.version ${ACTIVE_ANNOUNCEMENTS} ${FOR_GAME} AND a.id = ? AND a.version = ?`,
+      who.actorId,
+      team,
+      gameId,
+      id,
+      expectedVersion,
+    )
+    .toArray();
+  if (!notice) return false;
+  if (notice.version === null)
+    sql.exec(
+      "INSERT INTO announcement_dismissals (announcement_id, discord_id, version) VALUES (?, ?, ?)",
+      id,
+      who.actorId,
+      expectedVersion,
+    );
+  return true;
 }
 
 type Change =
@@ -107,7 +176,7 @@ export function changeAnnouncement(
 ) {
   const { teamId, gameId, personId } = actor;
   const { id } = change;
-  const read = () => gameAnnouncements(sql, teamId, gameId, id)[0];
+  const read = () => gameAnnouncements(sql, teamId, gameId, { id })[0];
   const before = read();
   const missing = () => new InputError(ANNOUNCEMENT_MISSING);
   if (change.action === "announcement-add") {

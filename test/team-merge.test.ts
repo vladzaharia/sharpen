@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Actor } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
+import { changeAnnouncement } from "../src/team/announcements";
 import { gameWho, type Who } from "../src/team/games";
 import {
   applyMergeAction,
@@ -1359,6 +1360,8 @@ describe("every table that names a person", () => {
   const STAYS: Record<string, string> = {
     "profiles.person_id": "the merge repoints the profile itself",
     "profiles.discord_id": "the account keeps its Discord id",
+    "announcement_dismissals.discord_id":
+      "the Discord account keeps its own dismissed announcements",
     "member_sync_seen.discord_id": "Discord id: transient member pass list",
     "people.merged_into": "the tombstone's own pointer",
     "player_merges.from_person": "the merge's own record",
@@ -1519,6 +1522,46 @@ const live = <T>(read: (sql: Sql) => T) =>
   runInDurableObject(workshop(), (_, state) => read(state.storage.sql));
 
 describe("the team action route", () => {
+  it("keeps a dismissed announcement with its Discord account through merge and unlink", async () => {
+    await liveServer();
+    await teamsState(true);
+    const id = crypto.randomUUID();
+    await live((sql) => {
+      changeAnnouncement(
+        sql,
+        { teamId: "blue", gameId: "g1", personId: "px" },
+        { action: "announcement-add", id, text: "Use the side door." },
+        NOW,
+      );
+    });
+    const viewer = actor(userId, [BLUE_ROLE]);
+    const teammate = actor(OTHER, [BLUE_ROLE]);
+    expect(
+      await workshop().dismissAnnouncement(viewer, {
+        team: "blue",
+        gameId: "g1",
+        announcementId: id,
+        expectedVersion: 1,
+      }),
+    ).toEqual({ result: { dismissed: true } });
+    // A different account can later link to the same player.
+    for (const action of [merge(), unlink, { ...merge(), discordId: OTHER }]) {
+      expect(
+        await workshop().submitTeam(boss, {
+          requestId: crypto.randomUUID(),
+          ...action,
+        }),
+      ).toHaveProperty("result.saved", true);
+      for (const reader of [viewer, teammate]) {
+        expect(
+          await workshop().player(reader, "game", { id: "g1" }),
+        ).toMatchObject({
+          hero: { announcements: [{ id, dismissed: reader.id === userId }] },
+        });
+      }
+    }
+  });
+
   it("answers a duplicate delivery from the ledger and refuses a non-manager", async () => {
     await liveServer();
     await teamsState(true);

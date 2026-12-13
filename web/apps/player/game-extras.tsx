@@ -1,6 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
+import { profileQuery } from "../../client";
 import { GameAnnouncements } from "../game-announcements";
-import type { Hero } from "./api";
+import { gameQuery, type Hero, homeQuery, type Read } from "./api";
 import { GameDetailsLink } from "./game-link";
 import { TeamEventRow } from "./shared";
 
@@ -20,20 +22,33 @@ export function linkedEvents({ game, events }: Hero) {
 
 export function GameExtras({
   hero,
+  read,
   now,
   home = false,
 }: {
   hero: Hero;
+  read: Read<unknown>;
   now: number;
   home?: boolean;
 }) {
   const { game, announcements } = hero;
+  const { guildId: guild, csrf } = read;
+  const profile = useQuery({ ...profileQuery(guild), enabled: false });
   if (game.guest) return null;
   const events = linkedEvents(hero);
   return (
     <>
       <GameAnnouncements
         gameId={game.id}
+        reader={{
+          guild,
+          team: game.teamId,
+          viewer: profile.data?.profile.discord_id ?? "",
+          csrf,
+          queryKey: home
+            ? homeQuery(guild).queryKey
+            : gameQuery(guild, game.id).queryKey,
+        }}
         announcements={announcements}
         timeZone={game.timeZone}
         now={now}

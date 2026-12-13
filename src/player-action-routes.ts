@@ -8,13 +8,14 @@ const jsonError = (error: string, status = 400, field?: string) =>
 
 const BODY_LIMIT = 400000;
 
-/** `POST /api/player/action`: every write the Player app makes, for the signed-in member only. */
+/** Player writes and the announcement dismissal shared with Rally. The session owns every write. */
 export async function playerActionRoute(
   request: Request,
   env: Env,
 ): Promise<Response | null> {
   const url = new URL(request.url);
-  if (url.pathname !== "/api/player/action") return null;
+  const dismiss = url.pathname === "/api/announcements/dismiss";
+  if (!dismiss && url.pathname !== "/api/player/action") return null;
   if (request.method !== "POST") return jsonError("Method not allowed.", 405);
   const auth = await authenticate(request, env, url);
   if (auth instanceof Response) return auth;
@@ -23,7 +24,7 @@ export async function playerActionRoute(
     return jsonError("This page is out of date.", 403);
   let body: Record<string, unknown>;
   try {
-    body = await jsonObject(request, BODY_LIMIT);
+    body = await jsonObject(request, dismiss ? 2048 : BODY_LIMIT);
   } catch (error) {
     return jsonError(
       error instanceof InputError
@@ -33,7 +34,9 @@ export async function playerActionRoute(
   }
   const workshop = env.WORKSHOPS.getByName(guildId);
   await workshop.bootstrap(guildId);
-  const outcome = await workshop.playerAction(auth.actor, body);
+  const outcome = dismiss
+    ? await workshop.dismissAnnouncement(auth.actor, body)
+    : await workshop.playerAction(auth.actor, body);
   if ("error" in outcome) return jsonError(outcome.error, 400, outcome.field);
   return Response.json(outcome.result);
 }

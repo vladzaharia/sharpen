@@ -1,7 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { GameAnnouncement } from "../../src/team/announcements";
+import { applyDismissals, unreadAnnouncements } from "./announcement-notices";
 import { GameAnnouncements } from "./game-announcements";
+
+vi.hoisted(() => {
+  vi.stubGlobal("location", { origin: "https://sharpen.example" });
+});
 
 vi.mock("./game-announcements.css?url", () => ({
   default: "/game-announcements.css",
@@ -49,6 +54,34 @@ describe("game announcements in Stride and Rally", () => {
     expect(html).toContain("Add");
     expect(html).not.toMatch(/Sam|entrance|white/);
   });
+  it("dismisses only the acknowledged version while keeping the list intact", () => {
+    const notes = [latest, { ...older, updatedAt: latest.updatedAt }];
+    const receipt = { id: latest.id, version: latest.version };
+    expect(unreadAnnouncements(notes, [receipt])).toEqual([notes[1]]);
+    const updated = applyDismissals(notes, [receipt, receipt]);
+    expect(unreadAnnouncements(updated ?? [], [])).toEqual([notes[1]]);
+    expect(unreadAnnouncements(notes, [])).toEqual(notes);
+    const html = renderToStaticMarkup(
+      <GameAnnouncements {...context} announcements={updated} />,
+    );
+    expect(html).toContain("entrance");
+    expect(html).toContain("Wear white");
+  });
+
+  it("keeps a same-second edit and another announcement ahead of older receipts", () => {
+    const edited = {
+      ...latest,
+      version: latest.version + 1,
+      text: "Use the front door.",
+    };
+    const notes = [edited, { ...older, updatedAt: edited.updatedAt }];
+    const receipts = [{ id: latest.id, version: latest.version }];
+    expect(unreadAnnouncements(notes, receipts)).toEqual(notes);
+    expect(applyDismissals(notes, receipts)).toEqual(notes);
+    expect(applyDismissals(undefined, receipts)).toBeUndefined();
+    expect(applyDismissals(notes, [])).toBe(notes);
+  });
+
   it("retains the server's order, text, latest writer and update time in the team's zone", () => {
     const html = renderToStaticMarkup(
       <GameAnnouncements {...context} announcements={[latest, older]} />,

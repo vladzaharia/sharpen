@@ -1742,4 +1742,20 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "team-0048-announcement-dismissals",
+    run(sql) {
+      // An account keeps its own dismissals through roster links and unlinks.
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS announcement_dismissals (
+          announcement_id TEXT NOT NULL REFERENCES game_announcements(id) ON DELETE CASCADE,
+          discord_id TEXT NOT NULL, version INTEGER NOT NULL,
+          PRIMARY KEY (announcement_id, discord_id)
+        );
+        CREATE TRIGGER IF NOT EXISTS clear_announcement_dismissals AFTER UPDATE OF version ON game_announcements
+          WHEN NEW.version <> OLD.version
+          BEGIN DELETE FROM announcement_dismissals WHERE announcement_id = OLD.id; END;
+      `);
+    },
+  },
 ];
