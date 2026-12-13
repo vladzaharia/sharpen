@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { assertTouchLink, fixtureMedia } from "../browser-media.mjs";
-import { mockPlayer, playerUrl, settle } from "./fixture.mjs";
+import {
+  game,
+  guildId,
+  mockPlayer,
+  PINNED_NOW,
+  playerUrl,
+  setTextScale,
+  settle,
+  sharpeningPayload,
+} from "./fixture.mjs";
+
+import { payload } from "./game.mjs";
 
 const heights = { 320: 640, 390: 844, 820: 1180, 1440: 900 };
 const button = (parent, name) =>
@@ -55,7 +66,7 @@ async function shot(page, output, name) {
   const overflow = await page.evaluate(() =>
     [
       ...document.querySelectorAll(
-        "html, .app-page, .calendar, .calendar-days, .calendar-controls, .calendar-row, .calendar-option, .calendar-action, [role=dialog]",
+        "html, .app-page, .calendar-heading, .calendar-days, .calendar-controls, .calendar-row, .calendar-option, .calendar-action, [role=dialog]",
       ),
     ]
       .filter((node) => node.scrollWidth > node.clientWidth + 1)
@@ -295,7 +306,452 @@ async function agenda(browser, origin, output, width) {
   await end();
 }
 
+async function replies(browser, origin, output) {
+  const { page, state, visit, end } = await openCalendar(browser, origin, 390, {
+    events: true,
+    waitlistSeat: "goalie",
+  });
+  await visit();
+  const match = row(page, "Owls");
+  await match.getByText(/2nd on the goalie waitlist/).waitFor();
+  await action(match).click();
+  const dialog = sheet(page);
+  assert.equal(await button(dialog, "In").getAttribute("aria-pressed"), "true");
+  await button(dialog, "Maybe").click();
+  await dialog.waitFor({ state: "hidden" });
+  await action(match).filter({ hasText: "Maybe" }).waitFor();
+  const saved = state.actions.at(-1);
+  assert.equal(saved.action, "answer");
+  assert.equal(saved.status, "maybe");
+  assert.equal(saved.expectedVersion, 1);
+  assert.ok(saved.expectedStartsAt > PINNED_NOW);
+  assert.match(saved.requestId, /^[0-9a-f-]{36}$/);
+
+  // A stale write or a bad connection keeps the last committed answer.
+  state.refuse = "fail";
+  await action(match).click();
+  await button(dialog, "Out").click();
+  await page.getByText("Couldn’t save that.").first().waitFor();
+  assert.equal(
+    await button(dialog, "Maybe").getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.ok(await button(dialog, "Out").isEnabled());
+  await button(dialog, "Out").click();
+  await dialog.waitFor({ state: "hidden" });
+  await action(match).filter({ hasText: "Out" }).waitFor();
+  assert.equal(state.actions.at(-1).expectedVersion, 2);
+
+  // Public listings and personal picks are distinct. A full rink has no
+  // fictional queue, but club members can still share their plans.
+  await button(page, "All events").click();
+  const drop = row(page, "Iceplex").filter({ hasText: "Drop-In" });
+  await drop.getByText(/Skaters full/).waitFor();
+  assert.equal(await drop.getByText(/Waitlist/).count(), 0);
+  await action(drop).click();
+  await button(dialog, "Goalie").click();
+  await dialog.waitFor({ state: "hidden" });
+  await action(drop).filter({ hasText: "Goalie" }).waitFor();
+  const going = state.actions.at(-1);
+  assert.equal(going.action, "ice-pick");
+  assert.equal(going.going, true);
+  assert.equal(going.as, "goalie");
+  assert.match(going.requestId, /^[0-9a-f-]{36}$/);
+  await button(page, "My plans").click();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await action(drop).filter({ hasText: "Goalie" }).waitFor();
+  assert.equal(await row(page, "Kraken").count(), 0);
+  await shot(page, output, "saved");
+  await action(drop).focus();
+  await page.keyboard.press("Enter");
+  await button(dialog, "Remove pick").focus();
+  await page.keyboard.press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  await drop.waitFor({ state: "hidden" });
+  await expectDay(page, "2026-12-10", true);
+  assert.equal(state.actions.at(-1).going, false);
+  await end();
+}
+
+async function back(browser, origin) {
+  const { page, state, visit, end } = await openCalendar(browser, origin, 390, {
+    events: true,
+    scheduleSharpening: true,
+  });
+  const gameId = "g-2026-12-13";
+  await page.route(`${origin}/api/player/games/${gameId}**`, (route) => {
+    const detail = payload("upcoming", PINNED_NOW);
+    const startsAt = Date.parse("2026-12-14T03:15:00Z") / 1000;
+    const row = game(gameId, PINNED_NOW, {
+      opponent: "Owls",
+      startsAt,
+      endsAt: startsAt + 3600,
+    });
+    return route.fulfill({
+      json: {
+        ...detail,
+        game: row,
+        hero: { ...detail.hero, game: row },
+        csrf: "csrf",
+        guildId,
+      },
+    });
+  });
+  const search =
+    "&day=2026-12-11&mode=all&view=agenda&types=team,drop-in,sharpening&teams=t1&rinks=r2";
+  await visit(search);
+  const match = row(page, "Owls").getByRole("link");
+  const current = page.locator(".app-nav [aria-current=page]");
+  const list = page.locator(".app-page");
+  const back = page.getByRole("link", { name: "Back to Calendar" });
+  await match.waitFor();
+  for (const from of ["browser", "link", "reload", "removed"]) {
+    await settle(page);
+    await match.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await match.focus();
+    const top = await list.evaluate((el) => el.scrollTop);
+    assert.ok(top > 0);
+    if (from === "reload") {
+      await page.reload({ waitUntil: "domcontentloaded" });
+    } else {
+      await match.click();
+      await back.waitFor();
+      assert.deepEqual(await current.allTextContents(), ["Calendar"]);
+      assert.equal(query(page).get("origin"), "schedule");
+      assert.equal(query(page).get("rinks"), "r2");
+      if (from === "browser") await page.goBack();
+      else {
+        if (from === "link")
+          await page.reload({ waitUntil: "domcontentloaded" });
+        if (from === "removed") state.empty = true;
+        await back.click();
+      }
+    }
+    if (from === "removed") await expectDay(page, "2026-12-11", true);
+    else {
+      await page
+        .locator(`[data-calendar-key="game-${gameId}"] a:focus`)
+        .waitFor();
+      assert.ok(
+        Math.abs((await list.evaluate((el) => el.scrollTop)) - top) < 2,
+        `Calendar position on ${from}`,
+      );
+    }
+    for (const [key, value] of new URLSearchParams(search.slice(1)))
+      assert.equal(query(page).get(key), value);
+    assert.deepEqual(await current.allTextContents(), ["Calendar"]);
+  }
+  await end();
+}
+
+async function keyboard(browser, origin, output) {
+  const { page, state, visit, end } = await openCalendar(
+    browser,
+    origin,
+    320,
+    { events: true, waitlistSeat: "goalie" },
+    { reducedMotion: "reduce" },
+  );
+  await visit(
+    "&day=2026-02-30&types=invalid&view=week&mode=unknown&rinks=expired",
+  );
+  await expectDay(page, "2026-12-10");
+  await page.waitForURL((url) => url.searchParams.get("view") === "agenda");
+  assert.equal(query(page).has("types"), false);
+  assert.equal(query(page).has("rinks"), false);
+  assert.equal(
+    await page
+      .locator(".calendar-row")
+      .first()
+      .evaluate((row) => getComputedStyle(row).animationName),
+    "none",
+  );
+  const list = page.locator(".calendar-days");
+  const swipe = (from, to, y = 5) =>
+    list.evaluate(
+      (node, [from, to, y]) => {
+        const touch = (type, x, y) => {
+          const point = { clientX: x, clientY: y };
+          const event = new Event(type, { bubbles: true });
+          Object.assign(event, {
+            touches: type === "touchstart" ? [point] : [],
+            changedTouches: [point],
+          });
+          node.dispatchEvent(event);
+        };
+        touch("touchstart", from, 0);
+        touch("touchend", to, y);
+      },
+      [from, to, y],
+    );
+  await swipe(233, 55);
+  await expectDay(page, "2026-12-17");
+  await swipe(50, 230);
+  await expectDay(page, "2026-12-10");
+  await swipe(230, 155, 70);
+  await settle(page);
+  assert.equal(await selected(page).getAttribute("data-day"), "2026-12-10");
+  await button(page, "Next 7 days").click();
+  await expectDay(page, "2026-12-17");
+  await button(page, "Next 7 days").click();
+  await expectDay(page, "2026-12-24");
+  await button(page, "Today").click();
+  await expectDay(page, "2026-12-10");
+  await setTextScale(page, 150);
+  await row(page, /2nd on the goalie waitlist/).scrollIntoViewIfNeeded();
+  await shot(page, output, "goalie-waitlist");
+  await page.locator(".app-page").evaluate((el) => el.scrollTo(0, 0));
+  await shot(page, output, "large-agenda");
+  await button(page, "Month").click();
+  await selected(page).focus();
+  for (const [key, date] of [
+    ["ArrowRight", "2026-12-11"],
+    ["ArrowDown", "2026-12-18"],
+    ["Home", "2026-12-13"],
+    ["End", "2026-12-19"],
+    ["PageDown", "2027-01-19"],
+    ["Shift+PageUp", "2026-01-19"],
+    ["Shift+PageDown", "2027-01-19"],
+    ["PageUp", "2026-12-19"],
+  ]) {
+    await page.keyboard.press(key);
+    await expectDay(page, date, true);
+  }
+  await shot(page, output, "large-month");
+  await swipe(235, 35);
+  await expectDay(page, "2027-01-19");
+  await page.locator(".calendar-jump").click();
+  await sheet(page).getByLabel("Date", { exact: true }).fill("2027-03-14");
+  await button(sheet(page), "Go to date").click();
+  await expectDay(page, "2027-03-14");
+  assert.ok(
+    state.reads.some(
+      (search) =>
+        search.includes("from=2027-02-27") && search.includes("to=2027-04-03"),
+    ),
+  );
+  await button(page, "Today").click();
+  await expectDay(page, "2026-12-10");
+  await setTextScale(page, 200);
+  await shot(page, output, "zoom-month");
+  const dates = await list.locator("button").evaluateAll((buttons) =>
+    buttons.map((node) => {
+      const { width, height, left, right } = node.getBoundingClientRect();
+      return [
+        width >= 44,
+        height >= 44,
+        left >= 0,
+        right <= innerWidth,
+        node.scrollWidth <= node.clientWidth + 1,
+      ];
+    }),
+  );
+  assert.equal(dates.length, 35);
+  assert.ok(
+    dates.every((all) => all.every(Boolean)),
+    JSON.stringify(dates.filter((all) => !all.every(Boolean))),
+  );
+  await page.locator(".calendar-filter").focus();
+  await page.keyboard.press("Enter");
+  await sheet(page).waitFor();
+  await group(page, "types");
+  await shot(page, output, "zoom-types");
+  await page.keyboard.press("Escape");
+  await page.locator(".calendar-filter:focus").waitFor();
+  await end();
+}
+
+async function access(browser, origin, output) {
+  for (const enabledModules of [
+    ["stick-puck", "sharpening"],
+    ["stick-puck"],
+    [],
+  ]) {
+    const sharp = enabledModules.includes("sharpening");
+    const ice = enabledModules.includes("stick-puck");
+    const { page, state, visit, end } = await openCalendar(
+      browser,
+      origin,
+      390,
+      {
+        enabledModules,
+        scheduleNoIce: !ice,
+        scheduleSharpening: sharp,
+        sharpening: sharpeningPayload(PINNED_NOW),
+        profileExtra: { registered_at: sharp ? PINNED_NOW : null },
+      },
+    );
+    const calls = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.startsWith("/api/player")) calls.push(url.pathname);
+    });
+    await visit();
+    const nav = page.locator(".app-nav");
+    assert.deepEqual(await nav.getByRole("link").allTextContents(), [
+      "Home",
+      "Calendar",
+      ...(sharp ? ["Sharpening"] : []),
+      "Profile",
+    ]);
+    if (sharp) {
+      await row(page, "Slot 2").waitFor();
+      await shot(page, output, "personal");
+    } else if (ice) {
+      await row(page, "Drop-In").first().waitFor();
+      assert.equal(
+        await button(page, "All events").first().getAttribute("aria-pressed"),
+        "true",
+      );
+      await shot(page, output, "no-team");
+    } else {
+      await page.getByText("No plans.", { exact: true }).waitFor();
+      assert.equal(await page.locator(".calendar-filter").count(), 0);
+    }
+    if (ice) {
+      const dialog = await group(page, "types");
+      assert.equal(await dialog.getByLabel("Team events").count(), 0);
+      assert.equal(
+        await dialog.getByLabel("Sharpening").count(),
+        Number(sharp),
+      );
+      await dialog.getByLabel("Drop-In", { exact: true }).check();
+      await apply(page);
+      assert.equal(query(page).get("mode"), "all");
+      await row(page, "Drop-In").first().waitFor();
+      await action(row(page, "Drop-In").first()).click();
+      await button(sheet(page), "Goalie").click();
+      await sheet(page).waitFor({ state: "hidden" });
+    }
+    await nav.getByRole("link", { name: "Home" }).click();
+    await page.getByRole("heading", { level: 1, name: "Home" }).waitFor();
+    if (ice) await row(page, "Drop-In").filter({ hasText: "Goalie" }).waitFor();
+    if (sharp) {
+      await row(page, "Slot 2").getByRole("link", { name: "Details" }).click();
+      await page
+        .getByRole("heading", { level: 1, name: "Sharpening" })
+        .waitFor();
+      assert.equal(
+        await page.locator(".app-page a[href*='/games/']").count(),
+        0,
+      );
+    }
+    await nav.getByRole("link", { name: "Profile", exact: true }).click();
+    await button(page, sharp ? "Edit profile" : "Set up profile").click();
+    const editor = sheet(page);
+    await editor.getByLabel("Name", { exact: true }).waitFor();
+    assert.equal(await editor.getByText("Team", { exact: true }).count(), 0);
+    assert.equal(await editor.getByText("Hollow", { exact: true }).count(), 0);
+    await page.keyboard.press("Escape");
+    await editor.waitFor({ state: "hidden" });
+    await page.goto(playerUrl(origin, "/games"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.getByRole("heading", { level: 1, name: "Calendar" }).waitFor();
+    await page.locator(".calendar-events[aria-busy=false]").waitFor();
+    assert.ok(state.actions.every((body) => body.action === "ice-pick"));
+    assert.ok(
+      calls.every(
+        (path) =>
+          path === "/api/player/ice" ||
+          path === "/api/player/action" ||
+          (sharp &&
+            ["/api/player/schedule", "/api/player/sharpening"].includes(path)),
+      ),
+      calls.join(","),
+    );
+    assert.ok(
+      state.reads.every(
+        (read) => new URLSearchParams(read).get("types") === "sharpening",
+      ),
+    );
+    await end();
+  }
+}
+
+async function feeds(browser, origin, output) {
+  const { page, state, visit, end } = await openCalendar(browser, origin, 390, {
+    events: true,
+  });
+  const first = Promise.withResolvers();
+  await page.route(
+    `${origin}/api/player/schedule?**`,
+    async (route) => {
+      await first.promise;
+      return route.fallback();
+    },
+    { times: 1 },
+  );
+  await page.goto(`${playerUrl(origin, "/schedule")}&mode=all`, {
+    waitUntil: "domcontentloaded",
+  });
+  await row(page, "Drop-In").first().waitFor();
+  assert.equal(
+    await page.locator(".calendar-events").getAttribute("aria-busy"),
+    "true",
+  );
+  assert.equal(await page.getByText("No plans.", { exact: true }).count(), 0);
+  first.resolve();
+  await row(page, "Team dinner").waitFor();
+
+  state.scheduleFail = true;
+  await visit("&mode=all&types=team,drop-in&teams=t1");
+  await row(page, "Drop-In").first().waitFor();
+  await page.getByText("Couldn’t load that.").first().waitFor();
+  assert.equal(query(page).get("teams"), "t1");
+  await shot(page, output, "plans-unavailable");
+  state.scheduleFail = false;
+  await button(page, "Retry").click();
+  await row(page, "Team dinner").waitFor();
+
+  state.iceFail = true;
+  await visit("&mode=all&types=team,drop-in&rinks=r1");
+  await row(page, "Team dinner").waitFor();
+  await page.getByText("Rink times unavailable.").first().waitFor();
+  assert.equal(query(page).get("rinks"), "r1");
+  await shot(page, output, "rinks-unavailable");
+  state.iceFail = false;
+  await button(page, "Retry").click();
+  await row(page, "Drop-In").filter({ hasText: "Kraken" }).waitFor();
+
+  await visit();
+  const rinks = await group(page, "rinks");
+  assert.equal(await rinks.getByLabel("Region").count(), 0);
+  await rinks.getByLabel(/^Kraken/).check();
+  await apply(page);
+  assert.equal(query(page).get("mode"), "all");
+  await row(page, "Kraken").first().waitFor();
+
+  state.scheduleNoIce = true;
+  await visit("&types=drop-in&rinks=r1");
+  await row(page, "Team dinner").waitFor();
+  await page.locator(".calendar-filter").click();
+  assert.equal(await sheet(page).locator("[data-group=rinks]").count(), 0);
+  await group(page, "types");
+  assert.equal(await sheet(page).getByLabel("Drop-In").count(), 0);
+  await page.keyboard.press("Escape");
+
+  state.empty = true;
+  state.scheduleNoIce = false;
+  await visit();
+  await page.getByText("No plans.", { exact: true }).waitFor();
+  await page
+    .locator(".calendar-events")
+    .getByRole("button", { name: "All events" })
+    .click();
+  await page.getByText("No events.", { exact: true }).waitFor();
+  await button(page, "Next 7 days").click();
+  await expectDay(page, "2026-12-17");
+  await shot(page, output, "empty");
+  await end();
+}
+
 export default async function calendar({ browser, origin, output }) {
+  await access(browser, origin, output);
+  await feeds(browser, origin, output);
+  await keyboard(browser, origin, output);
+  await replies(browser, origin, output);
+  await back(browser, origin, output);
   for (const width of [390, 820, 1440])
     await agenda(browser, origin, output, width);
 }
