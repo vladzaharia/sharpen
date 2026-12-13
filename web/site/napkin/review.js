@@ -46,8 +46,9 @@
   document.addEventListener("visibilitychange", sync);
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(
-      ([entry]) => {
-        onScreen = entry.intersectionRatio >= 0.5;
+      (entries) => {
+        // A hash jump can deliver the first hidden and visible frames together.
+        onScreen = entries.at(-1).intersectionRatio >= 0.5;
         sync();
       },
       { threshold: [0, 0.5] },

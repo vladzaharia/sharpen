@@ -412,7 +412,7 @@ describe("each app is served on its own host", () => {
       expect(location).toBeNull();
       const html = await response.text();
       expect(html).toMatch(/<!doctype html>|<html/i);
-      expect(html).not.toContain("Who’s skating this week?");
+      expect(html).not.toContain('aria-label="Explore the apps"');
     });
 
   it("player root is the player app, not a redirect to the apex", async () => {

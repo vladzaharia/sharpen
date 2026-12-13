@@ -6,7 +6,22 @@ export const benchStyles = source("bench.css");
 export const rinkStyles = source("rinkside.css");
 export const playback = source("playback.js");
 
-// The current homepage and guides retain the original opening bench.
+// The original motion studies share their drawings with the homepage.
+export function rinkArt(key, { name = "Lu", icon } = {}) {
+  const drawing = source(`rinkside/${key}.html`);
+  if (key === "bin")
+    return drawing.replace("{{avatar}}", icon ?? "/brand/four-favicon-32.svg");
+  if (key === "phone") {
+    const notification = icon
+      ? `<image href="${icon}" x="19" y="98" width="12" height="12"/>`
+      : source("rinkside/notification.svg").trim();
+    return drawing
+      .replace("{{name}}", name)
+      .replace("{{notification}}", notification);
+  }
+  return drawing;
+}
+
 const change = (before, after) =>
   `<span class="change"><span class="was">${before}</span><span class="now">${after}</span></span>`;
 const roster = [
@@ -195,7 +210,7 @@ export function renderScene(scene, edition, { anchor = false } = {}) {
   if (edition === "current" && scene.key === "bench") return originalBench;
   const rink = edition !== "sheet";
   const data = rink ? scene.rinkside : scene.sheet;
-  const art = rink ? source(`rinkside/${scene.key}.html`) : data.art;
+  const art = rink ? rinkArt(scene.key) : data.art;
   return `<figure ${anchor ? `id="${scene.key}" ` : ""}class="fig scene ${rink ? "rinkside-art" : "paper-art"}" data-scene="${scene.key}" role="img" aria-label="${data.description}">
     <div class="art-frame" aria-hidden="true">${art}</div></figure>`;
 }

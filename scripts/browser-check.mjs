@@ -1367,6 +1367,24 @@ try {
     const download = await downloadPromise;
     assert.equal(download.suggestedFilename(), "hollow_1_2.png");
     assert.equal(await download.failure(), null);
+
+    await page.route(
+      "**/api/emojis",
+      (route) => route.fulfill({ status: 503 }),
+      {
+        times: 1,
+      },
+    );
+    const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+    await refresh.click();
+    const failure = page.getByRole("alert");
+    await failure.waitFor();
+    await page.getByLabel("Search", { exact: true }).fill("hollow");
+    assert.equal(await failure.textContent(), "Unable to load emojis.");
+    assert.equal(await page.locator("#emoji-grid li").count(), 0);
+    await refresh.click();
+    await page.locator("#emoji-grid li").first().waitFor();
+    assert.equal(await page.locator("#emoji-grid li").count(), 17);
     for (const policy of ["terms", "privacy"]) {
       await page.goto(`${origin}/${policy}`);
       assert.equal(

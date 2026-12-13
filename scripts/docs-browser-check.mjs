@@ -350,6 +350,35 @@ try {
             reduce ? [] : scenes,
             `${where}: scenes played`,
           );
+          const actions = page.getByRole("button", { name: /^Replay / });
+          assert.equal(await actions.count(), reduce ? 0 : scenes.length);
+          if (!reduce) {
+            for (const id of scenes) {
+              const figure = page.locator(`[data-scene="${id}"]`);
+              const trigger = page
+                .locator("[data-replay-scene]")
+                .filter({ has: figure })
+                .getByRole("button", { name: /^Replay / });
+              await trigger.focus();
+              // Finish the earlier run so a delayed entrance cannot pass for a replay.
+              await figure.evaluate((el) => {
+                for (const animation of el.getAnimations({ subtree: true }))
+                  animation.finish();
+              });
+              await trigger.press("Enter");
+              await page.waitForFunction(
+                (id) =>
+                  document
+                    .querySelector(`[data-scene="${id}"]`)
+                    .getAnimations({ subtree: true })
+                    .some((animation) => animation.playState === "running"),
+                id,
+              );
+              assert(
+                await trigger.evaluate((el) => el === document.activeElement),
+              );
+            }
+          }
           const sizes = await page.evaluate(() =>
             [...document.querySelectorAll("[data-scene]")].map(
               (el) => el.getBoundingClientRect().height,
@@ -527,6 +556,7 @@ try {
         await page.locator(`[data-scene="${scene}"]`).isVisible(),
         `no script ${width}: ${scene} shown`,
       );
+    assert.equal(await page.locator("[data-replay]:visible").count(), 0);
     await capture(page, `noscript-${width}-kit`, { fullPage: true });
     if (width === 390) {
       const artwork = () =>

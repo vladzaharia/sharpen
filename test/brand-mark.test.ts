@@ -33,20 +33,20 @@ import {
   signedInPage,
   signInPage,
 } from "../src/web-routes";
-import bot from "../web/bot.html?raw";
-import emojis from "../web/emojis.html?raw";
-import privacy from "../web/privacy.html?raw";
-import terms from "../web/terms.html?raw";
+import bot from "../web/generated/bot.html?raw";
+import emojis from "../web/generated/emojis.html?raw";
+import privacy from "../web/generated/privacy.html?raw";
+import terms from "../web/generated/terms.html?raw";
 
 describe("brand mark", () => {
   it("the served mark is the source mark", () => {
     expect(four).toBe(source);
   });
-  it("the three static pages set the theme colour and preload the fonts", () => {
-    for (const html of [bot, privacy, terms]) {
-      expect(html).toContain('content="#0f161c"');
-      expect(html).toContain('href="/fonts/public-sans-latin.woff2"');
-      expect(html).toContain('href="/fonts/big-shoulders-latin.woff2"');
+  it("static pages use the shared theme and preload the current fonts", () => {
+    for (const html of [bot, emojis, privacy, terms]) {
+      expect(html).toContain(`content="${APP_THEME}"`);
+      expect(html).toContain('href="/fonts/inter-latin.woff2"');
+      expect(html).toContain('href="/fonts/archivo-latin.woff2"');
     }
   });
   it("public pages share Sharpen Home’s tab and touch icons", async () => {
@@ -188,7 +188,8 @@ describe("brand mark", () => {
       }),
     ).map((key) => key.replace("../public", ""));
     const files = new Set<string>();
-    for (const html of [index, shell, bot, emojis, privacy, terms])
+    const site = await (await SELF.fetch("https://sharpen.example/")).text();
+    for (const html of [index, shell, site, bot, emojis, privacy, terms])
       for (const m of html.matchAll(/(?<!web)\/brand\/[\w.-]+/g))
         files.add(m[0]);
     expect(files.size).toBeGreaterThan(0);

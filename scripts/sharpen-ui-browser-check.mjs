@@ -301,6 +301,20 @@ try {
       }
       assert.deepEqual(problems, [], `${key}: ${problems.join(", ")}`);
     }
+    if (scripts && width === 820) {
+      for (const [key, id] of [
+        ["inputs", "forms"],
+        ["display", "motion"],
+      ]) {
+        await page.goto(url(`${articlePath(key)}#${id}`).href);
+        await page.locator(`#${id}:target`).waitFor();
+        assert.equal(
+          await page.locator(".toc a[aria-current]").getAttribute("href"),
+          `#${id}`,
+        );
+      }
+      assert.deepEqual(problems, []);
+    }
     await context.close();
     console.log(
       `SharpenUI ${engine.name()} ${width}px ${scale}% ${scripts ? "interactive" : "without scripts"}`,

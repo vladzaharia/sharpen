@@ -14,19 +14,12 @@ let receipt;
 const pending = state.innerHTML;
 function notice(text, tone) {
   const box = document.createElement("div");
-  box.className = tone ? `notice notice--${tone} emoji-notice` : "empty";
+  box.className = tone ? `notice notice--${tone}` : "empty";
   const line = document.createElement("p");
   line.textContent = text;
   box.append(line);
-  const again = document.createElement("button");
-  again.type = "button";
-  again.className = "button";
-  again.textContent = "Refresh";
-  again.addEventListener("click", load);
-  box.append(again);
   if (tone === "error") box.setAttribute("role", "alert");
   state.replaceChildren(box);
-  refresh.hidden = true;
 }
 function announce(message) {
   status.textContent = message;
@@ -88,7 +81,7 @@ function render() {
     if (emoji.id && navigator.clipboard) {
       const copy = document.createElement("button");
       copy.type = "button";
-      copy.className = "button button--quiet";
+      copy.className = "button button--secondary";
       copy.textContent = "Copy";
       copy.setAttribute("aria-label", `Copy ${emoji.name} for Discord`);
       copy.addEventListener("click", async () => {
@@ -119,7 +112,7 @@ function render() {
 }
 async function load() {
   refresh.disabled = true;
-  refresh.hidden = false;
+  emojis = [];
   state.innerHTML = pending;
   grid.replaceChildren();
   try {
@@ -133,7 +126,10 @@ async function load() {
     refresh.disabled = false;
   }
 }
-search.addEventListener("input", render);
-group.addEventListener("change", render);
+function filter() {
+  if (emojis.length) render();
+}
+search.addEventListener("input", filter);
+group.addEventListener("change", filter);
 refresh.addEventListener("click", load);
 load();

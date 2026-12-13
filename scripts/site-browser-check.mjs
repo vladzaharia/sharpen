@@ -1,36 +1,35 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { chromium } from "playwright";
-import { APP_NAMES, appMarkPath } from "../src/core/app-names.ts";
-import { checkHomepageMotion } from "./motion-browser-check.mjs";
+import { chromium, firefox, webkit } from "playwright";
+import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
+import {
+  checkHomepageMotion,
+  checkIceStories,
+  checkLocker,
+  checkReducedIce,
+} from "./motion-browser-check.mjs";
+import {
+  checkLineup,
+  checkPhotos,
+  checkPositions,
+  checkReplies,
+} from "./site-examples.mjs";
 
-// The signed-out marketing page at /: no overflow, no console errors, no request
-// to another origin, the hero bench full, the Who's in card lit once scrolled to, and with reduced motion the end scene still and lit.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
   process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-site");
 await fs.mkdir(output, { recursive: true });
-const sections = [
-  "top",
-  "stride",
-  "rally",
-  "grind",
-  "front-office",
-  "team-week",
-  "week",
-  "lineup",
-  "start",
-];
 
 async function checkHoneDraft(page, reduce) {
-  const figure = page.locator("#hone > .np-hone");
+  const figure = page.locator("#hone .np-hone");
   await figure.scrollIntoViewIfNeeded();
-  await page.locator("#hone > .np-hone.done").waitFor();
+  if (!reduce) await page.locator("#hone .np-hone.np-running").waitFor();
   assert.equal(await figure.locator(".np-h-strike").count(), 3);
   assert.equal(await figure.locator(".np-h-crossout").count(), 1);
-  assert.equal(await figure.locator(".np-h-red-writing .np-letter").count(), 5);
+  assert.equal(await figure.locator(".np-h-red-writing .np-letter").count(), 4);
   assert.equal(await figure.locator("[data-hone-player]").count(), 7);
   if (!reduce) {
     const ink = await figure.evaluate((art) => {
@@ -76,7 +75,7 @@ async function checkHoneDraft(page, reduce) {
     const lineup = () => [
       row("Bo"),
       row("Sam"),
-      row("Lee"),
+      row("Lu"),
       row("Moe"),
       row("Kim"),
       row("Rae"),
@@ -101,15 +100,15 @@ async function checkHoneDraft(page, reduce) {
   assert.equal(poses.length, reduce ? 1 : 4);
   if (!reduce) {
     const [draft, called, left] = poses;
-    assert.ok(draft[2] > draft[5]); // Lee is still in Spare.
+    assert.ok(draft[2] > draft[5]); // Lu is still in Spare.
     assert.equal(called[2], called[5]);
     assert.equal(called[0], called[5]); // Both left wings are still on the original lines.
     assert.equal(left[0], left[4]);
     assert.equal(left[2], left[5]); // The right wings move on the following beat.
   }
-  const [bo, sam, lee, moe, kim, rae, tay] = poses.at(-1);
+  const [bo, sam, lu, moe, kim, rae, tay] = poses.at(-1);
   assert.ok(kim < rae && rae < tay);
-  assert.deepEqual([bo, sam, lee, moe], [kim, rae, kim, rae]);
+  assert.deepEqual([bo, sam, lu, moe], [kim, rae, kim, rae]);
 }
 
 async function checkNapkinReview(page, reduce) {
@@ -150,174 +149,416 @@ async function checkNapkinReview(page, reduce) {
   assert.ok(await review.getByRole("radio", { name: "Original" }).isChecked());
 }
 
-const browser = await chromium.launch();
-try {
-  for (const reduce of [false, true]) {
-    for (const width of [390, 820, 1440]) {
-      const label = `${reduce ? "reduced" : "motion"} ${width}`;
-      const context = await browser.newContext({
-        viewport: { width, height: width === 1440 ? 900 : 844 },
-        reducedMotion: reduce ? "reduce" : "no-preference",
-      });
-      const page = await context.newPage();
-      const problems = [];
-      page.on("console", (message) => {
-        if (message.type() === "error")
-          problems.push(`console: ${message.text()}`);
-      });
-      page.on("pageerror", (error) => problems.push(`page: ${error.message}`));
-      page.on("request", (request) => {
-        const url = new URL(request.url());
-        if (url.protocol !== "data:" && url.origin !== new URL(origin).origin)
-          problems.push(`request: ${request.url()}`);
-      });
-      if (reduce) {
-        // A section link can start and finish its highlight between screenshots.
-        await page.addInitScript(() => {
-          window.transitions = [];
-          document.addEventListener("transitionrun", (event) => {
-            window.transitions.push(event.propertyName);
-          });
-        });
+async function checkOpening(page, width) {
+  const apps = page.getByRole("navigation", { name: "Explore the apps" });
+  for (const [id, name] of Object.entries(APP_NAMES)) {
+    const link = apps.getByRole("link", { name, exact: true });
+    const mark = interfaceMarkPath(id, "snow");
+    assert.equal(await link.locator("img").getAttribute("src"), mark);
+    const target = await link.getAttribute("href");
+    const section = page.getByRole("region", { name, exact: true });
+    assert.equal(target, `#${await section.getAttribute("id")}`);
+    assert.equal(
+      await section
+        .getByRole("heading", { level: 2, name, exact: true })
+        .count(),
+      1,
+    );
+    assert.equal(
+      await section.getByRole("term").count(),
+      id === "dashboard" ? 4 : 3,
+    );
+    if (width >= 390) {
+      const box = await link.boundingBox();
+      const bottom = await page
+        .locator("#app-content")
+        .evaluate((node) => node.getBoundingClientRect().bottom);
+      assert.ok(
+        box && box.y >= 0 && box.y + box.height <= bottom,
+        `${width} ${name} visible before scrolling`,
+      );
+    }
+  }
+  assert.equal(
+    await page.locator('.app-nav a[aria-current="page"]').getAttribute("href"),
+    "#mobile-apps",
+  );
+  const header = page.getByRole("banner");
+  assert.equal(await page.getByRole("main").count(), 1);
+  assert.equal(await page.getByRole("contentinfo").count(), 1);
+  const login = header.getByRole("link", { name: "Sign in" });
+  assert.equal(await login.getAttribute("href"), "/signin");
+  const button = header.getByRole("link", { name: "Add to Discord" });
+  const a = await login.boundingBox(),
+    b = await button.boundingBox();
+  assert.ok(b.x - a.x - a.width >= (width >= 820 ? 24 : 16));
+  assert.ok(a.height >= 44 && a.height === b.height);
+  assert.equal(
+    await page
+      .locator('a.add[href^="https://discord.com/oauth2/authorize"]')
+      .count(),
+    3,
+  );
+  assert.equal(await page.locator('a[href="#"]').count(), 0);
+  for (const id of [
+    "top",
+    "week",
+    "team-week",
+    "mobile-apps",
+    "positions",
+    "skater",
+    "skater-h",
+    "bench",
+    "net",
+    "hone",
+    "lineup",
+    "start",
+    "web",
+    "sharpening",
+  ]) {
+    assert.equal(await page.locator(`#${id}`).count(), 1, id);
+  }
+  assert.deepEqual(
+    await page
+      .locator('a[href^="#"]')
+      .evaluateAll((links) =>
+        links
+          .filter((a) => !document.getElementById(a.hash.slice(1)))
+          .map((a) => a.hash),
+      ),
+    [],
+  );
+  assert.equal(
+    await page
+      .locator(".clock .nr-seg")
+      .evaluate((node) => getComputedStyle(node).fontFeatureSettings),
+    '"ss04"',
+  );
+}
+
+async function checkLinks(page) {
+  for (const link of await page
+    .locator('#apps a,.app-nav a[href^="#"]')
+    .all()) {
+    const target = await link.getAttribute("href");
+    await link.click();
+    await page.locator(`${target}:target`).waitFor();
+    assert.equal(new URL(page.url()).origin, new URL(origin).origin);
+    await page.waitForFunction((selector) => {
+      const section = document.querySelector(selector);
+      const heading = (
+        section.querySelector("h2") ?? section
+      ).getBoundingClientRect();
+      const content = document
+        .getElementById("app-content")
+        .getBoundingClientRect();
+      if (selector === "#mobile-apps") {
+        const count = document
+          .querySelector("#top .headcount")
+          .getBoundingClientRect();
+        if (count.bottom > content.top + 1) return false;
       }
-      await page.goto(`${origin}/`, { waitUntil: "load" });
-      await page.waitForTimeout(3200);
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - innerWidth,
+      return (
+        heading.top >= content.top - 1 && heading.bottom <= content.bottom + 1
       );
-      assert.ok(overflow <= 0, `${label}: horizontal overflow ${overflow}px`);
-      const apps = page.getByRole("navigation", { name: "Explore the apps" });
-      for (const [id, name] of Object.entries(APP_NAMES)) {
-        const link = apps.getByRole("link", { name, exact: true });
-        const mark = link.locator("img");
-        assert.equal(await mark.getAttribute("src"), appMarkPath(id));
-        const box = await link.boundingBox();
-        assert.ok(
-          box && box.y >= 0 && box.y + box.height <= page.viewportSize().height,
-          `${label}: ${name} in the first screen`,
-        );
-        const target = await link.getAttribute("href");
-        assert.ok(target.startsWith("#"));
-        const section = page.getByRole("region", { name, exact: true });
-        assert.equal(`#${await section.getAttribute("id")}`, target);
-        assert.equal(
-          await section
-            .getByRole("heading", { level: 2, name, exact: true })
-            .count(),
-          1,
-        );
-        assert.equal(await section.getByRole("term").count(), 3);
-      }
+    }, target);
+    const chapter = await page.locator(target).getAttribute("data-chapter");
+    assert.ok(chapter, target);
+    await page
+      .locator(`.app-nav a[href="${chapter}"][aria-current="page"]`)
+      .waitFor();
+  }
+  const questions = page.locator("#questions details");
+  assert.equal(await questions.count(), 8);
+  for (const question of await questions.all()) {
+    const summary = question.locator("summary");
+    await summary.press("Enter");
+    assert.ok(await question.getByRole("link").isVisible());
+    await summary.press("Enter");
+    assert.ok(await question.getByRole("link").isHidden());
+  }
+}
+
+const overflow = (page) =>
+  page.evaluate(() => {
+    const containers = [
+      document.documentElement,
+      document.querySelector(".app-header"),
+      document.getElementById("app-content"),
+    ];
+    return Math.max(
+      ...containers.map((node) => node.scrollWidth - node.clientWidth),
+    );
+  });
+
+async function capture(page, width, reduce) {
+  for (const id of [
+    "top",
+    "week",
+    "stride",
+    "team-week",
+    "rally",
+    "positions",
+    "lineup",
+    "goalie",
+    "grind",
+    "front-office",
+    "start",
+    "ice",
+  ]) {
+    const section = page.locator(`#${id}`);
+    await section.evaluate(async (node) => {
+      node.scrollIntoView({ behavior: "instant", block: "start" });
+      await new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+      for (const a of node.getAnimations({ subtree: true }))
+        if (a.effect.getTiming().iterations !== Infinity) a.finish();
+    });
+    if (reduce)
       assert.equal(
-        await page
-          .locator('a.add[href^="https://discord.com/oauth2/authorize"]')
-          .count(),
-        3,
-        `${label}: install links`,
-      );
-      assert.equal(await page.locator('a[href="#"]').count(), 0);
-      assert.equal(
-        await page.locator('#top [data-scene="bench"].done').count(),
-        1,
-        `${label}: hero bench played`,
-      );
-      const running = () =>
-        page.evaluate(
+        await page.evaluate(
           () =>
             document.getAnimations().filter((a) => a.playState === "running")
               .length,
-        );
-      if (reduce) {
-        const end = await page.evaluate(() => {
-          const bench = document.querySelector(".benchview");
-          const lit = document.querySelector(".sheetlit");
-          return {
-            done: bench?.classList.contains("done"),
-            lit: lit && getComputedStyle(lit).opacity,
-            running: document
-              .getAnimations()
-              .filter((a) => a.playState === "running").length,
-          };
-        });
-        assert.equal(end.done, true, `${label}: end scene done`);
-        assert.equal(end.lit, "1", `${label}: end scene lit`);
-        assert.equal(end.running, 0, `${label}: end scene still`);
-      }
-      for (const link of await apps.getByRole("link").all()) {
-        const target = await link.getAttribute("href");
-        await link.click();
-        await page.locator(`section${target}:target`).waitFor();
-        assert.equal(new URL(page.url()).origin, new URL(origin).origin);
-        await page.waitForFunction((selector) => {
-          const heading = document
-            .querySelector(`${selector} h2`)
-            .getBoundingClientRect();
-          return (
-            heading.top >=
-              document.querySelector(".top").getBoundingClientRect().bottom &&
-            heading.bottom <= innerHeight
+        ),
+        0,
+        id,
+      );
+    assert.equal(await overflow(page), 0, id);
+    // Playwright's WebKit screenshot inserts a style tag blocked by our CSP.
+    if (engine !== webkit)
+      await page.screenshot({
+        path: path.join(
+          output,
+          `${reduce ? "reduced-" : ""}${width}-${id}.png`,
+        ),
+      });
+  }
+}
+const requested = process.env.SHARPEN_BROWSER ?? "chromium";
+const engine = [chromium, webkit, firefox].find((e) => e.name() === requested);
+assert(engine, `Unknown browser: ${requested}`);
+const browser = await engine.launch();
+
+async function checkBundle(page, response) {
+  const script = page.locator("script[src][integrity]");
+  const src = await script.getAttribute("src");
+  const integrity = await script.getAttribute("integrity");
+  assert.match(src, /^\/assets\/sharpen-home-[\da-f]{8}\.js$/);
+  assert.ok(
+    response.headers()["content-security-policy"].includes(`'${integrity}'`),
+  );
+  const asset = await page.request.get(new URL(src, origin).href, {
+    maxRedirects: 0,
+  });
+  assert.ok(asset.ok());
+  assert.equal(
+    integrity,
+    `sha384-${createHash("sha384")
+      .update(await asset.body())
+      .digest("base64")}`,
+  );
+}
+
+async function visit(
+  width,
+  height,
+  { reduce = false, staticPage = false, zoom = false } = {},
+) {
+  const label = `${width}x${height} ${staticPage ? "static" : zoom ? "200%" : reduce ? "reduced" : "motion"}`;
+  const page = await browser.newPage({
+    viewport: { width, height },
+    javaScriptEnabled: !staticPage,
+    reducedMotion: reduce ? "reduce" : "no-preference",
+  });
+  const problems = [];
+  const insets =
+    width === 667 && engine === chromium
+      ? { left: 47, right: 34, bottom: 21 }
+      : null;
+  if (insets) {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setSafeAreaInsetsOverride", { insets });
+  }
+  const photos = Promise.withResolvers();
+  const script = Promise.withResolvers();
+  const holdScript = zoom && width === 320;
+  const holdPhotos = reduce && !staticPage && !zoom;
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(message.text());
+  });
+  await page.route(/^https?:/, (route) => {
+    const url = new URL(route.request().url());
+    if (
+      holdScript &&
+      url.origin === new URL(origin).origin &&
+      url.pathname.endsWith(".js")
+    )
+      return script.promise.then(() => route.continue());
+    if (
+      holdPhotos &&
+      url.origin === new URL(origin).origin &&
+      url.pathname.startsWith("/docs/img/")
+    )
+      return photos.promise.then(() => route.continue());
+    if (url.origin === new URL(origin).origin) return route.continue();
+    problems.push(url.href);
+    return route.abort("blockedbyclient");
+  });
+  // Production selects a different clock feature on each visit.
+  if (!staticPage)
+    await page.addInitScript((recordMotion) => {
+      Math.random = () => 0.68;
+      if (recordMotion) {
+        window.played = [];
+        for (const name of ["transitionrun", "animationstart"])
+          document.addEventListener(
+            name,
+            (event) =>
+              window.played.push([
+                event.target.tagName,
+                event.pseudoElement,
+                event.propertyName ?? event.animationName,
+              ]),
+            true,
           );
-        }, target);
       }
-      for (const id of sections) {
-        const section = page.locator(`#${id}`);
-        await section.scrollIntoViewIfNeeded();
-        if (!reduce) await page.waitForTimeout(1500);
-        if (reduce) assert.equal(await running(), 0, `${label}: ${id} still`);
-        if (id === "week") {
-          const card = section.locator(".stage");
-          await card.locator(".sheet").scrollIntoViewIfNeeded();
-          await section.locator(".stage.lit").waitFor();
-        }
-        await section.screenshot({
-          path: `${output}/${reduce ? "reduced-" : ""}${width}-${id}.png`,
-        });
-      }
-      if (reduce)
-        assert.deepEqual(
-          await page.evaluate(() => window.transitions),
-          [],
-          `${label}: no transitions while navigating sections`,
-        );
-      const legacyBench = page.locator('#top figure[data-scene="bench"]');
-      assert.equal(await legacyBench.locator(".s-bench-pl").count(), 12);
-      assert.equal(
-        await legacyBench.evaluate(
-          (el) => el.hasAttribute("data-once") && !el.classList.contains("run"),
-        ),
-        true,
-      );
-      const rinkScenes = page.locator("main figure.rinkside-art");
-      await checkHoneDraft(page, reduce);
-      assert.deepEqual(
-        await rinkScenes.evaluateAll((figures) =>
-          figures.map((fig) => fig.dataset.scene),
-        ),
-        ["sharpener", "phone", "bin", "locker", "faceoff", "net", "board"],
-      );
-      for (const scene of await rinkScenes.all()) {
-        await scene.scrollIntoViewIfNeeded();
-        await page.waitForFunction(
-          ({ key, state }) =>
-            document
-              .querySelector(`figure[data-scene="${key}"]`)
-              ?.classList.contains(state),
-          {
-            key: await scene.getAttribute("data-scene"),
-            state: reduce ? "done" : "run",
-          },
-        );
-        assert.equal(
-          await scene.evaluate(
-            (el) => el.getAnimations({ subtree: true }).length > 0,
-          ),
-          !reduce,
-        );
-      }
-      await checkNapkinReview(page, reduce);
-      assert.deepEqual(problems, [], `${label}: ${problems.join("; ")}`);
-      await context.close();
+    }, reduce);
+  try {
+    const response = await page.goto(`${origin}/`, {
+      waitUntil: holdScript
+        ? "commit"
+        : holdPhotos
+          ? "domcontentloaded"
+          : "load",
+    });
+    assert.equal(response.status(), 200);
+    if (holdScript) {
+      await page.locator("#top .ice-art.done").waitFor();
+      await page.locator("#top .answer-control label").first().click();
+      assert.equal(await page.locator(".arena-digit").textContent(), "12");
+      script.resolve();
+      await page.waitForLoadState("load");
+      await page
+        .locator('#week .answer-control input[value="In"]:checked')
+        .waitFor({ state: "attached" });
     }
+    if (staticPage) {
+      assert.equal(await page.locator(".interactive:visible").count(), 0);
+      assert.equal(await page.locator(".stages li:visible").count(), 3);
+      assert.equal(await page.locator(".ice-art:visible").count(), 8);
+      assert.equal(
+        await page.locator(".arena-small").textContent(),
+        "10 skaters · 1 goalie",
+      );
+      assert.equal(
+        await page.getByRole("link", { name: "Add to Discord" }).count(),
+        3,
+      );
+      assert.ok(
+        await page.getByRole("link", { name: "Answer for a game" }).isVisible(),
+      );
+      assert.ok(await page.locator(".theatre-rink .still-game").isVisible());
+      assert.equal(await overflow(page), 0);
+    } else {
+      await page.evaluate(() => document.fonts.ready);
+      if (zoom) {
+        if (insets) {
+          const covered = await page
+            .locator("#main :is(a,button,summary,h1,h2,label)")
+            .evaluateAll(
+              (nodes, { left, right }) =>
+                nodes
+                  .filter((node) => {
+                    const rect = node.getBoundingClientRect();
+                    return (
+                      rect.width > 0 &&
+                      (rect.left < left - 0.5 ||
+                        rect.right > innerWidth - right + 0.5)
+                    );
+                  })
+                  .map((node) => node.textContent),
+              insets,
+            );
+          assert.deepEqual(covered, []);
+        }
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        assert.equal(await overflow(page), 0);
+        await checkReplies(page);
+        await checkPositions(page);
+        await checkLineup(page);
+        assert.equal(await overflow(page), 0);
+        assert.deepEqual(await page.evaluate(() => window.played), []);
+      } else {
+        await checkLocker(page, reduce);
+        await checkOpening(page, width);
+        if (!reduce && width === 390) await checkBundle(page, response);
+        const reserved = () =>
+          page
+            .locator(".screen-frame")
+            .evaluateAll((nodes) => nodes.map((node) => node.offsetHeight));
+        const before = await reserved();
+        if (holdPhotos)
+          await page
+            .locator("#lineup")
+            .evaluate((el) =>
+              el.scrollIntoView({ block: "start", behavior: "instant" }),
+            );
+        photos.resolve();
+        await page.waitForLoadState("load");
+        await checkLinks(page);
+        if (reduce)
+          assert.deepEqual(await page.evaluate(() => window.played), []);
+        await checkHoneDraft(page, reduce);
+        await checkPhotos(page);
+        if (holdPhotos)
+          assert.deepEqual(
+            await reserved(),
+            before,
+            "late photos shifted the story",
+          );
+        await checkIceStories(page, reduce);
+        await capture(page, width, reduce);
+        await checkReducedIce(page, reduce);
+        await checkReplies(page);
+        await checkPositions(page);
+        await checkLineup(page);
+        if (reduce)
+          assert.deepEqual(await page.evaluate(() => window.played), []);
+        await checkNapkinReview(page, reduce);
+      }
+    }
+    assert.deepEqual(problems, []);
+  } catch (error) {
+    console.error(label, problems.slice(0, 3));
+    throw error;
+  } finally {
+    photos.resolve();
+    script.resolve();
+    await page.close();
+  }
+}
+
+try {
+  for (const [width, height] of [
+    [390, 844],
+    [820, 1180],
+    [1440, 900],
+    [320, 568],
+  ]) {
+    for (const reduce of [false, true]) await visit(width, height, { reduce });
+  }
+  for (const [width, height] of [
+    [320, 568],
+    [820, 1180],
+    [667, 375],
+  ]) {
+    await visit(width, height, { reduce: true, zoom: true });
+    await visit(width, height, { reduce: true, staticPage: true });
   }
   await checkHomepageMotion(browser, origin, output);
 } finally {

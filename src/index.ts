@@ -1,22 +1,22 @@
 import icon from "../assets/icon.svg?raw";
 import accessStyles from "../web/access-styles";
-import botPage from "../web/bot.html?raw";
 import discordScript from "../web/discord.js?raw";
-import emojiPage from "../web/emojis.html?raw";
 import emojiScript from "../web/emojis.js?raw";
 import activity from "../web/generated/activity.js?raw";
+import botPage from "../web/generated/bot.html?raw";
+import emojiPage from "../web/generated/emojis.html?raw";
 import gameSheet from "../web/generated/game-sheet.html?raw";
 import gameSheetHashes from "../web/generated/game-sheet-csp.json";
 import review from "../web/generated/motion-review.html?raw";
 import reviewHashes from "../web/generated/motion-review-csp.json";
-import napkinParts from "../web/generated/napkin-parts.json";
+import napkinPage from "../web/generated/napkin-review.html?raw";
 import napkinHashes from "../web/generated/napkin-review-csp.json";
+import privacy from "../web/generated/privacy.html?raw";
 import rinksidePage from "../web/generated/rinkside.html?raw";
 import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
-import privacy from "../web/privacy.html?raw";
-import terms from "../web/terms.html?raw";
+import terms from "../web/generated/terms.html?raw";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
 import { landing, listApps, signedInAccount } from "./apps";
 import {
@@ -86,7 +86,7 @@ import {
   publicUrl,
 } from "./hosts";
 import { InputError } from "./model";
-import { napkinPreview } from "./napkin-preview";
+import { selectNapkin } from "./napkin-preview";
 import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
 import { playerActionRoute } from "./player-action-routes";
@@ -135,6 +135,29 @@ const motionPreviews = new Map([
   ["/motion/rinkside", { html: rinksidePage, hashes: rinksideHashes }],
 ]);
 
+function localLinks(page: Response, origin: string) {
+  if (hostMode(new URL(origin).hostname) !== "single")
+    page = new HTMLRewriter()
+      .on('a[href^="/"], link[rel="alternate"][href^="/docs/"]', {
+        element(link) {
+          const path = link.getAttribute("href");
+          if (path && !path.startsWith("//"))
+            link.setAttribute("href", publicUrl(path, origin));
+        },
+      })
+      .transform(page);
+  return page;
+}
+
+function supportPage(html: string, origin: string) {
+  return localLinks(
+    new Response(html, {
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    }),
+    origin,
+  );
+}
+
 /** Both public sites admit their own inline code by hash. Only their page links change with the host. */
 function hashedPage(
   html: string,
@@ -149,16 +172,7 @@ function hashedPage(
       "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script}${hashes.bundle ? ` ${hashes.bundle}` : ""} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   });
-  if (hostMode(new URL(origin).hostname) !== "single")
-    page = new HTMLRewriter()
-      .on('a[href^="/"], link[rel="alternate"][href^="/docs/"]', {
-        element(link) {
-          const path = link.getAttribute("href");
-          if (path && !path.startsWith("//"))
-            link.setAttribute("href", publicUrl(path, origin));
-        },
-      })
-      .transform(page);
+  page = localLinks(page, origin);
   ownPolicy.add(page);
   return page;
 }
@@ -420,11 +434,7 @@ async function route(
     if (url.pathname === "/motion/hone")
       return marketingPage(env, url.origin, {
         preview: {
-          html: napkinPreview(
-            sitePage,
-            napkinParts,
-            url.searchParams.get("take"),
-          ),
+          html: selectNapkin(napkinPage, url.searchParams.get("take")),
           hashes: napkinHashes,
         },
       });
@@ -635,10 +645,7 @@ async function route(
         headers: { "Content-Type": "image/png" },
       });
     }
-    if (url.pathname === "/emojis")
-      return new Response(emojiPage, {
-        headers: { "Content-Type": "text/html; charset=utf-8" },
-      });
+    if (url.pathname === "/emojis") return supportPage(emojiPage, url.origin);
     if (url.pathname === "/emojis.js")
       return new Response(emojiScript, {
         headers: { "Content-Type": "text/javascript; charset=utf-8" },
@@ -651,9 +658,7 @@ async function route(
     (url.pathname === "/terms" || url.pathname === "/privacy") &&
     request.method === "GET"
   )
-    return new Response(url.pathname === "/terms" ? terms : privacy, {
-      headers: { "Content-Type": "text/html; charset=utf-8" },
-    });
+    return supportPage(url.pathname === "/terms" ? terms : privacy, url.origin);
   if (url.pathname === "/bot" && request.method === "GET") {
     const limits = botLimits(env);
     const fill: Record<string, string> = {
@@ -664,9 +669,9 @@ async function route(
       global: limits.global.toLocaleString("en-US"),
       rinkLimits: rinkLimits(env),
     };
-    return new Response(
+    return supportPage(
       botPage.replace(/\{\{(\w+)\}\}/g, (_, name: string) => fill[name] ?? ""),
-      { headers: { "Content-Type": "text/html; charset=utf-8" } },
+      url.origin,
     );
   }
   const leagueLogo =
