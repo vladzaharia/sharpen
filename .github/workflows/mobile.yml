@@ -1,0 +1,74 @@
+name: Native apps
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'ios/**'
+      - 'scripts/mobile/**'
+      - 'src/native-*'
+      - 'src/core/native-client.ts'
+      - 'src/hosts.ts'
+      - 'src/core/app-names.ts'
+      - 'public/app-icons/**'
+      - 'web/apps/native.css'
+      - 'web/routes.ts'
+      - '.github/workflows/mobile.yml'
+      - '.github/workflows/android.yml'
+      - '.github/workflows/ios-testflight.yml'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      code:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  android:
+    if: inputs.platform != 'ios'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Test the app flavors, build unsigned APKs and check both Play bundles
+        env:
+          CODE: ${{ inputs.code || '1' }}
+          VERSION: ${{ inputs.version || '1.0.0' }}
+        run: bash scripts/mobile/android.sh
+      - name: Check the release metadata
+        run: python3 -m unittest discover -s scripts/mobile -p 'test_*.py'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.platform == 'android'
+        with:
+          name: unsigned
+          path: android/app/build/outputs/apk/*/release/*-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+  ios:
+    if: inputs.platform != 'android'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Select the SDK
+        run: bash scripts/mobile/xcode.sh
+      - name: Rebuild the Xcode project and test both schemes
+        run: bash scripts/mobile/simulator.sh
