@@ -1,4 +1,5 @@
 @layer tokens, base, components, layout, features, print;
+@import "./office-shell.css";
 
 @font-face {
   font-family: "Public Sans";
@@ -449,15 +450,6 @@
     font-size: calc(var(--text-lg) * var(--display-scale));
     font-weight: 700;
   }
-  .menu-links {
-    display: grid;
-    min-inline-size: 0;
-  }
-  .menu-links ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
   .nav-group {
     border-block-start: 1px solid var(--line);
   }
@@ -695,10 +687,6 @@
     align-content: start;
     gap: var(--space);
     min-inline-size: 0;
-  }
-  .menu-account {
-    border-top: 1px solid var(--line);
-    padding-top: 0.75rem;
   }
   .legal {
     display: flex;
@@ -2474,9 +2462,6 @@
   .utility-context .select-trigger {
     min-width: 12rem;
   }
-  .menu-account .select-trigger {
-    flex: 1 1 100%;
-  }
   .app-sheet-title {
     display: flex;
     align-items: center;
@@ -2795,9 +2780,6 @@
   .entry-body .failure .button {
     inline-size: 100%;
   }
-  .menu-account .server-name {
-    padding-inline: 0.2rem;
-  }
   .write-expired {
     display: flex;
     align-items: center;
@@ -2840,10 +2822,6 @@
   }
   .server-picker {
     min-inline-size: 0;
-  }
-  .menu-account {
-    display: grid;
-    gap: var(--space-sm);
   }
   .menu-action {
     inline-size: 100%;
@@ -3656,162 +3634,7 @@
   }
 }
 
-/* Front Office uses document scrolling, including for browser Back and print. */
 @layer features {
-  .office {
-    min-inline-size: 0;
-    min-block-size: 100dvh;
-    padding-block-end: var(--app-nav-clearance, env(safe-area-inset-bottom));
-  }
-  .office > .app-header {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 4;
-  }
-  .office > main {
-    min-inline-size: 0;
-    padding-block-end: var(--toast-size);
-  }
-  .office :is(.app-content, .overview-agenda) > .empty,
-  .office .setup .empty {
-    justify-content: flex-start;
-    gap: var(--space);
-  }
-  .office .empty > .actions {
-    max-inline-size: 100%;
-  }
-  .office .page-heading > h1 {
-    flex-basis: auto;
-    text-wrap: balance;
-  }
-  .office .page-heading > :where(.actions:empty) {
-    display: none;
-  }
-  .office .app-nav > :is(a, button) {
-    white-space: nowrap;
-  }
-  @container app-header (min-width: 64rem) {
-    .office .app-nav {
-      gap: 0;
-      margin-inline-start: clamp(0px, 8cqi - 5rem, 1.5rem);
-    }
-    .office .app-nav > :is(a, button) {
-      padding-inline: clamp(6px, 4cqi - 2.5rem, 12px);
-      gap: 6px;
-    }
-  }
-  @container app-header (64rem <= inline-size < 73rem) {
-    .office .app-nav:has(> :nth-child(7)) > :is(a, button) {
-      padding-inline: 0.8rem;
-    }
-    .office .app-nav:has(> :nth-child(7)) > :is(a, button) > svg {
-      display: none;
-    }
-  }
-  .office .header-team {
-    max-inline-size: min(17rem, 100%);
-  }
-  .office .header-team > span {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: clip;
-    overflow-wrap: normal;
-    text-overflow: ellipsis;
-  }
-  @container app-header (inline-size < 22rem) {
-    .office
-      .app-header:has(> .app-context > .header-team)
-      .app-wordmark
-      > strong {
-      display: none;
-    }
-  }
-  @container app-header (inline-size < 25rem) {
-    .office .server-switch .header-team > span:not(.crest) {
-      position: absolute;
-      clip-path: inset(50%);
-      inline-size: 1px;
-      block-size: 1px;
-    }
-    .office .header-team > .crest {
-      display: block;
-    }
-  }
-  @container app-header (inline-size < 19rem) {
-    .office:not(.office-member)
-      .app-header:has(.server-switch)
-      .app-wordmark
-      > strong {
-      position: static;
-      clip-path: none;
-      inline-size: auto;
-      block-size: auto;
-      font-size: var(--text-lg);
-    }
-  }
-  @container app-header (inline-size < 17rem) {
-    .office .app-wordmark > strong {
-      display: none;
-    }
-    .office .header-team > .crest {
-      display: none;
-    }
-    .office .server-switch .header-team > span:not(.crest) {
-      position: static;
-      clip-path: none;
-      inline-size: auto;
-      block-size: auto;
-    }
-  }
-  .office-menu {
-    container: office-menu / inline-size;
-  }
-  .office-menu .layer-body {
-    padding-block: var(--space-sm);
-    gap: var(--space-sm);
-  }
-  .menu-links > .nav-group {
-    border: 0;
-  }
-  .menu-links > ul {
-    border-block-start: 1px solid var(--line);
-    margin-block-start: var(--space-sm);
-    padding-block-start: var(--space-sm);
-  }
-  .menu-links > ul:first-child {
-    border: none;
-    margin-block-start: 0;
-  }
-  .office-menu .menu-account {
-    padding-block-start: var(--space-sm);
-  }
-  .menu-account .button,
-  .office-menu .nav-link {
-    color: var(--ink);
-    font-size: var(--text-action);
-    justify-content: flex-start;
-    padding-inline: 10px;
-  }
-  .office-menu :where(.button, .nav-link) > svg {
-    color: var(--muted);
-  }
-  .office-menu .legal {
-    padding-inline: 10px;
-  }
-  @container office-menu (min-width: 20rem) {
-    .menu-links ul,
-    .menu-account {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .menu-account .nav-link {
-      grid-column: 1 / -1;
-    }
-    .office-menu .legal {
-      justify-content: space-between;
-    }
-  }
   .nav-link:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;

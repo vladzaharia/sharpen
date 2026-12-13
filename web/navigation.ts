@@ -1,111 +1,236 @@
 import {
   BookOpen,
+  Building2,
   CalendarDays,
-  Globe,
+  ChartColumn,
+  CircleDot,
+  Clock3,
+  Hand,
+  Hash,
   History,
-  IdCard,
-  LayoutDashboard,
-  MessageSquare,
+  House,
+  Inbox,
+  Library,
+  type LucideIcon,
+  MapPin,
   Radius,
-  ScanLine,
+  Send,
   Settings,
   Shield,
+  SlidersHorizontal,
+  Snowflake,
   Tags,
   Trophy,
+  UserCog,
   Users,
+  Wrench,
 } from "lucide-react";
-import { SHARPENING_MODULE, TEAM_MANAGEMENT } from "../src/copy";
+import {
+  FIELD_LABELS,
+  MODULE_NAMES,
+  SECTION_NAMES,
+  SETTING_GROUP_NAMES,
+  SETTINGS_SERVER,
+} from "../src/copy";
 import type { StaffGrants } from "../src/core/access";
-import { type ModuleId, moduleOn } from "../src/core/module-registry";
+import {
+  type EnabledModules,
+  moduleOn,
+  offersEnabled,
+} from "../src/core/module-registry";
+import { OFFERS_LIVE } from "../src/core/offers";
+import { officeAccess } from "../src/core/office";
 import { isGrindPath } from "./routes";
 
-export const overview = {
-  to: "/dashboard",
-  label: "Overview",
-  icon: LayoutDashboard,
-} as const;
-export const scan = {
-  to: "/apps/sharpening",
-  label: "Scan",
-  icon: ScanLine,
-} as const;
-export const sessions = {
+type Viewer = StaffGrants & EnabledModules;
+type Page =
+  | "/dashboard"
+  | "/sessions"
+  | "/profiles"
+  | "/games"
+  | "/players"
+  | "/teams"
+  | "/league"
+  | "/rules"
+  | "/hollows"
+  | "/requests"
+  | "/labels"
+  | "/sync-history"
+  | "/settings";
+type Section = Exclude<keyof typeof SECTION_NAMES, "switches">;
+export type NavItem = {
+  label: string;
+  icon: LucideIcon;
+  to: Page | "/settings/$section";
+  section?: Section;
+  part?: string;
+  view?: "reports";
+};
+export type NavGroup = {
+  label: string;
+  icon: LucideIcon;
+  items: NavItem[];
+  more?: { heading: string; items: NavItem[] };
+};
+type Navigation = { direct?: NavItem; groups: NavGroup[] };
+
+const home = { to: "/dashboard", label: "Home", icon: House } as const;
+const sessions = {
   to: "/sessions",
   label: "Sessions",
   icon: CalendarDays,
 } as const;
-export const people = {
-  to: "/profiles",
-  label: "People",
-  icon: Users,
-} as const;
-export const games = { to: "/games", label: "Games", icon: Trophy } as const;
-export const players = {
-  to: "/players",
-  label: "Players",
-  icon: IdCard,
-} as const;
-export const teams = { to: "/teams", label: "Teams", icon: Shield } as const;
-export const league = { to: "/league", label: "League", icon: Globe } as const;
-export const rules = {
-  to: "/rules",
-  label: "Rules",
-  icon: BookOpen,
-} as const;
+const people = { to: "/profiles", label: "People", icon: Users } as const;
+const games = { to: "/games", label: "Games", icon: CalendarDays } as const;
+const players = { to: "/players", label: "Players", icon: Users } as const;
+const teams = { to: "/teams", label: "Team list", icon: Shield } as const;
+const league = { to: "/league", label: "League sync", icon: Trophy } as const;
+const rules = { to: "/rules", label: "Rules", icon: BookOpen } as const;
 export const hollows = {
   to: "/hollows",
   label: "Hollows",
-  icon: Radius,
+  icon: CircleDot,
 } as const;
 export const requests = {
   to: "/requests",
   label: "Requests",
-  icon: MessageSquare,
+  icon: Inbox,
 } as const;
-export const labels = { to: "/labels", label: "Labels", icon: Tags } as const;
-export const syncHistory = {
+const labels = { to: "/labels", label: "Labels", icon: Tags } as const;
+const syncHistory = {
   to: "/sync-history",
   label: "Sync history",
   icon: History,
 } as const;
-export const settings = {
+const settings = {
   to: "/settings",
   label: "Settings",
   icon: Settings,
 } as const;
+const section = (
+  section: Section,
+  label: string,
+  icon: LucideIcon,
+  part?: string,
+): NavItem => ({ to: "/settings/$section", section, label, icon, part });
 
-export type NavItem =
-  | typeof overview
-  | typeof scan
-  | typeof sessions
-  | typeof people
-  | typeof games
-  | typeof players
-  | typeof teams
-  | typeof league
-  | typeof rules
-  | typeof hollows
-  | typeof requests
-  | typeof labels
-  | typeof syncHistory
-  | typeof settings;
+/** Every link needs the same current grants on desktop and phone. Only the open
+ * Teams menu needs the additional capabilities from the team's overview. */
+export function officeNavigation(
+  who: Viewer,
+  capabilities?: { players: boolean; league: boolean },
+): Navigation {
+  const access = officeAccess(who);
+  const groups: NavGroup[] = [];
+  if (!access.home)
+    return { direct: access.sessions ? sessions : undefined, groups };
+  if (access.server)
+    groups.push({
+      label: SETTINGS_SERVER,
+      icon: Building2,
+      items: [settings, ...(access.people ? [people] : []), syncHistory],
+      more: {
+        heading: "Discord",
+        items: [
+          section("roles", SECTION_NAMES.roles, UserCog),
+          section("channels", SECTION_NAMES.channels, Hash),
+          section("time", FIELD_LABELS.timeZone, Clock3),
+        ],
+      },
+    });
+  if (access.teams)
+    groups.push({
+      label: MODULE_NAMES.team,
+      icon: Shield,
+      items: [
+        teams,
+        ...(capabilities?.players === false ? [] : [players]),
+        games,
+        ...(capabilities?.league ? [league] : []),
+        rules,
+      ],
+      more: {
+        heading: settings.label,
+        items: [
+          section("teams", "League and rinks", MapPin, "league"),
+          section("teams", "Rulebooks", Library, "rulebooks"),
+          section("teams", "Team defaults", SlidersHorizontal, "defaults"),
+          section("teams", "Messages", Send, "messages"),
+        ],
+      },
+    });
+  if (access.sessions || (access.server && moduleOn(who, "sharpening"))) {
+    const items: NavItem[] = access.sessions ? [sessions] : [];
+    if (access.sharpening) {
+      items.push(hollows, requests, labels, {
+        to: "/sessions",
+        view: "reports",
+        label: "Reports",
+        icon: ChartColumn,
+      });
+      if (!access.server) items.push(people);
+    }
+    const controls: NavItem[] = [];
+    if (access.server)
+      controls.push(
+        section("sharpening", SETTING_GROUP_NAMES.booking, Clock3, "booking"),
+      );
+    if (access.server || access.sharpening)
+      controls.push(section("sharpening", "Session posts", Send, "posts"));
+    if (access.server) {
+      controls.push(section("sharpening", "Equipment", Wrench, "equipment"));
+      if (OFFERS_LIVE && offersEnabled(who))
+        controls.push(section("offers", SECTION_NAMES.offers, Hand));
+    }
+    groups.push({
+      label: MODULE_NAMES.sharpening,
+      icon: Radius,
+      items: items.length ? items : controls,
+      more:
+        items.length && controls.length
+          ? { heading: settings.label, items: controls }
+          : undefined,
+    });
+  }
+  if (access.ice)
+    groups.push({
+      label: MODULE_NAMES["stick-puck"],
+      icon: Snowflake,
+      items: [
+        section("ice-times", "Area and rinks", MapPin, "rinks"),
+        section("ice-times", "Weekly posts", Send, "posts"),
+      ],
+    });
+  return { direct: home, groups };
+}
 
-export type NavGroup = {
-  module: ModuleId | "server";
-  /** Names the module; the server's own groups have none. */
-  heading?: string;
-  items: readonly NavItem[];
-};
+export const groupItems = (group: NavGroup) =>
+  group.items.concat(group.more?.items ?? []);
 
-/** What the Teams module is doing for this person, as the menu needs it. */
-export type TeamsState = {
-  /** Teams is on for this server. */
-  on: boolean;
-  players: boolean;
-  manager: boolean;
-  /** Some team's league source offers a schedule to read; the server derives it (`leagueFeatures`). */
-  league: boolean;
-};
+/** One match per location, including settings subsections and nested detail pages.
+ * A person's own profile is independent of the staff directory. */
+export function currentDestination(
+  navigation: Navigation,
+  pathname: string,
+  search: { id?: string; part?: string; view?: string },
+) {
+  if (navigation.direct && isCurrent(navigation.direct.to, pathname))
+    return navigation.direct;
+  const items = navigation.groups.flatMap(groupItems);
+  if (pathname === "/profile")
+    return search.id ? items.find((item) => item === people) : undefined;
+  if (pathname.startsWith("/settings/")) {
+    const links = items.filter(
+      (item) => item.section && pathname === `/settings/${item.section}`,
+    );
+    return links.find((item) => item.part === search.part) ?? links[0];
+  }
+  if (pathname === "/sessions" && search.view === "reports") {
+    const reports = items.find((item) => item.view === "reports");
+    if (reports) return reports;
+  }
+  return items.find((item) => isCurrent(item.to, pathname));
+}
 
 /** A scheduler's dashboard contains just Sessions unless they hold other grants. */
 export const hasDashboardShell = (who: {
@@ -114,60 +239,33 @@ export const hasDashboardShell = (who: {
   scheduler?: boolean;
 }) => who.operator || who.manager || !!who.scheduler;
 
-/** The pages a manager opens on the dashboard, with or without a Sharpener role: the Teams group. The menu and the route guard both read this list. */
-const MANAGER_PAGES: readonly NavItem[] = [
-  overview,
-  games,
-  players,
-  people,
-  teams,
-  league,
-  rules,
-];
+const teamPages = [games, players, teams, league, rules];
 
-/** A disabled team destination can explain why it is unavailable without fetching its data. */
+/** Managers may set up teams while the module is off. Other disabled links
+ * explain why they are unavailable without fetching the page's data. */
 export const teamPage = (pathname: string) =>
-  MANAGER_PAGES.find(
-    (item) =>
-      item !== overview &&
-      item !== people &&
-      pathname !== teams.to &&
-      isCurrent(item.to, pathname),
-  );
+  pathname !== teams.to &&
+  teamPages.find((item) => isCurrent(item.to, pathname));
 
-/** Whether the path is one of the manager's pages (or under one), or a person's own profile, which a manager opens to fill in a phone number. */
-export const managerOpens = (pathname: string) =>
-  pathname === syncHistory.to ||
-  pathname === "/profile" ||
-  MANAGER_PAGES.some(
-    (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
-  );
-
-/** Whether a manager with no Sharpener role starts at Overview on `/`: in the browser, with Teams or Ice times on. In the Discord Activity, `/` keeps its old landing. */
+/** A browser opens Home for every manager, even before any module is enabled.
+ * Inside the Activity the root stays on the viewer's own profile. */
 export const managerLands = (who: {
   pathname: string;
   operator: boolean;
   manager: boolean;
   embedded: boolean;
-  teamOn: boolean;
-  iceOn?: boolean;
-}) =>
-  who.pathname === "/" &&
-  who.manager &&
-  !who.operator &&
-  !who.embedded &&
-  (who.teamOn || !!who.iceOn);
+}) => who.pathname === "/" && who.manager && !who.operator && !who.embedded;
 
-/** Check a direct link before mounting the page or starting any of its reads.
- * Sharpening pages also use SharpeningGate to explain a disabled module. */
-export function dashboardOpens(
-  pathname: string,
-  who: StaffGrants & { enabledModules: ModuleId[] },
-) {
-  const { operator, manager, scheduler } = who;
-  if (pathname === overview.to || isCurrent(settings.to, pathname))
-    return operator || manager;
-  // Linking and setting up teams remains available to managers even if the module is off.
+/** Check the direct link before mounting the page or starting any of its reads.
+ * SharpeningGate explains disabled links to an administrator. */
+export function dashboardOpens(pathname: string, who: Viewer) {
+  const { operator, manager } = who;
+  const access = officeAccess(who);
+  if (pathname === home.to) return access.home;
+  if (pathname === settings.to || pathname === "/settings/sharpening")
+    return manager || access.sharpening;
+  if (pathname === "/settings/ice-times") return who.administrator;
+  if (isCurrent(settings.to, pathname)) return manager;
   if (
     pathname === "/setup" ||
     pathname === syncHistory.to ||
@@ -175,13 +273,9 @@ export function dashboardOpens(
   )
     return manager;
   if (pathname === sessions.to)
-    return operator || scheduler || (manager && !moduleOn(who, "sharpening"));
-  if (pathname === "/profile" || pathname === people.to)
-    return (
-      (manager && moduleOn(who, "team")) ||
-      (operator && moduleOn(who, "sharpening"))
-    );
-  if (managerOpens(pathname)) return manager && moduleOn(who, "team");
+    return access.sessions || (manager && !moduleOn(who, "sharpening"));
+  if (pathname === "/profile" || pathname === people.to) return access.people;
+  if (teamPage(pathname)) return access.teams;
   return (
     operator &&
     (pathname === "/" ||
@@ -192,147 +286,22 @@ export function dashboardOpens(
   );
 }
 
-/** An operator's menu: Teams before Sharpening; a module that is off drops its whole group. */
-export function operatorGroups({
-  scheduler,
-  sharpening = true,
-  ice = false,
-  operator = true,
-  teams: state,
-  manager = state.manager,
-}: {
-  scheduler: boolean;
-  manager?: boolean;
-  /** May read sharpening work and reservations, independently of scheduling. */
-  operator?: boolean;
-  /** Whether Sharpening is on; off, its group is gone and Teams stays. */
-  sharpening?: boolean;
-  ice?: boolean;
-  teams: TeamsState;
-}): NavGroup[] {
-  if (!operator && !manager)
-    return scheduler && sharpening
-      ? [{ module: "server", items: [sessions] }]
-      : [];
-  // Games, players and teams are the dashboard's pages for managers: everyone else works in Discord and Game Day.
-  const teamGroup = state.on && manager;
-  const teamItems = MANAGER_PAGES.filter(
-    (item) =>
-      item !== overview &&
-      (item !== players || state.players) &&
-      (item !== league || state.league),
-  );
-  // With Teams off, People still serves Sharpening and keeps its place there.
-  const sharpeningItems: NavItem[] = [
-    scan,
-    sessions,
-    hollows,
-    requests,
-    labels,
-    ...(teamGroup ? [] : [people]),
-  ];
-  const groups: NavGroup[] = [];
-  // Overview leads the menu on its own, above the modules.
-  if ((sharpening && operator) || teamGroup || (manager && ice))
-    groups.push({ module: "server", items: [overview] });
-  if (teamGroup)
-    groups.push({
-      module: "team",
-      heading: TEAM_MANAGEMENT,
-      items: teamItems,
-    });
-  if (sharpening && (operator || scheduler))
-    groups.push({
-      module: "sharpening",
-      heading: SHARPENING_MODULE,
-      items: operator ? sharpeningItems : [sessions],
-    });
-  groups.push({
-    module: "server",
-    items: manager ? [syncHistory, settings] : [settings],
-  });
-  return groups;
-}
-
-/** Keep the next game and session one tap away. Fill open spaces from the viewer's other grants. */
-const TAB_ORDER: readonly NavItem[] = [
-  overview,
-  games,
-  sessions,
-  scan,
-  players,
-  hollows,
-  teams,
-  settings,
-  syncHistory,
-];
-
-/** The full header makes the club directory and settings directly available. */
-const HEADER_ORDER: readonly NavItem[] = [
-  overview,
-  games,
-  sessions,
-  teams,
-  people,
-  settings,
-  scan,
-  players,
-  hollows,
-  requests,
-  syncHistory,
-];
-
-export function dashboardTabs(
-  groups: readonly NavGroup[],
-  wide = false,
-): {
-  tabs: NavItem[];
-  rest: NavGroup[];
-} {
-  const present = new Set(groups.flatMap((group) => group.items));
-  const tabs = (wide ? HEADER_ORDER : TAB_ORDER)
-    .filter((item) => present.has(item))
-    .slice(0, wide ? 7 : 4);
-  const rest = groups
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => !tabs.includes(item)),
-    }))
-    .filter((group) => group.items.length > 0);
-  return { tabs, rest };
-}
-
-/** Paths that belong to a destination without sitting under its own: the home path is Overview, a session's event page is Sessions. */
-const ALSO_UNDER: Record<string, readonly string[]> = {
-  "/dashboard": ["/"],
-  "/sessions": ["/events"],
-};
-
-/** Destinations whose path also holds other destinations: My apps at /apps holds Scan at /apps/sharpening. */
-const EXACT_ONLY = new Set(["/apps"]);
-
-/** Whether a destination is the current page, on its own path or any page under it. The tab bar and More all use this one answer. */
 export function isCurrent(to: string, pathname: string): boolean {
   const owns = (path: string) =>
-    path === "/"
-      ? pathname === "/"
-      : EXACT_ONLY.has(path)
-        ? pathname === path
-        : pathname === path || pathname.startsWith(`${path}/`);
-  return owns(to) || (ALSO_UNDER[to] ?? []).some(owns);
+    pathname === path || (path !== "/apps" && pathname.startsWith(`${path}/`));
+  return (
+    owns(to) ||
+    (to === "/dashboard" && pathname === "/") ||
+    (to === "/sessions" && owns("/events"))
+  );
 }
 
-/** The pages that read the team in view; the team control and the `team` parameter appear only on them. A page adopts the scope by being listed here and reading `useTeamScope()`. */
-const TEAM_SCOPED: readonly NavItem[] = [overview];
-
-/** Whether the page at this path uses the team in view. */
+/** A chosen team belongs to the work list, never to server-wide Home or settings. */
 export const teamScoped = (pathname: string) =>
-  TEAM_SCOPED.some((item) => isCurrent(item.to, pathname));
+  pathname === games.to || pathname === players.to;
 
-/** A team in the control: only what the scope needs. */
 export type ScopeTeam = { id: string };
 
-/** The `team` search parameter as a scope: a team of this server, else every team. */
 export function resolveTeamScope(
   param: string | undefined,
   teams: readonly ScopeTeam[] | undefined,

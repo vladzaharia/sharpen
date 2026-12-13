@@ -1,0 +1,166 @@
+/* Front Office uses document scrolling, including for browser Back and print. */
+@layer features {
+  .office {
+    min-inline-size: 0;
+    min-block-size: 100dvh;
+    padding-block-end: var(--app-nav-clearance, env(safe-area-inset-bottom));
+  }
+  .office > .app-header {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 4;
+  }
+  .office > main {
+    min-inline-size: 0;
+    padding-block-end: var(--toast-size);
+  }
+  .office :is(.app-content, .overview-agenda) > .empty,
+  .office .setup .empty {
+    justify-content: flex-start;
+    gap: var(--space);
+  }
+  .office .empty > .actions {
+    max-inline-size: 100%;
+  }
+  .office .page-heading > h1 {
+    flex-basis: auto;
+    text-wrap: balance;
+  }
+  .office .page-heading > :where(.actions:empty) {
+    display: none;
+  }
+  .office .app-nav > :is(a, button) {
+    white-space: nowrap;
+  }
+  @container app-header (min-width: 64rem) {
+    .office .app-nav {
+      gap: 0;
+      margin-inline-start: clamp(0px, 8cqi - 5rem, 1.5rem);
+    }
+    .office .app-nav > :is(a, button) {
+      padding-inline: clamp(6px, 4cqi - 2.5rem, 12px);
+      gap: 6px;
+      border-radius: var(--radius-control);
+    }
+  }
+  .office .header-team {
+    max-inline-size: min(17rem, 100%);
+  }
+  .office .app-context > .server-switch {
+    min-inline-size: 44px;
+  }
+  .office .header-team > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: clip;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+  }
+  @container app-header (inline-size < 22rem) {
+    .office
+      .app-header:has(> .app-context > .header-team)
+      .app-wordmark
+      > strong {
+      display: none;
+    }
+  }
+  @container app-header (inline-size < 25rem) {
+    .office .server-switch .header-team > span:not(.crest) {
+      position: absolute;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+    }
+    .office .header-team > .crest {
+      display: block;
+    }
+  }
+  @container app-header (inline-size < 21rem) {
+    .office .app-wordmark > strong {
+      display: none;
+    }
+    .office .header-team > .crest {
+      display: none;
+    }
+    .office .server-switch .header-team > span:not(.crest) {
+      position: static;
+      clip-path: none;
+      inline-size: auto;
+      block-size: auto;
+    }
+  }
+
+  .office-tools {
+    display: flex;
+    flex: none;
+  }
+  .office-tools > button[aria-expanded="true"],
+  .office .app-nav > button[aria-expanded="true"] {
+    background: var(--well);
+    color: var(--ink);
+  }
+  .office-menu {
+    container: office-menu / inline-size;
+  }
+  .office-menu .layer-body {
+    padding-block: var(--space-sm);
+  }
+  .office-popup {
+    inline-size: min(19rem, var(--available-width));
+    gap: var(--space-xs);
+    padding: var(--space-sm);
+    border-radius: var(--radius-panel);
+  }
+  .office-popup > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline-start: 10px;
+  }
+  .office-popup > header h2 {
+    margin: 0;
+    font-size: var(--text-lg);
+  }
+  .office-sub,
+  .office-sub ul {
+    display: grid;
+    min-inline-size: 0;
+    grid-template-columns: minmax(0, 1fr);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .office-sub :is(.button, .nav-link) {
+    color: var(--ink);
+    font-size: var(--text-action);
+    justify-content: flex-start;
+    padding-inline: 10px;
+    gap: 10px;
+    overflow-wrap: anywhere;
+    block-size: auto;
+  }
+  .office-sub .nav-link:where(:hover, [aria-current]) {
+    background: var(--selected);
+  }
+  .office-sub :where(.button, .nav-link) > svg {
+    color: var(--muted);
+    flex: none;
+  }
+  .office-resources .legal {
+    border-block-start: 1px solid var(--line);
+    margin-block-start: var(--space-sm);
+    padding-inline: 10px;
+    justify-content: space-between;
+    gap: var(--space-xs);
+  }
+  @container office-menu (min-width: 20rem) {
+    .office-sub ul {
+      gap: 0 var(--space-xs);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .office-sub .nav-link {
+      height: 100%;
+    }
+  }
+}

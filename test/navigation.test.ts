@@ -1,161 +1,157 @@
 import { describe, expect, it } from "vitest";
-import { TEAM_MANAGEMENT } from "../src/copy";
+
 import { computeAccess, staffGrants } from "../src/core/access";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import {
+  currentDestination,
   dashboardOpens,
-  dashboardTabs,
+  groupItems,
   hasDashboardShell,
   isCurrent,
   managerLands,
-  managerOpens,
-  operatorGroups,
+  type NavItem,
+  officeNavigation,
   resolveTeamScope,
   teamScoped,
 } from "../web/navigation";
 
-const names = (groups: ReturnType<typeof operatorGroups>) =>
-  groups.map((group) => [
-    group.heading ?? null,
-    group.items.map((item) => item.label),
-  ]);
-const on = { on: true, players: true, manager: true, league: true };
+const member: Parameters<typeof officeNavigation>[0] = {
+  administrator: false,
+  operator: false,
+  manager: false,
+  scheduler: false,
+  enabledModules: ["team", "sharpening", "stick-puck"],
+};
+const manager = { ...member, manager: true };
+const operator = { ...member, operator: true };
+const organizer = { ...member, scheduler: true };
+const admin = {
+  ...manager,
+  administrator: true,
+  operator: true,
+  scheduler: true,
+};
+const capabilities = { players: true, league: true };
+const names = (who: typeof member, available = capabilities) => {
+  const nav = officeNavigation(who, available);
+  return Object.fromEntries(
+    nav.groups.map((group) => [
+      group.label,
+      groupItems(group).map((item) => item.label),
+    ]),
+  );
+};
+const path = (item: NavItem) =>
+  item.section ? `/settings/${item.section}` : item.to;
+const server = [
+  "Settings",
+  "People",
+  "Sync history",
+  "Roles",
+  "Channels",
+  "Time zone",
+];
+const teams = [
+  "Team list",
+  "Players",
+  "Games",
+  "League sync",
+  "Rules",
+  "League and rinks",
+  "Rulebooks",
+  "Team defaults",
+  "Messages",
+];
+const work = ["Sessions", "Hollows", "Requests", "Labels", "Reports"];
+const controls = ["Bookings", "Session posts", "Equipment", "Offers"];
 
-describe("operator menu groups", () => {
-  it("lists Teams before Sharpening", () => {
-    expect(names(operatorGroups({ scheduler: false, teams: on }))).toEqual([
-      [null, ["Overview"]],
-      ["Teams", ["Games", "Players", "People", "Teams", "League", "Rules"]],
-      ["Sharpening", ["Scan", "Sessions", "Hollows", "Requests", "Labels"]],
-      [null, ["Sync history", "Settings"]],
-    ]);
-  });
-
-  it("leaves out what the person cannot reach", () => {
-    const groups = operatorGroups({
-      scheduler: false,
-      teams: { on: true, players: false, manager: true, league: true },
-    });
-    expect(names(groups)[1]).toEqual([
+describe("Front Office destinations", () => {
+  it("puts Home first, followed by permitted groups in the same order on every screen", () => {
+    const nav = officeNavigation(admin, capabilities);
+    expect(nav.direct?.label).toBe("Home");
+    expect(nav.groups.map((group) => group.label)).toEqual([
+      "Server",
       "Teams",
-      ["Games", "People", "Teams", "League", "Rules"],
-    ]);
-  });
-
-  it("leaves League out while no team's league source offers it", () => {
-    const groups = operatorGroups({
-      scheduler: false,
-      teams: { on: true, players: true, manager: true, league: false },
-    });
-    expect(names(groups)[1]).toEqual([
-      "Teams",
-      ["Games", "Players", "People", "Teams", "Rules"],
-    ]);
-  });
-
-  it("gives the Teams pages to managers only", () => {
-    const groups = operatorGroups({
-      scheduler: false,
-      teams: { on: true, players: true, manager: false, league: true },
-    });
-    expect(groups.map((group) => group.module)).toEqual([
-      "server",
-      "sharpening",
-      "server",
-    ]);
-    expect(names(groups)[1]?.[1]).toContain("People");
-  });
-
-  it("drops the whole Teams group while Teams is off", () => {
-    const groups = operatorGroups({
-      scheduler: false,
-      teams: { on: false, players: false, manager: false, league: true },
-    });
-    expect(groups.map((group) => group.module)).toEqual([
-      "server",
-      "sharpening",
-      "server",
-    ]);
-    expect(names(groups)[1]).toEqual([
       "Sharpening",
-      ["Scan", "Sessions", "Hollows", "Requests", "Labels", "People"],
+      "Ice times",
+    ]);
+    expect(names(admin)).toEqual({
+      Server: server,
+      Teams: teams,
+      Sharpening: [...work, ...controls],
+      "Ice times": ["Area and rinks", "Weekly posts"],
+    });
+    expect(nav.groups.map((group) => group.more?.heading)).toEqual([
+      "Discord",
+      "Settings",
+      "Settings",
+      undefined,
     ]);
   });
-
-  it("drops Sharpening and keeps Teams while Sharpening is off", () => {
-    const groups = operatorGroups({
-      scheduler: false,
-      sharpening: false,
-      teams: on,
+  it("keeps manager, operator and scheduler grants independent", () => {
+    expect(names(manager)).toEqual({
+      Server: server,
+      Teams: teams,
+      Sharpening: controls,
     });
-    expect(names(groups)).toEqual([
-      [null, ["Overview"]],
-      [
-        TEAM_MANAGEMENT,
-        ["Games", "Players", "People", "Teams", "League", "Rules"],
-      ],
-      [null, ["Sync history", "Settings"]],
+    expect(names({ ...manager, scheduler: true }).Sharpening).toEqual([
+      "Sessions",
+      ...controls,
     ]);
-    expect(
-      groups.flatMap((group) => group.items).find((i) => i.label === "Teams")
-        ?.to,
-    ).toBe("/teams");
-  });
-
-  it("keeps Settings alone with both modules off", () => {
-    const groups = operatorGroups({
-      scheduler: false,
-      sharpening: false,
-      teams: { on: false, players: false, manager: false, league: true },
+    expect(names({ ...manager, operator: true }).Sharpening).toEqual([
+      ...work,
+      ...controls,
+    ]);
+    expect(names(operator)).toEqual({
+      Sharpening: [...work, "People", "Session posts"],
     });
-    expect(names(groups)).toEqual([[null, ["Settings"]]]);
-  });
-
-  it("gives an organizer Sessions alone", () => {
+    expect(officeNavigation(organizer, capabilities)).toMatchObject({
+      direct: { label: "Sessions" },
+      groups: [],
+    });
     expect(
-      names(
-        operatorGroups({
-          scheduler: true,
-          manager: false,
-          operator: false,
-          teams: on,
-        }),
-      ),
-    ).toEqual([[null, ["Sessions"]]]);
+      officeNavigation({ ...organizer, enabledModules: [] }).direct,
+    ).toBeUndefined();
+    expect(officeNavigation(member, capabilities)).toMatchObject({
+      direct: undefined,
+      groups: [],
+    });
   });
 
-  it("keeps the manager's menu independent from scheduling and overview cache state", () => {
-    for (const populated of [false, true]) {
-      const teams = { ...on, manager: populated };
-      const manager = {
-        manager: true,
-        operator: false,
-        scheduler: true,
-        teams,
-      };
-      expect(names(operatorGroups(manager))).toEqual([
-        [null, ["Overview"]],
-        ["Teams", ["Games", "Players", "People", "Teams", "League", "Rules"]],
-        ["Sharpening", ["Sessions"]],
-        [null, ["Sync history", "Settings"]],
-      ]);
-      expect(
-        names(
-          operatorGroups({ ...manager, sharpening: false, scheduler: false }),
-        ),
-      ).toEqual([
-        [null, ["Overview"]],
-        ["Teams", ["Games", "Players", "People", "Teams", "League", "Rules"]],
-        [null, ["Sync history", "Settings"]],
-      ]);
-      expect(names(operatorGroups({ ...manager, operator: true }))[2]).toEqual([
-        "Sharpening",
-        ["Scan", "Sessions", "Hollows", "Requests", "Labels"],
-      ]);
-    }
+  it("allows Players for managers but waits for a schedule capability before showing League", () => {
+    const items = officeNavigation(manager)
+      .groups.flatMap(groupItems)
+      .map((item) => item.label);
+    expect(items).toContain("Players");
+    expect(items).not.toContain("League sync");
+    expect(items).toContain("League and rinks");
+    expect(names(manager, { players: false, league: true }).Teams).toEqual(
+      teams.filter((name) => name !== "Players"),
+    );
+    expect(names(manager, { players: true, league: false }).Teams).toEqual(
+      teams.filter((name) => name !== "League sync"),
+    );
   });
 
-  it("keeps a role manager in Settings and Sync history when all modules are off", () => {
+  it("removes inactive modules and their dependent links", () => {
+    expect(names({ ...admin, enabledModules: ["sharpening"] })).toEqual({
+      Server: server,
+      Sharpening: [...work, ...controls.slice(0, -1)],
+    });
+    expect(names({ ...admin, enabledModules: ["team"] })).toEqual({
+      Server: server,
+      Teams: teams,
+    });
+    expect(names({ ...manager, enabledModules: ["stick-puck"] })).toEqual({
+      Server: server.filter((name) => name !== "People"),
+    });
+    expect(names({ ...manager, enabledModules: ["sharpening"] })).toEqual({
+      Server: server.filter((name) => name !== "People"),
+      Sharpening: controls.slice(0, -1),
+    });
+  });
+
+  it("keeps a role manager at Home with all modules off", () => {
     const grants = staffGrants(
       computeAccess(
         { id: "1", name: "Manager", permissions: "0", roles: ["2"] },
@@ -164,94 +160,63 @@ describe("operator menu groups", () => {
       ),
     );
     const who = { ...grants, enabledModules: [] };
-    const groups = operatorGroups({
-      ...grants,
-      sharpening: false,
-      ice: false,
-      teams: { ...on, on: false },
-    });
     expect(grants).toEqual({
       administrator: false,
       manager: true,
       operator: false,
       scheduler: false,
     });
-    expect(names(groups)).toEqual([[null, ["Sync history", "Settings"]]]);
+    expect(officeNavigation(who).direct?.label).toBe("Home");
+    expect(names(who)).toEqual({
+      Server: server.filter((name) => name !== "People"),
+    });
     for (const path of ["/dashboard", "/settings", "/sync-history"])
       expect(dashboardOpens(path, who)).toBe(true);
     for (const path of ["/apps/sharpening", "/games", "/profiles"])
       expect(dashboardOpens(path, who)).toBe(false);
   });
 
-  it("gives no two items the same icon", () => {
-    const items = operatorGroups({ scheduler: false, teams: on }).flatMap(
-      (group) => group.items,
-    );
-    expect(new Set(items.map((item) => item.icon)).size).toBe(items.length);
+  it("each item has one place, a distinct icon within its group, one route and one current marker", () => {
+    for (const who of [
+      member,
+      manager,
+      operator,
+      organizer,
+      admin,
+      { ...manager, scheduler: true },
+      { ...manager, operator: true },
+    ]) {
+      for (const enabledModules of [
+        who.enabledModules,
+        ["team"],
+        ["sharpening"],
+        ["stick-puck"],
+        [],
+      ] as const) {
+        const viewer = { ...who, enabledModules };
+        const nav = officeNavigation(viewer, capabilities);
+        const items = [
+          ...(nav.direct ? [nav.direct] : []),
+          ...nav.groups.flatMap(groupItems),
+        ];
+        const labels = items.map((item) => item.label);
+        expect(new Set(labels).size).toBe(items.length);
+        expect(labels).not.toContain("Scan");
+        for (const group of nav.groups) {
+          expect(group.items.length).toBeGreaterThan(0);
+          const icons = groupItems(group).map((item) => item.icon);
+          expect(new Set(icons).size).toBe(icons.length);
+        }
+        for (const item of items) {
+          expect(dashboardOpens(path(item), viewer), item.label).toBe(true);
+          expect(currentDestination(nav, path(item), item), item.label).toBe(
+            item,
+          );
+        }
+      }
+    }
   });
 });
-
-describe("dashboard navigation", () => {
-  const labels = (items: readonly { label: string }[]) =>
-    items.map((item) => item.label);
-
-  it("keeps both games and sessions in reach and groups the rest under More", () => {
-    const { tabs, rest } = dashboardTabs(
-      operatorGroups({ scheduler: false, teams: on }),
-    );
-    expect(labels(tabs)).toEqual(["Overview", "Games", "Sessions", "Scan"]);
-    expect(names(rest)).toEqual([
-      ["Teams", ["Players", "People", "Teams", "League", "Rules"]],
-      ["Sharpening", ["Hollows", "Requests", "Labels"]],
-      [null, ["Sync history", "Settings"]],
-    ]);
-  });
-
-  it("falls back to Sharpening when Teams is off", () => {
-    const { tabs } = dashboardTabs(
-      operatorGroups({
-        scheduler: false,
-        teams: { on: false, players: false, manager: false, league: true },
-      }),
-    );
-    expect(labels(tabs)).toEqual(["Overview", "Sessions", "Scan", "Hollows"]);
-  });
-
-  it("gives administrators direct management links in the header and never duplicates them in More", () => {
-    const groups = operatorGroups({ scheduler: true, teams: on });
-    const { tabs, rest } = dashboardTabs(groups, true);
-    expect(labels(tabs)).toEqual([
-      "Overview",
-      "Games",
-      "Sessions",
-      "Teams",
-      "People",
-      "Settings",
-      "Scan",
-    ]);
-    expect(names(rest)).toEqual([
-      ["Teams", ["Players", "League", "Rules"]],
-      ["Sharpening", ["Hollows", "Requests", "Labels"]],
-      [null, ["Sync history"]],
-    ]);
-    const organizer = operatorGroups({
-      scheduler: true,
-      operator: false,
-      manager: false,
-      teams: on,
-    });
-    expect(labels(dashboardTabs(organizer, true).tabs)).toEqual(["Sessions"]);
-  });
-
-  it("never lists a destination twice", () => {
-    const groups = operatorGroups({ scheduler: false, teams: on });
-    const { tabs, rest } = dashboardTabs(groups);
-    const all = [...tabs, ...rest.flatMap((group) => group.items)];
-    expect(new Set(all).size).toBe(all.length);
-    expect(all.length).toBe(groups.flatMap((group) => group.items).length);
-  });
-});
-
 describe("team scope", () => {
   const teams = [{ id: "a" }, { id: "b" }];
 
@@ -279,7 +244,7 @@ describe("current destination", () => {
     expect(isCurrent("/settings", "/settings/teams")).toBe(true);
   });
 
-  it("marks Overview on the home path", () => {
+  it("marks Home on the home path", () => {
     expect(isCurrent("/dashboard", "/")).toBe(true);
     expect(isCurrent("/dashboard", "/dashboard")).toBe(true);
     expect(isCurrent("/games", "/")).toBe(false);
@@ -292,29 +257,43 @@ describe("current destination", () => {
     expect(isCurrent("/apps/sharpening", "/apps/sharpening")).toBe(true);
   });
 
-  it("puts a page reached from More under More on a phone", () => {
-    const { tabs, rest } = dashboardTabs(
-      operatorGroups({ scheduler: false, teams: on }),
+  it("separates detail, self, reports and settings links", () => {
+    const nav = officeNavigation(admin, capabilities);
+    const current = (pathname: string, search: Record<string, string> = {}) =>
+      currentDestination(nav, pathname, search)?.label;
+    expect(current("/")).toBe("Home");
+    expect(current("/teams/t1")).toBe("Team list");
+    expect(current("/games/g1")).toBe("Games");
+    expect(current("/league/seasons/s1")).toBe("League sync");
+    expect(current("/events/e1", { view: "reports" })).toBe("Sessions");
+    expect(current("/sessions", { view: "reports", by: "people" })).toBe(
+      "Reports",
     );
-    const inMore = (pathname: string) =>
-      !tabs.some((item) => isCurrent(item.to, pathname)) &&
-      rest.some((group) =>
-        group.items.some((item) => isCurrent(item.to, pathname)),
-      );
-    expect(inMore("/teams/t1")).toBe(true);
-    expect(inMore("/events/e1")).toBe(false);
-    expect(inMore("/games/g1")).toBe(false);
+    expect(current("/settings/sharpening", { part: "posts" })).toBe(
+      "Session posts",
+    );
+    expect(current("/settings/ice-times", { part: "posts" })).toBe(
+      "Weekly posts",
+    );
+    expect(current("/settings/teams", { part: "missing" })).toBe(
+      "League and rinks",
+    );
+    expect(current("/profile")).toBeUndefined();
+    expect(current("/profile", { id: "p1" })).toBe("People");
+    expect(
+      currentDestination(officeNavigation(organizer), "/sessions", {
+        view: "reports",
+      })?.label,
+    ).toBe("Sessions");
+    expect(
+      currentDestination(officeNavigation(operator), "/settings/sharpening", {
+        part: "equipment",
+      })?.label,
+    ).toBe("Session posts");
   });
 });
 
 describe("who has the dashboard shell", () => {
-  const member: Parameters<typeof dashboardOpens>[1] = {
-    administrator: false,
-    operator: false,
-    manager: false,
-    scheduler: false,
-    enabledModules: ["team", "sharpening"],
-  };
   const who = {
     manager: { operator: false, manager: true },
     sharpener: { operator: true, manager: false },
@@ -338,68 +317,42 @@ describe("who has the dashboard shell", () => {
     ]);
   });
 
-  it("gives a manager without a Sharpener role the Teams pages the API allows, and Settings", () => {
-    const groups = operatorGroups({
-      scheduler: false,
-      operator: false,
-      teams: on,
-    });
-    expect(names(groups)).toEqual([
-      [null, ["Overview"]],
-      [
-        TEAM_MANAGEMENT,
-        ["Games", "Players", "People", "Teams", "League", "Rules"],
-      ],
-      [null, ["Sync history", "Settings"]],
-    ]);
-  });
-
-  it("lets a manager stay on Overview at its own path only", () => {
-    expect(managerOpens("/dashboard")).toBe(true);
-    expect(dashboardOpens("/dashboard", { ...member, manager: true })).toBe(
-      true,
-    );
-    expect(dashboardOpens("/dashboard", member)).toBe(false);
-    // `/` keeps its old landing for everyone: in the Activity it is My profile.
-    expect(managerOpens("/")).toBe(false);
-    expect(dashboardOpens("/", { ...member, manager: true })).toBe(false);
-  });
-
-  it("starts a manager at Overview on `/` in the browser with Teams on, and nobody else", () => {
+  it("opens Home directly for managers, preserving the Activity's own-profile redirect", () => {
     const base = {
       pathname: "/",
       operator: false,
       manager: true,
       embedded: false,
-      teamOn: true,
     };
     expect(managerLands(base)).toBe(true);
-    expect(managerLands({ ...base, teamOn: false, iceOn: true })).toBe(true);
     for (const change of [
       { embedded: true },
-      { teamOn: false },
       { operator: true },
       { manager: false },
       { pathname: "/games" },
     ])
-      expect(managerLands({ ...base, ...change }), JSON.stringify(change)).toBe(
-        false,
-      );
+      expect(managerLands({ ...base, ...change })).toBe(false);
+    expect(dashboardOpens("/dashboard", manager)).toBe(true);
+    expect(dashboardOpens("/dashboard", organizer)).toBe(false);
+    expect(dashboardOpens("/dashboard", member)).toBe(false);
+    expect(dashboardOpens("/", manager)).toBe(false);
   });
 
-  it("opens every page a manager's menu lists, Teams and League included, in the route guard", () => {
-    const groups = operatorGroups({
-      scheduler: false,
-      operator: false,
-      teams: on,
-    });
-    for (const item of groups.flatMap((group) => group.items))
-      if (item.to !== "/settings")
-        expect(managerOpens(item.to), item.to).toBe(true);
-    expect(managerOpens("/teams/abc")).toBe(true);
-    expect(managerOpens("/hollows")).toBe(false);
+  it("reserves server and ice sections for their roles", () => {
+    for (const path of [
+      "/settings/roles",
+      "/settings/channels",
+      "/settings/time",
+      "/settings/teams",
+      "/settings/offers",
+    ]) {
+      expect(dashboardOpens(path, operator)).toBe(false);
+      expect(dashboardOpens(path, organizer)).toBe(false);
+      expect(dashboardOpens(path, manager)).toBe(true);
+    }
+    expect(dashboardOpens("/settings/ice-times", manager)).toBe(false);
+    expect(dashboardOpens("/settings/ice-times", admin)).toBe(true);
   });
-
   it("opens direct links only within the current grants and active modules", () => {
     const manager = { ...member, manager: true, scheduler: true };
     const organizer = { ...member, scheduler: true };
@@ -457,40 +410,21 @@ describe("who has the dashboard shell", () => {
       false,
     );
   });
-
-  it("gives a Sharpener who is not a manager Sharpening and Settings, no Teams group", () => {
-    const groups = operatorGroups({
-      scheduler: false,
-      teams: { on: true, players: false, manager: false, league: true },
-    });
-    expect(names(groups)).toEqual([
-      [null, ["Overview"]],
-      [
-        "Sharpening",
-        ["Scan", "Sessions", "Hollows", "Requests", "Labels", "People"],
-      ],
-      [null, ["Settings"]],
-    ]);
-  });
-
-  it("gives an administrator every group", () => {
-    expect(
-      operatorGroups({ scheduler: false, teams: on }).map((g) => g.module),
-    ).toEqual(["server", "team", "sharpening", "server"]);
-  });
 });
 
 describe("team-scoped pages", () => {
-  it("are the Overview, at its own path and at home", () => {
-    expect(teamScoped("/dashboard")).toBe(true);
-    expect(teamScoped("/")).toBe(true);
+  it("keeps team filters on work lists and never sends them to Home", () => {
     for (const path of [
+      "/dashboard",
+      "/",
       "/settings",
       "/sessions",
       "/hollows",
       "/apps",
-      "/games",
+      "/games/g1",
     ])
       expect(teamScoped(path)).toBe(false);
+    for (const path of ["/games", "/players"])
+      expect(teamScoped(path)).toBe(true);
   });
 });
