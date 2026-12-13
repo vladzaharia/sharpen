@@ -50,7 +50,12 @@ import { scopedSearch, useWorkspace } from "../workspace";
 import { calledOffKey, dayLabel, stamp } from "./format";
 import { EditGameForm, type ScheduleError } from "./game-form";
 import { LineupEmpty, LineupSheet, WhosIn } from "./game-roster";
-import { ResultFields, readResult, resultDefaults } from "./result-form";
+import {
+  ResultFields,
+  readResult,
+  resultDefaults,
+  resultProblem,
+} from "./result-form";
 import { gameSearch, ScheduleStyles, useScheduleWrite } from "./schedule";
 import { Segmented } from "./segmented";
 
@@ -590,6 +595,15 @@ export function GameSummary({
 function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
   const { guild } = useWorkspace();
   const write = useScheduleWrite(guild, data.csrf, "team-game");
+  const [invalid, setInvalid] =
+    useState<ReturnType<typeof resultProblem>>(null);
+  const field = write.error instanceof ApiError ? write.error.field : undefined;
+  const problem =
+    invalid ??
+    (write.error &&
+    (field === "goalsFor" || field === "goalsAgainst" || field === "decidedIn")
+      ? { field, message: write.error.message }
+      : null);
   return (
     <Modal
       className="office-result-dialog"
@@ -616,13 +630,21 @@ function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
         id="enter-result"
         aria-busy={write.isPending}
         className="stack"
+        onChange={() => {
+          if (invalid) setInvalid(null);
+          if (write.error) write.reset();
+        }}
         onSubmit={(event) => {
           event.preventDefault();
+          const next = readResult(new FormData(event.currentTarget));
+          const wrong = resultProblem(next);
+          setInvalid(wrong);
+          if (wrong) return;
           write.mutate(
             {
               action: "result-enter",
               id: data.id,
-              ...readResult(new FormData(event.currentTarget)),
+              ...next,
             },
             {
               onSuccess: () => {
@@ -633,8 +655,11 @@ function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
           );
         }}
       >
-        {write.error && <Notice tone="error">{write.error.message}</Notice>}
+        {write.error && !problem && (
+          <Notice tone="error">{write.error.message}</Notice>
+        )}
         <ResultFields
+          errors={problem ? { [problem.field]: problem.message } : undefined}
           us={data.team?.name ?? "Our goals"}
           them={opponentName(data)}
           values={resultDefaults({

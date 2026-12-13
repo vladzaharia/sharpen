@@ -403,6 +403,38 @@ export async function checkGameRights({
       "Check again",
     ])
       assert.equal(await button(name).count(), 0);
+    response = { json: base("g-last") };
+    await page.goto(game("g-last"));
+    await button("Edit result").click();
+    const result = page.getByRole("dialog", { name: "Edit result" });
+    const ours = result.getByLabel("Ice Owls");
+    const theirs = result.getByLabel("Wolves");
+    const save = result.getByRole("button", { name: "Save", exact: true });
+    const previous = payloads.length;
+    // Native number inputs accept exponents. The team score requires digits.
+    await ours.fill("1e1");
+    await save.click();
+    await result.getByText("Enter a number from 0 to 99.").waitFor();
+    await ours.and(page.locator(":focus")).waitFor();
+    await screenshot("game-score-error");
+    assert.equal(payloads.length, previous);
+    await ours.fill("3");
+    refusal = {
+      status: 400,
+      json: { error: "Enter a number from 0 to 99.", field: "goalsAgainst" },
+    };
+    await save.click();
+    await theirs.and(page.locator('[aria-invalid="true"]:focus')).waitFor();
+    assert.equal(await ours.inputValue(), "3");
+    refusal = null;
+    await theirs.fill("1");
+    await save.click();
+    await result.waitFor({ state: "hidden" });
+    assert.deepEqual(
+      [payloads.at(-1).goalsFor, payloads.at(-1).goalsAgainst],
+      ["3", "1"],
+    );
+
     response = { json: { ...base("g-last"), seasonDeleted: true } };
     await page.goto(game("g-last"));
     await page.locator(".game-hero").waitFor();
