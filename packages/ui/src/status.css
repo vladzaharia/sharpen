@@ -1,0 +1,354 @@
+@layer components {
+  :where(
+    .ui-progress,
+    .ui-progress-steps > li,
+    .ui-status-indicator,
+    .ui-tracker-item,
+    .ui-result
+  ) {
+    --status-color: var(--accent);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  [data-status-tone="neutral"] {
+    --status-color: var(--muted);
+  }
+  [data-status-tone="success"] {
+    --status-color: var(--completed);
+  }
+  [data-status-tone="warning"] {
+    --status-color: var(--warning);
+  }
+  [data-status-tone="error"] {
+    --status-color: var(--danger);
+  }
+
+  .ui-progress {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-sm);
+    font-weight: var(--weight-strong);
+  }
+  .ui-progress-value {
+    color: var(--status-color);
+    margin-inline-start: auto;
+  }
+  .ui-progress-rail {
+    display: block;
+    flex-basis: 100%;
+    block-size: 0.55rem;
+    background: var(--well);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .ui-progress-rail > span {
+    display: block;
+    block-size: 100%;
+    background: var(--status-color);
+    border-radius: inherit;
+  }
+  .ui-progress[data-shape="ring"] {
+    display: grid;
+    grid-template-columns: min(3.5rem, 35%) minmax(0, 1fr);
+    align-items: center;
+    grid-template-rows: repeat(2, auto);
+    gap: 0 var(--space);
+  }
+  .ui-progress[data-shape="ring"] > .ui-progress-label {
+    align-self: end;
+  }
+  .ui-progress[data-shape="ring"] > .ui-progress-value {
+    align-self: start;
+    margin: 0;
+  }
+  .ui-progress[data-shape="ring"][data-indeterminate] > .ui-progress-label {
+    grid-row: span 2;
+    grid-column: 2;
+    align-self: center;
+  }
+  .ui-progress-ring {
+    grid-area: 1 / 1 / 3 / 2;
+    inline-size: 100%;
+    color: var(--status-color);
+  }
+  .ui-progress-ring > circle:first-child {
+    stroke: var(--well);
+  }
+  :where(.ui-progress[data-indeterminate]) > .ui-progress-rail > span {
+    inline-size: 28%;
+    margin-inline: auto;
+  }
+
+  .ui-progress-steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
+    gap: var(--space-sm);
+    margin: 0;
+    padding: 0;
+    container: step-count / inline-size;
+    list-style: none;
+  }
+  .ui-progress-steps > li {
+    display: grid;
+    gap: var(--space-xs);
+    align-content: start;
+    align-items: baseline;
+    padding-block-start: var(--space-sm);
+    border-block-start: var(--rail-width) solid var(--status-color);
+    font-weight: var(--weight-strong);
+  }
+  @container step-count (width < 11.5rem) {
+    .ui-progress-steps > li {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      column-gap: var(--space-sm);
+    }
+  }
+  .ui-progress-steps > li > :last-child {
+    color: var(--status-color);
+    font-size: var(--text-sm);
+  }
+  .ui-progress-steps > li[aria-current] {
+    --status-color: var(--accent);
+  }
+  .ui-progress-steps > li[data-status-tone="neutral"]:not([aria-current]) {
+    border-color: var(--line);
+  }
+
+  .ui-status-indicator {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-sm);
+    color: var(--status-color);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .ui-status-indicator::before {
+    flex: none;
+    content: "";
+    inline-size: 0.65em;
+    block-size: 0.65em;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .ui-tracker-item {
+    display: grid;
+    gap: var(--space-xs);
+    font-size: var(--text-action);
+  }
+  .ui-tracker-item > :last-child {
+    color: var(--status-color);
+    font-size: var(--text-sm);
+  }
+  .ui-tracker-item::after {
+    content: "";
+    border-block-end: var(--rail-width) solid var(--status-color);
+    border-radius: var(--radius-control);
+  }
+
+  .ui-announcement {
+    container: announcement / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-sm);
+    align-items: center;
+    padding: var(--space-sm) var(--space);
+    border-radius: var(--radius-control);
+    border-inline-start: 3px solid currentColor;
+    overflow-wrap: anywhere;
+  }
+  .ui-announcement > .notice {
+    background: transparent;
+    padding: 0;
+    border: none;
+  }
+  .ui-announcement[data-variant="inline"] {
+    padding: 0;
+    background: transparent;
+    border: none;
+  }
+  .ui-announcement > .icon-button {
+    grid-area: 1 / 2;
+    color: inherit;
+  }
+  .ui-announcement-action {
+    grid-column: 1 / -1;
+  }
+
+  @container announcement (width > 24rem) {
+    .ui-announcement-action {
+      grid-area: 1 / 2;
+    }
+    .ui-announcement:has(.ui-announcement-action) > .icon-button {
+      grid-area: 1 / 3;
+    }
+  }
+  .ui-result {
+    display: grid;
+    gap: var(--space-sm);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-result > h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    color: var(--status-color);
+    font-size: var(--text-lg);
+  }
+  .ui-result-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .ui-error-links {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-error-links a {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    padding-block: var(--space-sm);
+    column-gap: var(--space-sm);
+    min-block-size: var(--control-height);
+    align-content: center;
+    text-decoration: none;
+  }
+  .ui-error-links a > strong {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .ui-error-links :where(a) > span {
+    color: var(--danger);
+  }
+
+  .ui-loading {
+    display: grid;
+    isolation: isolate;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-loading > * {
+    grid-area: 1 / 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .ui-loading-content[aria-busy="true"] {
+    opacity: 0.25;
+  }
+  .ui-loading:has(.ui-loading-placeholder) > .ui-loading-content {
+    visibility: hidden;
+  }
+  .ui-loading-placeholder {
+    align-self: center;
+  }
+  .ui-loading-message {
+    z-index: 1;
+    justify-self: center;
+    align-self: center;
+    max-inline-size: 100%;
+    display: flex;
+    padding: var(--space-sm) var(--space);
+    border-radius: var(--radius-control);
+    background: var(--raised);
+  }
+  .ui-loading-message .in-flight {
+    gap: var(--space-sm);
+    color: var(--ink);
+  }
+  .ui-skeleton {
+    display: grid;
+    gap: var(--space-sm);
+    inline-size: 100%;
+  }
+  .ui-skeleton > span {
+    display: block;
+    background: var(--well);
+    block-size: 0.85rem;
+    border-radius: var(--radius-control);
+  }
+  .ui-skeleton[data-shape="text"] > span:where(:last-child:not(:first-child)) {
+    inline-size: 65%;
+  }
+  .ui-skeleton[data-shape="avatar"] {
+    inline-size: min(100%, 2.5rem);
+  }
+  .ui-skeleton[data-shape="avatar"] > span {
+    block-size: auto;
+    aspect-ratio: 1;
+    border-radius: 50%;
+  }
+  .ui-skeleton[data-shape="block"] > span {
+    block-size: 5rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-progress[data-indeterminate] > .ui-progress-ring {
+      animation: sharpen-in-flight-turn 1s linear infinite;
+    }
+    :where(.ui-progress[data-indeterminate]) > .ui-progress-rail > span {
+      animation: sharpen-status-load 1.2s ease-in-out infinite alternate;
+    }
+    .ui-skeleton {
+      animation: sharpen-status-pulse 1.1s ease-in-out infinite alternate;
+    }
+  }
+  @keyframes sharpen-status-load {
+    from {
+      translate: -125% 0;
+    }
+    to {
+      translate: 125% 0;
+    }
+  }
+  @keyframes sharpen-status-pulse {
+    to {
+      opacity: 0.55;
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-progress-rail,
+    .ui-progress-rail > span,
+    .ui-progress-ring,
+    .ui-status-indicator::before,
+    .ui-skeleton > span {
+      forced-color-adjust: none;
+      --status-color: CanvasText;
+    }
+    .ui-progress-rail,
+    .ui-skeleton > span {
+      background: Canvas;
+      border: 1px solid CanvasText;
+    }
+    .ui-progress-ring > circle:first-child {
+      stroke: CanvasText;
+      stroke-width: 1.25;
+    }
+    .ui-status-indicator::before {
+      background: CanvasText;
+    }
+  }
+}
+
+/* Keep Segmented overrides in the layer that owns the choices. */
+@layer features {
+  .ui-tracker .ui-segments {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4rem), 1fr));
+  }
+  .ui-tracker .ui-segments > .ui-choice {
+    padding: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .ui-tracker .ui-segments > .ui-choice:has(:checked) {
+    background: var(--selected);
+    border-color: var(--accent);
+    color: var(--ink);
+  }
+  :where(.ui-tracker) .ui-choice > span {
+    inline-size: 100%;
+  }
+}

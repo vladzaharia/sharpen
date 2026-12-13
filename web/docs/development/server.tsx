@@ -12,6 +12,7 @@ import { previews as inputs } from "./groups/inputs-previews";
 import { previews as navigation } from "./groups/navigation-previews";
 import { previews as overlays } from "./groups/overlays-previews";
 import { previews as selection } from "./groups/selection-previews";
+import { previews as status } from "./groups/status-previews";
 import { previews as typography } from "./groups/typography-previews";
 import { Guide } from "./guide";
 import { previews as setup } from "./setup";
@@ -38,6 +39,7 @@ const galleries = {
   overlays,
   display,
   typography,
+  status,
   hockey,
 };
 export const publicNames = Object.keys(ui);
