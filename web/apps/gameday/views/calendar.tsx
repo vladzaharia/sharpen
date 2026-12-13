@@ -110,7 +110,7 @@ function gameItem(
     key: `game-${id}`,
     kind: practice ? "practice" : "game",
     startsAt,
-    endsAt,
+    endsAt: game.status === "scheduled" ? endsAt : undefined,
     teamId: team.id,
     marker,
     row: (
@@ -221,7 +221,7 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
             key: `event-${row.event.id}`,
             kind: "event",
             startsAt: row.event.startsAt,
-            endsAt: row.event.endsAt,
+            endsAt: row.event.cancelled ? undefined : row.event.endsAt,
             teamId: team.id,
             row: (
               <RallyEventRow
