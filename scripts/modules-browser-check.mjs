@@ -435,6 +435,21 @@ try {
 
     const scheduleButton = (page) =>
       page.getByRole("button", { name: "Schedule", exact: true });
+    const organizerOnly = async (page) => {
+      await scheduleButton(page).waitFor();
+      await officeBar(page).waitFor({ state: "hidden" });
+      const targets = page.locator(".office .app-nav");
+      assert.deepEqual(await targets.locator("a, button").allTextContents(), [
+        "Sessions",
+      ]);
+      assert.equal(await targets.isVisible(), false);
+      await page.waitForFunction(
+        () =>
+          !document.documentElement.style.getPropertyValue(
+            "--app-nav-clearance",
+          ),
+      );
+    };
     const noPrivateWork = async (page) => {
       assert.equal(
         await page
@@ -512,22 +527,10 @@ try {
           assert.equal(new URL(page.url()).searchParams.get("guild"), guild);
           await noPrivateWork(page);
           if (role === "organizer") {
-            const links = await menuLinks();
-            assert.deepEqual(links, ["Sessions"]);
-            assert.ok(links.includes("Sessions"));
-            for (const name of [
-              "Home",
-              "Settings",
-              "Sync history",
-              "Games",
-              "Scan",
-              "Labels",
-            ])
-              assert.equal(
-                links.includes(name),
-                false,
-                `${size} organizer sees ${name}`,
-              );
+            await organizerOnly(page);
+            await scheduleButton(page).scrollIntoViewIfNeeded();
+            await scheduleButton(page).click({ trial: true });
+            await page.evaluate(() => window.scrollTo(0, 0));
           }
           const club = page.locator(
             ".server-switch .header-team > span:not(.crest)",
@@ -623,7 +626,7 @@ try {
       "staff-menus",
       "administrator",
       ALL,
-      async ({ page, reads, changeRole, menuLinks, shot }) => {
+      async ({ page, reads, changeRole, shot }) => {
         const address = `${origin}/sessions?guild=${guild}&range=past`;
         await page.goto(address);
         const bar = officeBar(page);
@@ -716,10 +719,8 @@ try {
           window.dispatchEvent(new Event("visibilitychange")),
         );
         await team.waitFor({ state: "hidden" });
-        await bar
-          .getByRole("link", { name: "Sessions", exact: true })
-          .waitFor();
-        assert.deepEqual(await menuLinks(), ["Sessions"]);
+        await organizerOnly(page);
+        await noPrivateWork(page);
         changeRole("administrator");
         await page.reload();
         await bar.waitFor();
@@ -856,6 +857,23 @@ try {
         assert.ok(!reads.includes("/api/dashboard"));
         assert.ok(!reads.some((path) => path.startsWith("/api/team/")));
         await shot("home");
+      },
+    );
+    await scenario(
+      "organizer-profile",
+      "organizer",
+      ALL,
+      async ({ page, menuLinks }) => {
+        await page.goto(`${origin}/profile?guild=${guild}`);
+        await page
+          .getByRole("region", { name: "My profile", exact: true })
+          .waitFor();
+        assert.deepEqual(await menuLinks(), ["Sessions"]);
+        await officeBar(page)
+          .getByRole("link", { name: "Sessions", exact: true })
+          .click();
+        await organizerOnly(page);
+        assert.equal(new URL(page.url()).pathname, "/sessions");
       },
     );
     await scenario("manager", "manager", ALL, async ({ page, shot }) => {

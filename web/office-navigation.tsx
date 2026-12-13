@@ -431,6 +431,8 @@ export function OfficeHeader({
     const measure = () => setWide(getComputedStyle(bar).position === "static");
     const observer = new ResizeObserver(measure);
     observer.observe(bar);
+    // A single active destination hides the bar. Staff actions still adapt.
+    if (bar.parentElement) observer.observe(bar.parentElement);
     measure();
     return () => observer.disconnect();
   }, []);

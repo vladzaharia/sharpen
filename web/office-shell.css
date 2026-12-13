@@ -35,6 +35,10 @@
   .office .page-heading > :where(.actions:empty) {
     display: none;
   }
+  /* A scheduler with only one destination needs the link on other pages. */
+  .office .app-nav:has(> a[aria-current="page"]:only-child) {
+    display: none;
+  }
   .office .app-nav > :is(a, button) {
     white-space: nowrap;
   }
