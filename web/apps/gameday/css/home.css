@@ -18,8 +18,21 @@
   .gd-decision > svg {
     color: var(--warning);
   }
+  .gd-decision-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-sm);
+    margin-block-end: 3px;
+  }
+  /* Reserve the count even before the list arrives, including when it wraps. */
+  .gd-decision-title > span {
+    min-inline-size: min(6em, 100%);
+    min-block-size: 1lh;
+    font-variant-numeric: tabular-nums;
+  }
   .gd-decision h2 {
-    margin: 0 0 3px;
+    margin: 0;
     font-size: clamp(1.375rem, 1.25rem + 0.6dvw, 1.625rem);
   }
   .gd-decision span {
