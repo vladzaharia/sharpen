@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
 import { Resvg } from "@resvg/resvg-js";
@@ -944,6 +945,8 @@ const messagesFixture = {
     ],
   },
 };
+const labelRevision = (label) =>
+  createHash("sha256").update(JSON.stringify(label)).digest("hex");
 const labels = [
   {
     id: "b3fb3570-735e-40dc-8fac-ac79a9e3ca13",
@@ -1560,6 +1563,7 @@ try {
           json: {
             ...common,
             label,
+            revision: labelRevision(label),
             profile: label.profile_id ? profileFixture : null,
           },
         });
@@ -1989,7 +1993,12 @@ try {
         });
       if (u.pathname === "/api/profile-label") {
         const code = u.searchParams.get("code");
-        const linked = inventory.find((l) => l.code === code)?.profile_id;
+        const reviewed = inventory.find((l) => l.code === code);
+        assert.equal(
+          route.request().headers()["if-match"],
+          `"${labelRevision(reviewed)}"`,
+        );
+        const linked = reviewed?.profile_id;
         return route.fulfill({
           contentType: "image/svg+xml",
           body: labelSvg(
@@ -4638,10 +4647,12 @@ try {
     const revokeLabel = page.getByRole("dialog", {
       name: "Revoke label code?",
     });
+    const reviewedRevoke = labelRevision(extraLabel);
     const revocation = await written(() =>
       revokeLabel.getByRole("button", { name: "Revoke code" }).click(),
     );
     assert.equal(revocation.code, extraLabel.code);
+    assert.equal(revocation.expectedLabelRevision, reviewedRevoke);
     await page.getByText("Revoked", { exact: true }).waitFor();
     await screenshot("labels");
     await page.getByRole("combobox", { name: "Status", exact: true }).click();
@@ -4706,7 +4717,15 @@ try {
       name: "Print label",
       exact: true,
     });
-    assert(await printOneButton.isDisabled());
+    assert.equal(await printOneButton.count(), 0);
+    assert.equal(
+      await editor.getByRole("button", { name: "Download SVG" }).count(),
+      0,
+    );
+    assert.equal(
+      await editor.getByRole("img", { name: "Skate label preview" }).count(),
+      0,
+    );
     const assigned = await written(() =>
       editor.getByRole("button", { name: "Save", exact: true }).click(),
     );
@@ -4716,6 +4735,7 @@ try {
       .waitFor();
     assert.equal(assigned.action, "label-assign");
     assert.equal(assigned.expectedProfileId, null);
+    assert.equal(assigned.expectedLabelRevision, labelRevision(labels[1]));
     await editor.getByLabel("Design", { exact: true }).selectOption("team");
     await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
     await assertLayerFits(editor, "Label editor");
