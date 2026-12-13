@@ -24,6 +24,7 @@ import {
   StaffIdentity,
 } from "../shell";
 import { useGameAlerts } from "./alerts";
+import { calendarLink } from "./calendar-search";
 import { type Home, useToday } from "./data";
 import { Dock, type DockLine, DockStatus } from "./dock";
 import { useGameActions } from "./game-actions";
@@ -72,7 +73,7 @@ export type ScreenProps = {
 };
 
 const routes = [
-  { view: "games", label: "Schedule", icon: CalendarDays },
+  { view: "calendar", label: "Calendar", icon: CalendarDays },
   { view: "players", label: "Players", icon: UsersRound },
   { view: "subs", label: SUBS, icon: UserRoundPlus },
   { view: "rules", label: RULES_TITLE, icon: BookOpen },
@@ -136,7 +137,9 @@ export function GameHeader({
                 search={
                   current === view && back?.to === "/apps/gameday/team/$view"
                     ? back.search
-                    : teamSearch
+                    : current === "calendar" && view === "calendar"
+                      ? calendarLink(search, guild, team.id).search
+                      : teamSearch
                 }
                 aria-current={current === view ? "page" : undefined}
               >

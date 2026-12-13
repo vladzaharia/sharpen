@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { Bell } from "lucide-react";
 import { useRef, useState } from "react";
@@ -24,7 +23,7 @@ import {
   receipt,
   type Snapshot,
 } from "./alerts-model";
-import { todayKey, useListSend } from "./game-actions";
+import { useListSend } from "./game-actions";
 import { bannerAlerts, slotTitle } from "./lineup-model";
 import type { Game, Payload } from "./ops";
 import { Alert } from "./parts";
@@ -239,7 +238,6 @@ export function NeedRows({
   const scope = useSearch({ strict: false });
   const needs = useNeeds(game);
   const run = useListSend(guild);
-  const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<{
     need: Need;
@@ -253,8 +251,6 @@ export function NeedRows({
     run(payload)
       .then(() => {
         needs.acted(need, receipt(need, payload));
-        // Home reads the answer again, so the need leaves the snapshot and its receipt stays.
-        void client.invalidateQueries({ queryKey: todayKey(guild) });
       })
       .catch((error: Error) => toast(error.message, "error"))
       .finally(() => {

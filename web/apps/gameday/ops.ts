@@ -32,6 +32,8 @@ export type Game = GamedaySnapshot & {
   fromHome?: boolean;
 };
 export type Today = {
+  now?: number;
+  serverClock?: ServerClock;
   date: string;
   games: GamedaySnapshot[];
   /** Upcoming cancelled or postponed games of the caller's teams, so one can be restored. */

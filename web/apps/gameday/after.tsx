@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Badge, Button, ConfirmDialog, Empty, Sheet } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { useAttendance } from "./attendance";
+import { calendarLink } from "./calendar-search";
 import { useHome } from "./data";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
@@ -126,11 +127,9 @@ export function After(props: ScreenProps) {
   ) : (
     <Link
       className="button button--primary"
-      to="/apps/gameday/team/$view"
-      params={{ view: "games" }}
-      search={scopedSearch(scope, guild, { team: game.teamId })}
+      {...calendarLink(scope, guild, game.teamId)}
     >
-      Games
+      Calendar
     </Link>
   );
 

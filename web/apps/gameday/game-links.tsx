@@ -3,9 +3,9 @@ import { ArrowUpRight, Ellipsis } from "lucide-react";
 import type { Search } from "../../router";
 import { IconButton } from "../../ui";
 import { scopedSearch } from "../../workspace";
-import { calendarSelection } from "../calendar/search";
 import type { GameBack } from "../shell";
 import { useRollRows } from "./attendance";
+import { calendarLink, rallySelection } from "./calendar-search";
 import type { ScreenProps } from "./frame";
 import type { Game } from "./ops";
 import type { GameStep } from "./steps";
@@ -23,12 +23,7 @@ export function gameBack(
 ): RallyBack {
   if (team && search.origin === "schedule")
     return {
-      to: "/apps/gameday/team/$view",
-      params: { view: "games" },
-      search: scopedSearch(search, guild, {
-        team,
-        ...calendarSelection(search),
-      }),
+      ...calendarLink(search, guild, team),
       replace: true,
       label: "Calendar",
     };
@@ -47,7 +42,7 @@ export function gameLink(
     params: { gameId: game.id },
     search: scopedSearch(search, guild, {
       team: game.teamId,
-      ...(fromCalendar && { origin: "schedule", ...calendarSelection(search) }),
+      ...(fromCalendar && { origin: "schedule", ...rallySelection(search) }),
       tab,
     }),
   };
