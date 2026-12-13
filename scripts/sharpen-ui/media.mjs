@@ -125,6 +125,25 @@ async function checkCompare(page) {
       .evaluate((mark) => mark.style.left),
     `${await range.inputValue()}%`,
   );
+  const saved = await range.inputValue();
+  for (const side of [0, 1]) {
+    const images = area.locator("img");
+    for (const image of await images.all()) await loadImage(page, image);
+    await range.focus();
+    await images.nth(side).dispatchEvent("error");
+    const retry = button(split, "Retry");
+    await focused(page, retry);
+    assert.equal(await range.count(), 0);
+    const descriptions = split.locator(".ui-image-compare > p");
+    const bounds = await descriptions.evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect().toJSON()),
+    );
+    assert.equal(bounds.length, 2);
+    assert(bounds[0].height && bounds[0].bottom <= bounds[1].top);
+    await retry.press("Enter");
+    await focused(page, range);
+    assert.equal(await range.inputValue(), saved);
+  }
 }
 
 async function checkPreview(page) {

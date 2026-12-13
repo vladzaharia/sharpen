@@ -1,6 +1,6 @@
 {
   "name": "@sharpen/ui",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "React controls, forms, overlays and layout for Sharpen",
   "type": "module",
   "main": "./dist/index.js",
@@ -14,11 +14,16 @@
       "types": "./styles.css.d.ts",
       "default": "./styles.css"
     },
+    "./example-media": {
+      "types": "./examples/media.d.ts",
+      "import": "./examples/media.js"
+    },
     "./AGENTS.md": "./AGENTS.md",
     "./llms.txt": "./llms.txt"
   },
   "files": [
     "dist",
+    "examples",
     "styles.css",
     "styles.css.d.ts",
     "fonts",

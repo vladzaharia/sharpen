@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import * as exampleMedia from "../web/docs/development/example-media.ts";
 import { buildUi } from "./build-ui.mjs";
 
 const { directory, archive } = await buildUi();
@@ -29,7 +31,7 @@ assert.deepEqual(Object.keys(manifest.dependencies).sort(), dependencies);
 assert.deepEqual(Object.keys(manifest.peerDependencies).sort(), peers);
 
 // Inspect the reachable graph without bundling any runtime dependencies.
-// The only other files in the archive are declarations, fonts and guidance.
+// Sample files must stay outside the normal browser bundle.
 const { metafile } = await build({
   absWorkingDir: directory,
   entryPoints: ["@sharpen/ui", "@sharpen/ui/styles.css"],
@@ -63,6 +65,26 @@ for (const path of Object.keys(metafile.inputs)) {
   assert.match(path, /^dist\/[a-z-]+\.js$/);
   allowed.push(path, path.replace(/\.js$/, ".d.ts"));
 }
+const media = manifest.exports["./example-media"];
+assert.deepEqual(media, {
+  types: "./examples/media.d.ts",
+  import: "./examples/media.js",
+});
+const samples = await import(pathToFileURL(join(directory, media.import)));
+assert.deepEqual(Object.keys(samples), Object.keys(exampleMedia));
+for (const [name, file] of Object.entries(exampleMedia)) {
+  const [mime, body] = samples[name].split(",");
+  assert.match(
+    mime,
+    /^data:(image\/webp|video\/mp4|video\/webm|audio\/mpeg|text\/vtt);base64$/,
+  );
+  assert.deepEqual(
+    Buffer.from(body, "base64"),
+    readFileSync(join(import.meta.dirname, "../public", file)),
+    file,
+  );
+}
+allowed.push("examples/media.js", "examples/media.d.ts");
 const files = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" })
   .trim()
   .split("\n");

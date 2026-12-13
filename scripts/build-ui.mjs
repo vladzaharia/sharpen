@@ -15,6 +15,7 @@ import { join, resolve } from "node:path";
 import { build } from "esbuild";
 import postcss from "postcss";
 import { groups } from "../web/docs/development/catalog.ts";
+import * as exampleMedia from "../web/docs/development/example-media.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const source = join(root, "packages/ui");
@@ -65,7 +66,35 @@ function distributionStyles() {
   };
 }
 
+// Keep sample assets out of the component graph. Standalone examples can
+// import them without a server, an asset loader or a specific public path.
+function packExampleMedia(input) {
+  const types = {
+    webp: "image/webp",
+    mp4: "video/mp4",
+    webm: "video/webm",
+    mp3: "audio/mpeg",
+    vtt: "text/vtt",
+  };
+  const code = [],
+    declarations = [];
+  for (const [name, path] of Object.entries(exampleMedia)) {
+    const type = types[path.split(".").pop()];
+    assert(type, `Unsupported example media: ${path}`);
+    const file = readFileSync(join(root, "public", path));
+    code.push(
+      `export const ${name} = "data:${type};base64,${file.toString("base64")}";\n`,
+    );
+    declarations.push(`export declare const ${name}: string;\n`);
+  }
+  const dir = join(input, "examples");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "media.js"), code.join(""));
+  writeFileSync(join(dir, "media.d.ts"), declarations.join(""));
+}
+
 async function compile(input, css) {
+  packExampleMedia(input);
   mkdirSync(join(input, "fonts"), { recursive: true });
   execFileSync(
     join(root, "node_modules/.bin/tsc"),

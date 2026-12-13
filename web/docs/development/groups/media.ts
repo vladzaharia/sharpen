@@ -6,7 +6,7 @@ export const examples = [
     title: "Breakout frames",
     file: "BreakoutFrames.tsx",
     usage:
-      "Swipe, use the arrow buttons or choose a thumbnail. Open a frame to zoom, position and save a square crop.",
+      "Swipe, use the arrow buttons or choose a thumbnail. Crop a frame to save a square image. The sample files ship with @sharpen/ui/example-media.",
     api: {
       Carousel:
         "Pass a label, slides, a one-based current number and onChange. Use equally sized content. Supply every thumbnail to add direct choices. The arrows, Home and End work on the controls.",
@@ -28,7 +28,7 @@ export const examples = [
       "Compare the planned route with the shot. Tap the image, drag the split or adjust the slider.",
     api: {
       ImageCompare:
-        "Supply before and after images with the same aspect ratio. Set a label, value and onValueChange for the percentage of the first image revealed from the left.",
+        "Supply before and after images with the same aspect ratio. Set a label, value and onValueChange for the percentage of the first image revealed from the left. A failed image shows the two descriptions and a retry action.",
     },
     types: {
       ImageAsset:
@@ -59,7 +59,7 @@ export const examples = [
     title: "Rally preview",
     file: "RallyPreview.tsx",
     usage:
-      "Compare phone, browser and window layouts with local screenshots. Use your own images in place of the Guide files.",
+      "Compare phone, browser and window layouts. Replace the sample screenshots with your own.",
     api: {
       ImageZoom:
         "Pass title, image and onClose. Zoom up to four times, then focus the image detail to scroll with the arrow keys.",

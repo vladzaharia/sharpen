@@ -1,15 +1,16 @@
 import { type ImageAsset, ImageCompare } from "@sharpen/ui";
+import { finish, opening } from "@sharpen/ui/example-media";
 import { useState } from "react";
 
 const before: ImageAsset = {
-  src: "/sharpen-ui-media/breakout.webp",
+  src: opening,
   width: 960,
   height: 540,
   alt: "The planned route has two passes and a shot.",
 };
 const after: ImageAsset = {
   ...before,
-  src: "/sharpen-ui-media/finish.webp",
+  src: finish,
   alt: "The puck follows the plan and reaches the net.",
 };
 

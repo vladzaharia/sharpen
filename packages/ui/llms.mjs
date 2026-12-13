@@ -33,6 +33,8 @@ export function llms() {
 
 Use React 19 and React DOM 19. Import from @sharpen/ui, load @sharpen/ui/styles.css once and set data-sharpen-ui on the document root. Use one React root and one ComponentProvider per page. To render elsewhere on the page, use createPortal from react-dom inside the provider.
 
+The media examples import their images, clips and captions as data URLs from @sharpen/ui/example-media. Replace them with your own URLs in production.
+
 The BagLabel.tsx example uses uqr 0.1.3. QRCode renders a boolean matrix from your encoder.
 
 ## Implementation
