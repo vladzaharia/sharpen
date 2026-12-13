@@ -5,6 +5,11 @@ import {
   REQUEST_OUT_OF_DATE,
 } from "../copy";
 import { InputError } from "../errors";
+import {
+  changeAnnouncement,
+  gameAnnouncements,
+  isAnnouncement,
+} from "./announcements";
 import { type Answerer, answersOpen } from "./availability";
 import { type Duty, dutiesOn, gameDuties, setDuty } from "./duties";
 import { eventAnswerCounts, eventAnswers } from "./event-answers";
@@ -775,6 +780,22 @@ export function authorizeEventReplay(
       : "current" in result
         ? result.current
         : null;
+  if (isAnnouncement(input.action)) {
+    const game = teamGame(sql, team, input.gameId);
+    if (
+      current &&
+      !gameAnnouncements(
+        sql,
+        team,
+        game.id,
+        input.action === "announcement-add"
+          ? requestId
+          : text(input.announcementId, "announcementId"),
+      ).length
+    )
+      throw notFound();
+    return;
+  }
   if (current && "gameId" in current && current.gameId != null)
     teamGame(sql, team, current.gameId);
   const id = input.action === "event-add" ? requestId : input.eventId;
@@ -789,7 +810,7 @@ const optionalText = (value: unknown, field: string) => {
   return value;
 };
 
-/** Add, edit or cancel a team event. Times are local dates and clock times in the server's zone. */
+/** Team gatherings and private game announcements share the same management and replay checks. */
 export function eventAction(
   sql: Sql,
   caller: BenchCaller,
@@ -799,9 +820,38 @@ export function eventAction(
   requestId: string,
 ): BenchResult {
   const action = input.action;
-  if (!EVENT_ACTIONS.includes(action as (typeof EVENT_ACTIONS)[number]))
+  if (
+    !isAnnouncement(action) &&
+    !EVENT_ACTIONS.includes(action as (typeof EVENT_ACTIONS)[number])
+  )
     throw new GamedayRefusal("Unknown action.", "unknown-action");
   const { team } = open(sql, caller, input.team);
+  if (isAnnouncement(action)) {
+    const game = teamGame(sql, team, input.gameId);
+    if (input.audience !== undefined && input.audience !== "team")
+      throw bad(REQUEST_OUT_OF_DATE, "audience");
+    const actor = { teamId: team, gameId: game.id, personId: caller.personId };
+    const message = () => optionalText(input.text, "text") ?? "";
+    if (action === "announcement-add")
+      return changeAnnouncement(
+        sql,
+        actor,
+        { action, id: requestId, text: message() },
+        now,
+      );
+    const id = text(input.announcementId, "announcementId");
+    if (!Number.isSafeInteger(input.expectedVersion))
+      throw bad(REQUEST_OUT_OF_DATE, "expectedVersion");
+    const expectedVersion = input.expectedVersion as number;
+    return changeAnnouncement(
+      sql,
+      actor,
+      action === "announcement-remove"
+        ? { action, id, expectedVersion }
+        : { action, id, expectedVersion, text: message() },
+      now,
+    );
+  }
   const who = { personId: caller.personId, mayManage: true };
   if (
     input.confirmGameStartsAt !== undefined &&

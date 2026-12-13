@@ -10,6 +10,7 @@ function readOf(path: string): { view: PlayerView; id?: string } | null {
   if (path === "/api/player") return { view: "home" };
   if (path === "/api/player/games") return { view: "games" };
   if (path === "/api/player/me") return { view: "me" };
+  if (path === "/api/player/ice") return { view: "ice" };
   if (path === "/api/player/schedule") return { view: "schedule" };
   if (path === "/api/player/sharpening") return { view: "sharpening" };
   if (path === "/api/player/rules") return { view: "rules" };

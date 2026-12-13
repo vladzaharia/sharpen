@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
+import { type GameAnnouncement, gameAnnouncements } from "./announcements";
 import { lastGoalieOut, seated, shownAnswers } from "./availability";
 import { recountGame, todayIn } from "./discipline";
 import { openWarningRows } from "./discipline-record";
@@ -1292,6 +1293,7 @@ export function gamedaySnapshot(
     id: game.id,
     teamId: game.team_id,
     events: gameEvents(sql, game.team_id, game.id),
+    announcements: gameAnnouncements(sql, game.team_id, game.id),
     team: team
       ? {
           ...team,
@@ -1455,9 +1457,10 @@ function gameInformation(sql: Sql, game: Game) {
 
 export type GamedaySnapshot = Omit<
   ReturnType<typeof gamedaySnapshot>,
-  "events"
+  "events" | "announcements"
 > & {
   events?: TeamEvent[];
+  announcements?: GameAnnouncement[];
   information?: ReturnType<typeof gameInformation>;
   goalRows?: GoalRow[];
   myLine?: GameLine;

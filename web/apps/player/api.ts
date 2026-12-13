@@ -6,6 +6,7 @@ import type {
   PlayerGame,
   PlayerGames,
   PlayerHome,
+  PlayerIce,
   PlayerMe,
   PlayerProfile,
   PlayerRules,
@@ -116,6 +117,25 @@ export const scheduleQuery = (guild: string, params: ScheduleParams = {}) =>
         .then(remember)
         .then(clockForRead(query)),
     refetchOnWindowFocus: "always",
+  });
+
+export const iceQuery = (
+  guild: string,
+  { from, to }: { from: string; to: string },
+) =>
+  queryOptions({
+    queryKey: [...root(guild), "ice", { from, to }],
+    queryFn: (query) =>
+      get<Read<PlayerIce>>("/api/player/ice", {
+        guild,
+        signal: query.signal,
+        values: { from, to },
+      })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
+    refetchOnMount: "always",
+    retry: false,
   });
 
 export const sharpeningQuery = (guild: string) =>

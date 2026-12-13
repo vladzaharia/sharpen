@@ -497,3 +497,223 @@ describe("gatherings attached to one game", () => {
     });
   });
 });
+
+const announce = (text: string, patch: object = {}) => ({
+  action: "announcement-add",
+  team: "t1",
+  gameId: "g1",
+  requestId: crypto.randomUUID(),
+  text,
+  ...patch,
+});
+const revise = (
+  announcementId: string,
+  expectedVersion: number,
+  text: string,
+) =>
+  announce(text, {
+    action: "announcement-edit",
+    announcementId,
+    expectedVersion,
+  });
+const withdraw = (announcementId: string, expectedVersion: number) => ({
+  action: "announcement-remove",
+  team: "t1",
+  gameId: "g1",
+  requestId: crypto.randomUUID(),
+  announcementId,
+  expectedVersion,
+});
+
+describe("team-only game announcements", () => {
+  it("orders multiple notices by latest change and keeps reads consistent without delivering anything", async () => {
+    const first = announce("  Use the side door  ");
+    const second = announce("White jerseys");
+    const initial = await revision();
+    const posted = await Promise.all([
+      write(people.cap, first),
+      write(people.cap, first),
+    ]);
+    const one = {
+      id: first.requestId,
+      gameId: "g1",
+      text: "Use the side door",
+      audience: "team",
+      by: "Kim",
+      createdAt: now,
+      updatedAt: now,
+      version: 1,
+    };
+    expect(posted[0]).toMatchObject({
+      result: { saved: true, changed: true, current: one },
+    });
+    expect(posted[1]).toEqual(posted[0]);
+    expect(await revision()).toBe(initial + 1);
+    expect(await write(people.alt, second)).toHaveProperty(
+      "result.saved",
+      true,
+    );
+    const announcements = [
+      { id: second.requestId, text: second.text, by: "Sam" },
+      one,
+    ];
+    expect(await snapshot(people.mgr, "g1", initial)).toMatchObject({
+      game: { announcements },
+    });
+    expect(await workshop().gamedayHome(people.cap, "t1")).toMatchObject({
+      view: { today: { announcements } },
+    });
+    expect(await home(people.player)).toMatchObject({
+      hero: { announcements },
+    });
+    expect(await detail(people.player)).toMatchObject({
+      hero: { announcements },
+    });
+    const edit = revise(first.requestId, 1, "Use the main entrance");
+    const changed = await write(people.alt, edit);
+    expect(changed).toMatchObject({
+      result: {
+        saved: true,
+        current: { ...one, by: "Sam", version: 2, text: edit.text },
+      },
+    });
+    expect(await detail(people.both)).toMatchObject({
+      hero: { announcements: [{ text: edit.text }, { text: second.text }] },
+    });
+    expect(await write(people.cap, withdraw(first.requestId, 1))).toMatchObject(
+      {
+        result: {
+          conflict: { current: { text: edit.text }, by: "Sam", at: now },
+        },
+      },
+    );
+    const removed = withdraw(first.requestId, 2);
+    expect(await write(people.mgr, removed)).toMatchObject({
+      result: { saved: true, changed: true, current: null },
+    });
+    await evictDurableObject(workshop());
+    expect(await write(people.mgr, removed)).toHaveProperty(
+      "result.saved",
+      true,
+    );
+    expect(await write(people.alt, edit)).toHaveProperty(
+      "code",
+      "unknown-game",
+    );
+    expect(await write(people.cap, first)).toHaveProperty(
+      "code",
+      "unknown-game",
+    );
+    expect(await detail(people.both)).toMatchObject({
+      hero: { announcements: [{ text: second.text }] },
+    });
+    expect(await revision()).toBe(initial + 4);
+    await inServer((sql) => {
+      expect(sql.exec("SELECT note FROM games WHERE id='g1'").one().note).toBe(
+        "Private game note",
+      );
+      for (const table of [
+        "notices",
+        "posts",
+        "game_changes",
+        "availability",
+        "event_answers",
+      ])
+        expect(sql.exec(`SELECT 1 FROM ${table}`).toArray()).toEqual([]);
+    });
+  });
+
+  it("refuses cross-team references, revoked access and stale edits after a role downgrade", async () => {
+    const privateNote = announce("Meeting point");
+    expect(await write(people.alt, privateNote)).toHaveProperty(
+      "result.saved",
+      true,
+    );
+    const redNote = announce("Red team only", { team: "t2", gameId: "g2" });
+    expect(await write(people.rival, redNote)).toHaveProperty(
+      "result.saved",
+      true,
+    );
+    for (const who of [people.sub, people.player, people.rival, people.both])
+      expect(await write(who, privateNote)).toHaveProperty(
+        "code",
+        "not-captain",
+      );
+    expect(
+      await write(people.mgr, announce("Wrong team", { gameId: "g2" })),
+    ).toHaveProperty("code", "unknown-game");
+    expect(
+      await write(people.mgr, revise(redNote.requestId, 1, "Read this")),
+    ).toHaveProperty("error", "Announcement not found.");
+    expect(
+      await write(people.cap, withdraw(redNote.requestId, 1)),
+    ).toHaveProperty("error", "Announcement not found.");
+    expect(JSON.stringify(await detail(people.both))).not.toContain(
+      redNote.text,
+    );
+    expect(JSON.stringify(await detail(people.both, "g2"))).not.toContain(
+      privateNote.text,
+    );
+    expect(await detail(people.mgr)).toBeNull();
+    expect(await detail(people.sub)).toBeNull();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO team_rank_overrides(team_id,person_id,rank,set_by,set_at) VALUES('t1','alt','player','test',0)",
+      );
+    });
+    expect(await write(people.alt, privateNote)).toHaveProperty(
+      "code",
+      "not-captain",
+    );
+    expect(await detail(people.alt)).toHaveProperty(
+      "hero.announcements.0.text",
+      privateNote.text,
+    );
+    expect(
+      await write(people.alt, revise(privateNote.requestId, 1, "Changed")),
+    ).toHaveProperty("code", "not-captain");
+    expect(
+      await write(
+        { ...people.alt, roles: [manager, blue, alternate] },
+        revise(privateNote.requestId, 1, "Acting for Blue"),
+      ),
+    ).toHaveProperty("result.saved", true);
+    await inServer((sql) => {
+      sql.exec("UPDATE teams SET archived_at = ? WHERE id = 't1'", now);
+    });
+    expect(await write(people.mgr, announce("After archive"))).toHaveProperty(
+      "code",
+      "not-captain",
+    );
+    expect(await detail(people.both)).toBeNull();
+  });
+
+  it("validates content and audience, and orders two competing changes atomically", async () => {
+    for (const input of [
+      announce(" "),
+      announce("x".repeat(301)),
+      announce("Send", { audience: "server" }),
+      announce("Send", { text: 100 }),
+    ])
+      expect(await write(people.cap, input)).toHaveProperty(
+        "code",
+        "bad-input",
+      );
+    const add = announce("x".repeat(300));
+    expect(await write(people.cap, add)).toHaveProperty("result.saved", true);
+    expect(
+      await write(people.cap, { ...add, text: "collision" }),
+    ).toHaveProperty("code", "bad-input");
+    const race = await Promise.all([
+      write(people.alt, revise(add.requestId, 1, "East entrance")),
+      write(people.cap, revise(add.requestId, 1, "West entrance")),
+    ]);
+    expect(
+      race.filter((r) => "result" in r && "saved" in r.result),
+    ).toHaveLength(1);
+    expect(
+      race.filter((r) => "result" in r && "conflict" in r.result),
+    ).toHaveLength(1);
+    expect(await revision()).toBe(2);
+  });
+});
