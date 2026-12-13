@@ -3104,6 +3104,9 @@
     letter-spacing: -0.035em;
     line-height: var(--leading-tight);
   }
+  .wardrobe a.site-lockup {
+    min-inline-size: var(--control-height);
+  }
   /* Reserve two lines for the server before membership arrives. The compact
      mark leaves the full server button within reach at large text sizes. */
   .launcher-screen .wardrobe .app-wordmark {

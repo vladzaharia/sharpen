@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import { chromium, webkit } from "playwright";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { assertTapTargets } from "./office-navigation.mjs";
 import {
   mePayload,
   mockPlayer,
@@ -850,6 +851,8 @@ async function checkLargeText(page, selector, name) {
     await setTextScale(page, percent);
     await page.evaluate(() => document.fonts.ready);
     const panel = page.locator(selector);
+    if (selector === ".entry-body")
+      await assertTapTargets(page.locator(".wardrobe header button"));
     const clipped = await panel.evaluate((root) =>
       [
         root,
@@ -1249,6 +1252,12 @@ async function checkAuthTheme() {
     assert.equal(await choice(name).getAttribute("aria-pressed"), "true");
   };
   await page.goto(target);
+  // The brand stays tappable when only the icon fits in the header.
+  await setTextScale(page, 200);
+  await assertTapTargets(
+    page.getByRole("link", { name: "Sharpen", exact: true }),
+  );
+  await setTextScale(page, null);
   const destination = await login.getAttribute("href");
   await enter("App color");
   await choice("Lime").focus();
