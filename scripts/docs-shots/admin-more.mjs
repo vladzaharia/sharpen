@@ -8,6 +8,7 @@ import {
   text,
 } from "./admin.mjs";
 import {
+  disciplineExample,
   heldRow,
   leagueBase,
   leagueId,
@@ -182,6 +183,24 @@ const screens = [
         .waitFor();
     },
     photo: modal,
+  },
+  {
+    name: "discipline",
+    path: `/teams/${team.id}?part=discipline`,
+    role: "manager",
+    setup: (p) =>
+      p.route(`${origin}/api/team/discipline**`, (r) =>
+        r.fulfill({ json: disciplineExample() }),
+      ),
+    act: async (p, kind) => {
+      const record = button(p.getByRole("list", { name: "Discipline" }), "Nik");
+      await record.waitFor();
+      if (kind === "phone") {
+        await record.click();
+        await button(dialog(p, "Nik"), "Appeal sent").waitFor();
+      }
+    },
+    photo: (_, kind) => (kind === "phone" ? modal : { fit: true }),
   },
   {
     name: "team-messages",

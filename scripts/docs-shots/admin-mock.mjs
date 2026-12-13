@@ -349,6 +349,74 @@ const startedGame = gameRow("g-started", -1, {
   opponent: "Northshore",
   rink: "Kirkland, Rink 2",
 });
+export function disciplineExample() {
+  const { personId, name } = teamMembers.find(
+    (player) => player.name === "Nik",
+  );
+  const next = gamesFixture.find((game) => game.id === "g-next");
+  const ruling = {
+    id: "s1",
+    personId,
+    name,
+    teamId: team.id,
+    leagueTeam: null,
+    source: "league",
+    state: "active",
+    onDate: startedGame.local_date,
+    games: 3,
+    openEnded: false,
+    edited: [],
+    note: "",
+    appealSentOn: null,
+    appealDeadline: gameDay(1, "09:00").date,
+    appealable: true,
+    liftReason: null,
+    version: 2,
+    served: [
+      { gameId: startedGame.id, state: "served", source: "system", version: 1 },
+    ],
+  };
+  return {
+    ...discipline,
+    now: pinned,
+    timeZone,
+    suspensions: [ruling],
+    reviews: [
+      {
+        id: "r1",
+        field: "games",
+        personId,
+        suspensionId: ruling.id,
+        league: 2,
+        yours: ruling.games,
+        teams: null,
+        version: "2026-12-17 08:00:00",
+        options: null,
+      },
+    ],
+    standing: {
+      [personId]: {
+        owed: ruling.games,
+        served: 1,
+        remaining: 2,
+        openEnded: false,
+        covered: [next.id],
+        warnings: [],
+      },
+    },
+    games: Object.fromEntries(
+      [startedGame, next].map((game) => [
+        game.id,
+        {
+          opponent: game.opponent,
+          startsAt: game.starts_at,
+          localDate: game.local_date,
+          teamId: team.id,
+        },
+      ]),
+    ),
+  };
+}
 const people = members.map(([personId, name, number, [position], rank]) => ({
   personId,
   name,
