@@ -9,6 +9,8 @@ import {
   vi,
 } from "vitest";
 import { signCookie } from "../src/auth";
+import { publicUrl } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
 import { guildId, sessionCookie, teamsOff, userId, workshop } from "./helpers";
@@ -501,7 +503,19 @@ describe("players", () => {
   });
 });
 
-describe("/api/gameday/home and /players: who may open which team", () => {
+describe("Game Day team reads: who may open which team", () => {
+  const team = {
+    team: { id: "t1", name: "Blue Team" },
+    teams: expect.any(Array),
+  };
+  const expected = {
+    home: team,
+    players: team,
+    rules: { entries: [], canEdit: false, canBind: false },
+    discipline: { teamId: "t1", open: [] },
+  };
+  const pages = Object.keys(expected);
+  const origin = new URL(publicUrl("/apps/gameday", CANONICAL_ORIGIN)).origin;
   const csrf = "gameday-csrf";
   const REFUSED = {
     error: "Captains and Alternates only.",
@@ -516,11 +530,11 @@ describe("/api/gameday/home and /players: who may open which team", () => {
       ),
     );
     const join = path.includes("?") ? "&" : "?";
-    return SELF.fetch(`https://sharpen.example${path}${join}guild=${guildId}`, {
+    return SELF.fetch(`${origin}${path}${join}guild=${guildId}`, {
       method: body ? "POST" : "GET",
       headers: {
         Cookie: cookie,
-        Origin: "https://sharpen.example",
+        Origin: origin,
         "Content-Type": "application/json",
         "X-CSRF-Token": csrf,
       },
@@ -581,13 +595,15 @@ describe("/api/gameday/home and /players: who may open which team", () => {
         first = false;
         return as(who, path, body);
       };
-      for (const path of ["home", "players"]) {
+      for (const [path, view] of Object.entries(expected)) {
         const response = await asRank(`/api/gameday/${path}?team=t1`);
         if (reads) {
           expect(response.status, `${name} ${path}`).toBe(200);
           expect(await response.json()).toMatchObject({
-            team: { id: "t1", name: "Blue Team" },
-            teams: reads && expect.any(Array),
+            ...view,
+            guildId,
+            viewer: { discordId: userId },
+            csrf,
           });
         } else {
           expect(response.status, `${name} ${path}`).toBe(403);
@@ -606,10 +622,31 @@ describe("/api/gameday/home and /players: who may open which team", () => {
     }
   });
 
+  it("returns open suspensions to the team's Alternate without the private note", async () => {
+    vi.setSystemTime(at("2030-04-01T12:00:00Z") * 1000);
+    await seed();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, note, entered_by, created_at) VALUES ('s1', 'cap', 't1', 'entered', 'active', '2030-03-31', 2, 'private reason', 'mgr', 0)",
+      ),
+    );
+    const response = await as(
+      [teamRole, alternateRole],
+      "/api/gameday/discipline?team=t1",
+    );
+    expect(response.status).toBe(200);
+    const view = await response.json();
+    expect(view).toMatchObject({
+      teamId: "t1",
+      open: [{ personId: "cap", games: 2, remaining: 2 }],
+    });
+    expect(JSON.stringify(view)).not.toContain("private reason");
+  });
+
   it("answers a team that is not yours, one that does not exist and none named with the same refusal", async () => {
     vi.setSystemTime(at("2030-04-02T12:00:00Z") * 1000);
     await seed();
-    for (const path of ["home", "players"])
+    for (const path of pages)
       for (const query of ["?team=t2", "?team=nope", "", "?team="]) {
         const response = await as(
           [teamRole, captainRole],
@@ -660,7 +697,7 @@ describe("/api/gameday/home and /players: who may open which team", () => {
     await inServer((sql) =>
       sql.exec("UPDATE teams SET archived_at = 1 WHERE id = 't2'"),
     );
-    for (const path of ["home", "players"]) {
+    for (const path of pages) {
       const response = await as([managerRole], `/api/gameday/${path}?team=t2`);
       expect(response.status, path).toBe(403);
       expect(await response.json(), path).toEqual(REFUSED);
@@ -676,11 +713,11 @@ describe("/api/gameday/home and /players: who may open which team", () => {
     );
   });
 
-  it("answers teams-off to a manager on home and players, before any team is read", async () => {
+  it("answers teams-off to a manager, before any team is read", async () => {
     vi.setSystemTime(at("2030-04-05T12:00:00Z") * 1000);
     await seed();
     await teamsOff();
-    for (const path of ["home", "players"]) {
+    for (const path of pages) {
       const response = await as([managerRole], `/api/gameday/${path}?team=t1`);
       expect(await response.json(), path).toMatchObject({ code: "teams-off" });
       expect(response.ok, path).toBe(false);
