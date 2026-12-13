@@ -4189,7 +4189,12 @@ try {
     await page.getByText("MVP Jane Doe", { exact: true }).waitFor();
     await page.getByRole("heading", { name: "Goals", exact: true }).waitFor();
     await page.getByText("1st period 5:12 Jane Doe (Sam Roe)").waitFor();
-    await page.getByText("Won", { exact: true }).waitFor();
+    await page
+      .locator(".game-hero")
+      .getByText("Won", { exact: true })
+      .waitFor();
+    await page.getByRole("img", { name: "2 to 4", exact: true }).waitFor();
+    assert.equal(await page.title(), "Fog Hawks vs Ice Owls · Front Office");
     assert.equal(await page.getByText("Won 4–2 in overtime").count(), 0);
     assert.equal(
       await page.getByText("Unofficial", { exact: true }).count(),
@@ -4238,14 +4243,14 @@ try {
     );
     await page.getByText("The channel is missing.").waitFor();
     await page.getByText("Post failed", { exact: true }).waitFor();
-    // Who's in: the bar from the rows, answers in order, an empty group left out, exception badges only.
+    // Who's in: counts from the rows, answers in order, an empty group left out, exception badges only.
     const whosIn = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Who's in", exact: true }),
     });
     await whosIn.waitFor();
-    assert.equal(await whosIn.locator(".nr-headcount__bar > i").count(), 5);
+    assert.equal(await whosIn.locator(".nr-headcount > li").count(), 5);
     assert.match(
-      (await whosIn.locator(".nr-headcount__legend").textContent()) ?? "",
+      (await whosIn.locator(".nr-headcount").textContent()) ?? "",
       /In\s*9.*Waitlist\s*2.*Maybe\s*1.*Out\s*1.*No reply\s*2/,
     );
     assert.deepEqual(
@@ -4378,7 +4383,7 @@ try {
       .getByRole("button", { name: "Enter result", exact: true })
       .waitFor();
     await page.unroute("**/api/team/game?*", grantAtDrop);
-    // Nobody has answered: one group, no In, a dimmed bar of No reply.
+    // Nobody has answered. Only the No reply group has players.
     await page.goto(`${origin}/games/g-held?guild=${guildId}`);
     await page.getByRole("heading", { name: /^No reply 15$/ }).waitFor();
     assert.equal(await page.locator(".game-group").count(), 1);

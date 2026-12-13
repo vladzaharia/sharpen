@@ -279,6 +279,7 @@ export async function run(h, size) {
   }
   {
     const g = lineupGame({ rollCall: { by: null, at: null } });
+    g.endsAt = g.startsAt + g.minutes * minute;
     vacancy(h, g);
     const t = await open(size, (s) => (s.games = [g]));
     const fake = subs(h);
@@ -347,6 +348,11 @@ export async function run(h, size) {
     );
     await step(t, "roll").click();
     await p.getByRole("button", { name: /^Mark .*no-shows/ }).waitFor();
+    await t.advance(g.minutes * minute * 1000);
+    await p
+      .locator(".game-hero")
+      .getByText("Awaiting result", { exact: true })
+      .waitFor();
     assert.equal(t.writes.length, 0);
     await t.context.close();
   }

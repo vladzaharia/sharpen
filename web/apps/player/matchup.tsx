@@ -1,6 +1,7 @@
 import { Timer } from "lucide-react";
 import { type ReactNode, useContext } from "react";
 import {
+  GAME_COUNTDOWN_SECONDS,
   GameHero,
   gameMatchup,
   JerseyDisc,
@@ -60,7 +61,9 @@ export function Matchup({
   };
   // Preserve the longer game-day countdown before the last three hours.
   const early =
-    stage === "day" && state === "scheduled" && row.startsAt - now > 3 * 3600;
+    stage === "day" &&
+    state === "scheduled" &&
+    row.startsAt - now > GAME_COUNTDOWN_SECONDS;
   return (
     <GameHero
       {...timing}
@@ -80,7 +83,7 @@ export function Matchup({
           <span className="player-moved">
             <TimeChangedBadge /> <s>was {previousTime(row)}</s>
           </span>
-        ) : early && row.startsAt > now ? (
+        ) : early ? (
           <span className="player-until">
             <Timer aria-hidden />{" "}
             {row.kind === "practice" ? "Practice" : "Puck drop"} in{" "}

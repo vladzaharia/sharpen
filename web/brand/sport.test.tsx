@@ -110,6 +110,25 @@ describe("game clock", () => {
       }).detail,
     ).toBe("Lost in a shootout");
   });
+  it("keeps our club first when the fixture side and decision are unknown", () => {
+    for (const decidedIn of ["unknown", "REG", "constructor", null]) {
+      const matchup = gameMatchup({
+        team: game.left,
+        opponent: game.right,
+        home: null,
+        result: { goalsFor: 2, goalsAgainst: 0, decidedIn },
+      });
+      const out = html(
+        <GameHero {...game} {...matchup} jersey="dark" lockerRoom="4" />,
+      );
+      expect(out).toContain('aria-label="City A vs City B"');
+      expect(out).toContain('aria-label="2 to 0"');
+      expect(out).toContain(">Won</span>");
+      expect(out).not.toMatch(
+        /Home|Away|Dark jersey|Locker room|REG|constructor|unknown/,
+      );
+    }
+  });
   it("shows both teams and only the supplied game facts", () => {
     const out = html(
       <GameHero {...game} rink="Rink 2" lockerRoom="lr 3" jersey="dark" />,

@@ -373,6 +373,12 @@
       inline-size: 24%;
     }
   }
+  @container hero (inline-size < 12rem) {
+    .sport-matchup,
+    .game-hero[data-compact] .sport-matchup {
+      font-size: var(--text-xs);
+    }
+  }
   @media (orientation: landscape) and (max-height: 28rem) {
     .sport-board {
       min-block-size: 6.5rem;
@@ -533,6 +539,10 @@
       outline: 2px solid CanvasText;
       outline-offset: -2px;
     }
+    .jersey-disc--me:not(.jersey-disc--blank) {
+      outline: 4px double Highlight;
+      outline-offset: -3px;
+    }
     .sport-ice {
       display: none;
     }
@@ -574,6 +584,14 @@
     }
     .jersey-disc:not(.jersey-disc--blank) {
       border: 1px solid;
+    }
+    .jersey-disc--me:not(.jersey-disc--blank) {
+      outline: 1px solid;
+      outline-offset: 1px;
+    }
+    .nr-headcount,
+    .nr-headcount b {
+      color: black;
     }
   }
 }

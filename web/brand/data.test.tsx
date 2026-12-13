@@ -2,12 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { CapacityTicks } from "./capacity-ticks";
 import { DayBlock } from "./day-block";
-import {
-  HEADCOUNT_MIN_PX,
-  HeadcountBar,
-  headcountLegend,
-  headcountSegments,
-} from "./headcount-bar";
+import { HeadcountBar, headcountLegend } from "./headcount-bar";
 import { countRoll, MOTION, play, prefersReducedMotion } from "./motion";
 import { SegmentScore, SegmentTime } from "./segment";
 
@@ -50,19 +45,21 @@ describe("game numbers", () => {
   });
 });
 
-describe("headcount bar", () => {
+describe("headcount", () => {
   const counts = { in: 12, maybe: 0, out: 3, noReply: 1 };
-  it("omits zero segments", () => {
-    expect(headcountSegments(counts).map((s) => s.key)).toEqual([
-      "in",
-      "out",
-      "noReply",
-    ]);
+  it("keeps each total beside its label, including zeroes", () => {
+    const out = renderToStaticMarkup(<HeadcountBar counts={counts} roll />);
+    expect(out).toContain("<li>Maybe <b>0</b></li>");
+    expect(out).toContain("<li>No reply <b>1</b></li>");
+    expect(out.match(/<li>/g)).toHaveLength(4);
+    expect(out).not.toMatch(/<i\b|Waitlist/);
   });
-  it("never draws a non-zero segment under 4 px", () => {
-    expect(HEADCOUNT_MIN_PX).toBe(4);
-    const html = renderToStaticMarkup(<HeadcountBar counts={counts} />);
-    expect(html.match(/min-inline-size:4px/g)).toHaveLength(3);
+  it("keeps an empty waitlist when the game provides one", () => {
+    const out = renderToStaticMarkup(
+      <HeadcountBar counts={{ ...counts, waitlist: 0 }} />,
+    );
+    expect(out).toContain("<li>Waitlist <b>0</b></li>");
+    expect(out.match(/<li>/g)).toHaveLength(5);
   });
   it("lists words and counts, and the waitlist only when given", () => {
     expect(headcountLegend(counts).map((e) => e.label)).toEqual([
