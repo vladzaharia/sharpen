@@ -2570,12 +2570,23 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(REQUEST_HOLLOW_INVALID);
     if (this.stock().some((h) => h.id === hollow && bookable(h)))
       throw new InputError(REQUEST_HOLLOW_AVAILABLE);
+    // The timestamp identifies the reviewed request and its notification.
+    // Retain it through withdrawal, even when the next note arrives in the same millisecond.
+    const last =
+      this.ctx.storage.kv.get<number>("last-hollow-request") ??
+      this.ctx.storage.sql
+        .exec<{ latest: number }>(
+          "SELECT COALESCE(MAX(created_at), 0) AS latest FROM requests",
+        )
+        .one().latest;
+    const at = Math.max(Date.now(), last + 1);
+    this.ctx.storage.kv.put("last-hollow-request", at);
     this.ctx.storage.sql.exec(
       "INSERT INTO requests VALUES (?, ?, ?, ?) ON CONFLICT(user_id, hollow_id) DO UPDATE SET note = excluded.note, created_at = excluded.created_at",
       userId,
       hollow,
       note.trim(),
-      Date.now(),
+      at,
     );
     return hollow;
   }
@@ -7176,6 +7187,7 @@ export class Workshop extends DurableObject<Env> {
     uses: number,
     actorId: string,
     cyclesPerBlade = this.settings().cyclesPerBlade,
+    expectedGeneration?: unknown,
   ): void {
     if (
       !HOLLOW_CATALOG.some((h) => h.id === hollow) ||
@@ -7189,6 +7201,11 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("Choose a hollow and 1–10000 pairs.");
     const currentRing = this.stock().find((h) => h.id === hollow);
     if (!currentRing) throw new InputError("Unknown hollow.");
+    if (
+      expectedGeneration !== undefined &&
+      currentRing.generation !== expectedGeneration
+    )
+      throw new InputError("This ring was replaced.", "generation");
     const cycles = ringCycles(cyclesPerBlade, uses);
     const at = Date.now();
     const inserted = this.ctx.storage.sql
@@ -8726,6 +8743,7 @@ export class Workshop extends DurableObject<Env> {
           Number(payload.uses),
           actor.id,
           Number(payload.cyclesPerBlade ?? settings.cyclesPerBlade),
+          payload.generation,
         );
     } else if (payload.action === "replace-ring")
       this.replaceRing(
@@ -8929,13 +8947,20 @@ export class Workshop extends DurableObject<Env> {
         !HOLLOW_CATALOG.some((entry) => entry.id === hollow)
       )
         throw new InputError("Request not found.");
+      const expected = payload.expectedCreatedAt;
+      if (expected !== undefined && !Number.isSafeInteger(expected))
+        throw new InputError("The request changed.", "expectedCreatedAt");
       const request = this.ctx.storage.sql
         .exec<{ created_at: number }>(
-          "DELETE FROM requests WHERE user_id = ? AND hollow_id = ? RETURNING created_at",
+          "DELETE FROM requests WHERE user_id = ? AND hollow_id = ? AND (? IS NULL OR created_at = ?) RETURNING created_at",
           payload.userId,
           hollow,
+          expected ?? null,
+          expected ?? null,
         )
         .toArray()[0];
+      if (!request && expected !== undefined)
+        throw new InputError("The request changed.", "expectedCreatedAt");
       if (!request) throw new InputError("Request not found.");
       this.notify(
         `request-${outcome}:${hollow}:${payload.userId}:${request.created_at}`,
