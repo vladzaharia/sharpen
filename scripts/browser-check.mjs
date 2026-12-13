@@ -656,6 +656,25 @@ try {
       4,
     );
     await screenshot("hollows");
+    async function assertSubmittedError(dialog, sticky) {
+      const state = await dialog.getByRole("alert").evaluate((error) => {
+        const footer = error
+          .closest('[role="dialog"]')
+          .querySelector(".layer-footer");
+        const { top, bottom, left, width } = error.getBoundingClientRect();
+        return {
+          sticky: getComputedStyle(footer).position === "sticky",
+          focused: document.activeElement === error,
+          visible: [top + 3, (top + bottom) / 2, bottom - 3].every((y) =>
+            error.contains(document.elementFromPoint(left + width / 2, y)),
+          ),
+        };
+      });
+      assert.deepEqual(state, { sticky, focused: true, visible: true });
+    }
+
+    if (name === "phone")
+      await page.setViewportSize({ width: 320, height: 568 });
     const usage = page.getByRole("dialog", { name: "Record usage" });
     await page
       .getByRole("button", { name: "Record usage", exact: true })
@@ -667,6 +686,7 @@ try {
       usage.getByRole("button", { name: "Record usage", exact: true }).click();
     const attempt = await written(record);
     await usage.getByText("Usage is still saving.").waitFor();
+    await assertSubmittedError(usage, true);
     assert.equal(attempt.uses, 2);
     assert.equal(attempt.cyclesPerBlade, 6);
     await assertLayerFits(usage, "Record usage");
@@ -679,6 +699,12 @@ try {
         `${changed.cycle_capacity - changed.cycles_used} / ${changed.cycle_capacity} cycles left`,
       )
       .waitFor();
+    if (name === "phone") {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+    }
     const remaining = page.getByRole("dialog", { name: "Set remaining" });
     async function openAdjustment() {
       await page
@@ -694,6 +720,8 @@ try {
     ring.cycles_used = 0;
     const stale = await written(adjust);
     await remaining.getByText(/was replaced/).waitFor();
+    await assertSubmittedError(remaining, name !== "phone");
+    await screenshot("remaining-stale");
     assert.equal(stale.generation, ring.generation - 1);
     assert.equal(await page.getByText("Ring life updated.").count(), 0);
     await remaining.getByRole("button", { name: "Close", exact: true }).click();
@@ -701,6 +729,7 @@ try {
     await openAdjustment();
     const first = await written(adjust);
     await remaining.getByText(/still saving/).waitFor();
+    await assertSubmittedError(remaining, true);
     assert.equal(await page.getByText("Ring life updated.").count(), 0);
     assert.equal(first.generation, ring.generation);
     assert.equal(first.equipmentEpoch, equipment.epoch);

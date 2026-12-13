@@ -23,6 +23,7 @@ import {
   type ReactElement,
   type ReactNode,
   type RefObject,
+  type SyntheticEvent,
   useContext,
   useEffect,
   useId,
@@ -1128,6 +1129,77 @@ function CloseButton({
   );
 }
 
+/** Scroll only the active layer. Sticky controls may wrap, or stop sticking on short screens. */
+function revealLayerFailure(layer: HTMLElement, alert: HTMLElement) {
+  const bounds = layer.getBoundingClientRect();
+  const sticky = (selector: string) => {
+    const node = layer.querySelector<HTMLElement>(selector);
+    return node && getComputedStyle(node).position === "sticky"
+      ? node.getBoundingClientRect()
+      : undefined;
+  };
+  const top = sticky(".layer-heading")?.bottom ?? bounds.top;
+  const bottom =
+    sticky(".layer-footer")?.top ??
+    bounds.bottom - Number.parseFloat(getComputedStyle(layer).paddingBottom);
+  const box = alert.getBoundingClientRect();
+  const room = bottom - top - box.height;
+  const gap = Math.max(0, Math.min(8, room / 2));
+  if (room < 0 || box.top < top + gap) layer.scrollTop += box.top - top - gap;
+  else if (box.bottom > bottom - gap)
+    layer.scrollTop += box.bottom - bottom + gap;
+  alert.tabIndex = -1;
+  alert.focus({ preventScroll: true });
+}
+
+/** Only a new error from the current submission may take focus. Background reads leave it alone. */
+function useLayerSubmission(busy: boolean) {
+  const pending = useRef<(() => void) | null>(null);
+  function capture(event: SyntheticEvent<HTMLElement>) {
+    const layer = event.currentTarget;
+    const source = event.target;
+    // Portal events also bubble to any layers beneath the submitted one.
+    if (busy || !(source instanceof Element) || !layer.contains(source)) return;
+    // A confirm action has no form. Other buttons inside the body (pickers,
+    // expandable details) must not arm the next background refresh.
+    if (
+      event.type === "click" &&
+      !source.closest('.layer-footer button[type="button"]')
+    )
+      return;
+    const errors = () =>
+      layer.querySelectorAll<HTMLElement>(".notice--error, .failure");
+    const before = new Map(
+      Array.from(errors(), (node) => [node, node.textContent]),
+    );
+    const focused = document.activeElement;
+    pending.current = () => {
+      if (!layer.isConnected || layer.closest('[inert], [aria-hidden="true"]'))
+        return;
+      const active = document.activeElement;
+      if (active !== document.body && active !== focused && active !== layer)
+        return;
+      for (const error of errors()) {
+        if (
+          before.get(error) === error.textContent ||
+          !error.getClientRects().length
+        )
+          continue;
+        revealLayerFailure(layer, error);
+        break;
+      }
+    };
+  }
+  // Read the committed result, including immediate form validation without a busy phase.
+  useLayoutEffect(() => {
+    if (busy || !pending.current) return;
+    const reveal = pending.current;
+    pending.current = null;
+    reveal();
+  });
+  return { onClickCapture: capture, onSubmitCapture: capture };
+}
+
 export function Modal({
   title,
   titleContent,
@@ -1140,6 +1212,7 @@ export function Modal({
   className = "",
 }: LayerProps) {
   const body = useRef<HTMLDivElement>(null);
+  const submission = useLayerSubmission(busy);
   return (
     <Dialog.Root
       open
@@ -1151,6 +1224,7 @@ export function Modal({
         <Dialog.Backdrop forceRender className="scrim" />
         <Dialog.Viewport className="modal-viewport">
           <Dialog.Popup
+            {...submission}
             className={`modal ${wide ? "modal--wide" : ""} ${className}`}
             initialFocus={
               initialFocus ?? ((type) => firstTarget(body.current, type))
@@ -1246,6 +1320,7 @@ export function Sheet({
   className = "",
 }: LayerProps) {
   const body = useRef<HTMLDivElement>(null);
+  const submission = useLayerSubmission(busy);
   return (
     <Drawer.Root
       open
@@ -1257,6 +1332,7 @@ export function Sheet({
         <Drawer.Backdrop forceRender className="scrim" />
         <Drawer.Viewport className="sheet-viewport">
           <Drawer.Popup
+            {...submission}
             className={`sheet ${className}`}
             initialFocus={
               initialFocus ?? ((type) => firstTarget(body.current, type))
