@@ -745,6 +745,7 @@ describe("a paused server", () => {
         instance.signInIdentity(admin);
         await instance.registeredDirectory(admin);
         await instance.officeHome(admin);
+        await instance.settingsRead(admin, guildId);
         await instance.dashboard(admin, guildId);
         await instance.equipmentDescriptor(admin, guildId);
         return snapshot(state) === before;

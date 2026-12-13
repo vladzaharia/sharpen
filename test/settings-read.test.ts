@@ -1,7 +1,16 @@
-import { env, runInDurableObject, SELF } from "cloudflare:test";
+import {
+  env,
+  evictDurableObject,
+  runInDurableObject,
+  SELF,
+} from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
-import { SLOT_ROLE_REFUSED, TEAMS_UNAVAILABLE_NOTICE } from "../src/copy";
+import {
+  SERVER_PAUSED,
+  SLOT_ROLE_REFUSED,
+  TEAMS_UNAVAILABLE_NOTICE,
+} from "../src/copy";
 import { MODULE_IDS, moduleOn } from "../src/core/module-registry";
 import type { Actor } from "../src/settings";
 import {
@@ -9,6 +18,7 @@ import {
   channelId,
   failure,
   guildId,
+  namespace,
   nextId,
   registerPlayer,
   sessionCookie,
@@ -230,6 +240,59 @@ describe("GET /api/settings", () => {
 });
 
 describe("POST /api/settings", () => {
+  it("keeps settings editable while paused, without restoring operational permissions after a restart", async () => {
+    await configure();
+    await workshop().bootstrap(guildId);
+    const operator = nextId();
+    await namespace().getByName("member-directory").reportSummary(guildId, {});
+    await workshop().platformSuspend(true, operator);
+    await evictDurableObject(workshop());
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      paused: true,
+      scope: "manager",
+    });
+    expect(await workshop().settingsRead(as([sharpenerRole]))).toMatchObject({
+      paused: true,
+      scope: "posts",
+    });
+    expect(await switchModule(admin, "stick-puck", false)).toMatchObject({
+      error: `${SERVER_PAUSED}.`,
+    });
+    const fields = {
+      action: "settings-section",
+      section: "time",
+      values: { timeZone: "UTC" },
+    };
+    await expect(
+      workshop().submitSettings(as([managerRole]), guildId, {
+        ...fields,
+        requestId: crypto.randomUUID(),
+      }),
+    ).resolves.toHaveProperty("error");
+    expect((await workshop().settingsRead(admin)).settings.timeZone).toBe(
+      "America/Los_Angeles",
+    );
+    const request = { ...fields, requestId: crypto.randomUUID() };
+    expect(
+      await workshop().submitSettings(admin, guildId, request),
+    ).toHaveProperty("result");
+    await evictDurableObject(workshop());
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      paused: true,
+      settings: { timeZone: "UTC" },
+    });
+    expect(
+      await workshop().submitSettings(admin, guildId, request),
+    ).toHaveProperty("result");
+    await workshop().platformSuspend(false, operator);
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      paused: false,
+    });
+    expect(await switchModule(admin, "stick-puck", false)).toHaveProperty(
+      "result",
+    );
+  });
+
   it("lets an administrator switch a module and refuses everyone else", async () => {
     await configure();
     expectLogs("request_failed:input");
@@ -466,6 +529,7 @@ describe("settings across servers and deliveries", () => {
         "csrf",
         "enabledModules",
         "panels",
+        "paused",
         "scope",
         "settings",
       ].sort(),
