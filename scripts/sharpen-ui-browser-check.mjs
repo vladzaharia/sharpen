@@ -102,6 +102,30 @@ async function checkLayout(page) {
   assert.deepEqual(overflow, []);
 }
 
+async function checkHeaderClearance(page) {
+  const { height, padding } = await page
+    .locator("header.top")
+    .evaluate((bar) => {
+      const root = document.documentElement;
+      const previous = root.style.fontSize;
+      root.style.fontSize = "200%";
+      const height =
+        getComputedStyle(bar).position === "sticky"
+          ? bar.getBoundingClientRect().height
+          : 0;
+      const padding = Number.parseFloat(
+        getComputedStyle(root).scrollPaddingTop,
+      );
+      root.style.fontSize = previous;
+      return { height, padding };
+    });
+  // Leave room for the 2px focus ring and its 2px offset.
+  assert(
+    !height || padding >= height + 4,
+    `At doubled text, ${padding}px scroll padding clips focus under the ${height}px header`,
+  );
+}
+
 async function checkFields(page) {
   const invalid = await page
     .locator("#ui-examples label")
@@ -411,6 +435,7 @@ try {
       await page.locator("#ui-examples fieldset:enabled").first().waitFor();
     await checkLayout(page);
     await checkFields(page);
+    if (width === 1440) await checkHeaderClearance(page);
     if (!scripts) {
       await checkReference(page, response);
       assert.equal(await page.locator("button[commandfor]").count(), 0);

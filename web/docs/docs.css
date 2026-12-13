@@ -1,6 +1,11 @@
 /* The guide uses the app's type, control, spacing, focus and colour tokens.
    Articles scroll with the document so links and browser history work natively. */
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  /* WebKit resolves rem in root scroll padding at the initial font size.
+     Use the enlarged text size so focus clears the sticky guide header. */
+  --identity-size: 2em;
+}
 body {
   container: guide / inline-size;
   min-block-size: 100dvh;
