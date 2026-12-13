@@ -125,6 +125,7 @@ function shell({
   return new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="same-origin">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="${APP_THEME}"><title>${title} · Sharpen</title>
     <link rel="icon" type="image/svg+xml" href="/app-icons/launcher/favicon.svg">
     <link rel="icon" type="image/png" sizes="32x32" href="/app-icons/launcher/32.png">

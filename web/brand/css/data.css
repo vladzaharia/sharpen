@@ -272,16 +272,23 @@
     font-size: var(--text-xs);
     border-radius: 6px;
   }
-  .rink-slot .rink-open,
-  .rink-late,
-  .rink-line [data-late] .jersey-disc {
+  .rink-slot .rink-open {
     color: var(--warning);
     background: var(--tone-warning);
+  }
+  .rink-slot .jersey-disc--default {
+    background: var(--frost);
+    color: var(--inverse);
+  }
+  .rink-late,
+  .rink-line [data-late] .jersey-disc {
+    background: var(--warning);
+    color: var(--inverse);
   }
   @media (hover: hover) {
     button.rink-slot:hover :is(.jersey-disc, .rink-open) {
       background: var(--accent);
-      color: var(--ink);
+      color: var(--inverse);
     }
   }
   @container rink (width < 24rem) {

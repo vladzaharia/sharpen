@@ -29,7 +29,7 @@
     margin: 0;
     padding: 3px;
     border-radius: calc(var(--radius-control) + 3px);
-    background: var(--well);
+    background: var(--raised);
   }
   .gd-steps > ol::before,
   .gd-steps > ol::after {
@@ -80,8 +80,8 @@
     color: var(--ink);
   }
   .gd-steps button[aria-current] {
-    background: var(--ink);
-    color: var(--snow);
+    background: var(--segment-active);
+    color: var(--ink);
   }
   .gd-steps :where(button[aria-current]) small {
     color: var(--silver);

@@ -50,52 +50,54 @@
 
 @layer tokens {
   :root {
-    color-scheme: light;
-    --ink: #131619;
-    --dark: #1e2329;
-    --ground: #f4f5ef;
-    --snow: #fcfdf8;
-    --paper: #fff;
-    --silver: #b9c1c7;
-    --muted: #5b6267;
-    --rule: #d8dad6;
-    --well: #e5e7e2;
-    --accent: #ff693e;
-    --action: #f45b30;
-    --focus: #a53810;
-    --completed: #146145;
-    --turf: #d4f2df;
-    --warning: #8b4808;
-    --danger: #a12215;
-    --tone-neutral: var(--well);
-    --tone-success: var(--turf);
-    --tone-warning: #ffedce;
-    --tone-error: #ffe0db;
-    --scrim: #131619ab;
-    --team-color: #ff693e;
+    color-scheme: dark;
+    --ground: #101214;
+    --surface: #181b1e;
+    --raised: #222629;
+    --steel: #303539;
+    --frost: #e6edef;
+    --snow: #f3f7f8;
+    --muted: #abb5bc;
+    --rule: #34393e;
+    --accent: #c9fa3d;
+    --selected: #293024;
+    --segment-active: #393f43;
+    --completed: #76dfad;
+    --warning: #ffbd60;
+    --danger: #ff857b;
+    --tone-neutral: var(--steel);
+    --tone-success: #173329;
+    --tone-warning: #3b3022;
+    --tone-error: #402422;
+    --scrim: #050709ac;
+    --team-color: #c9fa3d;
 
-    /* Shared semantic roles, including the printed and ice surfaces. */
+    /* Keep foreground and inverse text separate from the surfaces they sit on. */
+    --ink: var(--snow);
+    --inverse: var(--ground);
     --canvas: var(--ground);
     --background: var(--ground);
-    --sidebar: var(--snow);
-    --surface: var(--snow);
-    --overlay: var(--snow);
-    --raised: var(--well);
-    --input: var(--snow);
+    --bar: var(--ground);
+    --overlay: var(--raised);
+    --input: var(--surface);
+    --well: var(--steel);
     --line: var(--rule);
-    --line-strong: #818886;
+    --line-strong: #74828b;
     --dim: var(--muted);
+    --silver: var(--muted);
+    --focus: var(--accent);
     --brand: var(--accent);
-    --accent-ink: var(--focus);
+    --action: var(--accent);
+    --accent-ink: var(--accent);
     --primary: var(--accent);
-    --primary-hover: var(--action);
-    --primary-ink: var(--ink);
+    --primary-hover: #d7ff70;
+    --primary-ink: var(--inverse);
+    --secondary-hover: #42494e;
     --danger-fill: var(--danger);
-    --danger-fill-hover: #841c11;
-    --danger-ink: var(--snow);
-    --ice: var(--snow);
-    --ice-tile: var(--well);
-    --ice-line: #bdc6c5;
+    --danger-fill-hover: #ffa099;
+    --danger-ink: var(--inverse);
+    --ice: var(--surface);
+    --ice-line: #4a555c;
     --slate: var(--muted);
     --warning-on-ice: var(--warning);
     --answer-in: var(--completed);
@@ -107,7 +109,7 @@
     --rail-width: 4px;
     --divider-bench: var(--rule);
     --glyph-chip: 1rem;
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235b6267' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23abb5bc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
     --heading: Archivo, system-ui, sans-serif;
     --body: Inter, system-ui, sans-serif;
@@ -145,8 +147,8 @@
     --radius: 12px;
     --radius-control: var(--radius);
     --radius-panel: 14px;
-    --shadow-overlay: 0 6px 24px #13161921;
-    --shadow-sheet: 0 18px 60px #13161938;
+    --shadow-overlay: 0 6px 24px #0005;
+    --shadow-sheet: 0 18px 60px #0007;
 
     --space: clamp(14px, 1rem, 20px);
     --space-md: var(--space);
@@ -191,6 +193,7 @@
     --primary-ink: var(--background);
     --primary-hover: #dce3e1;
     --well: var(--raised);
+    --secondary-hover: var(--line-strong);
     --rule: var(--line-strong);
     --danger: #e46b70;
     --tone-error: #33242a;
@@ -409,7 +412,7 @@
     border: 0;
     border-inline-end: 1px solid var(--line);
     border-radius: var(--radius-control) 0 0 var(--radius-control);
-    background: var(--raised);
+    background: var(--well);
     color: var(--ink);
     font: inherit;
     font-weight: var(--weight-strong);
@@ -425,7 +428,7 @@
   input[type="checkbox"],
   input[type="radio"],
   meter {
-    accent-color: var(--ink);
+    accent-color: var(--accent);
   }
   input[type="checkbox"],
   input[type="radio"] {
@@ -467,7 +470,7 @@
     min-block-size: var(--control-height);
     border: 1px solid transparent;
     border-radius: var(--radius-control);
-    background: var(--raised);
+    background: var(--well);
     color: var(--ink);
     padding: var(--control-padding);
     font: inherit;
@@ -486,8 +489,8 @@
     color: var(--primary-ink);
   }
   .button--ink {
-    background: var(--ink);
-    color: var(--snow);
+    background: var(--frost);
+    color: var(--inverse);
   }
   .button--quiet {
     background: transparent;
@@ -510,13 +513,13 @@
   }
   @media (hover: hover) {
     .button--secondary:where(:not(:disabled, [aria-disabled="true"])):hover {
-      background: var(--rule);
+      background: var(--secondary-hover);
     }
     .button--primary:not(:disabled, [aria-disabled="true"]):hover {
       background: var(--primary-hover);
     }
     .button--ink:not(:disabled, [aria-disabled="true"]):hover {
-      background: #33393f;
+      background: var(--snow);
     }
     .button--quiet:not(:disabled, [aria-disabled="true"]):hover {
       background: var(--raised);
@@ -595,7 +598,7 @@
   }
   .select-item[data-highlighted],
   .select-item[data-selected] {
-    background: var(--raised);
+    background: var(--well);
   }
   .select-item[data-highlighted] {
     outline: 2px solid var(--focus);
@@ -615,14 +618,14 @@
     gap: 2px;
     padding: 2px;
     border-radius: calc(var(--radius-control) + 3px);
-    background: var(--well);
+    background: var(--raised);
   }
   .segmented > .button {
     flex: 1 1 auto;
     min-block-size: max(44px, calc(var(--control-height) - 4px));
     padding-inline: clamp(8px, 0.8rem, 16px);
     background: transparent;
-    color: #394247;
+    color: var(--muted);
   }
   .segmented--fill {
     display: flex;
@@ -632,8 +635,8 @@
     flex: 1 1 max-content;
   }
   .segmented > .button[aria-pressed="true"] {
-    background: var(--ink);
-    color: var(--snow);
+    background: var(--segment-active);
+    color: var(--ink);
   }
   :where(.segmented) > .button:focus-visible {
     outline-offset: 0;
@@ -897,7 +900,7 @@
     padding: 0.15rem 0.5rem;
     background: var(--tone-neutral);
     border-radius: 7px;
-    color: #3e474b;
+    color: var(--frost);
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
     line-height: 1.35;
@@ -1304,7 +1307,7 @@
     border-radius: 50%;
   }
   .layer-heading .icon-button:hover {
-    background: var(--rule);
+    background: var(--secondary-hover);
   }
   .layer-body {
     align-content: start;
@@ -1524,17 +1527,17 @@
   .is-chosen {
     background: var(--accent);
     border-color: var(--accent);
-    color: var(--ink);
+    color: var(--inverse);
   }
 
   /* Badge fills */
   .badge.badge--fill-warning {
     background: var(--warning);
-    color: var(--snow);
+    color: var(--inverse);
   }
   .badge.badge--fill-danger {
     background: var(--danger);
-    color: var(--snow);
+    color: var(--inverse);
   }
   .badge.badge--fill-neutral {
     background: var(--raised);
@@ -1611,7 +1614,7 @@
   .nav-link:hover,
   .nav-link[aria-current="page"],
   .nav-link[data-status="active"] {
-    background: var(--raised);
+    background: var(--well);
     color: var(--ink);
   }
   .nav-link[aria-current="page"] svg {
@@ -2128,7 +2131,7 @@
   }
   .repeat-days label:has(:checked) {
     border-color: var(--accent);
-    background: var(--tone-warning);
+    background: var(--selected);
     color: var(--accent-ink);
     font-weight: var(--weight-strong);
   }
@@ -2171,10 +2174,9 @@
     padding: max(var(--app-header-y), env(safe-area-inset-top))
       max(var(--app-header-x), env(safe-area-inset-right)) var(--app-header-y)
       max(var(--app-header-x), env(safe-area-inset-left));
-    background: var(--ink);
-    color: var(--snow);
-    border: 0;
-    --focus: var(--accent);
+    background: var(--bar);
+    color: var(--ink);
+    border-block-end: 1px solid var(--line);
   }
   .app-header {
     justify-content: flex-start;
@@ -2331,7 +2333,7 @@
   }
   .app-identity .jersey-disc {
     --plate: var(--identity-size);
-    color: var(--ink);
+    color: var(--inverse);
     background: var(--snow);
     font-weight: var(--display-weight);
     font-stretch: var(--display-width);
@@ -2348,7 +2350,7 @@
   :is(button, a).app-wordmark:hover,
   .app-identity > :is(button, a):hover,
   .app-context > :is(button, a):hover {
-    background: var(--dark);
+    background: var(--well);
     color: var(--snow);
   }
   @container app-header (max-width: 30rem) {
@@ -2421,13 +2423,12 @@
     justify-content: space-around;
     padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom)
       max(4px, env(safe-area-inset-left));
-    background: var(--snow);
+    background: var(--bar);
     border-block-start: 1px solid var(--line);
     color: var(--muted);
     max-block-size: 40dvh;
     overflow: auto;
     overscroll-behavior: contain;
-    --focus: #a53810;
   }
   .app-nav > :is(a, button) {
     position: relative;
@@ -2468,7 +2469,7 @@
       [data-active],
       [data-status="active"]
     ) {
-    color: var(--ink);
+    color: var(--accent);
     background: transparent;
   }
   .app-nav
@@ -2519,7 +2520,7 @@
         [aria-current="page"],
         [data-status="active"]
       ) {
-      color: var(--snow);
+      color: var(--accent);
     }
     .app-nav
       > :is(a, button):is(
@@ -2538,7 +2539,7 @@
        focus ring still follow the person's contrast palette. */
     img[src^="/app-icons/"][src$="/snow.svg"] {
       forced-color-adjust: none;
-      background: var(--ink);
+      background: var(--bar);
     }
     img[src^="/app-icons/"][src$="/ink.svg"] {
       forced-color-adjust: none;
@@ -2618,9 +2619,8 @@
     display: flex;
     flex-direction: column;
     min-inline-size: 0;
-    background: var(--ink);
-    color: var(--snow);
-    --focus: var(--accent);
+    background: var(--surface);
+    color: var(--ink);
   }
   .wardrobe :is(.app-header, .site-top) {
     display: flex;
@@ -2632,8 +2632,8 @@
       max(var(--pad), env(safe-area-inset-right)) 9px
       max(var(--pad), env(safe-area-inset-left));
     min-block-size: var(--app-header-height);
-    background: var(--ink);
-    border-block-end: 1px solid #ffffff18;
+    background: var(--surface);
+    border-block-end: 1px solid var(--line);
   }
   .launcher-screen .wardrobe .app-header {
     flex-wrap: nowrap;
@@ -2724,7 +2724,7 @@
   .sweater {
     --sweater-fabric: #252a30;
     --yoke: var(--accent);
-    --sweater-stroke: var(--ink);
+    --sweater-stroke: var(--inverse);
     display: block;
     block-size: clamp(158px, 28dvh, 350px);
     inline-size: auto;
@@ -2734,14 +2734,14 @@
     forced-color-adjust: none;
   }
   .sweater[data-kit="alternate"] {
-    --sweater-fabric: #272d35;
-    --yoke: #f5f5eb;
+    --sweater-fabric: #2b3039;
+    --yoke: var(--frost);
   }
   .sweater[data-kit="light"] {
-    --sweater-fabric: #e7e7df;
-    --yoke: #21252a;
+    --sweater-fabric: var(--frost);
+    --yoke: #20252a;
     --sweater-stroke: var(--snow);
-    color: var(--ink);
+    color: var(--inverse);
   }
   .sweater-body {
     fill: var(--sweater-fabric);
@@ -2910,8 +2910,8 @@
   }
   .launcher-profile .jersey-disc {
     --plate: max(34px, 1.9rem);
-    background: var(--ink);
-    color: var(--snow);
+    background: var(--snow);
+    color: var(--inverse);
     border-radius: 7px;
   }
   .launcher-profile small {
@@ -3205,9 +3205,11 @@
   @media print {
     :root {
       color-scheme: light;
+      --background: #fff;
+      --ink: #000;
     }
     body {
-      background: #fff;
+      background: var(--background);
     }
     body > :not(.print-sheet) {
       display: none;
@@ -4185,10 +4187,10 @@
     gap: var(--space-sm);
     padding: var(--space);
     overscroll-behavior: contain;
-    scrollbar-color: var(--silver) var(--dark);
-    background: var(--ink);
-    color: var(--snow);
-    border: 1px solid var(--ink);
+    scrollbar-color: var(--muted) var(--overlay);
+    background: var(--overlay);
+    color: var(--ink);
+    border: 1px solid var(--line);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-overlay);
     pointer-events: auto;
@@ -4205,7 +4207,7 @@
     color: var(--snow);
   }
   .coach .button--quiet:hover {
-    background: var(--dark);
+    background: var(--well);
   }
   .coach[aria-busy="true"] {
     opacity: 0.7;
@@ -4284,7 +4286,7 @@
     inline-size: 0.9rem;
     block-size: 0.9rem;
     margin-inline-start: -0.45rem;
-    background: var(--ink);
+    background: var(--overlay);
     transform: rotate(45deg);
   }
   .coach[data-side="below"] > .coach-arrow {
@@ -5276,8 +5278,8 @@
     gap: var(--space);
     padding: clamp(14px, 2cqi, 24px);
     border-radius: var(--radius-panel);
-    background: var(--ink);
-    color: var(--snow);
+    background: var(--surface);
+    color: var(--ink);
   }
   .staff-person .notice {
     grid-column: 1 / -1;
@@ -5289,7 +5291,7 @@
     gap: var(--space-sm);
   }
   .person-line .jersey-disc--default {
-    color: var(--ink);
+    color: var(--inverse);
     background: var(--snow);
   }
   .person-line__text {
@@ -5454,7 +5456,7 @@
     gap: 0.5rem;
   }
   .row-menu-item[data-highlighted] {
-    background: var(--raised);
+    background: var(--well);
   }
   .row-menu-item:focus-visible {
     outline: 2px solid var(--focus);

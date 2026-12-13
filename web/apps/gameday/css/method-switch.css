@@ -14,7 +14,7 @@
     padding: 4px;
     border: 0;
     border-radius: calc(var(--radius-control) + 4px);
-    background: var(--well);
+    background: var(--raised);
     color: var(--muted);
     font: inherit;
     font-size: var(--text-md);
@@ -32,7 +32,7 @@
     inset-inline-start: 4px;
     inline-size: calc(50% - 4px);
     border-radius: var(--radius-control);
-    background: var(--ink);
+    background: var(--segment-active);
   }
   .method-switch-control[data-side="traditional"] .method-switch-thumb {
     transform: translateX(100%);
@@ -48,7 +48,7 @@
     color: var(--muted);
   }
   .method-switch-side[data-on] {
-    color: var(--snow);
+    color: var(--ink);
   }
   .method-switch-mark {
     flex: none;
@@ -62,7 +62,7 @@
     text-decoration: none;
   }
   .method-switch-control[aria-disabled="true"] .method-switch-side[data-on] {
-    color: var(--snow);
+    color: var(--ink);
   }
   .method-switch-line {
     margin: 0;
@@ -83,14 +83,12 @@
       animation: roll-sending 1s ease-in-out infinite alternate;
     }
   }
-  .method-switch-control[aria-disabled="true"] .method-switch-thumb {
-    background: var(--muted);
-  }
   img.method-switch-mark {
-    filter: brightness(0);
+    filter: brightness(0) invert(1);
+    opacity: 0.7;
   }
   .method-switch-side[data-on] img.method-switch-mark {
-    filter: brightness(0) invert(1);
+    opacity: 1;
   }
   @container play (inline-size < 17rem) {
     .method-switch-side {

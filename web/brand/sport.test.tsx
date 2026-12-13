@@ -196,8 +196,20 @@ describe("positions and number plates", () => {
     expect(
       html(<Crest team={{ name: "A", colour: "url(bad)" }} />),
     ).not.toContain("url(");
-    expect(html(<Crest team={{ name: "A", colour: "#ffffff" }} />)).toContain(
-      'fill="var(--ink)"',
+    for (const [colour, text] of [
+      ["#ffffff", "#000"],
+      ["#c9fa3d", "#000"],
+      ["#757575", "#fff"],
+      ["#767676", "#000"],
+      ["#0000ff", "#fff"],
+      ["#000000", "#fff"],
+    ] as const) {
+      expect(html(<Crest team={{ name: "A", colour }} />)).toContain(
+        `fill="${text}"`,
+      );
+    }
+    expect(html(<Crest team={{ name: "A" }} />)).toContain(
+      'fill="var(--inverse)"',
     );
   });
 });
