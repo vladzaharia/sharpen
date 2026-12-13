@@ -190,7 +190,7 @@ summary:focus-visible {
 .theatre-skate {
   width: 100%;
   padding-top: 4px;
-  gap: 0;
+  gap: 10px;
   justify-items: start;
   margin-bottom: calc(-1 * var(--section-y) + 12px);
 }
@@ -203,11 +203,19 @@ summary:focus-visible {
 .theatre .zam {
   position: relative;
   overflow: hidden;
-  height: 56px;
+  height: clamp(56px, 13vw, 90px);
   border-bottom: 1px solid var(--glass-strong);
 }
 .theatre .zam {
-  height: 65px;
+  --rig: clamp(140px, 22vw, 224px);
+  height: calc(var(--rig) * 0.375 + 12px);
+}
+.zam .boards {
+  position: absolute;
+  left: -5%;
+  bottom: 0;
+  width: 110%;
+  height: 100%;
 }
 .zam .scuff {
   position: absolute;
@@ -221,13 +229,13 @@ summary:focus-visible {
   left: 0;
   bottom: 0;
   width: 200%;
-  height: 56px;
+  height: calc(var(--rig) * 0.375);
   transform: translateX(-71%);
 }
 .zam .clean {
   position: absolute;
   left: 0;
-  right: 137px;
+  right: calc(var(--rig) * 0.91);
   bottom: 0;
   height: 9px;
   background: var(--rafters);
@@ -237,15 +245,15 @@ summary:focus-visible {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 149px;
-  height: 56px;
+  width: var(--rig);
+  height: 100%;
 }
 .crossing svg {
   position: absolute;
   left: 0;
   bottom: 0;
   width: 100%;
-  height: 53px;
+  height: calc(100% - 2px);
 }
 .picture.moving .still-game {
   display: none;
@@ -254,7 +262,7 @@ summary:focus-visible {
   display: block;
   overflow: hidden;
   width: 100%;
-  height: clamp(220px, 26.75vw, 400px);
+  height: clamp(225px, 30vw, 432px);
 }
 .finale {
   width: 100%;
@@ -266,7 +274,7 @@ summary:focus-visible {
 .finale .ice-replay {
   grid-area: 1 / 1;
   place-self: start end;
-  margin-bottom: 6px;
+  margin-bottom: 12px;
 }
 .finale .picture {
   grid-area: 2 / 1;
@@ -295,24 +303,8 @@ summary:focus-visible {
   .theatre-skate + .feature {
     padding-top: calc(var(--section-y) - 14px);
   }
-  .zam .rig {
-    width: 120px;
-    height: 45px;
-  }
-  .zam .clean {
-    right: 109px;
-  }
-  .theatre .zam {
-    height: 50px;
-  }
   .goal-ice .ask {
     padding-inline: 14px;
-  }
-  .theatre-rink .picture:not(.moving) .benchview .cam {
-    transform: translateX(-392px);
-  }
-  .benchview {
-    height: 225px;
   }
   .beat .hone-logo {
     width: 35px;
@@ -354,6 +346,9 @@ summary:focus-visible {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .zam.crossed .boards {
+    animation: follow-machine 3.85s linear both;
+  }
   .zam.crossed .run {
     animation: the-sweep 3.85s cubic-bezier(0.23, 0.37, 0.57, 0.79) both;
   }
@@ -510,6 +505,14 @@ summary:focus-visible {
   from {
     opacity: 0.1;
     transform: translateY(-18px) rotate(-8deg) scale(0.95);
+  }
+}
+@keyframes follow-machine {
+  from {
+    transform: translateX(4%);
+  }
+  to {
+    transform: translateX(-4%);
   }
 }
 @keyframes the-sweep {
