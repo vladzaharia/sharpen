@@ -483,7 +483,10 @@ try {
           ["Layout and lists"],
           `${label}: current section`,
         );
-        await page.goto(guideUrl("/docs/development/sharpen-ui#ConfirmDialog"));
+        await page.goto(
+          guideUrl("/docs/development/sharpen-ui#ConfirmDialog"),
+          { waitUntil: "commit" },
+        );
         await page.waitForURL(
           guideUrl("/docs/development/sharpen-ui/navigation#ConfirmDialog"),
         );

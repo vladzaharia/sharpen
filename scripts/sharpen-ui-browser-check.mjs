@@ -256,7 +256,9 @@ async function checkSourceLinks(page, scripts) {
   await page.getByRole("link", { name: "GameReply.tsx", exact: true }).click();
   await page.waitForURL(url(`${articlePath("hockey")}#source-game-reply`).href);
   await page.locator("#source-game-reply").waitFor();
-  await page.goto(`${guide.href}#SelectField`);
+  // The directory resolves legacy fragments before its load event. Wait
+  // for that response to commit, then check the actual destination below.
+  await page.goto(`${guide.href}#SelectField`, { waitUntil: "commit" });
   if (!scripts) await page.locator(".kit-directory #SelectField").click();
   await page.waitForURL(url(`${articlePath("inputs")}#SelectField`).href);
   await page.locator("#SelectField").waitFor();
@@ -375,7 +377,9 @@ try {
     ) {
       // Old bookmarks should resolve before the directory hydrates. Keep
       // the query and do not interpret inherited object keys as routes.
-      await page.goto(`${guide.href}?view=api#source-game-reply`);
+      await page.goto(`${guide.href}?view=api#source-game-reply`, {
+        waitUntil: "commit",
+      });
       await page.waitForURL(
         url(`${articlePath("hockey")}?view=api#source-game-reply`).href,
       );
