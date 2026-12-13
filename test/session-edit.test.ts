@@ -1,6 +1,7 @@
-import { runInDurableObject, SELF } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
+import { sessionEditBase } from "../src/session-state";
 import {
   action,
   admin,
@@ -59,6 +60,49 @@ const fields = (id: string, extra: Record<string, unknown> = {}) => ({
 });
 
 describe("session edit", () => {
+  it("rejects concurrent changes and replays the winning request after a restart", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    const snapshot = await workshop().dashboard(admin);
+    const original = snapshot.sessions[0];
+    if (!original) throw new Error("Session missing");
+    const expectedSession = sessionEditBase(
+      original,
+      snapshot.settings.timeZone,
+    );
+    const request = fields(session.id, {
+      requestId: crypto.randomUUID(),
+      description: "Winter skate",
+      expectedSession,
+    });
+    const result = await edit(request);
+    const stale = fields(session.id, { slots: 4, expectedSession });
+    expect(await fails(stale)).toContain("session changed");
+    await evictDurableObject(workshop());
+    expect(await edit(request)).toEqual(result);
+    expect(await first()).toMatchObject({
+      description: "Winter skate",
+      capacity: 3,
+    });
+  });
+  it("holds an edit for review when an announcement was published in the meantime", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    const snapshot = await workshop().dashboard(admin);
+    const original = snapshot.sessions[0];
+    if (!original) throw new Error("Session missing");
+    const expectedSession = sessionEditBase(
+      original,
+      snapshot.settings.timeZone,
+    );
+    await sql(
+      "UPDATE posts SET message_id='100000000000000555', published_revision=revision WHERE id=?",
+      session.id,
+    );
+    expect(await fails(fields(session.id, { expectedSession }))).toContain(
+      "session changed",
+    );
+  });
   it("changes name, time and slots, and queues the posted message for an update", async () => {
     const session = creation();
     await registeredHandle(session);

@@ -8,35 +8,93 @@ import {
   type SyntheticEvent,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import { Button, IconButton } from "./buttons.js";
 import { Notice } from "./feedback.js";
-import { nameFocusGuards } from "./focus-guards.js";
+import { layerOpener, nameFocusGuards } from "./focus-guards.js";
 
 const FIELD =
-  "input:not([type='hidden'], [type='checkbox'], [type='radio'], :disabled), select:not(:disabled), textarea:not(:disabled), [role='combobox']:not([data-disabled])";
-const PRIMARY = ".button--primary:not(:disabled), .button--ink:not(:disabled)";
+  'input:not([type="hidden"]),select,textarea,[role="combobox"],[role="radio"],[role="checkbox"]';
+const CHOICE =
+  'input[type="checkbox"],input[type="radio"],[role="radio"],[role="checkbox"]';
 
-/** The first field, else the primary action; on touch, never a text field. */
+function available(node: HTMLElement) {
+  return (
+    !node.matches(':disabled,[data-disabled],[aria-disabled="true"]') &&
+    node.getClientRects().length > 0 &&
+    getComputedStyle(node).visibility !== "hidden"
+  );
+}
+
+/** A choice group opens on its current answer. Keep the original field order
+ * when a form also has text inputs or other, unrelated groups. */
+function firstField(body: HTMLElement) {
+  const fields = Array.from(body.querySelectorAll<HTMLElement>(FIELD));
+  const first = fields.find(available);
+  if (!first?.matches(CHOICE)) return first;
+  const group = (node: HTMLElement) =>
+    node.closest("fieldset,[role=radiogroup],[role=group]");
+  return (
+    fields.find(
+      (field) =>
+        field.matches(CHOICE) &&
+        field.matches(':checked,[aria-checked="true"]') &&
+        field.getAttribute("name") === first.getAttribute("name") &&
+        group(field) === group(first) &&
+        available(field),
+    ) ?? first
+  );
+}
+
+/** Resolve once, after portal placement. A footer can be sticky and still
+ * scroll its dialog past the title when the browser focuses it. */
 function firstTarget(
   body: HTMLElement | null,
   type: string,
+  requested?: RefObject<HTMLElement | null>,
 ): HTMLElement | true {
-  if (!body) return true;
-  const layer = body.parentElement ?? body;
-  const field = body.querySelector<HTMLElement>(FIELD);
-  const typing =
-    field instanceof HTMLTextAreaElement ||
-    (field instanceof HTMLInputElement &&
-      !["date", "time", "datetime-local", "number"].includes(field.type));
-  if (field && !(type === "touch" && typing)) return field;
-  return (
-    layer.querySelector<HTMLElement>(PRIMARY) ??
-    body.querySelector<HTMLElement>(
-      "[role='radio']:not([data-disabled]), input[type='radio']:not(:disabled)",
-    ) ??
-    true
+  const layer = body?.parentElement;
+  if (!body || !layer) return true;
+  const heading = layer.querySelector<HTMLElement>(".layer-heading");
+  const title =
+    heading?.querySelector<HTMLElement>("h2:not(.sr-only), h3") ?? heading;
+  const target =
+    requested?.current && available(requested.current)
+      ? requested.current
+      : (firstField(body) ??
+        Array.from(body.querySelectorAll<HTMLElement>("button, a[href]")).find(
+          available,
+        ) ??
+        Array.from(
+          layer.querySelectorAll<HTMLElement>(".button--primary, .button--ink"),
+        ).find(available));
+  const touch =
+    type === "touch" ||
+    (!type &&
+      window.matchMedia("(pointer: coarse)").matches &&
+      !document.activeElement?.matches(":focus-visible"));
+  const keyboard =
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLInputElement && !target.matches(CHOICE));
+  const scrolls = layer.scrollHeight > layer.clientHeight + 1;
+  const footer = layer.querySelector<HTMLElement>(".layer-footer");
+  const bottom = Math.min(
+    layer.getBoundingClientRect().bottom,
+    footer?.getBoundingClientRect().top ?? Infinity,
   );
+  const below = target && target.getBoundingClientRect().bottom > bottom - 8;
+  if (
+    title &&
+    ((touch && keyboard && !requested) ||
+      (scrolls && (!target || footer?.contains(target) || below)))
+  ) {
+    if (title.getBoundingClientRect().height > layer.clientHeight - 16)
+      return layer;
+    title.tabIndex = -1;
+    return title;
+  }
+  return target ?? true;
 }
 
 export type LayerProps = {
@@ -57,7 +115,7 @@ function CloseButton({
 }: ComponentProps<"button"> & { busy: boolean }) {
   return (
     <IconButton {...props} label="Close" variant="quiet" disabled={busy}>
-      <X size={19} aria-hidden />
+      <X size={21} aria-hidden />
     </IconButton>
   );
 }
@@ -133,8 +191,36 @@ function useLayerSubmission(busy: boolean) {
   return { onClickCapture: capture, onSubmitCapture: capture };
 }
 
-function nameDialogGuards(popup: HTMLDivElement | null) {
+/** Wrapped headings, sticky actions and a phone keyboard compete for the
+ * same space. Scroll the whole panel only when too little body would remain. */
+function observeLayer(popup: HTMLDivElement | null) {
+  if (!popup) return;
   nameFocusGuards(popup, "Return to dialog");
+  const measure = () => {
+    const height = (selector: string) =>
+      Math.ceil(
+        popup.querySelector(selector)?.getBoundingClientRect().height ?? 0,
+      );
+    const head = height(".layer-heading");
+    const foot = height(".layer-footer");
+    const room =
+      popup.clientHeight -
+      head -
+      foot -
+      Number.parseFloat(getComputedStyle(popup).paddingBottom);
+    popup.style.setProperty("--layer-head", `${head}px`);
+    popup.style.setProperty("--layer-foot", `${foot}px`);
+    popup.toggleAttribute(
+      "data-scrollable",
+      popup.scrollHeight > popup.clientHeight + 1,
+    );
+    popup.toggleAttribute("data-unpinned", room < 90);
+  };
+  const observer = new ResizeObserver(measure);
+  for (const node of [popup, ...popup.children])
+    observer.observe(node, { box: "border-box" });
+  measure();
+  return () => observer.disconnect();
 }
 
 export function Modal({
@@ -150,6 +236,7 @@ export function Modal({
 }: LayerProps) {
   const body = useRef<HTMLDivElement>(null);
   const submission = useLayerSubmission(busy);
+  const [opener] = useState(layerOpener);
   return (
     <Dialog.Root
       open
@@ -162,10 +249,11 @@ export function Modal({
         <Dialog.Viewport className="modal-viewport">
           <Dialog.Popup
             {...submission}
-            ref={nameDialogGuards}
+            ref={observeLayer}
+            finalFocus={opener}
             className={`modal ${wide ? "modal--wide" : ""} ${className}`}
-            initialFocus={
-              initialFocus ?? ((type) => firstTarget(body.current, type))
+            initialFocus={(type) =>
+              firstTarget(body.current, type, initialFocus)
             }
           >
             <header className="layer-heading">
@@ -259,6 +347,7 @@ export function Sheet({
 }: LayerProps) {
   const body = useRef<HTMLDivElement>(null);
   const submission = useLayerSubmission(busy);
+  const [opener] = useState(layerOpener);
   return (
     <Drawer.Root
       open
@@ -271,10 +360,11 @@ export function Sheet({
         <Drawer.Viewport className="sheet-viewport">
           <Drawer.Popup
             {...submission}
-            ref={nameDialogGuards}
+            ref={observeLayer}
+            finalFocus={opener}
             className={`sheet ${className}`}
-            initialFocus={
-              initialFocus ?? ((type) => firstTarget(body.current, type))
+            initialFocus={(type) =>
+              firstTarget(body.current, type, initialFocus)
             }
           >
             <header className="layer-heading">

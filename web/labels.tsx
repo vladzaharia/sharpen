@@ -1,5 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearch,
+} from "@tanstack/react-router";
 import { Download, Plus, Printer } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -23,6 +28,7 @@ import {
 import { download, QueryContent } from "./dashboard";
 import { FilterBar, ListRow, PageActions, RowList } from "./list";
 import { Identity, PlayerPicker } from "./player";
+import { grindPaths, isGrindPath } from "./routes";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { WorkStyles } from "./sharpening";
 import { imageData } from "./teams";
@@ -173,6 +179,10 @@ function LabelList({
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
+  const path = useLocation({
+    select: (l) =>
+      isGrindPath(l.pathname) ? grindPaths.labels : ("/labels" as const),
+  });
   const write = useWrite(guild, data.csrf, true);
   const sheet = usePrint(!code);
   const [creating, setCreating] = useState(false);
@@ -190,7 +200,7 @@ function LabelList({
   const filtering = Boolean(search.q || search.state || batch);
   function filter(values: Record<string, string | undefined>) {
     void navigate({
-      to: "/labels",
+      to: path,
       search: labelSearch({ offset: undefined, ...values }),
       replace: true,
     });
@@ -221,7 +231,7 @@ function LabelList({
         count: Number(fields.get("count")),
       });
       await navigate({
-        to: "/labels",
+        to: path,
         search: scopedSearch(search, guild, { batch: result.batchId }),
       });
       setCreating(false);
@@ -349,7 +359,7 @@ function LabelList({
                 open={
                   label.revoked_at ? undefined : (
                     <Link
-                      to="/labels"
+                      to={path}
                       search={labelSearch({
                         code: label.code,
                         id: initialPlayer?.discord_id,
@@ -371,7 +381,7 @@ function LabelList({
             {offset > 0 && (
               <Link
                 className="button button--secondary"
-                to="/labels"
+                to={path}
                 search={labelSearch({
                   offset: String(Math.max(0, offset - 100)),
                 })}
@@ -382,7 +392,7 @@ function LabelList({
             {offset + 100 < data.total && (
               <Link
                 className="button button--secondary"
-                to="/labels"
+                to={path}
                 search={labelSearch({ offset: String(offset + 100) })}
               >
                 Next
@@ -434,7 +444,7 @@ function LabelList({
           initialPlayer={initialPlayer}
           onClose={() =>
             void navigate({
-              to: "/labels",
+              to: path,
               search: labelSearch({ code: undefined, id: undefined }),
             })
           }

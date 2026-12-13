@@ -1,7 +1,7 @@
 import { Minus, Plus, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { confirmPasses, cycles, PASSES_PER_BLADE } from "../src/copy";
-import { hollowLabel } from "../src/hollows";
+import { HOLLOW_CATALOG, hollowLabel } from "../src/hollows";
 import { ringCycles } from "../src/sharpening/work";
 import { JerseyDisc, useChangeMotion } from "./brand";
 import type { Choice, Hollow } from "./client";
@@ -109,6 +109,7 @@ export function WorkPane({
   footer?: ReactNode;
 }) {
   const panel = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLDivElement>(null);
   const previous = useRef(inline);
   useLayoutEffect(() => {
     // The drawer's focus trap goes away when the same edit becomes inline.
@@ -121,9 +122,10 @@ export function WorkPane({
       <Sheet
         title={title}
         className="work-sheet"
+        initialFocus={player ? headingRef : undefined}
         titleContent={
-          <div className="scan-title">
-            <h2>{heading}</h2>
+          <div className="scan-title" ref={headingRef} tabIndex={-1}>
+            {player ?? <h2>{heading}</h2>}
             {profile}
           </div>
         }
@@ -131,7 +133,6 @@ export function WorkPane({
         busy={busy}
         footer={footer}
       >
-        {player}
         {children}
       </Sheet>
     );
@@ -203,6 +204,7 @@ export function WorkFacts({
   usage: number | null;
 }) {
   const ref = useChangeMotion<HTMLElement>(usage ?? "unknown", "count");
+  const ring = actual && HOLLOW_CATALOG.find((item) => item.id === actual);
   return (
     <dl className="work-facts">
       {booked && (
@@ -214,7 +216,10 @@ export function WorkFacts({
       {actual && (
         <div>
           <dt>Actual hollow</dt>
-          <dd>{hollowLabel(actual)}</dd>
+          <dd className="work-facts__actual">
+            {ring && <RingImage ring={ring} size={24} />}
+            {hollowLabel(actual)}
+          </dd>
         </div>
       )}
       {passes !== undefined && (
@@ -240,6 +245,7 @@ export function WorkFacts({
 type PassProps = {
   value: string;
   minimum: number;
+  confirmMinimum?: boolean;
   busy?: boolean;
   onPasses: (passes: string) => void;
 };
@@ -247,6 +253,7 @@ type PassProps = {
 function PassInput({
   value,
   minimum,
+  confirmMinimum,
   busy,
   onPasses,
   ...a11y
@@ -281,7 +288,13 @@ function PassInput({
         disabled={busy}
         onChange={(event) => onPasses(event.target.value)}
         onBlur={() => {
-          if (Number.isInteger(count) && count > 0 && count < minimum)
+          // Only raise a manual entry when the operator will confirm it separately.
+          if (
+            confirmMinimum &&
+            Number.isInteger(count) &&
+            count > 0 &&
+            count < minimum
+          )
             onPasses(String(minimum));
         }}
       />
@@ -304,11 +317,11 @@ export function PassField(props: PassProps) {
   );
 }
 
-function ScanRing({ ring }: { ring?: Hollow }) {
+function ScanRing({ ring, compact }: { ring?: Hollow; compact: boolean }) {
   const ref = useChangeMotion<HTMLElement>(ring?.id, "receipt");
   if (!ring) return <span>Choose hollow</span>;
   return (
-    <span className="scan-ring">
+    <span className="scan-ring" data-compact={compact || undefined}>
       <RingImage ring={ring} size={56} />
       <span>
         <strong ref={ref}>{ring.label.replace(/"( FIRE)?$/, "″")}</strong>
@@ -332,7 +345,7 @@ export function WorkControls({
   catalog: Hollow[];
   hollow: string;
   onHollow: (value: string) => void;
-  identify?: boolean;
+  identify?: boolean | "compact";
   ready?: boolean;
   label?: string;
   pairs?: { value: string; onChange: (value: string) => void };
@@ -359,7 +372,12 @@ export function WorkControls({
         onChange={onHollow}
         renderValue={
           identify
-            ? (id) => <ScanRing ring={catalog.find((item) => item.id === id)} />
+            ? (id) => (
+                <ScanRing
+                  compact={identify === "compact"}
+                  ring={catalog.find((item) => item.id === id)}
+                />
+              )
             : undefined
         }
         required

@@ -53,3 +53,35 @@ export function sessionLifecycle(
   const status = sessionStatus(session, now);
   return status === "complete" && workOpen(session, now) ? "working" : status;
 }
+
+type EditableSession = {
+  description: string;
+  startsAt: number;
+  capacity: number;
+  channelId: string;
+  messageId?: string | null;
+};
+
+/** Only fields an edit can overwrite, its clock and the publication lock. */
+export function sessionEditBase(session: EditableSession, timeZone: string) {
+  const { description, startsAt, capacity, channelId, messageId } = session;
+  return {
+    description,
+    startsAt,
+    capacity,
+    channelId,
+    messageId: messageId ?? null,
+    timeZone,
+  };
+}
+
+export function matchesSessionEdit(
+  expected: unknown,
+  session: EditableSession,
+  timeZone: string,
+) {
+  if (!expected || typeof expected !== "object") return false;
+  return Object.entries(sessionEditBase(session, timeZone)).every(
+    ([field, value]) => (expected as Record<string, unknown>)[field] === value,
+  );
+}

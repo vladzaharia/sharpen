@@ -17,6 +17,7 @@ import {
 import { SHARPENING_MODULE, TEAM_MANAGEMENT } from "../src/copy";
 import type { StaffGrants } from "../src/core/access";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
+import { isGrindPath } from "./routes";
 
 export const overview = {
   to: "/dashboard",
@@ -186,7 +187,8 @@ export function dashboardOpens(
     (pathname === "/" ||
       pathname.startsWith("/events/") ||
       /^\/s\//i.test(pathname) ||
-      [scan, labels, hollows, requests].some((item) => pathname === item.to))
+      isGrindPath(pathname) ||
+      [labels, hollows, requests].some((item) => pathname === item.to))
   );
 }
 

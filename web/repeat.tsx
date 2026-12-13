@@ -15,10 +15,12 @@ const units = {
 };
 export function RepeatFields({
   rule,
+  compact,
   onChange,
   date,
 }: {
   rule?: RepeatRule;
+  compact?: boolean;
   onChange: (rule: RepeatRule | undefined) => void;
   date: string;
 }) {
@@ -46,7 +48,7 @@ export function RepeatFields({
             );
           }}
         >
-          <option value="">Does not repeat</option>
+          <option value="">{compact ? "Once" : "Does not repeat"}</option>
           <option value="daily">Daily</option>
           <option value="weekly">Weekly</option>
           <option value="monthly">Monthly</option>
@@ -55,7 +57,14 @@ export function RepeatFields({
       </Field>
       {rule && (
         <>
-          <Field label="Every" suffix={units[rule.frequency]}>
+          <Field
+            label="Every"
+            suffix={
+              rule.interval === 1
+                ? units[rule.frequency].slice(0, -1)
+                : units[rule.frequency]
+            }
+          >
             <input
               type="number"
               name="interval"
@@ -149,7 +158,10 @@ export function RepeatFields({
             </Field>
           )}
           {rule.end.kind === "count" && (
-            <Field label="Total" suffix="sessions">
+            <Field
+              label="Total"
+              suffix={rule.end.count === 1 ? "session" : "sessions"}
+            >
               <input
                 type="number"
                 min="1"
