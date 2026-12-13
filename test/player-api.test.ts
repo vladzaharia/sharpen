@@ -76,10 +76,10 @@ let games = 0;
 const addGame = (
   startsAt: number,
   teamId = "t1",
-  extra: { status?: string; goals?: [number, number] } = {},
+  extra: { id?: string; status?: string; goals?: [number, number] } = {},
 ) =>
   inServer((sql) => {
-    const id = `g${++games}`;
+    const id = extra.id ?? `g${++games}`;
     sql.exec(
       `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, goals_for, goals_against, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, '2030-01-01', '12:00', 'Wolves', 'manual', ?, ?, ?, 0, 0)`,
@@ -206,6 +206,100 @@ describe("Player API reads", () => {
     const hero = (await home(la("2026-12-15", "09:00"))).hero;
     expect(hero?.game.id).toBe(sooner);
     expect(hero?.game.teamId).toBe("t2");
+  });
+
+  it("breaks equal game-day starts with my confirmed seat, keeping the other team reachable", async () => {
+    await seed();
+    const start = la("2026-12-19", "19:00");
+    const first = await addGame(start, "t1", { id: "a-game" });
+    const second = await addGame(start, "t2", { id: "z-game" });
+    const day = start - 38 * 60;
+    expect((await home(day)).hero?.game.id).toBe(first);
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, 'me', 'in', 'web', 'me', 0, 0)",
+        second,
+      );
+    });
+    const view = await home(day);
+    expect(view.hero?.game.id).toBe(second);
+    expect(view.stream).toContainEqual(
+      expect.objectContaining({
+        kind: "unanswered",
+        game: expect.objectContaining({ id: first }),
+      }),
+    );
+    expect((await home(start)).hero?.game.id).toBe(second);
+    expect((await home(day - 86400)).hero?.game.id).toBe(first);
+    for (const [reconfirm, wait] of [
+      [1, null],
+      [0, 1],
+    ] as const) {
+      await inServer((sql) => {
+        sql.exec(
+          "UPDATE availability SET reconfirm = ?, wait_seq = ? WHERE game_id = ?",
+          reconfirm,
+          wait,
+          second,
+        );
+      });
+      expect((await home(day)).hero?.game.id).toBe(first);
+    }
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE availability SET wait_seq = NULL WHERE game_id = ?",
+        second,
+      );
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, 'me', 'in', 'web', 'me', 0, 0)",
+        first,
+      );
+    });
+    expect((await home(day)).hero?.game.id).toBe(first);
+    await inServer((sql) => {
+      sql.exec("DELETE FROM availability WHERE game_id = ?", first);
+      sql.exec(
+        "UPDATE games SET starts_at = starts_at + 1 WHERE id = ?",
+        second,
+      );
+    });
+    expect((await home(day)).hero?.game.id).toBe(first);
+  });
+
+  it("prefers an accepted sub seat to an unanswered simultaneous game without granting membership", async () => {
+    await seed();
+    const start = la("2026-12-19", "19:00");
+    const first = await addGame(start, "t1", { id: "a-game" });
+    const seat = await addGame(start, "t2", { id: "z-game" });
+    const viewer = {
+      id: userId,
+      person: "me",
+      ranks: { t1: "player" },
+    } as const;
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('seat', ?, 'goalie', 'all', 'filled', 'mate', 0)",
+        seat,
+      );
+      sql.exec(
+        "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, asked_at) VALUES ('seat', 'me', 0, 'accepted', 0)",
+      );
+    });
+    const view = await home(start - 38 * 60, viewer);
+    expect(view.hero?.game).toMatchObject({
+      id: seat,
+      guest: { state: "accepted" },
+    });
+    expect(view.hero?.announcements ?? []).toEqual([]);
+    expect(view.hero?.events ?? []).toEqual([]);
+    expect(view.teams.map((team) => team.id)).toEqual(["t1"]);
+    expect(view.stream).toContainEqual(
+      expect.objectContaining({
+        kind: "unanswered",
+        game: expect.objectContaining({ id: first }),
+      }),
+    );
+    expect((await home(start, viewer)).hero?.game.id).toBe(seat);
   });
 
   it("member on no team", async () => {
