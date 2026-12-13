@@ -7,6 +7,7 @@ import { articlePath, resources } from "../packages/ui/llms.mjs";
 import { publicUrl } from "../src/hosts.ts";
 import { articles, names } from "../web/docs/development/catalog.ts";
 import { check as actions } from "./sharpen-ui/actions.mjs";
+import { check as color } from "./sharpen-ui/color.mjs";
 import { check as display } from "./sharpen-ui/display.mjs";
 import { check as hockey } from "./sharpen-ui/hockey.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
@@ -18,6 +19,7 @@ import { check as typography } from "./sharpen-ui/typography.mjs";
 const checks = {
   inputs,
   actions,
+  color,
   navigation,
   overlays,
   display,
