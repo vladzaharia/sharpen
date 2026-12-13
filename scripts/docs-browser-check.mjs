@@ -445,6 +445,21 @@ try {
       reducedMotion: "reduce",
     });
     const page = await context.newPage();
+    // The menu gains its text label at 376px. A wrapped sticky bar must
+    // never cover the heading a player opens from a shared link.
+    for (const width of [320, 376]) {
+      await page.setViewportSize({ width, height: 720 });
+      await page.goto(guideUrl("/docs/admin/messages#the-game-card"));
+      const clear = await page.locator("#the-game-card").evaluate((heading) => {
+        const bar = document.querySelector(".top");
+        return (
+          heading.getBoundingClientRect().top >=
+          bar.getBoundingClientRect().bottom
+        );
+      });
+      assert.ok(clear, `${width}px: header covers linked section`);
+    }
+    await page.setViewportSize({ width: 320, height: 720 });
     const enlarge = async () => {
       const overflow = await page.evaluate(() => {
         document.documentElement.style.fontSize = "200%";

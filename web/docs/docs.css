@@ -216,12 +216,18 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
   .top { gap: 6px; }
   .top .button { padding-inline: 9px; }
 }
+/* Keep all four header actions on one line on phones, including the
+   transition from the menu icon to the labelled Guides button. */
+@container guide (width < 26rem) {
+  .top { gap: var(--space-xs); }
+  .top .button { padding-inline: 6px; }
+  .top .signin { padding-inline: 2px; }
+}
 @container guide (width < 23.5rem) {
   .top .open span { display: none; }
   .top .open { inline-size: 44px; }
-  .top .button { padding-inline: 7px; }
 }
-@container guide (width < 19.5rem) {
+@container guide (width < 20rem) {
   .top { position: static; }
   .top .add { flex: 1 0 100%; }
   .guide-heading h1 { font-size: var(--text-xl); hyphens: auto; }
