@@ -1,46 +1,49 @@
 <!--
 title: Who does what
-description: The roles Sharpen knows, how a person gets each one and where each works.
+description: Check who can play, run a game, schedule or sharpen skates, and change server settings.
 group: start
 order: 1
 -->
-<p>Discord permissions and roles determine server access. A linked roster entry also gives a player access to their team.</p>
+<p>Each server grants its own <a href="/docs/start/apps">apps</a>. If you hold more than one role, you can use the tools for each.</p>
 <table>
-<caption>Roles, how to get them and where they work</caption>
-<thead><tr><th>Role</th><th>How a person gets it</th><th>Where they work</th></tr></thead>
+<caption>Roles and access</caption>
+<thead><tr><th>Role</th><th>How to qualify</th><th>Where to work</th></tr></thead>
 <tbody>
-<tr><td>Administrator</td><td>The Discord Administrator or Manage Server permission.</td><td>The dashboard. Also counts as a manager and a Sharpener.</td></tr>
-<tr><td>Manager</td><td>Holds one of up to five roles chosen as <strong>Managers</strong> in setup or Settings, or is an administrator.</td><td>The dashboard.</td></tr>
-<tr><td>Sharpener</td><td>Holds the <strong>Sharpeners</strong> role, or is an administrator. Only while Sharpening is on.</td><td>Discord or the dashboard, and Grind.</td></tr>
-<tr><td>Organizer</td><td>Holds the <strong>Organizers</strong> role. Left unset, Sharpeners, managers and administrators schedule. Managers and administrators always may. With <strong>Every member can create sessions</strong> on, members schedule from Discord and get no dashboard.</td><td>Discord and the dashboard, which shows an Organizer only Sessions.</td></tr>
-<tr><td>Captain and Alternate</td><td>Hold the <strong>Captains</strong> or <strong>Alternates</strong> role and belong to a team, or are given the rank one player at a time on the dashboard.</td><td>Discord and Rally.</td></tr>
-<tr><td>Player</td><td>Anyone in the server. A profile is made for each member.</td><td>Discord and Stride.</td></tr>
+<tr><td>Player</td><td>Join the Discord server. You can open Stride before you join a team.</td><td>Discord and <a href="/docs/player/app">Stride</a></td></tr>
+<tr><td>Captain or Alternate</td><td>Hold the rank on a team while Teams is on. A manager or administrator needs the same team rank to open Rally.</td><td>Discord and <a href="/docs/captain">Rally</a></td></tr>
+<tr><td>Sharpener</td><td>Hold the <strong>Sharpeners</strong> role or be an administrator while Sharpening is on.</td><td>Discord, <a href="/docs/player/sharpeners">Grind</a> and Front Office</td></tr>
+<tr><td>Organizer</td><td>Hold the assigned <strong>Organizers</strong> role while Sharpening is on and scheduling is restricted.</td><td>Discord and <a href="/docs/admin/sharpening#sessions">Sessions</a> in Front Office</td></tr>
+<tr><td>Manager</td><td>Hold one of the server’s <strong>Managers</strong> roles or be an administrator.</td><td><a href="/docs/admin">Front Office</a></td></tr>
+<tr><td>Administrator</td><td>Have <strong>Administrator</strong> or <strong>Manage Server</strong> in Discord.</td><td>Front Office for administration</td></tr>
 </tbody>
 </table>
-<p>Two more roles shape what players can do. <strong>Can reserve</strong> decides who may book a sharpening slot (left unset, everyone), and <strong>Priority</strong> decides who may book early. Neither opens any page.</p>
+
+<h2>Who can answer for a team</h2>
+<p>With a Discord account on the server, you can belong to a team through its Discord role, a manual addition to the roster or a confirmed link to the current league roster. Entering a team name when you <a href="/docs/player#register">register</a> gives no game access.</p>
+<p>A server-wide <strong>Captains</strong> or <strong>Alternates</strong> role gives rank only on teams whose Discord role you hold. A rank set for you on one team takes precedence there. This lets someone lead one team and play on another.</p>
+<p>A <a href="/docs/player/team#sub">sub invitation</a> lets you answer for one game. Team announcements and gatherings stay with team members.</p>
+
+<h2>Who can schedule a session</h2>
+<p>With Sharpening on, managers and administrators can always schedule in <strong>Sessions</strong>. Other access depends on the server’s choices.</p>
+<dl class="defs">
+<div><dt>No Organizers role</dt><dd>Sharpeners can schedule and run sessions.</dd></div>
+<div><dt>Organizers role set</dt><dd>Holders can schedule sessions. With only that role, they see just <strong>Sessions</strong> in Front Office. A Sharpener may also need the role to create sessions.</dd></div>
+<div><dt>Every member can create sessions</dt><dd>Anyone can use <strong>/sharpen</strong> in Discord. This setting alone grants no Front Office access.</dd></div>
+</dl>
+<p><strong>Can reserve</strong> controls who may book a slot. Leave it open for everyone. <strong>Priority</strong> allows early booking. Neither adds an app.</p>
 
 <h2>Give a role to someone</h2>
 <ol class="steps">
-<li><h3>Make the role in Discord</h3><p>Sharpen only lists roles that already exist in the server.</p></li>
-<li><h3>Choose it in setup or Settings</h3><p>Pick it in the matching field: <strong>Managers</strong>, <strong>Captains</strong>, <strong>Alternates</strong>, <strong>Sharpeners</strong>, <strong>Organizers</strong>, <strong>Can reserve</strong> or <strong>Priority</strong>. See <a href="/docs/start">Set up your server</a> for where each sits.</p></li>
-<li><h3>Give the role to people</h3><p>Do it in Discord, the way you give any role.</p></li>
+<li><h3>Create the role in Discord</h3><p>You can also use an existing role.</p></li>
+<li><h3>Choose the role in Front Office</h3><p>Use <a href="/docs/start">setup</a> or <a href="/docs/admin/settings#roles">Settings</a>. For team membership, link the role to the team.</p></li>
+<li><h3>Assign the role in Discord</h3><p>Give it to each person who needs it. They can check their access in <strong>My apps</strong>.</p></li>
 </ol>
-<div class="note"><p>A team can use a Discord role for membership and game card mentions. Players with a linked roster entry can also see and answer games without that role.</p></div>
 
-<h2>What an administrator can change that a manager cannot</h2>
-<p>An administrator can change everything. A manager is refused the fields below with "Only an administrator can change this."</p>
-<table>
-<caption>Who may change what</caption>
-<thead><tr><th>Only an administrator</th><th>A manager too</th></tr></thead>
-<tbody>
-<tr><td>Turn modules on and off</td><td>Captains and Alternates roles</td></tr>
-<tr><td>Managers</td><td>Game posts, Captains and League alerts channels</td></tr>
-<tr><td>Sharpeners, Organizers, Can reserve and Priority</td><td>Quiet hours</td></tr>
-<tr><td>Announcements, Sessions and Service panel channels</td><td>Start next season automatically</td></tr>
-<tr><td>Time zone</td><td>Skater and goalie maximums</td></tr>
-<tr><td>League scope, rings and offers, and every Ice times field</td><td>Duties, message defaults, teams, a team's league and team link, and the rest of the Teams pages</td></tr>
-</tbody>
-</table>
-<p>A Sharpener who is not a manager sees three fields (<strong>Post</strong>, the <strong>Sessions</strong> channel and <strong>Time zone</strong>) and can change only <strong>Post</strong>.</p>
-<div class="warn"><p>Managers and administrators work on the dashboard only. Discord has no settings. If you ask for one there, Sharpen says "Settings are on the dashboard" and gives you an <strong>Open settings</strong> button.</p></div>
-<p>Next: <a href="/docs/start/apps">The apps</a>, or <a href="/docs/admin">Administration</a> for the dashboard.</p>
+<h2 id="what-an-administrator-can-change-that-a-manager-cannot">Who can change settings</h2>
+<p>Open <a href="/docs/admin/settings">Settings</a> in Front Office. If you try to change a restricted setting, you’ll see <strong>Only an administrator can change this.</strong></p>
+<dl class="defs">
+<div><dt>Administrators</dt><dd>Switch modules. Set the time zone, Managers, sharpening roles, Announcements, Sessions and Service panel channels. Control league sync scope, private calendar links, booking rules, ring defaults, offers and Ice times.</dd></div>
+<div><dt>Managers and administrators</dt><dd>Manage teams and their league choices, Captains and Alternates roles, team channels, quiet hours, season rollover, roster limits, duties and messages.</dd></div>
+<div><dt>Sharpeners</dt><dd>Choose when to <strong>Post</strong> sessions. A Sharpener without manager access can also read the <strong>Sessions</strong> channel and <strong>Time zone</strong>.</dd></div>
+</dl>
+<p>Administration stays in Front Office. If Discord says <strong>Settings are on the dashboard</strong>, choose <strong>Open settings</strong>.</p>
