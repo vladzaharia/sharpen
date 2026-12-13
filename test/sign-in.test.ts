@@ -238,6 +238,12 @@ describe("sign-in screen", () => {
     );
     const html = await response.text();
     expect(html).toContain(`<h1>Sign in to <span>${name}</span></h1>`);
+    expect(html).toContain('class="site-lockup"');
+    expect(html).toContain('src="/app-icons/auth/snow.svg"');
+    expect(html).toContain(`data-product="${app}"`);
+    expect(html).toContain(
+      `href="/auth/discord?next=${encodeURIComponent(path)}"`,
+    );
     expect(html).toContain(`<image href="/app-icons/${app}/snow.svg"`);
     expect(html).toContain('href="/entry/sweater.svg#front"');
     expect(html).not.toContain("<script");

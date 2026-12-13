@@ -294,6 +294,7 @@ describe("the auth page", () => {
     for (const [path, name, destination] of [
       ["/apps/player", APP_NAMES.player, "https://stride.sharpen.here/"],
       ["/apps/gameday", APP_NAMES.gameday, "https://rally.sharpen.here/"],
+      ["/apps/sharpening", APP_NAMES.sharpening, "https://grind.sharpen.here/"],
       [
         "/settings",
         APP_NAMES.dashboard,

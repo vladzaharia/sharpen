@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import {
   APP_MARK_ACCENTS,
-  APP_NAMES,
   APP_SNOW,
   APP_THEME,
 } from "../src/core/app-names.ts";
@@ -22,19 +21,23 @@ try {
     viewport: { width: 390, height: 844 },
     javaScriptEnabled: false,
   });
-  for (const path of ["/apps?from=app", "/signin"]) {
+  for (const [path, id] of [
+    ["/apps?from=app", "launcher"],
+    ["/signin", "auth"],
+  ]) {
     const page = await context.newPage();
     await page.goto(`${origin}${path}`);
     assert.equal(
       await page.locator('link[rel="apple-touch-icon"]').getAttribute("href"),
-      "/app-icons/launcher/180.png",
+      `/app-icons/${id}/180.png`,
       `${path}: saved shortcut`,
     );
     assert.equal(
       await page.locator('link[rel="icon"][sizes="any"]').getAttribute("href"),
-      "/app-icons/launcher/favicon.svg",
+      `/app-icons/${id}/favicon.svg`,
       `${path}: adaptive tab`,
     );
+    assert.equal(await page.locator('link[rel="manifest"]').count(), 0);
     await page.close();
   }
   for (const { id, name } of apps) {
@@ -92,7 +95,7 @@ try {
   }
   // Tabs follow the browser scheme independently of the page's own theme.
   const tab = await context.newPage();
-  for (const id of ["launcher", ...Object.keys(APP_NAMES)]) {
+  for (const id of Object.keys(APP_MARK_ACCENTS)) {
     await tab.goto(`${origin}/app-icons/${id}/favicon.svg`);
     for (const colorScheme of ["light", "dark"]) {
       await tab.emulateMedia({ colorScheme });
