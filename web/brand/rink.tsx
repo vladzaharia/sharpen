@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
+import { JerseyDisc } from "../../packages/ui/src/jersey-disc";
 import { runningLateWords } from "../../src/copy";
 import { slotKind, slotLine } from "../../src/team/lineup-slots";
-import { JerseyDisc } from "./jersey-disc";
 import { useChangeMotion } from "./motion";
 
 const places = {

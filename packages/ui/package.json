@@ -1,0 +1,39 @@
+{
+  "name": "@sharpen/ui",
+  "version": "0.1.0",
+  "description": "React controls, forms, overlays and layout for Sharpen",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": {
+      "types": "./styles.css.d.ts",
+      "default": "./styles.css"
+    },
+    "./AGENTS.md": "./AGENTS.md",
+    "./llms.txt": "./llms.txt"
+  },
+  "files": [
+    "dist",
+    "styles.css",
+    "styles.css.d.ts",
+    "fonts",
+    "AGENTS.md",
+    "llms.txt"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "lucide-react": "^1.89.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

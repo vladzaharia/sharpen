@@ -1,16 +1,5 @@
 @layer tokens, base, components, layout, features, print;
 
-@layer tokens {
-  :root {
-    --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-    --blade-cut: skewX(-35deg);
-    --motion-enter: 200ms;
-    --motion-pop: 220ms;
-    --motion-count: 260ms;
-    --motion-receipt: 200ms;
-  }
-}
-
 @layer components {
   /* A skate edge follows the new choice. Start it on an existing control
      changing state, never on mount. Keep the underline reserved for today. */
@@ -65,15 +54,6 @@
       transition:
         scale var(--motion-pop) var(--motion-ease),
         opacity var(--motion-count) ease-in;
-    }
-  }
-
-  @keyframes nr-pop {
-    from {
-      scale: 0.91;
-    }
-    70% {
-      scale: 1.035;
     }
   }
 

@@ -1,10 +1,14 @@
-// Fails when a TypeScript file under test/ or web/ is in neither tsconfig's program, so typecheck never sees it.
+// Fails when a TypeScript file under test/, web/ or packages/ is outside all projects, so typecheck never sees it.
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const listed = new Set();
-for (const project of ["tsconfig.json", "web/tsconfig.json"]) {
+for (const project of [
+  "tsconfig.json",
+  "web/tsconfig.json",
+  "packages/ui/tsconfig.json",
+]) {
   const out = execFileSync("npx", ["tsc", "-p", project, "--listFilesOnly"], {
     cwd: root,
     encoding: "utf8",
@@ -13,7 +17,15 @@ for (const project of ["tsconfig.json", "web/tsconfig.json"]) {
 }
 const files = execFileSync(
   "git",
-  ["ls-files", "--cached", "--others", "--exclude-standard", "test", "web"],
+  [
+    "ls-files",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "test",
+    "web",
+    "packages",
+  ],
   { cwd: root, encoding: "utf8" },
 )
   .split("\n")

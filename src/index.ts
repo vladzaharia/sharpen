@@ -1,4 +1,5 @@
 import icon from "../assets/icon.svg?raw";
+import accessStyles from "../web/access-styles";
 import botPage from "../web/bot.html?raw";
 import discordScript from "../web/discord.js?raw";
 import emojiPage from "../web/emojis.html?raw";
@@ -15,7 +16,6 @@ import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import privacy from "../web/privacy.html?raw";
-import accessStyles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
 import { landing, listApps, signedInAccount } from "./apps";

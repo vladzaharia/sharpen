@@ -1,5 +1,5 @@
+import { JerseyDisc } from "../../packages/ui/src/jersey-disc";
 import type { GoalRow } from "../../src/team/scoring";
-import { JerseyDisc } from "./jersey-disc";
 import { useChangeMotion } from "./motion";
 
 const periods = new Map([
