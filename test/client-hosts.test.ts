@@ -74,17 +74,17 @@ describe("client host routing", () => {
       ["admin", "/sessions", "/sessions"],
     ] as const) {
       const install = new URL(`https://${old}.sharpen.here/`);
-      const signIn = new URL(signInHref(path + "?guild=1", install));
+      const signIn = new URL(signInHref(`${path}?guild=1`, install));
       expect(signIn.hostname).toBe("auth.sharpen.here");
       expect(
         loginReturnUrl(signIn.searchParams.get("next") ?? "", signIn.origin),
-      ).toBe(install.origin + local + "?guild=1");
+      ).toBe(`${install.origin}${local}?guild=1`);
       const router = hostRewrite(install, false);
       expect(
         resultUrl(
-          router?.output?.({ url: new URL(path + "?guild=1#ice", install) }),
+          router?.output?.({ url: new URL(`${path}?guild=1#ice`, install) }),
         ).href,
-      ).toBe(install.origin + local + "?guild=1#ice");
+      ).toBe(`${install.origin}${local}?guild=1#ice`);
       const other = old === "player" ? "/apps/gameday" : "/apps/player";
       expect(
         resultUrl(router?.output?.({ url: new URL(other, install) })).hostname,

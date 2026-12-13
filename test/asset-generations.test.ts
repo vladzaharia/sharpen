@@ -158,9 +158,10 @@ describe("hashed assets across deploys", () => {
   it("counts every attempt toward the file cap", async () => {
     const names = [A, B, C, S];
     let attempts = 0;
-    const live: Fetch = async () => (
-      attempts++, new Response("no", { status: 404 })
-    );
+    const live: Fetch = async () => {
+      attempts++;
+      return new Response("no", { status: 404 });
+    };
     await carryPrevious(
       [],
       { current: names, previous: [] },
@@ -285,7 +286,7 @@ describe("carrying into a build directory", () => {
 
 describe("asset guard", () => {
   function run(stored?: string) {
-    const listeners: Record<string, (event: any) => void> = {};
+    const listeners: Record<string, (event: unknown) => void> = {};
     const store: Record<string, string> = stored
       ? { "asset-reload": stored }
       : {};
