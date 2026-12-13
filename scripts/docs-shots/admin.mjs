@@ -1,4 +1,6 @@
-import { fixtureMedia } from "../browser-media.mjs";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { installAdmin, shift, team } from "./admin-mock.mjs";
 import {
   capture,
   contextOptions,
@@ -8,188 +10,297 @@ import {
   wanted,
 } from "./common.mjs";
 
-/** The mock's own names, swapped for the cast on the way out. */
-const words = [
-  ["Alex Skater", "Kim"],
-  ["Alex Rowe", "Nik"],
-  ["Alex S", "Kim"],
-  ["Jordan Reed", "Sam"],
-  ["Jordan Pike", "Moe"],
-  ["Jordan", "Sam"],
-  ["Sam Chen", "Nik"],
-  ["Sam Ilves", "Ola"],
-  ["Mika Rowan", "Bo"],
-  ["Rae Holm", "Rae"],
-  ["Cara Lind", "Tay"],
-  ["Jane Doe", "Gus"],
-  ["Jane Dow", "Gus"],
-  ["Jamie Holt", "Lu"],
-  ["Jamie H", "Lu"],
-  ["Theodore Brandt", "Jo"],
-  ["Theo Brandt", "Jo"],
-  ["Priya Shah", "Dee"],
-  ["Grace Liu", "Jo"],
-  ["Vlad", "Kim"],
-  ["Marco Ruiz", "Kim"],
-  ["Nadia Okafor", "Sam"],
-  ["Tess Wu", "Bo"],
-  ["Mia Tran", "Rae"],
-  ["Sol Park", "Nik"],
-  ["Ivan Petrov", "Ola"],
-  ["Rae Park", "Rae"],
-  ["Kim Lee", "Kim"],
-  ["Lu Chen", "Lu"],
-  ["Moe Diaz", "Moe"],
-  ["Sam Roe", "Sam"],
-  ["Nik Voss", "Nik"],
-  ["Ola Berg", "Ola"],
-  ["Vic Hart", "Dee"],
-  ["Sid Park", "Gus"],
-  ["Yuki", "Moe"],
-  ["Alex", "Tay"],
-  ["Kraken Blue", "Ice Owls"],
-  ["Kraken Red", "Barn Owls"],
-  ["Kraken Iceplex", "Kirkland"],
-  ["Orcas", "Lakers"],
-  ["Sharks", "Renton"],
-  ["Wolves", "Northshore"],
-  ["Blue Team", "Barn Owls"],
-  ["Purple Team", "Snowy Owls"],
-  ["Red Team", "Snowy Owls"],
-  ["Winter 2030", "Winter 2026"],
-  ["Spring 2030", "Spring 2027"],
-  ["Fog Hawks", "Fog Hawks"],
-  ["North Shore", "Owls Hockey"],
-  ["Harbor Hockey", "Owls Hockey"],
-];
-const swap = (text) => {
-  const pattern = new RegExp(
-    words
-      .map(([from]) => from)
-      .sort((a, b) => b.length - a.length)
-      .join("|"),
-    "g",
-  );
-  return text.replace(
-    pattern,
-    (hit) => words.find(([from]) => from === hit)[1],
-  );
+export const button = (page, name) =>
+  page.getByRole("button", { name, exact: true });
+export const item = (page, name) =>
+  page.getByRole("menuitem", { name, exact: true });
+export const dialog = (page, name) =>
+  page.getByRole("dialog", { name, exact: true });
+export const text = (page, value) =>
+  page.getByText(value, { exact: true }).first();
+export const pageTitle = (page, name) =>
+  page.getByRole("heading", { name, exact: true, level: 1 });
+export const openMenu = async (page, name, choice) => {
+  await button(page, name).click();
+  await item(page, choice).waitFor();
 };
-export const renamed = (page) => ({
-  route: (url, handler) =>
-    page.route(url, (route, request) =>
-      handler(
-        new Proxy(route, {
-          get: (target, key) =>
-            key === "fulfill"
-              ? (options) =>
-                  target.fulfill(
-                    options?.json
-                      ? {
-                          ...options,
-                          json: JSON.parse(swap(JSON.stringify(options.json))),
-                        }
-                      : options,
-                  )
-              : typeof target[key] === "function"
-                ? target[key].bind(target)
-                : target[key],
-        }),
-        request,
-      ),
-    ),
-});
 
-/** The setup with the Event choice made, so the sheet shows the event select. */
-async function scanSetup(page) {
-  const setup = page.getByRole("dialog", { name: "Scan setup", exact: true });
-  await setup.getByRole("radio", { name: "Event", exact: true }).check();
-  await setup
-    .getByRole("combobox", { name: "Event", exact: true })
-    .selectOption("100000000000000050");
-  await page.waitForTimeout(500);
-}
-
-/** Opens the label for a booked player: the Friday event, then the review. */
-async function scanFriday(page) {
-  const setup = page.getByRole("dialog", { name: "Scan setup", exact: true });
-  await setup.getByRole("radio", { name: "Event", exact: true }).check();
-  await setup
-    .getByRole("combobox", { name: "Event", exact: true })
-    .selectOption("100000000000000050");
-  await setup.getByRole("button", { name: "Open label", exact: true }).click();
-  await page.getByRole("dialog", { name: /^Jersey/ }).waitFor();
-  await page.waitForTimeout(800);
-}
-
-/** [name, path, capture options] */
-const screens = [
-  ["overview", "/dashboard", {}],
-  ["teams", "/teams", {}],
-  ["team", "/teams/5c4533ae-612f-4a56-9e89-249a55dac16c", {}],
-  ["players", "/players", {}],
-  ["people", "/profiles", {}],
-  ["games", "/games", {}],
-  ["game", "/games/g-next", {}],
-  ["league", "/league", {}],
-  ["settings", "/settings", {}],
-  ["settings-sharpening", "/settings/sharpening", {}],
-  ["sessions", "/sessions", {}],
-  ["event", "/events/100000000000000085", {}],
-  ["requests", "/requests", {}],
-  ["hollows", "/hollows", {}],
-  ["labels", "/labels", {}],
-  [
-    "scan",
-    "/apps/sharpening",
-    { selector: "[role=dialog]", fit: true, act: scanSetup },
-  ],
-  ["scan-result", "/s/0123456789AB", { act: scanFriday }],
-];
-
-export async function run(kinds) {
-  const { chromium } = await import("playwright");
-  // The mock builds its dates from the clock once, when it loads.
-  const realNow = Date.now;
-  Date.now = () => pinnedMs;
-  const { installAdmin } = await import("./admin-mock.mjs");
-  Date.now = realNow;
+/** One fresh login per photo. Wait for the intended action after redirects. */
+export async function capturePages(kinds, screens) {
+  const selected = screens.flatMap((screen) =>
+    kinds
+      .filter(
+        (kind) =>
+          (!screen.only || screen.only === kind) &&
+          (!process.env.DOCS_ADMIN_ONLY ||
+            process.env.DOCS_ADMIN_ONLY === screen.name) &&
+          wanted(`admin-${screen.name}-${kind}`),
+      )
+      .map((kind) => ({ ...screen, kind })),
+  );
+  if (!selected.length) return;
   const browser = await chromium.launch({ headless: true });
-  const only = process.env.DOCS_ADMIN_ONLY;
-  for (const kind of kinds) {
-    for (const [name, path, options] of screens) {
-      if (only && name !== only) continue;
-      if (!wanted(`admin-${name}-${kind}`)) continue;
+  try {
+    for (const {
+      name,
+      path,
+      kind,
+      role,
+      setup,
+      ready,
+      act,
+      photo,
+    } of selected) {
+      const file = `admin-${name}-${kind}`;
       const context = await browser.newContext(contextOptions(kind));
-      await context.clock.install({ time: pinnedMs });
-      const page = await context.newPage();
-      page.on("pageerror", (error) => console.log(`${name}: ${error.message}`));
-      await fixtureMedia(page);
-      await installAdmin(renamed(page), origin);
-      const join = path.includes("?") ? "&" : "?";
-      for (let attempt = 1; ; attempt++) {
-        try {
-          await page.goto(`${origin}${path}${join}guild=${guildId}`, {
-            waitUntil: "domcontentloaded",
-          });
-          break;
-        } catch (error) {
-          // The preview restarts when a source file changes.
-          if (attempt === 4) throw error;
-          await page.waitForTimeout(3000);
-        }
+      try {
+        await context.clock.install({ time: pinnedMs });
+        const page = await context.newPage();
+        page.setDefaultTimeout(12_000);
+        const issues = [];
+        page.on("pageerror", (error) => issues.push(error.message));
+        page.on("response", (response) => {
+          if (response.status() >= 400)
+            issues.push(
+              `${response.status()} ${new URL(response.url()).pathname}`,
+            );
+        });
+        await installAdmin(page, origin, role);
+        await setup?.(page, kind);
+        const url = new URL(path, origin);
+        url.searchParams.set("guild", guildId);
+        await page.goto(url.href, { waitUntil: "domcontentloaded" });
+        await page.getByRole("link", { name: "Account Jersey 22" }).waitFor();
+        await ready?.(page, kind);
+        await act?.(page, kind);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await Promise.all(
+            [...document.images]
+              .filter((img) => img.getBoundingClientRect().width > 0)
+              .map((img) => img.decode()),
+          );
+        });
+        assert.deepEqual(issues, [], file);
+        await capture(
+          page,
+          file,
+          typeof photo === "function" ? await photo(page, kind) : photo,
+        );
+        assert.deepEqual(issues, [], file);
+      } catch (error) {
+        throw new Error(`${file}: ${error.message}`, { cause: error });
+      } finally {
+        await context.close();
       }
-      await page.waitForSelector("main h1, main h2, main", { timeout: 15000 });
-      await page.waitForTimeout(1500);
-      await options.act?.(page);
-      const shot = { ...options, act: undefined };
-      await capture(
-        page,
-        `admin-${name}-${kind}`,
-        name === "scan-result" ? { selector: "[role=dialog]" } : shot,
-      );
-      await context.close();
     }
+  } finally {
+    await browser.close();
   }
-  await browser.close();
 }
+
+const onShift = (page) => text(page, "3 of 5 reviewed").waitFor();
+async function changeHollow(page) {
+  await button(page, /Kim .*jersey 19/).click();
+  await page.getByRole("combobox", { name: "Actual hollow" }).click();
+  await page.getByRole("option", { name: '5/8"', exact: true }).click();
+  await page.getByRole("spinbutton", { name: "Passes per blade" }).fill("13");
+  await text(page, "26 cycles").waitFor();
+  await page.getByRole("spinbutton", { name: "Passes per blade" }).blur();
+}
+const screens = [
+  {
+    name: "overview",
+    path: "/dashboard",
+    ready: (p) => text(p, "Sharpening reports").waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "menu",
+    path: "/dashboard",
+    only: "phone",
+    role: "manager",
+    ready: (p) => text(p, "Open game").waitFor(),
+    act: async (p) => {
+      await button(p, "More").click();
+      await text(p, "Sync history").waitFor();
+    },
+  },
+  {
+    name: "teams",
+    path: "/teams",
+    role: "manager",
+    ready: (p) => button(p, "Add team").waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "team",
+    path: `/teams/${team.id}`,
+    ready: (p) => button(p, "Change rank: Kim").waitFor(),
+    photo: { full: true },
+  },
+  {
+    name: "players",
+    path: "/players",
+    role: "manager",
+    ready: (p) => button(p, "Gus").waitFor(),
+    act: async (p) => {
+      await openMenu(p, "More actions", "Add player");
+    },
+    photo: { fit: true },
+  },
+  {
+    name: "people",
+    path: "/profiles",
+    ready: (p) => text(p, "13 members").waitFor(),
+    photo: { full: true },
+  },
+  {
+    name: "games",
+    path: "/games",
+    role: "manager",
+    ready: (p) => text(p, "December 2026").waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "game",
+    path: "/games/g-next",
+    role: "manager",
+    ready: (p) => button(p, "Edit").waitFor(),
+    photo: { full: true },
+  },
+  {
+    name: "league",
+    path: "/league",
+    role: "manager",
+    ready: (p) => button(p, "Update all").waitFor(),
+    act: (p) => openMenu(p, "More actions", "Upload"),
+    photo: { fit: true },
+  },
+  {
+    name: "settings",
+    path: "/settings",
+    ready: (p) => button(p, "Turn off Teams").waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "settings-sharpening",
+    path: "/settings/sharpening",
+    ready: (p) => text(p, "Equipment pool").waitFor(),
+    photo: { full: true },
+  },
+  {
+    name: "sessions",
+    path: "/sessions",
+    ready: (p) => text(p, shift.description).waitFor(),
+    act: async (p, kind) => {
+      if (kind === "desktop") {
+        await text(p, "Friday skills class").click();
+        await openMenu(p, "More for Friday skills class", "Event view");
+      } else await openMenu(p, "More actions", "Import");
+    },
+    photo: { fit: true },
+  },
+  {
+    name: "event",
+    path: `/events/${shift.id}`,
+    role: "sharpener",
+    setup: (p, kind) =>
+      kind === "phone" && p.setViewportSize({ width: 414, height: 896 }),
+    ready: onShift,
+    photo: (_, kind) => (kind === "desktop" ? { full: true } : {}),
+    act: async (p, kind) => {
+      await openMenu(p, "More actions", "Show slot times");
+      await item(p, "Show slot times").click();
+      if (kind === "desktop") {
+        await button(p, /Rae .*jersey 9/).click();
+        await button(p, "Correct outcome").waitFor();
+      }
+    },
+  },
+  {
+    name: "requests",
+    path: "/requests",
+    role: "sharpener",
+    ready: (p) => button(p, "Mark fulfilled").first().waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "hollows",
+    path: "/hollows",
+    role: "sharpener",
+    ready: (p) => button(p, "Record usage").waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "labels",
+    path: "/labels",
+    role: "sharpener",
+    ready: (p) => text(p, "0123456789AB").waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "scan",
+    path: "/apps/sharpening",
+    setup: (p, kind) =>
+      kind === "desktop" && p.setViewportSize({ width: 1440, height: 1220 }),
+    role: "sharpener",
+    ready: onShift,
+    photo: (_, kind) => (kind === "desktop" ? { full: true } : {}),
+    act: async (p, kind) => {
+      await button(p, "Scan label").waitFor();
+      if (kind === "desktop") await button(p, "Complete reservation").waitFor();
+    },
+  },
+  {
+    name: "scan-result",
+    path: "/apps/sharpening",
+    role: "sharpener",
+    ready: onShift,
+    act: changeHollow,
+  },
+  {
+    name: "scan-confirm",
+    path: "/apps/sharpening",
+    role: "sharpener",
+    only: "phone",
+    ready: onShift,
+    act: async (p) => {
+      await changeHollow(p);
+      await button(p, "Complete reservation").click();
+      await button(p, "Confirm 13 passes").waitFor();
+    },
+    photo: { selector: ".modal--confirm", pad: 0 },
+  },
+  {
+    name: "open-label",
+    path: "/s/0123456789AB",
+    setup: (p) => p.setViewportSize({ width: 430, height: 932 }),
+    role: "sharpener",
+    only: "phone",
+    act: async (p) => {
+      await p.getByRole("radio", { name: "Event" }).check();
+      await p.getByRole("combobox", { name: "Event" }).selectOption(shift.id);
+      await p.getByRole("combobox", { name: "Event" }).blur();
+      await p
+        .getByRole("button", { name: "Open label", disabled: false })
+        .waitFor();
+    },
+    photo: { fit: true },
+  },
+  {
+    name: "enter-code",
+    path: "/apps/sharpening?walkin=1",
+    role: "sharpener",
+    only: "phone",
+    act: async (p) => {
+      await button(p, "Options").click();
+      await button(p, "Enter code").click();
+      const input = dialog(p, "Enter code").getByRole("textbox");
+      await input.fill("0123456789AB");
+      await input.blur();
+    },
+    photo: { selector: "[role=dialog]", pad: 0 },
+  },
+];
+export const run = (kinds) => capturePages(kinds, screens);

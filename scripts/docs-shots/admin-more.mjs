@@ -1,13 +1,20 @@
-import { fixtureMedia } from "../browser-media.mjs";
-import { renamed } from "./admin.mjs";
 import {
-  capture,
-  contextOptions,
-  guildId,
-  origin,
-  pinnedMs,
-  wanted,
-} from "./common.mjs";
+  button,
+  capturePages,
+  dialog,
+  item,
+  openMenu,
+  pageTitle,
+  text,
+} from "./admin.mjs";
+import {
+  heldRow,
+  leagueBase,
+  leagueId,
+  savedCalendar,
+  team,
+} from "./admin-mock.mjs";
+import { guildId, origin, pinned } from "./common.mjs";
 import { rulebooks, topics, viewEntries } from "./rules-book.mjs";
 
 const rule = (group, key, topic, title, body, over = {}) => ({
@@ -25,7 +32,7 @@ const rule = (group, key, topic, title, body, over = {}) => ({
   seed_body: body,
   version: 1,
   group,
-  provider: group === "league" ? "khl" : null,
+  provider: group === "league" ? leagueId : null,
   edited: false,
   url: `https://example.test/${group}.pdf#page=4`,
   replaces: null,
@@ -58,312 +65,261 @@ export const rulesView = {
   fileChanged: false,
   csrf: "fixture-csrf",
 };
-/** The admin mock, loaded under the pinned clock in `run`. */
-let mock;
-const joinPeople = [
-  { personId: "pl", name: "Lu", number: "27", account: true, games: 14 },
-  { personId: "pr", name: "Lucas", number: "27", account: false, games: 0 },
-];
 
-/** [name, path, capture options]; `act` runs after the page has loaded, `setup` before it loads. */
-const screens = [
-  ["settings-roles", "/settings/roles", {}],
-  ["settings-channels", "/settings/channels", {}],
-  ["settings-time", "/settings/time", {}],
-  ["settings-teams", "/settings/teams", {}],
-  ["settings-ice-times", "/settings/ice-times", {}],
-  [
-    "settings-leagues",
-    "/settings/teams",
-    {
-      act: async (page) => {
-        await page
-          .getByRole("button", { name: "League for Ice Owls", exact: true })
-          .click();
-        await page.getByRole("dialog", { name: "Ice Owls" }).waitFor();
-        await page.waitForTimeout(500);
+const modal = { selector: "[role=dialog]", pad: 0 };
+const joinPreview = async (p) => {
+  await p.route(`${origin}/api/team/players/join-people**`, (r) =>
+    r.fulfill({
+      json: {
+        guildId,
+        csrf: "fixture-csrf",
+        people: [
+          {
+            personId: "pl",
+            name: "Lu",
+            number: "27",
+            account: true,
+            games: 14,
+          },
+          {
+            personId: "pr",
+            name: "Lucas",
+            number: "27",
+            account: false,
+            games: 3,
+          },
+        ],
       },
-      selector: "[role=dialog]",
-    },
-  ],
-  [
-    "team-messages",
-    "/teams/5c4533ae-612f-4a56-9e89-249a55dac16c",
-    {
-      act: async (page) => {
-        await page
-          .getByRole("button", { name: "Edit", exact: true })
-          .last()
-          .click();
-        await page.getByRole("dialog").waitFor();
-        await page.waitForTimeout(500);
+    }),
+  );
+  await p.route(`${origin}/api/team/players/join?**`, (r) =>
+    r.fulfill({
+      json: {
+        teams: 1,
+        answers: 6,
+        replaced: 0,
+        stats: 3,
+        penalties: 1,
+        suspensions: 0,
+        phone: false,
+        leagueLink: true,
+        lineupSpots: 0,
+        csrf: "fixture-csrf",
+        guildId,
       },
-      selector: "[role=dialog]",
+    }),
+  );
+};
+const chooseRecord = async (p) => {
+  await openMenu(p, "Actions: Lu", "Join with another record");
+  await item(p, "Join with another record").click();
+  const sheet = dialog(p, "Join with another record");
+  await sheet.getByRole("combobox").click();
+  await p.getByRole("option", { name: /Lucas #27/ }).click();
+  await sheet.getByRole("radio", { name: "Lu #27", exact: true }).waitFor();
+};
+const schedule = async (p) => {
+  await p.locator("input[name=description]").fill("Winter skills");
+  await p.locator("input[name=date]").fill("2026-12-22");
+  const time = p.locator("input[name=time]");
+  await time.fill("18:00");
+  await time.blur();
+};
+const settings = ["roles", "channels", "time", "teams", "ice-times"].map(
+  (section, index) => ({
+    name: `settings-${section}`,
+    path: `/settings/${section}`,
+    setup: (p, kind) => {
+      if (kind === "desktop" && section === "teams")
+        return p.setViewportSize({ width: 1440, height: 1300 });
+      if (kind === "phone" && ["roles", "channels"].includes(section))
+        return p.setViewportSize({ width: 430, height: 932 });
     },
-  ],
-  [
-    "game-result",
-    "/games/g-started",
-    {
-      act: async (page) => {
-        await page
-          .getByRole("button", { name: "Enter result" })
-          .first()
-          .click();
-        await page.getByRole("dialog", { name: "Enter result" }).waitFor();
-        await page.waitForTimeout(500);
-      },
-      selector: "[role=dialog]",
+    ready: async (p) => {
+      await pageTitle(
+        p,
+        ["Roles", "Channels", "Time", "League and messages", "Ice times"][
+          index
+        ],
+      ).waitFor();
+      if (section === "teams") await button(p, "League for Ice Owls").waitFor();
     },
-  ],
-  [
-    "session-new",
-    "/sessions",
-    {
-      act: async (page) => {
-        await page
-          .getByRole("button", { name: "Schedule", exact: true })
-          .click();
-        await page.getByRole("dialog", { name: "Schedule session" }).waitFor();
-        await page.waitForTimeout(500);
-      },
-      selector: "[role=dialog]",
-    },
-  ],
-  [
-    "rules",
-    "/rules",
-    {
-      setup: async (page) => {
-        await page.route(`${origin}/api/team/rules**`, (route) =>
-          route.fulfill({ json: rulesView }),
+    photo: async (p, kind) => {
+      if (kind === "desktop" && section === "teams") {
+        // Stop before Team defaults. The league and rulebook choices are separate.
+        const defaults = p.getByRole("heading", {
+          name: "Team defaults",
+          exact: true,
+        });
+        const end = await defaults.evaluate(
+          (h) =>
+            h.closest(".panel")?.getBoundingClientRect().top ??
+            h.getBoundingClientRect().top - 22,
         );
-      },
-      act: (page) => page.locator(".rule-library .rule-book").first().waitFor(),
-    },
-  ],
-  [
-    "players-join",
-    "/players",
-    {
-      setup: async (page) => {
-        await page.route(`${origin}/api/team/players/join-people**`, (route) =>
-          route.fulfill({
-            json: { people: joinPeople, csrf: "fixture-csrf", guildId },
-          }),
-        );
-        await page.route(`${origin}/api/team/players/join?**`, (route) =>
-          route.fulfill({
-            json: {
-              teams: 1,
-              answers: 6,
-              replaced: 0,
-              stats: 3,
-              penalties: 1,
-              suspensions: 0,
-              phone: false,
-              leagueLink: true,
-              lineupSpots: 0,
-              csrf: "fixture-csrf",
-              guildId,
-            },
-          }),
-        );
-      },
-      act: async (page) => {
-        await page.getByRole("button", { name: "Actions: Lu" }).click();
-        await page.getByRole("menuitem", { name: /Join with/ }).click();
-        const sheet = page.getByRole("dialog", { name: /Join with/ });
-        await sheet.waitFor();
-        await sheet.getByRole("combobox").click();
-        await page.getByRole("option", { name: /Lucas #27/ }).click();
-        await page.waitForTimeout(600);
-      },
-      // The sheet runs the height of the page: keep the part down to the choice.
-      measure: (page) =>
-        page.getByRole("dialog").evaluate((el) => {
-          const box = el.getBoundingClientRect();
-          const low = el
-            .querySelector("fieldset")
-            .getBoundingClientRect().bottom;
-          return {
-            x: Math.max(0, box.x - 12),
-            y: 0,
-            width: Math.min(
-              innerWidth - Math.max(0, box.x - 12),
-              box.width + 24,
-            ),
-            height: low + 24,
-          };
-        }),
-    },
-  ],
-  [
-    "players-join-confirm",
-    "/players",
-    {
-      setup: async (page) => {
-        await page.route(`${origin}/api/team/players/join-people**`, (route) =>
-          route.fulfill({
-            json: { people: joinPeople, csrf: "fixture-csrf", guildId },
-          }),
-        );
-        await page.route(`${origin}/api/team/players/join?**`, (route) =>
-          route.fulfill({
-            json: {
-              teams: 1,
-              answers: 6,
-              replaced: 0,
-              stats: 3,
-              penalties: 1,
-              suspensions: 0,
-              phone: false,
-              leagueLink: true,
-              lineupSpots: 0,
-              csrf: "fixture-csrf",
-              guildId,
-            },
-          }),
-        );
-      },
-      act: async (page) => {
-        await page.getByRole("button", { name: "Actions: Lu" }).click();
-        await page.getByRole("menuitem", { name: /Join with/ }).click();
-        const sheet = page.getByRole("dialog", { name: /Join with/ });
-        await sheet.waitFor();
-        await sheet.getByRole("combobox").click();
-        await page.getByRole("option", { name: /Lucas #27/ }).click();
-        await page.waitForTimeout(600);
-        await sheet.getByRole("button", { name: "Join", exact: true }).click();
-        await page
-          .getByText(/records? for|moves|will/i)
-          .first()
-          .waitFor()
-          .catch(() => {});
-        await page.waitForTimeout(600);
-      },
-      selector: ".modal--confirm",
-    },
-  ],
-  [
-    "league-rink",
-    "/league",
-    {
-      setup: async (page) => {
-        await page.route(`${origin}/api/team/league**`, (route) =>
-          route.fulfill({
-            json: {
-              ...mock.leagueBase,
-              held: [
-                mock.heldRow("r1", "edited", {
-                  field: "time",
-                  source: "rink",
-                  opponent: "Northshore",
-                  startsAt: Math.floor(pinnedMs / 1000) + 42 * 60,
-                  seenAt: Math.floor(pinnedMs / 1000) - 3600,
-                  league: "2027-01-07 21:30",
-                  yours: "2027-01-07 21:15",
-                }),
-                mock.heldRow("r2", "edited", {
-                  field: "locker_room",
-                  source: "rink",
-                  opponent: "Northshore",
-                  startsAt: Math.floor(pinnedMs / 1000) + 42 * 60,
-                  seenAt: Math.floor(pinnedMs / 1000) - 3600,
-                  league: "3",
-                  yours: "1",
-                }),
-              ],
-            },
-          }),
-        );
-      },
-      act: (page) => page.getByText("Rink schedule").first().waitFor(),
-    },
-  ],
-  [
-    "players-detail",
-    "/players",
-    {
-      act: async (page) => {
-        await page
-          .locator("main")
-          .getByRole("button", { name: "Gus" })
-          .first()
-          .click();
-        const sheet = page.getByRole("dialog");
-        await sheet.waitFor();
-        await page.waitForTimeout(2000);
-      },
-      // The sheet runs the height of the page: keep the part with content.
-      measure: (page) =>
-        page.getByRole("dialog").evaluate((el) => {
-          const box = el.getBoundingClientRect();
-          let low = box.top;
-          for (const child of el.querySelectorAll("*"))
-            if (!child.children.length)
-              low = Math.max(low, child.getBoundingClientRect().bottom);
-          return {
-            x: Math.max(0, box.x - 12),
-            y: 0,
-            width: Math.min(
-              innerWidth - Math.max(0, box.x - 12),
-              box.width + 24,
-            ),
-            height: Math.min(innerHeight, low + 24),
-          };
-        }),
-    },
-  ],
-];
-
-// Added shots for the second round.
-export async function run(kinds) {
-  const { chromium } = await import("playwright");
-  const realNow = Date.now;
-  Date.now = () => pinnedMs;
-  mock = await import("./admin-mock.mjs");
-  const { installAdmin } = mock;
-  Date.now = realNow;
-  const browser = await chromium.launch({ headless: true });
-  for (const kind of kinds) {
-    for (const [name, path, options] of screens) {
-      if (!wanted(`admin-${name}-${kind}`)) continue;
-      // The sheet's rows overlap at phone width (an app layout fault), so desktop only.
-      if (name === "players-detail" && kind === "phone") continue;
-      const context = await browser.newContext(contextOptions(kind));
-      await context.clock.install({ time: pinnedMs });
-      const page = await context.newPage();
-      page.on("pageerror", (error) => console.log(`${name}: ${error.message}`));
-      await fixtureMedia(page);
-      const wrapped = renamed(page);
-      await installAdmin(wrapped, origin);
-      await options.setup?.(wrapped);
-      const join = path.includes("?") ? "&" : "?";
-      for (let attempt = 1; ; attempt++) {
-        try {
-          await page.goto(`${origin}${path}${join}guild=${guildId}`, {
-            waitUntil: "domcontentloaded",
-          });
-          break;
-        } catch (error) {
-          if (attempt === 4) throw error;
-          await page.waitForTimeout(3000);
-        }
+        return {
+          clip: { x: 0, y: 0, width: 1440, height: Math.floor(end) - 10 },
+        };
       }
-      await page.waitForSelector("main h1, main h2, main", { timeout: 15000 });
-      await page.waitForTimeout(1500);
-      await options.act?.(page);
-      const clip = await options.measure?.(page);
-      await capture(page, `admin-${name}-${kind}`, {
-        ...options,
-        act: undefined,
-        setup: undefined,
-        measure: undefined,
-        ...(clip ? { clip, selector: undefined } : {}),
-      });
-      await context.close();
-    }
-  }
-  await browser.close();
-}
+      return kind === "desktop" && section === "ice-times"
+        ? { full: true }
+        : { fit: true };
+    },
+  }),
+);
+
+const screens = [
+  ...settings,
+  {
+    name: "settings-leagues",
+    path: "/settings/teams",
+    act: async (p) => {
+      await button(p, "League for Ice Owls").click();
+      await dialog(p, "Ice Owls").waitFor();
+      await text(p, "Rink schedule").waitFor();
+    },
+    photo: modal,
+  },
+  {
+    name: "calendar",
+    path: "/settings/teams",
+    only: "phone",
+    setup: (p) =>
+      p.route(`${origin}/api/team/league-source**`, (r) =>
+        r.fulfill({ json: savedCalendar }),
+      ),
+    act: async (p) => {
+      await button(p, "League for Barn Owls").click();
+      await dialog(p, "Barn Owls")
+        .locator('input[value="calendar.example.test"]')
+        .waitFor();
+    },
+    photo: modal,
+  },
+  {
+    name: "team-messages",
+    path: `/teams/${team.id}`,
+    act: async (p) => {
+      await button(p, "Edit").click();
+      await dialog(p, "Messages · Ice Owls").waitFor();
+    },
+    photo: modal,
+  },
+  {
+    name: "game-result",
+    path: "/games/g-started",
+    role: "manager",
+    act: async (p) => {
+      await button(p, "Enter result").click();
+      const sheet = dialog(p, "Enter result");
+      await sheet.locator("input[name=goalsFor]").fill("3");
+      await sheet.locator("input[name=goalsAgainst]").fill("2");
+      await sheet.locator("input[name=goalsAgainst]").blur();
+      const ended = sheet.locator("select[name=decidedIn]");
+      await ended.selectOption("OT");
+      await ended.blur();
+    },
+    photo: modal,
+  },
+  {
+    name: "session-new",
+    path: "/sessions",
+    setup: (p, kind) =>
+      kind === "desktop" && p.setViewportSize({ width: 1440, height: 1180 }),
+    act: async (p, kind) => {
+      await button(p, "Schedule").click();
+      await dialog(p, "Schedule session").waitFor();
+      await schedule(p);
+      if (kind === "desktop") {
+        await p.locator("[name=frequency]").selectOption("weekly");
+        await p.getByLabel("Ends", { exact: true }).selectOption("count");
+        await p.getByLabel("Ends", { exact: true }).blur();
+      }
+    },
+    photo: modal,
+  },
+  {
+    name: "organizer",
+    path: "/sessions",
+    only: "phone",
+    role: "organizer",
+    act: async (p) => {
+      await schedule(p);
+      await button(p, "Schedule").waitFor();
+    },
+  },
+  {
+    name: "rules",
+    path: "/rules",
+    setup: (p) =>
+      p.route(`${origin}/api/team/rules**`, (r) =>
+        r.fulfill({ json: rulesView }),
+      ),
+    ready: (p) => p.locator(".rule-library .rule-book").first().waitFor(),
+  },
+  {
+    name: "players-join",
+    path: "/players",
+    role: "manager",
+    setup: joinPreview,
+    act: chooseRecord,
+    photo: modal,
+  },
+  {
+    name: "players-join-confirm",
+    path: "/players",
+    role: "manager",
+    setup: joinPreview,
+    act: async (p) => {
+      await chooseRecord(p);
+      await button(p, "Join").click();
+      await p.getByText(/This cannot be undone/).waitFor();
+    },
+    photo: { selector: ".modal--confirm", pad: 0 },
+  },
+  {
+    name: "league-rink",
+    path: "/league",
+    role: "manager",
+    only: "desktop",
+    setup: (p) =>
+      p.route(`${origin}/api/team/league?**`, (r) =>
+        r.fulfill({
+          json: {
+            ...leagueBase,
+            held: [
+              ["time", "2026-12-17 21:30", "2026-12-17 21:15"],
+              ["locker_room", "3", "1"],
+            ].map(([field, league, yours], index) =>
+              heldRow(`r${index}`, "edited", {
+                field,
+                source: "rink",
+                opponent: "Northshore",
+                startsAt: pinned + 27 * 60,
+                seenAt: pinned - 3600,
+                league,
+                yours,
+              }),
+            ),
+          },
+        }),
+      ),
+    ready: (p) =>
+      p
+        .getByRole("list", { name: "Changes to review" })
+        .getByText("Rink schedule: 9:30 PM · Yours: 9:15 PM")
+        .waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "players-detail",
+    path: "/players",
+    only: "desktop",
+    role: "manager",
+    act: async (p) => {
+      await button(p, "Gus").click();
+      await p.getByRole("dialog").waitFor();
+    },
+    photo: modal,
+  },
+];
+export const run = (kinds) => capturePages(kinds, screens);

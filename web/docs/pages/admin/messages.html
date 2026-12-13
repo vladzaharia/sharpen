@@ -1,85 +1,82 @@
 <!--
 title: Messages and reminders
-description: What Sharpen posts and sends for each game, when, and the server and team settings behind it.
+description: Choose when a game card opens, who gets a reminder and where to retry a failed post. Set a different schedule for one team.
 group: admin
 order: 3
 -->
-<p>Every team has the same rhythm. A card goes to the team's channel, players who have not answered get a nudge, players get a game-day reminder, and the lineup follows. Server settings give the defaults and each team can override them.</p>
+<p>Open <strong>Teams</strong> in Front Office, choose a team and find <strong>Messages</strong>. The next game lists the planned times. Choose the opponent to open the game or <strong>Open in Discord</strong> to check a post.</p>
+
+<h2>Team settings</h2>
+<p>Managers and administrators set the schedule for the server. Open <strong>Settings</strong>, then <strong>League and messages</strong>. Under <strong>Team defaults</strong>, change <strong>Messages</strong> and save.</p>
+<h3>Change one team’s schedule</h3>
+<ol class="steps">
+<li><p id="choose-edit" tabindex="-1">As an administrator, go to the team’s <strong>Messages</strong> panel and choose <strong>Edit</strong>.</p></li>
+<li><p id="change-the-options" tabindex="-1">Change just the rows the team needs. For example, choose <strong>5 days before</strong> to give the Ice Owls five days to answer.</p></li>
+<li><p id="save" tabindex="-1">Choose <strong>Save</strong>. Check the card time under the next game. A changed row shows the server’s value beside <strong>Default</strong>.</p></li>
+</ol>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-team-messages-desktop.webp" alt="Messages for the Ice Owls. The card opens five days before the game, nudges are off and reminders go out at noon. The lineup has three forward lines, three defense pairs and an eight-player minimum."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-team-messages-phone.webp" alt="The Ice Owls’ card opens five days before the game. Mention team roles is Yes, nudges are off and the game-day reminder is at noon. A Captain or Alternate sends the lineup."></figure>
+</div>
+<p>Other rows still follow the server. To reset the whole team’s message <em>and</em> lineup settings, choose <strong>Use defaults</strong> and confirm.</p>
+<table>
+<caption>Options for a new server</caption>
+<thead><tr><th scope="col">Setting</th><th scope="col">Choices</th><th scope="col">Starts at</th></tr></thead>
+<tbody>
+<tr><td><strong>Who’s in card</strong></td><td>3, 5, 6 or 7 days before</td><td>7 days</td></tr>
+<tr><td><strong>Mention team roles</strong></td><td>Yes or No</td><td>Yes</td></tr>
+<tr><td><strong>Nudge</strong></td><td>1, 2 or 3 days before, or Off</td><td>2 days</td></tr>
+<tr><td><strong>Game-day reminder</strong></td><td>At noon, 3 hours before or Off</td><td>At noon</td></tr>
+<tr><td><strong>Send the lineup</strong></td><td>By Captain or Alternate, 1 to 3 hours before or 1 day before</td><td>By Captain or Alternate</td></tr>
+<tr><td><strong>Forward lines</strong></td><td>1 to 4</td><td>3</td></tr>
+<tr><td><strong>Defense pairs</strong></td><td>2 or 3</td><td>3</td></tr>
+<tr><td><strong>Players needed to play</strong></td><td>1 to 40, up to the team’s maximum</td><td>10</td></tr>
+</tbody>
+</table>
 
 <h2>The game card</h2>
-<p>The Who's in card goes to the team's channel the chosen number of days before the game, or when the team's previous game ends if that is later. It shows the game, the rink, locker room and jerseys, and who is in. Players answer with <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong>.</p>
+<p>The Ice Owls play Thursday at 9:30 pm. Five days puts the first post on Saturday at 9:30 pm. If the team is still playing its previous game, the card waits until that game ends.</p>
 <figure class="dc">
-<figcaption class="sr">The Who's in card for Ice Owls vs Northshore on Thursday, December 17, 2026 at 9:30 PM at Kirkland, Rink 2. Eight skaters and one goalie are in, two are out, three have not replied, and the lineup is short four wings and three defense. Buttons: In, Maybe, Out, Note, Positions, My games.</figcaption>
+<figcaption class="sr">Sharpen mentions the Ice Owls in their channel. The game against Northshore starts at 9:30 pm on December 17 at Kirkland, Rink 2. It’s a home game with locker room 3 and dark jerseys. No answers yet. The card offers In, Maybe, Out, Note, Positions, My games and Announcements &amp; events.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
-<div class="dc-body">
+<div class="dc-body" aria-hidden="true">
 <div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/12/2026 9:30 PM</span></p>
+<p>@Ice Owls</p>
 <div class="card">
-<div aria-hidden="true">
 <p class="title">Ice Owls vs Northshore</p>
-<p>{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 7 days</p>
-<p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · <span class="nw">{{e:jersey_dark}} Dark jerseys</span></p>
-<p><b>{{e:answer_in}} Skaters 8 of 12</b> · 1 goalie · {{e:roster_short}} Short 4 Wings, 3 Defense</p>
-<p>{{e:pos_g}} Goalies · {{n:31 Dee}}</p>
-<p>{{e:pos_c}} Centers · {{n:19 Kim rank_c}} · {{n:9 Rae}} · {{n:27 Lu}}</p>
-<p>{{e:pos_w}} Wings · {{n:14 Pat}} · {{n:12 Moe}}</p>
-<p>{{e:pos_d}} Defense · {{n:4 Nik rank_a}} · {{n:2 Ola}} · {{n:55 Gus}}</p>
-<p><b>{{e:answer_out}} Out 2</b> · <b>{{e:answer_none}} No reply 3</b></p>
-</div>
-<div class="btns" role="group" aria-label="Answers"><span class="btn green">{{e:answer_in}}In</span><span class="btn">{{e:answer_maybe}}Maybe</span><span class="btn">{{e:answer_out}}Out</span><span class="btn">{{e:note}}Note</span></div>
-<div class="btns" role="group" aria-label="Tools"><span class="btn">{{e:positions}}Positions</span><span class="btn">{{e:game}}My games</span></div>
+<p>{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 5 days</p>
+<p><span class="nw">{{e:rink}} Kirkland, Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · {{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys</p>
+<p>No answers yet</p>
+<div class="btns"><span class="btn green">{{e:answer_in}}In</span><span class="btn">{{e:answer_maybe}}Maybe</span><span class="btn">{{e:answer_out}}Out</span><span class="btn">{{e:note}}Note</span></div>
+<div class="btns"><span class="btn">{{e:positions}}Positions</span><span class="btn">{{e:game}}My games</span></div>
+<div class="btns"><span class="btn">{{e:game_day}}Announcements &amp; events</span></div>
 </div>
 </div>
 </div>
 </div>
 </figure>
-<p>The card goes to the team's channel. If the team has none it goes to the server's <strong>Game posts</strong> channel, and then to <strong>Announcements</strong>. See <a href="/docs/admin/settings">Settings and modules</a>.</p>
+<p>The card goes to the team’s channel. Without one, Sharpen tries <a href="/docs/admin/settings#channels">Game posts, then Announcements</a>. Only the first post can notify the team roles.</p>
+<p><strong>Announcements &amp; events</strong> opens privately for team members. Every card has this button, even when answers close or the game is called off. A sub without team membership sees <strong>Game unavailable</strong>. A reply to a gathering affects only that gathering, which can stay open after the game.</p>
+<p>The first published lineup appears on the shared card. Later changes can send a direct message to each player who moved, joined or lost a spot.</p>
 
 <h2>Nudges and game-day messages</h2>
-<p>Players choose how much they receive: <strong>All</strong>, <strong>Game day</strong> or <strong>Essentials</strong>. Everyone starts on All.</p>
+<p>Players choose <strong>All</strong>, <strong>Game day</strong> or <strong>Essentials</strong> in Discord. Everyone starts on <strong>All</strong>.</p>
 <ul>
-<li>The automatic nudge goes once, as a private message, to players who have not answered. Only players on <strong>All</strong> get it.</li>
-<li>The game-day reminder is a private message at noon on the game day, or 3 hours before. A game before 1 pm uses the 3-hours-before time. Players on <strong>All</strong> and <strong>Game day</strong> get it.</li>
-<li>If a game's time, rink or locker room changes after the game-day reminder went out, that same message is edited to the new time and place, not sent again. It reads <strong>Game</strong> with the date once the game is no longer today. A player who would not get the reminder, or a team whose reminder is <strong>Off</strong>, gets no edit either.</li>
-<li>Changes to a game, cancellations and the lineup reach every level. A player moving up the waitlist and duty reminders are private messages too.</li>
-<li>A season that has not started sends no card, nudge or alert. A season that starts inside the nudge window opens with the card alone.</li>
+<li><strong>Maybe or no reply.</strong> Only players on All can get a private nudge. A Captain’s nudge and the automatic nudge share one limit per player for each game start time.</li>
+<li><strong>In.</strong> Players on All or Game day can get a game-day reminder. For games before 1 pm, <strong>At noon</strong> moves to three hours before the start. A late reminder can still arrive before the game.</li>
+<li><strong>In or Maybe.</strong> Game changes and cancellations can reach these players at every level, including Essentials.</li>
 </ul>
+<p>If the time, rink or locker room changes before the game, check the original reminder. Sharpen updates that message if reminders are still on for the team and the player.</p>
+<div class="note"><p>Until you <a href="/docs/admin/games#seasons">start the season</a>, there are no cards, nudges or alerts. Start after a game’s nudge time and the card opens without a catch-up nudge.</p></div>
 
 <h2>Quiet hours</h2>
-<p>A card, nudge or game-day reminder due during quiet hours waits until they end. If that would be later than one hour before the game, it goes 30 minutes before quiet hours began instead. A nudge or reminder whose time has already passed is not sent.</p>
-<p>A change message waits until quiet hours end, or goes at once when the game starts before then.</p>
-<p>Quiet hours start at 22:00 and end at 08:00 unless an administrator or manager changes them under Settings, Time.</p>
-
-<h2>Team settings</h2>
-<p>Open a team's page and find <strong>Messages</strong>. A row that differs from the server shows <strong>Default</strong> with the server's value. Only an administrator can edit them.</p>
-<ol class="steps">
-<li><h3>Choose Edit</h3><p>The form is titled <strong>Messages</strong> and the team's name, such as <strong>Messages · Ice Owls</strong>.</p></li>
-<li><h3>Change the options</h3><p>Pick from the lists. A minimum cannot be more than a maximum.</p></li>
-<li><h3>Save</h3><p>Choose <strong>Save</strong> and you see <strong>Messages saved.</strong> To drop the team's own values, choose <strong>Use defaults</strong> in the panel heading. It shows only when the team has its own values: <strong>Using defaults.</strong></p></li>
-</ol>
-<div class="pair">
-<figure class="shot"><img src="/docs/img/admin-team-messages-desktop.webp" alt="The Messages · Ice Owls form with lists for the card, mention of team roles, nudge, game-day reminder and lineup, then Forward lines, Defense pairs and Players needed to play, and Save"><figcaption>Messages · Ice Owls</figcaption></figure>
-<figure class="shot phone"><img src="/docs/img/admin-team-messages-phone.webp" alt="The Messages · Ice Owls form on a phone with the same lists, cut off at Defense pairs, and Save"></figure>
-</div>
-<table>
-<caption>Message settings</caption>
-<thead><tr><th>Setting</th><th>Options</th><th>Default</th></tr></thead>
-<tbody>
-<tr><td><strong>Players get the Who's in card</strong></td><td>3, 5, 6 or 7 days before</td><td>7 days</td></tr>
-<tr><td><strong>Mention team roles in the game post</strong></td><td>Yes, No</td><td>Yes</td></tr>
-<tr><td><strong>Nudge players who haven't answered</strong></td><td>Off, or 1, 2 or 3 days before</td><td>2 days</td></tr>
-<tr><td><strong>Players get a game-day reminder</strong></td><td>At noon, 3 hours before, Off</td><td>At noon</td></tr>
-<tr><td><strong>Players get the lineup</strong></td><td>By Captain or Alternate, 1, 2 or 3 hours before, 1 day before</td><td>By Captain or Alternate</td></tr>
-<tr><td><strong>Forward lines</strong></td><td>1 to 4</td><td>3</td></tr>
-<tr><td><strong>Defense pairs</strong></td><td>2 or 3</td><td>3</td></tr>
-<tr><td><strong>Players needed to play</strong></td><td>1 to 40</td><td>10</td></tr>
-</tbody>
-</table>
-<p>The same table of defaults is at the server level, under Settings, League and messages, <strong>Messages</strong>. A team that has not changed a row follows the server.</p>
-<p>Below the settings the panel lists the next game's planned posts with their times and an <strong>Open in Discord</strong> link. The result is posted <strong>After the game</strong>. <strong>Forward lines</strong>, <strong>Defense pairs</strong> and <strong>Players needed to play</strong> sit under <strong>Lineup</strong>.</p>
+<p>In <strong>Settings</strong>, open <strong>Time</strong>. Managers and administrators can change quiet hours, initially 10 pm to 8 am in the server’s time zone.</p>
+<p>A card, nudge or game-day reminder due during quiet hours waits until they end. If that leaves less than an hour before the game, it goes 30 minutes before quiet hours begin instead. A change alert waits until quiet hours end unless the game starts sooner. Then it goes immediately.</p>
+<p>For results, allow up to three hours for the first game sheet check. Quiet hours can delay the post further.</p>
 
 <h2>When a post fails</h2>
-<p>The game's page shows <strong>Post failed</strong> with <strong>Retry</strong> beside the post. The usual cause is a channel that is missing or one the app cannot post in. Set a channel on the team or in Settings, then choose <strong>Retry</strong>.</p>
-<div class="note"><p>No reminder goes out before a reserved sharpening session. Sharpening posts are covered in <a href="/docs/admin/sharpening">Sharpening</a>.</p></div>
+<p>In <strong>Games</strong>, open the game and find <strong>Post failed</strong>. Check the channel and Sharpen’s access in Discord. Fix the team channel or the server’s channel settings, then choose <strong>Retry</strong> on the game.</p>
+<p>For session posts, see <a href="/docs/admin/sharpening">Sharpening</a>. A reservation has no automatic pre-session reminder.</p>
