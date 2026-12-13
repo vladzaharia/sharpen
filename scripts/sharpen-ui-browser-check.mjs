@@ -461,6 +461,26 @@ async function checkApiBookmark(page, width) {
     await page.locator(".toc a[aria-current]").getAttribute("href"),
     "#bag-check",
   );
+
+  // A scrollbar or assistive technology can also move to the end without
+  // a wheel, key or touch event. A later resize must leave the reader there.
+  await checklist.evaluate((node) => {
+    node.hidden = false;
+  });
+  assert(await bookmarkVisible(target), anchor);
+  const atEnd = await checklist.evaluate(async (node) => {
+    const root = document.documentElement;
+    const settle = () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+    scrollTo({ top: root.scrollHeight, behavior: "instant" });
+    await settle();
+    node.hidden = true;
+    await settle();
+    return Math.abs(root.scrollHeight - innerHeight - scrollY) <= 1;
+  });
+  assert(atEnd, "The bookmark moved a reader away from the end");
 }
 
 // Let the reader reach the static article before React can measure its grids.
