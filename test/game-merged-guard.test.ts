@@ -111,6 +111,7 @@ describe("tables that follow a merged game", () => {
         "sharpen_offers",
         "sub_asks",
         "suspension_games",
+        "team_events",
       ].sort(),
     );
   });

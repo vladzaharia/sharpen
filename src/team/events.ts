@@ -1,15 +1,30 @@
 import { InputError } from "../errors";
 import { forgetEventAnswers } from "./event-answers";
+import { onGameMerged } from "./league/game-merged";
 import { localInstant } from "./timing";
 
-type Sql = SqlStorage;
+type Sql = Pick<SqlStorage, "exec">;
 
 export const TITLE_MAX = 80;
 export const PLACE_MAX = 80;
 export const NOTE_MAX = 300;
 const HORIZON = 2 * 365 * 86400;
 
+/** Only current fixture facts and the time the organizer last confirmed. */
+export type EventGame = {
+  id: string;
+  opponent: string;
+  kind: string;
+  status: string;
+  startsAt: number;
+  endsAt: number;
+  timeZone: string;
+  linkedStartsAt: number;
+};
+
 export type TeamEvent = {
+  gameId?: string | null;
+  game?: EventGame | null;
   id: string;
   teamId: string;
   title: string;
@@ -30,6 +45,8 @@ export type EventActor = EventWho & { teamId: string };
 const ID_BATCH = 90;
 
 export type EventInput = {
+  gameId?: string | null;
+  confirmGameStartsAt?: number;
   title: string;
   startsAt: number;
   endsAt: number;
@@ -47,14 +64,36 @@ type Row = {
   note: string;
   cancelled_at: number | null;
   version: number;
+  game_id: string | null;
+  opponent: string;
+  kind: string;
+  status: string;
+  game_start: number;
+  game_end: number;
+  time_zone: string;
+  linked_starts_at: number;
 };
 
-const COLUMNS =
-  "id, team_id, title, starts_at, ends_at, place, note, cancelled_at, version";
+const EVENT = `SELECT e.id, e.team_id, e.title, e.starts_at, e.ends_at, e.place, e.note, e.cancelled_at, e.version,
+  e.linked_starts_at, g.id AS game_id, g.opponent, g.kind, g.status, g.starts_at AS game_start, g.ends_at AS game_end, g.time_zone
+  FROM team_events e LEFT JOIN games g ON g.id = e.game_id AND g.team_id = e.team_id AND g.archived_at IS NULL`;
 
 const toEvent = (row: Row): TeamEvent => ({
   id: row.id,
   teamId: row.team_id,
+  gameId: row.game_id,
+  game: row.game_id
+    ? {
+        id: row.game_id,
+        opponent: row.opponent,
+        kind: row.kind,
+        status: row.status,
+        startsAt: row.game_start,
+        endsAt: row.game_end,
+        timeZone: row.time_zone,
+        linkedStartsAt: row.linked_starts_at,
+      }
+    : null,
   title: row.title,
   startsAt: row.starts_at,
   endsAt: row.ends_at,
@@ -71,12 +110,22 @@ const NOT_ALLOWED = "Only a Captain or Alternate can change events.";
  * is refused. An end at or before the start is refused by add and edit.
  */
 export function eventTimes(
-  local: { date: string; start: string; end: string },
+  local: { date: string; start: string; endDate?: string; end: string },
   zone: string,
 ): { startsAt: number; endsAt: number } {
+  const at = (date: string, field: "start" | "end") => {
+    try {
+      return localInstant(date, local[field], zone);
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      const day =
+        field === "start" || local.endDate === undefined ? "date" : "endDate";
+      throw new InputError(error.message, error.field === "date" ? day : field);
+    }
+  };
   return {
-    startsAt: localInstant(local.date, local.start, zone),
-    endsAt: localInstant(local.date, local.end, zone),
+    startsAt: at(local.date, "start"),
+    endsAt: at(local.endDate ?? local.date, "end"),
   };
 }
 
@@ -114,32 +163,31 @@ function checkTimes(startsAt: number, endsAt: number, now: number) {
     throw new InputError("Pick a date within two years.", "date");
 }
 
-const read = (sql: Sql, id: string) => {
-  const row = sql
-    .exec<Row>(`SELECT ${COLUMNS} FROM team_events WHERE id = ?`, id)
-    .toArray()[0];
+export const readEvent = (sql: Sql, id: string) => {
+  const row = sql.exec<Row>(`${EVENT} WHERE e.id = ?`, id).toArray()[0];
   return row ? toEvent(row) : undefined;
 };
 
 /** The team an event belongs to; null when there is no such event. */
 export function eventTeam(sql: Sql, eventId: string): string | null {
-  return read(sql, eventId)?.teamId ?? null;
+  return readEvent(sql, eventId)?.teamId ?? null;
 }
 
 function load(sql: Sql, who: EventActor, id: string): TeamEvent {
-  const event = read(sql, id);
+  const event = readEvent(sql, id);
   if (!event || event.teamId !== who.teamId)
     throw new InputError("Event not found.");
   if (!who.mayManage) throw new InputError(NOT_ALLOWED);
   return event;
 }
 
-/** Events of these teams that start in [from, to), cancelled ones included, by start. */
+/** Events that start in [from, to), also including those still underway when requested. */
 export function teamEvents(
   sql: Sql,
   teamIds: string[],
   from: number,
   to: number,
+  includeOngoing = false,
 ): TeamEvent[] {
   const events: TeamEvent[] = [];
   for (let at = 0; at < teamIds.length; at += ID_BATCH) {
@@ -148,7 +196,7 @@ export function teamEvents(
     events.push(
       ...sql
         .exec<Row>(
-          `SELECT ${COLUMNS} FROM team_events WHERE team_id IN (${marks}) AND starts_at >= ? AND starts_at < ? ORDER BY starts_at, id`,
+          `${EVENT} WHERE e.team_id IN (${marks}) AND ${includeOngoing ? "e.ends_at >" : "e.starts_at >="} ? AND e.starts_at < ? ORDER BY e.starts_at, e.id`,
           ...chunk,
           from,
           to,
@@ -163,6 +211,55 @@ export function teamEvents(
   );
 }
 
+/** The fixture is already open to the caller. Do not limit its gatherings to the fixture's date. */
+export function gameEvents(sql: Sql, teamId: string, gameId: string) {
+  return sql
+    .exec<Row>(
+      `${EVENT} WHERE e.team_id = ? AND e.game_id = ? AND g.id IS NOT NULL ORDER BY e.starts_at, e.id`,
+      teamId,
+      gameId,
+    )
+    .toArray()
+    .map(toEvent);
+}
+
+/** Only attaching or explicitly confirming a game updates the reference time. */
+function link(
+  sql: Sql,
+  teamId: string,
+  input: Partial<EventInput>,
+  previous?: EventGame | null,
+) {
+  const gameId =
+    input.gameId === undefined ? (previous?.id ?? null) : input.gameId;
+  if (gameId === null) {
+    if (input.confirmGameStartsAt !== undefined)
+      throw new InputError("Choose a game.", "gameId");
+    return { gameId, linkedAt: null };
+  }
+  const game = sql
+    .exec<{ starts_at: number }>(
+      `SELECT g.starts_at FROM games g JOIN teams t ON t.id = g.team_id
+     WHERE g.id = ? AND g.team_id = ? AND g.archived_at IS NULL AND t.archived_at IS NULL`,
+      gameId,
+      teamId,
+    )
+    .toArray()[0];
+  if (!game) throw new InputError("Game not found.", "gameId");
+  if (
+    input.confirmGameStartsAt !== undefined &&
+    input.confirmGameStartsAt !== game.starts_at
+  )
+    throw new InputError("The game time changed.", "gameId");
+  return {
+    gameId,
+    linkedAt:
+      previous?.id === gameId && input.confirmGameStartsAt === undefined
+        ? previous.linkedStartsAt
+        : game.starts_at,
+  };
+}
+
 /** Adds an event under the caller's id; a delivery repeated with the same id is the one row. */
 export function addEvent(
   sql: Sql,
@@ -172,16 +269,17 @@ export function addEvent(
   now: number,
 ): TeamEvent {
   if (!who.mayManage) throw new InputError(NOT_ALLOWED);
-  const existing = read(sql, input.id);
+  const existing = readEvent(sql, input.id);
   if (existing) {
     if (existing.teamId !== teamId) throw new InputError("Event not found.");
     return existing;
   }
   const text = clean(input, true);
   checkTimes(input.startsAt, input.endsAt, now);
+  const { gameId, linkedAt } = link(sql, teamId, input);
   sql.exec(
-    `INSERT INTO team_events (id, team_id, title, starts_at, ends_at, place, note, created_by, created_at, updated_by, updated_at, version)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    `INSERT INTO team_events (id, team_id, title, starts_at, ends_at, place, note, created_by, created_at, updated_by, updated_at, version, game_id, linked_starts_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
     input.id,
     teamId,
     text.title,
@@ -193,8 +291,10 @@ export function addEvent(
     now,
     who.personId,
     now,
+    gameId,
+    linkedAt,
   );
-  return read(sql, input.id) as TeamEvent;
+  return readEvent(sql, input.id) as TeamEvent;
 }
 
 /** Changes the fields given. A stale version, or a cancelled event, is refused. */
@@ -214,19 +314,22 @@ export function editEvent(
   const startsAt = patch.startsAt ?? event.startsAt;
   const endsAt = patch.endsAt ?? event.endsAt;
   checkTimes(startsAt, endsAt, now);
+  const { gameId, linkedAt } = link(sql, who.teamId, patch, event.game);
   sql.exec(
     `UPDATE team_events SET title = ?, starts_at = ?, ends_at = ?, place = ?, note = ?,
-       updated_by = ?, updated_at = ?, version = version + 1 WHERE id = ?`,
+       game_id = ?, linked_starts_at = ?, updated_by = ?, updated_at = ?, version = version + 1 WHERE id = ?`,
     text.title ?? event.title,
     startsAt,
     endsAt,
     text.place ?? event.place,
     text.note ?? event.note,
+    gameId,
+    linkedAt,
     who.personId,
     now,
     eventId,
   );
-  return read(sql, eventId) as TeamEvent;
+  return readEvent(sql, eventId) as TeamEvent;
 }
 
 /** Cancels an event, keeping the row. Cancelling a cancelled event changes nothing. */
@@ -249,7 +352,7 @@ export function cancelEvent(
     eventId,
   );
   forgetEventAnswers(sql, eventId);
-  return read(sql, eventId) as TeamEvent;
+  return readEvent(sql, eventId) as TeamEvent;
 }
 
 /** Removes a team's events and their answers when the team is deleted. */
@@ -263,3 +366,18 @@ export function forgetTeamEvents(
   );
   sql.exec("DELETE FROM team_events WHERE team_id = ?", teamId);
 }
+
+// Carry gatherings through a merge within one team. Their clock and replies belong to the event.
+onGameMerged(
+  "team_events",
+  (sql, from, to) => {
+    sql.exec(
+      `UPDATE team_events SET game_id = ?, version = version + 1
+     WHERE game_id = ? AND team_id = (SELECT team_id FROM games WHERE id = ?)`,
+      to,
+      from,
+      to,
+    );
+  },
+  { tables: ["team_events"] },
+);

@@ -2764,7 +2764,7 @@ export class Workshop extends DurableObject<Env> {
       bench.playerReliability(this.ctx.storage.sql, caller, input),
     );
   }
-  /** The team's events starting in [from, to), in epoch seconds. */
+  /** The team's events overlapping [from, to), in epoch seconds. */
   async gamedayEvents(
     actor: Actor,
     input: { team: unknown; from: unknown; to: unknown },
@@ -2846,7 +2846,13 @@ export class Workshop extends DurableObject<Env> {
           const sql = this.ctx.storage.sql;
           const team = gamedayTeam(sql, this.gamedayCaller(actor), input.team);
           if (family === "events")
-            bench.authorizeEventReplay(sql, team, input, requestId);
+            bench.authorizeEventReplay(
+              sql,
+              team,
+              input,
+              requestId,
+              previous.result,
+            );
         },
       );
       if (stored.sent !== sent)

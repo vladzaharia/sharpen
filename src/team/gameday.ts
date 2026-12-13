@@ -12,6 +12,7 @@ import {
   suspendedAmong,
 } from "./eligibility";
 import { openEligibility } from "./eligibility-open";
+import { gameEvents, type TeamEvent } from "./events";
 import {
   leagueChanges,
   postView,
@@ -1290,6 +1291,7 @@ export function gamedaySnapshot(
   return {
     id: game.id,
     teamId: game.team_id,
+    events: gameEvents(sql, game.team_id, game.id),
     team: team
       ? {
           ...team,
@@ -1451,7 +1453,11 @@ function gameInformation(sql: Sql, game: Game) {
   };
 }
 
-export type GamedaySnapshot = ReturnType<typeof gamedaySnapshot> & {
+export type GamedaySnapshot = Omit<
+  ReturnType<typeof gamedaySnapshot>,
+  "events"
+> & {
+  events?: TeamEvent[];
   information?: ReturnType<typeof gameInformation>;
   goalRows?: GoalRow[];
   myLine?: GameLine;
