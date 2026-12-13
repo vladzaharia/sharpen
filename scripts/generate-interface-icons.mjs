@@ -4,7 +4,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import {
-  APP_NAMES,
+  APP_MARK_ACCENTS,
+  APP_SNOW,
   APP_THEME,
   appMarkPath,
   interfaceMarkPath,
@@ -12,31 +13,34 @@ import {
 
 const asset = (path) =>
   fileURLToPath(new URL(`../public${path}`, import.meta.url));
-const snow = "#fcfdf8";
-const accent = "#ff693e";
-for (const app of ["launcher", ...Object.keys(APP_NAMES)]) {
+for (const [app, accent] of Object.entries(APP_MARK_ACCENTS)) {
   const dir = asset(`/app-icons/${app}`);
   await mkdir(dir, { recursive: true });
   const source = await readFile(
     asset(app === "launcher" ? "/brand/four-reverse.svg" : appMarkPath(app)),
     "utf8",
   );
-  const mark = source.replaceAll("#169B88", accent);
+  const mark = (variant) => source.replaceAll("#169B88", accent[variant]);
   for (const [name, ink] of [
     ["ink", APP_THEME],
-    ["snow", snow],
+    ["snow", APP_SNOW],
   ]) {
     await writeFile(
       asset(interfaceMarkPath(app, name)),
-      mark.replaceAll("#F2F5F4", ink),
+      mark(name).replaceAll("#F2F5F4", ink),
     );
   }
-  const favicon = mark
+  // Keep the light-scheme fills as the fallback for static PNGs.
+  const darkAccent =
+    accent.snow === accent.ink
+      ? ""
+      : `[fill="${accent.ink}"]{fill:${accent.snow}}`;
+  const favicon = mark("ink")
     .replaceAll(/="(?:256|240)"/g, '="32"')
     .replaceAll('fill="#F2F5F4"', 'class="ink"')
     .replace(
       "</title>",
-      `</title><style>.ink{fill:${APP_THEME}}@media (prefers-color-scheme:dark){.ink{fill:${snow}}}</style>`,
+      `</title><style>.ink{fill:${APP_THEME}}@media (prefers-color-scheme:dark){.ink{fill:${APP_SNOW}}${darkAccent}}</style>`,
     );
   await writeFile(`${dir}/favicon.svg`, favicon);
   for (const size of app === "launcher" ? [32] : [16, 32]) {

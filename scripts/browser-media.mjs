@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import {
+  APP_ACCENT,
+  APP_NAMES,
+  APP_THEME,
+  interfaceMarkPath,
+} from "../src/core/app-names.ts";
 
 export const avatarHash = "f".repeat(32);
 export const serverIcon = `/guild-icons/100000000000000009/${avatarHash}.png`;
@@ -251,9 +257,8 @@ export async function assertAppHeader(page, team) {
   const brand = picker.locator(".app-wordmark");
   await brand.waitFor();
   const standalone = await picker.locator(".app-switch").count();
-  const expected = standalone
-    ? "My apps"
-    : `${await brand.locator("strong").textContent()}, My apps`;
+  const name = await brand.locator("strong").textContent();
+  const expected = standalone ? "My apps" : `${name}, My apps`;
   const label = { name: expected, exact: true };
   const switcher = picker
     .getByRole("link", label)
@@ -299,11 +304,17 @@ export async function assertAppHeader(page, team) {
   assert.ok(bar.height >= 68);
   assert.equal(
     await header.evaluate((node) => getComputedStyle(node).backgroundColor),
-    "rgb(19, 22, 25)",
+    `rgb(${Buffer.from(APP_THEME.slice(1), "hex").join(", ")})`,
   );
-  assert.match(
-    await mark.getAttribute("src"),
-    /^\/app-icons\/[^/]+\/snow\.svg$/,
+  const app = Object.keys(APP_NAMES).find((id) => APP_NAMES[id] === name);
+  assert.ok(app, name);
+  assert.equal(await mark.getAttribute("src"), interfaceMarkPath(app, "snow"));
+  assert.equal(
+    await header.evaluate((node) =>
+      getComputedStyle(node).getPropertyValue("--accent").trim(),
+    ),
+    APP_ACCENT,
+    "Product marks keep the shared action colour separate",
   );
   assert.ok(
     await mark.evaluate(async (node) => {
