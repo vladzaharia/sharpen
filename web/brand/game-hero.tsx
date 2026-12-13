@@ -20,6 +20,8 @@ type MatchupProps = {
   under?: ReactNode;
   heading?: "h1" | "h2";
   headingId?: string;
+  /** A caller may highlight this game’s clock when it is the selected game. */
+  tour?: string;
   compact?: boolean;
 };
 
@@ -238,7 +240,7 @@ export function GameHero(props: GameHeroProps) {
               </span>
             )}
           </Heading>
-          <div className="game-hero__when">
+          <div className="game-hero__when" data-tour={props.tour}>
             {"top" in props ? (
               <>
                 <span className="game-hero__top">
