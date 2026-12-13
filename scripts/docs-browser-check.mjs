@@ -40,8 +40,42 @@ const pages = Object.fromEntries(
 );
 const scenes = ["bench", "board", "locker", "phone", "sharpener"];
 
+// Read the shared styles as they actually render on sign-in and the Guide.
+const tokens = (page) =>
+  page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const values = {};
+    for (const key of [
+      "--ground",
+      "--surface",
+      "--ink",
+      "--line",
+      "--accent",
+      "--primary",
+      "--primary-hover",
+      "--muted",
+      "--focus",
+      "--button-height",
+      "--control-height",
+      "--radius",
+      "--heading",
+      "--body",
+      "--display-weight",
+      "--display-width",
+      "--label-weight",
+    ])
+      values[key] = root.getPropertyValue(key).trim().replace(/,\s*/g, ",");
+    return values;
+  });
+
 const browser = await chromium.launch();
 try {
+  const access = await browser.newPage();
+  await access.goto(guideUrl("/signin"));
+  const app = await tokens(access);
+  for (const [key, value] of Object.entries(app)) assert.ok(value, key);
+  await access.close();
+
   for (const reduce of [false, true]) {
     for (const width of [390, 820, 1440]) {
       const label = `${reduce ? "reduced" : "motion"} ${width}`;
@@ -78,7 +112,12 @@ try {
       for (const [name, route] of Object.entries(pages)) {
         const where = `${label} ${route}`;
         await page.goto(guideUrl(route), { waitUntil: "load" });
-        await page.waitForTimeout(reduce ? 300 : shoot ? 1800 : 700);
+        await page.evaluate(() => document.fonts.ready);
+        assert.deepEqual(
+          await tokens(page),
+          app,
+          `${where}: shared app tokens`,
+        );
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - innerWidth,
         );
@@ -86,7 +125,11 @@ try {
         assert.equal(await page.locator('a[href="#"]').count(), 0, where);
         assert.equal(await page.locator("h1").count(), 1, `${where}: one h1`);
         const noPointer = await page.evaluate(() =>
-          [...document.querySelectorAll("a[href], button:not(:disabled)")]
+          [
+            ...document.querySelectorAll(
+              "a[href], button:not(:disabled,[aria-disabled=true]), summary",
+            ),
+          ]
             .filter((el) => el.getClientRects().length)
             .filter((el) => getComputedStyle(el).cursor !== "pointer")
             .map((el) => el.outerHTML.slice(0, 80)),
@@ -96,7 +139,7 @@ try {
         if (width >= 900 && route !== "/docs/kit") {
           const inView = await page.evaluate(() => {
             const side = document.querySelector(".side");
-            const on = side.querySelector("a.on");
+            const on = side.querySelector('a[aria-current="page"]');
             if (!on) return false;
             const a = on.getBoundingClientRect();
             const b = side.getBoundingClientRect();
@@ -106,30 +149,35 @@ try {
           });
           assert.ok(inView, `${where}: current guide in the sidebar`);
         }
-        // Scroll a screen at a time so every once-only entrance plays, and
-        // shoot each screen as a reader sees it.
-        const height = await page.evaluate(() => document.body.scrollHeight);
-        const screen = await page.evaluate(() => innerHeight);
-        let shot = 0;
-        // Under reduced motion every entrance is already in its final state,
-        // so there is nothing to scroll for.
-        if (!reduce)
-          for (
-            let y = 0;
-            y < height;
-            y += Math.round(screen * (shoot ? 0.8 : 1))
-          ) {
-            await page.evaluate(
-              (top) => scrollTo({ top, behavior: "instant" }),
-              y,
+        if (!reduce) {
+          if (shoot) {
+            const height = await page.evaluate(
+              () => document.body.scrollHeight,
             );
-            await page.waitForTimeout(shoot ? 450 : 120);
-            if (shoot)
+            const screen = await page.evaluate(() => innerHeight);
+            let shot = 0;
+            for (let y = 0; y < height; y += Math.round(screen * 0.8)) {
+              await page.evaluate(
+                (top) => scrollTo({ top, behavior: "instant" }),
+                y,
+              );
               await page.screenshot({
                 path: `${output}/${width}-${name}-${++shot}.png`,
               });
+            }
           }
-        await page.waitForTimeout(reduce ? 200 : 900);
+          // Wait on each actual entrance instead of guessing a delay per screen.
+          for (const scene of await page
+            .locator("[data-once]:visible, [data-scene]:visible")
+            .all()) {
+            await scene.scrollIntoViewIfNeeded();
+            const id = await scene.getAttribute("data-scene");
+            if (id)
+              await page.waitForFunction((id) => window.played.has(id), id);
+            if ((await scene.getAttribute("data-once")) !== null)
+              await scene.and(page.locator(".done")).waitFor();
+          }
+        }
         if (reduce) assert.equal(await running(), 0, `${where}: still`);
         const waiting = await page.evaluate(
           () =>
@@ -166,79 +214,90 @@ try {
           });
       }
 
-      // A screenshot opens full size and closes again.
-      await page.goto(guideUrl("/docs/kit"), { waitUntil: "load" });
-      await page
-        .locator(".shot .zoom:visible")
-        .first()
-        .scrollIntoViewIfNeeded();
-      await page.locator(".shot .zoom:visible").first().click();
-      await page.waitForTimeout(400);
-      assert.ok(
-        await page.locator("#lb").evaluate((d) => d.open),
-        `${label}: lightbox`,
-      );
-      const big = await page
-        .locator("#lb img")
+      // Zoom, return to the thumbnail and answer the illustrative Discord card.
+      await page.goto(guideUrl("/docs/kit"));
+      const thumbnail = page.locator(".shot .zoom:visible").first();
+      const viewer = page.locator("#lb");
+      await thumbnail.focus();
+      await page.keyboard.press("Enter");
+      await viewer.waitFor();
+      await viewer.locator("img").evaluate((img) => img.decode());
+      const big = await viewer
+        .locator("img")
         .evaluate((img) => img.getBoundingClientRect().width);
-      const small = await page
-        .locator(".shot .zoom:visible img")
-        .first()
+      const small = await thumbnail
+        .locator("img")
         .evaluate((img) => img.getBoundingClientRect().width);
       assert.ok(big >= small, `${label}: full size ${big} >= ${small}`);
       await page.screenshot({
         path: `${output}/${reduce ? "reduced-" : ""}${width}-lightbox.png`,
       });
+      await viewer.getByRole("button", { name: "Zoom" }).click();
+      assert.ok(
+        await viewer
+          .locator("img")
+          .evaluate((img) => img.width === img.naturalWidth),
+      );
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(400);
-      assert.equal(
-        await page.locator("#lb").evaluate((d) => d.open),
-        false,
-        `${label}: lightbox closes`,
+      await viewer.waitFor({ state: "hidden" });
+      assert.ok(
+        await thumbnail.evaluate((el) => el.matches(":focus")),
+        `${label}: thumbnail focus`,
       );
 
-      // The kit's Discord card answers in place.
-      await page.locator(".dc [data-answer]").first().scrollIntoViewIfNeeded();
       await page.locator(".dc [data-answer]").first().click();
-      await page.waitForTimeout(700);
       assert.equal(
         await page.locator('.dc [aria-pressed="true"]').count(),
         1,
         `${label}: answer saved`,
       );
 
-      // The sheet holds the guides list on a phone and tablet; the sidebar does from 900 up.
+      // The same navigation is a native popover on small screens.
       const open = page.locator("button.open");
+      const drawer = page.locator("#drawer");
+      const search = drawer.getByRole("searchbox");
       if (width < 900) {
-        assert.ok(await open.isVisible(), `${label}: Guides button`);
-        await open.click();
-        await page.waitForTimeout(500);
-        assert.ok(await page.locator("#drawer").evaluate((d) => d.open));
-        assert.equal(await open.getAttribute("aria-expanded"), "true");
+        await open.focus();
+        await page.keyboard.press("Enter");
+        await drawer.waitFor();
+        await page.keyboard.press("Tab");
+        assert.ok(
+          await search.evaluate((el) => el.matches(":focus")),
+          `${label}: search focus`,
+        );
+        await page.locator('button.open[aria-expanded="true"]').waitFor();
         await page.screenshot({
           path: `${output}/${reduce ? "reduced-" : ""}${width}-sheet.png`,
         });
         await page.keyboard.press("Escape");
-        await page.waitForTimeout(500);
-        assert.equal(
-          await page.locator("#drawer").evaluate((d) => d.open),
-          false,
-          `${label}: sheet closes`,
+        await drawer.waitFor({ state: "hidden" });
+        assert.ok(
+          await open.evaluate((el) => el.matches(":focus")),
+          `${label}: menu focus`,
         );
-        assert.equal(await open.getAttribute("aria-expanded"), "false");
+        await page.locator('button.open[aria-expanded="false"]').waitFor();
+        await open.click();
       } else {
         assert.equal(await open.isVisible(), false, `${label}: no sheet`);
-        assert.ok(await page.locator("aside.side").isVisible());
+        assert.ok(await drawer.isVisible());
       }
-
-      // A guide link lands on its page.
-      await page.goto(guideUrl("/docs/kit"), { waitUntil: "load" });
+      await search.click();
+      assert.ok(
+        await search.evaluate((el) => el.matches(":focus")),
+        `${label}: search clickable`,
+      );
+      await search.fill("unlisted guide");
+      await drawer.getByRole("button", { name: "Clear search" }).click();
+      assert.equal(await search.inputValue(), "");
+      await search.fill("sharpenui");
+      await drawer.getByRole("link", { name: "SharpenUI" }).click();
+      await page.waitForURL(guideUrl("/docs/development/sharpen-ui"));
+      assert.equal(await page.locator("h1").textContent(), "SharpenUI");
       await page
         .locator(`a[href="${guideLink("/docs")}"]:visible`)
         .first()
         .click();
       await page.waitForURL(guideUrl("/docs"));
-      await page.waitForTimeout(600);
       assert.equal(
         await page.locator("h1").textContent(),
         "Guides",
@@ -291,6 +350,51 @@ try {
           `guide artwork matches the homepage: ${scene}`,
         );
     }
+    await context.close();
+  }
+
+  // Smallest viewport, enlarged text and links that work with or without scripts.
+  for (const scripts of [true, false]) {
+    const context = await browser.newContext({
+      viewport: { width: 320, height: 720 },
+      javaScriptEnabled: scripts,
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    const enlarge = async () => {
+      const overflow = await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+        return document.documentElement.scrollWidth - innerWidth;
+      });
+      assert.ok(overflow <= 0, `${page.url()}: overflow at 200%`);
+    };
+    await page.goto(guideUrl("/docs/player/games"));
+    await enlarge();
+    await page.locator(".guide-heading .jump:visible").click();
+    const links = page.locator(".toc li a");
+    const section = links.nth(1);
+    const target = await section.getAttribute("href");
+    await section.click();
+    await page.locator(".toc").waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).hash, target);
+    assert.ok(
+      await page.locator(target).evaluate((el) => el.matches(":focus")),
+    );
+    await page.locator(".top .open:visible").click();
+    const drawer = page.locator("#drawer");
+    assert.ok(
+      await drawer
+        .getByRole("link", { name: "Sharpeners", exact: true })
+        .isVisible(),
+    );
+    if (scripts)
+      await drawer.getByRole("button", { name: "Development" }).click();
+    await drawer.getByRole("link", { name: "SharpenUI" }).click();
+    await page.waitForURL(guideUrl("/docs/development/sharpen-ui"));
+    await enlarge();
+    await page.screenshot({
+      path: `${output}/${scripts ? "reduced" : "noscript"}-320-double.png`,
+    });
     await context.close();
   }
 } finally {

@@ -1,5 +1,13 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import {
+  APP_ACCENT,
+  APP_NAMES,
+  APP_SNOW,
+  APP_THEME,
+  type AppId,
+  interfaceMarkPath,
+} from "../src/core/app-names";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
 import docs from "../web/generated/docs.json";
 import page from "../web/site/page.html?raw";
@@ -28,15 +36,20 @@ const sha = async (body: string) => {
   return `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`;
 };
 
-const rootVars = (css: string) => {
-  const block = /:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+const variables = (block: string) => {
   return Object.fromEntries(
-    [...block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [
+    [...block.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)].map((m) => [
       m[1],
       (m[2] ?? "").trim(),
     ]),
   );
 };
+
+const rootVars = (css: string) =>
+  variables(
+    /:root(?::where\(\[data-sharpen-ui\]\))?\s*\{([^}]*)\}/.exec(css)?.[1] ??
+      "",
+  );
 
 const fetchPage = async (path: string, base = origin) => {
   const response = await SELF.fetch(`${base}${path}`, { redirect: "manual" });
@@ -47,9 +60,10 @@ describe("the guides under /docs", () => {
   it("serves every page with its own hash policy and no leftover token", async () => {
     expect(paths).toContain("/docs");
     expect(paths).toContain("/docs/kit");
+    expect(paths).toContain("/docs/development/sharpen-ui");
     const hashes = docs.csp as Record<
       string,
-      { script: string; style: string }
+      { script: string; style: string; bundle?: string }
     >;
     expect(Object.keys(hashes).sort()).toEqual([...paths].sort());
     for (const path of paths) {
@@ -77,9 +91,43 @@ describe("the guides under /docs", () => {
           entry.startsWith(`${directive} `),
         );
         expect(allowed?.match(/'sha256-[^']+'/g), path).toEqual([hash]);
-        expect(allowed, path).not.toContain("'self'");
+        const sources =
+          tag === "script"
+            ? [
+                hash,
+                hashes[path]?.bundle,
+                "https://static.cloudflareinsights.com",
+              ]
+            : [hash];
+        expect(allowed, path).toBe(
+          [directive, ...sources].filter(Boolean).join(" "),
+        );
       }
       expect(policy.match(/'sha256-[^']+'/g), path).toHaveLength(2);
+      const external = [
+        ...html.matchAll(
+          /<script [^>]*src="([^"]+)" integrity="([^"]+)"[^>]*>/g,
+        ),
+      ];
+      const admitted = policy.match(/'sha384-[^']+'/g) ?? [];
+      if (path === "/docs/development/sharpen-ui") {
+        expect(external).toHaveLength(1);
+        expect(external[0]?.[1]).toMatch(
+          /^\/assets\/[a-z0-9-]+-[0-9a-f]{8}\.js$/,
+        );
+        expect(external[0]?.[2]).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
+        expect(hashes[path]?.bundle).toBe(`'${external[0]?.[2]}'`);
+        expect(admitted).toEqual([hashes[path]?.bundle]);
+      } else {
+        expect(external).toHaveLength(0);
+        expect(admitted).toEqual([]);
+        expect(hashes[path]?.bundle).toBeUndefined();
+      }
+      expect(html.match(/<script[ >]/g), path).toHaveLength(
+        1 + external.length,
+      );
+      expect(html.match(/<style[ >]/g), path).toHaveLength(1);
+      expect(policy, path).not.toContain("'unsafe-eval'");
       for (const part of directives) {
         if (!part.startsWith("style-src-attr"))
           expect(part, path).not.toContain("'unsafe-inline'");
@@ -127,6 +175,10 @@ describe("the guides under /docs", () => {
           expect(images, `${path} -> ${href}`).toContain(target);
           continue;
         }
+        if (Object.hasOwn(docs.files, target) || docs.archive.path === target) {
+          expect(hash).toBeUndefined();
+          continue;
+        }
         const linked = target === "" ? path : target;
         expect(pages[linked], `${path} -> ${href}`).toBeDefined();
         if (hash)
@@ -160,14 +212,111 @@ describe("the guides under /docs", () => {
     expect(pages["/docs"]).not.toContain('href="/docs/kit"');
   });
 
-  it("serves the marketing page's tokens, value for value", () => {
+  it("uses the launcher colors and interface marks across the guides", () => {
+    for (const [path, html] of Object.entries(pages)) {
+      const guide = rootVars(html);
+      expect(guide["--ground"], path).toBe(APP_THEME);
+      expect(guide["--snow"], path).toBe(APP_SNOW);
+      expect(guide["--accent"], path).toBe(APP_ACCENT);
+      expect(html).toContain("data-sharpen-ui");
+      expect(html).toContain(`name="theme-color" content="${APP_THEME}"`);
+      expect(html).toContain(`src="${interfaceMarkPath("launcher", "snow")}"`);
+      expect(html).toContain('href="/app-icons/launcher/favicon.svg"');
+      expect(html).toContain('href="/fonts/archivo-latin.woff2"');
+      expect(html).toContain('href="/fonts/inter-latin.woff2"');
+      expect(html).not.toContain('href="/brand/four-favicon-32.svg"');
+    }
+    for (const path of ["/docs", "/docs/start/apps"])
+      for (const app of Object.keys(APP_NAMES) as AppId[])
+        expect(pages[path]).toContain(
+          `src="${interfaceMarkPath(app, "snow")}"`,
+        );
+  });
+
+  it("keeps the original homepage styles scoped to the shared scenes", () => {
     const site = rootVars(page);
-    const guides = rootVars(
-      /<style>([\s\S]*?)<\/style>/.exec(pages["/docs"] ?? "")?.[1] ?? "",
+    const kit = pages["/docs/kit"] ?? "";
+    const artwork = variables(
+      [...kit.matchAll(/\.scene\{(--[^}]*)\}/g)]
+        .map((match) => match[1])
+        .join(";"),
     );
     expect(Object.keys(site).length).toBeGreaterThan(5);
     for (const [name, value] of Object.entries(site))
-      expect(guides[name], name).toBe(value);
+      expect(artwork[name], name).toBe(value);
+    expect(rootVars(kit)["--font-jersey"]).not.toBe(site["--font-jersey"]);
+  });
+
+  it("publishes the component guide, source docs and package only at Guide addresses", async () => {
+    const base = "https://docs.sharpen.here";
+    const guide = "/docs/development/sharpen-ui";
+    expect(docs.index).toContain(guide);
+    const files = Object.keys(docs.files);
+    for (const resource of [
+      "/docs/llms.txt",
+      "/docs/development/AGENTS.md",
+      `${guide}.md`,
+    ])
+      expect(files).toContain(resource);
+    for (const host of [base, "http://docs.sharpen.localhost:8787", origin]) {
+      const url = (path: string) => new URL(publicUrl(path, host), host).href;
+      const html = await (await SELF.fetch(url(guide))).text();
+      expect(html).toContain(`href="${publicUrl(`${guide}.md`, host)}"`);
+      for (const path of files) {
+        expect(docs.index).not.toContain(path);
+        const response = await SELF.fetch(url(path));
+        expect(response.status, path).toBe(200);
+        const mime = path.endsWith(".md") ? "text/markdown" : "text/plain";
+        expect(response.headers.get("Content-Type")).toBe(
+          `${mime}; charset=utf-8`,
+        );
+        const contents = await response.text();
+        expect(contents.trim()).toBeTruthy();
+        expect(contents).not.toMatch(/<!DOCTYPE html>/i);
+        if (path === "/docs/llms.txt")
+          for (const target of [
+            guide,
+            `${guide}.md`,
+            "/docs/development/AGENTS.md",
+            docs.archive.path,
+          ])
+            expect(contents).toContain(`(${url(target)})`);
+        if (host === base)
+          expect(contents).toBe((docs.files as Record<string, string>)[path]);
+        else expect(contents).not.toContain(`${base}/`);
+      }
+      expect(html).toContain(`href="${publicUrl(docs.archive.path, host)}"`);
+    }
+    const pkg = await SELF.fetch(new URL(publicUrl(docs.archive.path, base)));
+    expect(pkg.status).toBe(200);
+    expect(pkg.headers.get("Content-Type")).toBe("application/gzip");
+    expect(pkg.headers.get("Content-Disposition")).toBe(
+      `attachment; filename="${docs.archive.name}"`,
+    );
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      await pkg.arrayBuffer(),
+    );
+    const encoded = btoa(String.fromCharCode(...new Uint8Array(digest)));
+    expect(pkg.headers.get("Content-Digest")).toBe(`sha-256=:${encoded}:`);
+    expect(encoded).toBe(docs.archive.digest);
+    for (const path of [...files, docs.archive.path]) {
+      expect(docs.index).not.toContain(path);
+      const clean = new URL(publicUrl(path, base)).pathname;
+      for (const other of [
+        "https://sharpen.here",
+        "https://stride.sharpen.here",
+      ]) {
+        const { response } = await fetchPage(clean, other);
+        expect(response.status, path).toBe(404);
+        const old = await fetchPage(path, other);
+        expect(old.response.status).toBe(301);
+        expect(old.response.headers.get("Location")).toBe(
+          publicUrl(path, base),
+        );
+      }
+    }
+    expect(outbound).not.toHaveBeenCalled();
   });
 
   it("never explains how Hone works", () => {

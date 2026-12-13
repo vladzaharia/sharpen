@@ -5,12 +5,40 @@ import { CANONICAL_ORIGIN } from "./origin";
 const attr = (value: string) =>
   value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
-/** The hashes of the one inline style and one inline script of the guide at `path`, or null when there is none. */
-export function docsHashes(
-  path: string,
-): { script: string; style: string } | null {
-  const csp: Record<string, { script: string; style: string }> = docs.csp;
+type Hashes = { script: string; style: string; bundle?: string };
+
+/** The optional extra script is the verified example bundle on that guide only. */
+export function docsHashes(path: string): Hashes | null {
+  const csp: Record<string, Hashes> = docs.csp;
   return Object.hasOwn(csp, path) ? (csp[path] ?? null) : null;
+}
+
+/** Expose only the resources packaged with the component guide, on its own host. */
+export function docsResource(path: string, origin: string): Response | null {
+  const { archive } = docs;
+  if (path === archive.path) {
+    const bytes = Uint8Array.from(atob(archive.content), (char) =>
+      char.charCodeAt(0),
+    );
+    return new Response(bytes, {
+      headers: {
+        "Content-Type": "application/gzip",
+        "Content-Disposition": `attachment; filename="${archive.name}"`,
+        "Content-Digest": `sha-256=:${archive.digest}:`,
+      },
+    });
+  }
+  const files: Record<string, string> = docs.files;
+  const file = Object.hasOwn(files, path) ? files[path] : undefined;
+  if (file === undefined) return null;
+  const content = file.replaceAll(
+    publicUrl("/docs", CANONICAL_ORIGIN),
+    new URL(publicUrl("/docs/", origin), origin).href,
+  );
+  const type = path.endsWith(".md") ? "text/markdown" : "text/plain";
+  return new Response(content, {
+    headers: { "Content-Type": `${type}; charset=utf-8` },
+  });
 }
 
 /** Fill a guide’s public install and sign-in links for the requesting origin. */
