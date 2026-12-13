@@ -10,6 +10,7 @@ import {
 const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 export const palette = source("palette.css");
 const paperStyles = source("scenes.css");
+const jerseyStyles = source("jersey.css");
 const editionStyles = source("editions.css");
 const mark = source("../../assets/brand/four-reverse.svg").replace(
   /<\?xml[^>]*>/,
@@ -55,6 +56,7 @@ export function homepage(source, edition) {
           ? scenes.find((scene) => scene.key === key).rinkside.copy
           : original,
     )
+    .replace("/* jersey styles */", () => jerseyStyles)
     .replace("/* bench styles */", () => (remake ? "" : benchStyles))
     .replace("/* rinkside styles */", () => rinkStyles)
     .replace("<body>", remake ? '<body class="rinkside-edition">' : "<body>")
@@ -74,7 +76,7 @@ function page(title, bodyClass, content) {
 <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/launcher/180.png">
 <link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<style>${palette}\n${editionStyles}\n${paperStyles}\n${review ? rinkStyles : ""}</style></head>
+<style>${palette}\n${editionStyles}\n${jerseyStyles}\n${paperStyles}\n${review ? rinkStyles : ""}</style></head>
 <body class="${bodyClass}"><a class="skip" href="#main">Skip to content</a>
 <header class="mastbar"><div class="shell"><a class="brandmark" href="/" aria-label="Sharpen homepage"><span aria-hidden="true">${mark}</span>Sharpen</a>
 <nav aria-label="Main navigation">${review ? '<a href="/motion/current">Current homepage</a>' : '<a href="/signin">Sign in</a><a class="primary" href="{{install}}">Add to Discord</a>'}</nav></div></header>

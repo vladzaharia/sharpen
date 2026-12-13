@@ -1096,15 +1096,9 @@ for (const theme of ["dark", "light"])
         undefined,
         theme,
       );
-      for (const dpi of [150, 300]) {
+      for (const dpi of [150, 203, 300]) {
         const png = new Resvg(svg, {
           fitTo: { mode: "height", value: Math.round(height * dpi) },
-          font: {
-            fontFiles: [
-              new URL("../assets/fonts/Jersey93.ttf", import.meta.url).pathname,
-            ],
-            loadSystemFonts: true,
-          },
         }).render();
         const result = jsQR(
           new Uint8ClampedArray(png.pixels),
@@ -6680,7 +6674,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(labelSize("compact"), [31.75, 31.75]);
   console.log(
-    "Profiles: 3 widths, assignment, hollow warning, scanner upload, 18 print decodes passed.",
+    "Profiles: 3 widths, assignment, hollow warning, scanner upload, all print sizes decoded.",
   );
 } finally {
   await browser.close();
