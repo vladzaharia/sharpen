@@ -517,6 +517,19 @@ describe("coach card placement", () => {
       expect(cue.top + 95).toBeLessThanOrEqual(frame.top + frame.height - 12);
     }
   });
+  it("stacks a card beside a wide search field between fixed bars", () => {
+    for (const left of [26, 338]) {
+      const frame = { left: 0, top: 69, width: 667, height: 202 };
+      const field = { left, top: 128, width: 303, height: 58 };
+      const cue = placeCard(frame, field, 177, 462, { across: true });
+      expect(cue.side).toBe(left === 26 ? "right" : "left");
+      expect(cue.maxHeight).toBeUndefined();
+      expect(cue.top).toBeGreaterThanOrEqual(frame.top + 12);
+      expect(cue.top + 177).toBeLessThanOrEqual(frame.top + frame.height - 12);
+      expect(cue.width).toBeGreaterThanOrEqual(300);
+      expect(cue.width).toBeLessThan(380);
+    }
+  });
   it("leaves fields and Save visible beside a desktop form and above a phone sheet", () => {
     const desktop = placeCard(
       { left: 0, top: 0, width: 1440, height: 900 },
