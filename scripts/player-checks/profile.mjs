@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fixtureMedia } from "../browser-media.mjs";
+import { assertStyleOrder, fixtureMedia } from "../browser-media.mjs";
 import {
   game,
   guildId,
@@ -307,6 +307,7 @@ export default async function ({ browser, origin, output }) {
         await page.getByRole("heading", { name: "Kim Lee" }).waitFor();
         await page.getByRole("button", { name: "Edit" }).waitFor();
         await page.getByText("Wing, center", { exact: true }).waitFor();
+        await assertStyleOrder(page, "player");
         const details = page.getByRole("complementary", {
           name: "Player details",
         });
@@ -510,6 +511,8 @@ export default async function ({ browser, origin, output }) {
   });
   await page.getByRole("link", { name: "Settings" }).click();
   await page.waitForURL(/\/apps\/player\/settings/);
+  await page.getByRole("button", { name: "Edit positions" }).waitFor();
+  await assertStyleOrder(page, "profile-form");
   await page.goBack();
   await page
     .locator(".profile-last")

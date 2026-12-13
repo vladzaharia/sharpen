@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { assertLayerFits } from "./browser-media.mjs";
+import { assertLayerFits, assertStyleOrder } from "./browser-media.mjs";
 
 /** The signed-in viewer, person being edited and read grants can all change independently. */
 export async function checkProfileEditors({
@@ -119,6 +119,8 @@ export async function checkProfileEditors({
     );
     await identity.getByRole("heading", { name: target.person.name }).waitFor();
     await work.waitFor();
+    await assertStyleOrder(page, "staff-profile");
+    await assertStyleOrder(page, "work");
     await editPhone.waitFor();
     await edit.click();
     const dialog = page.getByRole("dialog", { name: "Edit profile" });
