@@ -406,11 +406,15 @@ describe("the guides under /docs", () => {
 
   it("does not pass off a missing asset or HTML fallback as a download", async () => {
     const fetchAsset = vi.spyOn(env.ASSETS, "fetch");
-    fetchAsset.mockResolvedValueOnce(new Response(null, { status: 404 }));
-    fetchAsset.mockResolvedValueOnce(
-      new Response("<!doctype html>", {
-        headers: { "Content-Type": "text/html; charset=utf-8" },
-      }),
+    // Workerd binds a response stream to the request that created it.
+    fetchAsset.mockImplementationOnce(
+      async () => new Response(null, { status: 404 }),
+    );
+    fetchAsset.mockImplementationOnce(
+      async () =>
+        new Response("<!doctype html>", {
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        }),
     );
     for (const { path } of [docs.starter, docs.archive]) {
       const { response } = await fetchPage(path);
