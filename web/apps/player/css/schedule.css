@@ -333,10 +333,25 @@
   .sched-behind {
     grid-column: 1 / -1;
   }
+  /* Give seven 44px days priority over gutters, up to the safe edges. */
+  @container month (width < 326px) {
+    .sched-cal__grid,
+    .sched-cal__week {
+      --left: env(safe-area-inset-left);
+      --right: env(safe-area-inset-right);
+      --edge: max(0px, (100dvw - var(--left) - var(--right) - 308px) / 2);
+      column-gap: max(0px, (100cqi - 308px) / 6);
+      margin-inline-start: min(0px, var(--edge) + var(--left) - var(--pad));
+      margin-inline-end: min(0px, var(--edge) + var(--right) - var(--pad));
+    }
+    .sched-cell:focus-visible {
+      outline-offset: -2px;
+    }
+  }
   @container month (width < 17rem) {
     .sched-cal__grid,
     .sched-cal__week {
-      gap: 1px;
+      row-gap: 1px;
     }
     .sched-cell {
       font-size: min(var(--text-action), 9.5cqi);
