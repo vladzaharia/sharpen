@@ -12,6 +12,7 @@ import { check as display } from "./sharpen-ui/display.mjs";
 import { check as fields } from "./sharpen-ui/fields.mjs";
 import { check as hockey } from "./sharpen-ui/hockey.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
+import { check as media } from "./sharpen-ui/media.mjs";
 import { check as navigation } from "./sharpen-ui/navigation.mjs";
 import { check as overlays } from "./sharpen-ui/overlays.mjs";
 import { check as selection } from "./sharpen-ui/selection.mjs";
@@ -28,6 +29,7 @@ const checks = {
   overlays,
   display,
   typography,
+  media,
   hockey,
 };
 const requested = new Set(process.argv.slice(2));
