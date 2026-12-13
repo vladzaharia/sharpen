@@ -4787,18 +4787,25 @@ try {
       name: "Current hollow",
       exact: true,
     });
-    const preferredBox = await preferredField.boundingBox();
-    const currentBox = await currentField.boundingBox();
-    assert.equal(preferredBox.y, currentBox.y);
-    assert.ok(currentBox.x >= preferredBox.x + preferredBox.width);
+    // A resize can move the whole sheet between two boundingBox calls.
+    async function assertHollowsAligned() {
+      const boxes = await preferredField
+        .or(currentField)
+        .evaluateAll((fields) =>
+          fields.map((field) => field.getBoundingClientRect().toJSON()),
+        );
+      assert.equal(boxes.length, 2);
+      const [preferredBox, currentBox] = boxes;
+      assert.equal(preferredBox.y, currentBox.y);
+      assert.ok(currentBox.x >= preferredBox.x + preferredBox.width);
+    }
+    await currentField.waitFor();
+    await assertHollowsAligned();
     assert.equal(await preferredField.getAttribute("aria-required"), "false");
     assert.equal(await currentField.getAttribute("aria-required"), "false");
     if (device === "phone") {
       await page.setViewportSize({ width: 320, height: 568 });
-      assert.equal(
-        (await preferredField.boundingBox()).y,
-        (await currentField.boundingBox()).y,
-      );
+      await assertHollowsAligned();
       await screenshot("small-scan-booking");
       await page.setViewportSize({ width, height });
     }
@@ -5363,7 +5370,7 @@ try {
               level: 1,
               exact: true,
             })
-          : page.getByRole("heading", { name: "Games", level: 3, exact: true });
+          : page.getByRole("heading", { name: "Games", level: 2, exact: true });
       await destination.waitFor();
     }
     await screenshot("captain-gameday");
