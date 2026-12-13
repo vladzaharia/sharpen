@@ -3437,42 +3437,6 @@
   }
 }
 
-/* people: the directory and the person's header (DB8) */
-@layer features {
-  .directory-search {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-sm) var(--space);
-    min-inline-size: 0;
-  }
-  .directory-search .filter-bar {
-    flex: 1 1 12rem;
-    margin: 0;
-    min-inline-size: 0;
-  }
-  .directory-count {
-    min-inline-size: min(100%, 4.8rem);
-    font-variant-numeric: tabular-nums;
-    color: var(--muted);
-    font-weight: var(--label-weight);
-    font-size: var(--text-sm);
-  }
-  .people {
-    display: grid;
-    align-content: start;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-  }
-  .people-line .list-row__badge {
-    pointer-events: none;
-  }
-  .people > .empty {
-    justify-content: start;
-    gap: var(--space);
-  }
-}
-
 /* sessions and labels: rows follow the people row (DB11) */
 @layer features {
   .session-actions {
@@ -3958,14 +3922,9 @@
 
 /* list standard: teams, people, team (DB21) */
 @layer features {
-  .team-line .list-row__name,
-  .people-line .list-row__name {
+  .team-line .list-row__name {
     overflow: visible;
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-  .people-line .list-row__badge {
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
 }

@@ -1,0 +1,106 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  .office-directory {
+    container: office-directory / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--space);
+    inline-size: min(100%, 59rem);
+    justify-self: center;
+  }
+  .office-directory > :is(.page-heading, .filter-bar) {
+    margin: 0;
+  }
+  .page-heading > h1:has(.roster-count) {
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+  @container office-directory (inline-size < 20rem) {
+    .office-directory .page-heading > h1 {
+      font-size: var(--text-xl);
+    }
+  }
+  .roster-count {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    order: 1;
+  }
+  .roster-count:empty {
+    display: none;
+  }
+  .office-directory > .list-rows:has(.list-row + .list-row) {
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    overflow: clip;
+  }
+  .office-directory > .empty {
+    justify-content: flex-start;
+    gap: var(--space);
+  }
+  .office-directory .pagination {
+    justify-content: center;
+    gap: var(--space);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .people-line .list-row__badge {
+    pointer-events: none;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .person-team,
+  .person-number,
+  .person-alias,
+  .person-date,
+  .people-line .list-row__meta:has(.person-summary:empty) {
+    display: none;
+  }
+  @container list-rows (18rem <= inline-size <= 34rem) {
+    .office-directory .list-rows > ul {
+      grid-template-columns: minmax(32px, max-content) minmax(0, 1fr) auto 22px;
+    }
+    .people-line .list-row__end {
+      display: contents;
+    }
+    .people-line .list-row__badge {
+      justify-content: end;
+    }
+    .people-line .list-row__last {
+      grid-column: -2;
+    }
+  }
+  @container list-rows (inline-size > 34rem) {
+    .people-line .list-row__text {
+      grid-template-columns: minmax(0, 1fr) minmax(9rem, 40%);
+      align-items: center;
+      gap: var(--space);
+    }
+    .person-summary {
+      display: none;
+    }
+    .person-team {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      font-size: var(--text-action);
+      color: var(--ink);
+    }
+    .person-number,
+    .person-date {
+      display: inline;
+      color: var(--muted);
+      font-weight: var(--weight-regular);
+    }
+    .person-alias {
+      display: block;
+      color: var(--muted);
+      font-weight: var(--weight-regular);
+      font-size: var(--text-sm);
+      margin-block-start: 2px;
+    }
+  }
+}
