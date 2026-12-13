@@ -425,6 +425,29 @@ describe("tour checks", () => {
       'tour demo step 6: no data-tour="requests-list" on /hollows in the web source',
     ]);
   });
+  it("keeps server settings in Front Office and limited to administrators", () => {
+    const server = {
+      ...DEMO_TOUR,
+      module: "server",
+      ranks: ["administrator"],
+    } as const;
+    const viewer = {
+      modules: new Set<string>(),
+      ranks: new Set(["administrator", "manager"] as const),
+    };
+    expect(tourProblems([server], anchors, pages)).toEqual([]);
+    expect(toursFor([server], viewer)).toEqual([server]);
+    for (const invalid of [
+      { ...server, surface: "player" },
+      { ...server, ranks: ["administrator", "manager"] },
+      { ...server, requires: ["team"] },
+    ] satisfies TourDescriptor[]) {
+      expect(tourProblems([invalid], anchors, pages)).toContain(
+        "tour demo: server tours require Front Office administrator access only",
+      );
+      expect(toursFor([invalid], viewer)).toEqual([]);
+    }
+  });
   it("fails an unknown module, rank or page, bad copy and a duplicate id", () => {
     const bad = {
       ...DEMO_TOUR,
@@ -862,5 +885,17 @@ describe("/api/tours", () => {
       "manage",
       "sharpen",
     ]);
+    const off = { on: false, at: 0, by: "test" };
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("modules", {
+        team: off,
+        sharpening: off,
+        "stick-puck": off,
+      }),
+    );
+    fixtures.push(fixture("access", "server", ["administrator"]));
+    expect(await offered(person([], "32"))).toEqual(["access"]);
+    expect(await offered(person([managerRole]))).toEqual([]);
+    expect(await offered(person([]))).toEqual([]);
   });
 });
