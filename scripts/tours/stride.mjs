@@ -90,7 +90,14 @@ export async function stride({
     await button(cue, "Next").click();
     await checkCue(page, "player-messages", "2 of 4");
     await shot("messages");
-    await target(page, "player-messages").click();
+    await button(cue, "Focus").click();
+    assert.equal(
+      await target(page, "player-messages").evaluate(
+        (el) => el === document.activeElement,
+      ),
+      true,
+    );
+    await page.keyboard.press("Enter");
     await checkCue(page, "player-reminders", "3 of 4");
     await shot("reminders");
     await button(cue, "Next").click();
@@ -130,6 +137,46 @@ export async function stride({
         ["done", 3],
       ],
     );
+    if (width === 390) {
+      // Replay from another page must use the actual Profile destination.
+      await page.goto(playerUrl(origin, "/games"));
+      await chooseTour(page, "Set reminders");
+      await checkCue(page, "player-settings-link", "1 of 4");
+      assert.equal(new URL(page.url()).pathname, "/apps/player/profile");
+      await page.keyboard.press("Escape");
+      await coach(page).waitFor({ state: "detached" });
+      await page.waitForFunction(() =>
+        document.activeElement?.matches(".app-switcher .app-wordmark"),
+      );
+      assert.equal(state.progress.strideMessages.status, "done");
+      state.refuse = true;
+      const refused = page.waitForResponse(
+        (response) =>
+          response.url().includes("/api/tours") && response.status() === 403,
+      );
+      await page.reload();
+      await refused;
+      assert.equal(await coach(page).count(), 0);
+      assert.equal(await offer(page).count(), 0);
+      const again = page.waitForResponse(
+        (response) =>
+          response.url().includes("/api/tours") && response.status() === 403,
+      );
+      await page.locator(".app-switcher .app-wordmark").click();
+      await page.getByRole("dialog", { name: "Switch apps" }).waitFor();
+      await again;
+      assert.equal(await button(page, "Tours").count(), 0);
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("dialog", { name: "Switch apps" })
+        .waitFor({ state: "detached" });
+      state.refuse = false;
+      await target(page, "player-settings-link").waitFor();
+      await chooseTour(page, "Set reminders");
+      await checkCue(page, "player-settings-link", "1 of 4");
+      await button(cue, "Close tour").click();
+      await coach(page).waitFor({ state: "detached" });
+    }
     assert.deepEqual(errors, []);
     assert.deepEqual(player.actions, []);
   } catch (error) {

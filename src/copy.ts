@@ -521,6 +521,7 @@ export const TOUR_COPY = {
   next: "Next",
   done: "Done",
   skip: "Skip",
+  focus: "Focus",
   close: "Close tour",
   button: "Tours",
   start: "Start tour",

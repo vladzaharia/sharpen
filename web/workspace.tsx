@@ -968,7 +968,7 @@ function Tours({
   };
   return (
     <TourProvider
-      key={surface}
+      key={JSON.stringify([surface, guild, viewer])}
       guild={guild}
       viewer={viewer}
       surface={surface}

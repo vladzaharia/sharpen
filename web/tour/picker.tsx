@@ -49,7 +49,7 @@ const icons: Record<string, LucideIcon> = {
   "gameday-captain": Trophy,
 };
 
-export function TourPicker({
+export default function TourPicker({
   app,
   anchor,
   items,

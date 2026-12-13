@@ -88,6 +88,12 @@ function reveal(anchor: HTMLElement) {
 const focusable =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const actionOf = (anchor: HTMLElement | null | undefined) =>
+  anchor?.matches(focusable)
+    ? anchor
+    : (anchor?.querySelector<HTMLElement>(focusable) ??
+      anchor?.closest("label")?.control);
+
 const sameBox = (a: Box | null, b: Box | null) =>
   a === b ||
   Boolean(
@@ -134,6 +140,7 @@ export default function TourEngine({
   const [host, setHost] = useState<Element | null>(null);
   const card = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const copy = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
   const focusedStep = useRef(-1);
@@ -181,10 +188,7 @@ export default function TourEngine({
       // made focusable.
       const anchor = anchorOf(before.tour, before.index);
       const inDialog = anchor?.closest(DIALOG);
-      const local = anchor?.matches(focusable)
-        ? anchor
-        : (anchor?.querySelector(focusable) ??
-          anchor?.closest("label")?.control);
+      const local = actionOf(anchor);
       const from =
         (inDialog || state.outcome === "done") && local
           ? local
@@ -408,7 +412,10 @@ export default function TourEngine({
         layer: round(layer.current.getBoundingClientRect()),
         height:
           card.current.offsetHeight +
-          Math.max(0, card.current.scrollHeight - card.current.clientHeight),
+          Math.max(0, card.current.scrollHeight - card.current.clientHeight) +
+          (copy.current
+            ? Math.max(0, copy.current.scrollHeight - copy.current.clientHeight)
+            : 0),
       };
       if (
         previous &&
@@ -453,6 +460,7 @@ export default function TourEngine({
       return;
     focusedStep.current = state.index;
     if (card.current) card.current.scrollTop = 0;
+    if (copy.current) copy.current.scrollTop = 0;
     heading.current?.focus({ preventScroll: true });
   }, [place, state.phase, state.hidden, state.index]);
 
@@ -506,6 +514,9 @@ export default function TourEngine({
           aria-busy={busy || undefined}
           aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
           data-anchor={view.step.anchor}
+          data-limited={
+            place?.maxHeight && place.maxHeight >= 180 ? "" : undefined
+          }
           aria-describedby={view.step.body ? bodyId : undefined}
           data-side={place?.side}
           style={cardStyle}
@@ -513,19 +524,21 @@ export default function TourEngine({
           {place?.arrow !== undefined && (
             <i className="coach-arrow" style={{ left: place.arrow }} />
           )}
-          <header className="coach-heading">
-            <h2 id={titleId} ref={heading} tabIndex={-1}>
-              {view.step.title}
-            </h2>
-            <IconButton
-              label={TOUR_COPY.close}
-              variant="quiet"
-              onClick={() => dispatch({ type: "close" })}
-            >
-              <X size={16} aria-hidden />
-            </IconButton>
-          </header>
-          {view.step.body && <p id={bodyId}>{view.step.body}</p>}
+          <div className="coach-copy" ref={copy}>
+            <header className="coach-heading">
+              <h2 id={titleId} ref={heading} tabIndex={-1}>
+                {view.step.title}
+              </h2>
+              <IconButton
+                label={TOUR_COPY.close}
+                variant="quiet"
+                onClick={() => dispatch({ type: "close" })}
+              >
+                <X size={16} aria-hidden />
+              </IconButton>
+            </header>
+            {view.step.body && <p id={bodyId}>{view.step.body}</p>}
+          </div>
           <footer className="coach-footer">
             {of > 1 && (
               <span id={positionId} className="coach-position">
@@ -545,18 +558,20 @@ export default function TourEngine({
               </Button>
             )}
             {view.step.kind === "do" ? (
-              // The person uses the highlighted control itself; the card repeats none of it.
+              // Move only keyboard focus. A person always activates their
+              // control themselves, including when it opens a real dialog.
               <Button
                 variant="quiet"
                 disabled={busy}
-                onClick={() =>
-                  dispatch({
-                    type:
-                      tour.overview || tour.id === "demo" ? "skip" : "close",
-                  })
-                }
+                onClick={() => {
+                  if (tour.overview) dispatch({ type: "skip" });
+                  else
+                    actionOf(anchorOf(tour, state.index))?.focus({
+                      preventScroll: true,
+                    });
+                }}
               >
-                {TOUR_COPY.skip}
+                {tour.overview ? TOUR_COPY.skip : TOUR_COPY.focus}
               </Button>
             ) : (
               <Button

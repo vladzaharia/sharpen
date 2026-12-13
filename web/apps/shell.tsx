@@ -12,8 +12,10 @@ import {
   Compass,
 } from "lucide-react";
 import {
+  lazy,
   type ReactNode,
   type RefObject,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -36,7 +38,6 @@ import { accessLost } from "../query-client";
 import type { playerPaths } from "../routes";
 import { type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
-import { TourPicker } from "../tour/picker";
 import { Button, Empty, Failure, Pending, Sheet } from "../ui";
 import {
   MembershipActions,
@@ -54,6 +55,8 @@ import {
 } from "./directory";
 import { ServerChoice, ServerLabel } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
+
+const TourPicker = lazy(() => import("../tour/picker"));
 
 export type GameBack = {
   label?: string;
@@ -351,16 +354,18 @@ function AppChooser({
         {club && <ClubProfileLink club={club} dismiss={dismiss} />}
       </div>
       {toursOpen && canTour && tours && (
-        <TourPicker
-          app={app}
-          anchor={tourTrigger}
-          items={tours.items}
-          close={dismiss}
-          start={(tour) => {
-            tours.start(tour);
-            router.history.go(-2);
-          }}
-        />
+        <Suspense fallback={null}>
+          <TourPicker
+            app={app}
+            anchor={tourTrigger}
+            items={tours.items}
+            close={dismiss}
+            start={(tour) => {
+              tours.start(tour);
+              router.history.go(-2);
+            }}
+          />
+        </Suspense>
       )}
     </ChoiceDialog>
   );

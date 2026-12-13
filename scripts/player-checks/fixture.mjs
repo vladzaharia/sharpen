@@ -1519,10 +1519,22 @@ export async function mockPlayer(page, origin, initial = {}) {
         },
       });
     }
+    if (path === "/api/tours" && route.request().method() === "GET")
+      return route.fulfill({
+        json: { progress: {}, available: [], csrf: "csrf" },
+      });
     if (path === "/api/apps")
       return route.fulfill({
         json: {
-          apps: state.apps ?? [{ id: "player", servers: [{ guildId }] }],
+          apps: state.apps ?? [
+            {
+              id: "player",
+              route: "/apps/player",
+              servers: [
+                { guildId, name: "Ice Owls", icon: serverIcon, context: "" },
+              ],
+            },
+          ],
         },
       });
     if (path === "/api/player/me")

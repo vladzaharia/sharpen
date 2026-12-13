@@ -6,13 +6,16 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { ModuleId } from "../../src/core/module-registry";
 import {
   DEMO_TOUR,
+  fixedPage,
   mergeProgress,
   resumeStep,
   TOUR_DEMO_FLAG,
@@ -161,6 +164,7 @@ export function TourProvider({
   const [team, setTeam] = useState<string>();
   const [plans, setPlans] = useState<Record<string, TourPlan>>({});
   const [running, setRunning] = useState<Running | null>(null);
+  const [requested, request] = useState<Running | null>(null);
   const [handled, setHandled] = useState("");
   const demo = !surface && demoOn();
   const bindings = useMemo(
@@ -214,7 +218,7 @@ export function TourProvider({
   const enabled =
     local.length > 0 &&
     (product !== "gameday" || !!team) &&
-    (!!chooser || !!running || visible.size > 0 || demo);
+    (!!chooser || !!requested || !!running || visible.size > 0 || demo);
   const query = useQuery({
     queryKey: key,
     queryFn: ({ signal }) =>
@@ -227,13 +231,28 @@ export function TourProvider({
     staleTime: 60_000,
     retry: false,
   });
+  // An unavailable tour service stays silent. Recheck it once on the next
+  // deliberate visit to the switcher, including after a refused save.
+  const choosing = useRef(false);
+  useEffect(() => {
+    if (
+      chooser &&
+      !choosing.current &&
+      enabled &&
+      !query.isFetching &&
+      (query.isError || client.getQueryState(key)?.isInvalidated)
+    ) {
+      void query.refetch();
+    }
+    choosing.current = !!chooser;
+  });
   const data = query.isSuccess ? query.data : undefined;
   const jobs = data
     ? local.filter((t) => demo || data.available.includes(t.id))
     : [];
   const items = jobs.filter((tour) => canEnter(tour, location, visible));
   const due =
-    !chooser && !silent && !running && data && handled !== context
+    !chooser && !silent && !requested && !running && data && handled !== context
       ? offerFor(jobs, plans, registry, data.progress, location, visible)
       : undefined;
   const activePlan = running ? plans[running.tour.id] : undefined;
@@ -248,7 +267,7 @@ export function TourProvider({
           !jobs.some((tour) => tour.id === running.tour.id))) ||
       query.isError);
 
-  function begin(tour: TourDescriptor, at?: number) {
+  function choose(tour: TourDescriptor) {
     // Manual replay on an active task may continue at an already visible
     // step, including during a live view with all invitations suppressed.
     const stored = data?.progress[tour.id];
@@ -262,14 +281,82 @@ export function TourProvider({
         ? tour.steps.indexOf(previous)
         : -1;
     setHandled(context);
-    setRunning({
+    setRunning(null);
+    request({
       tour,
-      at: at ?? Math.max(0, resume),
+      at: Math.max(0, resume),
       team,
       subject: plans[tour.id]?.subject,
       scope: data?.scope,
     });
   }
+  function begin(tour: TourDescriptor, at: number) {
+    setHandled(context);
+    setRunning({
+      tour,
+      at,
+      team,
+      subject: plans[tour.id]?.subject,
+      scope: data?.scope,
+    });
+  }
+
+  // Let both levels of the chooser close first. A destination may have a
+  // shorter plan (for example, a reservation already made). Use that page's
+  // actual controls and count, never a snapshot from the previous page.
+  const arrive = useEffectEvent((choice: Running) => {
+    const first = choice.tour.steps[choice.at];
+    const job = jobs.find((item) => item.id === choice.tour.id);
+    if (
+      !first ||
+      query.isError ||
+      !matches(first, location) ||
+      (team && choice.team !== team) ||
+      (data && (choice.scope !== data.scope || (!job && plans[choice.tour.id])))
+    )
+      return true;
+    if (!job || !data) return false;
+    const subject = plans[job.id]?.subject;
+    if (subject && choice.subject && subject !== choice.subject) return true;
+    const at = Math.max(0, job.steps.indexOf(first));
+    const step = job.steps[at];
+    if (!step || !matches(step, location)) return true;
+    if (!shown(step)) return false;
+    begin(job, at);
+    return true;
+  });
+  const enter = useEffectEvent(async (choice: Running) => {
+    const step = choice.tour.steps[choice.at];
+    if (!step || !reach(step.route)) return false;
+    if (!matches(step, location)) {
+      if (!fixedPage(step.route)) return false;
+      await open(step.route, step.search);
+    }
+    return true;
+  });
+  useEffect(() => {
+    if (!requested || chooser) return;
+    let stopped = false;
+    let timer = 0;
+    let tries = 0;
+    const check = () => {
+      if (stopped) return;
+      if (arrive(requested) || ++tries >= 30) request(null);
+      else timer = window.setTimeout(check, 100);
+    };
+    void enter(requested)
+      .catch(() => false)
+      .then((opened) => {
+        if (stopped) return;
+        if (opened) timer = window.setTimeout(check, 0);
+        else request(null);
+      });
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [requested, chooser]);
+
   useEffect(() => {
     if (ended) setRunning(null);
   }, [ended]);
@@ -314,7 +401,7 @@ export function TourProvider({
   return (
     <TourBindings.Provider value={bindings}>
       <TourContext.Provider
-        value={items.length ? { items, start: begin } : null}
+        value={items.length ? { items, start: choose } : null}
       >
         {children}
         <Contained>
@@ -330,7 +417,7 @@ export function TourProvider({
                 }}
               />
             )}
-            {running && !ended && !chooser && data && (
+            {running && !ended && data && (
               <TourEngine
                 tour={running.tour}
                 at={running.at}
