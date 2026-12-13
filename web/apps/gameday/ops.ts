@@ -1487,9 +1487,23 @@ export const deniedBy = (error: unknown) =>
     ? (error as Error & { status: 403; code?: string })
     : null;
 
-/** What the game screen shows: a refusal on the poll wins over the cached game. */
-export const gameScreen = (game: unknown, error: unknown) =>
-  deniedBy(error) ? "denied" : game ? "game" : "waiting";
+const readStatus = (error: unknown) =>
+  error instanceof Error && "status" in error ? error.status : undefined;
+
+/** A missing game may stay cached for attendance. Never open a team's
+ * announcements, gatherings or editors from a stale authorization read. */
+export const privateGameUnavailable = (error: unknown) => {
+  const status = readStatus(error);
+  return status === 401 || status === 403 || status === 404 || status === 409;
+};
+
+/** A refusal on the poll wins over the cached game. */
+export function gameScreen(game: unknown, error: unknown) {
+  if (deniedBy(error)) return "denied";
+  const status = readStatus(error);
+  if (status === 401 || status === 409) return "waiting";
+  return game ? "game" : "waiting";
+}
 
 export const VOLATILE = "Changes not saved yet are lost if you close the app.";
 /** Tells the person once per page, not on every change, that the browser keeps no queue on disk. */
