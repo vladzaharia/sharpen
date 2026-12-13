@@ -1,0 +1,46 @@
+import { Badge, Button, Empty, JerseyDisc, Pending, Table } from "@sharpen/ui";
+import { useState } from "react";
+
+export default function RollCall() {
+  const [state, setState] = useState<"full" | "loading" | "empty">("full");
+
+  return (
+    <div className="stack">
+      <div className="actions">
+        <Button onClick={() => setState("loading")}>Load roster</Button>
+        <Button onClick={() => setState("empty")}>Clear roster</Button>
+        <Button disabled={state === "full"} onClick={() => setState("full")}>
+          Show players
+        </Button>
+      </div>
+      {state === "loading" && <Pending />}
+      {state === "empty" && <Empty>No players on the roster.</Empty>}
+      {state === "full" && (
+        <Table
+          label="Roll call"
+          headers={["Player", "Jersey", "Arrival"]}
+          rows={[
+            {
+              key: "sam",
+              cells: ["Sam", <JerseyDisc key="7" number="7" />, "Here"],
+            },
+            {
+              key: "kim",
+              cells: [
+                "Kim",
+                <JerseyDisc key="0" number="0" />,
+                <Badge key="late" tone="warning">
+                  Late
+                </Badge>,
+              ],
+            },
+            {
+              key: "dea",
+              cells: ["Dea", <JerseyDisc key="00" number="00" />, "Here"],
+            },
+          ]}
+        />
+      )}
+    </div>
+  );
+}
