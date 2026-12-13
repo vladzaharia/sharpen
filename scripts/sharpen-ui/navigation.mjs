@@ -26,7 +26,30 @@ async function checkDialogs(page) {
     await dialog.waitFor({ state: "hidden" });
     await focused(page, control);
   }
-  await button(page, "Edit note").click();
+  // A previous pointer press needn't move focus in WebKit. Put both
+  // activations in one frame so a frame callback can't mask a stale opener.
+  const edit = button(page, "Edit note");
+  await edit.evaluate(
+    (control, previous) => {
+      previous.addEventListener("click", (event) => event.stopPropagation(), {
+        once: true,
+      });
+      previous.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, detail: 1 }),
+      );
+      control.focus();
+      control.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }),
+      );
+      control.click();
+    },
+    await button(page, "Preview").elementHandle(),
+  );
+  await focused(page, note);
+  await page.keyboard.press("Escape");
+  await focused(page, edit);
+
+  await edit.click();
   await note.fill("Wear dark jerseys.");
   await button(page, "Save note").click();
   await button(page, "Preview").click();
