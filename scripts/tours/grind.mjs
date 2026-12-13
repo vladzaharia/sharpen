@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { fixtureMedia } from "../browser-media.mjs";
-import {
-  PINNED_NOW as now,
-  setTextScale,
-  sharpeningPayload,
-} from "../player-checks/fixture.mjs";
+import { PINNED_NOW as now, setTextScale } from "../player-checks/fixture.mjs";
 import { staffProfile } from "../staff-fixture.mjs";
 import {
   button,
@@ -16,6 +13,12 @@ import {
   target,
 } from "./harness.mjs";
 
+const { hollows } = JSON.parse(
+  await readFile(
+    new URL("../../test/fixtures/dashboard.json", import.meta.url),
+    "utf8",
+  ),
+);
 const guild = "100000000000000002";
 const operator = "100000000000000010";
 const timeZone = "America/Los_Angeles";
@@ -106,6 +109,7 @@ async function mockGrind(page, origin) {
     profiles: [],
     reads: [],
     cancelled: false,
+    profileDenied: false,
   };
   await page.route(`${origin}/api/**`, (route) => {
     const request = route.request();
@@ -125,7 +129,7 @@ async function mockGrind(page, origin) {
       now,
       timeZone,
       teams: [],
-      hollows: sharpeningPayload(now).hollows,
+      hollows,
       equipment: {
         epoch: 1,
         cyclesPerBlade: 4,
@@ -151,6 +155,11 @@ async function mockGrind(page, origin) {
         const id = q.get("id");
         if (!id) return staffProfile(route, state.modules, grants);
         state.profiles.push(id);
+        if (state.profileDenied)
+          return route.fulfill({
+            status: 403,
+            json: { error: "Sharpening access required." },
+          });
         const profile = state.players.find((p) => p.discord_id === id);
         assert.ok(profile);
         return reply({ ...common, profile });
@@ -194,6 +203,8 @@ async function mockGrind(page, origin) {
           walkups: state.walkups,
         });
       }
+      case "/api/labels":
+        return reply({ ...common, labels: [], total: 0, batches: [] });
       case "/api/label":
       case "/api/label-details":
         state.labels.push(pathname);
@@ -329,6 +340,56 @@ export async function grind({
     await step("identity", "3 of 4", null);
     assert.equal(await button(work, "Correct outcome").count(), 0);
   };
+
+  async function inline() {
+    // A live work form stays mounted behind Scan. Returning to it keeps
+    // the draft and re-enables only this skater's contextual tasks.
+    await show("", event);
+    await booking.click();
+    const editor = page.locator(".work-pane");
+    await editor.waitFor();
+    const passes = editor.locator("input[name=cyclesPerBlade]");
+    await passes.fill("5");
+    await chooseWork("Finish a pair");
+    await step("identity", "1 of 3", null);
+    assert.ok(
+      await page.evaluate(() => Object.hasOwn(navigator, "mediaDevices")),
+    );
+    await button(page, "Scan label").click();
+    const blocked = page.getByRole("dialog", { name: "Camera blocked" });
+    await blocked.waitFor();
+    await noHelp();
+    await page.keyboard.press("Escape");
+    await blocked.waitFor({ state: "detached" });
+    await button(editor, "Tours").waitFor();
+    assert.equal(await passes.inputValue(), "5");
+    assert.equal(await cue.count(), 0);
+    await closeWork();
+
+    // Opening a label dialog or reading the inventory does not look up a code,
+    // print or create a batch. The chooser can lead back to the actual Bench.
+    await show("/labels");
+    await button(page, "New batch").click();
+    const modal = page.getByRole("dialog", { name: "New batch" });
+    await modal.waitFor();
+    await noHelp();
+    await page.keyboard.press("Escape");
+    await modal.waitFor({ state: "detached" });
+    await chooseTour(page, "Find a pair");
+    await step("scan", "1 of 3", null);
+    assert.equal(new URL(page.url()).pathname, "/apps/sharpening");
+    await page.keyboard.press("Escape");
+    await cue.waitFor({ state: "detached" });
+
+    // A refused player read cannot leave generic roster tasks over the failure.
+    server.profileDenied = true;
+    await show("", { ...event, reservation: server.next.discord_id });
+    await button(editor, "Retry").waitFor();
+    await page.locator(".app-switcher .app-wordmark").click();
+    await page.getByRole("link", { name: /Stride/ }).waitFor();
+    assert.equal(await button(page, "Tours").count(), 0);
+    await noHelp();
+  }
 
   async function edges() {
     // A selected player is never lost to the chooser, a cue or a keyboard dismissal.
@@ -625,8 +686,21 @@ export async function grind({
     await done();
     await closeWork();
 
-    await show("/walk-in");
+    // Change destinations through the live Bench instead of unloading the
+    // document during a roster poll. Keep the event until explicitly cleared.
+    await page
+      .getByRole("navigation", { name: "Grind" })
+      .getByRole("link", { name: "Walk-in" })
+      .click();
+    const attached = page.getByRole("combobox", {
+      name: "Session",
+      exact: true,
+    });
+    await attached.getByText(/Saturday skate/).waitFor();
+    await attached.click();
+    await page.getByRole("option", { name: "No session", exact: true }).click();
     await target(page, "grind-target").getByText("No session").waitFor();
+    assert.equal(new URL(page.url()).searchParams.has("event"), false);
     await chooseTour(page, "Find a pair");
     await step("target", "1 of 3", null);
     await step("label-options", "2 of 3");
@@ -637,6 +711,22 @@ export async function grind({
     await chooseWork("Check the hollow");
     await step("preferred", "1 of 3", null);
     await step("actual", "2 of 3");
+    const rows = await work
+      .locator(".scan-ring strong")
+      .evaluate((label) =>
+        Math.round(
+          label.getBoundingClientRect().height /
+            Number.parseFloat(getComputedStyle(label).lineHeight),
+        ),
+      );
+    assert.equal(rows, 1, "Keep the hollow and inch mark together");
+    if (scale === 200) {
+      await page.waitForFunction(() => {
+        const copy = document.querySelector(".coach-copy");
+        return copy && copy.scrollHeight <= copy.clientHeight + 1;
+      });
+      await work.getByText("Radius ring").waitFor();
+    }
     await step("passes", "3 of 3");
     await done();
     await chooseWork("Finish a pair");
@@ -646,6 +736,7 @@ export async function grind({
     await done();
     await closeWork();
 
+    if (width === 1440) await inline();
     if (width === 390) await edges();
     assert.deepEqual(server.labels, []);
     assert.deepEqual(server.writes, []);
