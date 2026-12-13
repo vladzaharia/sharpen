@@ -1,0 +1,187 @@
+name: Android release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version X.Y.Z
+        type: string
+        required: true
+        default: "1.0.0"
+permissions: {}
+concurrency:
+  group: android-distribution
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main' && github.repository == 'vladzaharia/sharpen'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.release.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the deployed revision
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: bash scripts/mobile/guard.sh
+  build:
+    needs: validate
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mobile.yml
+    with:
+      platform: android
+      version: ${{ inputs.version }}
+      code: ${{ needs.validate.outputs.code }}
+  sign:
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    environment: Android Release
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        app: [stride, rally]
+    env:
+      CODE: ${{ needs.validate.outputs.code }}
+      VERSION: ${{ inputs.version }}
+      PRODUCT: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platform-tools build-tools;36.0.0"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: input
+      - name: Sign the two matching APKs and verify their pinned certificates
+        env:
+          KEYSTORE_B64: ${{ secrets[format('{0}_KEYSTORE_B64', matrix.app)] }}
+          STORE_PASSWORD: ${{ secrets[format('{0}_STORE_PASSWORD', matrix.app)] }}
+          KEY_PASSWORD: ${{ secrets[format('{0}_KEY_PASSWORD', matrix.app)] }}
+        run: |
+          python3 scripts/mobile/apk.py sign --app "$PRODUCT" --name "$VERSION" \
+            --code "$CODE" --source input --dest signed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-${{ matrix.app }}
+          path: signed/*.apk
+          if-no-files-found: error
+          retention-days: 1
+  feeds:
+    needs: [validate, sign]
+    runs-on: ubuntu-latest
+    environment: F-Droid
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platform-tools build-tools;36.0.0"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install the index builder
+        run: python3 -m pip install 'fdroidserver==2.4.5' 'segno==1.6.6'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: signed-*
+          merge-multiple: true
+          path: signed
+      - name: Check every APK, sign the repository and write the update feeds
+        env:
+          KEYSTORE_B64: ${{ secrets.FDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.FDROID_STORE_PASSWORD }}
+          VERSION: ${{ inputs.version }}
+          CODE: ${{ needs.validate.outputs.code }}
+          STRIDE_UPDATES: ${{ vars.STRIDE_UPDATES }}
+          RALLY_UPDATES: ${{ vars.RALLY_UPDATES }}
+        run: |
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          python3 scripts/mobile/apk.py index --code "$CODE" --name "$VERSION" \
+            --source signed --dest _site
+      - uses: ./.github/actions/setup
+      - name: Render the download page with the packaged SharpenUI
+        run: |
+          node scripts/mobile/downloads.mjs _site
+          chmod -R u=rwX,go=rX _site
+          (cd signed && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-release
+          path: signed/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+  release:
+    needs: [validate, feeds]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      CODE: ${{ needs.validate.outputs.code }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-release
+          path: signed
+      - name: Publish APKs and checksums
+        working-directory: signed
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          tag="android-v$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # A failed Pages deployment can resume the same release, never replace it.
+            mkdir existing
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir existing
+            cmp SHA256SUMS existing/SHA256SUMS
+            (cd existing && sha256sum -c SHA256SUMS)
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" \
+              --title "Stride and Rally for Android $VERSION" \
+              --notes "Build $CODE. [Download the apps or add the F-Droid repository](https://vladzaharia.github.io/sharpen/)." \
+              ./*.apk SHA256SUMS
+          fi
+  deploy:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

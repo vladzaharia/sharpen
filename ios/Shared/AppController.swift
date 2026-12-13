@@ -1,0 +1,315 @@
+import UIKit
+import WebKit
+
+@MainActor
+final class AppController: UIViewController {
+    private let product = Product.current
+    private let signIn = BrowserSession()
+    private let web: WKWebView
+    private var edges: AdaptiveEdges?
+    private let reauthentication: Bool
+    private var retryURL: URL
+    private var exchanging = false
+    private var restoredProcess = false
+    private lazy var cover = Cover(
+        reload: { [weak self] in self?.retry() },
+        start: { [weak self] in self?.goHome() }
+    )
+
+    init(start: URL, reauthentication: Bool = false) {
+        self.reauthentication = reauthentication
+        let config = WKWebViewConfiguration()
+        config.applicationNameForUserAgent = product.userAgent
+        config.limitsNavigationsToAppBoundDomains = true
+        #if DEBUG && targetEnvironment(simulator)
+            retryURL = SimulatorPreview.local(product, target: start, initial: true) ?? start
+            config.limitsNavigationsToAppBoundDomains = !SimulatorPreview.enabled
+            if SimulatorPreview.enabled { config.websiteDataStore = .nonPersistent() }
+        #else
+            retryURL = start
+        #endif
+        web = WKWebView(frame: .zero, configuration: config)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(named: "Ink")
+        web.navigationDelegate = self
+        web.allowsBackForwardNavigationGestures = true
+        web.allowsLinkPreview = false
+        web.isOpaque = false
+        web.backgroundColor = view.backgroundColor
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(web)
+        edges = AdaptiveEdges(view: view, web: web)
+        for event in [UIResponder.keyboardDidChangeFrameNotification, UIResponder.keyboardDidHideNotification] {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(refreshEdges), name: event, object: nil)
+        }
+        cover.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(cover)
+
+        // Keep one web view and one document when folding, rotating, or
+        // resizing a window. Each edge tracks its own physical obstruction.
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            web.topAnchor.constraint(equalTo: safe.topAnchor),
+            cover.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            cover.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            cover.topAnchor.constraint(equalTo: view.topAnchor),
+            cover.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        if reauthentication {
+            title = "Sign in"
+            navigationItem.leftBarButtonItem = UIBarButtonItem(
+                barButtonSystemItem: .cancel, target: self, action: #selector(closeSheet)
+            )
+        }
+        load(retryURL)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        refreshEdges()
+    }
+
+    @objc private func refreshEdges() { edges?.update() }
+
+    func open(_ url: URL) {
+        guard product.accepts(url) else { return }
+        if let modal = presentedViewController {
+            modal.dismiss(animated: false)
+        }
+        signIn.cancel()
+        #if DEBUG && targetEnvironment(simulator)
+            if let local = SimulatorPreview.local(product, target: url) {
+                load(local)
+                return
+            }
+        #endif
+        load(url)
+    }
+
+    @discardableResult
+    func openShortcut(_ id: String) -> Bool {
+        guard let url = product.shortcut(id, from: web.url) else { return false }
+        open(url)
+        return true
+    }
+
+    private func goHome() {
+        if reauthentication { closeSheet() } else { open(product.home) }
+    }
+
+    private func load(_ url: URL) {
+        exchanging = false
+        retryURL = url
+        if !cover.isHidden { cover.loading() }
+        web.load(URLRequest(url: url))
+    }
+
+    private func retry() {
+        restoredProcess = false
+        load(retryURL)
+    }
+
+    private func failure(_ message: String? = nil) {
+        exchanging = false
+        var home = product.home
+        #if DEBUG && targetEnvironment(simulator)
+            home = SimulatorPreview.local(product, target: home) ?? home
+        #endif
+        cover.fail(message ?? "Can’t load \(product.name)", showHome: !reauthentication && retryURL != home)
+    }
+
+    private func authenticate(next: String) {
+        signIn.begin(next: next, in: view.window) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .cancelled:
+                break
+            case .failed:
+                failure("Couldn’t sign in")
+            case .exchange(let request):
+                exchanging = true
+                web.load(request)
+            }
+        }
+    }
+
+    /// The web app opens expired-session sign-in in another tab so the
+    /// original editor and its draft survive. Both views use the same store.
+    private func presentSignIn(_ url: URL) {
+        guard !reauthentication, presentedViewController == nil else { return }
+        let content = AppController(start: url, reauthentication: true)
+        let modal = UINavigationController(rootViewController: content)
+        modal.overrideUserInterfaceStyle = .dark
+        present(modal, animated: true)
+    }
+
+    @objc private func closeSheet() {
+        signIn.cancel()
+        dismiss(animated: true)
+    }
+
+    private func resumeEditor() {
+        guard let parent = presentingViewController as? AppController else { return }
+        dismiss(animated: true) { [weak parent] in
+            guard let parent, let url = parent.web.url, parent.product.accepts(url) else { return }
+            // Same event the editor waits for when switching browser tabs.
+            parent.web.evaluateJavaScript("window.dispatchEvent(new Event('focus'))")
+        }
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        var commands: [UIKeyCommand] = []
+        if web.canGoBack {
+            commands.append(
+                UIKeyCommand(title: "Back", action: #selector(back), input: "[", modifierFlags: .command))
+        }
+        if web.canGoForward {
+            commands.append(
+                UIKeyCommand(title: "Forward", action: #selector(forward), input: "]", modifierFlags: .command))
+        }
+        if !reauthentication {
+            commands.append(
+                UIKeyCommand(title: "Home", action: #selector(launchTask), input: "1", modifierFlags: .command))
+            for (index, task) in product.shortcuts.enumerated() {
+                commands.append(
+                    UIKeyCommand(
+                        title: task.name, action: #selector(launchTask), input: String(index + 2),
+                        modifierFlags: .command, propertyList: task.id
+                    ))
+            }
+        }
+        return commands
+    }
+
+    @objc private func back() { web.goBack() }
+    @objc private func forward() { web.goForward() }
+    @objc private func launchTask(_ command: UIKeyCommand) {
+        if let id = command.propertyList as? String { openShortcut(id) } else { goHome() }
+    }
+}
+
+extension AppController: WKNavigationDelegate {
+    func webView(
+        _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+    ) {
+        guard action.sourceFrame.isMainFrame, action.targetFrame?.isMainFrame != false,
+            let url = action.request.url
+        else {
+            decisionHandler(.cancel)
+            return
+        }
+        #if DEBUG && targetEnvironment(simulator)
+            if SimulatorPreview.enabled {
+                decisionHandler(SimulatorPreview.accepts(url) ? .allow : .cancel)
+                return
+            }
+        #endif
+        let tapped = action.navigationType == .linkActivated
+        let method = action.request.httpMethod ?? "GET"
+        switch product.navigation(to: url, method: method, tapped: tapped, exchanging: exchanging) {
+        case .page:
+            if action.targetFrame == nil {
+                decisionHandler(.cancel)
+                if tapped && method == "GET" && url.secureHost == product.auth { presentSignIn(url) }
+            } else if reauthentication && product.accepts(url) {
+                decisionHandler(.cancel)
+                resumeEditor()
+            } else {
+                if method == "GET" && (product.accepts(url) || url.secureHost == product.auth && url.path == "/")
+                {
+                    retryURL = url
+                }
+                exchanging = false
+                decisionHandler(.allow)
+            }
+        case .signIn(let next):
+            decisionHandler(.cancel)
+            if web.url?.secureHost == product.auth && action.targetFrame?.isMainFrame == true {
+                authenticate(next: next)
+            }
+        case .external:
+            decisionHandler(.cancel)
+            UIApplication.shared.open(url)
+        case .reject:
+            decisionHandler(.cancel)
+            if !cover.isHidden { failure() }
+        }
+    }
+
+    func webView(
+        _ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+        decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void
+    ) {
+        guard response.isForMainFrame, let url = response.response.url else {
+            decisionHandler(.cancel)
+            return
+        }
+        var trusted = product.accepts(url) || url.secureHost == product.auth || url.secureHost == product.launcher
+        #if DEBUG && targetEnvironment(simulator)
+            if SimulatorPreview.enabled { trusted = SimulatorPreview.accepts(url) }
+        #endif
+        let status = (response.response as? HTTPURLResponse)?.statusCode ?? 0
+        guard trusted, response.canShowMIMEType, response.response.mimeType == "text/html",
+            status < 500 && !(url.path == Authentication.exchangePath && status >= 400)
+        else {
+            decisionHandler(.cancel)
+            failure(url.path == Authentication.exchangePath ? "Couldn’t sign in" : nil)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        var eligible = webView.url.map(product.accepts) == true
+        #if DEBUG && targetEnvironment(simulator)
+            if SimulatorPreview.enabled { eligible = webView.url.map(SimulatorPreview.accepts) == true }
+        #endif
+        edges?.document(eligible: eligible && !reauthentication)
+        edges?.update(force: true)
+        cover.isHidden = true
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        edges?.update(force: true)
+    }
+
+    func webView(
+        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
+    ) {
+        failed(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        failed(error)
+    }
+
+    private func failed(_ error: Error) {
+        let failure = error as NSError
+        if failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled { return }
+        // WebKit reports a deliberately cancelled redirect as a policy interruption.
+        if failure.domain == "WebKitErrorDomain" && failure.code == 102 { return }
+        self.failure((error as? URLError)?.code == .notConnectedToInternet ? "You’re offline" : nil)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard !restoredProcess else {
+            failure()
+            return
+        }
+        restoredProcess = true
+        if let url = webView.url, product.accepts(url) { retryURL = url }
+        load(retryURL)
+    }
+}

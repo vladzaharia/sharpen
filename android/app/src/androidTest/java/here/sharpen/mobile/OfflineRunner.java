@@ -1,0 +1,73 @@
+package here.sharpen.mobile;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import androidx.test.runner.AndroidJUnitRunner;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.LinkedBlockingQueue;
+
+/** Use the production Activity, WebView and navigation guards with a local document for every URL. */
+public final class OfflineRunner extends AndroidJUnitRunner {
+    @Override public Activity newActivity(ClassLoader loader, String name, Intent intent)
+            throws InstantiationException, IllegalAccessException, ClassNotFoundException {
+        if (MainActivity.class.getName().equals(name)) return new Shell();
+        return super.newActivity(loader, name, intent);
+    }
+
+    public static final class Shell extends MainActivity {
+        final LinkedBlockingQueue<String> loaded = new LinkedBlockingQueue<>();
+        volatile String exchangeMethod;
+        String browserUrl;
+
+        @Override Updates attachUpdates() {
+            return null; // never consult a release server
+        }
+
+        @Override boolean browse(String url) {
+            browserUrl = url;
+            return true;
+        }
+
+        @Override WebClient client() {
+            return new WebClient(this) {
+                @Override public WebResourceResponse shouldInterceptRequest(
+                        WebView web, WebResourceRequest request) {
+                    WebResourceResponse blocked = super.shouldInterceptRequest(web, request);
+                    if (blocked != null) return blocked;
+                    if (Routes.EXCHANGE.equals(request.getUrl().getPath())) {
+                        exchangeMethod = request.getMethod();
+                    }
+                    String html = """
+                            <!doctype html><meta name="viewport" content="width=device-width">
+                            <div role="dialog" id="overlay" hidden>Test sheet</div>
+                            <script>
+                              document.addEventListener('keydown', e => {
+                                if (e.key === 'Escape') {
+                                  document.getElementById('overlay').hidden=true;
+                                  document.title='Dismissed';
+                                }
+                              });
+                            </script>
+                            """;
+                    return new WebResourceResponse("text/html", "utf-8",
+                            new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)));
+                }
+
+                @Override public void onPageFinished(WebView web, String url) {
+                    super.onPageFinished(web, url);
+                    web.setWebChromeClient(new WebChromeClient() {
+                        @Override public void onReceivedTitle(WebView ignored, String title) {
+                            if ("Dismissed".equals(title)) loaded.add(title);
+                        }
+                    });
+                    loaded.add(url);
+                }
+            };
+        }
+    }
+}

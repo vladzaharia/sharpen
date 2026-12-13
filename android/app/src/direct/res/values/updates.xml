@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="updates">Check for updates</string>
+    <string name="up_to_date">%1$s %2$s is up to date</string>
+    <string name="update_available">Update %1$s to %2$s?</string>
+    <string name="check_failed">Can’t check for updates</string>
+    <string name="update_failed">Couldn’t install update</string>
+    <string name="unverified">Couldn’t verify update</string>
+    <string name="checking">Checking for updates…</string>
+    <string name="downloading">Downloading %1$s %2$s…</string>
+    <string name="install_permission">Allow updates from %1$s?</string>
+    <string name="open_settings">Settings</string>
+    <string name="open_play">Open Google Play</string>
+    <string name="update">Update</string>
+    <string name="later">Later</string>
+</resources>

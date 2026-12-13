@@ -657,6 +657,9 @@ describe("a paused server", () => {
     refreshEquipment:
       "a pool's notice is delivered again after the resume, not failed",
   };
+  // Only the session directory can redeem or save these, even if the
+  // server is active. The same no-write assertion applies below.
+  const sessionOnly = ["saveNativeApproval", "takeNativeApproval"];
   const methods = () => {
     const start = source.indexOf("export class Workshop");
     const end = source.indexOf("\n}\n", start);
@@ -692,7 +695,11 @@ describe("a paused server", () => {
   it("refuses every public method that writes or sends, and stores and sends nothing", async () => {
     const names = methods();
     expect(names.length).toBeGreaterThan(50);
-    for (const name of [...Object.keys(OPEN), ...Object.keys(QUIET)])
+    for (const name of [
+      ...Object.keys(OPEN),
+      ...Object.keys(QUIET),
+      ...sessionOnly,
+    ])
       expect(names, `${name} is no longer a method`).toContain(name);
     const gated = names.filter((name) => !(name in OPEN));
     expect(gated).toEqual(expect.arrayContaining(["handle", "mutate"]));
@@ -726,6 +733,8 @@ describe("a paused server", () => {
         },
       );
       if (name in QUIET) expect(outcome.text, name).toBe("null");
+      else if (sessionOnly.includes(name))
+        expect(outcome.text, name).toContain("Unknown action");
       else expect(outcome.text, name).toContain(SERVER_PAUSED);
       expect(outcome.same, `${name} stored something`).toBe(true);
       refused.push(name);

@@ -661,6 +661,22 @@ export default async function ({ browser, origin, output }) {
       false,
       `${text} carries no bar`,
     );
+  // A wrapped separator is clipped to the left of the row. The first
+  // letter of the result must stay on the visible side of that boundary.
+  const scoreStart = await page
+    .locator(".player-facts .player-result")
+    .first()
+    .evaluate((score) => ({
+      result: score.getBoundingClientRect().left,
+      label: score
+        .closest(".player-row")
+        .querySelector(".player-row__note")
+        .getBoundingClientRect().left,
+    }));
+  assert.ok(
+    scoreStart.result >= scoreStart.label - 1,
+    "Last game's result starts inside the row",
+  );
   // The goalie's number sits beside the name.
   const disc = await page
     .locator(

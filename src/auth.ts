@@ -11,6 +11,15 @@ import {
   hostRole,
   loginReturnUrl,
 } from "./hosts";
+import { nativeCallback } from "./native-apps";
+import {
+  type NativeIdentity,
+  type NativeRequest,
+  nativeKey,
+  nativeProof,
+  nativeStart,
+  pkce,
+} from "./native-auth";
 import {
   avatarHash,
   canInteract,
@@ -257,6 +266,20 @@ export class SignIns {
   revoked(session: string) {
     return Boolean(this.row(`revoked:${session}`));
   }
+  saveNative(key: string, sealed: string) {
+    this.put(`native:${key}`, sealed, Date.now() + 90_000);
+  }
+  takeNative(key: string) {
+    // A single SQLite statement claims this approval exactly once, even if
+    // the OS delivers a verified link twice or the directory is restarted.
+    const row = this.sql
+      .exec<{ value: string; expires_at: number }>(
+        "DELETE FROM sign_ins WHERE key=? RETURNING value, expires_at",
+        `native:${key}`,
+      )
+      .toArray()[0];
+    return row && row.expires_at > Date.now() ? row.value : null;
+  }
   claimHandoff(session: string, expires: number) {
     const key = `handoff:${session}`;
     if (expires <= Date.now() || this.revoked(session) || this.row(key))
@@ -299,8 +322,10 @@ export class SignIns {
 }
 // Every record is keyed by one session, so the directory is sharded by the
 // session key's first byte: no single object sees every request.
+export const sessionDirectory = (key: string) =>
+  `session-directory:${key.slice(0, 2)}`;
 export const signIns = (env: Env, key: string) =>
-  env.WORKSHOPS.getByName(`session-directory:${key.slice(0, 2)}`);
+  env.WORKSHOPS.getByName(sessionDirectory(key));
 // Sessions this isolate saw as not revoked, briefly: a sign-out elsewhere
 // takes effect here within NOT_REVOKED_MS, and at once in this isolate.
 const NOT_REVOKED_MS = 10_000;
@@ -732,13 +757,113 @@ function withoutLogin(response: Response) {
   response.headers.append("Set-Cookie", LOGIN_CLEAR);
   return response;
 }
+async function beginDiscord(
+  url: URL,
+  env: Env,
+  next: string,
+  interactive: boolean,
+  native?: NativeRequest,
+) {
+  const verifier = randomToken();
+  const state = randomToken();
+  const target = new URL("https://discord.com/oauth2/authorize");
+  target.search = new URLSearchParams({
+    client_id: env.DISCORD_APPLICATION_ID,
+    response_type: "code",
+    scope: "identify",
+    redirect_uri: callbackUrl(url.origin),
+    state,
+    code_challenge: await pkce(verifier),
+    code_challenge_method: "S256",
+    prompt: interactive ? "consent" : "none",
+  }).toString();
+  const signed = await signCookie(
+    {
+      verifier,
+      state,
+      silent: !interactive,
+      next,
+      native,
+      expires: Date.now() + 10 * 60_000,
+    },
+    env.SESSION_SECRET,
+  );
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: target.toString(),
+      "Set-Cookie": `${LOGIN_COOKIE}=${signed}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax`,
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+async function finishSignIn(
+  url: URL,
+  env: Env,
+  { next, ...identity }: NativeIdentity,
+  handoff: boolean,
+  status: 302 | 303,
+) {
+  const signed = await signCookie(
+    {
+      ...identity,
+      csrf: randomToken(),
+      expires: Date.now() + 12 * 60 * 60_000,
+    },
+    env.SESSION_SECRET,
+  );
+  const headers = new Headers({
+    Location: loginReturnUrl(next, url.origin),
+    "Cache-Control": "no-store",
+  });
+  startSession(headers, url, signed);
+  headers.append("Set-Cookie", LOGIN_CLEAR);
+  if (handoff) {
+    const approval = await signCookie(
+      { next, expires: Date.now() + 30_000 },
+      handoffSecret(env, signed),
+    );
+    headers.set("Location", HANDOFF_PATH);
+    headers.append(
+      "Set-Cookie",
+      `${HANDOFF_COOKIE}=${approval}; Path=/; Max-Age=30; Secure; HttpOnly; SameSite=Lax`,
+    );
+  }
+  return new Response(null, { status, headers });
+}
+
+async function exchangeNative(request: Request, env: Env, url: URL) {
+  const proof = await nativeProof(request, url).catch(() => null);
+  if (proof) {
+    try {
+      const sealed = await signIns(env, proof.row).takeNativeApproval(
+        proof.row,
+      );
+      if (sealed)
+        return await finishSignIn(
+          url,
+          env,
+          await proof.open(sealed),
+          true,
+          303,
+        );
+    } catch {
+      return new Response(ACCESS_ERRORS.session, { status: 503 });
+    }
+  }
+  return new Response("Sign in again", { status: 400 });
+}
+
 export async function authRoute(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === "/auth/logout" && request.method === "POST")
     return formLogout(request, env);
   // Only the auth host starts or finishes OAuth, whatever the method or framing.
   if (
-    (url.pathname === "/auth/discord" || url.pathname === "/auth/callback") &&
+    (url.pathname === "/auth/discord" ||
+      url.pathname === "/auth/callback" ||
+      url.pathname.startsWith("/auth/native/")) &&
     hostMode(url.hostname) !== "single" &&
     hostRole(url.hostname) !== "auth"
   )
@@ -756,43 +881,26 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       url.origin,
       readTheme(request.headers.get("Cookie")),
     );
+  if (url.pathname === "/auth/native/exchange")
+    return exchangeNative(request, env, url);
+  if (url.pathname === "/auth/native/start") {
+    const intent = nativeStart(url, checkedReturn);
+    if (
+      request.method !== "GET" ||
+      !intent ||
+      request.headers.get("Sec-Fetch-Dest") === "iframe" ||
+      request.headers.get("Sec-Purpose")?.includes("prefetch")
+    )
+      return new Response("Invalid sign-in", { status: 400 });
+    return beginDiscord(url, env, intent.next, false, intent.native);
+  }
   if (url.pathname === "/auth/discord") {
-    const verifier = randomToken();
-    const state = randomToken();
-    const challenge = base64url(
-      new Uint8Array(
-        await crypto.subtle.digest("SHA-256", encoder.encode(verifier)),
-      ),
+    return beginDiscord(
+      url,
+      env,
+      signInDestination(url.searchParams),
+      url.searchParams.get("interactive") === "1",
     );
-    const target = new URL("https://discord.com/oauth2/authorize");
-    target.search = new URLSearchParams({
-      client_id: env.DISCORD_APPLICATION_ID,
-      response_type: "code",
-      scope: "identify",
-      redirect_uri: callbackUrl(url.origin),
-      state,
-      code_challenge: challenge,
-      code_challenge_method: "S256",
-      prompt: url.searchParams.get("interactive") === "1" ? "consent" : "none",
-    }).toString();
-    const signed = await signCookie(
-      {
-        verifier,
-        state,
-        silent: url.searchParams.get("interactive") !== "1",
-        next: signInDestination(url.searchParams),
-        expires: Date.now() + 10 * 60_000,
-      },
-      env.SESSION_SECRET,
-    );
-    return new Response(null, {
-      status: 302,
-      headers: {
-        Location: target.toString(),
-        "Set-Cookie": `${LOGIN_COOKIE}=${signed}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax`,
-        "Cache-Control": "no-store",
-      },
-    });
   }
   if (url.pathname !== "/auth/callback")
     return new Response("Not found", { status: 404 });
@@ -801,6 +909,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     next?: string;
     state: string;
     silent?: boolean;
+    native?: NativeRequest;
     expires: number;
   }>(cookie(request, LOGIN_COOKIE), env.SESSION_SECRET);
   if (!login || url.searchParams.get("state") !== login.state)
@@ -811,20 +920,39 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       url.searchParams.get("error") ?? "",
     )
   ) {
+    if (login.native)
+      return beginDiscord(
+        url,
+        env,
+        safeReturnPath(login.next),
+        true,
+        login.native,
+      );
     const target = new URL("/auth/discord", url.origin);
     target.searchParams.set("interactive", "1");
     target.searchParams.set("next", safeReturnPath(login.next));
     return Response.redirect(target.toString(), 302);
   }
+  const back = (error: "cancelled" | "failed") =>
+    login.native
+      ? withoutLogin(
+          nativeCallback(login.native.app, url.origin, login.native.state, {
+            error,
+          }),
+        )
+      : null;
   if (!url.searchParams.get("code"))
-    return withoutLogin(
-      await accessPage(
-        request,
-        env,
-        "cancelled",
-        400,
-        safeReturnPath(login.next),
-      ),
+    return (
+      back("cancelled") ??
+      withoutLogin(
+        await accessPage(
+          request,
+          env,
+          "cancelled",
+          400,
+          safeReturnPath(login.next),
+        ),
+      )
     );
   try {
     // Discord supports public-client S256 PKCE: no client secret is needed.
@@ -860,43 +988,44 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     };
     if (!isSnowflake(user.id)) throw new Error("Invalid identity");
     const avatar = avatarHash(user.avatar);
-    const signed = await signCookie(
-      {
-        id: user.id,
-        name: user.username,
-        ...(avatar ? { avatar } : {}),
-        csrf: randomToken(),
-        expires: Date.now() + 12 * 60 * 60_000,
-      },
-      env.SESSION_SECRET,
-    );
-    const headers = new Headers({
-      Location: loginReturnUrl(safeReturnPath(login.next), url.origin),
-      "Cache-Control": "no-store",
-    });
-    startSession(headers, url, signed);
-    headers.append("Set-Cookie", LOGIN_CLEAR);
-    if (browserNavigation(request)) {
-      const approval = await signCookie(
-        { next: safeReturnPath(login.next), expires: Date.now() + 30_000 },
-        handoffSecret(env, signed),
+    const identity = {
+      id: user.id,
+      name: user.username,
+      ...(avatar ? { avatar } : {}),
+      next: safeReturnPath(login.next),
+    };
+    if (login.native) {
+      const code = randomToken();
+      const proof = await nativeKey(login.native, code);
+      await signIns(env, proof.row).saveNativeApproval(
+        proof.row,
+        await proof.seal(identity),
       );
-      headers.set("Location", HANDOFF_PATH);
-      headers.append(
-        "Set-Cookie",
-        `${HANDOFF_COOKIE}=${approval}; Path=/; Max-Age=30; Secure; HttpOnly; SameSite=Lax`,
+      return withoutLogin(
+        nativeCallback(login.native.app, url.origin, login.native.state, {
+          code,
+        }),
       );
     }
-    return new Response(null, { status: 302, headers });
+    return await finishSignIn(
+      url,
+      env,
+      identity,
+      Boolean(browserNavigation(request)),
+      302,
+    );
   } catch {
-    return withoutLogin(
-      await accessPage(
-        request,
-        env,
-        "discord",
-        502,
-        safeReturnPath(login.next),
-      ),
+    return (
+      back("failed") ??
+      withoutLogin(
+        await accessPage(
+          request,
+          env,
+          "discord",
+          502,
+          safeReturnPath(login.next),
+        ),
+      )
     );
   }
 }

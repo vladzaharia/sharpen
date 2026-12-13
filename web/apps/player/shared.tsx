@@ -1982,7 +1982,9 @@ export function LastGameRow({ row, now }: { row: PlayerGameRow; now: number }) {
       <p className="player-row__note">Last game</p>
       <TeamsLine row={row} origin="home" />
       <p className="player-facts">
-        <GameResult row={row} />
+        <Fact>
+          <GameResult row={row} />
+        </Fact>
         {line ? <Fact>{line}</Fact> : null}
         <GameStatusBadge row={row} />
       </p>

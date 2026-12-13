@@ -1,0 +1,75 @@
+import UIKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        application.shortcutItems = Product.current.shortcuts.map {
+            UIApplicationShortcutItem(
+                type: $0.id, localizedTitle: $0.name,
+                localizedSubtitle: nil, icon: .init(systemImageName: $0.icon)
+            )
+        }
+        return true
+    }
+}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private static weak var connected: SceneDelegate?
+    private static var pendingCalendar = false
+
+    static func openCalendar() {
+        pendingCalendar = connected?.app?.openShortcut("calendar") != true
+    }
+
+    func sceneDidDisconnect(_ scene: UIScene) {
+        if Self.connected === self { Self.connected = nil }
+    }
+
+    private var app: AppController? { window?.rootViewController as? AppController }
+
+    func scene(
+        _ scene: UIScene, willConnectTo session: UISceneSession,
+        options connectionOptions: UIScene.ConnectionOptions
+    ) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: scene)
+        self.window = window
+        #if targetEnvironment(simulator)
+            if NSClassFromString("XCTestCase") != nil {
+                // Hosted unit tests read the real app bundle, with no live navigation.
+                window.rootViewController = UIViewController()
+                window.makeKeyAndVisible()
+                return
+            }
+        #endif
+        let link = connectionOptions.userActivities.compactMap(destination).first
+        let shortcut = connectionOptions.shortcutItem.flatMap { Product.current.shortcut($0.type) }
+        let calendar = Self.pendingCalendar ? Product.current.shortcut("calendar") : nil
+        Self.pendingCalendar = false
+        window.rootViewController = AppController(start: link ?? shortcut ?? calendar ?? Product.current.home)
+        Self.connected = self
+        window.makeKeyAndVisible()
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        if let url = destination(userActivity) { app?.open(url) }
+    }
+
+    func windowScene(
+        _ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        completionHandler(app?.openShortcut(shortcutItem.type) ?? false)
+    }
+
+    private func destination(_ activity: NSUserActivity) -> URL? {
+        guard activity.activityType == NSUserActivityTypeBrowsingWeb,
+            let url = activity.webpageURL, Product.current.accepts(url)
+        else { return nil }
+        return url
+    }
+}

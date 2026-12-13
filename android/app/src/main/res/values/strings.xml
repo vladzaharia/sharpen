@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="loading">Opening %1$s</string>
+    <string name="cant_open">Can’t open %1$s</string>
+    <string name="sign_in_failed">Sign-in failed</string>
+    <string name="browser_needed">No browser available</string>
+    <string name="no_handler">Can’t open link</string>
+    <string name="retry">Try again</string>
+    <string name="home">Home</string>
+    <item name="web" type="id" />
+</resources>
