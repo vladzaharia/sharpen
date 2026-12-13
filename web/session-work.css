@@ -585,9 +585,10 @@
       grid-column: 2;
     }
   }
-  @container (min-width: 20.125rem) and (max-width: 24rem) {
+  /* The select queries .repeat-fields itself, half the width of the panel. */
+  @container (max-width: 12rem) {
     .schedule-start .repeat-fields select {
-      padding-inline: var(--space-sm) 1.6rem;
+      padding-inline: 6px 1.5rem;
       background-position: right 4px center;
     }
   }
@@ -601,13 +602,12 @@
     }
   }
   @media (max-width: 48rem) {
-    .schedule-start {
-      gap: 14px;
-    }
+    .schedule-start,
     .schedule-start > .panel,
     .schedule-start .sched-grid,
-    .schedule-posting.stack {
-      gap: 10px;
+    .schedule-posting.stack,
+    .schedule-options.stack {
+      gap: var(--space-sm);
     }
     .schedule-posting > h2 {
       display: none;
