@@ -2828,57 +2828,6 @@
   }
 }
 
-/* players: selection bar */
-@layer features {
-  .players {
-    gap: 0;
-  }
-  .selection-bar,
-  .selection-label,
-  .player-identity {
-    display: flex;
-    align-items: center;
-    min-inline-size: 0;
-    gap: var(--space-sm);
-  }
-  .selection-bar {
-    min-block-size: calc(var(--control-height) + 0.5rem);
-    border-block-end: 1px solid var(--line);
-    padding-block: 0.25rem;
-  }
-  .selection-label {
-    gap: 0;
-    margin-inline-end: auto;
-    cursor: pointer;
-  }
-  .selection-label:has(:disabled) {
-    cursor: not-allowed;
-    color: var(--muted);
-  }
-  .selection-label > strong {
-    overflow-wrap: anywhere;
-  }
-  .player-identity > .record-label {
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  .player-identity .player-badges {
-    flex-wrap: wrap;
-  }
-  .player-pick {
-    grid-template-columns: minmax(0, 1fr);
-    padding-block: 0.5rem;
-  }
-  .player-pick > .actions {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-  }
-  .table-more {
-    justify-content: center;
-    padding: var(--space-sm);
-  }
-}
-
 @layer features {
   /* Tour: spotlight on the step's anchor and the coach card beside it. Both sit under the
      scrim of a Modal or Sheet (z-index 20) and the toast lane, which the layer leaves free; a
@@ -3872,10 +3821,7 @@
   }
 
   /* Sheet rows keep their own height; a tall sheet scrolls instead of squeezing rows into each other. */
-  .history-row.player-pick {
-    align-items: start;
-  }
-  .sheet .history-row:not(.player-pick) {
+  .sheet .history-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.1rem;
     padding-block: 0.5rem;
