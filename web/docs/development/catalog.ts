@@ -8,6 +8,7 @@ import { examples as display } from "./groups/display.ts";
 import { examples as fields } from "./groups/fields.ts";
 import { examples as hockey } from "./groups/hockey.ts";
 import { examples as inputs } from "./groups/inputs.ts";
+import { examples as maps } from "./groups/maps.ts";
 import { examples as media } from "./groups/media.ts";
 import { examples as navigation } from "./groups/navigation.ts";
 import { examples as overlays } from "./groups/overlays.ts";
@@ -67,6 +68,7 @@ export const groups = [
   { key: "structure", title: "Trees and boards", examples: structure },
   { key: "charts", title: "Charts and metrics", examples: charts },
   { key: "media", title: "Images and media", examples: media },
+  { key: "maps", title: "Maps and books", examples: maps },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;
 export const articles = [
