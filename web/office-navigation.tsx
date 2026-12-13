@@ -12,7 +12,6 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
-  useId,
   useRef,
   useState,
 } from "react";
@@ -120,7 +119,9 @@ function Destinations({
   current,
   first,
   profileId,
+  busy,
 }: {
+  busy?: boolean;
   group: NavGroup;
   current?: NavItem;
   first: RefObject<HTMLAnchorElement | null>;
@@ -141,7 +142,12 @@ function Destinations({
     </ul>
   );
   return (
-    <nav aria-label={group.label} className="office-sub" onKeyDown={moveFocus}>
+    <nav
+      aria-label={group.label}
+      aria-busy={busy || undefined}
+      className="office-sub"
+      onKeyDown={moveFocus}
+    >
       {list(group.items)}
       {group.more && (
         <>
@@ -248,6 +254,7 @@ function StaffActions({
 
 type MenuState = {
   wide: boolean;
+  loadingTeams: boolean;
   active?: string;
   show: (label: string) => void;
   close: () => void;
@@ -303,6 +310,7 @@ function OfficeMenu({
   const contents = group ? (
     <Destinations
       group={group}
+      busy={group.label === MODULE_NAMES.team && menu.loadingTeams}
       current={current}
       first={first}
       profileId={
@@ -318,7 +326,12 @@ function OfficeMenu({
         trigger={trigger}
         label={title}
         open={open}
-        onOpenChange={(next) => (next ? menu.show(title) : menu.close())}
+        onOpenChange={(next) => {
+          if (next) menu.show(title);
+          // Base UI dismisses the previous popover on the same click that
+          // opens the next one. Let that click replace its history entry first.
+          else requestAnimationFrame(menu.close);
+        }}
         initialFocus={first}
         align={group ? "start" : "end"}
         className="office-popup"
@@ -363,8 +376,11 @@ export function OfficeHeader({
 }) {
   const scope = useWorkspace();
   const router = useRouter();
-  const owner = useId();
+  // A fresh mount follows a grant change, server switch or reload. A menu
+  // left in history must never reopen in a different workspace.
+  const [owner] = useState(() => crypto.randomUUID());
   const { pathname, state } = useLocation();
+  const dismissed = useRef<typeof state>(null);
   const search = useSearch({ strict: false });
   const active =
     state.officeMenu?.owner === owner ? state.officeMenu.label : undefined;
@@ -390,6 +406,7 @@ export function OfficeHeader({
   }, []);
   const menu: MenuState = {
     wide,
+    loadingTeams: teams.isFetching,
     active,
     show: (label) => {
       if (label === active) return;
@@ -404,8 +421,18 @@ export function OfficeHeader({
       });
     },
     close: () => {
-      if (active && router.history.location.state.officeMenu?.owner === owner)
-        router.history.back();
+      const entry = router.history.location.state;
+      const visible = entry.officeMenu;
+      if (
+        !active ||
+        visible?.owner !== owner ||
+        visible.label !== active ||
+        dismissed.current === entry
+      )
+        return;
+      // A simultaneous Escape and outside click dismiss just this entry.
+      dismissed.current = entry;
+      router.history.back();
     },
   };
   return (

@@ -15,10 +15,13 @@ import {
 import { checkActivity } from "./check-activity.mjs";
 import {
   assertTapTargets,
-  moreSheet,
+  closeOfficeMenu,
   officeBar,
+  officeDestinations,
   officeLink,
-  openMore,
+  officeMenu,
+  openOfficeGroup,
+  openStaffActions,
 } from "./office-navigation.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
@@ -489,8 +492,11 @@ try {
       return ["Inter", "Archivo"].map((family) => loaded.includes(family));
     });
     assert.deepEqual(faces, [true, true], `${name}: brand fonts loaded`);
-    const more = page.getByRole("button", { name: "More", exact: true });
-    const sheet = moreSheet(page);
+    const tools = page.getByRole("button", {
+      name: "Staff actions",
+      exact: true,
+    });
+    const sheet = officeMenu(page, "Staff actions");
     const tabBar = officeBar(page);
     const navigation = async (label) => (await officeLink(page, label)).click();
     async function screenshot(label, fullPage = false) {
@@ -510,13 +516,17 @@ try {
       name: "Team",
       exact: true,
     });
-    await teamControl.waitFor();
+    assert.equal(
+      await page.locator(".app-header .team-control").count(),
+      0,
+      "Server navigation is never scoped to a team",
+    );
     assert.equal(
       await page.getByRole("button", { name: "Menu", exact: true }).count(),
       0,
       `${name}: no Menu button on the dashboard shell`,
     );
-    assert.match(await teamControl.textContent(), /All teams/);
+
     const bar = await tabBar.boundingBox();
     if (width <= 820) {
       assert.equal(bar.x + bar.width, width, "tab bar spans the width");
@@ -529,20 +539,21 @@ try {
       );
       for (const next of [1100, 820, width]) {
         await page.setViewportSize({ width: next, height });
-        await tabBar.getByRole("link", { name: "Settings" }).waitFor({
-          state: next === 820 ? "hidden" : "visible",
-        });
+        assert.equal(
+          await tabBar.evaluate((node) => getComputedStyle(node).position),
+          next === 820 ? "fixed" : "static",
+        );
+        await assertTapTargets(tabBar.locator("a,button"));
         await screenshot(next === 820 ? "tablet-dock" : `header-${next}`);
       }
     }
     const tabs = await tabBar.locator("a,button").all();
     assert.deepEqual(await tabBar.locator("a, button").allTextContents(), [
-      "Overview",
-      "Games",
-      "Sessions",
-      ...(width > 820 ? ["Teams", "People", "Settings"] : []),
-      "Scan",
-      "More",
+      "Home",
+      "Server",
+      "Teams",
+      "Sharpening",
+      "Ice times",
     ]);
     for (const tab of tabs) {
       const box = await tab.boundingBox();
@@ -563,38 +574,53 @@ try {
     const url = new URL(await account.getAttribute("href"), origin);
     assert.equal(url.pathname, "/account");
     assert.equal(url.searchParams.get("guild"), "100000000000000002");
-    // Team-aware pages retain the selection when resuming work or opening Overview.
-    await teamControl.click();
-    for (const team of ["All teams", "Ice Owls", "Night Owls"])
-      await page.getByRole("option", { name: team, exact: true }).waitFor();
-    await page.getByRole("option", { name: "Night Owls", exact: true }).click();
-    await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+    // The app chooser resumes the same page. Group links are genuine URLs
+    // and clear unrelated filters when moving to server-wide work.
     await page.getByRole("link", { name: "Front Office, Switch apps" }).click();
     const chooser = page.getByRole("dialog", { name: "Switch apps" });
     await chooser
       .getByRole("link", { name: "Front Office", exact: true })
       .click();
     await chooser.waitFor({ state: "hidden" });
-    assert.equal(new URL(page.url()).searchParams.get("team"), "t2");
-    await navigation("Overview");
-    await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+    for (const [group, first, last] of [
+      ["Server", "Settings", "Time zone"],
+      ["Teams", "Team list", "Messages"],
+      ["Sharpening", "Sessions", "Offers"],
+      ["Ice times", "Area and rinks", "Weekly posts"],
+    ]) {
+      const trigger = tabBar.getByRole("button", { name: group, exact: true });
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const menu = officeMenu(page, group);
+      await menu.waitFor();
+      const focused = (label) =>
+        menu.locator("a:focus").filter({ hasText: label }).waitFor();
+      await focused(first);
+      await assertTapTargets(menu.getByRole("link"));
+      await screenshot(`menu-${group.toLowerCase().replace(" ", "-")}`);
+      await page.keyboard.press("ArrowUp");
+      await focused(last);
+      await page.keyboard.press("ArrowDown");
+      await focused(first);
+      await page.keyboard.press("End");
+      await focused(last);
+      await page.keyboard.press("Home");
+      await focused(first);
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "hidden" });
+      await tabBar.locator("button:focus").filter({ hasText: group }).waitFor();
+    }
     await navigation("Sessions");
     await page.waitForURL(
       (url) => url.pathname === "/sessions" && !url.searchParams.has("team"),
     );
     assert.equal(await teamControl.count(), 0, "Sessions is server-wide");
-    await navigation("Overview");
-    await page.waitForURL((url) => url.pathname === "/dashboard");
-    await teamControl.click();
-    await page.getByRole("option", { name: "Night Owls", exact: true }).click();
-    await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-    await teamControl.click();
-    await page.getByRole("option", { name: "All teams", exact: true }).click();
-    await page.waitForURL((url) => !url.searchParams.has("team"));
-    await openMore(page);
-    await assertTapTargets(
-      sheet.getByRole("navigation", { name: "Resources" }).getByRole("link"),
+    await navigation("Home");
+    await page.waitForURL(
+      (url) => url.pathname === "/dashboard" && !url.searchParams.has("team"),
     );
+    await openStaffActions(page);
+    await assertTapTargets(sheet.locator("a,button"));
     if (name === "phone") {
       await page.setViewportSize({ width: 320, height: 568 });
       const privacy = sheet.getByRole("link", { name: "Privacy" });
@@ -606,15 +632,13 @@ try {
     await screenshot("menu");
     await page.goBack();
     await sheet.waitFor({ state: "hidden" });
-    await more.focus();
+    await tools.focus();
     await page.keyboard.press("Enter");
     await sheet.waitFor();
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
-    await page.waitForFunction(
-      () => document.activeElement?.textContent === "More",
-    );
-    await openMore(page);
+    await page.locator(".office-tools button:focus").waitFor();
+    await openStaffActions(page);
     await sheet.getByRole("button", { name: "Close", exact: true }).click();
     await sheet.waitFor({ state: "hidden" });
     const serverPicker = page.getByRole("button", {
@@ -855,7 +879,7 @@ try {
     await screenshot("repost-refused");
     // Re-read the same open row as the post fails again, then succeeds.
     const refreshPost = async () => {
-      await openMore(page);
+      await openStaffActions(page);
       await sheet.getByRole("button", { name: "Refresh", exact: true }).click();
       await sheet.waitFor({ state: "hidden" });
     };
@@ -1069,10 +1093,7 @@ try {
     await page.reload();
     await sam.getByText(/Available now/).waitFor();
     // The menu reads the same module list as Settings.
-    async function gamesInMenu() {
-      return page.getByRole("link", { name: "Games", exact: true }).count();
-    }
-    assert.equal(await gamesInMenu(), 1);
+    assert.ok((await officeDestinations(page)).includes("Games"));
     await navigation("Settings");
     await page
       .getByRole("heading", { name: "Modules", exact: true })
@@ -1114,35 +1135,41 @@ try {
     // The menu as it stands: shown links checked, then a screenshot of it and of Settings.
     async function modulesShot(label, shown, hidden) {
       await tabBar.waitFor();
-      // Every granted destination is in the primary navigation or the More sheet, never both.
-      const found = {};
-      for (const link of [...shown, ...hidden, "Settings"])
-        found[link] = await tabBar
-          .getByRole("link", { name: link, exact: true })
-          .count();
-      await openMore(page);
-      for (const link of [...shown, ...hidden, "Settings"])
-        found[link] += await sheet
-          .getByRole("link", { name: link, exact: true })
-          .count();
-      assert.equal(found.Settings, 1);
-      for (const link of shown)
-        assert.equal(found[link], 1, `${name}: ${link} missing with ${label}`);
-      for (const link of hidden)
-        assert.equal(found[link], 0, `${name}: ${link} shown with ${label}`);
+      const found = await officeDestinations(page);
+      for (const link of [...shown, "Settings", "Sync history"])
+        assert.ok(
+          found.includes(link),
+          `${name}: ${link} missing with ${label}`,
+        );
+      for (const link of [...hidden, "Scan"])
+        assert.ok(
+          !found.includes(link),
+          `${name}: ${link} shown with ${label}`,
+        );
+      const server = await openOfficeGroup(page, "Server");
       await screenshot(`${label}-menu`);
-      await sheet.getByRole("button", { name: "Close", exact: true }).click();
-      await sheet.waitFor({ state: "hidden" });
+      await closeOfficeMenu(server);
       await screenshot(`${label}-settings`, true);
     }
     const sharpeningLinks = [
-      "Scan",
+      "Reports",
+      "Bookings",
+      "Session posts",
+      "Equipment",
       "Sessions",
       "Hollows",
       "Requests",
       "Labels",
     ];
-    const teamLinks = ["Games", "Players", "Teams", "League"];
+    const teamLinks = [
+      "Games",
+      "Players",
+      "Team list",
+      "League sync",
+      "Rules",
+      "Team defaults",
+      "Rulebooks",
+    ];
     await teamsOff.waitFor();
     await screenshot("settings", true);
     await teamsOff.click();
@@ -1166,7 +1193,7 @@ try {
     await teamsOn.waitFor();
     await modulesShot(
       "team-off",
-      ["Overview", "People", ...sharpeningLinks],
+      ["Home", "People", ...sharpeningLinks],
       teamLinks,
     );
     assert.equal(
@@ -1211,7 +1238,7 @@ try {
     await sharpeningOn.waitFor();
     await modulesShot(
       "sharpening-off",
-      ["Overview", "People", ...teamLinks],
+      ["Home", "People", ...teamLinks],
       [...sharpeningLinks],
     );
     // The Sharpening pages of Settings follow the module: they leave the settings menu.
@@ -1228,7 +1255,7 @@ try {
     await flip("off", "Teams");
     await modulesShot(
       "both-off",
-      ["Overview"],
+      ["Home"],
       ["People", ...sharpeningLinks, ...teamLinks],
     );
     assert.equal((await flip("on", "Teams")).on, true);

@@ -588,7 +588,7 @@ try {
       assert.equal(
         await page
           .getByRole("navigation", { name: "Dashboard" })
-          .getByRole("link", { name: "Overview", exact: true })
+          .getByRole("link", { name: "Home", exact: true })
           .evaluate((link) => link.href),
         dashboard,
       );

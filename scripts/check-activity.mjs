@@ -3,7 +3,11 @@ import { createHash } from "node:crypto";
 import { publicUrl } from "../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
 import { avatarHash, fixtureMedia, serverIcon } from "./browser-media.mjs";
-import { officeLink, openMore } from "./office-navigation.mjs";
+import {
+  officeDestinations,
+  officeLink,
+  openStaffActions,
+} from "./office-navigation.mjs";
 
 // The scanner's address outside Discord: its own host.
 const SCANNER_URL = publicUrl("/apps/sharpening", CANONICAL_ORIGIN);
@@ -288,7 +292,7 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
-    await go("Overview");
+    await go("Home");
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
@@ -315,9 +319,9 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
-    await go("Overview");
+    await go("Home");
     await apps.waitFor();
-    const sheet = await openMore(frame);
+    const sheet = await openStaffActions(frame);
     assert.equal(
       await sheet
         .getByRole("button", { name: "Sign out", exact: true })
@@ -414,7 +418,7 @@ window.addEventListener('message', (event) => {
     assert.equal(writes.length, beforePicking);
     await frame
       .locator("#main")
-      .getByRole("link", { name: "Scan in Grind", exact: true })
+      .getByRole("link", { name: "Open in Grind", exact: true })
       .click();
     await page.waitForFunction(
       ([scanner, eventId]) =>
@@ -427,7 +431,7 @@ window.addEventListener('message', (event) => {
     });
     await frame
       .locator("#main")
-      .getByRole("link", { name: "Scan in Grind", exact: true })
+      .getByRole("link", { name: "Open in Grind", exact: true })
       .click();
     await frame
       .getByRole("status")
@@ -437,13 +441,11 @@ window.addEventListener('message', (event) => {
       window.failExternal = false;
       window.externalUrl = null;
     });
-    await go("Scan");
-    await page.waitForFunction(
-      ([scanner, eventId]) =>
-        window.externalUrl ===
-        `${scanner}?guild=100000000000000009&event=${eventId}`,
-      [SCANNER_URL, game.id],
-    );
+    // A session may hand off to Grind. No administrative group opens a scanner.
+    const staff = await officeDestinations(frame);
+    assert.ok(staff.includes("Sessions"));
+    assert.ok(!staff.includes("Scan"));
+    assert.equal(await page.evaluate(() => window.externalUrl), null);
     await go("Emojis");
     await frame.locator("#emoji-grid li").first().waitFor();
     await frame
