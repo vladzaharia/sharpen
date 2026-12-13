@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import type { TourDescriptor, TourProgress } from "../src/core/tours";
+import { IDLE, type TourAction, tourReducer } from "../web/tour/machine";
+import { canEnter, matches, offerFor, planTour } from "../web/tour/plan";
+
+const job: TourDescriptor = {
+  id: "past",
+  module: "sharpening",
+  ranks: ["scheduler"],
+  version: 2,
+  where: "/sessions",
+  steps: [
+    {
+      route: "/sessions",
+      search: { view: "past" },
+      anchor: "history",
+      title: "History",
+      kind: "point",
+    },
+    {
+      route: "/sessions",
+      anchor: "sessions-schedule",
+      title: "Schedule",
+      kind: "do",
+    },
+    {
+      route: "/sessions",
+      anchor: "date",
+      title: "Date",
+      kind: "point",
+      within: "dialog",
+    },
+    {
+      route: "/events/$eventId",
+      anchor: "event",
+      title: "Details",
+      kind: "point",
+    },
+  ],
+};
+const history = { pathname: "/sessions", search: { view: "past", month: "1" } };
+const home = { pathname: "/dashboard", search: {} };
+const visible = new Set(["history", "sessions-schedule"]);
+const any = () => true;
+const progress: TourProgress = {
+  status: "started",
+  step: 2,
+  version: 2,
+  updatedAt: 1,
+};
+
+describe("a tour for the task at hand", () => {
+  it("opens a fixed page in the chooser but waits for its right view before inviting", () => {
+    expect(canEnter(job, home, new Set())).toBe(true);
+    expect(offerFor([job], {}, [job], {}, home, visible)).toBeUndefined();
+    const reports = { ...history, search: { view: "reports" } };
+    expect(offerFor([job], {}, [job], {}, reports, visible)).toBeUndefined();
+    expect(offerFor([job], {}, [job], {}, history, new Set())).toBeUndefined();
+    expect(offerFor([job], {}, [job], {}, history, visible)?.at).toBe(0);
+  });
+  it("never substitutes a different record when the selected event is gone", () => {
+    const event = planTour(job, { steps: ["event"] }, any, true);
+    expect(canEnter(event, home, visible)).toBe(false);
+    const detail = { pathname: "/events/123", search: {} };
+    const first = event.steps[0];
+    expect(first && matches(first, detail)).toBe(true);
+    expect(canEnter(event, detail, new Set())).toBe(false);
+    expect(canEnter(event, detail, new Set(["event"]))).toBe(true);
+    expect(
+      planTour(job, { steps: ["event"] }, () => false, true).steps,
+    ).toEqual([]);
+  });
+  it("filters unreachable steps and maps progress back to a visible opener", () => {
+    const limited = planTour(
+      job,
+      { steps: ["history", "sessions-schedule", "date"] },
+      any,
+      true,
+    );
+    expect(
+      offerFor([limited], {}, [job], { past: progress }, history, visible),
+    ).toEqual({ tour: limited, at: 1, resume: true });
+    const changed = planTour(
+      job,
+      { steps: ["history", "sessions-schedule"] },
+      any,
+      false,
+    );
+    expect(changed.steps).toEqual([job.steps[0]]);
+    expect(
+      offerFor([changed], {}, [job], { past: progress }, history, visible)?.at,
+    ).toBe(0);
+    expect(planTour(job, { steps: [] }, any, true).steps).toEqual([]);
+  });
+  it("prefers a started task and keeps explicit replays after suppression or completion", () => {
+    const first = { ...job, id: "other" };
+    expect(
+      offerFor(
+        [first, job],
+        {},
+        [first, job],
+        { past: progress },
+        history,
+        visible,
+      )?.tour.id,
+    ).toBe(job.id);
+    expect(
+      offerFor([job], { past: { offer: false } }, [job], {}, history, visible),
+    ).toBeUndefined();
+    for (const status of ["dismissed", "done"] as const)
+      expect(
+        offerFor(
+          [job],
+          {},
+          [job],
+          { past: { ...progress, status } },
+          history,
+          visible,
+        ),
+      ).toBeUndefined();
+    expect(canEnter(job, history, visible)).toBe(true);
+  });
+  it("accepts a deliberate one-step completion but never skips a missing required control", () => {
+    const run = (...actions: TourAction[]) => actions.reduce(tourReducer, IDLE);
+    const single = planTour(job, { steps: ["history"] }, any, true);
+    expect(
+      run({ type: "start", tour: single }, { type: "found" }, { type: "next" })
+        .outcome,
+    ).toBe("done");
+    expect(
+      run(
+        { type: "start", tour: job },
+        { type: "found" },
+        { type: "next" },
+        { type: "missing" },
+      ).outcome,
+    ).toBe("quiet");
+  });
+});

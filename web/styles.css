@@ -2774,10 +2774,20 @@
   .coach[data-side] {
     container: tour-card / inline-size;
   }
-  @container tour-card (inline-size < 14rem) {
-    .coach .coach-heading h2 {
-      font-size: var(--text-lg);
-    }
+  .coach-copy {
+    display: grid;
+    align-content: start;
+    gap: inherit;
+  }
+  .coach[data-limited] {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .coach[data-limited] .coach-copy {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: 8px;
+    margin: -8px;
   }
   .coach .button--quiet {
     color: var(--ink);
@@ -2877,11 +2887,28 @@
       flex: 1 1 auto;
       font-size: var(--text-sm);
     }
-    .coach-position {
-      grid-template-columns: auto minmax(2rem, 3rem);
-      inline-size: 100%;
-      align-items: center;
-      gap: 10px;
+    .coach .coach-heading h2 {
+      font-size: var(--text-md);
+    }
+    .coach .coach-position {
+      font-size: var(--text-xs);
+    }
+    .coach .coach-position > span {
+      min-inline-size: 0;
+    }
+    .coach .coach-footer {
+      margin-top: 0;
+      gap: 8px;
+    }
+    .coach:not(.coach--offer) .coach-footer .button {
+      flex: none;
+      padding-inline: 6px;
+    }
+  }
+  @media (max-width: 23rem), (max-height: 27rem) {
+    .coach:not(.coach--offer) {
+      padding: 12px;
+      gap: 8px;
     }
   }
   @media print {

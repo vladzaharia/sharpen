@@ -67,7 +67,7 @@ export type TourStep = {
   narrowAnchor?: string;
   /** The anchor sits inside a Modal or Sheet; the card shows in that dialog. */
   within?: "dialog";
-  /** `point` shows the anchor; `do` asks the person to use it, so the card offers Skip only. */
+  /** `point` shows the anchor; `do` waits for the person to use it. */
   kind: "point" | "do";
   /** Up to `TITLE_WORDS` words. */
   title: string;
@@ -278,6 +278,7 @@ export const TOURS: readonly TourDescriptor[] = [
  * behind the test-only flag `TOUR_DEMO_FLAG`. It crosses from Hollows to Requests.
  */
 export const DEMO_TOUR: TourDescriptor = {
+  overview: true,
   id: "demo",
   label: "Review equipment",
   module: "sharpening",

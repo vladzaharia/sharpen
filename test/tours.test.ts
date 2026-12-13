@@ -40,6 +40,7 @@ import { brokenMode } from "./team-stub";
 
 const tour: TourDescriptor = {
   id: "test",
+  overview: true,
   module: "sharpening",
   ranks: ["administrator"],
   version: 1,
@@ -148,14 +149,14 @@ describe("tour reducer", () => {
     );
     expect(s).toMatchObject({ index: 1, dir: 1, skipped: [0] });
   });
-  it("a missing last step ends the tour as done", () => {
+  it("a missing last step never records a completion", () => {
     const s = run(
       { type: "start", tour, at: 2 },
       { type: "found" },
       { type: "next" },
       { type: "missing" },
     );
-    expect(s).toMatchObject({ phase: "idle", outcome: "done" });
+    expect(s).toMatchObject({ phase: "idle", outcome: "quiet" });
   });
   it("ends quietly when fewer than two steps could be shown", () => {
     const s = run(
@@ -602,7 +603,7 @@ describe("/api/tours", () => {
       headers: { Cookie: sessionCookie(await session()) },
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
+    expect(await response.json()).toEqual({
       progress: {},
       available: expect.arrayContaining(["sharpening-manage"]),
       csrf: "csrf",
@@ -654,6 +655,25 @@ describe("/api/tours", () => {
     expect(stranger.ok).toBe(false);
     const posted = await save({ tour: "gameday-captain" }, { Cookie: cookie });
     expect(posted.ok).toBe(false);
+    expect(await rows()).toEqual([]);
+  });
+  it("does not expose staff data or accept a staff tour on a member surface", async () => {
+    expectLogs("request_failed:input");
+    discord();
+    const response = await SELF.fetch(`${url}&surface=dashboard`, {
+      headers: { Cookie: sessionCookie(await session()) },
+    });
+    expect(await response.json()).toEqual({
+      progress: {},
+      available: [],
+      csrf: "csrf",
+    });
+    for (const surface of [undefined, "dashboard", "player", "sharpening"]) {
+      expect((await save({ tour: "sharpening-manage", surface })).status).toBe(
+        400,
+      );
+      expect((await save({ surface })).status).toBe(400);
+    }
     expect(await rows()).toEqual([]);
   });
   it("refuses an unknown tour or a step out of range", async () => {

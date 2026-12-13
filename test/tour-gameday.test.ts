@@ -112,6 +112,100 @@ describe("the Game Day Captain tour", () => {
     }
   });
 
+  it("binds the selected team and rechecks the live grant before every save", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    const blue = { surface: "gameday", team: "t1" };
+    const red = { ...blue, team: "t2" };
+    const read = (who: typeof captain, view = blue) =>
+      workshop().tours(who, undefined, view);
+    const first = await read(captain);
+    expect(first.scope).toBeTruthy();
+    expect(first.available).toContain(TOUR);
+    expect(await read(captain, red)).toEqual({ available: [], progress: {} });
+    const completed = { ...blue, ...body("done"), scope: first.scope };
+    const save = (who: typeof captain, values: Record<string, unknown>) =>
+      workshop().submitTour(who, values);
+    const replies = await Promise.all([
+      save(captain, completed),
+      save(captain, completed),
+      save(captain, { ...completed, ...body("started") }),
+    ]);
+    for (const reply of replies) expect(reply).toHaveProperty("result");
+    expect((await read(captain)).progress[TOUR]?.status).toBe("done");
+    expect((await read(alternate)).progress).toEqual({});
+    expect((await workshop().tours(captain)).progress).toEqual({});
+    const demoted = { ...captain, roles: [teamRole] };
+    expect(await read(demoted)).toEqual({ available: [], progress: {} });
+    expect(await save(demoted, completed)).toHaveProperty("error");
+    expect(await save(captain, { ...completed, ...red })).toHaveProperty(
+      "error",
+    );
+    // A manager can choose either team, never reuse progress across them.
+    expect(await save(manager, completed)).toHaveProperty("result");
+    expect((await read(manager)).progress[TOUR]?.status).toBe("done");
+    expect((await read(manager, red)).progress).toEqual({});
+    expect(await save(manager, { ...completed, ...red })).toHaveProperty(
+      "error",
+    );
+    await teamsOff();
+    expect(await read(captain)).toEqual({ available: [], progress: {} });
+    expect(await save(captain, completed)).toHaveProperty("error");
+  });
+
+  it("keeps Stride progress private to the signed-in player and their current profile", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    const view = { surface: "player" };
+    const first = await workshop().tours(player, undefined, view);
+    expect(first.scope).toBeTruthy();
+    expect(first.available).toContain("strideMessages");
+    expect(first.available).not.toContain(TOUR);
+    const record = {
+      ...view,
+      ...body("done"),
+      tour: "strideMessages",
+      scope: first.scope,
+    };
+    expect(await workshop().submitTour(player, record)).toHaveProperty(
+      "result",
+    );
+    expect(
+      (await workshop().tours(player, undefined, view)).progress.strideMessages
+        ?.status,
+    ).toBe("done");
+    expect((await workshop().tours(captain, undefined, view)).progress).toEqual(
+      {},
+    );
+    expect(await workshop().submitTour(captain, record)).toHaveProperty(
+      "error",
+    );
+    expect(
+      await workshop().submitTour(player, { ...record, surface: "dashboard" }),
+    ).toHaveProperty("error");
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      sql.exec(
+        "INSERT INTO people (id, name) VALUES ('replacement', 'New player')",
+      );
+      sql.exec(
+        "UPDATE profiles SET person_id = 'replacement' WHERE discord_id = ?",
+        player.id,
+      );
+    });
+    const next = await workshop().tours(player, undefined, view);
+    expect(next.scope).not.toEqual(first.scope);
+    expect(next.progress).toEqual({});
+    expect(await workshop().submitTour(player, record)).toHaveProperty("error");
+    await teamsOff();
+    expect(
+      (await workshop().tours(player, undefined, view)).available,
+    ).not.toContain("strideMessages");
+    expect(
+      await workshop().submitTour(player, { ...record, scope: next.scope }),
+    ).toHaveProperty("error");
+  });
+
   it("is gone when Teams is off", async () => {
     await workshop().bootstrap(guildId);
     await seed();
