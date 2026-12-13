@@ -1,7 +1,29 @@
-import type { ReactNode } from "react";
+import {
+  type QueryKey,
+  skipToken,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { Megaphone } from "lucide-react";
+import {
+  type ReactNode,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { Button, clearToasts, toast } from "../../packages/ui/src";
 import { dayLabel } from "../../src/core/game-clock";
 import type { GameAnnouncement } from "../../src/team/announcements";
 import { useChangeMotion } from "../brand/motion";
+import { ApiError, post, workspaceKey } from "../client";
+import {
+  type AnnouncementVersion,
+  acknowledged,
+  unreadAnnouncements,
+} from "./announcement-notices";
 import { calendarDay, calendarTime } from "./calendar/dates";
 import styles from "./game-announcements.css?url";
 
@@ -9,14 +31,15 @@ type Clock = { now: number; timeZone: string };
 
 export function AnnouncementText({
   announcement,
+  className = "game-announcement",
   now,
   timeZone,
-}: Clock & { announcement: GameAnnouncement }) {
+}: Clock & { announcement: GameAnnouncement; className?: string }) {
   const { by, text, version, updatedAt } = announcement;
   const changed = useChangeMotion<HTMLParagraphElement>(version, "receipt");
   const today = calendarDay(now, timeZone) === calendarDay(updatedAt, timeZone);
   return (
-    <div className="game-announcement">
+    <div className={className}>
       <p ref={changed} dir="auto">
         {text}
       </p>
@@ -41,10 +64,195 @@ export function AnnouncementText({
   );
 }
 
+type Reader = {
+  guild: string;
+  team: string;
+  viewer: string;
+  csrf: string;
+  queryKey: QueryKey;
+};
+
+function GameNotice({
+  reader,
+  notes,
+  gameId,
+  frame,
+  ...clock
+}: Clock & {
+  reader: Reader;
+  notes: GameAnnouncement[];
+  gameId: string;
+  frame: HTMLElement;
+}) {
+  const client = useQueryClient();
+  const { guild, viewer, team, csrf, queryKey } = reader;
+  // The workspace clears this memory on account or grant changes. No text,
+  // credentials or operations go to persistent storage or the offline queue.
+  const key = [
+    ...workspaceKey(guild),
+    "dismissed-announcements",
+    viewer,
+    team,
+    gameId,
+  ];
+  const { data: local = [] } = useQuery<AnnouncementVersion[]>({
+    queryKey: key,
+    queryFn: skipToken,
+    gcTime: Infinity,
+  });
+  const pending = unreadAnnouncements(notes, local);
+  const current = pending[0];
+  const description = useId();
+  const body = useRef<HTMLDivElement>(null);
+  const popup = useRef<HTMLElement>(null);
+  const height = useRef(0);
+  const [scrollable, setScrollable] = useState(false);
+  const version = current && JSON.stringify([current.id, current.version]);
+  const scope = JSON.stringify(key);
+
+  useLayoutEffect(() => () => clearToasts(scope), [scope]);
+
+  useLayoutEffect(() => {
+    const content = body.current;
+    const region = popup.current;
+    if (!version || !content || !region) {
+      height.current = 0;
+      return;
+    }
+    content.scrollTop = 0;
+    const root = document.documentElement.style;
+    const measure = () => {
+      setScrollable(content.scrollHeight > content.clientHeight);
+      const growth = region.offsetHeight - height.current;
+      height.current = region.offsetHeight;
+      root.setProperty("--game-notice-height", `${height.current}px`);
+      // A new message may shorten the page under a focused RSVP. Only
+      // scroll a control that was visible before the notice grew.
+      if (growth <= 0) return;
+      const page = frame.querySelector<HTMLElement>(".app-page");
+      const focus = page?.querySelector<HTMLElement>(":focus-visible");
+      if (!page || !focus) return;
+      const target = focus.closest("label") ?? focus;
+      const bounds = target.getBoundingClientRect();
+      const bottom = page.getBoundingClientRect().bottom;
+      if (bounds.bottom > bottom && bounds.top < bottom + growth)
+        target.scrollIntoView({ block: "nearest", behavior: "instant" });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(region);
+    observer.observe(content);
+    measure();
+    return () => {
+      observer.disconnect();
+      root.removeProperty("--game-notice-height");
+    };
+  }, [version, frame]);
+
+  // When a poll supersedes the button during a press, focus the replacement
+  // message. A held Space or Enter must never dismiss an unseen revision.
+  const attachButton = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    return () => {
+      if (button === document.activeElement)
+        body.current?.focus({ preventScroll: true });
+    };
+  }, []);
+
+  const attachNotice = useCallback(
+    (region: HTMLElement | null) => {
+      popup.current = region;
+      if (!region) return;
+      return () => {
+        if (region.contains(document.activeElement))
+          frame
+            .querySelector<HTMLElement>(".app-page")
+            ?.focus({ preventScroll: true });
+        popup.current = null;
+      };
+    },
+    [frame],
+  );
+
+  if (!current) return null;
+
+  async function dismiss(note: GameAnnouncement) {
+    const seen = client.getQueryData<AnnouncementVersion[]>(key) ?? [];
+    if (acknowledged(note, seen)) return;
+    client.setQueryData(key, [...seen, { id: note.id, version: note.version }]);
+    if (!navigator.onLine) return;
+    const refresh = () => client.invalidateQueries({ queryKey, exact: true });
+    try {
+      const result = await post<{ dismissed: boolean }>(
+        "/api/announcements/dismiss",
+        guild,
+        csrf,
+        {
+          team,
+          gameId,
+          announcementId: note.id,
+          expectedVersion: note.version,
+        },
+      );
+      if (!result.dismissed) await refresh();
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        [401, 403, 404, 409].includes(error.status)
+      ) {
+        await refresh();
+      } else if (
+        client.getQueryCache().find({ queryKey: key })?.getObserversCount()
+      ) {
+        toast("Dismissed for this visit.", "neutral", scope);
+      }
+    }
+  }
+
+  return createPortal(
+    <section
+      className="game-notice"
+      aria-label="Game announcement"
+      ref={attachNotice}
+    >
+      <div
+        className="game-notice__body"
+        id={description}
+        ref={body}
+        role="status"
+        aria-atomic="true"
+        tabIndex={scrollable ? 0 : -1}
+      >
+        <h2>
+          <Megaphone size={18} aria-hidden />
+          <span>Announcement{pending.length > 1 && " ·"}</span>
+          {pending.length > 1 && <small>{pending.length - 1} more</small>}
+        </h2>
+        <AnnouncementText
+          className="game-notice__message"
+          announcement={current}
+          {...clock}
+        />
+      </div>
+      {/* Replacing the actual button cancels a press begun on an earlier edit. */}
+      <Button
+        key={version}
+        ref={attachButton}
+        aria-describedby={description}
+        variant="primary"
+        onClick={() => void dismiss(current)}
+      >
+        Dismiss
+      </Button>
+    </section>,
+    frame,
+  );
+}
+
 /** Workshop supplies newest change first, including edits in the same second.
  * Home can link to the rest. Only Rally supplies writing controls. */
 export function GameAnnouncements({
   gameId,
+  reader,
   announcements,
   more,
   add,
@@ -52,18 +260,24 @@ export function GameAnnouncements({
   ...clock
 }: Clock & {
   gameId: string;
+  reader?: Reader;
   announcements?: readonly GameAnnouncement[];
   more?: ReactNode;
   add?: ReactNode;
   options?: (announcement: GameAnnouncement) => ReactNode;
 }) {
+  const [frame, setFrame] = useState<HTMLElement | null>(null);
+  const attach = useCallback((section: HTMLElement | null) => {
+    if (section) setFrame(section.closest<HTMLElement>(".app"));
+  }, []);
   const notes =
     announcements?.filter(
-      (note) => note.gameId === gameId && note.audience === "team",
+      (note) =>
+        note.gameId === gameId && note.audience === "team" && note.text.trim(),
     ) ?? [];
   if (!notes.length && !add) return null;
   return (
-    <section className="game-announcements">
+    <section className="game-announcements" ref={attach}>
       <link rel="stylesheet" href={styles} precedence="game-announcements" />
       <header>
         <h2>{notes.length === 1 ? "Announcement" : "Announcements"}</h2>
@@ -80,6 +294,21 @@ export function GameAnnouncements({
         </ul>
       )}
       {notes.length > 1 && more}
+      {reader?.viewer && frame && notes.length > 0 && (
+        <GameNotice
+          key={JSON.stringify([
+            reader.guild,
+            reader.viewer,
+            reader.team,
+            gameId,
+          ])}
+          reader={reader}
+          frame={frame}
+          gameId={gameId}
+          notes={notes}
+          {...clock}
+        />
+      )}
     </section>
   );
 }

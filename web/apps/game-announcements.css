@@ -23,7 +23,7 @@
   }
   .game-announcements h2,
   .game-announcements ul,
-  .game-announcement p {
+  :is(.game-announcement, .game-notice__message) p {
     margin: 0;
   }
   .game-announcements ul {
@@ -45,12 +45,12 @@
     min-inline-size: 0;
     overflow-wrap: anywhere;
   }
-  .game-announcement p {
+  :is(.game-announcement, .game-notice__message) p {
     color: var(--ink);
     font-size: var(--text-md);
     white-space: pre-wrap;
   }
-  .game-announcement small {
+  :is(.game-announcement, .game-notice__message) small {
     display: block;
     margin-block-start: var(--space-xs);
     font-size: var(--text-sm);
@@ -64,5 +64,119 @@
     color: var(--accent);
     font-size: var(--text-action);
     font-weight: var(--weight-strong);
+  }
+
+  /* Reserve an actual row above the nav. Even the last RSVP or roll-call
+     control can scroll completely into view with the announcement open. */
+  .app:has(> .game-notice) > .app-page--flow {
+    margin-block-end: 0;
+  }
+  .game-notice {
+    grid-row: 3;
+    container: game-notice / inline-size;
+    justify-self: center;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto;
+    gap: var(--space-sm) var(--space);
+    inline-size: min(
+      38rem,
+      calc(
+        100% -
+        2 *
+        max(
+          var(--space-sm),
+          env(safe-area-inset-left),
+          env(safe-area-inset-right)
+        )
+      )
+    );
+    min-inline-size: 0;
+    max-block-size: clamp(112px, 32dvh, 16rem);
+    margin-block: var(--space-sm)
+      calc(
+        var(--app-nav-clearance, env(safe-area-inset-bottom)) +
+        var(--space-sm)
+      );
+    padding: var(--space-sm) var(--space);
+    border: 1px solid var(--line);
+    border-inline-start: var(--rail-width) solid var(--accent);
+    border-radius: var(--radius-panel);
+    background: var(--overlay);
+    z-index: 2;
+  }
+  .game-notice > .button {
+    align-self: center;
+  }
+  .game-notice__body {
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+  }
+  .game-notice h2 {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: center;
+    color: var(--accent);
+    font-size: var(--text-lg);
+    margin: 0 0 var(--space-xs);
+  }
+  .game-notice h2 > svg {
+    flex-shrink: 0;
+  }
+  .game-notice h2 > small {
+    white-space: nowrap;
+    font: var(--weight-strong) var(--text-sm) / 1.2 var(--body);
+    color: var(--muted);
+  }
+  @media (width < 24rem) {
+    .game-notice {
+      padding-inline: var(--space-sm);
+      column-gap: var(--space-sm);
+    }
+  }
+  @container game-notice (inline-size < 18rem) {
+    .game-notice h2:has(small) > span {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+    .game-notice h2 {
+      font-size: var(--text-action);
+    }
+  }
+  @container game-notice (inline-size < 13rem) {
+    .game-notice__body,
+    .game-notice > .button {
+      grid-column: 1 / -1;
+    }
+  }
+  /* Dialogs and menus own focus until closed. Keep their return targets
+     still and the announcement in its place underneath. */
+  html:has(
+      .scrim,
+      dialog[open],
+      [role="dialog"],
+      [role="menu"],
+      [role="listbox"]
+    )
+    .game-notice {
+    visibility: hidden;
+  }
+  html:has(.game-notice):not(:has(.scrim)) .toast-viewport {
+    inset-block-end: calc(
+      var(--app-nav-clearance, env(safe-area-inset-bottom)) +
+      var(--game-notice-height) +
+      2 *
+      var(--space-sm)
+    );
+  }
+  @media (forced-colors: active) {
+    .game-notice {
+      border-color: CanvasText;
+    }
   }
 }
