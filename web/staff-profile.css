@@ -1,0 +1,308 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  .staff-profile {
+    --staff-space: clamp(20px, 2dvw, 30px);
+    inline-size: 100%;
+    max-inline-size: 65rem;
+    min-inline-size: 0;
+    margin-inline: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    row-gap: var(--staff-space);
+    overflow-wrap: anywhere;
+    container: staff / inline-size;
+  }
+  .staff-profile[data-compact] {
+    max-inline-size: 42rem;
+  }
+  .staff-profile .staff-back {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-block-size: var(--control-height);
+    margin-block-end: calc(12px - var(--staff-space));
+    color: var(--accent-ink);
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .staff-back:hover {
+    text-decoration: underline;
+  }
+  .staff-title,
+  .staff-identity,
+  .staff-affiliation,
+  .staff-affiliation > span,
+  .staff-actions,
+  .staff-transition,
+  .staff-uses,
+  .staff-uses li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+    flex-wrap: wrap;
+  }
+  .staff-title {
+    justify-content: space-between;
+    gap: 16px 24px;
+  }
+  .staff-identity {
+    gap: 12px;
+    flex: 1 1 18rem;
+    flex-wrap: nowrap;
+  }
+  .staff-identity .sweater-rack {
+    --team-color: var(--primary-edge);
+    inline-size: min(30%, 8.5rem);
+    flex: none;
+    padding: 0;
+  }
+  .staff-identity .sweater {
+    inline-size: 100%;
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+  .staff-identity-text {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    gap: 8px;
+  }
+  .staff-identity h1 {
+    margin: 0;
+    line-height: var(--leading-tight);
+    font-size: clamp(2rem, 1.6rem + 2.2cqi, 3.25rem);
+  }
+  .staff-affiliation {
+    font-weight: var(--weight-strong);
+    font-size: var(--text-md);
+  }
+  .staff-affiliation:empty {
+    display: none;
+  }
+  .staff-affiliation > span {
+    gap: 6px;
+    min-inline-size: 0;
+  }
+  .staff-actions {
+    gap: 10px 12px;
+  }
+  .staff-actions > .button {
+    flex: 1 1 auto;
+  }
+  .staff-columns,
+  .staff-sections,
+  .staff-section,
+  .staff-profile .profile-rulings {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    align-content: start;
+    align-items: start;
+    gap: var(--staff-space);
+  }
+  .staff-section,
+  .staff-profile .profile-rulings {
+    gap: 12px;
+  }
+  .staff-columns h2 {
+    margin: 0;
+    line-height: var(--leading-tight);
+    font-size: clamp(1.5rem, 1.4rem + 0.55cqi, 1.875rem);
+  }
+  .staff-profile :is(.staff-section, .profile-rulings) > h2 {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+  }
+  @container staff (width >= 45rem) {
+    .staff-columns {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: clamp(26px, 4.3dvw, 66px);
+    }
+    .staff-sections:only-child {
+      grid-column: 1 / -1;
+    }
+  }
+  @container staff (width < 36rem) {
+    .staff-actions {
+      flex-basis: 100%;
+    }
+  }
+  @container staff (width < 19rem) {
+    .staff-actions > .button {
+      flex-basis: 100%;
+    }
+    .staff-profile .preference-heading > .button {
+      flex-grow: 1;
+    }
+  }
+  @container staff (width < 13rem) {
+    .staff-identity {
+      flex-wrap: wrap;
+    }
+    .staff-identity-text {
+      flex-basis: 100%;
+    }
+  }
+  .staff-hollows {
+    display: flex;
+    align-items: start;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 0;
+  }
+  .staff-hollows > div {
+    flex: 1 1 8rem;
+    display: grid;
+    gap: 6px;
+  }
+  .staff-hollows dt,
+  .staff-uses,
+  .staff-record-about > span,
+  .staff-record-outcome .muted,
+  .staff-profile .profile-ruling > span,
+  .staff-audience {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .staff-hollows dd,
+  .staff-records dd {
+    margin: 0;
+    font-weight: var(--weight-strong);
+  }
+  .staff-hollows dd {
+    font-size: var(--text-lg);
+  }
+  .staff-hollows .hollow-value img {
+    inline-size: 30px;
+    block-size: 30px;
+  }
+  .staff-transition {
+    gap: 6px;
+  }
+  .staff-uses,
+  .staff-records,
+  .staff-profile .profile-list {
+    margin: 0;
+    list-style: none;
+    padding: 0;
+  }
+  .staff-uses {
+    gap: 12px 18px;
+  }
+  .staff-uses li {
+    gap: 6px;
+    color: var(--ink);
+  }
+  .staff-records,
+  .staff-profile .profile-list {
+    container: staff-list / inline-size;
+  }
+  .staff-records:has(> :nth-child(2)),
+  .staff-profile .profile-list {
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+    padding-inline: clamp(12px, 2cqi, 16px);
+  }
+  .staff-records > *,
+  .staff-profile .profile-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+    min-inline-size: 0;
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: 56px;
+    padding-block: 12px;
+  }
+  .staff-records > :only-child {
+    padding-block: 0;
+  }
+  .staff-records > * + *,
+  .staff-profile .profile-line + .profile-line {
+    border-block-start: 1px solid var(--line);
+  }
+  .staff-record-about,
+  .staff-record-outcome,
+  .staff-profile .profile-ruling {
+    display: grid;
+    min-inline-size: 0;
+    gap: 4px;
+  }
+  .staff-record-about,
+  .staff-profile .profile-ruling {
+    flex: 1 1 8.5rem;
+  }
+  .staff-record-outcome {
+    justify-items: end;
+  }
+  .staff-record-outcome > .hollow-value,
+  .staff-transition > .hollow-value,
+  .staff-uses .hollow-value {
+    font-weight: var(--weight-strong);
+  }
+  .staff-facts dt,
+  .staff-profile .profile-line > span {
+    color: var(--muted);
+  }
+  .staff-profile .hollow-value > span,
+  .staff-quick .hollow-value > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .staff-profile .profile-ruling .appeal-deadline:not([data-passed]) > span {
+    color: var(--warning);
+  }
+  @container staff-list (width < 15rem) {
+    .staff-profile .profile-line > .button,
+    .staff-record-outcome {
+      flex-basis: 100%;
+      justify-items: start;
+    }
+  }
+  .staff-edit-fields {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  }
+  .staff-edit-fields .field {
+    min-inline-size: 0;
+  }
+  .staff-audience {
+    margin: 0;
+  }
+  .profile-form .staff-quick {
+    display: grid;
+    min-inline-size: 0;
+    padding: 0;
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+    border: 0;
+    margin: 0;
+  }
+  .staff-quick label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-block-size: max(56px, var(--control-height));
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+  .staff-quick label + label {
+    border-block-start: 1px solid var(--line);
+  }
+  .staff-quick label:has(:disabled) {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .staff-quick input {
+    flex: none;
+    margin: 0;
+  }
+}

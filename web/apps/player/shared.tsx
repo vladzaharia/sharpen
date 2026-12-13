@@ -22,9 +22,11 @@ import {
 import {
   createContext,
   type ReactNode,
+  type RefObject,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -77,6 +79,7 @@ import {
   Sheet,
   toast,
 } from "../../ui";
+import { useTabletUp } from "../../use-tablet-up";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarTime } from "../calendar/dates";
 import { IceRow } from "../calendar/ice-pick";
@@ -108,15 +111,16 @@ export const playerSearch = (guild: string) => (current: Search) =>
 export function profileTeams(me: PlayerMe): PlayerMe["teams"] {
   const memberships = me.registration.memberships;
   const teams = memberships?.length
-    ? memberships.map(
-        (team) =>
-          me.teams.find((row) => row.id === team.id) ?? {
-            ...team,
-            numeral: team.numeral || me.registration.number,
-            logo: null,
-            role: null,
-          },
-      )
+    ? memberships.map((team) => {
+        const row = me.teams.find((row) => row.id === team.id);
+        return {
+          ...team,
+          logo: null,
+          role: null,
+          ...row,
+          numeral: team.numeral || row?.numeral || me.registration.number,
+        };
+      })
     : me.teams;
   const listed = new Map(teams.map((team) => [team.id, team]));
   for (const request of me.accessAsks) {
@@ -131,6 +135,11 @@ export function profileTeams(me: PlayerMe): PlayerMe["teams"] {
     });
   }
   return [...listed.values()];
+}
+
+export function roleName(role: PlayerMe["teams"][number]["role"] | undefined) {
+  if (role === "captain") return "Captain";
+  if (role === "alternate") return "Alternate";
 }
 
 export function PlayerEmpty({
@@ -506,7 +515,19 @@ function feedbackScope(
 
 type Notify = (message: string, tone?: "neutral" | "success" | "error") => void;
 
-export function useWrite() {
+/** Private receipts belong to the subject and grant that opened the form. */
+export function useProfileWrite() {
+  const active = useRef(true);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  return useWrite(active);
+}
+
+export function useWrite(active?: RefObject<boolean>) {
   const { guild } = useWorkspace();
   const queryClient = useQueryClient();
   const act = useAct(guild);
@@ -521,10 +542,17 @@ export function useWrite() {
       key: string,
       action: A,
       body: Actions[A]["body"],
-      options: { saysChanged?: boolean; waitForRead?: boolean } = {},
+      options: {
+        saysChanged?: boolean;
+        waitForRead?: boolean;
+        inlineFailure?: boolean;
+        recheck?: boolean;
+      } = {},
     ): Promise<Outcome<Actions[A]["result"]> & { notify: Notify }> => {
       const scope = feedbackScope(guild, key, action, body);
-      const notify: Notify = (message, tone) => toast(message, tone, scope);
+      const notify: Notify = (message, tone) => {
+        if (active?.current !== false) toast(message, tone, scope);
+      };
       setFlying((was) => [...was, key]);
       try {
         const outcome = await act(key, action, body, scope);
@@ -542,7 +570,11 @@ export function useWrite() {
             notify(outcome.message, "neutral");
             void reload();
           }
-        } else if (outcome.kind === "failed") notify(outcome.message, "error");
+        } else if (outcome.kind === "failed") {
+          if (options.recheck && outcome.status && outcome.status < 500)
+            await reload();
+          if (!options.inlineFailure) notify(outcome.message, "error");
+        }
         return { ...outcome, notify };
       } finally {
         setFlying((was) => {
@@ -551,7 +583,7 @@ export function useWrite() {
         });
       }
     },
-    [guild, reload, act, queryClient],
+    [guild, reload, act, queryClient, active],
   );
   const isBusy = useCallback((key: string) => flying.includes(key), [flying]);
   // `busy` is the latest write still in flight, or null.
@@ -1646,18 +1678,7 @@ function HollowChange({ from, to }: { from: Hollow; to: Hollow }) {
   );
 }
 
-/** Phone: a sheet. Tablet and up: a modal. */
-export function useTabletUp() {
-  const query = "(min-width: 48rem)";
-  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const update = () => setWide(list.matches);
-    list.addEventListener("change", update);
-    return () => list.removeEventListener("change", update);
-  }, []);
-  return wide;
-}
+export { useTabletUp } from "../../use-tablet-up";
 
 /** Choose a hollow, see what a change costs, then submit: only the submit reserves. */
 export function ReserveLayer({

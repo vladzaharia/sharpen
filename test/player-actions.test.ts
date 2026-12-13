@@ -1200,6 +1200,54 @@ describe("player actions", () => {
     });
   });
 
+  it("checks the displayed roster before changing a profile, including an explicitly empty roster", async () => {
+    const was = await stored("player");
+    for (const expectedMemberships of [
+      null,
+      {},
+      "changed",
+      [null],
+      [{ id: "t1" }],
+      [{ id: "t1", numeral: 0 }],
+      [{ id: "t1", numeral: "123" }],
+      [{ id: "", numeral: "19" }],
+      [
+        { id: "t1", numeral: "" },
+        { id: "t1", numeral: "" },
+      ],
+    ]) {
+      expect(
+        await act("player", { ...registerBody, expectedMemberships }),
+      ).toEqual({ error: REQUEST_OUT_OF_DATE, field: "expectedMemberships" });
+    }
+    expect(await act("player", { ...registerBody, hollow: 3 })).toMatchObject({
+      field: "hollow",
+    });
+    const conflict = {
+      error: "Your teams changed. Review your profile.",
+      field: "expectedMemberships",
+    };
+    expect(
+      await act("player", { ...registerBody, expectedMemberships: [] }),
+    ).toEqual(conflict);
+    expect(
+      await act("player", {
+        ...registerBody,
+        expectedMemberships: [{ id: "another", numeral: "" }],
+      }),
+    ).toEqual(conflict);
+    expect(await stored("player")).toEqual(was);
+    expect(
+      await act("player", {
+        ...registerBody,
+        expectedMemberships: [{ id: "t1", numeral: "" }],
+      }),
+    ).toEqual({ result: { saved: true } });
+    expect(
+      await act("stranger", { ...registerBody, expectedMemberships: [] }),
+    ).toEqual({ result: { saved: true } });
+  });
+
   it("reads current jerseys per team and ignores submitted replacements", async () => {
     await inServer((sql) => {
       sql.exec(
@@ -1232,6 +1280,20 @@ describe("player actions", () => {
       "0",
     ]);
     expect(me.teams.map((t) => t.id)).toEqual(["t1", "t2"]);
+    const displayed = me.registration.memberships
+      .map(({ id, numeral }) => ({ id, numeral }))
+      .reverse();
+    const changed = { ...registerBody, expectedMemberships: displayed };
+    expect(
+      await act("player", {
+        ...changed,
+        expectedMemberships: displayed.map((team) => ({
+          ...team,
+          numeral: "0",
+        })),
+      }),
+    ).toMatchObject({ field: "expectedMemberships" });
+    expect(await act("player", changed)).toEqual({ result: { saved: true } });
     await inServer((sql) =>
       sql
         .exec(
@@ -1240,6 +1302,11 @@ describe("player actions", () => {
         .toArray(),
     );
     expect((await readMe("player")).numeral).toBe("00");
+    const unedited = await stored("player");
+    expect(await act("player", { ...changed, name: "Stale" })).toMatchObject({
+      field: "expectedMemberships",
+    });
+    expect(await stored("player")).toEqual(unedited);
     await act("player", registerBody);
     expect(await stored("player")).toMatchObject({
       number: "00",
@@ -1317,7 +1384,8 @@ describe("player actions", () => {
     ).toHaveLength(1);
   });
 
-  it("register works with Sharpening off", async () => {
+  it("register works with Sharpening off and leaves the saved hollow untouched", async () => {
+    await act("other", registerBody);
     await runInDurableObject(workshop(), (_, state) =>
       state.storage.kv.put("modules", {
         team: { on: true, at: 0, by: "test" },
@@ -1326,6 +1394,14 @@ describe("player actions", () => {
     );
     expect(await act("player", registerBody)).toEqual({
       result: { saved: true },
+    });
+    expect((await stored("player")).preferred_hollow).toBeNull();
+    expect(
+      await act("other", { ...registerBody, hollow: null, name: "Changed" }),
+    ).toEqual({ result: { saved: true } });
+    expect(await stored("other")).toMatchObject({
+      name: "Changed",
+      preferred_hollow: "radius-1_2",
     });
     expect((await readMe("player")).registered).toBe(true);
   });
@@ -1463,6 +1539,27 @@ describe("player actions", () => {
     ).toBe("Choose a duty.");
   });
 
+  it("keeps excluded positions and rank gaps on the private read only", async () => {
+    const positions = { kind: "skater", C: 1, W: null, D: 3 };
+    const keep = { action: "settings-save", positions };
+    expect(await act("player", keep)).toEqual({ result: { saved: true } });
+    const mine = await readMe("player");
+    expect(mine.positions).toEqual(["C", "D"]);
+    expect(mine.ranking).toEqual({ C: 1, W: null, D: 3 });
+    const shared = await workshop().player(actor("other"), "person", {
+      id: "player",
+    });
+    expect(shared).toMatchObject({ name: "Rookie", positions: ["C", "D"] });
+    expect(shared).not.toHaveProperty("ranking");
+    expect(shared).not.toHaveProperty("testDmAvailableAt");
+    await act("player", { ...keep, positions: { kind: "goalie" } });
+    expect(await readMe("player")).toMatchObject({
+      kind: "goalie",
+      positions: [],
+      ranking: null,
+    });
+  });
+
   it("settings-save refuses an empty save", async () => {
     expect(await refusal("player", { action: "settings-save" })).toBe(
       "This request is out of date.",
@@ -1562,6 +1659,16 @@ describe("player test DM", () => {
     const requestId = crypto.randomUUID();
     await act("player", { action: "test-dm" }, requestId);
     vi.setSystemTime(new Date("2026-12-14T15:00:15Z"));
+    const available = Date.parse("2026-12-14T15:01:00Z") / 1000;
+    expect(await workshop().player(actor("player"), "me")).toMatchObject({
+      testDmAvailableAt: available,
+    });
+    expect(await workshop().player(actor("other"), "me")).not.toHaveProperty(
+      "testDmAvailableAt",
+    );
+    expect(
+      await workshop().player(actor("other"), "person", { id: "player" }),
+    ).not.toHaveProperty("testDmAvailableAt");
     expect(await refusal("player", { action: "test-dm" })).toBe(
       "Test DM sent a moment ago. Try again in 45 seconds.",
     );
@@ -1571,6 +1678,9 @@ describe("player test DM", () => {
     });
     expect(await queued("player")).toHaveLength(1);
     vi.setSystemTime(new Date("2026-12-14T15:01:00Z"));
+    expect(await workshop().player(actor("player"), "me")).not.toHaveProperty(
+      "testDmAvailableAt",
+    );
     await act("player", { action: "test-dm" });
     expect(await queued("player")).toHaveLength(1);
   });

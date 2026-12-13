@@ -358,6 +358,7 @@ export function priorWork(
 export function SharpenForm({
   context,
   scanTarget,
+  startWalkIn = false,
   onSaved,
   busyChange,
   layout,
@@ -369,6 +370,7 @@ export function SharpenForm({
 }: {
   context: ProfileContext;
   scanTarget?: WorkTarget;
+  startWalkIn?: boolean;
   receipt?: Receipt;
   mode?: WorkMode;
   onMode?: (mode: WorkMode) => void;
@@ -406,7 +408,9 @@ export function SharpenForm({
       })),
   ];
   const [chosen, setChosen] = useState<WorkTarget>(
-    active[0] ? { kind: "event", id: active[0].session_id } : { kind: "adhoc" },
+    !startWalkIn && active[0]
+      ? { kind: "event", id: active[0].session_id }
+      : { kind: "adhoc" },
   );
   const target = scanTarget ?? chosen;
   const correcting = mode === "correct";

@@ -1,0 +1,100 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  .profile-form,
+  .member-preference {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    min-inline-size: 0;
+  }
+  .profile-form {
+    container: member-form / inline-size;
+  }
+  .member-preference {
+    container: member-preference / inline-size;
+    gap: 12px;
+  }
+  .preference-heading,
+  .phone-audience {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+  }
+  .preference-heading {
+    min-block-size: var(--control-height);
+  }
+  .member-positions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 18px;
+  }
+  .member-positions .line-diagram {
+    display: block;
+    inline-size: min(34%, 7.5rem);
+    max-inline-size: none;
+  }
+  .member-positions dl {
+    flex: 1 1 9rem;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .member-positions dl > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    min-block-size: 42px;
+    gap: 4px 12px;
+    padding-block: 6px;
+  }
+  .member-positions dl > div + div {
+    border-block-start: 1px solid var(--line);
+  }
+  .member-positions dd {
+    margin: 0;
+    color: var(--muted);
+  }
+  .member-positions [data-first] dd {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .member-ranks {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .member-ranks .field {
+    min-inline-size: 0;
+  }
+  .phone-audience p {
+    flex: 1 1 9rem;
+  }
+  .phone-summary {
+    display: grid;
+    gap: 4px;
+  }
+  .phone-summary p,
+  .phone-audience p {
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  @container member-form (width < 20rem) {
+    .member-ranks {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container member-form (width < 16rem) {
+    .phone-audience > .button {
+      flex: 1 1 100%;
+    }
+  }
+  @container member-preference (width < 16rem) {
+    .member-positions .line-diagram {
+      inline-size: min(34%, 6rem);
+    }
+  }
+}

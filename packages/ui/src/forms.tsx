@@ -5,7 +5,7 @@ import {
   cloneElement,
   type ReactElement,
   type ReactNode,
-  useEffect,
+  type SyntheticEvent,
   useId,
   useRef,
   useState,
@@ -48,33 +48,20 @@ export function Field({
   suffix?: ReactNode;
 }) {
   const id = useId();
-  const root = useRef<HTMLDivElement>(null);
   const [invalid, setInvalid] = useState("");
-  useEffect(() => {
-    const node = root.current;
-    if (!node) return;
-    function report(event: Event) {
-      const control = event.target as HTMLInputElement;
-      if (control.id !== id) return;
-      event.preventDefault();
-      setInvalid(validityMessage(control));
-    }
-    function refresh(event: Event) {
-      const control = event.target as HTMLInputElement;
-      if (control.id !== id) return;
-      const message = control.validity.valid ? "" : validityMessage(control);
-      // Edits can change the reason for an error, but only validation starts one.
-      setInvalid((shown) => (shown ? message : ""));
-    }
-    node.addEventListener("invalid", report, true);
-    node.addEventListener("input", refresh);
-    node.addEventListener("change", refresh);
-    return () => {
-      node.removeEventListener("invalid", report, true);
-      node.removeEventListener("input", refresh);
-      node.removeEventListener("change", refresh);
-    };
-  }, [id]);
+  function report(event: SyntheticEvent) {
+    const control = event.target as HTMLInputElement;
+    if (control.id !== id) return;
+    event.preventDefault();
+    setInvalid(validityMessage(control));
+  }
+  // Batch the error update with the child's onChange. A native listener can
+  // render the previous controlled value before React reads the first edit.
+  function refresh(event: SyntheticEvent) {
+    const control = event.target as HTMLInputElement;
+    if (control.id !== id || !invalid) return;
+    setInvalid(control.validity.valid ? "" : validityMessage(control));
+  }
   const message = error || invalid;
   const describedBy =
     [
@@ -90,7 +77,12 @@ export function Field({
     "aria-describedby": describedBy,
   });
   return (
-    <div className={`field ${className}`} ref={root}>
+    <div
+      className={`field ${className}`}
+      onInvalidCapture={report}
+      onInput={refresh}
+      onChange={refresh}
+    >
       <label htmlFor={id}>{label}</label>
       {suffix ? (
         <div className="field-control">

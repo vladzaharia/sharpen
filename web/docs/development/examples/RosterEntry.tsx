@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 
 export default function RosterEntry() {
+  const [jersey, setJersey] = useState("");
   const [position, setPosition] = useState("Center");
 
   return (
@@ -31,6 +32,8 @@ export default function RosterEntry() {
         <Field label="Jersey number">
           <input
             name="jersey"
+            value={jersey}
+            onChange={(event) => setJersey(event.target.value)}
             inputMode="numeric"
             pattern="[0-9]{1,2}"
             data-invalid="Enter one or two digits."

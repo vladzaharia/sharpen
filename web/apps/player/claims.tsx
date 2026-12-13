@@ -1,3 +1,4 @@
+import { useId, useState } from "react";
 import {
   ASK_FOR_ACCESS,
   CLAIM_CONTESTED,
@@ -11,12 +12,7 @@ import {
 import { Crest, clubCrest } from "../../brand";
 import { Button } from "../../ui";
 import type { LeagueSuggestion, MyTeam, PlayerMe, PlayerTeam } from "./api";
-import { useWrite } from "./shared";
-
-const meta = (row: LeagueSuggestion) =>
-  [row.numeral ? `#${row.numeral}` : "", row.teamName, row.league]
-    .filter(Boolean)
-    .join(" · ");
+import { roleName, useProfileWrite } from "./shared";
 
 /** Show access on the same row as the player's jersey, including a linked team awaiting a Discord role. */
 export function PlayerTeams({
@@ -28,7 +24,7 @@ export function PlayerTeams({
   person?: PlayerMe | null;
   customTeam?: string;
 }) {
-  const { isBusy, write } = useWrite();
+  const { isBusy, write } = useProfileWrite();
   const requests = person?.accessAsks ?? [];
   if (!teams.length && !customTeam) return null;
   return (
@@ -37,12 +33,7 @@ export function PlayerTeams({
       <ul className="profile-details__list">
         {teams.map((team) => {
           const request = requests.find((row) => row.teamId === team.id);
-          const role =
-            team.role === "captain"
-              ? "Captain"
-              : team.role === "alternate"
-                ? "Alternate"
-                : null;
+          const role = roleName(team.role);
           const number =
             team.numeral && team.numeral !== person?.numeral
               ? `#${team.numeral}`
@@ -91,9 +82,16 @@ export function PlayerTeams({
 }
 
 export function Claims({ person }: { person: PlayerMe }) {
-  const { isBusy, write } = useWrite();
+  const { busy, write } = useProfileWrite();
+  const name = useId();
+  const [target, select] = useState<string>();
   const suggestions = person.leagueSuggestions;
   if (!suggestions.length) return null;
+  const several = suggestions.length > 1;
+  const chosen = several
+    ? suggestions.find((row) => row.target === target)
+    : suggestions[0];
+  const disabled = busy !== null || !chosen;
 
   const claim = async (row: LeagueSuggestion) => {
     const outcome = await write(
@@ -122,48 +120,73 @@ export function Claims({ person }: { person: PlayerMe }) {
       { waitForRead: true },
     );
   return (
-    <section className="profile-claims">
-      <h2 className="profile-h">{CLAIM_PROMPT}</h2>
+    <section className="profile-claims" aria-labelledby={name}>
+      <h2 id={name}>{CLAIM_PROMPT}</h2>
       <ul className="profile-list claims">
-        {suggestions.map((row) => (
-          <li className="claim-row" key={row.target}>
-            <Crest
-              team={{
-                name: row.teamName,
-                logoUrl: row.logo,
-                colour: row.color,
-              }}
-              size={22}
-              decorative
-            />
-            <div className="claim-row__who">
-              <b>{row.name}</b>
-              <span>{meta(row)}</span>
-            </div>
-            <div className="claim-row__act">
-              {row.claimed ? (
-                <span className="claim-row__state">
-                  {row.contested ? CLAIM_CONTESTED : CLAIM_WAITING}
+        {suggestions.map((row) => {
+          const who = (
+            <>
+              <Crest
+                team={{
+                  name: row.teamName,
+                  logoUrl: row.logo,
+                  colour: row.color,
+                }}
+                size={32}
+                decorative
+              />
+              <span className="claim-row__who">
+                <b>
+                  {row.name}
+                  {row.numeral && <> #{row.numeral}</>}
+                </b>
+                <span>
+                  {[row.teamName, row.league].filter(Boolean).join(" · ")}
                 </span>
+                {row.claimed && (
+                  <span>{row.contested ? CLAIM_CONTESTED : CLAIM_WAITING}</span>
+                )}
+              </span>
+            </>
+          );
+          return (
+            <li key={row.target}>
+              {several ? (
+                <label className="claim-row">
+                  {who}
+                  <input
+                    type="radio"
+                    name={name}
+                    value={row.target}
+                    checked={target === row.target}
+                    disabled={busy !== null}
+                    onChange={() => select(row.target)}
+                  />
+                </label>
               ) : (
-                <Button
-                  variant="primary"
-                  disabled={isBusy(row.target)}
-                  onClick={() => void claim(row)}
-                >
-                  {THATS_ME}
-                </Button>
+                <div className="claim-row">{who}</div>
               )}
-              <Button
-                disabled={isBusy(row.target)}
-                onClick={() => void notMe(row)}
-              >
-                {NOT_ME}
-              </Button>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
+      <div className="claim-row__act">
+        {!chosen?.claimed && (
+          <Button
+            variant="primary"
+            disabled={disabled}
+            onClick={() => chosen && void claim(chosen)}
+          >
+            {THATS_ME}
+          </Button>
+        )}
+        <Button
+          disabled={disabled}
+          onClick={() => chosen && void notMe(chosen)}
+        >
+          {NOT_ME}
+        </Button>
+      </div>
     </section>
   );
 }
