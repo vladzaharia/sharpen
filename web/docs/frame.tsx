@@ -54,7 +54,7 @@ function Mark({ app = "launcher" }: { app?: AppId | "launcher" }) {
 
 export function directory(groups: Group[]) {
   return renderToStaticMarkup(
-    <div className="directory" id="who-works-where">
+    <nav className="directory" id="who-works-where" aria-label="Guide index">
       <Panel title="By role">
         <ul>
           {roles.map(([app, role, path]) => (
@@ -81,7 +81,7 @@ export function directory(groups: Group[]) {
             </ul>
           </Panel>
         ))}
-    </div>,
+    </nav>,
   );
 }
 

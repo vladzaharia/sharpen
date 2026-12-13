@@ -220,6 +220,10 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
   .prose h2, .directory h2 { font-size: var(--text-lg); hyphens: auto; }
   .guide-main { hyphens: auto; }
 }
+@container guide (width < 12rem) {
+  .side label svg { display: none; }
+  .side input[type=search] { padding-inline-start: 12px; }
+}
 @media (height < 28rem) {
   .top { position: static; }
   :is(.side,.toc) { inset-block-start: 0; max-block-size: 100dvh; }
@@ -254,8 +258,7 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
   .directory { grid-template-columns: minmax(0, 1.4fr) minmax(15rem, 1fr); }
   .directory .panel:first-child { grid-row: span 2; grid-template-rows: auto 1fr; }
   .directory .panel:first-child ul { display: grid; grid-auto-rows: 1fr; }
-  .directory .role-link { block-size: 100%; }
-  .directory .role-link { padding-block: 18px; }
+  .directory .role-link { block-size: 100%; padding-block: 18px; }
   .role-link img { inline-size: 40px; block-size: 40px; }
 }
 @container guide (58rem <= inline-size < 67rem) {
