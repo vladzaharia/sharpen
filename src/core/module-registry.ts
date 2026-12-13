@@ -432,6 +432,7 @@ const CALLS: Record<string, Owner> = {
     "submitSetup",
     "storedSettings",
     "serverBrand",
+    "signInIdentity",
     "timeZone",
     "profile",
     "profileDirectory",

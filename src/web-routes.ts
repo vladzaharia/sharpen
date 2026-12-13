@@ -12,7 +12,7 @@ import {
   sweaterFor,
 } from "./core/sweater.ts";
 import { palette, THEMES, type Theme, themeColor } from "./core/theme.ts";
-import { publicUrl } from "./hosts.ts";
+import { loginReturnUrl, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { avatarUrl } from "./protocol.ts";
 import { cleanServerName } from "./server-name.ts";
@@ -88,14 +88,18 @@ const entryServer = (server: ServerBrand | undefined) => {
   return `<div class="entry-server">${icon}<span>${escapeHtml(name)}</span></div>`;
 };
 type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
-/** The same local artwork as Home. The account host needs no client bundle. */
-function sweater(props: SweaterProps) {
-  const art = sweaterFor(props);
+function sweaterFace(art: ReturnType<typeof sweaterFor>) {
   const detail =
     art.side === "front"
       ? `<image href="${art.mark}" x="160" y="219" width="128" height="128"/>`
       : `<text x="224" y="193"${art.width ? ` textLength="${art.width}"` : ""} lengthAdjust="spacingAndGlyphs">${escapeHtml(art.label)}</text>${art.digits.map(({ x, href }) => `<use href="${href}" x="${x}" y="218"/>`).join("")}`;
-  return `<div class="sweater-rack"><svg class="sweater" data-kit="${art.kit}" viewBox="0 0 448 480" aria-hidden="true">
+  return `<g class="sweater-${art.side}"><use href="${SWEATER}#${art.side}"/>
+    <g class="sweater-stitches">${detail}</g></g>`;
+}
+/** Keep the hanger, sleeves and destination trim in place while the collar and stitching change sides. */
+function sweater(props: SweaterProps, turning: boolean) {
+  const art = sweaterFor(props);
+  return `<div class="sweater-rack${turning ? " sweater-turn" : ""}"><svg class="sweater" data-kit="${art.kit}" viewBox="0 0 448 480" aria-hidden="true">
     <defs>
       <clipPath id="cut"><path d="${SWEATER_BODY}"/></clipPath>
       <pattern id="knit" width="5" height="5.8" patternUnits="userSpaceOnUse"><use href="${SWEATER}#knit"/></pattern>
@@ -104,9 +108,9 @@ function sweater(props: SweaterProps) {
     <path class="sweater-body" d="${SWEATER_BODY}"/>
     <g clip-path="url(#cut)"><use href="${SWEATER}#panels"/><path d="M85 67h279v406H85Z" fill="url(#knit)" opacity=".5"/></g>
     <use href="${SWEATER}#tag"/>
-    <use href="${SWEATER}#${art.side}"/>
-    <g class="sweater-stitches">${detail}</g>
-  </svg></div>`;
+    ${turning ? sweaterFace(sweaterFor({ app: props.app })) : ""}
+    ${sweaterFace(art)}
+  </svg>${turning ? `<svg class="sweater sweater-edge" viewBox="0 0 448 480" aria-hidden="true"><use href="${SWEATER}#edge"/></svg>` : ""}</div>`;
 }
 
 function shell({
@@ -118,6 +122,7 @@ function shell({
   server,
   theme = "app",
   app = "auth",
+  onward,
   ...art
 }: SweaterProps & {
   title: string;
@@ -127,12 +132,15 @@ function shell({
   origin?: string;
   server?: ServerBrand;
   theme?: Theme;
+  onward?: string;
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
-  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${interfaceMarkPath("auth", "snow")}" alt="" width="30" height="30"><span>Sharpen</span></a>${entryServer(server)}${status === 200 ? themeButton : ""}</header>`;
+  const settings = !onward && status === 200;
+  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${interfaceMarkPath("auth", "snow")}" alt="" width="30" height="30"><span>Sharpen</span></a>${entryServer(server)}${settings ? themeButton : ""}</header>`;
   const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
   return new Response(
-    `<!doctype html><html lang="en" data-product="${app}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="referrer" content="same-origin">
+    `<!doctype html><html lang="en" data-product="${app}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="referrer" content="${onward ? "no-referrer" : "same-origin"}">
+    ${onward ? `<noscript><meta http-equiv="refresh" content="0;url=${onward}"></noscript><script defer src="/entry/handoff.js"></script>` : ""}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="${APP_THEME}"><title>${title} · Sharpen</title>
@@ -145,12 +153,12 @@ function shell({
     <link rel="stylesheet" href="/access.css"></head>
     <body class="access-page"><a class="skip-link" href="#main">Skip to content</a>
     <div class="access-surface">
-      <div class="wardrobe">${header}${sweater({ app, ...art })}</div>
+      <div class="wardrobe">${header}${sweater({ app, ...art }, Boolean(onward))}</div>
       <div class="entry-content">
         <main id="main" class="entry-body" tabindex="-1">${heading}<div class="access-actions">${actions}</div></main>
         ${footer}
       </div>
-    </div>${status === 200 ? themePicker(theme) : ""}</body></html>`,
+    </div>${settings ? themePicker(theme) : ""}</body></html>`,
     {
       status,
       headers: {
@@ -235,6 +243,27 @@ export function signInPage(
     origin,
   });
 }
+/** Only a verified number gets a turn. The destination’s original dark sweater keeps its trim. */
+export function handoffPage(
+  identity: PlayerIdentity,
+  next: string,
+  origin: string,
+  theme?: Theme,
+) {
+  const app = entryApp(next);
+  const onward = escapeHtml(loginReturnUrl(next, origin));
+  return shell({
+    title: "Signed in",
+    app,
+    origin,
+    theme,
+    identity,
+    onward,
+    heading: `<div class="entry-person handoff-person"><h1><bdi>${escapeHtml(identity.name)}</bdi> <span class="entry-number">#${escapeHtml(identity.number)}</span></h1></div>`,
+    actions: `<a class="button button--primary" id="continue" href="${onward}" rel="noreferrer">Continue to ${app ? APP_NAMES[app] : "my apps"}</a>`,
+  });
+}
+
 /** The auth host's account page links back to the person's app list. */
 export function signedInPage(
   session: {
