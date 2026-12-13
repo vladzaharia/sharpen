@@ -137,4 +137,93 @@
   .rule-local a {
     color: var(--accent-ink);
   }
+
+  .office-rules {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-self: center;
+    inline-size: min(100%, 64rem);
+    min-inline-size: 0;
+    gap: var(--space);
+  }
+  .office-rules .rule-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+  }
+  .office-rules .rule-filters {
+    position: static;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: var(--space-sm);
+  }
+  @container rules (inline-size >= 34rem) {
+    .office-rules .rule-filters {
+      grid-template-columns: minmax(0, 1.5fr) minmax(12rem, 1fr);
+    }
+    .office-rules .rule-filters:has(> :nth-child(3)) {
+      grid-template-columns: minmax(0, 1fr) minmax(8rem, 0.75fr) minmax(
+          0,
+          1.4fr
+        );
+    }
+  }
+  .office-rules .rule-library > section {
+    gap: var(--space);
+  }
+  .office-rules .rule-book {
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    padding-inline: var(--space);
+  }
+  .rule-heading,
+  .rule-revision {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space-sm);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .rule-heading:not(:empty) {
+    padding-block: var(--space-xs);
+    justify-content: space-between;
+  }
+  .rule-heading h3 {
+    font-family: var(--body);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
+  }
+  .rule-revision {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .office-rules .rule-topic summary {
+    color: var(--ink);
+  }
+  .office-rules .rule-topic ul {
+    padding: 0;
+    border: none;
+    margin-block-end: var(--space-xs);
+  }
+  .office-rules .rule-topic li {
+    padding-block: var(--space-sm);
+  }
+  .office-rules .rule-topic li:first-child {
+    padding-block-start: 0;
+  }
+  .office-rules .rule-entry {
+    align-items: start;
+  }
+  #edit-rule {
+    container: edit-rule / inline-size;
+  }
+  .rule-citation {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+  @container edit-rule (inline-size >= 17rem) {
+    .rule-citation {
+      grid-template-columns: minmax(0, 1fr) minmax(5rem, 26%);
+    }
+  }
 }
