@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Button, IconButton } from "./buttons.js";
 import { Notice } from "./feedback.js";
+import { nameFocusGuards } from "./focus-guards.js";
 
 const FIELD =
   "input:not([type='hidden'], [type='checkbox'], [type='radio'], :disabled), select:not(:disabled), textarea:not(:disabled), [role='combobox']:not([data-disabled])";
@@ -132,24 +133,8 @@ function useLayerSubmission(busy: boolean) {
   return { onClickCapture: capture, onSubmitCapture: capture };
 }
 
-// WebKit exposes the two adjacent guards as buttons so VoiceOver can
-// return to the dialog. Base UI sets their roles in a layout effect and
-// provides no label prop. Leave its focus handlers and hidden guards alone.
-function nameFocusGuards(popup: HTMLDivElement | null) {
-  if (!popup) return;
-  queueMicrotask(() => {
-    for (const guard of [
-      popup.previousElementSibling,
-      popup.nextElementSibling,
-    ]) {
-      if (
-        guard?.matches(
-          '[data-base-ui-focus-guard][role="button"]:not([aria-label], [aria-labelledby])',
-        )
-      )
-        guard.setAttribute("aria-label", "Return to dialog");
-    }
-  });
+function nameDialogGuards(popup: HTMLDivElement | null) {
+  nameFocusGuards(popup, "Return to dialog");
 }
 
 export function Modal({
@@ -177,7 +162,7 @@ export function Modal({
         <Dialog.Viewport className="modal-viewport">
           <Dialog.Popup
             {...submission}
-            ref={nameFocusGuards}
+            ref={nameDialogGuards}
             className={`modal ${wide ? "modal--wide" : ""} ${className}`}
             initialFocus={
               initialFocus ?? ((type) => firstTarget(body.current, type))
@@ -286,7 +271,7 @@ export function Sheet({
         <Drawer.Viewport className="sheet-viewport">
           <Drawer.Popup
             {...submission}
-            ref={nameFocusGuards}
+            ref={nameDialogGuards}
             className={`sheet ${className}`}
             initialFocus={
               initialFocus ?? ((type) => firstTarget(body.current, type))
