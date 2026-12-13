@@ -573,6 +573,82 @@ describe("separate label inventory", () => {
     expect(await registry.claimLabel(newLabelCode(), guildId, id)).toBe(code);
     expect(await registry.resolveLabel(code)).toBe(guildId);
   });
+  it("keeps labels on the reviewed assignment, name and printed identity", async () => {
+    await register();
+    const { inventory } = await batch(1);
+    const code = inventory.labels[0]?.code ?? "";
+    const read = () => workshop().labelDetails(admin, code);
+    const initial = await read();
+    const assign = {
+      action: "label-assign",
+      code,
+      profileId: userId,
+      label: "Left",
+      expectedProfileId: null,
+      expectedLabelRevision: initial.revision,
+      requestId: crypto.randomUUID(),
+    };
+    const result = await workshop().submitProfile(admin, assign);
+    expect(result).toHaveProperty("result");
+    const assigned = await read();
+    expect(assigned.revision).not.toBe(initial.revision);
+    await mutation({
+      action: "profile-preference",
+      preferredHollow: "radius-5_8",
+    });
+    expect((await read()).revision).toBe(assigned.revision);
+    await mutation({
+      ...assign,
+      requestId: crypto.randomUUID(),
+      label: "Right",
+      expectedProfileId: userId,
+      expectedLabelRevision: assigned.revision,
+    });
+    const renamed = await read();
+    expect(renamed.revision).not.toBe(assigned.revision);
+    await register({ number: "0" });
+    const current = await read();
+    expect(current.revision).not.toBe(renamed.revision);
+    await evictDurableObject(workshop());
+    expect(await workshop().submitProfile(admin, assign)).toEqual(result);
+    for (const expectedLabelRevision of [
+      initial.revision,
+      assigned.revision,
+      renamed.revision,
+      null,
+    ]) {
+      for (const action of ["label-assign", "label-revoke"]) {
+        expect(
+          await workshop().submitProfile(admin, {
+            requestId: crypto.randomUUID(),
+            action,
+            code,
+            expectedProfileId: userId,
+            expectedLabelRevision,
+            profileId: null,
+            label: "Outdated",
+          }),
+        ).toMatchObject({ staleLabel: true });
+      }
+    }
+    expect(await read()).toMatchObject({
+      revision: current.revision,
+      label: { code, label: "Right", profile_id: userId, revoked_at: null },
+    });
+    const revoke = {
+      requestId: crypto.randomUUID(),
+      action: "label-revoke",
+      code,
+      expectedLabelRevision: current.revision,
+    };
+    const saved = await workshop().submitProfile(admin, revoke);
+    expect(saved).toHaveProperty("result");
+    await evictDurableObject(workshop());
+    expect(await workshop().submitProfile(admin, revoke)).toEqual(saved);
+    await expect(
+      safely((instance) => instance.labelDetails(admin, code)),
+    ).rejects.toThrow("revoked");
+  });
   it("guards concurrent assignments and permanently revokes a sticker", async () => {
     await registerPlayer();
     const other = nextId();

@@ -1,0 +1,205 @@
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
+import {
+  CalendarDays,
+  ChartNoAxesColumn,
+  ClipboardList,
+  Disc3,
+  Ellipsis,
+  History,
+  Inbox,
+  Tags,
+  UserRoundPlus,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { WALK_IN } from "../../../src/copy";
+import { APP_NAMES } from "../../../src/core/app-names";
+import { rememberServer } from "../../client";
+import { grindPaths, isGrindPath, routePaths } from "../../routes";
+import { WorkStyles } from "../../sharpening";
+import { Sheet } from "../../ui";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import {
+  AppHeader,
+  AppNav,
+  AppPage,
+  AppShell,
+  StaffIdentity,
+  StaffServer,
+} from "../shell";
+import styles from "./grind.css?url";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    grindMore?: true;
+  }
+}
+
+const moreLinks = [
+  { to: grindPaths.labels, label: "Labels", icon: Tags },
+  { to: grindPaths.requests, label: "Requests", icon: Inbox },
+  { to: grindPaths.history, label: "Past sessions", icon: History },
+  { to: grindPaths.reports, label: "Reports", icon: ChartNoAxesColumn },
+];
+
+export function GrindHeader({
+  direct,
+  camera,
+  event,
+}: {
+  direct?: boolean;
+  camera?: boolean;
+  /** An open session can receive a walk-in. Other destinations start unattached. */
+  event?: string;
+}) {
+  const { guild, servers = [] } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const router = useRouter();
+  const { pathname, state } = useLocation();
+  const link = scopedSearch(search, guild);
+  const bench = event ? scopedSearch(search, guild, { event }) : link;
+  const scheduling =
+    pathname === grindPaths.schedule || pathname === grindPaths.import;
+  const switchingTo = scheduling
+    ? grindPaths.sessions
+    : isGrindPath(pathname)
+      ? pathname
+      : routePaths.scan;
+  return (
+    <>
+      <WorkStyles />
+      <link rel="stylesheet" href={styles} precedence="grind" />
+      <AppHeader
+        app="sharpening"
+        context={
+          <StaffServer
+            servers={direct ? [] : servers}
+            onSelect={(id) => {
+              rememberServer(id);
+              void navigate({
+                to: switchingTo,
+                search: scopedSearch(search, id),
+              });
+            }}
+          />
+        }
+        identity={<StaffIdentity />}
+        nav={
+          !direct &&
+          !camera && (
+            <AppNav label={APP_NAMES.sharpening}>
+              <Link
+                to={routePaths.scan}
+                activeOptions={{ exact: true, includeSearch: false }}
+                aria-label="Bench"
+                search={bench}
+              >
+                <ClipboardList aria-hidden />
+                <span>Bench</span>
+              </Link>
+              <Link
+                to={grindPaths.sessions}
+                aria-current={scheduling ? "page" : undefined}
+                aria-label="Sessions"
+                search={link}
+              >
+                <CalendarDays aria-hidden />
+                <span>Sessions</span>
+              </Link>
+              <Link
+                to={grindPaths.walkIn}
+                activeOptions={{ includeSearch: false }}
+                aria-label={WALK_IN}
+                search={bench}
+              >
+                <UserRoundPlus aria-hidden />
+                <span>{WALK_IN}</span>
+              </Link>
+              <Link to={grindPaths.hollows} aria-label="Hollows" search={link}>
+                <Disc3 aria-hidden />
+                <span>Hollows</span>
+              </Link>
+              <button
+                type="button"
+                aria-label="More"
+                aria-haspopup="dialog"
+                aria-expanded={!!state.grindMore}
+                aria-current={
+                  moreLinks.some((item) => item.to === pathname)
+                    ? "page"
+                    : undefined
+                }
+                onClick={() =>
+                  void navigate({
+                    to: ".",
+                    search: true,
+                    hash: true,
+                    state: (previous) => ({ ...previous, grindMore: true }),
+                    resetScroll: false,
+                    hashScrollIntoView: false,
+                  })
+                }
+              >
+                <Ellipsis aria-hidden />
+                <span>More</span>
+              </button>
+            </AppNav>
+          )
+        }
+      />
+      {!direct && !camera && state.grindMore && (
+        <Sheet title="More" onClose={() => router.history.back()}>
+          <nav className="grind-more" aria-label="More">
+            {moreLinks.map(({ to, label, icon: Icon }) => (
+              <Link
+                key={to}
+                to={to}
+                search={link}
+                replace
+                className="button button--quiet"
+              >
+                <Icon size={18} aria-hidden />
+                {label}
+              </Link>
+            ))}
+          </nav>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+export function GrindPage({
+  header = <GrindHeader />,
+  children,
+  wide,
+}: {
+  header?: ReactNode;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  return (
+    <AppShell
+      app="sharpening"
+      title={APP_NAMES.sharpening}
+      label={APP_NAMES.sharpening}
+      header={header}
+    >
+      <AppPage>
+        <div
+          className={
+            wide ? "app-content grind-tools" : "app-content grind-start"
+          }
+        >
+          {children}
+        </div>
+      </AppPage>
+    </AppShell>
+  );
+}

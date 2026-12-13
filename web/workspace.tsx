@@ -80,7 +80,7 @@ import {
 } from "./navigation";
 import { ownProfilePath } from "./own-profile";
 import type { Search } from "./router";
-import { playerPaths } from "./routes";
+import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { TourProvider } from "./tour/launch";
 import {
@@ -656,8 +656,7 @@ function WorkspaceScope() {
   const self = pathname === "/profile" && !search.id;
   // Game Day and the Player app run bare, outside the dashboard.
   const gameday = /^\/apps\/(gameday|player)(\/|$)/.test(pathname);
-  const scanner =
-    pathname === "/apps/sharpening" || /^\/s\//i.test(pathname) || gameday;
+  const scanner = isGrindPath(pathname) || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
   const host = useActivityGuild();
   const operators = useQuery({
@@ -881,6 +880,15 @@ function WorkspaceScope() {
     teamOn: moduleOn(own.data, "team"),
     iceOn: moduleOn(own.data, "stick-puck"),
   });
+  // Scheduling alone grants only the limited Front Office form, even via a Grind link.
+  if (
+    !operator &&
+    scheduler &&
+    (pathname === grindPaths.sessions ||
+      pathname === grindPaths.schedule ||
+      pathname === grindPaths.import)
+  )
+    return <WorkspaceRedirect guild={guild} to="/sessions" />;
   // Scheduling is a complete destination even without private session or management access.
   if (
     !operator &&

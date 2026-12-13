@@ -52,7 +52,7 @@ export const photos = {
       "Roster",
       "admin-scan-phone",
       null,
-      "The session roster in Grind with a Walk-in and a Scan label action.",
+      "Kim is next on the Grind bench. Three of five pairs are reviewed.",
     ],
     [
       "Hollow",

@@ -12,12 +12,15 @@ import {
   useState,
 } from "react";
 import {
+  cycles as cycleLabel,
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
   WALK_IN,
 } from "../src/copy";
+import { clock } from "../src/core/game-clock";
 import { hollowLabel, playerHollow } from "../src/hollows";
 import type { Profile } from "../src/profiles";
+import { reservationArrival } from "../src/session-state";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { bookedWork, bookingOutcome } from "../src/sharpening/work";
 import { JerseyDisc } from "./brand";
@@ -30,6 +33,7 @@ import {
 import { ListRow, RowList } from "./list";
 import { ScanFooter } from "./scan-result";
 import { type ServerClock, serverNowMs } from "./server-clock";
+import { sessionZone } from "./session-clock";
 import {
   HollowConfirmation,
   WorkChoice,
@@ -51,6 +55,7 @@ import {
   IconButton,
   Notice,
   Pending,
+  StatusBadge,
   toast,
   when,
 } from "./ui";
@@ -79,6 +84,10 @@ export function Identity({ profile }: { profile: Profile }) {
         <span className="team-name">
           {!profile.person.team_override && profile.team?.logo_emoji_id && (
             <img
+              key={profile.team.logo_emoji_id}
+              onError={(event) => {
+                event.currentTarget.hidden = true;
+              }}
               src={`/team-logos/${profile.team.logo_emoji_id}.png`}
               width="18"
               height="18"
@@ -139,11 +148,18 @@ export function PlayerPicker({
     ...directoryQuery(guild, q),
     enabled: Boolean(guild && q),
   });
-  const list = search.data?.profiles ?? [];
+  const ready = q === input.trim() && !search.error;
+  const list = ready ? (search.data?.profiles ?? []) : [];
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = input.trim();
-    if (value === q && list.length === 1 && list[0]) onPick(list[0]);
+    if (
+      value === q &&
+      list.length === 1 &&
+      (search.data?.total ?? 1) === 1 &&
+      list[0]
+    )
+      onPick(list[0]);
     else setCommitted(value);
   }
   function selectWithKeys(event: KeyboardEvent) {
@@ -181,7 +197,7 @@ export function PlayerPicker({
             setCommitted(undefined);
           }}
           aria-label={title}
-          placeholder="Name, number, or team"
+          placeholder="Name, jersey or team"
           enterKeyHint="search"
           maxLength={100}
         />
@@ -200,8 +216,11 @@ export function PlayerPicker({
         )}
       </form>
       {q && search.isPending && <Pending />}
-      {search.error && <Notice tone="error">{search.error.message}</Notice>}
-      {search.data &&
+      {search.error && (
+        <Failure error={search.error} retry={() => void search.refetch()} />
+      )}
+      {ready &&
+        search.data &&
         q &&
         (list.length ? (
           <div className="lookup-results">
@@ -287,9 +306,12 @@ export function activeReservations(
 }
 
 type WorkMode = "receipt" | "edit" | "correct";
+type Lookup = { error: Error | null; retry: () => void };
 type SessionEditor = {
   inline: boolean;
   qualifier?: string;
+  filtered?: boolean;
+  arrival?: number;
   next?: () => void;
   close: () => void;
   error?: Error | null;
@@ -362,8 +384,11 @@ export function SharpenForm({
   onSaved,
   busyChange,
   layout,
+  lookup,
   session,
   onNext,
+  detail,
+  onDone,
   receipt,
   mode,
   onMode,
@@ -371,12 +396,15 @@ export function SharpenForm({
   context: ProfileContext;
   scanTarget?: WorkTarget;
   startWalkIn?: boolean;
+  onDone?: () => void;
+  detail?: string;
   receipt?: Receipt;
   mode?: WorkMode;
   onMode?: (mode: WorkMode) => void;
   onSaved: (message: string) => void;
   busyChange?: (busy: boolean) => void;
   layout?: (form: ReactNode, actions: ReactNode, busy: boolean) => ReactNode;
+  lookup?: Lookup;
   session?: SessionEditor;
   onNext?: () => void;
 }) {
@@ -457,7 +485,7 @@ export function SharpenForm({
     context.profile !== source &&
     (context.profile.current_hollow !== profile.current_hollow ||
       context.profile.preferred_hollow !== profile.preferred_hollow ||
-      (session &&
+      ((session || lookup) &&
         booking &&
         context.profile.reservations.some(
           (entry) =>
@@ -466,9 +494,17 @@ export function SharpenForm({
             (entry.hollow_id !== booking.hollow_id ||
               entry.hollow_change !== booking.hollow_change),
         )));
-  const conflict =
-    equipmentChanged || profileChanged || Boolean(session?.error);
-  const locked = write.isPending || saved || conflict;
+  const state = session ?? lookup;
+  const conflict = equipmentChanged || profileChanged || Boolean(state?.error);
+  // A lost response may follow a committed operation. Keep the exact request
+  // body and this control's request ID until it is acknowledged or refused.
+  const unconfirmed =
+    write.isError &&
+    !(write.error instanceof ApiError && write.error.status < 500);
+  const locked = write.isPending || saved || conflict || unconfirmed;
+  useEffect(() => {
+    if (conflict) setConfirming(false);
+  }, [conflict]);
   const baseline = current;
   const corrected = current !== (profile.current_hollow || "");
   const changed = Boolean(
@@ -497,45 +533,57 @@ export function SharpenForm({
     expectedPreferredHollow: profile.preferred_hollow,
   };
 
-  async function save(onlyHollows = false, skipped = false) {
-    if (submitting.current || locked) return;
+  function retryWrite() {
+    if (!unconfirmed || state?.error) return;
+    const body = write.variables;
+    const hollowsOnly = "action" in body && body.action === "profile-hollows";
+    const skipped = "pairs" in body && body.pairs === 0;
+    void save(hollowsOnly, skipped, body);
+  }
+  async function save(onlyHollows = false, skipped = false, retry?: object) {
+    if (submitting.current || (locked && !(unconfirmed && retry))) return;
     if (!onlyHollows && !skipped && !canComplete) return;
     if (onlyHollows && !completeFields) return;
     submitting.current = true;
     busyChange?.(true);
     try {
       if (onlyHollows) {
-        const result = await write.mutateAsync({
-          action: "profile-hollows",
-          profileId: profile.discord_id,
-          ...profileFields,
-        });
+        const result = await write.mutateAsync(
+          retry ?? {
+            action: "profile-hollows",
+            profileId: profile.discord_id,
+            ...profileFields,
+          },
+        );
         if (result.profile) {
           setProfile(result.profile);
           setSource(context.profile);
         }
         toast("Hollows saved.");
       } else {
-        await write.mutateAsync({
-          action: booking ? "profile-complete" : "profile-sharpen",
-          profileId: profile.discord_id,
-          sessionId: booking?.session_id,
-          slot: booking?.slot,
-          expectedBookedHollow: booking?.hollow_id,
-          expectedCompletedAt: booking
-            ? (booking.completed_at ?? null)
-            : undefined,
-          eventId: target.kind === "event" && !booking ? target.id : undefined,
-          hollow: skipped ? booking?.hollow_id : hollow,
-          pairs: skipped ? 0 : undefined,
-          correct: correcting || undefined,
-          equipmentEpoch: equipment?.epoch,
-          ringGeneration: skipped ? undefined : ring?.generation,
-          cyclesPerBlade: skipped ? 0 : passes,
-          hollowChangeConfirmed: changed,
-          confirmProfileHollows: completeFields && !skipped,
-          ...profileFields,
-        });
+        await write.mutateAsync(
+          retry ?? {
+            action: booking ? "profile-complete" : "profile-sharpen",
+            profileId: profile.discord_id,
+            sessionId: booking?.session_id,
+            slot: booking?.slot,
+            expectedBookedHollow: booking?.hollow_id,
+            expectedCompletedAt: booking
+              ? (booking.completed_at ?? null)
+              : undefined,
+            eventId:
+              target.kind === "event" && !booking ? target.id : undefined,
+            hollow: skipped ? booking?.hollow_id : hollow,
+            pairs: skipped ? 0 : undefined,
+            correct: correcting || undefined,
+            equipmentEpoch: equipment?.epoch,
+            ringGeneration: skipped ? undefined : ring?.generation,
+            cyclesPerBlade: skipped ? 0 : passes,
+            hollowChangeConfirmed: changed,
+            confirmProfileHollows: completeFields && !skipped,
+            ...profileFields,
+          },
+        );
         setSaved(true);
         setConfirming(false);
         onSaved(
@@ -548,7 +596,7 @@ export function SharpenForm({
       }
     } catch (error) {
       // Keep draft values and the operation ID for a retry.
-      if (error instanceof ApiError && error.status < 500) session?.retry();
+      if (error instanceof ApiError && error.status < 500) state?.retry();
     } finally {
       submitting.current = false;
       busyChange?.(false);
@@ -597,18 +645,21 @@ export function SharpenForm({
       >
         {session.next ? (
           <>
-            Next player <ArrowRight size={18} aria-hidden />
+            {session.filtered ? "Next in results" : "Next player"}{" "}
+            <ArrowRight size={18} aria-hidden />
           </>
         ) : (
           "Done"
         )}
       </Button>
+    ) : onNext ? (
+      <Button variant="primary" onClick={onNext}>
+        <ScanLine size={18} aria-hidden /> Scan next
+      </Button>
     ) : (
-      onNext && (
-        <Button variant="primary" onClick={onNext}>
-          <ScanLine size={18} aria-hidden /> Scan next
-        </Button>
-      )
+      <Button variant="primary" onClick={onDone}>
+        Done
+      </Button>
     )
   ) : reversing ? (
     notSharpened
@@ -680,10 +731,8 @@ export function SharpenForm({
       }}
     >
       <WorkStyles />
-      {session?.error && (
-        <Failure error={session.error} retry={session.retry} />
-      )}
-      {(equipmentChanged || profileChanged) && !session?.error && (
+      {state?.error && <Failure error={state.error} retry={state.retry} />}
+      {(equipmentChanged || profileChanged) && !state?.error && (
         <div className="stack">
           <Notice tone="warning">
             {equipmentChanged
@@ -691,7 +740,7 @@ export function SharpenForm({
               : "Player hollows changed."}
           </Notice>
           <Button
-            disabled={write.isPending}
+            disabled={write.isPending || unconfirmed}
             onClick={() => {
               if (profileChanged) {
                 setSource(context.profile);
@@ -708,8 +757,11 @@ export function SharpenForm({
           </Button>
         </div>
       )}
+      {unconfirmed && !state?.error && !confirming && (
+        <Failure error={write.error} retry={retryWrite} />
+      )}
       <fieldset disabled={locked} className="stack">
-        {session && booking && !reversing ? (
+        {scan && booking && !reversing && (
           <dl className="work-hollow-pair">
             <div>
               <dt>Booked</dt>
@@ -722,30 +774,27 @@ export function SharpenForm({
               </dd>
             </div>
           </dl>
-        ) : (
-          scan &&
-          booking && (
-            <div className="work-context">
-              <strong>{booking.description}</strong>
-              <span>{when(booking.starts_at, context.timeZone)}</span>
-            </div>
-          )
         )}
         {latest ? (
           <>
+            <div className="work-context" role="status">
+              <StatusBadge status={latest.outcome} />
+              <span>{`Already recorded at ${recordedAt}`}</span>
+            </div>
             <WorkFacts {...latest} />
-            <span className="muted">
-              {latest.outcome === "not-sharpened"
-                ? `Not sharpened at ${recordedAt}`
-                : `Already recorded at ${recordedAt}`}
-            </span>
             {target.kind === "adhoc" && (
               <Button onClick={() => onMode?.("edit")}>Sharpen again</Button>
             )}
             {!session && correct}
           </>
         ) : reversing ? (
-          <WorkFacts usage={0} />
+          <>
+            <WorkFacts {...receipt} usage={receipt?.usage ?? null} />
+            <div className="work-context">
+              <strong>After correction</strong>
+              <span>{cycleLabel(0)}</span>
+            </div>
+          </>
         ) : (
           <>
             {!scan && (
@@ -762,7 +811,7 @@ export function SharpenForm({
             )}
             {(!booking || !scan) && playerHollows}
             <WorkControls
-              identify={Boolean(onNext)}
+              identify={session ? "compact" : scan}
               ring={conflict ? undefined : latestRing}
               ready={canComplete || !scan}
               catalog={hollows}
@@ -785,8 +834,12 @@ export function SharpenForm({
                 write.reset();
               }}
             />
-            {needsPasses && !validPasses && passes < minimumPasses && (
-              <Notice tone="warning">{HOLLOW_CHANGE_NEEDS}</Notice>
+            {canComplete && !validPasses && (
+              <Notice tone="warning">
+                {needsPasses && passes < minimumPasses
+                  ? HOLLOW_CHANGE_NEEDS
+                  : `Enter ${minimumPasses}–20 passes per blade.`}
+              </Notice>
             )}
           </>
         )}
@@ -800,7 +853,7 @@ export function SharpenForm({
             <div className="stack">{playerHollows}</div>
           </details>
         )}
-        {write.error && !confirming && !conflict && (
+        {write.error && !unconfirmed && !confirming && !conflict && (
           <Notice tone="error">{write.error.message}</Notice>
         )}
         {!latest && !layout && (
@@ -816,11 +869,11 @@ export function SharpenForm({
       {confirming && !conflict && (
         <HollowConfirmation
           {...player}
-          detail={session?.qualifier}
+          detail={detail ?? session?.qualifier}
           booked={booking?.hollow_id}
           actual={hollow}
           passes={passes}
-          onConfirm={() => void save()}
+          onConfirm={unconfirmed ? retryWrite : () => void save()}
           onClose={() => setConfirming(false)}
           busy={write.isPending}
           error={write.error}
@@ -849,6 +902,7 @@ export function PlayerWorkSheet({
   onNext,
   onFind,
   onOptions,
+  lookup,
   session,
 }: {
   context: ProfileContext;
@@ -860,6 +914,7 @@ export function PlayerWorkSheet({
   onNext?: () => void;
   onFind?: () => void;
   onOptions?: () => void;
+  lookup?: Lookup;
   session?: SessionEditor;
 }) {
   const search = useSearch({ strict: false });
@@ -885,25 +940,36 @@ export function PlayerWorkSheet({
           (r) => r.session_id === target.id && !r.cancelled,
         )
       : undefined;
-  const detail = session
-    ? [profile.team_name, session.qualifier].filter(Boolean).join(" · ")
-    : mode === "receipt"
-      ? receipt?.description
-      : booking?.hollow_id
-        ? `${hollowLabel(booking.hollow_id)} booked`
-        : target.kind === "adhoc"
-          ? WALK_IN
-          : eventName;
+  const zone = context.timeZone ?? DEFAULT_SETTINGS.timeZone;
+  const arrival =
+    booking &&
+    (session?.arrival ??
+      reservationArrival(
+        booking.session_starts_at ?? booking.starts_at,
+        booking,
+      ));
+  const detail = [
+    booking && arrival !== undefined
+      ? `Slot ${booking.slot + 1} · ${clock(arrival, zone)} ${sessionZone(arrival, zone)}`
+      : `${WALK_IN} · ${target.kind === "adhoc" ? "No session" : (eventName ?? receipt?.description ?? "Session")}`,
+    !session && booking && booking.description,
+    profile.team_name,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <SharpenForm
       context={context}
       scanTarget={target}
+      detail={detail}
+      onDone={onClose}
       mode={mode}
       receipt={receipt}
       onMode={setMode}
       onSaved={(message) => onSaved(message, name)}
       busyChange={session?.setBusy}
       onNext={onNext}
+      lookup={lookup}
       session={session}
       layout={(form, actions, busy) => (
         <WorkPane
@@ -926,8 +992,8 @@ export function PlayerWorkSheet({
                 id: profile.discord_id,
               })}
               disabled={busy}
-              aria-label="Profile"
-              title="Profile"
+              aria-label={`Open ${name} in Front Office`}
+              title="Open profile in Front Office"
             >
               <UserRound size={19} aria-hidden />
             </Link>
@@ -937,8 +1003,7 @@ export function PlayerWorkSheet({
               name={name}
               number={profile.person.number}
               detail={detail}
-              prominent={Boolean(session)}
-              outcome={mode === "receipt" ? receipt?.outcome : undefined}
+              prominent
             />
           }
           footer={
@@ -950,6 +1015,9 @@ export function PlayerWorkSheet({
             />
           }
         >
+          {session && !session.inline && eventName && mode === "receipt" && (
+            <h3>{eventName}</h3>
+          )}
           {form}
         </WorkPane>
       )}

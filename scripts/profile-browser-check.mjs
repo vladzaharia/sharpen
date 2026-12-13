@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
 import { Resvg } from "@resvg/resvg-js";
@@ -945,6 +946,8 @@ const messagesFixture = {
     ],
   },
 };
+const labelRevision = (label) =>
+  createHash("sha256").update(JSON.stringify(label)).digest("hex");
 const labels = [
   {
     id: "b3fb3570-735e-40dc-8fac-ac79a9e3ca13",
@@ -1573,6 +1576,7 @@ try {
           json: {
             ...common,
             label,
+            revision: labelRevision(label),
             profile: label.profile_id ? profileFixture : null,
           },
         });
@@ -2002,7 +2006,12 @@ try {
         });
       if (u.pathname === "/api/profile-label") {
         const code = u.searchParams.get("code");
-        const linked = inventory.find((l) => l.code === code)?.profile_id;
+        const reviewed = inventory.find((l) => l.code === code);
+        assert.equal(
+          route.request().headers()["if-match"],
+          `"${labelRevision(reviewed)}"`,
+        );
+        const linked = reviewed?.profile_id;
         return route.fulfill({
           contentType: "image/svg+xml",
           body: labelSvg(
@@ -3278,6 +3287,7 @@ try {
         .click(),
     );
     await addDialog.getByText("Enter a name.", { exact: true }).waitFor();
+    await addDialog.getByLabel("Name").and(page.locator(":focus")).waitFor();
     await screenshot("players-add-name-error");
     await addDialog.getByLabel("Name").fill("Bea Marsh");
     await addDialog.getByLabel("Jersey number").fill("12");
@@ -3287,6 +3297,10 @@ try {
         .click(),
     );
     await addDialog.getByText("Cara Lind has number 12.").waitFor();
+    await addDialog
+      .getByLabel("Jersey number")
+      .and(page.locator(":focus"))
+      .waitFor();
     await screenshot("players-add-jersey-error");
     await addDialog.getByLabel("Jersey number").fill("");
     await addDialog.getByLabel("Name").fill("Jane Doe");
@@ -4675,10 +4689,12 @@ try {
     const revokeLabel = page.getByRole("dialog", {
       name: "Revoke label code?",
     });
+    const reviewedRevoke = labelRevision(extraLabel);
     const revocation = await written(() =>
       revokeLabel.getByRole("button", { name: "Revoke code" }).click(),
     );
     assert.equal(revocation.code, extraLabel.code);
+    assert.equal(revocation.expectedLabelRevision, reviewedRevoke);
     await page.getByText("Revoked", { exact: true }).waitFor();
     await screenshot("labels");
     await page.getByRole("combobox", { name: "Status", exact: true }).click();
@@ -4743,7 +4759,15 @@ try {
       name: "Print label",
       exact: true,
     });
-    assert(await printOneButton.isDisabled());
+    assert.equal(await printOneButton.count(), 0);
+    assert.equal(
+      await editor.getByRole("button", { name: "Download SVG" }).count(),
+      0,
+    );
+    assert.equal(
+      await editor.getByRole("img", { name: "Skate label preview" }).count(),
+      0,
+    );
     const assigned = await written(() =>
       editor.getByRole("button", { name: "Save", exact: true }).click(),
     );
@@ -4753,6 +4777,7 @@ try {
       .waitFor();
     assert.equal(assigned.action, "label-assign");
     assert.equal(assigned.expectedProfileId, null);
+    assert.equal(assigned.expectedLabelRevision, labelRevision(labels[1]));
     await editor.getByLabel("Design", { exact: true }).selectOption("team");
     await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
     await assertLayerFits(editor, "Label editor");
@@ -4804,9 +4829,16 @@ try {
       const title = upcoming.find((event) => event.id === eventId).description;
       const nav = page.getByRole("navigation", { name: "Grind", exact: true });
       await nav.waitFor();
-      const session = nav.getByRole("button", { name: "Session", exact: true });
+      await page.getByRole("heading", { level: 1 }).first().waitFor();
+      const session = page.getByRole("button", {
+        name: "Session actions",
+        exact: true,
+      });
       if (await session.count()) {
         await session.click();
+        await page
+          .getByRole("menuitem", { name: "Switch session", exact: true })
+          .click();
         const list = page.getByRole("dialog", {
           name: "Sessions",
           exact: true,
@@ -4832,11 +4864,14 @@ try {
         if (capture) await screenshot(capture);
         await page
           .getByRole("button", {
-            name: entry === "Options" ? "Walk-in" : "Scan label",
+            name: entry === "Options" ? "Session actions" : "Scan label",
             exact: true,
           })
           .click();
         if (entry === "Options") {
+          await page
+            .getByRole("menuitem", { name: "Find player", exact: true })
+            .click();
           const lookup = page.getByRole("dialog", { name: "Find player" });
           await lookup.getByRole("button", { name: "Options" }).click();
           await page.getByRole("dialog", { name: "Scan skates" }).waitFor();
@@ -5003,7 +5038,8 @@ try {
     });
     await page.goto(`${origin}/s/${labels[1].code}`);
     await review.getByText(/^Already recorded at /).waitFor();
-    await review.getByText("Work receipt", { exact: true }).waitFor();
+    await review.getByText("Sharpened", { exact: true }).waitFor();
+    await review.getByText(/^Slot [1-9][0-9]* ·/).waitFor();
     await review.getByText("20 cycles", { exact: true }).waitFor();
     await review.getByText("10", { exact: true }).waitFor();
     assert.equal(
@@ -5158,7 +5194,7 @@ try {
       .click();
     await page.waitForURL(
       (url) =>
-        url.pathname === `/events/${friday}` &&
+        url.pathname === "/apps/sharpening" &&
         url.searchParams.get("guild") === guildId,
     );
     assert.equal(
@@ -5216,14 +5252,14 @@ try {
     assert.equal(sharpened.eventId, undefined);
     await page.waitForURL(
       (url) =>
-        url.pathname === "/apps/sharpening" &&
-        url.searchParams.get("walkin") === "1",
+        url.pathname === "/apps/sharpening/walk-in" &&
+        !url.searchParams.has("event"),
     );
     await page.getByRole("heading", { name: "Walk-in", exact: true }).waitFor();
     await page.goto(`${origin}/apps/sharpening?guild=${guildId}`);
     await chooseRun("Event", sunday, "Options");
     await page.goto(`${origin}/s/${labels[0].code}`);
-    await review.getByText("Sunday practice", { exact: true }).waitFor();
+    await review.getByText(/Walk-in · Sunday practice/).waitFor();
     const recorded = await written(() =>
       review
         .getByRole("button", { name: "Record sharpening", exact: true })
@@ -5546,10 +5582,15 @@ try {
       .getByRole("term")
       .filter({ hasText: "Current hollow" })
       .waitFor();
-    await bookingEditor
-      .getByRole("combobox", { name: "Actual hollow" })
-      .getByText('1/2" FIRE', { exact: true })
-      .waitFor();
+    const actualRing = bookingEditor.getByRole("combobox", {
+      name: "Actual hollow",
+    });
+    await actualRing.getByText("1/2″", { exact: true }).waitFor();
+    await actualRing.getByText("FIRE ring", { exact: true }).waitFor();
+    assert.equal(
+      await actualRing.locator("img").getAttribute("src"),
+      "/ring-icons/fire-1_2.webp",
+    );
     assert.equal(await bookingEditor.getByRole("radio").count(), 0);
     if (inline) {
       const rosterBox = await runRoster.boundingBox();
@@ -6161,8 +6202,8 @@ try {
       await page.goto(`${origin}/events/${shift.id}?guild=${guildId}`);
       await page.getByRole("heading", { name: shift.description }).waitFor();
       assert.ok(
-        await page.getByRole("link", { name: "Scan in Grind" }).isVisible(),
-        "The active shift lost Scan in Grind",
+        await page.getByRole("link", { name: "Open in Grind" }).isVisible(),
+        "The active shift lost Open in Grind",
       );
     }
     // The device is already on Dec 15. The club has one minute left on Dec 14.

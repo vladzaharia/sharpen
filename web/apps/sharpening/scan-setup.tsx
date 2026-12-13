@@ -1,18 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
+  Navigate,
   useLocation,
   useNavigate,
+  useRouter,
   useSearch,
 } from "@tanstack/react-router";
 import {
   CalendarDays,
-  ClipboardList,
-  Disc3,
-  ReceiptText,
+  ImageUp,
+  Keyboard,
   ScanLine,
   SlidersHorizontal,
-  UserRoundPlus,
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { WALK_IN } from "../../../src/copy";
@@ -24,7 +24,6 @@ import {
   appHref,
   embedded,
   get,
-  rememberServer,
   type SharpeningEvents,
   workspaceKey,
 } from "../../client";
@@ -32,22 +31,25 @@ import { canRetainWork, useEventRoster } from "../../event-reservations";
 import { SessionWork } from "../../event-view";
 import { ListRow, RowList } from "../../list";
 import { PlayerPicker } from "../../player";
+import { grindPaths, routePaths } from "../../routes";
 import {
   nextRinkDay,
   sessionStamp,
   sessionWhen,
   useSessionClock,
 } from "../../session-clock";
-import { WorkChoice, WorkStyles, type WorkTarget } from "../../sharpening";
+import { WorkChoice, type WorkTarget } from "../../sharpening";
 import {
   Button,
   Empty,
   Failure,
   Form,
   formData,
+  IconButton,
   Notice,
   PageHeading,
   Pending,
+  SelectField,
   Sheet,
   when,
 } from "../../ui";
@@ -58,15 +60,16 @@ import {
   useWorkspace,
 } from "../../workspace";
 import { rememberRun, runKey, storedRun } from "../run";
-import {
-  AppHeader,
-  AppNav,
-  AppPage,
-  AppShell,
-  StaffIdentity,
-  StaffServer,
-} from "../shell";
+import { AppPage, AppShell } from "../shell";
+import { GrindHeader, GrindPage } from "./frame";
 import { ScannerExperience } from "./scanner";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    grindSessions?: string;
+    grindScan?: string;
+  }
+}
 
 type Sessions = SharpeningEvents["events"];
 
@@ -75,109 +78,6 @@ function savedTarget(saved: unknown): WorkTarget | undefined {
   if (value?.kind === "adhoc") return { kind: "adhoc" };
   if (value?.kind === "event" && typeof value.id === "string")
     return { kind: "event", id: value.id };
-}
-
-function GrindHeader({
-  direct,
-  onSessions,
-  walkIn,
-  listing,
-}: {
-  listing?: boolean;
-  direct?: boolean;
-  onSessions?: () => void;
-  walkIn?: boolean;
-}) {
-  const { guild, servers = [] } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
-  return (
-    <AppHeader
-      app="sharpening"
-      context={
-        <StaffServer
-          servers={direct ? [] : servers}
-          onSelect={(id) => {
-            rememberServer(id);
-            void navigate({
-              to: "/apps/sharpening",
-              search: scopedSearch(search, id),
-            });
-          }}
-        />
-      }
-      identity={<StaffIdentity />}
-      nav={
-        onSessions && (
-          <AppNav label={APP_NAMES.sharpening}>
-            {listing ? (
-              <Link
-                to="/apps/sharpening"
-                aria-current="page"
-                search={scopedSearch(search, guild)}
-                onClick={onSessions}
-              >
-                <ClipboardList aria-hidden />
-                <span>Session</span>
-              </Link>
-            ) : (
-              <button
-                type="button"
-                aria-current={walkIn ? undefined : "page"}
-                aria-haspopup="dialog"
-                onClick={onSessions}
-              >
-                <ClipboardList aria-hidden />
-                <span>Session</span>
-              </button>
-            )}
-            <Link
-              to="/apps/sharpening"
-              activeOptions={{ exact: true, includeSearch: true }}
-              aria-current={walkIn ? "page" : undefined}
-              search={scopedSearch(search, guild, { walkin: "1" })}
-            >
-              <UserRoundPlus aria-hidden />
-              <span>{WALK_IN}</span>
-            </Link>
-            <Link to="/hollows" search={scopedSearch(search, guild)}>
-              <Disc3 aria-hidden />
-              <span>Hollows</span>
-            </Link>
-            <Link
-              to="/sessions"
-              search={scopedSearch(search, guild, { range: "past" })}
-            >
-              <ReceiptText aria-hidden />
-              <span>History</span>
-            </Link>
-          </AppNav>
-        )
-      }
-    />
-  );
-}
-
-function GrindPage({
-  header,
-  children,
-}: {
-  header: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <AppShell
-      app="sharpening"
-      title={APP_NAMES.sharpening}
-      label={APP_NAMES.sharpening}
-      header={header}
-    >
-      <WorkStyles />
-      <AppPage>
-        <div className="app-content grind-start">{children}</div>
-      </AppPage>
-    </AppShell>
-  );
 }
 
 export function Scanner() {
@@ -192,6 +92,14 @@ export function Scanner() {
     enabled: !embedded,
     refetchOnMount: "always",
   });
+  if (!code && pathname === routePaths.scan && search.walkin === "1")
+    return (
+      <Navigate
+        to={grindPaths.walkIn}
+        search={scopedSearch(search, guild, { event: search.event })}
+        replace
+      />
+    );
   if (embedded || !events.data || !canRetainWork(events.error))
     return (
       <GrindPage header={<GrindHeader direct={Boolean(code)} />}>
@@ -199,7 +107,7 @@ export function Scanner() {
           <ExternalLink
             className="button button--primary"
             href={appHref(
-              `/apps/sharpening?guild=${encodeURIComponent(guild)}${search.event ? `&event=${encodeURIComponent(search.event)}` : ""}`,
+              `${pathname}?guild=${encodeURIComponent(guild)}${search.event ? `&event=${encodeURIComponent(search.event)}` : ""}`,
             )}
           >
             Open scanner in browser
@@ -234,7 +142,8 @@ export function Scanner() {
     );
   return (
     <WorkSurface
-      key={[guild, code, search.walkin, events.data.operatorId].join(":")}
+      walkIn={pathname === grindPaths.walkIn}
+      key={[guild, code, pathname, events.data.operatorId].join(":")}
       data={events.data}
       error={events.error}
       directCode={code}
@@ -301,6 +210,8 @@ function UpcomingSessions({
   onChoose: (id: string) => void;
 }) {
   const [first, ...later] = events;
+  const { guild, scheduler } = useWorkspace();
+  const search = useSearch({ strict: false });
   return (
     <AppShell
       app="sharpening"
@@ -308,7 +219,6 @@ function UpcomingSessions({
       label={APP_NAMES.sharpening}
       header={header}
     >
-      <WorkStyles />
       <AppPage>
         {first ? (
           <SessionHero
@@ -325,7 +235,30 @@ function UpcomingSessions({
             }
           />
         ) : (
-          <SessionHero title="Sessions" when="No upcoming sessions." />
+          <SessionHero
+            title="Sessions"
+            when="No upcoming sessions."
+            actions={
+              <>
+                <Link
+                  className="button button--primary"
+                  to={grindPaths.walkIn}
+                  search={scopedSearch(search, guild)}
+                >
+                  {WALK_IN}
+                </Link>
+                {scheduler && (
+                  <Link
+                    className="button"
+                    to={grindPaths.schedule}
+                    search={scopedSearch(search, guild)}
+                  >
+                    Schedule
+                  </Link>
+                )}
+              </>
+            }
+          />
         )}
         {(warning || later.length > 0) && (
           <div className="app-content grind-later">
@@ -347,11 +280,13 @@ function WorkSurface({
   data,
   error,
   directCode,
+  walkIn,
   refresh,
 }: {
   data: SharpeningEvents;
   error: Error | null;
   directCode?: string;
+  walkIn: boolean;
   refresh: () => void;
 }) {
   const { guild, servers = [], serverClock } = useWorkspace();
@@ -365,11 +300,31 @@ function WorkSurface({
     .filter((item) => item.endsAt > now)
     .sort((a, b) => a.startsAt - b.startsAt);
   const today = upcoming.find((item) => item.startsAt < tomorrow)?.id;
-  const [sessions, setSessions] = useState(false);
+  const router = useRouter();
+  const sessions = useLocation({
+    select: (l) => l.state.grindSessions === guild,
+  });
+  function chooseSessions(replace = false) {
+    refresh();
+    void navigate({
+      to: ".",
+      search: true,
+      hash: true,
+      replace,
+      state: (previous) => ({
+        ...previous,
+        grindSessions: guild,
+        grindScan: undefined,
+      }),
+      resetScroll: false,
+      hashScrollIntoView: false,
+    });
+  }
+  const closeSessions = () => router.history.back();
   const [initial, setTarget] = useState<WorkTarget | undefined>(() => {
     if (directCode)
       return storedRun(storeKey, savedTarget, data.timeZone, serverClock);
-    if (search.walkin === "1") return { kind: "adhoc" };
+    if (walkIn) return { kind: "adhoc" };
     return today ? { kind: "event", id: today } : undefined;
   });
   // Bind automatic opening to the first eligible shift. Never retarget a selected session or edit.
@@ -382,7 +337,7 @@ function WorkSurface({
       !initial &&
       !directCode &&
       !search.event &&
-      !search.walkin &&
+      !walkIn &&
       today &&
       !sessions
     )
@@ -394,7 +349,7 @@ function WorkSurface({
     initial,
     directCode,
     search.event,
-    search.walkin,
+    walkIn,
     sessions,
   ]);
   const target: WorkTarget | undefined =
@@ -405,6 +360,7 @@ function WorkSurface({
       ? upcoming.find((item) => item.id === target.id)
       : undefined;
   const roster = useEventRoster(guild, event?.id ?? "", !!event);
+  const workError = roster.error || error;
   const unavailable =
     target?.kind === "event" &&
     (!event ||
@@ -419,26 +375,46 @@ function WorkSurface({
   const header = (
     <GrindHeader
       direct={Boolean(directCode)}
-      listing={!target || Boolean(unavailable)}
-      onSessions={
-        directCode
-          ? undefined
-          : !target || unavailable
-            ? refresh
-            : () => {
-                refresh();
-                setSessions(true);
-              }
-      }
-      walkIn={target?.kind === "adhoc"}
+      event={unavailable ? undefined : event?.id}
     />
   );
+  function chooseWalkIn(id: string) {
+    if (id === event?.id) {
+      if (sessions) closeSessions();
+      return;
+    }
+    rememberRun(storeKey);
+    void navigate({
+      to: grindPaths.walkIn,
+      replace: sessions,
+      search: scopedSearch(search, guild, { event: id || undefined }),
+    });
+  }
+  const attachment = walkIn && (
+    <div data-tour="grind-target">
+      <SelectField
+        label="Session"
+        options={[
+          { value: "", label: "No session" },
+          ...available.map((item) => ({
+            value: item.id,
+            label: `${item.description} · ${sessionWhen({ startsAt: item.startsAt }, now, data.timeZone)}`,
+          })),
+        ]}
+        value={search.event ?? ""}
+        empty="Choose a session"
+        onValueChange={chooseWalkIn}
+      />
+    </div>
+  );
   function choose(id: string) {
-    setSessions(false);
+    if (walkIn) return chooseWalkIn(id);
+    if (id === event?.id && sessions) return closeSessions();
     if (id !== event?.id) {
       rememberRun(storeKey);
       void navigate({
         to: "/apps/sharpening",
+        replace: sessions,
         search: scopedSearch(search, guild, { event: id }),
       });
     }
@@ -446,17 +422,27 @@ function WorkSurface({
   const list = (
     <SessionList events={available} zone={data.timeZone} onChoose={choose} />
   );
-  const chooser = sessions && (
-    <Sheet title="Sessions" onClose={() => setSessions(false)}>
+  const chooser = sessions && !unavailable && (
+    <Sheet title="Sessions" onClose={closeSessions}>
+      {walkIn && (
+        <Button
+          disabled={!event}
+          onClick={() => {
+            chooseWalkIn("");
+          }}
+        >
+          No session
+        </Button>
+      )}
       {list}
       {event && !unavailable && (
         <Link
           className="button"
-          to="/events/$eventId"
-          params={{ eventId: event.id }}
-          search={scopedSearch(search, guild)}
+          to={grindPaths.sessions}
+          replace
+          search={scopedSearch(search, guild, { session: event.id })}
         >
-          <CalendarDays size={18} aria-hidden /> Event view
+          <CalendarDays size={18} aria-hidden /> Session details
         </Link>
       )}
     </Sheet>
@@ -468,6 +454,14 @@ function WorkSurface({
     return (
       <GrindPage header={header}>
         <Failure error={error} retry={refresh} />
+      </GrindPage>
+    );
+  if (walkIn && unavailable)
+    return (
+      <GrindPage header={header}>
+        <PageHeading title={WALK_IN} />
+        {warning}
+        {attachment}
       </GrindPage>
     );
   if (!target || unavailable) {
@@ -525,21 +519,6 @@ function WorkSurface({
         {chooser}
       </GrindPage>
     );
-  function exit() {
-    rememberRun(storeKey);
-    if (event) {
-      void navigate({
-        to: "/events/$eventId",
-        params: { eventId: event.id },
-        search: scopedSearch(search, guild),
-      });
-    } else {
-      void navigate({
-        to: "/apps/sharpening",
-        search: scopedSearch(search, guild),
-      });
-    }
-  }
   return (
     <ScannerExperience
       key={event?.id ?? "walkin"}
@@ -548,8 +527,13 @@ function WorkSurface({
       target={target}
       directCode={directCode}
       roster={roster.data}
+      error={workError}
+      retry={() => {
+        refresh();
+        if (event) void roster.refetch();
+      }}
       header={header}
-      cameraHeader={<GrindHeader direct={Boolean(directCode)} />}
+      cameraHeader={<GrindHeader direct={Boolean(directCode)} camera />}
       onStart={() => rememberRun(storeKey, target, data.timeZone, serverClock)}
       onChange={() => {
         rememberRun(storeKey);
@@ -557,25 +541,27 @@ function WorkSurface({
           setChoice(target);
           setTarget(undefined);
         } else {
-          refresh();
-          setSessions(true);
+          chooseSessions(true);
         }
       }}
-      onExit={exit}
+      onExit={() => rememberRun(storeKey)}
     >
       {(start, pick, view) => {
         const actions = {
           onScan: () => start("camera"),
           onFind: () => start("people"),
+          onImage: () => start("image"),
+          onCode: () => start("code"),
+          onSwitch: () => chooseSessions(),
           reviewing: view === "review",
           scanning: view !== "work",
         };
         return (
           <>
-            {event && roster.data ? (
+            {!walkIn && event && roster.data ? (
               <SessionWork
                 event={roster.data}
-                error={roster.error || error}
+                error={workError}
                 retry={() => {
                   if (error) refresh();
                   void roster.refetch();
@@ -583,17 +569,56 @@ function WorkSurface({
                 grind={actions}
               />
             ) : (
-              <div className="app-content grind-start">
+              <div className="app-content grind-start grind-walk">
                 <header className="session-work__heading">
                   <h1>{WALK_IN}</h1>
-                  <Button variant="quiet" onClick={() => start("options")}>
-                    <SlidersHorizontal size={18} aria-hidden /> Options
-                  </Button>
+                  <IconButton
+                    variant="quiet"
+                    label="Options"
+                    aria-haspopup="dialog"
+                    onClick={() => start("options")}
+                  >
+                    <SlidersHorizontal size={18} aria-hidden />
+                  </IconButton>
                 </header>
-                <Button variant="primary" onClick={actions.onScan}>
-                  <ScanLine size={18} aria-hidden /> Scan label
-                </Button>
-                <PlayerPicker guild={guild} onPick={pick} title="Find player" />
+                {attachment}
+                {workError ? (
+                  <Failure
+                    error={workError}
+                    retry={() => {
+                      refresh();
+                      if (event) void roster.refetch();
+                    }}
+                  />
+                ) : (
+                  <div className="grind-walk__entries">
+                    <section data-tour="grind-find">
+                      <h2>Find player</h2>
+                      <PlayerPicker
+                        guild={guild}
+                        onPick={pick}
+                        title="Find player"
+                      />
+                    </section>
+                    <section data-tour="grind-label-options">
+                      <h2>Skate label</h2>
+                      <Button variant="primary" onClick={actions.onScan}>
+                        <ScanLine size={18} aria-hidden /> Scan label
+                      </Button>
+                      <div className="grind-label-actions">
+                        <Button
+                          onClick={() => start("code")}
+                          aria-haspopup="dialog"
+                        >
+                          <Keyboard size={18} aria-hidden /> Enter code
+                        </Button>
+                        <Button onClick={() => start("image")}>
+                          <ImageUp size={18} aria-hidden /> Scan image
+                        </Button>
+                      </div>
+                    </section>
+                  </div>
+                )}
               </div>
             )}
             {chooser}

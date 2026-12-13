@@ -1,35 +1,49 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import { ChevronRight, Download, Pencil, Plus, Upload } from "lucide-react";
-import { type FormEvent, Fragment, type ReactNode, useState } from "react";
+import { type FormEvent, Fragment, useState } from "react";
 import {
   CYCLES_LEFT,
   counted,
   HOLLOW_CHANGE_PASSES,
   MODULE_NAMES,
   OPEN_IN_DISCORD,
-  postRetryingIn,
-  sessionPostFailed,
 } from "../src/copy";
-import { gameDateTime } from "../src/core/game-clock";
 import { moduleOn } from "../src/core/module-registry";
-import { postDelivery } from "../src/core/post-state";
 import { hollowLabel } from "../src/hollows";
-import { parseRepeat, type RepeatRule } from "../src/recurrence";
-import { sessionStatus, workEndsAt } from "../src/session-state";
+import {
+  sessionStatus,
+  WORK_GRACE_SECONDS,
+  workEndsAt,
+} from "../src/session-state";
 import { packOf } from "../src/stick-puck/packs";
 import { DEFAULT_TIMEZONE } from "../src/zones";
-import { dayButtonLabel, weekday } from "./apps/calendar/dates";
+import { Schedule } from "./apps/sharpening/schedule";
+import { EditSession } from "./apps/sharpening/session-editor";
+import { GrindSessions } from "./apps/sharpening/session-list";
+import {
+  booked,
+  PostIssue,
+  pendingPost,
+  type Session,
+  type SessionChange,
+  SessionState,
+} from "./apps/sharpening/session-status";
 import { DayBlock } from "./brand";
 import { type Dashboard, dashboardQuery, settingsQuery } from "./client";
-import { DashboardContent, download } from "./dashboard";
+import { DashboardContent, download, QueryContent } from "./dashboard";
 import { BookingRow, SkateList, WalkInRow } from "./event-reservations";
 import { FilterBar, PageActions } from "./list";
 import { Metric, OverviewDay, useOverviewGames } from "./overview";
-import { RepeatFields } from "./repeat";
+import { grindPaths, isGrindPath } from "./routes";
 import { RowMenu, RowMenuItem } from "./row-menu";
-import { sessionStamp, sessionZone, useSessionClock } from "./session-clock";
+import { sessionStamp, useSessionClock } from "./session-clock";
 import { ownOf } from "./settings/data";
 import {
   HollowConfirmation,
@@ -37,7 +51,6 @@ import {
   WorkPlayer,
   WorkStyles,
 } from "./sharpening";
-import { zoneLabel as scheduleZone } from "./team/format";
 import { Segmented } from "./team/segmented";
 import {
   Button,
@@ -54,7 +67,6 @@ import {
   PageHeading,
   Panel,
   Pending,
-  StatusBadge,
   Table,
   toast,
   when,
@@ -244,11 +256,68 @@ export function Overview() {
   );
 }
 
-function SharpeningReports({ data }: { data: Dashboard }) {
+export function Reports() {
+  const scope = useWorkspace();
+  const search = useSearch({ strict: false });
+  const office = useLocation({
+    select: (location) => location.pathname === "/sessions",
+  });
+  const denied = (
+    <Empty
+      action={
+        office &&
+        scope.scheduler && (
+          <Link
+            className="button"
+            to="/sessions"
+            search={scopedSearch(search, scope.guild)}
+          >
+            Sessions
+          </Link>
+        )
+      }
+    >
+      Sharpening access required.
+    </Empty>
+  );
+  if (!scope.operator || !moduleOn(scope, "sharpening")) return denied;
+  return (
+    <DashboardContent>
+      {(data) =>
+        data.schedulingOnly || !moduleOn(data, "sharpening") ? (
+          denied
+        ) : (
+          <SharpeningReports data={data} standalone />
+        )
+      }
+    </DashboardContent>
+  );
+}
+
+function SharpeningReports({
+  data,
+  standalone,
+}: {
+  data: Dashboard;
+  standalone?: boolean;
+}) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const [byPerson, setByPerson] = useState(false);
-  const hollows = data.hollows.filter((h) => h.enabled || h.uses || h.reserved);
+  const navigate = useNavigate();
+  const [inOverview, setInOverview] = useState(false);
+  const byPerson = standalone ? search.by === "people" : inOverview;
+  function setByPerson(people: boolean) {
+    if (!standalone) return setInOverview(people);
+    void navigate({
+      to: ".",
+      search: (previous) => ({ ...previous, by: people ? "people" : "hollow" }),
+      replace: true,
+      resetScroll: false,
+    });
+  }
+  const hollows = data.hollows.filter(
+    (h) => h.enabled || h.uses || h.reserved || h.completed,
+  );
   const hollowHeaders = ["Hollow", "Reserved", "Sharpened", CYCLES_LEFT];
   function cyclesLeft(h: Dashboard["hollows"][number]) {
     return Math.max(0, (h.cycle_capacity ?? 0) - (h.cycles_used ?? 0));
@@ -283,7 +352,7 @@ function SharpeningReports({ data }: { data: Dashboard }) {
         ];
     const cell = (value: string | number) => {
       const raw = String(value);
-      const safe = /^[=+\-@\t\r\n]/.test(raw) ? `'${raw}` : raw;
+      const safe = /^\s*[=+\-@\t\r\n]/.test(raw) ? `'${raw}` : raw;
       return `"${safe.replaceAll('"', '""')}"`;
     };
     download(
@@ -293,6 +362,75 @@ function SharpeningReports({ data }: { data: Dashboard }) {
       byPerson ? "sharpen-people.csv" : "sharpen-hollows.csv",
     );
   }
+  const downloadButton = (
+    <Button
+      onClick={exportReport}
+      disabled={!(byPerson ? data.people : hollows).length}
+    >
+      <Download size={17} aria-hidden /> Export CSV
+    </Button>
+  );
+  const content = (
+    <div className="stack">
+      <div className="spread report-controls">
+        <Segmented label="Group by" hideLabel>
+          <Button aria-pressed={!byPerson} onClick={() => setByPerson(false)}>
+            By hollow
+          </Button>
+          <Button aria-pressed={byPerson} onClick={() => setByPerson(true)}>
+            By person
+          </Button>
+        </Segmented>
+        {!standalone && downloadButton}
+      </div>
+      {!byPerson ? (
+        <Table
+          label="Usage by hollow"
+          empty="No hollow usage."
+          headers={hollowHeaders}
+          numeric={[1, 2, 3]}
+          rows={hollows.map((h) => ({
+            key: h.id,
+            cells: [
+              <HollowValue key="hollow" id={h.id} catalog={data.hollows} />,
+              h.reserved,
+              h.completed,
+              `${cyclesLeft(h)} / ${h.cycle_capacity ?? 0}`,
+            ],
+          }))}
+        />
+      ) : (
+        <Table
+          label="Reservations by person"
+          empty="No reservations or sharpenings."
+          headers={["Person", "Reserved", "Cancelled", "Sharpened"]}
+          numeric={[1, 2, 3]}
+          rows={data.people.map((p) => ({
+            key: p.id,
+            cells: [
+              <Link
+                key="person"
+                to="/profile"
+                search={scopedSearch(search, guild, { id: p.id })}
+              >
+                {p.name}
+              </Link>,
+              p.reservations,
+              p.cancellations,
+              p.completed,
+            ],
+          }))}
+        />
+      )}
+    </div>
+  );
+  if (standalone)
+    return (
+      <>
+        <PageHeading title="Reports">{downloadButton}</PageHeading>
+        {content}
+      </>
+    );
   return (
     <details className="disclosure overview-reports">
       <summary>
@@ -302,85 +440,45 @@ function SharpeningReports({ data }: { data: Dashboard }) {
         </span>
         <ChevronRight className="disclosure-icon" size={17} aria-hidden />
       </summary>
-      <div className="stack">
-        <div className="spread report-controls">
-          <Segmented label="Group by" hideLabel>
-            <Button aria-pressed={!byPerson} onClick={() => setByPerson(false)}>
-              By hollow
-            </Button>
-            <Button aria-pressed={byPerson} onClick={() => setByPerson(true)}>
-              By person
-            </Button>
-          </Segmented>
-          <Button
-            onClick={exportReport}
-            disabled={!(byPerson ? data.people : hollows).length}
-          >
-            <Download size={17} aria-hidden /> Export CSV
-          </Button>
-        </div>
-        {!byPerson ? (
-          <Table
-            label="Usage by hollow"
-            headers={hollowHeaders}
-            numeric={[1, 2, 3]}
-            rows={hollows.map((h) => ({
-              key: h.id,
-              cells: [
-                <HollowValue key="hollow" id={h.id} catalog={data.hollows} />,
-                h.reserved,
-                h.completed,
-                `${cyclesLeft(h)} / ${h.cycle_capacity ?? 0}`,
-              ],
-            }))}
-          />
-        ) : (
-          <Table
-            label="Reservations by person"
-            headers={["Person", "Reserved", "Cancelled", "Sharpened"]}
-            numeric={[1, 2, 3]}
-            rows={data.people.map((p) => ({
-              key: p.id,
-              cells: [
-                <Link
-                  key="person"
-                  to="/profile"
-                  search={scopedSearch(search, guild, { id: p.id })}
-                >
-                  {p.name}
-                </Link>,
-                p.reservations,
-                p.cancellations,
-                p.completed,
-              ],
-            }))}
-          />
-        )}
-      </div>
+      {content}
     </details>
   );
 }
 
-type Session = Dashboard["sessions"][number];
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    grindChange?: { guild: string; id: string; kind: SessionChange["kind"] };
+  }
+}
 type Booking = Session["reservations"][number];
 type SessionAction =
   | { kind: "schedule" | "import" }
-  | { kind: "cancel"; session: Session }
-  | { kind: "edit"; session: Session }
-  | { kind: "complete"; session: Session; booking: Booking; correct?: boolean }
-  | { kind: "channel"; session: Session };
+  | SessionChange
+  | { kind: "complete"; session: Session; booking: Booking; correct?: boolean };
 
-export function Sessions() {
+export function Sessions(): React.JSX.Element {
+  const reports = useLocation({
+    select: (location) =>
+      location.pathname === "/sessions" && location.search.view === "reports",
+  });
+  return reports ? <Reports /> : <SessionDirectory />;
+}
+
+function SessionDirectory() {
   const { guild, operator } = useWorkspace();
+  const query = useQuery({
+    ...dashboardQuery(guild),
+    refetchOnWindowFocus: "always",
+  });
   return (
-    <DashboardContent>
+    <QueryContent query={query}>
       {(data) => (
         <SessionsContent
           key={`${guild}:${operator && !data.schedulingOnly}`}
           data={data}
         />
       )}
-    </DashboardContent>
+    </QueryContent>
   );
 }
 
@@ -391,55 +489,75 @@ const day = (seconds: number, timeZone: string) =>
     day: "numeric",
   }).format(seconds * 1000);
 
-const booked = (session: Pick<Session, "reservations" | "capacity">) =>
-  `${session.reservations.length} of ${session.capacity} booked`;
-const isFull = (session: Pick<Session, "reservations" | "capacity">) =>
-  session.capacity > 0 && session.reservations.length >= session.capacity;
-
-/** A session's post that has not gone out yet: still waiting for its date, retrying or failed. */
-function pendingPost(session: Session, now: number) {
-  if (session.cancelled) return undefined;
-  if (sessionStatus(session, now) === "complete" || session.messageId)
-    return undefined;
-  return (
-    postDelivery({
-      error: session.deliveryError,
-      active: session.deliveryActive,
-      attempts: session.deliveryAttempts,
-    }) ?? "waiting"
-  );
-}
-
-/** Badges only for exceptions: Cancelled, Post failed, Retrying, Full. */
-function SessionState({ session, now }: { session: Session; now: number }) {
-  if (session.cancelled) return <StatusBadge status="cancelled" />;
-  const delivery = pendingPost(session, now);
-  if (delivery === "failed") return <StatusBadge status="post-failed" />;
-  if (delivery === "retrying") return <StatusBadge status="retrying" />;
-  return isFull(session) ? <StatusBadge status="full" /> : null;
-}
-
 function SessionsContent({ data }: { data: Dashboard }) {
   const { guild, operator, scheduler, serverClock } = useWorkspace();
   const search = useSearch({ strict: false });
-  const [action, setAction] = useState<SessionAction>();
+  const { pathname, state } = useLocation();
+  const router = useRouter();
+  const grind = isGrindPath(pathname);
+  const history = pathname === grindPaths.history;
+  const scheduling =
+    pathname === grindPaths.schedule || pathname === grindPaths.import;
+  const change =
+    grind && state.grindChange?.guild === guild ? state.grindChange : undefined;
+  const [localAction, setAction] = useState<SessionAction>();
+  const active = change && data.sessions.find((item) => item.id === change.id);
+  const requested: SessionAction | undefined =
+    scheduling && scheduler
+      ? { kind: pathname === grindPaths.import ? "import" : "schedule" }
+      : !grind
+        ? localAction
+        : change &&
+            localAction &&
+            "session" in localAction &&
+            change.id === localAction.session.id &&
+            change.kind === localAction.kind
+          ? localAction
+          : active
+            ? { kind: change.kind, session: active }
+            : undefined;
   const [term, setTerm] = useState("");
-  const range =
-    search.range === "past" || search.range === "upcoming"
+  const range = history
+    ? "past"
+    : search.range === "past" || search.range === "upcoming"
       ? search.range
       : "all";
   const navigate = useNavigate();
   const client = useQueryClient();
   const [cancelScope, setCancelScope] = useState("one");
   const now = useSessionClock(
-    data.sessions.map((session) => ({
-      startsAt: session.startsAt,
-      endsAt: workEndsAt(session),
-      cancelled: session.cancelled,
-    })),
+    data.sessions.flatMap((session) => [
+      {
+        startsAt: session.startsAt,
+        endsAt: workEndsAt(session),
+        cancelled: session.cancelled,
+      },
+      {
+        startsAt: workEndsAt(session) - WORK_GRACE_SECONDS,
+        endsAt: session.publishAt,
+        cancelled: session.cancelled,
+      },
+    ]),
     data.settings.timeZone,
     serverClock,
   );
+  const latest =
+    requested && "session" in requested
+      ? data.sessions.find((item) => item.id === requested.session.id)
+      : undefined;
+  const changed =
+    requested &&
+    "session" in requested &&
+    requested.kind !== "complete" &&
+    (!latest ||
+      sessionStatus(latest, now) !== "scheduled" ||
+      (requested.kind === "channel" &&
+        (latest.messageId ||
+          latest.channelId !== requested.session.channelId)) ||
+      (requested.kind === "cancel" &&
+        (latest.startsAt !== requested.session.startsAt ||
+          latest.description !== requested.session.description)));
+  const action = changed ? undefined : requested;
   const privateSessions = operator && !data.schedulingOnly;
   const [receipt, setReceipt] = useState<{
     created: number;
@@ -450,13 +568,41 @@ function SessionsContent({ data }: { data: Dashboard }) {
   const [repost, setRepost] = useState<{ session?: Session; error: unknown }>();
   const zone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
   const show = (next?: SessionAction) => {
+    if (
+      grind &&
+      (next?.kind === "schedule" || next?.kind === "import" || scheduling)
+    ) {
+      void navigate({
+        to:
+          next?.kind === "import"
+            ? grindPaths.import
+            : next?.kind === "schedule"
+              ? grindPaths.schedule
+              : grindPaths.sessions,
+        search: scopedSearch(search, guild),
+        replace: scheduling,
+      });
+      return;
+    }
     write.reset();
-    setAction(next);
     setCancelScope("one");
+    if (grind && next && "session" in next && next.kind !== "complete") {
+      const entry = { guild, id: next.session.id, kind: next.kind };
+      setAction(next);
+      void navigate({
+        to: ".",
+        search: true,
+        state: (previous) => ({ ...previous, grindChange: entry }),
+        resetScroll: false,
+      });
+    } else if (grind && change) {
+      if (router.history.location.state.grindChange?.id === change.id)
+        router.history.back();
+    } else setAction(next);
   };
   const isUpcoming = (session: Session) => workEndsAt(session) > now;
   const matching = data.sessions.filter((session) =>
-    session.description
+    `${session.description} ${when(session.startsAt, zone)} ${sessionStamp(session.startsAt, zone).time}`
       .toLocaleLowerCase()
       .includes(term.trim().toLocaleLowerCase()),
   );
@@ -469,7 +615,13 @@ function SessionsContent({ data }: { data: Dashboard }) {
   const save = async (payload: object, message: string) => {
     try {
       const result = await write.mutateAsync(payload);
-      if (!privateSessions && result.created !== undefined) {
+      if (grind && result.created !== undefined) {
+        await client.invalidateQueries(
+          { queryKey: dashboardQuery(guild).queryKey },
+          { cancelRefetch: false },
+        );
+        toast(`${counted(result.created, "session")} scheduled.`);
+      } else if (!privateSessions && result.created !== undefined) {
         const created = result.created;
         const imported = action?.kind === "import";
         setReceipt((last) => ({
@@ -480,6 +632,16 @@ function SessionsContent({ data }: { data: Dashboard }) {
       } else toast(message);
       show();
     } catch (error) {
+      if (
+        "action" in payload &&
+        (payload.action === "session-edit" ||
+          payload.action === "post-channel" ||
+          payload.action === "cancel-session")
+      ) {
+        await client.invalidateQueries({
+          queryKey: dashboardQuery(guild).queryKey,
+        });
+      }
       if (
         "action" in payload &&
         payload.action === "post-repost" &&
@@ -510,12 +672,12 @@ function SessionsContent({ data }: { data: Dashboard }) {
       ? { session: write.variables.sessionId, message: write.error.message }
       : undefined;
   const renderSession = (session: Session) => {
-    const workLink = (reservation: string) => (
+    const detailsTo = (reservation?: string) => (
       <Link
         to="/events/$eventId"
         params={{ eventId: session.id }}
         search={scopedSearch(search, guild, { reservation })}
-        aria-haspopup="dialog"
+        aria-haspopup={reservation ? "dialog" : undefined}
       />
     );
     const stamp = sessionStamp(session.startsAt, zone);
@@ -580,7 +742,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
                       name: booking.player_name ?? booking.name,
                       number: booking.player_number,
                     }}
-                    open={workLink(booking.user_id)}
+                    open={detailsTo(booking.user_id)}
                     time={`Slot ${booking.slot + 1}`}
                     action={
                       done ? (
@@ -616,26 +778,17 @@ function SessionsContent({ data }: { data: Dashboard }) {
                 <WalkInRow
                   key={entry.user_id}
                   work={entry}
-                  open={workLink(entry.user_id)}
+                  open={detailsTo(entry.user_id)}
                 />
               ))}
             </SkateList>
           )}
-          {refused &&
-          repost?.session === session &&
-          (failed || delivery === "retrying") ? (
-            <Notice tone={failed ? "error" : "warning"}>
-              {refused.message}
-            </Notice>
-          ) : (
-            (delivery === "failed" || delivery === "retrying") && (
-              <Notice tone={delivery === "retrying" ? "warning" : "error"}>
-                {delivery === "retrying"
-                  ? postRetryingIn(channel ? `#${channel}` : "the channel")
-                  : sessionPostFailed(channel)}
-              </Notice>
-            )
-          )}
+          <PostIssue
+            session={session}
+            channel={channel}
+            now={now}
+            refusal={repost?.session === session ? refused?.message : undefined}
+          />
           {!session.cancelled && (
             <div className="actions session-actions">
               {failed && scheduled && !session.messageId ? (
@@ -674,17 +827,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
                     Change channel
                   </RowMenuItem>
                 )}
-                <RowMenuItem
-                  render={
-                    <Link
-                      to="/events/$eventId"
-                      params={{ eventId: session.id }}
-                      search={scopedSearch(search, guild)}
-                    />
-                  }
-                >
-                  Event view
-                </RowMenuItem>
+                <RowMenuItem render={detailsTo()}>Event view</RowMenuItem>
                 {session.messageId && (
                   <RowMenuItem
                     render={
@@ -711,10 +854,84 @@ function SessionsContent({ data }: { data: Dashboard }) {
       </details>
     );
   };
+  if (grind && !privateSessions)
+    return <Empty>Sharpening access required.</Empty>;
+  if (scheduling) {
+    if (!scheduler || !privateSessions)
+      return <Empty>Scheduling access required.</Empty>;
+    return (
+      <Schedule
+        key={pathname}
+        placement="grind"
+        data={data}
+        importing={pathname === grindPaths.import}
+        onClose={() => show()}
+        save={(payload) => save(payload, "Sessions scheduled.")}
+        busy={write.isPending}
+        error={write.error}
+      />
+    );
+  }
+  const filters = data.sessions.length > 0 && (
+    <FilterBar
+      search={{
+        value: term,
+        onChange: setTerm,
+        placeholder: "Search sessions",
+      }}
+      segment={
+        history
+          ? undefined
+          : {
+              label: "Session dates",
+              value: range,
+              onChange: (value) =>
+                void navigate({
+                  to: grind ? grindPaths.sessions : "/sessions",
+                  search: scopedSearch(search, guild, {
+                    range: value === "all" ? undefined : value,
+                  }),
+                  replace: true,
+                  resetScroll: false,
+                }),
+              options: [
+                { value: "all", label: "All" },
+                { value: "upcoming", label: "Upcoming" },
+                { value: "past", label: "Past" },
+              ],
+            }
+      }
+    />
+  );
+  const empty = (
+    <Empty
+      action={
+        term.trim() ? (
+          <Button onClick={() => setTerm("")}>Clear search</Button>
+        ) : grind ? (
+          <Link
+            className="button"
+            to={history ? grindPaths.sessions : grindPaths.walkIn}
+            search={scopedSearch(search, guild)}
+          >
+            {history ? "Sessions" : "Walk-in"}
+          </Link>
+        ) : undefined
+      }
+    >
+      {term.trim()
+        ? "No matching sessions."
+        : range === "past"
+          ? "No past sessions."
+          : range === "upcoming"
+            ? "No upcoming sessions."
+            : "No sessions scheduled."}
+    </Empty>
+  );
   return (
     <>
       <WorkStyles />
-      <PageHeading title="Sessions">
+      <PageHeading title={history ? "Past sessions" : "Sessions"}>
         {scheduler && !privateSessions && (
           <Button
             aria-haspopup="dialog"
@@ -724,8 +941,9 @@ function SessionsContent({ data }: { data: Dashboard }) {
             <Upload size={18} aria-hidden /> Import
           </Button>
         )}
-        {scheduler && privateSessions && (
+        {scheduler && privateSessions && !history && (
           <PageActions
+            menuLabel={grind ? "Session tools" : undefined}
             primary={
               <Button
                 variant="primary"
@@ -737,8 +955,20 @@ function SessionsContent({ data }: { data: Dashboard }) {
             }
           >
             <RowMenuItem onClick={() => show({ kind: "import" })}>
-              Import
+              {grind ? "Import schedule" : "Import"}
             </RowMenuItem>
+            {grind && (
+              <RowMenuItem
+                render={
+                  <Link
+                    to={grindPaths.reports}
+                    search={scopedSearch(search, guild)}
+                  />
+                }
+              >
+                Reports
+              </RowMenuItem>
+            )}
           </PageActions>
         )}
       </PageHeading>
@@ -748,7 +978,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
           <Schedule
             key={receipt?.sequence ?? 0}
             data={data}
-            now={now}
+            placement="inline"
             importing={false}
             receipt={!receipt?.imported && scheduledReceipt}
             onClose={() => show()}
@@ -760,66 +990,77 @@ function SessionsContent({ data }: { data: Dashboard }) {
       )}
       {privateSessions && (
         <>
-          {data.sessions.length > 0 && (
-            <FilterBar
-              search={{
-                value: term,
-                onChange: setTerm,
-                placeholder: "Search sessions",
-              }}
-              segment={{
-                label: "Session dates",
-                value: range,
-                onChange: (value) =>
-                  void navigate({
-                    to: "/sessions",
-                    search: scopedSearch(search, guild, {
-                      range: value === "all" ? undefined : value,
-                    }),
-                    replace: true,
-                    resetScroll: false,
-                  }),
-                options: [
-                  { value: "all", label: "All" },
-                  { value: "upcoming", label: "Upcoming" },
-                  { value: "past", label: "Past" },
-                ],
-              }}
-            />
-          )}
           {refused &&
             !data.sessions.some(
               (session) => session.id === refused.session,
             ) && <Notice tone="error">{refused.message}</Notice>}
-          {!upcoming.length && !past.length ? (
-            <Empty>
-              {term.trim()
-                ? "No matching sessions."
-                : range === "past"
-                  ? "No past sessions."
-                  : range === "upcoming"
-                    ? "No upcoming sessions."
-                    : "No sessions scheduled."}
-            </Empty>
+          {grind ? (
+            <GrindSessions
+              data={data}
+              now={now}
+              history={history}
+              upcoming={upcoming}
+              past={past}
+              filters={filters}
+              empty={empty}
+              onChange={show}
+              busy={write.isPending}
+              refused={
+                refused && {
+                  session: repost?.session,
+                  message: refused.message,
+                }
+              }
+              onRepost={(session) =>
+                void save(
+                  { action: "post-repost", sessionId: session.id },
+                  "Reposting.",
+                )
+              }
+            />
           ) : (
-            <Panel className="session-list">
-              {upcoming.map(renderSession)}
-              {past.length > 0 && (
-                <>
-                  {upcoming.length > 0 && (
-                    <h2 className="session-group">Past</h2>
+            <>
+              {filters}
+              {!upcoming.length && !past.length ? (
+                empty
+              ) : (
+                <Panel className="session-list">
+                  {upcoming.map(renderSession)}
+                  {past.length > 0 && (
+                    <>
+                      {upcoming.length > 0 && (
+                        <h2 className="session-group">Past</h2>
+                      )}
+                      {past.map(renderSession)}
+                    </>
                   )}
-                  {past.map(renderSession)}
-                </>
+                </Panel>
               )}
-            </Panel>
+            </>
           )}
         </>
+      )}
+      {changed && !write.isPending && (
+        <Modal
+          title="Session changed"
+          onClose={() => show()}
+          footer={<Button onClick={() => show()}>Back</Button>}
+        >
+          <Notice tone="warning">
+            {latest?.messageId && requested?.kind === "channel"
+              ? "This announcement is already posted."
+              : "Review the latest details."}
+          </Notice>
+        </Modal>
       )}
       {action?.kind === "cancel" && (
         <ConfirmDialog
           title="Cancel session"
-          confirm="Cancel session"
+          confirm={
+            cancelScope === "following"
+              ? "Cancel this and following"
+              : "Cancel session"
+          }
           cancel="Keep session"
           tone="danger"
           busy={write.isPending}
@@ -864,8 +1105,9 @@ function SessionsContent({ data }: { data: Dashboard }) {
           error={write.error}
         />
       )}
-      {action?.kind === "edit" && (
+      {action?.kind === "edit" && latest && (
         <EditSession
+          latest={latest}
           data={data}
           session={action.session}
           zone={zone}
@@ -906,12 +1148,18 @@ function SessionsContent({ data }: { data: Dashboard }) {
               );
             }}
           >
+            <p>
+              {action.session.description} ·{" "}
+              {when(action.session.startsAt, zone)}
+            </p>
             <Field label="Channel">
               <Options
                 name="channelId"
-                options={data.channels}
+                options={data.channels.filter(
+                  (channel) => channel.id !== action.session.channelId,
+                )}
                 empty="Choose a channel"
-                defaultValue={action.session.channelId}
+                defaultValue=""
                 required
               />
             </Field>
@@ -937,121 +1185,6 @@ function SessionsContent({ data }: { data: Dashboard }) {
         />
       )}
     </>
-  );
-}
-
-function EditSession({
-  data,
-  session,
-  zone,
-  onClose,
-  save,
-  busy,
-  error,
-}: {
-  data: Dashboard;
-  session: Session;
-  zone: string;
-  onClose: () => void;
-  save: (payload: object) => Promise<void>;
-  busy: boolean;
-  error: Error | null;
-}) {
-  const start = Temporal.Instant.fromEpochMilliseconds(
-    session.startsAt * 1000,
-  ).toZonedDateTimeISO(zone);
-  const hidden = !data.channels.some(({ id }) => id === session.channelId);
-  return (
-    <Modal
-      title="Edit session"
-      onClose={onClose}
-      busy={busy}
-      wide
-      footer={
-        <Button
-          variant="primary"
-          type="submit"
-          form="edit-session-form"
-          disabled={busy}
-        >
-          Save
-        </Button>
-      }
-    >
-      <Form
-        id="edit-session-form"
-        className="sched-grid"
-        onSubmit={(event) => {
-          const fields = formData(event);
-          const read = (key: string) => String(fields.get(key) ?? "");
-          void save({
-            action: "session-edit",
-            sessionId: session.id,
-            description: read("description"),
-            date: read("date"),
-            time: read("time"),
-            slots: Number(read("slots")),
-            ...(!session.messageId &&
-              read("channelId") &&
-              read("channelId") !== session.channelId && {
-                channelId: read("channelId"),
-              }),
-          });
-        }}
-      >
-        <Field label="Name" className="wide">
-          <input
-            name="description"
-            maxLength={200}
-            defaultValue={session.description}
-            required
-          />
-        </Field>
-        <Field label="Date">
-          <input
-            name="date"
-            type="date"
-            defaultValue={start.toPlainDate().toString()}
-            required
-          />
-        </Field>
-        <Field label={`Time (${sessionZone(session.startsAt, zone)})`}>
-          <input
-            name="time"
-            type="time"
-            defaultValue={start.toPlainTime().toString({
-              smallestUnit: "minute",
-            })}
-            required
-          />
-        </Field>
-        <Field label="Slots">
-          <input
-            name="slots"
-            type="number"
-            min="1"
-            max={data.settings.maxSlots}
-            defaultValue={session.capacity}
-            required
-          />
-        </Field>
-        <Field label="Channel">
-          <Options
-            name="channelId"
-            options={data.channels}
-            defaultValue={hidden ? "" : session.channelId}
-            empty={hidden ? "" : undefined}
-            disabled={Boolean(session.messageId)}
-            required={!hidden}
-          />
-        </Field>
-        {error && (
-          <div className="wide">
-            <Notice tone="error">{error.message}</Notice>
-          </div>
-        )}
-      </Form>
-    </Modal>
   );
 }
 
@@ -1157,6 +1290,7 @@ function Completion({
                 setDraft(String(HOLLOW_CHANGE_PASSES));
             }}
             minimum={minimum}
+            confirmMinimum={changed}
             value={passes}
             onPasses={setDraft}
           />
@@ -1179,262 +1313,6 @@ function Completion({
           onConfirm={() => void save(confirm)}
         />
       )}
-    </Modal>
-  );
-}
-
-function Schedule({
-  now,
-  receipt,
-  data,
-  importing,
-  onClose,
-  save,
-  busy,
-  error,
-}: {
-  data: Dashboard;
-  now?: number;
-  receipt?: ReactNode;
-  importing: boolean;
-  onClose: () => void;
-  save: (payload: object) => Promise<void>;
-  busy: boolean;
-  error: Error | null;
-}) {
-  const [invalid, setInvalid] = useState("");
-  const [date, setDate] = useState("");
-  const timeZone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
-  const [repeat, setRepeat] = useState<RepeatRule>();
-  function submit(event: FormEvent<HTMLFormElement>) {
-    const fields = formData(event);
-    setInvalid("");
-    const read = (key: string) => String(fields.get(key) ?? "");
-    try {
-      const sessions = importing
-        ? read("schedule")
-            .split("\n")
-            .map((line, index) => ({ line: line.trim(), index }))
-            .filter(({ line }) => line)
-            .map(({ line, index }) => {
-              const parts = line.split("|").map((part) => part.trim());
-              if (parts.length !== 4)
-                throw new Error(
-                  `Line ${index + 1}: use date | time | session | slots.`,
-                );
-              const [date, time, description, slots] = parts;
-              if (!Number.isInteger(Number(slots)) || !slots)
-                throw new Error(`Line ${index + 1}: slots must be a number.`);
-              return { date, time, description, slots: Number(slots) };
-            })
-        : [
-            {
-              date: read("date"),
-              time: read("time"),
-              description: read("description"),
-              slots: Number(read("slots")),
-              priorityRoleId: read("priorityRoleId"),
-              publicAt: read("publicAt").replace("T", " "),
-            },
-          ];
-      if (repeat) parseRepeat(repeat, date);
-      void save({
-        action: "schedule",
-        repeat: importing ? undefined : repeat,
-        channelId: read("channelId"),
-        daysBefore: Number(read("daysBefore")),
-        sessions,
-      });
-    } catch (failure) {
-      setInvalid(
-        failure instanceof Error ? failure.message : "Invalid schedule.",
-      );
-    }
-  }
-  const lineError = invalid.startsWith("Line ") ? invalid : undefined;
-  const formError = lineError ? undefined : invalid || error?.message;
-  const formId = importing ? "import-form" : "schedule-form";
-  const inline = now !== undefined;
-  const submitButton = (
-    <Button
-      variant="primary"
-      type="submit"
-      form={formId}
-      disabled={busy}
-      data-tour={inline ? "sessions-schedule" : undefined}
-    >
-      {inline && <Plus size={18} aria-hidden />}
-      {importing ? "Import" : "Schedule"}
-    </Button>
-  );
-  const sessionFields = (
-    <>
-      <Field label="Name" className="wide">
-        <input name="description" maxLength={200} required />
-      </Field>
-      <Field label="Date">
-        <input
-          name="date"
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          required
-        />
-      </Field>
-      <Field label={`Time (${scheduleZone(timeZone, date)})`}>
-        <input name="time" type="time" required />
-      </Field>
-      <Field
-        label="Slots"
-        suffix={inline ? `of ${data.settings.maxSlots}` : undefined}
-      >
-        <input
-          name="slots"
-          type="number"
-          min="1"
-          max={data.settings.maxSlots}
-          defaultValue={Math.min(8, data.settings.maxSlots)}
-          required
-        />
-      </Field>
-    </>
-  );
-  const post = (
-    <Field label="Post" suffix="days before">
-      <input
-        name="daysBefore"
-        type="number"
-        min="0"
-        max="60"
-        defaultValue={data.settings.announcementDaysBefore}
-        required
-      />
-    </Field>
-  );
-  const recurrence = (
-    <RepeatFields rule={repeat} date={date} onChange={setRepeat} />
-  );
-  const destination = (
-    <>
-      <Field label="Channel" className={importing ? "" : "wide"}>
-        <Options
-          name="channelId"
-          options={data.channels}
-          empty="Default channel"
-          defaultValue={data.settings.announcementChannelId}
-        />
-      </Field>
-      {!importing && (
-        <details className="priority wide">
-          <summary>
-            <ChevronRight size={16} className="disclosure-icon" aria-hidden />{" "}
-            Priority booking
-          </summary>
-          <div className="sched-grid disclosure-body">
-            <Field label="Role">
-              <Options
-                name="priorityRoleId"
-                options={data.roles}
-                empty="None"
-                defaultValue={data.settings.priorityRoleId}
-              />
-            </Field>
-            <Field
-              label={`Opens (${scheduleZone(timeZone)})`}
-              className="wide-narrow"
-            >
-              <input name="publicAt" type="datetime-local" />
-            </Field>
-          </div>
-        </details>
-      )}
-    </>
-  );
-  const failure = formError && (
-    <div className="wide">
-      <Notice tone="error">{formError}</Notice>
-    </div>
-  );
-  if (inline) {
-    const today = gameDateTime(now, timeZone).toPlainDate();
-    const days = Array.from({ length: 7 }, (_, index) =>
-      today.add({ days: index }),
-    );
-    const range = new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone,
-    }).formatRange(
-      today.toZonedDateTime(timeZone).epochMilliseconds,
-      today.add({ days: 6 }).toZonedDateTime(timeZone).epochMilliseconds,
-    );
-    return (
-      <Form
-        id={formId}
-        className="schedule-start"
-        aria-label="Schedule session"
-        onSubmit={submit}
-      >
-        <Panel title={range}>
-          <div className="schedule-days">
-            {days.map((day) => (
-              <Button
-                key={day.toString()}
-                aria-label={dayButtonLabel(day)}
-                aria-pressed={date === day.toString()}
-                onClick={() => setDate(day.toString())}
-              >
-                <DayBlock
-                  weekday={weekday(day)}
-                  date={day.day}
-                  today={day.equals(today)}
-                />
-              </Button>
-            ))}
-          </div>
-          <div className="sched-grid">
-            {sessionFields}
-            {recurrence}
-          </div>
-        </Panel>
-        <section className="schedule-posting stack" aria-label="Booking post">
-          <h2>Booking post</h2>
-          <div className="schedule-options stack">
-            {post}
-            {destination}
-          </div>
-          {failure ?? receipt}
-          {submitButton}
-        </section>
-      </Form>
-    );
-  }
-  return (
-    <Modal
-      title={importing ? "Import schedule" : "Schedule session"}
-      onClose={onClose}
-      busy={busy}
-      wide
-      footer={submitButton}
-    >
-      <Form id={formId} className="sched-grid" onSubmit={submit}>
-        {importing ? (
-          <Field label="Sessions" className="wide" error={lineError}>
-            <textarea
-              name="schedule"
-              rows={6}
-              required
-              placeholder="2030-01-05 | 18:00 | Friday game | 8"
-            />
-          </Field>
-        ) : (
-          sessionFields
-        )}
-        {post}
-        {!importing && recurrence}
-        {destination}
-        {failure}
-      </Form>
     </Modal>
   );
 }

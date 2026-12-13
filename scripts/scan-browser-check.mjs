@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { checkGrindTools } from "./grind-tools-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -281,7 +282,8 @@ try {
   await page.clock.setSystemTime(second);
   await page.goto(`${origin}/apps/sharpening?guild=${guild}&event=${next.id}`);
   await heading(next);
-  await click("Find player");
+  await click("Session actions");
+  await by("menuitem", "Find player").click();
   const search = by("searchbox", "Search for a player", manual);
   await search.waitFor();
   await page.clock.fastForward(90_000);
@@ -331,31 +333,52 @@ try {
   );
   await page.goto(grind);
   await heading(current);
-  await click("Session");
+  await click("Session actions");
+  await by("menuitem", "Switch session").click();
   const picker = by("dialog", "Sessions");
   await picker.getByRole("button", { name: /Evening skate/ }).click();
   await heading(next);
-  await by("link", "Walk-in").click();
+  await by("link", "Walk-in", by("navigation", "Grind")).click();
   await by("heading", "Walk-in").waitFor();
-  await click("Session");
-  await picker.getByRole("button", { name: /Saturday skate/ }).click();
+  const attachment = by("combobox", "Session");
+  await attachment.getByText(/Evening skate/).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("event"), next.id);
+  await page.reload();
+  await attachment.getByText(/Evening skate/).waitFor();
+  await attachment.click();
+  await by("option", "No session").click();
+  await attachment.getByText("No session").waitFor();
+  assert.equal(new URL(page.url()).searchParams.has("event"), false);
+  await attachment.click();
+  await page.getByRole("option", { name: /Saturday skate/ }).click();
+  await attachment.getByText(/Saturday skate/).waitFor();
+  await by("link", "Bench").click();
   await heading(current);
-  for (const [label, path, title] of [
-    ["Hollows", "/hollows", "Hollows"],
-    ["History", "/sessions", "Sessions"],
+  await click("More");
+  const more = by("dialog", "More");
+  await more.waitFor();
+  await page.goBack();
+  await more.waitFor({ state: "hidden" });
+  await heading(current);
+  for (const [label, path, title, sheet] of [
+    ["Hollows", "hollows", "Hollows"],
+    ["Sessions", "sessions", "Sessions"],
+    ["Past sessions", "history", "Past sessions", true],
+    ["Reports", "reports", "Reports", true],
+    ["Requests", "requests", "Requests", true],
   ]) {
-    await by("link", label).click();
+    if (sheet) await click("More");
+    await by("link", label, sheet ? more : page).click();
     await by("heading", title).waitFor();
     const url = new URL(page.url());
-    assert.equal(url.origin + url.pathname, publicUrl(path, preview.origin));
+    assert.equal(
+      url.origin + url.pathname,
+      publicUrl(`/apps/sharpening/${path}`, preview.origin),
+    );
     assert.equal(url.searchParams.get("guild"), guild);
     assert.equal(await by("button", "Schedule").count(), 0);
-    if (label === "History") {
-      assert.equal(url.searchParams.get("range"), "past");
-      assert.equal(
-        await by("button", "Past").getAttribute("aria-pressed"),
-        "true",
-      );
+    await by("navigation", "Grind").waitFor();
+    if (path === "history") {
       await page.getByText("Morning skate", { exact: true }).waitFor();
       assert.equal(
         await page.getByText(current.description, { exact: true }).count(),
@@ -366,6 +389,43 @@ try {
     await heading(current);
     await by("img", "Jersey 00", by("link", "Account Jersey 00")).waitFor();
   }
+  // A direct scheduling path cannot make a read on behalf of a non-scheduler.
+  const privateReads = [];
+  const observe = (request) => {
+    if (
+      ["/api/dashboard", "/api/sharpening-events"].includes(
+        new URL(request.url()).pathname,
+      )
+    )
+      privateReads.push(request.url());
+  };
+  page.on("request", observe);
+  for (const path of ["schedule", "import"]) {
+    await page.goto(
+      publicUrl(`/apps/sharpening/${path}?guild=${guild}`, preview.origin),
+    );
+    await page.getByText("Scheduling access required.").waitFor();
+    assert.equal(await by("button", "Schedule").count(), 0);
+  }
+  page.off("request", observe);
+  assert.deepEqual(privateReads, []);
+  await page.goto(
+    publicUrl(`/apps/sharpening?guild=${guild}&walkin=1`, preview.origin),
+  );
+  await attachment.getByText("No session").waitFor();
+  assert.equal(new URL(page.url()).pathname, "/apps/sharpening/walk-in");
+  await page.goto(
+    publicUrl(
+      `/apps/sharpening/walk-in?guild=${guild}&event=old`,
+      preview.origin,
+    ),
+  );
+  await page.getByText("This session is no longer available.").waitFor();
+  assert.equal(await by("button", "Scan label").count(), 0);
+  await attachment.click();
+  await by("option", "No session").click();
+  await by("button", "Scan label").waitFor();
+  assert.equal(new URL(page.url()).searchParams.has("event"), false);
 
   // Just after rink midnight, a slow phone still sees yesterday. A fast
   // one thinks the active session has ended and opens the later one.
@@ -393,7 +453,8 @@ try {
   await page.route("**/api/profiles?*", (route) =>
     route.fulfill({ json: { profiles: [] } }),
   );
-  await click("Find player");
+  await click("Session actions");
+  await by("menuitem", "Find player").click();
   await search.fill("Kim");
   await manual.getByText("No matching players.").waitFor();
   resume = Promise.withResolvers();
@@ -415,7 +476,130 @@ try {
   }
   await (await request.response()).finished();
   await checkSearch();
+  // The first pending slot belongs to the full roster. Changes from another
+  // sharpener must preserve this person's draft or show its real receipt.
+  const skaters = ["Sam Chen", "Priya Shah", "Noel Lewis"].map((name, i) => ({
+    user_id: `10000000000000011${i}`,
+    name,
+    number: ["0", "00", "41"][i],
+    slot: 3 + i,
+    hollow_id: "radius-1_2",
+    hollow_change: 0,
+    completed_at: null,
+    actual_cycles_per_blade: null,
+    actual_hollow_id: null,
+    actual_pairs: null,
+    outcome: null,
+    session_id: current.id,
+    description: current.description,
+    session_starts_at: current.startsAt,
+    starts_at: current.startsAt + (3 + i) * 300,
+  }));
+  await page.route("**/api/event-roster**", (route) =>
+    route.fulfill({
+      json: {
+        ...current,
+        timeZone: zone,
+        slotMinutes: 5,
+        capacity: 8,
+        workOpen: true,
+        status: "scheduled",
+        offers: { sent: 0, reserved: 0, open: 0 },
+        reservations: skaters,
+        walkups: [],
+      },
+    }),
+  );
+  const directory = [...skaters];
+  await page.route("**/api/profile?*", (route) => {
+    const id = new URL(route.request().url()).searchParams.get("id");
+    if (!id) return route.fallback();
+    const person = directory.find((s) => s.user_id === id);
+    assert.ok(person);
+    return route.fulfill({
+      json: {
+        guildId: guild,
+        ...sharpener,
+        enabledModules: ["sharpening"],
+        timeZone: zone,
+        csrf: fixture.csrf,
+        hollows: fixture.hollows,
+        profile: {
+          discord_id: id,
+          discord_name: person.name,
+          person: { name: person.name, number: person.number },
+          preferred_hollow: person.hollow_id,
+          current_hollow: person.hollow_id,
+          reservations: skaters.includes(person) ? [person] : [],
+          history: [],
+        },
+      },
+    });
+  });
+  const changes = [];
+  await page.route("**/api/profile-action**", (route) => {
+    changes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 400, json: { error: "Unexpected edit." } });
+  });
+  await page.goto(grind);
+  const roster = by("list", "Reservations");
+  const nextRow = roster.locator('[data-tour="grind-next"]');
+  const rosterSearch = by("searchbox", "Name or jersey");
+  const skater = (name) =>
+    roster.getByRole("button", { name: new RegExp(name) });
+  const complete = (player) =>
+    Object.assign(player, {
+      completed_at: active * 1000,
+      outcome: "sharpened",
+      actual_hollow_id: player.hollow_id,
+      actual_cycles_per_blade: 6,
+      actual_pairs: 1,
+    });
+  const refresh = () =>
+    page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+    );
+  await nextRow.getByText("Up next · Slot 4").waitFor();
+  await rosterSearch.fill("#00");
+  await skater("Sam").waitFor({ state: "hidden" });
+  assert.equal(await nextRow.count(), 0);
+  assert.equal(await roster.getByRole("button").count(), 1);
+  await rosterSearch.fill("nobody");
+  await click("Clear filters");
+  await skater("Noel").click();
+  const noel = by("dialog", "Jersey 41 · Noel Lewis");
+  const passes = noel.getByLabel("Passes per blade", { exact: true });
+  await passes.fill("13");
+  complete(skaters[0]);
+  await refresh();
+  await page.getByText("1 of 3 reviewed").waitFor();
+  assert.equal(await passes.inputValue(), "13");
+  await page.goBack();
+  await noel.waitFor({ state: "hidden" });
+  await nextRow.getByText("Priya Shah").waitFor();
+  await skater("Priya").click();
+  const priya = by("dialog", "Jersey 00 · Priya Shah");
+  await by("combobox", "Actual hollow", priya).click();
+  await page.getByRole("option", { name: /5\/8/ }).first().click();
+  await click("Complete reservation", priya);
+  const confirmation = by("dialog", "Hollow changed");
+  await confirmation.waitFor();
+  complete(skaters[1]);
+  await refresh();
+  await priya.getByText("Sharpened", { exact: true }).waitFor();
+  assert.equal(await confirmation.count(), 0);
+  assert.equal(await by("button", "Complete reservation", priya).count(), 0);
+  await click("Next player", priya);
+  await passes.waitFor();
+  skaters.pop();
+  await refresh();
+  await noel.waitFor({ state: "hidden" });
+  await page.getByText("This work is no longer available.").waitFor();
+  assert.ok(await rosterSearch.evaluate((el) => el === document.activeElement));
+  assert.equal(await nextRow.count(), 0);
+  assert.deepEqual(changes, []);
   assert.deepEqual(failures, []);
+  await checkGrindTools(browser, preview.origin, fixture);
 } finally {
   await browser.close();
 }
