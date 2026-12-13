@@ -16,6 +16,7 @@ import {
   NO_SUSPENSIONS,
   servedCount,
 } from "../../../../src/copy";
+import { useSessionClock } from "../../../session-clock";
 import { dateLabel, isPast } from "../../../team/format";
 import { Segmented } from "../../../team/segmented";
 import { Button, ConfirmDialog, Empty, Pending, Sheet } from "../../../ui";
@@ -55,6 +56,8 @@ export default function Discipline({ team, guild }: ViewProps) {
   const {
     game: { offline },
   } = useRallyQueues();
+  const zone = read.data?.timeZone;
+  const now = useSessionClock([], zone, read.data?.serverClock);
   const [marking, setMarking] = useState<string | null>(null);
   const [recording, setRecording] = useState<string | null>(null);
 
@@ -119,7 +122,7 @@ export default function Discipline({ team, guild }: ViewProps) {
                   </p>
                 ) : row.canAppeal && row.appealDeadline ? (
                   <p className="gd-susp-facts">
-                    {(isPast(row.appealDeadline, Date.now() / 1000)
+                    {(isPast(row.appealDeadline, now, zone)
                       ? appealDeadlinePassed
                       : appealBy)(dateLabel(row.appealDeadline))}
                   </p>

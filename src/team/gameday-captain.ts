@@ -402,6 +402,7 @@ export function gamedayDiscipline(
   const sql = caller.core.storage.sql;
   const id = gamedayTeam(sql, caller, teamId);
   return {
+    now,
     teamId: id,
     open: sql
       .exec<SuspensionRow & { name: string }>(

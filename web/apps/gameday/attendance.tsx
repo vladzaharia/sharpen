@@ -4,13 +4,11 @@ import {
   MARK_HERE_ANYWAY,
   rollSuspendedTitle,
 } from "../../../src/copy";
-import { ROLL_CALL_BEFORE } from "../../../src/team/timing";
 import { plural, stamp } from "../../team/format";
 import { Button, ConfirmDialog, Sheet } from "../../ui";
 import { ApprovedControl } from "./approval";
 import type { DockLine } from "./dock";
 import type { ScreenProps } from "./frame";
-import { useNow } from "./hero";
 import { answerPhrase } from "./lineup-model";
 import {
   effectiveMarks,
@@ -47,12 +45,7 @@ export function useAttendance(props: ScreenProps) {
   const [all, setAll] = useState(false);
   const [pending, setPending] = useState<Request | null>(null);
   const [last, setLast] = useState<Receipt | null>(null);
-  const tick = useNow();
-  const now =
-    game.receivedAt && game.now
-      ? game.now * 1000 + Math.max(0, tick - game.receivedAt)
-      : tick;
-  const opens = game.startsAt - ROLL_CALL_BEFORE;
+  const { nowMs: now, opens } = props.time;
   const closed =
     game.status === "cancelled"
       ? "Cancelled."

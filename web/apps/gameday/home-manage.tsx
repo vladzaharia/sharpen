@@ -89,6 +89,7 @@ export function GamesSection({
     guild,
     team: home.team.id,
     timeZone: zone,
+    serverClock: home.serverClock,
   });
   const selected = home.today;
   const today =
@@ -366,7 +367,14 @@ export function HomeManage({
   return (
     <AppPage className="gd-page">
       {next ? (
-        <Hero game={{ ...next, team: home.team, timeZone: home.timeZone }} />
+        <Hero
+          game={{
+            ...next,
+            team: home.team,
+            timeZone: home.timeZone,
+            serverClock: home.serverClock,
+          }}
+        />
       ) : (
         <SessionHero
           title="No upcoming games"

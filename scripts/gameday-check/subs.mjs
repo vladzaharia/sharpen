@@ -181,7 +181,19 @@ export function server(h) {
       if (route.request().method() === "GET") {
         const game = new URL(route.request().url()).searchParams.get("game");
         state.reads.push(game);
-        return route.fulfill({ json: read(game) });
+        const found = t.server.games.find((g) => g.id === game);
+        return route.fulfill({
+          json: {
+            ...read(game),
+            now: t.server.now,
+            game: found
+              ? {
+                  startsAt: found.startsAt,
+                  scheduled: found.status === "scheduled",
+                }
+              : null,
+          },
+        });
       }
       const given = answer(route.request().postDataJSON());
       if (state.lose > 0 && "saved" in given && given.changed) {

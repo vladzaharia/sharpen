@@ -210,7 +210,13 @@ export function After(props: ScreenProps) {
         </>
       }
     >
-      <ResultRow game={game} ops={ops} online={online} send={send} />
+      <ResultRow
+        game={game}
+        nowMs={now}
+        ops={ops}
+        online={online}
+        send={send}
+      />
       <header className="gd-title">
         <h2>Attendance</h2>
         <span>

@@ -12,7 +12,7 @@ import type { ScreenProps } from "./frame";
 import { ListNudge } from "./game-actions";
 import { GameChanges } from "./game-changes";
 import { OpenGame } from "./gameday";
-import { Hero, useNow } from "./hero";
+import { Hero } from "./hero";
 import { ListFailure, Page } from "./home";
 import { arrival, type Game } from "./ops";
 import { Jersey } from "./parts";
@@ -30,8 +30,10 @@ function NeedsPanel({
   guild,
   online,
   roll,
+  beforeStart,
 }: {
   roll: boolean;
+  beforeStart: boolean;
   game: DayGame;
   guild: string;
   online: boolean;
@@ -101,13 +103,15 @@ function NeedsPanel({
                 </span>
               )}
             </span>
-            <ListNudge
-              gameId={game.id}
-              count={nudge.count}
-              guild={guild}
-              timeZone={game.timeZone}
-              online={online}
-            />
+            {beforeStart && (
+              <ListNudge
+                gameId={game.id}
+                count={nudge.count}
+                guild={guild}
+                timeZone={game.timeZone}
+                online={online}
+              />
+            )}
           </li>
         )}
         {suspended.length > 0 && (
@@ -190,6 +194,7 @@ export function HomeGame({
           viewer: home.viewer,
           csrf: home.csrf,
           timeZone: home.timeZone,
+          serverClock: home.serverClock,
         };
   return (
     <OpenGame
@@ -213,7 +218,7 @@ function Day({
   standing: Today["standing"];
 }) {
   const { game, guild, online } = props;
-  const now = useNow();
+  const { nowMs: now, beforeStart } = props.time;
   const step = defaultStep(game, now);
   const roll = step === "roll";
   const navigate = useNavigate();
@@ -235,22 +240,21 @@ function Day({
         guild={guild}
         online={online}
         roll={roll}
+        beforeStart={beforeStart}
       />
       <DutiesPanel
         guild={guild}
         team={game.teamId}
         gameId={game.id}
         count={standing.duties}
+        beforeStart={beforeStart}
         people={game.people.map(({ id, name, number }) => ({
           id,
           name,
           number,
         }))}
       />
-      <WatchPanel
-        players={game.watch}
-        before={now / 1000 < game.startsAt && game.status === "scheduled"}
-      />
+      <WatchPanel players={game.watch} before={beforeStart} />
     </>
   );
   return (

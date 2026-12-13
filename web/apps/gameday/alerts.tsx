@@ -75,6 +75,7 @@ function useNeeds(game: Snapshot) {
  */
 export function useGameAlerts({
   game,
+  time,
   online,
   ops,
   send,
@@ -82,6 +83,7 @@ export function useGameAlerts({
   step,
 }: {
   game: Game;
+  time: { lineupOpen: boolean };
   online: boolean;
   ops: { payload: object }[];
   send: (payload: Payload) => Promise<void>;
@@ -178,7 +180,7 @@ export function useGameAlerts({
             <LineupAlert
               alert={alert}
               game={game}
-              online={online}
+              canAct={online && time.lineupOpen}
               dealt={!game.alerts.some((item) => item.id === alert.id)}
               send={(payload) => {
                 setActed((before) => new Map(before).set(alert.id, alert));
@@ -336,7 +338,7 @@ export const alertPlace = (alert: LineupAlertData) =>
 export function LineupAlert({
   alert,
   game,
-  online,
+  canAct,
   dealt,
   send,
   onStep,
@@ -344,7 +346,7 @@ export function LineupAlert({
 }: {
   alert: LineupAlertData;
   game: Game;
-  online: boolean;
+  canAct: boolean;
   dealt: boolean;
   send: (payload: Payload) => Promise<void>;
   onStep: (step: GameStep) => void;
@@ -368,7 +370,7 @@ export function LineupAlert({
   const base = { gameId: game.id, alertId: alert.id } as const;
   const suggest = alert.suggest;
   const who = suggest ? people.get(suggest.personId)?.name : undefined;
-  const off = !online;
+  const off = !canAct;
   const fixes =
     alert.kind === "late-out" && suggest
       ? [

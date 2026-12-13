@@ -616,6 +616,26 @@ describe("the game", () => {
     expect(await rows("ca_alerts")).toEqual([]);
   });
 
+  it("samples the Workshop clock on each Rally read even when the game is unchanged", async () => {
+    await seed();
+    const start = nowSeconds() + 38 * 60;
+    const id = await game(start);
+    const initial = await workshop().gamedayGame(captain, id, null);
+    expect(initial.game).toMatchObject({ now: start - 38 * 60 });
+    const since = initial.game?.revision ?? null;
+    for (const at of [start - 30 * 60, start]) {
+      vi.setSystemTime(at * 1000);
+      const [poll, home, subs] = await Promise.all([
+        workshop().gamedayGame(captain, id, since),
+        workshop().gamedayHome(alternate, "t1"),
+        workshop().gamedaySubs(captain, { team: "t1", game: id }),
+      ]);
+      expect(poll.game).toEqual({ unchanged: true, revision: since, now: at });
+      expect(home.view).toMatchObject({ now: at, today: { id, now: at } });
+      expect(subs.view).toMatchObject({ now: at, game: { startsAt: start } });
+    }
+  });
+
   it("moves its poll revision on every Game day change, a card answer included", async () => {
     await seed();
     const g = await game(nowSeconds() + HOUR);

@@ -9,7 +9,7 @@ import {
   LINEUP_METHOD_HELD_SAVING,
   noteWords,
 } from "../../../src/copy";
-import { clock } from "../../team/format";
+import { clock, stamp } from "../../team/format";
 import {
   Badge,
   Button,
@@ -26,7 +26,6 @@ import { DisciplineLine } from "./discipline-line";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { NudgeButton } from "./game-actions";
-import { useNow } from "./hero";
 import {
   type AnswerState,
   answerWord,
@@ -175,9 +174,7 @@ export function Lineup(props: ScreenProps) {
     (game.roster?.slots ?? []).map((slot) => [slot.slot, slot.rankUsed]),
   );
   const roster = game.roster;
-  const closed = game.status !== "scheduled";
-  const started = useNow() >= game.startsAt * 1000;
-  const frozen = closed || started;
+  const { beforeStart, lineupOpen, opens } = props.time;
   const staged = roster?.staged ?? 0;
   const isPublished = roster?.state === "published";
   const lineupHeld = conflicts.some(
@@ -283,7 +280,7 @@ export function Lineup(props: ScreenProps) {
       <LineupAlert
         alert={alert}
         game={game}
-        online={online}
+        canAct={online && lineupOpen}
         dealt={!game.alerts.some((item) => item.id === alert.id)}
         send={(payload) => {
           setActed((before) => new Map(before).set(alert.id, alert));
@@ -324,7 +321,7 @@ export function Lineup(props: ScreenProps) {
         <button
           type="button"
           className="player-row-label"
-          disabled={frozen && !person}
+          disabled={!beforeStart && !person}
           onClick={() =>
             person ? setSheet({ person, slot: row.slot }) : setFill(row.slot)
           }
@@ -355,32 +352,36 @@ export function Lineup(props: ScreenProps) {
           )
         : [];
 
-  const status: DockLine = receipt
-    ? {
-        now: true,
-        text: receipt.text,
-        action: receipt.undo ? (
-          <Button
-            variant="quiet"
-            onClick={() => {
-              const { person, undo } = receipt;
-              answer(person, undo as AnswerStatus);
-              setReceipt(null);
-            }}
-          >
-            Undo
-          </Button>
-        ) : undefined,
-      }
-    : {
-        text: !roster
-          ? `In ${count("in")}`
-          : isPublished
-            ? `Published ${clock(roster.published?.at ?? game.startsAt, game.timeZone)}${staged ? ` · ${staged} ${staged === 1 ? "change" : "changes"}` : ""}`
-            : `In ${count("in")} · Draft${issueCount ? ` · ${issueCount} ${issueCount === 1 ? "issue" : "issues"}` : ""}`,
-      };
+  const status: DockLine =
+    receipt && lineupOpen
+      ? {
+          now: true,
+          text: receipt.text,
+          action: receipt.undo ? (
+            <Button
+              variant="quiet"
+              onClick={() => {
+                const { person, undo } = receipt;
+                answer(person, undo as AnswerStatus);
+                setReceipt(null);
+              }}
+            >
+              Undo
+            </Button>
+          ) : undefined,
+        }
+      : {
+          text:
+            beforeStart && !lineupOpen
+              ? `Lineup edits open ${stamp(opens, game.timeZone)}`
+              : !roster
+                ? `In ${count("in")}`
+                : isPublished
+                  ? `Published ${clock(roster.published?.at ?? game.startsAt, game.timeZone)}${staged ? ` · ${staged} ${staged === 1 ? "change" : "changes"}` : ""}`
+                  : `In ${count("in")} · Draft${issueCount ? ` · ${issueCount} ${issueCount === 1 ? "issue" : "issues"}` : ""}`,
+        };
 
-  const disabled = !online || frozen || busy || lineupHeld;
+  const disabled = !online || !lineupOpen || busy || lineupHeld;
   const actions = !roster ? (
     <Button
       variant="primary"
@@ -426,7 +427,7 @@ export function Lineup(props: ScreenProps) {
             onSelect={(row) => {
               const person = row.personId && people.get(row.personId);
               if (person) setSheet({ person, slot: row.slot });
-              else if (!frozen) setFill(row.slot);
+              else if (beforeStart) setFill(row.slot);
             }}
           />
         )
@@ -461,7 +462,7 @@ export function Lineup(props: ScreenProps) {
               answers={answers}
               person={sheet.person}
               slot={placed.get(sheet.person.id)?.slot ?? sheet.slot}
-              frozen={frozen}
+              frozen={!lineupOpen}
               send={send}
               online={online}
               onAnswer={(status) => answer(sheet.person, status)}
@@ -472,13 +473,13 @@ export function Lineup(props: ScreenProps) {
               onClose={() => setSheet(null)}
             />
           )}
-          {fill && !frozen && open.some((row) => row.slot === fill) && (
+          {fill && beforeStart && open.some((row) => row.slot === fill) && (
             <FillSlot
               game={game}
               people={people}
               lineup={lineup.groups}
               fill={fill}
-              move={move}
+              move={lineupOpen ? move : undefined}
               onClose={() => setFill(null)}
             />
           )}
@@ -503,7 +504,7 @@ export function Lineup(props: ScreenProps) {
           queued={method.queued}
           leagueLinked={game.leagueLinked ?? false}
           reason={
-            frozen
+            !beforeStart
               ? LINEUP_METHOD_HELD_CLOSED
               : method.queued
                 ? LINEUP_METHOD_HELD_SAVING
@@ -534,13 +535,14 @@ export function Lineup(props: ScreenProps) {
       {topBanners.length > 0 && (
         <ul className="alert-list">{topBanners.map(alertView)}</ul>
       )}
-      {chip === "none" && !frozen && (
+      {chip === "none" && beforeStart && (
         <NudgeButton game={game} online={online} send={sendInOrder} />
       )}
       {chip === "waitlist" ? (
         <WaitlistPanel
           game={game}
           online={online}
+          frozen={!beforeStart}
           ops={ops}
           send={(payload) => send(payload)}
         />
@@ -600,7 +602,7 @@ export function Lineup(props: ScreenProps) {
           const seat = groups.findIndex((group) =>
             group.rows.some((row) => !row.personId && row.slot.startsWith("G")),
           );
-          const ask = seat >= 0 && !frozen;
+          const ask = seat >= 0 && beforeStart;
           const section = (group: (typeof groups)[number]) => (
             <section className="player-section" key={group.title}>
               <h3 className="player-group">{group.title}</h3>
@@ -670,6 +672,7 @@ export function Lineup(props: ScreenProps) {
                     team={game.teamId}
                     gameId={game.id}
                     startsAt={game.startsAt}
+                    serverClock={game.serverClock}
                     kind="goalie"
                     position={null}
                     placement={(id) => {
@@ -715,7 +718,7 @@ export function FillSlot({
   fill: string;
   lineup: ReturnType<typeof effectiveLineup>["groups"];
   people: Map<string, Person>;
-  move: (from: string, to: string) => void;
+  move?: (from: string, to: string) => void;
   onClose: () => void;
 }) {
   const scope = useSearch({ strict: false });
@@ -738,6 +741,7 @@ export function FillSlot({
         {FIND_SUB}
       </Link>
       {(() => {
+        if (!move) return null;
         const from = lineup
           .flatMap((group) => group.rows)
           .filter((row) => row.personId && !OPEN_KINDS.test(row.slot));

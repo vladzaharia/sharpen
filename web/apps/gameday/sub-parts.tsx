@@ -7,10 +7,34 @@ import {
 } from "../../../src/copy";
 import { ASK_STOP_BEFORE, askStep } from "../../../src/team/timing";
 import { deadlineMinutes } from "../../brand";
+import { type ServerClock, useSessionClock } from "../../session-clock";
 import { clock, dayLabel } from "../../team/format";
 import { Button, Notice } from "../../ui";
 import type { Op } from "../queue-store";
-import type { AskLine } from "./sub-queue";
+import type { AskLine, SubsRead } from "./sub-queue";
+
+/** On resume the game and the sub list refresh independently. Whichever
+ * arrives first must be able to close an ask, even for an unchanged game. */
+export function useAskClock(
+  startsAt: number,
+  gameClock: ServerClock | undefined,
+  bench:
+    | (Pick<SubsRead, "timeZone" | "game"> & { serverClock: ServerClock })
+    | undefined,
+) {
+  const newer =
+    bench &&
+    bench.serverClock.serverSeconds >= (gameClock?.serverSeconds ?? -Infinity);
+  const sample = newer ? bench.serverClock : gameClock;
+  const now = Math.floor(
+    useSessionClock([], bench?.timeZone, sample, "seconds"),
+  );
+  return {
+    now,
+    sample,
+    startTime: newer && bench.game ? bench.game.startsAt : startsAt,
+  };
+}
 
 /** The last ordered turn can be shorter than the normal step. Both modes close together. */
 export function askWindow(

@@ -53,7 +53,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *
  * Routes (session cookie, same guild gate as /api/team/*):
  *   GET  /api/gameday/today        the current game of each team the caller is Captain or Alternate of
- *   GET  /api/gameday/game?id&since   one game, or {unchanged, revision} when `since` is current
+ *   GET  /api/gameday/game?id&since   one game, or {unchanged, revision, now} when `since` is current
  *   GET  /api/gameday/home?team    one team's Home: today's game, upcoming with standing, called off, played, attention (gameday-home.ts)
  *   GET  /api/gameday/players?team one team's players by position (gameday-home.ts)
  *   POST /api/gameday/action       one op: {opId (uuid), action, gameId, ...}
@@ -1433,13 +1433,13 @@ export function gamedayGame(
   zone: string,
   now: number,
   links?: GamedayLinks,
-): GamedaySnapshot | { unchanged: true; revision: number } | null {
+): GamedaySnapshot | { unchanged: true; revision: number; now: number } | null {
   const game = findGame(sql, gameId);
   if (!game) throw unseenGame();
   gamedayTeam(sql, caller, game.team_id);
   if (game.archived_at) return null;
   if (since !== null && since === game.gameday_revision)
-    return { unchanged: true, revision: game.gameday_revision };
+    return { unchanged: true, revision: game.gameday_revision, now };
   return gamedaySnapshot(sql, gameId, zone, now, links);
 }
 

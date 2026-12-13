@@ -118,6 +118,7 @@ export function DutiesPanel({
   team,
   gameId,
   count,
+  beforeStart,
   people,
 }: {
   guild: string;
@@ -125,6 +126,7 @@ export function DutiesPanel({
   gameId: string;
   /** How many duties the team has on, known from Home, so the panel holds its height while its read is out. */
   count: number;
+  beforeStart: boolean;
   people: Person[];
 }) {
   const key = dutyKey(guild, team, gameId);
@@ -191,7 +193,9 @@ export function DutiesPanel({
   const names = new Map(eligible.map((seat) => [seat.personId, seat.name]));
   const nameOf = (id: string) =>
     names.get(id) ?? people.find((person) => person.id === id)?.name ?? "";
-  const picking = duties.find((duty) => duty.duty === choosing);
+  const picking =
+    beforeStart &&
+    duties.find((duty) => duty.mayEdit && duty.duty === choosing);
 
   const send = (duty: Duty, personId: string | null) => {
     setChoosing(null);
@@ -250,7 +254,7 @@ export function DutiesPanel({
                     )}
                   </span>
                 </span>
-                {duty.mayEdit && (
+                {beforeStart && duty.mayEdit && (
                   <Button
                     aria-label={`${DUTY_SET} ${dutyName(duty.duty)}`}
                     onClick={() => setChoosing(duty.duty)}

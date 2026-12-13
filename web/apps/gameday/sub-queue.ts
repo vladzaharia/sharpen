@@ -7,6 +7,7 @@ import {
   subsNotSaved,
 } from "../../../src/copy";
 import { get } from "../../client";
+import { withServerClock } from "../../session-clock";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { loadOps, type Op } from "../queue-store";
@@ -51,6 +52,7 @@ export type AskLine = {
   acceptedBy: { personId: string; name: string; numeral: string } | null;
 };
 export type SubsRead = ListView & {
+  now: number;
   game?: { startsAt: number; scheduled: boolean } | null;
   addable: Mate[];
   candidates: { skater: Candidate[]; goalie: Candidate[] };
@@ -97,8 +99,9 @@ export function useSubsRead(guild: string, team: string, game: string | null) {
         guild,
         values: { team, game },
         signal,
-      }),
+      }).then(withServerClock),
     refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
     refetchInterval: online ? 10_000 : false,
     retry: retryRead,
   });

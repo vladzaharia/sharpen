@@ -84,6 +84,7 @@ export type GameLine = {
 };
 
 export type GamedayHome = {
+  now: number;
   /** Today's date in the server's time zone. */
   date: string;
   team: { id: string; name: string; logo: string | null; minDressed: number };
@@ -428,6 +429,7 @@ export function gamedayHome(
     names: peopleOf(sql, [...new Set([...reach.values()].flat())]),
   };
   return {
+    now,
     leagueLinked: leagueLinked(sql, id),
     date: dayOf(now, zone),
     team: {

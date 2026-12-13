@@ -530,7 +530,7 @@ describe("who may act and when", () => {
     expect(await code(op(alt, body))).toBe("saved");
   });
 
-  it("refuses every action for a cancelled game and for one that has started", async () => {
+  it("refuses lineup work before roll call opens, at puck drop and for games called off", async () => {
     await seed();
     const g = await game();
     await players(g, ...tenth);
@@ -557,15 +557,19 @@ describe("who may act and when", () => {
       "alert-add-spare",
       "alert-keep-off",
     ];
-    await inServer((sql) =>
-      sql.exec(
-        "UPDATE games SET starts_at = ? WHERE id = ?",
-        nowSeconds() - 60,
-        g,
-      ),
-    );
-    for (const action of actions)
-      expect(await code(op(skater, body(action))), action).toBe("game-closed");
+    for (const lead of [18 * 3600 + 1, 0, -60]) {
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE games SET starts_at = ? WHERE id = ?",
+          nowSeconds() + lead,
+          g,
+        ),
+      );
+      for (const action of actions)
+        expect(await code(op(skater, body(action))), action).toBe(
+          "game-closed",
+        );
+    }
     await inServer((sql) =>
       sql.exec(
         "UPDATE games SET starts_at = ?, status = 'cancelled' WHERE id = ?",

@@ -20,6 +20,8 @@ function vacancy(h, game) {
 
 export async function run(h, size) {
   const minute = 60;
+  // Same Workshop deadlines on a fast phone, an accurate tablet and a slow desktop.
+  const skew = { phone: 3600, tablet: 0, desktop: -3600 }[size[0]];
   const { open, now, url, lineupGame, shot, step } = h;
   {
     const midnight = Temporal.Instant.fromEpochMilliseconds(now * 1000)
@@ -31,13 +33,14 @@ export async function run(h, size) {
     p.on("request", (request) => {
       if (request.url().includes("/api/gameday/home?")) reads++;
     });
-    await p.clock.install({ time: midnight - 2 * minute * 1000 });
+    t.server.now = midnight / 1000 - 2 * minute;
+    await p.clock.install({ time: (t.server.now + skew) * 1000 });
     await p.goto(url());
     await p.getByRole("heading", { name: "No upcoming games" }).waitFor();
     t.server.games = [lineupGame({ startsAt: midnight / 1000 + 38 * minute })];
-    await p.clock.fastForward(minute * 1000);
+    await t.advance(minute * 1000);
     assert.equal(reads, 1);
-    await p.clock.fastForward(65_000);
+    await t.advance(65_000);
     await p.getByRole("link", { name: "Open roll call" }).waitFor();
     assert.equal(reads, 2);
     assert.deepEqual(t.errors, []);
@@ -52,7 +55,7 @@ export async function run(h, size) {
     const { page: p, server } = t;
     const fake = subs({ ...h, now: now + 53 * minute });
     await fake.install(t);
-    await p.clock.install({ time: now * 1000 });
+    await p.clock.install({ time: (now + skew) * 1000 });
     await p.goto(url());
     await p.getByRole("link", { name: "Open lineup" }).waitFor();
     await p.locator(".gd-lineup").getByText("Dana Cruz").waitFor();
@@ -61,11 +64,12 @@ export async function run(h, size) {
     const read = p.waitForResponse((r) =>
       r.url().includes("/api/gameday/home?"),
     );
-    await p.clock.fastForward(53 * minute * 1000);
+    await t.advance(53 * minute * 1000);
     await read;
     const roll = p.getByRole("link", { name: "Open roll call" });
     const find = p.getByRole("link", { name: "Find goalie" });
     await roll.waitFor();
+    await p.getByText("In 38 min", { exact: true }).waitFor();
     await find.waitFor();
     await p
       .locator(".gd-decision")
@@ -179,7 +183,7 @@ export async function run(h, size) {
       [request.team, request.game, request.kind, request.mode],
       ["t1", "g1", "goalie", "order"],
     );
-    await p.clock.fastForward(8 * minute * 1000);
+    await t.advance(8 * minute * 1000);
     await p
       .getByRole("dialog")
       .getByText("Too close to the game to ask.")
@@ -203,17 +207,89 @@ export async function run(h, size) {
     const fake = subs(h);
     await fake.install(t);
     const p = t.page;
-    await p.clock.install({ time: now * 1000 });
+    await p.clock.install({ time: (now + skew) * 1000 });
     await p.goto(`${url("/g1")}&tab=lineup`);
     await p.getByRole("button", { name: "Ask in order" }).click();
     await p.getByText(/1 hour each/).waitFor();
-    await p.clock.fastForward(4 * minute * 1000);
+    const update = p.getByRole("button", { name: "Update lineup" });
+    await p.getByText(/^Lineup edits open /).waitFor();
+    assert.ok(await update.isDisabled());
+    assert.ok(await p.getByRole("switch").isEnabled());
+    assert.ok(
+      await p.getByRole("button", { name: "Start asking" }).isEnabled(),
+    );
+    await t.advance(4 * minute * 1000);
     await p.getByText(/20 minutes each/).waitFor();
     await p
       .locator(".player-row", { hasText: "Jo Park" })
       .getByText(/15 minutes late/)
       .waitFor();
     assert.equal(fake.state.posts.length, 0);
+    await t.advance((6 * 3600 - 2 * minute) * 1000);
+    await p.getByText(/^Lineup edits open /).waitFor({ state: "hidden" });
+    assert.ok(await update.isEnabled());
+    await t.context.close();
+  }
+  {
+    const g = lineupGame({ rollCall: { by: null, at: null } });
+    vacancy(h, g);
+    const t = await open(size, (s) => (s.games = [g]));
+    const fake = subs(h);
+    await fake.install(t);
+    const p = t.page;
+    await p.clock.install({ time: (now + skew) * 1000 });
+    await p.goto(`${url("/team/find-sub")}&game=g1&team=t1&kind=goalie`);
+    await p.getByText(/8 minutes left to ask/).waitFor();
+    // On resume only the Worker has advanced. Home arrives while the list
+    // is still loading. Its fresh clock must close this cached ask immediately.
+    const pending = Promise.withResolvers();
+    const list = `${h.origin}/api/gameday/bench/subs**`;
+    await p.route(
+      list,
+      async (route) => {
+        await pending.promise;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    const response = p.waitForResponse(list);
+    t.server.now += 8 * minute;
+    await p.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+    );
+    try {
+      await p.getByText("Too close to the game to ask.").waitFor();
+      assert.ok(
+        await p.getByRole("button", { name: "Start asking" }).isDisabled(),
+      );
+    } finally {
+      pending.resolve();
+      await response;
+    }
+    assert.equal(fake.state.posts.length, 0);
+    await p.goto(url("/g1"));
+    await p.getByText("In 30 min", { exact: true }).waitFor();
+    assert.equal(await step(t, "roll").getAttribute("aria-current"), "step");
+    await step(t, "after").click();
+    await p.getByText("No result").waitFor();
+    const enter = p.getByRole("button", { name: "Enter result" });
+    assert.equal(await enter.count(), 0);
+    await t.context.setOffline(true);
+    await p.getByText("Offline", { exact: true }).waitFor();
+    await t.advance(30 * minute * 1000);
+    await p.getByText("Started", { exact: true }).waitFor();
+    await enter.waitFor();
+    await step(t, "lineup").click();
+    assert.ok(
+      await p.getByRole("button", { name: "Update lineup" }).isDisabled(),
+    );
+    assert.equal(
+      await p.getByRole("switch").getAttribute("aria-disabled"),
+      "true",
+    );
+    await step(t, "roll").click();
+    await p.getByRole("button", { name: /^Mark .*no-shows/ }).waitFor();
+    assert.equal(t.writes.length, 0);
     await t.context.close();
   }
   {
@@ -223,7 +299,7 @@ export async function run(h, size) {
     const fake = subs(h);
     await fake.install(t);
     const p = t.page;
-    await p.clock.install({ time: now * 1000 });
+    await p.clock.install({ time: (now + skew) * 1000 });
     await p.goto(url());
     await p.getByRole("link", { name: "Find goalie" }).click();
     await p.getByRole("button", { name: "Start asking" }).click();
@@ -257,7 +333,7 @@ export async function run(h, size) {
       locked: false,
     });
     t.server.revision++;
-    await p.clock.fastForward(11_000);
+    await t.advance(11_000);
     await p.getByText("Accepted", { exact: true }).waitFor();
     await p
       .getByRole("dialog")

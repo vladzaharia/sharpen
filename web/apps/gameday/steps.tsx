@@ -1,6 +1,9 @@
 import { type KeyboardEvent, useEffect, useRef } from "react";
+import { ROLL_CALL_BEFORE } from "../../../src/team/timing";
+import { useSessionClock } from "../../session-clock";
 import { clock, dayLabel } from "../../team/format";
 import type { Game } from "./ops";
+import { START_WINDOW_MS } from "./roll-bar";
 
 export type GameStep = "lineup" | "roll" | "after";
 export const STEPS: { key: GameStep; label: string }[] = [
@@ -22,6 +25,30 @@ export function stepStarts(game: { startsAt: number; endsAt?: unknown }) {
     roll: game.startsAt - LEAD,
     after:
       typeof game.endsAt === "number" ? game.endsAt : game.startsAt + LENGTH,
+  };
+}
+
+/** Roster edits share roll call's opening. Requests and planning may start earlier. */
+export function useGameTime(game: Game) {
+  const { roll, after } = stepStarts(game);
+  const opens = game.startsAt - ROLL_CALL_BEFORE;
+  const now = useSessionClock(
+    [
+      { startsAt: game.startsAt, endsAt: after },
+      { startsAt: opens },
+      { startsAt: game.startsAt - START_WINDOW_MS / 1000 },
+      { startsAt: roll },
+    ],
+    game.timeZone,
+    game.serverClock,
+    true,
+  );
+  const beforeStart = game.status === "scheduled" && now < game.startsAt;
+  return {
+    nowMs: now * 1000,
+    opens,
+    beforeStart,
+    lineupOpen: beforeStart && now >= opens,
   };
 }
 
