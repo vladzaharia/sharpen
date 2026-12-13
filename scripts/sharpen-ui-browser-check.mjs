@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { chromium, webkit } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 import { resources } from "../packages/ui/llms.mjs";
 import { publicUrl } from "../src/hosts.ts";
 import { examples } from "../web/docs/development/catalog.ts";
@@ -13,7 +13,11 @@ const preview = new URL(
 );
 const url = (path) => new URL(publicUrl(path, preview.origin), preview);
 const guide = url(resources.guide);
-const engine = process.env.SHARPEN_BROWSER === "webkit" ? webkit : chromium;
+const requestedEngine = process.env.SHARPEN_BROWSER || "chromium";
+const engine = [chromium, firefox, webkit].find(
+  (candidate) => candidate.name() === requestedEngine,
+);
+assert(engine, `Unknown browser: ${requestedEngine}`);
 const screenshots = process.env.SHARPEN_SCREENSHOTS;
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const focused = async (page, locator) =>
@@ -82,9 +86,11 @@ async function checkReference(page, response) {
   }
 }
 
-async function checkLayout(page) {
-  const overflow = await page.evaluate(async () => {
-    await document.fonts.ready;
+async function checkLayout(page, scripts = true) {
+  // Without scripts, Firefox loads the fonts but never runs page promise callbacks.
+  if (scripts) await page.evaluate(() => document.fonts.ready);
+  else assert.equal(await page.evaluate(() => document.fonts.status), "loaded");
+  const overflow = await page.evaluate(() => {
     const root = document.documentElement;
     const nodes = document.querySelectorAll(
       "#ui-examples :is(a, button, input, pre, summary, h2), .kit-files a, dialog[open], [role=dialog], [role=listbox]",
@@ -433,7 +439,7 @@ try {
     }, scale);
     if (scripts)
       await page.locator("#ui-examples fieldset:enabled").first().waitFor();
-    await checkLayout(page);
+    await checkLayout(page, scripts);
     await checkFields(page);
     if (width === 1440) await checkHeaderClearance(page);
     if (!scripts) {
@@ -464,7 +470,7 @@ try {
     await page.locator("details.kit-source").evaluateAll((list) => {
       for (const item of list) item.open = true;
     });
-    await checkLayout(page);
+    await checkLayout(page, scripts);
     assert.deepEqual(problems, []);
     await context.close();
     console.log(
