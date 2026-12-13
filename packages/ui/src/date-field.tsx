@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { localSeconds, plainDate } from "./date-values.js";
+import { clockIssue, plainDate } from "./date-values.js";
 import { Field } from "./forms.js";
 
 type FieldOptions = {
@@ -17,6 +17,7 @@ type LocalProps = FieldOptions & {
   max?: string;
   autoComplete?: string;
   inputRef?: Ref<HTMLInputElement>;
+  tour?: string;
 } & (
     | { type?: "date"; unavailableDates?: readonly string[] }
     | { type: "time"; date?: string }
@@ -29,9 +30,7 @@ function issue(props: LocalProps) {
   if (props.type === "time") {
     if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))
       return "Choose a time to the minute.";
-    if (props.date && localSeconds(props.date, value, timeZone) === null)
-      return "Choose a valid, unambiguous time.";
-    return "";
+    return props.date ? clockIssue(props.date, value, timeZone) : "";
   }
   if (!plainDate(value)) return "Choose a valid date.";
   if (props.unavailableDates?.includes(value))
@@ -65,6 +64,7 @@ export function DateField(props: LocalProps) {
         }}
         type={type}
         name={name}
+        data-tour={props.tour}
         value={value}
         min={min}
         max={max}
