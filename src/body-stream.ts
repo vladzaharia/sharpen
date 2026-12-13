@@ -26,7 +26,7 @@ export async function readBodyChunks(
 export async function readBody(
   response: Response,
   limit: number,
-): Promise<Uint8Array | null> {
+): Promise<Uint8Array<ArrayBuffer> | null> {
   const chunks: Uint8Array[] = [];
   const size = await readBodyChunks(response.body, limit, (chunk) =>
     chunks.push(chunk),

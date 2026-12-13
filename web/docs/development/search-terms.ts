@@ -168,9 +168,10 @@ export const searchTerms = new Map<string, string>(
 // before they know which controls implement it.
 for (const { examples } of articles) {
   for (const example of examples) {
-    for (const name of names(example)) {
-      const terms = [searchTerms.get(name), example.title, example.file];
-      searchTerms.set(name, terms.filter(Boolean).join(","));
-    }
+    // Link to one primary control so Enter takes the reader straight to it.
+    const [name] = names(example);
+    if (!name) continue;
+    const terms = [searchTerms.get(name), example.title, example.file];
+    searchTerms.set(name, terms.filter(Boolean).join(",").toLowerCase());
   }
 }
