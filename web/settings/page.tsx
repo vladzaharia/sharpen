@@ -20,6 +20,7 @@ import {
 } from "../../src/core/sections";
 import { workspaceKey } from "../client";
 import { QueryContent, SettingsReadContent } from "../dashboard";
+import { useTourPlan } from "../tour/context";
 import { Button, Empty, Notice } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { ownOf, type PageData } from "./data";
@@ -69,26 +70,69 @@ export function SettingsSection() {
   );
 }
 
+function useSettingsTours(data: PageData, section?: string, part?: string) {
+  const admin =
+    data.scope === "manager" &&
+    data.access.administrator &&
+    data.access.manager &&
+    !data.paused;
+  useTourPlan(
+    "officeAccess",
+    !admin
+      ? { steps: [] }
+      : {
+          subject: data.enabledModules.join("/") || "none",
+          steps: [
+            ...(data.actor.canSwitchModules ? ["settings-modules"] : []),
+            "office-server-roles",
+            "office-server-channels",
+          ],
+        },
+  );
+
+  const ice = ownOf(data)["ice-times"];
+  const area = typeof ice?.area === "string" && ice.area;
+  const choices =
+    Array.isArray(ice?.followChoices) && ice.followChoices.length > 0;
+  const following = Array.isArray(ice?.follow) && ice.follow.length > 0;
+  const rinks = [
+    "office-ice-area",
+    ...(area && choices ? ["office-ice-follow"] : []),
+  ];
+  const weekly = ["office-ice-schedule", "office-ice-destinations"];
+  const index =
+    area && following
+      ? ["office-ice-posts", ...weekly]
+      : ["office-ice-rinks", ...rinks];
+  const steps =
+    section !== "ice-times"
+      ? index
+      : part === "posts"
+        ? area
+          ? weekly
+          : ["office-choose-area", "office-ice-area"]
+        : [
+            ...rinks,
+            ...(area && following ? ["office-week-link", ...weekly] : []),
+          ];
+  useTourPlan(
+    "officeIce",
+    admin && moduleOn(data, "stick-puck")
+      ? { steps, subject: `${area || "none"}:${following}` }
+      : { steps: [] },
+  );
+}
+
 function SettingsPage({ read, id }: { read: PageData; id?: string }) {
   const who = useWorkspace();
   const search = useSearch({ strict: false });
   const client = useQueryClient();
   const refresh = () =>
     void client.invalidateQueries({ queryKey: workspaceKey(who.guild) });
-  if (
-    read.scope === "manager"
-      ? !who.manager || !read.access.manager
-      : !who.operator || !read.access.sharpener
-  ) {
-    return (
-      <Empty action={<Button onClick={refresh}>Refresh</Button>}>
-        Settings access changed
-      </Empty>
-    );
-  }
   const access = {
     ...read.access,
-    administrator: who.administrator && read.access.administrator,
+    administrator:
+      who.administrator && who.manager && read.access.administrator,
     sharpener: who.operator && read.access.sharpener,
     organizer: who.scheduler && read.access.organizer,
   };
@@ -101,6 +145,18 @@ function SettingsPage({ read, id }: { read: PageData; id?: string }) {
       who.enabledModules.includes(module),
     ),
   };
+  useSettingsTours(data, id, search.part);
+  if (
+    read.scope === "manager"
+      ? !who.manager || !read.access.manager
+      : !who.operator || !read.access.sharpener
+  ) {
+    return (
+      <Empty action={<Button onClick={refresh}>Refresh</Button>}>
+        Settings access changed
+      </Empty>
+    );
+  }
   const manager =
     read.scope === "manager"
       ? { ...read, access, roles: read.roles ?? [] }
@@ -209,8 +265,8 @@ function SectionContent({ data, active }: { data: PageData; active: Entry }) {
   const group = (
     fields: SectionField[],
     title?: string,
-    tour?: string,
-  ): GroupView => ({ fields, title, tour });
+    part?: GroupView["part"],
+  ): GroupView => ({ fields, title, part });
   const byId = (...ids: string[]) =>
     ids.flatMap((id) => visible.filter((field) => field.id === id));
   const groups = (): GroupView[] => {
@@ -226,7 +282,7 @@ function SectionContent({ data, active }: { data: PageData; active: Entry }) {
                 ? "Teams"
                 : SETTING_GROUP_NAMES[id],
             id === "channels" && !data.access.administrator
-              ? "office-access-limited"
+              ? "restricted"
               : undefined,
           ),
         );
@@ -249,15 +305,15 @@ function SectionContent({ data, active }: { data: PageData; active: Entry }) {
       case "ice-times":
         if (part === "rinks")
           return [
-            group(byId("area"), undefined, "office-ice-area"),
-            group(byId("follow")),
+            group(byId("area"), undefined, "area"),
+            group(byId("follow"), undefined, "rinks"),
           ];
         return [
-          group(byId("postDay", "postHour"), undefined, "office-ice-schedule"),
+          group(byId("postDay", "postHour"), undefined, "schedule"),
           group(
             byId("channelId", "dropInChannelId"),
             "Channels",
-            "office-ice-destinations",
+            "destinations",
           ),
           group(byId("groups")),
         ];
@@ -272,7 +328,13 @@ function SectionContent({ data, active }: { data: PageData; active: Entry }) {
         params={{ section: "ice-times" }}
         search={scopedSearch(search, guild, { part: to })}
         className="button"
-        data-tour={to === "rinks" ? "office-choose-area" : undefined}
+        data-tour={
+          to === "rinks"
+            ? "office-choose-area"
+            : ice
+              ? "office-week-link"
+              : undefined
+        }
       >
         {to === "rinks" ? "Choose area" : "Weekly posts"}
       </Link>

@@ -33,6 +33,7 @@ import { ListRow, PageActions, RowList } from "../list";
 import { useOwnProfilePath } from "../own-profile";
 import { RowMenuItem } from "../row-menu";
 import { useSessionClock, withServerClock } from "../session-clock";
+import { useTourPlan } from "../tour/context";
 import {
   Badge,
   Button,
@@ -176,6 +177,14 @@ function GameView({ data, now }: { data: Game; now: number }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
   const list = gameSearch(search, guild);
+  useTourPlan("officeGames", {
+    subject: data.id,
+    steps:
+      data.status === "scheduled" && now <= data.ends_at
+        ? ["office-game-facts"]
+        : [],
+    offer: false,
+  });
   const write = useScheduleWrite(guild, data.csrf, "team-game");
   const [dialog, setDialog] = useState<
     "edit" | "cancel" | "restore" | "result"
@@ -273,7 +282,7 @@ function GameView({ data, now }: { data: Game; now: number }) {
   return (
     <>
       <ScheduleStyles />
-      <div data-tour="office-game-facts">
+      <div data-tour="office-game-facts" data-tour-control=".sport-reading">
         <GameSummary data={data} cancelled={cancelled} now={now} />
       </div>
       <div className="app-content game-work">
