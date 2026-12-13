@@ -1,9 +1,15 @@
-import { Link, useSearch } from "@tanstack/react-router";
-import { useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import type { LeagueView } from "../../src/team/league/page";
 import { FilterBar, ListRow, RowList } from "../list";
 import { Badge, Button, Empty, Notice, Panel } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
+
+import styles from "./league.css?url";
+
+export function LeagueStyles() {
+  return <link rel="stylesheet" href={styles} precedence="office-league" />;
+}
 
 type Entry = LeagueView["seasons"][number];
 
@@ -39,14 +45,35 @@ function order(a: Entry, b: Entry) {
 
 export function SeasonLists({
   data,
-  full = false,
 }: {
   data: LeagueView & { timeZone: string };
-  full?: boolean;
 }) {
   const { guild, administrator } = useWorkspace();
   const search = useSearch({ strict: false });
-  const [filter, setFilter] = useState("");
+  const navigate = useNavigate();
+  const q = search.q ?? "";
+  const [draft, setDraft] = useState({ q, text: q });
+  if (draft.q !== q)
+    setDraft({ q, text: draft.text.trim() === q ? draft.text : q });
+  const filter = draft.text;
+  const setFilter = (text: string) => setDraft({ q, text });
+  useEffect(() => {
+    if (filter.trim() === q) return;
+    const timer = setTimeout(
+      () =>
+        void navigate({
+          to: "/league",
+          search: scopedSearch(search, guild, {
+            part: "seasons",
+            q: filter.trim() || undefined,
+          }),
+          replace: true,
+          resetScroll: false,
+        }),
+      180,
+    );
+    return () => clearTimeout(timer);
+  }, [filter, q, guild, navigate, search]);
   const deleted =
     administrator && data.connection.admin ? (data.deletedSeasons ?? []) : [];
   const size = data.seasons.length + deleted.length;
@@ -65,7 +92,10 @@ export function SeasonLists({
       className="button button--primary"
       to="/league/seasons/$seasonId"
       params={{ seasonId: row.id }}
-      search={scopedSearch(search, guild, { season: row.key })}
+      search={scopedSearch(search, guild, {
+        season: row.key,
+        q: filter.trim() || undefined,
+      })}
     >
       Set up season
     </Link>
@@ -76,7 +106,7 @@ export function SeasonLists({
     if (!entries.length) return null;
     const title = recovery ? "Deleted seasons" : "Seasons";
     return (
-      <Panel title={full && !recovery ? undefined : title}>
+      <Panel className="season-list" title={recovery ? title : undefined}>
         <RowList
           label={title}
           cells={{ badge: !recovery, action: !recovery && !!next, last: true }}
@@ -88,14 +118,24 @@ export function SeasonLists({
                 key={key(row)}
                 className="list-row--wrap"
                 name={row.name}
-                meta={meta(row)}
+                meta={
+                  <>
+                    <span>{row.source}</span>
+                    <span>
+                      {seasonDates(row.first, row.last, data.timeZone)}
+                    </span>
+                  </>
+                }
                 action={found ? setup(row) : undefined}
                 open={
                   !found ? (
                     <Link
                       to="/league/seasons/$seasonId"
                       params={{ seasonId: row.id }}
-                      search={scopedSearch(search, guild, { season: row.key })}
+                      search={scopedSearch(search, guild, {
+                        season: row.key,
+                        q: filter.trim() || undefined,
+                      })}
                     />
                   ) : undefined
                 }
@@ -111,10 +151,9 @@ export function SeasonLists({
       </Panel>
     );
   };
-  if (!full && !size && !next) return null;
   return (
     <div className="stack">
-      {full && (size > 0 || filter) && (
+      {(size > 0 || filter) && (
         <FilterBar
           search={{
             value: filter,
@@ -123,23 +162,28 @@ export function SeasonLists({
           }}
         />
       )}
-      {next && !data.seasons.some((row) => key(row) === key(next)) && (
-        <Notice>
-          {next.name} {setup(next)}
-        </Notice>
-      )}
+      {next &&
+        (!query || next.name.toLowerCase().includes(query)) &&
+        !data.seasons.some((row) => key(row) === key(next)) && (
+          <Notice>
+            {next.name} {setup(next)}
+          </Notice>
+        )}
       {rows(available)}
       {rows(removed, true)}
       {!available.length && !removed.length && !next && !query && (
         <Empty>No seasons yet.</Empty>
       )}
-      {!available.length && !removed.length && query && (
-        <Empty
-          action={<Button onClick={() => setFilter("")}>Clear search</Button>}
-        >
-          No matching seasons.
-        </Empty>
-      )}
+      {!available.length &&
+        !removed.length &&
+        query &&
+        !next?.name.toLowerCase().includes(query) && (
+          <Empty
+            action={<Button onClick={() => setFilter("")}>Clear search</Button>}
+          >
+            No matching seasons.
+          </Empty>
+        )}
     </div>
   );
 }

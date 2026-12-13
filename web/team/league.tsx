@@ -60,14 +60,9 @@ import {
 import { useMutationPost } from "../use-write";
 import { scopedSearch, useTeamOverview, useWorkspace } from "../workspace";
 import { clock, dayLabel, plural, stamp } from "./format";
-import styles from "./league.css?url";
 import { useScheduleWrite } from "./schedule";
-import { SeasonLists } from "./season-list";
+import { LeagueStyles, SeasonLists } from "./season-list";
 import { Segmented } from "./segmented";
-
-export function LeagueStyles() {
-  return <link rel="stylesheet" href={styles} precedence="office-league" />;
-}
 
 type View = LeagueView & { timeZone: string; csrf: string; guildId: string };
 type Team = View["teams"][number];
@@ -322,7 +317,7 @@ function League({ data }: { data: View & { serverClock: ServerClock } }) {
         {tab === "review" ? (
           <LeagueReview data={data} />
         ) : tab === "seasons" ? (
-          <SeasonLists key={String(administrator)} data={data} full />
+          <SeasonLists key={String(administrator)} data={data} />
         ) : (
           <>
             {data.notices.map((notice) => (

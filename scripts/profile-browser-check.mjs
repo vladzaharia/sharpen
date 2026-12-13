@@ -3975,7 +3975,8 @@ try {
     });
     await startDialog.getByText("26 games · 2 teams").waitFor();
     await startDialog.getByText("26 posts in 2 channels").waitFor();
-    await startDialog.getByText("7 games left in Winter 2030").waitFor();
+    await startDialog.getByText("Winter 2030", { exact: true }).waitFor();
+    await startDialog.getByText("7 games left", { exact: true }).waitFor();
     await screenshot("season-start");
     const seasonStarted = await written(() =>
       startDialog.getByRole("button", { name: "Start season" }).click(),
@@ -3993,7 +3994,10 @@ try {
       .locator(".toast")
       .first()
       .waitFor({ state: "hidden", timeout: 15000 });
-    await page.getByRole("button", { name: "Rename", exact: true }).click();
+    await page
+      .getByRole("button", { name: "More actions", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
     const rename = page.getByRole("dialog", { name: "Rename season" });
     await screenshot("season-rename");
     await rename.getByLabel("Name").fill("Spring league");

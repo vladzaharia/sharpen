@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
-import { CalendarDays, ClipboardList, Trophy } from "lucide-react";
+import { CalendarDays, ChevronLeft, ClipboardList, Trophy } from "lucide-react";
 import { useState } from "react";
 import {
   acceptMatches,
@@ -36,12 +36,9 @@ import {
 } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { plural } from "./format";
-import {
-  SeasonDecision,
-  SeasonImpact,
-  useSeasonWrite,
-} from "./season-decision";
-import { seasonDates } from "./season-list";
+import { useScheduleWrite } from "./schedule";
+import { SeasonDecision, SeasonImpact } from "./season-decision";
+import { LeagueStyles, seasonDates } from "./season-list";
 
 type View = SeasonView & { timeZone: string; csrf: string; guildId: string };
 type Dialog =
@@ -49,7 +46,13 @@ type Dialog =
   | "start"
   | "removal"
   | { type: string }
-  | { teamId: string; personId: string; name: string; team: string };
+  | {
+      teamId: string;
+      personId: string;
+      name: string;
+      team: string;
+      games: string;
+    };
 
 export function SeasonPage() {
   const { guild, administrator, manager, enabledModules } = useWorkspace();
@@ -69,7 +72,7 @@ export function SeasonPage() {
     <Link
       className="button"
       to="/league"
-      search={scopedSearch(search, guild, { part: "seasons" })}
+      search={scopedSearch(search, guild, { part: "seasons", q: search.q })}
     >
       All seasons
     </Link>
@@ -108,7 +111,7 @@ export function SeasonPage() {
 function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
   const { guild, administrator } = useWorkspace();
   const search = useSearch({ strict: false });
-  const write = useSeasonWrite(guild, data.csrf);
+  const write = useScheduleWrite(guild, data.csrf, "team-season");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const show = (next: Dialog | null) => {
     write.reset();
@@ -166,15 +169,7 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
     >
       Start season
     </Button>
-  ) : (
-    <Button
-      variant="primary"
-      disabled={write.isPending}
-      onClick={() => show("rename")}
-    >
-      Rename
-    </Button>
-  );
+  ) : undefined;
   const dialogProps = {
     busy: write.isPending,
     error: write.error,
@@ -182,38 +177,39 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
   };
   const choice = dialog && typeof dialog === "object" ? dialog : null;
   return (
-    <>
-      <PageHeading title={data.name}>
-        <PageActions primary={primary}>
-          {open && !deleted && (
-            <RowMenuItem
-              disabled={write.isPending}
-              onClick={() => show("rename")}
-            >
-              Rename
-            </RowMenuItem>
-          )}
-          <RowMenuItem
-            render={
-              <Link
-                to="/league"
-                search={scopedSearch(search, guild, { part: "seasons" })}
-              />
-            }
-          >
-            All seasons
-          </RowMenuItem>
-          {removal && !deleted && (
-            <RowMenuItem
-              destructive
-              disabled={write.isPending}
-              onClick={() => show("removal")}
-            >
-              Delete season
-            </RowMenuItem>
-          )}
-        </PageActions>
-      </PageHeading>
+    <div className="office-season">
+      <LeagueStyles />
+      <div className="season-heading">
+        <Link
+          className="button button--quiet"
+          to="/league"
+          search={scopedSearch(search, guild, { part: "seasons", q: search.q })}
+          aria-label="All seasons"
+        >
+          <ChevronLeft size={22} aria-hidden />
+        </Link>
+        <PageHeading title={data.name}>
+          <PageActions primary={primary}>
+            {!deleted && (
+              <RowMenuItem
+                disabled={write.isPending}
+                onClick={() => show("rename")}
+              >
+                Rename
+              </RowMenuItem>
+            )}
+            {removal && !deleted && (
+              <RowMenuItem
+                destructive
+                disabled={write.isPending}
+                onClick={() => show("removal")}
+              >
+                Delete season
+              </RowMenuItem>
+            )}
+          </PageActions>
+        </PageHeading>
+      </div>
       <div className="stack league-desk">
         <FactsRow
           leading={
@@ -239,12 +235,20 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
           ]}
         />
         {deleted && removal ? (
-          <SeasonImpact preview={removal} />
+          <section className="season-record">
+            <SeasonImpact preview={removal} />
+            <p>
+              {removal.connected
+                ? plural(removal.connected, "current team link")
+                : "No current team links"}
+            </p>
+          </section>
         ) : (
           <>
             <div className="league-columns">
               <Panel
                 title="Teams"
+                className="season-teams"
                 actions={
                   open && suggestions > 0 ? (
                     <Button
@@ -348,50 +352,75 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
                   </RowList>
                 )}
               </Panel>
-              <Panel title="Schedule">
-                {(data.playoff || data.rules.options.length > 0) && (
-                  <div className="inline-form">
-                    {data.playoff && (
-                      <SelectField
-                        label={SEASON_TYPE}
-                        empty="Not set"
-                        value={data.playoff.seasonType ?? ""}
-                        disabled={write.isPending || archived}
-                        options={SEASON_TYPES.map((type) => ({
-                          value: type.value,
-                          label: type.label,
-                        }))}
-                        onValueChange={(value) => {
-                          if (value === (data.playoff?.seasonType ?? ""))
-                            return;
-                          if (games) show({ type: value });
-                          else
-                            send(
-                              { action: "season-type", type: value },
-                              "Season type saved.",
-                            );
-                        }}
-                      />
+              <Panel title="Schedule" className="season-schedule">
+                {archived ? (
+                  <dl className="season-summary">
+                    {data.playoff?.seasonType && (
+                      <div>
+                        <dt>{SEASON_TYPE}</dt>
+                        <dd>
+                          {SEASON_TYPES.find(
+                            (item) => item.value === data.playoff?.seasonType,
+                          )?.label ?? "Not set"}
+                        </dd>
+                      </div>
                     )}
                     {data.rules.options.length > 0 && (
-                      <SelectField
-                        label="Rules"
-                        empty="No rules"
-                        value={data.rules.value ?? ""}
-                        disabled={write.isPending || archived}
-                        options={data.rules.options.map((set) => ({
-                          value: set.id,
-                          label: set.name,
-                        }))}
-                        onValueChange={(value) =>
-                          send(
-                            { action: "season-rules", setId: value || null },
-                            "Rules saved.",
-                          )
-                        }
-                      />
+                      <div>
+                        <dt>Rules</dt>
+                        <dd>
+                          {data.rules.options.find(
+                            (item) => item.id === data.rules.value,
+                          )?.name ?? "No rules"}
+                        </dd>
+                      </div>
                     )}
-                  </div>
+                  </dl>
+                ) : (
+                  (data.playoff || data.rules.options.length > 0) && (
+                    <div className="season-settings">
+                      {data.playoff && (
+                        <SelectField
+                          label={SEASON_TYPE}
+                          empty="Not set"
+                          value={data.playoff.seasonType ?? ""}
+                          disabled={write.isPending}
+                          options={SEASON_TYPES.map((type) => ({
+                            value: type.value,
+                            label: type.label,
+                          }))}
+                          onValueChange={(value) => {
+                            if (value === (data.playoff?.seasonType ?? ""))
+                              return;
+                            if (games) show({ type: value });
+                            else
+                              send(
+                                { action: "season-type", type: value },
+                                "Season type saved.",
+                              );
+                          }}
+                        />
+                      )}
+                      {data.rules.options.length > 0 && (
+                        <SelectField
+                          label="Rules"
+                          empty="No rules"
+                          value={data.rules.value ?? ""}
+                          disabled={write.isPending}
+                          options={data.rules.options.map((set) => ({
+                            value: set.id,
+                            label: set.name,
+                          }))}
+                          onValueChange={(value) =>
+                            send(
+                              { action: "season-rules", setId: value || null },
+                              "Rules saved.",
+                            )
+                          }
+                        />
+                      )}
+                    </div>
+                  )
                 )}
                 {!data.schedule.length ? (
                   <Empty>No games yet.</Empty>
@@ -429,7 +458,9 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
                           .join(" · ")}
                         badge={
                           team.overlaps > 0 ? (
-                            <Badge>{plural(team.overlaps, "overlap")}</Badge>
+                            <Badge tone="warning">
+                              {plural(team.overlaps, "overlap")}
+                            </Badge>
                           ) : null
                         }
                       />
@@ -439,7 +470,7 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
               </Panel>
             </div>
             {short.length > 0 && (
-              <Panel title={SHORT_FOR_PLAYOFFS}>
+              <Panel title={SHORT_FOR_PLAYOFFS} className="season-playoffs">
                 <RowList
                   label={SHORT_FOR_PLAYOFFS}
                   cells={{ lead: true, badge: true, action: !archived }}
@@ -450,14 +481,16 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
                       className="list-row--wrap"
                       lead={<JerseyDisc number={player.number} size={32} />}
                       name={player.name}
-                      meta={[
-                        data.playoff && data.playoff.teams.length > 1
-                          ? player.team.name
-                          : null,
-                        gamesOfMinimum(player.skaterGames, player.minimum),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      meta={
+                        <>
+                          {data.playoff && data.playoff.teams.length > 1 && (
+                            <span>{player.team.name}</span>
+                          )}
+                          <span>
+                            {gamesOfMinimum(player.skaterGames, player.minimum)}
+                          </span>
+                        </>
+                      }
                       badge={
                         player.exempt !== null ? <Badge>{EXEMPT}</Badge> : null
                       }
@@ -487,6 +520,10 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
                                 personId: player.personId,
                                 name: player.name,
                                 team: player.team.name,
+                                games: gamesOfMinimum(
+                                  player.skaterGames,
+                                  player.minimum,
+                                ),
                               })
                             }
                           >
@@ -511,7 +548,7 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
           onRefresh={onRefresh}
         />
       )}
-      {choice && "type" in choice && !archived && (
+      {choice && "type" in choice && !archived && !deleted && (
         <ConfirmDialog
           {...dialogProps}
           title={
@@ -530,7 +567,7 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
           <p>{SEASON_TYPE_CHANGE}</p>
         </ConfirmDialog>
       )}
-      {choice && "personId" in choice && !archived && (
+      {choice && "personId" in choice && !archived && !deleted && (
         <ConfirmDialog
           {...dialogProps}
           title={`Mark ${choice.name} exempt?`}
@@ -546,12 +583,19 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
             )
           }
         >
-          <p>
-            {choice.team} · {data.name}
-          </p>
+          <dl className="season-summary">
+            <div>
+              <dt>{data.name}</dt>
+              <dd>{choice.team}</dd>
+            </div>
+            <div>
+              <dt>{SHORT_FOR_PLAYOFFS}</dt>
+              <dd>{choice.games}</dd>
+            </div>
+          </dl>
         </ConfirmDialog>
       )}
-      {dialog === "rename" && (
+      {!deleted && dialog === "rename" && (
         <Modal
           title="Rename season"
           onClose={close}
@@ -602,7 +646,7 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
           </Form>
         </Modal>
       )}
-      {open && dialog === "start" && (
+      {!deleted && open && dialog === "start" && (
         <ConfirmDialog
           {...dialogProps}
           title={`Start ${data.name}?`}
@@ -616,24 +660,30 @@ function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
             )
           }
         >
-          <p>
-            <strong>
-              {plural(data.start.games, "game")} ·{" "}
-              {plural(data.start.teams, "team")}
-            </strong>
-          </p>
-          <p>
-            {plural(data.start.posts, "post")} in{" "}
-            {plural(data.start.channels, "channel")}
-          </p>
-          {data.start.previousLeft && (
-            <p>
-              {plural(data.start.previousLeft.games, "game")} left in{" "}
-              {data.start.previousLeft.name}
-            </p>
-          )}
+          <dl className="season-summary">
+            <div>
+              <dt>Schedule</dt>
+              <dd>
+                {plural(data.start.games, "game")} ·{" "}
+                {plural(data.start.teams, "team")}
+              </dd>
+            </div>
+            <div>
+              <dt>Discord</dt>
+              <dd>
+                {plural(data.start.posts, "post")} in{" "}
+                {plural(data.start.channels, "channel")}
+              </dd>
+            </div>
+            {data.start.previousLeft && (
+              <div>
+                <dt>{data.start.previousLeft.name}</dt>
+                <dd>{plural(data.start.previousLeft.games, "game")} left</dd>
+              </div>
+            )}
+          </dl>
         </ConfirmDialog>
       )}
-    </>
+    </div>
   );
 }
