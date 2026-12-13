@@ -1,6 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
+import { dashboardQuery } from "../../client";
 import { isGrindPath } from "../../routes";
+import { useWorkspace } from "../../workspace";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -49,4 +52,24 @@ export function useWorkDialog<T>() {
     }
   }
   return { grind, value: active?.value, show };
+}
+
+export function useDashboardRefresh(close: () => void) {
+  const { guild } = useWorkspace();
+  const client = useQueryClient();
+  return async function refresh() {
+    // Close the rejected form before reloading. A failed read must not reopen it.
+    const page = window.location.href;
+    close();
+    await client.resetQueries({
+      queryKey: dashboardQuery(guild).queryKey,
+      exact: true,
+    });
+    // The previous trigger left with the old list.
+    if (
+      window.location.href === page &&
+      document.activeElement === document.body
+    )
+      document.getElementById("main")?.focus({ preventScroll: true });
+  };
 }

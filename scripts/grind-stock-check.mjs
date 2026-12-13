@@ -129,4 +129,88 @@ export async function checkGrindStock({
   hollows.forEach((ring, index) => {
     ring.enabled = enabled[index];
   });
+  await checkRequests({ page, dashboard, url, by, writes, action });
+}
+
+async function checkRequests({ page, dashboard, url, by, writes, action }) {
+  const before = writes.length;
+  const [first, , last] = dashboard.requests;
+  const selected = dashboard.hollows.find(
+    (ring) => ring.id === first.hollow_id,
+  );
+  const stocked = dashboard.hollows.find((ring) => ring.id === last.hollow_id);
+  selected.enabled = 0;
+  stocked.enabled = 1;
+  stocked.cycles_used = 0;
+  const stock = structuredClone(dashboard.hollows);
+  await page.goto(url("requests"));
+  const list = by("list", "Requests");
+  const search = by("searchbox", "Find request");
+  await by("region", "By hollow").getByText("2 requests").waitFor();
+  await search.fill("skills class");
+  await page.getByText("1 request", { exact: true }).waitFor();
+  assert.equal(await list.getByRole("listitem").count(), 1);
+  await search.fill("3/8″");
+  assert.equal(await list.getByRole("listitem").count(), 2);
+  await by("combobox", "Hollow").click();
+  await by("option", stocked.label).click();
+  await by("button", "Clear filter").click();
+  assert.equal(await list.getByRole("listitem").count(), 3);
+  await search.fill(first.name);
+  await by("button", first.name, list).press("Enter");
+  const confirm = by("dialog", "Mark fulfilled?");
+  await confirm.getByText(first.note).waitFor();
+  await confirm
+    .getByText("This hollow stays unavailable for booking.")
+    .waitFor();
+  await page.goBack();
+  await confirm.waitFor({ state: "hidden" });
+  await page.goForward();
+  await list.waitFor();
+  assert.equal(await confirm.count(), 0);
+  assert.equal(await search.inputValue(), first.name);
+  assert.equal(writes.length, before);
+  await by("button", first.name, list).click();
+  const previous = first.created_at;
+  action((route) => {
+    first.note = "Before warmup";
+    first.created_at++;
+    return route.fulfill({
+      status: 400,
+      json: { error: "The request changed.", field: "expectedCreatedAt" },
+    });
+  });
+  await by("button", "Mark fulfilled", confirm).click();
+  const stale = by("dialog", "Request changed");
+  await stale.waitFor();
+  assert.equal(await by("button", "Mark fulfilled", stale).count(), 0);
+  assert.equal(writes.at(-1).expectedCreatedAt, previous);
+  await by("button", "Refresh requests", stale).click();
+  await list.getByText("Before warmup").waitFor();
+  assert.equal(writes.length, before + 1);
+  await by("button", last.name, list).click();
+  await confirm.getByText("Available now").waitFor();
+  assert.equal(await confirm.getByText(/unavailable/).count(), 0);
+  await by("button", "Cancel", confirm).click();
+  await confirm.waitFor({ state: "hidden" });
+  await by("button", `${first.name} request actions`).click();
+  await by("menuitem", "Dismiss").click();
+  const dismiss = by("dialog", "Dismiss request?");
+  await dismiss.getByText(first.note).waitFor();
+  await dismiss
+    .getByText(`Notify ${first.name} that their request was dismissed.`)
+    .waitFor();
+  action((route) => {
+    dashboard.requests = dashboard.requests.filter(
+      (request) => request !== first,
+    );
+    return route.fulfill({ json: { saved: true } });
+  });
+  await by("button", "Dismiss", dismiss).click();
+  await dismiss.waitFor({ state: "hidden" });
+  await by("button", first.name, list).waitFor({ state: "hidden" });
+  assert.equal(writes.length, before + 2);
+  assert.equal(writes.at(-1).expectedCreatedAt, first.created_at);
+  assert.equal(writes.at(-1).outcome, "dismissed");
+  assert.deepEqual(dashboard.hollows, stock);
 }

@@ -1,11 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useSearch } from "@tanstack/react-router";
-import { ArrowRight, ChevronRight, Disc3, Plus } from "lucide-react";
+import { Link, useSearch } from "@tanstack/react-router";
+import { ArrowRight, ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { CYCLES_LEFT, cycles, cyclesLeft } from "../src/copy";
-import { bookable } from "../src/hollows";
-import { useWorkDialog } from "./apps/sharpening/dialog";
+import { useDashboardRefresh, useWorkDialog } from "./apps/sharpening/dialog";
+import { RequestList } from "./apps/sharpening/requests";
 import {
+  available,
   capacity,
   type Ring,
   type RingChange,
@@ -14,12 +14,10 @@ import {
   RingList,
   remaining,
 } from "./apps/sharpening/rings";
-import { ApiError, type Dashboard, dashboardQuery } from "./client";
+import { ApiError, type Dashboard } from "./client";
 import { DashboardContent } from "./dashboard";
-import { FilterBar, ListRow, RowList } from "./list";
-import { hollows as hollowsPage, requests as requestsPage } from "./navigation";
-import { grindPaths, isGrindPath } from "./routes";
-import { RowMenu, RowMenuItem } from "./row-menu";
+import { hollows as hollowsPage } from "./navigation";
+import { grindPaths } from "./routes";
 import { WorkControls, WorkStyles } from "./sharpening";
 import { plural } from "./team-badges";
 import {
@@ -33,8 +31,6 @@ import {
   Modal,
   Notice,
   PageHeading,
-  Panel,
-  RingImage,
   Sheet,
   toast,
 } from "./ui";
@@ -63,17 +59,6 @@ function ringChanged(action: ReviewedRing, data: Dashboard, selected?: Ring) {
   )
     return { message: "Availability changed." };
   return null;
-}
-
-/** The booking gate uses the same stock fields as the player and Discord. */
-function available(ring?: Ring) {
-  if (!ring?.enabled || ring.cycle_capacity == null || ring.cycles_used == null)
-    return false;
-  return bookable({
-    enabled: ring.enabled,
-    cycle_capacity: ring.cycle_capacity,
-    cycles_used: ring.cycles_used,
-  });
 }
 
 function UsageFields({
@@ -141,7 +126,6 @@ function HollowInventory({ data }: { data: Dashboard }) {
     show: setAction,
   } = useWorkDialog<ReviewedRing>();
   const [hollow, setHollow] = useState("");
-  const client = useQueryClient();
   const selected =
     action &&
     ("ring" in action
@@ -155,22 +139,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
       write.error.field === "generation")
       ? write.error
       : action && ringChanged(action, data, selected);
-  async function refresh() {
-    // Retire the rejected form. Even a failed refresh must not reopen it
-    // against the previous pool or generation.
-    const page = window.location.href;
-    choose();
-    await client.resetQueries({
-      queryKey: dashboardQuery(guild).queryKey,
-      exact: true,
-    });
-    // The previous trigger left with the old list.
-    if (
-      window.location.href === page &&
-      document.activeElement === document.body
-    )
-      document.getElementById("main")?.focus({ preventScroll: true });
-  }
+  const refresh = useDashboardRefresh(() => choose());
   const owned = data.hollows.filter((item) => item.enabled);
   function choose(next?: RingAction) {
     write.reset();
@@ -532,169 +501,6 @@ export function Requests() {
         )
       }
     </DashboardContent>
-  );
-}
-
-function RequestList({ data }: { data: Dashboard }) {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const grind = useLocation({ select: (l) => isGrindPath(l.pathname) });
-  const resolve = useWrite(guild, data.csrf);
-  const [decision, setDecision] = useState<{
-    request: Dashboard["requests"][number];
-    outcome: "resolved" | "dismissed";
-  }>();
-  const [picked, setHollow] = useState("");
-  const asked = data.hollows.filter((ring) =>
-    data.requests.some((request) => request.hollow_id === ring.id),
-  );
-  const hollow = asked.some((ring) => ring.id === picked) ? picked : "";
-  const shown = data.requests.filter(
-    (request) => !hollow || request.hollow_id === hollow,
-  );
-  const selected = decision?.request;
-  const ring = data.hollows.find((item) => item.id === selected?.hollow_id);
-  const dismiss = decision?.outcome === "dismissed";
-  function close() {
-    resolve.reset();
-    setDecision(undefined);
-  }
-  async function settle() {
-    if (!decision) return;
-    const { request, outcome } = decision;
-    try {
-      await resolve.mutateAsync({
-        action: "request-resolve",
-        outcome,
-        userId: request.user_id,
-        hollow: request.hollow_id,
-      });
-      toast(dismiss ? "Request dismissed." : "Request fulfilled.");
-      close();
-    } catch {}
-  }
-  return (
-    <>
-      <WorkStyles />
-      <PageHeading title={requestsPage.label}>
-        <Link
-          className="button"
-          to={grind ? grindPaths.hollows : "/hollows"}
-          search={scopedSearch(search, guild)}
-        >
-          <Disc3 size={18} aria-hidden /> {hollowsPage.label}
-        </Link>
-      </PageHeading>
-      {asked.length > 1 && (
-        <FilterBar
-          selects={[
-            {
-              label: "Hollow",
-              value: hollow,
-              onChange: setHollow,
-              empty: "All hollows",
-              options: asked.map((ring) => ({
-                value: ring.id,
-                label: ring.label,
-                content: <HollowValue id={ring.id} catalog={data.hollows} />,
-              })),
-              renderValue: (value) =>
-                value ? (
-                  <HollowValue id={value} catalog={data.hollows} />
-                ) : (
-                  <span>All hollows</span>
-                ),
-            },
-          ]}
-        />
-      )}
-      <Panel data-tour="requests-list">
-        {shown.length === 0 ? (
-          <Empty
-            action={
-              hollow && (
-                <Button onClick={() => setHollow("")}>Show all hollows</Button>
-              )
-            }
-          >
-            {hollow ? "No requests for this hollow." : "No requests."}
-          </Empty>
-        ) : (
-          <RowList
-            label="Requests"
-            cells={{ lead: true, action: true, last: true }}
-          >
-            {shown.map((request) => {
-              const ring = data.hollows.find(
-                (item) => item.id === request.hollow_id,
-              );
-              return (
-                <ListRow
-                  key={`${request.user_id}:${request.hollow_id}`}
-                  className="list-row--wrap"
-                  lead={ring && <RingImage ring={ring} size={32} />}
-                  name={request.name}
-                  meta={[
-                    ring?.label ?? request.hollow_id,
-                    request.note,
-                    available(ring) ? "Available now" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  action={
-                    <Button
-                      variant="primary"
-                      aria-haspopup="dialog"
-                      onClick={() =>
-                        setDecision({ request, outcome: "resolved" })
-                      }
-                    >
-                      Mark fulfilled
-                    </Button>
-                  }
-                  menu={
-                    <RowMenu label={`${request.name} request actions`}>
-                      <RowMenuItem
-                        onClick={() =>
-                          setDecision({ request, outcome: "dismissed" })
-                        }
-                      >
-                        Dismiss
-                      </RowMenuItem>
-                    </RowMenu>
-                  }
-                />
-              );
-            })}
-          </RowList>
-        )}
-      </Panel>
-      {selected && (
-        <ConfirmDialog
-          title={dismiss ? "Dismiss request?" : "Mark fulfilled?"}
-          confirm={dismiss ? "Dismiss" : "Mark fulfilled"}
-          tone={dismiss ? "danger" : "primary"}
-          busy={resolve.isPending}
-          error={resolve.error}
-          onClose={close}
-          onConfirm={() => void settle()}
-        >
-          <div className="stack">
-            <HollowValue id={selected.hollow_id} catalog={data.hollows} />
-            <p>
-              {dismiss
-                ? `Notify ${selected.name} that their request was dismissed.`
-                : `Notify ${selected.name} that their request is complete.`}
-            </p>
-            {!dismiss && !available(ring) && (
-              <Notice tone="warning">
-                This hollow stays unavailable for booking.
-              </Notice>
-            )}
-          </div>
-        </ConfirmDialog>
-      )}
-    </>
   );
 }
 

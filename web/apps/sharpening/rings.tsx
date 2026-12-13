@@ -1,5 +1,9 @@
 import { CYCLES, CYCLES_LEFT, cycles } from "../../../src/copy";
-import { hollowGuideLines, RING_CYCLE_CAPACITY } from "../../../src/hollows";
+import {
+  bookable,
+  hollowGuideLines,
+  RING_CYCLE_CAPACITY,
+} from "../../../src/hollows";
 import { ringPercent, ringStatus } from "../../../src/ring-status";
 import { ringCycles } from "../../../src/sharpening/work";
 import { useChangeMotion } from "../../brand";
@@ -32,6 +36,17 @@ const lifeStatus = (ring: Ring, lowPercent: number) =>
   ringStatus(remaining(ring), capacity(ring), lowPercent);
 const guideText = (ring: Ring) =>
   hollowGuideLines(ring.id)[0]?.replaceAll("**", "") ?? "";
+
+/** The booking gate uses the same stock fields as the player and Discord. */
+export function available(ring?: Ring) {
+  if (!ring?.enabled || ring.cycle_capacity == null || ring.cycles_used == null)
+    return false;
+  return bookable({
+    enabled: ring.enabled,
+    cycle_capacity: ring.cycle_capacity,
+    cycles_used: ring.cycles_used,
+  });
+}
 
 function severity(ring: Ring, lowPercent: number) {
   const state = lifeStatus(ring, lowPercent);

@@ -26,9 +26,6 @@
   .grind-tools > .page-heading > .actions:empty {
     display: none;
   }
-  .grind-tools > .page-heading > .actions:has(> .button:only-child) {
-    margin-inline-start: auto;
-  }
   @container app-header (width < 18rem) {
     .app[data-app="sharpening"] .app-nav > :is(a, button) {
       min-inline-size: 44px;
@@ -555,6 +552,57 @@
   @container list-rows (width < 18rem) {
     .grind-stock .list-rows > ul {
       column-gap: 8px;
+    }
+  }
+}
+
+@layer features {
+  .grind-tools:has(.grind-requests) {
+    container: grind-requests / inline-size;
+  }
+  .grind-requests {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .grind-requests .filter-bar {
+    margin-block-end: 0;
+  }
+  .grind-requests .list-row__meta {
+    display: grid;
+    gap: 4px;
+  }
+  .grind-requests .list-rows .list-row {
+    padding-block: 12px;
+  }
+  .grind-request-hollow {
+    color: var(--ink);
+    font-size: var(--text-md);
+  }
+  .grind-request-count {
+    font-size: var(--text-sm);
+  }
+  .grind-by-hollow .work-facts {
+    padding: 4px var(--space);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+  }
+  .grind-by-hollow .work-facts > div:first-child {
+    border-block-start: none;
+  }
+  .grind-by-hollow .work-facts dd {
+    font: var(--weight-strong) var(--text-md) / 1.25 var(--font-body);
+  }
+  @container grind-requests (width >= 54rem) {
+    .grind-requests[data-groups] {
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+      column-gap: clamp(24px, 3.6cqi, 48px);
+    }
+    .grind-by-hollow > h2 {
+      min-block-size: var(--control-height);
+      display: flex;
+      align-items: center;
     }
   }
 }
