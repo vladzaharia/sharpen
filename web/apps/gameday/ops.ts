@@ -28,6 +28,8 @@ export type Game = GamedaySnapshot & {
   serverClock?: ServerClock;
   /** Device only: the newest revision a save or conflict answer reported; an older poll is not applied. */
   savedRevision?: number;
+  /** Home seeds the cache before the first full single-game read. */
+  fromHome?: boolean;
 };
 export type Today = {
   date: string;
@@ -1192,6 +1194,17 @@ export async function resolveConflict(
     const { base: _base, ...payload } = op.payload as Chained & Payload;
     after = (await deps.queue.enqueue({ ...payload, after })).opId;
   }
+}
+
+/** Both recap and Wrap-up reflect an MVP change waiting to be saved. */
+export function effectiveMvp(game: Game, ops: { payload: object }[]) {
+  let mvpId = game.mvp?.personId ?? null;
+  for (const { payload } of ops) {
+    const op = payload as Payload;
+    if (op.action === "mvp-set" && op.gameId === game.id)
+      mvpId = op.personId ?? null;
+  }
+  return game.people.find((person) => person.id === mvpId);
 }
 
 export const MARK_WORDS: Record<Attendance, string> = {

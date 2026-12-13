@@ -17,8 +17,24 @@ export async function run(h, size) {
     await t.page.goto(url("/g1"));
     const kim = disc(t.page, "Kim Lee");
     await kim.waitFor();
-    await t.page.getByText("Running late", { exact: true }).waitFor();
-    await assertReadable(t.page, ".jersey-disc", "jersey number");
+    await t.page
+      .locator(".roll-row")
+      .getByText("Running late", { exact: true })
+      .waitFor();
+    await assertReadable(
+      t.page,
+      ".gd-roll .jersey-disc",
+      "attendance jersey number",
+    );
+    if (size[0] === "desktop") {
+      await assertReadable(
+        t.page,
+        ".gd-roll-rink .jersey-disc",
+        "lineup jersey number",
+      );
+    } else {
+      assert.ok(!(await t.page.locator(".gd-roll-rink").isVisible()));
+    }
     // The rink test: every disc is a named button of at least 44 px, its state in words.
     for (const name of ["Kim Lee", "Jo Park", "Dana Cruz"]) {
       const box = await disc(t.page, name).boundingBox();

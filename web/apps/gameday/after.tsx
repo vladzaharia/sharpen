@@ -7,7 +7,7 @@ import { useAttendance } from "./attendance";
 import { useHome } from "./data";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
-import { MARK_BADGE, markWord, type Person } from "./ops";
+import { effectiveMvp, MARK_BADGE, markWord, type Person } from "./ops";
 import { Jersey } from "./parts";
 import { Penalties } from "./penalties";
 import { GameSuspensions } from "./player-discipline";
@@ -45,18 +45,7 @@ export function After(props: ScreenProps) {
     value === "none" ? !statusOf(id) : statusOf(id) === value;
   const count = (value: Filter) =>
     ids.filter((id) => matches(id, value)).length;
-  // The award the device sees: the saved one, or the change waiting to be sent.
-  let mvpId = game.mvp?.personId ?? null;
-  for (const { payload } of ops) {
-    const op = payload as {
-      action?: string;
-      gameId?: string;
-      personId?: string | null;
-    };
-    if (op.action === "mvp-set" && op.gameId === game.id)
-      mvpId = op.personId ?? null;
-  }
-  const mvp = game.people.find((person) => person.id === mvpId);
+  const mvp = effectiveMvp(game, ops);
   const candidates = game.people.filter((person) =>
     game.mvpCandidates.includes(person.id),
   );
@@ -202,7 +191,7 @@ export function After(props: ScreenProps) {
           {picker && candidates.length > 0 && (
             <MvpPicker
               rows={candidates}
-              chosen={mvpId}
+              chosen={mvp?.id ?? null}
               onClose={() => setPicker(false)}
               onSave={saveMvp}
             />
@@ -253,7 +242,7 @@ export function After(props: ScreenProps) {
                     value && value !== "here" ? MARK_BADGE[value] : undefined;
                   const by = saved.get(row.person.id)?.by;
                   const note = [
-                    mvpId === row.person.id ? "MVP" : null,
+                    mvp?.id === row.person.id ? "MVP" : null,
                     !value || value === "late" ? row.timing : null,
                     value === "here" ? markWord(value) : null,
                     state?.queued

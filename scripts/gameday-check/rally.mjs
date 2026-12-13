@@ -72,16 +72,34 @@ export async function run(h, size) {
 
     const rollBounds = await board.boundingBox();
     const rinkBounds = await tactics.boundingBox();
+    assert.ok(
+      await tactics.evaluate((rink) =>
+        Boolean(
+          rink.compareDocumentPosition(document.querySelector(".gd-roll")) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+      ),
+      "Lineup leads Roll call in keyboard order",
+    );
     if (rollBounds.y === rinkBounds.y) {
+      assert.ok(
+        rinkBounds.x < rollBounds.x,
+        "Lineup leads Roll call on wide screens",
+      );
       const roster = await board.locator(".player-panel").boundingBox();
       const rink = await tactics.locator(".tactical-rink").boundingBox();
       assert.ok(Math.abs(roster.y - rink.y) < 1, "Roster and rink align");
+    } else {
+      assert.ok(
+        rinkBounds.y < rollBounds.y,
+        "Lineup precedes Roll call on small screens",
+      );
     }
 
     // A line and a pair are actual slots, never inferred from preference.
     assert.equal(await tactics.locator(".rink-slot").count(), 6);
     await tactics
-      .getByRole("button", { name: /Jo Park Right wing, Running late/ })
+      .getByRole("button", { name: /Jo Park Right wing Running late/ })
       .click();
     await p.getByRole("dialog", { name: "Jo Park" }).waitFor();
     await p.keyboard.press("Escape");

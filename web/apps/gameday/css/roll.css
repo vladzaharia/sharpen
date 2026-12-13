@@ -131,6 +131,37 @@
       grid-auto-flow: column;
     }
   }
+  @container play (17rem <= inline-size < 26rem) {
+    .gd-roll-filters:not([data-board]) .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1.9fr 1fr 1fr;
+      inline-size: 100%;
+      gap: 2px;
+    }
+    .gd-roll-filters:not([data-board]) .segmented > .button {
+      flex-direction: column;
+      gap: 0;
+      padding: 4px 1px;
+      font-size: var(--text-xs);
+    }
+  }
+  /* With no primary action, keep Options beside the receipt and the first marks in reach. */
+  @media (20rem <= width < 46rem) {
+    .app[data-app="gameday"]:has(.gd-roll) .app-dock:has(.scan-primary:empty) {
+      flex-wrap: nowrap;
+      gap: var(--space-sm);
+    }
+    .app[data-app="gameday"]:has(.gd-roll)
+      .app-dock
+      .scan-footer:has(.scan-primary:empty) {
+      flex: none;
+      inline-size: auto;
+    }
+    .app[data-app="gameday"]:has(.gd-roll) .app-dock .scan-primary:empty {
+      display: none;
+    }
+  }
+
   .gd-roll .player-panel {
     padding-inline: clamp(4px, 0.55rem, 12px);
   }

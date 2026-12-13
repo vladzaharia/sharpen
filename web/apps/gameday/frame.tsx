@@ -1,5 +1,6 @@
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import {
+  ArrowUpRight,
   BookOpen,
   CalendarDays,
   Compass,
@@ -24,8 +25,9 @@ import {
 } from "../shell";
 import { useGameAlerts } from "./alerts";
 import { type Home, useToday } from "./data";
-import { Dock, type DockLine } from "./dock";
+import { Dock, type DockLine, DockStatus } from "./dock";
 import { useGameActions } from "./game-actions";
+import { GameLinks, gameLink, type RallyBack } from "./game-links";
 import type { Held } from "./gameday";
 import { Hero } from "./hero";
 import type {
@@ -62,8 +64,8 @@ export type ScreenProps = {
   sendInOrder: (payload: RosterPayload | GamePayload) => Promise<unknown>;
   resolve: (conflict: Conflict, replace: boolean) => Promise<void>;
   discard: () => Promise<void>;
-  /** Home: where Back and Change game go. */
-  change: { to: "/apps/gameday"; search: Record<string, string | undefined> };
+  /** The game’s own team on Home or Calendar. */
+  change: RallyBack;
   signIn: string;
   step: GameStep;
   onStep: (step: GameStep) => void;
@@ -101,7 +103,9 @@ export function GameHeader({
       ? "subs"
       : view === "discipline" || view === "add-player"
         ? "players"
-        : view;
+        : back?.to === "/apps/gameday/team/$view"
+          ? back.params.view
+          : view;
   const teamSearch = scopedSearch(search, guild, { team: team?.id });
   return (
     <AppHeader
@@ -124,7 +128,11 @@ export function GameHeader({
                 key={view}
                 to="/apps/gameday/team/$view"
                 params={{ view }}
-                search={teamSearch}
+                search={
+                  current === view && back?.to === "/apps/gameday/team/$view"
+                    ? back.search
+                    : teamSearch
+                }
                 aria-current={current === view ? "page" : undefined}
               >
                 <Icon aria-hidden />
@@ -170,6 +178,7 @@ export function GameHeader({
  */
 export function GameFrame({
   props,
+  information,
   status,
   actions,
   tools,
@@ -180,9 +189,10 @@ export function GameFrame({
   layers,
 }: {
   props: ScreenProps;
+  information?: boolean;
   /** The dock's quiet line, or a receipt with `now`; sync and conflicts take the line over when they must. */
   status?: DockLine;
-  actions: ReactNode;
+  actions?: ReactNode;
   /** Icon buttons beside Options, such as Find player. */
   tools?: ReactNode;
   options?: ReactNode;
@@ -192,15 +202,18 @@ export function GameFrame({
   layers?: ReactNode;
 }) {
   const { game, change, conflicts, resolve, step, onStep } = props;
+  const search = useSearch({ strict: false });
   const gameActions = useGameActions(props);
   const [options, setOptions] = useState(false);
   const [review, setReview] = useState(false);
   const alerts = useGameAlerts(props);
   const label = STEPS.find(({ key }) => key === step)?.label;
+  const sync = { ...props, onReview: () => setReview(true) };
+  const rinkFirst = step === "roll" && Boolean(aside);
   return (
     <AppShell
       app="gameday"
-      title={APP_NAMES.gameday}
+      title={information ? "Game details" : APP_NAMES.gameday}
       label={APP_NAMES.gameday}
       header={
         <GameHeader team={game.team ?? undefined} back={change}>
@@ -208,28 +221,60 @@ export function GameFrame({
         </GameHeader>
       }
       dock={
-        <Dock
-          sync={{ ...props, onReview: () => setReview(true) }}
-          status={status}
-          actions={actions}
-          tools={tools}
-          onOptions={() => setOptions(true)}
-        />
+        !information && (
+          <Dock
+            sync={sync}
+            status={status}
+            actions={actions}
+            tools={tools}
+            onOptions={() => setOptions(true)}
+          />
+        )
       }
     >
       <AppPage className="gd-page">
-        <Hero game={game} />
+        <Hero game={game} showEnd={information} />
         <div className="app-content gd-work">
-          {priority}
-          <div className="gd-rail">
-            <Steps step={step} onStep={onStep} game={game} />
-          </div>
-          <div className="gd-frame" data-aside={aside ? "" : undefined}>
-            <section className="gd-main" id={STEP_PANEL_ID} aria-label={label}>
+          {information ? (
+            <>
+              <GameLinks props={props} onOptions={() => setOptions(true)} />
+              <DockStatus home sync={sync} />
+              {priority}
               {children}
-            </section>
-            {aside && <aside className="gd-aside">{aside}</aside>}
-          </div>
+            </>
+          ) : (
+            <>
+              <div className="gd-rail">
+                <Link
+                  className="gd-details-link"
+                  {...gameLink(search, props.guild, game, "game")}
+                >
+                  Game details <ArrowUpRight size={16} aria-hidden />
+                </Link>
+                <Steps step={step} onStep={onStep} game={game} />
+              </div>
+              {priority}
+              <div
+                className="gd-frame"
+                data-aside={aside ? "" : undefined}
+                data-board={rinkFirst || undefined}
+              >
+                {rinkFirst && (
+                  <aside className="gd-aside gd-roll-rink">{aside}</aside>
+                )}
+                <section
+                  className="gd-main"
+                  id={STEP_PANEL_ID}
+                  aria-label={label}
+                >
+                  {children}
+                </section>
+                {!rinkFirst && aside && (
+                  <aside className="gd-aside">{aside}</aside>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </AppPage>
       {options && (

@@ -44,6 +44,8 @@ import { AnywayDialog, anywayOf } from "./anyway";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
 import type { ScreenProps } from "./frame";
+import { GameInformation } from "./game-information";
+import { gameBack, gameLink } from "./game-links";
 import { Home, HomeFrame, ListFailure, Page, refusal, ToHome } from "./home";
 import { Lineup } from "./lineup";
 import {
@@ -211,10 +213,7 @@ function GameScreen({ id }: { id: string }) {
   const query = useGameRead(guild, id, online);
   const game = query.data;
   const denied = deniedBy(query.error);
-  const exit = {
-    to: "/apps/gameday",
-    search: scopedSearch(search, guild, { team: game?.teamId }),
-  } as const;
+  const exit = gameBack(search, guild, denied ? undefined : game?.teamId);
 
   if (!game || gameScreen(game, query.error) !== "game") {
     const error =
@@ -291,11 +290,12 @@ export function OpenGame({
       clearToasts();
       void navigate({
         to: ".",
-        search: (before: Record<string, unknown>) => ({ ...before, tab: next }),
+        search: (before: typeof search) =>
+          gameLink(before, guild, { id, teamId: game.teamId }, next).search,
         replace: true,
       } as never);
     },
-    [navigate],
+    [navigate, guild, id, game.teamId],
   );
   const {
     game: {
@@ -463,7 +463,13 @@ export function OpenGame({
     onStep: setStep,
   };
   const Screen =
-    step === "lineup" ? Lineup : step === "roll" ? RollCall : After;
+    asked === "game"
+      ? GameInformation
+      : step === "lineup"
+        ? Lineup
+        : step === "roll"
+          ? RollCall
+          : After;
   return (
     <>
       {renderHome ? renderHome(props) : <Screen {...props} />}

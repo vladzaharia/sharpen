@@ -11,12 +11,12 @@ import {
   IconButton,
   Sheet,
 } from "../../ui";
-import { scopedSearch } from "../../workspace";
 import { useAttendance } from "./attendance";
 import { type DockLine, DockStatus } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { useGameActions } from "./game-actions";
 import { GameChanges } from "./game-changes";
+import { gameLink } from "./game-links";
 import {
   type effectiveMarks,
   type Game,
@@ -259,10 +259,8 @@ export function RollCall(props: ScreenProps) {
         <h2>
           {props.home ? (
             <Link
-              to="/apps/gameday/$gameId"
-              params={{ gameId: game.id }}
               aria-label="Open roll call"
-              search={scopedSearch(search, guild, { tab: "roll" })}
+              {...gameLink(search, guild, game, "roll", false)}
             >
               Roll call <ArrowUpRight size={18} aria-hidden />
             </Link>
@@ -311,7 +309,7 @@ export function RollCall(props: ScreenProps) {
             )}
           </div>
         </fieldset>
-        {props.home && finder}
+        {finder}
       </div>
       {ids.length === 0 ? (
         <Empty
@@ -374,7 +372,6 @@ export function RollCall(props: ScreenProps) {
       actions={actions}
       priority={!closed && <GameChanges props={props} />}
       aside={!closed && game.roster && <RinkPanel props={props} />}
-      tools={finder}
       options={
         !closed && (
           <Button

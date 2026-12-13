@@ -65,6 +65,7 @@ export function useHome(guild: string, team: string | undefined, poll = false) {
         client.setQueryData<Game>(gameKey(guild, today.id), (before) => {
           const next = {
             ...today,
+            fromHome: true,
             csrf,
             timeZone,
             viewer,
@@ -168,7 +169,7 @@ export function useGameRead(
         // The Home cache lacks the extra fields in a direct game read.
         values: {
           id,
-          ...(asked?.information ? { since: asked.revision } : {}),
+          ...(asked && !asked.fromHome ? { since: asked.revision } : {}),
         },
         signal,
       });

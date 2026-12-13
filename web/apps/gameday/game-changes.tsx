@@ -8,6 +8,7 @@ import { serverNowMs } from "../../session-clock";
 import { Button, Pending, Sheet } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import type { ScreenProps } from "./frame";
+import { gameLink } from "./game-links";
 import { moveOp } from "./lineup-model";
 import type { Game } from "./ops";
 import { askingNow, askWindow, useAskClock } from "./sub-parts";
@@ -77,12 +78,7 @@ function Review({ game }: { game: Game }) {
   return (
     <Link
       className="button button--secondary"
-      to="/apps/gameday/$gameId"
-      params={{ gameId: game.id }}
-      search={scopedSearch(search, game.guildId, {
-        team: game.teamId,
-        tab: "lineup",
-      })}
+      {...gameLink(search, game.guildId, game, "lineup")}
     >
       Review lineup <ArrowRight size={18} aria-hidden />
     </Link>

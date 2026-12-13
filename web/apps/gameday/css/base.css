@@ -418,6 +418,14 @@
     .gd-frame[data-aside]:not(:has(> .gd-aside:empty)) {
       grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     }
+    .gd-frame[data-board]:not(:has(> .gd-aside:empty)) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    }
+  }
+  @container rally (inline-size < 62rem) {
+    .gd-roll-rink {
+      display: none;
+    }
   }
   .gd-title,
   .gd-day-open,

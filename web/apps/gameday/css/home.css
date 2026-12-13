@@ -9,7 +9,7 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    padding: 14px clamp(14px, 2dvw, 24px);
+    padding: 12px clamp(12px, 2dvw, 18px);
     gap: var(--space);
   }
   .gd-decision + .gd-decision {
@@ -33,26 +33,51 @@
   }
   .gd-decision h2 {
     margin: 0;
-    font-size: clamp(1.375rem, 1.25rem + 0.6dvw, 1.625rem);
+    font-size: var(--text-xl);
   }
   .gd-decision span {
-    font-size: var(--text-action);
+    font-size: var(--text-sm);
     color: var(--muted);
+  }
+  .gd-decision > div > span {
+    display: block;
+    text-wrap: balance;
   }
   .gd-decision > .button {
     min-inline-size: 11rem;
   }
   @container rally (inline-size < 38rem) {
     .gd-decision {
-      grid-template-columns: auto minmax(0, 1fr);
-      gap: 12px;
+      gap: var(--space-sm);
+    }
+    .gd-decision > svg {
+      inline-size: 20px;
     }
     .gd-decision > .button {
       min-inline-size: 0;
-      grid-column: 1 / -1;
+      max-inline-size: 8.25rem;
+      font-size: var(--text-sm);
+      padding-inline: 10px;
+    }
+    .gd-decision h2 {
+      font-size: var(--text-lg);
     }
     .gd-decision span {
-      font-size: var(--text-sm);
+      font-size: var(--text-xs);
+    }
+  }
+  @container rally (inline-size < 22rem) {
+    .gd-decision > .button svg {
+      display: none;
+    }
+  }
+  @container rally (inline-size < 19rem) {
+    .gd-decision {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .gd-decision > .button {
+      max-inline-size: none;
+      grid-column: 1 / -1;
     }
   }
   .gd-lineup {

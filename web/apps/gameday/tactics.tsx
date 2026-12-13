@@ -5,8 +5,8 @@ import { slotKind } from "../../../src/team/lineup-slots";
 import { type RinkSlot, rinkLines, TacticalRink } from "../../brand";
 import { plural } from "../../team/format";
 import { Button } from "../../ui";
-import { scopedSearch } from "../../workspace";
 import type { ScreenProps } from "./frame";
+import { gameLink } from "./game-links";
 import { FillSlot, PlayerSheet } from "./lineup";
 import {
   effectiveAnswers,
@@ -56,17 +56,34 @@ export function Tactics({
       },
     ];
   });
-  if (!slots.length) return null;
+  const focus = !props.home && props.step === "lineup";
+  if (!slots.length && !props.home) return null;
   const roster = game.roster;
+  const count = plural(skaters.filter((row) => row.personId).length, "skater");
   return (
     <section className="gd-lineup" aria-labelledby="tactics-title">
       <header className="gd-title">
-        <h2 id="tactics-title">
-          {props.step === "lineup" && !props.home ? "On the ice" : "Lineup"}
-        </h2>
-        <span>
-          {plural(skaters.filter((row) => row.personId).length, "skater")}
-        </span>
+        <h2 id="tactics-title">{focus ? "On the ice" : "Lineup"}</h2>
+        {focus ? (
+          <span>{count}</span>
+        ) : (
+          <Link
+            className="gd-full-lineup"
+            data-tour={props.home ? "gd-step-lineup" : undefined}
+            {...gameLink(
+              search,
+              guild,
+              game,
+              "lineup",
+              !props.home && search.origin === "schedule",
+            )}
+          >
+            {props.home && props.step === "lineup"
+              ? "Open lineup"
+              : "Full lineup"}
+            <ArrowUpRight aria-hidden size={17} />
+          </Link>
+        )}
       </header>
       {options.length > 1 && (
         <fieldset className="filter-chips gd-lines">
@@ -84,24 +101,20 @@ export function Tactics({
           </div>
         </fieldset>
       )}
-      <TacticalRink slots={slots} />
-      {(props.home || props.step !== "lineup") && (
+      {slots.length > 0 && <TacticalRink slots={slots} />}
+      {!focus && (
         <footer>
           <span>
-            {roster?.state === "published"
-              ? roster.staged
-                ? `Published · ${plural(roster.staged, "change")}`
-                : "Published"
-              : "Draft"}
+            {!roster
+              ? "No lineup yet"
+              : roster.state === "published"
+                ? "Published"
+                : "Draft"}
+            {roster && ` · ${count}`}
           </span>
-          <Link
-            className="button button--quiet"
-            to="/apps/gameday/$gameId"
-            params={{ gameId: game.id }}
-            search={scopedSearch(search, guild, { tab: "lineup" })}
-          >
-            Full lineup <ArrowUpRight aria-hidden size={17} />
-          </Link>
+          {roster?.staged ? (
+            <span>{plural(roster.staged, "change")}</span>
+          ) : null}
         </footer>
       )}
     </section>

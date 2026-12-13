@@ -120,7 +120,12 @@ export async function run(h, size) {
       .locator(".gd-decision")
       .getByText(/^Dana Cruz ·/)
       .waitFor();
-    await p.getByText("15 minutes late", { exact: true }).waitFor();
+    for (const area of [".gd-lineup", ".roll-row"]) {
+      await p
+        .locator(area)
+        .getByText("15 minutes late", { exact: true })
+        .waitFor();
+    }
     const decision = p.locator(".gd-decision");
     await decision.getByText("4 eligible", { exact: true }).waitFor();
     await decision.getByText("Dana Cruz · 8 minutes left to ask").waitFor();
