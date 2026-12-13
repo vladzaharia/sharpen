@@ -11,11 +11,8 @@ export const queryClient = new QueryClient({
     onError(error, query) {
       // A network failure after a denial must not revive the last good read.
       // Preserve the error and observers so recovery remains an explicit retry.
-      if (
-        query.queryKey[0] === "workshop" &&
-        query.state.data !== undefined &&
-        accessLost(error)
-      ) {
+      // Also applies to memberships and platform pages outside a workshop.
+      if (query.state.data !== undefined && accessLost(error)) {
         query.setState({ data: undefined, dataUpdatedAt: 0 });
       }
     },

@@ -1,3 +1,4 @@
+import { appDocument } from "./app-install";
 import {
   type LoginSession,
   loginSession,
@@ -102,7 +103,7 @@ export async function platformRoute(
   if (!session) return null;
   if (page)
     return request.method === "GET" && PAGE.test(url.pathname)
-      ? env.ASSETS.fetch(new Request(new URL("/index.html", url)))
+      ? appDocument(env, url, "dashboard")
       : null;
   const directory = env.WORKSHOPS.getByName("member-directory");
   if (request.method === "GET") {
