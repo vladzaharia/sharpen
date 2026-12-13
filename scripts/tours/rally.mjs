@@ -300,6 +300,19 @@ export async function rally({
       await next();
       await cue("gd-roll-status", "3 of 3");
       await uncovered("gd-roll-status");
+      const clearance = await target(page, "gd-roll-status").evaluate((el) => {
+        const name = el.closest(".roll-row").querySelector(".roll-name");
+        const ring = document.querySelector(".tour-spot");
+        return (
+          name.getBoundingClientRect().left -
+          ring.getBoundingClientRect().right -
+          Number.parseFloat(getComputedStyle(ring).outlineWidth)
+        );
+      });
+      assert.ok(
+        clearance >= 4,
+        "The jersey highlight crowds the player’s name.",
+      );
       if (tab) await shot("mark-tab");
       assert.equal(
         await target(page, "gd-roll-status").getAttribute("aria-label"),
