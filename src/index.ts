@@ -73,6 +73,7 @@ import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
+import { GUIDE_MEDIA, guideMedia } from "./guide-media";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
   type HostRole,
@@ -371,13 +372,22 @@ export function hostRedirect(request: Request, url: URL): Response | null {
   );
 }
 async function route(
-  request: Request,
+  incoming: Request,
   env: Env,
   ctx: ExecutionContext,
 ): Promise<Response> {
-  const url = new URL(request.url);
+  const url = new URL(incoming.url);
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
+  if (
+    (incoming.method === "GET" || incoming.method === "HEAD") &&
+    GUIDE_MEDIA.includes(url.pathname)
+  )
+    return guideMedia(incoming, env.ASSETS);
+  const request =
+    incoming.method === "HEAD" && url.pathname !== HANDOFF_PATH
+      ? new Request(incoming, { method: "GET" })
+      : incoming;
   // The go root, the home root and /go all run the one routing rule; ?from=app always shows My apps.
   if (
     request.method === "GET" &&
@@ -1157,13 +1167,7 @@ export default {
     const head = request.method === "HEAD";
     let response: Response;
     try {
-      response = await route(
-        head && url.pathname !== HANDOFF_PATH
-          ? new Request(request, { method: "GET" })
-          : request,
-        env,
-        ctx,
-      );
+      response = await route(request, env, ctx);
     } catch (error) {
       // RPC errors preserve the message but not always the original prototype.
       const input =
