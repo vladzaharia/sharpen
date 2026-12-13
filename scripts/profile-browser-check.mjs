@@ -469,6 +469,10 @@ const teamMembers = [
     reason: "role",
   }),
 ];
+const appealDeadline = "2026-12-14";
+const appealDay = Temporal.PlainDate.from(appealDeadline).toZonedDateTime(
+  "America/Los_Angeles",
+);
 const disciplineFixture = {
   teamId: "t1",
   manager: true,
@@ -488,7 +492,7 @@ const disciplineFixture = {
       edited: [],
       note: "",
       appealSentOn: null,
-      appealDeadline: "2026-12-14",
+      appealDeadline,
       appealable: true,
       liftReason: null,
       version: 2,
@@ -592,7 +596,7 @@ const ownDisciplineFixture = {
       version: 2,
       teamName: "Fog Hawks",
       left: 2,
-      appealDeadline: "2026-12-14",
+      appealDeadline,
       appealSentOn: null,
       appealable: true,
     },
@@ -1110,6 +1114,10 @@ try {
       }
     };
     const profileRequests = [];
+    const appealClock = {
+      now: appealDay.epochMilliseconds / 1000,
+      timeZone: appealDay.timeZoneId,
+    };
     let profileFixture = structuredClone(profile);
     const loadedRing = { id: "radius-5_8", generation: 2, remaining: 135 };
     const inventory = structuredClone(labels);
@@ -1365,6 +1373,7 @@ try {
         return route.fulfill({
           json: {
             ...common,
+            ...appealClock,
             profile:
               [jordan, sam].find(
                 (p) => p.discord_id === u.searchParams.get("id"),
@@ -1826,7 +1835,9 @@ try {
         });
       if (u.pathname === "/api/team/discipline") {
         assert.equal(u.searchParams.get("team"), team.id);
-        return route.fulfill({ json: { ...disciplineFixture, guildId } });
+        return route.fulfill({
+          json: { ...disciplineFixture, ...appealClock, guildId },
+        });
       }
       if (u.pathname === "/api/team/team") {
         assert.equal(u.searchParams.get("id"), team.id);
@@ -6007,6 +6018,53 @@ try {
       .waitFor();
     assert.equal(await page.locator(".game-hero").count(), 0);
     managerSettings = false;
+    // The device is already on Dec 15. The club has one second left on Dec 14.
+    const midnight = appealDay.add({ days: 1 }).epochMilliseconds;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setTimezoneOverride", {
+      timezoneId: "America/New_York",
+    });
+    teamsOn = true;
+    operator = true;
+    for (const self of [true, false]) {
+      teamsManager = !self;
+      appealClock.now = midnight / 1000 - 1;
+      await page.clock.setFixedTime(midnight);
+      const path = self ? "/profiles" : `/teams/${team.id}`;
+      await page.goto(`${origin}${path}?guild=${guildId}`);
+      if (self) await (await officeLink(page, "My profile")).click();
+      const list = page.getByRole("list", {
+        name: self ? "Suspensions" : "Discipline",
+      });
+      await list.getByText("Appeal by Dec 14").waitFor();
+      await list.scrollIntoViewIfNeeded();
+      const view = self
+        ? list
+        : page.getByRole("dialog", { name: "Grace Liu" });
+      if (!self) {
+        await list.getByRole("button", { name: "Grace Liu" }).click();
+        await view.getByText("Appeal by Dec 14").waitFor();
+      }
+      appealClock.now++;
+      await page.clock.setFixedTime(midnight + 1000);
+      await page.evaluate(() =>
+        document.dispatchEvent(new Event("visibilitychange")),
+      );
+      const passed = "Appeal deadline passed Dec 14";
+      await view.getByText(passed).waitFor();
+      assert.ok(
+        await view.getByRole("button", { name: "Appeal sent" }).isEnabled(),
+      );
+      await screenshot(
+        self ? "profile-appeal-passed" : "team-appeal-sheet-passed",
+      );
+      if (!self) {
+        await view.getByRole("button", { name: "Close" }).click();
+        await list.getByText(passed).waitFor();
+        await screenshot("team-appeal-passed");
+      }
+    }
+    teamsOn = false;
     await page.close();
   }
   assert.deepEqual(errors, []);
