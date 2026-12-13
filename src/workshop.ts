@@ -216,6 +216,7 @@ import {
   renderPanel,
   richMessage,
   ringMessage,
+  ringTarget,
   sessionModal,
   statisticsMessage,
   usageModal,
@@ -5769,12 +5770,10 @@ export class Workshop extends DurableObject<Env> {
         );
       if (i.type === 3 && action === "usage")
         return usageModal(stock, this.settings().cyclesPerBlade, ring.id);
-      if (i.type === 3 && action === "remaining") {
-        const epoch = Number(ringAction[4] ?? 0);
+      const epoch = Number(ringAction[4] ?? 0);
+      if (i.type === 3 && (action === "replace" || action === "remaining")) {
         this.checkAdjustmentEpoch(epoch);
-        return remainingModal(ring, epoch);
-      }
-      if (i.type === 3 && action === "replace")
+        if (action === "remaining") return remainingModal(ring, epoch);
         return privateMessage(
           richMessage(
             "Replace this ring?",
@@ -5787,7 +5786,7 @@ export class Workshop extends DurableObject<Env> {
                     type: 2,
                     style: 4,
                     label: "Confirm new ring",
-                    custom_id: `hollows:replace-confirm:${ring.id}:${ring.generation}`,
+                    custom_id: `hollows:replace-confirm:${ringTarget(ring, epoch)}`,
                   },
                 ],
               },
@@ -5795,6 +5794,7 @@ export class Workshop extends DurableObject<Env> {
             [{ url: hollowImage(ring.id), description: hollowLabel(ring.id) }],
           ),
         );
+      }
       if (i.type === 5 && action === "remaining-submit") {
         this.adjustRing(
           ring.id,
@@ -5802,10 +5802,10 @@ export class Workshop extends DurableObject<Env> {
           actor.id,
           i.id,
           Number(ringAction[3]),
-          Number(ringAction[4] ?? 0),
+          epoch,
         );
       } else if (i.type === 3 && action === "replace-confirm") {
-        this.replaceRing(ring.id, actor.id, ring.generation);
+        this.replaceRing(ring.id, actor.id, ring.generation, epoch);
       } else if (i.type === 3 && action === "toggle") {
         this.setInventory(
           stock
@@ -7095,14 +7095,13 @@ export class Workshop extends DurableObject<Env> {
   private replaceRing(
     hollow: string,
     actorId: string,
-    expectedGeneration?: number,
+    expectedGeneration: number,
+    equipmentEpoch: unknown,
   ): void {
+    this.checkAdjustmentEpoch(equipmentEpoch);
     const ring = this.stock().find((h) => h.id === hollow);
     if (!ring) throw new InputError("Unknown hollow.");
-    if (
-      expectedGeneration !== undefined &&
-      ring.generation !== expectedGeneration
-    )
+    if (ring.generation !== expectedGeneration)
       throw new InputError(
         "The ring was already replaced. Refresh the dashboard.",
       );
@@ -8575,6 +8574,7 @@ export class Workshop extends DurableObject<Env> {
         String(payload.hollow),
         actor.id,
         Number(payload.generation),
+        payload.equipmentEpoch,
       );
     else if (payload.action === "ring-remaining")
       this.adjustRing(
