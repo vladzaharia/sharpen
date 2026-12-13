@@ -13,6 +13,7 @@ import {
   type Answer,
   AnswersClosedError,
   answerOf,
+  lastGoalieOut,
   NotOnTeamError,
 } from "./availability";
 import { IssuesError } from "./eligibility";
@@ -379,6 +380,8 @@ function alertOp(
   const placement = alert.kind === "late-in" || alert.kind === "late-out";
   if (action === "alert-claim") {
     if (placement && !lateOf(core, alert)) return taken();
+    if (alert.kind === "goalie-out" && !lastGoalieOut(sql, game))
+      return taken();
     const claim = claimAlert(core, alertId, caller.personId, now);
     const after = alertById(core, alertId) ?? alert;
     return {
