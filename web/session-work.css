@@ -538,11 +538,6 @@
   /* In short landscape the date and action sit beside the session, clear
      of both pinned bars. Very narrow text columns stack in reading order. */
   @media (orientation: landscape) and (max-height: 28rem) {
-    .app[data-app="sharpening"] .app-nav > :is(a, button) {
-      min-inline-size: 44px;
-      min-block-size: var(--control-height);
-      flex-direction: row;
-    }
     .grind-next {
       padding-inline: var(--space-sm);
     }
