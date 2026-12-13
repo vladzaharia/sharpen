@@ -292,8 +292,13 @@ async function verifySection(
 export function hostRedirect(request: Request, url: URL): Response | null {
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
-  if (request.method !== "GET" || hostMode(url.hostname) === "single")
-    return null;
+  if (request.method !== "GET") return null;
+  const path = internalPath(url);
+  if (/^\/docs\/reference\/words\/*$/.test(path)) {
+    const target = publicUrl(`/docs${url.search}`, url.origin);
+    return Response.redirect(new URL(target, url.origin).href, 301);
+  }
+  if (hostMode(url.hostname) === "single") return null;
   if (ownerOf(url.pathname) === "docs") {
     const target = publicUrl(
       url.pathname.replace(/\/+$/, "") + url.search,
@@ -327,7 +332,6 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     (role === "home" && url.pathname === "/apps")
   )
     return here("/", 301);
-  const path = internalPath(url);
   if (path === "/go") return null;
   const owner = ownerOf(path + url.search);
   const page = path === "/apps" || owner === "admin" || dashboardPage(path);

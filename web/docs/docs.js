@@ -21,17 +21,22 @@
         ),
       );
     }
+    const normalize = (value) =>
+      value
+        .toLowerCase()
+        .replace(/[\s\p{Dash_Punctuation}]+/gu, " ")
+        .trim();
     let appliedQuery = "";
     const filter = () => {
-      const query = search.value.toLowerCase().trim();
+      const query = normalize(search.value);
       if (query === appliedQuery) return;
       appliedQuery = query;
       let found = 0;
       for (const group of groups) {
         const matches = (link) =>
-          `${group.dataset.name} ${link.textContent}`
-            .toLowerCase()
-            .includes(query);
+          normalize(
+            `${group.dataset.name} ${link.textContent}, ${link.dataset.aliases ?? ""}`,
+          ).includes(query);
         const button = group.querySelector("button");
         if (!button) {
           group.hidden = !matches(group);

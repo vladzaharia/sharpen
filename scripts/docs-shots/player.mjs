@@ -1,4 +1,6 @@
-import { button, dialog, focus, scene } from "./player-club.mjs";
+import { dismissals, gameNotice } from "../game-notice-check.mjs";
+import { guildId, origin } from "./common.mjs";
+import { button, dialog, focus, notice, scene } from "./player-club.mjs";
 
 const sheet = { selector: "[role=dialog]", pad: 0 };
 
@@ -99,6 +101,26 @@ export async function run(browser, kinds) {
       },
     );
     if (kind !== "phone") continue;
+    await open(
+      ["announcement"],
+      "/games/o3",
+      { unread: true },
+      async (page, shot) => {
+        await dismissals(page, origin, { guildId, csrf: "csrf" });
+        const popup = gameNotice(page);
+        await popup.shows(notice.text);
+        await shot("announcement");
+        await Promise.all([
+          page.waitForResponse(`${origin}/api/announcements/dismiss*`),
+          popup.dismiss.click(),
+        ]);
+        await popup.region.waitFor({ state: "hidden" });
+        await page
+          .locator(".game-announcement")
+          .getByText(notice.text)
+          .waitFor();
+      },
+    );
     await open(["games", "skip"], "/games", {}, async (page, shot) => {
       await button(page, "Skip games").waitFor();
       await shot(

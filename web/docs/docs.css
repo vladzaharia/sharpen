@@ -293,7 +293,6 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
 .prose > :not(:first-child):is(h2,h3) { margin-block-start: 24px; }
 .prose > h2:not(:first-child) { border-block-start: 1px solid var(--line); padding-block-start: 24px; margin-block-start: 32px; }
 .prose a { color: var(--accent); }
-.prose a.term { color: inherit; text-decoration: underline dotted var(--muted); }
 .prose ul:not([class]) { padding-inline-start: 1.25em; }
 .prose ul:not([class]) li + li { margin-block-start: 6px; }
 .prose .emo { display: inline-block; inline-size: 1.375em; block-size: 1.375em; vertical-align: -0.3em; }
@@ -433,7 +432,7 @@ html:not([data-guides]) .code { padding-inline-end: 8px; }
 .pt .ic { inline-size: 18px; block-size: 18px; }
 
 @media (hover: hover) {
-  :is(.pager a, .foot a, .directory a, .prose a.term):hover { color: var(--accent); }
+  :is(.pager a, .foot a, .directory a):hover { color: var(--accent); }
   .side a:hover { background: var(--raised); }
   .toc li a:hover { color: var(--ink); }
   .zoom:hover img { border-color: var(--muted); }
