@@ -128,6 +128,13 @@ function keepBookmark(root: HTMLElement) {
     observer.disconnect();
     events.abort();
   };
+  const moved = () => {
+    if (scrollY === position) return false;
+    // A shorter page can clamp the old position to its new end before
+    // ResizeObserver runs. Any other scroll belongs to the reader.
+    const end = document.documentElement.scrollHeight - innerHeight;
+    return position <= end || Math.abs(scrollY - end) > 1;
+  };
   const observer = new ResizeObserver(() => {
     if (!target?.matches(":target")) return stop();
     const next = target.getBoundingClientRect().top;
@@ -136,20 +143,24 @@ function keepBookmark(root: HTMLElement) {
     const edge =
       document.querySelector(".top")?.getBoundingClientRect().bottom ?? 0;
     if (next < edge || next >= innerHeight) {
-      // The reader can also leave via a scrollbar or assistive technology.
-      if (scrollY !== position) return stop();
+      if (moved()) return stop();
       target.scrollIntoView({ behavior: "instant" });
     }
     position = scrollY;
   });
   // In WebKit, pageshow can run between the grid reflow and the browser's
   // final fragment scroll. Wait for the heading to arrive before tracking it.
-  const arrive = () => {
+  const track = () => {
+    if (target) {
+      // A scrollbar or assistive technology can reach the old end before
+      // a later reflow makes it indistinguishable from clamping.
+      if (moved()) stop();
+      return;
+    }
     const heading = root.querySelector(":target");
     if (!heading) return;
     const top = heading.getBoundingClientRect().top;
     if (top < 0 || top >= innerHeight) return;
-    removeEventListener("scroll", arrive);
     target = heading;
     position = scrollY;
     observer.observe(root);
@@ -157,8 +168,8 @@ function keepBookmark(root: HTMLElement) {
   addEventListener(
     "pageshow",
     () => {
-      addEventListener("scroll", arrive, { signal: events.signal });
-      arrive();
+      addEventListener("scroll", track, { signal: events.signal });
+      track();
     },
     { once: true, signal: events.signal },
   );
