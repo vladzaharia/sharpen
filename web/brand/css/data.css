@@ -2,6 +2,12 @@
 
 @font-face {
   font-family: "Sharpen Clock";
+  src: url("/fonts/sharpen-clock-blade.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sharpen Clock Plain";
   src: url("/fonts/sharpen-clock.woff2") format("woff2");
   font-display: swap;
 }
@@ -30,12 +36,19 @@
     font:
       400 min(var(--reading, clamp(2rem, 1rem + 12cqi, 3.25rem)), 23vi) / 1
       "Sharpen Clock",
+      "Sharpen Clock Plain",
       var(--font-display);
     letter-spacing: normal;
     word-spacing: normal;
     font-variant-numeric: tabular-nums;
     color: inherit;
     white-space: nowrap;
+  }
+  /* Forced colors can suppress color fonts. Keep the same glyph advances. */
+  @media print, (forced-colors: active) {
+    .nr-seg {
+      font-family: "Sharpen Clock Plain", var(--font-display);
+    }
   }
   .nr-seg--compact {
     --reading: 2rem;
