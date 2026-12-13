@@ -1,5 +1,6 @@
 <?xml version="1.0"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 480">
+  <title>Hockey sweater front, back and player numbers</title>
   <defs>
     <g id="sleeve">
       <path d="M157 87 99 105Q81 110 76 145L47 233 13 355Q9 370 14 378L5 408 77 432 85 404 98 375 119 305 152 228Z" fill="var(--sweater-fabric, #252a30)" stroke="#080a0d" stroke-width="2"/>
