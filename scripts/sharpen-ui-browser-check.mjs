@@ -10,9 +10,10 @@ import { check as display } from "./sharpen-ui/display.mjs";
 import { check as hockey } from "./sharpen-ui/hockey.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
 import { check as navigation } from "./sharpen-ui/navigation.mjs";
+import { check as overlays } from "./sharpen-ui/overlays.mjs";
 import { button, checkLayout, focused } from "./sharpen-ui/shared.mjs";
 
-const checks = { inputs, display, navigation, hockey };
+const checks = { inputs, navigation, overlays, display, hockey };
 const requested = new Set(process.argv.slice(2));
 for (const key of requested)
   assert(

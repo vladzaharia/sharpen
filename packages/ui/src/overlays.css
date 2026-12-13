@@ -1,0 +1,135 @@
+@layer features {
+  .ui-context-row {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) auto;
+    align-items: center;
+    justify-content: start;
+    gap: var(--space-sm);
+  }
+
+  .ui-context-target,
+  .ui-sidebar-main {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-menubar,
+  .ui-jump-list {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    gap: var(--space-xs);
+  }
+  .ui-menubar[aria-orientation="vertical"] {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ui-menubar > .button {
+    padding-inline: var(--space-sm);
+  }
+  .ui-jump-list > .button {
+    padding-inline: var(--space-xs);
+  }
+  .ui-jump-list > [aria-current] {
+    background: var(--selected);
+    color: var(--accent);
+    text-decoration: underline;
+  }
+
+  .ui-show-more[open] > summary .ui-more-label,
+  .ui-show-more:not([open]) > summary .ui-less-label {
+    display: none;
+  }
+
+  .ui-floating-panel {
+    position: sticky;
+    inset-block-end: max(var(--space-sm), env(safe-area-inset-bottom));
+    align-self: flex-end;
+    justify-self: end;
+    max-inline-size: 100%;
+  }
+  .ui-panel-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+
+  .ui-scroll-area {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    gap: var(--space-sm);
+  }
+  .ui-scroll-frame {
+    position: relative;
+    min-inline-size: 0;
+  }
+  .ui-scroll-viewport {
+    max-block-size: min(50dvh, 18rem);
+    scroll-padding-block: var(--space-sm);
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+  .ui-scroll-viewport:focus-visible {
+    outline-offset: -2px;
+  }
+  .ui-scroll-content {
+    padding: var(--space-sm);
+    overflow-wrap: anywhere;
+  }
+  /* Overlay only the edge with more content. Never capture a pointer. */
+  .ui-scroll-frame[data-overflow-y-start]::before,
+  .ui-scroll-frame[data-overflow-y-end]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    block-size: 1px;
+    background: var(--line-strong);
+    z-index: 1;
+    pointer-events: none;
+  }
+  .ui-scroll-frame[data-overflow-y-start]::before {
+    inset-block-start: 0;
+    box-shadow: 0 2px 4px var(--scrim);
+  }
+  .ui-scroll-frame[data-overflow-y-end]::after {
+    inset-block-end: 0;
+    box-shadow: 0 -2px 4px var(--scrim);
+  }
+  @media (forced-colors: active) {
+    .ui-scroll-frame::before,
+    .ui-scroll-frame::after {
+      border-block-start: 1px solid CanvasText;
+    }
+  }
+
+  .ui-sidebar {
+    container: ui-sidebar / inline-size;
+    min-inline-size: 0;
+  }
+  .ui-sidebar-layout {
+    --ui-drawer: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space);
+  }
+  @media (min-width: 601px) {
+    .ui-sidebar-sheet {
+      inline-size: min(100%, 24rem);
+      block-size: 100%;
+    }
+  }
+  @container ui-sidebar (min-width: 34rem) {
+    .ui-sidebar-layout {
+      --ui-drawer: 0;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+    .ui-sidebar-layout > :first-child {
+      border-inline-end: 1px solid var(--line);
+      padding-inline-end: var(--space);
+    }
+  }
+}

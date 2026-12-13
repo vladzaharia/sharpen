@@ -3,6 +3,7 @@ import { examples as display } from "./groups/display.ts";
 import { examples as hockey } from "./groups/hockey.ts";
 import { examples as inputs } from "./groups/inputs.ts";
 import { examples as navigation } from "./groups/navigation.ts";
+import { examples as overlays } from "./groups/overlays.ts";
 import { examples as setup } from "./setup.ts";
 
 type PublicName = keyof typeof import("@sharpen/ui");
@@ -42,6 +43,7 @@ export const hasRootBookmark = ({ id }: Example) => original.has(id);
 export const groups = [
   { key: "inputs", title: "Actions and inputs", examples: inputs },
   { key: "navigation", title: "Navigation and overlays", examples: navigation },
+  { key: "overlays", title: "Menus and panels", examples: overlays },
   { key: "display", title: "Layout and feedback", examples: display },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;

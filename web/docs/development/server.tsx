@@ -6,6 +6,7 @@ import { previews as display } from "./groups/display-previews";
 import { previews as hockey } from "./groups/hockey-previews";
 import { previews as inputs } from "./groups/inputs-previews";
 import { previews as navigation } from "./groups/navigation-previews";
+import { previews as overlays } from "./groups/overlays-previews";
 import { Guide } from "./guide";
 import { previews as setup } from "./setup";
 
@@ -19,7 +20,7 @@ type DirectoryLinks = Record<
   { name: string; path: string }[]
 >;
 
-const galleries = { setup, inputs, navigation, display, hockey };
+const galleries = { setup, inputs, navigation, overlays, display, hockey };
 export const publicNames = Object.keys(ui);
 
 function Directory({
