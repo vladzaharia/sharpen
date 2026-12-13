@@ -134,6 +134,17 @@ describe("the routing rule", () => {
       expect(await where(at(host, "/"), cookie), host).toBe(
         `https://stride.sharpen.here/?guild=${guildId}`,
       );
+    for (const url of [
+      "https://home.sharpen.here/?from=app",
+      "https://sharpen.example/apps/home?from=app",
+    ]) {
+      const page = await SELF.fetch(url, {
+        headers: { Cookie: cookie },
+        redirect: "manual",
+      });
+      expect(page.status).toBe(200);
+      expect(await page.text()).toContain("<title>Sharpen Home</title>");
+    }
   });
 
   it("sends a signed-out visit to My apps to auth and back to it", async () => {
@@ -147,6 +158,45 @@ describe("the routing rule", () => {
 });
 
 describe("the auth page", () => {
+  it("pins the current account on a shared host and still honors a login destination", async () => {
+    const cookie = await login("0");
+    const url = "https://sharpen.example/account";
+    const page = await SELF.fetch(url, {
+      headers: { Cookie: cookie },
+      redirect: "manual",
+    });
+    expect(page.status).toBe(200);
+    expect(page.headers.get("cache-control")).toBe("no-store");
+    const html = await page.text();
+    expect(html).toContain("Signed in as");
+    expect(html).toContain(
+      'rel="manifest" href="/apps/auth/manifest.webmanifest"',
+    );
+    const manifest = await SELF.fetch(
+      "https://sharpen.example/apps/auth/manifest.webmanifest",
+      { headers: { Cookie: cookie } },
+    );
+    expect(await manifest.json()).toEqual(
+      await (
+        await SELF.fetch(
+          "https://sharpen.example/apps/auth/manifest.webmanifest",
+        )
+      ).json(),
+    );
+    for (const host of ["auth", "frontoffice"]) {
+      const other = await SELF.fetch(at(`${host}.sharpen.here`, "/account"), {
+        headers: { Cookie: cookie },
+        redirect: "manual",
+      });
+      expect(other.status).toBe(404);
+    }
+    expect(
+      await where(
+        "https://sharpen.example/signin?next=%2Fapps%2Fhome%3Ffrom%3Dapp",
+        cookie,
+      ),
+    ).toBe("https://sharpen.example/apps/home?from=app");
+  });
   it("offers the Discord button alone when signed out", async () => {
     const response = await SELF.fetch(at("auth.sharpen.here", "/"));
     expect(response.status).toBe(200);

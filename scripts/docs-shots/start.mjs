@@ -159,7 +159,8 @@ export async function run(kinds) {
         await page.getByRole("dialog").waitFor({ state: "hidden" });
 
         // Keep the preview's account policy. Supply the signed-in body from the same renderer.
-        await page.route(`${origin}/signin?guild=${guildId}`, async (route) => {
+        const accountUrl = `${origin}/account?guild=${guildId}`;
+        await page.route(accountUrl, async (route) => {
           const account = signedInPage(
             { id: "100000000000000010", name: "Kim", csrf: "fixture-csrf" },
             origin,

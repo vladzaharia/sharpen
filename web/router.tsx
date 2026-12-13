@@ -6,8 +6,9 @@ import {
 } from "@tanstack/react-router";
 import { type ComponentType, lazy } from "react";
 import { moduleOn } from "../src/core/module-registry";
+import { hostMode } from "../src/hosts";
 import { embedded } from "./client";
-import { hostRewrite, installedWindow } from "./hosts";
+import { hostRewrite, installedWindow, syncProductHead } from "./hosts";
 import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated } from "./sharpening-gate";
@@ -343,6 +344,11 @@ export const router = createRouter({
   scrollRestoration: true,
   rewrite: hostRewrite(new URL(location.href), embedded, installedWindow()),
 });
+
+if (!embedded && hostMode(location.hostname) === "single")
+  router.subscribe("onResolved", ({ toLocation }) => {
+    syncProductHead(toLocation.pathname + toLocation.searchStr);
+  });
 
 declare module "@tanstack/react-router" {
   interface Register {

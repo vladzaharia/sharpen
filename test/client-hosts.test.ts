@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { HOST_ROLES, loginReturnUrl, originOf } from "../src/hosts";
 import {
+  accountHref,
   hostRewrite,
+  installedWindow,
   legacyNotice,
   signedOutHref,
   signInHref,
@@ -12,11 +14,46 @@ const apex = new URL("https://sharpen.here");
 const resultUrl = (value: string | URL | undefined) => new URL(String(value));
 
 describe("client host routing", () => {
+  it.each(["fullscreen", "standalone", "browser"])(
+    "recognizes %s windows at entry",
+    (mode) => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query === `(display-mode: ${mode})`,
+      }));
+      try {
+        expect(installedWindow()).toBe(mode !== "browser");
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+  it("opens Account on its own host or at the shared-host account page", () => {
+    expect(accountHref("12", "https://stride.sharpen.here")).toBe(
+      "https://auth.sharpen.here/?guild=12",
+    );
+    expect(accountHref("12", "http://127.0.0.1:8794")).toBe(
+      "/account?guild=12",
+    );
+  });
   it("leaves routing to the app on single-host and embedded pages", () => {
     expect(
       hostRewrite(new URL("http://127.0.0.1:8787"), false),
     ).toBeUndefined();
     expect(hostRewrite(apex, true)).toBeUndefined();
+  });
+
+  it("keeps a pinned chooser inside Home’s scope without rewriting sibling apps", () => {
+    const url = new URL(
+      "http://127.0.0.1:8787/apps/home?from=app&guild=1#apps",
+    );
+    const rewrite = hostRewrite(url, false, true);
+    const internal = resultUrl(rewrite?.input?.({ url }));
+    expect(internal.pathname).toBe("/apps");
+    expect(resultUrl(rewrite?.output?.({ url: internal })).href).toBe(url.href);
+    const sibling = new URL("/apps/player/profile", url);
+    expect(resultUrl(rewrite?.output?.({ url: sibling })).href).toBe(
+      sibling.href,
+    );
   });
 
   it("round trips public addresses without losing the server or fragment", () => {

@@ -1201,6 +1201,7 @@
   @container chooser (inline-size < 16rem) {
     .choice-heading:has(.theme-trigger) {
       grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: minmax(calc(2.4 * var(--text-md)), auto) auto;
       gap: 0 4px;
       padding-block: 6px;
     }
@@ -1415,8 +1416,13 @@
   .choice-dialog > :is(.pending, .empty, .failure) {
     padding: var(--space) var(--space-sm);
   }
-  .choice-home,
-  .launcher-utilities > a {
+  .choice-utilities,
+  .launcher-utilities {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :is(.choice-utilities, .launcher-utilities) > a {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1427,12 +1433,37 @@
     font-weight: var(--weight-strong);
     min-block-size: var(--control-height);
     scroll-margin-block: var(--space-sm);
+    padding-block: var(--space-xs);
   }
-  .choice-home {
+  :is(.choice-utilities, .launcher-utilities) svg {
+    flex: none;
+  }
+  :is(.choice-utilities, .launcher-utilities) a + a::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    inline-size: 1px;
+    block-size: 50%;
+    background: var(--rule);
+  }
+  .choice-utilities {
     border-block-start: 1px solid var(--line);
-    min-block-size: calc(var(--control-height) + 8px);
     margin-block-start: var(--space-sm);
-    padding-block-start: 6px;
+    padding-block-start: var(--space-sm);
+    text-align: center;
+  }
+  :where(.failure, .empty) + .choice-utilities a {
+    grid-column: 1 / -1;
+  }
+  @container chooser (width < 13rem) {
+    .choice-utilities svg {
+      display: none;
+    }
+  }
+  @container chooser (width < 10rem) {
+    .choice-utilities a {
+      font-size: var(--text-sm);
+    }
   }
   @media (min-width: 44rem) and (height > 29rem) {
     .choice-dialog {
@@ -1481,7 +1512,7 @@
     .choice-dialog :is(.app-row, .server-choices button):hover {
       background: var(--well);
     }
-    .choice-home:hover,
+    .choice-utilities a:hover,
     .choice-heading .server-switch:hover,
     .launcher-utilities a[href]:hover,
     .entry-body .app-row:hover strong {
@@ -2024,30 +2055,13 @@
     text-align: center;
   }
   .launcher-utilities {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     margin-block-start: var(--utility-gap);
-  }
-  .launcher-utilities a {
-    position: relative;
-    padding-block: var(--space-xs);
   }
   .launcher-utilities a:only-child {
     grid-column: 1 / -1;
   }
   .launcher-utilities .launcher-account[aria-disabled] {
     grid-column: 2;
-  }
-  .launcher-utilities a + a::before {
-    content: "";
-    position: absolute;
-    inset-inline-start: 0;
-    inline-size: 1px;
-    block-size: 50%;
-    background: var(--rule);
-  }
-  .launcher-utilities svg {
-    flex: none;
   }
   .entry-body :is(.empty, .empty > .actions) {
     display: grid;

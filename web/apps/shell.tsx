@@ -24,7 +24,8 @@ import {
 } from "../../src/core/app-names";
 import { activeTeamColor, type TeamColor } from "../../src/core/theme";
 import { Crest, clubCrest, JerseyDisc } from "../brand";
-import { appHref, appsQuery, embedded, type Server } from "../client";
+import { appsQuery, embedded, type Server } from "../client";
+import { accountHref } from "../hosts";
 import { useOwnProfilePath } from "../own-profile";
 import { accessLost } from "../query-client";
 import type { playerPaths } from "../routes";
@@ -37,7 +38,13 @@ import {
   useWorkspace,
 } from "../workspace";
 import { ChoiceDialog } from "./choice-dialog";
-import { AppLinks, MyAppsLink, plainClick, useAppDirectory } from "./directory";
+import {
+  AppLinks,
+  ClubProfileLink,
+  MyAppsLink,
+  plainClick,
+  useAppDirectory,
+} from "./directory";
 import { ServerChoice, ServerLabel } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
 
@@ -128,7 +135,7 @@ export function AccountLink({
       {identity}
     </Link>
   ) : (
-    <a title={destination} href={appHref(`/signin?guild=${guild}`)}>
+    <a title={destination} href={accountHref(guild)}>
       {identity}
     </a>
   );
@@ -302,7 +309,10 @@ function AppChooser({
           dismiss={dismiss}
         />
       )}
-      <MyAppsLink guild={selected} chooser />
+      <div className="choice-utilities">
+        <MyAppsLink guild={selected} chooser />
+        {club && <ClubProfileLink club={club} dismiss={dismiss} />}
+      </div>
     </ChoiceDialog>
   );
 }

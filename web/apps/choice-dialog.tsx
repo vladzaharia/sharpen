@@ -90,7 +90,7 @@ export function ChoiceDialog({
       return;
     }
     if (
-      panel.querySelector(".choice-home:focus") ||
+      panel.querySelector(".choice-utilities :focus") ||
       (wasLoading && panel.querySelector(".choice-heading :focus"))
     )
       return;
