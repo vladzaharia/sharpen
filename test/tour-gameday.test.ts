@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { RALLY_TOURS } from "../src/core/tours/rally";
 import { teamModule } from "../src/team/module";
 import { guildId, teamsOff, userId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -110,6 +111,45 @@ describe("the Game Day Captain tour", () => {
       });
       expect((await workshop().tours(who)).progress[TOUR]).toBeUndefined();
     }
+  });
+
+  it("reserves each team task for the selected team's Captains and Alternates", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    const view = { surface: "gameday", team: "t1" };
+    const read = (who: typeof captain) =>
+      workshop().tours(who, undefined, view);
+    const expected = [TOUR, ...RALLY_TOURS.map(({ id }) => id)].sort();
+    expect(expected).toContain("rallyReplies");
+    for (const actor of [captain, alternate]) {
+      const offer = await read(actor);
+      expect([...offer.available].sort(), actor.name).toEqual(expected);
+      for (const { id, version } of RALLY_TOURS) {
+        const payload = {
+          ...view,
+          ...body("started"),
+          tour: id,
+          version,
+          scope: offer.scope,
+        };
+        expect(await workshop().submitTour(actor, payload), id).toHaveProperty(
+          "result",
+        );
+        expect(
+          await workshop().submitTour(manager, payload),
+          id,
+        ).toHaveProperty("error");
+        expect(await workshop().submitTour(rival, payload), id).toHaveProperty(
+          "error",
+        );
+      }
+      expect(Object.keys((await read(actor)).progress).sort()).toEqual(
+        RALLY_TOURS.map(({ id }) => id).sort(),
+      );
+    }
+    expect((await read(manager)).available).toEqual([TOUR]);
+    expect((await read(manager)).progress).toEqual({});
+    expect((await read(rival)).available).toEqual([]);
   });
 
   it("binds the selected team and rechecks the live grant before every save", async () => {
