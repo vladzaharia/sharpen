@@ -430,23 +430,44 @@ async function checkSourceLinks(page, scripts) {
   }
   await page.locator("#SelectField:target").waitFor();
 }
+
+function bookmarkVisible(heading) {
+  return heading.evaluate(async (node) => {
+    await document.fonts.ready;
+    await new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    );
+    const edge = document.querySelector(".top").getBoundingClientRect().bottom;
+    const { top } = node.getBoundingClientRect();
+    return top >= edge && top < innerHeight;
+  });
+}
+
+// A shorter article can clamp the scroll position to its new maximum
+// and put an API bookmark behind the header. The reader hasn't scrolled.
+async function checkApiBookmark(page, width) {
+  const anchor = width === 820 ? "EnvironmentProvider" : "useContainerQuery";
+  await page.goto(url(`${articlePath("utilities")}#${anchor}`).href);
+  const target = page.locator(`#${anchor}:target`);
+  const checklist = page.locator("#bag-check + nav + fieldset:enabled");
+  await checklist.waitFor();
+  assert(await bookmarkVisible(target), `${anchor} hidden on load`);
+  await checklist.evaluate((node) => {
+    document.documentElement.style.overflowAnchor = "none";
+    node.hidden = true;
+  });
+  assert(await bookmarkVisible(target), `${anchor} hidden after resize`);
+  assert.equal(
+    await page.locator(".toc a[aria-current]").getAttribute("href"),
+    "#bag-check",
+  );
+}
+
 // Let the reader reach the static article before React can measure its grids.
 async function checkBookmark(page) {
   const bundle = /\/assets\/sharpen-ui-[a-f0-9]+\.js$/;
   const heading = page.locator("#sharpen-queue");
   const grid = page.locator("#bench-picks + nav + fieldset");
-  const visible = () =>
-    heading.evaluate(async (node) => {
-      await document.fonts.ready;
-      await new Promise((done) =>
-        requestAnimationFrame(() => requestAnimationFrame(done)),
-      );
-      const edge = document
-        .querySelector(".top")
-        .getBoundingClientRect().bottom;
-      const { top } = node.getBoundingClientRect();
-      return top >= edge && top < innerHeight;
-    });
   for (const late of [false, true]) {
     const held = Promise.withResolvers();
     await page.route(bundle, async (route) => {
@@ -481,19 +502,25 @@ async function checkBookmark(page) {
       await heading.evaluate((node) =>
         node.scrollIntoView({ behavior: "instant" }),
       );
-    assert(await visible(), "The grid above the bookmark changed height");
+    assert(
+      await bookmarkVisible(heading),
+      "The grid above the bookmark changed height",
+    );
     // A second reflow can arrive independently of hydration, as with web fonts.
     await grid.evaluate((node) => {
       node.hidden = true;
     });
-    assert(await visible(), "The bookmark moved behind the header");
+    assert(
+      await bookmarkVisible(heading),
+      "The bookmark moved behind the header",
+    );
     if (!late) await page.keyboard.press("Home");
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
     await grid.evaluate((node) => {
       node.hidden = false;
     });
     assert(
-      !(await visible()),
+      !(await bookmarkVisible(heading)),
       "Resizing pulled the reader back to the bookmark",
     );
   }
@@ -548,6 +575,12 @@ try {
       selected.some(({ key }) => key === "structure")
     )
       await checkBookmark(page);
+    if (
+      scripts &&
+      (width === 820 || width === 1440) &&
+      selected.some(({ key }) => key === "utilities")
+    )
+      await checkApiBookmark(page, width);
     for (const article of selected) {
       const { key } = article;
       const response = await page.goto(url(articlePath(key)).href);
