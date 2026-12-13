@@ -19,6 +19,7 @@ import {
   Sheet,
   toast,
 } from "../../ui";
+import { useCurrentPage } from "../../use-current-page";
 import { scopedSearch } from "../../workspace";
 import { gameKey, retryRead, todayKey, todayQuery } from "./data";
 import { gameTitle } from "./gameday";
@@ -76,6 +77,7 @@ export function AddGameSheet({
   stay?: boolean;
 }) {
   const navigate = useNavigate();
+  const isCurrent = useCurrentPage();
   const search = useSearch({ strict: false });
   const client = useQueryClient();
   const list = useQuery({
@@ -86,6 +88,8 @@ export function AddGameSheet({
   if (list.data) csrf.current = list.data.csrf;
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const write = useMutation({
+    // Keep the originating visit even if the mutation options change mid-save.
+    onMutate: () => isCurrent,
     mutationFn: (fields: Record<string, unknown>) => {
       const payload = { action: "game-add", ...fields };
       const serialized = JSON.stringify(payload);
@@ -114,10 +118,11 @@ export function AddGameSheet({
       if (accessLost(error))
         void client.invalidateQueries({ queryKey: todayKey(guild) });
     },
-    onSuccess: (result, fields) => {
+    onSuccess: (result, fields, stillHere) => {
       attempt.current = null;
       toast("Game added.");
       void client.invalidateQueries({ queryKey: todayKey(guild) });
+      if (!stillHere()) return;
       onClose();
       onSaved?.(String(fields.date), String(fields.teamId));
       if (!stay)

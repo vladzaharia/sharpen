@@ -1690,6 +1690,37 @@ export async function mockPlayer(page, origin, initial = {}) {
 export const playerUrl = (origin, path = "") =>
   `${origin}/apps/player${path}?guild=${guildId}`;
 
+/** The address changes before the outgoing page unmounts on a cold tab. */
+export async function whileTabLoads(page, name, finish) {
+  const tab = page.locator(".app-nav").getByRole("link", { name, exact: true });
+  const target = new URL(await tab.getAttribute("href"), page.url());
+  const hold = Promise.withResolvers();
+  const script = (request) => request.resourceType() === "script";
+  const delay = async (route) => {
+    if (script(route.request())) await hold.promise;
+    return route.fallback();
+  };
+  await page.route("**/*", delay);
+  try {
+    await Promise.all([
+      page.waitForRequest(script),
+      page.waitForURL(target.href),
+      tab.press("Enter"),
+    ]);
+    await finish();
+    assert.equal(
+      page.url(),
+      target.href,
+      "The previous page replaced the selected tab",
+    );
+  } finally {
+    hold.resolve();
+    await page.unroute("**/*", delay);
+  }
+  await page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
+  assert.equal(new URL(page.url()).pathname, target.pathname);
+}
+
 /** Resolves once the player action matching `test` has been answered; start it before the click. */
 export const actionDone = (page, test = () => true) =>
   page.waitForResponse(

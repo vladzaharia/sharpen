@@ -24,6 +24,7 @@ import {
   Panel,
   SelectField,
 } from "../../ui";
+import { useCurrentPage } from "../../use-current-page";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { CalendarTime } from "../calendar/row";
 import {
@@ -617,6 +618,7 @@ export function GamesPage() {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
+  const isCurrent = useCurrentPage();
   const params = gamesParams(search);
   const { segment, team, season } = params;
   const [skipping, setSkipping] = useState(false);
@@ -648,7 +650,7 @@ export function GamesPage() {
   const missingSeason =
     data && season && !seasons.some((entry) => entry.id === season);
   useEffect(() => {
-    if (!missingTeam && !missingSeason) return;
+    if ((!missingTeam && !missingSeason) || !isCurrent()) return;
     void navigate({
       to: playerPaths.games,
       replace: true,
@@ -659,7 +661,7 @@ export function GamesPage() {
           gamesSearch({ segment, team: missingTeam ? undefined : team }),
         ),
     });
-  }, [missingTeam, missingSeason, navigate, guild, segment, team]);
+  }, [missingTeam, missingSeason, isCurrent, navigate, guild, segment, team]);
   // A team that left the list (or a new server) falls back to all.
   const picked = team && teams.some((entry) => entry.id === team) ? team : ALL;
   const selected =

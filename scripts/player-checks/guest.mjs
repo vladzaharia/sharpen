@@ -7,6 +7,7 @@ import {
   PINNED_NOW,
   playerUrl,
   settle,
+  whileTabLoads,
   zone,
 } from "./fixture.mjs";
 
@@ -187,6 +188,29 @@ const open = async (
 };
 
 export default async function ({ browser, origin, output }) {
+  {
+    const { page, context, state, goto, button } = await open(
+      browser,
+      origin,
+      390,
+      { result: "passed" },
+    );
+    const decision = Promise.withResolvers();
+    state.wait = decision.promise;
+    await goto(detail);
+    await Promise.all([
+      page.waitForRequest(`${origin}/api/player/action?*`),
+      button("Can't play").tap(),
+    ]);
+    await whileTabLoads(page, "Calendar", async () => {
+      decision.resolve();
+      await page.getByText("Passed on Thursday.").first().waitFor();
+      await page.locator(".player-ask").waitFor({ state: "detached" });
+    });
+    assert.equal(state.actions.length, 1);
+    assert.equal(state.invalidReads, 0);
+    await context.close();
+  }
   for (const width of [320, 390, 820, 1440]) {
     const { page, context, state, goto, button, noRoster } = await open(
       browser,

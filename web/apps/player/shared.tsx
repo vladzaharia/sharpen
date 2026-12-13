@@ -79,6 +79,7 @@ import {
   Sheet,
   toast,
 } from "../../ui";
+import { useCurrentPage } from "../../use-current-page";
 import { useTabletUp } from "../../use-tablet-up";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarTime } from "../calendar/dates";
@@ -1488,6 +1489,7 @@ export function SubReply({
   const { guild } = useWorkspace();
   const navigate = useNavigate();
   const back = useGameBack();
+  const isCurrent = useCurrentPage();
   const client = useQueryClient();
   const act = useAct(guild);
   const mutationKey = [...playerKey(guild), "sub-reply", ask.askId];
@@ -1531,13 +1533,24 @@ export function SubReply({
       // before invalidating it, and don't move someone who already navigated away.
       if (state === "passed" || state === "taken") {
         const queryKey = gameQuery(guild, row.id).queryKey;
-        if (client.getQueryCache().find({ queryKey })?.isActive())
+        const detail = client.getQueryCache().find({ queryKey });
+        if (detail?.isActive() && isCurrent())
           await navigate({
             to: back.to,
             params: back.params,
             search: back.search,
             replace: true,
           });
+        // Clear a departing page without re-reading the revoked game. Removing
+        // a subscribed query leaves the old invitation active or recreates it.
+        if (detail?.isActive()) {
+          detail.reset();
+          await client.invalidateQueries({
+            queryKey: playerKey(guild),
+            predicate: (query) => query !== detail,
+          });
+          return;
+        }
         client.removeQueries({ queryKey, exact: true });
       }
       await refresh();
