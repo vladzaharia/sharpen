@@ -90,8 +90,7 @@ import {
   changedBy,
   fillCandidates,
   fillFor,
-  type LateChange,
-  lateChanges,
+  lateOccurrences,
   moveSlot,
   type Roster,
   readRoster,
@@ -655,45 +654,13 @@ function filledDone(
   };
 }
 
-/** Which answer a late change follows, so the same player leaving or coming back again is a new alert: the first log row of their current answer. */
-function lateOccurrence(
-  sql: SqlStorage,
-  gameId: string,
-  late: LateChange,
-): { key: string; at: number | undefined } {
-  let start: { id: number; at: number } | undefined;
-  for (const row of sql
-    .exec<{ id: number; status: string; at: number }>(
-      "SELECT id, status, at FROM availability_log WHERE game_id = ? AND person_id = ? ORDER BY id",
-      gameId,
-      late.personId,
-    )
-    .toArray())
-    if ((row.status === "in") === (late.kind === "late-in")) start ??= row;
-    else start = undefined;
-  if (start) return { key: `${late.personId}:${start.id}`, at: start.at };
-  const at = sql
-    .exec<{ set_at: number }>(
-      "SELECT set_at FROM availability WHERE game_id = ? AND person_id = ?",
-      gameId,
-      late.personId,
-    )
-    .toArray()[0]?.set_at;
-  return { key: `${late.personId}:a${at ?? 0}`, at };
-}
-
-/** The late change an alert is about, as the lineup stands now; undefined once it was dealt with. */
-function lateOf(core: Core, alert: AlertRow): LateChange | undefined {
+/** The same outstanding change that Rally shows, even before the next detection pass. */
+export function lateOf(core: Core, alert: AlertRow) {
   if (!alert.game_id) return undefined;
   const sql = core.storage.sql;
   const roster = readRoster(sql, alert.game_id);
-  const gameId = alert.game_id;
   return roster
-    ? lateChanges(roster).find(
-        (c) =>
-          c.kind === alert.kind &&
-          lateOccurrence(sql, gameId, c).key === detailOf(alert).key,
-      )
+    ? lateOccurrences(sql, roster).find(alert.kind, detailOf(alert).key)
     : undefined;
 }
 
@@ -1388,16 +1355,14 @@ function lateAlerts(
       .toArray()
       .map((row) => [`${row.kind}|${detailOf(row).key}`, detailOf(row)]),
   );
-  const changes = lateChanges(roster)
-    .filter(
-      (late) =>
-        !(
-          late.kind === "late-out" &&
-          goalieRaised &&
-          slotPosition(late.slot) === "G"
-        ),
-    )
-    .map((late) => ({ late, ...lateOccurrence(sql, game.id, late) }));
+  const changes = lateOccurrences(sql, roster).occurrences.filter(
+    ({ late }) =>
+      !(
+        late.kind === "late-out" &&
+        goalieRaised &&
+        slotPosition(late.slot) === "G"
+      ),
+  );
   const taken = new Set<string>();
   const offers = new Map<string, Suggest>();
   const offer = (key: string, slot: string, personId: string) => {

@@ -1,6 +1,12 @@
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
-import { alertById, claimAlert, lateAction, offerToken } from "./alerts";
+import {
+  alertById,
+  claimAlert,
+  lateAction,
+  lateOf,
+  offerToken,
+} from "./alerts";
 import { answerForPlayer } from "./answer-for";
 import {
   ANSWERS,
@@ -359,7 +365,7 @@ function alertOp(
     conflict: {
       current: {
         alertId,
-        resolved: alert.resolved_at !== null,
+        resolved: true,
         ...claimView(sql, alert),
       },
       by: alert.claimed_by ? personNameOf(sql, alert.claimed_by) : null,
@@ -370,7 +376,9 @@ function alertOp(
   // Already dealt with: the device shows who, and does nothing.
   if (alert.resolved_at !== null) return taken();
   const action = payload.action;
+  const placement = alert.kind === "late-in" || alert.kind === "late-out";
   if (action === "alert-claim") {
+    if (placement && !lateOf(core, alert)) return taken();
     const claim = claimAlert(core, alertId, caller.personId, now);
     const after = alertById(core, alertId) ?? alert;
     return {
@@ -380,6 +388,7 @@ function alertOp(
       revision: revisionOf(sql, game.id),
     };
   }
+  if (!placement) throw bad("Alert not found");
   let token: string | undefined;
   if (action === "alert-apply") {
     const slot = text(payload.slot);
