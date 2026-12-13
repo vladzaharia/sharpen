@@ -1,0 +1,93 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  .grind-more {
+    display: grid;
+    gap: 8px;
+  }
+  .grind-more > .button {
+    justify-content: start;
+    min-block-size: max(44px, var(--control-height));
+  }
+  .grind-tools {
+    display: grid;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  @container app-header (width < 18rem) {
+    .app[data-app="sharpening"] .app-nav > :is(a, button) {
+      min-inline-size: 44px;
+      min-block-size: 52px;
+    }
+    .app[data-app="sharpening"] .app-nav > :is(a, button) > svg {
+      display: block;
+    }
+    .app[data-app="sharpening"] .app-nav > :is(a, button) > span {
+      display: none;
+    }
+  }
+}
+
+@layer features {
+  .app[data-app="sharpening"] .app-page > .grind-walk {
+    max-inline-size: 68rem;
+    display: grid;
+    align-content: start;
+    gap: 20px;
+    container: walk / inline-size;
+  }
+  .grind-walk__entries,
+  .grind-walk__entries > section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    align-content: start;
+    gap: 24px;
+    min-inline-size: 0;
+  }
+  .grind-walk__entries > section {
+    gap: 10px;
+  }
+  .grind-label-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: 8px;
+  }
+  .grind-label-actions .button {
+    padding-inline: var(--space-sm);
+  }
+  @container walk (width >= 42rem) {
+    .grind-walk__entries {
+      grid-template-columns: minmax(0, 1.5fr) minmax(18rem, 1fr);
+      gap: clamp(24px, 5cqi, 60px);
+    }
+  }
+}
+@layer features {
+  .grind-walk .session-work__heading .button--quiet {
+    margin-inline-end: 0;
+  }
+  @media (height <= 38rem) {
+    .app[data-app="sharpening"] .app-page > .grind-walk {
+      gap: 14px;
+      padding-block-start: 12px;
+    }
+    .grind-walk__entries {
+      gap: 18px;
+    }
+  }
+  @media (orientation: landscape) and (height <= 28rem) and (width >= 39rem) {
+    .app[data-app="sharpening"] .app-page > .grind-walk {
+      grid-template-columns: 1fr 1.6fr;
+      align-items: center;
+    }
+    .grind-walk__entries {
+      grid-column: 1 / -1;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .grind-walk__entries > section {
+      gap: 8px;
+    }
+  }
+}
