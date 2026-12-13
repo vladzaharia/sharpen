@@ -425,6 +425,12 @@ try {
       width === 820 &&
       (!requested.size || requested.has("setup"))
     ) {
+      await page.goto(url(`${articlePath("overlays")}#period-tools`).href);
+      await page.locator("#ui-examples fieldset:enabled").first().waitFor();
+      await button(page, "Update game").waitFor();
+      await page
+        .locator('.toc a[href="#period-tools"][aria-current]')
+        .waitFor({ state: "attached" });
       // Old bookmarks should resolve before the directory hydrates. Keep
       // the query and do not interpret inherited object keys as routes.
       await page.goto(`${guide.href}?view=api#source-game-reply`, {

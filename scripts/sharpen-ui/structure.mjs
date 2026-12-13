@@ -19,11 +19,18 @@ async function files(page, tab) {
   const trigger = button(page, "Files");
   const splitter = role(page, "separator", "Files");
   assert(await selected(item("Exit")));
+  const group = await item("Rush").getAttribute("aria-owns");
+  assert(group);
+  assert.equal(
+    await item("Exit").evaluate((node) => node.parentElement.id),
+    group,
+  );
   await tree.press("ArrowLeft");
   await active(tree, item("Rush"));
   await page.keyboard.press("ArrowLeft");
   assert.equal(await item("Rush").getAttribute("aria-expanded"), "false");
   assert.equal(await item("Exit").count(), 0);
+  assert.equal(await item("Rush").getAttribute("aria-owns"), null);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await active(tree, item("Exit"));

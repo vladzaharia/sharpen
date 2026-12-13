@@ -180,6 +180,11 @@ async function checkTicker({ page, button, focused, reduced }) {
   );
   assert(await previous.isDisabled());
   assert(await next.isEnabled());
+  await strip.press("End");
+  await focused(page, strip);
+  assert((await offset()) > 0);
+  await strip.press("Home");
+  assert.equal(await offset(), 0);
   await next.click();
   assert((await offset()) > 0);
   await next.press("End");

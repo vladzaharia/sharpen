@@ -64,7 +64,13 @@ function searchDirectory(directory: HTMLElement) {
     clear();
     input.focus();
   });
-  input.addEventListener("input", update);
+  // A fragment change can be delivered after the reader has already started
+  // a new search at that destination. Keep the newer query.
+  let searchedAt = location.hash;
+  input.addEventListener("input", () => {
+    searchedAt = location.hash;
+    update();
+  });
   input.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
     if (
@@ -95,7 +101,12 @@ function searchDirectory(directory: HTMLElement) {
   });
   addEventListener("hashchange", () => {
     const target = document.getElementById(location.hash.slice(1));
-    if (input.value && target && directory.contains(target)) {
+    if (
+      input.value &&
+      searchedAt !== location.hash &&
+      target &&
+      directory.contains(target)
+    ) {
       clear();
       target.scrollIntoView();
     }

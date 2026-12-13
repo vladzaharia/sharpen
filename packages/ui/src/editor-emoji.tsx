@@ -231,14 +231,11 @@ export function ReactionButton({
   pending?: boolean;
   disabled?: boolean;
 }) {
-  const total = useId();
   return (
     <span className="ui-reaction">
       <span aria-hidden>{emoji.symbol}</span>
       <Button
-        aria-label={emoji.label}
         aria-pressed={pressed}
-        aria-describedby={total}
         disabled={disabled || emoji.disabled}
         aria-disabled={pending || undefined}
         aria-busy={pending || undefined}
@@ -246,8 +243,7 @@ export function ReactionButton({
           if (!pending) onPressedChange(!pressed);
         }}
       >
-        {emoji.label}{" "}
-        <span id={total}>{pending ? <InFlight>{null}</InFlight> : count}</span>
+        {emoji.label} {pending ? <InFlight>{null}</InFlight> : count}
       </Button>
     </span>
   );

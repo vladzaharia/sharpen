@@ -72,7 +72,7 @@ export const examples = [
     title: "Bag label",
     file: "BagLabel.tsx",
     usage:
-      "Choose a jersey. Scan the label or copy its printed code. This example uses the uqr encoder.",
+      "Choose a jersey. Scan the label or copy its printed code. BagLabel.tsx uses uqr 0.1.3.",
     api: {
       AccessibleIcon:
         "Pass a Lucide icon and an optional size. Give a standalone symbol a label and omit the label for a decorative icon.",

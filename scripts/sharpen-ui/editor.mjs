@@ -122,9 +122,9 @@ async function checkNote({ page, button, focused, tab }, note) {
 }
 
 async function checkReactions({ page, button, focused }, row) {
-  const goal = button(row, "Goal");
-  const hockey = button(row, "Hockey");
-  assert(await button(row, "Save").isDisabled());
+  const goal = row.getByRole("button", { name: /^Goal \d+$/ });
+  const hockey = row.getByRole("button", { name: /^Hockey \d+$/ });
+  assert(await row.getByRole("button", { name: /^Save \d+$/ }).isDisabled());
   assert.equal(await hockey.getAttribute("aria-pressed"), "true");
   await hockey.press("Space");
   assert.equal(await hockey.getAttribute("aria-pressed"), "false");

@@ -109,7 +109,7 @@ export function Ticker({
     });
     setCan(edges(node));
   }
-  function navigate(event: KeyboardEvent<HTMLButtonElement>) {
+  function navigate(event: KeyboardEvent<HTMLElement>) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
       return;
     const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
@@ -149,7 +149,13 @@ export function Ticker({
         )}
       </div>
       {count ? (
-        <ol id={id} ref={track} {...semantics}>
+        <ol
+          id={id}
+          ref={track}
+          {...semantics}
+          tabIndex={count > 1 ? 0 : undefined}
+          onKeyDown={navigate}
+        >
           {items.map((item) => (
             <Reading
               key={item.id}

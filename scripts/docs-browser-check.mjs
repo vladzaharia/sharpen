@@ -88,6 +88,13 @@ async function checkGuideSearch(drawer) {
     ["Modal", "/docs/development/sharpen-ui/navigation#Modal"],
     ["LayerProps", "/docs/development/sharpen-ui/navigation#LayerProps"],
     ["jersey disc", "/docs/development/sharpen-ui/hockey#JerseyDisc"],
+    ["file picker", "/docs/development/sharpen-ui/files#FileInput"],
+    ["OTP", "/docs/development/sharpen-ui/fields#CodeInput"],
+    [
+      "shot clock",
+      "/docs/development/sharpen-ui/hockey#SegmentTime",
+      "/docs/development/sharpen-ui/hockey#SegmentScore",
+    ],
     ["walk in", "/docs/admin/sharpening", "/docs/player/sharpeners"],
     [
       "announcements",

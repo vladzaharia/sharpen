@@ -259,7 +259,17 @@
     summary,
     label[for],
     label:has(input:is([type="checkbox"], [type="radio"])),
-    input:is([type="checkbox"], [type="radio"], [type="color"], [type="file"]),
+    input:is(
+      [type="checkbox"],
+      [type="radio"],
+      [type="color"],
+      [type="file"],
+      [type="date"],
+      [type="time"],
+      [type="datetime-local"],
+      [type="week"],
+      [type="month"]
+    ),
     [role="button"],
     [role="option"],
     [role="combobox"],
@@ -268,13 +278,27 @@
   ) {
     cursor: pointer;
   }
+  :where(
+    input:is(
+      [type="text"],
+      [type="email"],
+      [type="url"],
+      [type="tel"],
+      [type="password"],
+      [type="search"]
+    ),
+    textarea
+  ) {
+    cursor: text;
+  }
   /* Let each control set its own line height, including at 200% text. */
   :where(button, select, area, textarea, input) {
     font: inherit;
     color: inherit;
   }
-  /* Native picker and time segments can own focus inside the input. */
+  /* Nested media controls and time segments can own focus inside a control. */
   :focus-visible,
+  :is(audio, video)[controls]:focus-within,
   input:is(
     [type="date"],
     [type="time"],
@@ -584,6 +608,72 @@
     cursor: not-allowed;
   }
 
+  .ui-flow,
+  .ui-flow > *,
+  .ui-container {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  .ui-grid {
+    display: grid;
+  }
+
+  .ui-container {
+    inline-size: 100%;
+    margin-inline: auto;
+  }
+
+  .ui-center {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-content: center;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .ui-center[data-overlay] {
+    position: absolute;
+    inset: 0;
+  }
+
+  .ui-ratio {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    position: relative;
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
+
+  .ui-ratio > :is(img, svg, video, canvas, iframe) {
+    display: block;
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+  }
+
+  .ui-ratio[data-fit="contain"] > :is(img, svg, video, canvas) {
+    object-fit: contain;
+  }
+
+  .ui-divider {
+    margin: 0;
+    align-self: stretch;
+    border: 0;
+    border-block-start: 1px solid var(--line);
+    inline-size: 100%;
+  }
+
+  .ui-divider[aria-orientation="vertical"] {
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--line);
+    inline-size: auto;
+    min-block-size: 1em;
+  }
+
   .stack,
   .record-list {
     display: grid;
@@ -594,6 +684,7 @@
   .record-list {
     gap: 0;
   }
+  .ui-inline,
   .actions,
   .spread,
   .inline-form,

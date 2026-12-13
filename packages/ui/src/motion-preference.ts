@@ -13,8 +13,10 @@ export function useReducedMotion() {
   return useSyncExternalStore(subscribe, prefersReducedMotion, initial);
 }
 
+// The ticker track takes focus for scrolling. Its individual results are
+// outside the previous and next buttons and can change independently.
 const target =
-  "button, input, textarea, select, summary, label, a[href], [contenteditable=true], [tabindex]:not([tabindex='-1']), [role=button], [role=switch], [role=tab], [role=radio], [role=checkbox], [role=slider], [role=option], [role=menuitem], [role=link]";
+  "button, input, textarea, select, summary, label, a[href], [contenteditable=true], [tabindex]:not([tabindex='-1'], .ui-ticker > ol), [role=button], [role=switch], [role=tab], [role=radio], [role=checkbox], [role=slider], [role=option], [role=menuitem], [role=link]";
 
 // In addition to play's check for nested controls, skip a detail inside
 // an action. Such a detail is part of that action's visual hit target.

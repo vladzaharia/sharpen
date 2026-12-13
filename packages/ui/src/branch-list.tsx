@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Folder, FolderOpen } from "lucide-react";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { type BranchOption, checked, useCursor } from "./choose-items.js";
 import { Empty } from "./feedback.js";
 
@@ -116,25 +116,30 @@ export function Tree(props: Props) {
       : open
         ? ChevronDown
         : ChevronRight;
+    const id = cursor.itemId(index);
     return (
-      <div
-        role="treeitem"
-        key={row.value}
-        id={cursor.itemId(index)}
-        data-branch={index}
-        tabIndex={-1}
-        aria-label={item.label}
-        aria-disabled={options[index]?.disabled}
-        aria-expanded={open}
-        aria-selected={open === undefined ? chosen === row.value : undefined}
-        data-current={cursor.active === options[index] || undefined}
-      >
-        <div className="ui-branch-line">
-          {open !== undefined && <Icon size={17} aria-hidden />}
-          <span>{item.content ?? item.label}</span>
+      <Fragment key={row.value}>
+        <div
+          role="treeitem"
+          id={id}
+          aria-owns={open ? `${id}-items` : undefined}
+          data-branch={index}
+          tabIndex={-1}
+          aria-label={item.label}
+          aria-disabled={options[index]?.disabled}
+          aria-expanded={open}
+          aria-selected={open === undefined ? chosen === row.value : undefined}
+          data-current={cursor.active === options[index] || undefined}
+        >
+          <div className="ui-branch-line">
+            {open !== undefined && <Icon size={17} aria-hidden />}
+            <span>{item.content ?? item.label}</span>
+          </div>
         </div>
-        {open && <fieldset>{row.children.map(entry)}</fieldset>}
-      </div>
+        {open && (
+          <fieldset id={`${id}-items`}>{row.children.map(entry)}</fieldset>
+        )}
+      </Fragment>
     );
   }
   return roots.length ? (
