@@ -490,14 +490,14 @@ describe("initialise", () => {
     expect(await panelPosts()).toBe(0);
     // The check reports the slot as one the bot cannot pin in.
     // Every slot a chosen module needs is there: unset ones, roles included, are missing.
-    expect(
-      failed.init.find((entry) => entry.step === "check")?.slots,
-    ).toMatchObject({
-      "sharpening.panel": "cant-post",
-      "sharpening.sessions": "missing",
-      "core.announcements": "missing",
-      "core.managers": "missing",
-      "sharpening.sharpeners": "missing",
+    expect(failed.init.find((entry) => entry.step === "check")).toMatchObject({
+      slots: {
+        "sharpening.panel": "cant-post",
+        "sharpening.sessions": "missing",
+        "core.announcements": "missing",
+      },
+      roles: { "core.managers": "missing", "sharpening.sharpeners": "missing" },
+      destinations: { "sharpening.panel": panelChannel },
     });
 
     discord.botPermissions = VIEW | SEND | PIN;
@@ -510,13 +510,24 @@ describe("initialise", () => {
     expect(done.init.find((entry) => entry.step === "panel")?.status).toBe(
       "done",
     );
-    expect(
-      done.init.find((entry) => entry.step === "check")?.slots,
-    ).toMatchObject({
-      "sharpening.panel": "ok",
-      "core.managers": "missing",
+    expect(done.init.find((entry) => entry.step === "check")).toMatchObject({
+      slots: { "sharpening.panel": "ok" },
+      roles: { "core.managers": "missing" },
+      destinations: {},
     });
     expect(await panelPosts()).toBe(1);
+  });
+
+  it("keeps the captain channel check independent from the captain role", async () => {
+    answer();
+    await save("team", "roles", { captainRoleId: captainRole });
+    await initialise();
+    expect(
+      (await view()).init.find((entry) => entry.step === "check"),
+    ).toMatchObject({
+      slots: { "team.captains": "missing" },
+      roles: { "team.captains": "ok" },
+    });
   });
 
   it("changes nothing when it is run again, and does not post the panel twice", async () => {

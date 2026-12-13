@@ -309,7 +309,26 @@ try {
         else
           kept.init.set("check", {
             status: "done",
-            slots: { "sharpening.panel": "cant-post" },
+            slots: lone
+              ? { "core.managers": "missing", "team.alternates": "missing" }
+              : {
+                  "sharpening.panel": "cant-post",
+                  "team.captains": "cant-post",
+                  "removed.channel": "missing",
+                },
+            ...(lone
+              ? {}
+              : {
+                  roles: {
+                    "core.managers": "missing",
+                    "team.captains": "missing",
+                    "team.alternates": "missing",
+                  },
+                  destinations: {
+                    "sharpening.panel": CHANNELS[0].id,
+                    "team.captains": "100000000000000888",
+                  },
+                }),
           });
       }
       return route.fulfill({
@@ -430,6 +449,33 @@ try {
       await page.getByRole("dialog").waitFor({ state: "hidden" });
       await next("Continue").click();
       await step("Sharpening", "4-sharpening");
+      if (size === "phone" && !lone) {
+        // At double text size, keep the first field clear of the dock on a short screen.
+        await page.setViewportSize({ width: 667, height: 375 });
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        await next("Back").click();
+        await heading("Teams");
+        await next("Continue").click();
+        await heading("Sharpening");
+        const field = page.getByRole("combobox", {
+          name: "Sharpeners",
+          exact: true,
+        });
+        await field.waitFor();
+        const rect = await field.boundingBox();
+        const header = await page.locator(".app-header").boundingBox();
+        const bar = await page.locator(".app-nav").boundingBox();
+        assert.ok(
+          rect.y >= header.y + header.height && rect.y + rect.height <= bar.y,
+        );
+        await shot("4-landscape");
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "";
+        });
+        await page.setViewportSize({ width, height });
+      }
       // The equipment step is always there; it lists the other servers only when there are some.
       await page.getByRole("combobox", { name: "Source" }).click();
       await page.getByRole("option").first().waitFor();
@@ -468,10 +514,30 @@ try {
         await next("Retry").click();
       }
       await next("Finish").waitFor();
+      const checks = page.locator(".setup-checks");
+      for (const label of [
+        "Managers",
+        "Alternates",
+        ...(lone
+          ? []
+          : [
+              "Captains role",
+              "Captains channel · Unknown channel",
+              "Service panel · #team-games",
+            ]),
+      ])
+        await checks.getByText(label, { exact: true }).waitFor();
+      assert.doesNotMatch(
+        await checks.textContent(),
+        /\b(?:core|team|sharpening|removed)\.|\d{17,20}/,
+      );
       await shot("7-initialised");
       await next("Finish").click();
       const finish = page.getByRole("link", { name: "Open dashboard" });
       await finish.waitFor();
+      await page.waitForFunction(
+        () => document.activeElement?.textContent === "Open dashboard",
+      );
       await shot("8-done");
       await layout("done");
       assert.equal(

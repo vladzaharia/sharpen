@@ -5105,6 +5105,41 @@
       overflow: hidden;
     }
   }
+  @container office-page (inline-size < 14rem) {
+    .setup-start h1 {
+      font-size: var(--text-xl);
+    }
+    .setup,
+    .setup-start,
+    .setup .settings-group {
+      gap: var(--space-sm);
+    }
+    .setup .panel-heading {
+      min-block-size: auto;
+    }
+    .setup .panel-heading h2 {
+      font-size: var(--text-lg);
+    }
+    .setup .select-trigger {
+      font-size: var(--text-action);
+      padding-inline: 10px;
+    }
+  }
+  @media (max-height: 28rem) and (orientation: landscape) {
+    @container office-page (18rem <= inline-size < 42rem) {
+      .setup {
+        grid-template-columns: minmax(0, 0.75fr) minmax(0, 1fr);
+      }
+      .setup-start {
+        position: sticky;
+        inset-block-start: calc(var(--app-header-height) + var(--space-sm));
+        gap: var(--space-sm);
+      }
+      .setup-start h1 {
+        font-size: var(--text-xl);
+      }
+    }
+  }
   @container office-page (inline-size >= 55rem) {
     .setup {
       grid-template-columns: minmax(0, 0.44fr) minmax(0, 1fr);
