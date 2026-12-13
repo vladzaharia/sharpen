@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { chromium } from "playwright";
+import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
@@ -631,9 +632,12 @@ try {
           .check();
         await shot("choice");
         await dialog.getByRole("button", { name: "Save" }).click();
-        await page
-          .getByRole("link", { name: "Blue Liners", exact: true })
-          .waitFor();
+        const teamLink = page.getByRole("link", {
+          name: "Blue Liners",
+          exact: true,
+        });
+        await teamLink.waitFor();
+        await assertTapTargets(teamLink);
         assert.ok(
           await page
             .getByRole("button", { name: "Disable Kraken Hockey League" })

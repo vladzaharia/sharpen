@@ -531,7 +531,8 @@
   .schedule-posting .sched-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .schedule-days {
+  .schedule-days,
+  .repeat-days {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 3px;
@@ -556,14 +557,20 @@
   #schedule-form .schedule-posting .field-suffix {
     font-size: var(--text-sm);
   }
+  /* Seven 44px targets and six 3px gaps. */
   @container (width < 326px) or (width < 20.375rem) {
-    .schedule-days {
+    .schedule-days,
+    .repeat-days {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
   @container (max-width: 12rem) {
-    .schedule-days {
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 2.75rem), 1fr));
+    .schedule-days,
+    .repeat-days {
+      grid-template-columns: repeat(
+          auto-fit,
+          minmax(min(100%, max(44px, 2.75rem)), 1fr)
+        );
     }
   }
   @container (width < 20.125rem) {
@@ -574,9 +581,6 @@
     .schedule-start .sched-grid .repeat-fields {
       grid-column: 1 / -1;
     }
-    .schedule-start .repeat-days {
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 2.75rem), 1fr));
-    }
   }
   @container layer-screen (max-width: 22rem) {
     :is(#schedule-form, #import-form, #edit-session-form)
@@ -584,20 +588,16 @@
     :is(#schedule-form, #import-form, #edit-session-form).sched-grid {
       grid-template-columns: minmax(0, 1fr);
     }
-    #schedule-form .repeat-days {
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 2.75rem), 1fr));
-    }
   }
 }
 
 @layer features {
   .ring-inventory .list-rows > ul {
     grid-template-columns: 48px minmax(0, 1fr) var(--control-height);
-  }
-  .ring-inventory .list-row {
-    padding-inline: 0;
-    padding-block: 14px;
     column-gap: 12px;
+  }
+  .ring-inventory .list-rows .list-row {
+    padding-inline: 0;
   }
   .ring-inventory .list-row__name {
     font: var(--display-weight) 1.4rem / 1.15 var(--font-display);

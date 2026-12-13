@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -246,6 +247,7 @@ try {
       .getByRole("heading", { name: "USA Hockey", level: 2, exact: true })
       .waitFor();
     assert.equal(await page.locator(".rule-library h2").count(), 1);
+    await assertTapTargets(page.getByRole("link", { name: "Open file" }));
     assert.deepEqual(await page.locator(".rule-library h3").allTextContents(), [
       "League guidelines",
       "USA Hockey rules",

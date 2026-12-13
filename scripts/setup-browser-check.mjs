@@ -8,6 +8,7 @@ import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
@@ -440,6 +441,7 @@ try {
       }
       await step("Modules", "1-modules");
       assert.equal(await page.getByRole("checkbox").count(), 3);
+      await assertTapTargets(page.getByRole("checkbox"));
       await next("Continue").click();
       await step("Basics", "2-basics");
       await next("Continue").click();
@@ -517,6 +519,7 @@ try {
       await step("Ice times", "5-ice-times");
       await next("Continue").click();
       await step("Final steps", "6-finish");
+      await assertTapTargets(page.getByRole("checkbox"));
       if (landscape) {
         await rotate(true);
         await next("Set up").click();
