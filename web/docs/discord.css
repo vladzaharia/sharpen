@@ -1,0 +1,94 @@
+/* Discord drawings */
+.dc{  --dc-bg:#313338;--dc-card:#2B2D31;--dc-line:#3F4147;--dc-text:#DBDEE1;--dc-head:#F2F3F5;--dc-btn:#4E5058;--blurple:#5865F2;--dc-green:#248046;
+  --dc-btn-h:#6D6F78;--dc-btn-a:#80848E;--blurple-h:#4752C4;--blurple-a:#3C45A5;--green-h:#1A6334;--green-a:#15562B;--dc-red:#DA373C;--dc-red-h:#A12828;--dc-red-a:#8F2022;--dc-err:#C9463D;
+  --clock:#169b88;--amber:#f3b642;--dc-dim:#adb5bf;--lh:1.375em;max-width:560px;margin-top:24px;font-family:var(--body);font-size:.9375rem;line-height:var(--lh);color:var(--dc-text);text-align:left;background:var(--dc-bg);border-radius:12px;overflow:hidden}
+@media (min-width:600px){.dc{font-size:1rem}}
+.dc-head{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 16px;border-bottom:1px solid #232428;color:var(--dc-head);font-weight:600;white-space:normal;overflow:hidden}
+.dc-head .hash{color:var(--dc-dim);font-size:1.375em;font-weight:400;line-height:1}
+.dc-head .hav{width:24px;height:24px;border-radius:50%;flex:none}
+.dc-body{padding:14px 12px 16px 10px}
+@media (min-width:600px){.dc-body{padding:16px 16px 18px 12px}}
+.msg{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:10px}
+@media (min-width:600px){.msg{grid-template-columns:40px minmax(0,1fr);column-gap:12px}}
+.av{width:100%;height:auto;aspect-ratio:1;border-radius:50%}
+.mb{min-width:0}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+.name{color:var(--dc-head);font-weight:600}
+.dc .app{position:static;inset:auto;padding:0 4px;border-radius:3px;background:var(--blurple-h);color:#fff;font-size:.75rem;font-weight:600;line-height:1.25}
+.when{color:var(--dc-dim);font-size:.75rem}
+.mention{padding:0 2px;border-radius:3px;background:#3C4270;color:#C9CDFB;font-weight:600}
+
+.card{max-width:480px;margin-top:6px;padding:10px 12px 14px;border:1px solid var(--dc-line);border-left:4px solid var(--clock);border-radius:8px;background:var(--dc-card)}
+@media (min-width:760px){.card{padding:12px 16px 16px 14px}}
+.card.amber{border-left-color:var(--amber)}
+.card.grey{border-left-color:var(--dc-btn)}
+.card.err{border-left-color:var(--dc-err)}
+.card b{color:var(--dc-head);font-weight:700}
+.title{margin-bottom:4px;color:var(--dc-head);font-size:1.1875em;font-weight:700;line-height:1.3}
+.emo{display:inline-block;width:var(--lh);height:var(--lh);vertical-align:top}
+.dc .emo{width:var(--lh);height:var(--lh);vertical-align:top}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btns+.btns{margin-top:8px}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px 0 8px;border-radius:8px;background:var(--dc-btn);color:#fff;font-size:.875rem;font-weight:600;line-height:1;white-space:normal}
+.dc .btn .emo{width:18px;height:18px;vertical-align:middle}
+.btn.blurple{background:var(--blurple-h)}
+.btn.green{background:var(--green-h)}
+/* The drawn Discord controls that work: Discord's own hover, press and loading states */
+button.btn{position:relative;min-height:var(--control-height);border:0;font-family:inherit;cursor:pointer;transition:background-color .12s ease}
+button.btn:hover:enabled{background:var(--dc-btn-h)}
+button.btn:active:enabled{background:var(--dc-btn-a)}
+button.btn.green:hover{background:var(--green-h)}
+button.btn.green:active{background:var(--green-a)}
+.btn.red{background:var(--dc-red-h)}
+button.btn.red:hover{background:var(--dc-red-h)}
+button.btn.red:active{background:var(--dc-red-a)}
+.btn.link .ext{width:16px;height:16px;margin-left:2px}
+
+button.btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.btn .dots { display:none; }
+button.btn[aria-pressed=true] { outline:2px solid currentColor; outline-offset:-4px; }
+button.btn:disabled { cursor:not-allowed; }
+/* Selects and forms: Discord's own controls, drawn */
+.fl{margin-bottom:8px;color:var(--dc-head);font-weight:600;font-size:.9375em}
+.sel{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:6px 12px;border:1px solid #1E1F22;border-radius:8px;background:#1E1F22;color:var(--dc-head)}
+.sel.open{border-color:var(--blurple)}
+.sel .ic{width:18px;height:18px;color:var(--dc-dim);flex:none}
+.sel.open .ic{transform:rotate(180deg)}
+.sel .face{display:flex;align-items:center;gap:6px;min-width:0}
+.sel .ph{color:var(--dc-dim)}
+.inp{min-height:44px;padding:10px 12px;border-radius:8px;background:#1E1F22;color:var(--dc-head)}
+.inp.long{min-height:88px}
+.inp .ph{color:var(--dc-dim)}
+.mb>.sel,.mb>.menu{max-width:480px}
+.mb>.sel,.card>.sel{margin-top:12px}
+.menu{margin-top:6px;padding:4px;border:1px solid #1E1F22;border-radius:8px;background:var(--dc-card);transform-origin:50% 0;transition:opacity .2s ease,transform .3s var(--motion-ease);transition-delay:.25s}
+
+.opt{display:grid;grid-template-columns:minmax(0,1fr);gap:0 10px;padding:8px 10px;border-radius:6px}
+.opt:has(>.emo){grid-template-columns:var(--lh) minmax(0,1fr)}
+.opt.on{background:#404249}
+.opt b{color:var(--dc-head);font-weight:600}
+.opt span{grid-column:-2;color:var(--dc-dim);font-size:.875em;line-height:1.35}
+.opt.on span{color:var(--dc-text)}
+.dc.modal{max-width:440px}
+.mh{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 16px 4px}
+.mt{color:var(--dc-head);font-size:1.25em;font-weight:700;line-height:1.3}
+.mh .ic{width:22px;height:22px;color:var(--dc-dim)}
+.mbd{display:grid;gap:14px;padding:12px 16px 20px}
+.mf{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:14px 16px;background:var(--dc-card)}
+.fb{display:inline-flex;align-items:center;min-height:38px;padding:0 16px;border-radius:8px;color:#fff;font-size:.875rem;font-weight:600}
+.fb.submit{background:var(--blurple-h)}
+
+/* One message, several states: stacked in place so nothing below moves */
+.states{display:grid;grid-template-columns:minmax(0,1fr)}
+.states>*{grid-area:1/1;align-self:start;transition:opacity .25s ease,transform .35s var(--motion-ease),visibility 0s}
+.states>:not(.on){visibility:hidden;opacity:0;transform:translateY(6px);transition:opacity .15s ease,transform .15s ease,visibility 0s .15s}
+
+@container prose (inline-size < 23rem) {
+  .msg { grid-template-columns:minmax(0,1fr); }
+  .msg .av { display:none; }
+  .btn,.sel,.inp,.fb { max-inline-size:100%; }
+  .btn { gap:4px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .dc *, .dc *::before, .dc *::after { transition:none; animation:none; }
+}
