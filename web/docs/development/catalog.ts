@@ -44,12 +44,12 @@ const original = new Set([
 export const hasRootBookmark = ({ id }: Example) => original.has(id);
 
 export const groups = [
-  { key: "inputs", title: "Actions and inputs", examples: inputs },
+  { key: "inputs", title: "Form controls", examples: inputs },
   { key: "actions", title: "Actions and shortcuts", examples: actions },
-  { key: "fields", title: "Specialized fields", examples: fields },
-  { key: "navigation", title: "Navigation and overlays", examples: navigation },
+  { key: "fields", title: "Input formats", examples: fields },
+  { key: "navigation", title: "Navigation", examples: navigation },
   { key: "overlays", title: "Menus and panels", examples: overlays },
-  { key: "display", title: "Layout and feedback", examples: display },
+  { key: "display", title: "Layout and lists", examples: display },
   { key: "typography", title: "Typography", examples: typography },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;

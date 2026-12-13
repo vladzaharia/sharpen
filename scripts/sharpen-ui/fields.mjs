@@ -85,6 +85,8 @@ export async function check({ page, button, tab, focused, width: viewport }) {
   const rate = field(rental, "Rental per pair (USD)");
   const total = field(rental, "Total for two pairs");
   const price = button(rental, "Calculate");
+  const copy = button(rental, "Copy total");
+  assert(await copy.isDisabled());
   await card.fill("0000000000000000");
   assert.equal(await card.getAttribute("type"), "password");
   await button(rental, "Show number").click();
@@ -107,6 +109,7 @@ export async function check({ page, button, tab, focused, width: viewport }) {
   await value(rate, "0.35");
   await price.click();
   await value(total, "$0.70");
+  assert(await copy.isEnabled());
   await total.focus();
   assert.deepEqual(
     await total.evaluate((n) => [n.selectionStart, n.selectionEnd]),
@@ -120,6 +123,7 @@ export async function check({ page, button, tab, focused, width: viewport }) {
   );
   await rate.fill("0");
   await value(total, "");
+  assert(await copy.isDisabled());
   assert.equal(
     await button(rental, "Decrease amount").getAttribute("aria-disabled"),
     "true",

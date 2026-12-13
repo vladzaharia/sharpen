@@ -148,13 +148,20 @@ async function client(options, ui, key) {
   // appear on another page, for example a table in a hockey example.
   const { inputs, outputs } = browser.metafile;
   const [{ inputs: included }] = Object.values(outputs);
+  // Buttons, forms, dialogs and receipts also power the Guide itself.
+  // Their rules live in styles.css. Following them into their whole public
+  // groups would pull unrelated sliders, tours and lists onto every page.
+  const foundation =
+    /\/@sharpen\/ui\/dist\/(buttons|forms|layers|feedback|layout|motion|palette)\.js$/;
+  const usesGroupStyles = (file) =>
+    included[file]?.bytesInOutput && !foundation.test(file);
   const used = new Set([key]);
   for (const [file, entry] of Object.entries(inputs)) {
     const match = /\/@sharpen\/ui\/dist\/([a-z-]+)\.js$/.exec(file);
     if (!match || !groups.some((group) => group.key === match[1])) continue;
     if (
-      included[file]?.bytesInOutput ||
-      entry.imports.some(({ path }) => included[path]?.bytesInOutput)
+      usesGroupStyles(file) ||
+      entry.imports.some(({ path }) => usesGroupStyles(path))
     )
       used.add(match[1]);
   }

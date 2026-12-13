@@ -1,4 +1,11 @@
-import { Button, Field, Form, MaskedInput, MoneyInput } from "@sharpen/ui";
+import {
+  Button,
+  CopyButton,
+  Field,
+  Form,
+  MaskedInput,
+  MoneyInput,
+} from "@sharpen/ui";
 import { useState } from "react";
 
 const usd = new Intl.NumberFormat("en-US", {
@@ -64,6 +71,9 @@ export default function RentalRate() {
           />
         </Field>
         <Button type="submit">Calculate</Button>
+        <CopyButton disabled={!total} text={total}>
+          Copy total
+        </CopyButton>
       </div>
     </Form>
   );
