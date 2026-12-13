@@ -137,7 +137,7 @@ export function seasonOpen(sql: Sql, payload: JobPayload): boolean {
   return (
     sql
       .exec(
-        "SELECT 1 FROM team_league_links l WHERE l.provider = ? AND l.league_ref = ? AND l.season_ref = ? AND NOT EXISTS (SELECT 1 FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref AND s.state = 'archived') LIMIT 1",
+        "SELECT 1 FROM available_league_links l WHERE l.provider = ? AND l.league_ref = ? AND l.season_ref = ? AND NOT EXISTS (SELECT 1 FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref AND s.state = 'archived') LIMIT 1",
         payload.provider,
         payload.leagueRef,
         payload.seasonRef,

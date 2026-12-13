@@ -75,7 +75,7 @@ function linkOf(sql: Sql, game: GameRow) {
         season_ref: string;
         league_team_ref: string;
       }>(
-        `SELECT provider, league_ref, season_ref, league_team_ref FROM team_league_links
+        `SELECT provider, league_ref, season_ref, league_team_ref FROM ${game.season_ref ? "team_league_links" : "available_league_links"}
          WHERE team_id = ? AND conflict IS NULL AND (? IS NULL OR season_ref = ?) AND (? IS NULL OR provider=?) AND (? IS NULL OR league_ref=?)
          ORDER BY confirmed_at DESC LIMIT 1`,
         game.team_id,

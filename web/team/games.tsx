@@ -97,7 +97,9 @@ function Games({ data }: { data: View & { serverClock: ServerClock } }) {
     data.seasons.length > 1 ||
     (data.seasons.length === 1 &&
       data.games.some(
-        (game) => game.season_ref && game.season_ref !== data.seasons[0]?.ref,
+        (game) =>
+          game.season_ref &&
+          (game.seasonKey ?? game.season_ref) !== data.seasons[0]?.ref,
       ));
   const season =
     chooseSeason && data.seasons.some((item) => item.ref === seasonFilter)
@@ -115,7 +117,12 @@ function Games({ data }: { data: View & { serverClock: ServerClock } }) {
   const shown = useMemo(() => {
     const rows = data.games.filter((game) => {
       if (team && game.team_id !== team) return false;
-      if (season && game.season_ref && game.season_ref !== season) return false;
+      if (
+        season &&
+        game.season_ref &&
+        (game.seasonKey ?? game.season_ref) !== season
+      )
+        return false;
       const over = game.ends_at < now;
       if (over === upcoming) return false;
       return (

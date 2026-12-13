@@ -116,6 +116,7 @@ type Detail = {
 };
 
 export type Run = {
+  removed?: Set<string>;
   sql: Sql;
   provider: string;
   league: string;
@@ -233,7 +234,7 @@ const started = (run: Run, season: string) =>
 
 function ensureSeason(run: Run, season: string, name = "") {
   run.sql.exec(
-    "INSERT OR IGNORE INTO league_seasons (provider, league_ref, season_ref, name, discovered_at) VALUES (?, ?, ?, ?, ?)",
+    "INSERT OR IGNORE INTO league_seasons (provider, league_ref, season_ref, source_name, discovered_at) VALUES (?, ?, ?, ?, ?)",
     run.provider,
     run.league,
     season,
@@ -242,7 +243,7 @@ function ensureSeason(run: Run, season: string, name = "") {
   );
   if (name)
     run.sql.exec(
-      "UPDATE league_seasons SET name = ? WHERE provider = ? AND league_ref = ? AND season_ref = ? AND name <> ?",
+      "UPDATE league_seasons SET source_name = ? WHERE provider = ? AND league_ref = ? AND season_ref = ? AND source_name <> ? AND removed_at IS NULL",
       name,
       run.provider,
       run.league,
@@ -486,7 +487,7 @@ function applySeasons(run: Run, batch: SyncBatch, season: string) {
       )
       .toArray();
     run.sql.exec(
-      "UPDATE league_teams SET logo_hash = ? WHERE provider = ? AND league_ref = ? AND league_team_ref = ? AND logo_file = ?",
+      "UPDATE league_teams SET logo_hash = ? WHERE provider = ? AND league_ref = ? AND league_team_ref = ? AND logo_file = ? AND NOT EXISTS (SELECT 1 FROM league_seasons s WHERE s.provider=league_teams.provider AND s.league_ref=league_teams.league_ref AND s.season_ref=league_teams.season_ref AND s.removed_at IS NOT NULL)",
       logo.hash,
       run.provider,
       run.league,
@@ -1229,7 +1230,8 @@ function applyGames(run: Run, batch: SyncBatch, season: string) {
         )
         .toArray();
       for (const row of rows)
-        applyToRow(run, row, record, row.season_ref ?? "", true);
+        if (!run.removed?.has(row.season_ref ?? ""))
+          applyToRow(run, row, record, row.season_ref ?? "", true);
       continue;
     }
     ensureSeason(run, recordSeason);
@@ -1251,6 +1253,7 @@ function applyGames(run: Run, batch: SyncBatch, season: string) {
           teamId,
         )
         .toArray()[0];
+      if (row?.season_ref && run.removed?.has(row.season_ref)) continue;
       if (synthetic(record.gameRef)) {
         addUploadedGame(run, teamId, record, side, recordSeason);
         continue;
@@ -1460,10 +1463,44 @@ export function applyBatch(
         upload: job.kind === "upload",
       };
       // A probe asks for later seasons: it never counts misses for, or widens, the season it was planned from.
-      const season =
+      let season =
         job.kind === "season-probe"
           ? ""
           : batch.coverage.season || job.seasonRef || "";
+      // A shared schedule or probe may carry several seasons. Never treat a
+      // removed row as a missing game or widen coverage to another season.
+      const removed = new Set(
+        sql
+          .exec<{ season_ref: string }>(
+            "SELECT season_ref FROM league_seasons WHERE provider = ? AND league_ref = ? AND removed_at IS NOT NULL",
+            job.provider,
+            job.leagueRef,
+          )
+          .toArray()
+          .map((row) => row.season_ref),
+      );
+      if (removed.size) {
+        run.removed = removed;
+        if (removed.has(job.seasonRef ?? ""))
+          return { ...result, applied: false };
+        const keep = (record: { seasonRef: string }) =>
+          !removed.has(record.seasonRef || season);
+        const games = batch.games?.filter(keep);
+        const roster = batch.roster?.filter(keep);
+        const partial =
+          games?.length !== batch.games?.length ||
+          roster?.length !== batch.roster?.length;
+        batch = {
+          ...batch,
+          games,
+          roster,
+          seasons: batch.seasons?.filter(keep),
+          coverage: partial
+            ? { ...batch.coverage, complete: false }
+            : batch.coverage,
+        };
+        if (removed.has(season)) season = "";
+      }
       if (batch.logo && "hash" in batch.logo)
         core.storage.kv.put(
           `league-logo-mime:${batch.logo.hash}`,

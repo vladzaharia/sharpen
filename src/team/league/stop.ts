@@ -15,7 +15,12 @@ import {
 /** Stopping or switching a team's league source (design 3.3), and what is left to tell the feed afterwards. */
 
 /** Jobs that read a page of the whole league: another active team that serves the league takes them over. */
-const LEAGUE_WIDE = ["logo", "suspensions", "restricted-list", "rules-file"];
+export const LEAGUE_WIDE = [
+  "logo",
+  "suspensions",
+  "restricted-list",
+  "rules-file",
+];
 export const FORGET_KEY = "league-forget";
 /**
  * Done jobs whose ids would be planned again: the import and roster of a link confirmation, the first suspensions run,
@@ -43,12 +48,14 @@ export function queueForget(
   kv: Core["storage"]["kv"],
   provider: string,
   keys: string[],
+  idle = false,
 ) {
-  if (!keys.length) return;
+  if (!keys.length && !idle) return;
   const pending = kv.get<Pending>(FORGET_KEY) ?? { keys: {}, off: [] };
   const list = pending.keys[provider] ?? [];
   for (const key of keys) if (!list.includes(key)) list.push(key);
   pending.keys[provider] = list;
+  if (idle && !pending.off.includes(provider)) pending.off.push(provider);
   kv.put(FORGET_KEY, { keys: pending.keys, off: pending.off });
 }
 

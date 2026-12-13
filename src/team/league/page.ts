@@ -49,7 +49,7 @@ export function leagueView(
     .exec<TeamRow>(
       `SELECT t.id, t.name, t.logo_emoji_id, l.provider, l.season_ref, l.sync,
          (SELECT name FROM league_teams x WHERE x.provider = l.provider AND x.league_ref = l.league_ref AND x.season_ref = l.season_ref AND x.league_team_ref = l.league_team_ref) AS league_team,
-         (SELECT name FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref) AS season,
+         (SELECT COALESCE(NULLIF(TRIM(name), ''), source_name) FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref) AS season,
          (SELECT first_game_at FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref) AS season_first,
          (SELECT MAX(at) FROM league_sync_log g WHERE g.team_id = t.id AND g.outcome = 'applied') AS last_sync,
          EXISTS (SELECT 1 FROM league_jobs j WHERE j.team_id = t.id AND j.state = 'failed' AND j.kind != 'season-probe') AS failed,
@@ -57,7 +57,7 @@ export function leagueView(
          EXISTS (SELECT 1 FROM games g WHERE g.team_id = t.id AND g.status = 'scheduled' AND g.starts_at BETWEEN ? AND ?) AS upcoming
        FROM ${ACTIVE_FROM} JOIN teams t ON t.id = l.team_id
        WHERE t.archived_at IS NULL AND ${activeWhere(core.env)}
-         AND l.confirmed_at = (SELECT MAX(confirmed_at) FROM team_league_links m WHERE m.team_id = t.id AND m.provider = l.provider AND m.conflict IS NULL)
+         AND l.confirmed_at = (SELECT MAX(confirmed_at) FROM available_league_links m WHERE m.team_id = t.id AND m.provider = l.provider AND m.conflict IS NULL)
        ORDER BY t.name COLLATE NOCASE`,
       now,
       now + 14 * DAY,
@@ -73,6 +73,7 @@ export function leagueView(
       row.season === null
         ? null
         : seasonName({
+            provider: row.provider,
             name: row.season,
             first_game_at: row.season_first,
             season_ref: row.season_ref,
@@ -218,7 +219,7 @@ export function leagueView(
       "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
     )
     .toArray();
-  const { seasons, newSeason } = leagueSeasons(sql);
+  const { seasons, newSeason, deletedSeasons } = leagueSeasons(sql, admin);
   const provider = rows[0]?.provider ?? null;
   return {
     now,
@@ -243,6 +244,7 @@ export function leagueView(
     held,
     runs,
     seasons,
+    deletedSeasons,
     newSeason,
   };
 }

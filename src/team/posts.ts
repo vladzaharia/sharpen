@@ -42,7 +42,8 @@ type Candidate = {
 /** The one rule behind every notice of a team: a league game's season has been started (a manual game has none). Alias `g` is the game. */
 const SEASON_STARTED = `(g.season_ref IS NULL OR EXISTS (
   SELECT 1 FROM league_seasons s
-  WHERE s.provider = g.provider AND s.league_ref = g.league_ref AND s.season_ref = g.season_ref AND s.started_at IS NOT NULL))`;
+  WHERE s.provider = g.provider AND s.league_ref = g.league_ref AND s.season_ref = g.season_ref AND s.started_at IS NOT NULL AND s.removed_at IS NULL
+    AND (s.restored_at IS NULL OR g.ends_at > s.restored_at)))`;
 
 /** Whether a game's season has started: no card, nudge, game-day DM or alert goes out for it before. */
 export function gameSeasonStarted(
@@ -69,7 +70,7 @@ export function seasonStarted(
   return (
     sql
       .exec(
-        "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ? AND started_at IS NOT NULL",
+        "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ? AND started_at IS NOT NULL AND removed_at IS NULL",
         provider,
         league,
         season,

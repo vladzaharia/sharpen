@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
 import { teamLogoPath } from "../core/team-logos";
@@ -9,9 +8,13 @@ import type { Message } from "../protocol";
 import { recountAll } from "./discipline";
 import { createAlert } from "./league/alerts";
 import { forgetDivisionSeason } from "./league/division-rows";
-import { DEFAULT_ZONE, legacyLeagueRefs, sourceOf } from "./league/sources";
+import { legacyLeagueRefs, sourceOf } from "./league/sources";
 import { expireWarnings } from "./penalties";
 import { playoffAlerts, playoffView } from "./playoff";
+import { seasonKey, seasonName, seasonPath } from "./season-label";
+import { changeSeason, isSeasonChange, seasonImpact } from "./season-removal";
+
+export { seasonName };
 
 type Sql = Pick<SqlStorage, "exec">;
 type Payload = Record<string, unknown>;
@@ -21,6 +24,10 @@ export type SeasonRow = {
   league_ref: string;
   season_ref: string;
   name: string;
+  source_name: string;
+  removed_at: number | null;
+  restored_at: number | null;
+  removal_version: number;
   state: "discovered" | "imported" | "archived";
   started_at: number | null;
   started_by: string | null;
@@ -36,47 +43,37 @@ const DAY = 24 * 60 * 60;
 /** A season archives this long after its last game, unless a later season started first. */
 const ARCHIVE_AFTER = 14 * DAY;
 const SEASON_COLUMNS =
-  "provider, league_ref, season_ref, name, state, started_at, started_by, first_game_at, last_game_at, discovered_at, archived_at";
+  "provider, league_ref, season_ref, name, source_name, removed_at, restored_at, removal_version, state, started_at, started_by, first_game_at, last_game_at, discovered_at, archived_at";
 const decidedKey = (row: SeasonRow) =>
   `season-decided:${row.provider}:${row.league_ref}:${row.season_ref}`;
-const alertId = (row: SeasonRow) => `league:season:${row.season_ref}`;
+const alertId = (row: SeasonRow) => `league:season:${seasonKey(row)}`;
 const subjectOf = (row: SeasonRow) =>
   `season:${row.provider}:${row.league_ref}:${row.season_ref}`;
 const number = (ref: string) => (/^\d+$/.test(ref) ? Number(ref) : null);
 
-/** A season's name: the one a manager gave, else its months (the schedule names none). Every surface uses this. */
-export function seasonName(
-  row: Pick<SeasonRow, "name" | "first_game_at" | "season_ref"> & {
-    provider?: string;
-  },
-): string {
-  if (row.name.trim()) return row.name.trim();
-  if (row.first_game_at === null) return `Season ${row.season_ref}`;
-  const date = Temporal.Instant.fromEpochMilliseconds(row.first_game_at * 1000)
-    .toZonedDateTimeISO(sourceOf(row.provider ?? "")?.zone ?? DEFAULT_ZONE)
-    .toPlainDate();
-  const month = date.month;
-  // December's games belong to the winter that ends in the next year.
-  if (month === 12) return `Winter ${date.year + 1}`;
-  if (month <= 2) return `Winter ${date.year}`;
-  if (month <= 5) return `Spring ${date.year}`;
-  if (month <= 8) return `Summer ${date.year}`;
-  return `Fall ${date.year}`;
-}
-
 const seasons = (sql: Sql, where = "1", ...args: (string | number)[]) =>
   sql
     .exec<SeasonRow>(
-      `SELECT ${SEASON_COLUMNS} FROM league_seasons WHERE ${where} ORDER BY provider, league_ref, CAST(season_ref AS INTEGER), season_ref`,
+      `SELECT ${SEASON_COLUMNS} FROM league_seasons WHERE removed_at IS NULL AND (${where}) ORDER BY provider, league_ref, CAST(season_ref AS INTEGER), season_ref`,
       ...args,
     )
     .toArray();
 
-/** The season a page shows, by its league id; refused when two leagues share it. */
-export function findSeason(sql: Sql, ref: string): SeasonRow | null {
-  const rows = seasons(sql, "season_ref = ?", ref);
+/** Old bare links work only if a reference has always identified a single season, including deleted rows. */
+export function findSeason(
+  sql: Sql,
+  ref: string,
+  includeRemoved = false,
+): SeasonRow | null {
+  const rows = sql
+    .exec<SeasonRow>(
+      `SELECT ${SEASON_COLUMNS} FROM league_seasons WHERE ${ref.includes(":") ? "provider || ':' || league_ref || ':' || season_ref" : "season_ref"} = ? LIMIT 2`,
+      ref,
+    )
+    .toArray();
   if (rows.length > 1) throw new InputError("Choose a season.");
-  return rows[0] ?? null;
+  const row = rows[0];
+  return row && (includeRemoved || row.removed_at === null) ? row : null;
 }
 
 const sameLeague = (a: SeasonRow, b: SeasonRow) =>
@@ -180,7 +177,7 @@ function linkSameTeams(
 function start(sql: Sql, row: SeasonRow, actorId: string, now: number) {
   const started =
     sql.exec(
-      "UPDATE league_seasons SET started_at = ?, started_by = ? WHERE provider = ? AND league_ref = ? AND season_ref = ? AND started_at IS NULL AND state != 'archived'",
+      "UPDATE league_seasons SET started_at = ?, started_by = ? WHERE provider = ? AND league_ref = ? AND season_ref = ? AND started_at IS NULL AND removed_at IS NULL AND state != 'archived'",
       now,
       actorId,
       row.provider,
@@ -191,9 +188,9 @@ function start(sql: Sql, row: SeasonRow, actorId: string, now: number) {
   audit(sql, row, null, { started_at: now }, actorId, now);
   // The season's alert is edited to say it started, and retires a day later (8.3).
   sql.exec(
-    "UPDATE posts SET expires_at = ? WHERE id = ? AND active = 1",
+    "UPDATE posts SET expires_at = ? WHERE subject = ? AND kind = 'league-alert' AND active = 1",
     (now + DAY) * 1000,
-    alertId(row),
+    subjectOf(row),
   );
   return true;
 }
@@ -212,7 +209,7 @@ function carriesOver(sql: Sql, row: SeasonRow, previous: SeasonRow) {
 const startedByHand = (sql: Sql, row: SeasonRow) =>
   sql
     .exec(
-      "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND started_at IS NOT NULL AND started_by IS NOT ?",
+      "SELECT 1 FROM league_seasons WHERE removed_at IS NULL AND provider = ? AND league_ref = ? AND started_at IS NOT NULL AND started_by IS NOT ?",
       row.provider,
       row.league_ref,
       AUTO,
@@ -293,7 +290,7 @@ function archive(core: Core, now: number) {
       ref !== null &&
       sql
         .exec(
-          "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND started_at IS NOT NULL AND CAST(season_ref AS INTEGER) > ?",
+          "SELECT 1 FROM league_seasons WHERE removed_at IS NULL AND provider = ? AND league_ref = ? AND started_at IS NOT NULL AND CAST(season_ref AS INTEGER) > ?",
           row.provider,
           row.league_ref,
           ref,
@@ -349,16 +346,34 @@ export function seasonTick(core: Core, now = Math.floor(Date.now() / 1000)) {
 /** The manager's season writes (design 11.8). Runs inside the team mutation. */
 export function seasonAction(
   sql: Sql,
-  access: Pick<Access, "manager">,
+  access: Pick<Access, "manager"> & Partial<Pick<Access, "administrator">>,
   actorId: string,
   payload: Payload,
   now: number,
   zone?: string,
+  core?: Core,
 ): Record<string, unknown> {
   if (!access.manager) throw new InputError("Only a manager can change this.");
-  const row = findSeason(sql, String(payload.season ?? ""));
-  if (!row) throw new InputError("Season not found.");
   const action = String(payload.action);
+  const changing = isSeasonChange(action);
+  if (changing && !access.administrator)
+    throw new InputError("Only a server administrator can do this.");
+  const row = findSeason(sql, String(payload.season ?? ""), changing);
+  if (!row) throw new InputError("Season not found.");
+  if (changing && core) {
+    const saved = changeSeason(core, row, actorId, payload, now);
+    audit(
+      sql,
+      row,
+      { deleted: row.removed_at !== null, version: row.removal_version },
+      { deleted: action === "season-delete", version: saved.version },
+      actorId,
+      now,
+    );
+    return saved;
+  }
+  if ((payload.version ?? 0) !== row.removal_version)
+    throw new InputError("The season changed. Review it again.");
   if (action === "season-start") {
     if (row.state === "archived") throw new InputError("This season is over.");
     if (row.started_at !== null) return { started: false };
@@ -467,6 +482,8 @@ export function seasonAction(
 }
 
 export const SEASON_ACTIONS = [
+  "season-delete",
+  "season-restore",
   "season-start",
   "season-name",
   "season-link",
@@ -523,8 +540,9 @@ export function seasonView(
   auto: boolean,
   channelOf: ChannelOf = () => undefined,
   zone?: string,
+  viewer?: Parameters<typeof seasonImpact>[3],
 ) {
-  const row = findSeason(sql, ref);
+  const row = findSeason(sql, ref, Boolean(viewer));
   if (!row) return null;
   const previous = previousOf(sql, row);
   const linked = new Map(
@@ -623,7 +641,10 @@ export function seasonView(
     .toArray()[0]?.rule_set_id;
   return {
     id: row.season_ref,
-    key: `${row.provider}:${row.league_ref}:${row.season_ref}`,
+    key: seasonKey(row),
+    version: row.removal_version,
+    source: sourceOf(row.provider)?.name ?? "League",
+    removal: viewer ? seasonImpact(sql, row, now, viewer).preview : undefined,
     name: seasonName(row),
     status: status(row),
     startedAt: row.started_at,
@@ -655,27 +676,38 @@ export function seasonView(
 export type SeasonView = NonNullable<ReturnType<typeof seasonView>>;
 
 /** The League page's seasons and its New season notice. */
-export function leagueSeasons(sql: Sql) {
+export function leagueSeasons(sql: Sql, admin = false) {
   const rows = seasons(sql).filter(
     (row) =>
+      admin ||
       row.started_at !== null ||
       linksOf(sql, row).length > 0 ||
       isNew(sql, row),
   );
   const found = rows.filter((row) => isNew(sql, row));
+  const entry = (row: SeasonRow) => ({
+    id: row.season_ref,
+    key: seasonKey(row),
+    source: sourceOf(row.provider)?.name ?? "League",
+    name: seasonName(row),
+    status: status(row),
+    first: row.first_game_at,
+    last: row.last_game_at,
+  });
   return {
-    seasons: rows
-      .map((row) => ({
-        id: row.season_ref,
-        name: seasonName(row),
-        status: status(row),
-        first: row.first_game_at,
-        last: row.last_game_at,
-      }))
-      .reverse(),
+    seasons: rows.map(entry).reverse(),
+    deletedSeasons: admin
+      ? sql
+          .exec<SeasonRow>(
+            `SELECT ${SEASON_COLUMNS} FROM league_seasons WHERE removed_at IS NOT NULL ORDER BY removed_at DESC,season_ref`,
+          )
+          .toArray()
+          .map(entry)
+      : undefined,
     newSeason: found.length
       ? {
           id: found[0]?.season_ref ?? "",
+          key: seasonKey(found[0] as SeasonRow),
           name: seasonName(found[0] as SeasonRow),
         }
       : null,
@@ -696,7 +728,7 @@ export function seasonAlertMessage(
     ref,
   )[0];
   if (!row) return null;
-  const url = webUrl(`/league/seasons/${encodeURIComponent(row.season_ref)}`);
+  const url = webUrl(seasonPath(row));
   const lines =
     row.started_at === null
       ? [
