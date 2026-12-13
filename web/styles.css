@@ -2720,40 +2720,8 @@
   }
 }
 
-/* team page: members and rank cells */
+/* team messages */
 @layer features {
-  .team-desk {
-    container: team-desk / inline-size;
-  }
-  .team-columns,
-  .team-column {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-inline-size: 0;
-    align-items: start;
-    gap: var(--space);
-  }
-  @container team-desk (width >= 59rem) {
-    .team-columns:has(> :nth-child(2)) {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-      column-gap: clamp(var(--space), 3cqi, 42px);
-    }
-  }
-  .team-desk .rank-select {
-    inline-size: min(100%, 18rem);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-    max-inline-size: 100%;
-  }
-  .rank-select .select-trigger {
-    inline-size: min(100%, 10rem);
-  }
-  .team-desk .panel-heading {
-    min-block-size: var(--control-height);
-  }
   .team-messages .message-group-heading {
     margin: 0;
     overflow-wrap: anywhere;
@@ -2772,10 +2740,6 @@
     overflow-wrap: anywhere;
   }
   @container (width < 22rem) {
-    .team-desk .rank-select,
-    .rank-select .select-trigger {
-      inline-size: 100%;
-    }
     .team-messages .record-value {
       flex-basis: 100%;
       justify-items: start;

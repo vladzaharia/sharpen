@@ -315,3 +315,117 @@
     margin: 0;
   }
 }
+
+@layer features {
+  .team-desk {
+    container: team-desk / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    align-content: start;
+  }
+  .team-desk > .page-heading {
+    margin: 0;
+    flex-wrap: nowrap;
+  }
+  .team-desk > .page-heading h1 {
+    overflow-wrap: anywhere;
+  }
+  .team-desk > .page-heading .actions:empty {
+    display: none;
+  }
+  .team-sections {
+    inline-size: min(100%, 31rem);
+  }
+  .team-settings {
+    inline-size: min(100%, 44rem);
+  }
+  .team-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    align-items: start;
+    gap: clamp(var(--space), 3cqi, 42px);
+  }
+  .team-desk .rank-select,
+  .team-section-title,
+  .team-review {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-sm) var(--space);
+    min-inline-size: 0;
+  }
+  .team-section-title h2 {
+    margin: 0;
+  }
+  .team-desk .rank-select .select-trigger {
+    inline-size: min(100%, 11rem);
+  }
+  .team-desk .roster-list .empty {
+    justify-content: flex-start;
+    gap: var(--space);
+  }
+  .team-review {
+    padding-block-end: var(--space);
+    border-block-end: 1px solid var(--line);
+  }
+  .team-person {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+    gap: var(--space-sm);
+  }
+  .team-review > .team-person {
+    flex: 1 1 9.5rem;
+  }
+  .team-review .appeal-deadline {
+    align-items: start;
+  }
+  .team-person > div {
+    display: grid;
+    min-inline-size: 0;
+    gap: 2px;
+    overflow-wrap: anywhere;
+  }
+  .team-person > div > span {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    color: var(--muted);
+  }
+  .team-desk .roster-index .roster-facts > div:last-child {
+    padding-block-end: 0;
+  }
+  @container team-desk (inline-size >= 52rem) {
+    .team-desk > .page-heading {
+      justify-content: start;
+      gap: var(--space);
+    }
+    .team-desk > .page-heading h1 {
+      flex-grow: 0;
+    }
+    .team-columns:has(> :nth-child(2)) {
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    }
+    .team-review {
+      inline-size: calc((100% - clamp(var(--space), 3cqi, 42px)) * 1.6 / 2.6);
+    }
+  }
+  @container team-desk (inline-size < 22rem) {
+    .team-desk > .page-heading h1 {
+      font-size: var(--text-xl);
+    }
+    .team-desk .rank-select .select-trigger {
+      inline-size: 100%;
+    }
+    .team-sections .segmented > .button {
+      padding-inline: 6px;
+    }
+  }
+  @container team-desk (inline-size < 17.5rem) {
+    .team-sections .segmented > .button {
+      flex-basis: 100%;
+    }
+  }
+}
