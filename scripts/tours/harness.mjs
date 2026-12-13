@@ -103,14 +103,12 @@ export async function checkCue(page, name, progress) {
         : marker
     )?.getBoundingClientRect();
     if (!card || !control) return false;
-    if (card.height >= 142) {
-      for (const button of document.querySelectorAll(
-        ".coach:not(.coach--offer) .coach-footer button",
-      )) {
-        const bounds = button.getBoundingClientRect();
-        if (bounds.top < card.top - 1 || bounds.bottom > card.bottom + 1)
-          return false;
-      }
+    for (const node of document.querySelectorAll(
+      ".coach:not(.coach--offer) :is(h2, .coach-footer button)",
+    )) {
+      const bounds = node.getBoundingClientRect();
+      if (bounds.top < card.top - 1 || bounds.bottom > card.bottom + 1)
+        return false;
     }
     const gap = Math.max(
       card.left - control.right,

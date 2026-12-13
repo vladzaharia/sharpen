@@ -36,6 +36,7 @@ export function placeCard(
   anchor: Box,
   height: number,
   preferredWidth = CARD,
+  { across, dialog }: { across?: boolean; dialog?: Box } = {},
 ): Placement {
   const right = area.left + area.width - MARGIN;
   const bottom = area.top + area.height - MARGIN;
@@ -57,56 +58,60 @@ export function placeCard(
     Math.min(anchor.top + anchor.height, bottom + MARGIN) - seen.top,
   );
   const candidates: Placement[] = [];
-  if (area.width <= DOCK_WIDTH) {
-    const width = area.width - 2 * MARGIN;
-    const left = area.left + MARGIN;
-    // Keep a small popover close enough to point at a phone control. Cap
-    // the height only when neither complete side fits.
-    const below = anchor.top + anchor.height + GAP;
-    const above = anchor.top - GAP - height;
-    const arrow = clamp(anchor.left + anchor.width / 2 - left, 16, width - 16);
-    if (below <= lowest)
-      candidates.push({ left, top: below, width, side: "below", arrow });
-    if (above >= area.top + MARGIN)
-      candidates.push({ left, top: above, width, side: "above", arrow });
-    candidates.push(
-      { left, top: lowest, width, side: "dock" },
-      { left, top: area.top + MARGIN, width, side: "dock" },
-    );
-  } else {
-    const width = Math.min(preferredWidth, area.width - 2 * MARGIN);
-    const left = clamp(
-      anchor.left + anchor.width - width,
-      area.left + MARGIN,
-      right - width,
-    );
-    const arrow = clamp(anchor.left + anchor.width / 2 - left, 16, width - 16);
-    const middle = clamp(anchor.top, area.top + MARGIN, lowest);
-    const below = anchor.top + anchor.height + GAP;
-    const above = anchor.top - GAP - height;
-    if (below <= lowest)
-      candidates.push({ left, top: below, width, side: "below", arrow });
-    if (above >= area.top + MARGIN)
-      candidates.push({ left, top: above, width, side: "above", arrow });
-    if (anchor.left + anchor.width + GAP + width <= right)
+  const dock = !across && area.width <= DOCK_WIDTH;
+  const start = area.left + MARGIN;
+  const spans = right - start;
+  // With the controls alongside the text, a shorter line can make room
+  // beside an action when the app has a fixed footer in landscape.
+  const beside =
+    Math.max(anchor.left - start, right - anchor.left - anchor.width) - GAP;
+  const width = dock
+    ? spans
+    : Math.min(preferredWidth, spans, across && beside >= 380 ? beside : spans);
+  const left = clamp(anchor.left + anchor.width - width, start, right - width);
+  const arrow = clamp(anchor.left + anchor.width / 2 - left, 16, width - 16);
+  const middle = clamp(
+    anchor.top + (anchor.height - height) / 2,
+    area.top + MARGIN,
+    lowest,
+  );
+  const sides = (around: Box) => {
+    if (around.left + around.width + GAP + width <= right)
       candidates.push({
-        left: anchor.left + anchor.width + GAP,
+        left: around.left + around.width + GAP,
         top: middle,
         width,
         side: "right",
       });
-    if (anchor.left - GAP - width >= area.left + MARGIN)
+    if (around.left - GAP - width >= start)
       candidates.push({
-        left: anchor.left - GAP - width,
+        left: around.left - GAP - width,
         top: middle,
         width,
         side: "left",
       });
-    candidates.push(
-      { left: right - width, top: lowest, width, side: "dock" },
-      { left: right - width, top: area.top + MARGIN, width, side: "dock" },
-    );
+  };
+  const before = (around: Box) => {
+    const top = around.top - GAP - height;
+    if (top >= area.top + MARGIN)
+      candidates.push({ left, top, width, side: "above", arrow });
+  };
+  // Keep a form's fields and Save action together. Prefer space outside
+  // the dialog, then the area above its target if the form fills the screen.
+  if (dialog) {
+    sides(dialog);
+    before(dialog);
+    before(anchor);
   }
+  const after = anchor.top + anchor.height + GAP;
+  if (after <= lowest)
+    candidates.push({ left, top: after, width, side: "below", arrow });
+  if (!dialog) before(anchor);
+  if (!dock) sides(anchor);
+  candidates.push(
+    { left: right - width, top: lowest, width, side: "dock" },
+    { left: right - width, top: area.top + MARGIN, width, side: "dock" },
+  );
   const covered = (p: Placement) =>
     overlap(
       { left: p.left, top: p.top, width: p.width, height },

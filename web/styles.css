@@ -2868,6 +2868,38 @@
       gap: 8px;
     }
   }
+  /* On short landscape screens the action stays beside the sentence.
+     The engine reserves a wider card and uses the nearest open side. */
+  .coach[data-across] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+  }
+  .coach[data-across] .coach-copy {
+    gap: 4px;
+  }
+  .coach[data-across] .coach-footer {
+    margin: 0;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .coach[data-across] .coach-footer .button {
+    min-inline-size: 54px;
+    padding-inline: 10px;
+  }
+  .coach[data-across] .coach-position {
+    margin-inline-end: 8px;
+  }
+  .coach[data-across] .coach-heading > .icon-button {
+    margin-inline-end: 0;
+  }
+  .coach[data-across] .coach-heading h2 {
+    font-size: var(--text-lg);
+  }
+  .coach[data-across] p {
+    font-size: var(--text-sm);
+  }
   @media print {
     .coach,
     .tour-spot,

@@ -148,7 +148,9 @@ export default function TourEngine({
   const { pathname } = location;
   const [state, dispatch] = useReducer(tourReducer, IDLE);
   const [spot, setSpot] = useState<Box | null>(null);
-  const [place, setPlace] = useState<Placement | null>(null);
+  const [place, setPlace] = useState<(Placement & { across: boolean }) | null>(
+    null,
+  );
   const [host, setHost] = useState<Element | null>(null);
   const card = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -383,7 +385,13 @@ export default function TourEngine({
     }
     let lost = 0;
     let watched: Element | null = null;
-    let previous: { spot: Box; layer: Box; height: number } | null = null;
+    let previous: {
+      spot: Box;
+      layer: Box;
+      frame: Box;
+      dialog: Box | null;
+      height: number;
+    } | null = null;
     const measure = () => {
       const anchor = anchorOf(state.tour, state.index);
       if (!anchor) {
@@ -413,18 +421,32 @@ export default function TourEngine({
       }
       if (!layer.current || !card.current) return;
       const rect = anchor.getBoundingClientRect();
+      // The input alone may not identify the decision (for example,
+      // two scores). Reserve its label as part of the same target.
+      const caption = anchor
+        .closest(".field")
+        ?.querySelector(":scope > label:not(.sr-only)")
+        ?.getBoundingClientRect();
+      const fieldTop =
+        caption?.height && caption.bottom <= rect.top ? caption.top : rect.top;
       const frame = clearOf(layer.current.getBoundingClientRect(), !!host);
       const next = {
+        frame: round(frame),
+        dialog: host && round(host.getBoundingClientRect()),
         spot: round({
           left: rect.left - SPOT_PAD,
-          top: rect.top - SPOT_PAD,
+          top: fieldTop - SPOT_PAD,
           width: rect.width + 2 * SPOT_PAD,
-          height: rect.height + 2 * SPOT_PAD,
+          height: rect.bottom - fieldTop + 2 * SPOT_PAD,
         }),
         layer: round(layer.current.getBoundingClientRect()),
         height:
           card.current.offsetHeight +
-          Math.max(0, card.current.scrollHeight - card.current.clientHeight) +
+          // A pointing arrow extends beyond an unrestricted card. Only
+          // measure overflowing text when layout actually caps its height.
+          (card.current.style.maxBlockSize
+            ? Math.max(0, card.current.scrollHeight - card.current.clientHeight)
+            : 0) +
           (copy.current
             ? Math.max(0, copy.current.scrollHeight - copy.current.clientHeight)
             : 0),
@@ -433,6 +455,8 @@ export default function TourEngine({
         previous &&
         sameBox(previous.spot, next.spot) &&
         sameBox(previous.layer, next.layer) &&
+        sameBox(previous.frame, next.frame) &&
+        sameBox(previous.dialog, next.dialog) &&
         previous.height === next.height
       )
         return;
@@ -444,13 +468,22 @@ export default function TourEngine({
         left: next.spot.left - left,
         top: next.spot.top - top,
       });
+      const across = matchMedia(
+        "(min-width: 33rem) and (max-height: 430px)",
+      ).matches;
       const placed = placeCard(
         frame,
         next.spot,
         next.height,
-        Math.max(328, Math.min(384, next.layer.width * 0.295)),
+        across ? 462 : Math.max(328, Math.min(384, next.layer.width * 0.295)),
+        { across, dialog: next.dialog ?? undefined },
       );
-      setPlace({ ...placed, left: placed.left - left, top: placed.top - top });
+      setPlace({
+        ...placed,
+        across,
+        left: placed.left - left,
+        top: placed.top - top,
+      });
     };
     const watching = follow(measure, pageEnv());
     if (card.current) watching.observe(card.current);
@@ -532,6 +565,7 @@ export default function TourEngine({
           aria-busy={busy || undefined}
           aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
           data-anchor={view.step.anchor}
+          data-across={place?.across ? "" : undefined}
           data-limited={
             place?.maxHeight && place.maxHeight >= 142 ? "" : undefined
           }
