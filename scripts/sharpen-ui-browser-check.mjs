@@ -20,6 +20,7 @@ import { check as selection } from "./sharpen-ui/selection.mjs";
 import { button, checkLayout, focused } from "./sharpen-ui/shared.mjs";
 import { check as status } from "./sharpen-ui/status.mjs";
 import { check as typography } from "./sharpen-ui/typography.mjs";
+import { check as utilities } from "./sharpen-ui/utilities.mjs";
 
 const checks = {
   inputs,
@@ -34,6 +35,7 @@ const checks = {
   typography,
   status,
   data,
+  utilities,
   hockey,
 };
 const requested = new Set(process.argv.slice(2));

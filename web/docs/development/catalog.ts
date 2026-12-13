@@ -12,6 +12,7 @@ import { examples as overlays } from "./groups/overlays.ts";
 import { examples as selection } from "./groups/selection.ts";
 import { examples as status } from "./groups/status.ts";
 import { examples as typography } from "./groups/typography.ts";
+import { examples as utilities } from "./groups/utilities.ts";
 import { examples as setup } from "./setup.ts";
 
 type PublicName = keyof typeof import("@sharpen/ui");
@@ -61,6 +62,7 @@ export const groups = [
   { key: "typography", title: "Typography", examples: typography },
   { key: "status", title: "Status and progress", examples: status },
   { key: "data", title: "Tables and filters", examples: data },
+  { key: "utilities", title: "Access and locale", examples: utilities },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;
 export const articles = [

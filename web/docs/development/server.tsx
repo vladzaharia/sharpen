@@ -15,6 +15,7 @@ import { previews as overlays } from "./groups/overlays-previews";
 import { previews as selection } from "./groups/selection-previews";
 import { previews as status } from "./groups/status-previews";
 import { previews as typography } from "./groups/typography-previews";
+import { previews as utilities } from "./groups/utilities-previews";
 import { Guide } from "./guide";
 import { previews as setup } from "./setup";
 
@@ -42,6 +43,7 @@ const galleries = {
   typography,
   status,
   data,
+  utilities,
   hockey,
 };
 export const publicNames = Object.keys(ui);

@@ -11,3 +11,4 @@ export * from "./overlays.js";
 export * from "./selection.js";
 export * from "./status.js";
 export * from "./typography.js";
+export * from "./utilities.js";

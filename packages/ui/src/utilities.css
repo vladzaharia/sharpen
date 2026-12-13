@@ -1,0 +1,20 @@
+@layer components {
+  .ui-locale {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-local-date {
+    display: inline-block;
+    max-inline-size: 100%;
+    text-wrap: balance;
+  }
+  .ui-visually-hidden:focus-within {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+}
