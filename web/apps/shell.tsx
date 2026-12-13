@@ -24,7 +24,8 @@ import {
 } from "../../src/core/app-names";
 import { activeTeamColor, type TeamColor } from "../../src/core/theme";
 import { Crest, clubCrest, JerseyDisc } from "../brand";
-import { appHref, appsQuery, embedded, type Server } from "../client";
+import { appsQuery, embedded, type Server } from "../client";
+import { accountHref } from "../hosts";
 import { useOwnProfilePath } from "../own-profile";
 import { accessLost } from "../query-client";
 import type { playerPaths } from "../routes";
@@ -128,7 +129,7 @@ export function AccountLink({
       {identity}
     </Link>
   ) : (
-    <a title={destination} href={appHref(`/signin?guild=${guild}`)}>
+    <a title={destination} href={accountHref(guild)}>
       {identity}
     </a>
   );

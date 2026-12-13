@@ -9,6 +9,9 @@ const files = import.meta.glob(
     "../public/favicon.ico",
     "../public/apple-touch-icon.png",
     "../public/brand/favicon-32.png",
+    "../public/app-icons/launcher/32.png",
+    "../public/app-icons/launcher/180.png",
+    "../public/app-icons/launcher/favicon.ico",
     "../public/app-icons/player/180.png",
   ] as unknown as string,
   { eager: true, query: "?inline", import: "default" },
@@ -25,6 +28,10 @@ const bytesOf = (path: string) => {
 describe("site files", () => {
   it("favicon.ico is an ICO holding the 32 px favicon drawing", () => {
     const ico = bytesOf("../public/favicon.ico");
+    expect(ico).toEqual(bytesOf("../public/app-icons/launcher/favicon.ico"));
+    expect(bytesOf("../public/brand/favicon-32.png")).toEqual(
+      bytesOf("../public/app-icons/launcher/32.png"),
+    );
     const view = new DataView(ico.buffer);
     expect([view.getUint16(0, true), view.getUint16(2, true)]).toEqual([0, 1]);
     expect(view.getUint16(4, true)).toBe(1);
@@ -38,6 +45,7 @@ describe("site files", () => {
 
   it("the parent brand has its own 180 px touch icon", () => {
     const root = bytesOf("../public/apple-touch-icon.png");
+    expect(root).toEqual(bytesOf("../public/app-icons/launcher/180.png"));
     const header = new DataView(root.buffer);
     expect([header.getUint32(16), header.getUint32(20)]).toEqual([180, 180]);
     expect(root).not.toEqual(bytesOf("../public/app-icons/player/180.png"));

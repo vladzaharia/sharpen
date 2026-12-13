@@ -377,7 +377,7 @@ export default async function ({ browser, origin, output }) {
           exact: true,
         });
         const url = new URL(await account.getAttribute("href"), origin);
-        assert.equal(url.pathname, "/signin");
+        assert.equal(url.pathname, "/account");
         assert.equal(url.searchParams.get("guild"), guildId);
         if (!multipleApps) {
           await page

@@ -1,4 +1,11 @@
 import type { LocationRewrite } from "@tanstack/react-router";
+import {
+  installFor,
+  manifestPath,
+  PINNED_ACCOUNT,
+  PINNED_HOME,
+  productForHost,
+} from "../src/core/app-head";
 import { APP_NAMES } from "../src/core/app-names";
 import {
   authUrl,
@@ -7,8 +14,10 @@ import {
   internalPath,
   legacyAppRole,
   originOf,
+  ownerOf,
   publicUrl,
 } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 
 /** Map the address bar to the router's internal paths. Installed apex apps keep in-scope links on the apex. */
 export function hostRewrite(
@@ -16,7 +25,20 @@ export function hostRewrite(
   embedded: boolean,
   installed = false,
 ): LocationRewrite | undefined {
-  if (embedded || hostMode(url.hostname) === "single") return undefined;
+  if (embedded) return undefined;
+  if (hostMode(url.hostname) === "single") {
+    if (url.pathname !== PINNED_HOME) return undefined;
+    // The router uses the existing chooser while the installed URL stays in scope.
+    const alias = (from: URL, match: string, path: string) => {
+      const next = new URL(from);
+      if (next.pathname === match) next.pathname = path;
+      return next;
+    };
+    return {
+      input: ({ url }) => alias(url, PINNED_HOME, "/apps"),
+      output: ({ url }) => alias(url, "/apps", PINNED_HOME),
+    };
+  }
   return {
     input: ({ url: from }) => {
       const next = new URL(from);
@@ -91,5 +113,45 @@ export function legacyNotice(
 
 /** An installed window (the home-screen app), not a browser tab. */
 export const installedWindow = () =>
+  matchMedia("(display-mode: fullscreen)").matches ||
   matchMedia("(display-mode: standalone)").matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+/** On a shared host switching apps can reuse the same document. */
+export function syncProductHead(path: string) {
+  const id = productForHost(ownerOf(path));
+  const manifest = document.head.querySelector('link[rel="manifest"]');
+  if (
+    !id ||
+    !manifest ||
+    manifest.getAttribute("href") === manifestPath(id, false)
+  )
+    return;
+
+  const { name, shortName, icons } = installFor(id);
+  document.title = name;
+  document.head
+    .querySelector('meta[name="apple-mobile-web-app-title"]')
+    ?.setAttribute("content", shortName);
+  for (const link of document.head.querySelectorAll<HTMLLinkElement>(
+    'link[rel="icon"],link[rel="apple-touch-icon"]',
+  )) {
+    link.href = `${icons}/${link.href.split("/").at(-1)}`;
+  }
+  manifest.setAttribute("href", manifestPath(id, false));
+}
+
+/** A shared host keeps explicit sign-in links separate from the account page. */
+export function accountHref(
+  guild?: string,
+  origin = globalThis.location?.origin ?? CANONICAL_ORIGIN,
+) {
+  const path =
+    hostMode(new URL(origin).hostname) === "single"
+      ? PINNED_ACCOUNT
+      : "/signin";
+  return publicUrl(
+    guild ? `${path}?guild=${encodeURIComponent(guild)}` : path,
+    origin,
+  );
+}

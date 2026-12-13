@@ -7,6 +7,7 @@ import {
 import { CircleUserRound, IdCard } from "lucide-react";
 import { useEffect } from "react";
 import { MY_APPS, MY_PROFILE } from "../../src/copy";
+import { PINNED_HOME } from "../../src/core/app-head";
 import { directAppPath, pickServer } from "../../src/core/app-selection";
 import { hostMode, publicUrl } from "../../src/hosts";
 import {
@@ -18,6 +19,7 @@ import {
 } from "../client";
 import { QueryFailure } from "../dashboard";
 import { HockeySweater } from "../entry-sweater";
+import { accountHref } from "../hosts";
 import { ownProfilePath } from "../own-profile";
 import { Empty, Pending } from "../ui";
 import {
@@ -49,8 +51,10 @@ export function Launcher() {
     else router.history.replace(target);
   }, [router, target]);
   useEffect(() => {
-    if (!embedded && error instanceof ApiError && error.status === 401)
-      location.replace(signInUrl(`/apps${location.search}`));
+    if (!embedded && error instanceof ApiError && error.status === 401) {
+      const path = location.pathname === PINNED_HOME ? PINNED_HOME : "/apps";
+      location.replace(signInUrl(path + location.search));
+    }
   }, [error]);
 
   const selected = pickServer(clubs, rememberedServer(), requested);
@@ -60,9 +64,6 @@ export function Launcher() {
   const player = selected?.rows.some(({ app }) => app.id === "player");
   const accountReady = !target && Boolean(list || error);
   const accountGuild = guild ?? requested;
-  const account = accountGuild
-    ? `/signin?guild=${encodeURIComponent(accountGuild)}`
-    : "/signin";
   return (
     <AppShell app="launcher" title={MY_APPS} label={MY_APPS}>
       <a className="skip-link" href="#apps">
@@ -160,7 +161,7 @@ export function Launcher() {
                 {!embedded && (
                   <a
                     className="launcher-account"
-                    href={accountReady ? appHref(account) : undefined}
+                    href={accountReady ? accountHref(accountGuild) : undefined}
                     aria-disabled={!accountReady || undefined}
                   >
                     <CircleUserRound size={19} aria-hidden />

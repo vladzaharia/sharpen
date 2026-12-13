@@ -1,13 +1,12 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { appManifest } from "../src/app-install";
-import { APPS as ALL_APPS } from "../src/core/apps";
-import { originOf } from "../src/hosts";
+import {
+  INSTALLABLE as APPS,
+  appInstallRoute,
+  appManifest,
+} from "../src/app-install";
+import { legacyAppRole, originOf } from "../src/hosts";
 
-/** The apps that pin to a home screen. */
-const APPS = ALL_APPS.flatMap((app) =>
-  app.install ? [{ ...app, install: app.install }] : [],
-);
 const get = (path: string) => SELF.fetch(`https://sharpen.example${path}`);
 const manifest = async (id: string) =>
   (await (await get(`/apps/${id}/manifest.webmanifest`)).json()) as ReturnType<
@@ -28,7 +27,7 @@ describe("app manifests", () => {
       short_name: "Rally",
       start_url: "/apps/gameday",
       scope: "/apps/gameday",
-      display: "standalone",
+      display: "fullscreen",
       theme_color: "#101214",
       background_color: "#101214",
       icons: [
@@ -70,15 +69,36 @@ describe("app manifests", () => {
     expect((await get("/apps/nope/manifest.webmanifest")).status).toBe(404);
   });
 
+  it.each([
+    ["launcher", "Sharpen Home", "/apps/home", "/apps/home?from=app"],
+    ["auth", "Sharpen Auth", "/account", "/account"],
+    ["dashboard", "Front Office", "/dashboard", "/dashboard"],
+  ])(
+    "pins %s independently of any user, server or deep link",
+    async (id, name, scope, start_url) => {
+      const body = await manifest(id);
+      expect(body).toMatchObject({
+        id: scope,
+        name,
+        short_name: name,
+        start_url,
+        scope,
+        display: "fullscreen",
+      });
+      const deep = await get(
+        `/apps/${id}/manifest.webmanifest?guild=123&next=%2Fsettings&code=abc`,
+      );
+      expect(await deep.json()).toEqual(body);
+    },
+  );
+
   it("scopes each app to contain its own start_url and not another's", () => {
     for (const app of APPS) {
       const own = appManifest(app);
       expect(own.start_url.startsWith(own.scope)).toBe(true);
       for (const rival of APPS.filter(({ id }) => id !== app.id)) {
         const { start_url } = appManifest(rival);
-        expect(
-          start_url === own.scope || start_url.startsWith(`${own.scope}/`),
-        ).toBe(false);
+        expect(start_url.startsWith(own.scope)).toBe(false);
       }
     }
   });
@@ -91,9 +111,23 @@ describe("app document head", () => {
     ["https://grind.sharpen.here/", "sharpening", "Grind"],
     ["https://frontoffice.sharpen.here/", "dashboard", "Front Office"],
     ["https://frontoffice.sharpen.here/settings", "dashboard", "Front Office"],
+    [
+      "https://frontoffice.sharpen.here/profile?id=1",
+      "dashboard",
+      "Front Office",
+    ],
+    ["https://grind.sharpen.here/s/0123456789AB", "sharpening", "Grind"],
+    [
+      "https://rally.sharpen.here/0123abcd-0123-4abc-8abc-0123456789ab",
+      "gameday",
+      "Rally",
+    ],
   ])("%s shows its own mark in a tab or bookmark", async (url, id, name) => {
     const html = await (await SELF.fetch(url)).text();
     expect(html).toContain(`<title>${name}</title>`);
+    expect(html).toContain(
+      '<link rel="manifest" href="/manifest.webmanifest">',
+    );
     expect(html).toContain('<meta name="theme-color" content="#101214"');
     expect(html).not.toContain('href="/app-icons/launcher/');
     expect(html.match(/rel="apple-touch-icon"/g)).toHaveLength(1);
@@ -148,17 +182,20 @@ describe("app document head", () => {
     expect(html).not.toContain("/apps/gameday/");
   });
 
-  it.each(["/", "/dashboard", "/apps"])(
-    "%s has no manifest link",
-    async (path) => {
-      const response = await get(path);
-      expect(await response.text()).not.toContain('rel="manifest"');
-    },
-  );
+  it.each([
+    "/",
+    "/docs",
+    "/terms",
+    "/apps/gameday?frame_id=1",
+    "/auth/callback?error=access_denied",
+  ])("%s has no manifest link", async (path) => {
+    const response = await get(path);
+    expect(await response.text()).not.toContain('rel="manifest"');
+  });
 
-  it.each(APPS.map(({ id }) => id))(
+  it.each(APPS.map(({ id, route }) => [id, route]))(
     "every icon the %s manifest and head list is a file in public/",
-    async (id) => {
+    async (id, route) => {
       const files = new Set(
         Object.keys(
           (
@@ -169,7 +206,14 @@ describe("app document head", () => {
         ).map((path) => path.replace("../public", "")),
       );
       const listed = (await manifest(id)).icons.map(({ src }) => src);
-      const html = await (await get(`/apps/${id}`)).text();
+      const page = await get(route);
+      expect(page.status).toBe(200);
+      expect(page.headers.get("Cache-Control")).toBe("no-store");
+      const html = await page.text();
+      expect(html).toContain(
+        `<link rel="manifest" href="/apps/${id}/manifest.webmanifest">`,
+      );
+      expect(html.match(/rel="manifest"/g)).toHaveLength(1);
       const touch = /rel="apple-touch-icon"[^>]*href="([^"]+)"/.exec(html)?.[1];
       expect(touch).toBeDefined();
       for (const src of [...listed, touch as string])
@@ -189,6 +233,8 @@ describe("app document head", () => {
     "/apps/gameday/team/players",
     "/apps/sharpening",
     "/apps/sharpening/sessions/s1",
+    "/apps/home?from=app",
+    "/dashboard",
   ])("%s returns there after sign-in", async (path) => {
     const next = encodeURIComponent(path);
     const signin = await get(`/signin?next=${next}`);
@@ -213,9 +259,43 @@ describe("app document head", () => {
 });
 
 describe("host-rooted manifests", () => {
+  it.each([
+    ["stride", "player"],
+    ["rally", "gameday"],
+    ["grind", "sharpening"],
+    ["frontoffice", "dashboard"],
+    ["auth", "auth"],
+    ["home", "launcher"],
+    ["docs", "launcher"],
+  ])(
+    "routes conventional root icons on %s without forwarding the visitor’s request",
+    async (host, id) => {
+      const origin = `https://${host}.sharpen.here`;
+      const env = {
+        ASSETS: {
+          fetch: (req: Request) =>
+            new Response(req.headers.has("cookie") ? "private" : req.url),
+        },
+      } as unknown as Env;
+      for (const [path, file] of [
+        ["favicon.ico", "favicon.ico"],
+        ["apple-touch-icon.png", "180.png"],
+      ]) {
+        const page = new Request(`${origin}/${path}?guild=12`, {
+          headers: { Cookie: "choice=12" },
+        });
+        const result = await appInstallRoute(page, env);
+        expect(await result?.text()).toBe(`${origin}/app-icons/${id}/${file}`);
+        expect(result?.headers.get("cache-control")).toBe(
+          "public, max-age=3600",
+        );
+      }
+    },
+  );
+
   const hosted = (id: (typeof APPS)[number]["id"], path: string) =>
     SELF.fetch(
-      `${originOf("https://sharpen.here", id === "dashboard" ? "admin" : id)}${path}`,
+      `${originOf("https://sharpen.here", id === "dashboard" ? "admin" : id === "launcher" ? "home" : id)}${path}`,
       { redirect: "manual" },
     );
 
@@ -231,19 +311,27 @@ describe("host-rooted manifests", () => {
         "public, max-age=3600",
       );
       const body = (await response.json()) as ReturnType<typeof appManifest>;
-      expect(body).toMatchObject({ id: "/", start_url: "/", scope: "/" });
+      expect(body).toMatchObject({
+        id: "/",
+        start_url: id === "launcher" ? "/?from=app" : "/",
+        scope: "/",
+        display: "fullscreen",
+      });
       const app = APPS.find((candidate) => candidate.id === id);
       expect(body.name).toBe(app?.install.name);
       expect(body.icons.length).toBe(3);
       for (const icon of body.icons)
-        expect(icon.src.startsWith("/app-icons/")).toBe(true);
+        expect(icon.src.startsWith(`/app-icons/${id}/`)).toBe(true);
     },
   );
 
   it.each(APPS.map(({ id }) => id))(
     "%s's document on its host links the host manifest",
     async (id) => {
-      const html = await (await hosted(id, "/")).text();
+      const page = await hosted(id, id === "launcher" ? "/?from=app" : "/");
+      expect(page.status).toBe(200);
+      expect(page.headers.get("cache-control")).toBe("no-store");
+      const html = await page.text();
       expect(html).toContain(
         '<link rel="manifest" href="/manifest.webmanifest">',
       );
@@ -252,7 +340,7 @@ describe("host-rooted manifests", () => {
     },
   );
 
-  it.each(["sharpen.here", "go", "auth", "home", "frontoffice", "admin"])(
+  it.each(["sharpen.here", "go", "docs"])(
     "%s has no host manifest",
     async (name) => {
       const host = name === "sharpen.here" ? name : `${name}.sharpen.here`;
@@ -266,7 +354,12 @@ describe("host-rooted manifests", () => {
     },
   );
 
-  it.each(APPS.map(({ id, route }) => [id, route]))(
+  it.each(
+    APPS.filter(({ route }) => legacyAppRole(route)).map(({ id, route }) => [
+      id,
+      route,
+    ]),
+  )(
     "the apex keeps the old %s manifest and document without a redirect",
     async (id, route) => {
       const response = await SELF.fetch(
@@ -289,8 +382,34 @@ describe("host-rooted manifests", () => {
     },
   );
 
+  it.each([
+    ["admin", "dashboard"],
+    ["player", "player"],
+    ["gameday", "gameday"],
+    ["sharpening", "sharpening"],
+  ])(
+    "preserves %s host installs and refuses sibling manifests",
+    async (host, id) => {
+      const base = `https://${host}.sharpen.here`;
+      expect(
+        await (await SELF.fetch(`${base}/manifest.webmanifest`)).json(),
+      ).toMatchObject({
+        id: "/",
+        start_url: "/",
+        scope: "/",
+        icons: expect.arrayContaining([
+          expect.objectContaining({ src: `/app-icons/${id}/192.png` }),
+        ]),
+      });
+      expect(
+        (await SELF.fetch(`${base}/apps/auth/manifest.webmanifest`)).status,
+      ).toBe(404);
+    },
+  );
+
   it("single-host mode has no host-rooted manifest", async () => {
     const response = await get("/manifest.webmanifest");
+    expect(response.status).toBe(404);
     expect(response.headers.get("content-type")).not.toContain("manifest+json");
   });
 });
