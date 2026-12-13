@@ -20,6 +20,9 @@ const engine = [chromium, firefox, webkit].find(
 );
 assert(engine, `Unknown browser: ${requestedEngine}`);
 const screenshots = process.env.SHARPEN_SCREENSHOTS;
+// Option-Tab reaches buttons with the default macOS WebKit settings.
+const tab =
+  engine === webkit && process.platform === "darwin" ? "Alt+Tab" : "Tab";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const focused = async (page, locator) =>
   locator.and(page.locator(":focus")).waitFor();
@@ -225,6 +228,37 @@ async function checkSource(page) {
   });
 }
 
+// The action disables itself. Repeat the key without moving focus back to it.
+async function checkDisabledAction(page, name, key, hasResult) {
+  const action = button(page, name);
+  assert(await action.isEnabled(), name);
+  await focused(page, action);
+  for (let press = 1; press <= 2; press++) {
+    await page.keyboard.press(key);
+    const visible = await action.evaluate(async (el) => {
+      // Native disabled buttons can lose focus after the first frame.
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      const { top, bottom } = el.getBoundingClientRect();
+      const bar = document.querySelector("header.top").getBoundingClientRect();
+      return (
+        el.matches(":focus-visible") &&
+        getComputedStyle(el).outlineStyle !== "none" &&
+        top >= Math.max(0, bar.bottom) + 4 &&
+        bottom <= innerHeight - 4
+      );
+    });
+    assert(visible, `${name} lost visible focus after ${key} press ${press}`);
+    assert(await action.isDisabled(), name);
+    assert(
+      await hasResult(),
+      `${name} changed state after ${key} press ${press}`,
+    );
+  }
+  await page.keyboard.press("Tab");
+}
+
 async function checkActions(page, reduced) {
   const reply = page.getByRole("radiogroup", { name: "Your reply" });
   const input = reply.getByRole("radio", { name: "In", exact: true });
@@ -273,10 +307,26 @@ async function checkActions(page, reduced) {
     await page
       .getByRole("img", { name: `Jersey ${number}`, exact: true })
       .waitFor();
+  const roster = page.getByRole("region", { name: "Roll call" });
+  await button(page, "Clear roster").click();
+  await button(page, "Clear roster").press(tab);
+  await checkDisabledAction(page, "Show players", "Space", () =>
+    roster.isVisible(),
+  );
+  await focused(page, roster);
+
   await button(page, "Add skater").press("Enter");
   await page.getByText("2 skaters", { exact: true }).waitFor();
   await button(page, "Remove skater").click();
   await page.getByText("1 skater", { exact: true }).waitFor();
+  await button(page, "Add skater").press(tab);
+  await checkDisabledAction(page, "Remove skater", "Enter", () =>
+    page.getByText("0 skaters", { exact: true }).isVisible(),
+  );
+  await focused(
+    page,
+    page.locator("summary").filter({ hasText: "for Motion" }),
+  );
 }
 
 async function checkForms(page) {
@@ -401,6 +451,7 @@ async function checkColors(page) {
   const picker = page.getByRole("combobox", { name: "Accent" });
   const apply = button(page, "Apply to page");
   const reset = button(page, "Reset page");
+  assert(await reset.isDisabled());
   // Read the resting fill even if a previous action left the pointer here.
   await page.mouse.move(0, 0);
   for (const [color, fill, ink] of [
@@ -431,9 +482,18 @@ async function checkColors(page) {
     await page.keyboard.press("Escape");
     await focused(page, button(page, "Edit note"));
   }
+  const isReset = () =>
+    !document.documentElement.style.getPropertyValue("--primary");
   await reset.click();
-  await page.waitForFunction(
-    () => !document.documentElement.style.getPropertyValue("--primary"),
+  await page.waitForFunction(isReset);
+  await apply.click();
+  await apply.press(tab);
+  await checkDisabledAction(page, "Reset page", "Space", () =>
+    page.evaluate(isReset),
+  );
+  await focused(
+    page,
+    page.locator("summary").filter({ hasText: "for Team colors" }),
   );
 }
 
