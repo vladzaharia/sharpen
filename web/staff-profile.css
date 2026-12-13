@@ -35,7 +35,7 @@
   .staff-title,
   .staff-identity,
   .staff-affiliation,
-  .staff-affiliation > span,
+  .staff-club,
   .staff-actions,
   .staff-transition,
   .staff-uses,
@@ -84,9 +84,8 @@
   .staff-affiliation:empty {
     display: none;
   }
-  .staff-affiliation > span {
+  .staff-club {
     gap: 6px;
-    min-inline-size: 0;
   }
   .staff-actions {
     gap: 10px 12px;
@@ -142,6 +141,9 @@
     }
   }
   @container staff (width < 13rem) {
+    .staff-identity h1 {
+      font-size: var(--text-xl);
+    }
     .staff-identity {
       flex-wrap: wrap;
     }
