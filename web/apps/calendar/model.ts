@@ -47,7 +47,7 @@ export type CalendarIce = {
   arenas: { rinkId: string; name: string; region?: string }[];
   regions: { id: string; name: string }[];
   busy?: boolean;
-  unavailable?: boolean;
+  unavailable?: boolean | ((filter: CalendarIceFilter) => boolean);
   notice?: ReactNode | ((filter: CalendarIceFilter) => ReactNode);
   timeZone?: string;
   now?: number;

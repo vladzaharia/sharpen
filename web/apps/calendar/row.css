@@ -8,6 +8,9 @@
     list-style: none;
     min-inline-size: 0;
   }
+  .player-rows.calendar-list {
+    container-name: player-rows calendar-list;
+  }
   .calendar-row {
     display: grid;
     align-items: center;
@@ -18,7 +21,7 @@
     min-inline-size: 0;
     overflow-wrap: anywhere;
   }
-  .calendar-row + .calendar-row {
+  .calendar-list > li + li {
     border-block-start: 1px solid var(--line);
   }
   .calendar-row > time {
@@ -83,6 +86,16 @@
     vertical-align: middle;
     inline-size: 1.25em;
     block-size: 1.25em;
+  }
+  .calendar-related {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .calendar-action .button[data-late] {
+    color: var(--warning);
   }
   .calendar-time,
   .calendar-visitor {
