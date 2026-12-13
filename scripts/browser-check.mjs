@@ -14,6 +14,7 @@ import {
 } from "./browser-media.mjs";
 import { checkActivity } from "./check-activity.mjs";
 import {
+  assertTapTargets,
   moreSheet,
   officeBar,
   officeLink,
@@ -565,6 +566,9 @@ try {
     await page.getByRole("option", { name: "All teams", exact: true }).click();
     await page.waitForURL((url) => !url.searchParams.has("team"));
     await openMore(page);
+    await assertTapTargets(
+      sheet.getByRole("navigation", { name: "Resources" }).getByRole("link"),
+    );
     if (name === "phone") {
       await page.setViewportSize({ width: 320, height: 568 });
       const privacy = sheet.getByRole("link", { name: "Privacy" });
@@ -622,6 +626,8 @@ try {
       await reports.getByRole("button", { name: group }).click();
       await reports.getByRole("region", { name: label }).waitFor();
       assert.equal(await reports.locator("table").count(), 1);
+      if (group === "By person")
+        await assertTapTargets(reports.getByRole("link"));
       const pending = page.waitForEvent("download");
       await reports.getByRole("button", { name: "Export CSV" }).click();
       const csv = await pending;
@@ -656,6 +662,11 @@ try {
       4,
     );
     await screenshot("hollows");
+    await assertTapTargets(
+      page
+        .getByRole("list", { name: "Rings" })
+        .getByRole("button", { name: /actions$/ }),
+    );
     async function assertSubmittedError(dialog, sticky) {
       const state = await dialog.getByRole("alert").evaluate((error) => {
         const footer = error
@@ -680,7 +691,16 @@ try {
       .getByRole("button", { name: "Record usage", exact: true })
       .click();
     await usage.locator('[name="uses"]').fill("2");
-    await usage.locator('[name="cyclesPerBlade"]').fill("6");
+    const passes = usage.locator('[name="cyclesPerBlade"]');
+    await passes.fill("1");
+    // The lower limit disables the minus button, but the field label is still actionable.
+    assert.equal(
+      await passes.evaluate(
+        (input) => getComputedStyle(input.labels[0]).cursor,
+      ),
+      "pointer",
+    );
+    await passes.fill("6");
     await usage.getByText("24 cycles", { exact: true }).waitFor();
     const record = () =>
       usage.getByRole("button", { name: "Record usage", exact: true }).click();
@@ -763,6 +783,7 @@ try {
       name: "Manage availability",
     });
     assert.equal(await availability.locator("input:checked").count(), 4);
+    await assertTapTargets(availability.getByRole("checkbox"));
     await screenshot("availability");
     const inventorySaved = await written(() =>
       availability.getByRole("button", { name: "Save", exact: true }).click(),
@@ -946,6 +967,9 @@ try {
     await form.locator('[name="date"]').fill("2030-02-03");
     await form.locator('[name="time"]').fill("18:00");
     await form.getByLabel("Repeat", { exact: true }).selectOption("weekly");
+    if (name === "phone") await page.setViewportSize({ width: 360, height });
+    await assertTapTargets(form.getByRole("checkbox"));
+    if (name === "phone") await page.setViewportSize({ width, height });
     await form.getByLabel("Ends", { exact: true }).selectOption("count");
     await form.getByLabel("Total", { exact: true }).fill("3");
     await form.getByText("Priority booking", { exact: true }).click();

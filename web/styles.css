@@ -289,7 +289,8 @@
     button,
     select,
     summary,
-    label:has(> input:is([type="checkbox"], [type="radio"])),
+    label[for],
+    label:has(input:is([type="checkbox"], [type="radio"])),
     input:is([type="checkbox"], [type="radio"], [type="color"], [type="file"]),
     [role="button"],
     [role="option"],
@@ -328,7 +329,8 @@
     opacity: 0.45;
     cursor: not-allowed;
   }
-  label:has(> :disabled) {
+  label:has(:disabled),
+  .field:has(> :disabled, > [data-disabled], input:disabled) > label[for] {
     cursor: not-allowed;
   }
   [hidden] {
@@ -678,6 +680,11 @@
   }
   .check-row {
     min-block-size: var(--control-height);
+    flex-wrap: nowrap;
+    overflow-wrap: anywhere;
+  }
+  .check-row :is(input[type="checkbox"], input[type="radio"]) {
+    flex: none;
   }
   .check-row-nested {
     padding-inline-start: var(--space);
@@ -920,6 +927,21 @@
   .notice--neutral {
     background: var(--raised);
     border-inline-start-color: var(--line-strong);
+  }
+  .notice:has(> a) {
+    padding-block: var(--space-xs);
+  }
+  .legal a,
+  .notice > a,
+  .record-label a,
+  .table-scroll th > a:only-child {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    min-block-size: var(--control-height);
+    min-inline-size: var(--control-height);
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
   }
 
   /* Tables: scroll on wide screens, stack in narrow containers. */
@@ -1747,14 +1769,6 @@
   .settings-switches .record > .button {
     min-inline-size: min(100%, 7rem);
   }
-  .settings-main .check-row {
-    flex-wrap: nowrap;
-    gap: var(--space-sm);
-    overflow-wrap: anywhere;
-  }
-  .settings-main .check-row :is(input[type="checkbox"], input[type="radio"]) {
-    flex: none;
-  }
   @container settings-main (inline-size < 28rem) {
     .settings-save .button {
       flex: 1 1 8rem;
@@ -1829,7 +1843,6 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .legal a,
   .legal-links a {
     display: inline-flex;
     align-items: center;
@@ -2081,6 +2094,7 @@
     cursor: not-allowed;
   }
   .repeat-fields {
+    container-type: inline-size;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: end;
@@ -2090,11 +2104,6 @@
   .repeat-preview,
   .repeat-days {
     grid-column: 1 / -1;
-  }
-  .repeat-days {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 0.25rem;
   }
   .repeat-days legend {
     margin-block-end: 0.35rem;
@@ -3763,11 +3772,8 @@
   .record-label .badge {
     justify-self: start;
   }
-  .table-scroll a {
-    text-decoration: none;
-  }
-  .table-scroll a:hover {
-    text-decoration: underline;
+  .table-scroll th:has(> a:only-child) {
+    padding-block: 0;
   }
 
   @media (prefers-reduced-motion: no-preference) {

@@ -143,14 +143,14 @@ export function Finish({
               data-state={item?.status === "done" ? "done" : undefined}
             >
               {step === "panel" && !item ? (
-                <label className="check-row record-label">
-                  <span>
+                <label className="record-label">
+                  <span className="check-row">
                     <input
                       type="checkbox"
                       checked={panel}
                       disabled={running}
                       onChange={(event) => setPanel(event.target.checked)}
-                    />{" "}
+                    />
                     {INIT_NAMES.panel} in #{panelName}
                   </span>
                 </label>

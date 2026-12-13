@@ -1,5 +1,27 @@
 import assert from "node:assert/strict";
 
+/** Check the actual control, including the clickable label around a checkbox. */
+export async function assertTapTargets(controls) {
+  const targets = await controls.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const target = node.labels?.[0] ?? node;
+      const { width, height } = target.getBoundingClientRect();
+      return {
+        name: node.getAttribute("aria-label") || target.textContent.trim(),
+        width,
+        height,
+        cursor: getComputedStyle(target).cursor,
+      };
+    }),
+  );
+  assert.ok(targets.length > 0, `Missing tap targets: ${controls}`);
+  for (const target of targets)
+    assert.ok(
+      target.width >= 44 && target.height >= 44 && target.cursor === "pointer",
+      `Tap target: ${JSON.stringify(target)}`,
+    );
+}
+
 // The same four destinations are visible in the header or at the bottom.
 // A drawer makes the other authorized pages and staff actions available.
 export const officeBar = (page) =>
