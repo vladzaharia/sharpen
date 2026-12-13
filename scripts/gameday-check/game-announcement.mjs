@@ -187,6 +187,14 @@ export async function run(h, size) {
   assert.equal(posts.filter((p) => p.text === "Room 5 after all.").length, 1);
 
   await button(other, "Add announcement").click();
+  await more.getByRole("textbox").fill("Use the west stairs.");
+  await button(more, "Post").click();
+  await more.waitFor({ state: "hidden" });
+  await other
+    .locator(".toast--success")
+    .getByText("Announcement posted.")
+    .waitFor();
+  await button(other, "Add announcement").click();
   await more.getByRole("textbox").fill("Must be refused");
   alternate.revoked = true;
   await other.route(`${h.origin}/api/gameday/game?**`, (route) =>
@@ -199,6 +207,11 @@ export async function run(h, size) {
   await section.waitFor({ state: "hidden" });
   await more.waitFor({ state: "hidden" });
   assert.equal(await button(other, "Add announcement").count(), 0);
+  assert.equal(
+    await other.locator(".toast--success").count(),
+    0,
+    "the old receipt must not survive a refused post",
+  );
   assert.ok(!game.announcements.some((n) => n.text === "Must be refused"));
   assert.equal(game.note, "Private travel note");
   assert.deepEqual(captain.writes, []);

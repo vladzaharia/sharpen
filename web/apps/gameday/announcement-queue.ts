@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { GameAnnouncement } from "../../../src/team/announcements";
-import { toast } from "../../ui";
+import { clearToasts, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { gameKey, todayKey } from "./data";
 import { classifyGameday } from "./ops";
@@ -42,6 +42,9 @@ export function useAnnouncementQueue(session: QueueSession) {
   const drafts = useReviews<AnnouncementChange>(
     `sharpen-queue:gameday-announcements:${scope}:review`,
   );
+  const receipt = (target: Target) =>
+    `announcement:${scope}:${target.team}:${target.gameId}`;
+  const failure = (id: string) => `announcement-failure:${scope}:${id}`;
   const refresh = async (target: Target) => {
     // A replay may acknowledge an earlier version. Read the authorized game
     // rather than inserting a receipt that may already have been withdrawn.
@@ -56,6 +59,7 @@ export function useAnnouncementQueue(session: QueueSession) {
     ]);
   };
   const refused = (target: Target, error: unknown) => {
+    clearToasts(receipt(target));
     const status = (error as { status?: number }).status;
     if (status === 401 || status === 403)
       void client.invalidateQueries({ queryKey: todayKey(guild), exact: true });
@@ -76,6 +80,7 @@ export function useAnnouncementQueue(session: QueueSession) {
       async onResult(op, answer, awaiting) {
         const change = op.payload as AnnouncementChange;
         const here = change.team === team && change.gameId === gameId;
+        clearToasts(failure(op.opId));
         await refresh(change);
         if ("conflict" in answer) {
           if (!awaiting || !here) await drafts.save(offline.store, op, change);
@@ -86,17 +91,21 @@ export function useAnnouncementQueue(session: QueueSession) {
               : change.action === "announcement-edit"
                 ? "Announcement saved."
                 : "Announcement posted.",
+            "success",
+            receipt(change),
           );
         }
       },
       onDrop(op, error) {
         const target = op.payload as Target;
         refused(target, error);
-        if (target.team === team) toast((error as Error).message, "error");
+        if (target.team === team)
+          toast((error as Error).message, "error", failure(op.opId));
       },
       onHold(op, error) {
         const target = op.payload as Target;
-        if (target.team === team) toast((error as Error).message, "error");
+        if (target.team === team)
+          toast((error as Error).message, "error", failure(op.opId));
         if ((error as { status?: number }).status === 401)
           refused(target, error);
       },
@@ -107,6 +116,7 @@ export function useAnnouncementQueue(session: QueueSession) {
     offline,
     drafts,
     async save(change: AnnouncementChange) {
+      clearToasts(receipt(change));
       try {
         return await offline.queue.send(change);
       } catch (error) {
