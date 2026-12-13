@@ -77,14 +77,28 @@ export function Finish({
     if (focused && !focused.matches("body, main") && !panel.contains(focused))
       return;
     const target = panel.querySelector<HTMLElement>(
-      failed
-        ? ".setup-checks button"
-        : finished
-          ? ".setup-actions a"
-          : ".setup-actions .button--primary",
+      write.error
+        ? ".failure"
+        : failed
+          ? ".setup-checks button"
+          : finished
+            ? ".setup-actions a"
+            : ".setup-actions .button--primary",
     );
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    if (!target) return;
+    if (write.error) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    if (write.error) {
+      // With enlarged text, WebKit can resolve the page's scroll padding
+      // against the original font size. Use the rendered header instead.
+      const header = document
+        .querySelector(".app-header")
+        ?.getBoundingClientRect();
+      window.scrollBy({
+        top: target.getBoundingClientRect().top - (header?.bottom ?? 0) - 8,
+        behavior: "instant",
+      });
+    } else target.scrollIntoView({ block: "nearest", behavior: "instant" });
   }, [running, failed, initialised, finished, write.error]);
   const check = state("check");
   const problems = [
