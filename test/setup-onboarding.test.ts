@@ -179,6 +179,7 @@ const initialise = (panel = false, requestId = crypto.randomUUID()) =>
     requestId,
     action: "setup-init",
     panel,
+    panelChannelId: panel ? panelChannel : undefined,
   });
 const view = () => workshop().setupRead(admin);
 const statuses = async (module?: string) =>
@@ -217,7 +218,10 @@ const settle = async () => {
 };
 /** Setup is under way: a step was skipped, so the whole of it is offered. */
 const begin = () => skip("core", "modules");
-beforeEach(() => workshop().bootstrap(guildId));
+beforeEach(() => {
+  discord.botPermissions = VIEW | SEND | PIN;
+  return workshop().bootstrap(guildId);
+});
 const rejected = (outcome: object) =>
   "error" in outcome ? (outcome as { error: string }).error : undefined;
 
@@ -795,6 +799,58 @@ describe("the panel step", () => {
       state.storage.kv.delete("init:panel");
     });
 
+  it("binds opt-in to the resolved announcement channel and refuses stale or missing consent", async () => {
+    answer();
+    await save(
+      "core",
+      "basics",
+      { announcementsChannelId: gamesChannel },
+      { verified: [gamesChannel] },
+    );
+    expect((await view()).panelChannelId).toBe(gamesChannel);
+    await save(
+      "sharpening",
+      "channels",
+      { announcementChannelId: panelChannel },
+      { verified: [panelChannel] },
+    );
+    expect((await view()).panelChannelId).toBe(panelChannel);
+    for (const id of [gamesChannel, undefined]) {
+      const outcome = await workshop().submitSetup(admin, guildId, {
+        action: "setup-init",
+        requestId: crypto.randomUUID(),
+        panel: true,
+        panelChannelId: id,
+      });
+      expect(rejected(outcome)).toBe(SETUP_PANEL_CHANGED);
+    }
+    expect(await panelPosts()).toBe(0);
+    await initialise(true);
+    expect(await panelPosts()).toBe(1);
+    await initialise(false);
+    expect(
+      (await view()).init.find((entry) => entry.step === "panel")?.status,
+    ).toBe("done");
+  });
+
+  it("lets the administrator withdraw a failed panel request without losing completed checks", async () => {
+    answer();
+    await withPanel();
+    discord.botPermissions = VIEW | SEND;
+    await initialise(true);
+    expect(
+      (await view()).init.find((entry) => entry.step === "panel")?.status,
+    ).toBe("failed");
+    await initialise(false);
+    expect(
+      (await view()).init.find((entry) => entry.step === "panel"),
+    ).toBeUndefined();
+    expect(
+      (await view()).init.find((entry) => entry.step === "check")?.status,
+    ).toBe("done");
+    expect(await panelPosts()).toBe(0);
+  });
+
   it("posts once for two initialises at the same time", async () => {
     answer();
     await withPanel();
@@ -834,6 +890,27 @@ describe("the panel step", () => {
       active: 1,
       message_id: "100000000000000999",
     });
+  });
+
+  it("rechecks a pause before starting an approved post or member sync", async () => {
+    answer();
+    await withPanel();
+    const reads = outbound.getMockImplementation() as (
+      input: string,
+    ) => Promise<Response>;
+    let changed = false;
+    outbound.mockImplementation(async (input) => {
+      if (!changed && String(input).endsWith(`/channels/${panelChannel}`)) {
+        changed = true;
+        await runInDurableObject(workshop(), (_, state) =>
+          state.storage.kv.put("suspended", { at: 0 }),
+        );
+      }
+      return reads(String(input));
+    });
+    expect(rejected(await initialise(true))).toBe(`${SERVER_PAUSED}.`);
+    expect((await view()).init).toHaveLength(0);
+    expect(await panelPosts()).toBe(0);
   });
 
   it("fails when the panel channel changed while it was checked", async () => {
@@ -1095,7 +1172,7 @@ describe("POST and GET /api/setup", () => {
     member([adminRole]);
     const read = await get();
     expect(read.status).toBe(200);
-    expect(await read.json()).toMatchObject({ offered: true });
+    expect(await read.json()).toMatchObject({ offered: true, paused: true });
   });
 
   it("refuses a write while the server is paused, and saves nothing", async () => {

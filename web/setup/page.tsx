@@ -1,17 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ROLE_SLOT_COPY, SLOT_COPY } from "../../src/copy";
-import {
-  type RoleSlotId,
-  type SlotId,
-  switchesModules,
-} from "../../src/core/module-registry";
+import { MODULES, switchesModules } from "../../src/core/module-registry";
 import type { SetupView, StepView } from "../../src/core/onboarding";
-import type { SectionField } from "../../src/core/sections";
+import { MyAppsLink } from "../apps/directory";
+import { workspaceKey } from "../client";
+import { ModuleToggle } from "../settings/controls";
 import { EquipmentPoolGroup, useEquipmentPool } from "../settings/extras";
 import {
+  type ControlProps,
   draftOf,
   fieldLabel,
   isChanged,
@@ -22,10 +20,9 @@ import {
   LeagueSourceRead,
   leagueSourcesQuery,
 } from "../settings/league-source";
-import { Button, Empty, Failure, Form, Pending } from "../ui";
-import { useWrite } from "../use-write";
+import { Button, ConfirmDialog, Empty, Failure, Notice, Pending } from "../ui";
+import { useMutationPost } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
-import { NO_CHANNELS, NO_ROLES } from "./copy";
 import {
   entryOf,
   fieldById,
@@ -35,22 +32,14 @@ import {
   resumeAt,
   type SetupData,
   STEP_NAMES,
-  settled,
   setupQuery,
   stepKey,
 } from "./data";
-import { Finish } from "./finish";
+import { fieldSummary, SetupEditor } from "./editor";
+import { Finish, findings, finished } from "./finish";
 import { Steps } from "./steps";
 
-/** What the person receives or gets by a channel or role slot, in a few words. */
-const slotNote = (field: SectionField) => {
-  if (!field.slot) return undefined;
-  return field.kind === "channel"
-    ? SLOT_COPY[field.slot as SlotId]?.receives
-    : ROLE_SLOT_COPY[field.slot as RoleSlotId]?.grants;
-};
-
-/** Leaves for the dashboard once; the pending location re-renders this. */
+/** A finished first run may have a new module to configure later. */
 function Leave() {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -68,14 +57,59 @@ function Leave() {
   return <Pending />;
 }
 
-/** `/setup`: the steps of a server's setup, one page at a time. */
 export function SetupPage() {
+  const { guild, administrator } = useWorkspace();
+  const query = useQuery({
+    ...setupQuery(guild),
+    retry: false,
+    refetchOnWindowFocus: "always",
+  });
+  if (query.isPending) return <Pending page />;
+  const retry = () => void query.refetch();
+  if (!query.data) return <Failure error={query.error} retry={retry} />;
+  const blocked = query.error ? (
+    <Failure error={query.error} retry={retry} />
+  ) : query.data.paused ? (
+    <Stop title="Server paused" retry={retry} busy={query.isFetching} />
+  ) : null;
+  return (
+    <Flow
+      key={guild + String(administrator)}
+      data={query.data}
+      blocked={blocked}
+    />
+  );
+}
+
+function Stop({
+  title,
+  retry,
+  busy,
+}: {
+  title: string;
+  retry?: () => void;
+  busy?: boolean;
+}) {
   const { guild } = useWorkspace();
-  const query = useQuery({ ...setupQuery(guild), retry: false });
-  if (query.isPending) return <Pending />;
-  if (query.error)
-    return <Failure error={query.error} retry={() => void query.refetch()} />;
-  return <Flow data={query.data} />;
+  return (
+    <div className="setup">
+      <Steps pages={[]} at="finish" />
+      <div className="setup-panel">
+        <h1 ref={startStep} tabIndex={-1}>
+          {title}
+        </h1>
+
+        <div className="setup-actions">
+          <MyAppsLink guild={guild} />
+          {retry && (
+            <Button variant="primary" disabled={busy} onClick={retry}>
+              Retry
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function TeamsProgress({ step }: { step: StepView }) {
@@ -83,332 +117,517 @@ function TeamsProgress({ step }: { step: StepView }) {
   const search = useSearch({ strict: false });
   const { done = 0, total = 0 } = step.progress ?? {};
   return (
-    <div className="record">
-      <div className="record-label">
-        <strong>
-          {total ? `${done} of ${total} with a role` : "No teams"}
-        </strong>
-      </div>
+    <div className="setup-pair">
+      <strong>{total ? `${done} of ${total} with a role` : "No teams"}</strong>
       <Link
         className="button"
         to="/teams"
         search={scopedSearch(search, guild)}
         target="_blank"
+        rel="noopener"
       >
-        {total ? "Open teams" : "Add teams"}
+        {total ? "Open teams" : "Add team"}{" "}
+        <ArrowUpRight size={16} aria-hidden />
       </Link>
     </div>
   );
 }
 
-/** A step of one field that bears the group's own name needs no heading. */
-const soleLabel = (step: StepView, name: string | undefined) => {
-  const ids = entryOf(step)?.fields ?? [];
-  const field = ids.length === 1 && fieldById(ids[0] as string);
-  return Boolean(field && fieldLabel(field) === name);
-};
-
-/** A different step can replace a long form while its footer is in view. */
+/** Restore the task start without losing the first control behind a phone dock. */
 function startStep(heading: HTMLHeadingElement | null) {
   if (!heading) return;
   heading.focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: "instant" });
-  // Let a short viewport fit the decision between the fixed header and navigation.
-  heading
-    .closest(".setup")
+  heading.parentElement
     ?.querySelector<HTMLElement>(
-      ".setup-panel :is(.setup-modules label, input:not([type=hidden]), select, button[role=combobox], a[href], .button--primary)",
+      ".setup-modules label, .setting-value, .setup-check, a[href], .button--primary",
     )
     ?.scrollIntoView({ block: "nearest", behavior: "instant" });
 }
 
-function Flow({ data }: { data: SetupData }) {
-  const { guild } = useWorkspace();
-  const queryClient = useQueryClient();
-  const write = useWrite(guild, data.csrf, "setup");
-  const poolWrite = useWrite(guild, data.csrf);
+type Edit = { draft: unknown; base: unknown };
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
+
+function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
+  const { guild, administrator } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const client = useQueryClient();
+  const save = useMutationPost("/api/setup", guild, data.csrf);
+  const equipment = useMutationPost("/api/action", guild, data.csrf);
   const pool = useEquipmentPool(
-    { scope: "manager", equipment: data.equipment } as never,
-    true,
+    { scope: "manager", equipment: data.equipment },
+    administrator,
   );
-  // The Fetch row has a choice to make only while a team follows a league that can be read in two scopes.
-  const leagues = useQuery({ ...leagueSourcesQuery(guild), retry: false });
-  const pages = pagesOf(data);
+  const pages = pagesOf(data, administrator);
   const [at, setAt] = useState<PageKey>(() => resumeAt(pages));
-  const [touched, setTouched] = useState<Record<string, unknown>>({});
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<Error | null>(null);
   const [ran, setRan] = useState(false);
-  const sending = useRef(false);
-  const env = { channels: data.channels, roles: data.roles, messages: null };
-  const index = Math.max(
-    0,
-    pages.findIndex((page) => page.key === at),
+  const [approved, approve] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(() =>
+    Boolean(data.finishedAt && data.steps.length),
   );
-  const page = pages[index] as Page;
-  const busy = write.isPending || poolWrite.isPending;
+  const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState<string>();
+  const sending = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (approved && approved !== data.panelChannelId) approve(null);
+  }, [approved, data.panelChannelId]);
+  const index = pages.findIndex((candidate) => candidate.key === at);
+  const page = pages[index] ?? pages[0];
+  const leagues = useQuery({
+    ...leagueSourcesQuery(guild),
+    enabled: !blocked && administrator && page?.key === "team",
+    retry: false,
+  });
+  const env = { channels: data.channels, roles: data.roles, messages: null };
+  const ranChecks = !!data.init.find((item) => item.step === "check");
+  const complete = finished(data);
+  if (blocked) return blocked;
+  if (!ran && (complete || (!data.offered && !data.steps.length)))
+    return <Leave />;
+  if (!page || (!administrator && at === "finish"))
+    return <Stop title="Ask an administrator to finish setup" />;
+  const moduleChoice = (id: string) =>
+    picked[id] ?? data.modules.some((item) => item.id === id && item.on);
+  const progress =
+    page.key === "switches"
+      ? [
+          ...pages.filter(
+            (item) => item.key === "switches" || item.key === "basics",
+          ),
+          ...MODULES.filter((item) => moduleChoice(item.id)).map((item) => ({
+            key: item.id,
+            title: item.name,
+            steps: [],
+          })),
+          ...pages.filter((item) => item.key === "finish"),
+        ]
+      : pages;
 
+  const go = (key: PageKey) => {
+    setError(null);
+    setAt(key);
+  };
   const queued = data.init.some((item) => item.status === "queued");
   const failed = data.init.some((item) => item.status === "failed");
-  // A server set up before and visited again has nothing to show.
-  if (!ran && !data.steps.length && data.finishedAt && !queued && !failed)
-    return <Leave />;
-
-  const setView = (view: SetupView) =>
-    queryClient.setQueryData(setupQuery(guild).queryKey, {
-      ...data,
-      ...view,
-    });
-  const edited = () => {
-    setError(null);
-    write.reset();
-  };
-
-  /** The values of a step's fields the person changed, and the values they opened with. */
-  const changes = (step: StepView) => {
-    const values: Record<string, unknown> = {};
-    const base: Record<string, unknown> = {};
-    for (const id of entryOf(step)?.fields ?? []) {
-      const field = fieldById(id);
-      const renderer = field && rendererOf(field);
-      if (!field || !renderer || !Object.hasOwn(touched, id)) continue;
-      if (isChanged(field, touched[id], step.values[id], renderer, env)) {
-        values[id] = valueOfDraft(touched[id], renderer, env);
-        base[id] = step.values[id] ?? "";
-      }
-    }
-    return { values, base };
-  };
-  const modulesOn = () =>
-    Object.fromEntries(
-      data.modules.map((item) => [item.id, picked[item.id] ?? item.on]),
-    );
-
-  /** Saves or skips every step of the page; a step left unsettled by its save is skipped. */
-  const submit = async (skip: boolean) => {
-    if (sending.current || busy) return;
-    sending.current = true;
+  const title =
+    page.key === "switches"
+      ? "Choose modules"
+      : page.key === "basics"
+        ? "Server basics"
+        : page.key === "finish"
+          ? complete
+            ? findings(data).length
+              ? "Setup saved"
+              : "Setup complete"
+            : failed
+              ? "Setup interrupted"
+              : ranChecks && !dirty
+                ? "Check results"
+                : page.title
+          : page.title;
+  const refresh = async () => {
+    if (busy) return;
+    setBusy(true);
     setError(null);
     try {
+      await client.fetchQuery({
+        ...setupQuery(guild, true),
+        staleTime: 0,
+        retry: false,
+      });
+    } catch (failure) {
+      setError(failure as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const propsFor = (id: string, step: StepView): ControlProps | undefined => {
+    if (id === "fetchScope" && !leagues.data?.scoped) return;
+    const field = fieldById(id);
+    const renderer = field && rendererOf(field);
+    const label =
+      field && ((id === "postHour" && step.postTimeLabel) || fieldLabel(field));
+    if (
+      !field ||
+      !renderer ||
+      !label ||
+      (id === "groups" && !step.groupChoices?.length) ||
+      (!administrator && field.editor !== "manager")
+    )
+      return;
+    return {
+      field,
+      label,
+      options: id === "groups" ? step.groupChoices : undefined,
+      env,
+      disabled: busy,
+      draft: edits[id]?.draft ?? draftOf(step.values[id], renderer, env),
+      onChange: (draft) => {
+        setError(null);
+        setEdits((previous) => ({
+          ...previous,
+          [id]: {
+            draft,
+            base: previous[id] ? previous[id].base : step.values[id],
+          },
+        }));
+      },
+    };
+  };
+  const conflict = page.steps.flatMap((step) =>
+    (entryOf(step)?.fields ?? []).flatMap((id) => {
+      const edit = edits[id];
+      if (!edit || same(edit.base, step.values[id])) return [];
+      const props = propsFor(id, step);
+      const renderer = props && rendererOf(props.field);
+      if (
+        !props ||
+        !renderer ||
+        !isChanged(props.field, edit.draft, step.values[id], renderer, env)
+      )
+        return [];
+      return [
+        {
+          id,
+          props,
+          current: step.values[id],
+          saved: draftOf(step.values[id], renderer, env),
+        },
+      ];
+    }),
+  )[0];
+  const submit = async (skip: boolean, confirmed?: string) => {
+    if (sending.current || busy || (!skip && conflict)) return;
+    if (
+      !skip &&
+      page.key === "sharpening" &&
+      pool.changed &&
+      pool.leaving &&
+      pool.poolId !== confirmed
+    ) {
+      setLeaving(pool.poolId);
+      return;
+    }
+    sending.current = true;
+    setBusy(true);
+    setError(null);
+    const key = setupQuery(guild).queryKey;
+    try {
       let view: SetupView = data;
-      const step = async (current: StepView, payload: object) => {
-        const result = await write.mutateAsync({
-          action: "setup-step",
-          module: current.module,
-          step: current.id,
-          ...payload,
-        });
-        if (result.setup) view = result.setup;
-        return result.setup?.steps.find(
+      const send = async (current: StepView, payload: object) => {
+        const result = await save<{ setup: SetupView }>(
+          {
+            action: "setup-step",
+            module: current.module,
+            step: current.id,
+            ...payload,
+          },
+          stepKey(current),
+        );
+        view = result.setup;
+        return result.setup.steps.find(
           (item) => stepKey(item) === stepKey(current),
         );
       };
       for (const shown of page.steps) {
+        if (!mounted.current) return;
         const current = view.steps.find(
           (item) => stepKey(item) === stepKey(shown),
         );
         if (!current) continue;
         const entry = entryOf(current);
         if (current.id === "pool") {
-          if (!skip && pool.changed && pool.value !== "own") {
-            await poolWrite.mutateAsync({
+          if (!skip && pool.changed) {
+            await equipment({
               action: "equipment-pool",
               sourceGuildId: pool.value,
+              confirmLeavePool: pool.leaving ? confirmed : undefined,
             });
-            await queryClient.invalidateQueries({
-              queryKey: setupQuery(guild).queryKey,
+            view = await client.fetchQuery({
+              ...setupQuery(guild),
+              staleTime: 0,
             });
-            view = {
-              ...view,
-              ...queryClient.getQueryData<SetupData>(
-                setupQuery(guild).queryKey,
-              ),
-            };
+            pool.reset();
             continue;
           }
         } else if (entry && !skip) {
-          const { values, base } =
-            entry && switchesModules(entry)
-              ? { values: modulesOn(), base: undefined }
-              : changes(current);
+          const values: Record<string, unknown> = {};
+          const base: Record<string, unknown> = {};
+          if (switchesModules(entry)) {
+            // Do not revert a different switch changed by another administrator.
+            for (const item of data.modules)
+              if (item.on !== moduleChoice(item.id))
+                values[item.id] = moduleChoice(item.id);
+          } else
+            for (const id of entry.fields) {
+              const edit = edits[id];
+              const props = edit && propsFor(id, current);
+              const renderer = props && rendererOf(props.field);
+              if (
+                !edit ||
+                !props ||
+                !renderer ||
+                !isChanged(
+                  props.field,
+                  edit.draft,
+                  current.values[id],
+                  renderer,
+                  env,
+                )
+              )
+                continue;
+              values[id] = valueOfDraft(edit.draft, renderer, env);
+              base[id] = edit.base ?? "";
+            }
           const none = !Object.keys(values).length;
-          // A step the data tells is done stays as it is until something changes.
           if (current.status === "done" && none) continue;
           if (!entry.needs || !none) {
-            const after = await step(current, { values, base });
-            if (after && after.status !== "todo") continue;
+            const after = await send(current, { values, base });
+            if (after?.status !== "todo") continue;
           }
         }
-        if (settled(current) && current.status !== "todo") continue;
-        await step(current, { skip: true });
+        if (current.status === "todo") await send(current, { skip: true });
       }
-      setView(view);
-      setTouched((now) =>
+      if (!mounted.current) return;
+      const next = { ...data, ...view };
+      client.setQueryData(key, next);
+      setEdits((previous) =>
         Object.fromEntries(
-          Object.entries(now).filter(
-            ([id]) => !page.steps.some((item) => id in item.values),
+          Object.entries(previous).filter(
+            ([id]) =>
+              !page.steps.some((item) => entryOf(item)?.fields.includes(id)),
           ),
         ),
       );
-      const next = pagesOf({ ...data, ...view });
-      const after = next[next.findIndex((item) => item.key === at) + 1];
-      setAt(after?.key ?? "finish");
+      if (page.key === "switches") setPicked({});
+      if (page.key === "sharpening" && skip) pool.reset();
+      const nextPages = pagesOf(next, administrator);
+      setDirty(true);
+      go(
+        nextPages[nextPages.findIndex((item) => item.key === page.key) + 1]
+          ?.key ?? "finish",
+      );
+      void client.invalidateQueries({
+        queryKey: workspaceKey(guild),
+        predicate: (query) => query.queryKey[2] !== "setup",
+      });
     } catch (failure) {
       setError(failure as Error);
-      await queryClient.invalidateQueries({
-        queryKey: setupQuery(guild).queryKey,
-      });
+      await client.invalidateQueries({ queryKey: workspaceKey(guild) });
     } finally {
       sending.current = false;
+      setBusy(false);
     }
   };
-
-  const fields = (step: StepView) =>
-    (entryOf(step)?.fields ?? []).flatMap((id) => {
-      if (id === "fetchScope" && !leagues.data?.scoped) return [];
-      const field = fieldById(id);
-      const renderer = field && rendererOf(field);
-      const label = field && fieldLabel(field);
-      if (!field || !renderer || !label) return [];
-      const draft = Object.hasOwn(touched, id)
-        ? touched[id]
-        : draftOf(step.values[id], renderer, env);
-      const note = slotNote(field);
-      const none =
-        field.kind === "channel"
-          ? !data.channels.length && NO_CHANNELS
-          : (field.kind === "role" || field.kind === "roles") &&
-            !data.roles.length &&
-            NO_ROLES;
-      if (none) return [<Empty key={id}>{none}</Empty>];
-      return [
-        <div key={id} className={renderer.wide ? "settings-wide" : undefined}>
-          <renderer.Control
-            field={field}
-            label={label}
-            draft={draft}
-            onChange={(next) => {
-              edited();
-              setTouched((now) => ({ ...now, [id]: next }));
-            }}
-            disabled={busy}
-            env={env}
-          />
-          {note && <p className="setup-note">{note}</p>}
-        </div>,
-      ];
+  const fields = (step: StepView) => {
+    const items = (entryOf(step)?.fields ?? []).flatMap((id) => {
+      const props = propsFor(id, step);
+      return props ? [props] : [];
     });
-
-  let body: ReactNode;
-  if (page.key === "finish")
-    body = (
-      <Finish
-        data={data}
-        onRun={() => setRan(true)}
-        onBack={
-          index > 0 && !queued
-            ? () => setAt(pages[index - 1]?.key as PageKey)
-            : undefined
-        }
-      />
-    );
-  else {
-    const many = page.steps.length > 1;
-    body = (
-      <Form
-        className="settings-groups"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit(false);
-        }}
-      >
-        {page.key === "switches" ? (
-          <div className="record-list setup-modules">
-            {data.modules.map((item) => (
-              <label className="record" key={item.id}>
-                {item.name}
-                <input
-                  type="checkbox"
-                  checked={picked[item.id] ?? item.on}
-                  disabled={busy}
-                  onChange={(event) => {
-                    edited();
-                    setPicked((now) => ({
-                      ...now,
-                      [item.id]: event.target.checked,
-                    }));
-                  }}
-                />
-              </label>
+    if (!items.length) return null;
+    const empty = items.every(
+      ({ field }) => field.kind === "channel" && !data.channels.length,
+    )
+      ? "channels"
+      : items.every(
+            ({ field }) => field.kind.startsWith("role") && !data.roles.length,
+          )
+        ? "roles"
+        : undefined;
+    return (
+      <>
+        {(!empty || items.some((item) => item.draft && String(item.draft))) && (
+          <div className="setting-list">
+            {items.map((props) => (
+              <SetupEditor key={props.field.id} {...props} />
             ))}
           </div>
-        ) : (
-          page.steps.map((step) => (
-            <div className="settings-group" key={stepKey(step)}>
-              {many &&
-                STEP_NAMES[stepKey(step)] !== page.title &&
-                !soleLabel(step, STEP_NAMES[stepKey(step)]) && (
-                  <header className="panel-heading">
-                    <h2>{STEP_NAMES[stepKey(step)]}</h2>
-                  </header>
-                )}
-              {step.id === "teams" ? (
-                <div className="record-list">
-                  <TeamsProgress step={step} />
-                </div>
-              ) : step.id === "league" ? (
-                <>
-                  <LeagueSourceRead />
-                  <div className="form-grid">{fields(step)}</div>
-                </>
-              ) : step.id === "pool" ? (
-                <EquipmentPoolGroup pool={pool} heading={false} busy={busy} />
-              ) : (
-                <div className="form-grid">{fields(step)}</div>
-              )}
-            </div>
-          ))
         )}
-        {(error ?? write.error ?? poolWrite.error) && (
-          <Failure error={(error ?? write.error ?? poolWrite.error) as Error} />
-        )}
-        <div className="actions setup-actions">
-          {index > 0 && (
-            <Button
-              disabled={busy}
-              onClick={() => setAt(pages[index - 1]?.key as PageKey)}
-            >
-              <ChevronLeft size={16} aria-hidden /> Back
-            </Button>
-          )}
-          <div className="setup-actions__end">
-            {page.key !== "switches" && (
-              <Button
-                variant="quiet"
-                disabled={busy}
-                onClick={() => void submit(true)}
-              >
-                Skip
+        {empty && (
+          <Empty
+            action={
+              <Button onClick={refresh} disabled={busy}>
+                Refresh {empty}
               </Button>
-            )}
-            <Button type="submit" variant="primary" disabled={busy}>
-              Continue
-            </Button>
-          </div>
-        </div>
-      </Form>
+            }
+          >
+            No {empty} available.
+          </Empty>
+        )}
+      </>
     );
-  }
-
+  };
+  const section = (step: StepView): ReactNode => {
+    if (step.id === "teams") return <TeamsProgress key={step.id} step={step} />;
+    if (step.id === "pool")
+      return pool.shown ? (
+        <EquipmentPoolGroup key={step.id} pool={pool} heading busy={busy} />
+      ) : null;
+    if (
+      step.id === "league" &&
+      !step.progress &&
+      leagues.isSuccess &&
+      !leagues.data.teams.length
+    )
+      return null;
+    const heading = STEP_NAMES[stepKey(step)];
+    return (
+      <section className="setup-section" key={stepKey(step)}>
+        {heading && <h2>{heading}</h2>}
+        {step.id === "league" && <LeagueSourceRead />}
+        {fields(step)}
+        {step.module === "stick-puck" && step.id === "schedule" && (
+          <Link
+            className="button"
+            to="/settings/$section"
+            params={{ section: "ice-times" }}
+            search={scopedSearch(search, guild, { part: "rinks" })}
+            target="_blank"
+            rel="noopener"
+          >
+            Choose rinks <ArrowUpRight size={16} aria-hidden />
+          </Link>
+        )}
+      </section>
+    );
+  };
   return (
     <div className="setup">
-      <header className="setup-start">
+      <Steps pages={complete ? [] : progress} at={page.key} />
+      <section className="setup-panel">
         <h1 key={page.key} ref={startStep} tabIndex={-1}>
-          {page.title}
+          {title}
         </h1>
-        <Steps pages={pages} at={page.key} />
-      </header>
-      <section className="panel setup-panel">{body}</section>
+        {page.key === "finish" ? (
+          <Finish
+            data={data}
+            onRun={() => setRan(true)}
+            approved={approved}
+            approve={approve}
+            dirty={dirty}
+            setDirty={setDirty}
+            onBack={
+              index > 0 && !queued
+                ? () => go((pages[index - 1] as Page).key)
+                : undefined
+            }
+          />
+        ) : (
+          <div className="setup-content">
+            {page.key === "switches" ? (
+              <div className="setting-list setup-modules">
+                {data.modules.map((item) => (
+                  <ModuleToggle
+                    key={item.id}
+                    id={item.id}
+                    on={moduleChoice(item.id)}
+                    disabled={busy}
+                    onChange={(on) => {
+                      setError(null);
+                      setPicked((prev) => ({ ...prev, [item.id]: on }));
+                    }}
+                  />
+                ))}
+              </div>
+            ) : (
+              page.steps.map(section)
+            )}
+            {conflict && (
+              <section className="setup-section">
+                <Notice tone="error">
+                  {conflict.props.label} changed while you were editing.
+                </Notice>
+                <p>
+                  Saved ·{" "}
+                  {fieldSummary({ ...conflict.props, draft: conflict.saved })}
+                </p>
+                <p>Your choice · {fieldSummary(conflict.props)}</p>
+                <div className="actions">
+                  <Button
+                    onClick={() =>
+                      setEdits((previous) => ({
+                        ...previous,
+                        [conflict.id]: {
+                          base: conflict.current,
+                          draft: conflict.saved,
+                        },
+                      }))
+                    }
+                  >
+                    Use saved
+                  </Button>
+                  <Button
+                    onClick={() =>
+                      setEdits((previous) => ({
+                        ...previous,
+                        [conflict.id]: {
+                          base: conflict.current,
+                          draft: conflict.props.draft,
+                        },
+                      }))
+                    }
+                  >
+                    Keep mine
+                  </Button>
+                </div>
+              </section>
+            )}
+            {error && !conflict && <Failure error={error} />}
+            <div className="setup-actions">
+              {index > 0 ? (
+                <Button
+                  variant="quiet"
+                  disabled={busy}
+                  onClick={() => go((pages[index - 1] as Page).key)}
+                >
+                  Back
+                </Button>
+              ) : (
+                <MyAppsLink guild={guild} />
+              )}
+              {page.key !== "switches" && (
+                <Button disabled={busy} onClick={() => void submit(true)}>
+                  Skip
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                disabled={busy || !!conflict}
+                aria-busy={busy || undefined}
+                onClick={() => void submit(false)}
+              >
+                {administrator ? "Continue" : "Save"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </section>
+      {leaving && (
+        <ConfirmDialog
+          title="Permanently leave shared equipment?"
+          tone="danger"
+          confirm="Leave permanently"
+          busy={busy}
+          onClose={() => setLeaving(undefined)}
+          onConfirm={() => {
+            setLeaving(undefined);
+            void submit(false, leaving);
+          }}
+        >
+          <p>Leaving cannot be undone.</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

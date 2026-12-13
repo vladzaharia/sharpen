@@ -18,12 +18,12 @@ export type SetupData = SetupView & {
 };
 
 /** The first read carries the channel and role lists; the polls that follow ask for the state alone and keep them. */
-export const setupQuery = (guild: string) =>
+export const setupQuery = (guild: string, lists = false) =>
   queryOptions({
     queryKey: [...workspaceKey(guild), "setup"],
     queryFn: async ({ signal, client, queryKey }) => {
       const before = client.getQueryData<SetupData>(queryKey);
-      if (!before)
+      if (!before || lists)
         return get<SetupData>("/api/setup", {
           guild,
           values: { lists: "1" },
@@ -48,15 +48,21 @@ export type Page = { key: PageKey; title: string; steps: StepView[] };
 
 export const MODULES_TITLE = "Modules";
 export const BASICS_TITLE = "Basics";
-export const FINISH_TITLE = "Final steps";
+export const FINISH_TITLE = "Final checks";
 
 /** The pages this server is offered, in order: the switches and basics, each module's steps with Teams first, then the finish. */
-export function pagesOf(
-  data: SetupData,
-  shown: (step: StepView) => boolean = () => true,
-): Page[] {
+export function pagesOf(data: SetupData, administrator = true): Page[] {
   const pages: Page[] = [];
-  const steps = data.steps.filter(shown);
+  // Only team ranks and team channels can be saved without administrator access.
+  const steps = data.steps.filter(
+    (step) =>
+      administrator ||
+      (step.module === "team" &&
+        (step.id === "teams" ||
+          entryOf(step)?.fields.some(
+            (id) => fieldById(id)?.editor === "manager",
+          ))),
+  );
   const core = (id: string) =>
     steps.filter((step) => step.module === "core" && step.id === id);
   const switches = steps.filter((step) => {
@@ -76,7 +82,8 @@ export function pagesOf(
     if (own.length)
       pages.push({ key: id, title: MODULE_NAMES[id], steps: own });
   }
-  pages.push({ key: "finish", title: FINISH_TITLE, steps: [] });
+  if (administrator)
+    pages.push({ key: "finish", title: FINISH_TITLE, steps: [] });
   return pages;
 }
 
@@ -91,7 +98,7 @@ export const STEP_NAMES: Record<string, string> = {
   "sharpening/rings": "Rings",
   "sharpening/pool": "Equipment",
   "stick-puck/channels": "Channels",
-  "stick-puck/schedule": "Schedule",
+  "stick-puck/schedule": "Weekly posts",
 };
 
 export const stepKey = (step: Pick<StepView, "module" | "id">) =>
