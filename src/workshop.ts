@@ -7415,20 +7415,25 @@ export class Workshop extends DurableObject<Env> {
   }
   /** The apps this person may open here and the line the launcher shows for each; from the live actor. */
   async apps(actor: Actor): Promise<AppGrants> {
+    return { apps: this.appAccess(actor).apps };
+  }
+  private appAccess(actor: Actor) {
     const settings = this.settings();
     const modules = this.enabledModules();
-    return this.ctx.storage.transactionSync(() => {
+    const access = computeAccess(actor, settings, this.sharpeningOn());
+    const { apps } = this.ctx.storage.transactionSync(() => {
       // A rank is read from the person's profile, so a Captain who has none yet gets one.
       if (modules.has("team")) this.profiles.ensure(actor);
       return appGrants({
         sql: this.ctx.storage.sql,
         settings,
         actor,
-        access: computeAccess(actor, settings, this.sharpeningOn()),
+        access,
         modules,
         now: Math.floor(Date.now() / 1000),
       });
     });
+    return { apps, access, modules };
   }
   // What the schedule form needs, and nothing else an operator sees.
   async schedulingView(actor: Actor) {
@@ -7546,12 +7551,11 @@ export class Workshop extends DurableObject<Env> {
       panels: this.panelPosts(),
     };
   }
-  /** What the profile page needs to follow the modules: which are on, and whether this person may open Settings. */
+  /** Profile follows the launcher's available modules. Settings keeps the saved switches through failures. */
   async profileModules(actor: Actor) {
-    const held = (await this.apps(actor)).apps;
-    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    const { apps: held, access, modules } = this.appAccess(actor);
     return {
-      enabledModules: enabledModules(modulesOf(this.ctx.storage)),
+      enabledModules: MODULE_IDS.filter((id) => modules.has(id)),
       settings: access.manager || access.sharpener,
       ...staffGrants(access),
       // Holds Game Day: a Captain or Alternate with no dashboard tier is sent there from a dashboard link.
