@@ -49,6 +49,7 @@ def fetch(url, limit=MAX_METADATA):
             require(response.status == 200, f"Unexpected response for {url}")
             data = response.read(limit + 1)
     except HTTPError as error:
+        error.close()
         # Do not log a redirected URL with its temporary query parameters.
         if error.code == 404:
             raise FileNotFoundError(f"HTTP 404 for {url}") from error

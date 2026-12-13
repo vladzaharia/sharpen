@@ -261,6 +261,7 @@ class VerifyAndroid(TestCase):
         published = self.publication()
         missing = DIRECT + "/stride.json"
         attempts = []
+        not_found = io.BytesIO()
 
         def propagating(url, timeout):
             if url == ENTRY and url not in attempts:
@@ -269,12 +270,13 @@ class VerifyAndroid(TestCase):
                     return self.open(url, timeout)
             if url == missing and url not in attempts:
                 attempts.append(url)
-                raise HTTPError(url, 404, "Not found", {}, None)
+                raise HTTPError(url, 404, "Not found", {}, not_found)
             return self.open(url, timeout)
 
         self.requests.side_effect = propagating
         with mock.patch("time.sleep") as sleep, mock.patch("sys.stdout", io.StringIO()):
             self.assertEqual(android.verify(VERSION, published=published)[0], CODE)
+        self.assertTrue(not_found.closed)
         self.assertEqual(sleep.call_count, 2)
         self.assertCountEqual(
             [c.args[0] for c in self.requests.call_args_list],
@@ -296,9 +298,11 @@ class VerifyAndroid(TestCase):
             self.repo_certificate = certificate("stride")
             with self.assertRaisesRegex(ValueError, "signing certificate"):
                 android.verify(VERSION, published=published)
-            self.requests.side_effect = HTTPError(ENTRY, 500, "Error", {}, None)
+            unavailable = io.BytesIO()
+            self.requests.side_effect = HTTPError(ENTRY, 500, "Error", {}, unavailable)
             with self.assertRaisesRegex(ValueError, "HTTP 500"):
                 android.verify(VERSION, published=published)
+            self.assertTrue(unavailable.closed)
             sleep.assert_not_called()
 
     def test_malformed_version_cannot_select_a_download(self):
