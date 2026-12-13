@@ -146,7 +146,8 @@ describe("shared Discord and web controls", () => {
           requestId: crypto.randomUUID(),
         };
         expect(await here.submit(admin, guildId, request)).toMatchObject({
-          error: expect.stringMatching(/equipment.*refresh/i),
+          error: "The equipment pool changed.",
+          field: "equipmentEpoch",
         });
       }
     }

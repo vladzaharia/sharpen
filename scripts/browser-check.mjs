@@ -253,7 +253,7 @@ try {
         if (payload.generation !== ring.generation)
           return route.fulfill({
             status: 400,
-            json: { error: "This ring was replaced. Refresh the dashboard." },
+            json: { error: "This ring was replaced.", field: "generation" },
           });
         if (holdAdjustment) {
           holdAdjustment = false;
@@ -720,16 +720,28 @@ try {
     ring.cycles_used = 0;
     const stale = await written(adjust);
     await remaining.getByText(/was replaced/).waitFor();
-    await assertSubmittedError(remaining, name !== "phone");
+    assert.equal(
+      await remaining.getByRole("button", { name: "Set remaining" }).count(),
+      0,
+    );
     await screenshot("remaining-stale");
     assert.equal(stale.generation, ring.generation - 1);
     assert.equal(await page.getByText("Ring life updated.").count(), 0);
-    await remaining.getByRole("button", { name: "Close", exact: true }).click();
-    await page.reload();
+    const beforeRefresh = writes.length;
+    const refreshed = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/dashboard",
+    );
+    if (name === "tablet") await page.keyboard.press("Escape");
+    else
+      await remaining.getByRole("button", { name: "Refresh Hollows" }).click();
+    await refreshed;
+    await remaining.waitFor({ state: "hidden" });
+    await page.locator("main:focus").waitFor();
+    assert.equal(writes.length, beforeRefresh);
     await openAdjustment();
     const first = await written(adjust);
     await remaining.getByText(/still saving/).waitFor();
-    await assertSubmittedError(remaining, true);
+    await assertSubmittedError(remaining, name !== "phone");
     assert.equal(await page.getByText("Ring life updated.").count(), 0);
     assert.equal(first.generation, ring.generation);
     assert.equal(first.equipmentEpoch, equipment.epoch);
@@ -738,6 +750,10 @@ try {
     await screenshot("remaining-retry");
     assert.deepEqual(await written(adjust), first);
     await remaining.waitFor({ state: "hidden" });
+    if (name === "phone")
+      await page.evaluate(() => {
+        document.documentElement.style.removeProperty("font-size");
+      });
     await page.getByText("Ring life updated.").waitFor();
     await page.getByText(/80 \/ 320 cycles/).waitFor();
     await page

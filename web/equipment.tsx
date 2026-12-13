@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Disc3, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -10,7 +11,7 @@ import {
 import { ringStatus } from "../src/ring-status";
 import { ringCycles } from "../src/sharpening/work";
 import { useChangeMotion } from "./brand";
-import type { Dashboard } from "./client";
+import { ApiError, type Dashboard, dashboardQuery } from "./client";
 import { DashboardContent } from "./dashboard";
 import { FilterBar, ListRow, RowList } from "./list";
 import { hollows as hollowsPage, requests as requestsPage } from "./navigation";
@@ -145,6 +146,29 @@ function HollowInventory({ data }: { data: Dashboard }) {
     RingAction & { equipmentEpoch: number }
   >();
   const [hollow, setHollow] = useState("");
+  const client = useQueryClient();
+  const stale =
+    write.error instanceof ApiError &&
+    (write.error.field === "equipmentEpoch" ||
+      write.error.field === "generation")
+      ? write.error
+      : null;
+  async function refresh() {
+    // Retire the rejected form. Even a failed refresh must not reopen it
+    // against the previous pool or generation.
+    const page = window.location.href;
+    choose();
+    await client.resetQueries({
+      queryKey: dashboardQuery(guild).queryKey,
+      exact: true,
+    });
+    // The previous trigger left with the old list.
+    if (
+      window.location.href === page &&
+      document.activeElement === document.body
+    )
+      document.getElementById("main")?.focus({ preventScroll: true });
+  }
   const owned = data.hollows.filter((item) => item.enabled);
   function choose(next?: RingAction) {
     write.reset();
@@ -308,7 +332,20 @@ function HollowInventory({ data }: { data: Dashboard }) {
           </div>
         </details>
       )}
-      {action?.kind === "replace" && (
+      {action && stale && (
+        <Modal
+          title={ACTION_TITLES[action.kind]}
+          onClose={refresh}
+          footer={
+            <Button variant="primary" onClick={refresh}>
+              Refresh {hollowsPage.label}
+            </Button>
+          }
+        >
+          <Notice tone="error">{stale.message}</Notice>
+        </Modal>
+      )}
+      {!stale && action?.kind === "replace" && (
         <ConfirmDialog
           title={ACTION_TITLES.replace}
           confirm="Replace ring"
@@ -323,7 +360,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
           </div>
         </ConfirmDialog>
       )}
-      {action && action.kind !== "replace" && (
+      {!stale && action && action.kind !== "replace" && (
         <Modal
           title={ACTION_TITLES[action.kind]}
           onClose={() => choose()}
