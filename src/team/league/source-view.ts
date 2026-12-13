@@ -1,5 +1,6 @@
 import type { Core } from "../../core/module";
 import { serverDefault } from "../defaults";
+import { seasonName } from "../season-label";
 import { fetchChoiceOpen } from "./active";
 import { directoryData } from "./directory";
 import type { LinkFailure } from "./provider";
@@ -57,7 +58,7 @@ export function leagueSourceView(
       inherited: number;
     }>(
       `SELECT t.id, t.name, coalesce(s.source,'none') AS source, coalesce(s.inherited,1) AS inherited,
-         (SELECT x.name FROM team_league_links l JOIN league_teams x
+         (SELECT x.name FROM available_league_links l JOIN league_teams x
             ON x.provider = l.provider AND x.league_ref = l.league_ref AND x.season_ref = l.season_ref AND x.league_team_ref = l.league_team_ref
           WHERE l.team_id = t.id AND l.provider=s.source ORDER BY l.confirmed_at DESC LIMIT 1) AS linked
        FROM teams t LEFT JOIN team_league_sources s ON s.team_id=t.id WHERE t.archived_at IS NULL ORDER BY t.name COLLATE NOCASE`,
@@ -99,23 +100,56 @@ export function leagueTeamOptions(core: Pick<Core, "storage" | "env">) {
   const teams = sql
     .exec<{
       name: string;
-      season: string;
+      manual: string;
+      first_game_at: number | null;
+      source_name: string;
       seasonRef: string;
       leagueTeamRef: string;
       division: string;
     }>(
       `
-    SELECT t.name, coalesce(nullif(s.name,''),'Season ' || t.season_ref) AS season, t.season_ref AS seasonRef, t.league_team_ref AS leagueTeamRef,t.division
+    SELECT t.name, COALESCE(s.name,'') AS manual, COALESCE(s.source_name,'') AS source_name, s.first_game_at, t.season_ref AS seasonRef, t.league_team_ref AS leagueTeamRef,t.division
     FROM league_teams t LEFT JOIN league_seasons s USING(provider,league_ref,season_ref)
-    WHERE t.provider=? AND t.league_ref=? AND coalesce(s.state,'')<>'archived' AND trim(t.name)<>''
-      AND NOT EXISTS(SELECT 1 FROM team_league_links l WHERE l.provider=t.provider AND l.league_ref=t.league_ref AND l.season_ref=t.season_ref AND l.league_team_ref=t.league_team_ref)
+    WHERE t.provider=? AND t.league_ref=? AND s.removed_at IS NULL AND coalesce(s.state,'')<>'archived' AND trim(t.name)<>''
+      AND NOT EXISTS(SELECT 1 FROM available_league_links l WHERE l.provider=t.provider AND l.league_ref=t.league_ref AND l.season_ref=t.season_ref AND l.league_team_ref=t.league_team_ref)
       AND NOT EXISTS(SELECT 1 FROM teams WHERE archived_at IS NULL AND name=t.name COLLATE NOCASE)
     ORDER BY t.name COLLATE NOCASE,s.first_game_at DESC,t.seen_at DESC`,
       choice,
       source.league?.refs[0] ?? "",
     )
-    .toArray();
+    .toArray()
+    .map(({ manual, source_name, first_game_at, ...team }) => ({
+      ...team,
+      season: seasonName({
+        name: manual,
+        source_name,
+        first_game_at,
+        provider: choice,
+        season_ref: team.seasonRef,
+      }),
+    }));
   const known = new Set(teams.map((team) => team.leagueTeamRef));
+  const seasons = new Map(
+    sql
+      .exec<{
+        season_ref: string;
+        name: string;
+        source_name: string;
+        first_game_at: number | null;
+        removed_at: number | null;
+      }>(
+        "SELECT season_ref,name,source_name,first_game_at,removed_at FROM league_seasons WHERE provider=? AND league_ref=?",
+        choice,
+        source.league?.refs[0] ?? "",
+      )
+      .toArray()
+      .map((row) => [
+        row.season_ref,
+        row.removed_at === null
+          ? seasonName({ ...row, provider: choice })
+          : null,
+      ]),
+  );
   const used = new Set(
     sql
       .exec<{ name: string }>(
@@ -125,13 +159,31 @@ export function leagueTeamOptions(core: Pick<Core, "storage" | "env">) {
       .map((t) => t.name.toLowerCase()),
   );
   for (const row of sql.exec<{ ref: string }>(
-    "SELECT league_team_ref AS ref FROM team_league_links WHERE provider=?",
+    "SELECT league_team_ref AS ref FROM available_league_links WHERE provider=?",
     choice,
   ))
     known.add(row.ref);
   for (const item of directoryData(core, choice).teams ?? []) {
-    if (!known.has(item.leagueTeamRef) && !used.has(item.name.toLowerCase()))
-      teams.push({ ...item, season: "", division: "" });
+    const label = seasons.get(item.seasonRef);
+    if (
+      label !== null &&
+      !known.has(item.leagueTeamRef) &&
+      !used.has(item.name.toLowerCase())
+    )
+      teams.push({
+        ...item,
+        season:
+          label ??
+          (item.seasonRef
+            ? seasonName({
+                name: "",
+                first_game_at: null,
+                season_ref: item.seasonRef,
+                provider: choice,
+              })
+            : ""),
+        division: "",
+      });
   }
   teams.sort((a, b) => a.name.localeCompare(b.name));
   return {

@@ -39,6 +39,7 @@ import {
   slotOrder,
   slotPosition,
 } from "../team/roster";
+import { seasonName } from "../team/season-label";
 import { standing } from "../team/standing";
 import {
   currentSeason,
@@ -712,8 +713,10 @@ function seasonsFor(ctx: PlayerCtx, teamIds: string[]) {
       league_ref: string;
       season_ref: string;
       name: string;
+      first_game_at: number | null;
+      source_name: string;
     }>(
-      `SELECT DISTINCT ls.provider, ls.league_ref, ls.season_ref, ls.name
+      `SELECT DISTINCT ls.provider, ls.league_ref, ls.season_ref, ls.name, ls.source_name, ls.first_game_at
        FROM team_league_links l JOIN league_seasons ls ON ls.provider = l.provider AND ls.league_ref = l.league_ref AND ls.season_ref = l.season_ref
        WHERE ls.started_at IS NOT NULL AND l.team_id IN (${teamIds.map(() => "?").join(",")})
        ORDER BY COALESCE(ls.first_game_at, ls.started_at) DESC, ls.season_ref DESC`,
@@ -724,7 +727,7 @@ function seasonsFor(ctx: PlayerCtx, teamIds: string[]) {
       const id = `${r.provider}:${r.league_ref}:${r.season_ref}`;
       if (seen.has(id)) return [];
       seen.add(id);
-      return [{ id, name: r.name || r.season_ref }];
+      return [{ id, name: seasonName(r) }];
     });
   return seasons;
 }

@@ -134,8 +134,8 @@ function GameView({ data, now }: { data: Game; now: number }) {
   const calledOffStatus = calledOffKey(data.status);
   const cancelled = calledOffStatus !== null;
   const postponed = data.status === "postponed";
-  const canRestore = restorable(data);
-  const live = !cancelled && data.status !== "final";
+  const canRestore = !data.seasonDeleted && restorable(data);
+  const live = !data.seasonDeleted && !cancelled && data.status !== "final";
   const mayEnter =
     data.mayEnterResult &&
     !cancelled &&

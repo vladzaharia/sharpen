@@ -1536,7 +1536,7 @@ function seasonOf(sql: Sql, row: SuspensionRow): string | null {
     ? leagueRow(sql, row.provider, row.league_ref, row.league_key)?.season_ref
     : sql
         .exec<{ season_ref: string }>(
-          "SELECT season_ref FROM team_league_links WHERE team_id = ? AND provider = ? AND league_ref = ? ORDER BY confirmed_at DESC LIMIT 1",
+          "SELECT season_ref FROM available_league_links WHERE team_id = ? AND provider = ? AND league_ref = ? ORDER BY confirmed_at DESC LIMIT 1",
           row.team_id,
           row.provider,
           row.league_ref,
@@ -1797,7 +1797,7 @@ function addSuspension(ctx: DisciplineContext, payload: Payload): string {
   const length = gamesOf(payload);
   const league = sql
     .exec<{ provider: string; league_ref: string }>(
-      "SELECT provider, league_ref FROM team_league_links WHERE team_id = ? ORDER BY confirmed_at DESC LIMIT 1",
+      "SELECT provider, league_ref FROM available_league_links WHERE team_id = ? ORDER BY confirmed_at DESC LIMIT 1",
       teamId,
     )
     .toArray()[0];

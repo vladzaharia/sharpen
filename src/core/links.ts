@@ -219,6 +219,17 @@ function confirmLeagueTeam(
   actor: string,
 ) {
   const ref = leagueRef("team-league", targetRef);
+  if (
+    sql
+      .exec(
+        "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ? AND removed_at IS NOT NULL",
+        ref.provider,
+        ref.league,
+        ref.season,
+      )
+      .toArray().length
+  )
+    throw new InputError("Restore the season first.");
   const holder = sql
     .exec<Owner>(
       "SELECT teams.id, teams.name FROM team_league_links l JOIN teams ON teams.id = l.team_id WHERE l.provider = ? AND l.league_ref = ? AND l.season_ref = ? AND l.league_team_ref = ?",

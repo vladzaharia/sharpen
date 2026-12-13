@@ -142,6 +142,7 @@ import {
   slotWords,
   stagedChanges,
 } from "./roster";
+import { seasonPath } from "./season-label";
 import { gameSettings } from "./settings";
 import { subsRow } from "./subs-discord";
 import { quietAdjust } from "./timing";
@@ -1986,7 +1987,14 @@ const sendNudge: TeamHandler = (context) => {
     );
     const result = queueNudge(core, game.id, seat.personId, picked, now);
     if (result.season) {
-      const season = `/league/seasons/${encodeURIComponent(game.season_ref ?? "")}`;
+      const season =
+        game.provider && game.league_ref && game.season_ref
+          ? seasonPath({
+              provider: game.provider,
+              league_ref: game.league_ref,
+              season_ref: game.season_ref,
+            })
+          : `/league/seasons/${encodeURIComponent(game.season_ref ?? "")}`;
       return privateReply(SEASON_NOT_STARTED, [
         {
           type: 1,

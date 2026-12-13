@@ -14,6 +14,7 @@ const SHEET_PAGES = ["summary", "scoresheet", "team-stats"] as const;
 export const khlSeasons: SeasonRule = {
   probes: 3,
   order: (seasonRef) => Number.parseInt(seasonRef, 10) || 0,
+  target: (seasonRef, probe) => String(Number(seasonRef) + probe),
 };
 
 /** The Kraken Hockey League's jobs for each need: which jobs it takes and how each is named. When each is due is the engine's (plan.ts). */

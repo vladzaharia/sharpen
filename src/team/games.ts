@@ -6,6 +6,7 @@ import { requestReconfirm } from "./availability";
 import { recountGame, recountTeamPeople } from "./discipline";
 import { forgetTeamEvents } from "./events";
 import { gameCounts, gameRoster, publishedLineup } from "./gameday-home";
+import { seasonRemoved } from "./league/active";
 import { checkedToday } from "./league/jobs";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
 import {
@@ -16,12 +17,14 @@ import {
 } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
 import { evaluatePeople, gamePeople } from "./penalties";
-import { cardOpensAt } from "./posts";
+import { cardOpensAt, gameSeasonStarted } from "./posts";
 import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
 import { mayEnterResult, resultSummary } from "./result";
 import type { Provenance } from "./rink/provenance";
 import { releaseTyped } from "./rink/provenance";
+import type { SeasonRow } from "./season";
+import { seasonKey, seasonName } from "./season-label";
 import { gameSettings } from "./settings";
 import { forgetTeam, markDirty } from "./smartmatch/store";
 import { forgetGameAsks } from "./sub-asks";
@@ -240,7 +243,7 @@ const seasonStarted = (sql: Sql, game: GameRow) =>
   game.season_ref === null ||
   sql
     .exec(
-      "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ? AND started_at IS NOT NULL",
+      "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ? AND started_at IS NOT NULL AND removed_at IS NULL",
       game.provider,
       game.league_ref,
       game.season_ref,
@@ -447,6 +450,16 @@ export type GameEdit = Partial<
 /** The fields a person changes on a league game are remembered so the league cannot overwrite them (design 7.4). */
 const LEAGUE_HELD = ["time", "rink", "opponent"];
 
+function allowRescheduling(sql: Sql, game: GameRow) {
+  if (
+    game.provider &&
+    game.league_ref &&
+    game.season_ref &&
+    seasonRemoved(sql, game.provider, game.league_ref, game.season_ref)
+  )
+    throw new InputError("Restore the season first.");
+}
+
 export function editGame(
   sql: Sql,
   who: Who,
@@ -480,6 +493,7 @@ export function editGame(
     if (startsAt !== game.starts_at) touched.add("time");
     if (endsAt - startsAt !== game.ends_at - game.starts_at)
       touched.add("minutes");
+    if (touched.size) allowRescheduling(sql, game);
   }
   const set: Record<string, string | number | null> = {};
   if (touched.has("time")) {
@@ -634,7 +648,7 @@ export function retryGamePost(
   if (row.active === 1 && row.last_error === null)
     throw new InputError("This post is waiting to be sent.");
   if (state !== "failed") throw new InputError("Post not found.");
-  if (!postRetryable(game, key, now))
+  if (!postRetryable(game, key, now) || !gameSeasonStarted(sql, gameId))
     throw new InputError("This post can no longer be sent.");
   sql.exec(
     "UPDATE posts SET active = 1, attempts = 0, last_error = NULL, next_attempt = ?, revision = revision + 1 WHERE id = ?",
@@ -657,6 +671,7 @@ export function restoreGame(
     throw new InputError("Only a cancelled or postponed game can be restored.");
   if (!restorable({ status: game.status, source: game.source, edited }))
     throw new InputError("The league cancelled this game.");
+  allowRescheduling(sql, game);
   // The league's status applies again from here on.
   sql.exec(
     "UPDATE games SET status = 'scheduled', revision = revision + 1, updated_at = ?, edited = ? WHERE id = ?",
@@ -988,12 +1003,14 @@ export function readGame(
         .toArray()[0] ?? null)
     : null;
   const season = game.season_ref
-    ? (sql
-        .exec<{ name: string }>(
-          "SELECT name FROM league_seasons WHERE season_ref = ? LIMIT 1",
+    ? sql
+        .exec<SeasonRow>(
+          "SELECT * FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+          game.provider,
+          game.league_ref,
           game.season_ref,
         )
-        .toArray()[0]?.name ?? game.season_ref)
+        .toArray()[0]
     : null;
   const colour = (teamId: string | null) =>
     teamId
@@ -1011,12 +1028,19 @@ export function readGame(
     )
     .toArray().length;
   const now = Math.floor(Date.now() / 1000);
+  const deleted = season?.removed_at != null;
+  const posts = time ? gamePosts(sql, game, time) : [];
   return {
     ...withSettings(sql, game),
     now,
     team: team ?? null,
     opponentTeam: opponent,
-    season,
+    season: season
+      ? seasonName(season)
+      : game.season_ref
+        ? `Season ${game.season_ref}`
+        : null,
+    seasonDeleted: deleted,
     /** The team's players with their answers for this game. */
     roster: gameRoster(sql, roles, id, game.team_id),
     counts: gameCounts(sql, id, game.team_id),
@@ -1027,7 +1051,12 @@ export function readGame(
       team: colour(game.team_id),
       opponent: colour(game.opponent_team_id),
     },
-    posts: time ? gamePosts(sql, game, time) : [],
+    posts:
+      season &&
+      (deleted ||
+        (season.restored_at != null && game.ends_at <= season.restored_at))
+        ? posts.filter((post) => post.state === "posted")
+        : posts,
     /** The Result panel: the MVP and our goals from the sheet. */
     resultInfo: resultSummary(sql, id),
     /** Enter result is offered only where it would be accepted. */
@@ -1044,6 +1073,7 @@ export function readGame(
     /** Check again re-reads the league's sheet of a finished game. */
     checkable:
       who.access.manager &&
+      !deleted &&
       game.status === "final" &&
       !!game.provider &&
       !!game.game_ref &&
@@ -1104,26 +1134,31 @@ export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
     );
   }
   const seasons = sql
-    .exec<{ ref: string; name: string; started: number | null }>(
-      "SELECT season_ref AS ref, name, started_at AS started FROM league_seasons WHERE state != 'archived' ORDER BY COALESCE(started_at, first_game_at, discovered_at) DESC",
+    .exec<SeasonRow>(
+      "SELECT * FROM league_seasons WHERE state != 'archived' AND removed_at IS NULL ORDER BY COALESCE(started_at, first_game_at, discovered_at) DESC",
     )
     .toArray();
-  const used = new Set(games.map((game) => game.season_ref));
-  const shown = seasons.filter((season) => used.has(season.ref));
-  const active = shown.find((season) => season.started) ?? shown[0];
+  const keyOf = (
+    game: Pick<GameRow, "provider" | "league_ref" | "season_ref">,
+  ) =>
+    game.season_ref && `${game.provider}:${game.league_ref}:${game.season_ref}`;
+  const used = new Set(games.map(keyOf));
+  const shown = seasons.filter((season) => used.has(seasonKey(season)));
+  const active = shown.find((season) => season.started_at) ?? shown[0];
   return {
     manager: who.access.manager,
     now,
     teams: teams.map(({ channel_id: _, ...team }) => team),
     seasons: shown.map((season) => ({
-      ref: season.ref,
-      name: season.name || season.ref,
+      ref: seasonKey(season),
+      name: seasonName(season),
     })),
-    season: active?.ref ?? null,
+    season: active ? seasonKey(active) : null,
     games: games.map((game) => {
       const live = game.status === "scheduled" || game.status === "postponed";
       return {
         ...game,
+        seasonKey: keyOf(game),
         problem:
           problems.get(game.id) ??
           (live && game.ends_at >= now && !channel.get(game.team_id)

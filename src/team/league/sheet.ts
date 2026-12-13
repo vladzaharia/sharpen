@@ -14,7 +14,7 @@ import { indexOf, livePool, match } from "../positions-import";
 import { gameSeasonStarted } from "../posts";
 import { isOnTeam } from "../ranks";
 import { markDirty, markGameDirty } from "../smartmatch/store";
-import { teamZone } from "./active";
+import { seasonRemoved, teamZone } from "./active";
 import { onGameMerged } from "./game-merged";
 import { teamMembership } from "./matching";
 import type { FeedResponse, LeagueSheetRecord, Side } from "./provider";
@@ -809,6 +809,11 @@ export function sheetResponse(
   const sql = core.storage.sql;
   const game = gameOf(sql, payload.gameId);
   if (!game) return "no game";
+  if (
+    game.season_ref &&
+    seasonRemoved(sql, game.provider, game.league_ref, game.season_ref)
+  )
+    return "season gone";
   const key = stageKey(game.provider, game.league_ref, game.game_ref);
   const sheetOf = leagueSource(game.provider)?.sheet;
   if (!key || !sheetOf) return "no source";
@@ -830,7 +835,7 @@ export function sheetResponse(
   if (ask.length)
     for (const mine of sql
       .exec<SheetGame>(
-        "SELECT id, team_id, provider, league_ref, season_ref, game_ref, home, opponent_ref, roll_call_confirmed_at FROM games WHERE provider = ? AND league_ref = ? AND game_ref = ? AND archived_at IS NULL",
+        "SELECT id, team_id, provider, league_ref, season_ref, game_ref, home, opponent_ref, roll_call_confirmed_at FROM games g WHERE provider = ? AND league_ref = ? AND game_ref = ? AND archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM league_seasons s WHERE s.provider=g.provider AND s.league_ref=g.league_ref AND s.season_ref=g.season_ref AND s.removed_at IS NOT NULL)",
         game.provider,
         game.league_ref,
         game.game_ref,

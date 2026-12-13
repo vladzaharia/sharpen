@@ -27,6 +27,8 @@ import {
   officeLink,
 } from "./office-navigation.mjs";
 
+import { checkSeasonChanges } from "./season-browser-check.mjs";
+
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
   process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-profile-review";
@@ -108,13 +110,17 @@ const leagueBase = {
   seasons: [
     {
       id: "78",
+      key: "khl:9941:78",
+      source: "Kraken Hockey League",
       name: "Spring 2030",
       status: "not-started",
       first: 1898204400,
-      last: 1902272400,
+      last: 1902358800,
     },
     {
       id: "77",
+      key: "khl:9941:77",
+      source: "Kraken Hockey League",
       name: "Winter 2030",
       status: "running",
       first: 1893618000,
@@ -310,12 +316,14 @@ let uploadResult = {};
 const seasonBase = {
   id: "78",
   key: "khl:9941:78",
+  source: "Kraken Hockey League",
+  version: 0,
   name: "Spring 2030",
   status: "not-started",
   startedAt: null,
   startedAutomatically: false,
   firstGameAt: 1898204400,
-  lastGameAt: 1902272400,
+  lastGameAt: 1902358800,
   previous: { id: "77", name: "Winter 2030" },
   autoRollover: false,
   teams: [
@@ -390,12 +398,22 @@ const seasonStates = {
   archived: {
     ...seasonBase,
     id: "77",
+    key: "khl:9941:77",
     name: "Winter 2030",
     status: "archived",
+    startedAt: leagueBase.seasons[1].first,
+    firstGameAt: leagueBase.seasons[1].first,
+    lastGameAt: leagueBase.seasons[1].last,
     previous: null,
     autoRollover: null,
     teams: [seasonBase.teams[2]],
-    schedule: [seasonBase.schedule[1]],
+    schedule: [
+      {
+        ...seasonBase.schedule[1],
+        first: leagueBase.seasons[1].first,
+        last: leagueBase.seasons[1].last,
+      },
+    ],
   },
 };
 const playoffPlayer = (personId, name, number, skaterGames, short) => ({
@@ -3638,7 +3656,7 @@ try {
     // A found season: the League page links to its Season page.
     leagueState = {
       ...leagueStates.healthy,
-      newSeason: { id: "78", name: "Spring 2030" },
+      newSeason: { id: "78", name: "Spring 2030", key: seasonState.key },
     };
     await page.goto(`${origin}/league?guild=${guildId}`);
     const seasonsList = page.getByRole("list", { name: "Seasons" });
@@ -3671,7 +3689,7 @@ try {
     await page.getByRole("list", { name: "Schedule" }).waitFor();
     // A missing team shows one badge and Link; a linked team shows neither.
     const missingRow = setupRowOf("Purple Team");
-    await missingRow.getByText("Not in Spring 2030", { exact: true }).waitFor();
+    await missingRow.getByText("Not in season", { exact: true }).waitFor();
     await missingRow.getByRole("link", { name: "Link", exact: true }).waitFor();
     assert.equal(await missingRow.getByText("None").count(), 0);
     assert.equal(
@@ -3729,7 +3747,7 @@ try {
     );
     assert.deepEqual(
       [seasonLinked.action, seasonLinked.season],
-      ["season-link", "78"],
+      ["season-link", seasonState.key],
     );
     await page
       .getByRole("button", { name: "Start season", exact: true })
@@ -3739,7 +3757,7 @@ try {
     });
     await startDialog.getByText("26 games · 2 teams").waitFor();
     await startDialog.getByText("26 posts in 2 channels").waitFor();
-    await startDialog.getByText("Winter 2030: 7 games left").waitFor();
+    await startDialog.getByText("7 games left in Winter 2030").waitFor();
     await screenshot("season-start");
     const seasonStarted = await written(() =>
       startDialog.getByRole("button", { name: "Start season" }).click(),
@@ -3747,7 +3765,7 @@ try {
     await startDialog.waitFor({ state: "hidden" });
     assert.deepEqual(
       [seasonStarted.action, seasonStarted.season],
-      ["season-start", "78"],
+      ["season-start", seasonState.key],
     );
     seasonState = seasonStates.running;
     await page.reload();
@@ -3767,7 +3785,7 @@ try {
     await rename.waitFor({ state: "hidden" });
     assert.deepEqual(
       [seasonRenamed.action, seasonRenamed.season, seasonRenamed.name],
-      ["season-name", "78", "Spring league"],
+      ["season-name", seasonState.key, "Spring league"],
     );
     assert.equal(
       await page.getByRole("button", { name: "Start season" }).count(),
@@ -3781,7 +3799,7 @@ try {
     await screenshot("season-running");
     seasonState = seasonStates.archived;
     await page.goto(`${origin}/league/seasons/77?guild=${guildId}`);
-    await page.getByText("This season is over.").waitFor();
+    await page.getByText("Ended", { exact: true }).waitFor();
     assert.equal(
       await page.getByRole("button", { name: "Start season" }).count(),
       0,
@@ -3797,9 +3815,21 @@ try {
     await screenshot("season-loading");
     seasonRelease();
     seasonHold = null;
-    seasonState = { ...seasonStates.open, teams: [], schedule: [] };
+    seasonState = {
+      ...seasonStates.open,
+      teams: [],
+      schedule: [],
+      firstGameAt: null,
+      lastGameAt: null,
+      start: { ...seasonStates.open.start, games: 0 },
+    };
     await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
     await page.getByText("No teams linked to this season.").waitFor();
+    assert.ok(
+      await page
+        .getByRole("button", { name: "Start season", exact: true })
+        .isDisabled(),
+    );
     await screenshot("season-empty");
     seasonState = "error";
     await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
@@ -3901,6 +3931,18 @@ try {
     await screenshot("season-playoff-clear");
     seasonState = seasonStates.open;
     leagueState = leagueStates.healthy;
+    await checkSeasonChanges({
+      page,
+      origin,
+      guildId,
+      screenshot,
+      league: leagueBase,
+      season: seasonStates.running,
+      asAdmin: (allowed) => {
+        operator = allowed;
+        managerSettings = !allowed;
+      },
+    });
     // An operator who is not a manager has no Team pages in the navigation.
     teamsManager = false;
     await page.goto(`${origin}/profile?guild=${guildId}`);

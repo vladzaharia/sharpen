@@ -125,6 +125,8 @@ export type SeasonRule = {
   probes: number;
   /** A season's place in the source's order; a season after another has a larger one. */
   order(seasonRef: string): number;
+  /** The reference a particular probe would read, so a deleted season can be skipped. */
+  target?(seasonRef: string, probe: number): string;
 };
 
 /** A stored job, as the source reads it. */
@@ -160,6 +162,8 @@ export type ParseCtx = {
 
 /** What one response holds. */
 export type SourceResult = {
+  /** Labels observed alongside a successful read. They never create seasons. */
+  seasonNames?: Record<string, string>;
   /** The records to apply; absent when the response holds nothing to write, which settles the job. */
   batch?: SyncBatch;
   /** Follow-up jobs the response asks for (its next pages). */

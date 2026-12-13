@@ -270,7 +270,7 @@ export function playersView(
   const linkedTeams = new Set(roster.map((row) => row.team_id));
   for (const row of sql
     .exec<{ team_id: string }>(
-      "SELECT DISTINCT team_id FROM team_league_links WHERE conflict IS NULL",
+      "SELECT DISTINCT team_id FROM available_league_links WHERE conflict IS NULL",
     )
     .toArray())
     linkedTeams.add(row.team_id);
@@ -1184,7 +1184,7 @@ export function seasonLink(
   const latest = sql
     .exec<{ ref: string }>(
       `SELECT provider || ':' || league_ref || ':' || season_ref || ':' || league_team_ref AS ref
-       FROM team_league_links WHERE team_id = ? ORDER BY confirmed_at DESC LIMIT 1`,
+       FROM available_league_links WHERE team_id = ? ORDER BY confirmed_at DESC LIMIT 1`,
       teamId,
     )
     .toArray()[0]?.ref;

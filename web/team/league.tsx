@@ -1,6 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { RefreshCw, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -28,7 +28,6 @@ import {
   withServerClock,
 } from "../session-clock";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   Empty,
@@ -47,25 +46,12 @@ import {
 import { useMutationPost, useWrite } from "../use-write";
 import { scopedSearch, useTeamOverview, useWorkspace } from "../workspace";
 import { clock, dayLabel, plural, stamp } from "./format";
+import { SeasonLists } from "./season-list";
 import { Segmented } from "./segmented";
 
 type View = LeagueView & { timeZone: string; csrf: string; guildId: string };
 type Team = View["teams"][number];
 type Held = View["held"][number];
-
-/** Current first, then upcoming by start, then ended with the latest first. */
-const sortSeasons = (seasons: View["seasons"]) => {
-  const rank = (status: string) =>
-    status === "running" ? 0 : status === "archived" ? 2 : 1;
-  return [...seasons].sort((one, two) =>
-    rank(one.status) !== rank(two.status)
-      ? rank(one.status) - rank(two.status)
-      : rank(one.status) === 2
-        ? (two.last ?? 0) - (one.last ?? 0)
-        : (one.first ?? Number.POSITIVE_INFINITY) -
-          (two.first ?? Number.POSITIVE_INFINITY),
-  );
-};
 
 const leagueKey = (guild: string) => [...workspaceKey(guild), "team-league"];
 export const fetchLeague = (guild: string) => ({
@@ -98,12 +84,16 @@ export function LeaguePage() {
   const offered = overview.data?.league;
   const query = useQuery({ ...fetchLeague(guild), enabled: offered === true });
   if (offered === false) return <LeaveLeague guild={guild} />;
-  if (overview.isError && !overview.data)
+  if (overview.isError)
     return (
       <QueryFailure
         error={overview.error}
         retry={() => void overview.refetch()}
       />
+    );
+  if (query.isError)
+    return (
+      <QueryFailure error={query.error} retry={() => void query.refetch()} />
     );
   if (overview.isPending || query.isPending)
     return (
@@ -124,7 +114,8 @@ export function LeaguePage() {
 }
 
 function League({ data }: { data: View & { serverClock: ServerClock } }) {
-  const { guild } = useWorkspace();
+  const { guild, administrator } = useWorkspace();
+  const search = useSearch({ strict: false });
   const write = useWrite(guild, data.csrf, "team");
   const [uploading, setUploading] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -144,12 +135,50 @@ function League({ data }: { data: View & { serverClock: ServerClock } }) {
   const canUpload = data.uploadTeams.length > 0;
   const canUpdate = syncTeams.length > 0;
   const checking = syncing || write.isPending;
-  const seasons = sortSeasons(data.seasons);
-  const unlisted =
-    data.newSeason &&
-    !seasons.some((season) => season.id === data.newSeason?.id)
-      ? data.newSeason
-      : null;
+  const review =
+    data.held.length > 0 ? (
+      <Panel
+        title={
+          search.part === "review"
+            ? undefined
+            : `Changes to review · ${data.held.length}`
+        }
+      >
+        <RowList
+          label="Changes to review"
+          cells={{ lead: true, action: true, last: true }}
+        >
+          {data.held.map((row) => (
+            <HeldRow key={`${row.id}-${row.seenAt}`} row={row} data={data} />
+          ))}
+        </RowList>
+      </Panel>
+    ) : null;
+  const seasons =
+    data.seasons.length ||
+    data.newSeason ||
+    (administrator && data.connection.admin && data.deletedSeasons?.length);
+  if (search.part === "review" || search.part === "seasons")
+    return (
+      <>
+        <PageHeading
+          title={search.part === "review" ? "Changes to review" : "Seasons"}
+        >
+          <Link
+            to="/league"
+            className="button button--quiet"
+            search={scopedSearch(search, guild)}
+          >
+            League
+          </Link>
+        </PageHeading>
+        {search.part === "review" ? (
+          (review ?? <Empty>No changes to review.</Empty>)
+        ) : (
+          <SeasonLists key={String(administrator)} data={data} full />
+        )}
+      </>
+    );
   const syncOne = (team: Team) =>
     write.mutate(
       { action: "sync-now", teamId: team.id },
@@ -208,6 +237,18 @@ function League({ data }: { data: View & { serverClock: ServerClock } }) {
           {canUpload && (canUpdate || data.teams.length === 0) && (
             <RowMenuItem onClick={() => setUploading("")}>Upload</RowMenuItem>
           )}
+          {seasons ? (
+            <RowMenuItem
+              render={
+                <Link
+                  to="/league"
+                  search={scopedSearch(search, guild, { part: "seasons" })}
+                />
+              }
+            >
+              Seasons
+            </RowMenuItem>
+          ) : null}
           <RowMenuItem
             render={
               <Link to="/sync-history" search={scopedSearch({}, guild)} />
@@ -223,18 +264,8 @@ function League({ data }: { data: View & { serverClock: ServerClock } }) {
             {notice.text}
           </Notice>
         ))}
-        {unlisted && (
-          <Notice>
-            New season found: {unlisted.name}.{" "}
-            <Link
-              to="/league/seasons/$seasonId"
-              params={{ seasonId: unlisted.id }}
-              search={scopedSearch({}, guild)}
-            >
-              Set up season
-            </Link>
-          </Notice>
-        )}
+        {review}
+        {data.teams.length === 0 && <SeasonLists data={data} />}
         {data.teams.length === 0 ? (
           <Panel>
             <Empty
@@ -253,152 +284,83 @@ function League({ data }: { data: View & { serverClock: ServerClock } }) {
             </Empty>
           </Panel>
         ) : (
-          <>
-            {data.held.length > 0 && (
-              <Panel title={`Changes to review · ${data.held.length}`}>
-                <RowList
-                  label="Changes to review"
-                  cells={{ lead: true, action: true, last: true }}
-                >
-                  {data.held.map((row) => (
-                    <HeldRow
-                      key={`${row.id}-${row.seenAt}`}
-                      row={row}
-                      data={data}
-                    />
-                  ))}
-                </RowList>
-              </Panel>
-            )}
-            <div className="league-columns">
-              <Panel title="Teams">
-                <RowList
-                  label="Teams"
-                  cells={{ lead: true, badge: true, last: true }}
-                >
-                  {data.teams.map((team) => (
-                    <ListRow
-                      key={team.id}
-                      lead={
-                        <Crest
-                          team={{
-                            name: team.name,
-                            logoUrl: team.logo_emoji_id
-                              ? `/team-logos/${team.logo_emoji_id}.png`
-                              : null,
-                          }}
-                          size={32}
-                          decorative
-                        />
-                      }
-                      name={team.name}
-                      open={
-                        <Link
-                          to="/teams/$teamId"
-                          params={{ teamId: team.id }}
-                          search={scopedSearch({}, guild)}
-                        />
-                      }
-                      meta={[
-                        team.leagueTeam === team.name ? null : team.leagueTeam,
-                        team.season,
-                        cooling(team) && team.syncOpensAt !== null
-                          ? `Next update ${clock(team.syncOpensAt, data.timeZone)}`
-                          : team.lastSync
-                            ? `${LEAGUE_UPDATED} ${stamp(team.lastSync, data.timeZone)}`
+          <div className="league-columns">
+            <Panel title="Teams">
+              <RowList
+                label="Teams"
+                cells={{ lead: true, badge: true, last: true }}
+              >
+                {data.teams.map((team) => (
+                  <ListRow
+                    key={team.id}
+                    lead={
+                      <Crest
+                        team={{
+                          name: team.name,
+                          logoUrl: team.logo_emoji_id
+                            ? `/team-logos/${team.logo_emoji_id}.png`
                             : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                      badge={<Problem team={team} data={data} />}
-                      menu={
-                        <RowMenu
-                          label={`Actions for ${team.name}`}
-                          disabled={
-                            !syncTeams.includes(team) &&
-                            !data.uploadTeams.some(
-                              (item) => item.id === team.id,
-                            )
-                          }
-                        >
-                          {syncTeams.includes(team) && (
-                            <RowMenuItem
-                              disabled={
-                                write.isPending ||
-                                syncing ||
-                                blocked ||
-                                cooling(team)
-                              }
-                              onClick={() => syncOne(team)}
-                            >
-                              {LEAGUE_UPDATE_NOW}
-                            </RowMenuItem>
-                          )}
-                          {data.uploadTeams.some(
-                            (item) => item.id === team.id,
-                          ) && (
-                            <RowMenuItem onClick={() => setUploading(team.id)}>
-                              Upload file
-                            </RowMenuItem>
-                          )}
-                        </RowMenu>
-                      }
-                    />
-                  ))}
-                </RowList>
-              </Panel>
-              {data.seasons.length > 0 && (
-                <Panel title="Seasons">
-                  <RowList
-                    label="Seasons"
-                    cells={{
-                      badge: true,
-                      action: Boolean(data.newSeason),
-                      last: true,
-                    }}
-                  >
-                    {seasons.map((season) => (
-                      <ListRow
-                        key={season.id}
-                        name={season.name}
-                        meta={
-                          season.first !== null && season.last !== null
-                            ? `${dayLabel(season.first, data.timeZone).slice(4)} – ${dayLabel(season.last, data.timeZone).slice(4)}`
-                            : undefined
-                        }
-                        action={
-                          season.id === data.newSeason?.id && (
-                            <Link
-                              className="button button--primary"
-                              to="/league/seasons/$seasonId"
-                              params={{ seasonId: season.id }}
-                              search={scopedSearch({}, guild)}
-                            >
-                              Set up season
-                            </Link>
-                          )
-                        }
-                        open={
-                          season.id !== data.newSeason?.id ? (
-                            <Link
-                              to="/league/seasons/$seasonId"
-                              params={{ seasonId: season.id }}
-                              search={scopedSearch({}, guild)}
-                            />
-                          ) : undefined
-                        }
-                        badge={
-                          season.status === "archived" ? (
-                            <Badge>Ended</Badge>
-                          ) : null
-                        }
+                        }}
+                        size={32}
+                        decorative
                       />
-                    ))}
-                  </RowList>
-                </Panel>
-              )}
-            </div>
-          </>
+                    }
+                    name={team.name}
+                    open={
+                      <Link
+                        to="/teams/$teamId"
+                        params={{ teamId: team.id }}
+                        search={scopedSearch({}, guild)}
+                      />
+                    }
+                    meta={[
+                      team.leagueTeam === team.name ? null : team.leagueTeam,
+                      team.season,
+                      cooling(team) && team.syncOpensAt !== null
+                        ? `Next update ${clock(team.syncOpensAt, data.timeZone)}`
+                        : team.lastSync
+                          ? `${LEAGUE_UPDATED} ${stamp(team.lastSync, data.timeZone)}`
+                          : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    badge={<Problem team={team} data={data} />}
+                    menu={
+                      <RowMenu
+                        label={`Actions for ${team.name}`}
+                        disabled={
+                          !syncTeams.includes(team) &&
+                          !data.uploadTeams.some((item) => item.id === team.id)
+                        }
+                      >
+                        {syncTeams.includes(team) && (
+                          <RowMenuItem
+                            disabled={
+                              write.isPending ||
+                              syncing ||
+                              blocked ||
+                              cooling(team)
+                            }
+                            onClick={() => syncOne(team)}
+                          >
+                            {LEAGUE_UPDATE_NOW}
+                          </RowMenuItem>
+                        )}
+                        {data.uploadTeams.some(
+                          (item) => item.id === team.id,
+                        ) && (
+                          <RowMenuItem onClick={() => setUploading(team.id)}>
+                            Upload file
+                          </RowMenuItem>
+                        )}
+                      </RowMenu>
+                    }
+                  />
+                ))}
+              </RowList>
+            </Panel>
+            <SeasonLists data={data} />
+          </div>
         )}
       </div>
       {canUpload && uploading !== null && (

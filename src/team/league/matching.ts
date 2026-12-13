@@ -259,7 +259,7 @@ export const playerTarget = (
 ) => `${provider}:${league}:${player}`;
 
 const CURRENT_LINK =
-  "l.conflict IS NULL AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM team_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)";
+  "l.conflict IS NULL AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM available_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)";
 
 export type CurrentLink = {
   team_id: string;
@@ -272,7 +272,7 @@ export type CurrentLink = {
 export function currentLinks(sql: Sql): CurrentLink[] {
   return sql
     .exec<CurrentLink>(
-      `SELECT l.team_id, l.provider, l.league_ref, l.season_ref, l.league_team_ref FROM team_league_links l
+      `SELECT l.team_id, l.provider, l.league_ref, l.season_ref, l.league_team_ref FROM available_league_links l
        JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
        WHERE ${CURRENT_LINK}
        ORDER BY t.name, l.team_id`,
@@ -297,7 +297,7 @@ export function currentRoster(sql: Sql, personId?: string): RosterRow[] {
     .exec<RosterRow>(
       `SELECT l.team_id, r.provider, r.league_ref, r.season_ref, r.league_team_ref, r.player_ref, r.roster_number,
               COALESCE(p.name, '') AS name, lt.name AS league_team
-       FROM team_league_links l
+       FROM available_league_links l
        JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
        JOIN league_roster r ON r.provider = l.provider AND r.league_ref = l.league_ref AND r.season_ref = l.season_ref AND r.league_team_ref = l.league_team_ref AND r.removed_at IS NULL
        ${personId === undefined ? "" : "JOIN player_league_links pl ON pl.provider = r.provider AND pl.league_ref = r.league_ref AND pl.player_ref = r.player_ref AND pl.conflict IS NULL AND pl.person_id = ?"}
@@ -317,8 +317,8 @@ export function leagueRoster(sql: Sql): LeagueRoster {
       .exec(
         `SELECT 1 FROM player_league_links pl
          JOIN teams t ON t.id = ? AND t.archived_at IS NULL
-         JOIN team_league_links l ON l.team_id = t.id AND l.provider = pl.provider AND l.league_ref = pl.league_ref AND l.conflict IS NULL
-           AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM team_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)
+         JOIN available_league_links l ON l.team_id = t.id AND l.provider = pl.provider AND l.league_ref = pl.league_ref AND l.conflict IS NULL
+           AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM available_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)
          JOIN league_roster r ON r.provider = l.provider AND r.league_ref = l.league_ref AND r.season_ref = l.season_ref AND r.league_team_ref = l.league_team_ref AND r.player_ref = pl.player_ref AND r.removed_at IS NULL
          WHERE pl.person_id = ? AND pl.conflict IS NULL LIMIT 1`,
         teamId,
@@ -413,7 +413,7 @@ export function refreshPlayerSuggestions(sql: Sql): {
       >
     >(`
     SELECT DISTINCT l.team_id, l.provider, l.league_ref, s.player_ref, '' AS roster_number, p.name
-    FROM team_league_links l JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
+    FROM available_league_links l JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
     JOIN games g ON g.team_id = l.team_id AND g.provider = l.provider AND g.league_ref = l.league_ref AND g.season_ref = l.season_ref AND g.archived_at IS NULL
     JOIN game_player_stats s ON s.provider = g.provider AND s.league_ref = g.league_ref AND s.game_ref = g.game_ref AND s.league_team_ref = l.league_team_ref AND s.source = 'league'
     JOIN league_players p ON p.provider = s.provider AND p.league_ref = s.league_ref AND p.player_ref = s.player_ref

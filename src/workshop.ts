@@ -508,7 +508,13 @@ import { rulesView } from "./team/rules/api";
 import { changeRulebook, rulebookSettings } from "./team/rules/books/settings";
 import { gamedayRules } from "./team/rules/gameday";
 import { seedRules } from "./team/rules/store";
-import { SEASON_ACTIONS, seasonAction, seasonView } from "./team/season";
+import {
+  findSeason,
+  SEASON_ACTIONS,
+  seasonAction,
+  seasonView,
+} from "./team/season";
+import { isSeasonChange, seasonRequest } from "./team/season-removal";
 import {
   clearGameSettings,
   DEFAULT_TEAM_SETTINGS,
@@ -1550,8 +1556,8 @@ export class Workshop extends DurableObject<Env> {
     const off = this.teamOff();
     if (off) throw new InputError(off);
     const settings = this.settings();
-    if (!computeAccess(actor, settings, this.sharpeningOn()).manager)
-      return "forbidden" as const;
+    const access = computeAccess(actor, settings, this.sharpeningOn());
+    if (!access.manager) return "forbidden" as const;
     return seasonView(
       this.ctx.storage.sql,
       id,
@@ -1560,6 +1566,9 @@ export class Workshop extends DurableObject<Env> {
       (teamId) =>
         teamPostChannel({ storage: this.ctx.storage }, teamId)?.channelId,
       settings.timeZone,
+      access.administrator
+        ? { actor: actor.id, guild: this.serverIdOrNull() ?? "", env: this.env }
+        : undefined,
     );
   }
   /** `/api/team/upload`: a schedule or roster file for a linked team, applied like a fetched page (5.8). */
@@ -3212,7 +3221,7 @@ export class Workshop extends DurableObject<Env> {
         String(payload.teamId ?? ""),
         Math.floor(Date.now() / 1000),
       );
-    const result = runMutation(this.ctx.storage, "mutations", key, () => {
+    const apply = () => {
       // A replay is answered before this, so a request that already ran is never refused later.
       // Teams may have been turned off while this request awaited.
       const late = this.teamOff();
@@ -3332,6 +3341,7 @@ export class Workshop extends DurableObject<Env> {
           payload,
           now,
           settings.timeZone,
+          this.leagueCore(),
         );
         // A newly linked team's games come with the next league plan (the feed keeps one request per page).
         if (action === "season-link" && Number(extra.linked) > 0)
@@ -3413,7 +3423,27 @@ export class Workshop extends DurableObject<Env> {
         extra = applyMergeAction({ sql, who, now }, payload);
       } else throw new InputError("Unknown action.");
       return { saved: true, ...extra };
-    });
+    };
+    const result = runMutation(
+      this.ctx.storage,
+      "mutations",
+      key,
+      apply,
+      (saved) => {
+        if (!isSeasonChange(action) && !("seasonChange" in saved)) return;
+        if (
+          !computeAccess(actor, this.settings()).administrator ||
+          !("seasonChange" in saved) ||
+          saved.seasonChange !== seasonRequest(payload) ||
+          !("version" in saved) ||
+          saved.version !==
+            findSeason(this.ctx.storage.sql, String(payload.season ?? ""), true)
+              ?.removal_version
+        )
+          throw new InputError(REQUEST_OUT_OF_DATE);
+      },
+    );
+    if (isSeasonChange(action)) await settleFeed(this.leagueCore());
     await this.schedule();
     return result;
   }
