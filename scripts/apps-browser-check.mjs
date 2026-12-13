@@ -3,7 +3,11 @@ import fs from "node:fs/promises";
 import { chromium, webkit } from "playwright";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
-import { mePayload, mockPlayer } from "./player-checks/fixture.mjs";
+import {
+  mePayload,
+  mockPlayer,
+  setTextScale,
+} from "./player-checks/fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-apps";
@@ -276,6 +280,9 @@ try {
       );
       assert.ok(overflow <= 0, `${name} ${size} is ${overflow}px too wide`);
       await page.screenshot({ path: `${output}/launcher-${name}-${size}.png` });
+      if (name === "several" && width <= 390) {
+        await checkLargeText(page, ".entry-body", `launcher-${size}`);
+      }
       if (name === "several" && size === "phone") {
         // Record actual stitch animations without relying on their running time.
         await stitches(page).evaluate((node) => {
@@ -598,6 +605,8 @@ async function checkMembership() {
   await page.getByRole("button", { name: "Retry" }).click();
   await refreshed;
   await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
+  // Let the membership round trip finish before simulating the next denial.
+  await page.getByText(viewer.name).first().waitFor();
   // A membership revoked after listing is denied by the live profile. Recovery
   // must not request a replacement server's data until the person chooses it.
   denied = first;
@@ -645,7 +654,11 @@ async function checkChooser(size, viewport) {
   await fixtureMedia(page);
   const owls = server(first, "Ice Owls", "");
   const harbor = {
-    ...server(second, "Harbor Hockey", ""),
+    ...server(
+      second,
+      "Harbor Hockey",
+      "Ice Owls vs Fog Hawks · Tonight 9:30 PM",
+    ),
     identity: { name: "Kim Lee", number: "00" },
   };
   const apps = [
@@ -740,6 +753,10 @@ async function checkChooser(size, viewport) {
     );
   }
   await page.screenshot({ path: `${output}/chooser-${size}.png` });
+  if (viewport.width <= 390) {
+    await checkLargeText(page, ".choice-dialog", `chooser-${size}`);
+    await focused(current);
+  }
   await page.keyboard.press("ArrowUp");
   await focused(rows.last());
   await page.keyboard.press("ArrowDown");
@@ -790,16 +807,39 @@ async function checkChooser(size, viewport) {
         url.searchParams.get("from") === "app",
     );
     await playerName(page, "Kim Lee", "00").waitFor();
-    assert.deepEqual(await page.locator(".app-row").allTextContents(), [
+    assert.deepEqual(await page.locator(".app-row strong").allTextContents(), [
       "Stride",
     ]);
+    await page.getByText("9:30 PM", { exact: true }).waitFor();
     await page.screenshot({ path: `${output}/launcher-sole-${size}.png` });
+    await checkLargeText(page, ".entry-body", "launcher-sole");
     await page.goBack();
     await trigger.waitFor();
     assert.equal(page.url(), task);
     assert.equal(await dialog.count(), 0);
   }
   await context.close();
+}
+
+async function checkLargeText(page, selector, name) {
+  for (const percent of [150, 200]) {
+    await setTextScale(page, percent);
+    await page.evaluate(() => document.fonts.ready);
+    const panel = page.locator(selector);
+    const clipped = await panel.evaluate((root) =>
+      [
+        root,
+        ...root.querySelectorAll(
+          "a,.app-row strong,.server-switch,.app-row small > span > span:not(.app-matchup > span)",
+        ),
+      ]
+        .filter((node) => node.scrollWidth > node.clientWidth + 1)
+        .map((node) => node.textContent),
+    );
+    assert.deepEqual(clipped, [], `${name} fits at ${percent}% text`);
+    await page.screenshot({ path: `${output}/${name}-${percent}.png` });
+  }
+  await setTextScale(page, null);
 }
 
 async function checkChooserAccess(page, trigger, dialog, home, apps) {
@@ -828,6 +868,29 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
     await home.evaluate((node) => node === document.activeElement),
     true,
   );
+  // Losing a grant between press and release must not open the app that moves beneath it.
+  const office = dialog.getByRole("link", {
+    name: "Front Office",
+    exact: true,
+  });
+  const box = await office.boundingBox();
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const task = page.url();
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  list = apps.slice(0, -1);
+  await resume(page);
+  await office.waitFor({ state: "detached" });
+  assert.equal(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest("a")?.textContent,
+      point,
+    ),
+    "Grind",
+  );
+  await page.mouse.up();
+  assert.equal(page.url(), task);
+  await dialog.waitFor();
   await switcher(dialog).click();
   await picker(page).waitFor();
   status = 403;

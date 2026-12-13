@@ -7,7 +7,7 @@ import {
   useRef,
 } from "react";
 import { createPortal } from "react-dom";
-import { IconButton } from "../ui";
+import { focusAfterDialog, IconButton } from "../ui";
 
 /** App and server choices share a native sheet and an anchored position on wide screens. */
 export function ChoiceDialog({
@@ -84,13 +84,15 @@ export function ChoiceDialog({
       panel.querySelector(".choice-home:focus")
     )
       return;
-    const selected = panel.querySelector<HTMLElement>(
-      '[aria-current], [aria-pressed="true"]',
+    return focusAfterDialog(
+      () =>
+        panel.querySelector<HTMLElement>(
+          '[aria-current], [aria-pressed="true"]',
+        ) ??
+        panel.querySelector<HTMLElement>(
+          "li a, li button, .failure button, .empty button",
+        ),
     );
-    const first = panel.querySelector<HTMLElement>(
-      "li a, li button, .failure button, .empty button",
-    );
-    (selected ?? first)?.focus();
   }, [focusKey]);
   return createPortal(
     <dialog

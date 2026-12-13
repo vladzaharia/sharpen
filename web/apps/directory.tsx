@@ -117,16 +117,25 @@ export function MyAppsLink({
   );
 }
 
-/** Two grants can describe the same game. Keep that fact once, beside Stride. */
+/** Keep a matchup and its date together when they fit, and the clock on one line. */
 function AppContext({ text }: { text: string }) {
   if (!text) return null;
   const time = /\b\d{1,2}:\d{2}\s+[ap]m$/i.exec(text);
+  const split = time ? text.lastIndexOf(" · ") : -1;
   return (
     <small>
       {time ? (
         <>
-          {text.slice(0, time.index)}
-          <span>{time[0]}</span>
+          {split !== -1 && (
+            <span className="app-matchup">
+              {text.slice(0, split)}
+              <span> · </span>
+            </span>
+          )}
+          <span>
+            {text.slice(split === -1 ? 0 : split + 3, time.index)}
+            <span>{time[0]}</span>
+          </span>
         </>
       ) : (
         text
@@ -153,6 +162,7 @@ export function AppLinks({
           const active = current === app.id;
           const preload = APP_PRELOAD[app.id];
           const context = server.context;
+          // Two grants can describe the same game. Keep that fact once, beside Stride.
           const team =
             app.id === "gameday" && context === player?.server.context
               ? (server.teams?.map(({ name }) => name).join(" · ") ?? "")
