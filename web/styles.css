@@ -366,6 +366,10 @@
     font-weight: var(--weight-regular);
     line-height: 1.2;
   }
+  :where(input, textarea)::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
   :where(input:not([type="radio"], [type="checkbox"], [type="color"]), select) {
     inline-size: 100%;
   }
@@ -713,10 +717,6 @@
       textarea
     ) {
     inline-size: 100%;
-  }
-  .field input::placeholder {
-    color: var(--muted);
-    opacity: 1;
   }
   .field > span {
     overflow-wrap: anywhere;
