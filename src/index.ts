@@ -426,7 +426,7 @@ async function route(
     if (url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml")
       return env.ASSETS.fetch(request);
     if (ownerOf(path) === "docs") {
-      const resource = docsResource(path, url.origin);
+      const resource = await docsResource(path, url.origin, env.ASSETS);
       if (resource) return resource;
       const trimmed = path.replace(/\/+$/, "");
       const hashes = docsHashes(trimmed);

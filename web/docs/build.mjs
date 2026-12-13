@@ -14,7 +14,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build, transformSync } from "esbuild";
 import postcss from "postcss";
@@ -144,15 +144,8 @@ async function renderer() {
   }
 }
 const { directory, frame, replay, symbols } = await renderer();
-const { pages: examples, files } = await buildDevelopment(ui);
-const archiveBytes = readFileSync(ui.archive);
-const archive = {
-  path: uiResources.archive,
-  name: basename(ui.archive),
-  digest: createHash("sha256").update(archiveBytes).digest("base64"),
-  content: archiveBytes.toString("base64"),
-};
-const resources = new Set([archive.path, ...Object.keys(files)]);
+const { pages: examples, files, archive, starter } = await buildDevelopment(ui);
+const resources = new Set([archive.path, starter.path, ...Object.keys(files)]);
 const pages = [
   ...walk(PAGES).map(readPage),
   ...examples.map((page) => ({
@@ -647,7 +640,14 @@ for (const page of pages) {
 
 // Readers of the generated file never see a partial build.
 const output = join(generated, "docs.json");
-const manifest = JSON.stringify({ pages: built, index, csp, files, archive });
+const manifest = JSON.stringify({
+  pages: built,
+  index,
+  csp,
+  files,
+  archive,
+  starter,
+});
 if (!existsSync(output) || readFileSync(output, "utf8") !== manifest) {
   const temporary = `${output}.${process.pid}.tmp`;
   writeFileSync(temporary, manifest);

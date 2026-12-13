@@ -1,5 +1,6 @@
 import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { describe, expect, it, vi } from "vitest";
 import {
   APP_ACCENT,
   APP_NAMES,
@@ -191,7 +192,11 @@ describe("the guides under /docs", () => {
           expect(images, `${path} -> ${href}`).toContain(target);
           continue;
         }
-        if (Object.hasOwn(docs.files, target) || docs.archive.path === target) {
+        if (
+          Object.hasOwn(docs.files, target) ||
+          docs.archive.path === target ||
+          docs.starter.path === target
+        ) {
           expect(hash).toBeUndefined();
           continue;
         }
@@ -317,7 +322,7 @@ describe("the guides under /docs", () => {
     expect(index).toContain(docs.archive.name);
   });
 
-  it("publishes the component guide, source docs and package only at Guide addresses", async () => {
+  it("publishes the component guide, sources and downloads only at Guide addresses", async () => {
     const base = "https://docs.sharpen.here";
     const guide = "/docs/development/sharpen-ui";
     expect(docs.index).toContain(guide);
@@ -349,28 +354,38 @@ describe("the guides under /docs", () => {
             `${guide}.md`,
             "/docs/development/AGENTS.md",
             docs.archive.path,
+            docs.starter.path,
           ])
             expect(contents).toContain(`(${url(target)})`);
         if (host === base)
           expect(contents).toBe((docs.files as Record<string, string>)[path]);
         else expect(contents).not.toContain(`${base}/`);
       }
-      expect(html).toContain(`href="${publicUrl(docs.archive.path, host)}"`);
+      for (const { path } of [docs.archive, docs.starter])
+        expect(html).toContain(`href="${publicUrl(path, host)}"`);
     }
-    const pkg = await SELF.fetch(new URL(publicUrl(docs.archive.path, base)));
-    expect(pkg.status).toBe(200);
-    expect(pkg.headers.get("Content-Type")).toBe("application/gzip");
-    expect(pkg.headers.get("Content-Disposition")).toBe(
-      `attachment; filename="${docs.archive.name}"`,
-    );
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      await pkg.arrayBuffer(),
-    );
-    const encoded = btoa(String.fromCharCode(...new Uint8Array(digest)));
-    expect(pkg.headers.get("Content-Digest")).toBe(`sha-256=:${encoded}:`);
-    expect(encoded).toBe(docs.archive.digest);
-    for (const path of [...files, docs.archive.path]) {
+    expect(docs.starter.path).toBe(`${guide}-starter.zip`);
+    for (const [file, type] of [
+      [docs.archive, "application/gzip"],
+      [docs.starter, "application/zip"],
+    ] as const) {
+      const download = await SELF.fetch(new URL(publicUrl(file.path, base)));
+      expect(download.status).toBe(200);
+      expect(download.headers.get("Content-Type")).toBe(type);
+      expect(download.headers.get("Content-Disposition")).toBe(
+        `attachment; filename="${file.name}"`,
+      );
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        await download.arrayBuffer(),
+      );
+      const encoded = btoa(String.fromCharCode(...new Uint8Array(digest)));
+      expect(download.headers.get("Content-Digest")).toBe(
+        `sha-256=:${encoded}:`,
+      );
+      expect(encoded).toBe(file.digest);
+    }
+    for (const path of [...files, docs.archive.path, docs.starter.path]) {
       expect(docs.index).not.toContain(path);
       const clean = new URL(publicUrl(path, base)).pathname;
       for (const other of [
@@ -385,6 +400,22 @@ describe("the guides under /docs", () => {
           publicUrl(path, base),
         );
       }
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("does not pass off a missing asset or HTML fallback as a download", async () => {
+    const fetchAsset = vi.spyOn(env.ASSETS, "fetch");
+    fetchAsset.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    fetchAsset.mockResolvedValueOnce(
+      new Response("<!doctype html>", {
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      }),
+    );
+    for (const { path } of [docs.starter, docs.archive]) {
+      const { response } = await fetchPage(path);
+      expect(response.status).toBe(502);
+      expect(response.headers.has("Content-Disposition")).toBe(false);
     }
     expect(outbound).not.toHaveBeenCalled();
   });
