@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { chromium, webkit } from "playwright";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium, firefox, webkit } from "playwright";
 import { resources } from "../packages/ui/llms.mjs";
 import { publicUrl } from "../src/hosts.ts";
 import { examples } from "../web/docs/development/catalog.ts";
@@ -13,7 +14,11 @@ const preview = new URL(
 );
 const url = (path) => new URL(publicUrl(path, preview.origin), preview);
 const guide = url(resources.guide);
-const engine = process.env.SHARPEN_BROWSER === "webkit" ? webkit : chromium;
+const requestedEngine = process.env.SHARPEN_BROWSER || "chromium";
+const engine = [chromium, firefox, webkit].find(
+  (candidate) => candidate.name() === requestedEngine,
+);
+assert(engine, `Unknown browser: ${requestedEngine}`);
 const screenshots = process.env.SHARPEN_SCREENSHOTS;
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const focused = async (page, locator) =>
@@ -82,9 +87,16 @@ async function checkReference(page, response) {
   }
 }
 
-async function checkLayout(page) {
-  const overflow = await page.evaluate(async () => {
-    await document.fonts.ready;
+async function checkLayout(page, scripts = true) {
+  if (scripts) await page.evaluate(() => document.fonts.ready);
+  else {
+    // Firefox with scripts disabled never runs page promise callbacks. Poll from Node.
+    const signal = AbortSignal.timeout(30_000);
+    while ((await page.evaluate(() => document.fonts.status)) !== "loaded") {
+      await delay(25, undefined, { signal });
+    }
+  }
+  const overflow = await page.evaluate(() => {
     const root = document.documentElement;
     const nodes = document.querySelectorAll(
       "#ui-examples :is(a, button, input, pre, summary, h2), .kit-files a, dialog[open], [role=dialog], [role=listbox]",
@@ -124,6 +136,42 @@ async function checkHeaderClearance(page) {
     !height || padding >= height + 4,
     `At doubled text, ${padding}px scroll padding clips focus under the ${height}px header`,
   );
+}
+
+async function checkTabClearance(page, gap) {
+  const summary = page
+    .locator("details.kit-source summary")
+    .filter({ hasText: "for Forms" });
+  for (const [start, key] of [
+    ["Save player", "Tab"],
+    ["Edit note", "Shift+Tab"],
+  ]) {
+    await button(page, start).focus();
+    await summary.evaluate(
+      (el, [key, gap]) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        const bar = document
+          .querySelector("header.top")
+          .getBoundingClientRect();
+        scrollBy(
+          0,
+          key === "Tab"
+            ? bottom - innerHeight + gap
+            : top - Math.max(0, bar.bottom) - gap,
+        );
+      },
+      [key, gap],
+    );
+    await page.keyboard.press(key);
+    await focused(page, summary);
+    const room = await summary.evaluate(async (el) => {
+      await new Promise(requestAnimationFrame);
+      const { top, bottom } = el.getBoundingClientRect();
+      const bar = document.querySelector("header.top").getBoundingClientRect();
+      return Math.min(top - Math.max(0, bar.bottom), innerHeight - bottom);
+    });
+    assert(room >= 4, `${key} left ${room}px for the Forms focus ring`);
+  }
 }
 
 async function checkFields(page) {
@@ -433,7 +481,7 @@ try {
     }, scale);
     if (scripts)
       await page.locator("#ui-examples fieldset:enabled").first().waitFor();
-    await checkLayout(page);
+    await checkLayout(page, scripts);
     await checkFields(page);
     if (width === 1440) await checkHeaderClearance(page);
     if (!scripts) {
@@ -447,13 +495,17 @@ try {
       await page.locator("#code-game-reply").waitFor();
       await checkSourceLinks(page);
     } else {
-      if (screenshots && engine === chromium) {
+      // WebKit injects an inline stylesheet during capture, which violates the Guide CSP.
+      if (screenshots && engine !== webkit) {
         await mkdir(screenshots, { recursive: true });
+        const suffix = engine === chromium ? "" : `-${engine.name()}`;
         await page.screenshot({
-          path: join(screenshots, `sharpen-ui-${width}.png`),
+          path: join(screenshots, `sharpen-ui${suffix}-${width}.png`),
           fullPage: true,
         });
       }
+      // Clip the control itself, then just its 4px focus ring.
+      for (const gap of [-15, 1]) await checkTabClearance(page, gap);
       await checkSource(page);
       await checkActions(page, reduced);
       await checkForms(page);
@@ -464,7 +516,7 @@ try {
     await page.locator("details.kit-source").evaluateAll((list) => {
       for (const item of list) item.open = true;
     });
-    await checkLayout(page);
+    await checkLayout(page, scripts);
     assert.deepEqual(problems, []);
     await context.close();
     console.log(
