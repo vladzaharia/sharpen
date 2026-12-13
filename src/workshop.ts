@@ -7656,6 +7656,7 @@ export class Workshop extends DurableObject<Env> {
     if (access.manager)
       return {
         scope: "manager" as const,
+        paused: this.suspended(),
         access,
         ...this.settingsFields(
           actor,
@@ -7666,6 +7667,7 @@ export class Workshop extends DurableObject<Env> {
     // A sharpener who is not a manager sees what `viewableFields` gives that rank: Sharpening › Posts.
     return {
       scope: "posts" as const,
+      paused: this.suspended(),
       access,
       settings: Object.fromEntries(
         viewableFields(access).map(({ field }) => [
@@ -7866,6 +7868,8 @@ export class Workshop extends DurableObject<Env> {
     | { error: string; field?: string }
     | { result: Awaited<ReturnType<Workshop["mutate"]>> | { saved: true } }
   > {
+    // Pausing stops operational changes. Ordinary settings are still editable
+    // and any waitlist changes settle on resume in platformSuspend.
     if (payload.action === "module-state")
       return this.submit(actor, guildId, payload);
     if (payload.action !== "settings-section")
