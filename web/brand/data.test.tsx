@@ -91,10 +91,12 @@ describe("capacity ticks and day block", () => {
     expect(html.match(/<i/g)).toHaveLength(5);
     expect(html.match(/class="on"/g)).toHaveLength(3);
   });
-  it("marks today", () => {
-    expect(
-      renderToStaticMarkup(<DayBlock weekday="Thu" date={10} today />),
-    ).toContain('aria-current="date"');
+  it("marks today and separates the spoken weekday and date", () => {
+    const day = renderToStaticMarkup(
+      <DayBlock weekday="Thu" date={10} today />,
+    );
+    expect(day).toContain('aria-current="date"');
+    expect(day.replace(/<[^>]+>/g, "")).toBe("Thu 10");
   });
 });
 
