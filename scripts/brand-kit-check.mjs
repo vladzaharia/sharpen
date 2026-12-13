@@ -287,6 +287,8 @@ function Section() {
             "0123456789:–",
           );
           const pen = document.createElement("canvas").getContext("2d");
+          // Canvas uses a case-sensitive enum. Computed CSS lowercases it.
+          pen.textRendering = "geometricPrecision";
           return (
             fonts.length > 0 &&
             readings.every((node) => {
@@ -294,12 +296,15 @@ function Section() {
               const suffix = node.querySelector("small");
               pen.font = `${style.fontSize} ${style.fontFamily}`;
               const width = pen.measureText(node.firstChild.textContent).width;
+              const digits = document.createRange();
+              digits.selectNodeContents(node.firstChild);
+              const column = Number.parseFloat(style.gridTemplateColumns);
               return (
                 style.fontFamily.includes(face) &&
                 (!suffix ||
                   !getComputedStyle(suffix).fontFamily.includes(face)) &&
-                Math.abs(width - Number.parseFloat(style.gridTemplateColumns)) <
-                  1
+                Math.abs(width - column) < 1 &&
+                Math.abs(digits.getBoundingClientRect().width - column) < 1
               );
             })
           );
