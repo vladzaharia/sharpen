@@ -62,6 +62,56 @@ const pages = Object.fromEntries(
 );
 const scenes = ["bench", "board", "locker", "phone", "sharpener"];
 
+// History can restore the field after startup without firing an input event.
+async function checkSearchHistory(page) {
+  const drawer = page.locator("#drawer");
+  const search = drawer.getByRole("searchbox");
+  const visibleGuides = async () => {
+    if (!(await drawer.isVisible())) await page.locator("button.open").click();
+    await search.waitFor();
+    return drawer.locator("a:visible:not(.all-guides)").allTextContents();
+  };
+  const follow = async (query, title, path) => {
+    const url = page.url();
+    const defaults = await visibleGuides();
+    await search.fill(query);
+    await drawer.getByRole("link", { name: title, exact: true }).click();
+    await page.waitForURL(guideUrl(path));
+    return { url, query, title, defaults };
+  };
+  const check = async ({ url, query, title, defaults }) => {
+    assert.equal(page.url(), url);
+    const links = await visibleGuides();
+    const value = await search.inputValue();
+    const where = `${url}: restored search "${value}"`;
+    assert.ok(value === "" || value === query, where);
+    assert.deepEqual(links, value ? [title] : defaults, where);
+    assert.equal(
+      await drawer.getByRole("status").textContent(),
+      value ? "1 guide" : "",
+      where,
+    );
+  };
+
+  await page.goto(guideUrl("/docs/player/app"));
+  const player = await follow(
+    "SharpenUI",
+    "SharpenUI",
+    "/docs/development/sharpen-ui",
+  );
+  const development = await follow(
+    "Answering",
+    "Answering for games",
+    "/docs/player/games",
+  );
+  await page.goBack();
+  await check(development);
+  await page.goBack();
+  await check(player);
+  await page.goForward();
+  await check(development);
+}
+
 // Read the shared styles as they actually render on sign-in and the Guide.
 const tokens = (page) =>
   page.evaluate(() => {
@@ -393,6 +443,7 @@ try {
         }
         await capture(page, `contrast-${width}-home`);
       }
+      if (!reduce) await checkSearchHistory(page);
       assert.deepEqual(problems, [], `${label}: ${problems.join("; ")}`);
       await context.close();
     }
