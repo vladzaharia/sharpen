@@ -45,6 +45,26 @@ export function eventAnswerOf(
   return row ? toAnswer(row) : null;
 }
 
+/** A replay reads private counts too. Check today's team and membership before returning them. */
+export function memberEvent(
+  sql: Sql,
+  who: Pick<Answerer, "rank">,
+  eventId: string,
+) {
+  const event = sql
+    .exec<{ team_id: string; ends_at: number; cancelled_at: number | null }>(
+      `SELECT team_events.team_id, team_events.ends_at, team_events.cancelled_at FROM team_events
+       JOIN teams ON teams.id = team_events.team_id AND teams.archived_at IS NULL
+       WHERE team_events.id = ?`,
+      eventId,
+    )
+    .toArray()[0];
+  // An event of a team the player is not on does not exist for them.
+  if (!event || !who.rank(event.team_id))
+    throw new InputError("Event not found.");
+  return event;
+}
+
 /**
  * Records the caller's own answer to an event of a team they are on. Answers close when the event ends
  * and an event that is cancelled takes none, nor does one of an archived team. A repeated answer
@@ -61,17 +81,7 @@ export function answerEvent(
 ): { answer: EventAnswer; changed: boolean } {
   if (!ANSWERS.includes(status))
     throw new InputError("Choose In, Maybe or Out.", "status");
-  const event = sql
-    .exec<{ team_id: string; ends_at: number; cancelled_at: number | null }>(
-      `SELECT team_events.team_id, team_events.ends_at, team_events.cancelled_at FROM team_events
-       JOIN teams ON teams.id = team_events.team_id AND teams.archived_at IS NULL
-       WHERE team_events.id = ?`,
-      eventId,
-    )
-    .toArray()[0];
-  // An event of a team the player is not on does not exist for them.
-  if (!event || !who.rank(event.team_id))
-    throw new InputError("Event not found.");
+  const event = memberEvent(sql, who, eventId);
   if (event.cancelled_at !== null) throw new InputError(EVENT_CANCELLED);
   if (now >= event.ends_at) throw new InputError(EVENT_ENDED);
   const before = eventAnswerOf(sql, eventId, who.personId);

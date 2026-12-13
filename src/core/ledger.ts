@@ -13,12 +13,18 @@ export function runMutation<T>(
   table: "mutations" | "gameday_ops",
   key: string,
   fn: () => T,
+  /** A stored result may still require a current grant to read. */
+  authorizeReplay?: (value: T) => void,
 ): T {
   return storage.transactionSync(() => {
     const seen = storage.sql
       .exec<{ result: string }>(`SELECT result FROM ${table} WHERE id = ?`, key)
       .toArray()[0];
-    if (seen) return JSON.parse(seen.result) as T;
+    if (seen) {
+      const value = JSON.parse(seen.result) as T;
+      authorizeReplay?.(value);
+      return value;
+    }
     const value = fn();
     if (table === "gameday_ops")
       storage.sql.exec(

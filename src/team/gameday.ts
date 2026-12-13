@@ -317,9 +317,10 @@ function accessForTeam(
   caller: Pick<GamedayCaller, "rank" | "manager">,
   team: TeamAccessRow,
 ): GamedayAccess | null {
+  if (team.archived_at !== null) return null;
   const rank = caller.rank(team.id);
   if (rank === "captain" || rank === "alternate") return rank;
-  return caller.manager === true && !team.archived_at ? "manager" : null;
+  return caller.manager === true ? "manager" : null;
 }
 
 /**
@@ -1469,7 +1470,7 @@ export function gamedayGame(
   const game = findGame(sql, gameId);
   if (!game) throw unseenGame();
   gamedayTeam(sql, caller, game.team_id);
-  if (game.archived_at) return null;
+  if (game.archived_at !== null) return null;
   if (since !== null && since === game.gameday_revision)
     return { unchanged: true, revision: game.gameday_revision, now };
   const snapshot = gamedaySnapshot(sql, gameId, zone, now, links);

@@ -12,6 +12,7 @@ import {
   addEvent,
   cancelEvent,
   editEvent,
+  eventTeam,
   eventTimes,
   teamEvents,
 } from "./events";
@@ -756,6 +757,17 @@ export function subAction(
     current: askStatus(sql, game.id).find((a) => a.askId === ask.id) ?? null,
     revision: revisionOf(sql, game.id),
   };
+}
+
+/** Replays must still be for an event of the team the caller can manage. */
+export function authorizeEventReplay(
+  sql: Sql,
+  team: string,
+  input: Record<string, unknown>,
+  requestId: string,
+) {
+  const id = input.action === "event-add" ? requestId : input.eventId;
+  if (typeof id !== "string" || eventTeam(sql, id) !== team) throw notFound();
 }
 
 const EVENT_ACTIONS = ["event-add", "event-edit", "event-cancel"] as const;
