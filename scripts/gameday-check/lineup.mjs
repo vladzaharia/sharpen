@@ -225,9 +225,15 @@ export async function run(h, size) {
       await control.locator(".method-switch-side").allTextContents(),
       ["Hone", "Traditional"],
     );
-    await control
-      .locator("img.method-switch-mark")
-      .evaluate((mark) => mark.decode());
+    const honeMark = control.locator("img.method-switch-mark");
+    await honeMark.evaluate((mark) => mark.decode());
+    assert.equal(
+      await honeMark.getAttribute("src"),
+      "/app-icons/gameday/hone-mono.svg",
+    );
+    const honeOpacity = () =>
+      honeMark.evaluate((mark) => getComputedStyle(mark).opacity);
+    assert.equal(await honeOpacity(), "1");
     const geometry = await t.page.evaluate(() => {
       const box = (el) => el.getBoundingClientRect();
       const c = document.querySelector(".method-switch-control");
@@ -305,6 +311,7 @@ export async function run(h, size) {
       () => !document.querySelector(".method-switch[data-queued]"),
     );
     await control.and(t.page.locator("[aria-checked=false]")).waitFor();
+    assert.equal(await honeOpacity(), "0.7");
     assert.equal(await control.getAttribute("aria-description"), TRADITIONAL);
     assert.equal(await line.isVisible(), false);
     await t.page.waitForTimeout(400);

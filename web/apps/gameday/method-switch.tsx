@@ -12,7 +12,7 @@ function HoneMark() {
   return (
     <img
       className="method-switch-mark"
-      src="/brand/hone-reverse.svg"
+      src="/app-icons/gameday/hone-mono.svg"
       width="20"
       height="20"
       alt=""

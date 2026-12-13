@@ -22,6 +22,21 @@ try {
     viewport: { width: 390, height: 844 },
     javaScriptEnabled: false,
   });
+  for (const path of ["/apps?from=app", "/signin"]) {
+    const page = await context.newPage();
+    await page.goto(`${origin}${path}`);
+    assert.equal(
+      await page.locator('link[rel="apple-touch-icon"]').getAttribute("href"),
+      "/app-icons/launcher/180.png",
+      `${path}: saved shortcut`,
+    );
+    assert.equal(
+      await page.locator('link[rel="icon"][sizes="any"]').getAttribute("href"),
+      "/app-icons/launcher/favicon.svg",
+      `${path}: adaptive tab`,
+    );
+    await page.close();
+  }
   for (const { id, name } of apps) {
     const page = await context.newPage();
     const url = `${origin}/apps/${id}?guild=100000000000000009&from=app`;
