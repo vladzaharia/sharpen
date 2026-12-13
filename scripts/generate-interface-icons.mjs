@@ -1,11 +1,10 @@
 // Keep the source silhouettes intact. Only the app UI, installed icons and
 // their tab marks use these colours, independently of the public site.
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import {
   APP_MARK_ACCENTS,
-  APP_NAMES,
   APP_SNOW,
   APP_THEME,
   appMarkPath,
@@ -17,6 +16,19 @@ const asset = (path) =>
   fileURLToPath(new URL(`../public${path}`, import.meta.url));
 const readDrawing = (name) =>
   readFile(new URL(`../assets/interface/${name}.svg`, import.meta.url), "utf8");
+
+// A PNG-backed ICO keeps older tab and bookmark requests on the same drawing.
+function ico(png) {
+  const header = Buffer.alloc(22);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(1, 4);
+  header[6] = header[7] = 32;
+  header.writeUInt16LE(1, 10);
+  header.writeUInt16LE(32, 12);
+  header.writeUInt32LE(png.length, 14);
+  header.writeUInt32LE(header.length, 18);
+  return Buffer.concat([header, png]);
+}
 
 for (const [app, accent] of Object.entries(APP_MARK_ACCENTS)) {
   const dir = asset(`/app-icons/${app}`);
@@ -33,33 +45,31 @@ for (const [app, accent] of Object.entries(APP_MARK_ACCENTS)) {
     .replaceAll(APP_SNOW, APP_THEME);
   await writeFile(asset(interfaceMarkPath(app, "snow")), snow);
   await writeFile(asset(interfaceMarkPath(app, "ink")), ink);
-  // Keep the light-scheme fills as the fallback for static PNGs.
-  const darkAccent =
-    accent.snow === accent.ink
-      ? ""
-      : `[fill="${accent.ink}"]{fill:${accent.snow}}`;
-  const favicon = ink
+  // The originals span 14 of 16 units. Center 12 of those units on a
+  // rounded tab tile so the outer edges land on pixels at both tab sizes.
+  const favicon = snow
     .replaceAll('="256"', '="32"')
-    .replaceAll(`fill="${APP_THEME}"`, 'class="ink"')
     .replace(
-      "</title>",
-      `</title><style>.ink{fill:${APP_THEME}}@media (prefers-color-scheme:dark){.ink{fill:${APP_SNOW}}${darkAccent}}</style>`,
-    );
+      "<path",
+      `<rect width="16" height="16" rx="3.5" fill="${APP_THEME}"/><g transform="translate(8 8) scale(${12 / 14}) translate(-8 -8)"><path`,
+    )
+    .replace("</svg>", "</g></svg>");
   await writeFile(`${dir}/favicon.svg`, favicon);
   for (const size of [16, 32]) {
-    await sharp(Buffer.from(favicon))
-      .resize(size, size)
+    const png = await sharp(Buffer.from(favicon), { density: (72 * size) / 32 })
       .png()
-      .toFile(`${dir}/${size}.png`);
+      .toBuffer();
+    await writeFile(`${dir}/${size}.png`, png);
+    if (size === 32) await writeFile(`${dir}/favicon.ico`, ico(png));
   }
-  // The maskable tile keeps the drawing inside Android's safe circle.
+  // Phone launchers supply the corner mask. Keep the whole tile opaque,
+  // with extra room for the artwork inside Android's safe circle.
   for (const [name, size, drawing] of [
     ["180", 180, 120],
     ["192", 192, 128],
     ["512", 512, 342],
     ["512-maskable", 512, 304],
   ]) {
-    if (!Object.hasOwn(APP_NAMES, app) && size !== 180) continue;
     const inset = (size - drawing) / 2;
     await sharp(asset(interfaceMarkPath(app, "snow")), { density: 144 })
       .resize(drawing, drawing)
@@ -75,6 +85,13 @@ for (const [app, accent] of Object.entries(APP_MARK_ACCENTS)) {
       .toFile(`${dir}/${name}.png`);
   }
 }
+
+for (const [file, alias] of [
+  ["180.png", "/apple-touch-icon.png"],
+  ["32.png", "/brand/favicon-32.png"],
+  ["favicon.ico", "/favicon.ico"],
+])
+  await copyFile(asset(`/app-icons/launcher/${file}`), asset(alias));
 
 // Rally's method switch uses one ink even when a team color is selected.
 await writeFile(

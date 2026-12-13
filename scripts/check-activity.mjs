@@ -301,6 +301,22 @@ window.addEventListener('message', (event) => {
     assert.equal(destination.pathname, "/apps");
     assert.equal(destination.searchParams.get("guild"), "100000000000000009");
     assert.equal(destination.searchParams.get("frame_id"), "frame-test");
+    await apps.click();
+    const chooser = frame.getByRole("dialog", { name: "Switch apps" });
+    const mine = chooser.getByRole("link", { name: "My profile", exact: true });
+    const personal = new URL(await mine.getAttribute("href"), embedded);
+    assert.equal(personal.origin, embedded);
+    assert.equal(personal.pathname, "/profile");
+    assert.deepEqual(Object.fromEntries(personal.searchParams), {
+      ...Object.fromEntries(new URL(frameUrl).searchParams),
+      guild: "100000000000000009",
+    });
+    await mine.click();
+    await frame
+      .getByRole("heading", { name: "My profile", exact: true })
+      .waitFor();
+    await go("Overview");
+    await apps.waitFor();
     const sheet = await openMore(frame);
     assert.equal(
       await sheet
@@ -533,8 +549,11 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("link", { name: "Stride, Switch apps", exact: true })
       .click();
-    const chooser = frame.getByRole("dialog", { name: "Switch apps" });
     await chooser.getByRole("link", { name: "Rally", exact: true }).waitFor();
+    assert.equal(
+      new URL(await mine.getAttribute("href"), embedded).href,
+      personal.href,
+    );
     assert.equal(
       await chooser.getByRole("button", { name: /^Switch server/ }).count(),
       0,

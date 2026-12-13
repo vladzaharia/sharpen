@@ -79,6 +79,9 @@ async function checkGuideSearch(drawer) {
     ["invitation", "/docs/player/team"],
     ["Answer a sub request", "/docs/player/team"],
     ["Find a sub", "/docs/captain/subs"],
+    ["Modal", "/docs/development/sharpen-ui/navigation#Modal"],
+    ["LayerProps", "/docs/development/sharpen-ui/navigation#LayerProps"],
+    ["jersey disc", "/docs/development/sharpen-ui/hockey#JerseyDisc"],
     ["walk in", "/docs/admin/sharpening", "/docs/player/sharpeners"],
     [
       "announcements",
@@ -347,6 +350,35 @@ try {
             reduce ? [] : scenes,
             `${where}: scenes played`,
           );
+          const actions = page.getByRole("button", { name: /^Replay / });
+          assert.equal(await actions.count(), reduce ? 0 : scenes.length);
+          if (!reduce) {
+            for (const id of scenes) {
+              const figure = page.locator(`[data-scene="${id}"]`);
+              const trigger = page
+                .locator("[data-replay-scene]")
+                .filter({ has: figure })
+                .getByRole("button", { name: /^Replay / });
+              await trigger.focus();
+              // Finish the earlier run so a delayed entrance cannot pass for a replay.
+              await figure.evaluate((el) => {
+                for (const animation of el.getAnimations({ subtree: true }))
+                  animation.finish();
+              });
+              await trigger.press("Enter");
+              await page.waitForFunction(
+                (id) =>
+                  document
+                    .querySelector(`[data-scene="${id}"]`)
+                    .getAnimations({ subtree: true })
+                    .some((animation) => animation.playState === "running"),
+                id,
+              );
+              assert(
+                await trigger.evaluate((el) => el === document.activeElement),
+              );
+            }
+          }
           const sizes = await page.evaluate(() =>
             [...document.querySelectorAll("[data-scene]")].map(
               (el) => el.getBoundingClientRect().height,
@@ -436,15 +468,18 @@ try {
       assert.equal(await page.locator("h1").textContent(), "SharpenUI");
       if (width === 1440) {
         // Several short sections share the last screen. Mark the one chosen.
-        await page.locator('.toc a[href="#motion"]').click();
-        await page.locator("#motion:focus").waitFor();
-        await page.locator('.toc a[href="#motion"][aria-current]').waitFor();
+        await page.locator('.toc a[href="#display"]').click();
+        await page.locator("#display:focus").waitFor();
+        await page.locator('.toc a[href="#display"][aria-current]').waitFor();
         assert.deepEqual(
           await page.locator(".toc a[aria-current]").allTextContents(),
-          ["Motion"],
+          ["Layout and feedback"],
           `${label}: current section`,
         );
         await page.goto(guideUrl("/docs/development/sharpen-ui#ConfirmDialog"));
+        await page.waitForURL(
+          guideUrl("/docs/development/sharpen-ui/navigation#ConfirmDialog"),
+        );
         await page.locator("#ConfirmDialog").waitFor();
         await page.locator('.toc a[href="#dialogs"][aria-current]').waitFor();
       }
@@ -521,6 +556,7 @@ try {
         await page.locator(`[data-scene="${scene}"]`).isVisible(),
         `no script ${width}: ${scene} shown`,
       );
+    assert.equal(await page.locator("[data-replay]:visible").count(), 0);
     await capture(page, `noscript-${width}-kit`, { fullPage: true });
     if (width === 390) {
       const artwork = () =>

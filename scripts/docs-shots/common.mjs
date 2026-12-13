@@ -57,7 +57,6 @@ const dropped = new Set([
   "admin-labels-phone",
   "admin-league-phone",
   "admin-league-rink-phone",
-  "admin-overview-phone",
   "admin-people-phone",
   "admin-requests-phone",
   "admin-scan-result-desktop",
@@ -78,8 +77,9 @@ const dropped = new Set([
 export const written = [];
 /** Hash of each picture written this run, so two shots with the same bytes are caught. */
 const seen = new Map();
-// The homepage keeps its own product shots in the same public directory.
-const homepage = await fs.readFile(
+// The motion studies retain their original pictures. Home shares the
+// current app screenshots with the Guides.
+const studies = await fs.readFile(
   new URL("../../web/site/page.html", import.meta.url),
   "utf8",
 );
@@ -126,7 +126,7 @@ export async function settle(page) {
  */
 export async function capture(page, name, options = {}) {
   if (!wanted(name)) return;
-  if (homepage.includes(`/docs/img/${name}.webp`))
+  if (studies.includes(`/docs/img/${name}.webp`))
     throw new Error(`${name}: choose a separate filename for the guide`);
   await settle(page);
   if (

@@ -26,17 +26,49 @@
         .toLowerCase()
         .replace(/[\s\p{Dash_Punctuation}]+/gu, " ")
         .trim();
+    // A result is a real link to the documented API. Start with the rendered
+    // page URL so single-host previews and the public Guide behave alike.
+    const members = [...side.querySelectorAll("li[data-members]")].flatMap(
+      (item) =>
+        item.dataset.members.split(" ").map((name) => ({
+          item,
+          name,
+          term: normalize(name),
+        })),
+    );
     let appliedQuery = "";
     const filter = () => {
       const query = normalize(search.value);
       if (query === appliedQuery) return;
       appliedQuery = query;
+      for (const result of side.querySelectorAll("[data-result]"))
+        result.remove();
+      const compact = query.replaceAll(" ", "");
+      const exact = members.some(({ term }) => term === compact);
+      for (const { item, name, term } of members) {
+        if (
+          exact
+            ? term !== compact
+            : compact.length < 3 || !term.includes(compact)
+        )
+          continue;
+        const result = document.createElement("li");
+        result.dataset.result = "";
+        const link = document.createElement("a");
+        link.href = item.querySelector("a").href;
+        link.hash = name;
+        link.textContent = name;
+        result.append(link);
+        item.parentNode.append(result);
+      }
       let found = 0;
       for (const group of groups) {
         const matches = (link) =>
-          normalize(
-            `${group.dataset.name} ${link.textContent}, ${link.dataset.aliases ?? ""}`,
-          ).includes(query);
+          link.hasAttribute("data-result") ||
+          (!exact &&
+            normalize(
+              `${group.dataset.name} ${link.textContent}, ${link.dataset.aliases ?? ""}`,
+            ).includes(query));
         const button = group.querySelector("button");
         if (!button) {
           group.hidden = !matches(group);
@@ -329,21 +361,6 @@
         });
       }
     }
-
-    const drawn = document.querySelectorAll("[data-once]");
-    if (!drawn.length) return;
-    if (reduced.matches || !("IntersectionObserver" in window)) {
-      for (const figure of drawn) figure.classList.add("done");
-      return;
-    }
-    const watch = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        entry.target.classList.add("done");
-        watch.unobserve(entry.target);
-      }
-    });
-    for (const figure of drawn) watch.observe(figure);
   }
 
   document.addEventListener("DOMContentLoaded", () => {

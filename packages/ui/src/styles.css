@@ -1518,13 +1518,17 @@
   /* Unbounded screens put the navigation between the mark and the club.
      The same links sit on the bottom edge of a phone or tablet. */
   .app-nav {
+    --nav-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --nav-action-y: 8px;
     position: fixed;
     z-index: 4;
     inset: auto 0 0;
     display: flex;
     flex-wrap: wrap;
     justify-content: space-around;
-    padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom)
+    /* The button's own padding also separates the label from the home gesture. */
+    padding: 0 max(4px, env(safe-area-inset-right))
+      max(0px, var(--nav-safe-bottom) - var(--nav-action-y))
       max(4px, env(safe-area-inset-left));
     background: var(--bar);
     border-block-start: 1px solid var(--line);
@@ -1544,8 +1548,8 @@
     /* Once the labels need two lines of links, put at most three on each. */
     min-inline-size: clamp(44px, (18rem - 100%) * 100, 29%);
     max-inline-size: 100%;
-    min-block-size: 67px;
-    padding: 8px 3px;
+    min-block-size: max(56px, 67px - var(--nav-safe-bottom));
+    padding: var(--nav-action-y) 3px;
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -1603,13 +1607,19 @@
     .app:has(> .app-page--flow) {
       overflow: clip;
     }
+    /* The compact 48px row keeps 44px of each target above the gesture. */
+    .app-nav {
+      --nav-action-y: 4px;
+    }
+    .app-nav > :is(a, button) {
+      flex-direction: row;
+      min-block-size: var(--control-height);
+    }
     @container app-header (inline-size < 18rem) {
       .app-nav > :is(a, button) {
-        flex-direction: row;
-        min-block-size: var(--control-height);
         /* Keep the same three-link limit once text alone has to wrap. */
         min-inline-size: clamp(44px, (14.75rem - 100%) * 100, 29%);
-        padding: 5px 2px;
+        padding: var(--nav-action-y) 2px;
       }
       .app-nav > :is(a, button) > svg {
         display: none;

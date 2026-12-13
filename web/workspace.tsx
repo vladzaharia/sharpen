@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-router";
 import { CircleUser, Ellipsis, LogOut, RotateCw, ScanLine } from "lucide-react";
 import {
+  type ComponentProps,
   createContext,
   lazy,
   type ReactNode,
@@ -161,33 +162,32 @@ export function linkSearch(
 
 export function ExternalLink({
   href,
-  children,
-  className,
+  onClick,
   onOpen,
-}: {
+  ...props
+}: Omit<ComponentProps<"a">, "href" | "target" | "rel"> & {
   href: string;
   children: ReactNode;
-  className?: string;
   onOpen?: () => void;
 }) {
   return (
     <a
-      className={className}
+      {...props}
       href={href}
       target="_blank"
       rel="noreferrer"
       onClick={
         embedded
           ? (event) => {
+              onClick?.(event);
+              if (event.defaultPrevented) return;
               event.preventDefault();
               void openOutside(href);
               onOpen?.();
             }
-          : undefined
+          : onClick
       }
-    >
-      {children}
-    </a>
+    />
   );
 }
 

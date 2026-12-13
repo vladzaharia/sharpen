@@ -47,7 +47,7 @@ body {
 .lockup span { font-size: var(--text-xl); }
 .guide-home { font-weight: var(--label-weight); color: var(--accent); font-size: var(--text-action); }
 .top .open, .jump, .side .x, .toc .x, :is(.side,.toc) .back-guide { display: none; }
-.signin { margin-inline-start: auto; }
+.top .signin { margin-inline-start: auto; margin-inline-end: var(--space-xs); }
 
 .guide-layout, .foot {
   padding-inline: max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-right));
@@ -226,7 +226,7 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
 @container guide (width < 26rem) {
   .top { gap: var(--space-xs); }
   .top .button { padding-inline: 6px; }
-  .top .signin { padding-inline: 2px; }
+  .top .signin { padding-inline: 2px; margin-inline-end: 6px; }
 }
 @container guide (width < 23.5rem) {
   .top .open span { display: none; }
@@ -286,7 +286,17 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
 
 /* Articles */
 .prose { color: var(--frost); line-height: 1.55; container: prose / inline-size; }
-.prose > * + *, .scene + .prose { margin-block-start: var(--space); }
+.prose > * + *, .guide-scene + .prose { margin-block-start: var(--space); }
+.guide-scene {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-xs);
+  max-inline-size: 44rem;
+  margin-inline: auto;
+}
+.guide-scene .ice-replay { display: none; }
+[data-motion="on"] .guide-scene .ice-replay { display: inline-flex; color: var(--frost); }
+[data-motion="on"] .guide-scene .ice-replay:hover { color: var(--accent); }
 .prose p { text-wrap: pretty; }
 .prose :is(h2,h3,strong,b) { color: var(--ink); }
 .prose :is(h2,h3) + * { margin-block-start: 10px; }

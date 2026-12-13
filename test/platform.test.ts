@@ -558,6 +558,7 @@ describe("a paused server", () => {
     labelInventory: "read",
     labelDetails: "read",
     serverBrand: "read",
+    signInIdentity: "read of the member's existing profile",
     profile: "read; creates only the asker's own empty profile",
     profilePositions: "read",
     profileDirectory: "read",
@@ -642,6 +643,7 @@ describe("a paused server", () => {
     platformLeaveEnded: "platform: Remove ends",
     alarm: "answers the pause itself: no ticks and no alarm",
     revokeSession: "sign-in state: signing out must work",
+    claimSignInHandoff: "one-use handoff in the session directory",
     rememberSessionServers: "sign-in state, not the server's data",
     forgetSessionServers: "sign-in state: signing out must work",
     claimLabel: "label routing lives in the label object, not a server",
@@ -738,6 +740,7 @@ describe("a paused server", () => {
       workshop(),
       async (instance, state) => {
         const before = snapshot(state);
+        instance.signInIdentity(admin);
         await instance.dashboard(admin, guildId);
         await instance.equipmentDescriptor(admin, guildId);
         return snapshot(state) === before;

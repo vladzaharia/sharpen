@@ -287,6 +287,8 @@ function Section() {
             "0123456789:–",
           );
           const pen = document.createElement("canvas").getContext("2d");
+          // Canvas uses a case-sensitive enum. Computed CSS lowercases it.
+          pen.textRendering = "geometricPrecision";
           return (
             fonts.length > 0 &&
             readings.every((node) => {
@@ -294,12 +296,15 @@ function Section() {
               const suffix = node.querySelector("small");
               pen.font = `${style.fontSize} ${style.fontFamily}`;
               const width = pen.measureText(node.firstChild.textContent).width;
+              const digits = document.createRange();
+              digits.selectNodeContents(node.firstChild);
+              const column = Number.parseFloat(style.gridTemplateColumns);
               return (
                 style.fontFamily.includes(face) &&
                 (!suffix ||
                   !getComputedStyle(suffix).fontFamily.includes(face)) &&
-                Math.abs(width - Number.parseFloat(style.gridTemplateColumns)) <
-                  1
+                Math.abs(width - column) < 1 &&
+                Math.abs(digits.getBoundingClientRect().width - column) < 1
               );
             })
           );
@@ -424,6 +429,7 @@ assert(js, "bundle produced no script");
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Brand kit</title>
 <link rel="stylesheet" href="/packages/ui/src/styles.css">
+<link rel="stylesheet" href="/web/generated/ui-groups.css">
 <link rel="stylesheet" href="/web/brand/css/motion.css">
 <link rel="stylesheet" href="/web/brand/css/core.css">
 <link rel="stylesheet" href="/web/brand/css/data.css">
@@ -446,7 +452,7 @@ const server = createServer(async (req, res) => {
   const hit = static_[url];
   if (hit) return res.writeHead(200, { "content-type": hit[0] }).end(hit[1]);
   const file =
-    url.startsWith("/web/") || url === "/packages/ui/src/styles.css"
+    url.startsWith("/web/") || /^\/packages\/ui\/src\/[a-z-]+\.css$/.test(url)
       ? path.join(root, url)
       : path.join(root, "public", url);
   try {

@@ -49,10 +49,13 @@ describe("brand mark", () => {
       expect(html).toContain('href="/fonts/big-shoulders-latin.woff2"');
     }
   });
-  it("every public page keeps the original favicon pair", () => {
-    for (const html of [bot, emojis, privacy, terms]) {
-      expect(html).toContain('href="/brand/four-favicon-32.svg"');
-      expect(html).toContain('href="/brand/favicon-32.png"');
+  it("public pages share Sharpen Home’s tab and touch icons", async () => {
+    const site = await (await SELF.fetch("https://sharpen.example/")).text();
+    for (const html of [site, bot, emojis, privacy, terms]) {
+      for (const file of ["16.png", "32.png", "favicon.svg", "180.png"])
+        expect(html).toContain(`href="/app-icons/launcher/${file}"`);
+      expect(html.match(/rel="icon"/g)).toHaveLength(3);
+      expect(html).not.toContain('rel="manifest"');
       expect(html).not.toContain('src="/icon.svg"');
     }
   });
@@ -75,10 +78,10 @@ describe("brand mark", () => {
       { id: "1", name: "Alex", csrf: "test" },
       "https://sharpen.example",
     );
-    for (const [app, html] of [
+    for (const [app, html, installable] of [
       ["launcher", index],
-      ["auth", await signInPage().text()],
-      ["auth", await account.text()],
+      ["auth", await signInPage().text(), true],
+      ["auth", await account.text(), true],
       ["auth", await accessError("expired", 401).text()],
       ["auth", await errorPage().text()],
     ] as const) {
@@ -92,7 +95,7 @@ describe("brand mark", () => {
       if (app === "auth") {
         expect(html).toContain('data-product="auth"');
         expect(html).toContain('<image href="/app-icons/auth/snow.svg"');
-        expect(html).not.toContain('rel="manifest"');
+        expect(html.includes('rel="manifest"')).toBe(Boolean(installable));
       }
     }
   });

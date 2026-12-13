@@ -29,8 +29,9 @@ import {
   type AppId,
   interfaceMarkPath,
 } from "../../src/core/app-names";
+import { Replay, type Story } from "../site/ice/replay";
 
-type Link = { path: string; title: string; aliases?: string };
+type Link = { path: string; title: string; aliases?: string; members?: string };
 type Group = { key: string; name: string; pages: Link[] };
 type FrameProps = {
   page: Link & { group: string };
@@ -188,8 +189,8 @@ function GuideList({ groups, page }: Pick<FrameProps, "groups" | "page">) {
               </Button>
             </h2>
             <ul id={id}>
-              {pages.map(({ path, title, aliases }) => (
-                <li key={path} data-aliases={aliases}>
+              {pages.map(({ path, title, aliases, members }) => (
+                <li key={path} data-aliases={aliases} data-members={members}>
                   <a href={path} aria-current={current(path)}>
                     {title}
                   </a>
@@ -305,6 +306,10 @@ export function frame({ page, groups, toc, hasShots }: FrameProps) {
       {hasShots && <Viewer />}
     </ComponentProvider>,
   );
+}
+
+export function replay(name: Story) {
+  return renderToStaticMarkup(<Replay name={name} />);
 }
 
 // The bot in the Discord examples keeps the same artwork as the bot itself.

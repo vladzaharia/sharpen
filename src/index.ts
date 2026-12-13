@@ -9,7 +9,7 @@ import gameSheet from "../web/generated/game-sheet.html?raw";
 import gameSheetHashes from "../web/generated/game-sheet-csp.json";
 import review from "../web/generated/motion-review.html?raw";
 import reviewHashes from "../web/generated/motion-review-csp.json";
-import napkinParts from "../web/generated/napkin-parts.json";
+import napkinPage from "../web/generated/napkin-review.html?raw";
 import napkinHashes from "../web/generated/napkin-review-csp.json";
 import rinksidePage from "../web/generated/rinkside.html?raw";
 import rinksideHashes from "../web/generated/rinkside-csp.json";
@@ -49,6 +49,7 @@ import {
   validateSlotRole,
 } from "./channel-permissions";
 import { ACCESS_ERRORS, SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
+import { PINNED_ACCOUNT } from "./core/app-head";
 import {
   CHANNEL_SLOTS,
   ROLE_SLOTS,
@@ -85,7 +86,7 @@ import {
   publicUrl,
 } from "./hosts";
 import { InputError } from "./model";
-import { napkinPreview } from "./napkin-preview";
+import { selectNapkin } from "./napkin-preview";
 import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
 import { playerActionRoute } from "./player-action-routes";
@@ -419,23 +420,22 @@ async function route(
     if (url.pathname === "/motion/hone")
       return marketingPage(env, url.origin, {
         preview: {
-          html: napkinPreview(
-            sitePage,
-            napkinParts,
-            url.searchParams.get("take"),
-          ),
+          html: selectNapkin(napkinPage, url.searchParams.get("take")),
           hashes: napkinHashes,
         },
       });
     const preview = motionPreviews.get(url.pathname);
     if (preview) return marketingPage(env, url.origin, { preview });
   }
+  const accountPage =
+    hostMode(url.hostname) === "single" && url.pathname === PINNED_ACCOUNT;
   // The script-free form posts only to the page that served it. Keep its
   // original server and sign-in destination through the subsequent GET.
   if (
     request.method === "POST" &&
     (role === "auth" || hostMode(url.hostname) === "single") &&
-    (url.pathname === "/signin" ||
+    (accountPage ||
+      url.pathname === "/signin" ||
       (url.pathname === "/" &&
         (role === "auth" ||
           url.searchParams.has("next") ||
@@ -472,8 +472,8 @@ async function route(
   }
   if (
     request.method === "GET" &&
-    role === "auth" &&
-    (url.pathname === "/" || url.pathname === "/signin")
+    (accountPage ||
+      (role === "auth" && (url.pathname === "/" || url.pathname === "/signin")))
   ) {
     const session = await loginSession(request, env, true).catch(() => null);
     // An old /signin?next= link goes on to its page; without one the page says who is signed in.

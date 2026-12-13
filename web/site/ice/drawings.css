@@ -1,0 +1,57 @@
+.ice-art {
+  --clock: #c9fa3d;
+  --clock-light: var(--clock);
+  --clock-deep: #516c04;
+  --rafters: #101214;
+  --boards: #181b1e;
+  --bench: #24292e;
+  --glass: #303539;
+  --glass-strong: #42494f;
+  --ice: #f3f7f8;
+  --steel: #9ca9b2;
+  --frost: #c5d0d6;
+  --on-ice: #364553;
+  --slate: #65717a;
+  --amber: #fcbb5a;
+  --display: Archivo, system-ui, sans-serif;
+  --text: Inter, system-ui, sans-serif;
+  --font-jersey: var(--display);
+  --land: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --hinge: cubic-bezier(0.3, 0.7, 0.2, 1);
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  isolation: isolate;
+}
+.ice-art .s-bs {
+  font-weight: 850;
+  font-stretch: 80%;
+}
+.ice-art .s-jn {
+  font-weight: 900;
+  font-stretch: 71%;
+}
+.ice-art[data-scene="phone"] .art-frame {
+  aspect-ratio: 350 / 284;
+}
+.ice-art[data-scene="bin"] .art-frame {
+  container-type: inline-size;
+}
+.ice-art[data-scene="locker"] .rinkside-art {
+  --sweater: #20282c;
+  --sweater-number: var(--ice);
+  --sweater-band: var(--clock);
+  --sweater-seam: #111417;
+}
+.ice-art[data-scene="faceoff"] .art-frame {
+  aspect-ratio: 480 / 360;
+}
+.ice-art[data-scene="net"] .art-frame {
+  aspect-ratio: 480 / 330;
+}
+.ice-art[data-scene="net"] .s-bs {
+  font-size: 22px;
+}
+.ice-art[data-scene="sharpener"] .s-jn {
+  letter-spacing: -0.02em;
+}

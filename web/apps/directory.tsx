@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Check, LayoutGrid } from "lucide-react";
-import type { MouseEvent } from "react";
-import { MY_APPS } from "../../src/copy";
+import { Check, IdCard, LayoutGrid } from "lucide-react";
+import { type MouseEvent, useCallback, useRef } from "react";
+import { MY_APPS, MY_PROFILE } from "../../src/copy";
 import {
   APP_NAMES,
   type AppId,
   interfaceMarkPath,
 } from "../../src/core/app-names";
 import { type AppList, appHref, appsQuery, embedded } from "../client";
+import { ownProfilePath } from "../own-profile";
 import { ExternalLink, scopedSearch, useActivityGuild } from "../workspace";
 import { APP_PRELOAD } from "./registry";
 
@@ -120,6 +121,47 @@ export function MyAppsLink({
       onClick={chooser ? replaceChooser : undefined}
     >
       <LayoutGrid size={18} aria-hidden /> {MY_APPS}
+    </Link>
+  );
+}
+
+/** The picker can show a different club from the workspace behind it. */
+export function ClubProfileLink({
+  club,
+  dismiss,
+}: {
+  club: Club;
+  dismiss?: () => void;
+}) {
+  const search = useSearch({ strict: false });
+  const to = ownProfilePath(club.rows.some(({ app }) => app.id === "player"));
+  // Replace a changed destination between pointer down and up, but keep keyboard focus.
+  const focused = useRef(false);
+  const keepFocus = useCallback((node: HTMLAnchorElement | null) => {
+    if (!node) return;
+    if (focused.current) node.focus();
+    return () => {
+      focused.current = node === document.activeElement;
+    };
+  }, []);
+  return (
+    <Link
+      key={`${club.guildId}:${to}`}
+      ref={keepFocus}
+      className={dismiss ? "choice-profile" : "launcher-profile"}
+      to={to}
+      search={scopedSearch(search, club.guildId)}
+      replace={!!dismiss}
+      onClick={(event) => {
+        if (!dismiss || !plainClick(event)) return;
+        if (event.currentTarget.href !== location.href)
+          return replaceChooser(event);
+        event.preventDefault();
+        dismiss();
+      }}
+    >
+      <IdCard size={19} aria-hidden />
+      {MY_PROFILE}
     </Link>
   );
 }
