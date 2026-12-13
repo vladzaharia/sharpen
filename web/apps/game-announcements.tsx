@@ -211,6 +211,7 @@ function GameNotice({
   return createPortal(
     <section
       className="game-notice"
+      data-tour-silent=""
       aria-label="Game announcement"
       ref={attachNotice}
     >

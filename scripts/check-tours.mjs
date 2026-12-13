@@ -67,7 +67,8 @@ const router = await readFile(join(root, "router.tsx"), "utf8").catch(() => "");
 const routes = await readFile(join(root, "routes.ts"), "utf8").catch(() => "");
 const pages = new Set(
   [
-    ...`${router}\n${routes}`.matchAll(/(?:path|scan|labelScan):\s*"([^"]+)"/g),
+    ...router.matchAll(/path:\s*"(\/[^"\s]*)"/g),
+    ...routes.matchAll(/\w+:\s*"(\/[^"\s]*)"/g),
   ].map(([, path]) => path),
 );
 

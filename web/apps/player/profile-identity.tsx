@@ -323,6 +323,7 @@ export function ProfileIdentity({
                 )}
                 {self.personId && (
                   <Link
+                    data-tour={self.prefs ? "player-settings-link" : undefined}
                     to={playerPaths.settings}
                     search={playerSearch(guild)}
                     className="button button--secondary profile-settings"

@@ -5,7 +5,12 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { ChevronDown, ChevronLeft, CircleUserRound } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  CircleUserRound,
+  Compass,
+} from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
@@ -16,7 +21,7 @@ import {
   useState,
 } from "react";
 import { Frame, FrameHeader } from "../../packages/ui/src";
-import { MY_PROFILE } from "../../src/copy";
+import { MY_PROFILE, TOUR_COPY } from "../../src/copy";
 import {
   APP_NAMES,
   type AppId,
@@ -30,7 +35,9 @@ import { useOwnProfilePath } from "../own-profile";
 import { accessLost } from "../query-client";
 import type { playerPaths } from "../routes";
 import { type ProductTheme, useProductTheme } from "../theme";
-import { Empty, Failure, Pending, Sheet } from "../ui";
+import { useTours } from "../tour/context";
+import { TourPicker } from "../tour/picker";
+import { Button, Empty, Failure, Pending, Sheet } from "../ui";
 import {
   MembershipActions,
   scopedSearch,
@@ -75,7 +82,7 @@ export type HeaderTeam = {
 type Interface = AppId | "launcher";
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    appChooser?: "apps" | "server";
+    appChooser?: "apps" | "server" | "tours";
     headerMenu?: { label: string; owner: string };
   }
 }
@@ -224,6 +231,8 @@ function AppChooser({
   anchor,
   serverOpen,
   chooseServer,
+  chooseTours,
+  toursOpen,
   dismiss,
 }: {
   app: AppId;
@@ -231,10 +240,15 @@ function AppChooser({
   anchor: RefObject<HTMLAnchorElement | null>;
   serverOpen: boolean;
   chooseServer: () => void;
+  chooseTours: () => void;
+  toursOpen: boolean;
   dismiss: () => void;
 }) {
   const { guild, server } = useWorkspace();
   const [selected, setSelected] = useState(guild);
+  const tours = useTours();
+  const router = useRouter();
+  const tourTrigger = useRef<HTMLButtonElement>(null);
   const { clubs, list, error, pendingCount } = useAppDirectory(selected);
   const { setDifferentClub } = theme;
   useLayoutEffect(() => {
@@ -245,10 +259,18 @@ function AppChooser({
   const retry = useMembershipRefresh("apps", !!list && !club);
   const fallback = !list && !accessLost(error) && server && selected === guild;
   const canSwitch = clubs.length > (club ? 1 : 0);
+  const canTour =
+    !!tours?.items.length &&
+    selected === guild &&
+    club?.rows.some((entry) => entry.app.id === app);
   useEffect(() => {
     // If the open server list is revoked, retire its history entry as well.
-    if (serverOpen && !canSwitch && (error || list)) dismiss();
-  }, [serverOpen, canSwitch, error, list, dismiss]);
+    if (
+      ((serverOpen && !canSwitch) || (toursOpen && !canTour)) &&
+      (error || list)
+    )
+      dismiss();
+  }, [serverOpen, canSwitch, toursOpen, canTour, error, list, dismiss]);
   return (
     <ChoiceDialog
       title={SWITCH_APPS}
@@ -307,6 +329,20 @@ function AppChooser({
         <AppLinks
           club={club}
           current={selected === guild ? app : undefined}
+          tours={
+            canTour && (
+              <Button
+                ref={tourTrigger}
+                className="tour-entry"
+                variant="quiet"
+                aria-haspopup="dialog"
+                aria-expanded={toursOpen}
+                onClick={chooseTours}
+              >
+                <Compass size={17} aria-hidden /> {TOUR_COPY.button}
+              </Button>
+            )
+          }
           dismiss={dismiss}
         />
       )}
@@ -314,6 +350,18 @@ function AppChooser({
         <MyAppsLink guild={selected} chooser />
         {club && <ClubProfileLink club={club} dismiss={dismiss} />}
       </div>
+      {toursOpen && canTour && tours && (
+        <TourPicker
+          app={app}
+          anchor={tourTrigger}
+          items={tours.items}
+          close={dismiss}
+          start={(tour) => {
+            tours.start(tour);
+            router.history.go(-2);
+          }}
+        />
+      )}
     </ChoiceDialog>
   );
 }
@@ -340,7 +388,7 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
     hadChooser.current = !!layer;
   }, [layer]);
   // Leave the task URL and its filters untouched. Back dismisses one chooser at a time.
-  const show = (next: "apps" | "server") =>
+  const show = (next: "apps" | "server" | "tours") =>
     void router.navigate({
       to: ".",
       search: true,
@@ -381,6 +429,8 @@ function AppSwitcher({ app, theme }: { app: AppId; theme: ProductTheme }) {
           anchor={anchor}
           serverOpen={layer === "server"}
           chooseServer={() => show("server")}
+          chooseTours={() => show("tours")}
+          toursOpen={layer === "tours"}
           dismiss={dismiss}
         />
       )}

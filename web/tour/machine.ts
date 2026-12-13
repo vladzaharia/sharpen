@@ -81,7 +81,8 @@ function nearest(s: TourState, from: number, dir: 1 | -1) {
 
 function forward(s: TourState, wait = false): TourState {
   const i = nearest(s, s.index + 1, 1);
-  if (i < 0) return end(reachable(s) < MIN_SHOWN ? "quiet" : "done");
+  if (i < 0)
+    return end(count(s) > 1 && reachable(s) < MIN_SHOWN ? "quiet" : "done");
   return { ...s, index: i, dir: 1, phase: "seeking", wait };
 }
 

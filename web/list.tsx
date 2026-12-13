@@ -9,11 +9,9 @@ import {
   useContext,
   useId,
 } from "react";
-import { TOUR_COPY } from "../src/copy";
-import { RowMenu, RowMenuItem } from "./row-menu";
+import { RowMenu } from "./row-menu";
 import { Segmented } from "./team/segmented";
-import { useTourHere } from "./tour/context";
-import { Button, SelectField, type SelectOption, usePageMenuTour } from "./ui";
+import { Button, SelectField, type SelectOption } from "./ui";
 
 /*
  * The dashboard list standard (decision 2026-12-11): rows, filters and page
@@ -309,22 +307,11 @@ export function PageActions({
   menuLabel?: string;
   children?: ReactNode;
 }) {
-  const tour = useTourHere();
   const hasMenu = Children.toArray(children).length > 0;
-  usePageMenuTour(Boolean(tour) && hasMenu);
   return (
     <>
       {primary}
-      {hasMenu && (
-        <RowMenu label={menuLabel}>
-          {children}
-          {tour && (
-            <RowMenuItem disabled={tour.running} onClick={tour.start}>
-              {TOUR_COPY.button}
-            </RowMenuItem>
-          )}
-        </RowMenu>
-      )}
+      {hasMenu && <RowMenu label={menuLabel}>{children}</RowMenu>}
     </>
   );
 }

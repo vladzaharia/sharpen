@@ -188,7 +188,8 @@ import {
 import { TeamLogos } from "./core/team-logos";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
 import {
-  TOURS,
+  DEMO_TOUR,
+  KNOWN_TOURS,
   type TourDescriptor,
   type TourRank,
   tourById,
@@ -267,7 +268,11 @@ import {
   SHARPENING_ACTIONS,
 } from "./player/actions";
 import { playerRead } from "./player/home";
-import { ownPlayerIdentity, registrationTeams } from "./player/registration";
+import {
+  ownPlayerIdentity,
+  registrationTeams,
+  savedRegistration,
+} from "./player/registration";
 import type { PlayerReply, PlayerView } from "./player/views";
 import {
   type GuildMember,
@@ -489,7 +494,7 @@ import {
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
 import { followChannels, quietTimes, turnOnCounts } from "./team/posts";
-import { effectiveRank, isOnTeam } from "./team/ranks";
+import { isOnTeam } from "./team/ranks";
 import { enterResult } from "./team/result";
 import { companyNames } from "./team/rink/company-names";
 import {
@@ -7473,82 +7478,112 @@ export class Workshop extends DurableObject<Env> {
     if (!access.sharpener) this.rosterOperators.delete(actor.id);
     return access;
   }
-  /** The caller's own tour progress and the tours they may take here (module on, rank held). */
-  async tours(actor: Actor, list: readonly TourDescriptor[] = TOURS) {
+  /** Derive the product, role and private progress key from the same live
+   * membership on reads and writes. A step cannot supply its own storage key. */
+  private tourAccess(
+    actor: Actor,
+    list: readonly TourDescriptor[],
+    { surface, team }: { surface?: unknown; team?: unknown },
+  ) {
     const settings = this.settings();
     const modules = this.enabledModules();
-    const access = computeAccess(actor, settings);
-    const ranks = new Set<TourRank>();
+    const access = computeAccess(actor, settings, modules.has("sharpening"));
+    const ranks = new Set<TourRank>(["member"]);
     if (access.administrator) ranks.add("administrator");
     if (access.manager) ranks.add("manager");
     if (access.sharpener) ranks.add("sharpener");
+    if (access.organizer) ranks.add("scheduler");
     const sql = this.ctx.storage.sql;
-    if (modules.has("team")) {
-      if (access.captain) ranks.add("captain");
-      if (access.alternate) ranks.add("alternate");
-      const person = sql
-        .exec<{ person_id: string }>(
-          "SELECT person_id FROM profiles WHERE discord_id = ?",
-          actor.id,
-        )
-        .toArray()[0]?.person_id;
-      if (person)
-        for (const { id } of sql
-          .exec<{ id: string }>(
-            "SELECT id FROM teams WHERE archived_at IS NULL",
-          )
-          .toArray()) {
-          const rank = effectiveRank(sql, settings, person, id, actor.roles);
+    let rally = false;
+    let scope: string | undefined;
+    if (surface === "player")
+      scope = JSON.stringify([
+        "player",
+        savedRegistration(sql, actor.id)?.person_id ?? null,
+      ]);
+    if (
+      (surface === "gameday" || surface === undefined) &&
+      modules.has("team")
+    ) {
+      const who = this.teamGamesWho(actor);
+      const available = gamedayTeams(
+        sql,
+        { rank: who.rank, manager: who.access.manager },
+        "all",
+      );
+      if (surface === "gameday") {
+        if (typeof team === "string" && available.includes(team)) {
+          scope = JSON.stringify(["gameday", team]);
+          rally = true;
+          const rank = who.rank(team);
           if (rank === "captain" || rank === "alternate") ranks.add(rank);
         }
+      } else {
+        // Earlier callers have no product or selected team. Their original
+        // overview IDs keep their progress and their original access rules.
+        rally = available.length > 0;
+        if (access.captain) ranks.add("captain");
+        if (access.alternate) ranks.add("alternate");
+        for (const id of available) {
+          const rank = who.rank(id);
+          if (rank === "captain" || rank === "alternate") ranks.add(rank);
+        }
+      }
     }
-    // A Game Day tour needs a team the person may open there: the check Game Day's own reads make.
-    const gameday = this.gamedayOpen(actor);
+    const eligible = toursFor(list, { modules, ranks }).filter((tour) => {
+      if (tour.surface === "gameday" && !rally) return false;
+      if (tour.surface === "sharpening" && !access.sharpener) return false;
+      if (surface === undefined)
+        return !tour.surface || (tour.surface === "gameday" && tour.overview);
+      return (tour.surface ?? "dashboard") === surface;
+    });
+    return { eligible, scope };
+  }
+  /** The caller's progress on just the tours they can still open. */
+  async tours(
+    actor: Actor,
+    list: readonly TourDescriptor[] = KNOWN_TOURS,
+    context: { surface?: string; team?: string } = {},
+  ) {
+    const { eligible, scope } = this.tourAccess(actor, list, context);
     return {
-      progress: readTourProgress(sql, actor.id),
-      available: toursFor(list, { modules, ranks })
-        .filter((tour) => tour.surface !== "gameday" || gameday)
+      progress: readTourProgress(
+        this.ctx.storage.sql,
+        actor.id,
+        eligible,
+        scope,
+      ),
+      available: eligible
+        .filter((tour) => tour.id !== DEMO_TOUR.id)
         .map((tour) => tour.id),
+      ...(scope && eligible.length ? { scope } : {}),
     };
   }
-  /** Whether the caller may open some team's Game Day: a Captain or Alternate of one, or a manager. */
-  private gamedayOpen(actor: Actor) {
-    try {
-      const who = this.teamGamesWho(actor);
-      return (
-        gamedayTeams(
-          this.ctx.storage.sql,
-          { rank: who.rank, manager: who.access.manager },
-          "all",
-        ).length > 0
-      );
-    } catch (error) {
-      if (error instanceof InputError) return false;
-      throw error;
-    }
-  }
-  /** Records the caller's own progress on a tour. A repeat changes nothing: progress only moves forward, so no request ledger is kept. */
+  /** A repeat changes nothing. Check the current grant inside the transaction before saving. */
   async submitTour(
     actor: Actor,
     payload: Record<string, unknown>,
   ): Promise<{ error: string } | { result: object }> {
     if (!isMutationId(payload.requestId)) return { error: REQUEST_OUT_OF_DATE };
-    // A Game Day tour is written only by someone Game Day opens for.
-    if (
-      tourById(payload.tour)?.surface === "gameday" &&
-      !this.gamedayOpen(actor)
-    )
-      return { error: `${CA_ONLY}.` };
     try {
       return {
-        result: this.ctx.storage.transactionSync(() =>
-          writeTourProgress(
+        result: this.ctx.storage.transactionSync(() => {
+          const tour = tourById(payload.tour);
+          if (!tour) throw new InputError("That tour isn’t available.");
+          const { eligible, scope } = this.tourAccess(actor, [tour], payload);
+          if (!eligible.length && tour.surface === "gameday")
+            throw new InputError(`${CA_ONLY}.`);
+          if (scope !== payload.scope || !eligible.length)
+            throw new InputError("That tour isn’t available.");
+          return writeTourProgress(
             this.ctx.storage.sql,
             actor.id,
             payload,
             Date.now(),
-          ),
-        ),
+            eligible,
+            scope,
+          );
+        }),
       };
     } catch (error) {
       if (error instanceof InputError) return { error: error.message };

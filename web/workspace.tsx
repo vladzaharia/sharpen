@@ -897,18 +897,23 @@ function WorkspaceScope() {
   if (scanner)
     return (
       <WorkspaceContext.Provider key={key} value={scope}>
-        {/^\/apps\/gameday(\/|$)/.test(pathname) ? (
-          <GamedayTours guild={guild}>
-            <Outlet />
-          </GamedayTours>
-        ) : (
+        <Tours
+          viewer={own.data.profile.discord_id}
+          surface={
+            pathname.startsWith("/apps/player")
+              ? "player"
+              : pathname.startsWith("/apps/gameday")
+                ? "gameday"
+                : "sharpening"
+          }
+        >
           <Outlet />
-        )}
+        </Tours>
       </WorkspaceContext.Provider>
     );
   return (
     <WorkspaceContext.Provider key={key} value={scope}>
-      <Tours>
+      <Tours viewer={own.data.profile.discord_id}>
         <DashboardShell servers={available} viewer={own.data}>
           {disabledTeam ? (
             <>
@@ -941,49 +946,46 @@ function WorkspaceScope() {
 }
 
 /** A running tour stays mounted across the pages it visits. */
-function Tours({ children }: { children: ReactNode }) {
+function Tours({
+  children,
+  viewer,
+  surface,
+}: {
+  children: ReactNode;
+  viewer: string;
+  surface?: "player" | "gameday" | "sharpening";
+}) {
   const scope = useWorkspace();
   const { guild, administrator, operator, scheduler, manager } = scope;
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Search;
-  if (!operator && !manager) return <>{children}</>;
+  if (!surface && !operator && !manager && !scheduler) return <>{children}</>;
+  const reach = (path: string) => {
+    if (surface === "gameday") return path.startsWith("/apps/gameday");
+    if (surface === "player") return path.startsWith("/apps/player");
+    if (surface === "sharpening") return operator && isGrindPath(path);
+    return dashboardOpens(path, scope);
+  };
   return (
     <TourProvider
+      key={surface}
       guild={guild}
+      viewer={viewer}
+      surface={surface}
       enabledModules={scope.enabledModules}
       administrator={administrator}
       operator={operator}
       manager={manager}
       scheduler={scheduler}
-      reach={(path) => dashboardOpens(path, scope)}
-      open={(to) => navigate({ to, search: scopedSearch(search, guild) })}
-    >
-      {children}
-    </TourProvider>
-  );
-}
-
-/** Game Day's own tour, kept running across its game pages. */
-function GamedayTours({
-  guild,
-  children,
-}: {
-  guild: string;
-  children: ReactNode;
-}) {
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as Search;
-  const { enabledModules } = useWorkspace();
-  return (
-    <TourProvider
-      guild={guild}
-      enabledModules={enabledModules}
-      surface="gameday"
-      operator={false}
-      manager={false}
-      reach={() => true}
-      open={() =>
-        navigate({ to: "/apps/gameday", search: scopedSearch(search, guild) })
+      reach={reach}
+      open={(to, values) =>
+        navigate({
+          to,
+          search: scopedSearch(search, guild, {
+            ...(surface === "gameday" && { team: search.team }),
+            ...values,
+          }),
+        })
       }
     >
       {children}

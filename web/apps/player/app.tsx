@@ -19,6 +19,7 @@ import { APP_NAMES, interfaceMarkPath } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
 import { appsQuery, embedded, rememberServer } from "../../client";
 import { playerPaths } from "../../routes";
+import { useTourPlan } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { CalendarRowStyles } from "../calendar/row";
 import { ServerChoice } from "../server-choice";
@@ -142,6 +143,24 @@ export function PlayerApp({
   const page = useRouterState({
     select: ({ matches }) => matches.at(-1)?.routeId,
   });
+  useTourPlan(
+    "strideMessages",
+    identity.isLoading
+      ? undefined
+      : me?.personId && me.prefs
+        ? {
+            subject: me.personId,
+            ...(page === playerPaths.settings && {
+              offer: false,
+              steps: [
+                "player-messages",
+                "player-reminders",
+                "player-sub-requests",
+              ],
+            }),
+          }
+        : { steps: [] },
+  );
   const currentTab =
     page === playerPaths.game
       ? current.origin === "schedule"
