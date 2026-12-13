@@ -44,9 +44,15 @@
   .game-days .button {
     gap: var(--space-sm);
   }
+  .office-games > .pagination {
+    justify-content: center;
+  }
   .game-total {
     color: var(--muted);
     font-weight: var(--weight-strong);
+  }
+  .game-days[aria-busy] .game-total {
+    visibility: hidden;
   }
   .game-days [aria-pressed="true"] .game-total {
     color: var(--accent-ink);
@@ -260,6 +266,10 @@
   }
   .office-result-dialog form {
     container: result / inline-size;
+  }
+  /* Keep the team name beside its score when validation moves focus. */
+  .office-result-dialog .form-grid input[aria-invalid="true"] {
+    scroll-margin-block-start: min(2rem, 9dvh);
   }
   .office-result-dialog .form-grid > .field:last-child {
     grid-column: 1 / -1;

@@ -997,6 +997,122 @@ describe("games page data", () => {
       expect(captain.manager).toBe(false);
     }));
 
+  it("counts and pages the whole calendar by role, date, season and literal opponent or rink", () =>
+    inServer(({ sql, blue, red }) => {
+      sql.exec(`INSERT INTO league_seasons (provider, league_ref, season_ref, name, started_at, discovered_at)
+        VALUES ('league', 'north', '7', 'North', 1, 1), ('league','south','7','South',NULL,2)`);
+      sql.exec(
+        `WITH RECURSIVE season(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM season WHERE n<660)
+        INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, source,
+          opponent, rink, provider, league_ref, season_ref, archived_at,created_at, updated_at)
+        SELECT 'g'||n, CASE WHEN n IN (5,650) THEN ? ELSE ? END,
+          ?+(n-320)*86400-3600, ?+(n-320)*86400, 'America/Los_Angeles', '2026-12-09', '12:00',
+          CASE n WHEN 325 THEN 'manual' ELSE 'league' END,
+          CASE WHEN n IN (0,660) THEN 'Étoiles' ELSE 'Wolves' END,
+          CASE WHEN n IN (5,650) THEN 'Rink %_A' ELSE 'Arena' END,
+          CASE n WHEN 325 THEN NULL ELSE 'league' END,
+          CASE WHEN n=325 THEN NULL WHEN n IN (3,656) THEN 'south' ELSE 'north' END,
+          CASE n WHEN 325 THEN NULL ELSE '7' END,
+          CASE n WHEN 2 THEN 1 ELSE NULL END, 0, 0 FROM season`,
+        red,
+        blue,
+        NOW,
+        NOW,
+      );
+      const calendar = { page: 1, q: "" };
+      const upcoming = gamesView(sql, manager, NOW, { calendar });
+      expect(upcoming.page).toEqual({
+        number: 1,
+        pages: 7,
+        upcoming: 340,
+        past: 318,
+        boundary: NOW + 1,
+        chooseSeason: true,
+      });
+      expect(upcoming.games).toHaveLength(50);
+      expect(upcoming.games[0]?.id).toBe("g320");
+      expect(upcoming.games[5]?.id).toBe("g325");
+      expect(upcoming.season).toBe("league:north:7");
+      const all = { calendar, season: "all" };
+      const next = gamesView(sql, manager, NOW, {
+        ...all,
+        calendar: { ...calendar, page: 2 },
+      });
+      expect(next.page).toMatchObject({ number: 2, upcoming: 341, past: 319 });
+      expect(next.games[0]?.id).toBe("g370");
+      const last = gamesView(sql, manager, NOW, {
+        ...all,
+        calendar: { ...calendar, page: 900 },
+      });
+      expect(last.page?.number).toBe(7);
+      expect(last.games.at(-1)?.id).toBe("g660");
+      const past = gamesView(sql, manager, NOW, { ...all, when: "past" });
+      expect(past.games[0]?.id).toBe("g319");
+      const south = gamesView(sql, manager, NOW, {
+        calendar,
+        season: "league:south:7",
+      });
+      expect(south.games.map((row) => row.id)).toEqual(["g325", "g656"]);
+      expect(south.page?.past).toBe(1);
+      const after = gamesView(sql, manager, NOW + 1, { ...all, when: "past" });
+      expect(after.page).toMatchObject({ past: 320, upcoming: 340 });
+      expect(after.games[0]?.id).toBe("g320");
+      const match = { calendar: { page: 1, q: " étoiles " } };
+      expect(
+        gamesView(sql, manager, NOW, match).games.map((row) => row.id),
+      ).toEqual(["g660"]);
+      expect(
+        gamesView(sql, manager, NOW, { ...match, when: "past" }).games.map(
+          (row) => row.id,
+        ),
+      ).toEqual(["g0"]);
+      const rink = { calendar: { page: 1, q: "%_" } };
+      expect(gamesView(sql, manager, NOW, rink).page).toMatchObject({
+        upcoming: 1,
+        past: 1,
+      });
+      expect(
+        gamesView(sql, manager, NOW, { ...all, team: red }).games.map(
+          (row) => row.id,
+        ),
+      ).toEqual(["g650"]);
+      const captain = as(rankOn(blue, "captain"));
+      expect(gamesView(sql, captain, NOW, all).page).toMatchObject({
+        upcoming: 340,
+        past: 318,
+      });
+      expect(gamesView(sql, captain, NOW, rink).page).toMatchObject({
+        upcoming: 0,
+        past: 0,
+      });
+      expect(
+        fails(() => gamesView(sql, captain, NOW, { ...all, team: red })),
+      ).toMatch(/Captain/);
+      expect(
+        fails(() =>
+          gamesView(
+            sql,
+            as(() => null),
+            NOW,
+            all,
+          ),
+        ),
+      ).toMatch(/Captain/);
+      const small = gamesView(sql, as(rankOn(red, "alternate")), NOW, all);
+      expect(small.page).toBeUndefined();
+      expect(small.games.map((row) => row.id)).toEqual(["g5", "g650"]);
+      // The unpaged API still uses raw season references and its original 300-row window.
+      const original = gamesView(sql, manager, NOW, {});
+      expect(original.page).toBeUndefined();
+      expect(original.games).toHaveLength(300);
+      expect(
+        gamesView(sql, manager, NOW, { season: "" }).games.map((row) => row.id),
+      ).toEqual(["g325"]);
+      expect(
+        listGames(sql, manager, NOW, { when: "upcoming", season: "7" }),
+      ).toHaveLength(300);
+    }));
+
   it("marks a live game whose team has no channel", () =>
     inServer(({ sql, blue }) => {
       const { id } = addGame(sql, manager, ZONE, NOW, {

@@ -393,6 +393,27 @@ describe("team routes while Teams is off", () => {
       });
     }
   });
+  it("opts into complete calendar searches without changing the legacy game list", async () => {
+    await server(true);
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(`WITH RECURSIVE season(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM season WHERE n<301)
+        INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, source, opponent,created_at,updated_at)
+        SELECT 'g'||n, 't1', n, n+1, 'America/Los_Angeles', '2026-12-09','12:00','manual', CASE n WHEN 301 THEN 'Orcas' ELSE 'Wolves' END,0,0 FROM season`);
+    });
+    const response = await call(
+      "/api/team/games?calendar=1&when=past&q=orcas&team=t1&page=2",
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      games: [{ id: "g301" }],
+      page: { past: 1, upcoming: 0, pages: 1, number: 1 },
+    });
+    const legacy = await call("/api/team/games?when=past&q=orcas&team=t1");
+    const body = await legacy.json<{ page?: unknown; games: unknown[] }>();
+    expect(body.page).toBeUndefined();
+    expect(body.games).toHaveLength(300);
+  });
+
   it("names the field of a refused action", async () => {
     await server(true);
     expectLogs("request_failed:input");
