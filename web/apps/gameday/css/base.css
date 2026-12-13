@@ -470,10 +470,18 @@
       display: none;
     }
   }
-  @container app-header (inline-size < 24rem) {
+  /* Wrap the longest labels together before they crowd the third link. */
+  @container app-header (inline-size < 12rem) {
+    .app[data-app="gameday"] .app-nav > a {
+      padding-inline: var(--space-sm);
+    }
+  }
+  @container app-header (12rem <= inline-size < 24rem) {
     .app[data-app="gameday"] .app-nav > a {
       padding-inline: 1px;
     }
+  }
+  @container app-header (inline-size < 24rem) {
     .app[data-app="gameday"]
       .app-header:has([aria-label="Back"])
       .app-wordmark
@@ -562,6 +570,21 @@
     flex: 1;
     display: grid;
     min-inline-size: 0;
+  }
+  /* Keep the lineup and its actions in reach on a landscape phone. */
+  @media (33rem <= width < 46rem) and (max-height: 28rem) {
+    .app[data-app="gameday"]:has([data-step="lineup"][aria-current])
+      .app-dock:has(
+        .gd-dock-line:is([data-line="quiet"], [data-line="saving"])
+      ) {
+      flex-wrap: nowrap;
+      gap: var(--space);
+
+      & .scan-footer {
+        flex: 0 0 auto;
+        max-inline-size: 56%;
+      }
+    }
   }
   @media (min-width: 46rem) {
     .app[data-app="gameday"] .app-dock {

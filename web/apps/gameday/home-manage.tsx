@@ -185,14 +185,17 @@ function GamesSection({
                           .join(" · ")}
                       </small>
                       {standing && (
-                        <small
-                          data-tour={
-                            game.id === home.upcoming[0]?.id
-                              ? "gd-reply-counts"
-                              : undefined
-                          }
-                        >
-                          {standing.in} in · {standing.noReply} no reply ·{" "}
+                        <small>
+                          <span
+                            data-tour={
+                              game.id === home.upcoming[0]?.id
+                                ? "gd-reply-counts"
+                                : undefined
+                            }
+                          >
+                            {standing.in} in
+                          </span>{" "}
+                          · {standing.noReply} no reply ·{" "}
                           {lineupWords(standing.lineup)}
                         </small>
                       )}

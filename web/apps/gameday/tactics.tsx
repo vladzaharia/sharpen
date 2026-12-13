@@ -65,7 +65,15 @@ export function Tactics({
       <header className="gd-title">
         <h2 id="tactics-title">{focus ? "On the ice" : "Lineup"}</h2>
         {focus ? (
-          <span>{count}</span>
+          <span
+            data-tour={
+              roster?.state === "published"
+                ? "gd-line-published"
+                : "gd-line-preview"
+            }
+          >
+            {count}
+          </span>
         ) : (
           <Link
             className="gd-full-lineup"

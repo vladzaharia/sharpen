@@ -9,7 +9,9 @@ import {
   LINEUP_METHOD_HELD_SAVING,
   noteWords,
 } from "../../../src/copy";
+import { rinkPositionForSlot } from "../../brand";
 import { clock, stamp } from "../../team/format";
+import { useTourPlan } from "../../tour/context";
 import {
   Badge,
   Button,
@@ -382,6 +384,42 @@ export function Lineup(props: ScreenProps) {
         };
 
   const disabled = !online || !lineupOpen || busy || lineupHeld;
+  const planning =
+    online &&
+    beforeStart &&
+    game.kind !== "practice" &&
+    !game.result &&
+    !busy &&
+    !ops.length &&
+    !props.held &&
+    !conflicts.length &&
+    (!chip || chip === "short");
+  const onIce = roster?.slots.some(
+    (slot) =>
+      rinkPositionForSlot(slot.slot) &&
+      (!slot.personId || people.has(slot.personId)),
+  );
+  const steps: string[] = [];
+  if (planning) {
+    if (isPublished && onIce) steps.push("gd-line-published");
+    else if (lineupOpen && !roster && game.people.length)
+      steps.push("gd-line-in", "gd-line-build");
+    else if (lineupOpen && onIce) {
+      if (method)
+        steps.push(
+          method.method === "smart" ? "gd-line-method" : "gd-line-traditional",
+        );
+      steps.push(
+        open.length ? "gd-line-short" : "gd-line-in",
+        "gd-line-preview",
+      );
+    }
+  }
+  useTourPlan("rallyLine", {
+    subject: `${game.id}:${roster?.revision ?? "new"}`,
+    steps,
+    offer: !isPublished && !chip,
+  });
   const actions = !roster ? (
     <Button
       variant="primary"
@@ -523,6 +561,13 @@ export function Lineup(props: ScreenProps) {
               className={
                 value === "short" && open.length ? "is-warning" : undefined
               }
+              data-tour={
+                value === "in"
+                  ? "gd-line-in"
+                  : value === "short" && open.length
+                    ? "gd-line-short"
+                    : undefined
+              }
               aria-pressed={chip === value}
               disabled={value === "issues" && !flagged.length}
               onClick={() => setChip(chip === value ? null : value)}
@@ -585,7 +630,9 @@ export function Lineup(props: ScreenProps) {
           </div>
         )
       ) : !roster ? (
-        <Empty>No lineup yet.</Empty>
+        <Empty>
+          <span data-tour="gd-line-build">No lineup yet.</span>
+        </Empty>
       ) : (
         (() => {
           const groups = lineup.groups
@@ -675,6 +722,14 @@ export function Lineup(props: ScreenProps) {
                     serverClock={game.serverClock}
                     kind="goalie"
                     position={null}
+                    goalieVacancy={
+                      planning &&
+                      !lineup.groups.some((group) =>
+                        group.rows.some(
+                          (row) => row.slot.startsWith("G") && row.personId,
+                        ),
+                      )
+                    }
                     placement={(id) => {
                       const from = placed.get(id);
                       const goal = open.find((row) => row.slot.startsWith("G"));

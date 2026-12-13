@@ -45,6 +45,8 @@ export function MethodSwitch({
       <button
         type="button"
         role="switch"
+        data-tour={hone ? "gd-line-method" : "gd-line-traditional"}
+        data-tour-control=".method-switch-side[data-on] > span"
         aria-checked={hone}
         aria-disabled={held || undefined}
         aria-label={LINEUP_METHOD_SWITCH_LABEL}
@@ -61,11 +63,11 @@ export function MethodSwitch({
         <span className="method-switch-thumb" aria-hidden="true" />
         <span className="method-switch-side" data-on={hone ? "" : undefined}>
           <HoneMark />
-          {LINEUP_METHODS[0].label}
+          <span>{LINEUP_METHODS[0].label}</span>
         </span>
         <span className="method-switch-side" data-on={hone ? undefined : ""}>
           <AlignLeft size={18} className="method-switch-mark" aria-hidden />
-          {LINEUP_METHODS[1].label}
+          <span>{LINEUP_METHODS[1].label}</span>
         </span>
       </button>
       {/* Keep the filters in place even when the saving reason wraps. */}

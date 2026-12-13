@@ -577,7 +577,7 @@ export const TOUR_STEP_COPY = {
   },
   gamedayWho: {
     title: "Who’s in",
-    body: "See who’s in for this game.",
+    body: "Check replies first, then arrivals at roll call.",
   },
   gamedayLineup: {
     title: "Build the lineup",
