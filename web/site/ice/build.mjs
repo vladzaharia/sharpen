@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { transformSync } from "esbuild";
+import postcss from "postcss";
 import { APP_THEME, interfaceMarkPath } from "../../../src/core/app-names.ts";
 import { emojiDefs } from "../emoji.mjs";
 import { featuredNapkin } from "../napkin/studies.mjs";
@@ -127,9 +128,21 @@ const fonts = [
   "sharpen-clock-blade",
 ];
 function stylesheet(napkin) {
+  // The page demonstrates the clock, capacity and lineup. Leave out
+  // the game and session headers, which only appear in the apps.
+  const hockey = postcss.parse(file("packages/ui/src/hockey.css"));
+  hockey.walkRules((rule) => {
+    if (
+      !/\.(?:nr-seg|nr-capacity|tactical-rink|rink-|line-diagram)/.test(
+        rule.selector,
+      ) ||
+      rule.selector.includes(".sport-")
+    )
+      rule.remove();
+  });
   const blocks = [
     file("packages/ui/src/styles.css"),
-    file("web/brand/css/data.css"),
+    hockey.toString(),
     iceStyles,
     ink(napkin.styles),
     file("web/site/ice/home.css"),
