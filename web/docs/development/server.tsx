@@ -29,7 +29,7 @@ import { directoryTerms } from "./search-terms";
 import { previews as setup } from "./setup";
 
 type Links = Record<
-  "archive" | "examples" | "instructions" | "index" | "guide",
+  "archive" | "starter" | "examples" | "instructions" | "index" | "guide",
   string
 >;
 type Paths = Record<Article["key"], string>;
@@ -152,9 +152,14 @@ export function render(
               <Download size={17} aria-hidden />
               Download {version}
             </a>
-            <a href={links.examples}>Examples.md</a>
-            <a href={links.instructions}>AGENTS.md</a>
-            <a href={links.index}>llms.txt</a>
+            <a href={links.starter} download>
+              Starter ZIP
+            </a>
+            <div>
+              <a href={links.examples}>Examples.md</a>
+              <a href={links.instructions}>AGENTS.md</a>
+              <a href={links.index}>llms.txt</a>
+            </div>
           </nav>,
         )
       : "";
