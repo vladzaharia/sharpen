@@ -9,6 +9,7 @@ import { articles, names } from "../web/docs/development/catalog.ts";
 import { check as actions } from "./sharpen-ui/actions.mjs";
 import { check as charts } from "./sharpen-ui/charts.mjs";
 import { check as color } from "./sharpen-ui/color.mjs";
+import { check as conversation } from "./sharpen-ui/conversation.mjs";
 import { check as data } from "./sharpen-ui/data.mjs";
 import { check as dates } from "./sharpen-ui/dates.mjs";
 import { check as display } from "./sharpen-ui/display.mjs";
@@ -46,6 +47,7 @@ const checks = {
   maps,
   files,
   editor,
+  conversation,
   hockey,
 };
 const requested = new Set(process.argv.slice(2));

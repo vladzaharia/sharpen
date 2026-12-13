@@ -5,6 +5,7 @@ import { type Article, groups, hasRootBookmark, type Sources } from "./catalog";
 import { previews as actions } from "./groups/actions-previews";
 import { previews as charts } from "./groups/charts-previews";
 import { previews as color } from "./groups/color-previews";
+import { previews as conversation } from "./groups/conversation-previews";
 import { previews as data } from "./groups/data-previews";
 import { previews as dates } from "./groups/dates-previews";
 import { previews as display } from "./groups/display-previews";
@@ -54,6 +55,7 @@ const galleries = {
   maps,
   files,
   editor,
+  conversation,
   hockey,
 };
 export const publicNames = Object.keys(ui);

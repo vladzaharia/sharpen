@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { examples as actions } from "./groups/actions.ts";
 import { examples as charts } from "./groups/charts.ts";
 import { examples as color } from "./groups/color.ts";
+import { examples as conversation } from "./groups/conversation.ts";
 import { examples as data } from "./groups/data.ts";
 import { examples as dates } from "./groups/dates.ts";
 import { examples as display } from "./groups/display.ts";
@@ -73,6 +74,7 @@ export const groups = [
   { key: "maps", title: "Maps and books", examples: maps },
   { key: "files", title: "Files and gestures", examples: files },
   { key: "editor", title: "Writing and code", examples: editor },
+  { key: "conversation", title: "Conversations", examples: conversation },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;
 export const articles = [
