@@ -727,8 +727,10 @@ export default async function ({ browser, origin, output }) {
   // Running late, can't do it.
   // Running late: choose how late, see it in words, change it, clear it.
   const lateButton = (name) => page.getByRole("button", { name }).first();
-  const lateHeight = async (name) =>
-    (await lateButton(name).boundingBox()).height;
+  const lateBox = async (name) => {
+    const { x, width, height } = await lateButton(name).boundingBox();
+    return { x, width, height };
+  };
   const pickLate = async (current, choice, minutes) => {
     await lateButton(current).click();
     const sheet = page.getByRole("dialog");
@@ -741,15 +743,19 @@ export default async function ({ browser, origin, output }) {
     await saved;
     await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
   };
-  const lateRest = await lateHeight("Running late");
+  const lateRest = await lateBox("Running late");
   await pickLate("Running late", "10 minutes", 10);
   await lateButton("10 minutes late").waitFor();
-  assert.equal(await lateHeight("10 minutes late"), lateRest);
+  assert.deepEqual(await lateBox("10 minutes late"), lateRest);
   assert.equal(await lateButton("10 minutes late").isDisabled(), false);
   await clearToasts(page);
-  await pickLate("10 minutes late", "30 minutes or more", 30);
+  await pickLate("10 minutes late", "15 minutes", 15);
+  await lateButton("15 minutes late").waitFor();
+  assert.deepEqual(await lateBox("15 minutes late"), lateRest);
+  await clearToasts(page);
+  await pickLate("15 minutes late", "30 minutes or more", 30);
   await lateButton("30+ minutes late").waitFor();
-  assert.equal(await lateHeight("30+ minutes late"), lateRest);
+  assert.deepEqual(await lateBox("30+ minutes late"), lateRest);
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -775,7 +781,7 @@ export default async function ({ browser, origin, output }) {
     .click();
   await cleared;
   await lateButton("Running late").waitFor();
-  assert.equal(await lateHeight("Running late"), lateRest);
+  assert.deepEqual(await lateBox("Running late"), lateRest);
   assert.ok(
     state.actions.some((a) => a.action === "running-late" && a.minutes === 10),
   );
