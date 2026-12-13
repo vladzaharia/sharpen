@@ -130,10 +130,13 @@ function keepBookmark(root: HTMLElement) {
     events.abort();
   };
   const moved = (heading: Element, top: number) => {
-    // A reflow above the bookmark can also change the scroll position,
-    // including when the browser clamps it to the new end of the page.
-    if (scrollY === position || Math.abs(scrollY + top - pageTop) > 1)
-      return false;
+    if (scrollY === position) return false;
+    if (scrollY === 0 && document.documentElement.scrollHeight > innerHeight)
+      return true;
+    // A reader can scroll in the same frame as a reflow. Only attribute
+    // movement to the layout up to the distance the bookmark itself moved.
+    const shift = Math.abs(scrollY + top - pageTop);
+    if (shift > 1 && Math.abs(scrollY - position) <= shift + 1) return false;
     // WebKit can finish native fragment alignment after pageshow.
     const padding = getComputedStyle(document.documentElement).scrollPaddingTop;
     const margin = getComputedStyle(heading).scrollMarginTop;
