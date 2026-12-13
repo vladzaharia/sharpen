@@ -404,7 +404,9 @@ export async function rally({
       await next();
       await cue("gd-line-build", "2 of 2");
       await done();
+    }
 
+    if (width === 390 || scale === 200) {
       server.current = game("g2", { startsAt: now + 172800, nudgeable: [] });
       await show();
       await chooseTour(page, "Check replies");
@@ -415,6 +417,45 @@ export async function rally({
       await shot("next-game");
       await page.keyboard.press("Escape");
       await coach(page).waitFor({ state: "detached" });
+
+      if (width === 320 && scale === 200) {
+        // The off-day board retains all five destinations below the tour.
+        for (const size of [
+          { width, height },
+          { width: 360, height: 320 },
+        ]) {
+          await page.setViewportSize(size);
+          await page.evaluate(() => document.fonts.ready);
+          const links = await page
+            .locator(".app-nav > a")
+            .evaluateAll((nodes) =>
+              nodes.map((a) => {
+                const rect = a.getBoundingClientRect();
+                const label = a.querySelector("span").getBoundingClientRect();
+                return {
+                  top: rect.top,
+                  left: label.left,
+                  right: label.right,
+                  reachable: a.contains(
+                    document.elementFromPoint(
+                      rect.x + rect.width / 2,
+                      rect.y + rect.height / 2,
+                    ),
+                  ),
+                };
+              }),
+            );
+          assert.equal(links.length, 5);
+          assert.equal(new Set(links.map((link) => link.top)).size, 2);
+          for (const [i, link] of links.entries()) {
+            assert.ok(link.reachable);
+            const previous = links[i - 1];
+            if (previous?.top === link.top)
+              assert.ok(link.left - previous.right >= 8);
+          }
+        }
+        await page.setViewportSize({ width, height });
+      }
 
       server.current = {
         ...final(),
