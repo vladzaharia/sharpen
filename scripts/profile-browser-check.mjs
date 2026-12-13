@@ -31,6 +31,7 @@ import {
   openOfficeGroup,
 } from "./office-navigation.mjs";
 import { checkOfficePeople } from "./office-people-check.mjs";
+import { checkTeamEditors } from "./office-teams-check.mjs";
 import { checkProfileEditors } from "./profile-editor-check.mjs";
 
 import { checkSeasonChanges } from "./season-browser-check.mjs";
@@ -2401,8 +2402,16 @@ try {
       if (path === "teams") {
         await page.getByRole("list", { name: "Teams" }).waitFor();
         await screenshot("teams-table");
+        await page
+          .getByRole("button", { name: "Review 2 for Fog Hawks" })
+          .click();
+        const review = page.getByRole("dialog", { name: "Link Fog Hawks?" });
+        await review.getByText("@Fog Hawks", { exact: true }).waitFor();
+        await review.getByText("#fog-hawks", { exact: true }).waitFor();
+        await review.getByText("No access", { exact: true }).waitFor();
+        await screenshot("team-review");
         const accepted = await written(() =>
-          page.getByRole("button", { name: /^Accept @Fog Hawks/ }).click(),
+          review.getByRole("button", { name: "Accept", exact: true }).click(),
         );
         await page
           .getByRole("status")
@@ -2727,6 +2736,15 @@ try {
         assert.equal(bothCheck.action, "thread-check");
         assert.equal(bothCheck.teamId, team2.id);
         unadded2 = [];
+        if (device === "phone")
+          await checkTeamEditors({
+            page,
+            origin,
+            guildId,
+            team,
+            team2,
+            screenshot,
+          });
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page
           .getByRole("list", { name: "Teams", exact: true })
