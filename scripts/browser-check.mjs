@@ -13,6 +13,7 @@ import {
   serverIcon,
 } from "./browser-media.mjs";
 import { checkActivity } from "./check-activity.mjs";
+import { officeRead } from "./office-home-fixture.mjs";
 import {
   assertTapTargets,
   closeOfficeMenu,
@@ -168,36 +169,20 @@ try {
             json: { error: "Teams are off." },
           }),
     );
-    // Pacific time, with a known 45 minutes to go in the single-game case.
-    const overviewGame = (id, teamId, opponent, date, time, extra = {}) => ({
-      id,
-      teamId,
-      startsAt: Date.parse(`${date}T${time}:00-08:00`) / 1000,
-      date,
-      time,
-      opponent,
-      rink: "Kirkland · Rink 2",
-      lockerRoom: "3",
-      jersey: "dark",
-      kind: "game",
-      counts: { in: 12, maybe: 1, out: 3, noReply: 4 },
-      lineup: null,
-      postFailed: false,
-      ...extra,
+    const officeReads = [];
+    page.on("request", (request) => {
+      const { pathname, searchParams } = new URL(request.url());
+      if (pathname.startsWith("/api/"))
+        officeReads.push(
+          pathname === "/api/settings"
+            ? searchParams.has("home")
+              ? "home"
+              : searchParams.has("sync")
+                ? "history"
+                : "settings"
+            : pathname,
+        );
     });
-    const overviewTeams = [
-      { id: "t1", name: "Ice Owls", logo: null },
-      { id: "t2", name: "Night Owls", logo: null },
-    ];
-    let overviewGames = {
-      today: "2030-01-01",
-      teams: overviewTeams,
-      games: [overviewGame("g1", "t1", "Northshore", "2030-01-07", "21:30")],
-    };
-    await page.route(`${origin}/api/team/overview-games**`, (route) =>
-      route.fulfill({ json: overviewGames }),
-    );
-    // Settings and the menu read the modules from /api/settings; the switch posts there too.
     const act = async (route) => {
       if (new URL(route.request().url()).searchParams.has("sync"))
         return route.fulfill({
@@ -226,7 +211,11 @@ try {
         });
       if (route.request().method() === "GET") {
         await route.fulfill({
-          json: { ...settingsFixture, equipment, enabledModules },
+          json: officeRead(
+            new URL(route.request().url()).searchParams,
+            fixture,
+            enabledModules,
+          ) ?? { ...settingsFixture, equipment, enabledModules },
         });
         return;
       }
@@ -324,165 +313,79 @@ try {
     );
     await page.goto(`${origin}/dashboard`);
     await page
-      .getByRole("heading", { name: "Overview", exact: true })
+      .getByRole("heading", { name: "Server overview", exact: true })
       .waitFor()
       .catch(async (error) => {
         console.error(await page.locator("body").textContent());
         throw error;
       });
-    await page.locator(".metric").nth(2).waitFor();
+    await page.getByRole("link", { name: /Failed sync/ }).waitFor();
     await assertAppHeader(page, { name: "North Shore" });
-    assert.deepEqual(await page.locator(".metric dt").allTextContents(), [
-      "Teams",
-      "Sharpening",
-      "Ice times",
+    assert.deepEqual(
+      officeReads
+        .filter(
+          (r) =>
+            [
+              "home",
+              "history",
+              "settings",
+              "/api/dashboard",
+              "/api/profiles",
+            ].includes(r) || r.startsWith("/api/team/"),
+        )
+        .sort(),
+      ["history", "home"],
+    );
+    const totals = page.locator('[data-tour="office-totals"]');
+    assert.deepEqual(await totals.locator("a > span").allTextContents(), [
+      "Modules on",
+      "Registered profiles",
+      "Sharpenings",
+      "Failed sync",
     ]);
-    await page
-      .locator(".metric")
-      .getByText(/reservations?/)
-      .waitFor();
+    assert.deepEqual(await totals.locator("a > strong").allTextContents(), [
+      "3",
+      "9",
+      String(fixture.stats.completed),
+      "1",
+    ]);
+    await assertTapTargets(totals.getByRole("link"));
     await page
       .getByText(/hollow requests?/)
       .first()
       .waitFor();
-    // Overview follows the date: next game, game today (two teams) and no game.
-    if (enabledModules.includes("team")) {
-      const phoneTablet = name === "tablet";
-      if (phoneTablet) await page.setViewportSize({ width: 820, height: 1024 });
-      await page.clock.setFixedTime(new Date("2030-01-01T20:45:00-08:00"));
-      const days = [
-        [
-          "next",
-          overviewGames,
-          async () => {
-            await page
-              .getByRole("heading", { name: "Ice Owls vs Northshore" })
-              .waitFor();
-            await page.getByText("In 6 days").waitFor();
-            await page.getByRole("img", { name: "9:30 PM" }).waitFor();
-            assert.equal(await page.locator(".sport-dial").count(), 0);
-          },
-        ],
-        [
-          "today",
-          {
-            ...overviewGames,
-            games: [
-              overviewGame("g1", "t1", "Northshore", "2030-01-01", "21:30"),
-              overviewGame("g2", "t2", "Wolves", "2030-01-01", "22:15", {
-                lineup: "published",
-                postFailed: true,
-              }),
-              overviewGame("g3", "t2", "Titans", "2030-01-01", "23:30"),
-            ],
-          },
-          async () => {
-            await page
-              .locator("strong", { hasText: "Night Owls vs Wolves" })
-              .waitFor();
-            await page
-              .getByRole("heading", { name: "Ice Owls vs Northshore" })
-              .waitFor();
-            assert.equal(await page.locator(".overview-list > li").count(), 2);
-            await page
-              .getByRole("link", { name: /Post failed.+Night Owls vs Wolves/ })
-              .waitFor();
-            assert.ok(
-              await page
-                .locator(".overview-list :is(.nr-headcount, .facts-row) > li")
-                .evaluateAll(
-                  (items) =>
-                    items.length > 0 &&
-                    items.every(
-                      (item) => getComputedStyle(item).display === "flex",
-                    ),
-                ),
-              "Nested totals and facts retain their inline labels",
-            );
-            // Wide: facts and headcount columns line up from game to game.
-            if ((page.viewportSize()?.width ?? 0) >= 1000) {
-              for (const column of [".facts-row", ".nr-headcount"]) {
-                const lefts = await page
-                  .locator(`.overview-list > li ${column}`)
-                  .evaluateAll((nodes) =>
-                    nodes.map((node) => node.getBoundingClientRect().left),
-                  );
-                assert.equal(new Set(lefts).size, 1, `${column} ${lefts}`);
-              }
-            }
-          },
-        ],
-        [
-          "single",
-          {
-            ...overviewGames,
-            games: [
-              overviewGame("g1", "t1", "Northshore", "2030-01-01", "21:30"),
-            ],
-          },
-          async () => {
-            await page.locator(".nr-seg").waitFor();
-            await page.getByText("Locker room 3").waitFor();
-            await page.getByText("In 45 min").waitFor();
-            assert.equal(
-              await page.locator(".game-hero .sport-detail").textContent(),
-              "In 45 min",
-            );
-            const open = page.getByRole("link", { name: "Open session" });
-            assert.match(
-              await open.getAttribute("href"),
-              new RegExp(`/events/${fixture.sessions[0].id}`),
-            );
-            for (const link of await page.locator(".metric a").all()) {
-              assert.ok(
-                (await link.boundingBox()).height >= 44,
-                "full-height module link",
-              );
-            }
-          },
-        ],
-        [
-          "empty",
-          { ...overviewGames, games: [] },
-          async () => {
-            await page.getByText("No game scheduled.").waitFor();
-          },
-        ],
-      ];
-      for (const [state, data, assertState] of days) {
-        overviewGames = data;
-        await page.reload();
+    assert.equal(
+      await page
+        .locator("main .game-hero, main .team-control, main .sport-session")
+        .count(),
+      0,
+    );
+    assert.equal(await page.getByRole("link", { name: /Scan/ }).count(), 0);
+    for (const [name, section, param, value] of [
+      [/Registered profiles/, "/profiles", "registered", "1"],
+      [/Sharpenings/, "/sessions", "by", "hollow"],
+      [/people served/, "/sessions", "by", "people"],
+      [/league changes/, "/league", "part", "review"],
+      [/Session posts/, "/settings/sharpening", "part", "posts"],
+      [/Ice times/, "/settings/ice-times", "part", "rinks"],
+      [/Failed sync/, "/sync-history", "status", "failed"],
+    ]) {
+      const address = new URL(
         await page
-          .getByRole("heading", { name: "Overview", exact: true })
-          .waitFor();
-        await assertState();
-        if (state !== "empty")
-          await page
-            .getByText("No lineup published", { exact: false })
-            .first()
-            .waitFor();
-        assert.equal(
-          await page.evaluate(
-            () => document.documentElement.scrollWidth <= innerWidth,
-          ),
-          true,
-          `${name}: overview ${state} overflow`,
-        );
-        await page.screenshot({
-          path: `${output}/overview-${state}-${name}.png`,
-          fullPage: true,
-        });
-      }
-      await page.clock.setFixedTime(new Date());
-      overviewGames = {
-        today: "2030-01-01",
-        teams: overviewTeams,
-        games: [overviewGame("g1", "t1", "Northshore", "2030-01-07", "21:30")],
-      };
-      await page.reload();
-      await page.locator(".metric").nth(1).waitFor();
-      if (phoneTablet) await page.setViewportSize({ width: 768, height: 1024 });
+          .locator("main")
+          .getByRole("link", { name })
+          .getAttribute("href"),
+        origin,
+      );
+      assert.equal(address.pathname, section);
+      assert.equal(address.searchParams.get(param), value);
+      assert.equal(address.searchParams.get("guild"), "100000000000000002");
+      assert.equal(address.searchParams.has("team"), false);
     }
+    await page.screenshot({
+      path: `${output}/overview-${name}.png`,
+      fullPage: true,
+    });
     // The brand faces are served by the app itself, never by a third party.
     const faces = await page.evaluate(async () => {
       await document.fonts.ready;
@@ -656,19 +559,19 @@ try {
       (url) => url.searchParams.get("guild") === "100000000000000009",
     );
     await page
-      .getByRole("heading", { name: "Overview", exact: true })
+      .getByRole("heading", { name: "Server overview", exact: true })
       .waitFor();
-    if (enabledModules.includes("team"))
-      assert.match(
-        (await page
-          .getByRole("link", { name: /likely suspensions/ })
-          .getAttribute("href")) ?? "",
-        /\/players\?.*status=likely/,
-      );
-    await page.getByText("Sharpening reports").click();
-    const reports = page
-      .locator("details")
-      .filter({ hasText: "Sharpening reports" });
+    await totals.getByRole("link", { name: /Sharpenings/ }).click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/sessions" &&
+        url.searchParams.get("view") === "reports" &&
+        url.searchParams.get("guild") === "100000000000000009",
+    );
+    const reports = page.locator("main");
+    await reports
+      .getByRole("heading", { name: "Reports", exact: true })
+      .waitFor();
     for (const [group, label, file] of [
       ["By hollow", "Usage by hollow", "sharpen-hollows.csv"],
       ["By person", "Reservations by person", "sharpen-people.csv"],
@@ -692,16 +595,27 @@ try {
       );
       await reports.screenshot({ path: `${output}/${name}-${file}.png` });
     }
-    await page.getByText("Sharpening reports").click();
+    await navigation("Home");
+    await totals.getByRole("link", { name: /Failed sync/ }).waitFor();
     await screenshot("overview");
 
     await navigation("Sync history");
     await page.getByRole("heading", { name: "Sync history" }).waitFor();
-    await page.getByText("Ice Owls · Roster").click();
-    await page.getByText(/Retrying/).waitFor();
+    const roster = page.getByRole("link", { name: /Ice Owls · Roster/ });
+    await roster.click();
+    await page
+      .getByRole("list", { name: "Attempts" })
+      .getByText("Retrying", { exact: true })
+      .waitFor();
     await page.getByText("Missing or unrecognized player position").waitFor();
-    await page.getByText("Harbor Ice · Drop in").waitFor();
     await screenshot("sync");
+    if (width < 820) {
+      const sheet = page.getByRole("dialog", { name: "Ice Owls · Roster" });
+      await assertLayerFits(sheet, "sync attempts");
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "hidden" });
+    }
+    await page.getByRole("link", { name: /Harbor Ice · Drop in/ }).waitFor();
     await navigation("Hollows");
     await page.getByRole("heading", { name: "Hollows", exact: true }).waitFor();
     assert.equal(

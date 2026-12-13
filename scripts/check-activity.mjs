@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { publicUrl } from "../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
 import { avatarHash, fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { officeRead } from "./office-home-fixture.mjs";
 import {
   officeDestinations,
   officeLink,
@@ -222,7 +223,12 @@ async function checkActivityAt(
       if (url.pathname === "/api/dashboard")
         return route.fulfill({ json: fixture });
       if (url.pathname === "/api/settings")
-        return route.fulfill({ json: { ...fixture, scope: "manager" } });
+        return route.fulfill({
+          json: officeRead(url.searchParams, fixture) ?? {
+            ...fixture,
+            scope: "manager",
+          },
+        });
       if (url.pathname === "/api/action") {
         assert.equal(request.headers()["x-csrf-token"], "activity-csrf");
         const payload = request.postDataJSON();
@@ -294,7 +300,7 @@ window.addEventListener('message', (event) => {
       .waitFor();
     await go("Home");
     await frame
-      .getByRole("heading", { name: "Overview", exact: true })
+      .getByRole("heading", { name: "Server overview", exact: true })
       .waitFor();
     const apps = frame.getByRole("link", {
       name: "Front Office, Switch apps",
@@ -452,7 +458,7 @@ window.addEventListener('message', (event) => {
       .getByRole("link", { name: "Front Office", exact: true })
       .click();
     await frame
-      .getByRole("heading", { name: "Overview", exact: true })
+      .getByRole("heading", { name: "Server overview", exact: true })
       .waitFor();
     await frame.getByRole("link", { name: "My profile", exact: true }).click();
     await frame

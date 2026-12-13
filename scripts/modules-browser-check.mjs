@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { officeRead } from "./office-home-fixture.mjs";
 import {
   closeOfficeMenu,
   officeBar,
@@ -218,6 +219,13 @@ try {
             status: 403,
             json: { error: "Settings unavailable." },
           });
+        const read = officeRead(
+          new URL(r.request().url()).searchParams,
+          fixture,
+          enabledModules,
+          grants(),
+        );
+        if (read) return r.fulfill({ json: read });
         const access = {
           tier: administrator
             ? "administrator"
@@ -317,15 +325,6 @@ try {
                 json: { error: "Teams are off." },
               }),
       );
-      // The games read shares the overview's prefix, so it has its own answer.
-      await page.route(`${origin}/api/team/overview-games**`, (r) =>
-        who.manager && enabledModules.includes("team")
-          ? r.fulfill({ json: { today: "2026-01-01", teams: [], games: [] } })
-          : r.fulfill({
-              status: 403,
-              json: { error: "Only a manager can see this." },
-            }),
-      );
       await page.route(`${origin}/api/label?*`, (r) =>
         r.fulfill({ json: { guildId: guild } }),
       );
@@ -377,7 +376,7 @@ try {
     if (size === "desktop")
       await scenario("cold-routes", "administrator", ALL, async ({ page }) => {
         for (const [path, heading] of [
-          ["dashboard", "Overview"],
+          ["dashboard", "Server overview"],
           ["hollows", "Hollows"],
           ["sessions", "Sessions"],
         ]) {
@@ -395,22 +394,20 @@ try {
         ["sharpening"],
         async ({ page, reads, shot }) => {
           const timeZone = "America/Toronto";
-          const enabledModules = ["sharpening"];
-          const settings = { ...fixture.settings, timeZone };
           const session = {
             ...fixture.sessions[0],
             startsAt: Date.parse("2030-01-07T08:00:00-05:00") / 1000,
           };
-          await page.route(`${origin}/api/settings**`, (r) =>
-            r.fulfill({ json: { scope: "posts", settings, enabledModules } }),
-          );
-          await page.route(`${origin}/api/dashboard**`, (r) =>
+          await page.route(`${origin}/api/event-roster**`, (r) =>
             r.fulfill({
               json: {
-                ...fixture,
-                settings,
-                enabledModules,
-                sessions: [session],
+                ...session,
+                timeZone,
+                status: "scheduled",
+                workOpen: false,
+                offers: { sent: 0, reserved: 0, open: 0 },
+                reservations: [],
+                walkups: [],
               },
             }),
           );
@@ -418,6 +415,12 @@ try {
             time: new Date("2030-01-06T23:58:00-05:00"),
           });
           await page.goto(`${origin}/dashboard?guild=${guild}`);
+          await page
+            .getByRole("link", { name: "Sessions", exact: true })
+            .first()
+            .waitFor();
+          assert.equal(reads.includes("/api/dashboard"), false);
+          await page.goto(`${origin}/events/${session.id}?guild=${guild}`);
           const sessionTime = page.locator(".sport-session");
           await sessionTime.getByText(/^Tomorrow · 8/).waitFor();
           await page.clock.fastForward(2 * 60_000);
@@ -434,7 +437,11 @@ try {
       page.getByRole("button", { name: "Schedule", exact: true });
     const noPrivateWork = async (page) => {
       assert.equal(
-        await page.locator(".session-list,.session-row,.metric").count(),
+        await page
+          .locator(
+            '.session-list,.session-row,.office-totals a[href*="view=reports"]',
+          )
+          .count(),
         0,
       );
       assert.equal(
@@ -452,11 +459,13 @@ try {
         role,
         ALL,
         async ({ page, reads, writes, shot, menuLinks }) => {
-          // The dashboard should keep every tab in place while the team overview loads.
+          // The dashboard should keep every tab in place while the server totals load.
           const held = Promise.withResolvers();
           if (role === "manager")
             await page.route(
-              `${origin}/api/team/overview?**`,
+              (url) =>
+                url.pathname === "/api/settings" &&
+                url.searchParams.has("home"),
               async (route) => {
                 await held.promise;
                 await route.fallback();
@@ -471,9 +480,10 @@ try {
             const before = await tabs.allTextContents();
             held.resolve();
             await page
-              .getByRole("heading", { name: "Overview", exact: true })
+              .getByRole("heading", { name: "Server overview", exact: true })
               .waitFor();
-            await page.getByText("No game scheduled.").waitFor();
+            await page.getByText("Server settings", { exact: true }).waitFor();
+            assert.ok(!reads.some((path) => path.startsWith("/api/team/")));
             assert.deepEqual(await tabs.allTextContents(), before);
             assert.equal(reads.includes("/api/dashboard"), false);
             const links = await menuLinks();
@@ -774,7 +784,8 @@ try {
         ["team", "stick-puck"],
         async ({ page, reads }) => {
           await page.goto(`${origin}/dashboard?guild=${guild}`);
-          await page.getByText("No game scheduled.").waitFor();
+          await page.getByText("Server settings", { exact: true }).waitFor();
+          assert.ok(!reads.some((path) => path.startsWith("/api/team/")));
           const menu = page.getByRole("navigation", {
             name: "Dashboard",
             exact: true,
@@ -785,7 +796,7 @@ try {
             .waitFor();
           await menu.getByRole("link", { name: "Home", exact: true }).click();
           await page
-            .getByRole("heading", { name: "Overview", exact: true })
+            .getByRole("heading", { name: "Server overview", exact: true })
             .waitFor();
           assert.ok(!(await officeDestinations(page)).includes("Sessions"));
           assert.equal(reads.includes("/api/dashboard"), false);
@@ -914,7 +925,7 @@ try {
         await page.goto(`${origin}/profile?guild=${guild}`);
         await openHome("/dashboard");
         await page
-          .getByRole("heading", { name: "Overview", exact: true })
+          .getByRole("heading", { name: "Server overview", exact: true })
           .waitFor();
       },
     );
@@ -1074,11 +1085,17 @@ try {
           // The overview remains available without sharpening.
           await page.goto(`${origin}/dashboard?guild=${guild}`);
           await openHome("/dashboard");
-          await page.getByText("No game scheduled.").waitFor();
-          assert.deepEqual(await page.locator(".metric dt").allTextContents(), [
-            "Teams",
-            "Ice times",
-          ]);
+          const modules = page.getByRole("list", { name: "Enabled modules" });
+          await modules.waitFor();
+          assert.deepEqual(
+            await modules
+              .locator(".office-entry")
+              .evaluateAll((rows) =>
+                rows.map((item) => item.firstChild.textContent),
+              ),
+            roles[role].administrator ? ["Teams", "Ice times"] : ["Teams"],
+          );
+          await noPrivateWork(page);
           await shot("off");
           const links = await menuLinks();
           for (const name of [
@@ -1117,7 +1134,11 @@ try {
           );
         }
         await page.goto(`${origin}/dashboard?guild=${guild}`);
-        await page.getByText("No modules enabled.", { exact: true }).waitFor();
+        await page.getByRole("link", { name: /0 Modules on/ }).waitFor();
+        assert.equal(
+          await page.getByRole("link", { name: "Choose modules" }).count(),
+          0,
+        );
         if (size === "phone") {
           await page
             .locator(".app-identity")
@@ -1149,9 +1170,7 @@ try {
           "Time zone",
         ]);
         await shot("overview");
-        await page
-          .getByRole("link", { name: "Open settings", exact: true })
-          .click();
+        await page.getByRole("link", { name: "Settings", exact: true }).click();
         const enable = page.getByRole("button", {
           name: "Turn on Sharpening",
           exact: true,
@@ -1168,8 +1187,9 @@ try {
       [],
       async ({ page, shot, openHome }) => {
         await page.goto(`${origin}/dashboard?guild=${guild}`);
-        await openHome("/settings");
+        await page.getByRole("link", { name: "Choose modules" }).waitFor();
         await shot("home");
+        await openHome("/settings");
       },
     );
 
@@ -1180,7 +1200,7 @@ try {
       async ({ page, menuLinks, shot }) => {
         await page.goto(`${origin}/dashboard?guild=${guild}`);
         await page
-          .getByRole("heading", { name: "Overview", exact: true })
+          .getByRole("heading", { name: "Server overview", exact: true })
           .waitFor();
         const links = await menuLinks();
         for (const name of ["Games", "Players", "Team list", "League sync"])

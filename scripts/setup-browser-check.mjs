@@ -8,6 +8,7 @@ import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { officeRead } from "./office-home-fixture.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
@@ -189,12 +190,13 @@ try {
         json: { manager: true, players: true, games: true, teams: [] },
       }),
     );
-    await page.route(`${origin}/api/team/overview-games?**`, (r) =>
-      r.fulfill({ json: { today: "2026-12-11", teams: [], games: [] } }),
-    );
     await page.route(`${origin}/api/settings**`, (r) =>
       r.fulfill({
-        json: {
+        json: officeRead(
+          new URL(r.request().url()).searchParams,
+          fixture,
+          MODULES.map((item) => item.id),
+        ) ?? {
           ...fixture,
           scope: "manager",
           enabledModules: MODULES.map((item) => item.id),
@@ -584,7 +586,8 @@ try {
       assert.equal(await finish.evaluate((link) => link.href), dashboard);
       await finish.click();
       await page.waitForURL(dashboard);
-      await heading("Overview");
+      await heading("Server overview");
+      await page.getByText("Server settings", { exact: true }).waitFor();
       assert.equal(
         await page
           .getByRole("navigation", { name: "Dashboard" })
@@ -594,7 +597,8 @@ try {
       );
       await page.goto(`${origin}/setup?guild=${guild}`);
       await page.waitForURL(dashboard);
-      await heading("Overview");
+      await heading("Server overview");
+      await page.getByText("Server settings", { exact: true }).waitFor();
     } catch (error) {
       await shot("failed-run").catch(() => {});
       throw error;
