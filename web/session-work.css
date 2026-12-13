@@ -263,6 +263,9 @@
     background: var(--well);
     border-radius: var(--radius-control);
   }
+  .pass-input > :focus-visible {
+    z-index: 1;
+  }
   .pass-input > .button {
     padding: 0;
   }
