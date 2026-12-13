@@ -81,53 +81,6 @@
     line-height: 1.45;
     resize: vertical;
   }
-  .grind-preview {
-    border-block-start: 1px solid var(--line);
-  }
-  .grind-preview > summary {
-    padding-block: 12px;
-    min-block-size: var(--control-height);
-    list-style: none;
-  }
-  .grind-preview > summary::-webkit-details-marker {
-    display: none;
-  }
-  .grind-preview > summary > strong {
-    font: var(--display-weight) 1.2rem / 1.2 var(--font-display);
-    font-stretch: var(--display-width);
-  }
-  .grind-preview > summary > span {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--accent-ink);
-    font-weight: var(--weight-strong);
-    font-size: var(--text-sm);
-  }
-  .grind-preview[open] .disclosure-icon {
-    rotate: 90deg;
-  }
-  .grind-preview > :is(h2, h3) {
-    margin-block: 16px 12px;
-  }
-  .grind-dates > li {
-    display: grid;
-    align-items: center;
-    gap: 14px;
-    grid-template-columns: auto minmax(0, 1fr);
-    padding-block: 10px;
-    overflow-wrap: anywhere;
-  }
-  .grind-dates > li + li {
-    border-block-start: 1px solid var(--line);
-  }
-  .grind-dates > li > span:last-child {
-    display: grid;
-    gap: 3px;
-  }
-  .grind-dates .muted {
-    font-size: var(--text-sm);
-  }
   @container draft (width < 332px) or (width < 21rem) {
     .grind-plan .repeat-days {
       grid-template-columns: repeat(4, minmax(0, 1fr));

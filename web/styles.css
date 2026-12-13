@@ -757,24 +757,6 @@
       grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     }
   }
-  .session + .session {
-    border-block-start: 1px solid var(--line);
-  }
-  .session-body {
-    padding-block: 0.4rem 0.65rem;
-  }
-  .session-body .record {
-    padding-block: 0.35rem;
-  }
-  .session summary::-webkit-details-marker {
-    display: none;
-  }
-  .session[open] summary {
-    border-block-end: 1px solid var(--line);
-  }
-  .session[open] .disclosure-icon {
-    rotate: 90deg;
-  }
   .slot-number {
     font-variant-numeric: tabular-nums;
     color: var(--muted);
@@ -2719,7 +2701,6 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .session .disclosure-icon,
     .priority .disclosure-icon {
       transition: rotate 0.15s;
     }
@@ -2735,9 +2716,6 @@
   }
   .priority[open] > summary .disclosure-icon {
     rotate: 90deg;
-  }
-  .session-actions {
-    padding-block-start: 0.35rem;
   }
   .sched-grid {
     display: grid;
@@ -3761,14 +3739,6 @@
   }
 }
 
-/* sessions and labels: rows follow the people row (DB11) */
-@layer features {
-  .session-actions {
-    justify-content: flex-end;
-    align-items: center;
-  }
-}
-
 /* team page: message groups (DB13) */
 @layer features {
   fieldset.form-grid--two {
@@ -4143,104 +4113,6 @@
   }
   .labels {
     gap: var(--space);
-  }
-
-  /* Sessions: an accordion whose closed row is the standard row. */
-  .session-list {
-    gap: 0;
-    padding-block: var(--space-sm);
-  }
-  .session-list > .session-group {
-    margin-block: var(--space) var(--space-sm);
-    padding-block-start: var(--space);
-    border-block-start: 1px solid var(--line);
-    color: var(--muted);
-    font-size: var(--text-md);
-  }
-  .session summary.session-row {
-    display: grid;
-    list-style: none;
-    min-inline-size: 0;
-    grid-template-columns: 3.5rem minmax(0, 1fr) 8.5rem 7rem var(
-        --control-height
-      );
-    align-items: center;
-    column-gap: var(--space-sm);
-    min-block-size: calc(var(--control-height) + var(--space-sm) * 2);
-    padding: var(--space-sm);
-    cursor: pointer;
-  }
-  .session summary.session-row:hover {
-    background: color-mix(in srgb, var(--raised) 50%, transparent);
-  }
-  .session summary.session-row:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-  .session-line {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-inline-size: 0;
-  }
-  .session-line > strong {
-    font-weight: var(--weight-strong);
-    overflow-wrap: anywhere;
-  }
-  .session-meta {
-    color: var(--dim);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-regular);
-  }
-  .session-meta > span {
-    overflow-wrap: anywhere;
-  }
-  .session-count {
-    color: var(--dim);
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
-    text-align: end;
-    overflow-wrap: anywhere;
-  }
-  .session-badge,
-  .session-last {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    min-inline-size: 0;
-  }
-  .session-last {
-    justify-content: center;
-    color: var(--dim);
-  }
-  @container (max-width: 36rem) {
-    .session summary.session-row {
-      grid-template-columns: 3.5rem minmax(0, 1fr) auto;
-      row-gap: 4px;
-      padding-inline: 0;
-    }
-    .session-row > .nr-day {
-      grid-column: 1;
-      grid-row: 1 / span 2;
-      align-self: start;
-    }
-    .session-line {
-      grid-column: 2;
-      grid-row: 1;
-    }
-    .session-last {
-      grid-column: 3;
-      grid-row: 1;
-    }
-    .session-count,
-    .session-badge {
-      grid-column: 2 / -1;
-      justify-content: flex-start;
-      text-align: start;
-    }
-    .session-count:empty,
-    .session-badge:empty {
-      display: none;
-    }
   }
 }
 

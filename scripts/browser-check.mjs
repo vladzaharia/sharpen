@@ -25,6 +25,7 @@ import {
   openOfficeGroup,
   openStaffActions,
 } from "./office-navigation.mjs";
+import { checkOfficeService } from "./office-service-check.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -769,48 +770,52 @@ try {
     assert.equal(inventorySaved.ids.length, 4);
 
     await navigation("Sessions");
-    await page.locator(".session summary").first().waitFor();
-    // Badge only exceptions: a default state is plain text in the row.
-    const sessionBadges = await page
-      .locator(".session summary .badge")
-      .allTextContents();
+    const sessionRows = page.locator(".session-row");
+    await sessionRows.first().waitFor();
+    const sessionBadges = await sessionRows.locator(".badge").allTextContents();
     for (const text of sessionBadges)
       assert.match(text, /^(Full|Cancelled|Post failed|Retrying)$/);
-    assert.equal(
-      (await page.locator(".session summary").allTextContents()).some((text) =>
+    assert.ok(
+      (await sessionRows.allTextContents()).some((text) =>
         /\d+ of \d+ booked/.test(text),
       ),
-      true,
     );
-    const failedRow = page
-      .locator(".session")
-      .filter({ hasText: failedPost.description });
-    await failedRow.locator("summary").click();
-    const repost = await written(() =>
-      failedRow.getByRole("button", { name: "Repost" }).click(),
-    );
+    const detail = page.locator(".office-session");
+    const dismissSession = async () => {
+      await page
+        .getByRole("button", {
+          name: width >= 1024 ? "Close session details" : "Close",
+          exact: true,
+        })
+        .click();
+      await detail.waitFor({ state: "hidden" });
+      assert.equal(new URL(page.url()).searchParams.has("session"), false);
+    };
+    const failedRow = sessionRows.filter({ hasText: failedPost.description });
+    await failedRow.getByRole("button").click();
+    const resend = detail.getByRole("button", { name: "Repost" });
+    const repost = await written(() => resend.click());
     assert.equal(repost.sessionId, failedPost.id);
-    await failedRow.getByText("This announcement is still retrying.").waitFor();
-    await failedRow
-      .locator("summary")
-      .getByText("Retrying", { exact: true })
-      .waitFor();
-    assert.equal(
-      await failedRow.getByRole("button", { name: "Repost" }).count(),
-      0,
-    );
+    assert.equal(repost.expectedSession.channelId, failedPost.channelId);
+    await detail.getByText("This announcement is still retrying.").waitFor();
+    await failedRow.getByText("Retrying", { exact: true }).waitFor();
+    assert.equal(await resend.count(), 0);
     await screenshot("repost-refused");
-    // Re-read the same open row as the post fails again, then succeeds.
+    // Keep the same detail open, even when it is a modal sheet.
     const refreshPost = async () => {
-      await openStaffActions(page);
-      await sheet.getByRole("button", { name: "Refresh", exact: true }).click();
-      await sheet.waitFor({ state: "hidden" });
+      const reply = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/api/dashboard",
+      );
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("visibilitychange")),
+      );
+      await reply;
     };
     Object.assign(failedPost, { deliveryActive: 0, deliveryAttempts: 3 });
     await refreshPost();
-    await failedRow.getByRole("button", { name: "Repost" }).waitFor();
+    await resend.waitFor();
     await failedRow.getByText("Post failed", { exact: true }).waitFor();
-    assert.equal(await failedRow.getByText(/still retrying/).count(), 0);
+    assert.equal(await detail.getByText(/still retrying/).count(), 0);
     Object.assign(failedPost, {
       messageId: "100000000000000019",
       deliveryActive: 1,
@@ -818,48 +823,38 @@ try {
       deliveryError: null,
     });
     await refreshPost();
-    await failedRow
-      .getByRole("button", { name: "Repost" })
-      .waitFor({ state: "hidden" });
+    await resend.waitFor({ state: "hidden" });
     assert.equal(
-      await failedRow
+      await detail
         .getByText(/still retrying|Post failed|Retrying the post/)
         .count(),
       0,
     );
-    await failedRow.locator("summary").click();
-    const closed = page
-      .locator(".session")
-      .filter({ has: page.getByText("Tuesday game", { exact: true }) });
-    await closed.locator("summary").click();
-    await page.waitForFunction(
-      () =>
-        [...document.querySelectorAll("details.session")].find((session) =>
-          session.textContent.includes("Tuesday game"),
-        )?.open,
-    );
-    assert.equal(
-      await closed
-        .locator("summary")
-        .getByText("Ended", { exact: true })
-        .count(),
-      0,
-    );
-    await closed.getByRole("button", { name: /^More for / }).click();
-    await page.getByRole("menuitem", { name: "Event view" }).waitFor();
+    assert.equal(await failedRow.locator(".badge").count(), 0);
+    await dismissSession();
+    const closed = sessionRows.filter({ hasText: "Tuesday game" });
+    await closed.getByRole("button").click();
+    await detail.getByRole("link", { name: "Event view" }).waitFor();
+    assert.equal(await closed.getByText("Ended", { exact: true }).count(), 0);
+    await detail.getByRole("button", { name: /^More for / }).click();
+    await page.getByRole("menuitem", { name: "Open in Discord" }).waitFor();
     assert.equal(
       await page.getByRole("menuitem", { name: "Cancel session" }).count(),
       0,
     );
+    assert.equal(
+      await page.getByRole("menuitem", { name: "Edit session" }).count(),
+      0,
+    );
     await page.keyboard.press("Escape");
     await screenshot("session-complete");
-    await closed.locator("summary").click();
+    await dismissSession();
     await screenshot("sessions");
-    await page
-      .locator(".session")
-      .filter({ has: page.getByText("Sunday team game", { exact: true }) })
-      .locator("summary")
+    await sessionRows
+      .filter({ hasText: "Sunday team game" })
+      .getByRole("button")
       .click();
+    await detail.waitFor();
     await screenshot("roster");
     await page
       .getByRole("button", { name: "Complete", exact: true })
@@ -927,6 +922,14 @@ try {
       fixture.sessions[0].reservations[0].user_id,
     );
     assert.equal(sharpened.hollowChangeConfirmed, true);
+    assert.equal(sharpened.ringGeneration, ring.generation);
+    assert.equal(sharpened.expectedCompletedAt, null);
+    assert.equal(
+      sharpened.expectedBookedHollow,
+      fixture.sessions[0].reservations[0].hollow_id,
+    );
+    await completion.waitFor({ state: "hidden" });
+    await dismissSession();
 
     await page.getByRole("button", { name: "Schedule", exact: true }).click();
     const form = page.getByRole("dialog", {
@@ -1003,6 +1006,8 @@ try {
     );
     assert.equal(dismissed.outcome, "dismissed");
     await alex.waitFor({ state: "detached" });
+    // The refreshed list can arrive before Back finishes dismissing the task.
+    await page.waitForFunction(() => !window.history.state?.workDialog);
     assert.deepEqual(hollows, stockBefore);
     // Inventory is a separate operation. Enabled but empty is still unavailable.
     const requested = hollows.find((item) => item.id === resolved.hollow);
@@ -1623,6 +1628,7 @@ try {
   await page.screenshot({ path: `${output}/phone-unavailable.png` });
   await context.close();
   await checkOfficeHome(browser, origin, fixture, output);
+  await checkOfficeService(browser, origin, fixture, output);
   await checkActivity(browser, origin, fixture, output);
   assert.deepEqual(failures, []);
   console.log(`Screenshots: ${output}`);

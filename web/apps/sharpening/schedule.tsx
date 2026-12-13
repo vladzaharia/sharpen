@@ -44,11 +44,13 @@ type Plan = ReturnType<typeof schedulePlan>;
 function SchedulePreview({
   dates,
   importing,
+  grind,
   timeZone,
   channel,
   now,
 }: {
   dates: Preview[];
+  grind: boolean;
   importing: boolean;
   timeZone: string;
   channel?: string;
@@ -56,6 +58,7 @@ function SchedulePreview({
 }) {
   const [expanded, setExpanded] = useState(
     () =>
+      grind &&
       window.matchMedia("(min-width: 40rem) and (min-height: 40rem)").matches,
   );
   const first = dates[0];
@@ -88,7 +91,7 @@ function SchedulePreview({
                 <strong>{importing ? date.description : start.time}</strong>
                 <span className="muted">
                   {importing
-                    ? `${timeLabel(date.startsAt)} · ${counted(date.slots, "slot")}`
+                    ? `${year} · ${timeLabel(date.startsAt)} · ${counted(date.slots, "slot")}`
                     : `${year} · ${counted(date.slots, "slot")}`}
                 </span>
               </span>
@@ -99,20 +102,23 @@ function SchedulePreview({
     ) : null;
   if (importing)
     return (
-      <section className="grind-preview" data-tour="grind-preview">
+      <section
+        className="grind-preview wide"
+        data-tour={grind ? "grind-preview" : "office-schedule-review"}
+      >
         <h2>{counted(dates.length, "session")}</h2>
         {list}
       </section>
     );
   return (
     <details
-      className="grind-preview"
-      data-tour="grind-preview"
+      className="grind-preview wide"
+      data-tour={grind ? "grind-preview" : "office-schedule-review"}
       open={expanded}
       onToggle={(event) => setExpanded(event.currentTarget.open)}
     >
       <summary>
-        <strong>{first.description}</strong>
+        <strong>{grind ? first.description : "Review dates"}</strong>
         <span>
           {!expanded && stamp(first.startsAt)}
           <ChevronRight className="disclosure-icon" size={16} aria-hidden />
@@ -218,10 +224,9 @@ export function Schedule({
   const [edited, setEdited] = useState(false);
   const prediction = useMemo(() => {
     if (
-      !grind ||
-      (importing
+      importing
         ? !draft.schedule
-        : !draft.date || !draft.time || !draft.description.trim())
+        : !draft.date || !draft.time || !draft.description.trim()
     )
       return {};
     try {
@@ -231,7 +236,7 @@ export function Schedule({
         error: failure instanceof Error ? failure.message : "Invalid schedule.",
       };
     }
-  }, [draft, settings, now, importing, repeat, grind]);
+  }, [draft, settings, now, importing, repeat]);
   function update(change: Partial<ScheduleInput>) {
     setDraft((old) => ({ ...old, ...change }));
     setInvalid("");
@@ -322,17 +327,20 @@ export function Schedule({
         <input {...control("description")} maxLength={200} required />
       </Field>
       <Field label="Date">
-        <input {...control("date")} type="date" required />
+        <input
+          {...control("date")}
+          type="date"
+          required
+          data-tour={grind ? undefined : "office-schedule-date"}
+        />
       </Field>
       <Field label={`Time (${zone})`}>
         <input {...control("time")} type="time" required />
       </Field>
-      <Field
-        label="Slots"
-        suffix={inline || grind ? `of ${settings.maxSlots}` : undefined}
-      >
+      <Field label="Slots" suffix={`of ${settings.maxSlots}`}>
         <input
           {...control("slots")}
+          data-tour={grind ? undefined : "office-schedule-slots"}
           type="number"
           min="1"
           max={settings.maxSlots}
@@ -359,6 +367,7 @@ export function Schedule({
     <Field label="Channel" className={grind || importing ? "" : "wide"}>
       <Options
         {...control("channelId")}
+        data-tour={grind ? undefined : "office-schedule-channel"}
         options={data.channels}
         empty="Default channel"
       />
@@ -403,12 +412,23 @@ export function Schedule({
     </Field>
   );
 
+  const plan: Plan | undefined = prediction.plan;
+  const channel = data.channels.find(
+    (choice) =>
+      choice.id === (draft.channelId || settings.announcementChannelId),
+  )?.name;
+  const preview = plan && !missingChannel && !missingRole && (
+    <SchedulePreview
+      dates={plan.dates}
+      importing={importing}
+      grind={grind}
+      timeZone={timeZone}
+      channel={channel}
+      now={now}
+    />
+  );
+
   if (grind) {
-    const plan: Plan | undefined = prediction.plan;
-    const channel = data.channels.find(
-      (choice) =>
-        choice.id === (draft.channelId || settings.announcementChannelId),
-    )?.name;
     const title = importing ? "Import schedule" : "New session";
     return (
       <>
@@ -449,15 +469,7 @@ export function Schedule({
             </section>
           </fieldset>
           <div className="grind-plan__review">
-            {plan && (
-              <SchedulePreview
-                dates={plan.dates}
-                importing={importing}
-                timeZone={timeZone}
-                channel={channel}
-                now={now}
-              />
-            )}
+            {preview}
             {!plan && !problem && (
               <div className="grind-plan__blank">
                 <h2>Preview</h2>
@@ -524,6 +536,7 @@ export function Schedule({
             {destination}
             {priorityBooking}
           </div>
+          {preview}
           {failure ?? receipt}
           {submitButton}
         </section>
@@ -536,7 +549,14 @@ export function Schedule({
       onClose={onClose}
       busy={busy}
       wide
-      footer={submitButton}
+      footer={
+        <>
+          <Button variant="quiet" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          {submitButton}
+        </>
+      }
     >
       <Form id={formId} className="sched-grid" onSubmit={submit}>
         {importing ? paste : sessionFields}
@@ -544,6 +564,7 @@ export function Schedule({
         {!importing && recurrence}
         {destination}
         {priorityBooking}
+        {preview}
         {failure}
       </Form>
     </Modal>

@@ -1,4 +1,8 @@
-import { postRetryingIn, sessionPostFailed } from "../../../src/copy";
+import {
+  postFailedIn,
+  postRetryingIn,
+  sessionPostFailed,
+} from "../../../src/copy";
 import { postDelivery } from "../../../src/core/post-state";
 import { sessionStatus } from "../../../src/session-state";
 import type { Dashboard } from "../../client";
@@ -33,15 +37,23 @@ export function pendingPost(session: Session, now: number) {
 export function SessionState({
   session,
   now,
+  showBooked,
 }: {
   session: Session;
   now: number;
+  showBooked?: boolean;
 }) {
   if (session.cancelled) return <StatusBadge status="cancelled" />;
   const delivery = pendingPost(session, now);
   if (delivery === "failed") return <StatusBadge status="post-failed" />;
   if (delivery === "retrying") return <StatusBadge status="retrying" />;
-  return isFull(session) ? <StatusBadge status="full" /> : null;
+  if (isFull(session)) return <StatusBadge status="full" />;
+  return showBooked ? (
+    <span className="session-count">
+      {session.reservations.length} of {session.capacity}
+      <span className="sr-only"> booked</span>
+    </span>
+  ) : null;
 }
 
 export function PostIssue({
@@ -49,11 +61,13 @@ export function PostIssue({
   channel,
   now,
   refusal,
+  canChangeChannel = true,
 }: {
   session: Session;
   channel?: string;
   now: number;
   refusal?: string;
+  canChangeChannel?: boolean;
 }) {
   const delivery = pendingPost(session, now);
   if (delivery !== "failed" && delivery !== "retrying") return null;
@@ -63,7 +77,11 @@ export function PostIssue({
       {refusal ||
         (retrying
           ? postRetryingIn(channel ? `#${channel}` : "the channel")
-          : sessionPostFailed(channel))}
+          : canChangeChannel
+            ? sessionPostFailed(channel)
+            : channel
+              ? postFailedIn("Sharpen", `#${channel}`)
+              : "Posting channel unavailable.")}
     </Notice>
   );
 }
