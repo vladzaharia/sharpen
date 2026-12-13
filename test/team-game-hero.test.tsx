@@ -104,6 +104,9 @@ describe("game summary", () => {
     expect(html).toContain('aria-label="5 to 3"');
     expect(html).toContain("Final");
     expect(html).toContain("Won in overtime");
+    expect(html).toContain("Home · Kirkland");
+    expect(html).toContain("Locker room 3");
+    expect(html).toContain("Dark jersey");
     expect(html).not.toContain('aria-label="7:15 PM"');
   });
   it("puts the away team's score on the right", () => {
@@ -112,6 +115,9 @@ describe("game summary", () => {
       STARTS + 86400,
     );
     expect(html).toContain('aria-label="4 to 2"');
+    expect(html).toContain('aria-label="Northshore vs Ice Owls"');
+    expect(html).toContain("Away · Kirkland");
+    expect(html).toContain("Lost");
   });
   it("says only the outcome and Unofficial under the digits", () => {
     const html = render(
