@@ -4623,6 +4623,35 @@
 
 /* Front Office game detail. The rink and the roster use the same panel heading. */
 @layer features {
+  .game-score {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-weight: var(--weight-strong);
+  }
+  .game-form {
+    container: game-form / inline-size;
+  }
+  @container game-form (width < 30rem) {
+    .game-form .form-grid--two {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .games-schedule > section + section {
+    border-block-start: 1px solid var(--rule);
+    padding-block-start: var(--space);
+  }
+  .games-schedule h2 {
+    margin-block-end: var(--space-sm);
+  }
+  .games-schedule .list-row__lead {
+    gap: var(--space-sm);
+  }
+  .games-schedule .list-row__lead > time {
+    display: flex;
+    justify-content: center;
+    min-inline-size: 2.5rem;
+  }
   .game-work {
     container: game / inline-size;
   }

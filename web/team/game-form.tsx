@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../../src/team/limits";
-import { TeamLogo } from "../teams";
+import { Crest } from "../brand";
 import { Button, Field, Form, Notice, SelectField } from "../ui";
 import { foldChoices, zoneLabel } from "./format";
 import { Segmented } from "./segmented";
@@ -22,60 +22,140 @@ const KINDS = [
 function TeamName({ team }: { team: GameFormTeam }) {
   return (
     <span className="logo-name">
-      <TeamLogo src={team.logo ?? undefined} size={20} />
+      <Crest
+        team={{ name: team.name, logoUrl: team.logo }}
+        size={22}
+        decorative
+      />
       {team.name}
     </span>
   );
 }
 
-/** What the server says about a time that is ambiguous, near a league game or otherwise refused. */
-export function ScheduleErrors({
-  error,
-  pick,
-  setPick,
-  pending,
-  onForce,
-  time,
+function GameType({
+  kind,
+  onChange,
 }: {
-  time: string;
-  error: ScheduleError;
-  pick: string;
-  setPick: (value: string) => void;
-  pending: boolean;
-  /** Only a form that adds a game can add it anyway. */
-  onForce?: () => void;
+  kind: string;
+  onChange: (kind: string) => void;
 }) {
-  const names = pickOf(error);
-  const choices = foldChoices(time, [names?.[1] ?? "", names?.[2] ?? ""]);
+  return (
+    <Segmented label="Game type" hideLabel fill>
+      {KINDS.map((item) => (
+        <Button
+          key={item.value}
+          aria-pressed={kind === item.value}
+          onClick={() => onChange(item.value)}
+        >
+          {item.label}
+        </Button>
+      ))}
+    </Segmented>
+  );
+}
+
+/** A time-zone choice belongs to one local start. Keep it through a second
+ * validation (for example, a nearby league game), never a different start. */
+function useSchedule(
+  error: ScheduleError,
+  initial?: { date: string; time: string },
+) {
+  const [date, setDate] = useState(initial?.date ?? "");
+  const [time, setTime] = useState(initial?.time ?? "");
+  const [pick, setPick] = useState("");
+  const [submitted, setSubmitted] = useState<{
+    date: string;
+    time: string;
+    team?: string;
+  }>();
+  const same = submitted?.date === date && submitted.time === time;
+  const problem =
+    error && (error.field === "time" || error.field === "pick") ? error : null;
+  return {
+    date,
+    time,
+    pick,
+    setPick,
+    setDate: (next: string) => {
+      setDate(next);
+      setPick("");
+    },
+    setTime: (next: string) => {
+      setTime(next);
+      setPick("");
+    },
+    submit(team?: string) {
+      setSubmitted({ date, time, team });
+      return pick ? { pick } : {};
+    },
+    problem: same ? problem : null,
+    refusal: problem ? null : error,
+    nearby: same && error?.field === "force" ? submitted.team : null,
+  };
+}
+
+function StartFields({
+  schedule,
+  timeZone,
+}: {
+  schedule: ReturnType<typeof useSchedule>;
+  timeZone: string;
+}) {
+  const { date, time, pick, setPick, problem } = schedule;
+  const when = useRef<HTMLInputElement>(null);
+  const fold = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!problem) return;
+    const field =
+      fold.current?.querySelector<HTMLButtonElement>('[role="combobox"]') ??
+      when.current;
+    field?.focus();
+  }, [problem]);
+  const names = pickOf(problem);
+  const choices = names && foldChoices(time, [names[1] ?? "", names[2] ?? ""]);
   return (
     <>
-      {error?.field === "pick" && names && (
-        <SelectField
-          label="Time zone"
+      <Field label="Date">
+        <input
+          name="date"
+          type="date"
           required
-          value={pick}
-          onValueChange={setPick}
-          options={choices}
-          renderValue={(value) => (
-            <span>
-              {choices.find((choice) => choice.value === value)?.label ?? ""}
-            </span>
-          )}
+          value={date}
+          onChange={(event) => schedule.setDate(event.target.value)}
         />
+      </Field>
+      <Field
+        label="Time"
+        suffix={zoneLabel(timeZone)}
+        error={pick && problem?.field === "pick" ? null : problem?.message}
+      >
+        <input
+          ref={when}
+          name="time"
+          type="time"
+          required
+          value={time}
+          onChange={(event) => schedule.setTime(event.target.value)}
+        />
+      </Field>
+      {problem?.field === "pick" && choices && (
+        <div className="field--wide" ref={fold}>
+          <SelectField
+            label="Time zone"
+            required
+            value={pick}
+            onValueChange={setPick}
+            options={choices}
+            renderValue={(value) => (
+              <span>
+                {value
+                  ? choices.find((choice) => choice.value === value)?.label
+                  : "Choose"}
+              </span>
+            )}
+          />
+        </div>
       )}
-      {error?.field === "force" && onForce && (
-        <Notice tone="warning">
-          <span>{error.message}</span>
-          <Button disabled={pending} onClick={onForce}>
-            Add anyway
-          </Button>
-        </Notice>
-      )}
-      {error &&
-        !(error.field === "force" && onForce) &&
-        !["time", "pick"].includes(error.field ?? "") && (
-          <Notice tone="error">{error.message}</Notice>
-        )}
     </>
   );
 }
@@ -107,9 +187,13 @@ export function AddGameForm({
   const [team, setTeam] = useState(initialTeam);
   const [kind, setKind] = useState("scrimmage");
   const [opponentTeam, setOpponentTeam] = useState("");
-  const [pick, setPick] = useState("");
-  const [time, setTime] = useState("");
-  const abbreviations = pickOf(error);
+  const [opponent, setOpponent] = useState("");
+  const schedule = useSchedule(error);
+  const force = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (schedule.nearby === team)
+      force.current?.scrollIntoView({ block: "center" });
+  }, [schedule.nearby, team]);
   const others = teams.filter((item) => item.id !== team);
   const submit = (form: FormData, force = false) => {
     const minutes = text(form, "minutes");
@@ -118,7 +202,7 @@ export function AddGameForm({
       kind,
       date: text(form, "date"),
       time: text(form, "time"),
-      ...(pick && abbreviations ? { pick } : {}),
+      ...schedule.submit(team),
       ...(minutes ? { minutes: Number(minutes) } : {}),
       ...(kind === "practice"
         ? {}
@@ -132,12 +216,16 @@ export function AddGameForm({
   return (
     <Form
       id={id}
-      className="stack"
+      className="stack game-form"
+      aria-busy={pending}
       onSubmit={(event) => {
         event.preventDefault();
         submit(new FormData(event.currentTarget));
       }}
     >
+      {schedule.refusal && schedule.refusal.field !== "force" && (
+        <Notice tone="error">{schedule.refusal.message}</Notice>
+      )}
       {chooseTeam && (
         <SelectField
           label="Team"
@@ -158,17 +246,7 @@ export function AddGameForm({
           }}
         />
       )}
-      <Segmented label="Game type" hideLabel>
-        {KINDS.map((item) => (
-          <Button
-            key={item.value}
-            aria-pressed={kind === item.value}
-            onClick={() => setKind(item.value)}
-          >
-            {item.label}
-          </Button>
-        ))}
-      </Segmented>
+      <GameType kind={kind} onChange={setKind} />
       {kind !== "practice" && (
         <div className="form-grid form-grid--two form-grid--top">
           {others.length > 0 && (
@@ -194,32 +272,19 @@ export function AddGameForm({
           )}
           {!opponentTeam && (
             <Field label="Team name">
-              <input name="opponent" required maxLength={OPPONENT_MAX} />
+              <input
+                name="opponent"
+                required
+                maxLength={OPPONENT_MAX}
+                value={opponent}
+                onChange={(event) => setOpponent(event.target.value)}
+              />
             </Field>
           )}
         </div>
       )}
       <div className="form-grid form-grid--two form-grid--top">
-        <Field label="Date">
-          <input name="date" type="date" required />
-        </Field>
-        <Field
-          label="Time"
-          suffix={zoneLabel(timeZone)}
-          error={
-            error?.field === "time" || error?.field === "pick"
-              ? error.message
-              : null
-          }
-        >
-          <input
-            name="time"
-            type="time"
-            required
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-          />
-        </Field>
+        <StartFields schedule={schedule} timeZone={timeZone} />
         <Field label="Length" suffix="min">
           <input
             name="minutes"
@@ -234,17 +299,27 @@ export function AddGameForm({
           <input name="rink" maxLength={RINK_MAX} />
         </Field>
       </div>
-      <ScheduleErrors
-        error={error}
-        time={time}
-        pick={pick}
-        setPick={setPick}
-        pending={pending}
-        onForce={() => {
-          const form = document.getElementById(id) as HTMLFormElement | null;
-          if (form) submit(new FormData(form), true);
-        }}
-      />
+      {schedule.nearby === team && (
+        <Notice tone="warning">
+          <span>{schedule.refusal?.message}</span>
+          <Button
+            ref={force}
+            disabled={pending}
+            onClick={(event) => {
+              // An implicit Enter in a field must never confirm a duplicate.
+              const form = event.currentTarget.form;
+              if (!form) return;
+              if (!form.checkValidity()) {
+                form.querySelector<HTMLElement>(":invalid")?.focus();
+                return;
+              }
+              submit(new FormData(form), true);
+            }}
+          >
+            Add anyway
+          </Button>
+        </Notice>
+      )}
     </Form>
   );
 }
@@ -265,7 +340,7 @@ export type EditableGame = {
 
 export function EditGameForm({
   id,
-  game,
+  game: initial,
   timeZone,
   error,
   pending,
@@ -279,11 +354,14 @@ export function EditGameForm({
   /** Only the fields that changed, or null when nothing did. */
   onSubmit: (fields: Record<string, unknown> | null) => void;
 }) {
+  // Only send changes against the snapshot used to populate this form.
+  // A background refresh must never turn untouched fields into edits.
+  const [game] = useState(initial);
   const [kind, setKind] = useState(game.kind);
-  const [pick, setPick] = useState("");
-  const [time, setTime] = useState(game.time);
+  const [opponent, setOpponent] = useState(game.opponent);
+  const schedule = useSchedule(error, game);
   const manual = game.source === "manual";
-  const submit = (form: FormData, force = false) => {
+  const submit = (form: FormData) => {
     const patch: Record<string, unknown> = {};
     if (text(form, "date") !== game.date) patch.date = text(form, "date");
     if (text(form, "time") !== game.time) patch.time = text(form, "time");
@@ -301,49 +379,25 @@ export function EditGameForm({
     }
     onSubmit({
       ...patch,
-      ...(pick && pickOf(error) ? { pick } : {}),
-      ...(force ? { force: true } : {}),
+      ...schedule.submit(),
     });
   };
   return (
     <Form
       id={id}
-      className="stack"
+      className="stack game-form"
+      aria-busy={pending}
       onSubmit={(event) => {
         event.preventDefault();
         submit(new FormData(event.currentTarget));
       }}
     >
-      {manual && (
-        <Segmented label="Game type" hideLabel>
-          {KINDS.map((item) => (
-            <Button
-              key={item.value}
-              aria-pressed={kind === item.value}
-              onClick={() => setKind(item.value)}
-            >
-              {item.label}
-            </Button>
-          ))}
-        </Segmented>
+      {schedule.refusal && (
+        <Notice tone="error">{schedule.refusal.message}</Notice>
       )}
+      {manual && <GameType kind={kind} onChange={setKind} />}
       <div className="form-grid form-grid--two form-grid--top">
-        <Field label="Date">
-          <input name="date" type="date" required defaultValue={game.date} />
-        </Field>
-        <Field
-          label="Time"
-          suffix={zoneLabel(timeZone, game.date)}
-          error={error?.field === "time" ? error.message : null}
-        >
-          <input
-            name="time"
-            type="time"
-            required
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-          />
-        </Field>
+        <StartFields schedule={schedule} timeZone={timeZone} />
         <Field label="Rink">
           <input name="rink" maxLength={RINK_MAX} defaultValue={game.rink} />
         </Field>
@@ -359,7 +413,8 @@ export function EditGameForm({
             <input
               name="opponent"
               maxLength={OPPONENT_MAX}
-              defaultValue={game.opponent}
+              value={opponent}
+              onChange={(event) => setOpponent(event.target.value)}
             />
           </Field>
         )}
@@ -376,13 +431,6 @@ export function EditGameForm({
           </Field>
         )}
       </div>
-      <ScheduleErrors
-        error={error}
-        time={time}
-        pick={pick}
-        setPick={setPick}
-        pending={pending}
-      />
     </Form>
   );
 }
