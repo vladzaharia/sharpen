@@ -16,7 +16,7 @@ import {
   undoMergeTitle,
 } from "../../src/copy";
 import type { PlayerRow, playersView, Status } from "../../src/team/players";
-import { JerseyDisc } from "../brand";
+import { Crest, JerseyDisc, useChangeMotion } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
 import {
@@ -27,7 +27,6 @@ import {
   RowList,
 } from "../list";
 import { RowMenu, RowMenuItem } from "../row-menu";
-import { TeamLogo } from "../teams";
 import {
   type BadgeState,
   Button,
@@ -79,7 +78,11 @@ function playerBadges(row: PlayerRow): BadgeState[] {
   const status = row.status ? STATUS_BADGE[row.status] : undefined;
   return [
     ...(status ? [status] : []),
-    ...(row.suspended ? (["suspended"] as const) : []),
+    ...(row.suspended
+      ? (["suspended"] as const)
+      : row.likely
+        ? (["likely-suspension"] as const)
+        : []),
   ];
 }
 /** A row shows the one that matters most: what the reader must act on first. */
@@ -143,7 +146,8 @@ export function PlayersPage() {
         signal,
         values: { team, status },
       }),
-    placeholderData: (previous) => previous,
+    placeholderData: (previous) =>
+      previous?.guildId === guild ? previous : undefined,
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
@@ -166,6 +170,8 @@ export function PlayersPage() {
     <QueryContent query={query}>
       {(data) => (
         <Players
+          key={guild}
+          filtering={query.isPlaceholderData}
           data={data}
           team={team}
           setTeam={setTeam}
@@ -178,6 +184,7 @@ export function PlayersPage() {
 }
 
 function Players({
+  filtering,
   data,
   team,
   setTeam,
@@ -185,6 +192,7 @@ function Players({
   setStatus,
 }: {
   data: View;
+  filtering: boolean;
   team: string;
   setTeam: (value: string) => void;
   status: string;
@@ -212,20 +220,19 @@ function Players({
           !needle ||
           row.name.toLowerCase().includes(needle) ||
           (row.discord?.name ?? "").toLowerCase().includes(needle) ||
-          row.number === needle ||
+          (row.number === needle.replace(/^#/, "") && row.number !== "") ||
           row.links.some((link) => link.name.toLowerCase().includes(needle)) ||
           row.suggestions.some((s) => s.name.toLowerCase().includes(needle)),
       ),
     [data.players, needle],
   );
   const visible = shown.slice(0, page * PAGE);
-  const withTeam = data.teams.length > 1;
+  const withTeam = data.teams.length > 1 && team === "";
   const pickable = visible.filter((row) => row.personId);
-  const chosen = data.players.filter(
-    (row) => row.personId && selected.has(row.key),
-  );
+  const chosen = visible.filter((row) => row.personId && selected.has(row.key));
   const allChosen =
     pickable.length > 0 && pickable.every((row) => selected.has(row.key));
+  const count = useChangeMotion<HTMLElement>(chosen.length, "count");
   const all = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (all.current)
@@ -250,6 +257,16 @@ function Players({
   const openRow = data.players.find((row) => row.key === open);
   const joinRow = data.players.find((row) => row.key === joining);
   const teamName = (id: string) => teams.get(id)?.name ?? "";
+  const canMatch = chosen.some((row) => row.suggestions.length > 0);
+  const selectedAction = (action: "player-link" | "player-dismiss") =>
+    run(
+      {
+        action,
+        items: chosen.map(({ personId }) => ({ personId })),
+      },
+      () => setSelected(new Set()),
+    );
+  const filtered = Boolean(needle || team || status);
   return (
     <>
       <PageHeading title="Players">
@@ -343,127 +360,141 @@ function Players({
         />
       </div>
       <Panel className="players">
-        <div className="selection-bar">
-          <input
-            type="checkbox"
-            ref={all}
-            aria-label="Select all players"
-            checked={allChosen}
-            disabled={pickable.length === 0}
-            onChange={() =>
-              setSelected(
-                allChosen ? new Set() : new Set(pickable.map((row) => row.key)),
-              )
+        {filtering ? (
+          <Pending />
+        ) : visible.length === 0 ? (
+          <Empty
+            action={
+              filtered ? (
+                <Button
+                  onClick={() => {
+                    setSearch("");
+                    setTeam("");
+                    setStatus("");
+                    setSelected(new Set());
+                    setPage(1);
+                  }}
+                >
+                  Clear filters
+                </Button>
+              ) : undefined
             }
-          />
-          <strong role="status">
-            {chosen.length > 0 ? `${chosen.length} selected` : "Select all"}
-          </strong>
-          {chosen.length > 0 && data.manager && (
-            <Button
-              variant="quiet"
-              disabled={write.isPending}
-              onClick={() =>
-                run(
-                  {
-                    action: "player-ignore",
-                    subjects: chosen.map((row) => `person:${row.personId}`),
-                  },
-                  () => setSelected(new Set()),
-                )
-              }
-            >
-              Ignore
-            </Button>
-          )}
-          {chosen.length > 0 && (
-            <Button
-              disabled={write.isPending}
-              onClick={() =>
-                run(
-                  {
-                    action: "player-dismiss",
-                    items: chosen.map((row) => ({ personId: row.personId })),
-                  },
-                  () => setSelected(new Set()),
-                )
-              }
-            >
-              Dismiss
-            </Button>
-          )}
-          {chosen.length > 0 && (
-            <Button
-              variant="primary"
-              disabled={write.isPending}
-              onClick={() =>
-                run(
-                  {
-                    action: "player-link",
-                    items: chosen.map((row) => ({ personId: row.personId })),
-                  },
-                  () => setSelected(new Set()),
-                )
-              }
-            >
-              Confirm
-            </Button>
-          )}
-        </div>
-        {visible.length === 0 ? (
-          <Empty>No players.</Empty>
-        ) : (
-          <RowList
-            label="Players"
-            cells={{ check: true, lead: true, badge: true, last: true }}
           >
-            {visible.map((row) => (
-              <PlayerLine
-                key={row.key}
-                row={row}
-                teams={teams}
-                teamText={
-                  withTeam
-                    ? [...new Set([...row.teams, ...row.leagueTeams])]
-                        .map(teamName)
-                        .filter(Boolean)
-                        .join(", ")
-                    : null
-                }
-                checked={selected.has(row.key)}
-                onToggle={() => toggle(row.key)}
-                onOpen={() => setOpen(row.key)}
-                onJoin={
-                  data.manager && row.personId
-                    ? () => setJoining(row.key)
-                    : undefined
-                }
-              />
-            ))}
-          </RowList>
+            {filtered ? "No matching players." : "No players."}
+          </Empty>
+        ) : (
+          <>
+            <div className="selection-bar">
+              <label className="selection-label">
+                <span className="list-row__check">
+                  <input
+                    type="checkbox"
+                    ref={all}
+                    aria-label="Select all players"
+                    checked={allChosen}
+                    disabled={pickable.length === 0}
+                    onChange={() =>
+                      setSelected(
+                        allChosen
+                          ? new Set()
+                          : new Set(pickable.map((row) => row.key)),
+                      )
+                    }
+                  />
+                </span>
+                <strong ref={count} role="status">
+                  {chosen.length > 0
+                    ? `${chosen.length} selected`
+                    : "Select all"}
+                </strong>
+              </label>
+              {chosen.length > 0 && (data.manager || canMatch) && (
+                <RowMenu label="Selected players" disabled={write.isPending}>
+                  {canMatch && (
+                    <RowMenuItem onClick={() => selectedAction("player-link")}>
+                      Confirm
+                    </RowMenuItem>
+                  )}
+                  {canMatch && (
+                    <RowMenuItem
+                      onClick={() => selectedAction("player-dismiss")}
+                    >
+                      Dismiss
+                    </RowMenuItem>
+                  )}
+                  {data.manager && (
+                    <RowMenuItem
+                      onClick={() =>
+                        run(
+                          {
+                            action: "player-ignore",
+                            subjects: chosen.map(
+                              (row) => `person:${row.personId}`,
+                            ),
+                            clear: status === "ignored",
+                          },
+                          () => setSelected(new Set()),
+                        )
+                      }
+                    >
+                      {status === "ignored" ? "Unignore" : "Ignore"}
+                    </RowMenuItem>
+                  )}
+                </RowMenu>
+              )}
+            </div>
+            <RowList
+              label="Players"
+              cells={{ check: true, lead: true, badge: true, last: true }}
+            >
+              {visible.map((row) => (
+                <PlayerLine
+                  key={row.key}
+                  row={row}
+                  teamText={
+                    withTeam
+                      ? [...new Set([...row.teams, ...row.leagueTeams])]
+                          .map(teamName)
+                          .filter(Boolean)
+                          .join(", ")
+                      : null
+                  }
+                  checked={selected.has(row.key)}
+                  onToggle={() => toggle(row.key)}
+                  onOpen={() => setOpen(row.key)}
+                  onJoin={
+                    data.manager && row.personId
+                      ? () => setJoining(row.key)
+                      : undefined
+                  }
+                />
+              ))}
+            </RowList>
+          </>
         )}
-        {shown.length > visible.length && (
+        {!filtering && shown.length > visible.length && (
           <div className="actions table-more">
             <Button onClick={() => setPage(page + 1)}>Show more</Button>
           </div>
         )}
       </Panel>
-      {importing && (
+      {data.manager && importing && (
         <ImportPositions
           guild={guild}
           csrf={data.csrf}
           onClose={() => setImporting(false)}
         />
       )}
-      {adding && (
+      {data.manager && adding && data.teams.length > 0 && (
         <AddPlayer
           guild={guild}
           csrf={data.csrf}
           teams={data.teams}
+          selectedTeam={teams.get(team)?.id}
           onClose={() => setAdding(false)}
         />
       )}
-      {confirming && (
+      {confirming && data.strong.count > 0 && (
         <ConfirmDialog
           title={`${acceptMatches(data.strong.count)}?`}
           confirm="Accept"
@@ -481,7 +512,7 @@ function Players({
           </p>
         </ConfirmDialog>
       )}
-      {joinRow && (
+      {data.manager && joinRow && (
         <JoinPlayers
           guild={guild}
           csrf={data.csrf}
@@ -503,15 +534,31 @@ function Players({
   );
 }
 
-/** A team's logo, or nothing: no placeholder is drawn on every row. */
-function Logo({ id, size }: { id?: string | null; size: number }) {
-  return id ? <TeamLogo id={id} size={size} /> : null;
+function TeamCrest({
+  team,
+  displayName,
+}: {
+  team?: TeamRef;
+  displayName?: string | null;
+}) {
+  return team ? (
+    <Crest
+      team={{
+        name: displayName || team.name,
+        logoUrl: team.logo_emoji_id
+          ? `/team-logos/${team.logo_emoji_id}.png`
+          : null,
+      }}
+      size={22}
+      decorative
+    />
+  ) : null;
 }
 
 function TeamName({ team }: { team: TeamRef }) {
   return (
     <span className="logo-name">
-      <Logo id={team.logo_emoji_id} size={20} />
+      <TeamCrest team={team} />
       {team.name}
     </span>
   );
@@ -526,7 +573,6 @@ function PlayerLine({
   onJoin,
 }: {
   row: PlayerRow;
-  teams: Map<string, TeamRef>;
   teamText: string | null;
   checked: boolean;
   onToggle: () => void;
@@ -553,13 +599,7 @@ function PlayerLine({
           onChange={onToggle}
         />
       }
-      lead={
-        row.number ? (
-          <JerseyDisc number={row.number} size={32} />
-        ) : (
-          <span className="jersey-slot" aria-hidden />
-        )
-      }
+      lead={<JerseyDisc number={row.number} size={32} />}
       badge={badge && <StatusBadge status={badge} />}
       menu={
         onJoin ? (
@@ -574,26 +614,40 @@ function PlayerLine({
   );
 }
 
-/** The one dim line: the league player or suggestion, the team on a server with several, the positions, the Discord name. */
+/** Keep the league spelling or number only when it differs from the jersey and title. */
+function leagueIdentity(
+  row: PlayerRow,
+  player: Pick<LeaguePlayer, "name" | "number" | "leagueTeam">,
+) {
+  return chipText({
+    ...player,
+    name: player.name === row.name ? "" : player.name,
+    number: player.number === row.number ? "" : player.number,
+  });
+}
+
 function playerMeta(row: PlayerRow, teamText: string | null) {
+  const suggestion = row.suggestions[0];
   const league = row.links.length
-    ? row.links.map(chipText).join(", ")
-    : row.suggestions[0]
-      ? [
-          `Suggested: ${chipText(row.suggestions[0])}`,
-          reasons(row.suggestions[0].evidence),
-        ]
-          .filter(Boolean)
-          .join(" · ")
+    ? row.links
+        .map((link) => leagueIdentity(row, link))
+        .filter(Boolean)
+        .join(", ")
+    : suggestion
+      ? `Suggested: ${leagueIdentity(row, suggestion) || reasons(suggestion.evidence) || "League profile"}`
       : "";
   return [
-    league,
-    teamText,
-    row.positions,
-    row.discord?.name ? `@${row.discord.name}` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+    ...new Set(
+      [
+        league,
+        teamText,
+        row.positions,
+        row.discord?.name && row.discord.name !== row.name
+          ? `@${row.discord.name}`
+          : "",
+      ].filter(Boolean),
+    ),
+  ].join(" · ");
 }
 
 function chipText(
@@ -646,17 +700,60 @@ function PlayerSheet({
   const replaced = linking
     ? linking.leagueLinks[target?.split(":").slice(0, 2).join(":") ?? ""]
     : undefined;
+  const membership = row.teams
+    .filter((id) => !row.removable.some((team) => team.id === id))
+    .map((id) => teams.get(id)?.name)
+    .filter(Boolean);
+  const profile = [
+    row.positions,
+    row.discord?.name && row.discord.name !== name
+      ? `@${row.discord.name}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const events = [
+    ...row.passedOver.map((item) => ({
+      key: `${item.at}-${item.target}-${item.chosen}`,
+      at: item.at,
+      label: `Passed over for ${item.chosen} by ${item.by}`,
+    })),
+    ...row.history.map((item) => ({
+      key: `${item.at}-${item.subject}-${item.after}`,
+      at: item.at,
+      label:
+        item.subject === "merge"
+          ? item.after
+            ? "Merged"
+            : "Unlinked account"
+          : item.after
+            ? "Linked"
+            : "Unlinked",
+    })),
+  ].sort((a, b) => b.at - a.at);
   return (
     <Sheet title={name} onClose={onClose} busy={busy}>
-      <PlayerBadges row={row} />
+      {(row.number ||
+        profile ||
+        membership.length > 0 ||
+        playerBadges(row).length > 0) && (
+        <div className="player-identity">
+          {row.number && <JerseyDisc number={row.number} size={48} />}
+          <div className="record-label">
+            {membership.length > 0 && <strong>{membership.join(", ")}</strong>}
+            {profile && <span>{profile}</span>}
+            <PlayerBadges row={row} />
+          </div>
+        </div>
+      )}
       {row.links.map((link) => (
         <div className="history-row player-pick" key={link.ref}>
           <span className="logo-name">
-            <Logo
-              id={link.teamId ? teams.get(link.teamId)?.logo_emoji_id : null}
-              size={20}
+            <TeamCrest
+              team={link.teamId ? teams.get(link.teamId) : undefined}
+              displayName={link.leagueTeam}
             />
-            {chipText(link)}
+            {leagueIdentity(row, link)}
           </span>
           <span className="actions">
             {link.url && (
@@ -726,11 +823,11 @@ function PlayerSheet({
         <div className="history-row player-pick" key={s.ref}>
           <span className="record-label">
             <strong className="logo-name">
-              <Logo
-                id={s.teamId ? teams.get(s.teamId)?.logo_emoji_id : null}
-                size={20}
+              <TeamCrest
+                team={s.teamId ? teams.get(s.teamId) : undefined}
+                displayName={s.leagueTeam}
               />
-              {chipText(s)}
+              {leagueIdentity(row, s)}
             </strong>
             <span>
               {[
@@ -881,43 +978,17 @@ function PlayerSheet({
           </Button>
         </div>
       )}
-      {row.positions && (
-        <p>
-          <span className="muted">Positions</span> {row.positions}
-        </p>
-      )}
-      {row.passedOver.length > 0 && (
-        <div className="record-list">
-          {row.passedOver.map((item) => (
-            <div className="history-row" key={`${item.at}-${item.chosen}`}>
-              <span>{`Passed over for ${item.chosen} by ${item.by}`}</span>
-              <span className="muted">
-                {when(item.at / 1000, data.timeZone)}
-              </span>
-            </div>
+      {events.length > 0 && (
+        <RowList label="History" cells={{}}>
+          {events.map((event) => (
+            <ListRow
+              key={event.key}
+              name={event.label}
+              meta={when(event.at / 1000, data.timeZone)}
+            />
           ))}
-        </div>
+        </RowList>
       )}
-      {row.history.length > 0 ? (
-        <div className="record-list">
-          {row.history.map((item) => (
-            <div className="history-row" key={`${item.at}-${item.after}`}>
-              <span>
-                {item.subject === "merge"
-                  ? item.after
-                    ? "Merged"
-                    : "Unlinked account"
-                  : item.after
-                    ? "Linked"
-                    : "Unlinked"}
-              </span>
-              <span className="muted">
-                {when(item.at / 1000, data.timeZone)}
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : null}
       {unlinking && (
         <ConfirmDialog
           title={`${UNLINK_LEAGUE} ${name} from the league?`}

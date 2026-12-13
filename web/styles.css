@@ -3781,11 +3781,6 @@
 
 /* teams: link cells, link dialog option lists */
 @layer features {
-  .jersey-slot {
-    flex: none;
-    inline-size: 32px;
-    block-size: 32px;
-  }
   .note {
     color: var(--muted);
     font-size: var(--text-sm);
@@ -4070,39 +4065,40 @@
 
 /* players: selection bar */
 @layer features {
-  /* The bar is always there, so starting a selection moves nothing. */
-  .selection-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-block-size: calc(var(--control-height) + var(--space-sm) * 2);
-    padding: var(--space-sm);
-    border-block-end: 1px solid var(--line);
-  }
   .players {
     gap: 0;
   }
-  .selection-bar > strong {
-    margin-inline-end: auto;
+  .selection-bar,
+  .selection-label,
+  .player-identity {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+    gap: var(--space-sm);
   }
-  .selection-bar > input {
-    inline-size: 1.1rem;
-    block-size: 1.1rem;
-    flex: none;
-    margin: 0;
+  .selection-bar {
+    min-block-size: calc(var(--control-height) + 0.5rem);
+    border-block-end: 1px solid var(--line);
+    padding-block: 0.25rem;
+  }
+  .selection-label {
+    gap: 0;
+    margin-inline-end: auto;
     cursor: pointer;
   }
-  .selection-bar > input:disabled {
+  .selection-label:has(:disabled) {
     cursor: not-allowed;
-    opacity: 0.4;
+    color: var(--muted);
   }
-  .selection-bar > input:focus-visible {
-    outline-offset: 2px;
+  .selection-label > strong {
+    overflow-wrap: anywhere;
   }
-  .jersey-slot {
-    border: 1px dashed var(--line);
-    border-radius: 50%;
+  .player-identity > .record-label {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .player-identity .player-badges {
+    flex-wrap: wrap;
   }
   .player-pick {
     grid-template-columns: minmax(0, 1fr);
