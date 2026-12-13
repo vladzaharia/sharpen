@@ -63,52 +63,54 @@ export function RallyEventRow({
         )
       }
     >
-      {calendar && game && (
-        <Link
-          className="calendar-related"
-          {...gameLink(
-            calendar.search,
-            calendar.guild,
-            { id: game.id, teamId: calendar.team.id },
-            "game",
-            true,
-          )}
-        >
-          {startsAt >= game.endsAt
-            ? "After"
-            : endsAt <= game.startsAt
-              ? "Before"
-              : "With"}{" "}
-          {relation}
-          {game.status === "cancelled"
-            ? " · Cancelled"
-            : game.status === "postponed"
-              ? " · Postponed"
-              : game.startsAt !== game.linkedStartsAt
-                ? " · Game moved"
-                : ""}
-        </Link>
-      )}
-      {pending ? (
-        <span>
-          <Badge>{EVENT_TO_SEND}</Badge>
-        </span>
-      ) : event.cancelled ? (
-        <span>
-          <Badge>{EVENT_CANCELLED_BADGE}</Badge>
-        </span>
-      ) : onReplies ? (
-        <Button
-          variant="quiet"
-          className="gd-event-replies"
-          onClick={onReplies}
-          aria-label={`${answers || "Replies"} · ${event.title}`}
-        >
-          {answers || "Replies"}
-        </Button>
-      ) : (
-        answers && <span>{answers}</span>
-      )}
+      <div className="gd-event-actions">
+        {calendar && game && (
+          <Link
+            className="calendar-related"
+            {...gameLink(
+              calendar.search,
+              calendar.guild,
+              { id: game.id, teamId: calendar.team.id },
+              "game",
+              true,
+            )}
+          >
+            {startsAt >= game.endsAt
+              ? "After"
+              : endsAt <= game.startsAt
+                ? "Before"
+                : "With"}{" "}
+            {relation}
+            {game.status === "cancelled"
+              ? " · Cancelled"
+              : game.status === "postponed"
+                ? " · Postponed"
+                : game.startsAt !== game.linkedStartsAt
+                  ? " · Game moved"
+                  : ""}
+          </Link>
+        )}
+        {pending ? (
+          <span>
+            <Badge>{EVENT_TO_SEND}</Badge>
+          </span>
+        ) : event.cancelled ? (
+          <span>
+            <Badge>{EVENT_CANCELLED_BADGE}</Badge>
+          </span>
+        ) : onReplies ? (
+          <Button
+            variant="quiet"
+            className="gd-event-replies"
+            onClick={onReplies}
+            aria-label={`${answers || "Replies"} · ${event.title}`}
+          >
+            {answers || "Replies"}
+          </Button>
+        ) : (
+          answers && <span>{answers}</span>
+        )}
+      </div>
     </CalendarRow>
   );
 }

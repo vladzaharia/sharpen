@@ -23,6 +23,17 @@
   .gd-linked-events h2 {
     margin: 0;
   }
+  .gd-event-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: var(--space);
+    min-inline-size: 0;
+  }
+  .gd-event-actions > * {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
   .calendar-body .button.gd-event-replies {
     justify-self: start;
     padding-inline: 0;
