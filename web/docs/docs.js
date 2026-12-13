@@ -183,12 +183,18 @@
           return;
         const target = active.closest("label") || active;
         const { top, bottom, height } = target.getBoundingClientRect();
+        const style = getComputedStyle(target);
+        const ring = Math.max(
+          0,
+          Number.parseFloat(style.outlineWidth) +
+            Number.parseFloat(style.outlineOffset),
+        );
         const edge = Math.max(0, header.getBoundingClientRect().bottom);
-        if (top >= edge && bottom <= innerHeight) return;
+        if (top >= edge + ring && bottom <= innerHeight - ring) return;
         // Keep the reader's place on a picture taller than the reading area.
         const room = innerHeight - edge;
         const visible = Math.min(innerHeight, bottom) - Math.max(edge, top);
-        if (height > room && visible >= room * 0.75) return;
+        if (height + 2 * ring > room && visible >= room * 0.75) return;
         target.scrollIntoView({
           block: "nearest",
           inline: "nearest",
