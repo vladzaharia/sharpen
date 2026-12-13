@@ -5,7 +5,7 @@ import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
 import { providerHost } from "./alerts";
 import type { FeedStatus } from "./feed";
 import { effectiveScope, syncOpensAt } from "./jobs";
-import { leagueFeatures } from "./offer";
+import { leagueFeatures, sourceCapabilities } from "./offer";
 
 const DAY = 24 * 60 * 60;
 const RUNS = 50;
@@ -67,6 +67,7 @@ export function leagueView(
     id: row.id,
     name: row.name,
     logo_emoji_id: row.logo_emoji_id,
+    canSync: sourceCapabilities(row.provider).includes("schedule"),
     leagueTeam: row.league_team,
     season:
       row.season === null

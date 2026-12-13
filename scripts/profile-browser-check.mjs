@@ -153,6 +153,7 @@ const leagueBase = {
       season: "Fall 2026",
       lastSync: nowSeconds - 3600,
       syncOpensAt: null,
+      canSync: true,
       problem: null,
     },
     {
@@ -162,6 +163,7 @@ const leagueBase = {
       season: "Fall 2026",
       lastSync: nowSeconds - 7200,
       syncOpensAt: null,
+      canSync: true,
       problem: null,
     },
   ],
@@ -1076,6 +1078,7 @@ try {
     });
     page.on("pageerror", (e) => errors.push(e.message));
     const writes = [];
+    const uploads = [];
     const writeWaiters = [];
     // Resolves with the write the trigger causes (the first one `match` accepts), once the route handler has recorded it.
     const written = async (trigger, match = () => true) => {
@@ -1766,8 +1769,10 @@ try {
           });
         return route.fulfill({ json: leagueState });
       }
-      if (u.pathname === "/api/team/upload")
+      if (u.pathname === "/api/team/upload") {
+        uploads.push(route.request().postDataJSON());
         return route.fulfill({ json: uploadResult });
+      }
       if (u.pathname === "/api/team/season") {
         if (seasonHold) await seasonHold;
         if (seasonState === "error")
@@ -3337,6 +3342,22 @@ try {
     await page.getByRole("menuitem", { name: "Update now" }).waitFor();
     await screenshot("league-menu");
     await page.keyboard.press("Escape");
+    // A source without schedules has no update action even beside one with schedules.
+    leagueState = {
+      ...leagueBase,
+      teams: [leagueBase.teams[0], { ...leagueBase.teams[1], canSync: false }],
+    };
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page
+      .getByRole("button", { name: "Actions for Blue Team", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Upload file" }).waitFor();
+    assert.equal(
+      await page.getByRole("menuitem", { name: "Update now" }).count(),
+      0,
+    );
+    await page.keyboard.press("Escape");
+    leagueState = leagueStates.healthy;
     // Loading, no league connected, and a failed read.
     let release = () => {};
     leagueHold = new Promise((resolve) => {
@@ -3426,7 +3447,21 @@ try {
     await screenshot("league-stopped");
     leagueState = leagueStates.review;
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByRole("region", { name: "Changes to review" }).waitFor();
+    const reviews = page.getByRole("list", {
+      name: "Changes to review",
+      exact: true,
+    });
+    await reviews.waitFor();
+    await page
+      .getByRole("heading", {
+        name: `Changes to review · ${leagueState.held.length}`,
+        exact: true,
+      })
+      .waitFor();
+    assert.equal(
+      await reviews.getByRole("listitem").count(),
+      leagueState.held.length,
+    );
     await page.getByText("League: 8:30 PM · Yours: 9:00 PM").waitFor();
     await page.getByText("League: 5:30 PM · Yours: 6:00 PM").waitFor();
     await page.getByText("League: Postponed · Yours: Scheduled").waitFor();
@@ -3452,11 +3487,55 @@ try {
       true,
     );
     await screenshot("league-review");
+    const beforeReview = writes.length;
+    for (const [action, title] of [
+      ["Cancel game", "Cancel Ice Owls vs Wolves?"],
+      ["Remove from team", "Remove Marco Ruiz from Ice Owls?"],
+    ]) {
+      await reviews.getByRole("button", { name: action, exact: true }).click();
+      const confirm = page.getByRole("dialog", { name: title, exact: true });
+      await confirm.waitFor();
+      await confirm
+        .getByRole("button", { name: "Cancel", exact: true })
+        .click();
+      await confirm.waitFor({ state: "hidden" });
+    }
+    assert.equal(writes.length, beforeReview);
+    await reviews.getByRole("button", { name: "Merge", exact: true }).click();
+    const mergeGame = page.getByRole("dialog", {
+      name: "Merge Ice Owls vs Wolves?",
+    });
+    await mergeGame.waitFor();
+    const mergeButton = mergeGame.getByRole("button", {
+      name: "Merge",
+      exact: true,
+    });
+    assert.equal(await mergeButton.isDisabled(), true);
+    await mergeGame.getByRole("combobox", { name: "Game to merge" }).click();
+    const mergeOptions = page.getByRole("option", { name: /Wolves/ });
+    await mergeOptions.last().waitFor();
+    assert.equal(await mergeOptions.count(), 2);
+    await mergeOptions.last().click();
+    await screenshot("league-merge");
+    const mergedGame = await written(() => mergeButton.click());
+    assert.deepEqual(
+      [
+        mergedGame.action,
+        mergedGame.id,
+        mergedGame.decision,
+        mergedGame.target,
+      ],
+      ["league-decide", "r4", "apply", "g2"],
+    );
+    await mergeGame.waitFor({ state: "hidden" });
     // Upload: the segmented control is the Type, the file is the File.
     await page
-      .getByRole("button", { name: "Upload", exact: true })
-      .first()
+      .getByRole("button", { name: "More actions", exact: true })
       .click();
+    await page
+      .getByRole("menuitem", { name: "Sync history", exact: true })
+      .waitFor();
+    await page.getByRole("menuitem", { name: "Upload", exact: true }).click();
     const uploadDialog = page.getByRole("dialog", { name: "Upload" });
     await uploadDialog.getByRole("group", { name: "Type" }).waitFor();
     await screenshot("league-upload");
@@ -3495,8 +3574,20 @@ try {
     await uploadDialog.getByRole("button", { name: "Move 1 game" }).waitFor();
     await uploadDialog.getByRole("link", { name: "Open games" }).waitFor();
     await screenshot("league-upload-rows");
-    await page.keyboard.press("Escape");
+    const firstUpload = uploads.at(-1);
+    assert.equal(firstUpload.teamId, "t-new");
+    assert.equal(firstUpload.confirmMoves, undefined);
+    const previewed = uploadResult.pending;
+    uploadResult = { summary: "1 game moved." };
+    await uploadDialog
+      .getByRole("button", { name: "Move 1 game", exact: true })
+      .click();
     await uploadDialog.waitFor({ state: "hidden" });
+    const moveUpload = uploads.at(-1);
+    assert.deepEqual(moveUpload.confirmMoves, previewed);
+    assert.equal(moveUpload.text, firstUpload.text);
+    assert.notEqual(moveUpload.requestId, firstUpload.requestId);
+    uploadResult = {};
     const decided = await written(() =>
       page.getByRole("button", { name: "Use league" }).first().click(),
     );
@@ -3515,8 +3606,17 @@ try {
       newSeason: { id: "78", name: "Spring 2030" },
     };
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByText("New season found: Spring 2030.").waitFor();
-    await page.getByRole("list", { name: "Seasons" }).waitFor();
+    const seasonsList = page.getByRole("list", { name: "Seasons" });
+    await seasonsList.waitFor();
+    await seasonsList
+      .getByRole("listitem")
+      .filter({ hasText: "Spring 2030" })
+      .getByRole("link", { name: "Set up season" })
+      .waitFor();
+    assert.equal(
+      await page.getByText("Spring 2030", { exact: true }).count(),
+      1,
+    );
     await screenshot("league-new-season");
     await page.getByRole("link", { name: "Set up season" }).click();
     await page
