@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
+  guildId,
   mockPlayer,
   playerUrl,
   setTextScale,
   settle,
 } from "./fixture.mjs";
+import { payload } from "./game.mjs";
 
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
@@ -260,16 +262,75 @@ export default async function ({ browser, origin, output }) {
   // Results: scores, my line, the no-show mark and the season select.
   await page.getByRole("button", { name: "Results", exact: true }).click();
   await page.getByText("No-show").waitFor();
-  await page.getByText("Win 5–3").first().waitFor();
-  await page.getByText("Loss 2–4").waitFor();
+  await page.getByText("Won 5–3").first().waitFor();
+  await page.getByText("Lost 2–4").waitFor();
   await page.getByText("1 goal, 2 assists").waitFor();
   await page.getByText("No points").waitFor();
   await page.getByText("Shutout, 24 saves").waitFor();
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: "Blue Team" }).click();
+  await page.getByText("Lost 2–4").waitFor({ state: "hidden" });
   await page.getByRole("combobox", { name: "Season" }).click();
   const seasonRead = page.waitForResponse((r) => r.url().includes("season=s1"));
   await page.getByRole("option", { name: "Fall 2026" }).click();
   await seasonRead;
   assert.ok(state.gamesRequests.some((q) => q.includes("season=s1")));
+  // This is the same list after a reload, browser Back and the named return from a reloaded detail.
+  const filtered = new URL(playerUrl(origin, "/games"));
+  filtered.searchParams.set("segment", "results");
+  filtered.searchParams.set("team", "t1");
+  filtered.searchParams.set("season", "s1");
+  await page.waitForURL(filtered.toString());
+  const rowLink = page.locator('a.player-tv[href*="/games/r1?"]');
+  await page.route(`${origin}/api/player/games/r1*`, (route) => {
+    const result = payload("final", state.now);
+    result.game.id = "r1";
+    return route.fulfill({ json: { ...result, csrf: "csrf", guildId } });
+  });
+  await page.reload();
+  const assertFilters = async () => {
+    await rowLink.waitFor();
+    assert.equal(page.url(), filtered.toString());
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Results", exact: true })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    assert.match(
+      await page.getByRole("combobox", { name: "Team" }).textContent(),
+      /Blue Team/,
+    );
+    assert.match(
+      await page.getByRole("combobox", { name: "Season" }).textContent(),
+      /Fall 2026/,
+    );
+  };
+  await assertFilters();
+  for (const back of ["browser", "header"]) {
+    await rowLink.focus();
+    await page.keyboard.press("Enter");
+    await page.locator(".pgame").waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("origin"), "games");
+    if (back === "browser") await page.goBack();
+    else {
+      await page.reload();
+      const link = page.getByRole("link", {
+        name: "Back to Games",
+        exact: true,
+      });
+      await link.waitFor();
+      assert.equal(
+        new URL(await link.getAttribute("href"), origin).href,
+        filtered.href,
+      );
+      await link.click();
+    }
+    await assertFilters();
+    await page.waitForFunction(() =>
+      document.activeElement?.matches('a.player-tv[href*="/games/r1?"]'),
+    );
+  }
   // Leaders: numerals, my row, goal and shutout totals, and the expander.
   await page.getByRole("button", { name: "Leaders", exact: true }).click();
   await page.locator(".player-table").first().waitFor();
@@ -284,5 +345,22 @@ export default async function ({ browser, origin, output }) {
   await page.getByRole("button", { name: "Upcoming", exact: true }).click();
   await page.locator(".player-teams").first().click();
   await page.waitForURL(/\/apps\/player\/games\/u1/);
+  await page.getByText("This game is no longer available.").waitFor();
+  const backToList = page
+    .locator(".app-header")
+    .getByRole("link", { name: "Back to Games" });
+  assert.equal(
+    new URL(await backToList.getAttribute("href"), origin).searchParams.get(
+      "team",
+    ),
+    "t1",
+  );
+  await backToList.click();
+  await page.getByRole("button", { name: "Upcoming", exact: true }).waitFor();
+  await page.goto(
+    `${playerUrl(origin, "/games")}&segment=results&team=retired&season=s1`,
+  );
+  await page.waitForURL(`${playerUrl(origin, "/games")}&segment=results`);
+  await page.getByText("Lost 2–4").waitFor();
   await context.close();
 }

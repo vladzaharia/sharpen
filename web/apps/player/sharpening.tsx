@@ -29,6 +29,7 @@ import {
   sharpeningQuery,
 } from "./api";
 import { PlayerApp } from "./app";
+import { GameDetailsLink } from "./game-link";
 import {
   clock,
   dateShort,
@@ -187,7 +188,6 @@ function SessionRow({
   registered: boolean;
   onReserve: (target: Target) => void;
 }) {
-  const { guild } = useWorkspace();
   const waiting = session.opensAt !== null && session.opensAt > now;
   const blocked = session.closed || session.full || waiting || !registered;
   const game = session.game;
@@ -224,11 +224,10 @@ function SessionRow({
       }
     >
       {game ? (
-        <Link
+        <GameDetailsLink
           className="player-teams"
-          to={playerPaths.game}
-          params={{ gameId: game.id }}
-          search={playerSearch(guild)}
+          origin="sharpening"
+          gameId={game.id}
         >
           <Crest
             team={{
@@ -251,7 +250,7 @@ function SessionRow({
               decorative
             />
           ) : null}
-        </Link>
+        </GameDetailsLink>
       ) : (
         <p className="player-row__title">{clock(session.startsAt, timeZone)}</p>
       )}
