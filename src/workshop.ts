@@ -2207,11 +2207,15 @@ export class Workshop extends DurableObject<Env> {
       // I'm going keeps its own request ledger and refusals.
       if (action.action === "ice-pick") {
         const { action: _name, ...pick } = action;
-        return await this.icePick(actor, {
+        const saved = await this.icePick(actor, {
           requestId,
           ...pick,
           kind: pick.kind as SessionKind,
         });
+        if ("error" in saved) return saved;
+        // Discord needs the lists. Stride only needs my pick and the goalie count.
+        const { mine, as, goalies } = saved.result;
+        return { result: { going: mine, goalies: goalies.length, mine, as } };
       }
       // The ledger never keeps a phone number: it keeps a digest of it.
       const sent = JSON.stringify(
