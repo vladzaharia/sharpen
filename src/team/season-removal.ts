@@ -27,6 +27,7 @@ export function seasonImpact(
   row: SeasonRow,
   now: number,
   viewer: Viewer,
+  zone?: string,
 ) {
   const games = sql
     .exec<{
@@ -122,6 +123,7 @@ export function seasonImpact(
       token: hash([
         viewer.guild,
         viewer.actor,
+        zone,
         row,
         impact,
         teams,
@@ -150,14 +152,21 @@ export function changeSeason(
   actor: string,
   payload: Payload,
   now: number,
+  zone?: string,
 ) {
   const { sql, kv } = core.storage;
   const restoring = payload.action === "season-restore";
-  const { preview, games, reviews, teams } = seasonImpact(sql, row, now, {
-    actor,
-    guild: core.league?.guildId ?? "",
-    env: core.env,
-  });
+  const { preview, games, reviews, teams } = seasonImpact(
+    sql,
+    row,
+    now,
+    {
+      actor,
+      guild: core.league?.guildId ?? "",
+      env: core.env,
+    },
+    zone,
+  );
   if (
     payload.season !== seasonKey(row) ||
     payload.confirmed !== true ||

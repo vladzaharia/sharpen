@@ -129,15 +129,26 @@ export function leagueTeamOptions(core: Pick<Core, "storage" | "env">) {
       }),
     }));
   const known = new Set(teams.map((team) => team.leagueTeamRef));
-  const removed = new Set(
+  const seasons = new Map(
     sql
-      .exec<{ season_ref: string }>(
-        "SELECT season_ref FROM league_seasons WHERE provider=? AND league_ref=? AND removed_at IS NOT NULL",
+      .exec<{
+        season_ref: string;
+        name: string;
+        source_name: string;
+        first_game_at: number | null;
+        removed_at: number | null;
+      }>(
+        "SELECT season_ref,name,source_name,first_game_at,removed_at FROM league_seasons WHERE provider=? AND league_ref=?",
         choice,
         source.league?.refs[0] ?? "",
       )
       .toArray()
-      .map((row) => row.season_ref),
+      .map((row) => [
+        row.season_ref,
+        row.removed_at === null
+          ? seasonName({ ...row, provider: choice })
+          : null,
+      ]),
   );
   const used = new Set(
     sql
@@ -153,12 +164,26 @@ export function leagueTeamOptions(core: Pick<Core, "storage" | "env">) {
   ))
     known.add(row.ref);
   for (const item of directoryData(core, choice).teams ?? []) {
+    const label = seasons.get(item.seasonRef);
     if (
-      !removed.has(item.seasonRef) &&
+      label !== null &&
       !known.has(item.leagueTeamRef) &&
       !used.has(item.name.toLowerCase())
     )
-      teams.push({ ...item, season: "", division: "" });
+      teams.push({
+        ...item,
+        season:
+          label ??
+          (item.seasonRef
+            ? seasonName({
+                name: "",
+                first_game_at: null,
+                season_ref: item.seasonRef,
+                provider: choice,
+              })
+            : ""),
+        division: "",
+      });
   }
   teams.sort((a, b) => a.name.localeCompare(b.name));
   return {

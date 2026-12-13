@@ -361,7 +361,7 @@ export function seasonAction(
   const row = findSeason(sql, String(payload.season ?? ""), changing);
   if (!row) throw new InputError("Season not found.");
   if (changing && core) {
-    const saved = changeSeason(core, row, actorId, payload, now);
+    const saved = changeSeason(core, row, actorId, payload, now, zone);
     audit(
       sql,
       row,
@@ -644,7 +644,9 @@ export function seasonView(
     key: seasonKey(row),
     version: row.removal_version,
     source: sourceOf(row.provider)?.name ?? "League",
-    removal: viewer ? seasonImpact(sql, row, now, viewer).preview : undefined,
+    removal: viewer
+      ? seasonImpact(sql, row, now, viewer, zone).preview
+      : undefined,
     name: seasonName(row),
     status: status(row),
     startedAt: row.started_at,

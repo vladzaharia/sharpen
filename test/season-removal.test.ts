@@ -4,6 +4,7 @@ import { Profiles } from "../src/profiles";
 import { activeLinks } from "../src/team/league/active";
 import { leagueJobResponse } from "../src/team/league/jobs";
 import { stageKey } from "../src/team/league/source";
+import { leagueTeamOptions } from "../src/team/league/source-view";
 import { LEAGUE_SOURCES } from "../src/team/league/sources";
 import { seasonNames } from "../src/team/league/sources/khl";
 import { applyBatch, planJobs } from "../src/team/league/sync";
@@ -140,13 +141,28 @@ describe("Front Office season removal", () => {
       expect(leagueSeasons(sql).seasons.map((s) => s.name)).toEqual([
         "Summer Playoffs 2024",
       ]);
+      sql.exec(
+        "INSERT INTO team_defaults (kind,choice,version,set_by,set_at,from_date) VALUES ('league',?,1,'m',1,'2024-01-01')",
+        provider,
+      );
+      storage.kv.put(`league-directory:${provider}`, {
+        next: 1,
+        teams: [{ name: "Bears", leagueTeamRef: "802", seasonRef }],
+      });
+      const option = () => leagueTeamOptions({ storage })?.teams[0]?.season;
+      expect(option()).toBe("Summer Playoffs 2024");
       sql.exec("UPDATE league_seasons SET name='Club finals'");
+      expect(option()).toBe("Club finals");
       const found = findSeason(sql, season);
       expect(found && seasonName(found)).toBe("Club finals");
       expect(sql.exec("SELECT count(*) AS n FROM league_seasons").one().n).toBe(
         1,
       );
     });
+    expect(await submit((await preview()).token)).toHaveProperty("result");
+    await inside((_, storage) =>
+      expect(leagueTeamOptions({ storage })?.teams).toEqual([]),
+    );
   });
 
   it("protects preview, actor, full identity and replay across deletion, eviction and restoration", async () => {
@@ -172,10 +188,18 @@ describe("Front Office season removal", () => {
     expect(await submit(original.token, { season: seasonRef })).toHaveProperty(
       "error",
     );
+    await inside((_, storage) =>
+      storage.kv.put("settings", {
+        ...storage.kv.get<object>("settings"),
+        timeZone: "America/New_York",
+      }),
+    );
+    expect(await submit(original.token)).toHaveProperty("error");
+    const zoned = await preview();
     await inside((sql) =>
       sql.exec("UPDATE teams SET name='Silver Owls' WHERE id='t1'"),
     );
-    expect(await submit(original.token)).toHaveProperty("error");
+    expect(await submit(zoned.token)).toHaveProperty("error");
     const changed = await preview();
     const requestId = crypto.randomUUID();
     const [first, second] = await Promise.all([
@@ -231,6 +255,70 @@ describe("Front Office season removal", () => {
     const restored = await preview();
     await teamsOff();
     expect(await submit(restored.token)).toHaveProperty("error");
+  });
+
+  it("scopes repeated calendar references to the chosen team and rechecks its link before restore", async () => {
+    await seed();
+    const source = Object.values(LEAGUE_SOURCES).find(
+      (s) => s.link === "calendar-url",
+    );
+    if (!source) throw new Error("Missing calendar source");
+    await inside((sql) => {
+      for (const team of ["Red", "Blue"]) {
+        sql.exec("INSERT INTO teams (id,name) VALUES (?,?)", team, team);
+        sql.exec(
+          "INSERT INTO league_seasons (provider,league_ref,season_ref,discovered_at,first_game_at) VALUES (?,?,'cal',0,?)",
+          source.id,
+          team,
+          now(),
+        );
+        sql.exec(
+          "INSERT INTO team_league_links (team_id,provider,league_ref,season_ref,league_team_ref,confirmed_by,confirmed_at) VALUES (?,?,?,'cal','team','m',1)",
+          team,
+          source.id,
+          team,
+        );
+        sql.exec(
+          "UPDATE team_league_sources SET link_json=? WHERE team_id=?",
+          JSON.stringify({
+            leagueRef: team,
+            urlHash: "private-hash",
+            host: "calendar.invalid",
+          }),
+          team,
+        );
+      }
+    });
+    const key = `${source.id}:Red:cal`;
+    const read = async () => {
+      const view = await workshop().teamSeason(admin, key);
+      if (!view || view === "forbidden" || !view.removal)
+        throw new Error("Missing calendar preview");
+      expect(JSON.stringify(view)).not.toMatch(
+        /private-hash|calendar\.invalid/,
+      );
+      expect(view.removal.teams).toEqual(["Red"]);
+      return view.removal;
+    };
+    expect(await submit((await read()).token, { season: key })).toHaveProperty(
+      "result",
+    );
+    const original = await read();
+    await inside((sql, storage) => {
+      expect(activeLinks({ storage }, "Red")).toEqual([]);
+      expect(activeLinks({ storage }, "Blue")).toHaveLength(1);
+      sql.exec(
+        "UPDATE team_league_links SET conflict='other' WHERE team_id='Red'",
+      );
+    });
+    const restore = { season: key, action: "season-restore" };
+    expect(await submit(original.token, restore)).toHaveProperty("error");
+    const fresh = await read();
+    expect(fresh.connected).toBe(0);
+    expect(await submit(fresh.token, restore)).toHaveProperty("result");
+    await inside((_, storage) =>
+      expect(activeLinks({ storage }, "Red")).toEqual([]),
+    );
   });
 
   it("never resolves a bare season against a different league, even when one is deleted", async () => {
@@ -465,6 +553,60 @@ describe("Front Office season removal", () => {
       expect(
         sql.exec("SELECT status FROM games WHERE id='g'").one().status,
       ).toBe("postponed");
+    });
+  });
+
+  it("keeps an adopted manual game under its original id through delete, restore and reimport", async () => {
+    await seed();
+    const sync = (storage: DurableObjectStorage) =>
+      applyBatch(
+        { storage },
+        { kind: "schedule-check", ...link },
+        {
+          coverage: { season: seasonRef, complete: true },
+          warnings: [],
+          games: [
+            {
+              gameRef: "807",
+              seasonRef,
+              localDate: "2024-08-26",
+              localTime: "17:00",
+              status: "scheduled",
+              home: { ref: "900", name: "Owls" },
+              away: { ref: "702", name: "Waves" },
+              rink: "North",
+            },
+          ],
+        },
+        now(),
+      );
+    const id = "original";
+    await inside((sql, storage) => {
+      const at = Date.UTC(2024, 7, 27) / 1000;
+      sql.exec(
+        "INSERT INTO games (id,team_id,starts_at,ends_at,time_zone,local_date,local_time,source,status,created_at,updated_at) VALUES (?, 't1',?,?,'America/Los_Angeles','2024-08-26','17:00','manual','scheduled',0,0)",
+        id,
+        at,
+        at + 3600,
+      );
+      expect(sync(storage).adopted).toEqual([id]);
+    });
+    expect(
+      await submit((await preview()).token, { acknowledged: true }),
+    ).toHaveProperty("result");
+    await inside((_, storage) => expect(sync(storage).applied).toBe(false));
+    expect(
+      await submit((await preview()).token, { action: "season-restore" }),
+    ).toHaveProperty("result");
+    await inside((sql, storage) => {
+      expect(sync(storage)).toMatchObject({
+        applied: true,
+        inserted: [],
+        adopted: [],
+      });
+      expect(sql.exec("SELECT id,game_ref FROM games").toArray()).toEqual([
+        { id, game_ref: "807" },
+      ]);
     });
   });
 
