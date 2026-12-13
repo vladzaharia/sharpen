@@ -1,24 +1,29 @@
-// Builds the app icon (the reverse "Four" mark on a Rafters square, clear space
-// of one bar plus one gap) and its PNGs, and copies the served brand files.
+// Keep Discord's square and the printed center marks on the same source as Home.
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { APP_THEME, interfaceMarkPath } from "../src/core/app-names.ts";
+import "./generate-interface-icons.mjs";
 
 const root = new URL("../", import.meta.url);
 const path = (p) => new URL(p, root);
 const file = (p) => fileURLToPath(path(p));
-const reverse = await readFile(path("assets/brand/four-reverse.svg"), "utf8");
-const marks = [...reverse.matchAll(/<path [^>]*\/>/g)].map((m) => m[0]);
-if (marks.length !== 2) throw new Error("four-reverse.svg: expected two paths");
+const launcher = (mode) => file(`public${interfaceMarkPath("launcher", mode)}`);
+const drawing = await readFile(launcher("snow"), "utf8");
+const marks = [...drawing.matchAll(/<path [^>]*\/>/g)].map((m) => m[0]);
+if (marks.length !== 2) throw new Error("Slot Cut needs its body and blade.");
 
-const icon = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 23 23"><title>Sharpen</title><rect width="23" height="23" fill="#0F161C"/><g transform="translate(4 4)">${marks.join("")}</g></svg>\n`;
+// Inside Discord's circular crop, even the outer corners need clear space.
+const icon = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 16 16"><title>Sharpen</title><rect width="16" height="16" fill="${APP_THEME}"/><g transform="translate(8 8) scale(0.75) translate(-8 -8)">${marks.join("")}</g></svg>\n`;
 await writeFile(path("assets/icon.svg"), icon);
-for (const size of [128, 512])
-  await sharp(Buffer.from(icon), { density: (72 * size) / 512 })
+for (const size of [128, 512, 1024])
+  await sharp(Buffer.from(icon))
     .resize(size, size)
+    .flatten({ background: APP_THEME })
     .png()
     .toFile(file(`assets/icon-${size}.png`));
 
+// Preserve the original public paths for previous downloads and bookmarks.
 await mkdir(path("public/brand"), { recursive: true });
 for (const name of [
   "four-reverse.svg",
@@ -26,18 +31,12 @@ for (const name of [
   "four-favicon-32.svg",
 ])
   await copyFile(path(`assets/brand/${name}`), path(`public/brand/${name}`));
-// The mark in the middle of skate-label QR codes: reverse on the dark paper,
-// the ink version on the white paper.
-const labelMark = async (name) =>
-  (
-    await sharp(file(`assets/brand/${name}`), { density: 72 * (128 / 15) })
-      .resize(128, 128)
-      .png()
-      .toBuffer()
-  ).toString("base64");
+
+const labelMark = async (mode) =>
+  (await sharp(launcher(mode)).resize(128, 128).png().toBuffer()).toString(
+    "base64",
+  );
 await writeFile(
   path("src/label-icon.json"),
-  `${JSON.stringify({ data: await labelMark("four-reverse.svg"), light: await labelMark("four.svg") }, null, 2)}\n`,
+  `${JSON.stringify({ data: await labelMark("snow"), light: await labelMark("ink") }, null, 2)}\n`,
 );
-
-await import("./generate-interface-icons.mjs");

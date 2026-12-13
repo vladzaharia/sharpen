@@ -1,31 +1,40 @@
-# Discord Activity art
+# Sharpen for Discord
 
-Upload-ready art for the Sharpen application in the Discord developer portal. Each PNG has its SVG source beside it.
+## App identity
 
-Under Activities > Art Assets:
+| Use                     | Asset                                          | Pixels      |
+| ----------------------- | ---------------------------------------------- | ----------- |
+| App icon and bot avatar | [Slot Cut](../icon-1024.png)                   | 1024 × 1024 |
+| Smaller icons           | [512](../icon-512.png), [128](../icon-128.png) | Square      |
+| Profile banner          | [The save](profile-banner.png)                 | 1360 × 480  |
 
-| Field         | File             | Format                                         | Shows                                                                                                   |
-| ------------- | ---------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Background    | `background.png` | 1024 × 576 PNG                                 | The dark arena, no text, clear centre for Discord's UI                                                  |
-| Cover Art     | `cover.png`      | 1024 × 576 PNG                                 | The arena lit, the Sharpen lockup, skaters on a goal play                                               |
-| Video Preview | `preview.mp4`    | 640 × 360 H.264, 9.9 s, no audio, under 0.5 MB | The rink lights up, a game card posts, teammates tap In, the lineup fills, skaters score, then the logo |
+## Activity shelf
 
-Under Rich Presence > Art Assets, upload with these asset keys:
+| Field         | Asset                              | Format                     |
+| ------------- | ---------------------------------- | -------------------------- |
+| Cover art     | [Goalie save](cover.png)           | 2048 × 1152 PNG            |
+| Background    | [Empty rink](background.png)       | 2048 × 1152 PNG            |
+| Video preview | [A sub takes the net](preview.mp4) | 640 × 360 MP4, 9.9 seconds |
 
-| Asset key    | File                      | Shows                                |
-| ------------ | ------------------------- | ------------------------------------ |
-| `gameday`    | `presence-gameday.png`    | The arena with a goal play           |
-| `lineup`     | `presence-lineup.png`     | A half rink with the lineup in place |
-| `sharpening` | `presence-sharpening.png` | A skate on the sharpening wheel      |
-| `general`    | `presence-general.png`    | The rink from above with the mark    |
+The [Activity shelf](https://docs.discord.com/developers/activities/development-guides/assets-and-metadata) can show the cover at 16∶9 or 13∶11. The preview follows Remy from a Discord invite through lineup publication in Rally to the save. The silent H.264 loop is under 1 MB.
 
-All presence art is 1024 × 576 PNG.
+## App directory
 
-## Rebuild
+[Discovery art](discovery.png) and the [media carousel](https://support-dev.discord.com/hc/en-us/articles/6378525413143-App-Directory-App-profile-pages) use 1920 × 1080 PNGs. This order follows a player, a captain and a sharpener.
 
-Needs `npm ci`, Playwright Chromium and `ffmpeg`.
+1. [Lu replies in Discord](gallery-reply.png)
+2. [Kim publishes the lineup with Remy in goal](gallery-lineup.png)
+3. [Jo’s sharpening receipt](gallery-sharpening.png)
 
-- Stills: `node scripts/activity-reel/build-art.mjs [cover|background|presence-gameday|...]` rewrites the SVG and PNG files here.
-- Video: `node scripts/create-activity-preview.mjs` renders `preview.mp4` and checks its size, length and format.
+## Rich presence
 
-The drawings live in `scripts/activity-reel/`.
+Each [presence image](https://docs.discord.com/developers/rich-presence/best-practices) is a 1024 × 1024 PNG.
+
+| Asset key    | Image                                      |
+| ------------ | ------------------------------------------ |
+| `gameday`    | [Goalie mask](presence-gameday.png)        |
+| `lineup`     | [Jersey](presence-lineup.png)              |
+| `sharpening` | [Skate and wheel](presence-sharpening.png) |
+| `general`    | [Puck](presence-general.png)               |
+
+The artwork uses fictional players. Each image has a matching SVG source in the repository.

@@ -1,126 +1,127 @@
-// Rebuilds assets/activity/preview.mp4 from the drawing sources in scripts/activity-reel/.
-// Needs ffmpeg and ffprobe on the path and Playwright's Chromium.
+// Rebuild the Discord preview. --review DIR writes both encodes there instead.
+// Requires ffmpeg, ffprobe and Playwright's Chromium. No external assets.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import os from "node:os";
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { chromium } from "playwright";
+import { ink, source } from "./activity-reel/arena.mjs";
+import { checkVideo } from "./activity-reel/check-video.mjs";
+import { draw, fps, frames } from "./activity-reel/reel-src.js";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-const reel = path.join(root, "scripts/activity-reel");
-const output = path.join(root, "assets/activity/preview.mp4");
-const { chromium } = createRequire(import.meta.url)("playwright");
-const fps = 30;
-const frameCount = 298;
+const {
+  values: { review },
+} = parseArgs({ options: { review: { type: "string" } } });
+const destination = review
+  ? path.resolve(review)
+  : fileURLToPath(new URL("../assets/activity", import.meta.url));
+const work = await mkdtemp(path.join(tmpdir(), "sharpen-reel-"));
+const width = 1920;
+const height = 1080;
 
-const reverse = await readFile(
-  path.join(root, "assets/brand/four-reverse.svg"),
-  "utf8",
-);
-const ds = [...reverse.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
-const bars = [
-  ...ds[0]
-    .split("Z")
-    .filter(Boolean)
-    .map((d) => `${d}Z`),
-  ds[1],
-];
-assert.equal(bars.length, 4, "expected four bars in the mark");
-const font = async (file) =>
-  (await readFile(path.join(root, "public/fonts", file))).toString("base64");
-const face = async (family, file) =>
-  `@font-face{font-family:"${family}";font-weight:100 900;font-display:block;src:url(data:font/woff2;base64,${await font(file)}) format("woff2")}`;
-const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Sharpen preview reel</title>
-<style>
-${await face("Big Shoulders", "big-shoulders-latin.woff2")}
-${await face("Public Sans", "public-sans-latin.woff2")}
-html,body{margin:0;background:#0F161C}
-svg{display:block;width:100vw;height:auto;max-height:100vh}
-</style></head>
-<body><svg id="reel" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 576"></svg>
-<script>
-${await readFile(path.join(reel, "lib.cjs"), "utf8")}
-Art.init(${JSON.stringify(bars)});
-${await readFile(path.join(reel, "reel-src.js"), "utf8")}
-</script></body></html>`;
+function face(family) {
+  const font = source(
+    `public/fonts/${family.toLowerCase()}-latin.woff2`,
+  ).toString("base64");
+  const stretch = family === "Archivo" ? "font-stretch:62% 125%;" : "";
+  return `@font-face{font-family:${family};font-weight:100 900;${stretch}src:url(data:font/woff2;base64,${font}) format("woff2")}`;
+}
 
-const scratch = await mkdtemp(path.join(os.tmpdir(), "sharpen-activity-reel-"));
-const browser = await chromium.launch();
-try {
-  const page = await browser.newPage({
-    viewport: { width: 1280, height: 720 },
-    deviceScaleFactor: 1,
-  });
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  await writeFile(path.join(scratch, "reel.html"), html);
-  await page.goto(
-    `${pathToFileURL(path.join(scratch, "reel.html")).href}?render`,
-  );
-  await page.evaluate(async () => {
-    await document.fonts.load('800 64px "Big Shoulders"');
-    await document.fonts.load('600 18px "Public Sans"');
-    await document.fonts.ready;
-  });
-  const period = await page.evaluate(() => window.REEL.T);
-  assert.ok(
-    Math.abs(period - frameCount / fps) < 1e-9,
-    `reel period ${period} does not match ${frameCount} frames`,
-  );
-  for (let index = 0; index < frameCount; index++) {
-    await page.evaluate((t) => window.frame(t), index / fps);
-    await page.screenshot({
-      path: path.join(scratch, `f${String(index).padStart(4, "0")}.png`),
-      clip: { x: 0, y: 0, width: 1280, height: 720 },
+async function render() {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({
+      viewport: { width, height },
+      deviceScaleFactor: 1,
     });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    await page.route("**/*", (route) => route.abort());
+    await page.setContent(`<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
+       ${face("Archivo")}${face("Inter")}
+       body{margin:0;background:${ink}}svg{display:block;width:100vw;height:100vh}
+       </style></head><body><svg id="stage" viewBox="0 0 1024 576" stroke-linejoin="round" stroke-linecap="round"></svg></body></html>`);
+    const loaded = await page.evaluate(async () => {
+      const fonts = await Promise.all(
+        ["820 64px Archivo", "600 48px Inter"].map((f) =>
+          document.fonts.load(f),
+        ),
+      );
+      await document.fonts.ready;
+      return fonts.map((f) => f.length);
+    });
+    assert.deepEqual(loaded, [1, 1]);
+    assert.equal(
+      draw(0),
+      draw(frames - 1),
+      "Loop seam must return to the invitation",
+    );
+    for (let i = 0; i < frames; ++i) {
+      await page.evaluate((scene) => {
+        document.querySelector("#stage").innerHTML = scene;
+      }, draw(i));
+      await page.screenshot({
+        path: path.join(work, `f${String(i).padStart(4, "0")}.png`),
+      });
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
   }
-  assert.deepEqual(errors, [], "the reel page raised errors");
+}
+
+async function encode(name, w, h, quality) {
+  const file = path.join(work, name);
   execFileSync(
     "ffmpeg",
     [
-      ...["-hide_banner", "-loglevel", "error", "-y"],
-      ...["-framerate", String(fps), "-i", path.join(scratch, "f%04d.png")],
-      ...["-vf", "scale=640:360:flags=lanczos,format=yuv420p"],
-      ...["-c:v", "libx264", "-preset", "slow", "-crf", "18"],
-      ...["-profile:v", "high", "-pix_fmt", "yuv420p"],
-      ...["-colorspace", "bt709", "-color_primaries", "bt709"],
-      ...["-color_trc", "bt709", "-movflags", "+faststart", "-an", output],
+      "-v",
+      "error",
+      "-framerate",
+      String(fps),
+      "-i",
+      path.join(work, "f%04d.png"),
+      "-vf",
+      `scale=${w}:${h}:flags=lanczos+accurate_rnd:out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv`,
+      "-an",
+      "-c:v",
+      "libx264",
+      "-threads",
+      "4",
+      "-profile:v",
+      "high",
+      "-preset",
+      "slow",
+      "-crf",
+      String(quality),
+      "-colorspace",
+      "bt709",
+      "-color_primaries",
+      "bt709",
+      "-color_trc",
+      "bt709",
+      "-movflags",
+      "+faststart",
+      file,
     ],
     { stdio: "inherit" },
   );
-} finally {
-  await browser.close();
-  await rm(scratch, { recursive: true, force: true });
+  const format = await checkVideo(file, w, h);
+  const output = path.join(destination, name);
+  await copyFile(file, output);
+  console.log(
+    `${output} · ${w}×${h} · ${format.duration}s · ${format.size} bytes`,
+  );
 }
 
-const details = JSON.parse(
-  execFileSync(
-    "ffprobe",
-    [
-      ...["-v", "error", "-show_entries"],
-      "stream=codec_name,width,height,pix_fmt,nb_frames:format=duration,size",
-      ...["-of", "json", output],
-    ],
-    { encoding: "utf8" },
-  ),
-);
-const [video] = details.streams;
-assert.equal(details.streams.length, 1, "preview must have no audio");
-assert.equal(video.codec_name, "h264");
-assert.equal(video.width, 640);
-assert.equal(video.height, 360);
-assert.equal(video.pix_fmt, "yuv420p");
-assert.equal(Number(video.nb_frames), frameCount);
-assert.ok(
-  Number(details.format.duration) > 9.9 && Number(details.format.duration) < 10,
-);
-assert.ok(
-  (await stat(output)).size < 500000,
-  "Preview must fit Discord's 0.5 MB limit",
-);
-console.log(
-  `Created ${output}: 640×360, ${details.format.duration} seconds, ${details.format.size} bytes`,
-);
+try {
+  await render();
+  await mkdir(destination, { recursive: true });
+  await encode("preview.mp4", 640, 360, 16);
+  if (review) await encode("master.mp4", width, height, 13);
+} finally {
+  await rm(work, { recursive: true, force: true });
+}

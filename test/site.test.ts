@@ -203,6 +203,9 @@ describe("the marketing page at /", () => {
       expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
       const html = await response.text();
       expect(html).toContain(title);
+      expect(html).toContain("/fonts/archivo-latin.woff2");
+      if (path !== "/motion/current")
+        expect(html).toMatch(/--font-jersey:\s*Archivo,/);
       expect(html.match(/<figure [^>]*data-scene="/g)).toHaveLength(scenes);
       expect(html).not.toContain("{{");
       if (path === "/motion/current")
