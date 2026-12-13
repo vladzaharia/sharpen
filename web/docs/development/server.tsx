@@ -3,6 +3,7 @@ import { ChevronRight, Download, Search } from "lucide-react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { type Article, groups, hasRootBookmark, type Sources } from "./catalog";
 import { previews as actions } from "./groups/actions-previews";
+import { previews as charts } from "./groups/charts-previews";
 import { previews as dates } from "./groups/dates-previews";
 import { previews as display } from "./groups/display-previews";
 import { previews as fields } from "./groups/fields-previews";
@@ -36,6 +37,7 @@ const galleries = {
   overlays,
   display,
   typography,
+  charts,
   hockey,
 };
 export const publicNames = Object.keys(ui);
