@@ -1,0 +1,130 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  .ui-choice-list {
+    min-inline-size: 0;
+    max-block-size: min(19rem, 60dvh);
+    padding: var(--space-xs);
+    background: var(--input);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    overflow: auto;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+  }
+  .ui-choice-list[aria-disabled="true"],
+  .ui-choice-list [aria-disabled="true"] {
+    opacity: 1;
+  }
+  .ui-choice-list[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+  .ui-choice-heading,
+  .ui-choice-empty,
+  .ui-mention-handle {
+    color: var(--muted);
+  }
+  .ui-choice-heading {
+    padding: var(--control-padding);
+    font-weight: var(--weight-strong);
+    font-size: var(--text-sm);
+  }
+  .ui-choice-row {
+    display: flex;
+    align-items: center;
+    gap: var(--control-gap);
+    min-block-size: var(--control-height);
+    padding: var(--control-padding);
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .ui-choice-row > span:last-of-type {
+    min-inline-size: 0;
+    flex: 1;
+  }
+  :where(.ui-choice-list) [aria-disabled="true"] > .ui-choice-row,
+  :where(fieldset):disabled .ui-choice-row {
+    color: var(--muted);
+    cursor: not-allowed;
+    opacity: 0.85;
+  }
+  :where(.ui-choice-list:focus-visible) [data-active] > .ui-choice-row {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .ui-choice-list
+    :is([aria-selected="true"], [aria-checked="true"], [aria-checked="mixed"])
+    > .ui-choice-row {
+    background: var(--selected);
+  }
+  .ui-choice-list
+    :is([aria-selected="true"], [aria-checked="true"], [aria-checked="mixed"])
+    > .ui-choice-row
+    > svg {
+    color: var(--accent-ink);
+  }
+  @media (hover: hover) {
+    .ui-choice-list :not([aria-disabled="true"]) > .ui-choice-row:hover {
+      background: var(--well);
+    }
+  }
+  .ui-choice-tags:empty {
+    display: none;
+  }
+  .ui-token-field,
+  .ui-transfer,
+  .ui-transfer-side,
+  .ui-cascade {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    gap: var(--space-sm);
+  }
+  .ui-transfer,
+  .ui-cascade {
+    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+    gap: var(--space);
+  }
+  .ui-transfer-side {
+    grid-template-rows: 1fr auto;
+  }
+  .ui-transfer-side .ui-choice-list,
+  .ui-transfer-side .ui-choice-empty {
+    block-size: min(calc(3 * var(--control-height) + 10px), 45dvh);
+  }
+  .ui-transfer-side .ui-choice-empty {
+    display: grid;
+    place-items: center;
+    background: var(--input);
+    border-radius: var(--radius-control);
+  }
+  .ui-tree fieldset {
+    padding-inline-start: min(16px, 5%);
+    border-inline-start: 1px solid var(--line);
+    margin-inline-start: min(10px, 3%);
+  }
+  .ui-tree .ui-choice-row:has(.ui-tree-toggle) {
+    padding-block: 0;
+    padding-inline-start: 0;
+  }
+  .ui-tree-toggle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--control-height);
+    min-block-size: var(--control-height);
+    align-self: stretch;
+  }
+  .ui-tree .ui-choice-row:has(.ui-tree-toggle) > span:last-child {
+    padding-block: var(--space-xs);
+  }
+  @media (forced-colors: active) {
+    :where(.ui-choice-list:focus-visible) [data-active] > .ui-choice-row {
+      outline-color: Highlight;
+    }
+    :where(.ui-choice-list) [aria-disabled="true"] > .ui-choice-row {
+      color: GrayText;
+      opacity: 1;
+    }
+  }
+}
