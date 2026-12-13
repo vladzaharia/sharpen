@@ -424,6 +424,13 @@
       var(--input) var(--chevron) no-repeat right 0.75rem center / 1rem;
     text-overflow: ellipsis;
   }
+  @media (forced-colors: active) {
+    :root[data-product] :where(select:not([multiple], [size])) {
+      appearance: auto;
+      background-image: none;
+      padding-inline-end: 0.5rem;
+    }
+  }
   :where(select) option {
     background: var(--surface);
     color: var(--ink);
@@ -2947,6 +2954,11 @@
     }
   }
   @media (forced-colors: active) {
+    /* The default SVG preserve-parent-color keeps an explicit silver
+       stroke on white. Follow the control's system ink, even when disabled. */
+    :root[data-product] :is(a, button) .lucide {
+      color: inherit;
+    }
     /* Keep only the mark on its paired ground. The surrounding link and
        focus ring still follow the person's contrast palette. */
     img[src^="/app-icons/"][src$="/snow.svg"] {

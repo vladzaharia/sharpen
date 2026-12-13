@@ -1117,6 +1117,33 @@ async function checkThemeAccess() {
     ["rgb(18, 54, 100)", "rgb(255, 255, 255)", true],
   );
   await page.screenshot({ path: `${output}/theme-team.png` });
+  if (engine === chromium) {
+    for (const colorScheme of ["light", "dark"]) {
+      await page.emulateMedia({ forcedColors: "active", colorScheme });
+      // An SVG with explicit silver ink can disappear on a white system surface.
+      for (const control of [
+        ".app-header .app-wordmark",
+        ".app-header .server-switch",
+        ".select-trigger",
+      ]) {
+        const icon = page.locator(`${control} .lucide`);
+        assert.ok(
+          await icon.evaluate(
+            (svg) =>
+              getComputedStyle(svg).stroke ===
+              getComputedStyle(svg.closest("a,button")).color,
+          ),
+          `${control} follows ${colorScheme} system colors`,
+        );
+      }
+      await themeFill(page, "ButtonFace");
+      await page.screenshot({
+        path: `${output}/theme-forced-${colorScheme}.png`,
+      });
+    }
+    await page.emulateMedia({ forcedColors: "none", colorScheme: "light" });
+    await themeFill(page, "#123664");
+  }
   await done.click();
   await chooser.waitFor({ state: "detached" });
   await page.reload();
