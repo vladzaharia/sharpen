@@ -164,14 +164,15 @@ export const searchTerms = new Map<string, string>(
   } satisfies Partial<Record<keyof typeof import("@sharpen/ui"), string>>),
 );
 
-// Readers may remember the example they tried or the file they copied
-// before they know which controls implement it.
+// Search example names and filenames within SharpenUI. In the general Guide,
+// "goalie" should find player tasks without surfacing VisuallyHidden.
+export const directoryTerms = new Map(searchTerms);
 for (const { examples } of articles) {
   for (const example of examples) {
     // Link to one primary control so Enter takes the reader straight to it.
     const [name] = names(example);
     if (!name) continue;
     const terms = [searchTerms.get(name), example.title, example.file];
-    searchTerms.set(name, terms.filter(Boolean).join(",").toLowerCase());
+    directoryTerms.set(name, terms.filter(Boolean).join(",").toLowerCase());
   }
 }
