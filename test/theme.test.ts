@@ -18,7 +18,7 @@ describe("product colors", () => {
       ["player", "#55c8ff"],
       ["gameday", "#ed6771"],
       ["sharpening", "#36e496"],
-      ["dashboard", "#ffd335"],
+      ["dashboard", "#c9fa3d"],
     ] as const) {
       expect(themeColor(app, "app")).toBe(color);
       expect(themeColor(app, "team")).toBe(color);

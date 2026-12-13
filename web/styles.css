@@ -1054,6 +1054,9 @@
     line-height: var(--leading-tight);
     white-space: nowrap;
   }
+  .app-switcher .app-wordmark > strong {
+    margin-inline-end: var(--space-sm);
+  }
   .app-wordmark > svg {
     color: var(--silver);
   }
