@@ -1,17 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
-  type LinkComponentProps,
+  useLocation,
+  useRouter,
   useSearch,
 } from "@tanstack/react-router";
+import { ChevronDown, ChevronLeft, CircleUserRound } from "lucide-react";
 import {
-  ChevronDown,
-  ChevronLeft,
-  CircleUserRound,
-  LayoutGrid,
-} from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
-import { MY_APPS, MY_PROFILE } from "../../src/copy";
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { MY_PROFILE } from "../../src/copy";
 import {
   APP_NAMES,
   type AppId,
@@ -20,9 +24,17 @@ import {
 import { Crest, clubCrest, JerseyDisc } from "../brand";
 import { appHref, appsQuery, embedded, type Server } from "../client";
 import { useOwnProfilePath } from "../own-profile";
-import { Pending, Sheet } from "../ui";
-import { scopedSearch, useWorkspace } from "../workspace";
-import { ServerChoice } from "./server-choice";
+import { accessLost } from "../query-client";
+import { Empty, Failure, Pending, Sheet } from "../ui";
+import {
+  MembershipActions,
+  scopedSearch,
+  useMembershipRefresh,
+  useWorkspace,
+} from "../workspace";
+import { ChoiceDialog } from "./choice-dialog";
+import { AppLinks, MyAppsLink, plainClick, useAppDirectory } from "./directory";
+import { ServerChoice, ServerLabel } from "./server-choice";
 
 export type GameBack = {
   to: "/apps/gameday";
@@ -34,7 +46,11 @@ export type HeaderTeam = {
   color?: string | null;
 };
 type Interface = AppId | "launcher";
-type Destination = Pick<LinkComponentProps<"a">, "to" | "search">;
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    appChooser?: "apps" | "server";
+  }
+}
 
 // A header can also have navigation while a screen has its own action dock.
 // One hidden bar or side rail must never reset the other bar's clearance.
@@ -217,62 +233,131 @@ export function AppPending({ app }: { app: AppId }) {
   );
 }
 
-function AppSwitcher({
+const SWITCH_APPS = "Switch apps";
+
+function AppChooser({
   app,
-  home,
-  available,
-  onSwitch,
+  anchor,
+  serverOpen,
+  chooseServer,
+  dismiss,
 }: {
-  app: Interface;
-  home?: Destination;
-  available: boolean;
-  onSwitch?: () => void;
+  app: AppId;
+  anchor: RefObject<HTMLAnchorElement | null>;
+  serverOpen: boolean;
+  chooseServer: () => void;
+  dismiss: () => void;
 }) {
+  const { guild, server } = useWorkspace();
+  const [selected, setSelected] = useState(guild);
+  const { clubs, list, error } = useAppDirectory();
+  const club = clubs.find(({ guildId }) => guildId === selected);
+  const retry = useMembershipRefresh("apps", !!list && !club);
+  const fallback = !list && !accessLost(error) && server && selected === guild;
+  const canSwitch = clubs.length > (club ? 1 : 0);
+  useEffect(() => {
+    // If the open server list is revoked, retire its history entry as well.
+    if (serverOpen && !canSwitch && (error || list)) dismiss();
+  }, [serverOpen, canSwitch, error, list, dismiss]);
+  return (
+    <ChoiceDialog
+      title={SWITCH_APPS}
+      anchor={anchor}
+      onClose={dismiss}
+      focusKey={
+        error || (list && !club) ? "retry" : club ? selected : "pending"
+      }
+      heading={
+        clubs.length ? (
+          <ServerChoice
+            selected={club}
+            servers={clubs}
+            onChange={setSelected}
+            chooser={{
+              anchor,
+              open: serverOpen,
+              show: chooseServer,
+              close: dismiss,
+            }}
+          />
+        ) : fallback ? (
+          <ServerLabel
+            server={{ name: server.name, icon: server.icon ?? null }}
+          />
+        ) : (
+          <h1>{SWITCH_APPS}</h1>
+        )
+      }
+    >
+      {error ? (
+        <Failure error={error} action={<MembershipActions retry={retry} />} />
+      ) : !list ? (
+        <Pending />
+      ) : !club ? (
+        <Empty action={<MembershipActions retry={retry} />}>
+          Server unavailable.
+        </Empty>
+      ) : (
+        <AppLinks
+          club={club}
+          current={selected === guild ? app : undefined}
+          dismiss={dismiss}
+        />
+      )}
+      <MyAppsLink guild={selected} chooser />
+    </ChoiceDialog>
+  );
+}
+
+function AppSwitcher({ app }: { app: AppId }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const name = appName(app);
-  const mark = <AppMark app={app} />;
-  const label = home ? MY_APPS : `${name}, ${MY_APPS}`;
-  const caret = <ChevronDown size={15} aria-hidden />;
-  const appsLink = (
-    <Link
-      className={home ? "app-switch" : "app-wordmark"}
-      aria-label={label}
-      title={MY_APPS}
-      to="/apps"
-      search={scopedSearch(search, guild, { from: "app" })}
-    >
-      {!home && mark}
-      {caret}
-    </Link>
-  );
+  const anchor = useRef<HTMLAnchorElement>(null);
+  const router = useRouter();
+  const dismiss = useCallback(() => router.history.back(), [router]);
+  const layer = useLocation({
+    select: (location) => location.state.appChooser,
+  });
+  // Leave the task URL and its filters untouched. Back dismisses one chooser at a time.
+  const show = (next: "apps" | "server") =>
+    void router.navigate({
+      to: ".",
+      search: true,
+      hash: true,
+      state: (state) => ({ ...state, appChooser: next }),
+      resetScroll: false,
+      hashScrollIntoView: false,
+    });
   return (
     <div className="app-switcher">
-      {home && (
-        <Link
-          className="utility-brand app-wordmark"
-          aria-label={name}
-          {...home}
-        >
-          {mark}
-        </Link>
-      )}
-      {onSwitch ? (
-        <button
-          type="button"
-          className={home ? "app-switch" : "app-wordmark"}
-          aria-label={label}
-          title={MY_APPS}
-          aria-haspopup="dialog"
-          onClick={onSwitch}
-        >
-          {!home && mark}
-          {caret}
-        </button>
-      ) : available ? (
-        appsLink
-      ) : (
-        !home && <span className="app-wordmark">{mark}</span>
+      <Link
+        ref={anchor}
+        className="app-wordmark"
+        aria-label={`${appName(app)}, ${SWITCH_APPS}`}
+        title={SWITCH_APPS}
+        aria-haspopup="dialog"
+        aria-expanded={!!layer}
+        to="/apps"
+        search={scopedSearch(search, guild, { from: "app" })}
+        preload={false}
+        onClick={(event) => {
+          if (!plainClick(event)) return;
+          event.preventDefault();
+          show("apps");
+        }}
+      >
+        <AppMark app={app} />
+        <ChevronDown size={15} aria-hidden />
+      </Link>
+      {layer && (
+        <AppChooser
+          key={guild}
+          app={app}
+          anchor={anchor}
+          serverOpen={layer === "server"}
+          chooseServer={() => show("server")}
+          dismiss={dismiss}
+        />
       )}
     </div>
   );
@@ -285,8 +370,6 @@ export function AppHeader({
   back,
   children,
   utility,
-  home,
-  onSwitch,
   nav,
   context,
   identity,
@@ -297,8 +380,6 @@ export function AppHeader({
   back?: GameBack;
   children?: ReactNode;
   utility?: boolean;
-  home?: Destination;
-  onSwitch?: () => void;
   nav?: ReactNode;
   context?: ReactNode;
   identity?: ReactNode;
@@ -317,8 +398,6 @@ export function AppHeader({
   const team = selected ?? (teams?.length === 1 ? teams[0] : undefined);
   const title = team?.name ?? (teams && teams.length > 1 ? "Home" : fallback);
   const Heading = utility ? "span" : "h1";
-  // Even a single app can have multiple servers and an account page.
-  const switchable = app !== "launcher";
   return (
     <header
       className={utility ? "app-header utility" : "app-header"}
@@ -334,12 +413,13 @@ export function AppHeader({
           <ChevronLeft size={20} aria-hidden />
         </Link>
       )}
-      <AppSwitcher
-        app={app}
-        home={home}
-        available={switchable}
-        onSwitch={onSwitch}
-      />
+      {app === "launcher" ? (
+        <span className="app-wordmark">
+          <AppMark app={app} />
+        </span>
+      ) : (
+        <AppSwitcher app={app} />
+      )}
       {nav}
       {context !== undefined ? (
         context && <div className="app-context">{context}</div>
@@ -381,27 +461,13 @@ export function AppSheetTitle({ app, title }: { app: AppId; title: string }) {
   return (
     <div className="app-sheet-title">
       <img
-        src={interfaceMarkPath(app)}
+        src={interfaceMarkPath(app, "snow")}
         width="28"
         height="28"
         alt={APP_NAMES[app]}
       />
       <strong>{title}</strong>
     </div>
-  );
-}
-
-function MyAppsLink() {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  return (
-    <Link
-      className="button button--secondary"
-      to="/apps"
-      search={scopedSearch(search, guild, { from: "app" })}
-    >
-      <LayoutGrid size={17} aria-hidden /> {MY_APPS}
-    </Link>
   );
 }
 
@@ -423,6 +489,7 @@ export function AppShell({
   options?: { title: string; onClose: () => void; children: ReactNode };
   children?: ReactNode;
 }) {
+  const { guild } = useWorkspace();
   return (
     <main className="app" id="main" data-app={app} aria-label={label}>
       {app !== "launcher" && (
@@ -448,7 +515,7 @@ export function AppShell({
           }
         >
           {options.children}
-          <MyAppsLink />
+          <MyAppsLink guild={guild} />
         </Sheet>
       )}
     </main>

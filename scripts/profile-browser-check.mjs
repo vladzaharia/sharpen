@@ -5382,8 +5382,10 @@ try {
     await page
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
-    // My apps alone fits the header: no Menu, and no Team or Dashboard links.
-    await header.getByRole("link", { name: "My apps", exact: true }).waitFor();
+    // Captains switch apps from the wordmark, with no administration menu.
+    await header
+      .getByRole("link", { name: "Stride, Switch apps", exact: true })
+      .waitFor();
     assert.equal(await header.getByRole("button", { name: "Menu" }).count(), 0);
     for (const name of ["Games", "Players", "Blue Team", "Dashboard"])
       assert.equal(

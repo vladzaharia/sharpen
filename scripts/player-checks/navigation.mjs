@@ -350,7 +350,7 @@ export default async function ({ browser, origin, output }) {
       );
     }
     const launch = header.getByRole("link", {
-      name: "Stride, My apps",
+      name: "Stride, Switch apps",
       exact: true,
     });
     const rules = header.getByRole("link", { name: "Rules" });
@@ -428,6 +428,8 @@ export default async function ({ browser, origin, output }) {
       );
       await launch.focus();
       await page.keyboard.press("Enter");
+      const chooser = page.getByRole("dialog", { name: "Switch apps" });
+      await chooser.getByRole("link", { name: "My apps", exact: true }).click();
       await page.waitForURL(
         (u) =>
           u.pathname === "/apps" &&

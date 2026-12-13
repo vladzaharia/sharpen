@@ -199,7 +199,7 @@ export async function run(h, size) {
     await t.page.getByText(text).waitFor();
     assert.equal(
       await t.page
-        .getByRole("link", { name: "Rally, My apps", exact: true })
+        .getByRole("link", { name: "Rally, Switch apps", exact: true })
         .count(),
       1,
     );

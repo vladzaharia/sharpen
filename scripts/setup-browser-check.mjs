@@ -586,7 +586,10 @@ try {
       await page.waitForURL(dashboard);
       await heading("Overview");
       assert.equal(
-        await page.locator(".utility-brand").evaluate((link) => link.href),
+        await page
+          .getByRole("navigation", { name: "Dashboard" })
+          .getByRole("link", { name: "Overview", exact: true })
+          .evaluate((link) => link.href),
         dashboard,
       );
       await page.goto(`${origin}/setup?guild=${guild}`);

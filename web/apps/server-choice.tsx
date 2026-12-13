@@ -1,12 +1,16 @@
 import { Check, ChevronsUpDown } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import type { AppServer } from "../../src/apps";
 import { Crest } from "../brand";
-import { Sheet } from "../ui";
+import { ChoiceDialog } from "./choice-dialog";
 
 type Server = Pick<AppServer, "guildId" | "name" | "icon" | "identity">;
 
-function ServerLabel({ server }: { server: Server }) {
+export function ServerLabel({
+  server,
+}: {
+  server: Pick<Server, "name" | "icon">;
+}) {
   return (
     <span className="server-current" title={server.name}>
       <Crest
@@ -25,16 +29,24 @@ export function ServerChoice({
   label,
   teamName,
   onChange,
+  chooser,
 }: {
   servers: readonly Server[];
   selected?: Server;
   label?: ReactNode;
   teamName?: string;
   onChange: (id: string) => void;
+  chooser?: {
+    anchor: RefObject<HTMLElement | null>;
+    open: boolean;
+    show: () => void;
+    close: () => void;
+  };
 }) {
-  const [open, setOpen] = useState(false);
-  const choices = useRef<HTMLUListElement>(null);
-  const current = useRef<HTMLButtonElement>(null);
+  const [visible, setVisible] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const open = chooser?.open ?? visible;
+  const close = chooser?.close ?? (() => setVisible(false));
   if (!servers.length) return null;
   const activeServer = servers.find(
     ({ guildId }) => guildId === selected?.guildId,
@@ -46,11 +58,16 @@ export function ServerChoice({
   return (
     <>
       <button
+        ref={button}
         className="server-switch"
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          if (chooser) chooser.show();
+          else setVisible(true);
+        }}
       >
         {activeServer && (
           <span className="sr-only">
@@ -64,13 +81,14 @@ export function ServerChoice({
         <ChevronsUpDown size={16} aria-hidden />
       </button>
       {open && (
-        <Sheet
+        <ChoiceDialog
           title="Switch server"
-          onClose={() => setOpen(false)}
-          initialFocus={current}
+          anchor={chooser?.anchor ?? button}
+          end={!chooser}
+          onClose={close}
         >
-          <ul className="server-choices" ref={choices}>
-            {servers.map((server, i) => {
+          <ul className="server-choices">
+            {servers.map((server) => {
               const active = server.guildId === activeServer?.guildId;
               const identity = server.identity;
               return (
@@ -78,26 +96,9 @@ export function ServerChoice({
                   <button
                     type="button"
                     aria-pressed={active}
-                    ref={
-                      active || (!activeServer && i === 0) ? current : undefined
-                    }
                     onClick={() => {
-                      setOpen(false);
+                      close();
                       if (!active) onChange(server.guildId);
-                    }}
-                    onKeyDown={(event) => {
-                      const count = servers.length;
-                      const index = {
-                        Home: 0,
-                        End: count - 1,
-                        ArrowUp: (i + count - 1) % count,
-                        ArrowDown: (i + 1) % count,
-                      }[event.key];
-                      if (index === undefined) return;
-                      event.preventDefault();
-                      choices.current
-                        ?.querySelectorAll("button")
-                        [index]?.focus();
                     }}
                   >
                     <Crest
@@ -120,7 +121,7 @@ export function ServerChoice({
               );
             })}
           </ul>
-        </Sheet>
+        </ChoiceDialog>
       )}
     </>
   );

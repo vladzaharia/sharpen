@@ -80,15 +80,22 @@ try {
     await page.route(`${origin}/api/apps`, (route) =>
       route.fulfill({
         json: {
-          apps: [
-            {
-              id: "dashboard",
-              servers: ["100000000000000002", "100000000000000009"].map(
-                (guildId) => ({ guildId, teams: [headerTeam] }),
-              ),
-            },
-            { id: "player" },
-          ],
+          apps: ["player", "dashboard"].map((id) => ({
+            id,
+            name: APP_NAMES[id],
+            route: id === "player" ? "/apps/player" : "/dashboard",
+            embedded: "browser",
+            servers: ["100000000000000002", "100000000000000009"].map(
+              (guildId, i) => ({
+                guildId,
+                name: i === 0 ? "North Shore" : "Harbor Hockey",
+                icon: i === 0 ? null : serverIcon,
+                context: "",
+                teams: [headerTeam],
+                today: false,
+              }),
+            ),
+          })),
         },
       }),
     );
@@ -535,21 +542,28 @@ try {
       "one current tab",
     );
     assert.equal(
-      await page.getByRole("link", { name: "My apps", exact: true }).count(),
+      await page
+        .getByRole("link", { name: "Front Office, Switch apps", exact: true })
+        .count(),
       1,
     );
     const account = page.getByRole("link", { name: "Account", exact: true });
     const url = new URL(await account.getAttribute("href"), origin);
     assert.equal(url.pathname, "/signin");
     assert.equal(url.searchParams.get("guild"), "100000000000000002");
-    // Team-aware pages keep the selection in the address and the brand link.
+    // Team-aware pages retain the selection when resuming work or opening Overview.
     await teamControl.click();
     for (const team of ["All teams", "Ice Owls", "Night Owls"])
       await page.getByRole("option", { name: team, exact: true }).waitFor();
     await page.getByRole("option", { name: "Night Owls", exact: true }).click();
     await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-    await page.locator("a.utility-brand").click();
-    await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+    await page.getByRole("link", { name: "Front Office, Switch apps" }).click();
+    const chooser = page.getByRole("dialog", { name: "Switch apps" });
+    await chooser
+      .getByRole("link", { name: "Front Office", exact: true })
+      .click();
+    await chooser.waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).searchParams.get("team"), "t2");
     await navigation("Overview");
     await page.waitForURL((url) => url.searchParams.get("team") === "t2");
     await navigation("Sessions");
@@ -557,7 +571,7 @@ try {
       (url) => url.pathname === "/sessions" && !url.searchParams.has("team"),
     );
     assert.equal(await teamControl.count(), 0, "Sessions is server-wide");
-    await page.locator("a.utility-brand").click();
+    await navigation("Overview");
     await page.waitForURL((url) => url.pathname === "/dashboard");
     await teamControl.click();
     await page.getByRole("option", { name: "Night Owls", exact: true }).click();

@@ -1,0 +1,142 @@
+import { X } from "lucide-react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import { createPortal } from "react-dom";
+import { IconButton } from "../ui";
+
+/** App and server choices share a native sheet and an anchored position on wide screens. */
+export function ChoiceDialog({
+  title,
+  heading,
+  anchor,
+  end,
+  onClose,
+  children,
+  focusKey,
+}: {
+  title: string;
+  heading?: ReactNode;
+  anchor: RefObject<HTMLElement | null>;
+  end?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+  focusKey?: string;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const dismiss = useEffectEvent(onClose);
+  useLayoutEffect(() => {
+    const panel = dialog.current;
+    const trigger = anchor.current;
+    if (!panel || !trigger) return;
+    const place = () => {
+      const bounds = trigger.getBoundingClientRect();
+      panel.style.setProperty("--trigger-start", `${bounds.left}px`);
+      panel.style.setProperty("--trigger-end", `${bounds.right}px`);
+      panel.style.setProperty("--trigger-bottom", `${bounds.bottom}px`);
+    };
+    place();
+    window.addEventListener("resize", place);
+    const size = new ResizeObserver(place);
+    size.observe(trigger);
+    // Safari does not focus a button on pointer activation. Set the native return target.
+    trigger.focus({ preventScroll: true });
+    panel.showModal();
+    // Older WebKit lacks closedby. Neither the panel padding nor a drag ending outside dismisses.
+    const outside = (event: PointerEvent) => {
+      const box = panel.getBoundingClientRect();
+      return (
+        event.clientX < box.left ||
+        event.clientX > box.right ||
+        event.clientY < box.top ||
+        event.clientY > box.bottom
+      );
+    };
+    let pressed = false;
+    const start = (event: PointerEvent) => {
+      pressed = outside(event);
+    };
+    const finish = (event: PointerEvent) => {
+      if (pressed && outside(event)) dismiss();
+    };
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      panel.addEventListener("pointerdown", start);
+      panel.addEventListener("pointerup", finish);
+    }
+    return () => {
+      size.disconnect();
+      window.removeEventListener("resize", place);
+      panel.removeEventListener("pointerdown", start);
+      panel.removeEventListener("pointerup", finish);
+      panel.close();
+    };
+  }, [anchor]);
+  // An async list may replace Loading or Retry. Respect focus moved to the footer.
+  useLayoutEffect(() => {
+    const panel = dialog.current;
+    if (
+      !panel ||
+      focusKey === "pending" ||
+      panel.querySelector(".choice-home:focus")
+    )
+      return;
+    const selected = panel.querySelector<HTMLElement>(
+      '[aria-current], [aria-pressed="true"]',
+    );
+    const first = panel.querySelector<HTMLElement>(
+      "li a, li button, .failure button, .empty button",
+    );
+    (selected ?? first)?.focus();
+  }, [focusKey]);
+  return createPortal(
+    <dialog
+      ref={dialog}
+      className="choice-dialog"
+      data-align={end ? "end" : "start"}
+      aria-label={title}
+      closedby="any"
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        onClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+          return;
+        const rows = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>("li a, li button"),
+        );
+        const index = rows.indexOf(event.target as HTMLElement);
+        if (index < 0) return;
+        const count = rows.length;
+        const next = {
+          Home: 0,
+          End: count - 1,
+          ArrowUp: (index + count - 1) % count,
+          ArrowDown: (index + 1) % count,
+        }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        rows[next]?.focus();
+      }}
+    >
+      <header className="choice-heading">
+        {heading ?? <h1>{title}</h1>}
+        <IconButton
+          type="button"
+          label="Close"
+          variant="quiet"
+          onClick={onClose}
+        >
+          <X size={19} aria-hidden />
+        </IconButton>
+      </header>
+      {children}
+    </dialog>,
+    document.body,
+  );
+}
