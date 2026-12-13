@@ -13,7 +13,7 @@ import { escapeMarkdown, richMessage } from "../discord-layout";
 import { jerseyEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { AllowedMentions, Message, MessageRows } from "../protocol";
-import { type CardGame, GAME_SQL, gameName } from "./card";
+import { type CardGame, GAME_SQL, gameExtrasRows, gameName } from "./card";
 import {
   applyGamedayOp,
   type GamedayCaller,
@@ -452,7 +452,7 @@ export function finalCard(core: Core, game: CardGame): Message | null {
   return richMessage(
     gameName(full),
     [head, ...(tail ? [tail] : [])],
-    finishedRow(withSheet(sql, full.id)),
+    [...finishedRow(withSheet(sql, full.id)), ...gameExtrasRows(core, full.id)],
     [],
     GREEN,
   );

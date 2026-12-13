@@ -51,7 +51,7 @@ import {
   privateMessage,
   privateReply,
 } from "../discord-ui";
-import { componentEmoji, textEmoji } from "../emojis";
+import { componentEmoji, jerseyEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE, zoneName } from "../zones";
@@ -68,6 +68,7 @@ import {
   type CardGame,
   calledOffStatus,
   GAME_SQL,
+  gameExtrasRows,
   gameName,
   lineupLines,
   lineupState,
@@ -259,7 +260,7 @@ function names(sql: Sql, ids: string[]) {
       account,
       label: person?.name ?? "Player",
       mark: [
-        person?.number ?? "",
+        jerseyEmoji(person?.number ?? ""),
         rowName(person?.name ?? "Player"),
         !account ? "(no Discord)" : "",
         account && accounts.get(id) ? `${textEmoji("dm_blocked")} no DMs` : "",
@@ -387,7 +388,10 @@ function answersTab(
 
   const started = gameSeasonStarted(sql, game.id);
   if (open && !started) lines.push(SEASON_NOT_STARTED);
-  const out: MessageRows = [tabs(core, game.id, "answers")];
+  const out: MessageRows = [
+    tabs(core, game.id, "answers"),
+    ...gameExtrasRows(core, game.id),
+  ];
   const reachable = reachableFor(context, game);
   const last = lastNudges(sql, game.id);
   const ready = (id: string) => !last.has(id);
@@ -593,7 +597,10 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     lines,
     keepOrder([
       ...(captainSeat(context, game.team_id)
-        ? [tabs(context.core, game.id, "game")]
+        ? [
+            tabs(context.core, game.id, "game"),
+            ...gameExtrasRows(context.core, game.id),
+          ]
         : []),
       ...(captainSeat(context, game.team_id) && game.status === "scheduled"
         ? [
@@ -1273,6 +1280,7 @@ function afterTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
   ];
   const out: MessageRows = [
     tabs(context.core, game.id, "after"),
+    ...gameExtrasRows(context.core, game.id),
     ...(actions.length ? [{ type: 1 as const, components: actions }] : []),
   ];
   if (choices.length)
@@ -1803,6 +1811,9 @@ function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
     title,
     [status],
     keepOrder([
+      ...(!confirm && captainSeat(context, game.team_id)
+        ? gameExtrasRows(context.core, game.id)
+        : []),
       {
         type: 1,
         components: confirm
