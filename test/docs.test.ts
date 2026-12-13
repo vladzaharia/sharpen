@@ -260,6 +260,13 @@ describe("the guides under /docs", () => {
     }
   });
 
+  it("ships interactive menu styles only with examples that use them", () => {
+    const base = "/docs/development/sharpen-ui";
+    expect(pages[`${base}/navigation`]).toContain(".row-menu-popup");
+    expect(pages[base]).not.toContain(".row-menu-popup");
+    expect(pages["/docs/kit"]).not.toContain(".row-menu-popup");
+  });
+
   it("links the component index, grouped examples and typed references", () => {
     const guide = "/docs/development/sharpen-ui";
     const index = pages[guide] ?? "";

@@ -30,10 +30,8 @@ const fonts = [
 
 /** The apps own the document. Consumers explicitly opt their page into the
  * same cascade, including overlays portalled to body. Keep specificity intact. */
-function distributionStyles() {
-  const css = ["styles.css", ...groupStyles]
-    .map((name) => readFileSync(join(source, "src", name), "utf8"))
-    .join("\n");
+function scopedStyles(name) {
+  const css = readFileSync(join(source, "src", name), "utf8");
   const sheet = postcss.parse(css.replaceAll('url("/fonts/', 'url("./fonts/'));
   const scope = ":where([data-sharpen-ui])";
   sheet.walkRules((rule) => {
@@ -44,11 +42,27 @@ function distributionStyles() {
         : `${scope} ${selector}`,
     );
   });
-  // Keep the app's layer order private to the library.
-  return `@layer sharpen-ui {\n${sheet.toString()}}\n`;
+  return sheet.toString();
 }
 
-async function compile(input) {
+// One stylesheet for consumers. In the Guide a page can omit whole groups
+// while preserving the exact rule order and scope of the installed file.
+function distributionStyles() {
+  const foundation = scopedStyles("styles.css");
+  const parts = groupStyles.map((name) => ({
+    key: name.slice(0, -4),
+    css: scopedStyles(name),
+  }));
+  return (used) => {
+    const rules = [foundation];
+    for (const { key, css } of parts) {
+      if (!used || used.has(key)) rules.push(css);
+    }
+    return `@layer sharpen-ui {\n${rules.join("\n")}}\n`;
+  };
+}
+
+async function compile(input, css) {
   mkdirSync(join(input, "fonts"), { recursive: true });
   execFileSync(
     join(root, "node_modules/.bin/tsc"),
@@ -58,7 +72,7 @@ async function compile(input) {
   copyFileSync(join(source, "package.json"), join(input, "package.json"));
   for (const file of fonts)
     copyFileSync(join(root, "public/fonts", file), join(input, "fonts", file));
-  writeFileSync(join(input, "styles.css"), distributionStyles());
+  writeFileSync(join(input, "styles.css"), css);
   writeFileSync(join(input, "styles.css.d.ts"), "export {};\n");
   copyFileSync(join(source, "AGENTS.md"), join(input, "AGENTS.md"));
   const { llms } = await import("../packages/ui/llms.mjs");
@@ -81,7 +95,8 @@ async function pack() {
       renameSync(temporary, sheet);
     }
     const input = join(stage, "input");
-    await compile(input);
+    const stylesFor = distributionStyles();
+    await compile(input, stylesFor());
     const [packed] = JSON.parse(
       execFileSync(
         "npm",
@@ -124,11 +139,18 @@ async function pack() {
       );
     }
     const directory = join(folder, installation);
+    const css = readFileSync(join(directory, "styles.css"), "utf8");
+    assert.equal(
+      stylesFor(),
+      css,
+      "Guide styles must match the installed package",
+    );
     return {
       directory,
       archive: join(folder, filename),
       version,
-      css: readFileSync(join(directory, "styles.css"), "utf8"),
+      css,
+      stylesFor,
     };
   } finally {
     rmSync(stage, { recursive: true, force: true });

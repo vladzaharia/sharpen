@@ -139,11 +139,26 @@ async function client(options, ui, key) {
     },
     alias: { "@sharpen/ui": ui.directory },
     write: false,
+    metafile: true,
     minify: true,
     format: "iife",
     legalComments: "inline",
   });
-  return browser.outputFiles[0].contents;
+  // Follow the packed barrels into the actual browser bundle. A group can
+  // appear on another page, for example a table in a hockey example.
+  const { inputs, outputs } = browser.metafile;
+  const [{ inputs: included }] = Object.values(outputs);
+  const used = new Set([key]);
+  for (const [file, entry] of Object.entries(inputs)) {
+    const match = /\/@sharpen\/ui\/dist\/([a-z-]+)\.js$/.exec(file);
+    if (!match || !groups.some((group) => group.key === match[1])) continue;
+    if (
+      included[file]?.bytesInOutput ||
+      entry.imports.some(({ path }) => included[path]?.bytesInOutput)
+    )
+      used.add(match[1]);
+  }
+  return { code: browser.outputFiles[0].contents, styles: ui.stylesFor(used) };
 }
 
 // A table can be demonstrated in a hockey example while belonging to Layout.
@@ -280,7 +295,8 @@ export async function buildDevelopment(ui) {
           bookmarks: key === "setup" ? movedBookmarks() : "",
           body: render(article, ui.version, resources, paths, sources, links),
           css,
-          script: publish(directory, scripts[i]),
+          styles: scripts[i].styles,
+          script: publish(directory, scripts[i].code),
           markdown: resources.examples,
         };
       }),
