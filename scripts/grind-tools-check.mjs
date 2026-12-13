@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { publicUrl } from "../src/hosts.ts";
+import { checkGrindReports } from "./grind-reports-check.mjs";
 import { checkGrindStock } from "./grind-stock-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
@@ -41,6 +42,7 @@ export async function checkGrindTools(browser, origin, fixture) {
   let failure;
   let result;
   let onAction;
+  let dashboardReads = 0;
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const target = new URL(request.url());
@@ -67,7 +69,29 @@ export async function checkGrindTools(browser, origin, fixture) {
           now,
           timeZone: dashboard.settings.timeZone,
         });
+      case "/api/settings":
+        if (!grants.operator || request.method() !== "GET") {
+          failures.push("Unauthorized settings read");
+          return route.abort();
+        }
+        return respond({
+          scope: "posts",
+          access: {
+            tier: "sharpener",
+            sharpener: true,
+            organizer: grants.scheduler,
+            manager: false,
+            administrator: false,
+          },
+          enabledModules: ["sharpening"],
+          settings: { timeZone: dashboard.settings.timeZone },
+          actor: dashboard.actor,
+          channels: [],
+          panels: [],
+          csrf: dashboard.csrf,
+        });
       case "/api/dashboard":
+        dashboardReads++;
         return respond(
           target.searchParams.get("guild") === other
             ? { ...dashboard, sessions: [] }
@@ -371,6 +395,19 @@ export async function checkGrindTools(browser, origin, fixture) {
       action(handler) {
         onAction = handler;
       },
+    });
+    await checkGrindReports({
+      page,
+      origin,
+      guild,
+      url,
+      by,
+      dashboard,
+      permissions(update) {
+        Object.assign(grants, update);
+        for (const server of servers) Object.assign(server, update);
+      },
+      reads: () => dashboardReads,
     });
     assert.deepEqual(failures, []);
   } finally {

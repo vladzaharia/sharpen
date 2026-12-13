@@ -257,16 +257,37 @@ export function Overview() {
 }
 
 export function Reports() {
+  const scope = useWorkspace();
+  const search = useSearch({ strict: false });
+  const office = useLocation({
+    select: (location) => location.pathname === "/sessions",
+  });
+  const denied = (
+    <Empty
+      action={
+        office &&
+        scope.scheduler && (
+          <Link
+            className="button"
+            to="/sessions"
+            search={scopedSearch(search, scope.guild)}
+          >
+            Sessions
+          </Link>
+        )
+      }
+    >
+      Sharpening access required.
+    </Empty>
+  );
+  if (!scope.operator || !moduleOn(scope, "sharpening")) return denied;
   return (
     <DashboardContent>
       {(data) =>
-        data.schedulingOnly ? (
-          <Empty>Sharpening access required.</Empty>
+        data.schedulingOnly || !moduleOn(data, "sharpening") ? (
+          denied
         ) : (
-          <>
-            <PageHeading title="Reports" />
-            <SharpeningReports data={data} standalone />
-          </>
+          <SharpeningReports data={data} standalone />
         )
       }
     </DashboardContent>
@@ -282,8 +303,21 @@ function SharpeningReports({
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const [byPerson, setByPerson] = useState(false);
-  const hollows = data.hollows.filter((h) => h.enabled || h.uses || h.reserved);
+  const navigate = useNavigate();
+  const [inOverview, setInOverview] = useState(false);
+  const byPerson = standalone ? search.by === "people" : inOverview;
+  function setByPerson(people: boolean) {
+    if (!standalone) return setInOverview(people);
+    void navigate({
+      to: ".",
+      search: (previous) => ({ ...previous, by: people ? "people" : "hollow" }),
+      replace: true,
+      resetScroll: false,
+    });
+  }
+  const hollows = data.hollows.filter(
+    (h) => h.enabled || h.uses || h.reserved || h.completed,
+  );
   const hollowHeaders = ["Hollow", "Reserved", "Sharpened", CYCLES_LEFT];
   function cyclesLeft(h: Dashboard["hollows"][number]) {
     return Math.max(0, (h.cycle_capacity ?? 0) - (h.cycles_used ?? 0));
@@ -318,7 +352,7 @@ function SharpeningReports({
         ];
     const cell = (value: string | number) => {
       const raw = String(value);
-      const safe = /^[=+\-@\t\r\n]/.test(raw) ? `'${raw}` : raw;
+      const safe = /^\s*[=+\-@\t\r\n]/.test(raw) ? `'${raw}` : raw;
       return `"${safe.replaceAll('"', '""')}"`;
     };
     download(
@@ -328,6 +362,14 @@ function SharpeningReports({
       byPerson ? "sharpen-people.csv" : "sharpen-hollows.csv",
     );
   }
+  const downloadButton = (
+    <Button
+      onClick={exportReport}
+      disabled={!(byPerson ? data.people : hollows).length}
+    >
+      <Download size={17} aria-hidden /> Export CSV
+    </Button>
+  );
   const content = (
     <div className="stack">
       <div className="spread report-controls">
@@ -339,16 +381,12 @@ function SharpeningReports({
             By person
           </Button>
         </Segmented>
-        <Button
-          onClick={exportReport}
-          disabled={!(byPerson ? data.people : hollows).length}
-        >
-          <Download size={17} aria-hidden /> Export CSV
-        </Button>
+        {!standalone && downloadButton}
       </div>
       {!byPerson ? (
         <Table
           label="Usage by hollow"
+          empty="No hollow usage."
           headers={hollowHeaders}
           numeric={[1, 2, 3]}
           rows={hollows.map((h) => ({
@@ -364,6 +402,7 @@ function SharpeningReports({
       ) : (
         <Table
           label="Reservations by person"
+          empty="No reservations or sharpenings."
           headers={["Person", "Reserved", "Cancelled", "Sharpened"]}
           numeric={[1, 2, 3]}
           rows={data.people.map((p) => ({
@@ -385,7 +424,13 @@ function SharpeningReports({
       )}
     </div>
   );
-  if (standalone) return content;
+  if (standalone)
+    return (
+      <>
+        <PageHeading title="Reports">{downloadButton}</PageHeading>
+        {content}
+      </>
+    );
   return (
     <details className="disclosure overview-reports">
       <summary>
@@ -411,7 +456,15 @@ type SessionAction =
   | SessionChange
   | { kind: "complete"; session: Session; booking: Booking; correct?: boolean };
 
-export function Sessions() {
+export function Sessions(): React.JSX.Element {
+  const reports = useLocation({
+    select: (location) =>
+      location.pathname === "/sessions" && location.search.view === "reports",
+  });
+  return reports ? <Reports /> : <SessionDirectory />;
+}
+
+function SessionDirectory() {
   const { guild, operator } = useWorkspace();
   const query = useQuery({
     ...dashboardQuery(guild),
