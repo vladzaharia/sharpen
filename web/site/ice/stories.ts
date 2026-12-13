@@ -134,20 +134,37 @@ function goalie() {
   const next = box?.querySelector<HTMLButtonElement>("[data-next]");
   const invite = box?.querySelector<HTMLElement>("[data-invitation]");
   if (!box || !next || !invite) return;
+  const net = box.querySelector<HTMLElement>('[data-scene="net"]');
+  const start = net?.getAttribute("aria-label");
+  if (!net || !start) return;
   const stages = [...box.querySelectorAll<HTMLElement>("[data-status]")];
   const labels = [...next.querySelectorAll("span")];
+  const poses = [
+    { spot: "", description: start },
+    {
+      spot: "bench",
+      description: "Remy accepts. The spot in the lineup is still empty.",
+    },
+    { spot: "goal", description: "The Captain places number 30 Remy in goal." },
+  ];
   let index = 0;
-  next.addEventListener("click", () => {
-    const current = stages[index];
-    index = (index + 1) % stages.length;
-    const selected = stages[index];
-    if (!current || !selected) return;
-    current.dataset.active = "false";
-    selected.dataset.active = "true";
+  const show = (at: number) => {
+    const selected = stages[at];
+    const pose = poses[at];
+    if (!selected || !pose) return;
+    index = at;
+    for (const item of stages) item.dataset.active = String(item === selected);
     invite.textContent = selected.dataset.status ?? "";
+    net.dataset.cover = pose.spot;
+    net.setAttribute("aria-label", pose.description);
     for (const [i, label] of labels.entries())
       label.setAttribute("aria-hidden", String(i !== index));
+  };
+  next.addEventListener("click", () => {
+    show((index + 1) % stages.length);
+    if (!index) window.sharpenIce.play(net);
   });
+  box.querySelector("[data-replay]")?.addEventListener("click", () => show(0));
 }
 
 function entrances() {

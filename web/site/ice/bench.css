@@ -6,6 +6,8 @@
   aspect-ratio: 640 / 427;
   background: #131619;
   border-radius: var(--radius-panel, 18px);
+}
+.ice-art:is([data-scene="bench"], [data-scene="net"]) {
   --team-color: var(--clock);
   --accent: var(--clock);
   --heading: var(--display);
@@ -16,7 +18,7 @@
   --inverse: var(--rafters);
   --font-body: var(--text);
 }
-.ice-art[data-scene="bench"] .sweater {
+.ice-art .sweater {
   --sweater-fabric: #252a30;
   --accent: var(--team-color);
   --yoke: var(--team-color);
@@ -28,12 +30,12 @@
   color: var(--snow);
   forced-color-adjust: none;
 }
-.ice-art[data-scene="bench"] .sweater-body {
+.ice-art .sweater-body {
   fill: var(--sweater-fabric);
   stroke: #060a0e;
   stroke-width: 2;
 }
-.ice-art[data-scene="bench"] .sweater-stitches text {
+.ice-art .sweater-stitches text {
   font-family: var(--heading);
   font-weight: 900;
   font-stretch: 72%;

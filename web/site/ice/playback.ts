@@ -1,3 +1,4 @@
+import { clockFeature } from "../../brand/clock-feature";
 import { type Reply, result, seats } from "./game";
 
 type Figure = HTMLElement;
@@ -116,6 +117,12 @@ function watch(figure: Figure, manual = false) {
 }
 
 function mount(root: ParentNode = document) {
+  const style = document.documentElement.style;
+  if (
+    !style.getPropertyValue("--clock-feature") &&
+    root.querySelector(".ice-digits")
+  )
+    style.setProperty("--clock-feature", clockFeature(Math.random()));
   for (const figure of root.querySelectorAll<Figure>(
     "figure.ice-art[data-scene]",
   ))
