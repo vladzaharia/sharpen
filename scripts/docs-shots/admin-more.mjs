@@ -213,6 +213,26 @@ const screens = [
     photo: modal,
   },
   {
+    name: "game-new",
+    path: "/games",
+    role: "manager",
+    act: async (p, kind) => {
+      await button(p, "Add game").click();
+      const modal = dialog(p, "Add game");
+      if (kind === "phone") await button(modal, "Practice").click();
+      else await modal.locator('[name="opponent"]').fill("Wolves");
+      await modal
+        .locator('[name="date"]')
+        .fill(kind === "phone" ? "2027-01-03" : "2027-01-02");
+      await modal.locator('[name="time"]').fill("18:30");
+      await modal.locator('[name="minutes"]').fill("75");
+      const rink = modal.locator('[name="rink"]');
+      await rink.fill("Kirkland, Rink 1");
+      await rink.blur();
+    },
+    photo: modal,
+  },
+  {
     name: "game-result",
     path: "/games/g-started",
     role: "manager",
