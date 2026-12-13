@@ -54,6 +54,7 @@ const view = {
     title: "League guidelines",
     state: "draft",
     revision_label: "2026",
+    source_url: "https://example.test/league.pdf",
     version: 0,
   },
   usah: { id: "set2", title: "USA Hockey" },
@@ -165,9 +166,68 @@ try {
         json: { manager: true, players: true, games: true, teams: [] },
       }),
     );
-    await page.route(`${origin}/api/team/rules**`, (r) =>
-      r.fulfill({ json: view }),
-    );
+
+    const state = structuredClone(view);
+    const writes = [];
+    let refuseSave = true;
+    let published;
+    await page.route(`${origin}/api/team/rules**`, (r) => {
+      const selected = new URL(r.request().url()).searchParams.get("set");
+      const current = selected === "draft-2" ? state : (published ?? state);
+      return r.fulfill({ json: { ...current, sets: state.sets } });
+    });
+    await page.route(`${origin}/api/team/action**`, (r) => {
+      const body = r.request().postDataJSON();
+      writes.push(body);
+      const rule = state.entries.find(
+        (row) => row.rule_set_id === body.setId && row.key === body.key,
+      );
+      if (body.action === "rule-entry-save" && rule) {
+        if (refuseSave) {
+          refuseSave = false;
+          return r.fulfill({
+            status: 400,
+            json: { error: "Text is 1 to 300 characters.", field: "body" },
+          });
+        }
+        Object.assign(rule, {
+          body: body.body,
+          edited: true,
+          version: rule.version + 1,
+        });
+      } else if (body.action === "rule-entry-restore" && rule) {
+        Object.assign(rule, {
+          body: rule.seed_body,
+          edited: false,
+          version: rule.version + 1,
+        });
+      } else if (body.action === "rule-set-publish") {
+        state.league.state = state.sets[0].state = "published";
+        state.fileChanged = false;
+        state.league.version++;
+      } else if (body.action === "rule-set-copy") {
+        published = structuredClone(state);
+        const id = "draft-2";
+        state.league = {
+          ...state.league,
+          id,
+          state: "draft",
+          revision_label: body.revisionLabel,
+          version: 0,
+        };
+        state.sets.push({ ...state.league, authority: "league" });
+        state.groups[0].id = id;
+        for (const rule of state.entries)
+          if (rule.rule_set_id === body.setId) {
+            rule.rule_set_id = id;
+            rule.version = 0;
+          }
+        return r.fulfill({ json: { saved: true, setId: id } });
+      } else
+        return r.fulfill({ status: 400, json: { error: "Unexpected action" } });
+      return r.fulfill({ json: { saved: true } });
+    });
+
     const shot = async (name) => {
       assert.equal(
         await page.evaluate(
@@ -228,10 +288,108 @@ try {
       .filter({ hasText: "Penalties" })
       .click();
     await page.getByText("Penalty lengths").first().waitFor();
-    await page.getByRole("button", { name: /^Edit/ }).first().click();
-    await page.getByRole("dialog").waitFor();
+
+    const button = (name, root = page) =>
+      root.getByRole("button", { name, exact: true });
+    const dialog = (name) => page.getByRole("dialog", { name, exact: true });
+    const edit = button("Edit Penalty lengths");
+    await edit.press("Enter");
+    const editor = dialog("Penalty lengths");
+    await editor.waitFor();
     await shot("edit");
     await page.keyboard.press("Escape");
+    await editor.waitFor({ state: "hidden" });
+    await edit.click();
+    const text = editor.getByRole("textbox", { name: "Text" });
+    const changed = "A minor penalty lasts two minutes.";
+    await text.fill(changed);
+    await button("Restore", editor).click();
+    const restore = dialog("Restore Penalty lengths?");
+    await restore.getByText(view.entries[1].seed_body).waitFor();
+    await shot("restore");
+    await button("Cancel", restore).click();
+    await editor.waitFor();
+    assert.equal(writes.length, 0);
+    assert.equal(await text.inputValue(), changed);
+    await button("Save", editor).click();
+    await editor.getByText("Text is 1 to 300 characters.").waitFor();
+    assert.equal(await text.inputValue(), changed);
+    await shot("invalid");
+    await button("Save", editor).click();
+    await page.getByText(changed).waitFor();
+    assert.equal(writes.at(-1).expectedVersion, 1);
+    await edit.click();
+    await button("Restore", editor).click();
+    await button("Restore", restore).click();
+    await editor.waitFor({ state: "hidden" });
+    await page.getByText(view.entries[1].seed_body).waitFor();
+    assert.equal(writes.at(-1).action, "rule-entry-restore");
+    assert.equal(writes.at(-1).expectedVersion, 2);
+    assert.equal(await button("New version").count(), 0);
+    await button("Publish").click();
+    const publish = dialog("Publish 2026?");
+    await publish.waitFor();
+    await shot("publish");
+    await button("Publish", publish).click();
+    await button("New version").waitFor();
+    assert.equal(writes.at(-1).action, "rule-set-publish");
+    assert.equal(writes.at(-1).expectedVersion, 0);
+    // Editing a published rule opens the same rule on a copy, with the lookup intact.
+    const search = page.getByRole("searchbox", { name: "Search rules" });
+    await search.fill("captain");
+    await button("Edit Captains").click();
+    const copy = dialog("Captains");
+    await copy.waitFor();
+    assert.equal(writes.at(-1).action, "rule-set-copy");
+    assert.equal(writes.at(-1).setId, "set1");
+    await shot("copy");
+    await copy
+      .getByRole("textbox", { name: "Text" })
+      .fill("Teams name one Captain.");
+    await button("Save", copy).click();
+    await page.getByText("Teams name one Captain.").waitFor();
+    assert.equal(writes.at(-1).setId, "draft-2");
+    assert.equal(writes.at(-1).key, "captains");
+    assert.equal(writes.at(-1).expectedVersion, 0);
+    assert.equal(await search.inputValue(), "captain");
+    assert.equal(await button("New version").count(), 0);
+    await shot("draft");
+    const version = page.getByRole("combobox", {
+      name: "Version",
+      exact: true,
+    });
+    await version.click();
+    await page
+      .getByRole("option", { name: "League guidelines 2026", exact: true })
+      .click();
+    await page.getByText(view.entries[0].body).waitFor();
+    assert.equal(await search.inputValue(), "captain");
+    assert.equal(await button("Publish").count(), 0);
+    await button("New version").waitFor();
+    await version.click();
+    await page.getByRole("option", { name: /2026 .*draft/ }).click();
+    await page.getByText("Teams name one Captain.").waitFor();
+    // Non-editors may read and search the bound version.
+    published = undefined;
+    Object.assign(state, structuredClone(view), {
+      canEdit: false,
+      fileChanged: false,
+    });
+    state.league.state = state.sets[0].state = "published";
+    await page.reload();
+    await page
+      .getByRole("heading", { name: "USA Hockey", level: 2, exact: true })
+      .waitFor();
+    await search.fill("captain");
+    await page.getByText(view.entries[0].body).waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: /^(Edit |New version|Publish)/ })
+        .count(),
+      0,
+    );
+    await shot("read-only");
+
     assert.deepEqual(failures, [], `${size}: page errors`);
     await context.close();
   }
