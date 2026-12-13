@@ -628,8 +628,11 @@ async function checkMembership() {
   await page.getByRole("button", { name: "Retry" }).click();
   await refreshed;
   await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
-  // Let the membership round trip finish before simulating the next denial.
-  await page.getByText(viewer.name).first().waitFor();
+  // The outgoing personal profile can still show the same name in an h2
+  // while the player route is loading. Wait for its own profile read.
+  const playerHeading = () =>
+    page.getByRole("heading", { level: 1, name: viewer.name, exact: true });
+  await playerHeading().waitFor();
   // A membership revoked after listing is denied by the live profile. Recovery
   // must not request a replacement server's data until the person chooses it.
   denied = first;
@@ -649,7 +652,7 @@ async function checkMembership() {
 
   // Retry can belong to a new account, even with the same server and roles.
   const oldName = page.getByText(viewer.name).first();
-  await oldName.waitFor();
+  await playerHeading().waitFor();
   denied = second;
   await resume(page);
   await page.getByRole("heading", { name: "Access required" }).waitFor();
@@ -661,7 +664,7 @@ async function checkMembership() {
   await newRead;
   assert.equal(await oldName.count(), 0);
   pending.resolve();
-  await page.getByText(viewer.name).first().waitFor();
+  await playerHeading().waitFor();
   assert.equal(await oldName.count(), 0);
   await context.close();
 }
