@@ -7,6 +7,7 @@ import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { Crest, SegmentTime, useChangeMotion } from "../../brand";
 import type { Hollow } from "../../client";
 import { playerPaths } from "../../routes";
+import { zoneLabel } from "../../team/format";
 import {
   Badge,
   Button,
@@ -20,6 +21,8 @@ import {
   Sheet,
 } from "../../ui";
 import { useWorkspace } from "../../workspace";
+import { calendarDay, calendarTime } from "../calendar/dates";
+import { CalendarTime } from "../calendar/row";
 import {
   type PlayerSharpening,
   type Read,
@@ -40,6 +43,7 @@ import {
   playerSearch,
   plural,
   ReserveLayer,
+  type ReserveTarget,
   Row,
   useNow,
   useTabletUp,
@@ -49,14 +53,6 @@ import {
 } from "./shared";
 
 const NOTE_LIMIT = 200;
-
-/** What the reserve layer needs to know about a session. */
-type Target = {
-  sessionId: string;
-  startsAt: number;
-  /** The hollow already booked, when this is a change. */
-  hollow?: string;
-};
 
 const catalogOf = (ids: string[]): Hollow[] =>
   HOLLOW_CATALOG.filter((hollow) => ids.includes(hollow.id));
@@ -69,7 +65,7 @@ function NextSlot({
 }: {
   mine: SharpeningReservation | undefined;
   timeZone: string;
-  onChange: (target: Target) => void;
+  onChange: (target: ReserveTarget) => void;
   onCancel: (reservation: SharpeningReservation) => void;
 }) {
   const slot = useChangeMotion<HTMLDivElement>(
@@ -84,10 +80,16 @@ function NextSlot({
           <h2>Slot {mine.slot}</h2>
           <p>{dateShort(mine.at, timeZone)}</p>
         </div>
-        <SegmentTime
-          time={clock(mine.at, timeZone)}
-          dateTime={new Date(mine.at * 1000).toISOString()}
-        />
+        <div className="player-sharp__clock">
+          <span>
+            <SegmentTime
+              time={clock(mine.at, timeZone)}
+              dateTime={new Date(mine.at * 1000).toISOString()}
+            />{" "}
+            {zoneLabel(timeZone, calendarDay(mine.at, timeZone))}
+          </span>
+          <CalendarTime startsAt={mine.at} timeZone={timeZone} visitorOnly />
+        </div>
       </div>
       <ul className="player-sharp__facts">
         <li>
@@ -111,7 +113,7 @@ function AlsoBooked({
   rows: SharpeningReservation[];
   zone: string;
   now: number;
-  onChange: (target: Target) => void;
+  onChange: (target: ReserveTarget) => void;
   onCancel: (reservation: SharpeningReservation) => void;
 }) {
   const list = (
@@ -121,7 +123,11 @@ function AlsoBooked({
           key={`${row.sessionId}:${row.slot}`}
           day={{ startsAt: row.at, timeZone: zone, now }}
         >
-          <p className="player-row__title">{clock(row.at, zone)}</p>
+          <CalendarTime
+            className="player-row__title"
+            startsAt={row.at}
+            timeZone={zone}
+          />
           <p className="player-facts">
             <Fact>Slot {row.slot}</Fact>
             <Fact>Hollow {row.hollow}</Fact>
@@ -149,7 +155,7 @@ function SlotButtons({
   onCancel,
 }: {
   reservation: SharpeningReservation;
-  onChange: (target: Target) => void;
+  onChange: (target: ReserveTarget) => void;
   onCancel: (reservation: SharpeningReservation) => void;
 }) {
   if (!reservation.canChange && !reservation.canCancel) return null;
@@ -162,6 +168,7 @@ function SlotButtons({
             onChange({
               sessionId: reservation.sessionId,
               startsAt: reservation.startsAt,
+              at: reservation.at,
               hollow: reservation.hollowId,
             })
           }
@@ -187,23 +194,16 @@ function SessionRow({
   now: number;
   timeZone: string;
   registered: boolean;
-  onReserve: (target: Target) => void;
+  onReserve: (target: ReserveTarget) => void;
 }) {
   const waiting = session.opensAt !== null && session.opensAt > now;
   const blocked = session.closed || session.full || waiting || !registered;
   const game = moduleOn(useWorkspace(), "team") ? session.game : null;
-  const facts = [
-    game ? clock(session.startsAt, timeZone) : null,
+  const description =
     session.description === weekday(session.startsAt, timeZone) ||
     session.description === weekdayLong(session.startsAt, timeZone)
       ? null
-      : session.description,
-    waiting && session.opensAt
-      ? `Opens ${weekday(session.opensAt, timeZone)} ${clock(session.opensAt, timeZone)}`
-      : session.closed || session.full
-        ? null
-        : `${plural(session.free, "slot")} left`,
-  ].filter(Boolean);
+      : session.description;
   return (
     <Row
       day={{ startsAt: session.startsAt, timeZone, now }}
@@ -252,18 +252,33 @@ function SessionRow({
             />
           ) : null}
         </GameDetailsLink>
-      ) : (
-        <p className="player-row__title">{clock(session.startsAt, timeZone)}</p>
-      )}
+      ) : null}
+      <CalendarTime
+        className={game ? "player-row__note" : "player-row__title"}
+        startsAt={session.startsAt}
+        timeZone={timeZone}
+      />
       <p className="player-facts">
-        {facts.map((fact) => (
-          <Fact key={fact}>{fact}</Fact>
-        ))}
-        {session.closed || session.full ? (
+        {description && <Fact>{description}</Fact>}
+        {waiting && session.opensAt ? (
+          <Fact>
+            <span>
+              Opens {weekday(session.opensAt, timeZone)}{" "}
+              {calendarTime({ startsAt: session.opensAt, timeZone }).local}
+              <CalendarTime
+                startsAt={session.opensAt}
+                timeZone={timeZone}
+                visitorOnly
+              />
+            </span>
+          </Fact>
+        ) : session.closed || session.full ? (
           <Fact>
             <Badge>{session.closed ? "Closed" : "Full"}</Badge>
           </Fact>
-        ) : null}
+        ) : (
+          <Fact>{plural(session.free, "slot")} left</Fact>
+        )}
       </p>
     </Row>
   );
@@ -423,7 +438,7 @@ function Body({ data }: { data: Read<PlayerSharpening> }) {
   const zone = data.timeZone;
   const { guild } = useWorkspace();
   const { busy, write } = useWrite();
-  const [target, setTarget] = useState<Target | null>(null);
+  const [target, setTarget] = useState<ReserveTarget | null>(null);
   const [cancelling, setCancelling] = useState<SharpeningReservation | null>(
     null,
   );
@@ -598,11 +613,6 @@ function Body({ data }: { data: Read<PlayerSharpening> }) {
           onSkates={data.current?.id ?? null}
           timeZone={zone}
           onClose={() => setTarget(null)}
-          onReserved={(startsAt, notify) => {
-            notify(
-              `Reserved ${weekday(startsAt, zone)} ${clock(startsAt, zone)}.`,
-            );
-          }}
         />
       ) : null}
       {cancelling ? (
@@ -617,7 +627,7 @@ function Body({ data }: { data: Read<PlayerSharpening> }) {
           onConfirm={() => void cancel(cancelling)}
         >
           <p>
-            {dateShort(cancelling.at, zone)}, {clock(cancelling.at, zone)}
+            <CalendarTime startsAt={cancelling.at} timeZone={zone} showDate />
           </p>
         </ConfirmDialog>
       ) : null}

@@ -295,6 +295,7 @@ import { ringStatus } from "./ring-status";
 import { cleanServerName } from "./server-name";
 import { sessionListed } from "./session-listing";
 import {
+  reservationArrival,
   sessionLifecycle,
   sessionStatus,
   WORK_GRACE_SECONDS,
@@ -2476,6 +2477,9 @@ export class Workshop extends DurableObject<Env> {
       reserved: {
         sessionId: config.id,
         slot: mine ? mine.slot + 1 : null,
+        at: mine
+          ? reservationArrival(config.startsAt, mine, config.slotMinutes)
+          : null,
         hollow: action.hollow,
       },
     };

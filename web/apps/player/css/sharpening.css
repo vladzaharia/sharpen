@@ -42,6 +42,15 @@
     display: grid;
     gap: 3px;
   }
+  .player-sharp__clock {
+    text-align: end;
+    font-size: var(--text-sm);
+  }
+  @container booking (width < 15rem) {
+    .player-sharp__clock {
+      text-align: start;
+    }
+  }
   .player-sharp__when .nr-seg {
     --reading: clamp(2.2rem, 12cqi, 3.25rem);
     color: var(--ink);
@@ -55,6 +64,10 @@
   }
   .player-sharp__facts b {
     color: var(--ink);
+  }
+  .player-sharp .player-row__title .calendar-visitor {
+    font-weight: var(--body-weight);
+    font-size: var(--text-sm);
   }
   .player-sharp__panel {
     padding: 0;

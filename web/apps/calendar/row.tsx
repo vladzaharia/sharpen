@@ -1,6 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { createContext, type ReactNode, useContext } from "react";
-import { gameDateTime } from "../../../src/core/game-clock";
+import { dayLabel, gameDateTime } from "../../../src/core/game-clock";
 import { Crest, type CrestTeam, DayBlock } from "../../brand";
 import {
   type CalendarTimeProps,
@@ -19,14 +19,24 @@ export const CalendarEntry = createContext<{
 
 export function CalendarTime({
   visitorOnly,
+  showDate,
   className,
   ...clock
-}: CalendarTimeProps & { visitorOnly?: boolean; className?: string }) {
+}: CalendarTimeProps & {
+  visitorOnly?: boolean;
+  showDate?: boolean;
+  className?: string;
+}) {
   const { local, visitor } = calendarTime(clock);
   if (visitorOnly && !visitor) return null;
   return (
     <span className={className}>
-      {!visitorOnly && <span className="calendar-time">{local}</span>}
+      {!visitorOnly && (
+        <span className="calendar-time">
+          {showDate && `${dayLabel(clock.startsAt, clock.timeZone)} · `}
+          {local}
+        </span>
+      )}
       {visitor && <span className="calendar-visitor">{visitor}</span>}
     </span>
   );

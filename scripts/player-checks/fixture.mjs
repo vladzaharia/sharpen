@@ -1157,12 +1157,13 @@ function sharpeningWrite(state, body) {
     s.reservations = s.reservations.filter(
       (r) => r.sessionId !== body.sessionId,
     );
+    const at = session?.startsAt ?? s.now;
     s.reservations.push({
       sessionId: body.sessionId,
       description: session?.description ?? "",
-      startsAt: session?.startsAt ?? s.now,
+      startsAt: at,
       slot: 1,
-      at: (session?.startsAt ?? s.now) + 300,
+      at,
       hollowId: body.hollow,
       hollow: label(body.hollow),
       change: Boolean(body.changeConfirmed),
@@ -1174,7 +1175,7 @@ function sharpeningWrite(state, body) {
       session.free -= 1;
     }
     return {
-      reserved: { sessionId: body.sessionId, slot: 1, hollow: body.hollow },
+      reserved: { sessionId: body.sessionId, slot: 1, hollow: body.hollow, at },
     };
   }
   if (body.action === "cancel-reservation") {

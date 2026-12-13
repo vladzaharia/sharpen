@@ -5,7 +5,7 @@ import { hollowSize } from "../emojis";
 import { bookable, HOLLOW_CATALOG, type HollowStock } from "../hollows";
 import { phase, type SessionConfig } from "../model";
 import { sessionListed } from "../session-listing";
-import { workOpen } from "../session-state";
+import { reservationArrival, workOpen } from "../session-state";
 import { opponentLogoPath } from "../team/card";
 import { sessionConfig } from "../team/offer-store";
 import type { PlayerCtx } from "./games";
@@ -194,7 +194,7 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
         description: config.description,
         startsAt: config.startsAt,
         slot: own.slot + 1,
-        at: config.startsAt + (own.hollow_change ? 0 : own.slot * step),
+        at: reservationArrival(config.startsAt, own, config.slotMinutes),
         hollowId: own.hollow_id,
         hollow: hollowSize(own.hollow_id),
         change: Boolean(own.hollow_change),

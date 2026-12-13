@@ -33,7 +33,7 @@ import {
 import type { Membership } from "./player/registration";
 import type { Profile, Team } from "./profiles";
 import type { Message, MessageRows } from "./protocol";
-import { WORK_GRACE_SECONDS } from "./session-state";
+import { reservationArrival, WORK_GRACE_SECONDS } from "./session-state";
 
 // A team is shown by its logo, or the team emoji when it has none.
 const teamEmoji = (team: Team) =>
@@ -284,7 +284,7 @@ export function profileMessage(
         : []),
       ...upcoming.map(
         (r) =>
-          `${escapeMarkdown(r.description)} · Starts <t:${r.starts_at}:f>${r.session_starts_at <= Date.now() / 1000 ? " · in progress" : ""}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
+          `${escapeMarkdown(r.description)} · Starts <t:${reservationArrival(r.session_starts_at, r)}:f>${r.session_starts_at <= Date.now() / 1000 ? " · in progress" : ""}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
       ),
       counted(
         profile.used_hollows.reduce((n, h) => n + h.completed, 0),

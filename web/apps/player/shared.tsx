@@ -61,7 +61,7 @@ import {
   prefersReducedMotion,
   useChangeMotion,
 } from "../../brand";
-import type { Hollow } from "../../client";
+import { type Hollow, profileQuery } from "../../client";
 import type { Search } from "../../router";
 import {
   type ServerClock,
@@ -81,6 +81,7 @@ import {
   toast,
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { calendarTime } from "../calendar/dates";
 import { IceRow } from "../calendar/ice-pick";
 import { CalendarRow, CalendarTime } from "../calendar/row";
 import {
@@ -528,6 +529,10 @@ export function useWrite() {
       try {
         const outcome = await act(key, action, body, scope);
         if (outcome.ok) {
+          if (action === "reserve" || action === "cancel-reservation")
+            void queryClient.invalidateQueries({
+              queryKey: profileQuery(guild).queryKey,
+            });
           if (options.waitForRead) await reload();
           else void reload();
         } else if (outcome.kind === "changed") {
@@ -546,7 +551,7 @@ export function useWrite() {
         });
       }
     },
-    [guild, reload, act],
+    [guild, reload, act, queryClient],
   );
   const isBusy = useCallback((key: string) => flying.includes(key), [flying]);
   // `busy` is the latest write still in flight, or null.
@@ -1556,10 +1561,11 @@ export function IceStreamRow({
 
 /* Reserving: choose a hollow, see what a change costs, then submit; only the submit reserves. */
 
-type ReserveTarget = {
+export type ReserveTarget = {
   sessionId: string;
   startsAt: number;
-  /** The hollow already booked, when this is a change. */
+  /** Existing arrival and hollow when editing a booking. */
+  at?: number;
   hollow?: string;
 };
 
@@ -1648,7 +1654,6 @@ export function ReserveLayer({
   onSkates,
   timeZone,
   onClose,
-  onReserved,
 }: {
   target: ReserveTarget;
   available: Hollow[];
@@ -1656,7 +1661,6 @@ export function ReserveLayer({
   onSkates: string | null;
   timeZone: string;
   onClose: () => void;
-  onReserved: (startsAt: number, notify: Notify) => void;
 }) {
   const wide = useTabletUp();
   const { busy, write } = useWrite();
@@ -1692,15 +1696,23 @@ export function ReserveLayer({
           changeConfirmed: change,
         });
         if (!outcome.ok) return;
-        onReserved(target.startsAt, outcome.notify);
+        // Older replay receipts predate the slot timestamp. Never substitute
+        // the session start for a confirmed arrival.
+        const at = outcome.data.reserved.at;
+        outcome.notify(
+          at == null
+            ? "Reserved."
+            : `Reserved ${weekday(at, timeZone)} ${calendarTime({ startsAt: at, timeZone }).local}.`,
+        );
         onClose();
       }}
     >
       <p className="player-sharp__session">
-        <Fact>
-          <b>{dateShort(target.startsAt, timeZone)}</b>
-          {clock(target.startsAt, timeZone)}
-        </Fact>
+        <CalendarTime
+          startsAt={change ? target.startsAt : (target.at ?? target.startsAt)}
+          timeZone={timeZone}
+          showDate
+        />
       </p>
       <HollowSelect
         label="Hollow"
@@ -1784,7 +1796,6 @@ export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
           onSkates={data.current?.id ?? null}
           timeZone={data.timeZone}
           onClose={() => setOpen(false)}
-          onReserved={(_, notify) => notify("Reserved.")}
         />
       ) : null}
     </>
@@ -1860,11 +1871,11 @@ export function OfferRow({
       }
     >
       <p className="player-row__title">Sharpen before puck drop?</p>
-      <p className="player-facts">
-        <Fact>
-          <b>{clock(offer.startsAt, timeZone)}</b>
-        </Fact>
-      </p>
+      <CalendarTime
+        className="player-row__note"
+        startsAt={offer.startsAt}
+        timeZone={timeZone}
+      />
     </Row>
   );
 }

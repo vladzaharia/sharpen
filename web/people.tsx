@@ -16,6 +16,9 @@ import {
 import { moduleOn } from "../src/core/module-registry";
 import { playerHollow } from "../src/hollows";
 import type { Profile } from "../src/profiles";
+import { reservationArrival } from "../src/session-state";
+import { DEFAULT_TIMEZONE } from "../src/zones";
+import { CalendarTime } from "./apps/calendar/row";
 import { Crest, JerseyDisc, useChangeMotion } from "./brand";
 import {
   type Directory,
@@ -465,7 +468,27 @@ function ProfileView({
                     key={`${r.session_id}:${r.slot}`}
                     slot={r.slot + 1}
                     name={r.description}
-                    meta={`${when(r.starts_at, data.timeZone)}${r.hollow_change ? ` · ${HOLLOW_CHANGE_BADGE}` : ""}`}
+                    meta={
+                      <>
+                        {memberApp ? (
+                          <CalendarTime
+                            startsAt={reservationArrival(
+                              r.session_starts_at,
+                              r,
+                            )}
+                            timeZone={data.timeZone ?? DEFAULT_TIMEZONE}
+                            showDate
+                          />
+                        ) : (
+                          when(r.starts_at, data.timeZone)
+                        )}
+                        {r.hollow_change
+                          ? memberApp
+                            ? HOLLOW_CHANGE_BADGE
+                            : ` · ${HOLLOW_CHANGE_BADGE}`
+                          : null}
+                      </>
+                    }
                     hollow={
                       <span className="actions hollow-transition">
                         <HollowValue id={r.hollow_id} catalog={hollows} />
