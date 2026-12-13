@@ -26,11 +26,6 @@ for (const name of [
   "four-favicon-32.svg",
 ])
   await copyFile(path(`assets/brand/${name}`), path(`public/brand/${name}`));
-await sharp(file("assets/brand/four-favicon-32.svg"))
-  .resize(32, 32)
-  .png()
-  .toFile(file("public/brand/favicon-32.png"));
-
 // The mark in the middle of skate-label QR codes: reverse on the dark paper,
 // the ink version on the white paper.
 const labelMark = async (name) =>
@@ -44,11 +39,5 @@ await writeFile(
   path("src/label-icon.json"),
   `${JSON.stringify({ data: await labelMark("four-reverse.svg"), light: await labelMark("four.svg") }, null, 2)}\n`,
 );
-
-// The bare domain represents Sharpen, including when saved to an iOS home screen.
-await sharp(Buffer.from(icon))
-  .resize(180, 180)
-  .png()
-  .toFile(file("public/apple-touch-icon.png"));
 
 await import("./generate-interface-icons.mjs");

@@ -1,3 +1,4 @@
+import { productHead } from "./core/app-head.ts";
 import {
   APP_DEFAULT_ACCENTS,
   APP_NAMES,
@@ -12,7 +13,7 @@ import {
   sweaterFor,
 } from "./core/sweater.ts";
 import { palette, THEMES, type Theme, themeColor } from "./core/theme.ts";
-import { loginReturnUrl, publicUrl } from "./hosts.ts";
+import { hostMode, loginReturnUrl, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { avatarUrl } from "./protocol.ts";
 import { cleanServerName } from "./server-name.ts";
@@ -144,10 +145,7 @@ function shell({
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="${APP_THEME}"><title>${title} · Sharpen</title>
-    <link rel="icon" type="image/png" sizes="16x16" href="/app-icons/auth/16.png">
-    <link rel="icon" type="image/png" sizes="32x32" href="/app-icons/auth/32.png">
-    <link rel="icon" type="image/svg+xml" sizes="any" href="/app-icons/auth/favicon.svg">
-    <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/auth/180.png">
+    ${productHead("auth", settings ? !!origin && hostMode(new URL(origin).hostname) !== "single" : undefined)}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/access.css"></head>

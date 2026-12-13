@@ -341,6 +341,7 @@ describe("an operator's pages and API", () => {
       const html = await response.text();
       expect(html).toContain("<title>Front Office</title>");
       expect(html).toContain('href="/app-icons/dashboard/favicon.svg"');
+      expect(html).not.toContain('rel="manifest"');
       expect(html).not.toContain('href="/app-icons/launcher/favicon.svg"');
       expect(response.headers.get("Content-Security-Policy")).toContain(
         "frame-ancestors 'none'",

@@ -49,6 +49,7 @@ import {
   validateSlotRole,
 } from "./channel-permissions";
 import { ACCESS_ERRORS, SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
+import { PINNED_ACCOUNT } from "./core/app-head";
 import {
   CHANNEL_SLOTS,
   ROLE_SLOTS,
@@ -430,12 +431,15 @@ async function route(
     const preview = motionPreviews.get(url.pathname);
     if (preview) return marketingPage(env, url.origin, { preview });
   }
+  const accountPage =
+    hostMode(url.hostname) === "single" && url.pathname === PINNED_ACCOUNT;
   // The script-free form posts only to the page that served it. Keep its
   // original server and sign-in destination through the subsequent GET.
   if (
     request.method === "POST" &&
     (role === "auth" || hostMode(url.hostname) === "single") &&
-    (url.pathname === "/signin" ||
+    (accountPage ||
+      url.pathname === "/signin" ||
       (url.pathname === "/" &&
         (role === "auth" ||
           url.searchParams.has("next") ||
@@ -472,8 +476,8 @@ async function route(
   }
   if (
     request.method === "GET" &&
-    role === "auth" &&
-    (url.pathname === "/" || url.pathname === "/signin")
+    (accountPage ||
+      (role === "auth" && (url.pathname === "/" || url.pathname === "/signin")))
   ) {
     const session = await loginSession(request, env, true).catch(() => null);
     // An old /signin?next= link goes on to its page; without one the page says who is signed in.

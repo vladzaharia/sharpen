@@ -16,3 +16,4 @@ coverage/
 .playwright-mcp/
 
 /public/assets/sharpen-ui-????????.js
+/public/app-icons/*/startup/
