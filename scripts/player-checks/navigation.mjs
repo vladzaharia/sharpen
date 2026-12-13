@@ -392,7 +392,18 @@ export default async function ({ browser, origin, output }) {
       });
       await skip.focus();
       await page.keyboard.press("Enter");
-      await page.locator(".app-page:focus").waitFor();
+      const content = page.locator(".app-page:focus");
+      await content.waitFor();
+      assert.ok(
+        await content.evaluate((region) => {
+          const style = getComputedStyle(region);
+          return (
+            style.outlineStyle !== "none" &&
+            parseFloat(style.outlineOffset) <= -parseFloat(style.outlineWidth)
+          );
+        }),
+        "Skip to content draws a full ring inside the page",
+      );
       await page.keyboard.press("Tab");
       assert.ok(
         await page.locator(".app-page :focus-visible").count(),
