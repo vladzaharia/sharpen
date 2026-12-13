@@ -10,10 +10,19 @@
   text-decoration: none;
 }
 .kit-files {
-  gap: var(--space-xs) var(--space);
+  container: files / inline-size;
+  gap: var(--space-sm) var(--space);
   flex-wrap: wrap;
+  hyphens: none;
   margin-block-end: 18px;
 }
+.kit-files > div {
+  display: flex;
+  gap: inherit;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+.kit-example > p { text-wrap: balance; }
 .kit-files a:not(.button),
 .kit-detail a {
   color: var(--accent);
@@ -134,9 +143,15 @@ html:has(.example-app[open]) { overflow: hidden; }
     padding-inline: 10px;
   }
 }
-@media (max-width: 36rem) {
-  .kit-files { justify-content: space-between; }
+@container files (width < 36rem) {
+  .kit-files .button { flex: auto; }
+  .kit-files > div { inline-size: 100%; justify-content: space-between; }
+}
+@container files (width < 17rem) {
+  .kit-files > div { display: contents; }
   .kit-files .button { inline-size: 100%; }
+  .kit-files .button svg { display: none; }
+  .kit-files a:not(.button) { flex: 1 0 6rem; }
 }
 /* WebKit can keep punctuation-heavy JSX together even with overflow-wrap.
    At large text sizes it must be possible to break between any characters. */

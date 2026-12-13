@@ -4,7 +4,9 @@ Use the examples linked in the package’s `llms.txt` as the implementation refe
 
 ## Start a page
 
-- Install the supplied `@sharpen/ui` archive with matching React 19 and React DOM 19 peers. Keep one React instance.
+- For a new Vite app, use the starter ZIP. It includes the package archive, a `package.json` file and all typed examples in `examples/`.
+- For an existing app, install the `@sharpen/ui` archive with matching React 19 and React DOM 19 peers. Keep one React instance.
+- If an example imports `lucide-react`, declare it as a direct dependency of your app.
 - The media examples import sample files from `@sharpen/ui/example-media` as data URLs. Replace them with your own image, video, audio and caption URLs for production. Keep the site’s existing content security policy.
 - The `BagLabel.tsx` example uses `uqr` 0.1.3 to encode its value. `QRCode` takes a boolean matrix from your encoder.
 - Import components and types from `@sharpen/ui` and load `@sharpen/ui/styles.css` once. Preserve the stylesheet’s relative font URLs.
