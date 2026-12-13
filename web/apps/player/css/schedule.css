@@ -158,9 +158,6 @@
     gap: 4px;
     justify-items: start;
   }
-  .sched-body .player-teams {
-    min-block-size: 32px;
-  }
   .sched-row--muted,
   .sched-none,
   .sched-meta,
@@ -174,7 +171,7 @@
   a.sched-title {
     display: inline-flex;
     align-items: center;
-    min-block-size: 32px;
+    min-block-size: var(--control-height);
     text-underline-offset: 3px;
   }
   .sched-meta,

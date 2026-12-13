@@ -216,6 +216,22 @@ const contrasts = (page, selector) =>
       };
     });
   }, selector);
+export async function assertTouchLink(link) {
+  const target = await link.evaluate((element) => {
+    const { width, height } = element.getBoundingClientRect();
+    return {
+      width,
+      height,
+      cursor: getComputedStyle(element).cursor,
+      text: element.textContent,
+    };
+  });
+  assert.ok(
+    target.height >= 44 && target.width >= 44 && target.cursor === "pointer",
+    `Small or inactive link: ${target.text} (${target.width} × ${target.height}, ${target.cursor})`,
+  );
+}
+
 export const assertReadable = async (page, selector, label) => {
   const found = await contrasts(page, selector);
   assert.ok(found.length > 0, `${label}: no ${selector}`);

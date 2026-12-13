@@ -67,6 +67,24 @@ export async function run(h, size) {
       await kim.getAttribute("aria-label"),
       /Kim Lee: here\. Mark late$/,
     );
+    if (size[0] === "phone") {
+      await t.page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      const glyph = kim.locator(".jersey-disc__glyph");
+      assert.ok(
+        await glyph.evaluate((chip) => {
+          const svg = chip.querySelector("svg").getBoundingClientRect();
+          return (
+            svg.width <= chip.clientWidth && svg.height <= chip.clientHeight
+          );
+        }),
+        "The roll call mark fits its chip at 200%",
+      );
+      await t.page.evaluate(() => {
+        document.documentElement.style.removeProperty("font-size");
+      });
+    }
     // The disc cycles Here, Late, No-show, Excused, Not marked, Here; the row never moves.
     const rowBox = await t.page
       .locator(".player-row", { hasText: "Kim Lee" })

@@ -75,9 +75,6 @@
     padding-inline: 0;
     border-block-start: 1px solid var(--line);
   }
-  .player-sharp__opening .player-teams {
-    min-block-size: 32px;
-  }
   .player-sharp__hollow,
   .player-sharp__request {
     padding: 12px var(--space);
