@@ -33,7 +33,7 @@ export const APP_DEFAULT_ACCENTS = {
   dashboard: APP_MARK_ACCENTS.dashboard.snow,
 } as const satisfies Record<AppId | "launcher", string>;
 
-/** The original mark above stays on the public site and in the guides. */
+/** Apps and guides share the product colors. The homepage keeps appMarkPath. */
 export const interfaceMarkPath = (
   app: AppId | "launcher" = "launcher",
   variant: "ink" | "snow" = "ink",

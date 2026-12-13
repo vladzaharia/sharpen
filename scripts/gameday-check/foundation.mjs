@@ -246,19 +246,21 @@ export async function run(h, size) {
         }),
       ];
     });
-    await t.page.route(
-      (url) => url.pathname === "/api/gameday/today",
-      async (route) => {
-        await membership.promise;
-        await route.fallback();
-      },
-      { times: 1 },
+    // Keep membership pending across a reload or a replacement request.
+    // Otherwise the selector can already have a real team at the assertion.
+    const today = (url) => url.pathname === "/api/gameday/today";
+    await t.page.route(today, async (route) => {
+      await membership.promise;
+      await route.fallback();
+    });
+    const loading = t.page.waitForRequest((request) =>
+      today(new URL(request.url())),
     );
     const apps = t.page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/apps",
     );
     await t.page.goto(url(), { waitUntil: "domcontentloaded" });
-    await apps;
+    await Promise.all([apps, loading]);
     const account = t.page.locator(".app-header .app-identity a");
     await account.waitFor();
     await t.page.evaluate(() => document.fonts.ready);

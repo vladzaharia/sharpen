@@ -1054,12 +1054,14 @@ describe("/api/gameday", () => {
     });
     const linked = await read();
     expect(linked.team.logo).toBe("/team-logos/100000000000000777.png");
-    outbound.mockImplementation(async () => new Response("png"));
+    const png = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    outbound.mockImplementation(async () => new Response(png));
     const served = await SELF.fetch(
       `https://sharpen.example${linked.team.logo}`,
     );
     expect(served.status).toBe(200);
-    expect(await served.text()).toBe("png");
+    expect(served.headers.get("Content-Type")).toBe("image/png");
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(png);
     expect(linked.cardUrl).toBe(
       `https://discord.com/channels/${guildId}/c1/m1`,
     );
