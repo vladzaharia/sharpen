@@ -15,6 +15,16 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
+  .grind-tools > .page-heading > h1 {
+    flex-basis: auto;
+    text-wrap: balance;
+  }
+  .grind-tools > .page-heading > .actions:empty {
+    display: none;
+  }
+  .grind-tools > .page-heading > .actions:has(> .button:only-child) {
+    margin-inline-start: auto;
+  }
   @container app-header (width < 18rem) {
     .app[data-app="sharpening"] .app-nav > :is(a, button) {
       min-inline-size: 44px;

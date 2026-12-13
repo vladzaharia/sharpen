@@ -7,7 +7,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { ChevronRight, Download, Pencil, Plus, Upload } from "lucide-react";
-import { type FormEvent, Fragment, type ReactNode, useState } from "react";
+import { type FormEvent, Fragment, useState } from "react";
 import {
   CYCLES_LEFT,
   counted,
@@ -17,22 +17,19 @@ import {
   postRetryingIn,
   sessionPostFailed,
 } from "../src/copy";
-import { gameDateTime } from "../src/core/game-clock";
 import { moduleOn } from "../src/core/module-registry";
 import { postDelivery } from "../src/core/post-state";
 import { hollowLabel } from "../src/hollows";
-import { parseRepeat, type RepeatRule } from "../src/recurrence";
 import { sessionStatus, workEndsAt } from "../src/session-state";
 import { packOf } from "../src/stick-puck/packs";
 import { DEFAULT_TIMEZONE } from "../src/zones";
-import { dayButtonLabel, weekday } from "./apps/calendar/dates";
+import { Schedule } from "./apps/sharpening/schedule";
 import { DayBlock } from "./brand";
 import { type Dashboard, dashboardQuery, settingsQuery } from "./client";
 import { DashboardContent, download } from "./dashboard";
 import { BookingRow, SkateList, WalkInRow } from "./event-reservations";
 import { FilterBar, PageActions } from "./list";
 import { Metric, OverviewDay, useOverviewGames } from "./overview";
-import { RepeatFields } from "./repeat";
 import { grindPaths, isGrindPath, routePaths } from "./routes";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { sessionStamp, sessionZone, useSessionClock } from "./session-clock";
@@ -43,7 +40,6 @@ import {
   WorkPlayer,
   WorkStyles,
 } from "./sharpening";
-import { zoneLabel as scheduleZone } from "./team/format";
 import { Segmented } from "./team/segmented";
 import {
   Button,
@@ -530,7 +526,13 @@ function SessionsContent({ data }: { data: Dashboard }) {
   const save = async (payload: object, message: string) => {
     try {
       const result = await write.mutateAsync(payload);
-      if (!privateSessions && result.created !== undefined) {
+      if (grind && result.created !== undefined) {
+        await client.invalidateQueries(
+          { queryKey: dashboardQuery(guild).queryKey },
+          { cancelRefetch: false },
+        );
+        toast(`${counted(result.created, "session")} scheduled.`);
+      } else if (!privateSessions && result.created !== undefined) {
         const created = result.created;
         const imported = action?.kind === "import";
         setReceipt((last) => ({
@@ -777,6 +779,22 @@ function SessionsContent({ data }: { data: Dashboard }) {
       </details>
     );
   };
+  if (scheduling) {
+    if (!scheduler || !privateSessions)
+      return <Empty>Scheduling access required.</Empty>;
+    return (
+      <Schedule
+        key={pathname}
+        placement="grind"
+        data={data}
+        importing={pathname === grindPaths.import}
+        onClose={() => show()}
+        save={(payload) => save(payload, "Sessions scheduled.")}
+        busy={write.isPending}
+        error={write.error}
+      />
+    );
+  }
   return (
     <>
       <WorkStyles />
@@ -814,7 +832,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
           <Schedule
             key={receipt?.sequence ?? 0}
             data={data}
-            now={now}
+            placement="inline"
             importing={false}
             receipt={!receipt?.imported && scheduledReceipt}
             onClose={() => show()}
@@ -1249,262 +1267,6 @@ function Completion({
           onConfirm={() => void save(confirm)}
         />
       )}
-    </Modal>
-  );
-}
-
-function Schedule({
-  now,
-  receipt,
-  data,
-  importing,
-  onClose,
-  save,
-  busy,
-  error,
-}: {
-  data: Dashboard;
-  now?: number;
-  receipt?: ReactNode;
-  importing: boolean;
-  onClose: () => void;
-  save: (payload: object) => Promise<void>;
-  busy: boolean;
-  error: Error | null;
-}) {
-  const [invalid, setInvalid] = useState("");
-  const [date, setDate] = useState("");
-  const timeZone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
-  const [repeat, setRepeat] = useState<RepeatRule>();
-  function submit(event: FormEvent<HTMLFormElement>) {
-    const fields = formData(event);
-    setInvalid("");
-    const read = (key: string) => String(fields.get(key) ?? "");
-    try {
-      const sessions = importing
-        ? read("schedule")
-            .split("\n")
-            .map((line, index) => ({ line: line.trim(), index }))
-            .filter(({ line }) => line)
-            .map(({ line, index }) => {
-              const parts = line.split("|").map((part) => part.trim());
-              if (parts.length !== 4)
-                throw new Error(
-                  `Line ${index + 1}: use date | time | session | slots.`,
-                );
-              const [date, time, description, slots] = parts;
-              if (!Number.isInteger(Number(slots)) || !slots)
-                throw new Error(`Line ${index + 1}: slots must be a number.`);
-              return { date, time, description, slots: Number(slots) };
-            })
-        : [
-            {
-              date: read("date"),
-              time: read("time"),
-              description: read("description"),
-              slots: Number(read("slots")),
-              priorityRoleId: read("priorityRoleId"),
-              publicAt: read("publicAt").replace("T", " "),
-            },
-          ];
-      if (repeat) parseRepeat(repeat, date);
-      void save({
-        action: "schedule",
-        repeat: importing ? undefined : repeat,
-        channelId: read("channelId"),
-        daysBefore: Number(read("daysBefore")),
-        sessions,
-      });
-    } catch (failure) {
-      setInvalid(
-        failure instanceof Error ? failure.message : "Invalid schedule.",
-      );
-    }
-  }
-  const lineError = invalid.startsWith("Line ") ? invalid : undefined;
-  const formError = lineError ? undefined : invalid || error?.message;
-  const formId = importing ? "import-form" : "schedule-form";
-  const inline = now !== undefined;
-  const submitButton = (
-    <Button
-      variant="primary"
-      type="submit"
-      form={formId}
-      disabled={busy}
-      data-tour={inline ? "sessions-schedule" : undefined}
-    >
-      {inline && <Plus size={18} aria-hidden />}
-      {importing ? "Import" : "Schedule"}
-    </Button>
-  );
-  const sessionFields = (
-    <>
-      <Field label="Name" className="wide">
-        <input name="description" maxLength={200} required />
-      </Field>
-      <Field label="Date">
-        <input
-          name="date"
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          required
-        />
-      </Field>
-      <Field label={`Time (${scheduleZone(timeZone, date)})`}>
-        <input name="time" type="time" required />
-      </Field>
-      <Field
-        label="Slots"
-        suffix={inline ? `of ${data.settings.maxSlots}` : undefined}
-      >
-        <input
-          name="slots"
-          type="number"
-          min="1"
-          max={data.settings.maxSlots}
-          defaultValue={Math.min(8, data.settings.maxSlots)}
-          required
-        />
-      </Field>
-    </>
-  );
-  const post = (
-    <Field label="Post" suffix="days before">
-      <input
-        name="daysBefore"
-        type="number"
-        min="0"
-        max="60"
-        defaultValue={data.settings.announcementDaysBefore}
-        required
-      />
-    </Field>
-  );
-  const recurrence = (
-    <RepeatFields rule={repeat} date={date} onChange={setRepeat} />
-  );
-  const destination = (
-    <>
-      <Field label="Channel" className={importing ? "" : "wide"}>
-        <Options
-          name="channelId"
-          options={data.channels}
-          empty="Default channel"
-          defaultValue={data.settings.announcementChannelId}
-        />
-      </Field>
-      {!importing && (
-        <details className="priority wide">
-          <summary>
-            <ChevronRight size={16} className="disclosure-icon" aria-hidden />{" "}
-            Priority booking
-          </summary>
-          <div className="sched-grid disclosure-body">
-            <Field label="Role">
-              <Options
-                name="priorityRoleId"
-                options={data.roles}
-                empty="None"
-                defaultValue={data.settings.priorityRoleId}
-              />
-            </Field>
-            <Field
-              label={`Opens (${scheduleZone(timeZone)})`}
-              className="wide-narrow"
-            >
-              <input name="publicAt" type="datetime-local" />
-            </Field>
-          </div>
-        </details>
-      )}
-    </>
-  );
-  const failure = formError && (
-    <div className="wide">
-      <Notice tone="error">{formError}</Notice>
-    </div>
-  );
-  if (inline) {
-    const today = gameDateTime(now, timeZone).toPlainDate();
-    const days = Array.from({ length: 7 }, (_, index) =>
-      today.add({ days: index }),
-    );
-    const range = new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone,
-    }).formatRange(
-      today.toZonedDateTime(timeZone).epochMilliseconds,
-      today.add({ days: 6 }).toZonedDateTime(timeZone).epochMilliseconds,
-    );
-    return (
-      <Form
-        id={formId}
-        className="schedule-start"
-        aria-label="Schedule session"
-        onSubmit={submit}
-      >
-        <Panel title={range}>
-          <div className="schedule-days">
-            {days.map((day) => (
-              <Button
-                key={day.toString()}
-                aria-label={dayButtonLabel(day)}
-                aria-pressed={date === day.toString()}
-                onClick={() => setDate(day.toString())}
-              >
-                <DayBlock
-                  weekday={weekday(day)}
-                  date={day.day}
-                  today={day.equals(today)}
-                />
-              </Button>
-            ))}
-          </div>
-          <div className="sched-grid">
-            {sessionFields}
-            {recurrence}
-          </div>
-        </Panel>
-        <section className="schedule-posting stack" aria-label="Booking post">
-          <h2>Booking post</h2>
-          <div className="schedule-options stack">
-            {post}
-            {destination}
-          </div>
-          {failure ?? receipt}
-          {submitButton}
-        </section>
-      </Form>
-    );
-  }
-  return (
-    <Modal
-      title={importing ? "Import schedule" : "Schedule session"}
-      onClose={onClose}
-      busy={busy}
-      wide
-      footer={submitButton}
-    >
-      <Form id={formId} className="sched-grid" onSubmit={submit}>
-        {importing ? (
-          <Field label="Sessions" className="wide" error={lineError}>
-            <textarea
-              name="schedule"
-              rows={6}
-              required
-              placeholder="2030-01-05 | 18:00 | Friday game | 8"
-            />
-          </Field>
-        ) : (
-          sessionFields
-        )}
-        {post}
-        {!importing && recurrence}
-        {destination}
-        {failure}
-      </Form>
     </Modal>
   );
 }
