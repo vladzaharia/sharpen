@@ -14,7 +14,7 @@ import {
 } from "../../src/copy";
 import type { Member, TeamPage as TeamData } from "../../src/team/page";
 import type { Rank } from "../../src/team/ranks";
-import { JerseyDisc } from "../brand";
+import { Crest, JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
 import { EmptyRowMenu, ListRow, RowList } from "../list";
@@ -27,7 +27,6 @@ import {
   Panel,
   SelectField,
   StatusBadge,
-  Table,
   toast,
   when,
 } from "../ui";
@@ -81,7 +80,9 @@ export function TeamPage() {
       />
     );
   return (
-    <QueryContent query={query}>{(data) => <Team data={data} />}</QueryContent>
+    <QueryContent query={query}>
+      {(data) => <Team key={data.team.id} data={data} />}
+    </QueryContent>
   );
 }
 
@@ -89,9 +90,16 @@ function Team({ data }: { data: Page }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "team");
   const [uploading, setUploading] = useState(false);
-  const act = async (payload: object) => {
+  const act = async (payload: { action: string; [key: string]: unknown }) => {
     try {
       await write.mutateAsync({ teamId: data.team.id, ...payload });
+      toast(
+        payload.action === "lineup-method"
+          ? "Lineup method saved."
+          : "Rank saved.",
+        "success",
+        `${guild}:roster:${data.team.id}`,
+      );
     } catch (error) {
       toast(
         error instanceof Error ? error.message : "Unable to save.",
@@ -101,87 +109,120 @@ function Team({ data }: { data: Page }) {
   };
   return (
     <>
-      <PageHeading title={data.team.name}>
+      <PageHeading
+        title={data.team.name}
+        leading={
+          <Crest
+            size={48}
+            decorative
+            team={{
+              name: data.team.name,
+              logoUrl: data.team.logo_emoji_id
+                ? `/team-logos/${data.team.logo_emoji_id}.png`
+                : null,
+            }}
+          />
+        }
+      >
         {data.manager && (
           <Button variant="primary" onClick={() => setUploading(true)}>
             <Upload size={16} aria-hidden /> Upload
           </Button>
         )}
       </PageHeading>
-      {data.manager && (
-        <SelectField
-          className="rank-select"
-          label={LINEUP_METHOD_LABEL}
-          options={[...LINEUP_METHODS]}
-          value={data.method}
-          disabled={write.isPending}
-          onValueChange={(method) => {
-            if (method !== data.method)
-              void act({ action: "lineup-method", method });
-          }}
-        />
-      )}
-      <Panel title="Members">
-        {data.members.length === 0 ? (
-          <Empty>No members.</Empty>
-        ) : (
-          <RowList
-            label="Members"
-            cells={{
-              lead: true,
-              badge: true,
-              last: data.administrator,
-            }}
-          >
-            {data.members.map((member) => (
-              <MemberRow
-                key={member.personId}
-                member={member}
-                team={data.team.name}
-                editable={data.administrator}
-                busy={write.isPending}
-                act={act}
-              />
-            ))}
-          </RowList>
-        )}
-      </Panel>
-      {data.history.length > 0 && (
-        <Panel title="History">
-          <Table
-            label="History"
-            headers={["When", "Who", "What"]}
-            rows={data.history.map((row) => ({
-              key: row.id,
-              cells: [when(row.at / 1000, data.timeZone), row.who, row.what],
-            }))}
-          />
-        </Panel>
-      )}
-      <DisciplinePanel
-        teamId={data.team.id}
-        members={data.members
-          .filter((member) => !member.inactive)
-          .map(({ personId, name }) => ({ personId, name }))}
-      />
-      {uploading && (
+      <div className="team-desk">
+        <div className="team-columns">
+          <div className="team-column">
+            <Panel
+              title="Members"
+              actions={
+                data.manager && (
+                  <SelectField
+                    className="rank-select"
+                    label={LINEUP_METHOD_LABEL}
+                    options={[...LINEUP_METHODS]}
+                    value={data.method}
+                    disabled={write.isPending}
+                    onValueChange={(method) => {
+                      if (method !== data.method)
+                        void act({ action: "lineup-method", method });
+                    }}
+                  />
+                )
+              }
+            >
+              {data.members.length === 0 ? (
+                <Empty>No members.</Empty>
+              ) : (
+                <RowList
+                  label="Members"
+                  cells={{
+                    lead: true,
+                    badge: true,
+                    last: data.administrator,
+                  }}
+                >
+                  {data.members.map((member) => (
+                    <MemberRow
+                      key={member.personId}
+                      member={member}
+                      team={data.team.name}
+                      editable={data.administrator}
+                      busy={write.isPending}
+                      act={act}
+                    />
+                  ))}
+                </RowList>
+              )}
+            </Panel>
+            <DisciplinePanel
+              teamId={data.team.id}
+              members={data.members
+                .filter((member) => !member.inactive)
+                .map(({ personId, name, number }) => ({
+                  personId,
+                  name,
+                  number,
+                }))}
+            />
+          </div>
+          {(data.messages || data.history.length > 0) && (
+            <div className="team-column">
+              {data.messages && (
+                <MessagesPanel
+                  teamId={data.team.id}
+                  teamName={data.team.name}
+                  messages={data.messages}
+                  csrf={data.csrf}
+                  timeZone={data.timeZone}
+                  guildId={data.guildId}
+                  editable={data.administrator}
+                />
+              )}
+              {data.history.length > 0 && (
+                <Panel title="History">
+                  <RowList label="History" cells={{}}>
+                    {data.history.map((row) => (
+                      <ListRow
+                        key={row.id}
+                        name={row.what}
+                        meta={`${row.who} · ${when(row.at / 1000, data.timeZone)}`}
+                      />
+                    ))}
+                  </RowList>
+                </Panel>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      {uploading && data.manager && (
         <UploadFile
           csrf={data.csrf}
           teams={[{ id: data.team.id, name: data.team.name }]}
           initialTeam={data.team.id}
           guild={guild}
           onClose={() => setUploading(false)}
-        />
-      )}
-      {data.messages && (
-        <MessagesPanel
-          teamId={data.team.id}
-          teamName={data.team.name}
-          messages={data.messages}
-          csrf={data.csrf}
-          timeZone={data.timeZone}
-          guildId={data.guildId}
-          editable={data.administrator}
         />
       )}
     </>
@@ -199,7 +240,7 @@ function MemberRow({
   team: string;
   editable: boolean;
   busy: boolean;
-  act: (payload: object) => Promise<void>;
+  act: (payload: { action: string; [key: string]: unknown }) => Promise<void>;
 }) {
   const clear = () =>
     void act({ action: "rank-clear", personId: member.personId });

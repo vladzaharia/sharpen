@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import {
   DEFENSE_PAIRS,
@@ -6,9 +7,18 @@ import {
   OPEN_IN_DISCORD,
 } from "../../src/copy";
 import type { GameSettings } from "../../src/team/settings";
-import { Button, Field, Form, Modal, Panel, SelectField, toast } from "../ui";
+import {
+  Button,
+  ConfirmDialog,
+  Field,
+  Form,
+  Modal,
+  Panel,
+  SelectField,
+  toast,
+} from "../ui";
 import { useWrite } from "../use-write";
-import { useWorkspace } from "../workspace";
+import { scopedSearch, useWorkspace } from "../workspace";
 import { dayLabel, plural, stamp } from "./format";
 
 export type MessageSettings = GameSettings;
@@ -320,16 +330,17 @@ export function MessagesPanel({
 }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, csrf, "team");
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<GameSettings>();
+  const [resetting, setResetting] = useState(false);
   const [values, setValues] = useState(() => toValues(messages.settings));
   const { settings, defaults, overrides, next } = messages;
-  const patch = patchOf(settings, values);
+  const patch = patchOf(editing ?? settings, values);
   const save = () =>
     write.mutate(
       { action: "settings-team", teamId, patch },
       {
         onSuccess: () => {
-          setEditing(false);
+          setEditing(undefined);
           toast("Messages saved.");
         },
       },
@@ -353,6 +364,7 @@ export function MessagesPanel({
   };
   return (
     <Panel
+      className="team-messages"
       title="Messages"
       actions={
         editable && (
@@ -361,24 +373,20 @@ export function MessagesPanel({
               <Button
                 variant="quiet"
                 disabled={write.isPending}
-                onClick={() =>
-                  write.mutate(
-                    { action: "settings-team", teamId, useDefaults: true },
-                    {
-                      onSuccess: () => toast("Using defaults."),
-                      onError: (error) => toast(error.message, "error"),
-                    },
-                  )
-                }
+                onClick={() => {
+                  write.reset();
+                  setResetting(true);
+                }}
               >
                 Use defaults
               </Button>
             )}
             <Button
+              disabled={write.isPending}
               onClick={() => {
                 write.reset();
                 setValues(toValues(settings));
-                setEditing(true);
+                setEditing(settings);
               }}
             >
               Edit
@@ -392,13 +400,16 @@ export function MessagesPanel({
       </div>
       {next && (
         <div className="record-list">
-          <div className="record">
-            <span className="record-label">
-              <strong>
-                {dayLabel(next.starts_at, timeZone)} vs {next.opponent}
-              </strong>
-            </span>
-          </div>
+          <h3 className="message-group-heading">
+            <Link
+              to="/games/$gameId"
+              params={{ gameId: next.id }}
+              search={scopedSearch({}, guild)}
+            >
+              {dayLabel(next.starts_at, timeZone)}
+              {next.opponent ? ` vs ${next.opponent}` : ""}
+            </Link>
+          </h3>
           {next.times.map((time) => (
             <div className="record" key={time.key}>
               <span className="record-label">{time.label}</span>
@@ -423,17 +434,40 @@ export function MessagesPanel({
       <div className="record-list">
         {ROWS.filter((row) => LINEUP_ROWS.includes(row.key)).map(rowView)}
       </div>
-      {editing && (
+      {editable && resetting && (
+        <ConfirmDialog
+          title={`Use defaults for ${teamName}?`}
+          confirm="Use defaults"
+          cancel="Keep settings"
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => setResetting(false)}
+          onConfirm={() =>
+            write.mutate(
+              { action: "settings-team", teamId, useDefaults: true },
+              {
+                onSuccess: () => {
+                  setResetting(false);
+                  toast("Using defaults.");
+                },
+              },
+            )
+          }
+        >
+          <p>Replaces this team’s message and lineup settings.</p>
+        </ConfirmDialog>
+      )}
+      {editable && editing && (
         <Modal
           title={`Messages · ${teamName}`}
-          onClose={() => setEditing(false)}
+          onClose={() => setEditing(undefined)}
           busy={write.isPending}
           footer={
             <Button
               type="submit"
               form="messages-form"
               variant="primary"
-              disabled={write.isPending}
+              disabled={write.isPending || Object.keys(patch).length === 0}
             >
               Save
             </Button>

@@ -20,7 +20,10 @@ import {
 } from "../../src/copy";
 import type { disciplineView } from "../../src/team/discipline";
 import { SUSPENSION_NOTE_MAX } from "../../src/team/limits";
+import { JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
+import { QueryContent } from "../dashboard";
+import { ListRow, RowList } from "../list";
 import {
   Badge,
   Button,
@@ -35,7 +38,6 @@ import {
   SelectField,
   Sheet,
   StatusBadge,
-  Table,
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
@@ -46,7 +48,7 @@ type View = NonNullable<ReturnType<typeof disciplineView>> & {
   csrf: string;
 };
 type Suspension = View["suspensions"][number];
-type Member = { personId: string; name: string };
+type Member = { personId: string; name: string; number: string };
 
 const LIFT_REASONS = [
   { value: "league", label: "League lifted it" },
@@ -86,18 +88,20 @@ export function DisciplinePanel({
   });
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null | false>(false);
-  const data = query.data;
-  if (!data) return null;
   return (
-    <DisciplineContent
-      data={data}
-      teamId={teamId}
-      members={members}
-      open={open}
-      setOpen={setOpen}
-      adding={adding}
-      setAdding={setAdding}
-    />
+    <QueryContent query={query}>
+      {(data) => (
+        <DisciplineContent
+          data={data}
+          teamId={teamId}
+          members={members}
+          open={open}
+          setOpen={setOpen}
+          adding={adding}
+          setAdding={setAdding}
+        />
+      )}
+    </QueryContent>
   );
 }
 
@@ -269,28 +273,33 @@ function DisciplineContent({
       .map((row) => row.appealDeadline)
       .filter((date): date is string => !!date)
       .sort()[0];
-    return {
-      key: personId,
-      cells: [
-        <button
-          key="name"
-          type="button"
-          className="link-value"
-          onClick={() => setOpen(personId)}
-        >
-          {name}
-        </button>,
-        <span className="discipline-cell" key="suspension">
-          {owedOf(data.standing[personId])}
-          {record?.likely && <StatusBadge status="likely-suspension" />}
-          {appealDate && (
-            <span className="discipline-meta">{appealBy(day(appealDate))}</span>
-          )}
-        </span>,
-        record?.threePenalty ?? 0,
-        record?.majors ?? 0,
-      ],
-    };
+    const owed = owedOf(data.standing[personId]);
+    const member = members.find((member) => member.personId === personId);
+    return (
+      <ListRow
+        key={personId}
+        name={name}
+        lead={
+          member?.number ? (
+            <JerseyDisc number={member.number} size={32} />
+          ) : null
+        }
+        open={<button type="button" onClick={() => setOpen(personId)} />}
+        meta={
+          <>
+            {owed && (
+              <>
+                <strong>{owed}</strong> ·{" "}
+              </>
+            )}
+            {appealDate && <>{appealBy(day(appealDate))} · </>}
+            {THREE_PENALTY_GAMES} {record?.threePenalty ?? 0} · {MAJORS}{" "}
+            {record?.majors ?? 0}
+          </>
+        }
+        badge={record?.likely && <StatusBadge status="likely-suspension" />}
+      />
+    );
   });
   const person = open ? people.get(open) : undefined;
   return (
@@ -298,19 +307,28 @@ function DisciplineContent({
       title="Discipline"
       actions={
         data.manager && (
-          <Button onClick={() => setAdding(null)}>
+          <Button
+            disabled={write.isPending || members.length === 0}
+            onClick={() => {
+              write.reset();
+              setAdding(null);
+            }}
+          >
             <Plus size={17} aria-hidden /> Add suspension
           </Button>
         )
       }
     >
-      <Table
-        label="Discipline"
-        headers={["Player", "Suspension", THREE_PENALTY_GAMES, MAJORS]}
-        numeric={[2, 3]}
-        empty="No penalties in 12 months."
-        rows={rows}
-      />
+      {rows.length ? (
+        <RowList
+          label="Discipline"
+          cells={{ lead: true, badge: true, last: true }}
+        >
+          {rows}
+        </RowList>
+      ) : (
+        <Empty>No penalties in 12 months.</Empty>
+      )}
       {data.manager && (
         <LeagueChanges
           rows={data.reviews}
@@ -333,11 +351,14 @@ function DisciplineContent({
           name={person.name}
           busy={write.isPending}
           run={run}
-          onAdd={() => setAdding(open)}
+          onAdd={() => {
+            write.reset();
+            setAdding(open);
+          }}
           onClose={() => setOpen(null)}
         />
       )}
-      {adding !== false && (
+      {data.manager && adding !== false && (
         <SuspensionForm
           members={members}
           personId={adding}
@@ -558,7 +579,7 @@ function PersonSheet({
       {!suspensions.length && !warnings.length && (
         <Empty>No suspensions.</Empty>
       )}
-      {lifting && (
+      {data.manager && lifting && (
         <ConfirmDialog
           title={`Lift suspension for ${name}?`}
           confirm="Lift"
@@ -585,7 +606,7 @@ function PersonSheet({
           />
         </ConfirmDialog>
       )}
-      {editing && (
+      {data.manager && editing && (
         <SuspensionForm
           edit={editing}
           members={[]}
@@ -635,6 +656,7 @@ function SuspensionForm({
   onSave: (fields: Fields) => void;
 }) {
   const [who, setWho] = useState(personId ?? "");
+  const [games, setGames] = useState(String(edit?.games ?? ""));
   const [open, setOpen] = useState(edit?.openEnded ?? false);
   const id = "suspension-form";
   return (
@@ -647,7 +669,12 @@ function SuspensionForm({
           <Button onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" form={id} variant="primary" disabled={busy}>
+          <Button
+            type="submit"
+            form={id}
+            variant="primary"
+            disabled={busy || (!edit && !who)}
+          >
             Save
           </Button>
         </>
@@ -698,15 +725,17 @@ function SuspensionForm({
               min={1}
               max={99}
               required
-              defaultValue={edit?.games ?? ""}
+              value={games}
+              onChange={(event) => setGames(event.target.value)}
             />
           </Field>
         )}
         <Field label="Date">
           <input name="date" type="date" defaultValue={edit?.onDate ?? ""} />
         </Field>
-        <Field label="Note">
-          <input
+        <Field label="Note for managers, Captains and Alternates">
+          <textarea
+            rows={2}
             name="note"
             maxLength={SUSPENSION_NOTE_MAX}
             defaultValue={edit?.note ?? ""}

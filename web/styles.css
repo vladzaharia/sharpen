@@ -4065,8 +4065,59 @@
     flex-wrap: wrap;
     min-inline-size: 0;
   }
-  .rank-select {
-    inline-size: 10rem;
+  .team-desk {
+    container: team-desk / inline-size;
+  }
+  .team-columns,
+  .team-column {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    align-items: start;
+    gap: var(--space);
+  }
+  @container team-desk (width >= 59rem) {
+    .team-columns:has(> :nth-child(2)) {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      column-gap: clamp(var(--space), 3cqi, 42px);
+    }
+  }
+  .team-desk .rank-select {
+    inline-size: min(100%, 18rem);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .rank-select .select-trigger {
+    inline-size: min(100%, 10rem);
+  }
+  .team-desk .panel-heading {
+    min-block-size: var(--control-height);
+  }
+  .team-messages .message-group-heading {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .team-messages .record {
+    flex-wrap: wrap;
+  }
+  .team-messages .record-value {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  @container (width < 22rem) {
+    .team-desk .rank-select,
+    .rank-select .select-trigger {
+      inline-size: 100%;
+    }
+    .team-messages .record-value {
+      flex-basis: 100%;
+      justify-items: start;
+      text-align: start;
+    }
   }
   .rank-extra {
     display: inline-flex;
@@ -4421,11 +4472,13 @@
 }
 /* discipline: the team sheet and the profile panel */
 @layer features {
-  .discipline-cell {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25rem 0.5rem;
+  .discipline-block,
+  .discipline-games,
+  .discipline-list,
+  .discipline-held {
+    min-inline-size: 0;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
   }
   .discipline-block {
     display: grid;
@@ -4439,6 +4492,7 @@
   }
   .discipline-line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
@@ -4482,7 +4536,7 @@
     border-block-start: 1px solid var(--line);
   }
   .discipline-list .field {
-    inline-size: 10.5rem;
+    inline-size: min(100%, 10.5rem);
   }
 }
 
@@ -6034,15 +6088,6 @@
     overflow: visible;
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-  .team-line .list-row__meta {
-    display: -webkit-box;
-    overflow: hidden;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
   }
   .team-line__meta > * {
     margin-inline-end: var(--space-sm);
