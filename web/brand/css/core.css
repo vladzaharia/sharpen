@@ -174,23 +174,18 @@
   .sport-reading:empty {
     display: none;
   }
-  .sport-reading .nr-seg {
-    font-weight: var(--display-weight);
-    letter-spacing: -0.042em;
-    font-variant-numeric: proportional-nums;
+  .sport-reading > .nr-seg {
+    color: var(--accent);
   }
   .sport-reading .nr-seg small {
-    font-size: 0.38em;
-    font-stretch: 86%;
-    letter-spacing: -0.024em;
-    margin-inline-start: 0.23em;
+    color: var(--muted);
   }
-  .sport-reading[data-score] .nr-seg {
-    letter-spacing: -0.025em;
-    font-stretch: var(--display-width);
+  /* Keep tabular digits, the colon and the period inside the centre column. */
+  .sport-reading .nr-seg {
+    font-size: min(var(--reading), 12.5cqi);
   }
-  .sport-reading[data-wide] {
-    --reading: clamp(2rem, 1rem + 7cqi, 4.95rem);
+  .sport-reading .nr-seg[data-wide] {
+    font-size: min(var(--reading), 10.5cqi);
   }
   .sport-reading strong {
     font:
@@ -272,9 +267,6 @@
     gap: 3px;
     font-size: var(--text-xs);
   }
-  .game-hero[data-compact] .sport-reading[data-wide] {
-    --reading: 2rem;
-  }
   @container hero (inline-size < 19rem) {
     .sport-board {
       --columns: repeat(2, minmax(0, 1fr));
@@ -292,6 +284,10 @@
     .game-hero__when {
       grid-column: 1 / -1;
       --reading: 2.3rem;
+    }
+    .sport-reading .nr-seg,
+    .sport-reading .nr-seg[data-wide] {
+      font-size: min(var(--reading), 28cqi);
     }
     .sport-ice > div {
       inline-size: 24%;
@@ -314,8 +310,7 @@
     .game-hero__team .crest {
       inline-size: 2.8rem;
     }
-    .game-hero__when,
-    .sport-reading[data-wide] {
+    .game-hero__when {
       --reading: 2rem;
       gap: 2px;
       font-size: var(--text-xs);
@@ -393,6 +388,8 @@
       color: CanvasText;
     }
     .game-hero__top,
+    .sport-reading > .nr-seg,
+    .sport-reading .nr-seg small,
     .sport-detail,
     .game-hero .facts-row__item svg {
       color: CanvasText;
@@ -416,6 +413,8 @@
       color: black;
     }
     .game-hero__top,
+    .sport-reading > .nr-seg,
+    .sport-reading .nr-seg small,
     .sport-detail,
     .sport-detail[data-won],
     .session-reviewed,

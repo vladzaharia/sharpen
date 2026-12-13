@@ -145,16 +145,7 @@ function GameReading({
   return (
     <>
       {top && <span className="game-hero__top">{top}</span>}
-      <div
-        className="sport-reading"
-        ref={reading}
-        data-score={!!score || undefined}
-        data-wide={
-          (score
-            ? score.left >= 10 && score.right >= 10
-            : time?.indexOf(":") === 2) || undefined
-        }
-      >
+      <div className="sport-reading" ref={reading}>
         {score ? (
           <SegmentScore home={score.left} away={score.right} />
         ) : timeText ? (
