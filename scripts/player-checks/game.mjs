@@ -876,11 +876,10 @@ export default async function ({ browser, origin, output }) {
   }
   const timeline = fin.page.getByRole("region", { name: "Goals by period" });
   await timeline.waitFor();
-  assert.deepEqual(await timeline.locator("h3").allTextContents(), [
-    "1st",
-    "2nd",
-    "3rd",
-  ]);
+  assert.deepEqual(
+    await timeline.locator(".goal-timeline__period").allTextContents(),
+    ["1st period", "1st period", "2nd period", "3rd period", "3rd period"],
+  );
   assert.equal(await timeline.locator("li").count(), 5);
   assert.ok(await fin.page.getByText("MVP").isVisible());
   fin.state.game = "scoreOnly";

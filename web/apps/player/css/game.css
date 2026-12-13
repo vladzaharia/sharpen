@@ -3,8 +3,7 @@
   .pgame__who,
   .pgame-mine,
   .pgame-mine__bar,
-  .pgame-sheet,
-  .pgame-timeline__periods {
+  .pgame-sheet {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
@@ -40,7 +39,6 @@
   .pgame-line,
   .pgame-who-sees,
   .pgame-out__names,
-  .pgame-timeline__time,
   .pgame-duo small,
   .pgame-played__stat {
     font-size: var(--text-sm);
@@ -73,7 +71,6 @@
   }
   .pgame-group h3,
   .pgame-out__title,
-  .pgame-timeline h3,
   .pgame-lineup h3 {
     font-family: var(--body);
     font-size: var(--text-action);
@@ -93,15 +90,12 @@
   .pgame-skaters .pgame-group,
   .pgame-bench > .pgame-group + .pgame-group,
   .pgame-lineup__row,
-  .pgame-played__row,
-  .pgame-timeline__periods > div {
+  .pgame-played__row {
     border-block-start: 1px solid var(--line);
     padding-block-start: 12px;
   }
   .pgame-people,
-  .pgame-played__rows,
-  .pgame-timeline ol,
-  .pgame-goals ul {
+  .pgame-played__rows {
     list-style: none;
     margin: 0;
     padding: 0;
@@ -220,19 +214,6 @@
   .pgame-duo p {
     display: grid;
     gap: 2px;
-  }
-  .pgame-timeline__goal {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 3px 10px;
-    padding-block: 8px;
-  }
-  .pgame-timeline__goal > small:last-child:not(:nth-child(3)) {
-    grid-column: 2 / -1;
-  }
-  .pgame-timeline__time {
-    font-variant-numeric: tabular-nums;
   }
   .pgame-played__head,
   .pgame-played__row {

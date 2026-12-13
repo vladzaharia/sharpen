@@ -2,6 +2,7 @@ import type { OwnDiscipline } from "../team/discipline-own";
 import type { PlayerKind, SkaterPosition } from "../team/positions";
 import type { RuleGroup, RuleLink } from "../team/rules/catalogue";
 import type { RuleTopic } from "../team/rules/seed/types";
+import type { GoalRow } from "../team/scoring";
 import type { WhosIn } from "../team/whos-in";
 import type { Membership } from "./registration";
 
@@ -345,13 +346,8 @@ export type PlayerGame = GameDayFlag & {
       pim?: number;
     }[];
     goals: string[];
-    /** Player app game fields: our goals in order, one row each. `period` is null for overtime and a goal with no period. */
-    goalRows?: {
-      period: number | null;
-      time: string | null;
-      scorer: string;
-      assists: string[];
-    }[];
+    /** Our goals in sheet order. Older replies can carry just `goals`. */
+    goalRows?: GoalRow[];
   } | null;
   /** Player app game fields: the published lineup as told; null with none, or for someone only asked to sub. */
   lineup?: {

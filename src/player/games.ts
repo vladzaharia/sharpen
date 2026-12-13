@@ -26,10 +26,8 @@ import type { Rank } from "../team/ranks";
 import {
   mvpNames,
   RESULT_WAIT,
-  resultGame,
   resultSummary,
   scoreWords,
-  sheetOf,
 } from "../team/result";
 import {
   type PublishedSlot,
@@ -896,7 +894,8 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
     };
   });
   const final = stateOf(row, ctx.now) === "final";
-  const summary = final && !who.viewerIsSub ? resultSummary(ctx.sql, id) : null;
+  const summary =
+    final && !who.viewerIsSub ? resultSummary(ctx.sql, id, viewer) : null;
   const stats =
     final && !who.viewerIsSub
       ? gameStats(ctx.sql, id, viewer ? { ownPim: viewer } : {})
@@ -945,7 +944,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       ? {
           ...playedExtras(ctx, stats),
           goals: summary?.goals ?? [],
-          goalRows: goalRowsOf(ctx, id),
+          goalRows: summary?.goalRows ?? [],
         }
       : null,
     lineup: published ? publishedLines(ctx, published) : null,
@@ -994,24 +993,6 @@ function publishedLines(
       .filter((s) => slotKind(s.slot) === "goal")
       .map((s) => placed(s.slot, s.personId)),
   };
-}
-
-/** Our goals of a final game as rows, with the same names the plain strings use. */
-function goalRowsOf(ctx: PlayerCtx, gameId: string) {
-  const game = resultGame(ctx.sql, gameId);
-  const sheet = game ? sheetOf(ctx.sql, game) : null;
-  const name = (ref: string | null) =>
-    (ref && sheet?.players.get(ref)?.name) ||
-    ref?.replace(/^name:/, "") ||
-    "Unknown";
-  return (sheet?.goals ?? [])
-    .filter((goal) => goal.ours)
-    .map((goal) => ({
-      period: /^[123]$/.test(goal.period) ? Number(goal.period) : null,
-      time: goal.clock || null,
-      scorer: name(goal.scorer),
-      assists: goal.assists.map(name),
-    }));
 }
 
 /** Numeral and first position per person for the who-played rows. */
