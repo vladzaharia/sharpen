@@ -259,10 +259,14 @@ async function checkDirectory(page) {
     ["speed dial", ["FloatingActions"]],
     ["file picker", ["FileInput"]],
     ["bar chart", ["Chart"]],
+    ["Team colors", ["palette"]],
+    ["TeamColor.tsx", ["palette"]],
   ]) {
     await input.fill(term);
     assert.deepEqual(await links.allTextContents(), expected, term);
   }
+  await input.fill("Game reply");
+  assert((await links.allTextContents()).includes("AnswerControl"));
   await input.fill("shot clock");
   await input.press("Enter");
   await focused(page, input);
@@ -292,6 +296,15 @@ async function checkDirectory(page) {
   await button(page, "Copy package.json").waitFor();
 }
 
+// The inline bookmark redirect can interrupt the first navigation in
+// Firefox. Observe the destination before asking the browser to navigate.
+async function followOldBookmark(page, source, destination) {
+  await Promise.all([
+    page.waitForURL(destination),
+    page.evaluate((href) => location.assign(href), source),
+  ]);
+}
+
 async function checkSourceLinks(page, scripts) {
   const first = page.locator("details.kit-source").first();
   await first.locator("summary").click();
@@ -301,12 +314,15 @@ async function checkSourceLinks(page, scripts) {
   await page.getByRole("link", { name: "GameReply.tsx", exact: true }).click();
   await page.waitForURL(url(`${articlePath("hockey")}#source-game-reply`).href);
   await page.locator("#source-game-reply").waitFor();
-  // The directory resolves legacy fragments before its load event. Wait
-  // for that response to commit, then check the actual destination below.
-  await page.goto(`${guide.href}#SelectField`, { waitUntil: "commit" });
-  if (!scripts) await page.locator(".kit-directory #SelectField").click();
-  await page.waitForURL(url(`${articlePath("inputs")}#SelectField`).href);
-  await page.locator("#SelectField").waitFor();
+  const source = `${guide.href}#SelectField`;
+  const destination = url(`${articlePath("inputs")}#SelectField`).href;
+  if (scripts) await followOldBookmark(page, source, destination);
+  else {
+    await page.goto(source);
+    await page.locator(".kit-directory #SelectField").click();
+    await page.waitForURL(destination);
+  }
+  await page.locator("#SelectField:target").waitFor();
 }
 // Let the reader reach the static article before React can measure its grids.
 async function checkBookmark(page) {
@@ -489,10 +505,9 @@ try {
         .waitFor({ state: "attached" });
       // Old bookmarks should resolve before the directory hydrates. Keep
       // the query and do not interpret inherited object keys as routes.
-      await page.goto(`${guide.href}?view=api#source-game-reply`, {
-        waitUntil: "commit",
-      });
-      await page.waitForURL(
+      await followOldBookmark(
+        page,
+        `${guide.href}?view=api#source-game-reply`,
         url(`${articlePath("hockey")}?view=api#source-game-reply`).href,
       );
       await page.locator("#source-game-reply:target").waitFor();

@@ -1,3 +1,5 @@
+import { articles, names } from "./catalog.ts";
+
 // Common names help readers find the equivalent control without duplicate exports.
 export const searchTerms = new Map<string, string>(
   Object.entries({
@@ -161,3 +163,14 @@ export const searchTerms = new Map<string, string>(
     useShortcut: "hotkey",
   } satisfies Partial<Record<keyof typeof import("@sharpen/ui"), string>>),
 );
+
+// Readers may remember the example they tried or the file they copied
+// before they know which controls implement it.
+for (const { examples } of articles) {
+  for (const example of examples) {
+    for (const name of names(example)) {
+      const terms = [searchTerms.get(name), example.title, example.file];
+      searchTerms.set(name, terms.filter(Boolean).join(","));
+    }
+  }
+}
