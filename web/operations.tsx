@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { Download, Plus, Upload } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
+import { Breakdown } from "../packages/ui/src";
 import { CYCLES_LEFT, counted, HOLLOW_CHANGE_PASSES } from "../src/copy";
 import { gameDateTime } from "../src/core/game-clock";
 import { moduleOn } from "../src/core/module-registry";
@@ -116,6 +117,11 @@ export function Reports() {
   );
 }
 
+const percentage = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
+
 function SharpeningReports({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -132,6 +138,21 @@ function SharpeningReports({ data }: { data: Dashboard }) {
   const hollows = data.hollows.filter(
     (h) => h.enabled || h.uses || h.reserved || h.completed,
   );
+  const sharpened = hollows
+    .filter((ring) => ring.completed > 0)
+    .sort((a, b) => b.completed - a.completed);
+  const byHollow = sharpened
+    .slice(0, sharpened.length > 4 ? 3 : 4)
+    .map(({ id, label, completed }) => ({ key: id, label, value: completed }));
+  if (sharpened.length > 4)
+    byHollow.push({
+      key: "other-hollows",
+      label: "Other hollows",
+      value: sharpened
+        .slice(3)
+        .reduce((total, ring) => total + ring.completed, 0),
+    });
+  const total = byHollow.reduce((sum, item) => sum + item.value, 0);
   const hollowHeaders = ["Hollow", "Reserved", "Sharpened", CYCLES_LEFT];
   function cyclesLeft(h: Dashboard["hollows"][number]) {
     return Math.max(0, (h.cycle_capacity ?? 0) - (h.cycles_used ?? 0));
@@ -202,6 +223,15 @@ function SharpeningReports({ data }: { data: Dashboard }) {
             : counted(data.stats.completed, "sharpening")}
         </strong>
       </div>
+      {!byPerson && byHollow.length > 1 && (
+        <Breakdown
+          label="Sharpenings by hollow"
+          items={byHollow}
+          formatValue={(count) =>
+            count / total < 0.001 ? "<0.1%" : percentage.format(count / total)
+          }
+        />
+      )}
       {!byPerson ? (
         <Table
           label="Usage by hollow"

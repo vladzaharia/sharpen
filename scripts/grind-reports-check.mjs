@@ -20,6 +20,7 @@ export async function checkGrindReports({
     );
   const people = by("region", "Reservations by person");
   const hollow = by("region", "Usage by hollow");
+  const distribution = by("figure", "Sharpenings by hollow");
   const exportButton = by("button", "Export CSV");
   const person = dashboard.people[0];
   person.name = '  =2+3,"test"';
@@ -58,8 +59,34 @@ export async function checkGrindReports({
     assert.ok(!aggregate.includes(person.id));
     assert.ok(!aggregate.includes(person.name));
   }
+  // Summarize longer lists without turning reservations into completed work.
+  const previous = dashboard.hollows;
+  dashboard.hollows = previous.map((h, i) => ({
+    ...h,
+    completed: i < 6 ? i + 1 : 0,
+    reserved: 19,
+  }));
   await page.goto(office());
   await hollow.waitFor();
+  assert.deepEqual(await distribution.locator("dd").allTextContents(), [
+    "28.6%",
+    "23.8%",
+    "19%",
+    "28.6%",
+  ]);
+  assert.equal(
+    await distribution.locator("dt").last().textContent(),
+    "Other hollows",
+  );
+  dashboard.hollows = previous.map((h) => ({
+    ...h,
+    completed: 0,
+    reserved: 19,
+  }));
+  await page.reload();
+  await hollow.waitFor();
+  assert.equal(await distribution.count(), 0);
+  dashboard.hollows = previous;
   await page.goto(office("unknown"));
   await hollow.waitFor();
   dashboard.people = [];
