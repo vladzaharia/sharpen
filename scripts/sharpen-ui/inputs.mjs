@@ -73,6 +73,18 @@ async function checkOffers(page, reduced) {
 async function checkForms(page) {
   const form = page.getByRole("form", { name: "Roster entry" });
   const jersey = page.getByRole("textbox", { name: "Jersey number" });
+  const sizes = await form
+    .locator("input:not([aria-hidden]), select, button")
+    .evaluateAll((controls) =>
+      controls.map((el) => [
+        el.offsetHeight,
+        el.scrollHeight - el.clientHeight,
+      ]),
+    );
+  for (const [height, clipped] of sizes) {
+    assert.equal(height, sizes[0][0], "Uneven form targets at text zoom");
+    assert(clipped <= 1, "Form content exceeds its control");
+  }
   const error = form.locator(".field-error");
   // The form can scroll on focus. Measure the controls against their grid.
   const firstRow = () =>

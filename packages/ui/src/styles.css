@@ -268,11 +268,8 @@
   ) {
     cursor: pointer;
   }
-  button,
-  select,
-  area,
-  textarea,
-  input {
+  /* Let each control set its own line height, including at 200% text. */
+  :where(button, select, area, textarea, input) {
     font: inherit;
     color: inherit;
   }
@@ -690,6 +687,8 @@
     min-block-size: 1.5em;
   }
   .form-grid {
+    /* One field gap before and after validation, including text zoom. */
+    --field-gap: 0.375rem;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
     gap: 0.75rem;
@@ -697,6 +696,7 @@
     min-inline-size: 0;
   }
   .form-grid > .field {
+    row-gap: var(--field-gap);
     grid-template-rows: 1fr auto;
     align-items: end;
   }
@@ -709,7 +709,7 @@
     :has(> :not(.field), > .field > :nth-child(4))
   ) {
     /* An empty error track leaves two gaps between rows of fields. */
-    row-gap: 0.375rem;
+    row-gap: var(--field-gap);
     & > .field {
       align-self: stretch;
       grid-row: span 3;
