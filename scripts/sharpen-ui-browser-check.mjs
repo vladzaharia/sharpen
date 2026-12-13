@@ -13,6 +13,15 @@ import { check as navigation } from "./sharpen-ui/navigation.mjs";
 import { button, checkLayout, focused } from "./sharpen-ui/shared.mjs";
 
 const checks = { inputs, display, navigation, hockey };
+const requested = new Set(process.argv.slice(2));
+for (const key of requested)
+  assert(
+    articles.some((article) => article.key === key),
+    `Unknown Guide article: ${key}`,
+  );
+const selected = articles.filter(
+  ({ key }) => !requested.size || requested.has(key),
+);
 // Exercise the published articles, package and scripts on the Guide host.
 const preview = new URL(
   process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794",
@@ -28,6 +37,16 @@ const screenshots = process.env.SHARPEN_SCREENSHOTS;
 // Option-Tab reaches buttons with the default macOS WebKit settings.
 const tab =
   engine === webkit && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+// All articles link to the same complete package reference.
+let reference;
+async function examplesMarkdown(page) {
+  if (reference !== undefined) return reference;
+  const resource = await page.request.get(url(resources.examples).href);
+  assert.equal(resource.status(), 200);
+  reference = await resource.text();
+  return reference;
+}
+
 async function checkReference(page, response, { key, examples }) {
   const script = page.locator("script[src][integrity]");
   const src = await script.getAttribute("src");
@@ -46,9 +65,7 @@ async function checkReference(page, response, { key, examples }) {
   );
 
   if (key === "setup") await checkPackage(page);
-  const markdown = await (
-    await page.request.get(url(resources.examples).href)
-  ).text();
+  const markdown = await examplesMarkdown(page);
   for (const example of examples) {
     const source = await readFile(
       new URL(
@@ -128,7 +145,10 @@ async function checkFields(page) {
         .filter((label) => {
           const control = label.control;
           if (!control) return true;
-          const target = control.type === "radio" ? label : control;
+          const target =
+            control.type === "radio" || control.type === "checkbox"
+              ? label
+              : control;
           return target.getBoundingClientRect().height < 44;
         })
         .map((label) => label.textContent),
@@ -267,7 +287,7 @@ try {
         },
       });
     });
-    for (const article of articles) {
+    for (const article of selected) {
       const { key } = article;
       const response = await page.goto(url(articlePath(key)).href);
       assert.equal(response.status(), 200);
@@ -331,7 +351,11 @@ try {
       }
       assert.deepEqual(problems, [], `${key}: ${problems.join(", ")}`);
     }
-    if (scripts && width === 820) {
+    if (
+      scripts &&
+      width === 820 &&
+      (!requested.size || requested.has("setup"))
+    ) {
       // Old bookmarks should resolve before the directory hydrates. Keep
       // the query and do not interpret inherited object keys as routes.
       await page.goto(`${guide.href}?view=api#source-game-reply`);
