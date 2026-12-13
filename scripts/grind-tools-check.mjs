@@ -429,6 +429,26 @@ export async function checkGrindTools(browser, origin, fixture) {
     await form.waitFor();
     assert.equal(await field("description", form).inputValue(), "");
 
+    // A late schedule receipt must not replace the operator's next page.
+    await field("description", form).fill("Blue Ice practice");
+    await field("date", form).fill("2030-02-03");
+    await field("time", form).fill("18:00");
+    await field("slots", form).fill("12");
+    const scheduled = Promise.withResolvers();
+    onAction = async (route) => {
+      await scheduled.promise;
+      return route.fulfill({ json: { created: 1 } });
+    };
+    await Promise.all([page.waitForRequest("**/api/action**"), create.click()]);
+    await by("link", "Hollows").click();
+    await by("heading", "Hollows").waitFor();
+    const destination = page.url();
+    scheduled.resolve();
+    await page.getByText("1 session scheduled.", { exact: true }).waitFor();
+    onAction = undefined;
+    assert.equal(page.url(), destination);
+    assert.ok(await by("heading", "Hollows").isVisible());
+
     await checkGrindStock({
       page,
       dashboard,
@@ -440,7 +460,7 @@ export async function checkGrindTools(browser, origin, fixture) {
         onAction = handler;
       },
     });
-    await checkGrindLabels({ page, guild, url, by });
+    await checkGrindLabels({ page, origin, guild, url, by });
     await checkGrindReports({
       page,
       origin,

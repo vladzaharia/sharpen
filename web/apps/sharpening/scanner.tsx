@@ -53,6 +53,7 @@ import {
   Sheet,
   toast,
 } from "../../ui";
+import { useCurrentPage } from "../../use-current-page";
 import { SignIn, scopedSearch } from "../../workspace";
 import { AppPage, AppShell } from "../shell";
 import { type CameraFault, decodeQr, useCamera } from "./camera";
@@ -127,6 +128,7 @@ export function ScannerExperience({
   const navigate = useNavigate();
   const eventName = roster?.description;
   const router = useRouter();
+  const isCurrent = useCurrentPage();
   const scanKey = [guild, target.kind === "event" ? target.id : ""].join(":");
   const scanning = useLocation({
     select: (l) => l.state.grindScan === scanKey,
@@ -664,11 +666,12 @@ export function ScannerExperience({
           onClose={dismiss}
           onSaved={(message, name) => {
             const text = `${name} · ${message}`;
-            setReceipt(text);
-            if (!armed) {
+            if (!armed)
               toast(text, message === "Not sharpened." ? "neutral" : "success");
-              returnToWork();
-            } else setView({ kind: "idle" });
+            if (!isCurrent()) return;
+            setReceipt(text);
+            if (armed) setView({ kind: "idle" });
+            else returnToWork();
           }}
           onNext={armed ? dismiss : undefined}
           onFind={armed ? toPeople : undefined}
