@@ -22,7 +22,7 @@ import type { readGame } from "../../src/team/games";
 import { restorable } from "../../src/team/restorable";
 import { type Fact, GameHero, gameDay } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
-import { QueryContent } from "../dashboard";
+import { QueryContent, QueryFailure } from "../dashboard";
 import { ListRow, PageActions, RowList } from "../list";
 import { useOwnProfilePath } from "../own-profile";
 import { RowMenuItem } from "../row-menu";
@@ -31,7 +31,6 @@ import {
   Button,
   ConfirmDialog,
   Empty,
-  Failure,
   Form,
   Modal,
   Notice,
@@ -100,7 +99,7 @@ export function GamePage() {
   if (query.isError && query.data === undefined)
     return (
       <div className="app-content">
-        <Failure
+        <QueryFailure
           error={query.error}
           retry={() => void query.refetch()}
           action={
