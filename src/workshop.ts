@@ -7872,6 +7872,8 @@ export class Workshop extends DurableObject<Env> {
       readInit(this.ctx.storage, "panel")?.status !== "done";
     let panelError: string | undefined;
     const health: Record<string, string> = {};
+    const roles: Record<string, string> = {};
+    const destinations: Record<string, string> = {};
     if (!replay) {
       if (wantsPanel)
         await this.assertPanelPermissions(guildId, String(panelChannel)).catch(
@@ -7888,9 +7890,12 @@ export class Workshop extends DurableObject<Env> {
         )
           continue;
         // A slot nothing resolves is missing; a set one is as healthy as Discord says.
-        health[slot.id] = channelOf(resolveChannel(slotCore, slot.id))
+        const channel = channelOf(resolveChannel(slotCore, slot.id));
+        health[slot.id] = channel
           ? await slotHealth(slotCore, slot.id, undefined, reads)
           : "missing";
+        if (channel && health[slot.id] === "cant-post")
+          destinations[slot.id] = channel;
       }
       for (const slot of ROLE_SLOTS) {
         if (
@@ -7898,7 +7903,7 @@ export class Workshop extends DurableObject<Env> {
           (slot.module !== "core" && !moduleOn(modules, slot.module))
         )
           continue;
-        health[slot.id] = resolveRole(slotCore, slot.id).length
+        roles[slot.id] = resolveRole(slotCore, slot.id).length
           ? "ok"
           : "missing";
       }
@@ -7969,6 +7974,8 @@ export class Workshop extends DurableObject<Env> {
         status: "done",
         at: now,
         slots: health,
+        roles,
+        destinations,
       });
       return { saved: true as const, failed };
     });

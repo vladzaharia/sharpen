@@ -113,6 +113,13 @@ function startStep(heading: HTMLHeadingElement | null) {
   if (!heading) return;
   heading.focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: "instant" });
+  // Let a short viewport fit the decision between the fixed header and navigation.
+  heading
+    .closest(".setup")
+    ?.querySelector<HTMLElement>(
+      ".setup-panel :is(.setup-modules label, input:not([type=hidden]), select, button[role=combobox], a[href], .button--primary)",
+    )
+    ?.scrollIntoView({ block: "nearest", behavior: "instant" });
 }
 
 function Flow({ data }: { data: SetupData }) {
