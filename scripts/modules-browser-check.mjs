@@ -519,6 +519,18 @@ try {
                 `${size} organizer sees ${name}`,
               );
           }
+          const club = page.locator(
+            ".server-switch .header-team > span:not(.crest)",
+          );
+          assert.equal(await club.textContent(), "North Shore");
+          assert.ok(
+            await club.evaluate(
+              (label) =>
+                label.clientWidth > 1 &&
+                label.scrollHeight <= label.clientHeight + 1,
+            ),
+            "The active server fits, even when the app name collapses",
+          );
           await shot("start");
           await page
             .getByRole("button", { name: "Import", exact: true })
