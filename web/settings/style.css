@@ -313,7 +313,7 @@
     .settings-main .setting-choices {
       padding-inline: 10px;
     }
-    .settings-layout .module-toggle > svg {
+    .settings-layout .module-toggle label > svg {
       display: none;
     }
   }

@@ -9,6 +9,10 @@ vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.here/settings"));
 });
 
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  useLocation: () => ({}),
+}));
 vi.mock("../web/workspace", () => ({ useWorkspace: () => ({ guild: "g" }) }));
 vi.mock("../web/use-write", () => ({
   useWrite: () => ({
@@ -61,8 +65,9 @@ describe("module switches", () => {
     const enabled = settings(["team", "stick-puck"]);
     const out = html(enabled);
     expect(out.match(/role="switch"/g)).toHaveLength(3);
-    expect(out.match(/aria-checked="true"/g)).toHaveLength(2);
-    expect(out.match(/aria-checked="false"/g)).toHaveLength(1);
+    expect(out.match(/<input[^>]* checked=""/g)).toHaveLength(2);
+    expect(out).toMatch(/<input[^>]* name="team"[^>]* checked=""/);
+    expect(out).toMatch(/<input[^>]* name="stick-puck"[^>]* checked=""/);
     expect(out).not.toContain("disabled");
     for (const view of [
       { ...enabled, paused: true },

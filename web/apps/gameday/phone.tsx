@@ -2,7 +2,7 @@ import { AtSign, MessageSquare, Phone } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { PHONE, PHONE_WHO_THEIRS } from "../../../src/copy";
 import { ApiError, embedded, get, openOutside, post } from "../../client";
-import { Button, Field, Form, toast } from "../../ui";
+import { Button, Form, TextField, toast } from "../../ui";
 
 /**
  * How to reach a player, in a player sheet: Call, Text and Discord, then one dim line with the number and the @name.
@@ -218,15 +218,15 @@ function EditPhone({
         void save();
       }}
     >
-      <Field label={PHONE} error={error}>
-        <input
-          type="tel"
-          inputMode="tel"
-          autoComplete="off"
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-        />
-      </Field>
+      <TextField
+        label={PHONE}
+        error={error}
+        type="tel"
+        inputMode="tel"
+        autoComplete="off"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+      />
       <p className="gd-contact-who">{PHONE_WHO_THEIRS}</p>
       <div className="gd-contact-buttons">
         <Button variant="quiet" disabled={busy} onClick={() => onDone()}>

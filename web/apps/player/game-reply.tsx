@@ -1,7 +1,7 @@
 import { NotebookPen } from "lucide-react";
 import { useState } from "react";
 import { TIMING_CHOICES } from "../../../src/copy";
-import { Button, Field, Form, Modal, SelectField } from "../../ui";
+import { Button, Form, Modal, SelectField, TextArea } from "../../ui";
 import type { PlayerGameRow, Timing } from "./api";
 import { GameAnswer, type useAnswerer, useWrite } from "./shared";
 
@@ -73,14 +73,13 @@ function NoteModal({
             options={TIMING_CHOICES.map(([value, label]) => ({ value, label }))}
           />
         ) : null}
-        <Field label="Note">
-          <textarea
-            rows={3}
-            maxLength={60}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </Field>
+        <TextArea
+          label="Note"
+          rows={3}
+          maxLength={60}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+        />
         <p className="pgame-who-sees">Captains and Alternates see it.</p>
       </Form>
     </Modal>

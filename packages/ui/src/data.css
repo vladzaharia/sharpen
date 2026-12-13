@@ -1,0 +1,191 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  .ui-data-tools > .field {
+    flex: 1 1 11rem;
+    min-inline-size: min(11rem, 100%);
+  }
+  .ui-data-scroll {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    overflow: auto;
+    border-radius: var(--radius-control);
+    isolation: isolate;
+    container: ui-table / inline-size;
+    overscroll-behavior-inline: contain;
+  }
+  .ui-data-scroll[data-bound] {
+    max-block-size: min(21rem, 62dvh);
+  }
+  .ui-data-scroll table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .ui-data-scroll tr {
+    --ui-row: var(--surface);
+    border: 0;
+  }
+  .ui-data-scroll tr[data-selected] {
+    --ui-row: var(--selected);
+  }
+  .ui-data-scroll :is(td, th) {
+    padding: var(--space-sm);
+    background: var(--ui-row);
+    overflow-wrap: anywhere;
+    white-space: normal;
+    border-block-end: 1px solid var(--line);
+  }
+  .ui-data-scroll :is(th, td).ui-data-number {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-data-scroll thead tr {
+    --ui-row: var(--raised);
+  }
+  .ui-data-scroll th[scope="rowgroup"] {
+    background: var(--raised);
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .ui-data-scroll td.ui-data-extra {
+    background: var(--input);
+    padding: var(--space);
+  }
+  .ui-data-scroll thead th:has(.button),
+  .ui-data-scroll :is(th, td).ui-data-select {
+    padding: 0;
+  }
+  .ui-data-scroll thead th .button {
+    gap: var(--space-xs);
+    padding-inline: var(--space-sm);
+    justify-content: flex-start;
+    text-align: start;
+    inline-size: 100%;
+  }
+  .ui-data-scroll th.ui-data-number .button {
+    justify-content: flex-end;
+    text-align: end;
+  }
+  .ui-data-scroll th[aria-sort] .button {
+    color: var(--accent-ink);
+  }
+  .ui-data-scroll :is(th, td).ui-data-select {
+    inline-size: var(--control-height);
+  }
+  .ui-data-check .ui-binary {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr;
+    place-items: center;
+    place-content: center;
+    inline-size: var(--control-height);
+    block-size: var(--control-height);
+  }
+  .ui-data-check .ui-binary > label {
+    position: absolute;
+    inset: 0;
+    grid-area: auto;
+    padding: 0;
+    cursor: pointer;
+  }
+  .ui-data-check .ui-binary:has(:disabled) > label {
+    cursor: not-allowed;
+  }
+  .ui-data-check .ui-binary > input {
+    position: relative;
+    z-index: 1;
+  }
+  .ui-data-scroll .ui-data-detail {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .ui-data-detail > span {
+    min-inline-size: 0;
+  }
+  .ui-data-scroll[data-start] tr > :first-child:not([colspan]),
+  .ui-data-scroll[data-end] tr > :last-child:not([colspan]) {
+    position: sticky;
+    z-index: 2;
+  }
+  .ui-data-scroll[data-start] tr > :first-child:not([colspan]) {
+    inset-inline-start: 0;
+    border-inline-end: 1px solid var(--line);
+  }
+  .ui-data-scroll[data-end] tr > :last-child:not([colspan]) {
+    inset-inline-end: 0;
+    border-inline-start: 1px solid var(--line);
+  }
+  .ui-data-scroll[data-sticky] thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 3;
+  }
+  .ui-data-grid {
+    --ui-cell-width: min(9.5rem, max(154px, 55vi));
+    --ui-key-width: min(
+      var(--ui-cell-width),
+      max(102px, calc(100cqi - var(--ui-cell-width) - 2px))
+    );
+    table-layout: fixed;
+  }
+  .ui-data-grid thead th:first-child:not(:last-child) {
+    inline-size: var(--ui-key-width);
+  }
+  .ui-data-grid :is(td, th) {
+    block-size: calc(var(--control-height) + var(--space-xs));
+  }
+  .ui-data-grid .ui-grid-space td {
+    border: 0;
+    padding: 0;
+  }
+  .ui-data-grid [data-grid-col][aria-readonly="false"]:not(:has(form)) {
+    cursor: pointer;
+    text-decoration: underline dotted var(--muted);
+    text-underline-offset: 0.25em;
+  }
+  .ui-data-grid [data-grid-col]:focus {
+    outline: 2px solid var(--focus);
+    outline-offset: -3px;
+    background: var(--selected);
+  }
+  .ui-data-scroll :where(button):focus-visible {
+    outline-offset: -3px;
+  }
+  .ui-data-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+    text-align: start;
+    font-weight: var(--weight-regular);
+  }
+  .ui-data-editor .actions {
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+  .ui-data-editor .field {
+    min-inline-size: 0;
+  }
+  @container ui-table (max-width: 15rem) {
+    .ui-data-scroll thead th .button {
+      flex-direction: column;
+      align-items: flex-start;
+      padding-inline: var(--space-xs);
+    }
+    .ui-data-scroll thead th.ui-data-number .button {
+      align-items: flex-end;
+    }
+    .ui-data-scroll thead th.ui-data-number .button > span {
+      min-inline-size: min(3ch, 100%);
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-data-scroll tr[data-selected] {
+      --ui-row: SelectedItem;
+    }
+    .ui-data-grid [data-grid-col]:focus {
+      outline-color: Highlight;
+    }
+  }
+}

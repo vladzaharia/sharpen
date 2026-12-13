@@ -61,8 +61,10 @@ body {
 }
 .guide-layout.index { grid-template-columns: 16.5rem minmax(0, 1fr); }
 .guide-main { min-inline-size: 0; }
-.guide-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-block-end: 22px; }
-.guide-heading h1 { min-inline-size: 0; }
+.guide-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-block-end: 22px; }
+.guide-heading h1 { min-inline-size: 0; flex: 1 0 min-content; max-inline-size: 100%; overflow-wrap: break-word; }
+.guide-heading .jump { margin-inline-start: auto; }
+.guide-heading .jump span { display: none; }
 .guide-heading img { margin-inline-end: 0.3em; inline-size: 0.9em; block-size: auto; vertical-align: -0.05em; }
 .guide-main :is(h1,h2,h3):target { scroll-margin-block-start: var(--space-sm); }
 .foot {
@@ -235,7 +237,9 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
 @container guide (width < 20rem) {
   .top { position: static; }
   .top .add { flex: 1 0 100%; }
-  .guide-heading h1 { font-size: var(--text-xl); hyphens: auto; }
+  .guide-heading h1 { font-size: var(--text-xl); hyphens: manual; }
+  .guide-heading .jump { flex: 1 0 100%; inline-size: auto; padding: var(--space-xs) var(--space-sm); }
+  .guide-heading .jump span { display: inline; }
   .prose h2, .directory h2 { font-size: var(--text-lg); hyphens: auto; }
   .guide-main { hyphens: auto; }
 }

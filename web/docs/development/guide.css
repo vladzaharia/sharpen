@@ -148,6 +148,35 @@ html:has(.example-app[open]) { overflow: hidden; }
   hyphens: none;
   overflow-wrap: anywhere;
 }
+:root:not([data-motion]) .kit-find {
+  display: none;
+}
+.kit-find {
+  margin-block-end: var(--space);
+}
+.kit-find label {
+  position: relative;
+  display: block;
+}
+.kit-find label svg {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--space-sm);
+  translate: 0 -50%;
+  color: var(--muted);
+  pointer-events: none;
+}
+.kit-find input {
+  inline-size: 100%;
+  padding-inline-start: calc(var(--space-sm) * 2 + 18px);
+}
+.kit-find div:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space);
+  margin-block-start: var(--space-sm);
+}
 .kit-directory section {
   padding-block: var(--space);
   border-block-start: 1px solid var(--line);

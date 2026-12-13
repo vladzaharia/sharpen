@@ -13,13 +13,86 @@ function followBookmark() {
     location.replace(target.href);
 }
 
+// Filter the server-rendered links in place. Without JavaScript the
+// complete directory, source links and old bookmarks still work.
+function searchDirectory(directory: HTMLElement) {
+  const search = directory.querySelector("search");
+  const input = search?.querySelector("input");
+  const count = search?.querySelector("output");
+  const empty = search?.querySelector("div");
+  if (!search || !input || !count || !empty) return;
+  const normalize = (value: string) =>
+    value.toLowerCase().replace(/[\s_\p{Dash_Punctuation}]/gu, "");
+  const sections = [...directory.querySelectorAll("section")].map(
+    (section) => ({
+      section,
+      heading: normalize(section.querySelector("h2")?.textContent ?? ""),
+      items: [...section.querySelectorAll("li")].map((item) => ({
+        item,
+        name: normalize(item.textContent ?? ""),
+      })),
+    }),
+  );
+  const update = () => {
+    const term = normalize(input.value);
+    let total = 0;
+    for (const { section, heading, items } of sections) {
+      const before = total;
+      const group = heading.includes(term);
+      for (const { item, name } of items) {
+        item.hidden = !group && !name.includes(term);
+        if (!item.hidden) total++;
+      }
+      section.hidden = total === before;
+    }
+    empty.hidden = total > 0;
+    count.value = !term
+      ? ""
+      : total === 1
+        ? "1 component"
+        : `${total} components`;
+  };
+  const clear = () => {
+    input.value = "";
+    update();
+  };
+  empty.querySelector("button")?.addEventListener("click", () => {
+    clear();
+    input.focus();
+  });
+  input.addEventListener("input", update);
+  input.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Escape" && input.value) {
+      event.preventDefault();
+      event.stopPropagation();
+      clear();
+    }
+  });
+  document.querySelector("#contents")?.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest("a")) clear();
+  });
+  addEventListener("hashchange", () => {
+    const target = document.getElementById(location.hash.slice(1));
+    if (input.value && target && directory.contains(target)) {
+      clear();
+      target.scrollIntoView();
+    }
+  });
+  addEventListener("pageshow", update);
+  update();
+  input.disabled = false;
+}
+
 export function hydrate({
   examples,
   previews,
 }: Pick<Gallery, "examples" | "previews">) {
   const root = document.getElementById("ui-examples");
   if (!root) return;
-  if (document.querySelector(".kit-directory")) {
+  const directory = document.querySelector<HTMLElement>(".kit-directory");
+  if (directory) {
+    searchDirectory(directory);
     addEventListener("hashchange", followBookmark);
   }
   // Reuse static source text and the link resolved by the Guide host.

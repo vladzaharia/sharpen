@@ -504,7 +504,89 @@ async function checkLandscapeDialog(page, tab) {
   }
 }
 
+async function checkWizard(page) {
+  const form = page.getByRole("form", { name: "Practice jersey" });
+  const next = button(form, "Next");
+  const name = form.getByRole("textbox", { name: "Name on jersey" });
+  const jersey = form.getByRole("textbox", { name: "Jersey number" });
+  const finish = button(form, "Preview jersey");
+  const output = page.getByRole("status", { name: "Jersey preview" });
+  assert.equal(await form.getByText("Nameplate", { exact: false }).count(), 1);
+  await next.click();
+  await focused(page, name);
+  assert.equal(await name.getAttribute("aria-invalid"), "true");
+  await name.fill("Kim");
+  await name.press("Enter");
+  await focused(page, form.getByRole("heading", { name: /2 of 2/ }));
+  await jersey.fill("72");
+  await button(form, "Back").click();
+  await focused(page, form.getByRole("heading", { name: /1 of 2/ }));
+  assert.equal(await name.inputValue(), "Kim");
+  await name.fill("Lee");
+  await next.click();
+  assert.equal(await jersey.inputValue(), "72");
+  await jersey.fill("X");
+  await finish.click();
+  await focused(page, jersey);
+  assert.equal(await output.textContent(), "");
+  await jersey.fill("00");
+  await finish.click();
+  assert.equal(await output.textContent(), "Lee · 00");
+}
+
+async function checkGuidedTour(page) {
+  const start = button(page, "Tour the rink");
+  const current = async (name) => {
+    const card = page.getByRole("dialog", { name });
+    await focused(page, card.getByRole("heading", { name }));
+    await page.waitForFunction(() => {
+      const layer = document.querySelector(".tour-layer .coach");
+      if (!layer) return false;
+      const rect = layer.getBoundingClientRect();
+      return (
+        rect.left >= -1 &&
+        rect.top >= -1 &&
+        rect.right <= innerWidth + 1 &&
+        rect.bottom <= innerHeight + 1 &&
+        layer.scrollWidth <= layer.clientWidth + 1
+      );
+    });
+    const target = page.getByText(
+      name === "Where to enter" ? "North entrance" : "Room 4",
+      { exact: true },
+    );
+    const [spot, control] = await Promise.all([
+      page.locator(".tour-spot").boundingBox(),
+      target.boundingBox(),
+    ]);
+    assert(
+      spot &&
+        control &&
+        Math.abs(spot.x + 3 - control.x) < 1 &&
+        Math.abs(spot.y + 3 - control.y) < 1,
+      "Highlight stays with its target",
+    );
+    return card;
+  };
+  await start.press("Enter");
+  await current("Where to enter");
+  await page.keyboard.press("Escape");
+  await focused(page, start);
+  assert.equal(
+    await page.getByText("Tour complete", { exact: true }).count(),
+    0,
+  );
+  await start.press("Enter");
+  await button(await current("Where to enter"), "Next").press("Enter");
+  await button(await current("Where to change"), "Back").press("Enter");
+  await button(await current("Where to enter"), "Next").click();
+  await button(await current("Where to change"), "Done").press("Enter");
+  await focused(page, start);
+  await page.getByText("Tour complete", { exact: true }).waitFor();
+}
 export async function check({ page, tab, scale }) {
+  await checkWizard(page);
+  await checkGuidedTour(page);
   await checkDialogs(page);
   await checkFieldReveal(page);
   if (scale === 200) await checkLandscapeDialog(page, tab);

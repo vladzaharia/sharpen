@@ -27,7 +27,7 @@ import { PhoneEditor } from "../../profile-phone";
 import { playerPaths } from "../../routes";
 import { serverNowMs, useSessionClock } from "../../session-clock";
 import { Segmented } from "../../team/segmented";
-import { Button, Failure, Panel, SelectField } from "../../ui";
+import { Button, Failure, Panel, SelectField, Switch } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { PlayerApp } from "./app";
@@ -207,42 +207,18 @@ function Choice<T extends string>({
   );
 }
 
-function SettingSwitch({
-  label,
-  checked,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  disabled: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <li>
-      <label className="settings-row settings-switch">
-        <span className="settings-grow">{label}</span>
-        <input
-          type="checkbox"
-          role="switch"
-          aria-checked={checked}
-          checked={checked}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.checked)}
-        />
-      </label>
-    </li>
-  );
-}
-
 const SUB_AT = ["C", "W", "D", "G"] as const;
 
 function SubPositionsSection({ held }: { held: string[] }) {
   const { busy, write } = useProfileWrite();
-  const [pending, setPending] = useState<string[] | null>(null);
+  const [pending, setPending] = useState<{
+    position: string;
+    positions: string[];
+  } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh read is the trigger
   useEffect(() => setPending(null), [held.join()]);
-  const on = pending ?? held;
+  const on = pending?.positions ?? held;
+  const saving = busy === "sub-positions";
   return (
     <Panel
       title="Sub positions"
@@ -255,23 +231,25 @@ function SubPositionsSection({ held }: { held: string[] }) {
     >
       <ul className="settings-list">
         {SUB_AT.map((position) => (
-          <SettingSwitch
-            key={position}
-            label={POSITION_NAMES[position]}
-            checked={on.includes(position)}
-            disabled={busy === "sub-positions"}
-            onChange={async (enabled) => {
-              const next = SUB_AT.filter((p) =>
-                p === position ? enabled : on.includes(p),
-              );
-              setPending(next);
-              const outcome = await write("sub-positions", "settings-save", {
-                subPositions: [...next],
-              });
-              if (!outcome.ok) setPending(null);
-              else outcome.notify(subAt(next.map((p) => POSITION_NAMES[p])));
-            }}
-          />
+          <li key={position}>
+            <Switch
+              label={POSITION_NAMES[position]}
+              checked={on.includes(position)}
+              disabled={saving && pending?.position !== position}
+              pending={saving && pending?.position === position}
+              onCheckedChange={async (enabled) => {
+                const next = SUB_AT.filter((p) =>
+                  p === position ? enabled : on.includes(p),
+                );
+                setPending({ position, positions: next });
+                const outcome = await write("sub-positions", "settings-save", {
+                  subPositions: [...next],
+                });
+                if (!outcome.ok) setPending(null);
+                else outcome.notify(subAt(next.map((p) => POSITION_NAMES[p])));
+              }}
+            />
+          </li>
         ))}
       </ul>
     </Panel>
@@ -449,15 +427,15 @@ function DutiesSection({ data }: { data: PlayerMe }) {
       <ul className="settings-list">
         {DUTIES.map((duty) => {
           const key = `${team.id}:${duty}`;
-          const label = DUTY_NAMES[duty];
           return (
-            <SettingSwitch
-              key={key}
-              label={label}
-              checked={on(duty)}
-              disabled={isBusy(key)}
-              onChange={(enabled) => void toggle(duty, enabled)}
-            />
+            <li key={key}>
+              <Switch
+                label={DUTY_NAMES[duty]}
+                checked={on(duty)}
+                pending={isBusy(key)}
+                onCheckedChange={(enabled) => void toggle(duty, enabled)}
+              />
+            </li>
           );
         })}
       </ul>

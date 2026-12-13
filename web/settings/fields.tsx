@@ -24,7 +24,14 @@ import {
   toValues,
   type Values,
 } from "../team/messages";
-import { Field, Options, SelectField } from "../ui";
+import {
+  Checkbox,
+  Field,
+  Fieldset,
+  Options,
+  SelectField,
+  TextField,
+} from "../ui";
 import { DiscordSetting, discordValue } from "./controls";
 
 /** What a control needs besides its own value. */
@@ -183,19 +190,14 @@ function BooleanControl({
   error,
 }: ControlProps) {
   return (
-    <div className="stack">
-      <label className="check-row">
-        <input
-          type="checkbox"
-          name={field.id}
-          checked={draft === true}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.checked)}
-        />
-        {label}
-      </label>
-      <Problem error={error} />
-    </div>
+    <Checkbox
+      label={label}
+      name={field.id}
+      checked={draft === true}
+      disabled={disabled}
+      error={error}
+      onCheckedChange={onChange}
+    />
   );
 }
 
@@ -251,16 +253,16 @@ function TimeControl({
   error,
 }: ControlProps) {
   return (
-    <Field label={label} error={error}>
-      <input
-        name={field.id}
-        type="time"
-        required
-        value={asText(draft)}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </Field>
+    <TextField
+      label={label}
+      error={error}
+      name={field.id}
+      type="time"
+      required
+      value={asText(draft)}
+      disabled={disabled}
+      onChange={(event) => onChange(event.target.value)}
+    />
   );
 }
 
@@ -273,15 +275,15 @@ function TextControl({
   error,
 }: ControlProps) {
   return (
-    <Field label={label} error={error}>
-      <input
-        name={field.id}
-        type="text"
-        value={asText(draft)}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </Field>
+    <TextField
+      label={label}
+      error={error}
+      name={field.id}
+      type="text"
+      value={asText(draft)}
+      disabled={disabled}
+      onChange={(event) => onChange(event.target.value)}
+    />
   );
 }
 
@@ -340,8 +342,12 @@ function ChoicesControl({
       label: names[value] ?? UNKNOWN_CHOICE,
     }));
   return (
-    <fieldset disabled={disabled} className="fieldset-plain">
-      <legend className="field-label">{label}</legend>
+    <Fieldset
+      disabled={disabled}
+      label={label}
+      error={error}
+      className="fieldset-plain"
+    >
       <div className="setting-choices">
         {choices.map(({ value, label: words, parent }) => (
           <label
@@ -373,8 +379,7 @@ function ChoicesControl({
           </label>
         ))}
       </div>
-      <Problem error={error} />
-    </fieldset>
+    </Fieldset>
   );
 }
 

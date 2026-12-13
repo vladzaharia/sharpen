@@ -75,6 +75,8 @@ export function Guide({ examples, previews, sources, related }: Gallery) {
         const sourceId = `source-${id}`;
         const codeId = `code-${id}`;
         const reference = { ...api, ...types };
+        const exports = Object.keys(api);
+        const links = exports.length > 0 ? exports : Object.keys(reference);
         return (
           <section className="kit-example" key={id}>
             <h2 id={id} tabIndex={-1}>
@@ -82,13 +84,15 @@ export function Guide({ examples, previews, sources, related }: Gallery) {
             </h2>
             {Preview ? (
               <>
-                <nav className="kit-names" aria-label={`${title} API`}>
-                  {Object.keys(api).map((name) => (
-                    <a key={name} href={`#${name}`}>
-                      {name}
-                    </a>
-                  ))}
-                </nav>
+                {links.length > 0 && (
+                  <nav className="kit-names" aria-label={`${title} API`}>
+                    {links.map((name) => (
+                      <a key={name} href={`#${name}`}>
+                        {name}
+                      </a>
+                    ))}
+                  </nav>
+                )}
                 <fieldset disabled={!active} aria-labelledby={id}>
                   <Preview />
                 </fieldset>

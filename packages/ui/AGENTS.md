@@ -1,6 +1,6 @@
 # SharpenUI
 
-Use the examples linked in the package’s `llms.txt` as the implementation reference. The setup page includes the dependency entry for this archive. Actions and inputs, Navigation and overlays, Layout and feedback, and Hockey each have a guide with the same typed source that runs on the page.
+Use the examples linked in the package’s `llms.txt` as the implementation reference. The setup page includes the dependency entry for this archive. Find a component or type in the directory. Open its example for the typed source that runs on the page. Hockey groups the controls that depend on the sport.
 
 ## Start a page
 

@@ -480,7 +480,7 @@ try {
         await page.locator('.toc a[href="#display"][aria-current]').waitFor();
         assert.deepEqual(
           await page.locator(".toc a[aria-current]").allTextContents(),
-          ["Layout and feedback"],
+          ["Layout and lists"],
           `${label}: current section`,
         );
         await page.goto(

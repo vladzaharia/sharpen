@@ -247,7 +247,7 @@
     .setup-actions .button {
       flex: 1 1 max-content;
     }
-    .setup .module-toggle > svg {
+    .setup .module-toggle label > svg {
       display: none;
     }
   }

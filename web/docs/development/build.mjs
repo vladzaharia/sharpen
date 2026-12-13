@@ -18,7 +18,7 @@ import { build } from "esbuild";
 import { articlePath, resources } from "../../../packages/ui/llms.mjs";
 import { publicUrl } from "../../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../../src/origin.ts";
-import { articles, groups, names } from "./catalog.ts";
+import { articles, groups, hasRootBookmark, names } from "./catalog.ts";
 
 const here = import.meta.dirname;
 const root = join(here, "../../..");
@@ -139,11 +139,33 @@ async function client(options, ui, key) {
     },
     alias: { "@sharpen/ui": ui.directory },
     write: false,
+    metafile: true,
     minify: true,
     format: "iife",
     legalComments: "inline",
   });
-  return browser.outputFiles[0].contents;
+  // Follow the packed barrels into the actual browser bundle. A group can
+  // appear on another page, for example a table in a hockey example.
+  const { inputs, outputs } = browser.metafile;
+  const [{ inputs: included }] = Object.values(outputs);
+  // Buttons, forms, dialogs and receipts also power the Guide itself.
+  // Their rules live in styles.css. Following them into their whole public
+  // groups would pull unrelated sliders, tours and lists onto every page.
+  const foundation =
+    /\/@sharpen\/ui\/dist\/(buttons|forms|layers|feedback|layout|motion|palette)\.js$/;
+  const usesGroupStyles = (file) =>
+    included[file]?.bytesInOutput && !foundation.test(file);
+  const used = new Set([key]);
+  for (const [file, entry] of Object.entries(inputs)) {
+    const match = /\/@sharpen\/ui\/dist\/([a-z-]+)\.js$/.exec(file);
+    if (!match || !groups.some((group) => group.key === match[1])) continue;
+    if (
+      usesGroupStyles(file) ||
+      entry.imports.some(({ path }) => usesGroupStyles(path))
+    )
+      used.add(match[1]);
+  }
+  return { code: browser.outputFiles[0].contents, styles: ui.stylesFor(used) };
 }
 
 // A table can be demonstrated in a hockey example while belonging to Layout.
@@ -179,27 +201,24 @@ async function directoryLinks(ui) {
 // shortcut. Links in the page still work without scripting.
 function movedBookmarks() {
   const prefix = url(paths.setup);
-  const destinations = {};
-  for (const { key, examples } of groups) {
+  const destinations = groups.map(({ key, examples }) => {
     const href = url(paths[key]);
     assert(href.startsWith(`${prefix}/`));
-    for (const example of examples) {
-      const { id } = example;
-      for (const anchor of [
-        id,
-        `source-${id}`,
-        `code-${id}`,
-        ...names(example),
-      ])
-        destinations[anchor] = href.slice(prefix.length);
-    }
-  }
+    return [
+      href.slice(prefix.length),
+      examples.filter(hasRootBookmark).map(({ id }) => id),
+      examples.flatMap(names),
+    ];
+  });
   return `(() => {
-    const routes = ${JSON.stringify(destinations)};
     const anchor = location.hash.slice(1);
-    if (!Object.hasOwn(routes, anchor)) return false;
+    if (!anchor) return false;
+    const routes = ${JSON.stringify(destinations)};
+    const id = anchor.replace(/^(?:source|code)-/, "");
+    const route = routes.find(([, ids, names]) => ids.includes(id) || names.includes(anchor));
+    if (!route) return false;
     const next = new URL(location.href);
-    next.pathname = next.pathname.replace(/\\/$/, "") + routes[anchor];
+    next.pathname = next.pathname.replace(/\\/$/, "") + route[0];
     location.replace(next.href);
     return true;
   })()`;
@@ -215,10 +234,15 @@ export async function buildDevelopment(ui) {
         .sort(),
       "Register each typed example once",
     );
-    const identifiers = examples.flatMap((example) => [
-      example.id,
-      ...names(example),
-    ]);
+    const identifiers = [
+      ...groups.map(({ key }) => key),
+      ...examples.flatMap((example) => [
+        example.id,
+        `source-${example.id}`,
+        `code-${example.id}`,
+        ...names(example),
+      ]),
+    ];
     assert.equal(
       new Set(identifiers).size,
       identifiers.length,
@@ -278,9 +302,22 @@ export async function buildDevelopment(ui) {
               : examples.map((item) => item.title).join(", "),
           order: i + 1,
           bookmarks: key === "setup" ? movedBookmarks() : "",
-          body: render(article, ui.version, resources, paths, sources, links),
+          // JSX object literals inside code examples share the Guide's opening
+          // token. Only encode those braces, after React escapes the source,
+          // so the browser and clipboard still read the original TSX.
+          body: render(
+            article,
+            ui.version,
+            resources,
+            paths,
+            sources,
+            links,
+          ).replace(/<code data-source="[^"]+"[^>]*>[^<]*/g, (code) =>
+            code.replace(/\{{2,}/g, (run) => "&#123;".repeat(run.length)),
+          ),
           css,
-          script: publish(directory, scripts[i]),
+          styles: scripts[i].styles,
+          script: publish(directory, scripts[i].code),
           markdown: resources.examples,
         };
       }),

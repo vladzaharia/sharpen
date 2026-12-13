@@ -18,7 +18,15 @@ import {
 } from "../../../src/copy";
 import type { EventGame, TeamEvent } from "../../../src/team/events";
 import { clock, dayLabel, zoneLabel } from "../../team/format";
-import { Button, Failure, Field, Form, Notice, Sheet } from "../../ui";
+import {
+  Button,
+  Failure,
+  Field,
+  Form,
+  Notice,
+  Sheet,
+  TextField,
+} from "../../ui";
 import { useCalendarGames } from "./data";
 import { useEventGrant } from "./event-access";
 import {
@@ -115,13 +123,12 @@ function useGamePicker({
           </select>
         </Field>
         {otherDay !== undefined && (
-          <Field label="Game date">
-            <input
-              type="date"
-              value={otherDay}
-              onChange={(e) => setOtherDay(e.target.value)}
-            />
-          </Field>
+          <TextField
+            label="Game date"
+            type="date"
+            value={otherDay}
+            onChange={(e) => setOtherDay(e.target.value)}
+          />
         )}
         {read.error && (
           <Failure
@@ -334,67 +341,58 @@ export function EventSheet({
         {reason && (
           <Notice tone="warning">{reason} · Check the event time</Notice>
         )}
-        <Field
+        <TextField
           label={
             game?.team ? `Title · ${game.team.name} members` : EVENT_TITLE_LABEL
           }
           error={on("title")}
-        >
-          <input
-            required
-            maxLength={80}
-            autoComplete="off"
-            value={fields.title}
-            onChange={set("title")}
-          />
-        </Field>
-        <Field label={EVENT_PLACE_LABEL} error={on("place")}>
-          <input
-            maxLength={80}
-            autoComplete="off"
-            value={fields.place}
-            onChange={set("place")}
-          />
-        </Field>
+          required
+          maxLength={80}
+          autoComplete="off"
+          value={fields.title}
+          onChange={set("title")}
+        />
+        <TextField
+          label={EVENT_PLACE_LABEL}
+          error={on("place")}
+          maxLength={80}
+          autoComplete="off"
+          value={fields.place}
+          onChange={set("place")}
+        />
         <div className="gd-event-times">
-          <Field label={EVENT_DATE_LABEL} error={on("date")}>
-            <input
-              type="date"
-              required
-              value={fields.date}
-              onChange={set("date")}
-            />
-          </Field>
-          <Field
+          <TextField
+            label={EVENT_DATE_LABEL}
+            error={on("date")}
+            type="date"
+            required
+            value={fields.date}
+            onChange={set("date")}
+          />
+          <TextField
             label={`${EVENT_START_LABEL} · ${zoneLabel(zone, safeDate(fields.date))}`}
             error={on("start")}
-          >
-            <input
-              type="time"
-              required
-              value={fields.start}
-              onChange={set("start")}
-            />
-          </Field>
-          <Field label="End date" error={on("endDate")}>
-            <input
-              type="date"
-              required
-              value={fields.endDate ?? fields.date}
-              onChange={set("endDate")}
-            />
-          </Field>
-          <Field
+            type="time"
+            required
+            value={fields.start}
+            onChange={set("start")}
+          />
+          <TextField
+            label="End date"
+            error={on("endDate")}
+            type="date"
+            required
+            value={fields.endDate ?? fields.date}
+            onChange={set("endDate")}
+          />
+          <TextField
             label={`${EVENT_END_LABEL} · ${zoneLabel(zone, safeDate(fields.endDate))}`}
             error={on("end")}
-          >
-            <input
-              type="time"
-              required
-              value={fields.end}
-              onChange={set("end")}
-            />
-          </Field>
+            type="time"
+            required
+            value={fields.end}
+            onChange={set("end")}
+          />
         </div>
         {picker.field}
         {moved && !changedTime && (

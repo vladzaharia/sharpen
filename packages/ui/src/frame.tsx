@@ -115,3 +115,24 @@ export function Frame({
     </main>
   );
 }
+
+export function PageHeading({
+  title,
+  leading,
+  children,
+}: {
+  title: string;
+  /** A logo or picture that names the page's subject. */
+  leading?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="page-heading">
+      <h1 className={leading ? "logo-name" : undefined}>
+        {leading}
+        {title}
+      </h1>
+      {children && <div className="actions">{children}</div>}
+    </header>
+  );
+}

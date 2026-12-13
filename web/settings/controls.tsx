@@ -14,7 +14,7 @@ import {
   type RoleSlotId,
   type SlotId,
 } from "../../src/core/module-registry";
-import { Button, Empty, Field, Modal } from "../ui";
+import { Button, Empty, Field, Modal, Switch } from "../ui";
 import type { ControlProps } from "./fields";
 
 const symbols = { team: Shield, sharpening: Radius, "stick-puck": Snowflake };
@@ -24,31 +24,32 @@ export function ModuleToggle({
   id,
   on,
   disabled,
+  pending,
   onChange,
-  detail,
 }: {
   id: ModuleId;
   on: boolean;
   disabled: boolean;
   onChange: (checked: boolean) => void;
-  detail?: ReactNode;
+  pending?: boolean;
 }) {
   const Icon = symbols[id];
   return (
-    <label className="module-toggle">
-      <Icon size={22} aria-hidden />
-      <strong>{MODULE_NAMES[id]}</strong>
-      {detail}
-      <input
-        type="checkbox"
-        role="switch"
-        aria-checked={on}
-        aria-label={MODULE_NAMES[id]}
+    <div className="module-toggle">
+      <Switch
+        name={id}
+        label={
+          <>
+            <Icon size={22} aria-hidden />
+            <strong>{MODULE_NAMES[id]}</strong>
+          </>
+        }
         checked={on}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
+        pending={pending}
+        onCheckedChange={onChange}
       />
-    </label>
+    </div>
   );
 }
 

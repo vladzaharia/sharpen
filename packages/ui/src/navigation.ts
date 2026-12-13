@@ -1,5 +1,6 @@
 export { Breadcrumbs, Pagination } from "./destinations.js";
-export { AppNav, Frame, FrameHeader, FramePage } from "./frame.js";
+export { AppNav, Frame, FrameHeader, FramePage, PageHeading } from "./frame.js";
+export { GuidedTour, type TourStep } from "./guided-tour.js";
 export { ConfirmDialog, type LayerProps, Modal, Sheet } from "./layers.js";
 export {
   Menu,
@@ -17,3 +18,4 @@ export {
   type TabItem,
   Tabs,
 } from "./sections.js";
+export { Wizard, type WizardStep } from "./wizard.js";

@@ -260,6 +260,33 @@ describe("the guides under /docs", () => {
     }
   });
 
+  it("keeps motions attached to the right Guide scenes", () => {
+    const locker = pages["/docs/start"];
+    const bench = pages["/docs/captain"];
+    const sharpener = pages["/docs/player/sharpening"];
+    const kit = pages["/docs/kit"];
+    for (const [chapter, motion] of [
+      [locker, "turn-latch"],
+      [bench, "locker-lift-rack"],
+      [sharpener, "spin-up"],
+    ] as const) {
+      expect(chapter).toContain(`@keyframes ${motion}`);
+      expect(kit).toContain(`@keyframes ${motion}`);
+      for (const other of [locker, bench, sharpener]) {
+        if (other !== chapter)
+          expect(other).not.toContain(`@keyframes ${motion}`);
+      }
+    }
+    expect(kit).not.toContain("@keyframes two-passes");
+  });
+
+  it("ships interactive menu styles only with examples that use them", () => {
+    const base = "/docs/development/sharpen-ui";
+    expect(pages[`${base}/navigation`]).toContain(".row-menu-popup");
+    expect(pages[base]).not.toContain(".row-menu-popup");
+    expect(pages["/docs/kit"]).not.toContain(".row-menu-popup");
+  });
+
   it("links the component index, grouped examples and typed references", () => {
     const guide = "/docs/development/sharpen-ui";
     const index = pages[guide] ?? "";

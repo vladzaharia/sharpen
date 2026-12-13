@@ -466,6 +466,7 @@ try {
             json: { error: "Only an administrator can change this." },
           });
         }
+        if (behaviour.hold) await behaviour.hold;
         if (payload.action === "module-state") {
           if (behaviour.reject) {
             behaviour.reject = false;
@@ -482,7 +483,6 @@ try {
           if (!payload.on && index >= 0) enabled.splice(index, 1);
           return route.fulfill({ json: { saved: true } });
         }
-        if (behaviour.hold) await behaviour.hold;
         if (behaviour.fail) {
           behaviour.fail = false;
           return route.fulfill({
@@ -1614,27 +1614,33 @@ try {
         await enable.waitFor();
         await assertLayerFits(enable, "enable");
         // The dialog deliberately removes the source control from the accessibility tree.
-        assert.equal(
-          await page
-            .locator('.settings-switches input[aria-label="Teams"]')
-            .isChecked(),
-          false,
-        );
+        const switches = page.locator(".settings-switches");
+        const teams = switches.getByLabel("Teams", { exact: true });
+        assert.equal(await teams.isChecked(), false);
         await page.keyboard.press("Escape");
         await enable.waitFor({ state: "hidden" });
-        await page.waitForFunction(
-          () => document.activeElement?.getAttribute("role") === "switch",
-        );
+        await control.and(page.locator(":focus")).waitFor();
         assert.equal(writes.length, 0);
         behaviour.reject = true;
-        await control.click();
+        await switches.getByText("Teams", { exact: true }).click();
         await enable.getByRole("button", { name: "Turn on" }).click();
         await enable.getByText("Teams could not be enabled.").waitFor();
         await shot("rejected");
-        await enable.getByRole("button", { name: "Turn on" }).click();
+        const gate = Promise.withResolvers();
+        behaviour.hold = gate.promise;
+        try {
+          await enable.getByRole("button", { name: "Turn on" }).click();
+          await teams.and(page.locator('[aria-busy="true"]')).waitFor();
+          assert.equal(await teams.isChecked(), false);
+          assert.ok(await teams.isDisabled());
+          assert.equal(await switches.locator("input:disabled").count(), 2);
+        } finally {
+          gate.resolve();
+        }
         await page
           .getByRole("switch", { name: "Teams", checked: true })
           .waitFor();
+        await control.and(page.locator(":focus")).waitFor();
         const setup = page.getByRole("link", { name: "Set up Teams" });
         await setup.waitFor();
         const url = new URL(await setup.getAttribute("href"), origin);
@@ -1652,6 +1658,7 @@ try {
         await page
           .getByRole("switch", { name: "Teams", checked: false })
           .waitFor();
+        await control.and(page.locator(":focus")).waitFor();
         assert.equal(await setup.count(), 0);
       },
     );

@@ -1,11 +1,23 @@
-import { AnswerControl, JerseyDisc, Panel } from "@sharpen/ui";
+import {
+  AnswerControl,
+  CapacityTicks,
+  HeadcountBar,
+  JerseyDisc,
+  Panel,
+} from "@sharpen/ui";
 import { useState } from "react";
 
 export default function GameReply() {
   const [reply, setReply] = useState("In");
+  const counts = {
+    in: 13 + Number(reply === "In"),
+    maybe: Number(reply === "Maybe"),
+    out: 2 + Number(reply === "Out"),
+    noReply: 1,
+  };
 
   return (
-    <Panel>
+    <Panel className="stack">
       <div className="spread">
         <h3>Ice Owls vs Northshore</h3>
         <div className="actions">
@@ -23,6 +35,8 @@ export default function GameReply() {
         value={reply}
         onChange={setReply}
       />
+      <HeadcountBar counts={counts} roll />
+      <CapacityTicks label="Skaters" filled={counts.in} capacity={15} />
     </Panel>
   );
 }

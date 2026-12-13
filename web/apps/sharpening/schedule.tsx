@@ -29,6 +29,7 @@ import {
   Options,
   PageHeading,
   Panel,
+  TextField,
 } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { dayButtonLabel, weekday } from "../calendar/dates";
@@ -326,23 +327,25 @@ export function Schedule({
       <Field label="Name players see" className="wide">
         <input {...control("description")} maxLength={200} required />
       </Field>
-      <Field label="Date">
-        <input
-          {...control("date")}
-          type="date"
-          required
-          data-tour={
-            grind
-              ? undefined
-              : inline
-                ? "office-inline-date"
-                : "office-schedule-date"
-          }
-        />
-      </Field>
-      <Field label={`Time (${zone})`}>
-        <input {...control("time")} type="time" required />
-      </Field>
+      <TextField
+        label="Date"
+        {...control("date")}
+        type="date"
+        required
+        data-tour={
+          grind
+            ? undefined
+            : inline
+              ? "office-inline-date"
+              : "office-schedule-date"
+        }
+      />
+      <TextField
+        label={`Time (${zone})`}
+        {...control("time")}
+        type="time"
+        required
+      />
       <Field label="Slots" suffix={`of ${settings.maxSlots}`}>
         <input
           {...control("slots")}

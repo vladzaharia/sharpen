@@ -4,13 +4,13 @@ import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { Crest, clubCrest, JerseyDisc } from "../../brand";
 import {
   Button,
-  Field,
   Form,
   Modal,
   Notice,
   RingImage,
   SelectField,
   Sheet,
+  TextField,
 } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import type { PlayerMe } from "./api";
@@ -135,35 +135,33 @@ export function RegisterDialog({
           </Notice>
         )}
         <div className="player-register__name">
-          <Field label="Name">
-            <input
-              ref={owner}
-              name="name"
-              autoComplete="name"
-              maxLength={80}
-              required
-              pattern=".*\S.*"
-              data-invalid="Enter your name."
-              disabled={working}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </Field>
+          <TextField
+            label="Name"
+            ref={owner}
+            name="name"
+            autoComplete="name"
+            maxLength={80}
+            required
+            pattern=".*\S.*"
+            data-invalid="Enter your name."
+            disabled={working}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
           {needsNumber && (
             <div data-tour="player-jersey">
-              <Field label="Jersey number">
-                <input
-                  name="number"
-                  inputMode="numeric"
-                  maxLength={2}
-                  pattern="\d{1,2}"
-                  data-invalid="Enter 0–99 or 00."
-                  required
-                  disabled={working}
-                  value={number}
-                  onChange={(event) => setNumber(event.target.value)}
-                />
-              </Field>
+              <TextField
+                label="Jersey number"
+                name="number"
+                inputMode="numeric"
+                maxLength={2}
+                pattern="\d{1,2}"
+                data-invalid="Enter 0–99 or 00."
+                required
+                disabled={working}
+                value={number}
+                onChange={(event) => setNumber(event.target.value)}
+              />
             </div>
           )}
         </div>
@@ -207,15 +205,14 @@ export function RegisterDialog({
           </div>
         )}
         {needsTeam && selected === CUSTOM && (
-          <Field label="Custom team">
-            <input
-              name="customTeam"
-              maxLength={80}
-              value={custom}
-              disabled={working}
-              onChange={(event) => setCustom(event.target.value)}
-            />
-          </Field>
+          <TextField
+            label="Custom team"
+            name="customTeam"
+            maxLength={80}
+            value={custom}
+            disabled={working}
+            onChange={(event) => setCustom(event.target.value)}
+          />
         )}
         {sharpening && (
           <SelectField

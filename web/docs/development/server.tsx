@@ -1,11 +1,20 @@
 import * as ui from "@sharpen/ui";
-import { ChevronRight, Download } from "lucide-react";
+import { ChevronRight, Download, Search } from "lucide-react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
-import { type Article, groups, type Sources } from "./catalog";
+import { type Article, groups, hasRootBookmark, type Sources } from "./catalog";
+import { previews as actions } from "./groups/actions-previews";
+import { previews as color } from "./groups/color-previews";
+import { previews as data } from "./groups/data-previews";
+import { previews as dates } from "./groups/dates-previews";
 import { previews as display } from "./groups/display-previews";
+import { previews as fields } from "./groups/fields-previews";
 import { previews as hockey } from "./groups/hockey-previews";
 import { previews as inputs } from "./groups/inputs-previews";
 import { previews as navigation } from "./groups/navigation-previews";
+import { previews as overlays } from "./groups/overlays-previews";
+import { previews as selection } from "./groups/selection-previews";
+import { previews as status } from "./groups/status-previews";
+import { previews as typography } from "./groups/typography-previews";
 import { Guide } from "./guide";
 import { previews as setup } from "./setup";
 
@@ -19,7 +28,22 @@ type DirectoryLinks = Record<
   { name: string; path: string }[]
 >;
 
-const galleries = { setup, inputs, navigation, display, hockey };
+const galleries = {
+  setup,
+  inputs,
+  actions,
+  fields,
+  selection,
+  dates,
+  color,
+  navigation,
+  overlays,
+  display,
+  typography,
+  status,
+  data,
+  hockey,
+};
 export const publicNames = Object.keys(ui);
 
 function Directory({
@@ -31,6 +55,23 @@ function Directory({
 }) {
   return (
     <nav className="kit-directory" aria-label="Components">
+      <search className="kit-find" aria-label="Components">
+        <label>
+          <Search size={18} aria-hidden />
+          <span className="sr-only">Find a component</span>
+          <input
+            type="search"
+            disabled
+            autoComplete="off"
+            placeholder="Find a component"
+          />
+        </label>
+        <output className="sr-only" />
+        <div hidden>
+          <span>No components found</span>
+          <ui.Button variant="quiet">Clear</ui.Button>
+        </div>
+      </search>
       {groups.map(({ key, title, examples }) => (
         <section key={key}>
           <h2 id={key} tabIndex={-1}>
@@ -52,7 +93,7 @@ function Directory({
               </li>
             ))}
           </ul>
-          {examples.flatMap(({ id, title, file }) =>
+          {examples.filter(hasRootBookmark).flatMap(({ id, title, file }) =>
             [id, `source-${id}`, `code-${id}`].map((anchor) => (
               <a
                 key={anchor}

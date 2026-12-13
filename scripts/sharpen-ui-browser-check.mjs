@@ -6,13 +6,45 @@ import { chromium, firefox, webkit } from "playwright";
 import { articlePath, resources } from "../packages/ui/llms.mjs";
 import { publicUrl } from "../src/hosts.ts";
 import { articles, names } from "../web/docs/development/catalog.ts";
+import { check as actions } from "./sharpen-ui/actions.mjs";
+import { check as color } from "./sharpen-ui/color.mjs";
+import { check as data } from "./sharpen-ui/data.mjs";
+import { check as dates } from "./sharpen-ui/dates.mjs";
 import { check as display } from "./sharpen-ui/display.mjs";
+import { check as fields } from "./sharpen-ui/fields.mjs";
 import { check as hockey } from "./sharpen-ui/hockey.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
 import { check as navigation } from "./sharpen-ui/navigation.mjs";
+import { check as overlays } from "./sharpen-ui/overlays.mjs";
+import { check as selection } from "./sharpen-ui/selection.mjs";
 import { button, checkLayout, focused } from "./sharpen-ui/shared.mjs";
+import { check as status } from "./sharpen-ui/status.mjs";
+import { check as typography } from "./sharpen-ui/typography.mjs";
 
-const checks = { inputs, display, navigation, hockey };
+const checks = {
+  inputs,
+  actions,
+  fields,
+  selection,
+  dates,
+  color,
+  navigation,
+  overlays,
+  display,
+  typography,
+  status,
+  data,
+  hockey,
+};
+const requested = new Set(process.argv.slice(2));
+for (const key of requested)
+  assert(
+    articles.some((article) => article.key === key),
+    `Unknown Guide article: ${key}`,
+  );
+const selected = articles.filter(
+  ({ key }) => !requested.size || requested.has(key),
+);
 // Exercise the published articles, package and scripts on the Guide host.
 const preview = new URL(
   process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794",
@@ -28,6 +60,16 @@ const screenshots = process.env.SHARPEN_SCREENSHOTS;
 // Option-Tab reaches buttons with the default macOS WebKit settings.
 const tab =
   engine === webkit && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+// All articles link to the same complete package reference.
+let reference;
+async function examplesMarkdown(page) {
+  if (reference !== undefined) return reference;
+  const resource = await page.request.get(url(resources.examples).href);
+  assert.equal(resource.status(), 200);
+  reference = await resource.text();
+  return reference;
+}
+
 async function checkReference(page, response, { key, examples }) {
   const script = page.locator("script[src][integrity]");
   const src = await script.getAttribute("src");
@@ -46,9 +88,7 @@ async function checkReference(page, response, { key, examples }) {
   );
 
   if (key === "setup") await checkPackage(page);
-  const markdown = await (
-    await page.request.get(url(resources.examples).href)
-  ).text();
+  const markdown = await examplesMarkdown(page);
   for (const example of examples) {
     const source = await readFile(
       new URL(
@@ -128,7 +168,10 @@ async function checkFields(page) {
         .filter((label) => {
           const control = label.control;
           if (!control) return true;
-          const target = control.type === "radio" ? label : control;
+          const target =
+            control.type === "radio" || control.type === "checkbox"
+              ? label
+              : control;
           return target.getBoundingClientRect().height < 44;
         })
         .map((label) => label.textContent),
@@ -185,6 +228,31 @@ async function checkInstall(page) {
   assert.equal(await page.evaluate(() => getSelection().toString()), "");
   assert(await page.getByText("Copied.", { exact: true }).isVisible());
 }
+async function checkDirectory(page) {
+  const directory = page.getByRole("navigation", { name: "Components" });
+  const input = directory.getByRole("searchbox", { name: "Find a component" });
+  const links = directory.locator("li a:visible");
+  const total = await links.count();
+  await input.fill("jeRsey  disc");
+  assert.deepEqual(await links.allTextContents(), ["JerseyDisc"]);
+  assert.equal(await directory.locator("output").textContent(), "1 component");
+  await input.press("Escape");
+  await focused(page, input);
+  assert.equal(await links.count(), total);
+  await input.fill("no such component");
+  assert.equal(await links.count(), 0);
+  await button(directory, "Clear").click();
+  await focused(page, input);
+  await input.fill("hockey");
+  assert((await links.allTextContents()).includes("AnswerControl"));
+  const jump = page.locator(".guide-heading .jump:visible");
+  if (await jump.count()) await jump.click();
+  await page.locator('.toc a[href="#inputs"]').click();
+  await page.locator("#inputs:target").waitFor();
+  assert.equal(await input.inputValue(), "");
+  assert.equal(await links.count(), total);
+}
+
 async function checkSourceLinks(page, scripts) {
   const first = page.locator("details.kit-source").first();
   await first.locator("summary").click();
@@ -244,7 +312,7 @@ try {
         },
       });
     });
-    for (const article of articles) {
+    for (const article of selected) {
       const { key } = article;
       const response = await page.goto(url(articlePath(key)).href);
       assert.equal(response.status(), 200);
@@ -261,6 +329,9 @@ try {
       if (width === 1440) await checkHeaderClearance(page);
       if (!scripts) {
         await checkReference(page, response, article);
+        if (key === "setup") {
+          assert.equal(await page.locator(".kit-find").isVisible(), false);
+        }
         assert.equal(await page.locator("button[commandfor]").count(), 0);
         assert.equal(
           await page.locator("#ui-examples fieldset:enabled").count(),
@@ -275,8 +346,10 @@ try {
             fullPage: true,
           });
         }
-        if (key === "setup") await checkInstall(page);
-        else
+        if (key === "setup") {
+          await checkInstall(page);
+          await checkDirectory(page);
+        } else
           await checks[key]({
             page,
             width,
@@ -303,7 +376,11 @@ try {
       }
       assert.deepEqual(problems, [], `${key}: ${problems.join(", ")}`);
     }
-    if (scripts && width === 820) {
+    if (
+      scripts &&
+      width === 820 &&
+      (!requested.size || requested.has("setup"))
+    ) {
       // Old bookmarks should resolve before the directory hydrates. Keep
       // the query and do not interpret inherited object keys as routes.
       await page.goto(`${guide.href}?view=api#source-game-reply`, {
@@ -323,6 +400,13 @@ try {
       });
       await page.waitForURL(url(`${articlePath("inputs")}#SelectField`).href);
       await page.locator("#SelectField:target").waitFor();
+      // A source prefix belongs to an example, never an arbitrary API key.
+      await page.goto(url(`${articlePath("setup")}#code-SelectField`).href);
+      await button(page, "Copy package.json").waitFor();
+      assert.equal(
+        page.url(),
+        url(`${articlePath("setup")}#code-SelectField`).href,
+      );
       for (const [key, id] of [
         ["inputs", "forms"],
         ["display", "motion"],

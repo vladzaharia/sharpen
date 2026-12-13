@@ -19,7 +19,11 @@ assert.deepEqual(manifest.exports["./styles.css"], {
   default: "./styles.css",
 });
 
-const dependencies = ["@base-ui/react", "lucide-react"];
+const dependencies = [
+  "@base-ui/react",
+  "@js-temporal/polyfill",
+  "lucide-react",
+];
 const peers = ["react", "react-dom"];
 assert.deepEqual(Object.keys(manifest.dependencies).sort(), dependencies);
 assert.deepEqual(Object.keys(manifest.peerDependencies).sort(), peers);
@@ -46,6 +50,8 @@ const allowed = [
   "fonts/Archivo-LICENSE.txt",
   "fonts/inter-latin.woff2",
   "fonts/Inter-LICENSE.txt",
+  "fonts/sharpen-clock-blade.woff2",
+  "fonts/sharpen-clock.woff2",
 ];
 for (const path of ["AGENTS.md", "llms.txt"]) {
   assert.equal(manifest.exports[`./${path}`], `./${path}`);

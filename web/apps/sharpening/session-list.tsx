@@ -275,6 +275,7 @@ function Details({
 
 /** One selected session, as a second column or a sheet at the same address. */
 export function SessionList({
+  covered,
   officeDetail,
   upcoming,
   past,
@@ -282,6 +283,7 @@ export function SessionList({
   empty,
   ...props
 }: Props & {
+  covered: boolean;
   upcoming: Session[];
   past: Session[];
   filters: ReactNode;
@@ -309,8 +311,11 @@ export function SessionList({
   const [wide, setWide] = useState<boolean>();
   const [dismissed, setDismissed] = useState(false);
   useLayoutEffect(() => {
+    // A nested edit or confirmation owns focus. Swapping the underlying
+    // details column for a newly mounted sheet would cover the active draft.
+    // Re-measure as soon as the action closes.
     const node = root.current;
-    if (!node) return;
+    if (covered || !node) return;
     const measure = () =>
       setWide(
         getComputedStyle(node).getPropertyValue("--sessions-inline").trim() ===
@@ -320,7 +325,7 @@ export function SessionList({
     observer.observe(node);
     measure();
     return () => observer.disconnect();
-  }, []);
+  }, [covered]);
   const selected = [...upcoming, ...past].find(
     (entry) => entry.id === search.session,
   );

@@ -115,6 +115,7 @@ export function Disclosure({
 /** Identify the current step without implying that each step can be opened. */
 export function Stepper({
   label,
+  currentLabel,
   steps,
   current,
   className = "",
@@ -123,6 +124,8 @@ export function Stepper({
   label: string;
   steps: readonly string[];
   current: number;
+  /** Optional heading in place of the current step’s plain text. */
+  currentLabel?: ReactNode;
 }) {
   if (!Number.isInteger(current) || current < 1 || current > steps.length)
     return null;
@@ -134,7 +137,7 @@ export function Stepper({
           aria-current={index + 1 === current ? "step" : undefined}
           data-past={index + 1 < current || undefined}
         >
-          {title}
+          {index + 1 === current ? (currentLabel ?? title) : title}
         </li>
       ))}
     </ol>
