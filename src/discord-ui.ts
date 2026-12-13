@@ -152,10 +152,15 @@ function cycleField(cycles: number) {
     );
 }
 
+// Keep older controls valid on servers that have never changed pools.
+export const equipmentTarget = (id: string, epoch: number) =>
+  epoch ? `${id}:e${epoch}` : id;
+
 export function usageModal(
   stock: HollowStock[],
   cycles: number,
   hollow?: string,
+  epoch = 0,
 ) {
   const select = new StringSelectMenuBuilder()
     .setCustomId("hollow")
@@ -175,7 +180,7 @@ export function usageModal(
         })),
     );
   const modal = new ModalBuilder()
-    .setCustomId("hollows:usage-submit")
+    .setCustomId(equipmentTarget("hollows:usage-submit", epoch))
     .setTitle("Log sharpening")
     .addLabelComponents(
       new LabelBuilder()
@@ -196,9 +201,8 @@ export function usageModal(
   return { type: 9, data: modal.toJSON() };
 }
 
-// Before the first equipment move, the original generation-only controls are still safe.
 export const ringTarget = (ring: HollowStock, epoch: number) =>
-  `${ring.id}:${ring.generation}${epoch ? `:e${epoch}` : ""}`;
+  equipmentTarget(`${ring.id}:${ring.generation}`, epoch);
 
 export function remainingModal(ring: HollowStock, epoch = 0) {
   const modal = new ModalBuilder()
@@ -273,7 +277,7 @@ export function ringMessage(
             type: 2,
             style: 1,
             label: "Log sharpening",
-            custom_id: `hollows:usage:${ring.id}`,
+            custom_id: equipmentTarget(`hollows:usage:${ring.id}`, epoch),
           },
           {
             type: 2,
@@ -291,7 +295,7 @@ export function ringMessage(
             type: 2,
             style: 2,
             label: ring.enabled ? "Disable" : "Enable",
-            custom_id: `hollows:toggle:${ring.id}`,
+            custom_id: equipmentTarget(`hollows:toggle:${ring.id}`, epoch),
           },
           {
             type: 2,
