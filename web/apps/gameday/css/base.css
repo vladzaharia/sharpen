@@ -47,7 +47,7 @@
     transform-origin: left center;
     scale: calc(var(--at, 0) / 2) 1;
   }
-  .gd-steps:dir(rtl) > ol::after {
+  .gd-steps:where(:dir(rtl)) > ol::after {
     transform-origin: right center;
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -92,6 +92,36 @@
     }
     .gd-steps :where(button) strong {
       font-size: inherit;
+    }
+  }
+
+  /* Keep each time and its meridiem together when three columns no longer fit. */
+  @container rally (inline-size < 15rem) {
+    .gd-steps > ol {
+      grid-template-columns: minmax(0, 1fr);
+      grid-auto-rows: 1fr;
+    }
+    .gd-steps > ol::before,
+    .gd-steps > ol::after {
+      inset-inline: 0 auto;
+      inset-block: calc(100% / 6);
+      block-size: auto;
+      inline-size: 3px;
+    }
+    .gd-steps > ol::after {
+      transform-origin: center top;
+      scale: 1 calc(var(--at, 0) / 2);
+    }
+    .gd-steps button {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 var(--space-sm);
+      padding-inline: 0.5rem;
+    }
+    .gd-steps :where(button) small {
+      margin-inline-start: auto;
+      text-align: end;
     }
   }
 
