@@ -116,7 +116,7 @@ export function tourReducer(s: TourState, a: TourAction): TourState {
       return s.phase === "showing" ? forward(s, true) : s;
     case "lost":
       return s.phase === "showing"
-        ? { ...s, phase: "seeking", wait: false }
+        ? { ...s, phase: "seeking", wait: !s.tour?.overview }
         : s;
     case "jump":
       return a.to > s.index && a.to < count(s)

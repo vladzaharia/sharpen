@@ -113,6 +113,8 @@ export function useCalendarIce(
       endsAt,
       rinkId,
       mine,
+      canPick:
+        session.canGo && (kind !== "drop-in" || session.goingAs.length > 0),
       row: (
         <IceRow
           session={{ ...session, source }}

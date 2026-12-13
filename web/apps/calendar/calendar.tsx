@@ -3,10 +3,12 @@ import { ArrowRight } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { Search } from "../../router";
 import { Segmented } from "../../team/segmented";
+import { useTourPlan } from "../../tour/context";
 import { Button, Empty } from "../../ui";
 import styles from "./calendar.css?url";
 import { CalendarDays, CalendarPeriod, periodLabel } from "./days";
 import { CalendarFilter } from "./filters";
+import { useIceOnline } from "./ice-pick";
 import type { CalendarFilters, CalendarRange } from "./model";
 import { useCalendarReturn } from "./return";
 import { CalendarEntry, CalendarRowStyles } from "./row";
@@ -25,6 +27,7 @@ type CalendarProps = Choices & {
   search: Search;
   timeZone: string;
   now: number;
+  publicIceGuide?: boolean;
   actions?: ReactNode;
   busy?: boolean;
   unavailable?: boolean;
@@ -40,6 +43,7 @@ export function Calendar({
   now,
   onChange,
   actions,
+  publicIceGuide,
   busy,
   unavailable,
   notice,
@@ -116,6 +120,46 @@ export function Calendar({
     filters.teams.length ||
     filters.region;
   const showAll = filters.mode === "mine" && ice.types.length > 0;
+  const connected = useIceOnline();
+  // The person opens All events themselves. Their calendar day, view and
+  // rink filters stay in force, and a new selection ends this guide.
+  const canGuide =
+    publicIceGuide &&
+    connected &&
+    !pending &&
+    !incomplete &&
+    ice.types.length > 0;
+  const publicRows =
+    canGuide && showAll
+      ? calendarRows(choices, range, { ...filters, mode: "all" }, timeZone, now)
+          .visible
+      : visible;
+  const nextIce = canGuide
+    ? publicRows.find(({ item }) => item.canPick && item.startsAt > now)?.item
+    : undefined;
+  const otherIce = !!(
+    canGuide &&
+    filtered &&
+    ice.items.some((item) => item.canPick && item.startsAt > now)
+  );
+  useTourPlan(
+    "strideIce",
+    !publicIceGuide || pending
+      ? undefined
+      : nextIce
+        ? {
+            subject: nextIce.key,
+            steps: [
+              ...(showAll ? ["player-ice-all"] : []),
+              "player-ice-filter",
+              "player-ice-time",
+              "player-ice-going",
+            ],
+          }
+        : otherIce
+          ? { steps: ["player-ice-filtered"], offer: false }
+          : { steps: [] },
+  );
   const next = () =>
     choose(Temporal.PlainDate.from(day).add({ days: 7 }).toString());
   return (
@@ -142,6 +186,9 @@ export function Calendar({
           {(["mine", "all"] as const).map((mode) => (
             <Button
               key={mode}
+              data-tour={
+                nextIce && mode === "all" ? "player-ice-all" : undefined
+              }
               aria-pressed={filters.mode === mode}
               onClick={() => onChange({ ...selection, mode }, teamId)}
             >
@@ -150,7 +197,12 @@ export function Calendar({
           ))}
         </Segmented>
         {hasOptions && (
-          <CalendarFilter {...{ filters, choices, range, timeZone, apply }} />
+          <CalendarFilter
+            {...{ filters, choices, range, timeZone, apply }}
+            publicIceGuide={
+              nextIce ? "picker" : otherIce ? "filtered" : undefined
+            }
+          />
         )}
       </div>
       <div className="calendar-body-grid">
@@ -168,7 +220,12 @@ export function Calendar({
               {visible.map(({ item, day }) => (
                 <CalendarEntry
                   key={item.key}
-                  value={{ key: item.key, day, today: range.today }}
+                  value={{
+                    key: item.key,
+                    day,
+                    today: range.today,
+                    publicIceGuide: item === nextIce,
+                  }}
                 >
                   {item.row}
                 </CalendarEntry>
