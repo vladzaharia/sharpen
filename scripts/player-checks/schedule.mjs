@@ -125,6 +125,8 @@ export default async function ({ browser, origin, output }) {
             nodes.length === 31 &&
             nodes.every(
               (node) =>
+                node.getBoundingClientRect().width >= 44 &&
+                node.getBoundingClientRect().left >= 0 &&
                 node.getBoundingClientRect().right <= innerWidth &&
                 node.scrollWidth <= node.clientWidth + 1,
             ),
