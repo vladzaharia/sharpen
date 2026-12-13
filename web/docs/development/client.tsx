@@ -116,12 +116,56 @@ function searchDirectory(directory: HTMLElement) {
   input.disabled = false;
 }
 
+// The browser can land on a bookmark before the examples measure their
+// containers. In engines without scroll anchoring a new row count can then
+// move it under the header. Keep the reader's starting position only until
+// they move, interact with the article or navigate elsewhere.
+function keepBookmark(root: HTMLElement) {
+  const target = root.querySelector(":target");
+  if (!target) return;
+  const top = target.getBoundingClientRect().top;
+  if (top < 0 || top >= innerHeight) return;
+  const events = new AbortController();
+  const stop = () => {
+    observer.disconnect();
+    events.abort();
+  };
+  const observer = new ResizeObserver(() => {
+    if (!target.matches(":target")) return stop();
+    const next = target.getBoundingClientRect().top;
+    // Font loading can also trigger a native adjustment. Leave it alone if
+    // the heading is still visible below the sticky header.
+    const edge =
+      document.querySelector(".top")?.getBoundingClientRect().bottom ?? 0;
+    if (next < edge || next >= innerHeight)
+      target.scrollIntoView({ behavior: "instant" });
+  });
+  for (const type of [
+    "pointerdown",
+    "keydown",
+    "wheel",
+    "touchstart",
+    "resize",
+    "hashchange",
+    "pagehide",
+  ])
+    addEventListener(type, stop, {
+      capture: true,
+      passive: true,
+      signal: events.signal,
+    });
+  observer.observe(root);
+}
+
 export function hydrate({
   examples,
   previews,
 }: Pick<Gallery, "examples" | "previews">) {
   const root = document.getElementById("ui-examples");
   if (!root) return;
+  // Deferred scripts can run before the browser resolves :target.
+  if (location.hash)
+    addEventListener("pageshow", () => keepBookmark(root), { once: true });
   const directory = document.querySelector<HTMLElement>(".kit-directory");
   if (directory) {
     searchDirectory(directory);

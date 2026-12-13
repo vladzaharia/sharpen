@@ -510,6 +510,23 @@ try {
         "Guides",
         `${label}: navigation`,
       );
+      const directory = page.locator(".directory");
+      const development = directory.locator(".panel").filter({
+        has: page.getByRole("heading", { name: "Development" }),
+      });
+      assert.deepEqual(await development.getByRole("link").allTextContents(), [
+        "SharpenUI",
+        "AGENTS.md",
+        "llms.txt",
+      ]);
+      if (width === 1440)
+        assert.ok(
+          await directory
+            .locator(".role-link")
+            .last()
+            .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+          "All four roles fit on the Guide home",
+        );
       if (width === 820) {
         // The header and the article must change columns together on rotation.
         await page.setViewportSize({ width: 1440, height: 900 });
