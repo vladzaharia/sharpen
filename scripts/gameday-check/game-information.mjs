@@ -119,11 +119,12 @@ export async function run(h, size) {
     await t.context.close();
   }
   {
+    const recap = Date.parse("2028-02-29T23:15:00-08:00") / 1000;
     const g = lineupGame({
       status: "final",
       home: false,
-      startsAt: now - 120 * 60,
-      endsAt: now - 45 * 60,
+      startsAt: recap - 120 * 60,
+      endsAt: recap - 45 * 60,
       information,
       result: {
         goalsFor: 2,
@@ -149,6 +150,7 @@ export async function run(h, size) {
     });
     const t = await open(size, (s) => {
       s.games = [g];
+      s.now = recap;
       s.played = [{ ...g, wrapUp: true }];
     });
     const p = t.page;
@@ -157,13 +159,14 @@ export async function run(h, size) {
       team: "t1",
       day: "2028-02-29",
       view: "month",
+      mode: "mine",
     };
     await p.goto(
       `${url("/team/games")}&team=t1&day=2028-02-29&view=month&return=https://example.invalid`,
     );
-    const row = p.locator(".gd-game-main").getByText("vs Wolves");
+    const row = p.locator(".calendar-link a").filter({ hasText: "Wolves" });
     await p
-      .locator(".gd-game-main")
+      .locator(".calendar-row")
       .getByText(/Won in overtime 2–1/)
       .waitFor();
     await row.click();
@@ -211,6 +214,7 @@ export async function run(h, size) {
     await shown(p).waitFor();
     await p.getByRole("link", { name: "Back to Calendar" }).click();
     await row.waitFor();
+    await p.locator(".calendar-link a:focus").waitFor();
     assert.deepEqual(params(p), selection);
     await row.click();
     await nav(p).getByRole("link", { name: "Full lineup" }).click();
@@ -225,6 +229,7 @@ export async function run(h, size) {
     await p.getByRole("button", { name: "Options" }).click();
     await p.getByRole("link", { name: "Change game" }).click();
     await row.waitFor();
+    await p.locator(".calendar-link a:focus").waitFor();
     assert.deepEqual(params(p), selection);
     assert.deepEqual(t.writes, []);
     assert.deepEqual(t.errors, []);
@@ -247,8 +252,15 @@ export async function run(h, size) {
     );
     await shown(p).waitFor();
     await p.getByRole("link", { name: "Back to Calendar" }).click();
-    await p.locator(".gd-game-main").waitFor();
-    assert.deepEqual(params(p), { guild: guildId, team: "t1" });
+    await p.locator(".calendar-link").waitFor();
+    await p.waitForURL((url) => url.searchParams.has("mode"));
+    assert.deepEqual(params(p), {
+      guild: guildId,
+      team: "t1",
+      day: h.clubDate(now),
+      view: "agenda",
+      mode: "mine",
+    });
     await p.goto(
       `${url("/g1")}&tab=game&team=t2&origin=https://example.invalid&day=2030-01-01&view=month`,
     );
