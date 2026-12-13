@@ -1092,7 +1092,7 @@ const readTeamOverview = (guild: string, signal?: AbortSignal) =>
     players: boolean;
     games: boolean;
     league: boolean;
-    teams: { id: string; name: string; rank: string }[];
+    teams: { id: string; name: string; rank: string | null }[];
     likelySuspensions: number | null;
   }>("/api/team/overview", { guild, signal });
 
@@ -1252,7 +1252,8 @@ function DashboardShell({
     ice: on("stick-puck"),
     teams: {
       on: on("team"),
-      players: !!teamsOn.data?.players,
+      // A confirmed manager can always open Players, even as the team list loads.
+      players: teamsOn.data?.players ?? manager,
       manager: !!teamsOn.data?.manager,
       league: !!teamsOn.data?.league,
     },

@@ -441,12 +441,29 @@ try {
         role,
         ALL,
         async ({ page, reads, writes, shot, menuLinks }) => {
+          // The dashboard should keep every tab in place while the team overview loads.
+          const held = Promise.withResolvers();
+          if (role === "manager")
+            await page.route(
+              `${origin}/api/team/overview?**`,
+              async (route) => {
+                await held.promise;
+                await route.fallback();
+              },
+            );
           await page.goto(`${origin}/dashboard?guild=${guild}`);
           if (role === "manager") {
+            const tabs = page
+              .getByRole("navigation", { name: "Dashboard", exact: true })
+              .getByRole("link");
+            await tabs.first().waitFor();
+            const before = await tabs.allTextContents();
+            held.resolve();
             await page
               .getByRole("heading", { name: "Overview", exact: true })
               .waitFor();
             await page.getByText("No game scheduled.").waitFor();
+            assert.deepEqual(await tabs.allTextContents(), before);
             assert.equal(reads.includes("/api/dashboard"), false);
             const links = await menuLinks();
             for (const name of [
