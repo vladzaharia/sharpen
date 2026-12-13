@@ -497,6 +497,34 @@ describe("what a rank sees", () => {
         .sort(),
     );
   });
+  it("includes the schedule clock only for operators and organizers who can schedule", async () => {
+    await server(workshop());
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("settings", {
+        ...state.storage.kv.get<Settings>("settings"),
+        organizerRoleId: role,
+        slotMinutes: 9,
+        bookingCloseMinutes: 35,
+      });
+    });
+    const clock = { slotMinutes: 9, bookingCloseMinutes: 35 };
+    const both = await workshop().sharpenerDashboard({
+      ...sharpener,
+      roles: [sharpenerRole, role],
+    });
+    const organizer = await workshop().schedulingView({
+      ...player,
+      roles: [role],
+    });
+    for (const { settings } of [both, organizer]) {
+      expect(settings).toMatchObject(clock);
+      expect(settings).not.toHaveProperty("organizerRoleId");
+      expect(settings).not.toHaveProperty("managerRoleIds");
+    }
+    expect(organizer.sessions).toEqual([]);
+    expect(organizer.hollows).toEqual([]);
+  });
+
   it("reads a sharpener no stored value outside viewableFields and the operating numbers", async () => {
     await server(workshop());
     await runInDurableObject(workshop(), (_, state) => {
@@ -519,6 +547,7 @@ describe("what a rank sees", () => {
       "bookingRoleId",
       "announcementsChannelId",
       "slotMinutes",
+      "bookingCloseMinutes",
       "team",
       "offerHoldDays",
     ])

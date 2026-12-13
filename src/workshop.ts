@@ -295,6 +295,7 @@ import { ringStatus } from "./ring-status";
 import { cleanServerName } from "./server-name";
 import { sessionListed } from "./session-listing";
 import {
+  matchesSessionEdit,
   reservationArrival,
   sessionLifecycle,
   sessionStatus,
@@ -551,12 +552,14 @@ export function sharpenerSettings(
   | "announcementChannelId"
   | "announcementDaysBefore"
   | (typeof SHARPENER_OPERATING)[number]
-> {
+> &
+  Partial<Pick<Settings, "slotMinutes" | "bookingCloseMinutes">> {
   const out = {} as Settings;
   const target = out as unknown as Record<string, unknown>;
   const paths = [
     ...viewableFields(access).map(({ field }) => field.path ?? field.id),
     ...SHARPENER_OPERATING,
+    ...(access.organizer ? ["slotMinutes", "bookingCloseMinutes"] : []),
   ];
   for (const path of paths) {
     const keys = path.split(".");
@@ -7475,6 +7478,8 @@ export class Workshop extends DurableObject<Env> {
       settings: {
         timeZone: settings.timeZone,
         maxSlots: settings.maxSlots,
+        slotMinutes: settings.slotMinutes,
+        bookingCloseMinutes: settings.bookingCloseMinutes,
         announcementChannelId: settings.announcementChannelId,
         announcementDaysBefore: settings.announcementDaysBefore,
         priorityRoleId: settings.priorityRoleId,
@@ -9027,6 +9032,17 @@ export class Workshop extends DurableObject<Env> {
     const post = this.ctx.storage.sql
       .exec<Post>("SELECT * FROM posts WHERE id = ?", old.id)
       .toArray()[0];
+    // Compare inside runMutation, after any asynchronous channel checks. A
+    // replay returns its original result before reaching this guard.
+    if (
+      payload.expectedSession !== undefined &&
+      !matchesSessionEdit(
+        payload.expectedSession,
+        { ...old, messageId: post?.active ? post.message_id : null },
+        settings.timeZone,
+      )
+    )
+      throw new InputError("This session changed. Review the latest details.");
     const posted = Boolean(post?.message_id && post.active);
     const channelId = String(payload.channelId || old.channelId);
     if (!isSnowflake(channelId))
