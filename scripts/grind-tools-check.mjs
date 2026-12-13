@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { publicUrl } from "../src/hosts.ts";
+import { checkGrindStock } from "./grind-stock-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 /** Check scheduler + sharpener on the deployed app path, including duplicate delivery. */
@@ -39,6 +40,7 @@ export async function checkGrindTools(browser, origin, fixture) {
   const writes = [];
   let failure;
   let result;
+  let onAction;
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const target = new URL(request.url());
@@ -74,6 +76,7 @@ export async function checkGrindTools(browser, origin, fixture) {
       case "/api/action": {
         const body = request.postDataJSON();
         writes.push(body);
+        if (onAction) return onAction(route, body);
         failure?.onSend?.();
         if (failure)
           return route.fulfill({
@@ -358,6 +361,17 @@ export async function checkGrindTools(browser, origin, fixture) {
     await form.waitFor();
     assert.equal(await field("description", form).inputValue(), "");
 
+    await checkGrindStock({
+      page,
+      dashboard,
+      url,
+      by,
+      field,
+      writes,
+      action(handler) {
+        onAction = handler;
+      },
+    });
     assert.deepEqual(failures, []);
   } finally {
     await page.close();

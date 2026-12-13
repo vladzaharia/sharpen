@@ -29,7 +29,7 @@ export type TourRank = (typeof TOUR_RANKS)[number];
 export const TOUR_PAGES = {
   "/sessions": ["operations.tsx"],
   "/events/$eventId": ["event-view.tsx"],
-  "/hollows": ["equipment.tsx"],
+  "/hollows": ["equipment.tsx", "apps/sharpening/rings.tsx"],
   "/requests": ["equipment.tsx"],
   "/settings": ["settings/page.tsx", "settings/panel.tsx"],
   "/teams": ["teams.tsx"],

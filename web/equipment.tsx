@@ -1,16 +1,19 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
-import { ChevronRight, Disc3, Plus } from "lucide-react";
+import { ArrowRight, ChevronRight, Disc3, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { CYCLES, cyclesLeft } from "../src/copy";
+import { CYCLES_LEFT, cycles, cyclesLeft } from "../src/copy";
+import { bookable } from "../src/hollows";
+import { useWorkDialog } from "./apps/sharpening/dialog";
 import {
-  bookable,
-  hollowGuideLines,
-  RING_CYCLE_CAPACITY,
-} from "../src/hollows";
-import { ringStatus } from "../src/ring-status";
-import { ringCycles } from "../src/sharpening/work";
-import { useChangeMotion } from "./brand";
+  capacity,
+  type Ring,
+  type RingChange,
+  RingDetails,
+  RingHistory,
+  RingList,
+  remaining,
+} from "./apps/sharpening/rings";
 import { ApiError, type Dashboard, dashboardQuery } from "./client";
 import { DashboardContent } from "./dashboard";
 import { FilterBar, ListRow, RowList } from "./list";
@@ -32,54 +35,34 @@ import {
   PageHeading,
   Panel,
   RingImage,
-  type Status,
-  StatusBadge,
-  Table,
+  Sheet,
   toast,
-  when,
 } from "./ui";
 import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
 
-type Ring = Dashboard["hollows"][number];
-type RingAction =
-  | { kind: "availability" | "usage" }
-  | { kind: "replace" | "remaining"; ring: Ring };
+type RingAction = RingChange | { kind: "availability" | "usage" | "history" };
+type ReviewedRing = RingAction & { equipmentEpoch: number; catalog: Ring[] };
 
-function remaining(ring: Ring) {
-  return Math.max(
-    0,
-    (ring.cycle_capacity ?? RING_CYCLE_CAPACITY) - (ring.cycles_used ?? 0),
-  );
-}
-
-/** Only a ring that needs attention has a status; a healthy ring has none. */
-function lifeStatus(ring: Ring, lowPercent: number): Status | undefined {
-  return ringStatus(
-    remaining(ring),
-    ring.cycle_capacity ?? RING_CYCLE_CAPACITY,
-    lowPercent,
-  );
-}
-
-function RingLife({ ring, passes }: { ring: Ring; passes: number }) {
-  const left = remaining(ring);
-  const capacity = ring.cycle_capacity ?? RING_CYCLE_CAPACITY;
-  const change = useChangeMotion<HTMLSpanElement>(left, "count");
-  return (
-    <span className="stock-life">
-      <span ref={change}>
-        {left} / {capacity} {CYCLES} left
-      </span>
-      <meter
-        min={0}
-        max={capacity}
-        value={left}
-        aria-label={`${ring.label} ring life`}
-      />
-      <span>≈ {plural(Math.floor(left / ringCycles(passes)), "pair")}</span>
-    </span>
-  );
+function ringChanged(action: ReviewedRing, data: Dashboard, selected?: Ring) {
+  if (action.equipmentEpoch !== data.equipment.epoch)
+    return { message: "The equipment pool changed." };
+  if (
+    selected &&
+    data.hollows.find((ring) => ring.id === selected.id)?.generation !==
+      selected.generation
+  )
+    return { message: "This ring was replaced." };
+  if (
+    action.kind === "availability" &&
+    action.catalog.some(
+      (previous) =>
+        previous.enabled !==
+        data.hollows.find((ring) => ring.id === previous.id)?.enabled,
+    )
+  )
+    return { message: "Availability changed." };
+  return null;
 }
 
 /** The booking gate uses the same stock fields as the player and Discord. */
@@ -110,7 +93,7 @@ function UsageFields({
   const [pairs, setPairs] = useState("1");
   return (
     <WorkControls
-      identify
+      identify="compact"
       label="Hollow"
       catalog={catalog}
       hollow={hollow}
@@ -125,6 +108,8 @@ function UsageFields({
 }
 
 const ACTION_TITLES = {
+  details: "Ring details",
+  history: "Ring history",
   availability: "Manage availability",
   usage: "Record usage",
   remaining: "Set remaining",
@@ -135,7 +120,13 @@ export function Hollows() {
   const { guild } = useWorkspace();
   return (
     <DashboardContent>
-      {(data) => <HollowInventory key={guild} data={data} />}
+      {(data) =>
+        data.schedulingOnly ? (
+          <Empty>Sharpening access required.</Empty>
+        ) : (
+          <HollowInventory key={guild} data={data} />
+        )
+      }
     </DashboardContent>
   );
 }
@@ -143,17 +134,27 @@ export function Hollows() {
 function HollowInventory({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf);
-  const [action, setAction] = useState<
-    RingAction & { equipmentEpoch: number }
-  >();
+  const search = useSearch({ strict: false });
+  const {
+    grind,
+    value: action,
+    show: setAction,
+  } = useWorkDialog<ReviewedRing>();
   const [hollow, setHollow] = useState("");
   const client = useQueryClient();
+  const selected =
+    action &&
+    ("ring" in action
+      ? action.ring
+      : action.kind === "usage"
+        ? action.catalog.find((item) => item.id === hollow)
+        : undefined);
   const stale =
     write.error instanceof ApiError &&
     (write.error.field === "equipmentEpoch" ||
       write.error.field === "generation")
       ? write.error
-      : null;
+      : action && ringChanged(action, data, selected);
   async function refresh() {
     // Retire the rejected form. Even a failed refresh must not reopen it
     // against the previous pool or generation.
@@ -173,12 +174,20 @@ function HollowInventory({ data }: { data: Dashboard }) {
   const owned = data.hollows.filter((item) => item.enabled);
   function choose(next?: RingAction) {
     write.reset();
-    setAction(next && { ...next, equipmentEpoch: data.equipment.epoch });
-    setHollow(owned[0]?.id ?? data.hollows[0]?.id ?? "");
+    setAction(
+      next && {
+        ...next,
+        equipmentEpoch: data.equipment.epoch,
+        catalog: data.hollows,
+      },
+    );
+    setHollow(
+      owned.find(available)?.id ?? owned[0]?.id ?? data.hollows[0]?.id ?? "",
+    );
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     const form = formData(event);
-    if (!action) return;
+    if (!action || stale || write.isPending) return;
     try {
       if (action.kind === "availability") {
         await write.mutateAsync({
@@ -190,6 +199,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
       } else if (action.kind === "usage") {
         await write.mutateAsync({
           action: "usage",
+          generation: selected?.generation,
           equipmentEpoch: action.equipmentEpoch,
           hollow,
           uses: Number(form.get("uses")),
@@ -210,6 +220,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
     } catch {}
   }
   async function replace(ring: Ring, equipmentEpoch: number) {
+    if (stale || write.isPending) return;
     try {
       await write.mutateAsync({
         action: "replace-ring",
@@ -221,20 +232,26 @@ function HollowInventory({ data }: { data: Dashboard }) {
       choose();
     } catch {}
   }
+  const availability = (
+    <Button
+      variant={owned.length ? "secondary" : "primary"}
+      data-tour="hollows-availability"
+      aria-haspopup="dialog"
+      onClick={() => choose({ kind: "availability" })}
+    >
+      Manage availability
+    </Button>
+  );
+  const catalog = action?.catalog ?? data.hollows;
   return (
     <>
       <WorkStyles />
       <PageHeading title={hollowsPage.label}>
-        <Button
-          variant={owned.length ? "secondary" : "primary"}
-          data-tour="hollows-availability"
-          onClick={() => choose({ kind: "availability" })}
-        >
-          Manage availability
-        </Button>
+        {!grind && availability}
         <Button
           variant="primary"
           data-tour="hollows-record"
+          aria-haspopup="dialog"
           disabled={!owned.length}
           onClick={() => choose({ kind: "usage" })}
         >
@@ -243,95 +260,75 @@ function HollowInventory({ data }: { data: Dashboard }) {
       </PageHeading>
       {!owned.length && (
         <div data-tour="hollows-start">
-          <Empty>No active rings.</Empty>
+          <Empty action={grind && availability}>No active rings.</Empty>
         </div>
       )}
       {owned.length > 0 && (
-        <Panel className="ring-inventory">
-          <RowList
-            label="Rings"
-            cells={{ lead: true, badge: true, action: true, last: true }}
-          >
-            {owned.map((ring, index) => {
-              const status = lifeStatus(ring, data.settings.lowRingPercent);
-              return (
-                <ListRow
-                  key={ring.id}
-                  tour={index === 0 ? "hollows-ring" : undefined}
-                  className="list-row--wrap"
-                  lead={<RingImage ring={ring} size={48} />}
-                  name={
-                    <>
-                      {ring.label}
-                      <span className="stock-guide">{guideText(ring)}</span>
-                    </>
-                  }
-                  meta={
-                    <RingLife
-                      ring={ring}
-                      passes={data.settings.cyclesPerBlade}
-                    />
-                  }
-                  badge={status && <StatusBadge status={status} />}
-                  action={
-                    status === "empty" ? (
-                      <Button
-                        variant="primary"
-                        onClick={() => choose({ kind: "replace", ring })}
-                      >
-                        Replace ring
-                      </Button>
-                    ) : undefined
-                  }
-                  menu={
-                    <RowMenu label={`${ring.label} actions`}>
-                      {status !== "empty" && (
-                        <RowMenuItem
-                          onClick={() => choose({ kind: "replace", ring })}
-                        >
-                          Replace ring
-                        </RowMenuItem>
-                      )}
-                      <RowMenuItem
-                        onClick={() => choose({ kind: "remaining", ring })}
-                      >
-                        Set remaining
-                      </RowMenuItem>
-                    </RowMenu>
-                  }
-                />
-              );
-            })}
-          </RowList>
-        </Panel>
+        <>
+          {grind && (
+            <div className="grind-section-line">
+              <h2>Ring life</h2>
+              {data.requests.length > 0 && (
+                <Link
+                  className="button button--quiet"
+                  to={grindPaths.requests}
+                  search={scopedSearch(search, guild)}
+                >
+                  {plural(data.requests.length, "request")}{" "}
+                  <ArrowRight size={17} aria-hidden />
+                </Link>
+              )}
+            </div>
+          )}
+          <RingList
+            rings={owned}
+            settings={data.settings}
+            grind={grind}
+            choose={choose}
+          />
+        </>
       )}
-      {data.ringHistory.length > 0 && (
+      {grind && (owned.length > 0 || data.ringHistory.length > 0) && (
+        <div className="grind-stock-actions">
+          {owned.length > 0 && availability}
+          {data.ringHistory.length > 0 && (
+            <Button
+              variant="quiet"
+              data-tour="grind-ring-history"
+              aria-haspopup="dialog"
+              onClick={() => choose({ kind: "history" })}
+            >
+              Ring history <ChevronRight size={17} aria-hidden />
+            </Button>
+          )}
+        </div>
+      )}
+      {!grind && data.ringHistory.length > 0 && (
         <details className="panel disclosure">
           <summary>
             Ring history
             <ChevronRight size={17} className="disclosure-icon" aria-hidden />
           </summary>
           <div className="disclosure-body">
-            <Table
-              label="Replaced rings"
-              headers={["Hollow", "Pairs", "Used", "Replaced"]}
-              numeric={[1, 2]}
-              rows={data.ringHistory.map((ring) => ({
-                key: `${ring.hollow_id}:${ring.replaced_at}`,
-                cells: [
-                  <HollowValue
-                    key="hollow"
-                    id={ring.hollow_id}
-                    catalog={data.hollows}
-                  />,
-                  ring.ring_uses,
-                  `${ring.cycles_used} / ${ring.cycle_capacity}`,
-                  when(ring.replaced_at / 1000, data.settings.timeZone),
-                ],
-              }))}
-            />
+            <RingHistory data={data} />
           </div>
         </details>
+      )}
+      {!stale && action?.kind === "history" && (
+        <Sheet title="Ring history" onClose={() => choose()}>
+          <RingHistory data={data} />
+        </Sheet>
+      )}
+      {!stale && action?.kind === "details" && (
+        <RingDetails
+          ring={
+            data.hollows.find((ring) => ring.id === action.ring.id) ??
+            action.ring
+          }
+          lowPercent={data.settings.lowRingPercent}
+          choose={choose}
+          close={() => choose()}
+        />
       )}
       {action && stale && (
         <Modal
@@ -348,123 +345,142 @@ function HollowInventory({ data }: { data: Dashboard }) {
       )}
       {!stale && action?.kind === "replace" && (
         <ConfirmDialog
-          title={ACTION_TITLES.replace}
+          title={grind ? "Replace this ring?" : ACTION_TITLES.replace}
           confirm="Replace ring"
           onConfirm={() => void replace(action.ring, action.equipmentEpoch)}
           onClose={() => choose()}
           busy={write.isPending}
           error={write.error}
         >
-          <div className="record">
-            <HollowValue id={action.ring.id} catalog={data.hollows} />
-            <span className="muted">{cyclesLeft(remaining(action.ring))}</span>
-          </div>
+          <HollowValue id={action.ring.id} catalog={catalog} />
+          <dl className="work-facts">
+            <div>
+              <dt>{CYCLES_LEFT}</dt>
+              <dd>{remaining(action.ring)}</dd>
+            </div>
+            <div>
+              <dt>New ring</dt>
+              <dd>{cycles(capacity(action.ring))}</dd>
+            </div>
+          </dl>
         </ConfirmDialog>
       )}
-      {!stale && action && action.kind !== "replace" && (
-        <Modal
-          title={ACTION_TITLES[action.kind]}
-          onClose={() => choose()}
-          busy={write.isPending}
-          wide={action.kind === "availability"}
-          footer={
-            <Button
-              type="submit"
-              form="ring-form"
-              variant="primary"
-              disabled={write.isPending}
-              data-tour={
-                action.kind === "availability" ? "availability-save" : undefined
-              }
-            >
-              {action.kind === "availability"
-                ? "Save"
-                : ACTION_TITLES[action.kind]}
-            </Button>
-          }
-        >
-          <Form
-            id="ring-form"
-            className={action.kind === "usage" ? "work-form stack" : "stack"}
-            onSubmit={(e) => void save(e)}
+      {!stale &&
+        action &&
+        (action.kind === "availability" ||
+          action.kind === "usage" ||
+          action.kind === "remaining") && (
+          <Modal
+            title={
+              grind && action.kind === "usage"
+                ? "Completed pairs"
+                : ACTION_TITLES[action.kind]
+            }
+            onClose={() => choose()}
+            busy={write.isPending}
+            wide={action.kind === "availability"}
+            footer={
+              <Button
+                type="submit"
+                form="ring-form"
+                variant="primary"
+                disabled={write.isPending}
+                data-tour={
+                  action.kind === "availability"
+                    ? "availability-save"
+                    : undefined
+                }
+              >
+                {action.kind === "availability"
+                  ? "Save"
+                  : ACTION_TITLES[action.kind]}
+              </Button>
+            }
           >
-            {action.kind === "availability" && (
-              <>
-                <fieldset className="stack">
-                  <legend>Common hollows</legend>
-                  <RingChoices
-                    rings={data.hollows.filter((ring) => ring.common)}
-                    catalog={data.hollows}
-                  />
-                </fieldset>
-                <details className="disclosure">
-                  <summary>
-                    Other radius hollows
-                    <ChevronRight
-                      size={17}
-                      className="disclosure-icon"
-                      aria-hidden
+            <Form
+              id="ring-form"
+              className={action.kind === "usage" ? "work-form stack" : "stack"}
+              onSubmit={(e) => void save(e)}
+            >
+              {action.kind === "availability" && (
+                <>
+                  <fieldset className="stack">
+                    <legend>Common hollows</legend>
+                    <RingChoices
+                      rings={catalog.filter((ring) => ring.common)}
+                      catalog={catalog}
                     />
-                  </summary>
-                  <RingChoices
-                    rings={data.hollows.filter(
-                      (ring) => !ring.common && ring.kind === "Radius",
-                    )}
-                    catalog={data.hollows}
-                  />
-                </details>
-                <details className="disclosure">
-                  <summary>
-                    Other FIRE hollows
-                    <ChevronRight
-                      size={17}
-                      className="disclosure-icon"
-                      aria-hidden
+                  </fieldset>
+                  <details className="disclosure">
+                    <summary>
+                      Other radius hollows
+                      <ChevronRight
+                        size={17}
+                        className="disclosure-icon"
+                        aria-hidden
+                      />
+                    </summary>
+                    <RingChoices
+                      rings={catalog.filter(
+                        (ring) => !ring.common && ring.kind === "Radius",
+                      )}
+                      catalog={catalog}
                     />
-                  </summary>
-                  <RingChoices
-                    rings={data.hollows.filter(
-                      (ring) => !ring.common && ring.kind === "FIRE",
-                    )}
-                    catalog={data.hollows}
-                  />
-                </details>
-              </>
-            )}
-            {action.kind === "usage" && (
-              <UsageFields
-                catalog={[
-                  ...owned,
-                  ...data.hollows.filter((ring) => !ring.enabled),
-                ]}
-                hollow={hollow}
-                onHollow={setHollow}
-                defaults={data.settings.cyclesPerBlade}
-                busy={write.isPending}
-              />
-            )}
-            {action.kind === "remaining" && (
-              <>
-                <div className="record">
-                  <HollowValue id={action.ring.id} catalog={data.hollows} />
-                  <span className="muted">
-                    {cyclesLeft(remaining(action.ring))}
-                  </span>
-                </div>
-                <NumberField
-                  name="remaining"
-                  label="Remaining"
-                  suffix={CYCLES}
-                  min={0}
-                  max={action.ring.cycle_capacity ?? RING_CYCLE_CAPACITY}
-                  value={remaining(action.ring)}
+                  </details>
+                  <details className="disclosure">
+                    <summary>
+                      Other FIRE hollows
+                      <ChevronRight
+                        size={17}
+                        className="disclosure-icon"
+                        aria-hidden
+                      />
+                    </summary>
+                    <RingChoices
+                      rings={catalog.filter(
+                        (ring) => !ring.common && ring.kind === "FIRE",
+                      )}
+                      catalog={catalog}
+                    />
+                  </details>
+                </>
+              )}
+              {action.kind === "usage" && (
+                <UsageFields
+                  catalog={[
+                    ...catalog.filter((ring) => ring.enabled),
+                    ...catalog.filter((ring) => !ring.enabled),
+                  ]}
+                  hollow={hollow}
+                  onHollow={setHollow}
+                  defaults={data.settings.cyclesPerBlade}
+                  busy={write.isPending}
                 />
-              </>
-            )}
-            {write.error && <Notice tone="error">{write.error.message}</Notice>}
-          </Form>
-        </Modal>
-      )}
+              )}
+              {action.kind === "remaining" && (
+                <>
+                  <div className="record">
+                    <HollowValue id={action.ring.id} catalog={catalog} />
+                    <span className="muted">
+                      {cyclesLeft(remaining(action.ring))}
+                    </span>
+                  </div>
+                  <NumberField
+                    name="remaining"
+                    label="New count"
+                    suffix={`of ${capacity(action.ring)}`}
+                    min={0}
+                    max={capacity(action.ring)}
+                    value={remaining(action.ring)}
+                  />
+                </>
+              )}
+              {write.error && (
+                <Notice tone="error">{write.error.message}</Notice>
+              )}
+            </Form>
+          </Modal>
+        )}
     </>
   );
 }
@@ -490,11 +506,6 @@ function RingChoices({ rings, catalog }: { rings: Ring[]; catalog: Ring[] }) {
   );
 }
 
-/** The one dim-line phrase for a ring's bite and glide. */
-function guideText(ring: Ring) {
-  return hollowGuideLines(ring.id)[0]?.replaceAll("**", "") ?? "";
-}
-
 function Guide({ ring }: { ring: Ring }) {
   return ring.kind === "FIRE" ? (
     <span className="ring-guide">
@@ -513,7 +524,13 @@ export function Requests() {
   const { guild } = useWorkspace();
   return (
     <DashboardContent>
-      {(data) => <RequestList key={guild} data={data} />}
+      {(data) =>
+        data.schedulingOnly ? (
+          <Empty>Sharpening access required.</Empty>
+        ) : (
+          <RequestList key={guild} data={data} />
+        )
+      }
     </DashboardContent>
   );
 }
