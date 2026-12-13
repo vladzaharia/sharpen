@@ -6,19 +6,15 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
-  useId,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
-import { MODULE_NAMES, TOUR_COPY } from "../../src/copy";
 import type { ModuleId } from "../../src/core/module-registry";
 import {
   DEMO_TOUR,
   mergeProgress,
-  onPage,
   resumeStep,
-  shouldOffer,
   TOUR_DEMO_FLAG,
   TOURS,
   type TourDescriptor,
@@ -28,19 +24,29 @@ import {
   toursFor,
 } from "../../src/core/tours";
 import { get, post, workspaceKey } from "../client";
-import { Button, toast } from "../ui";
-import { TourContext } from "./context";
+import type { Search } from "../router";
+import { interrupted, shown } from "./anchors";
+import { TourBindings, TourContext, type TourPlan } from "./context";
+import { canEnter, matches, offerFor, planTour } from "./plan";
 
 type Tours = {
   progress: Record<string, TourProgress>;
   available: string[];
   csrf: string;
+  scope?: string;
+};
+type Running = {
+  tour: TourDescriptor;
+  at: number;
+  subject?: string;
+  team?: string;
+  scope?: string;
 };
 
-/** The engine loads only when a tour runs. */
+/** No coach, positioning code or observers on pages with no invitation. */
 const TourEngine = lazy(() => import("./engine"));
+const Offer = lazy(() => import("./offer"));
 
-/** A tour that fails to load or run leaves the page as it was. */
 class Contained extends Component<
   { children: ReactNode },
   { failed: boolean }
@@ -54,327 +60,292 @@ class Contained extends Component<
   }
 }
 
-const demoOn = () => {
+function demoOn() {
   try {
     return localStorage.getItem(TOUR_DEMO_FLAG) === "1";
   } catch {
     return false;
   }
-};
+}
 
-/**
- * Offers each tour once on the page it starts on, resumes a started one on its step's page after
- * a reload, and keeps a running tour going across the pages it visits. Ends it quietly when its
- * module goes off. The header Tour button on that page starts it again at any time. The internal
- * demo tour still starts by itself, behind its test-only flag, for the browser check. In Game Day
- * (`surface`) the same provider runs that app's own tour: the server already says who may take it,
- * and it opens by itself at step 1, once, when that step's anchor is on screen.
- */
+/** Watch only current-page controls, including late reads and responsive replacements. */
+function useTargets(names: string) {
+  const [snapshot, set] = useState({ anchors: "", silent: true });
+  useLayoutEffect(() => {
+    const steps = JSON.parse(names) as TourDescriptor["steps"];
+    if (!steps.length) {
+      set({ anchors: "", silent: true });
+      return;
+    }
+    const read = () => {
+      const anchors = steps
+        .filter(shown)
+        .map((s) => s.anchor)
+        .join(" ");
+      const silent = interrupted();
+      set((old) =>
+        old.anchors === anchors && old.silent === silent
+          ? old
+          : { anchors, silent },
+      );
+    };
+    read();
+    let frame = 0;
+    const check = () => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        read();
+      });
+    };
+    const watch = new MutationObserver(check);
+    watch.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: [
+        "hidden",
+        "inert",
+        "open",
+        "disabled",
+        "aria-hidden",
+        "aria-busy",
+        "aria-disabled",
+        "data-tour",
+        "data-tour-silent",
+        "class",
+      ],
+    });
+    window.addEventListener("resize", check);
+    document.addEventListener("focusin", check);
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", check);
+      document.removeEventListener("focusin", check);
+    };
+  }, [names]);
+  return {
+    visible: new Set(snapshot.anchors.split(" ").filter(Boolean)),
+    silent: snapshot.silent,
+  };
+}
+
 export function TourProvider({
   guild,
+  viewer,
   enabledModules,
   reach,
   open,
-  administrator = false,
+  administrator,
   operator,
   manager,
-  scheduler = false,
+  scheduler,
   surface,
   children,
 }: {
   guild: string;
-  /** The same verified modules that gate the staff pages. */
+  viewer: string;
   enabledModules: readonly ModuleId[];
-  /** The app the tours belong to; the dashboard's when absent. */
-  surface?: "gameday";
-  administrator?: boolean;
-  scheduler?: boolean;
-  /** Whether this person works the Sharpening pages. */
+  surface?: TourDescriptor["surface"];
+  administrator: boolean;
+  scheduler: boolean;
   operator: boolean;
-  /** Whether this person is a manager or administrator. */
   manager: boolean;
-  /** Whether this person can see that page. */
   reach: (pathname: string) => boolean;
-  /** Goes to that page, keeping the server. */
-  open: (pathname: string) => Promise<unknown>;
+  open: (pathname: string, search?: Search) => Promise<unknown>;
   children: ReactNode;
 }) {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const location = useRouterState({ select: (s) => s.location });
+  const chooser = location.state.appChooser;
   const client = useQueryClient();
-  const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
-  const [running, setRunning] = useState<{
-    tour: TourDescriptor;
-    at: number;
-  } | null>(null);
-  const demo = demoOn();
-  const key = [...workspaceKey(guild), "tours"];
-  const tours = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) => get<Tours>("/api/tours", { guild, signal }),
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
-  });
-  const progress = tours.data?.progress;
-  const mine = useMemo(
-    () =>
-      demo && !surface
-        ? [DEMO_TOUR]
-        : TOURS.filter(
-            (tour) =>
-              tour.surface === surface &&
-              tours.data?.available.includes(tour.id),
-          ),
-    [demo, surface, tours.data?.available],
+  const [team, setTeam] = useState<string>();
+  const [plans, setPlans] = useState<Record<string, TourPlan>>({});
+  const [running, setRunning] = useState<Running | null>(null);
+  const [handled, setHandled] = useState("");
+  const demo = !surface && demoOn();
+  const bindings = useMemo(
+    () => ({
+      identifyTeam: (id: string) => {
+        setTeam(id);
+        return () =>
+          setTeam((current) => (current === id ? undefined : current));
+      },
+      register: (id: string, plan: TourPlan) => {
+        setPlans((old) => ({ ...old, [id]: plan }));
+        return () =>
+          setPlans((old) => {
+            if (old[id] !== plan) return old;
+            const { [id]: _removed, ...others } = old;
+            return others;
+          });
+      },
+    }),
+    [],
   );
-  // Game Day offers its tour only where the first step's anchor is on screen: a day with no game
-  // has nothing to point at, and the tour waits for one.
-  const first = surface ? mine[0]?.steps[0] : undefined;
-  const ready = useAnchorShown(first?.anchor);
-  const ranks = new Set<TourRank>();
+  const ranks = new Set<TourRank>(["member"]);
   if (administrator) ranks.add("administrator");
   if (manager) ranks.add("manager");
   if (operator) ranks.add("sharpener");
-  const eligible = surface
-    ? ready
-      ? mine
-      : []
-    : demo
-      ? [DEMO_TOUR]
-      : toursFor(
-          TOURS.filter((tour) => !tour.surface),
-          {
-            modules: new Set(enabledModules),
-            ranks,
-          },
-        );
-  const here = eligible.find((t) => onPage(t.where, pathname));
-  // What to start on this page: a started tour resumes on its step's page; otherwise the first
-  // tour not yet seen is offered, Teams before Sharpening, on any page one of them starts on.
-  const due = (() => {
-    if (running || !progress) return null;
-    const pending = mine.filter(
-      (tour) => !handled.has(tour.id) && shouldOffer(tour, progress[tour.id]),
-    );
-    for (const tour of pending) {
-      const at = resumeStep(tour, progress[tour.id]);
-      if (at > 0 && onPage(tour.steps[at]?.route ?? tour.where, pathname))
-        return { tour, at };
-    }
-    // Only a first offer waits for its first anchor; a started tour resumes on its own page.
-    // Game Day opens its tour by itself, once: never for a person with any progress on it.
-    const fresh = surface
-      ? pending.filter((tour) => {
-          const stored = progress[tour.id];
-          return !stored || stored.version < tour.version;
-        })
-      : pending;
-    return ready || !surface
-      ? fresh.some((tour) => onPage(tour.where, pathname))
-        ? { tour: fresh[0] as TourDescriptor, at: 0 }
-        : null
-      : null;
-  })();
-
-  function begin(tour: TourDescriptor, at: number) {
-    setHandled((was) => new Set(was).add(tour.id));
-    // A page this person cannot open drops out of the tour.
-    const steps = tour.steps.filter(
-      (step) =>
-        reach(step.route) && (step.anchor !== "sessions-schedule" || scheduler),
-    );
-    if (steps.length) setRunning({ tour: { ...tour, steps }, at });
+  if (scheduler) ranks.add("scheduler");
+  // Rally validates the live team and its rank on the server.
+  if (surface === "gameday") {
+    ranks.add("captain");
+    ranks.add("alternate");
   }
-  useEffect(() => {
-    if (due && (demo || surface || due.at > 0)) begin(due.tour, due.at);
-  });
-
-  function remember(tour: TourDescriptor, status: TourStatus, step: number) {
-    client.setQueryData<Tours>(key, (data) =>
-      data
-        ? {
-            ...data,
-            progress: {
-              ...data.progress,
-              [tour.id]: mergeProgress(data.progress[tour.id], {
-                status,
-                step,
-                version: tour.version,
-                updatedAt: Date.now(),
-              }),
-            },
-          }
-        : data,
-    );
-  }
-  function save(tour: TourDescriptor, status: TourStatus, step: number) {
-    return get<Tours>("/api/tours", { guild }).then((fresh) =>
-      post("/api/tours", guild, fresh.csrf, {
-        requestId: crypto.randomUUID(),
-        tour: tour.id,
-        status,
-        step,
-        version: tour.version,
+  const registry = demo
+    ? [DEMO_TOUR]
+    : TOURS.filter((t) => t.surface === surface);
+  const local = toursFor(registry, { modules: new Set(enabledModules), ranks })
+    .map((tour) => planTour(tour, plans[tour.id], reach, scheduler))
+    .filter((tour) => tour.steps.length);
+  const current = local.flatMap((tour) =>
+    tour.steps.filter((step) => matches(step, location)),
+  );
+  const { visible, silent } = useTargets(JSON.stringify(current));
+  const product = surface ?? "dashboard";
+  const context = JSON.stringify([
+    guild,
+    viewer,
+    product,
+    team,
+    location.pathname,
+  ]);
+  const key = [...workspaceKey(guild), "tours", viewer, product, team];
+  const enabled =
+    local.length > 0 &&
+    (product !== "gameday" || !!team) &&
+    (!!chooser || !!running || visible.size > 0 || demo);
+  const query = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) =>
+      get<Tours>("/api/tours", {
+        guild,
+        signal,
+        values: { surface: product, team },
       }),
-    );
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const data = query.isSuccess ? query.data : undefined;
+  const jobs = data
+    ? local.filter((t) => demo || data.available.includes(t.id))
+    : [];
+  const items = jobs.filter((tour) => canEnter(tour, location, visible));
+  const due =
+    !chooser && !silent && !running && data && handled !== context
+      ? offerFor(jobs, plans, registry, data.progress, location, visible)
+      : undefined;
+  const activePlan = running ? plans[running.tour.id] : undefined;
+  const ended =
+    running &&
+    ((team && running.team !== team) ||
+      (activePlan?.subject &&
+        running.subject &&
+        activePlan.subject !== running.subject) ||
+      (!!data &&
+        (data.scope !== running.scope ||
+          !jobs.some((tour) => tour.id === running.tour.id))) ||
+      query.isError);
+
+  function begin(tour: TourDescriptor, at?: number) {
+    // Manual replay on an active task may continue at an already visible
+    // step, including during a live view with all invitations suppressed.
+    const stored = data?.progress[tour.id];
+    const source = registry.find((item) => item.id === tour.id);
+    const previous = source?.steps[resumeStep(source, stored)];
+    const resume =
+      previous &&
+      stored?.status === "started" &&
+      matches(previous, location) &&
+      visible.has(previous.anchor)
+        ? tour.steps.indexOf(previous)
+        : -1;
+    setHandled(context);
+    setRunning({
+      tour,
+      at: at ?? Math.max(0, resume),
+      team,
+      subject: plans[tour.id]?.subject,
+      scope: data?.scope,
+    });
   }
-  function later(tour: TourDescriptor) {
-    setHandled((was) => new Set(was).add(tour.id));
-    save(tour, "dismissed", 0).then(
-      () => remember(tour, "dismissed", 0),
-      (error: unknown) =>
-        toast(
-          error instanceof Error ? error.message : "Unable to save.",
-          "error",
-        ),
-    );
+  useEffect(() => {
+    if (ended) setRunning(null);
+  }, [ended]);
+
+  function record(tour: TourDescriptor, status: TourStatus, at: number) {
+    const original = registry.find((item) => item.id === tour.id);
+    const current = tour.steps[at];
+    const step = current && original?.steps.indexOf(current);
+    if (!data || step === undefined || step < 0) return;
+    const progress = { status, step, version: tour.version };
+    const remember = (incoming: TourProgress) =>
+      client.setQueryData<Tours>(key, (old) =>
+        old && old.scope === data.scope
+          ? {
+              ...old,
+              progress: {
+                ...old.progress,
+                [tour.id]: mergeProgress(old.progress[tour.id], incoming),
+              },
+            }
+          : old,
+      );
+    remember({ ...progress, updatedAt: Date.now() });
+    void post<{ progress?: TourProgress }>("/api/tours", guild, data.csrf, {
+      requestId: crypto.randomUUID(),
+      tour: tour.id,
+      ...progress,
+      surface: product,
+      team,
+      scope: data.scope,
+    })
+      .then((reply) => {
+        if (reply?.progress) remember(reply.progress);
+      })
+      .catch(() => {
+        // Keep the user's explicit choice in this session. Refresh the grant and
+        // token on the next intentional entry, without interrupting their task.
+        void client.invalidateQueries({ queryKey: key, refetchType: "none" });
+      });
   }
 
-  const offer = !demo && !surface && due?.at === 0 ? due.tour : null;
-  const start = here
-    ? { tour: here, running: !!running, start: () => begin(here, 0) }
-    : null;
-  const ending =
-    !!running && !surface && !enabledModules.includes(running.tour.module);
-  useEffect(() => {
-    // Unmounting the engine ends the tour quietly.
-    if (ending) setRunning(null);
-  }, [ending]);
   return (
-    <TourContext.Provider value={start}>
-      {children}
-      {offer && (
-        <Offer
-          key={offer.id}
-          tour={offer}
-          onStart={() => begin(offer, 0)}
-          onLater={() => later(offer)}
-        />
-      )}
-      {running && !ending && (
+    <TourBindings.Provider value={bindings}>
+      <TourContext.Provider
+        value={items.length ? { items, start: begin } : null}
+      >
+        {children}
         <Contained>
           <Suspense fallback={null}>
-            <TourEngine
-              tour={running.tour}
-              at={running.at}
-              guild={guild}
-              reach={reach}
-              open={open}
-              onEnd={(outcome) => {
-                const { tour } = running;
-                if (outcome && outcome !== "quiet") remember(tour, outcome, 0);
-                // Ending quietly while still on the tour's own pages means no step could be
-                // shown: that counts as taken, or it would be offered on every load.
-                else if (
-                  outcome === "quiet" &&
-                  !ending &&
-                  tour.steps.some((step) =>
-                    onPage(step.route, location.pathname),
-                  )
-                ) {
-                  remember(tour, "done", 0);
-                  void save(tour, "done", 0).catch(() => undefined);
-                }
-                setRunning(null);
-              }}
-            />
+            {due && (
+              <Offer
+                key={due.tour.id}
+                {...due}
+                start={() => begin(due.tour, due.at)}
+                hide={(dismiss) => {
+                  setHandled(context);
+                  if (dismiss) record(due.tour, "dismissed", due.at);
+                }}
+              />
+            )}
+            {running && !ended && !chooser && data && (
+              <TourEngine
+                tour={running.tour}
+                at={running.at}
+                reach={reach}
+                open={open}
+                record={(status, step) => record(running.tour, status, step)}
+                onEnd={() => {
+                  setHandled(context);
+                  setRunning(null);
+                }}
+              />
+            )}
           </Suspense>
         </Contained>
-      )}
-    </TourContext.Provider>
+      </TourContext.Provider>
+    </TourBindings.Provider>
   );
-}
-
-/** The card that asks once whether to take a tour: the last thing on the page, in the flow. */
-function Offer({
-  tour,
-  onStart,
-  onLater,
-}: {
-  tour: TourDescriptor;
-  onStart: () => void;
-  onLater: () => void;
-}) {
-  const titleId = useId();
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      // A dialog, sheet or open list takes its own Escape first.
-      if (
-        document.querySelector(
-          '[role="dialog"]:not(.coach), [role="alertdialog"], [role="listbox"], [role="menu"]',
-        )
-      )
-        return;
-      onLater();
-    };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [onLater]);
-  const slot = useLastIn("#main");
-  if (!slot) return null;
-  return createPortal(
-    <section
-      className="coach coach--offer"
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby={titleId}
-    >
-      <header className="coach-heading">
-        <h2 id={titleId}>
-          {TOUR_COPY.offer(tour.label ?? MODULE_NAMES[tour.module])}
-        </h2>
-      </header>
-      <footer className="coach-footer">
-        <Button variant="quiet" onClick={onLater}>
-          {TOUR_COPY.later}
-        </Button>
-        <Button variant="primary" onClick={onStart}>
-          {TOUR_COPY.start}
-        </Button>
-      </footer>
-    </section>,
-    slot,
-  );
-}
-
-/** Whether an element with this `data-tour` value is on screen, watched as the page changes. */
-function useAnchorShown(anchor: string | undefined) {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    if (!anchor) return setShown(false);
-    const look = () =>
-      setShown(
-        [
-          ...document.querySelectorAll(`[data-tour="${CSS.escape(anchor)}"]`),
-        ].some((node) => node.getBoundingClientRect().width > 0),
-      );
-    look();
-    const watch = new MutationObserver(look);
-    watch.observe(document.body, { childList: true, subtree: true });
-    return () => watch.disconnect();
-  }, [anchor]);
-  return shown;
-}
-
-/** A node that stays the last child of the page, however its content loads in after it. */
-function useLastIn(selector: string) {
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    const main = document.querySelector<HTMLElement>(selector);
-    if (!main) return;
-    const node = document.createElement("div");
-    node.className = "coach-slot";
-    const last = () => {
-      if (main.lastElementChild !== node) main.appendChild(node);
-    };
-    last();
-    const watch = new MutationObserver(last);
-    watch.observe(main, { childList: true });
-    setSlot(node);
-    return () => {
-      watch.disconnect();
-      node.remove();
-    };
-  }, [selector]);
-  return slot;
 }

@@ -114,7 +114,9 @@ export async function open(size, setup, { hasTouch = false } = {}) {
         json: {
           apps: (server.apps ?? ["gameday"]).map((id) => ({
             id,
-            servers: [{ guildId }],
+            servers: [
+              { guildId, name: "Ice Owls", icon: serverIcon, context: "" },
+            ],
           })),
         },
       });

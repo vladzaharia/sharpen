@@ -522,10 +522,10 @@ export const TOUR_COPY = {
   done: "Done",
   skip: "Skip",
   close: "Close tour",
-  button: "Tour",
-  start: "Start",
+  button: "Tours",
+  start: "Start tour",
+  resume: "Resume",
   later: "Not now",
-  offer: (module: string) => `Take the ${module} tour?`,
   position: (n: number, of: number) => `${n} of ${of}`,
 } as const;
 
@@ -533,7 +533,10 @@ export const TOUR_COPY = {
 export const TOUR_STEP_COPY = {
   teamsAdd: { title: "Add a team", body: "Link its role and channel." },
   teamsSetup: { title: "Map roles", body: "Match roles to ranks." },
-  gamesAdd: { title: "Add a game" },
+  gamesAdd: {
+    title: "Add a game",
+    body: "Check the opponent, time and rink before posting.",
+  },
   playersFilters: {
     title: "Find a player",
     body: "Filter by team or status, or search.",
@@ -542,7 +545,10 @@ export const TOUR_STEP_COPY = {
     title: "Check the league",
     body: "Refresh every team’s games.",
   },
-  settingsTeams: { title: "Team settings" },
+  settingsTeams: {
+    title: "Team settings",
+    body: "Review who can manage teams and post games.",
+  },
   sessionsSchedule: {
     title: "Schedule a session",
     body: "Pick a date, time and channel.",
@@ -564,7 +570,10 @@ export const TOUR_STEP_COPY = {
     title: "Requests",
     body: "Players ask for hollows you don’t offer yet.",
   },
-  settingsSharpening: { title: "Sharpening settings" },
+  settingsSharpening: {
+    title: "Sharpening settings",
+    body: "Check where session announcements go.",
+  },
   gamedayWho: {
     title: "Who’s in",
     body: "See who’s in for this game.",

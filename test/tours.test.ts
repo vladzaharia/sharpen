@@ -504,7 +504,7 @@ describe("coach card placement", () => {
       );
     }
   });
-  it("docks full width on a phone and points at the anchor on a desktop", () => {
+  it("points at the control on both a full-width phone and a desktop", () => {
     const phone = placeCard(
       { left: 0, top: 0, width: 390, height: 772 },
       {
@@ -515,7 +515,12 @@ describe("coach card placement", () => {
       },
       160,
     );
-    expect(phone).toMatchObject({ side: "dock", left: 12, width: 366 });
+    expect(phone).toMatchObject({
+      side: "below",
+      top: 154,
+      left: 12,
+      width: 366,
+    });
     const desktop = placeCard(
       { left: 0, top: 0, width: 1440, height: 828 },
       {
@@ -586,7 +591,7 @@ const rows = () =>
 
 describe("/api/tours", () => {
   it("reads only the caller's own progress, with the CSRF token", async () => {
-    discord();
+    discord(true);
     await runInDurableObject(workshop(), (_, state) =>
       state.storage.sql.exec(
         "INSERT INTO tour_progress (discord_id, tour_id, status, step, version, updated_at) VALUES (?, 'demo', 'done', 3, 1, 1)",
@@ -597,9 +602,9 @@ describe("/api/tours", () => {
       headers: { Cookie: sessionCookie(await session()) },
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
+    expect(await response.json()).toMatchObject({
       progress: {},
-      available: [],
+      available: expect.arrayContaining(["sharpening-manage"]),
       csrf: "csrf",
     });
     expect((await save({})).status).toBe(200);
@@ -611,7 +616,7 @@ describe("/api/tours", () => {
     });
   });
   it("refuses a request without a session or CSRF token, or for another person", async () => {
-    discord();
+    discord(true);
     expect((await SELF.fetch(url)).status).toBe(401);
     expect((await save({}, { "X-CSRF-Token": "wrong" })).status).toBe(403);
     const other = await save({ discordId: nextId() });
@@ -663,7 +668,7 @@ describe("/api/tours", () => {
     expect(await rows()).toEqual([]);
   });
   it("is idempotent under duplicate and concurrent delivery", async () => {
-    discord();
+    discord(true);
     const requestId = crypto.randomUUID();
     const first = await save({ requestId, status: "done", step: 3 });
     const replays = await Promise.all(
@@ -676,7 +681,7 @@ describe("/api/tours", () => {
     ]);
   });
   it("never downgrades, and a version bump starts afresh", async () => {
-    discord();
+    discord(true);
     await save({ status: "done", step: 3 });
     const stale = await save({ status: "started", step: 0 });
     expect(await stale.json()).toMatchObject({
@@ -723,7 +728,7 @@ describe("/api/tours", () => {
     });
   });
   it("a late repeat never moves a started tour back a step", async () => {
-    discord();
+    discord(true);
     await save({ status: "started", step: 3 });
     const late = await save({ status: "started", step: 1 });
     expect(await late.json()).toMatchObject({
@@ -731,7 +736,7 @@ describe("/api/tours", () => {
     });
   });
   it("a replayed request never moves progress back", async () => {
-    discord();
+    discord(true);
     const requestId = crypto.randomUUID();
     await save({ requestId, status: "started", step: 1 });
     await save({ status: "done", step: 5 });

@@ -60,6 +60,15 @@ export function placeCard(
   if (area.width <= DOCK_WIDTH) {
     const width = area.width - 2 * MARGIN;
     const left = area.left + MARGIN;
+    // Keep a small popover close enough to point at a phone control. Cap
+    // the height only when neither complete side fits.
+    const below = anchor.top + anchor.height + GAP;
+    const above = anchor.top - GAP - height;
+    const arrow = clamp(anchor.left + anchor.width / 2 - left, 16, width - 16);
+    if (below <= lowest)
+      candidates.push({ left, top: below, width, side: "below", arrow });
+    if (above >= area.top + MARGIN)
+      candidates.push({ left, top: above, width, side: "above", arrow });
     candidates.push(
       { left, top: lowest, width, side: "dock" },
       { left, top: area.top + MARGIN, width, side: "dock" },
@@ -99,7 +108,15 @@ export function placeCard(
     );
   }
   const covered = (p: Placement) =>
-    overlap({ left: p.left, top: p.top, width: p.width, height }, seen);
+    overlap(
+      { left: p.left, top: p.top, width: p.width, height },
+      {
+        top: seen.top - GAP,
+        left: seen.left - GAP,
+        width: seen.width + 2 * GAP,
+        height: seen.height + 2 * GAP,
+      },
+    );
   const best = candidates.reduce((best, next) =>
     covered(next) < covered(best) ? next : best,
   );
