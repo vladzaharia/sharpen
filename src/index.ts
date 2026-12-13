@@ -786,6 +786,13 @@ async function route(
           { error: setupRoute ? ACCESS_ERRORS.setup : ACCESS_ERRORS.settings },
           { status: 403 },
         );
+      if (
+        settingsRoute &&
+        request.method === "GET" &&
+        url.searchParams.get("sync") === "1" &&
+        !tiers.manager
+      )
+        return Response.json({ error: ACCESS_ERRORS.denied }, { status: 403 });
       // Setting a server up is for managers; the one rank check, before any check in Discord.
       if (setupRoute && !tiers.manager)
         throw new InputError(ACCESS_ERRORS.setup);
@@ -828,6 +835,12 @@ async function route(
     if (request.method === "GET" && settingsRoute) {
       if (url.searchParams.get("sync") === "1")
         return Response.json(await workshop.syncHistory(auth.actor));
+      if (url.searchParams.get("home") === "1") {
+        const home = await workshop.officeHome(auth.actor);
+        return home
+          ? Response.json(home)
+          : Response.json({ error: ACCESS_ERRORS.denied }, { status: 403 });
+      }
       const view = await workshop.settingsRead(auth.actor, guildId);
       const manager = view.scope === "manager";
       const { channels, roles } = await guildChoices(

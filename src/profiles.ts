@@ -77,6 +77,10 @@ type ProfileRow = Omit<Person, "id"> &
   };
 const profileTables = `FROM profiles JOIN people ON people.id=profiles.person_id
   JOIN members ON members.id=profiles.discord_id`;
+// One profile per Discord account. Directory search and Home use the same
+// inclusion rule even across departures, rejoining and account merges.
+const registeredProfile = `profiles.registered_at IS NOT NULL
+  AND members.left_at IS NULL AND people.merged_into IS NULL`;
 const profileColumns = (
   detail: ProfileDetail,
 ) => `profiles.discord_id, profiles.person_id, profiles.registered_at, profiles.roles,
@@ -392,16 +396,30 @@ export class Profiles {
     this.sql.exec("DELETE FROM teams WHERE id=?", id);
     pruneDivisionRows(this.sql);
   }
-  list(query = "", offset = 0, detail: ProfileDetail = "sharpening") {
+  registeredCount() {
+    return this.sql
+      .exec<{ total: number }>(
+        `SELECT COUNT(*) AS total ${profileTables} WHERE ${registeredProfile}`,
+      )
+      .one().total;
+  }
+  list(
+    query = "",
+    offset = 0,
+    detail: ProfileDetail = "sharpening",
+    registered = false,
+  ) {
     const matches = `${profileTables} LEFT JOIN teams ON teams.id=people.team_id
-      WHERE instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0`;
+      WHERE ${registered ? `${registeredProfile} AND` : ""}
+      instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0`;
     const term = query.slice(0, 100);
+    const start = Math.floor(offset);
     const rows = this.sql
       .exec<ProfileRow>(
         `SELECT ${profileColumns(detail)} ${matches}
        ORDER BY COALESCE(NULLIF(people.name, ''), members.name) COLLATE NOCASE, profiles.discord_id LIMIT 100 OFFSET ?`,
         term,
-        Math.max(0, Math.floor(offset)),
+        Number.isSafeInteger(start) ? Math.max(0, start) : 0,
       )
       .toArray();
     const teams = this.teams();

@@ -1,7 +1,8 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { AppList } from "../src/apps";
 import type { StaffGrants } from "../src/core/access";
-import type { ModuleId } from "../src/core/module-registry";
+import type { EnabledModules, ModuleId } from "../src/core/module-registry";
+import { officeAccess } from "../src/core/office";
 import type { LogoState } from "../src/core/team-logos";
 import type { HOLLOW_CATALOG } from "../src/hollows";
 import { cookieDomain, publicUrl } from "../src/hosts";
@@ -48,6 +49,8 @@ export type SettingsData = Rpc<"settingsRead"> & {
   roles?: Choice[];
   csrf: string;
 };
+export type OfficeHome = NonNullable<Rpc<"officeHome">>;
+type OfficeScope = StaffGrants & EnabledModules & { guild: string };
 /** What a manager reads: every section, with the server's roles. */
 export type ManagerSettings = Extract<SettingsData, { scope: "manager" }> & {
   roles: Choice[];
@@ -438,6 +441,45 @@ export const settingsQuery = (guild: string) =>
     queryFn: ({ signal }) =>
       get<SettingsData>("/api/settings", { guild, signal }),
   });
+const officeKey = (scope: OfficeScope, page: "office-home" | "sync-history") =>
+  [
+    ...workspaceKey(scope.guild),
+    page,
+    scope.administrator,
+    scope.manager,
+    scope.operator,
+    ...scope.enabledModules,
+  ] as const;
+
+/** Home and Sync history fail independently. A changed viewer must never
+ * inherit a previous server's totals while the new read is in flight. */
+export const officeHomeQuery = (scope: OfficeScope) =>
+  queryOptions({
+    queryKey: officeKey(scope, "office-home"),
+    queryFn: ({ signal }) =>
+      get<OfficeHome>("/api/settings", {
+        guild: scope.guild,
+        signal,
+        values: { home: "1" },
+      }),
+    enabled: !!scope.guild && officeAccess(scope).home,
+    staleTime: 0,
+    gcTime: 0,
+  });
+export const syncHistoryQuery = (scope: OfficeScope) =>
+  queryOptions({
+    queryKey: officeKey(scope, "sync-history"),
+    queryFn: ({ signal }) =>
+      get<Rpc<"syncHistory">>("/api/settings", {
+        guild: scope.guild,
+        signal,
+        values: { sync: "1" },
+      }),
+    enabled: !!scope.guild && officeAccess(scope).server,
+    staleTime: 0,
+    gcTime: 0,
+    refetchInterval: 60_000,
+  });
 /** A change of viewer, grants or modules retires pages and cached reads from the previous access. */
 export const profileAccessKey = (viewer: ProfileContext) =>
   [
@@ -528,11 +570,20 @@ export const personPhoneQuery = (guild: string, person: string) =>
         signal,
       }),
   });
-export const directoryQuery = (guild: string, q = "", offset = 0) =>
+export const directoryQuery = (
+  guild: string,
+  q = "",
+  offset = 0,
+  registered = false,
+) =>
   queryOptions({
-    queryKey: [...workspaceKey(guild), "people", q, offset],
+    queryKey: [...workspaceKey(guild), "people", q, offset, registered],
     queryFn: ({ signal }) =>
-      get<Directory>("/api/profiles", { guild, values: { q, offset }, signal }),
+      get<Directory>("/api/profiles", {
+        guild,
+        values: { q, offset, registered: registered ? "1" : undefined },
+        signal,
+      }),
   });
 export const labelQuery = (guild: string, code: string) =>
   queryOptions({

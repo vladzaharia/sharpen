@@ -10,6 +10,7 @@ import {
   failure,
   guildId,
   nextId,
+  registerPlayer,
   sessionCookie,
   userId,
   workshop,
@@ -82,8 +83,8 @@ const switchModule = (
     module,
     on,
   });
-const get = async () =>
-  SELF.fetch("https://sharpen.example/api/settings", {
+const get = async (query = "") =>
+  SELF.fetch(`https://sharpen.example/api/settings${query}`, {
     headers: { Cookie: await cookie(), "X-Sharpen-Guild": guildId },
   });
 const post = async (body: object) =>
@@ -101,6 +102,79 @@ const post = async (body: object) =>
 const allOff = async () => {
   for (const id of MODULE_IDS) await switchModule(admin, id, false);
 };
+
+describe("Front Office reads", () => {
+  const registered = async (search = "") =>
+    SELF.fetch(`https://sharpen.example/api/profiles?registered=1${search}`, {
+      headers: { Cookie: await cookie(), "X-Sharpen-Guild": guildId },
+    });
+  it("keeps Home independent of Sync history, equipment and the settings pickers", async () => {
+    await configure();
+    await allOff();
+    for (const role of [managerRole, adminRole]) {
+      member([role]);
+      const response = await get("?home=1");
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        timeZone: "America/Los_Angeles",
+        server: { modulesOn: 0, unavailable: [], roles: 1, channels: 0 },
+      });
+      expect((await get("?sync=1")).status).toBe(200);
+      expect((await registered()).status).toBe(403);
+    }
+    expect(
+      outbound.mock.calls.some(([input]) =>
+        String(input).endsWith("/channels"),
+      ),
+    ).toBe(false);
+    member([sharpenerRole]);
+    expect((await get("?home=1")).status).toBe(403);
+  });
+
+  it("limits each read to its own grants", async () => {
+    await configure();
+    member([sharpenerRole]);
+    const response = await get("?home=1");
+    expect(response.status).toBe(200);
+    const home = await response.json();
+    expect(home).not.toHaveProperty("server");
+    expect(home).toMatchObject({ registered: 0, sharpening: { completed: 0 } });
+    expect((await get("?sync=1")).status).toBe(403);
+    const rows = await registered();
+    expect(rows.status).toBe(200);
+    expect(await rows.json()).toMatchObject({ profiles: [], total: 0 });
+    member([managerRole]);
+    const manager = await get("?home=1");
+    expect(manager.status).toBe(200);
+    expect(await manager.json()).not.toHaveProperty("sharpening");
+    expect((await registered()).status).toBe(brokenMode ? 403 : 200);
+    for (const roles of [[captainRole], []]) {
+      member(roles);
+      expect((await get("?home=1")).status).toBe(403);
+      expect((await get("?sync=1")).status).toBe(403);
+      expect((await registered()).status).toBe(403);
+    }
+  });
+
+  it("links registrations to the first matching page even with an invalid offset", async () => {
+    await configure();
+    await registerPlayer();
+    member([sharpenerRole]);
+    expect(await (await get("?home=1")).json()).toMatchObject({
+      registered: 1,
+    });
+    expect(
+      await (await registered("&q=Skater&offset=bad")).json(),
+    ).toMatchObject({
+      profiles: [{ discord_id: userId }],
+      total: 1,
+    });
+    expect(await (await registered("&q=absent")).json()).toMatchObject({
+      profiles: [],
+      total: 0,
+    });
+  });
+});
 
 describe("GET /api/settings", () => {
   it("answers administrators and managers, and refuses a Captain and a player", async () => {
@@ -294,6 +368,11 @@ describe("settings across servers and deliveries", () => {
     await configure();
     await switchModule(admin, "team", false);
     memberOf([adminRole]);
+    for (const query of ["?home=1", "?sync=1"]) {
+      expect((await read({ "X-Sharpen-Guild": other }, query)).status).toBe(
+        403,
+      );
+    }
     expect((await read({ "X-Sharpen-Guild": other })).status).toBe(403);
     expect(
       (

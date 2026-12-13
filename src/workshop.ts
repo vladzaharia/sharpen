@@ -15,6 +15,7 @@ import {
   validateSlotChannel,
 } from "./channel-permissions";
 import {
+  ACCESS_ERRORS,
   CA_ONLY,
   CAL_LINK_REFUSED,
   CAL_ZONE_REFUSED,
@@ -124,6 +125,7 @@ import {
   withdrawSessionOffers,
   withdrawSurplus,
 } from "./core/offers";
+import { officeAccess } from "./core/office";
 import {
   finishSetup,
   type InitState,
@@ -255,6 +257,7 @@ import {
   reservationCard,
   type SessionConfig,
 } from "./model";
+import { officeSummary } from "./office-home";
 import {
   type PlayerEnv,
   parsePlayerAction,
@@ -1322,11 +1325,25 @@ export class Workshop extends DurableObject<Env> {
   async profileDirectory(actor: Actor, query = "", offset = 0) {
     const operator = isOperator(actor, this.settings(), this.sharpeningOn());
     if (!operator && !this.managerReads(actor)) this.operator(actor);
+    return this.directoryPage(query, offset, operator, false);
+  }
+  async registeredDirectory(actor: Actor, query = "", offset = 0) {
+    const { allowed } = this.officeScope(actor);
+    if (!allowed.people) return null;
+    return this.directoryPage(query, offset, allowed.sharpening, true);
+  }
+  private directoryPage(
+    query: string,
+    offset: number,
+    operator: boolean,
+    registered: boolean,
+  ) {
     return {
       ...this.profiles.list(
         query,
         offset,
         operator ? "sharpening" : "identity",
+        registered,
       ),
       sync: operator ? (this.ctx.storage.kv.get("member-sync") ?? null) : null,
     };
@@ -7526,15 +7543,65 @@ export class Workshop extends DurableObject<Env> {
     new SignIns(this.ctx.storage.sql).forget(key);
   }
 
+  private officeScope(actor: Actor) {
+    const settings = this.settings();
+    const active = this.enabledModules();
+    const on = enabledModules(modulesOf(this.ctx.storage));
+    const available = {
+      enabledModules: on.filter((id) => active.has(id)),
+    };
+    const access = computeAccess(
+      actor,
+      settings,
+      moduleOn(available, "sharpening"),
+    );
+    const allowed = officeAccess({ ...staffGrants(access), ...available });
+    return { settings, access, on, available, allowed };
+  }
+  private lowRingCount(settings: Settings) {
+    return this.stock().filter(
+      (h) =>
+        h.enabled &&
+        ringStatus(
+          h.cycle_capacity - h.cycles_used,
+          h.cycle_capacity,
+          settings.lowRingPercent,
+        ),
+    ).length;
+  }
+  async officeHome(actor: Actor) {
+    let scope = this.officeScope(actor);
+    let lowRings: number | null = null;
+    if (scope.allowed.sharpening && !this.suspended()) {
+      // A shared pool can change elsewhere. A failed refresh must not turn
+      // the last cached measurement into an all-clear, or hide other totals.
+      const refreshed = await this.syncEquipment().then(
+        () => true,
+        () => false,
+      );
+      scope = this.officeScope(actor);
+      if (refreshed && scope.allowed.sharpening && !this.suspended())
+        lowRings = this.lowRingCount(scope.settings);
+    }
+    return officeSummary(this.slotCore(), scope, lowRings);
+  }
   async syncHistory(actor: Actor) {
     this.requireManager(actor);
     const enabled = this.enabledModules();
-    return syncHistory(
+    const sources = await syncHistory(
       this.ctx.storage,
       this.env,
       enabled.has("team"),
       enabled.has("stick-puck"),
     );
+    // A feed read can yield to a role change or module shutdown.
+    this.requireManager(actor);
+    const current = this.enabledModules();
+    if (
+      ["team", "stick-puck"].some((id) => enabled.has(id) !== current.has(id))
+    )
+      throw new InputError(ACCESS_ERRORS.stale);
+    return sources;
   }
   /**
    * What the Settings page reads (settings design 4.2): a manager, an administrator or a sharpener
@@ -8409,15 +8476,7 @@ export class Workshop extends DurableObject<Env> {
             "SELECT COALESCE(SUM(uses),0) AS total FROM usage_log",
           )
           .one().total,
-        lowRings: this.stock().filter(
-          (h) =>
-            h.enabled &&
-            ringStatus(
-              h.cycle_capacity - h.cycles_used,
-              h.cycle_capacity,
-              settings.lowRingPercent,
-            ),
-        ).length,
+        lowRings: this.lowRingCount(settings),
       },
     };
   }

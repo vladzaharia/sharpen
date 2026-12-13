@@ -624,18 +624,22 @@ export async function profileRoute(
         csrf: auth.csrf,
         guildId,
       });
-    if (url.pathname === "/api/profiles")
+    if (url.pathname === "/api/profiles") {
+      const query = url.searchParams.get("q") ?? "";
+      const offset = Number(url.searchParams.get("offset") || 0);
+      const page =
+        url.searchParams.get("registered") === "1"
+          ? await workshop.registeredDirectory(auth.actor, query, offset)
+          : await workshop.profileDirectory(auth.actor, query, offset);
+      if (!page) return jsonError("Operator access required.", 403);
       return Response.json({
         timeZone: await workshop.timeZone(),
-        ...(await workshop.profileDirectory(
-          auth.actor,
-          url.searchParams.get("q") ?? "",
-          Number(url.searchParams.get("offset") || 0),
-        )),
+        ...page,
         hollows: HOLLOW_CATALOG,
         csrf: auth.csrf,
         guildId,
       });
+    }
     if (url.pathname === "/api/teams") {
       // A pending logo needs no Discord role, channel or emoji list refresh.
       if (url.searchParams.get("logos") === "1") {

@@ -11,6 +11,17 @@ const DAY = 24 * 60 * 60;
 const RUNS = 50;
 /** The kinds a manager decides on the League page; the others belong to their own pages. */
 const HELD_KINDS = ["edited", "result", "missing", "adopt", "roster_removed"];
+const heldWhere = `r.decision IS NULL AND r.kind IN (${HELD_KINDS.map(() => "?").join(",")})`;
+
+/** Count all pending decisions, including any beyond the first page. */
+export function heldCount(sql: Pick<SqlStorage, "exec">) {
+  return sql
+    .exec<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM league_review r WHERE ${heldWhere}`,
+      ...HELD_KINDS,
+    )
+    .one().total;
+}
 
 type Held = string | string[] | Record<string, string | number | null>;
 export type LeagueNotice = { tone: "warning" | "error"; text: string };
@@ -110,7 +121,7 @@ export function leagueView(
       `SELECT r.id, r.kind, r.team_id, r.field, r.detail, r.created_at, g.opponent, g.starts_at, g.provider,
          (SELECT name FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
        FROM league_review r LEFT JOIN games g ON g.id = r.game_id
-       WHERE r.decision IS NULL AND r.kind IN (${HELD_KINDS.map(() => "?").join(",")})
+       WHERE ${heldWhere}
        ORDER BY r.created_at, r.id LIMIT 200`,
       ...HELD_KINDS,
     )
