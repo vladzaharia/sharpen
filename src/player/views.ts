@@ -559,6 +559,7 @@ export type ScheduleItem =
   | { type: "event"; startsAt: number; event: TeamEvent };
 
 export type PlayerSchedule = GameDayFlag & {
+  teams: PlayerTeam[];
   from: string;
   to: string;
   items: ScheduleItem[];
