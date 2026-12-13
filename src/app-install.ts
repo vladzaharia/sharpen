@@ -115,11 +115,14 @@ export async function appDocument(
   const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
   const icons = `/app-icons/${app.id}`;
   return new HTMLRewriter()
-    .on('link[rel="icon"], meta[name="theme-color"]', {
-      element(tag) {
-        tag.remove();
+    .on(
+      'link[rel="icon"], link[rel="apple-touch-icon"], meta[name="theme-color"]',
+      {
+        element(tag) {
+          tag.remove();
+        },
       },
-    })
+    )
     .on("title", {
       element(title) {
         title.before(

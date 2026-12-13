@@ -2,7 +2,13 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import source from "../assets/brand/four-reverse.svg?raw";
 import icon from "../assets/icon.svg?raw";
+import hone from "../assets/interface/hone.svg?raw";
+import slotCut from "../assets/interface/slot-cut.svg?raw";
 import index from "../index.html?raw";
+import honeSwitch from "../public/app-icons/gameday/hone-mono.svg?raw";
+import favicon from "../public/app-icons/launcher/favicon.svg?raw";
+import ink from "../public/app-icons/launcher/ink.svg?raw";
+import snow from "../public/app-icons/launcher/snow.svg?raw";
 import four from "../public/brand/four-reverse.svg?raw";
 import {
   APP_ACCENT,
@@ -14,9 +20,10 @@ import {
   appMarkPath,
   interfaceMarkPath,
 } from "../src/core/app-names";
+import { TEAL } from "../src/core/theme";
 import labelIcon from "../src/label-icon.json";
 import { qrSvg } from "../src/labels";
-import { signInPage } from "../src/web-routes";
+import { signedInPage, signInPage } from "../src/web-routes";
 import bot from "../web/bot.html?raw";
 import emojis from "../web/emojis.html?raw";
 import privacy from "../web/privacy.html?raw";
@@ -33,19 +40,19 @@ describe("brand mark", () => {
       expect(html).toContain('href="/fonts/big-shoulders-latin.woff2"');
     }
   });
-  it("every static page links the favicon pair and draws the new mark", () => {
+  it("every public page keeps the original favicon pair", () => {
     for (const html of [bot, emojis, privacy, terms]) {
       expect(html).toContain('href="/brand/four-favicon-32.svg"');
       expect(html).toContain('href="/brand/favicon-32.png"');
       expect(html).not.toContain('src="/icon.svg"');
     }
   });
-  it("the app icon is the reverse mark on a Rafters square", () => {
+  it("the bot icon is the reverse mark on a Rafters square", () => {
     expect(icon).toContain('fill="#0F161C"');
     for (const path of four.match(/ d="[^"]+"/g) ?? [])
       expect(icon).toContain(path);
   });
-  it("serves the app icon", async () => {
+  it("serves the bot icon", async () => {
     const response = await SELF.fetch("https://sharpen.example/icon.svg");
     expect(response.status).toBe(200);
     const body = await response.text();
@@ -54,22 +61,36 @@ describe("brand mark", () => {
     expect(d.length).toBeGreaterThan(0);
     for (const path of d) expect(body).toContain(path);
   });
-  it("the app shell uses its own theme, favicons and licensed faces", () => {
-    expect(index).toContain('href="/app-icons/launcher/favicon.svg"');
-    expect(index).toContain('href="/app-icons/launcher/32.png"');
+  it("Home, sign-in and Account use the app icons even for saved shortcuts", async () => {
+    const account = signedInPage(
+      { id: "1", name: "Alex", csrf: "test" },
+      "https://sharpen.example",
+    );
+    for (const html of [
+      index,
+      await signInPage().text(),
+      await account.text(),
+    ]) {
+      expect(html).toContain(`src="${interfaceMarkPath("launcher", "snow")}"`);
+      expect(html).toContain('href="/app-icons/launcher/favicon.svg"');
+      expect(html).toContain('href="/app-icons/launcher/16.png"');
+      expect(html).toContain('href="/app-icons/launcher/32.png"');
+      expect(html).toContain(
+        'rel="apple-touch-icon" sizes="180x180" href="/app-icons/launcher/180.png"',
+      );
+    }
+  });
+  it("the app shell uses its own theme and licensed faces", () => {
     expect(index).toContain(`content="${APP_THEME}"`);
     expect(index).toContain('<meta name="color-scheme" content="dark"');
     for (const font of ["inter", "archivo"]) {
       expect(index).toContain(`href="/fonts/${font}-latin.woff2"`);
     }
   });
-  it("the sign-in shell links the favicons and preloads the fonts", async () => {
+  it("the sign-in shell preloads the fonts without scripts", async () => {
     const html = await signInPage().text();
-    expect(html).toContain('href="/app-icons/launcher/favicon.svg"');
-    expect(html).toContain('href="/app-icons/launcher/32.png"');
     expect(html).toContain(`content="${APP_THEME}"`);
     expect(html).toContain('<meta name="color-scheme" content="dark"');
-    expect(html).toContain(`src="${interfaceMarkPath("launcher", "snow")}"`);
     for (const font of ["inter", "archivo"]) {
       expect(html).toContain(
         `rel="preload" href="/fonts/${font}-latin.woff2" as="font"`,
@@ -86,16 +107,37 @@ describe("brand mark", () => {
       expect(accents.size).toBe(marks.length);
     }
   });
-  it("recolours the original paths on ink and light app surfaces", () => {
+  it("uses Slot cut for the launcher and both tab schemes", () => {
+    expect(slotCut).toContain('viewBox="0 0 16 16"');
+    expect(slotCut).toContain(`id="blade" fill="${APP_ACCENT}"`);
+    expect(snow).toBe(slotCut);
+    expect(ink).toBe(
+      slotCut
+        .replaceAll(APP_SNOW, APP_THEME)
+        .replaceAll(APP_ACCENT, APP_MARK_ACCENTS.launcher.ink),
+    );
+    const paths = slotCut.match(/ d="[^"]+"/g);
+    expect(paths).toHaveLength(2);
+    expect(favicon.match(/ d="[^"]+"/g)).toEqual(paths);
+  });
+  it("keeps Hone's three blades in one ink on the lineup switch", () => {
+    expect(hone).toContain('viewBox="0 0 16 16"');
+    expect(hone).toContain(`id="blade" fill="${TEAL}"`);
+    expect(hone.match(/<path /g)).toHaveLength(3);
+    expect(honeSwitch).toBe(hone.replaceAll(TEAL, APP_SNOW));
+    expect(honeSwitch.match(/fill="[^"]+"/g)).toEqual(
+      Array(3).fill(`fill="${APP_SNOW}"`),
+    );
+  });
+  it("recolours the four original product paths on ink and light app surfaces", () => {
     const assets = import.meta.glob<string>("../public/app-icons/*/*.svg", {
       eager: true,
       query: "?raw",
       import: "default",
     });
     const apps = Object.keys(APP_NAMES) as AppId[];
-    for (const app of ["launcher", ...apps] as const) {
-      const original =
-        app === "launcher" ? four : assets[`../public${appMarkPath(app)}`];
+    for (const app of apps) {
+      const original = assets[`../public${appMarkPath(app)}`];
       expect(original).toBeDefined();
       for (const variant of ["ink", "snow"] as const) {
         const accent = APP_MARK_ACCENTS[app][variant];
@@ -125,7 +167,7 @@ describe("brand mark", () => {
     expect(files.size).toBeGreaterThan(0);
     for (const f of files) expect(present, f).toContain(f);
   });
-  it("puts the new mark in the middle of every label code", () => {
+  it("keeps the label mark in the middle of every code", () => {
     const old =
       "iVBORw0KGgoAAAANSUhEUgAAAIAAAACAEAYAAACTrr2IAAAAIGNIUk0AAHomAACAhAAA";
     expect(labelIcon.data.startsWith(old)).toBe(false);

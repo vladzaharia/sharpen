@@ -95,7 +95,8 @@ describe("app document head", () => {
     const html = await (await SELF.fetch(url)).text();
     expect(html).toContain(`<title>${name}</title>`);
     expect(html).toContain('<meta name="theme-color" content="#101214"');
-    expect(html).not.toContain('href="/app-icons/launcher/favicon.svg"');
+    expect(html).not.toContain('href="/app-icons/launcher/');
+    expect(html.match(/rel="apple-touch-icon"/g)).toHaveLength(1);
     for (const size of [16, 32, 180])
       expect(html).toContain(`href="/app-icons/${id}/${size}.png"`);
     expect(html).toContain(`href="/app-icons/${id}/favicon.svg"`);
