@@ -548,7 +548,7 @@ export function NotFound() {
   );
 }
 
-function OwnProfileRedirect({
+export function WorkspaceRedirect({
   guild,
   to = "/profile",
 }: {
@@ -558,7 +558,8 @@ function OwnProfileRedirect({
     | "/games"
     | "/settings"
     | "/sessions"
-    | typeof playerPaths.profile;
+    | typeof playerPaths.profile
+    | typeof playerPaths.schedule;
 }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
@@ -815,7 +816,7 @@ function WorkspaceScope() {
   const key = profileAccessKey(own.data);
   // My own profile is the Player app's Profile, for anyone who holds the app.
   if (self && own.data?.player)
-    return <OwnProfileRedirect guild={guild} to={playerPaths.profile} />;
+    return <WorkspaceRedirect guild={guild} to={playerPaths.profile} />;
   // A scanned code while Sharpening is off says so, in the person's terms.
   if (
     directScan &&
@@ -884,7 +885,7 @@ function WorkspaceScope() {
     (pathname === "/dashboard" || pathname === "/") &&
     (!manager || (!moduleOn(scope, "team") && !moduleOn(scope, "stick-puck")))
   )
-    return <OwnProfileRedirect guild={guild} to="/sessions" />;
+    return <WorkspaceRedirect guild={guild} to="/sessions" />;
   if (
     pathname === "/" &&
     !operator &&
@@ -892,7 +893,7 @@ function WorkspaceScope() {
     settingsOpen &&
     !embedded
   )
-    return <OwnProfileRedirect guild={guild} to="/settings" />;
+    return <WorkspaceRedirect guild={guild} to="/settings" />;
   const disabledTeam =
     manager && !moduleOn(scope, "team") && teamPage(pathname);
   if (
@@ -903,7 +904,7 @@ function WorkspaceScope() {
     !disabledTeam &&
     ((embedded && pathname === "/") || !dashboardOpens(pathname, scope))
   )
-    return <OwnProfileRedirect guild={guild} />;
+    return <WorkspaceRedirect guild={guild} />;
   if (scanner)
     return (
       <WorkspaceContext.Provider key={key} value={scope}>
