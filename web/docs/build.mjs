@@ -433,6 +433,10 @@ const css = readFileSync(join(DIR, "docs.css"), "utf8");
 const discord = readFileSync(join(DIR, "discord.css"), "utf8");
 const script = readFileSync(join(DIR, "docs.js"), "utf8");
 const styles = ui.css.replaceAll("./fonts/", "/fonts/");
+const clockFaces = postcss
+  .parse(readFileSync(join(DIR, "../brand/css/data.css"), "utf8"))
+  .nodes.filter((node) => node.type === "atrule" && node.name === "font-face")
+  .join("\n");
 // Static articles use the package's tokens, base rules, header and controls.
 // Drop unattached rules for overlays, selections, toasts and other live controls.
 const articleStyles = postcss.parse(styles);
@@ -528,6 +532,7 @@ for (const page of pages) {
         dev ? styles : articleStyles.toString(),
         css,
         body.includes('class="dc') && discord,
+        body.includes("ice-digits") && clockFaces,
         shown.size && iceStyles,
         page.css,
       ]
