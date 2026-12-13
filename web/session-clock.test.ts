@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+import { clockAfterRead } from "./server-clock";
 import {
+  clockForRead,
   nextRinkDay,
   serverNowMs,
   sessionClockTime,
@@ -77,20 +80,76 @@ describe("Rink session clock", () => {
       const pressAt = receivedAtMs + 8 * 60_000;
       expect(serverNowMs(sample, pressAt - 1)).toBe(cutoff * 1000 - 1);
       expect(serverNowMs(sample, pressAt)).toBe(cutoff * 1000);
-      expect(
-        sessionClockTime([], pressAt - 1, undefined, sample, "seconds"),
-      ).toEqual({
+      expect(sessionClockTime([], pressAt - 1, undefined, sample, 1)).toEqual({
         now: cutoff - 0.001,
         wakeAtMs: pressAt,
       });
       expect(
-        sessionClockTime([], receivedAtMs - 1000, undefined, sample, "seconds"),
+        sessionClockTime([], receivedAtMs - 1000, undefined, sample, 1),
       ).toEqual({
         now: serverSeconds,
         wakeAtMs: receivedAtMs + 1000,
       });
     },
   );
+  it.each([-3600, 0, 3600])(
+    "keeps a delayed poll from reopening an ask on a device offset by %i s",
+    (skew) => {
+      const cutoff = seconds("2030-01-03T05:00:00Z");
+      const local = (at: number) => (at + skew) * 1000;
+      const previous = {
+        serverSeconds: cutoff - 480,
+        receivedAtMs: local(cutoff - 480),
+      };
+      const sent = local(cutoff - 5);
+      const arrived = local(cutoff + 1);
+      const read = clockAfterRead(cutoff - 5, sent, arrived, previous);
+      expect(serverNowMs(read, arrived)).toBe((cutoff + 1) * 1000);
+      expect(clockAfterRead(undefined, sent, arrived, read)).toBe(previous);
+      // A fresh server time outside that request's window takes over.
+      const corrected = clockAfterRead(
+        cutoff + 3,
+        (cutoff + 3) * 1000,
+        (cutoff + 3) * 1000,
+        read,
+      );
+      expect(serverNowMs(corrected, (cutoff + 8) * 1000)).toBe(
+        (cutoff + 8) * 1000,
+      );
+      const resumed = clockAfterRead(cutoff + 60, sent, arrived, previous);
+      expect(serverNowMs(resumed, arrived)).toBe((cutoff + 60) * 1000);
+    },
+  );
+  it("never borrows an earlier clock from another club, game, viewer or cleared session", () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { gcTime: Infinity } },
+    });
+    const stamp = (club: string, game: string) =>
+      clockForRead({ client, queryKey: ["workshop", club, "game", game] });
+    const data = { now: 100, viewer: { discordId: "captain" } };
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(100_000);
+      const cached = stamp("one", "game-a")(data);
+      client.setQueryData(["workshop", "one", "game", "game-a"], cached);
+      const same = stamp("one", "game-a");
+      const otherClub = stamp("two", "game-a");
+      const otherGame = stamp("one", "game-b");
+      vi.setSystemTime(106_000);
+      const fresh = { serverSeconds: 100, receivedAtMs: 106_000 };
+      expect(same(data).serverClock).toEqual(cached.serverClock);
+      expect(otherClub(data).serverClock).toEqual(fresh);
+      expect(otherGame(data).serverClock).toEqual(fresh);
+      expect(
+        same({ ...data, viewer: { discordId: "alternate" } }).serverClock,
+      ).toEqual(fresh);
+      client.clear();
+      expect(same(data).serverClock).toEqual(fresh);
+    } finally {
+      client.clear();
+      vi.useRealTimers();
+    }
+  });
   it("wakes at server midnight, or earlier at a minute or game boundary", () => {
     const zone = "America/New_York";
     const serverSeconds = seconds("2026-11-01T23:58:45-05:00");

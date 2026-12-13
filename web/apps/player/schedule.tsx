@@ -20,6 +20,7 @@ import {
   type IceSession,
   type PlayerGameRow,
   type PlayerSchedule,
+  type Read,
   type ScheduleItem,
   scheduleQuery,
   type TeamEvent,
@@ -790,14 +791,14 @@ function Agenda({
 
 /* The page. */
 
-function ScheduleBody({ base }: { base: PlayerSchedule }) {
+function ScheduleBody({ base }: { base: Read<PlayerSchedule> }) {
   const { guild } = useWorkspace();
   const zone = base.timeZone;
   const [prefs, update] = usePrefs(guild);
   const wide = useWide();
   const [sheet, setSheet] = useState(false);
   const [days, setDays] = useState(WEEK);
-  const now = useNow(base.now, 60_000);
+  const now = useNow(base.serverClock, 60_000);
   const today = dateIn(now, zone);
   const [shown, setShown] = useState<Temporal.PlainYearMonth | null>(null);
   const month = shown ?? Temporal.PlainYearMonth.from(today);
@@ -942,7 +943,7 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
           </aside>
         ) : null}
       </div>
-      <GameClock value={read.now}>
+      <GameClock value={read.serverClock}>
         <div className="sched-main" aria-busy={currentRead?.isFetching}>
           {prefs.view === "agenda" && groups.size > 0 ? (
             <h2 className="sched-range">{label}</h2>

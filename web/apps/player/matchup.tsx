@@ -46,8 +46,8 @@ export function Matchup({
   lockerRoom?: string | null;
   jersey?: string | null;
 }) {
-  const serverNow = useContext(GameClock);
-  const now = useNow(serverNow, stage === "day" ? 1000 : 30_000);
+  const sample = useContext(GameClock);
+  const now = useNow(sample, stage === "day" ? 1000 : 30_000);
   const state =
     row.state === "scheduled" && stage === "started" ? "started" : row.state;
   const timing = { startsAt: row.startsAt, now, timeZone: row.timeZone, state };

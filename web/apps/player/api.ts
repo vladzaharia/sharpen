@@ -16,24 +16,21 @@ import type {
 } from "../../../src/player/views";
 import type { Duty } from "../../../src/team/duties";
 import { ApiError, get, workspaceKey } from "../../client";
+import { clockForRead, type ServerClock } from "../../session-clock";
 import { useMutationPost } from "../../use-write";
 
 export type * from "../../../src/player/views";
 
 /** Every read carries the session's CSRF token and the server it answered for. */
-export type Read<T> = T & { csrf: string; guildId: string };
+export type Read<T> = T & {
+  csrf: string;
+  guildId: string;
+  serverClock?: ServerClock;
+};
 
 const csrfFor = new Map<string, string>();
-/** When each server instant arrived, by that instant, so a clock offset is measured at the response and not at render. */
-const arrivals = new Map<number, number>();
-export const arrivedAt = (serverNow: number) => arrivals.get(serverNow);
 const remember = <T extends { csrf: string; guildId: string }>(payload: T) => {
   csrfFor.set(payload.guildId, payload.csrf);
-  const now = (payload as { now?: unknown }).now;
-  if (typeof now === "number") {
-    arrivals.set(now, Date.now());
-    if (arrivals.size > 64) arrivals.delete(arrivals.keys().next().value ?? 0);
-  }
   return payload;
 };
 
@@ -42,8 +39,11 @@ const root = (guild: string) => [...workspaceKey(guild), "player"] as const;
 export const homeQuery = (guild: string) =>
   queryOptions({
     queryKey: [...root(guild), "home"],
-    queryFn: ({ signal }) =>
-      get<Read<PlayerHome>>("/api/player", { guild, signal }).then(remember),
+    queryFn: (query) =>
+      get<Read<PlayerHome>>("/api/player", { guild, signal: query.signal })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
   });
 
 export type GamesParams = {
@@ -54,22 +54,28 @@ export type GamesParams = {
 export const gamesQuery = (guild: string, params: GamesParams) =>
   queryOptions({
     queryKey: [...root(guild), "games", params],
-    queryFn: ({ signal }) =>
+    queryFn: (query) =>
       get<Read<PlayerGames>>("/api/player/games", {
         guild,
-        signal,
+        signal: query.signal,
         values: { ...params },
-      }).then(remember),
+      })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
   });
 
 export const gameQuery = (guild: string, id: string) =>
   queryOptions({
     queryKey: [...root(guild), "game", id],
-    queryFn: ({ signal }) =>
+    queryFn: (query) =>
       get<Read<PlayerGame>>(`/api/player/games/${encodeURIComponent(id)}`, {
         guild,
-        signal,
-      }).then(remember),
+        signal: query.signal,
+      })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
   });
 
 export const personQuery = (guild: string, id: string) =>
@@ -101,22 +107,28 @@ export type ScheduleParams = {
 export const scheduleQuery = (guild: string, params: ScheduleParams = {}) =>
   queryOptions({
     queryKey: [...root(guild), "schedule", params],
-    queryFn: ({ signal }) =>
+    queryFn: (query) =>
       get<Read<PlayerSchedule>>("/api/player/schedule", {
         guild,
-        signal,
+        signal: query.signal,
         values: { ...params },
-      }).then(remember),
+      })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
   });
 
 export const sharpeningQuery = (guild: string) =>
   queryOptions({
     queryKey: [...root(guild), "sharpening"],
-    queryFn: ({ signal }) =>
+    queryFn: (query) =>
       get<Read<PlayerSharpening>>("/api/player/sharpening", {
         guild,
-        signal,
-      }).then(remember),
+        signal: query.signal,
+      })
+        .then(remember)
+        .then(clockForRead(query)),
+    refetchOnWindowFocus: "always",
   });
 
 /** The rules that match the words typed, closest titles first; every rule when none are typed. */

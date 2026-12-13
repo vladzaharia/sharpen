@@ -7,7 +7,7 @@ import {
   subsNotSaved,
 } from "../../../src/copy";
 import { get } from "../../client";
-import { withServerClock } from "../../session-clock";
+import { clockForRead } from "../../session-clock";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { loadOps, type Op } from "../queue-store";
@@ -94,12 +94,12 @@ export function useSubsRead(guild: string, team: string, game: string | null) {
   const online = useOnline();
   return useQuery({
     queryKey: subsKey(guild, team, game),
-    queryFn: ({ signal }) =>
+    queryFn: (query) =>
       get<SubsRead>("/api/gameday/bench/subs", {
         guild,
         values: { team, game },
-        signal,
-      }).then(withServerClock),
+        signal: query.signal,
+      }).then(clockForRead(query)),
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     refetchInterval: online ? 10_000 : false,

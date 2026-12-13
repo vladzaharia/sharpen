@@ -51,6 +51,11 @@ import type { Hollow } from "../../client";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import {
+  type ServerClock,
+  serverNowMs,
+  useSessionClock,
+} from "../../session-clock";
+import {
   Badge,
   Button,
   ConfirmDialog,
@@ -67,7 +72,6 @@ import {
   type ActionName,
   type Actions,
   type AnswerStatus,
-  arrivedAt,
   gameQuery,
   type IceSession,
   type Outcome,
@@ -216,25 +220,9 @@ export const ordinal = (value: number) => {
 export const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
-/** The wall clock now, moved by how far the server's clock was from this device's when the page loaded. */
-export function useNow(serverNow: number | undefined, everyMs = 30_000) {
-  const offset = useRef(0);
-  const [now, setNow] = useState(
-    () => serverNow ?? Math.floor(Date.now() / 1000),
-  );
-  useEffect(() => {
-    if (serverNow === undefined) return;
-    // The offset is the gap at the moment the response arrived, not at mount.
-    const received = arrivedAt(serverNow) ?? Date.now();
-    offset.current = serverNow - Math.floor(received / 1000);
-    setNow(Math.floor(Date.now() / 1000) + offset.current);
-  }, [serverNow]);
-  useEffect(() => {
-    const tick = () => setNow(Math.floor(Date.now() / 1000) + offset.current);
-    const timer = setInterval(tick, everyMs);
-    return () => clearInterval(timer);
-  }, [everyMs]);
-  return now;
+/** Each screen keeps the clock sampled with its own read. */
+export function useNow(sample: ServerClock | undefined, everyMs = 30_000) {
+  return Math.floor(useSessionClock([], undefined, sample, everyMs / 1000));
 }
 
 /** "3:45" or "1:05:09" until puck drop. */
@@ -1075,23 +1063,24 @@ export function GameStreamRow({
 }
 
 /** The instant the server read this screen, shared by its time-sensitive controls. */
-export const GameClock = createContext<number | undefined>(undefined);
+export const GameClock = createContext<ServerClock | undefined>(undefined);
 
 /** Refresh on the game's local morning and remove actions at puck drop even
  * while a fresh read is in flight. Use the server clock, including on return. */
 export function useGameStarted(row: PlayerGameRow, watchMorning = false) {
   const { guild } = useWorkspace();
   const client = useQueryClient();
-  const serverNow = useContext(GameClock);
+  const sample = useContext(GameClock);
   const [ended, setEnded] = useState<number | null>(null);
   const { startsAt, timeZone, state } = row;
   useEffect(() => {
     if (state !== "scheduled") return;
-    const offset =
-      serverNow === undefined
-        ? 0
-        : serverNow * 1000 - (arrivedAt(serverNow) ?? Date.now());
-    const at = () => Date.now() + offset;
+    const at = () => serverNowMs(sample);
+    if (ended === startsAt) {
+      if (at() >= startsAt * 1000) return;
+      // The device clock changed before a fresh read confirmed time remains.
+      setEnded(null);
+    }
     const morning = watchMorning
       ? Temporal.Instant.fromEpochMilliseconds(startsAt * 1000)
           .toZonedDateTimeISO(timeZone)
@@ -1121,7 +1110,7 @@ export function useGameStarted(row: PlayerGameRow, watchMorning = false) {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [client, guild, startsAt, timeZone, state, serverNow, watchMorning]);
+  }, [client, guild, startsAt, timeZone, state, sample, watchMorning, ended]);
   return state === "started" || ended === startsAt;
 }
 
@@ -1166,8 +1155,8 @@ export function SubReply({
   const act = useAct(guild);
   const mutationKey = [...playerKey(guild), "sub-reply", ask.askId];
   const busy = useIsMutating({ mutationKey }) > 0;
-  const serverNow = useContext(GameClock);
-  const now = useNow(serverNow, 1000);
+  const sample = useContext(GameClock);
+  const now = useNow(sample, 1000);
   const refresh = useCallback(
     () => client.invalidateQueries({ queryKey: playerKey(guild) }),
     [client, guild],

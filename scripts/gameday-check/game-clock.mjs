@@ -274,9 +274,20 @@ export async function run(h, size) {
     await p.getByText("No result").waitFor();
     const enter = p.getByRole("button", { name: "Enter result" });
     assert.equal(await enter.count(), 0);
+    // The phone corrects its own clock without leaving the page. Its next
+    // unchanged read must update both the dial and the slower score gate.
+    t.server.now += minute;
+    await p.clock.setSystemTime(t.server.now * 1000);
+    const refresh = p.waitForResponse((r) =>
+      r.url().includes("/api/gameday/game?"),
+    );
+    await t.advance(11_000);
+    assert.equal((await (await refresh).json()).unchanged, true);
+    await p.getByText("In 29 min", { exact: true }).waitFor();
+    assert.equal(await enter.count(), 0);
     await t.context.setOffline(true);
     await p.getByText("Offline", { exact: true }).waitFor();
-    await t.advance(30 * minute * 1000);
+    await t.advance((29 * minute - 11) * 1000);
     await p.getByText("Started", { exact: true }).waitFor();
     await enter.waitFor();
     await step(t, "lineup").click();

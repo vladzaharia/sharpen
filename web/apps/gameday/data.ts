@@ -3,9 +3,9 @@ import type { gamedayDiscipline } from "../../../src/team/gameday-captain";
 import type { GamedayHome } from "../../../src/team/gameday-home";
 import { ApiError, get, workspaceKey } from "../../client";
 import {
+  clockForRead,
   type ServerClock,
   sessionClockTime,
-  withServerClock,
 } from "../../session-clock";
 import { loadToday, todayKey } from "./game-actions";
 import { applyPoll, type Game, type Viewer } from "./ops";
@@ -40,13 +40,15 @@ export function useHome(guild: string, team: string | undefined, poll = false) {
   const client = useQueryClient();
   return useQuery({
     queryKey: [...todayKey(guild), "home", team],
-    queryFn: async ({ signal }) => {
+    queryFn: async (query) => {
+      const { signal } = query;
+      const stamp = clockForRead(query);
       const read = await get<Home>("/api/gameday/home", {
         guild,
         values: { team: team ?? "" },
         signal,
       });
-      const home = withServerClock({
+      const home = stamp({
         ...read,
         now: read.today?.now ?? read.now,
       });
@@ -112,12 +114,12 @@ export type TeamDiscipline = ReturnType<typeof gamedayDiscipline> & {
 export function disciplineQuery(guild: string, team: string) {
   return queryOptions({
     queryKey: [...todayKey(guild), "discipline", team],
-    queryFn: ({ signal }) =>
+    queryFn: (query) =>
       get<TeamDiscipline>("/api/gameday/discipline", {
         guild,
         values: { team },
-        signal,
-      }).then(withServerClock),
+        signal: query.signal,
+      }).then(clockForRead(query)),
     retry: retryRead,
   });
 }
@@ -148,7 +150,9 @@ export function useGameRead(
     refetchOnMount: !fromHome,
     refetchOnWindowFocus: fromHome ? false : "always",
     queryKey: key,
-    queryFn: async ({ signal }) => {
+    queryFn: async (query) => {
+      const { signal } = query;
+      const stamp = clockForRead(query);
       const asked = client.getQueryData<Game>(key);
       const next = await get<
         | Game
@@ -172,11 +176,11 @@ export function useGameRead(
           throw new ApiError("Couldn’t load the game.", 409);
         const game = { ...before, csrf: next.csrf, viewer: next.viewer };
         // An old Worker may omit the time. Never stamp a cached snapshot again.
-        return Number.isFinite(next.now) && next.now > before.now
-          ? withServerClock({ ...game, now: next.now })
+        return Number.isFinite(next.now)
+          ? stamp({ ...game, now: next.now })
           : game;
       }
-      return applyPoll(before, withServerClock(next));
+      return applyPoll(before, stamp(next));
     },
     // The poll stops with the tab; going offline or hidden costs nothing.
     refetchInterval: poll ? 10_000 : false,

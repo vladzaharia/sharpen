@@ -724,7 +724,7 @@ export function GamesPage() {
         ) : games.isError ? (
           <Failure error={games.error} retry={() => void games.refetch()} />
         ) : segment === "upcoming" ? (
-          <GameClock value={games.data.now}>
+          <GameClock value={games.data.serverClock}>
             <Upcoming data={games.data} />
           </GameClock>
         ) : segment === "results" ? (
