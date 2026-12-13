@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { nameFocusGuards } from "./focus-guards.js";
 
 type FieldChild = ReactElement<{
   id?: string;
@@ -246,7 +247,12 @@ export function SelectField({
             alignItemWithTrigger={false}
             sideOffset={4}
           >
-            <BaseSelect.Popup className="select-popup">
+            <BaseSelect.Popup
+              className="select-popup"
+              ref={(popup) =>
+                nameFocusGuards(popup, `Return to ${label}`, trigger.current)
+              }
+            >
               <BaseSelect.List>
                 {!required && empty !== undefined && (
                   <BaseSelect.Item
