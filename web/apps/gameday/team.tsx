@@ -59,13 +59,23 @@ export function useTeam(
 }
 
 /** The selected team owns the game. Switching servers starts over at that server’s Home. */
-export function TeamSwitch({ team, today }: { team?: Team; today?: Today }) {
+export function TeamSwitch({
+  team,
+  today,
+  loading,
+}: {
+  team?: Team;
+  today?: Today;
+  loading: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const { guild, server } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const { data } = useQuery(appsQuery());
+  const { data, isLoading } = useQuery(appsQuery());
   const { teams, select } = useTeam(today?.teams, guild, today?.timeZone);
+  // A provisional server button would become a different action under the pointer.
+  if (loading || (isLoading && (!team || teams.length < 2))) return null;
   const grants =
     data?.apps.find((item) => item.id === "gameday")?.servers ?? [];
   const registrations = data?.apps.find(

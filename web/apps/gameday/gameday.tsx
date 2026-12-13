@@ -159,6 +159,7 @@ function TeamView({ view }: { view: string }) {
         search: scopedSearch(search, guild, { team: team?.id }),
       }}
       team={team}
+      teamLoading={list.isLoading}
       today={list.data}
     >
       <Page title={title}>{children}</Page>
@@ -219,7 +220,11 @@ function GameScreen({ id }: { id: string }) {
     const error =
       query.error ?? (query.isPaused ? new Error("You are offline.") : null);
     return (
-      <HomeFrame title={APP_NAMES.gameday} back={exit}>
+      <HomeFrame
+        title={APP_NAMES.gameday}
+        teamLoading={query.isLoading}
+        back={exit}
+      >
         <Page>
           {denied ? (
             <Empty action={<ToHome />}>{refusal(denied)}</Empty>

@@ -50,38 +50,73 @@ const TABS = [
   { to: playerPaths.profile, label: "Profile", icon: CircleUserRound },
 ] as const;
 
+type Team = HeaderTeam & { id?: string };
+
+// Keep the header slot while registration determines both the club and the Rally shortcut.
+function PlayerTeam({
+  selected,
+  me,
+  loading,
+}: {
+  selected?: Team;
+  me?: PlayerMe;
+  loading: boolean;
+}) {
+  const { guild, server } = useWorkspace();
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false });
+  const { data, isLoading } = useQuery(appsQuery());
+  if (loading || (!embedded && isLoading)) return null;
+  const teams = me ? profileTeams(me) : [];
+  const team =
+    teams.find((entry) => entry.id === selected?.id) ??
+    selected ??
+    (teams.length === 1 ? teams[0] : undefined) ??
+    (server && { name: server.name, logo: server.icon });
+  if (!team) return null;
+  const clubs = data?.apps.find((app) => app.id === "player")?.servers;
+  const label = <HeaderTeamLabel team={team} />;
+  if (embedded || !clubs || clubs.length < 2) return label;
+  return (
+    <ServerChoice
+      servers={clubs}
+      selected={clubs.find((club) => club.guildId === guild)}
+      label={label}
+      teamName={team.name}
+      onChange={(id) => {
+        rememberServer(id);
+        void navigate({
+          to: playerPaths.home,
+          search: scopedSearch(search, id),
+          replace: true,
+        });
+      }}
+    />
+  );
+}
+
 export function PlayerApp({
   title,
   children,
   team: selected,
+  teamLoading,
   fullBleed,
   actions,
   customHeading,
 }: {
   title: string;
   children: ReactNode;
-  team?: HeaderTeam & { id?: string };
+  team?: Team;
+  teamLoading?: boolean;
   fullBleed?: boolean;
   actions?: ReactNode;
   customHeading?: boolean;
 }) {
   const scope = useWorkspace();
-  const navigate = useNavigate();
-  const { guild, server } = scope;
-  const { data } = useQuery(appsQuery());
+  const { guild } = scope;
   const me = useQuery({ ...meQuery(guild), retry: false });
   const search = scopedSearch(useSearch({ strict: false }), guild);
 
-  const teams = me.data ? profileTeams(me.data) : [];
-  const team =
-    teams.find((entry) => entry.id === selected?.id) ??
-    selected ??
-    (teams.length === 1 ? teams[0] : undefined) ??
-    (server && { name: server.name, logo: server.icon });
-  const clubs = data?.apps.find((app) => app.id === "player")?.servers;
-  // The team and the Rally shortcut share this read. A server button must
-  // never be replaced under the pointer by a new shortcut.
-  const canSwitch = !embedded && !me.isLoading && clubs && clubs.length > 1;
   const onProfile = useRouterState({
     select: ({ matches }) =>
       matches.some(
@@ -125,25 +160,11 @@ export function PlayerApp({
             </AppNav>
           }
           context={
-            team &&
-            (canSwitch ? (
-              <ServerChoice
-                servers={clubs}
-                selected={clubs.find((club) => club.guildId === guild)}
-                label={<HeaderTeamLabel team={team} />}
-                teamName={team.name}
-                onChange={(id) => {
-                  rememberServer(id);
-                  void navigate({
-                    to: playerPaths.home,
-                    search: scopedSearch(search, id),
-                    replace: true,
-                  });
-                }}
-              />
-            ) : (
-              <HeaderTeamLabel team={team} />
-            ))
+            <PlayerTeam
+              selected={selected}
+              me={me.data}
+              loading={teamLoading || me.isLoading}
+            />
           }
           identity={
             <AccountLink

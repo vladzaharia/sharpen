@@ -79,12 +79,14 @@ const routes = [
 export function GameHeader({
   counts,
   team,
+  teamLoading,
   today,
   back,
   children,
 }: {
   counts?: Pick<Home, "subs" | "players">;
   team?: Today["teams"][number];
+  teamLoading?: boolean;
   today?: Today;
   back?: GameBack;
   children?: ReactNode;
@@ -137,7 +139,13 @@ export function GameHeader({
           </AppNav>
         )
       }
-      context={<TeamSwitch team={team} today={today ?? list.data} />}
+      context={
+        <TeamSwitch
+          team={team}
+          today={today ?? list.data}
+          loading={teamLoading || list.isLoading}
+        />
+      }
       identity={<StaffIdentity />}
     >
       {tour && (

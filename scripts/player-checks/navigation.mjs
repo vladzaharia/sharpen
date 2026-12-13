@@ -122,7 +122,9 @@ async function switchClub(browser, origin, output) {
   await page.locator(".pgame .game-hero").waitFor();
   await page.evaluate(() => document.fonts.ready);
   assert.equal(
-    await page.locator(".pgame .player-place, .server-switch").count(),
+    await page
+      .locator(".pgame .player-place, .server-switch, .header-team")
+      .count(),
     0,
   );
   const positions = () =>
