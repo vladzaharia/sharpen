@@ -598,6 +598,12 @@ function SessionPlayer({
   }
   return (
     <WorkPane inline={inline} title={title} heading={title} onClose={close}>
+      {(event.status === "cancelled" ||
+        !selected ||
+        profile.error ||
+        (profile.data && !profile.isFetching)) && (
+        <SelectedTours event={event.id} player={id} blocked />
+      )}
       {event.status === "cancelled" ? (
         <Notice>Session cancelled.</Notice>
       ) : !selected ? (

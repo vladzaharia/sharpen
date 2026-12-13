@@ -63,7 +63,7 @@ import { rememberRun, runKey, storedRun } from "../run";
 import { AppPage, AppShell } from "../shell";
 import { GrindHeader, GrindPage } from "./frame";
 import { ScannerExperience } from "./scanner";
-import { GrindPlans, walkSteps } from "./work-tours";
+import { BehindScanner, GrindPlans, walkSteps } from "./work-tours";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -223,6 +223,7 @@ function UpcomingSessions({
       <AppPage>
         <GrindPlans
           pair={{
+            subject: "unattached",
             steps: [
               ...(first ? ["grind-upcoming"] : []),
               "grind-walk",
@@ -585,15 +586,17 @@ function WorkSurface({
                 />
               ) : null)}
             {!walkIn && event && roster.data ? (
-              <SessionWork
-                event={roster.data}
-                error={workError}
-                retry={() => {
-                  if (error) refresh();
-                  void roster.refetch();
-                }}
-                grind={actions}
-              />
+              <BehindScanner value={actions.scanning}>
+                <SessionWork
+                  event={roster.data}
+                  error={workError}
+                  retry={() => {
+                    if (error) refresh();
+                    void roster.refetch();
+                  }}
+                  grind={actions}
+                />
+              </BehindScanner>
             ) : (
               <div className="app-content grind-start grind-walk">
                 <header className="session-work__heading">

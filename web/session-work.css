@@ -482,8 +482,17 @@
     .work-form .form-grid.scan-hollows {
       grid-template-columns: minmax(0, 1fr);
     }
-    .work-form .scan-ring {
-      flex-wrap: wrap;
+  }
+  @container work-form (max-width: 28rem) {
+    .work-form .scan-ring img {
+      inline-size: max(36px, 2.25rem);
+    }
+    .work-form .scan-ring > span {
+      flex: 1 1 0;
+      min-inline-size: 0;
+    }
+    .work-form .scan-ring strong {
+      font-size: 1.625rem;
     }
   }
   @container work-form (max-width: 10rem) {
@@ -519,7 +528,7 @@
     font-size: var(--text-sm);
   }
   @container work-form (min-width: 20rem) {
-    .work-controls:has(.scan-ring) > .field {
+    .work-form .work-controls:has(.scan-ring) > .field {
       grid-template-columns: minmax(0, 1fr) minmax(12.5rem, 55%);
     }
   }
