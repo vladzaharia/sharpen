@@ -40,11 +40,7 @@ function scheduleFields(inline: boolean): TourStep[] {
     field("date", "Session date", "Use the club’s local time."),
     field("slots", "Booking limit", "Set the total slots for this session."),
     field("post", "Booking notice", "Zero announces it on the same day."),
-    field(
-      "channel",
-      "Booking channel",
-      "Keep the default or choose another channel.",
-    ),
+    field("channel", "Post channel", "Keep the default or choose another."),
   ];
 }
 
@@ -172,8 +168,8 @@ export const OFFICE_TOURS: readonly TourDescriptor[] = [
         route: "/hollows",
         anchor: "office-ring-cycles",
         kind: "point",
-        title: "Remaining cycles",
-        body: "Estimated pairs depend on passes per blade.",
+        title: "Ring life",
+        body: "Estimates use passes per blade.",
       },
       {
         route: "/hollows",
@@ -256,8 +252,8 @@ export const OFFICE_TOURS: readonly TourDescriptor[] = [
         route: "/settings/$section",
         anchor: "office-ice-area",
         kind: "point",
-        title: "Area",
-        body: "Changing areas resets rinks and groups.",
+        title: "New area",
+        body: "Rinks and groups reset.",
       },
       {
         route: "/settings/$section",

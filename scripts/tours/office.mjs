@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fixtureMedia, serverIcon } from "../browser-media.mjs";
 import { setTextScale } from "../player-checks/fixture.mjs";
-import { staffProfile } from "../staff-fixture.mjs";
+import { administrator, staffProfile } from "../staff-fixture.mjs";
 import {
   button,
   checkCue,
@@ -204,6 +204,7 @@ async function staff(page, origin, club, writes) {
         return ok({
           ...base,
           ...row,
+          status: empty === "cancelled" ? "cancelled" : row.status,
           team,
           season: "Fall",
           posts: [],
@@ -272,7 +273,16 @@ export async function office({
       await page.keyboard.press("Enter");
     };
     const done = async () => {
+      const saved = page.waitForResponse((response) => {
+        const request = response.request();
+        return (
+          new URL(request.url()).pathname === "/api/tours" &&
+          request.method() === "POST" &&
+          request.postDataJSON().status === "done"
+        );
+      });
       await button(coach(page), "Done").click();
+      await saved;
       await coach(page).waitFor({ state: "detached" });
     };
     const start = async (name) => {
@@ -292,28 +302,49 @@ export async function office({
     await shot("invite");
     await start("Check server access");
     await cue("settings-modules", "1 of 3");
+    const enlarged = width === 320 && scale === 200;
+    if (enlarged) await page.setViewportSize({ width, height: 476 });
     await next();
     await cue("office-server-roles", "2 of 3");
+    if (enlarged) {
+      const copy = coach(page).locator(".coach-copy[tabindex='0']");
+      await copy.waitFor();
+      const footer = coach(page).locator("footer");
+      const before = await footer.boundingBox();
+      await page.keyboard.press("End");
+      await page.waitForFunction(() => {
+        const content = document.querySelector(".coach-copy");
+        return (
+          content.scrollTop > 0 &&
+          content.scrollHeight - content.clientHeight - content.scrollTop < 2
+        );
+      });
+      await shot("reading");
+      assert.deepEqual(await footer.boundingBox(), before);
+      await page.setViewportSize({ width, height });
+    }
     await next();
     await cue("office-server-channels", "3 of 3");
     await done();
-    const fresh = await chooseTour(page);
-    assert.equal(
-      await fresh.getByRole("button", { name: "Check server access" }).count(),
-      1,
-    );
-    assert.equal(
-      await fresh.getByRole("button", { name: "Post ice times" }).count(),
-      0,
-    );
+    const picker = async (labels) => {
+      const list = await chooseTour(page);
+      assert.deepEqual(
+        (await list.locator(".tour-list button").allTextContents()).sort(),
+        labels.sort(),
+      );
+      return list;
+    };
+    const closePicker = async (list) => {
+      await page.goBack();
+      await list.waitFor({ state: "detached" });
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("dialog", { name: "Switch apps" })
+        .waitFor({ state: "detached" });
+    };
+    const fresh = await picker(["Check server access"]);
     await shot("server-only");
-    await page.goBack();
-    await fresh.waitFor({ state: "detached" });
-    await page.keyboard.press("Escape");
-    await page
-      .getByRole("dialog", { name: "Switch apps" })
-      .waitFor({ state: "detached" });
-
+    await closePicker(fresh);
     await open("/settings", admin, ["stick-puck"]);
     await chooseTour(page, "Post ice times");
     await cue("office-ice-posts", "1 of 3");
@@ -357,7 +388,9 @@ export async function office({
     await done();
     await page.getByRole("dialog", { name: "Schedule session" }).waitFor();
     await page.keyboard.press("Escape");
-    await target(page, "sessions-schedule").waitFor();
+    await page
+      .getByRole("dialog", { name: "Schedule session" })
+      .waitFor({ state: "detached" });
 
     await open("/sessions", scheduler, ["sharpening"]);
     await chooseTour(page, "Schedule sharpening");
@@ -376,6 +409,138 @@ export async function office({
     await cue("office-common-hollows", "3 of 3");
     await done();
 
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("dialog", { name: "Manage availability" })
+      .waitFor({ state: "detached" });
+
+    // The empty team branch opens a real, unsaved draft. One Escape must
+    // leave the entered name in place without saving it.
+    await open("/teams", manager, ["team"], "teams");
+    await chooseTour(page, "Set up a team");
+    await cue("teams-add", "1 of 3");
+    await activate("teams-add");
+    await cue("office-team-name", "2 of 3");
+    const name = page.locator('#team-form input[name="name"]');
+    await name.fill("Orcas");
+    await next();
+    await cue("office-team-color", "3 of 3");
+    await page.keyboard.press("Escape");
+    await coach(page).waitFor({ state: "detached" });
+    assert.equal(await name.inputValue(), "Orcas");
+    await page.keyboard.press("Escape");
+    await name.waitFor({ state: "detached" });
+
+    await open("/settings/ice-times?part=posts", admin, ["stick-puck"], "area");
+    await chooseTour(page, "Post ice times");
+    await cue("office-choose-area", "1 of 2");
+    await activate("office-choose-area");
+    await cue("office-ice-area", "2 of 2");
+    await done();
+    assert.equal(new URL(page.url()).searchParams.get("part"), "rinks");
+
+    // No team, no games, no rinks, no channels, inactive stock. These
+    // shorter jobs use the destination’s real controls and step count.
+    if (width === 390) {
+      await open("/teams", manager, ["team"], "teams");
+      await target(page, "teams-add").waitFor();
+      const teamJobs = await picker([
+        "Manage teams",
+        "Set up a team",
+        "Check the schedule",
+      ]);
+      await button(teamJobs, "Check the schedule").click();
+      await cue("office-no-team");
+      await done();
+      await open("/games", manager, ["team"], "games");
+      await chooseTour(page, "Check the schedule");
+      await cue("games-add");
+      await done();
+      await open("/games?range=past", manager, ["team"]);
+      await chooseTour(page, "Check the schedule");
+      await checkCue(page, "office-game-dates");
+      await done();
+      assert.equal(new URL(page.url()).searchParams.get("range"), "past");
+
+      // A late cancellation removes the live game step. Do not substitute
+      // a different record or point to stale details.
+      await open("/games", manager, ["team"], "cancelled");
+      await chooseTour(page, "Check the schedule");
+      await checkCue(page, "office-game-dates", "1 of 3");
+      await next();
+      await checkCue(page, "office-next-game", "2 of 3");
+      await activate("office-next-game");
+      await target(page, "office-game-facts").waitFor();
+      await coach(page).waitFor({ state: "detached" });
+      assert.equal(new URL(page.url()).pathname, "/games/next");
+
+      await open("/settings", admin, ["stick-puck"], "rinks");
+      await chooseTour(page, "Post ice times");
+      await cue("office-ice-rinks", "1 of 3");
+      await activate("office-ice-rinks");
+      await checkCue(page, "office-ice-area", "2 of 3");
+      await next();
+      await cue("office-ice-follow", "3 of 3");
+      await done();
+      await open("/settings/ice-times?part=rinks", admin, ["stick-puck"]);
+      await chooseTour(page, "Post ice times");
+      await checkCue(page, "office-ice-area", "1 of 5");
+      await next();
+      await checkCue(page, "office-ice-follow", "2 of 5");
+      await next();
+      await cue("office-week-link", "3 of 5");
+      await activate("office-week-link");
+      await checkCue(page, "office-ice-schedule", "4 of 5");
+      await next();
+      await checkCue(page, "office-ice-destinations", "5 of 5");
+      await done();
+
+      await open("/settings", administrator, settings.enabledModules);
+      await target(page, "office-server-roles").waitFor();
+      const all = await picker([
+        "Set up a team",
+        "Check the schedule",
+        "Check ring life",
+        "Schedule sharpening",
+        "Check server access",
+        "Post ice times",
+        "Manage teams",
+        "Manage sharpening",
+      ]);
+      await shot("all-jobs");
+      await closePicker(all);
+
+      await open("/sessions", scheduler, ["sharpening"], "channels");
+      const schedule = await picker(["Schedule sharpening"]);
+      await button(schedule, "Schedule sharpening").click();
+      await checkCue(page, "office-inline-date", "1 of 3");
+      await next();
+      await checkCue(page, "office-inline-slots", "2 of 3");
+      await next();
+      await checkCue(page, "office-inline-post", "3 of 3");
+      await done();
+      assert.equal(
+        await page
+          .locator('[data-tour="sessions-schedule"][type=submit]')
+          .count(),
+        1,
+      );
+
+      await open("/hollows", operator, ["sharpening"], "rings");
+      const rings = await picker(["Manage sharpening", "Check ring life"]);
+      await button(rings, "Check ring life").click();
+      await checkCue(page, "hollows-availability", "1 of 2");
+      await activate("hollows-availability");
+      await checkCue(page, "office-common-hollows", "2 of 2");
+      await done();
+    }
+    for (const id of offices.filter((id) => id.startsWith("office")))
+      assert.ok(
+        state.writes.some(
+          (write) => write.tour === id && write.status === "done",
+        ),
+        id,
+      );
     assert.deepEqual(errors, []);
     assert.deepEqual(writes, []);
   } finally {
