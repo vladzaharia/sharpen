@@ -1,4 +1,4 @@
-import { runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { Workshop } from "../src/workshop";
 import {
@@ -119,46 +119,91 @@ describe("actual sharpening confirmations", () => {
         components: expect.any(Array),
       },
     });
-    const submit = interaction({
-      type: 5,
-      member: opening.member,
-      data: {
-        custom_id: `sharpen:finish:${session.id}:0`,
-        components: [
-          {
-            type: 18,
-            component: {
-              type: 3,
-              custom_id: "actual_hollow",
-              values: ["radius-5_8"],
-            },
-          },
-          {
-            type: 18,
-            component: { type: 3, custom_id: "pairs", values: ["1"] },
-          },
-          {
-            type: 18,
-            component: { type: 3, custom_id: "cycles", values: ["3"] },
-          },
-        ],
-      },
-    });
-    expect(await registeredHandle(submit)).toMatchObject({ type: 5 });
-    expect((await reservations(session.id))[0]?.completed_at).toBeNull();
-    const confirmation = interaction({
-      type: 3,
-      member: opening.member,
-      data: { custom_id: `sharpen:finish-confirm:${submit.id}` },
-    });
-    await workshop().handle(confirmation);
-    expect(
-      (await workshop().dashboard(admin)).sessions[0]?.reservations[0],
-    ).toMatchObject({
-      hollow_id: "radius-1_2",
-      actual_hollow_id: "radius-5_8",
-      actual_pairs: 1,
-      actual_cycles_per_blade: 10,
-    });
   });
+  it.each([
+    { entered: 3, confirmed: 10 },
+    { entered: 13, confirmed: 13 },
+  ])(
+    "shows and records $confirmed passes for a changed hollow after entering $entered in Discord",
+    async ({ entered, confirmed }) => {
+      const session = creation();
+      await registeredHandle(session);
+      await registeredHandle(action(session.id, "book"));
+      const member = { user: { id: admin.id }, roles: [], permissions: "32" };
+      const submit = interaction({
+        type: 5,
+        member,
+        data: {
+          custom_id: `sharpen:finish:${session.id}:0`,
+          components: [
+            {
+              type: 18,
+              component: {
+                type: 3,
+                custom_id: "actual_hollow",
+                values: ["radius-5_8"],
+              },
+            },
+            {
+              type: 18,
+              component: { type: 3, custom_id: "pairs", values: ["1"] },
+            },
+            {
+              type: 18,
+              component: {
+                type: 3,
+                custom_id: "cycles",
+                values: [String(entered)],
+              },
+            },
+          ],
+        },
+      });
+      expect(await registeredHandle(submit)).toMatchObject({
+        type: 5,
+        data: { flags: 64 },
+      });
+      const reply = await runInDurableObject(
+        workshop(),
+        (_instance, state) =>
+          state.storage.sql
+            .exec<{ response: string }>(
+              "SELECT response FROM replies WHERE id = ?",
+              submit.id,
+            )
+            .one().response,
+      );
+      const custom_id = `sharpen:finish-confirm:${submit.id}`;
+      const [detail, row] = JSON.parse(reply).components[0].components;
+      expect(detail.content).toContain(`${confirmed} passes per blade`);
+      expect(row.components).toContainEqual(
+        expect.objectContaining({
+          custom_id,
+          label: `Confirm ${confirmed} passes`,
+        }),
+      );
+      expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
+      expect((await reservations(session.id))[0]?.completed_at).toBeNull();
+      const confirmation = interaction({
+        type: 3,
+        member,
+        data: { custom_id },
+      });
+      await evictDurableObject(workshop());
+      await Promise.all([
+        registeredHandle(confirmation),
+        registeredHandle(confirmation),
+      ]);
+      const saved = await workshop().dashboard(admin);
+      expect(
+        saved.hollows.find((ring) => ring.id === "radius-5_8"),
+      ).toMatchObject({ uses: 1, cycles_used: 2 * confirmed });
+      expect(saved.sessions[0]?.reservations[0]).toMatchObject({
+        hollow_id: "radius-1_2",
+        actual_hollow_id: "radius-5_8",
+        actual_pairs: 1,
+        actual_cycles_per_blade: confirmed,
+      });
+    },
+  );
 });
