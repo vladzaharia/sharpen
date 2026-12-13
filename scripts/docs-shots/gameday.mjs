@@ -1,388 +1,425 @@
 import sharp from "sharp";
-import { people, roster, slots } from "./cast.mjs";
+import { serverIcon } from "../browser-media.mjs";
+import { people as players, slots as seats, server, teams } from "./cast.mjs";
 import {
   capture,
   contextOptions,
   guildId,
   origin,
   pinned,
-  pinnedMs,
   sizes,
+  wanted,
 } from "./common.mjs";
 
-/** The loaded harness and a way to set the viewport kind, for gameday-more.mjs, which closes the browser. */
-export let shared = null;
-const iceTeam = { id: "t1", name: "Ice Owls" };
+export let shared;
+export const team = {
+  ...teams.ice,
+  logo: "/team-logos/ice-owls.png",
+  minDressed: 8,
+};
+export const people = [
+  ...players,
+  {
+    id: "p13",
+    name: "Pat",
+    number: "14",
+    suspended: false,
+    issues: [],
+  },
+].map((p, i) => ({
+  ...p,
+  discordId: `200000000000000${String(i + 1).padStart(3, "0")}`,
+}));
+const slots = seats.map((seat) =>
+  seat.slot === "S1" ? { ...seat, slot: "SP1" } : seat,
+);
+const start = pinned + 42 * 60;
+const end = start + 75 * 60;
+const zone = "America/Los_Angeles";
+const northshore = await sharp(
+  Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="20" fill="#0f766e"/><text x="48" y="64" font-size="52" font-family="Helvetica" font-weight="700" text-anchor="middle" fill="#fff">N</text></svg>',
+  ),
+)
+  .png()
+  .toBuffer();
 
-export async function run(kinds) {
-  // The harness reads the clock once when it loads, for every time it builds.
-  const realNow = Date.now;
-  Date.now = () => pinnedMs;
-  const loaded = await import("../gameday-harness.mjs");
-  Date.now = realNow;
-  // Every shot answers the Captain tour as already seen; only its own shot opens it.
-  const h = {
-    ...loaded,
-    open: (size, setup) =>
-      loaded.open(size, (s) => {
-        s.tours = {
-          progress: {
-            "gameday-captain": {
-              status: "done",
-              step: 6,
-              version: 1,
-              updatedAt: 1,
-            },
-          },
-          available: ["gameday-captain"],
-          saved: [],
-        };
-        setup?.(s);
-      }),
-  };
-  const { browser } = h;
-  const make = browser.newContext.bind(browser);
-  let kind = "desktop";
-  browser.newContext = (options) =>
-    make({ ...options, ...contextOptions(kind), viewport: sizes[kind] });
-  const logo = "/team-logos/ice-owls.png";
-  // The same crest image the Player shots show for Northshore.
-  const opponentLogo = `data:image/png;base64,${(
-    await sharp(
-      Buffer.from(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="20" fill="#0f766e"/><text x="48" y="64" font-size="52" font-family="Helvetica" font-weight="700" text-anchor="middle" fill="#fff">N</text></svg>',
-      ),
-    )
-      .png()
-      .toBuffer()
-  ).toString("base64")}`;
-  const team = { ...iceTeam, logo, minDressed: 8 };
-  const answers = people.map((p) => ({
-    personId: p.id,
+const seat = (personId) => ({
+  personId,
+  name: people.find((p) => p.id === personId).name,
+});
+const duties = [
+  { duty: "beer", holder: seat("p1"), version: 2 },
+  { duty: "pucks", holder: seat("p2"), version: 1 },
+  { duty: "water", holder: null, version: null },
+  { duty: "scorekeeper", holder: seat("p6"), version: 1 },
+];
+
+export const draft = () => ({
+  state: "draft",
+  revision: 2,
+  slots: structuredClone(slots),
+  staged: 0,
+  published: null,
+});
+
+export const announcementText =
+  "Use the west entrance. The lobby doors are locked.";
+const announcement = {
+  id: "n1",
+  gameId: "g1",
+  text: announcementText,
+  by: "Nik",
+  audience: "team",
+  createdAt: pinned - 600,
+  updatedAt: pinned - 600,
+  version: 1,
+};
+const replies = players.slice(0, 7).map(({ id, name, number }, i) => ({
+  personId: id,
+  name,
+  numeral: number,
+  answer: i === 0 ? "out" : i === 1 ? "maybe" : "in",
+}));
+const drinks = {
+  id: "e1",
+  teamId: team.id,
+  gameId: "g1",
+  title: "Post-game drinks",
+  place: "Kirkland Taproom",
+  game: {
+    id: "g1",
+    opponent: "Northshore",
+    kind: "league",
+    status: "scheduled",
+    startsAt: start,
+    endsAt: end,
+    timeZone: zone,
+    linkedStartsAt: start,
+  },
+  startsAt: end + 1800,
+  endsAt: end + 5400,
+  note: "",
+  cancelled: false,
+  version: 1,
+  counts: { in: 5, maybe: 1, out: 1 },
+};
+const watch = [
+  { name: "Dane", games: 9, goals: 8, assists: 5, points: 13 },
+  { name: "Mo", games: 7, goals: 3, assists: 6, points: 9 },
+  { name: "Lee", games: 8, goals: 0, assists: 7, points: 7 },
+];
+function games(h) {
+  const answers = players.map(({ id }) => ({
+    personId: id,
     status: "in",
-    timing: "",
+    timing: id === "p11" ? "late" : "on_time",
     note: "",
-    runningLateAt: p.id === "p11" ? pinned + 18 * 60 : null,
+    runningLateAt: id === "p11" ? pinned - 300 : null,
+    runningLateMinutes: id === "p11" ? 15 : null,
     by: null,
     at: pinned - 3600,
     version: 0,
   }));
-  const northshore = (over = {}) =>
-    h.game("g1", {
-      teamId: "t1",
-      team,
-      opponent: "Northshore",
-      opponentLogo,
-      startsAt: pinned + 42 * 60,
-      date: "2026-12-17",
-      time: "21:30",
-      rink: "Kirkland, Rink 2",
-      lockerRoom: "3",
-      jersey: "dark",
-      people,
-      answers,
-      nudgeable: [],
-      roster: {
-        state: "published",
-        revision: 3,
-        slots,
-        staged: 0,
-        published: {
-          at: pinned - 7200,
-          by: "Kim",
-          slots: slots.map((x) => ({ slot: x.slot, personId: x.personId })),
-          open: [],
-        },
+  const next = h.game("g1", {
+    team,
+    people,
+    answers,
+    source: "league",
+    opponent: "Northshore",
+    opponentLogo: "/team-logos/northshore.png",
+    startsAt: start,
+    endsAt: end,
+    date: "2026-12-17",
+    time: "21:30",
+    rink: "Kirkland, Rink 2",
+    lockerRoom: "3",
+    jersey: "dark",
+    roster: {
+      ...draft(),
+      state: "published",
+      revision: 3,
+      published: {
+        at: pinned - 1800,
+        by: "Kim",
+        slots: slots.map(({ slot, personId }) => ({ slot, personId })),
+        open: [],
       },
-      mvpCandidates: people.map((p) => p.id),
-      method: "smart",
-      leagueLinked: true,
-      ...over,
-    });
-  const later = (id, opponent, rink, days, hour, minute, over = {}) =>
+    },
+    method: "smart",
+    leagueLinked: true,
+    inSeason: true,
+    watch,
+    nudgeable: ["p13"],
+    mvpCandidates: players.map((p) => p.id),
+    announcements: [announcement],
+    events: [drinks],
+    information: {
+      seated: players.map((p) => p.id),
+      maybe: 0,
+      out: 0,
+      waitlist: 0,
+      noReply: 1,
+      duties: duties.length,
+    },
+  });
+  const upcoming = (id, date, days, opponent, rink) =>
     h.game(id, {
-      teamId: "t1",
       team,
+      people,
+      source: "league",
       opponent,
       opponentLogo: null,
-      startsAt:
-        pinned + days * 86400 + (hour - 20) * 3600 + (Number(minute) - 48) * 60,
-      time: `${hour}:${minute}`,
+      startsAt: start + days * 86400,
+      endsAt: end + days * 86400,
+      date,
+      time: "21:30",
       rink,
-      people,
+      roster: null,
       answers: answers.slice(0, 9),
-      nudgeable: ["p10", "p11", "p12"],
-      ...over,
+      nudgeable: people.slice(9).map((p) => p.id),
     });
-  const games = () => [
-    northshore(),
-    later("g2", "Fog Hawks", "Kirkland, Rink 1", 6, 21, "30", {
-      date: "2026-12-23",
-      lockerRoom: "1",
-      jersey: "light",
-    }),
-    later("g3", "Wolves", "Renton", 21, 21, "30", {
-      date: "2027-01-07",
-    }),
+  return [
+    next,
+    upcoming("g2", "2026-12-23", 6, "Fog Hawks", "Kirkland, Rink 1"),
+    upcoming("g3", "2027-01-07", 21, "Wolves", "Renton"),
   ];
+}
 
-  shared = { h, setKind: (next) => (kind = next), team, northshore, games };
-  if (process.env.DOCS_MORE_ONLY) return;
-  for (kind of kinds) {
-    const size = [kind, sizes[kind].width, sizes[kind].height];
-    const open = async (setup) => {
-      const t = await h.open(size, (s) => {
-        s.teams = [team];
-        s.games = games();
-        s.viewer = { discordId: "d1", personId: "p1" };
-        setup?.(s);
-      });
-      await t.context.clock.install({ time: pinnedMs });
-      await t.page.route(`${origin}/api/profile`, (route) =>
-        route.fulfill({
-          json: {
-            csrf: "csrf",
-            guildId,
-            operator: false,
-            settings: false,
-            enabledModules: ["team", "sharpening"],
-            server: { id: guildId, name: "Owls Hockey" },
-            profile: { discord_id: "d1", name: "Kim", display_name: "Kim" },
-            equipment: { epoch: 0, cyclesPerBlade: 4 },
-            events: [],
-            teams: [],
-            hollows: [],
-          },
-        }),
-      );
-      return t;
+export const button = (where, name) =>
+  where.getByRole("button", { name, exact: true });
+export const dialog = (where, name) =>
+  where.getByRole("dialog", { name, exact: true });
+export const sheet = { selector: "[role=dialog]", pad: 0 };
+
+function club(s) {
+  const person = people.find((p) => p.id === s.viewer.personId);
+  const identity = { name: person.name, number: person.number };
+  const club = { guildId, name: server.name, icon: serverIcon };
+  return {
+    apps: [
+      { id: "player", servers: [{ ...club, identity }] },
+      { id: "gameday", servers: [{ ...club, teams: [team] }] },
+    ],
+    profile: {
+      csrf: s.csrf,
+      guildId,
+      operator: false,
+      settings: false,
+      enabledModules: ["team", "sharpening", "stick-puck"],
+      server: { ...server, icon: serverIcon },
+      profile: {
+        discord_id: s.viewer.discordId,
+        name: person.name,
+        display_name: person.name,
+      },
+      equipment: { epoch: 0, cyclesPerBlade: 4 },
+      events: [],
+      teams: [team],
+      hollows: [],
+    },
+  };
+}
+
+async function frame(kind, prepare) {
+  const { h } = shared;
+  const { width, height } = sizes[kind];
+  const t = await h.open([kind, width, height], (s) => {
+    s.now = pinned;
+    s.teams = [team];
+    s.games = games(h);
+    s.viewer = { discordId: people[0].discordId, personId: "p1" };
+    s.leagueLinked = true;
+    s.tours = {
+      progress: {
+        "gameday-captain": {
+          status: "done",
+          step: 6,
+          version: 1,
+          updatedAt: 1,
+        },
+      },
+      available: ["gameday-captain"],
+      saved: [],
     };
-    const shot = (t, name, options) =>
-      capture(t.page, `captain-${name}-${kind}`, options);
-    const game = kind === "desktop" ? { column: 1040 } : {};
-    const list = kind === "desktop" ? { column: 680 } : {};
+    prepare?.(s, s.games[0], kind);
+  });
+  const { server: s, context, page } = t;
+  await context.clock.setFixedTime(s.now * 1000);
+  const { apps, profile } = club(s);
+  const api = (path, data) =>
+    page.route(`${origin}/api/${path}**`, (route) =>
+      route.fulfill({
+        json:
+          typeof data === "function"
+            ? data(new URL(route.request().url()).searchParams)
+            : data,
+      }),
+    );
+  const read = (path, data) =>
+    api(`gameday/${path}`, {
+      guildId,
+      viewer: s.viewer,
+      csrf: s.csrf,
+      timeZone: zone,
+      ...data,
+    });
+  await page.route(`${origin}/team-logos/northshore.png`, (route) =>
+    route.fulfill({ body: northshore, contentType: "image/png" }),
+  );
+  await api("apps", { apps });
+  await api("profile", profile);
+  await api("profile-servers", { servers: [profile.server] });
+  await read("bench/phone", {
+    phone: null,
+    discordId: null,
+    discordName: null,
+  });
+  await read("discipline", { teamId: team.id, open: [] });
+  await read("bench/events", {
+    mayManage: true,
+    events: (s.games[0].events ?? []).map((e) => ({ ...e, answers: replies })),
+  });
+  await read("bench/duties", {
+    game: "g1",
+    duties: duties.map((d) => ({ ...d, mayEdit: s.now < start })),
+    eligible: players.map((p) => seat(p.id)),
+  });
+  const go = (path = "", tab) =>
+    page.goto(h.url(path) + (tab ? `&tab=${tab}` : ""));
+  const shot = async (name, options = {}) => {
+    await page.locator(".app-header").waitFor();
+    await page.locator(".toast").waitFor({ state: "hidden" });
+    await capture(page, `captain-${name}-${kind}`, options);
+  };
+  return { ...t, go, shot, read, api, kind };
+}
 
-    const viewer = { discordId: "d1", personId: "p1" };
-    const seat = (id) => {
-      const who = people.find((p) => p.id === id);
-      return { personId: id, name: who.name };
-    };
-    const serveDuties = (t) =>
-      t.page.route(`${origin}/api/gameday/bench/duties**`, (route) =>
-        route.fulfill({
-          json: {
-            game: "g1",
-            duties: [
-              { duty: "beer", holder: seat("p4"), version: 2, mayEdit: true },
-              { duty: "pucks", holder: seat("p2"), version: 1, mayEdit: true },
-              { duty: "water", holder: null, version: null, mayEdit: true },
-              {
-                duty: "scorekeeper",
-                holder: seat("p6"),
-                version: 1,
-                mayEdit: true,
-              },
-            ],
-            eligible: people.map((p) => seat(p.id)),
-            csrf: "csrf",
-            viewer,
-            timeZone: "America/Los_Angeles",
-          },
-        }),
-      );
-    shared.serveDuties = serveDuties;
-    const wait = (t) => t.page.waitForTimeout(1200);
-
-    // Home, with Duties
-    {
-      const t = await open();
-      await serveDuties(t);
-      await t.page.goto(h.url());
-      await t.page.locator(".gd-duty-name").first().waitFor();
-      await wait(t);
-      await shot(t, "home", { fit: true });
-      await t.page
-        .locator(".gd-duties")
-        .evaluate((el) => el.scrollIntoView({ block: "center" }));
-      await shot(t, "duties", { selector: ".gd-duties" });
-      await t.context.close();
-    }
-    // Lineup
-    {
-      const t = await open();
-      await t.page.goto(`${h.url("/g1")}&tab=lineup`);
-      await t.page.getByText("Lineup").first().waitFor();
-      await wait(t);
-      await shot(t, "lineup", game);
-      await t.context.close();
-    }
-    // Roll call
-    {
-      const t = await open((s) => {
-        for (const [id, status] of [
-          ["p1", "here"],
-          ["p2", "here"],
-          ["p3", "here"],
-          ["p5", "here"],
-          ["p7", "here"],
-          ["p12", "here"],
-        ])
-          s.attendance.set(id, {
-            personId: id,
-            status,
-            source: "app",
-            by: "Kim",
-            byId: "d1",
-            at: pinned,
-            deviceAt: null,
-            sheetPlayed: null,
-            disagreement: null,
-            version: 1,
-          });
-      });
-      await t.page.goto(`${h.url("/g1")}&tab=roll`);
-      await wait(t);
-      await shot(t, "roll-call", game);
-      await t.context.close();
-    }
-    // Wrap-up
-    {
-      const t = await open((s) => {
-        s.games = [
-          northshore({
-            status: "final",
-            result: { us: 5, them: 3 },
-            rollCall: { by: "Kim", at: pinned + 1800 },
-          }),
-        ];
-        for (const p of people)
-          s.attendance.set(p.id, {
-            personId: p.id,
-            status: p.id === "p11" ? "late" : "here",
-            source: "app",
-            by: "Kim",
-            byId: "d1",
-            at: pinned - 3 * 3600,
-            deviceAt: null,
-            sheetPlayed: null,
-            disagreement: null,
-            version: 1,
-          });
-      });
-      await t.context.clock.setFixedTime(pinnedMs + 3 * 3600_000);
-      await t.page.goto(`${h.url("/g1")}&tab=after`);
-      await wait(t);
-      await shot(t, "wrap-up", game);
-      await t.context.close();
-    }
-    // Players
-    {
-      const t = await open();
-      const player = (id, name, number, positions, over = {}) => ({
-        personId: id,
-        name,
-        number,
-        rank: "player",
-        positions,
-        hasContact: true,
-        suspended: false,
-        ...over,
-      });
-      const list = roster.map(([id, name, number, positions, rank]) =>
-        player(id, name, number, [positions[0]], {
-          rank,
-          suspended: id === "p6",
-          hasContact: id !== "p10",
-        }),
-      );
-      const kinds2 = { C: "skater", W: "skater", D: "skater", G: "goalie" };
-      await t.page.route(`${origin}/api/gameday/players**`, (route) =>
-        route.fulfill({
-          json: {
-            team: { id: "t1", name: "Ice Owls", logo },
-            teams: [],
-            count: list.length,
-            groups: ["C", "W", "D", "G"].map((position) => ({
-              kind: kinds2[position],
-              position,
-              players: list.filter((x) => x.positions[0] === position),
-            })),
-            viewer,
-            csrf: "csrf",
-            timeZone: "America/Los_Angeles",
-          },
-        }),
-      );
-      await t.page.goto(h.url("/team/players"));
-      await t.page
-        .getByRole("heading", { name: /Ice Owls/, level: 2 })
-        .waitFor();
-      await wait(t);
-      await shot(t, "players", { fit: true, ...list });
-      await t.context.close();
-    }
-    // Suspensions
-    {
-      const t = await open();
-      const match = (id, date, opponent, state = null, version = 0) => ({
-        gameId: id,
-        date,
-        opponent,
-        state,
-        version,
-      });
-      await t.page.route(`${origin}/api/gameday/discipline**`, (route) =>
-        route.fulfill({
-          json: {
-            teamId: "t1",
-            open: [
-              {
-                id: "s1",
-                personId: "p6",
-                name: "Tay",
-                onDate: "2026-12-03",
-                games: 3,
-                openEnded: false,
-                served: 1,
-                remaining: 2,
-                appealSentOn: null,
-                appealDeadline: "2026-12-19",
-                version: 1,
-                canAppeal: true,
-                canMark: true,
-                matches: [
-                  match("m1", "2026-12-10", "Lakers", "served", 1),
-                  match("m2", "2026-12-17", "Northshore"),
-                  match("m3", "2026-12-23", "Fog Hawks"),
-                ],
-              },
-              {
-                id: "s2",
-                personId: "p10",
-                name: "Lu",
-                onDate: "2026-12-10",
-                games: 1,
-                openEnded: false,
-                served: 0,
-                remaining: 1,
-                appealSentOn: "2026-12-11",
-                appealDeadline: "2026-12-17",
-                version: 1,
-                canAppeal: false,
-                canMark: true,
-                matches: [match("m2", "2026-12-17", "Northshore")],
-              },
-            ],
-            csrf: "csrf",
-            viewer,
-            timeZone: "America/Los_Angeles",
-          },
-        }),
-      );
-      await t.page.goto(h.url("/team/discipline"));
-      await wait(t);
-      await shot(t, "suspensions", { fit: true, ...list });
+/** Each example starts in a fresh profile. A filtered run only visits the requested screens. */
+export async function scene(kinds, names, prepare, show, timezoneId = zone) {
+  for (const kind of kinds) {
+    if (!names.some((name) => wanted(`captain-${name}-${kind}`))) continue;
+    shared.options = { ...contextOptions(kind), timezoneId };
+    const t = await frame(kind, prepare);
+    try {
+      await show(t);
+    } finally {
       await t.context.close();
     }
   }
+}
+
+export function mark(s, ids) {
+  for (const personId of ids)
+    s.attendance.set(personId, {
+      personId,
+      status: personId === "p11" ? "late" : "here",
+      source: "roll-call",
+      by: "Kim",
+      byId: people[0].discordId,
+      at: personId === "p11" ? start + 900 : pinned - 120,
+      deviceAt: null,
+      sheetPlayed: null,
+      disagreement: null,
+      version: 1,
+    });
+}
+export const arrived = (s) => mark(s, ["p1", "p2", "p3", "p4", "p5", "p7"]);
+
+export function finished(s, g) {
+  s.now = end + 600;
+  mark(
+    s,
+    players.map((p) => p.id),
+  );
+  g.rollCall = { by: "Kim", at: start + 960 };
+  g.status = "final";
+  g.result = {
+    goalsFor: 5,
+    goalsAgainst: 3,
+    decidedIn: "REG",
+    result: "W",
+    source: "ca",
+    words: "Won 5–3",
+    unofficial: true,
+  };
+  g.penalties = {
+    league: false,
+    held: null,
+    rows: [
+      {
+        id: "ca:g1:a",
+        personId: "p4",
+        number: "8",
+        name: "Bo",
+        period: "2",
+        clock: "5:18",
+        infraction: "Tripping",
+        minutes: 2,
+        class: "minor",
+        source: "ca",
+        removable: true,
+      },
+      {
+        id: "ca:g1:b",
+        personId: "p9",
+        number: "55",
+        name: "Gus",
+        period: "3",
+        clock: "4:08",
+        infraction: "Holding",
+        minutes: 2,
+        class: "minor",
+        source: "ca",
+        removable: true,
+      },
+    ],
+  };
+  g.watch = [];
+  g.events = [{ ...drinks, game: { ...drinks.game, status: g.status } }];
+}
+
+export async function run(kinds) {
+  const h = await import("../gameday-harness.mjs");
+  shared = { h };
+  const make = h.browser.newContext.bind(h.browser);
+  h.browser.newContext = (options) => make({ ...options, ...shared.options });
+  if (process.env.DOCS_MORE_ONLY) return;
+  await scene(
+    kinds,
+    ["home", "duties", "watch"],
+    arrived,
+    async ({ page, go, shot, kind }) => {
+      await go();
+      await page.locator(".gd-duty-name").first().waitFor();
+      await page.locator(".tactical-rink").waitFor();
+      await shot("home");
+      for (const [name, selector] of [
+        ["duties", ".gd-duties"],
+        ["watch", ".gd-watch"],
+      ]) {
+        if (!wanted(`captain-${name}-${kind}`)) continue;
+        await page
+          .locator(selector)
+          .evaluate((el) => el.scrollIntoView({ block: "center" }));
+        if (kind === "desktop" && name === "duties") {
+          await button(page, "Set Water").click();
+          await dialog(page, "Water")
+            .getByText("They get a message on Discord.")
+            .waitFor();
+          await shot(name, sheet);
+        } else await shot(name, { selector });
+      }
+    },
+  );
+  await scene(kinds, ["roll-call"], arrived, async ({ page, go, shot }) => {
+    await go("/g1", "roll");
+    await page.locator(".gd-roll").waitFor();
+    await shot("roll-call");
+  });
+  await scene(kinds, ["wrap-up"], finished, async ({ page, go, shot }) => {
+    await go("/g1", "after");
+    await button(page, "Choose MVP").waitFor();
+    await shot("wrap-up");
+  });
 }
