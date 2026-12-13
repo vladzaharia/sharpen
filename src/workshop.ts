@@ -6291,6 +6291,7 @@ export class Workshop extends DurableObject<Env> {
       )
         throw new InputError("Enter a valid sharpening result.");
       if (pairs && actual !== booking.hollow_id && !booking.completed_at) {
+        const passes = Math.max(HOLLOW_CHANGE_PASSES, cycles);
         this.ctx.storage.sql.exec(
           "INSERT INTO pending_completions(id,user_id,session_id,slot,hollow_id,cycles,pairs,note,expires_at,equipment_epoch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
           i.id,
@@ -6298,7 +6299,7 @@ export class Workshop extends DurableObject<Env> {
           config.id,
           booking.slot,
           actual,
-          Math.max(10, cycles),
+          passes,
           pairs,
           note,
           Date.now() + TOKEN_MS,
@@ -6310,7 +6311,9 @@ export class Workshop extends DurableObject<Env> {
             `${textEmoji("complete")} Hollow changed`,
             [
               `From ${hollowWords(booking.hollow_id ?? "")} ${textEmoji("next")} ${hollowWords(actual)}`,
-              HOLLOW_CHANGE_RULE,
+              passes === HOLLOW_CHANGE_PASSES
+                ? HOLLOW_CHANGE_RULE
+                : passesPerBlade(passes),
             ],
             [
               {
@@ -6319,7 +6322,7 @@ export class Workshop extends DurableObject<Env> {
                   {
                     type: 2,
                     style: 1,
-                    label: confirmPasses(HOLLOW_CHANGE_PASSES),
+                    label: confirmPasses(passes),
                     custom_id: `sharpen:finish-confirm:${i.id}`,
                   },
                   {
