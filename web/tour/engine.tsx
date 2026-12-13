@@ -62,19 +62,26 @@ const anchorOf = (tour: TourDescriptor | null, index: number) => {
     : null;
 };
 
-/** A fixed app frame clips its contents. scrollIntoView would scroll that
- * clipping ancestor too, carrying the header and the switcher off screen. */
-function reveal(anchor: HTMLElement) {
+function scrollParent(anchor: HTMLElement) {
   for (
     let parent = anchor.parentElement;
     parent;
     parent = parent.parentElement
   ) {
     if (
-      parent.scrollHeight <= parent.clientHeight ||
-      !["auto", "scroll"].includes(getComputedStyle(parent).overflowY)
+      parent.scrollHeight > parent.clientHeight &&
+      ["auto", "scroll"].includes(getComputedStyle(parent).overflowY)
     )
-      continue;
+      return parent;
+  }
+  return document.scrollingElement;
+}
+
+/** A fixed app frame clips its contents. scrollIntoView would scroll that
+ * clipping ancestor too, carrying the header and the switcher off screen. */
+function reveal(anchor: HTMLElement) {
+  const parent = scrollParent(anchor);
+  if (parent && parent !== document.scrollingElement) {
     const panel = parent.getBoundingClientRect();
     const control = anchor.getBoundingClientRect();
     const sticky = (selector: string) => {
@@ -104,6 +111,30 @@ function reveal(anchor: HTMLElement) {
     inline: "nearest",
     behavior: "instant",
   });
+}
+
+/** Nearest scrolling may leave a control halfway down a short page with
+ * no room on either side. At first placement only, use the free document
+ * scroll to put it near an edge, keeping the label and both bars clear. */
+function makeRoom(anchor: HTMLElement, spot: Box, frame: Box) {
+  const root = document.scrollingElement;
+  if (!root || frame.height > 540 || scrollParent(anchor) !== root)
+    return false;
+  const above = spot.top - frame.top - 10;
+  const below = frame.top + frame.height - spot.top - spot.height - 10;
+  const up = Math.min(
+    above,
+    root.scrollHeight - root.clientHeight - root.scrollTop,
+  );
+  const down = Math.min(below, root.scrollTop);
+  if (Math.max(above + down, below + up) <= Math.max(above, below))
+    return false;
+  const start = anchor.getBoundingClientRect().top;
+  window.scrollBy({
+    top: above + down > below + up ? -down : up,
+    behavior: "instant",
+  });
+  return Math.abs(start - anchor.getBoundingClientRect().top) >= 1;
 }
 
 const focusable =
@@ -161,9 +192,15 @@ export default function TourEngine({
     null,
   );
   const [host, setHost] = useState<Element | null>(null);
+  const [reading, setReading] = useState<{
+    track: number;
+    top: number;
+    length: number;
+    offset: number;
+  } | null>(null);
   const card = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const copy = useRef<HTMLDivElement>(null);
+  const copy = useRef<HTMLElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
   const focusedStep = useRef<{
@@ -443,6 +480,28 @@ export default function TourEngine({
         return;
       }
       if (!layer.current || !card.current) return;
+      // Overlay scrollbars disappear even while copy remains hidden. Keep
+      // the unread portion visible without changing the card's dimensions.
+      const text = copy.current;
+      if (text && text.scrollHeight > text.clientHeight + 2) {
+        const track =
+          text.clientWidth === text.offsetWidth
+            ? Math.max(0, text.clientHeight - 8)
+            : 0;
+        const top = text.offsetTop + 4;
+        const length = Math.round(
+          (track * text.clientHeight) / text.scrollHeight,
+        );
+        const offset = Math.round((track * text.scrollTop) / text.scrollHeight);
+        setReading((old) =>
+          old?.track === track &&
+          old.top === top &&
+          old.length === length &&
+          old.offset === offset
+            ? old
+            : { track, top, length, offset },
+        );
+      } else setReading(null);
       const rect = anchor.getBoundingClientRect();
       // The input alone may not identify the decision (for example,
       // two scores). Reserve its label as part of the same target.
@@ -483,6 +542,7 @@ export default function TourEngine({
         previous.height === next.height
       )
         return;
+      const entering = !previous;
       previous = next;
       // Inside a dialog the layer's origin may not be the viewport's: place relative to it.
       const { left, top } = next.layer;
@@ -501,6 +561,15 @@ export default function TourEngine({
         across ? 462 : Math.max(328, Math.min(384, next.layer.width * 0.295)),
         { across, dialog: next.dialog ?? undefined },
       );
+      if (
+        entering &&
+        placed.maxHeight &&
+        !host &&
+        makeRoom(anchor, next.spot, frame)
+      ) {
+        measure();
+        return;
+      }
       setPlace({
         ...placed,
         across: across && placed.width >= ACROSS_MIN,
@@ -600,7 +669,21 @@ export default function TourEngine({
           {place?.arrow !== undefined && (
             <i className="coach-arrow" style={{ left: place.arrow }} />
           )}
-          <div className="coach-copy" ref={copy}>
+          {!!reading?.track && (
+            <span
+              aria-hidden
+              className="coach-scroll"
+              style={{ top: reading.top, height: reading.track }}
+            >
+              <i style={{ top: reading.offset, height: reading.length }} />
+            </span>
+          )}
+          <section
+            className="coach-copy"
+            ref={copy}
+            aria-labelledby={reading ? titleId : undefined}
+            tabIndex={reading ? 0 : undefined}
+          >
             <header className="coach-heading">
               <h2 id={titleId} ref={heading} tabIndex={-1}>
                 {view.step.title}
@@ -614,7 +697,7 @@ export default function TourEngine({
               </IconButton>
             </header>
             {view.step.body && <p id={bodyId}>{view.step.body}</p>}
-          </div>
+          </section>
           <footer className="coach-footer">
             {of > 1 && (
               <span id={positionId} className="coach-position">

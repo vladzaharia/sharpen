@@ -2743,8 +2743,22 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
-    padding: 8px;
-    margin: -8px;
+    padding: 8px 8px 0;
+    margin: -8px -8px 0;
+  }
+  .coach-scroll {
+    position: absolute;
+    inset-inline-end: 4px;
+    inline-size: 3px;
+    border-radius: 2px;
+    background: var(--line);
+    pointer-events: none;
+  }
+  .coach-scroll > i {
+    position: absolute;
+    inline-size: 100%;
+    border-radius: inherit;
+    background: var(--muted);
   }
   .coach .button--quiet {
     color: var(--ink);
@@ -2840,6 +2854,12 @@
     }
   }
   @container tour-card (width < 13rem) {
+    .coach .coach-copy {
+      gap: 4px;
+    }
+    .coach p {
+      line-height: 1.15;
+    }
     .coach .coach-footer .button {
       flex: 1 1 auto;
       font-size: var(--text-sm);
