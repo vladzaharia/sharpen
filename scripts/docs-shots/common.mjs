@@ -109,8 +109,10 @@ export async function settle(page) {
     // A constructable sheet: the page's CSP refuses an inline style tag.
     await page.evaluate(() => {
       const sheet = new CSSStyleSheet();
+      // Keep the default clock stroke in guide captures across page loads.
       sheet.replaceSync(
-        "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}",
+        "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" +
+          ".nr-seg{font-feature-settings:normal!important}",
       );
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     });

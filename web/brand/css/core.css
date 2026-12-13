@@ -174,11 +174,8 @@
   .sport-reading:empty {
     display: none;
   }
-  .sport-reading > .nr-seg {
-    color: var(--accent);
-  }
   .sport-reading .nr-seg small {
-    color: var(--muted);
+    color: light-dark(#101214, var(--muted));
   }
   /* Keep tabular digits, the colon and the period inside the centre column. */
   .sport-reading .nr-seg {
