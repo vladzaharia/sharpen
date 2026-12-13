@@ -20,4 +20,5 @@ if (!previous?.equals(contents)) await writeFile(destination, contents);
 await import("../web/site/build.mjs");
 // Guides import the same checked tarball through the memoized builder.
 await buildUi();
+if (process.argv.includes("--check-ui")) await import("./check-ui.mjs");
 await import("../web/docs/build.mjs");
