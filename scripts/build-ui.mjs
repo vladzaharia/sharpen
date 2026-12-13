@@ -38,7 +38,8 @@ function distributionStyles() {
         : `${scope} ${selector}`,
     );
   });
-  return sheet.toString();
+  // Keep the app's layer order private to the library.
+  return `@layer sharpen-ui {\n${sheet.toString()}}\n`;
 }
 
 async function compile(input) {
