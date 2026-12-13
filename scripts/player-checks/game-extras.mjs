@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
+import { dismissals, gameNotice } from "../game-notice-check.mjs";
 import {
   eventFixtures,
   guildId,
@@ -209,8 +210,162 @@ async function practiceEnd({ browser, origin, output }) {
   }
 }
 
+// The inline list starts below the fold on a small phone. A late or Out
+// player still needs every message, even while a dismissal is in flight.
+async function phoneNotices({ browser, origin, output }) {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 568 },
+    reducedMotion: "reduce",
+  });
+  const pending = Promise.withResolvers();
+  try {
+    await fixtureMedia(page);
+    await mockPlayer(page, origin);
+    const { data, home, game, notice } = match();
+    const older = data.hero.announcements[1];
+    const base = { guildId, csrf: "notice-csrf" };
+    await page.route(`${origin}/api/player?*`, (route) =>
+      route.fulfill({ json: { ...base, ...home } }),
+    );
+    await page.route(`${origin}/api/player/games/g1?*`, (route) =>
+      route.fulfill({ json: { ...base, ...data } }),
+    );
+    const writes = await dismissals(page, origin, base, async (route) => {
+      await pending.promise;
+      return route.fulfill({ json: { dismissed: true } });
+    });
+    const { region, dismiss, shows } = gameNotice(page);
+    const list = page.locator(".game-announcements");
+    const all = link(page, "All announcements");
+    const message = region.getByRole("status");
+    game.mine.late = true;
+    game.mine.runningLate = { at: now, minutes: 15 };
+    notice.text =
+      "Use the west entrance. The lobby doors are locked. The rink office moved us to room 4. Get your jersey from Sam before warmup. Leave bags in our room and take skates to the bench. The first line is on the ice at 9:10. If you need a ride back, meet Kim at the west gate.";
+    data.hero.announcements.push({ ...notice, id: "blank", text: "  " });
+    await page.goto(playerUrl(origin));
+    await all.waitFor();
+    await shows(notice.text);
+    await button(page, "15 minutes late").waitFor();
+    await page.screenshot({ path: `${output}/announcement-phone.png` });
+    await page.locator(".game-hero").click();
+    await page.keyboard.press("Escape");
+    await page
+      .locator(".player-page")
+      .evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const poll = page.waitForResponse(`${origin}/api/player?*`);
+    await page.clock.fastForward(21000);
+    await poll;
+    await shows(notice.text);
+    await page.locator(".player-page").evaluate((el) => el.scrollTo(0, 0));
+    await setTextScale(page, 200);
+    // The bottom nav wraps at this size. Measure after its ResizeObserver
+    // updates the space reserved for both rows.
+    await page.waitForFunction(
+      () =>
+        document.documentElement.style.getPropertyValue(
+          "--app-nav-clearance",
+        ) === `${document.querySelector(".app-nav").offsetHeight}px`,
+    );
+    await shows(notice.text);
+    assert.ok(await region.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    await page.screenshot({ path: `${output}/announcement-phone-zoom.png` });
+    assert.deepEqual(writes, []);
+    await dismiss.focus();
+    await page.keyboard.press("Shift+Tab");
+    assert.ok(await message.evaluate((el) => el === document.activeElement));
+    await page.keyboard.press("End");
+    await page.keyboard.press("Tab");
+    assert.ok(await dismiss.evaluate((el) => el.matches(":focus-visible")));
+    await page.keyboard.press("Enter");
+    await shows(older.text);
+    assert.ok(await message.evaluate((el) => el === document.activeElement));
+    await page.keyboard.press("Enter");
+    await shows(older.text);
+    const saved = page.waitForResponse("**/api/announcements/dismiss*");
+    pending.resolve();
+    await saved;
+    assert.deepEqual(writes, [
+      {
+        team: game.teamId,
+        gameId: game.id,
+        announcementId: notice.id,
+        expectedVersion: notice.version,
+      },
+    ]);
+    // A fresh authorized read knows the exact version dismissed. Home
+    // still lists that newest note while the next unread one stays up.
+    notice.dismissed = true;
+    Object.assign(game.mine, { status: "out", late: false, runningLate: null });
+    await page.reload();
+    await shows(older.text);
+    const out = page.getByRole("radio", { name: "Out", exact: true });
+    assert.ok(await out.isChecked());
+    await out.scrollIntoViewIfNeeded();
+    await list.getByText(notice.text).waitFor();
+    await page.screenshot({ path: `${output}/announcement-out.png` });
+    await all.click();
+    await list.getByText(older.text).waitFor();
+    await shows(older.text);
+    await Promise.all([
+      page.waitForResponse("**/api/announcements/dismiss*"),
+      dismiss.click(),
+    ]);
+    await region.waitFor({ state: "hidden" });
+    assert.deepEqual(await list.locator("p").allTextContents(), [
+      notice.text,
+      older.text,
+    ]);
+    assert.deepEqual(writes[1], {
+      team: game.teamId,
+      gameId: game.id,
+      announcementId: older.id,
+      expectedVersion: older.version,
+    });
+    older.dismissed = true;
+    await page.reload();
+    await list.getByText(older.text).waitFor();
+    assert.equal(await region.count(), 0);
+    // An edit is new even when its previous version was dismissed.
+    notice.version++;
+    notice.dismissed = false;
+    notice.text = "Meet at the east gate instead.";
+    await page.clock.fastForward(21000);
+    await shows(notice.text);
+    // A key press begun on this version cannot dismiss the next one.
+    await dismiss.focus();
+    await page.keyboard.down("Space");
+    notice.version++;
+    notice.text = "The east gate opens at 9.";
+    await page.clock.fastForward(21000);
+    await shows(notice.text);
+    await page.keyboard.up("Space");
+    await shows(notice.text);
+    await page.context().setOffline(true);
+    await dismiss.press("Enter");
+    await region.waitFor({ state: "hidden" });
+    assert.ok(
+      await page
+        .locator(".player-page")
+        .evaluate((el) => el === document.activeElement),
+    );
+    await list.getByText(notice.text).waitFor();
+    const online = page.waitForResponse(`${origin}/api/player/games/g1?*`);
+    await page.context().setOffline(false);
+    await page.clock.fastForward(21000);
+    await online;
+    await settle(page);
+    assert.equal(await region.count(), 0);
+    assert.equal(writes.length, 2);
+  } finally {
+    pending.resolve();
+    await page.context().close();
+  }
+}
+
 export default async function check({ browser, origin, output }) {
   await practiceEnd({ browser, origin, output });
+  await phoneNotices({ browser, origin, output });
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     timezoneId: "America/New_York",
@@ -295,6 +450,8 @@ export default async function check({ browser, origin, output }) {
     await page.goto(playerUrl(origin));
     await link(page, "All announcements").waitFor();
     const announcements = page.locator(".game-announcements");
+    const { region, shows } = gameNotice(page);
+    await shows(notice.text);
     const blue = row(page, "Post-game drinks · Blue Team");
     const purple = row(page, "Post-game drinks · Purple Team");
     const open = (where) => where.locator(".calendar-action button").click();
@@ -320,12 +477,14 @@ export default async function check({ browser, origin, output }) {
     await button(page, "Add note").click();
     const note = page.getByRole("textbox", { name: "Note" });
     await note.fill("I need to leave early.");
+    await region.waitFor({ state: "hidden" });
     notice.text = "Use the north entrance.";
     notice.version++;
     await page.clock.fastForward(21000);
     await announcements.getByText(notice.text).waitFor();
     assert.equal(await note.inputValue(), "I need to leave early.");
     await page.keyboard.press("Escape");
+    await shows(notice.text);
     await reply(blue, "Out");
     await reply(purple, "Maybe");
     assert.deepEqual(
@@ -349,6 +508,7 @@ export default async function check({ browser, origin, output }) {
       await page.locator(".pgame-visitor").textContent(),
       /Fri 12:30–1:45\s*AM EST/,
     );
+    await shows(notice.text);
     await shot("game");
     await button(page, "Running late").click();
     notice.text = "Meet in room 2.";
@@ -356,7 +516,9 @@ export default async function check({ browser, origin, output }) {
     await refresh();
     await announcements.getByText(notice.text).waitFor();
     await button(page, "15 minutes late").waitFor();
+    await region.waitFor({ state: "hidden" });
     await page.keyboard.press("Escape");
+    await shows(notice.text);
     await open(blue);
     gathering.myAnswerVersion++;
     gathering.myAnswer = "in";
@@ -477,7 +639,7 @@ export default async function check({ browser, origin, output }) {
     await page.getByText("This game is no longer available.").waitFor();
     assert.equal(
       await page
-        .locator(".game-announcements,.calendar-row,[role=dialog]")
+        .locator(".game-announcements,.game-notice,.calendar-row,[role=dialog]")
         .count(),
       0,
     );
@@ -491,7 +653,10 @@ export default async function check({ browser, origin, output }) {
     held = read.promise;
     await link(page, "All announcements").click();
     await page.locator(".player-loading").waitFor();
-    assert.equal(await announcements.count(), 0);
+    assert.equal(
+      await page.locator(".game-announcements,.game-notice").count(),
+      0,
+    );
     game.state = "scheduled";
     game.guest = { state: "accepted", seat: "goalie", position: null };
     data.whoIsIn.viewerIsSub = true;
@@ -502,7 +667,7 @@ export default async function check({ browser, origin, output }) {
     assert.equal(
       await page
         .locator(
-          ".game-announcements,.calendar-row,.pgame-published,.pgame-mine",
+          ".game-announcements,.game-notice,.calendar-row,.pgame-published,.pgame-mine",
         )
         .count(),
       0,
@@ -513,7 +678,10 @@ export default async function check({ browser, origin, output }) {
     await page.locator(".player-guest").waitFor();
     await purple.waitFor();
     assert.equal(await blue.count(), 0);
-    assert.equal(await announcements.count(), 0);
+    assert.equal(
+      await page.locator(".game-announcements,.game-notice").count(),
+      0,
+    );
   } finally {
     await context.close();
   }

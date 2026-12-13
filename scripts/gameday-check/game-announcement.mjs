@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { dismissals, gameNotice } from "../game-notice-check.mjs";
 
 const endpoint = "/api/gameday/bench/events";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
@@ -26,8 +27,22 @@ export async function run(h, size) {
   };
 
   async function device(by, personId, home) {
+    const dismissed = new Map();
     const t = await h.open(size, (s) => {
-      s.games = [game];
+      const red = { id: "t2", name: "Red Team", logo: null };
+      s.teams.push(red);
+      s.games = [
+        {
+          ...game,
+          get announcements() {
+            return game.announcements.map((note) => ({
+              ...note,
+              dismissed: dismissed.get(note.id) === note.version,
+            }));
+          },
+        },
+        h.game("g2", { teamId: red.id, team: red }),
+      ];
       s.viewer = {
         discordId: `20000000000000000${personId.slice(1)}`,
         personId,
@@ -35,6 +50,8 @@ export async function run(h, size) {
     });
     clients.push(t);
     const { page } = t;
+    t.dismissed = dismissed;
+    await page.clock.install({ time: h.now * 1000 });
     await page.route(`${h.origin}${endpoint}**`, async (route) => {
       const request = route.request();
       if (request.method() !== "POST") return route.fallback();
@@ -94,6 +111,11 @@ export async function run(h, size) {
   }
   const captain = await device("Sam Ortiz", "p1", true);
   const { page } = captain;
+  const notice = gameNotice(page);
+  const acknowledgements = await dismissals(page, h.origin, {
+    guildId: h.guildId,
+    csrf: captain.server.csrf,
+  });
   const first = "Use the west entrance. The lobby doors are locked.";
   await button(page, "Add announcement").click();
   const add = page.getByRole("dialog", { name: "Add announcement" });
@@ -110,14 +132,43 @@ export async function run(h, size) {
   await button(add, "Post").click();
   await add.waitFor({ state: "hidden" });
   await menu(page, first).waitFor();
+  await notice.shows(first);
+  assert.equal(await page.getByText("Announcement posted.").count(), 0);
   await h.shot(captain, "announcement-home");
+  // A team switch must hide private text without acknowledging it.
+  await button(page, "Team: Blue Team").click();
+  await page.getByRole("radio", { name: /Red Team/ }).click();
+  await page.getByText("Hawks", { exact: true }).waitFor();
+  assert.equal(await page.getByText(first, { exact: true }).count(), 0);
+  await button(page, "Team: Red Team").click();
+  await page.getByRole("radio", { name: /Blue Team/ }).click();
+  await notice.shows(first);
+  assert.deepEqual(acknowledgements, []);
+  const savedNotice = page.waitForResponse("**/api/announcements/dismiss*");
+  await notice.dismiss.click();
+  await savedNotice;
+  await notice.region.waitFor({ state: "hidden" });
+  const original = game.announcements[0];
+  assert.deepEqual(acknowledgements, [
+    {
+      team: game.teamId,
+      gameId: game.id,
+      announcementId: original.id,
+      expectedVersion: original.version,
+    },
+  ]);
+  captain.dismissed.set(original.id, original.version);
+  await menu(page, first).waitFor();
   const alternate = await device("Kim Lee", "p2", false);
   const other = alternate.page;
   const section = other.locator(".game-announcements");
   await section.getByText("Sam Ortiz").waitFor();
   assert.ok(!(await section.textContent()).includes(game.note));
   await other.getByText(game.note).waitFor();
+  const otherNotice = gameNotice(other);
+  await otherNotice.shows(first);
   const old = await edit(other, first);
+  await otherNotice.region.waitFor({ state: "hidden" });
   const draft = "Use the west entrance. Locker room 4.";
   const altText = old.getByLabel("Visible to Blue Team members");
   await altText.fill(draft);
@@ -126,6 +177,7 @@ export async function run(h, size) {
   await mine.getByRole("textbox").fill(newer);
   await button(mine, "Save changes").click();
   await mine.waitFor({ state: "hidden" });
+  await notice.shows(newer);
   await button(old, "Save changes").click();
   await old.getByText("This announcement changed.").waitFor();
   await old.getByText(newer, { exact: true }).waitFor();
@@ -136,6 +188,7 @@ export async function run(h, size) {
   assert.equal(posts.at(-1).expectedVersion, 2);
   await section.getByText("Kim Lee").waitFor();
   await menu(other, draft).waitFor();
+  await otherNotice.shows(draft);
 
   // Lose the receipt once. The retry must keep the UUID.
   alternate.drop = true;
@@ -153,10 +206,12 @@ export async function run(h, size) {
     second,
     draft,
   ]);
+  await otherNotice.shows(second);
   await h.shot(alternate, "announcement-details");
   await page.reload();
   await page.getByRole("link", { name: "All announcements" }).waitFor();
   assert.equal(await page.locator(".game-announcement").count(), 1);
+  await notice.shows(second);
   const stale = await edit(page, second);
   await stale.getByRole("textbox").fill("Stale draft");
   await menu(other, second).click();
@@ -164,12 +219,25 @@ export async function run(h, size) {
   const remove = other.getByRole("dialog", { name: "Remove announcement?" });
   await button(remove, "Remove").click();
   await remove.waitFor({ state: "hidden" });
+  await otherNotice.shows(draft);
+  // The alternate dismissed this version on another device. A same-revision
+  // poll must clear the popover while preserving the editable row.
+  const current = game.announcements[0];
+  alternate.dismissed.set(current.id, current.version);
+  const [poll] = await Promise.all([
+    other.waitForResponse(`${h.origin}/api/gameday/game?*`),
+    alternate.advance(11000),
+  ]);
+  assert.equal((await poll.json()).unchanged, true);
+  await otherNotice.region.waitFor({ state: "hidden" });
+  await menu(other, draft).waitFor();
   await button(stale, "Save changes").click();
   await stale.getByText("This announcement was removed.").waitFor();
   assert.ok(await button(stale, "Save changes").isDisabled());
   assert.equal(await stale.getByRole("textbox").inputValue(), "Stale draft");
   await h.shot(captain, "announcement-removed");
   await page.keyboard.press("Escape");
+  await notice.shows(draft);
   assert.deepEqual(
     game.announcements.map((n) => n.text),
     [draft],
@@ -190,10 +258,7 @@ export async function run(h, size) {
   await more.getByRole("textbox").fill("Use the west stairs.");
   await button(more, "Post").click();
   await more.waitFor({ state: "hidden" });
-  await other
-    .locator(".toast--success")
-    .getByText("Announcement posted.")
-    .waitFor();
+  await otherNotice.shows("Use the west stairs.");
   await button(other, "Add announcement").click();
   await more.getByRole("textbox").fill("Must be refused");
   alternate.revoked = true;
@@ -207,6 +272,7 @@ export async function run(h, size) {
   await section.waitFor({ state: "hidden" });
   await more.waitFor({ state: "hidden" });
   assert.equal(await button(other, "Add announcement").count(), 0);
+  assert.equal(await other.locator(".game-notice").count(), 0);
   assert.equal(
     await other.locator(".toast--success").count(),
     0,
