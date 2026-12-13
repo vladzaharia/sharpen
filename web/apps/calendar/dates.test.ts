@@ -109,9 +109,9 @@ it("shows an overnight end and the traveller's day, suppressing matching clocks"
     "11:35 PM – Wed 12:55 AM PT",
   );
   expect(label.visitor?.replaceAll("\u00a0", " ")).toBe("Wed 2:35–3:55 AM EST");
-  expect(
-    calendarTime({ ...trip, deviceZone: "America/Tijuana" }).visitor,
-  ).toBe(null);
+  expect(calendarTime({ ...trip, deviceZone: "America/Tijuana" }).visitor).toBe(
+    null,
+  );
 });
 
 it("distinguishes both occurrences of a repeated hour even for a traveller starting at the same offset", () => {
