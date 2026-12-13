@@ -291,7 +291,8 @@ export type Actions = {
       /** A team's id, or "custom" for Other / Independent. */
       teamId?: string;
       customTeam?: string;
-      hollow: string | null;
+      expectedMemberships: { id: string; numeral: string }[];
+      hollow?: string | null;
     };
     result: { saved: true };
   };
