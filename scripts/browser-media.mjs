@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import {
-  APP_MARK_ACCENTS,
+  APP_DEFAULT_ACCENTS,
   APP_NAMES,
   APP_THEME,
   interfaceMarkPath,
@@ -315,7 +315,7 @@ export async function assertAppHeader(page, team) {
     await header.evaluate((node) =>
       getComputedStyle(node).getPropertyValue("--primary").trim(),
     ),
-    APP_MARK_ACCENTS[app].snow,
+    APP_DEFAULT_ACCENTS[app],
     "Primary controls use the current product color by default",
   );
   assert.ok(
