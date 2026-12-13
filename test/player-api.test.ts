@@ -324,6 +324,21 @@ describe("Player API reads", () => {
     expect(stranger.phoneSource).toBeNull();
   });
 
+  it("keeps the preceding night until the scheduled game ends", async () => {
+    await seed();
+    const start = la("2026-12-14", "23:30");
+    const id = await addGame(start);
+    await addGame(start, "t2", { status: "cancelled" });
+    const calendar = (now: number) =>
+      read("schedule", now, undefined, {
+        types: "game",
+      }) as Promise<PlayerSchedule>;
+    expect((await calendar(start + 3599)).items).toMatchObject([
+      { game: { id, state: "started" } },
+    ]);
+    expect((await calendar(start + 3600)).items).toEqual([]);
+  });
+
   it("lists only granted calendar teams and suppresses team reads while off", async () => {
     await seed();
     const now = la("2026-12-14", "07:00");
