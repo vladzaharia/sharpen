@@ -183,6 +183,38 @@ describe("sign-in from the installed apps", () => {
     ).toBe(303);
   });
 
+  it("isolates approvals from servers and other session directories", async () => {
+    const key = "cd".repeat(32);
+    const right = signIns(bindings, key);
+    await right.saveNativeApproval(key, "original");
+    for (const other of [
+      bindings.WORKSHOPS.getByName(guildId),
+      signIns(bindings, "ab".repeat(32)),
+    ]) {
+      await runInDurableObject(other, (instance, state) => {
+        const signInTables = () =>
+          state.storage.sql
+            .exec("SELECT name FROM sqlite_master WHERE name='sign_ins'")
+            .toArray();
+        const before = signInTables();
+        expect(() => instance.saveNativeApproval(key, "replacement")).toThrow(
+          "Unknown action",
+        );
+        expect(() => instance.takeNativeApproval(key)).toThrow(
+          "Unknown action",
+        );
+        expect(signInTables()).toEqual(before);
+      });
+    }
+    await runInDurableObject(right, (instance) => {
+      expect(() => instance.saveNativeApproval("cd", "malformed")).toThrow(
+        "Unknown action",
+      );
+    });
+    await expect(right.takeNativeApproval(key)).resolves.toBe("original");
+    await expect(right.takeNativeApproval(key)).resolves.toBeFalsy();
+  });
+
   it("redeems a sealed approval once across concurrent exchanges and restarts", async () => {
     const { fields, proof } = await approve("rally");
     const directory = signIns(bindings, proof.row);

@@ -1,6 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
-import { guildActor, guildDetails, type ServerList, SignIns } from "./auth";
+import {
+  guildActor,
+  guildDetails,
+  type ServerList,
+  SignIns,
+  sessionDirectory,
+} from "./auth";
 import {
   botChannelPermissions,
   type ChannelOverwrite,
@@ -7735,11 +7741,21 @@ export class Workshop extends DurableObject<Env> {
   async sessionRevoked(key: string) {
     return new SignIns(this.ctx.storage.sql).revoked(key);
   }
+  // Reject a misrouted approval before even creating the sign-in table
+  // in a server or another session directory.
+  private nativeDirectory(key: string) {
+    if (
+      !/^[0-9a-f]{64}$/.test(key) ||
+      this.ctx.id.name !== sessionDirectory(key)
+    )
+      throw new InputError("Unknown action.");
+    return new SignIns(this.ctx.storage.sql);
+  }
   saveNativeApproval(key: string, sealed: string) {
-    new SignIns(this.ctx.storage.sql).saveNative(key, sealed);
+    this.nativeDirectory(key).saveNative(key, sealed);
   }
   takeNativeApproval(key: string) {
-    return new SignIns(this.ctx.storage.sql).takeNative(key);
+    return this.nativeDirectory(key).takeNative(key);
   }
   claimSignInHandoff(key: string, expires: number) {
     return new SignIns(this.ctx.storage.sql).claimHandoff(key, expires);

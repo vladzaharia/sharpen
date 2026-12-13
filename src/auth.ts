@@ -322,8 +322,10 @@ export class SignIns {
 }
 // Every record is keyed by one session, so the directory is sharded by the
 // session key's first byte: no single object sees every request.
+export const sessionDirectory = (key: string) =>
+  `session-directory:${key.slice(0, 2)}`;
 export const signIns = (env: Env, key: string) =>
-  env.WORKSHOPS.getByName(`session-directory:${key.slice(0, 2)}`);
+  env.WORKSHOPS.getByName(sessionDirectory(key));
 // Sessions this isolate saw as not revoked, briefly: a sign-out elsewhere
 // takes effect here within NOT_REVOKED_MS, and at once in this isolate.
 const NOT_REVOKED_MS = 10_000;
