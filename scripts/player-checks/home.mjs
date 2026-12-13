@@ -140,7 +140,10 @@ export default async function ({ browser, origin, output }) {
     );
     const view = async (state) => {
       await page.goto(playerUrl(origin));
-      await page.locator(".player-place").getByText(person.name).waitFor();
+      await page
+        .locator(".player-place")
+        .getByText(hero.lineup ? "Goalie" : person.name)
+        .waitFor();
       await settle(page);
       await noOverflow(page, `goalie ${state} ${width}`);
       await page.screenshot({
@@ -154,13 +157,26 @@ export default async function ({ browser, origin, output }) {
       0,
       "no empty line for the starting goalie",
     );
-    await page.getByText(hero.game.spot, { exact: true }).waitFor();
-    await page.getByRole("heading", { name: "Activity" }).waitFor();
+    await page
+      .locator(".player-place")
+      .getByText("Starter", { exact: true })
+      .waitFor();
+    await page.getByRole("heading", { name: "Coming up" }).waitFor();
 
     hero.game.duties = ["beer"];
     await view("duty");
-    await line.getByRole("heading", { name: "Duties" }).waitFor();
-    await assertDuty(line, "beer", "beer");
+    const duties = page.locator(".player-duties");
+    await duties.getByRole("heading", { name: "Duties" }).waitFor();
+    await assertDuty(duties, "beer", "beer");
+    const passed = actionDone(
+      page,
+      (a) =>
+        a.action === "cant-do-it" &&
+        a.duty === "beer" &&
+        a.gameId === hero.game.id,
+    );
+    await duties.getByRole("button", { name: "Can't do it" }).click();
+    await passed;
 
     hero.game.duties = [];
     hero.game.mine.status = "out";
@@ -437,7 +453,7 @@ export default async function ({ browser, origin, output }) {
       document.documentElement.style.fontSize = "200%";
     });
     for (const [duty, icon] of Object.entries(marks))
-      await assertDuty(page.locator(".player-lineup"), duty, icon);
+      await assertDuty(page.locator(".player-duties"), duty, icon);
     await noOverflow(page, "enlarged duties");
     await context.close();
   }
@@ -465,13 +481,13 @@ export default async function ({ browser, origin, output }) {
         .getByText(/3 points/)
         .first()
         .waitFor();
-      await page.getByRole("link", { name: /Game stats/ }).waitFor();
+      await page.getByRole("link", { name: "Game details" }).waitFor();
     });
     await check("week", 390, async (page) => {
       await page.getByText("2 goals, 1 assist").waitFor();
     });
     await check("quiet-ice", 390, async (page) => {
-      await page.getByRole("heading", { name: "Activity" }).waitFor();
+      await page.getByRole("heading", { name: "Coming up" }).waitFor();
       await page.locator(".player-more-link").waitFor();
     });
     await check("day", 1440, async (page) => {
@@ -599,11 +615,17 @@ export default async function ({ browser, origin, output }) {
   }, "home");
   await page.getByText("Locker room 3").waitFor();
   // The line card: my spot with teammates, the goalie, the duty summary, both crests.
-  await page.locator(".player-place").getByText("Line 2 · Left wing").waitFor();
+  await page.locator(".player-place").getByText("Line 2").waitFor();
+  await page.locator(".player-place").getByText("Left wing").waitFor();
+  await page
+    .locator('.player-place .line-diagram [data-place="LW"][data-active]')
+    .waitFor();
+  await page.locator(".player-lineup").getByText("Center").waitFor();
+  await page.locator(".player-lineup").getByText("Right wing").waitFor();
   await page.locator(".player-lineup").getByText("In goal").waitFor();
   await page.locator(".player-lineup").getByText("Remy Boucher").waitFor();
-  await page.getByText("All duties covered.").first().waitFor();
-  await assertDuty(page.locator(".player-lineup"), "beer", "beer");
+  await page.getByText("2 of 2 covered").first().waitFor();
+  await assertDuty(page.locator(".player-duties"), "beer", "beer");
   assert.ok((await page.locator("img.crest--logo").count()) >= 2);
 
   // The urgent rows mark exactly what waits on my answer: the sub ask, the moved game, the unanswered game.

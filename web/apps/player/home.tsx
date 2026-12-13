@@ -1,8 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, ChartNoAxesColumn } from "lucide-react";
-import { GAME_STATS, NO_GOALIE } from "../../../src/copy";
-import { JerseyDisc, motionClass, useChangeMotion } from "../../brand";
+import { ArrowRight, ChevronRight } from "lucide-react";
+import { NO_GOALIE } from "../../../src/copy";
+import {
+  JerseyDisc,
+  motionClass,
+  rinkPositionForSlot,
+  useChangeMotion,
+} from "../../brand";
+import { rinkPositionName } from "../../brand/rink";
 import { playerPaths } from "../../routes";
 import { Badge, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -19,7 +25,6 @@ import { MatchContent, Matchup, PlayerPlace } from "./matchup";
 import { NoGames } from "./no-games";
 import {
   ClashLine,
-  DutyLine,
   GameAnswer,
   GameClock,
   GameStatusBadge,
@@ -28,9 +33,11 @@ import {
   LateControl,
   myLineWords,
   OfferRows,
+  PlayerDuties,
   PlayerLoading,
   playerSearch,
   plural,
+  profileTeams,
   Reconfirm,
   StreamRow,
   SubReply,
@@ -46,9 +53,7 @@ type Lineup = NonNullable<Hero["lineup"]>;
 function dutyFact(row: Hero["game"]) {
   const count = row.dutyCount;
   if (!count || count.total === 0) return null;
-  return count.covered >= count.total
-    ? "All duties covered."
-    : `${plural(count.covered, "duty", "duties")} covered of ${count.total}.`;
+  return `${count.covered} of ${count.total} covered`;
 }
 
 function GameLink({ row }: { row: Hero["game"] }) {
@@ -58,7 +63,7 @@ function GameLink({ row }: { row: Hero["game"] }) {
       origin="home"
       gameId={row.id}
     >
-      Open game <ArrowUpRight size={17} aria-hidden />
+      Game details <ArrowRight size={17} aria-hidden />
     </GameDetailsLink>
   );
 }
@@ -113,7 +118,14 @@ function IceCard({ hero }: { hero: Hero }) {
                 {skaters.max
                   ? `${skaters.in} of ${skaters.max} skaters`
                   : plural(skaters.in, "skater")}
-                {noGoalie && <Badge tone="warning">{NO_GOALIE}</Badge>}
+                {noGoalie ? (
+                  <Badge tone="warning">{NO_GOALIE}</Badge>
+                ) : (
+                  counts &&
+                  counts.goalies.in > 0 && (
+                    <span>· {plural(counts.goalies.in, "goalie")}</span>
+                  )
+                )}
               </>
             ) : null)}
         </p>
@@ -156,40 +168,55 @@ function LinePlayer({
 }
 
 function lineupDetails(hero: Hero, viewer: string | null | undefined) {
-  const { game: row, lineup } = hero;
-  const duties = dutyFact(row);
-  const goalie = lineup?.goalie?.personId === viewer ? null : lineup?.goalie;
-  const hasLine = !!lineup?.mates.length || !!goalie;
-  if (!hasLine && !row.duties.length && !duties) return null;
+  const { lineup } = hero;
+  if (!lineup) return null;
+  const goalie =
+    lineup.goalie?.personId === viewer || lineup.label === "G1"
+      ? null
+      : lineup.goalie;
+  if (!lineup.mates.length && !goalie) return null;
   return (
     <section className="player-lineup">
-      <h2>{hasLine ? "Your line" : "Duties"}</h2>
+      <h2>
+        {!lineup.mates.length
+          ? "Lineup"
+          : lineup.label.startsWith("D")
+            ? "Your pair"
+            : "Your line"}
+      </h2>
       <ul className="player-rows">
-        {lineup?.mates.map((mate) => (
-          <LinePlayer
-            key={mate.personId}
-            player={mate}
-            position={mate.position}
-          />
-        ))}
+        {lineup.mates.map((mate) => {
+          const role = mate.slot && rinkPositionForSlot(mate.slot);
+          const position = role
+            ? rinkPositionName(role)
+            : ((
+                {
+                  C: "Center",
+                  W: "Wing",
+                  D: "Defense",
+                  LW: "Left wing",
+                  RW: "Right wing",
+                } as Record<string, string>
+              )[mate.position] ?? mate.position);
+          return (
+            <LinePlayer key={mate.personId} player={mate} position={position} />
+          );
+        })}
         {goalie && <LinePlayer goalie player={goalie} position="In goal" />}
-        {row.duties.map((duty) => (
-          <li key={duty} className="player-lineup__row">
-            <DutyLine duty={duty} />
-          </li>
-        ))}
       </ul>
-      {duties && <p className="player-note">{duties}</p>}
     </section>
   );
 }
 
 function FinalCard({ row }: { row: Hero["game"] }) {
   const me = usePlayerIdentity();
-  const line = row.myLine ?? null;
+  const line = row.guest ? null : (row.myLine ?? null);
   const words = myLineWords(line);
-  const mvp = row.result?.mvp ?? null;
-  const numeral = me.data?.numeral;
+  const mvp = row.guest ? null : (row.result?.mvp ?? null);
+  const numeral =
+    me.data &&
+    (profileTeams(me.data).find((team) => team.id === row.teamId)?.numeral ||
+      me.data.numeral);
   const points =
     line && !line.goalie && line.points > 0
       ? plural(line.points, "point")
@@ -227,13 +254,7 @@ function FinalCard({ row }: { row: Hero["game"] }) {
             <b>{points}.</b>
           </p>
         ) : null}
-        <GameDetailsLink
-          className="button button--ink"
-          origin="home"
-          gameId={row.id}
-        >
-          <ChartNoAxesColumn size={17} aria-hidden /> {GAME_STATS}
-        </GameDetailsLink>
+        <GameLink row={row} />
       </div>
       <GameStatusBadge row={row} />
     </div>
@@ -274,12 +295,27 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
   const rest = acts.filter((item) => item.actBy === null);
   const offers = data.sharpening;
   const last = hero?.stage === "final" ? null : data.lastGame;
-  const hasStream = acts.length > 0 || offers.length > 0 || !!last;
+  const coming = acts.length > 0 || offers.length > 0;
+  const hasStream = coming || !!last;
   const me = usePlayerIdentity();
   const line =
     hero && hero.stage !== "final" && !hero.game.guest
       ? lineupDetails(hero, me.data?.personId)
       : null;
+  const duties =
+    hero &&
+    hero.stage !== "final" &&
+    !hero.game.guest &&
+    (hero.game.duties.length > 0 || dutyFact(hero.game)) ? (
+      <PlayerDuties
+        row={hero.game}
+        assignments={hero.game.duties.map((duty) => ({
+          duty,
+          mayPass: hero.stage !== "started",
+        }))}
+        summary={dutyFact(hero.game)}
+      />
+    ) : null;
   const rows = (items: StreamItem[]) =>
     items.map((item) => (
       <StreamRow
@@ -290,27 +326,37 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
       />
     ));
   if (!row && !hasStream) return <NoGames teams={data.teams} />;
-  const activity = hasStream && (
+  const activity = coming && (
     <section className="player-home__stream">
       <div className="player-stream-heading">
-        <h2>Activity</h2>
+        <h2>Coming up</h2>
         <Link
           className="button button--quiet player-more-link"
           to={playerPaths.schedule}
           search={playerSearch(guild)}
         >
-          Schedule <ArrowUpRight aria-hidden size={17} />
+          Schedule <ChevronRight aria-hidden size={17} />
         </Link>
       </div>
-      <ul className="player-rows" aria-label="Activity">
+      <ul className="player-rows" aria-label="Coming up">
         {rows(urgent)}
         <OfferRows offers={offers} now={now} timeZone={data.timeZone} />
         {rows(rest)}
-        {last && <LastGameRow row={last} now={now} />}
       </ul>
     </section>
   );
-  if (!row) return <div className="player-home__side">{activity}</div>;
+  const side = (duties || hasStream) && (
+    <div className="player-home__side">
+      {duties}
+      {activity}
+      {last && (
+        <ul className="player-rows player-home__recent">
+          <LastGameRow row={last} now={now} />
+        </ul>
+      )}
+    </div>
+  );
+  if (!row) return side;
   return (
     <div className="player-home">
       <div className="player-hero">
@@ -321,36 +367,30 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
           jersey={hero?.jersey}
         />
       </div>
-      <MatchContent personal={!!hero && !row.guest}>
-        <div className="player-columns player-home__decisions">
-          {hero ? (
-            hero.stage === "final" ? (
-              <FinalCard row={row} />
-            ) : (
-              <IceCard hero={hero} key={row.id} />
-            )
+      <MatchContent
+        className="player-home__decisions"
+        personal={!!hero && !row.guest}
+      >
+        {hero ? (
+          hero.stage === "final" ? (
+            <FinalCard row={row} />
           ) : (
-            featured && (
-              <section className="player-ice">
-                <SubReply row={row} ask={featured.ask} />
-                <GameLink row={row} />
-              </section>
-            )
-          )}
-          {hero && featured ? (
-            <ul className="player-rows player-home__side">
-              {rows([featured])}
-            </ul>
-          ) : (
-            (line ?? activity)
-          )}
-        </div>
-        {hero && (featured || line) && (
-          <div className="player-columns player-home__next">
-            {featured && line}
-            {activity}
-          </div>
+            <IceCard hero={hero} key={row.id} />
+          )
+        ) : (
+          featured && (
+            <section className="player-ice">
+              <SubReply row={row} ask={featured.ask} />
+              <GameLink row={row} />
+            </section>
+          )
         )}
+        {hero && featured && (
+          <ul className="player-rows player-home__invitation">
+            {rows([featured])}
+          </ul>
+        )}
+        {line}
         {!hasStream && hero?.stage === "far" && (
           <Link
             className="button button--secondary"
@@ -360,6 +400,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
             View schedule
           </Link>
         )}
+        {side}
       </MatchContent>
     </div>
   );

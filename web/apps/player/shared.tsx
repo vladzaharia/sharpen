@@ -376,6 +376,71 @@ export function DutyLine({
   );
 }
 
+/** An assigned player can pass the same duty on Home or Game details. */
+export function PlayerDuties({
+  row,
+  assignments,
+  heading = "Duties",
+  summary,
+}: {
+  row: PlayerGameRow;
+  assignments: readonly {
+    duty: string;
+    mayPass: boolean;
+    holder?: string | null;
+    mine?: boolean;
+  }[];
+  heading?: string;
+  summary?: string | null;
+}) {
+  const { busy, write } = useWrite();
+  const started = useGameStarted(row);
+  if (row.guest || !(assignments.length || summary)) return null;
+  return (
+    <section className="player-duties">
+      <header>
+        <h2>{heading}</h2>
+        {summary && <span className="player-note">{summary}</span>}
+      </header>
+      {assignments.map(({ duty, mayPass, holder, mine }) => {
+        const label = knownDuty(duty) ? DUTY_NAMES[duty] : duty;
+        return (
+          <div className="pgame-duty" key={duty}>
+            {mine === false ? (
+              <>
+                <span>{label}</span>
+                <span className="player-note">{holder || "Unassigned"}</span>
+              </>
+            ) : (
+              <DutyLine duty={duty} as="span" />
+            )}
+            {mine !== false &&
+              mayPass &&
+              row.state === "scheduled" &&
+              !started && (
+                <Button
+                  aria-label={
+                    assignments.length > 1 ? `Can't do it, ${label}` : undefined
+                  }
+                  disabled={busy !== null}
+                  onClick={async () => {
+                    const outcome = await write(duty, "cant-do-it", {
+                      gameId: row.id,
+                      duty,
+                    });
+                    if (outcome.ok) outcome.notify(`${label} passed.`);
+                  }}
+                >
+                  Can't do it
+                </Button>
+              )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 /* Teams. */
 
 export const ownTeam = (row: PlayerGameRow): CrestTeam => ({
@@ -676,7 +741,7 @@ export function LateControl({
     <>
       <Button
         className="player-late"
-        variant={set ? "secondary" : "ink"}
+        variant="secondary"
         data-late={set || undefined}
         disabled={busy}
         aria-haspopup="dialog"
@@ -875,6 +940,7 @@ export function needsAnswer(
 
 export function Row({
   day,
+  leading,
   rail,
   muted,
   children,
@@ -882,6 +948,7 @@ export function Row({
   className = "",
 }: {
   day?: { startsAt: number; timeZone: string; now?: number } | null;
+  leading?: ReactNode;
   rail?: boolean;
   muted?: boolean;
   children: ReactNode;
@@ -902,7 +969,7 @@ export function Row({
           }
         />
       ) : (
-        <span />
+        (leading ?? <span />)
       )}
       <div className="player-row__body">{children}</div>
       {action ? <div className="player-row__action">{action}</div> : null}
@@ -951,6 +1018,7 @@ export function GameFacts({
 }) {
   return (
     <p className="player-facts">
+      <Fact>{dateShort(row.startsAt, row.timeZone)}</Fact>
       <Fact>
         <b>{clock(row.startsAt, row.timeZone)}</b>
         {row.previousStartsAt ? (
@@ -1034,21 +1102,19 @@ export function AnswerChip({ row }: { row: PlayerGameRow }) {
   );
 }
 
-/** A game of mine as a stream row: what needs me first, then the quiet kinds. */
-export function GameStreamRow({
-  row,
-  now,
-  title,
-}: {
-  row: PlayerGameRow;
-  now?: number;
-  title?: string;
-}) {
+/** The matchup, day and place lead to the game. The answer remains a separate target. */
+function GameStreamRow({ row }: { row: PlayerGameRow }) {
   const unanswered = !row.guest && !row.mine && row.state === "scheduled";
   const reconfirm = row.reconfirm;
   return (
     <Row
-      day={{ ...row, now }}
+      leading={
+        <Crest
+          team={row.kind === "practice" ? ownTeam(row) : opponentTeam(row)}
+          size={32}
+          decorative
+        />
+      }
       rail={needsAnswer(row)}
       action={
         !row.guest && !unanswered && !reconfirm && row.state === "scheduled" ? (
@@ -1057,10 +1123,11 @@ export function GameStreamRow({
       }
     >
       <GameStatusBadge row={row} />
-      {title ? <p className="player-row__title">{title}</p> : null}
       <WaitlistLine row={row} />
-      <TeamsLine row={row} origin="home" />
-      <GameFacts row={row} />
+      <GameDetailsLink className="player-fixture" origin="home" gameId={row.id}>
+        <b>{matchupName(row.teamName, row)}</b>
+        <GameFacts row={row} />
+      </GameDetailsLink>
       {row.duties.map((duty) => (
         <DutyLine className="player-row__note" duty={duty} key={duty} />
       ))}
@@ -1769,7 +1836,7 @@ export function StreamRow({
     case "time-changed":
     case "unanswered":
     case "game":
-      return <GameStreamRow row={item.game} now={now} />;
+      return <GameStreamRow row={item.game} />;
     case "ice":
       return (
         <IceStreamRow session={item.session} now={now} timeZone={timeZone} />
