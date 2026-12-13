@@ -2,13 +2,14 @@
 // Requires ffmpeg, ffprobe and Playwright's Chromium. No external assets.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { ink, source } from "./activity-reel/arena.mjs";
+import { checkVideo } from "./activity-reel/check-video.mjs";
 import { draw, fps, frames } from "./activity-reel/reel-src.js";
 
 const {
@@ -108,43 +109,7 @@ async function encode(name, w, h, quality) {
     ],
     { stdio: "inherit" },
   );
-  const { streams, format } = JSON.parse(
-    execFileSync(
-      "ffprobe",
-      [
-        "-v",
-        "error",
-        "-count_frames",
-        "-show_entries",
-        "stream=codec_name,codec_type,width,height,pix_fmt,color_space,color_primaries,color_transfer,color_range,avg_frame_rate,nb_read_frames:format=duration,size",
-        "-of",
-        "json",
-        file,
-      ],
-      { encoding: "utf8" },
-    ),
-  );
-  assert.equal(streams.length, 1, "The reel must be silent");
-  const [video] = streams;
-  assert.equal(video.codec_name, "h264");
-  assert.equal(video.codec_type, "video");
-  assert.equal(video.width, w);
-  assert.equal(video.height, h);
-  assert.equal(video.pix_fmt, "yuv420p");
-  assert.equal(video.color_range, "tv");
-  for (const key of ["color_space", "color_primaries", "color_transfer"])
-    assert.equal(video[key], "bt709");
-  assert.equal(video.avg_frame_rate, `${fps}/1`);
-  assert.equal(Number(video.nb_read_frames), frames);
-  assert.equal(Number(format.duration), frames / fps);
-  assert.ok(Number(format.duration) < 10);
-  const mp4 = await readFile(file);
-  assert.ok(
-    mp4.indexOf("moov") > 0 && mp4.indexOf("moov") < mp4.indexOf("mdat"),
-    "Metadata must lead the stream",
-  );
-  if (w === 640)
-    assert.ok(mp4.length < 1_000_000, "Preview must fit Discord's 1 MB limit");
+  const format = await checkVideo(file, w, h);
   const output = path.join(destination, name);
   await copyFile(file, output);
   console.log(

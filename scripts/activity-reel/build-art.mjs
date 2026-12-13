@@ -88,7 +88,7 @@ export const STILLS = {
   },
 };
 
-function svg({ width, height, frame, title, description, draw }) {
+export function svg({ width, height, frame, title, description, draw }) {
   const scene = draw();
   const fonts = [
     ["Archivo", "archivo", "font-weight:100 900;font-stretch:62% 125%;"],
