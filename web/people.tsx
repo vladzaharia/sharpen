@@ -27,6 +27,7 @@ import {
   toast,
   when,
 } from "./ui";
+import { useDraftPage } from "./use-current-page";
 import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
 
@@ -57,6 +58,7 @@ export function People() {
   const q = (search.q ?? "").slice(0, 100).trim();
   const start = Number(search.offset);
   const offset = Number.isSafeInteger(start) && start > 0 ? start : 0;
+  const { markInput, isDraftCurrent } = useDraftPage();
   const [draft, setDraft] = useState({ q, text: q });
   // History can change the search while this input is mounted.
   if (draft.q !== q) {
@@ -75,8 +77,9 @@ export function People() {
     people && !typing && !query.isError && !mismatch ? query.data : undefined;
   // Commit both filters together, including a segment change during typing.
   useEffect(() => {
-    if (!typing) return;
+    if (!typing || !isDraftCurrent()) return;
     const timer = setTimeout(() => {
+      if (!isDraftCurrent()) return;
       void navigate({
         to: "/profiles",
         search: scopedSearch(search, guild, filters(term, registered)),
@@ -84,7 +87,7 @@ export function People() {
       });
     }, 250);
     return () => clearTimeout(timer);
-  }, [term, typing, registered, guild, navigate, search]);
+  }, [term, typing, registered, guild, navigate, search, isDraftCurrent]);
   function apply(text: string, onlyRegistered: boolean) {
     setDraft({ q, text });
     void navigate({
@@ -102,7 +105,10 @@ export function People() {
         tour="office-people"
         search={{
           value: draft.text,
-          onChange: (value) => setDraft({ q, text: value.slice(0, 100) }),
+          onChange: (value) => {
+            markInput();
+            setDraft({ q, text: value.slice(0, 100) });
+          },
           placeholder: "Name, number, or team",
         }}
         segment={{
