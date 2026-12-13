@@ -1,6 +1,6 @@
 import type { PlayerTeam, TeamEvent } from "../player/views";
 import { gameAnnouncements } from "./announcements";
-import { eventAnswerCounts, eventAnswerOf } from "./event-answers";
+import { eventsWithAnswers } from "./event-answers";
 import {
   type TeamEvent as EventRecord,
   gameEvents,
@@ -17,34 +17,36 @@ type Viewer = {
 };
 
 /** Project only the viewer's own answer, plus totals for the current roster. */
-function playerEvent(
+function playerEvents(
   sql: Sql,
-  event: EventRecord,
-  teamName: string,
+  events: EventRecord[],
+  teams: Map<string, string>,
   viewer: Viewer,
-): TeamEvent {
-  const mine = viewer.personId
-    ? eventAnswerOf(sql, event.id, viewer.personId)
-    : null;
-  return {
-    id: event.id,
-    teamId: event.teamId,
-    teamName,
-    timeZone: viewer.zone,
-    gameId: event.gameId,
-    game: event.game,
-    title: event.title,
-    startsAt: event.startsAt,
-    endsAt: event.endsAt,
-    place: event.place,
-    note: event.note,
-    cancelled: event.cancelled,
-    myAnswer: mine?.status ?? null,
-    myAnswerVersion: mine?.version ?? null,
-    canAnswer:
-      !!viewer.personId && !event.cancelled && viewer.now < event.endsAt,
-    counts: eventAnswerCounts(sql, event.id),
-  };
+): TeamEvent[] {
+  return eventsWithAnswers(sql, events, viewer.personId).map(
+    ({ event, counts, answers }) => {
+      const mine = answers.find((a) => a.personId === viewer.personId);
+      return {
+        id: event.id,
+        teamId: event.teamId,
+        teamName: teams.get(event.teamId),
+        timeZone: viewer.zone,
+        gameId: event.gameId,
+        game: event.game,
+        title: event.title,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        place: event.place,
+        note: event.note,
+        cancelled: event.cancelled,
+        myAnswer: mine?.status ?? null,
+        myAnswerVersion: mine?.version ?? null,
+        canAnswer:
+          !!viewer.personId && !event.cancelled && viewer.now < event.endsAt,
+        counts,
+      };
+    },
+  );
 }
 
 /** Home and Calendar supply only the active teams of this player. */
@@ -56,8 +58,11 @@ export function eventsFor(
   viewer: Viewer,
 ): TeamEvent[] {
   const names = new Map(teams.map(({ id, name }) => [id, name]));
-  return teamEvents(sql, [...names.keys()], from, to, true).map((event) =>
-    playerEvent(sql, event, names.get(event.teamId) ?? "", viewer),
+  return playerEvents(
+    sql,
+    teamEvents(sql, [...names.keys()], from, to, true),
+    names,
+    viewer,
   );
 }
 
@@ -78,8 +83,11 @@ export function playerGameExtras(
   if (!team || !viewer.rank(team.id)) return null;
   return {
     announcements: gameAnnouncements(sql, team.id, gameId),
-    events: gameEvents(sql, team.id, gameId).map((event) =>
-      playerEvent(sql, event, team.name, viewer),
+    events: playerEvents(
+      sql,
+      gameEvents(sql, team.id, gameId),
+      new Map([[team.id, team.name]]),
+      viewer,
     ),
   };
 }

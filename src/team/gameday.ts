@@ -13,6 +13,7 @@ import {
   suspendedAmong,
 } from "./eligibility";
 import { openEligibility } from "./eligibility-open";
+import { eventsWithAnswers } from "./event-answers";
 import { gameEvents, type TeamEvent } from "./events";
 import {
   leagueChanges,
@@ -1292,7 +1293,9 @@ export function gamedaySnapshot(
   return {
     id: game.id,
     teamId: game.team_id,
-    events: gameEvents(sql, game.team_id, game.id),
+    events: eventsWithAnswers(sql, gameEvents(sql, game.team_id, game.id)).map(
+      ({ event, counts }) => ({ ...event, counts }),
+    ),
     announcements: gameAnnouncements(sql, game.team_id, game.id),
     team: team
       ? {

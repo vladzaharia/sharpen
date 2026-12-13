@@ -90,7 +90,7 @@ export const isAnnouncement = (action: unknown): action is Change["action"] =>
 
 function message(input: string) {
   const value = input.trim();
-  if (!value || value.length > ANNOUNCEMENT_MAX)
+  if (!value || value.includes("\0") || value.length > ANNOUNCEMENT_MAX)
     throw new InputError(`Use 1 to ${ANNOUNCEMENT_MAX} characters.`, "text");
   return value;
 }

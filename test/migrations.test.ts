@@ -541,3 +541,57 @@ describe("migrations", () => {
     });
   });
 });
+
+it("keeps pre-link team gatherings and replies through the game migrations and a restart", async () => {
+  const server = namespace().getByName("before-team-game-extras");
+  await runInDurableObject(server, (_, state) => {
+    const { sql } = state.storage;
+    runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+    sql.exec("DROP TABLE game_announcements");
+    sql.exec("DROP TABLE team_events");
+    sql.exec(
+      "DELETE FROM _migrations WHERE name IN ('team-0023-events','team-0046-game-events','team-0047-game-announcements')",
+    );
+    runMigrations(
+      state.storage,
+      TEAM_SCHEMA_MIGRATIONS.filter((m) => m.name === "team-0023-events"),
+      "team",
+    );
+    sql.exec("INSERT INTO teams(id,name) VALUES ('blue','Blue')");
+    sql.exec("INSERT INTO people(id,name) VALUES ('skater','Jo')");
+    sql.exec(
+      `INSERT INTO team_events(id,team_id,title,starts_at,ends_at,created_by,created_at,updated_by,updated_at,version)
+       VALUES ('ev','blue','Supper',100,200,'skater',1,'skater',1,4)`,
+    );
+    sql.exec("INSERT INTO event_answers VALUES ('ev','skater','maybe',2,1)");
+    runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+    const current = schema(state.storage);
+    sql.exec(
+      "DELETE FROM _migrations WHERE name IN ('team-0046-game-events','team-0047-game-announcements')",
+    );
+    runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+    expect(schema(state.storage)).toEqual(current);
+  });
+  await evictDurableObject(server);
+  await runInDurableObject(server, (_, state) => {
+    const { sql } = state.storage;
+    expect(
+      sql
+        .exec(
+          "SELECT title,version,game_id,linked_starts_at FROM team_events WHERE id='ev'",
+        )
+        .one(),
+    ).toEqual({
+      title: "Supper",
+      version: 4,
+      game_id: null,
+      linked_starts_at: null,
+    });
+    expect(
+      sql
+        .exec("SELECT status,version FROM event_answers WHERE event_id='ev'")
+        .one(),
+    ).toEqual({ status: "maybe", version: 1 });
+    expect(sql.exec("SELECT id FROM game_announcements").toArray()).toEqual([]);
+  });
+});

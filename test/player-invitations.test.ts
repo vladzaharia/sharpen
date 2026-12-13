@@ -658,3 +658,61 @@ it("keeps final scorer and MVP names private after a guest appearance", async ()
     { scorer: "Private center" },
   ]);
 });
+
+it("keeps a game invitation and a confirmed substitute out of team gatherings and announcements", async () => {
+  const eventId = crypto.randomUUID();
+  for (const change of [
+    {
+      action: "event-add",
+      requestId: eventId,
+      title: "Private dinner",
+      place: "Private cafe",
+      date: "2030-01-01",
+      start: "19:00",
+      end: "21:00",
+    },
+    {
+      action: "announcement-add",
+      requestId: crypto.randomUUID(),
+      text: "Private team entrance",
+    },
+  ])
+    expect(
+      await workshop().gamedayEventAction(actors.captain, {
+        team: "t1",
+        gameId,
+        ...change,
+      }),
+    ).toHaveProperty("result.saved", true);
+  expect((await detail("center"))?.hero).toMatchObject({
+    events: [{ id: eventId }],
+    announcements: [{ text: "Private team entrance" }],
+  });
+  const askId = await ask("all");
+  const check = async () => {
+    // The incoming actor lost this role between the last member sync and the invitation.
+    await db((sql) => {
+      sql.exec(
+        "UPDATE profiles SET roles=? WHERE person_id='first'",
+        JSON.stringify([teamRole]),
+      );
+    });
+    const { home, game } = await visit("first");
+    for (const hero of [home.hero, game?.hero])
+      if (hero) {
+        expect(hero).not.toHaveProperty("announcements");
+        expect(hero).not.toHaveProperty("events");
+      }
+    expect(
+      await workshop().player(actors.first, "schedule", { types: "event" }),
+    ).toMatchObject({ items: [] });
+    expect(
+      await act("first", { action: "event-answer", eventId, answer: "in" }),
+    ).toEqual({ error: "Event not found." });
+  };
+  await check();
+  expect(await reply("first", askId)).toEqual({ result: { state: "subbing" } });
+  await evictDurableObject(workshop());
+  await check();
+  expect((await detail("first"))?.game.guest?.state).toBe("accepted");
+});

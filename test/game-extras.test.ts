@@ -1,10 +1,20 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 import type { Actor } from "../src/settings";
+import { playerGameExtras } from "../src/team/game-extras";
 import { deleteGame, type GameRow } from "../src/team/games";
 import { moveDependents, takeRinkField } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { guildId, workshop } from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -12,6 +22,7 @@ beforeAll(() => {
   restore = useTeamModule(teamModule);
 });
 afterAll(() => restore());
+afterEach(() => expect(outbound).not.toHaveBeenCalled());
 
 const now = Date.parse("2030-01-01T12:00Z") / 1000;
 const zone = "America/Los_Angeles";
@@ -691,6 +702,7 @@ describe("team-only game announcements", () => {
   it("validates content and audience, and orders two competing changes atomically", async () => {
     for (const input of [
       announce(" "),
+      announce("\0"),
       announce("x".repeat(301)),
       announce("Send", { audience: "server" }),
       announce("Send", { text: 100 }),
@@ -716,4 +728,249 @@ describe("team-only game announcements", () => {
     ).toHaveLength(1);
     expect(await revision()).toBe(2);
   });
+});
+
+it("refreshes the linked game's counts on a reply without touching the event version", async () => {
+  const body = gathering({ gameId: "g1" });
+  await write(people.cap, body);
+  const before = await revision();
+  const otherTeam = await revision("g2");
+  const called = reply(body.requestId);
+  const applied = await answer(people.player, called);
+  expect(await answer(people.player, called)).toEqual(applied);
+  expect(await answer(people.player, reply(body.requestId))).toHaveProperty(
+    "result.answer.changed",
+    false,
+  );
+  expect(await revision()).toBe(before + 1);
+  expect(await revision("g2")).toBe(otherTeam);
+  const updated = await snapshot(people.cap, "g1", before);
+  expect(updated).toMatchObject({
+    game: { events: [{ version: 1, counts: { in: 1, maybe: 0, out: 0 } }] },
+  });
+  expect(updated).not.toHaveProperty("game.events.0.answers");
+  expect(await snapshot(people.cap, "g1", before + 1)).toMatchObject({
+    game: { unchanged: true },
+  });
+  expect(
+    await answer(people.player, {
+      ...reply(body.requestId, "out"),
+      expectedVersion: null,
+    }),
+  ).toEqual({ error: "Answers changed." });
+  expect(await revision()).toBe(before + 1);
+  await answer(people.player, {
+    ...reply(body.requestId, "out"),
+    expectedVersion: 0,
+  });
+  expect(await revision()).toBe(before + 2);
+  expect(await snapshot(people.alt)).toMatchObject({
+    game: { events: [{ version: 1, counts: { in: 0, maybe: 0, out: 1 } }] },
+  });
+});
+
+it("keeps private reads scoped to current membership, including announcement bylines", async () => {
+  const body = gathering({ gameId: "g1" });
+  const note = announce("Meet in the lobby");
+  await write(people.cap, body);
+  await write(people.cap, note);
+  await write(people.mgr, announce("Use the ramp"));
+  await answer(people.player, reply(body.requestId, "out"));
+  const privateRead = () =>
+    inServer((sql) =>
+      playerGameExtras(
+        sql,
+        {
+          personId: "player",
+          rank: (id) => (id === "t1" ? "player" : null),
+          now,
+          zone,
+        },
+        "g1",
+      ),
+    );
+  expect(await privateRead()).toMatchObject({
+    events: [{ id: body.requestId, myAnswer: "out", myAnswerVersion: 0 }],
+    announcements: [{ by: null }, { by: "Kim" }],
+  });
+  for (const name of [people.cap.id, "cap", "kim@example.com", ""]) {
+    await inServer((sql) => {
+      sql.exec("UPDATE people SET name = ? WHERE id='cap'", name);
+    });
+    expect(await privateRead()).toMatchObject({
+      announcements: [{ by: null }, { by: null }],
+    });
+  }
+  await inServer((sql) => {
+    sql.exec("UPDATE people SET name = 'Kim' WHERE id='cap'");
+    sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id='cap'");
+    expect(
+      playerGameExtras(sql, { personId: "sub", rank: () => null, now }, "g1"),
+    ).toBeNull();
+    expect(
+      playerGameExtras(
+        sql,
+        {
+          personId: "player",
+          rank: (id) => (id === "t1" ? "player" : null),
+          now,
+        },
+        "g2",
+      ),
+    ).toBeNull();
+  });
+  expect(await privateRead()).toMatchObject({
+    announcements: [{ by: null }, { by: null }],
+  });
+  await inServer((sql) => {
+    sql.exec("UPDATE teams SET archived_at = ? WHERE id='t1'", now);
+  });
+  expect(await privateRead()).toBeNull();
+});
+
+it("moves game announcements on merge but never hands one to another team", async () => {
+  const notice = announce("Use the ramp");
+  await write(people.cap, notice);
+  await inServer((sql) => {
+    moveDependents(sql, "g1", "g3", now);
+    sql.exec("DELETE FROM games WHERE id='g1'");
+  });
+  expect(await detail(people.player, "g3")).toMatchObject({
+    hero: {
+      announcements: [{ gameId: "g3", id: notice.requestId, version: 2 }],
+    },
+  });
+  expect(
+    await write(people.alt, revise(notice.requestId, 1, "Late edit")),
+  ).toHaveProperty("result.conflict.current.gameId", "g3");
+  await inServer((sql) => {
+    sql.exec("UPDATE games SET team_id = 't2' WHERE id = 'g3'");
+  });
+  expect(await detail(people.both, "g3")).toMatchObject({
+    hero: { announcements: [] },
+  });
+  expect(await write(people.cap, notice)).toHaveProperty(
+    "code",
+    "unknown-game",
+  );
+  await inServer((sql) => {
+    deleteGame(
+      sql,
+      {
+        rank: () => "captain",
+        actorId: people.rival.id,
+        access: { manager: false },
+      },
+      "g3",
+    );
+    expect(sql.exec("SELECT id FROM game_announcements").toArray()).toEqual([]);
+  });
+});
+
+it("refuses duplicate delivery while paused or with Teams disabled", async () => {
+  const notice = announce("West door");
+  const body = gathering({ gameId: "g1" });
+  const called = reply(body.requestId);
+  await write(people.cap, notice);
+  await write(people.alt, body);
+  await answer(people.player, called);
+  for (const paused of [true, false]) {
+    await inServer((_, storage) => {
+      if (paused) storage.kv.put("suspended", { at: now });
+      else {
+        storage.kv.delete("suspended");
+        storage.kv.put("modules", { team: { on: false, at: now, by: "test" } });
+      }
+    });
+    for (const result of [
+      await write(people.cap, notice),
+      await write(people.alt, body),
+      await answer(people.player, called),
+    ]) {
+      expect(result).toHaveProperty("error");
+      expect(result).not.toHaveProperty("result");
+    }
+  }
+});
+
+it("keeps a late game answer and personal note separate when gathering replies and notices change", async () => {
+  await inServer((sql) => {
+    sql.exec(
+      `INSERT INTO availability (game_id,person_id,status,timing,note,source,set_by,set_at,first_set_at,running_late_at,running_late_minutes)
+       VALUES ('g1','player','in','late','Traffic on the bridge','web','player',?,?,?,15)`,
+      now,
+      now,
+      now,
+    );
+  });
+  const read = () =>
+    inServer((sql) =>
+      sql
+        .exec(
+          "SELECT * FROM availability WHERE game_id='g1' AND person_id='player'",
+        )
+        .one(),
+    );
+  const before = await read();
+  const body = gathering({ gameId: "g1" });
+  await write(people.cap, body);
+  await answer(people.player, reply(body.requestId, "out"));
+  const notice = announce("New entrance");
+  await write(people.cap, notice);
+  await write(people.alt, revise(notice.requestId, 1, "North entrance"));
+  expect(await read()).toEqual(before);
+  expect(await detail(people.player)).toMatchObject({
+    hero: {
+      events: [{ myAnswer: "out" }],
+      announcements: [{ text: "North entrance" }],
+    },
+  });
+  expect(JSON.stringify(await detail(people.both))).not.toContain(
+    "Traffic on the bridge",
+  );
+  await write(people.alt, withdraw(notice.requestId, 2));
+  expect(await read()).toEqual(before);
+});
+
+it("keeps a withdrawn notice withdrawn even after the operation cache is pruned", async () => {
+  const notice = announce("Old directions");
+  expect(await write(people.cap, notice)).toHaveProperty("result.saved", true);
+  expect(await write(people.alt, withdraw(notice.requestId, 1))).toHaveProperty(
+    "result.saved",
+    true,
+  );
+  await inServer((sql) => {
+    sql.exec("DELETE FROM gameday_ops");
+  });
+  expect(await write(people.cap, notice)).toHaveProperty(
+    "error",
+    "Announcement not found.",
+  );
+  expect(await detail(people.player)).toMatchObject({
+    hero: { announcements: [] },
+  });
+});
+
+it("uses live membership for a player's own answer even when the member sync has older roles", async () => {
+  const event = gathering({ gameId: "g1" });
+  await write(people.cap, event);
+  const sent = reply(event.requestId, "maybe");
+  await answer(people.player, sent);
+  await inServer((sql) => {
+    sql.exec("UPDATE profiles SET roles='[]' WHERE person_id='player'");
+  });
+  const current = {
+    myAnswer: "maybe",
+    myAnswerVersion: 0,
+    counts: { in: 0, maybe: 1, out: 0 },
+  };
+  expect(await detail(people.player)).toMatchObject({
+    hero: { events: [current] },
+  });
+  expect(await schedule(people.player)).toMatchObject({
+    items: [{ event: current }],
+  });
+  const departed = { ...people.player, roles: [] };
+  expect(await detail(departed)).toBeNull();
+  expect(await answer(departed, sent)).toEqual({ error: "Event not found." });
 });

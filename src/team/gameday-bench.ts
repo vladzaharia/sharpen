@@ -12,7 +12,7 @@ import {
 } from "./announcements";
 import { type Answerer, answersOpen } from "./availability";
 import { type Duty, dutiesOn, gameDuties, setDuty } from "./duties";
-import { eventAnswerCounts, eventAnswers } from "./event-answers";
+import { eventsWithAnswers } from "./event-answers";
 import {
   addEvent,
   cancelEvent,
@@ -477,18 +477,19 @@ export function events(
   )
     throw bad("Choose a start and an end.", "from");
   return {
-    events: teamEvents(sql, [team], from as number, to as number, true).map(
-      (event) => ({
-        ...event,
-        counts: eventAnswerCounts(sql, event.id),
-        answers: eventAnswers(sql, event.id).map((a) => ({
-          personId: a.personId,
-          name: nameOrEmpty(sql, a.personId),
-          numeral: numeralOf(sql, a.personId),
-          answer: a.status,
-        })),
-      }),
-    ),
+    events: eventsWithAnswers(
+      sql,
+      teamEvents(sql, [team], from as number, to as number, true),
+    ).map(({ event, counts, answers }) => ({
+      ...event,
+      counts,
+      answers: answers.map(({ personId, name, numeral, status }) => ({
+        personId,
+        name,
+        numeral,
+        answer: status,
+      })),
+    })),
     mayManage: true,
   };
 }

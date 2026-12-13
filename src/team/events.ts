@@ -25,6 +25,7 @@ export type EventGame = {
 export type TeamEvent = {
   gameId?: string | null;
   game?: EventGame | null;
+  counts?: { in: number; maybe: number; out: number };
   id: string;
   teamId: string;
   title: string;
