@@ -13,6 +13,7 @@ import {
 } from "react";
 import { nameFocusGuards } from "./focus-guards.js";
 import { focusInvalidControl, revealFieldError } from "./form-focus.js";
+import { onFormReset } from "./input-state.js";
 
 type FieldChild = ReactElement<{
   id?: string;
@@ -43,13 +44,14 @@ export function Field({
   error,
   suffix,
 }: {
-  label: string;
+  label: string | ReactElement;
   children: FieldChild;
   className?: string;
   error?: string | null;
   suffix?: ReactNode;
 }) {
-  const id = useId();
+  const generated = useId();
+  const id = children.props.id || generated;
   const [invalid, setInvalid] = useState("");
   function report(event: SyntheticEvent) {
     const control = event.target as HTMLInputElement;
@@ -66,6 +68,15 @@ export function Field({
   }
   const message = error || invalid;
   const field = useRef<HTMLDivElement>(null);
+  // A picker can commit a valid value without a native input event.
+  // Only refresh our own constraint error. The caller owns server errors.
+  useLayoutEffect(() => {
+    if (!invalid) return;
+    const control = field.current?.querySelector("label")
+      ?.control as HTMLInputElement | null;
+    if (control?.matches(":valid")) setInvalid("");
+    return onFormReset(control?.form, () => setInvalid(""));
+  });
   // The input can already have focus when its validation or server error
   // arrives. An update on a different field must leave focus alone.
   useLayoutEffect(() => {
