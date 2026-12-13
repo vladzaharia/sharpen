@@ -210,24 +210,30 @@ export default function TourEngine({
       live.current.record(state.outcome, Math.max(0, before.index));
     const active = document.activeElement;
     if (!active || active === document.body || active === host) {
-      // The control that started the tour, else the page's heading; never a panel the tour
-      // made focusable.
+      // A read-only fact has no action of its own. Keep focus inside the
+      // current sheet or pane instead of reaching for the switcher behind it.
       const anchor = anchorOf(before.tour, before.index);
-      const inDialog = anchor?.closest(DIALOG);
+      const boundary =
+        [...document.querySelectorAll<HTMLElement>(DIALOG)].at(-1) ??
+        anchor?.closest("[data-tour-pane]");
       const local = actionOf(anchor);
       const from =
-        (inDialog || state.outcome === "done") && local
+        boundary || (state.outcome === "done" && local)
           ? local
           : opener.current;
       const target: HTMLElement | null =
         from instanceof HTMLElement &&
         from.isConnected &&
+        (!boundary || boundary.contains(from)) &&
         from.matches(focusable)
           ? from
-          : (inDialog?.querySelector<HTMLElement>(focusable) ??
-            document.querySelector<HTMLElement>(
-              ".app-switcher .app-wordmark, main h1",
-            ));
+          : boundary
+            ? (boundary.querySelector<HTMLElement>(
+                ".layer-heading > button:not(:disabled)",
+              ) ?? boundary.querySelector<HTMLElement>(focusable))
+            : document.querySelector<HTMLElement>(
+                ".app-switcher .app-wordmark, main h1",
+              );
       if (target && !target.matches(focusable)) target.tabIndex = -1;
       target?.focus();
     }
