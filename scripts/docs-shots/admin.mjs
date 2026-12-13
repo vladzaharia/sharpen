@@ -296,9 +296,10 @@ const screens = [
     act: async (p) => {
       await button(p, "Options").click();
       await button(p, "Enter code").click();
-      const input = dialog(p, "Enter code").getByRole("textbox");
-      await input.fill("0123456789AB");
-      await input.blur();
+      // Leave focus on the code field, the sheet’s own initial focus target.
+      await dialog(p, "Enter code")
+        .getByRole("textbox", { name: "Label code or URL" })
+        .fill("0123456789AB");
     },
     photo: { selector: "[role=dialog]", pad: 0 },
   },
