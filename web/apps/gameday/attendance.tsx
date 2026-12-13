@@ -39,23 +39,7 @@ type Receipt = {
 };
 
 /** Bulk attendance only covers the lineup. A person marked separately still counts in both views. */
-export function useAttendance(props: ScreenProps) {
-  const { game, ops, live, send, online, step } = props;
-  const [editing, setEditing] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
-  const [pending, setPending] = useState<Request | null>(null);
-  const [last, setLast] = useState<Receipt | null>(null);
-  const { nowMs: now, opens } = props.time;
-  const closed =
-    game.status === "cancelled"
-      ? "Cancelled."
-      : game.status === "postponed"
-        ? "Postponed."
-        : now < opens * 1000
-          ? `Roll call opens ${stamp(opens, game.timeZone)}.`
-          : null;
-  const confirmed = Boolean(game.rollCall.at);
-
+export function useRollRows({ game, ops, live }: ScreenProps) {
   const groups = useMemo(() => rollGroups(game), [game]);
   const expected = useMemo(() => lineupIds(groups.lineup), [groups]);
   const marks = useMemo(
@@ -80,6 +64,28 @@ export function useAttendance(props: ScreenProps) {
   const rows = [...groups.lineup, ...groups.others].flatMap(
     (group) => group.rows,
   );
+  return { lineup, others, ids, rows, marks, statusOf, missing };
+}
+
+export function useAttendance(props: ScreenProps) {
+  const { game, send, online, step } = props;
+  const [editing, setEditing] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const [pending, setPending] = useState<Request | null>(null);
+  const [last, setLast] = useState<Receipt | null>(null);
+  const { nowMs: now, opens } = props.time;
+  const closed =
+    game.status === "cancelled"
+      ? "Cancelled."
+      : game.status === "postponed"
+        ? "Postponed."
+        : now < opens * 1000
+          ? `Roll call opens ${stamp(opens, game.timeZone)}.`
+          : null;
+  const confirmed = Boolean(game.rollCall.at);
+
+  const { lineup, others, ids, rows, marks, statusOf, missing } =
+    useRollRows(props);
   const rowFor = (id: string) => rows.find((row) => row.person.id === id);
   // Resolve IDs on each render, so a sheet opened before a poll uses the latest issues.
   const more = editing && rowFor(editing);

@@ -584,9 +584,9 @@ describe("the game", () => {
     await inServer((sql) => {
       sql.exec(
         `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, person_id,
-          sheet_name, sheet_number, source, sheet_hash, fetched_at)
-         VALUES ('team', 't1', ?1, 'cap-ref', 't1', 'cap', 'Cap', '7', 'upload', 'h', 0),
-                ('team', 't1', ?1, 'alt-ref', 't1', 'alt', 'Alt', '8', 'upload', 'h', 0)`,
+          sheet_name, sheet_number, goals, assists, pim, goalie, shots_against, saves, goals_against, source, sheet_hash, fetched_at)
+         VALUES ('team', 't1', ?1, 'cap-ref', 't1', 'cap', 'Cap', '7', 1, 0, 2, 0, NULL, NULL, NULL, 'upload', 'h', 0),
+                ('team', 't1', ?1, 'alt-ref', 't1', 'alt', 'Alt', '8', 0, 1, 0, 1, 23, 22, 1, 'upload', 'h', 0)`,
         id,
       );
       sql.exec(
@@ -611,6 +611,16 @@ describe("the game", () => {
     };
     for (const who of [captain, alternate, manager]) {
       const snapshot = (await read(who)).game;
+      if (who === captain)
+        expect(snapshot).toMatchObject({
+          myLine: { goalie: false, goals: 1, assists: 0, points: 1, pim: 2 },
+        });
+      if (who === alternate)
+        expect(snapshot).toMatchObject({
+          myLine: { goalie: true, saves: 22, goalsAgainst: 1 },
+        });
+      if (who === manager)
+        expect(snapshot).toMatchObject({ myLine: undefined });
       expect(snapshot).toHaveProperty("goalRows", [
         who === captain ? { ...goal, mine: true } : goal,
       ]);

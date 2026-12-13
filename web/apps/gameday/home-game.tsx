@@ -1,23 +1,24 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { SUSPENDED } from "../../../src/copy";
 import { plural } from "../../team/format";
+import { Sheet } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { AppPage } from "../shell";
 import { hasNeeds, NeedRows } from "./alerts";
 import { type Home, useGameRead } from "./data";
 import { DutiesPanel } from "./duties";
 import type { ScreenProps } from "./frame";
-import { ListNudge } from "./game-actions";
+import { ListNudge, useGameActions } from "./game-actions";
 import { GameChanges } from "./game-changes";
+import { GameLinks, gameLink } from "./game-links";
 import { OpenGame } from "./gameday";
 import { Hero } from "./hero";
 import { ListFailure, Page } from "./home";
 import { arrival, type Game } from "./ops";
 import { Jersey } from "./parts";
 import { RollCall } from "./roll-call";
-import { defaultStep, type GameStep, Steps } from "./steps";
+import { defaultStep, type GameStep } from "./steps";
 import { RinkPanel } from "./tactics";
 import { WatchPanel } from "./watch-panel";
 
@@ -223,11 +224,9 @@ function Day({
   const roll = step === "roll";
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
-  const open = (tab: GameStep) => ({
-    to: "/apps/gameday/$gameId" as const,
-    params: { gameId: game.id },
-    search: scopedSearch(search, guild, { tab }),
-  });
+  const gameActions = useGameActions(props);
+  const [options, setOptions] = useState(false);
+  const open = (tab: GameStep) => gameLink(search, guild, game, tab, false);
   const screen = {
     ...props,
     step,
@@ -261,40 +260,39 @@ function Day({
     <AppPage className="gd-page">
       <Hero game={game} />
       <div className="app-content gd-work">
+        <GameLinks props={screen} onOptions={() => setOptions(true)} />
         <GameChanges props={screen} />
-        <div className="gd-frame" data-aside="">
+        <div className="gd-frame" data-aside="" data-board="">
           <div className="gd-main">
+            <RinkPanel props={screen} />
+          </div>
+          <aside className="gd-aside">
             {roll ? (
               <RollCall {...screen} />
             ) : (
-              <>
-                <div className="gd-day-open" data-tour="gd-who">
-                  <h2>
-                    {step === "after"
-                      ? game.result?.result || "Game over"
-                      : `${plural(standing.in, "player")} in`}
-                  </h2>
-                  <Link className="button button--primary" {...open(step)}>
-                    {step === "after" ? "Open wrap-up" : "Open lineup"}{" "}
-                    <ArrowRight aria-hidden size={18} />
+              <div className="gd-day-open" data-tour="gd-who">
+                <h2>
+                  {step === "after"
+                    ? "Game over"
+                    : `${plural(standing.in, "player")} in`}
+                </h2>
+                {step === "after" && (
+                  <Link className="button button--primary" {...open("after")}>
+                    Open wrap-up
                   </Link>
-                </div>
-                <Steps home step={step} onStep={screen.onStep} game={game} />
-                {details}
-              </>
+                )}
+              </div>
             )}
-          </div>
-          <aside className="gd-aside">
-            {game.roster && <RinkPanel props={screen} />}
-            {roll && (
-              <>
-                <Steps home step={step} onStep={screen.onStep} game={game} />
-                {details}
-              </>
-            )}
+            {details}
           </aside>
         </div>
       </div>
+      {options && (
+        <Sheet title="Options" onClose={() => setOptions(false)}>
+          {gameActions.menu(() => setOptions(false))}
+        </Sheet>
+      )}
+      {gameActions.layers}
     </AppPage>
   );
 }

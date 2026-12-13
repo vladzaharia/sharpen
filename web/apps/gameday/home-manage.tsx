@@ -3,11 +3,17 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { Plus, UserRoundPlus, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { EVENT_ADD, OPPONENT_FALLBACK, SYNC_CHECKING } from "../../../src/copy";
-import { Crest, DayBlock, SessionHero } from "../../brand";
+import {
+  Crest,
+  DayBlock,
+  gameMatchup,
+  gameTime,
+  SessionHero,
+} from "../../brand";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { clock, plural } from "../../team/format";
 import { Badge, Button, InFlight } from "../../ui";
-import { scopedSearch } from "../../workspace";
+
 import { AppPage } from "../shell";
 import type { Home } from "./data";
 import { EventItem, useTeamEvents } from "./events";
@@ -17,6 +23,7 @@ import {
   ListNudge,
   RestoreButton,
 } from "./game-actions";
+import { gameLink } from "./game-links";
 import { Hero } from "./hero";
 import { Jersey } from "./parts";
 import { SyncNowItem, useSyncNow } from "./team-ops";
@@ -114,11 +121,36 @@ export function GamesSection({
       (b.kind === "game" ? b.game.startsAt : b.row.event.startsAt),
   );
   const empty = coming.length === 0 && home.played.length === 0;
-  const open = (id: string, search: Record<string, string> = {}) => ({
-    to: "/apps/gameday/$gameId" as const,
-    params: { gameId: id },
-    search: scopedSearch(scope, guild, search),
-  });
+  const open = (id: string, tab: "game" | "after" = "game") =>
+    gameLink(scope, guild, { id, teamId: home.team.id }, tab, !onBoard);
+  const playedTime = (game: Played) => {
+    // The list names only the opponent. Put our tally first at either rink.
+    const timing = gameTime({
+      ...gameMatchup({
+        team: home.team,
+        opponent:
+          game.kind === "practice"
+            ? null
+            : { name: game.opponent || OPPONENT_FALLBACK },
+        status: game.status,
+        result: game.result,
+      }),
+      startsAt: game.startsAt,
+      endsAt: game.endsAt,
+      now: home.now,
+      timeZone: zone,
+      practice: game.kind === "practice",
+    });
+    return [
+      timing.score &&
+        [timing.detail, `${timing.score.left}–${timing.score.right}`].join(" "),
+      timing.unofficial && "Unofficial",
+      !timing.score && timing.label,
+      game.rink,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
   return (
     <>
       <section
@@ -248,34 +280,15 @@ export function GamesSection({
                   <Link className="gd-game-main" {...open(game.id)}>
                     <Day at={game.startsAt} zone={zone} />
                     <span className="gd-game-body">
-                      {game.kind !== "practice" && game.result?.result ? (
-                        <span className="gd-versus">
-                          <strong>
-                            {String(game.result.result)}{" "}
-                            {String(game.result.goalsFor ?? "")}–
-                            {String(game.result.goalsAgainst ?? "")}
-                          </strong>
-                          <Crest
-                            team={{
-                              name: game.opponent || OPPONENT_FALLBACK,
-                              colour: game.opponentColor,
-                              logoUrl: game.opponentLogo,
-                            }}
-                            size={22}
-                            decorative
-                          />
-                        </span>
-                      ) : (
-                        <Versus line={game} />
-                      )}
-                      <small>{game.rink}</small>
+                      <Versus line={game} />
+                      <small>{playedTime(game)}</small>
                     </span>
                   </Link>
                   {game.wrapUp && (
                     <span className="gd-game-end">
                       <Link
                         className="button button--secondary"
-                        {...open(game.id, { tab: "after" })}
+                        {...open(game.id, "after")}
                       >
                         Wrap-up
                       </Link>

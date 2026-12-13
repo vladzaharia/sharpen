@@ -50,6 +50,7 @@ import {
 import { gameSettings } from "./settings";
 import { methodOf, wireOf } from "./smartmatch/method";
 import { markGameDirty } from "./smartmatch/store";
+import { type GameLine, gameLines } from "./stats";
 import { acceptedSpot } from "./sub-seat";
 import { ROLL_CALL_BEFORE } from "./timing";
 import { waitingFor } from "./waitlist";
@@ -1452,6 +1453,7 @@ function gameInformation(sql: Sql, game: Game) {
 export type GamedaySnapshot = ReturnType<typeof gamedaySnapshot> & {
   information?: ReturnType<typeof gameInformation>;
   goalRows?: GoalRow[];
+  myLine?: GameLine;
 };
 
 /** `GET /api/gameday/game`: one game of a team the caller is Captain or Alternate of; unchanged when the device's revision is current. */
@@ -1471,20 +1473,18 @@ export function gamedayGame(
   if (since !== null && since === game.gameday_revision)
     return { unchanged: true, revision: game.gameday_revision, now };
   const snapshot = gamedaySnapshot(sql, gameId, zone, now, links);
+  const information = gameInformation(sql, game);
+  if (game.status !== "final" && game.status !== "forfeit")
+    return { ...snapshot, information };
+
+  const viewer = snapshot.people.find(
+    (p) => p.discordId === caller.discordId,
+  )?.id;
   return {
     ...snapshot,
-    information: gameInformation(sql, game),
-    ...(game.status === "final" || game.status === "forfeit"
-      ? {
-          goalRows: resultSummary(
-            sql,
-            gameId,
-            snapshot.people.find(
-              (person) => person.discordId === caller.discordId,
-            )?.id,
-          ).goalRows,
-        }
-      : {}),
+    information,
+    goalRows: resultSummary(sql, gameId, viewer).goalRows,
+    myLine: viewer ? gameLines(sql, viewer, [gameId]).get(gameId) : undefined,
   };
 }
 

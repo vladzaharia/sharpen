@@ -68,6 +68,19 @@
   .gd-duty-text > .gd-open {
     color: var(--dim);
   }
+  @container play (inline-size < 13rem) {
+    .gd-duty {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .gd-duty > .button {
+      grid-area: 3 / 1;
+    }
+    .gd-duty-name,
+    .gd-duty-text > .gd-open {
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+  }
   .gd-duty-gap {
     flex: none;
     inline-size: 24px;
