@@ -22,8 +22,8 @@ function EventContext({ event, zone }: { event: TeamEvent; zone: string }) {
           endsAt={event.endsAt}
           timeZone={zone}
         />
-        {event.place && ` · ${event.place}`}
       </small>
+      {event.place && <small>{event.place}</small>}
     </span>
   );
 }

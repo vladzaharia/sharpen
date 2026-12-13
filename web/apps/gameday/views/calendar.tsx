@@ -230,6 +230,7 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
                 now={now}
                 calendar={context}
                 onEdit={() => events.edit(row.event.id)}
+                onReplies={() => events.replies(row.event.id)}
               />
             ),
           }),

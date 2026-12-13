@@ -325,6 +325,14 @@ export function classifyGameday(error: unknown): Outcome {
   return defaultClassify(error);
 }
 
+/** A withdrawn grant must never turn into a new post if the person is later
+ * made captain again. A stale page still follows the normal token refresh. */
+export function classifyTeamWrite(error: unknown) {
+  const { status, code } = (error ?? {}) as { status?: number; code?: string };
+  if (status === 403 && code !== "stale-page") return "drop";
+  return classifyGameday(error);
+}
+
 /** Why a held queue waits: a stale page needs fresh credentials, a signed-out person needs to sign in. */
 export const holdKind = (error: unknown) => {
   const { code, status } = (error ?? {}) as {

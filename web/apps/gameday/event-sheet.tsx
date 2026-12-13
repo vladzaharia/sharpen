@@ -20,6 +20,7 @@ import type { EventGame, TeamEvent } from "../../../src/team/events";
 import { clock, dayLabel, zoneLabel } from "../../team/format";
 import { Button, Failure, Field, Form, Notice, Sheet } from "../../ui";
 import { useCalendarGames } from "./data";
+import { useEventGrant } from "./event-access";
 import {
   afterGame,
   eventTimes,
@@ -28,13 +29,13 @@ import {
   reviewReason,
   type Saved,
 } from "./event-model";
-import { type Game, privateGameUnavailable } from "./ops";
+import type { Game } from "./ops";
 import { useRallyQueues } from "./queues";
 
 type Fixture = Pick<
   EventGame,
   "id" | "kind" | "startsAt" | "status" | "timeZone"
-> & { opponent: string | null; rink?: string };
+> & { opponent: string; rink?: string };
 
 export function fixtureLabel(game: Fixture) {
   const name =
@@ -56,22 +57,24 @@ export function fixtureLabel(game: Fixture) {
 
 /** Limit the game picker to one authorized calendar window. A selected game
  * keeps its own date when the event moves outside that window. */
-function GamePicker({
+function useGamePicker({
   guild,
   date,
   selected,
+  live,
   error,
   choose,
 }: {
   guild: string;
   date: string;
-  selected?: Fixture | null;
+  selected: Fixture | null;
+  live?: Fixture | null;
   error?: string | null;
   choose: (game: Fixture | null) => void;
 }) {
   const { team, viewer } = useRallyQueues();
   const [otherDay, setOtherDay] = useState<string>();
-  const day = Temporal.PlainDate.from(otherDay || date);
+  const day = Temporal.PlainDate.from(safeDate(otherDay) || date);
   const read = useCalendarGames(guild, team, viewer, {
     from: day.subtract({ days: 27 }).toString(),
     to: day.add({ days: 28 }).toString(),
@@ -79,49 +82,62 @@ function GamePicker({
   const waiting = read.isFetching && !read.isFetchedAfterMount;
   const games = new Map<string, Fixture>();
   if (selected) games.set(selected.id, selected);
-  if (!waiting && !privateGameUnavailable(read.error)) {
+  const denied = !useEventGrant(guild, team, read.error);
+  if (!waiting && !denied) {
     for (const game of read.data?.games ?? []) games.set(game.id, game);
   }
-  return (
-    <>
-      <Field label="Game" error={error}>
-        <select
-          value={selected?.id ?? ""}
-          onChange={(event) => {
-            const id = event.target.value;
-            if (id === "find") setOtherDay(date);
-            else choose(games.get(id) ?? null);
-          }}
-        >
-          <option value="">No game</option>
-          {[...games.values()].map((game) => (
-            <option key={game.id} value={game.id}>
-              {fixtureLabel(game)}
-            </option>
-          ))}
-          {otherDay === undefined && (
-            <option value="find">Find another date…</option>
-          )}
-        </select>
-      </Field>
-      {otherDay !== undefined && (
-        <Field label="Game date">
-          <input
-            type="date"
-            value={otherDay}
-            onChange={(e) => setOtherDay(e.target.value)}
-          />
+  if (live && live.id === selected?.id)
+    games.set(live.id, { ...games.get(live.id), ...live });
+  const selection = selected ? (games.get(selected.id) ?? null) : null;
+  return {
+    selection,
+    denied,
+    field: (
+      <>
+        <Field label="Game" error={error}>
+          <select
+            value={selected?.id ?? ""}
+            onChange={(event) => {
+              const id = event.target.value;
+              if (id === "find") setOtherDay(date);
+              else choose(games.get(id) ?? null);
+            }}
+          >
+            <option value="">No game</option>
+            {[...games.values()].map((game) => (
+              <option key={game.id} value={game.id}>
+                {fixtureLabel(game)}
+              </option>
+            ))}
+            {otherDay === undefined && (
+              <option value="find">Find another date…</option>
+            )}
+          </select>
         </Field>
-      )}
-      {read.error && (
-        <Failure
-          error={new Error("Couldn’t load games.")}
-          retry={() => void read.refetch()}
-        />
-      )}
-    </>
-  );
+        {otherDay !== undefined && (
+          <Field label="Game date">
+            <input
+              type="date"
+              value={otherDay}
+              onChange={(e) => setOtherDay(e.target.value)}
+            />
+          </Field>
+        )}
+        {read.error && (
+          <Failure
+            error={new Error("Couldn’t load games.")}
+            retry={() => void read.refetch()}
+          />
+        )}
+      </>
+    ),
+  };
 }
+
+// Native date inputs can emit extended years before a person has finished
+// typing. A partial date must not move the game picker or throw in Temporal.
+const safeDate = (value?: string) =>
+  value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
 
 const fieldOf = (field?: string) =>
   field === "time" || field === "pick" ? "start" : field;
@@ -137,6 +153,7 @@ export function EventSheet({
   day,
   game,
   event,
+  current,
   draft,
   version,
   notice: initialNotice,
@@ -150,6 +167,7 @@ export function EventSheet({
   day?: string;
   game?: Game;
   event?: TeamEvent;
+  current?: TeamEvent;
   draft?: Fields;
   version?: number;
   notice?: string;
@@ -167,7 +185,7 @@ export function EventSheet({
       (event
         ? fieldsOf(event, zone)
         : game
-          ? afterGame(game.endsAt, zone)
+          ? afterGame(game.endsAt ?? game.startsAt + game.minutes * 60, zone)
           : {
               title: "",
               place: "",
@@ -177,18 +195,18 @@ export function EventSheet({
               end: "",
             }),
   );
+  const source = game && {
+    id: game.id,
+    startsAt: game.startsAt,
+    status: game.status,
+    kind: game.kind,
+    opponent: String(game.opponent ?? ""),
+    timeZone: game.timeZone,
+    rink: String(game.rink ?? ""),
+  };
   const [selected, setSelected] = useState<Fixture | null>(() => {
     if (draft?.gameId === null) return null;
-    const source = game && {
-      id: game.id,
-      startsAt: game.startsAt,
-      status: game.status,
-      kind: game.kind,
-      opponent: String(game.opponent ?? ""),
-      timeZone: game.timeZone,
-      rink: String(game.rink ?? ""),
-    };
-    if (draft?.gameId && draft.gameId === game?.id) return source ?? null;
+    if (draft?.gameId && draft.gameId === source?.id) return source;
     return event ? (event.game ?? null) : (source ?? null);
   });
   const [notice, setNotice] = useState(initialNotice);
@@ -208,8 +226,26 @@ export function EventSheet({
       ...(field === "date" && sameDate && { endDate: value }),
     });
   };
-  const reason = reviewReason(base?.game);
-  const moved = reason?.endsWith(" moved") && selected?.id === base?.gameId;
+  const picker = useGamePicker({
+    guild,
+    date: safeDate(fields.date) ?? today,
+    selected,
+    live: source?.id === selected?.id ? source : current?.game,
+    error: on("gameId"),
+    choose: setSelected,
+  });
+  const fixture = picker.selection;
+  const linked =
+    base?.game && fixture && base.game.id === fixture.id
+      ? { ...base.game, ...fixture }
+      : null;
+  const reason = reviewReason(linked);
+  const moved =
+    linked &&
+    linked.startsAt !== linked.linkedStartsAt &&
+    linked.status !== "cancelled" &&
+    linked.status !== "postponed";
+  const disabled = busy || picker.denied || base?.cancelled;
   const original = base && fieldsOf(base, zone);
   const changedTime =
     original &&
@@ -220,12 +256,13 @@ export function EventSheet({
   const action = event ? EVENT_SAVE : EVENT_ADD;
 
   async function submit(unlink = false, keep = false) {
+    if (disabled) return;
     const times = eventTimes(fields, zone);
     if (!times.ok && !unlink) {
       setFailure(times);
       return;
     }
-    const link = unlink ? null : selected;
+    const link = unlink ? null : fixture;
     const gameId = link?.id ?? null;
     const changed = gameId !== (base?.gameId ?? null);
     const confirm = link && (changed || (moved && (keep || changedTime)));
@@ -265,14 +302,14 @@ export function EventSheet({
             type="submit"
             form={form}
             variant="primary"
-            disabled={busy || base?.cancelled}
+            disabled={disabled}
           >
             {action}
           </Button>
           {base ? (
             <Button
               variant="danger"
-              disabled={busy || base.cancelled}
+              disabled={disabled}
               onClick={() => onCancel(base)}
             >
               {EVENT_CANCEL}
@@ -329,7 +366,7 @@ export function EventSheet({
             />
           </Field>
           <Field
-            label={`${EVENT_START_LABEL} · ${zoneLabel(zone, fields.date || undefined)}`}
+            label={`${EVENT_START_LABEL} · ${zoneLabel(zone, safeDate(fields.date))}`}
             error={on("start")}
           >
             <input
@@ -348,7 +385,7 @@ export function EventSheet({
             />
           </Field>
           <Field
-            label={`${EVENT_END_LABEL} · ${zoneLabel(zone, fields.endDate || undefined)}`}
+            label={`${EVENT_END_LABEL} · ${zoneLabel(zone, safeDate(fields.endDate))}`}
             error={on("end")}
           >
             <input
@@ -359,25 +396,16 @@ export function EventSheet({
             />
           </Field>
         </div>
-        <GamePicker
-          guild={guild}
-          date={fields.date || today}
-          selected={selected}
-          choose={setSelected}
-          error={on("gameId")}
-        />
+        {picker.field}
         {moved && !changedTime && (
-          <Button
-            disabled={busy || base?.cancelled}
-            onClick={() => void submit(false, true)}
-          >
+          <Button disabled={disabled} onClick={() => void submit(false, true)}>
             Keep event time
           </Button>
         )}
         {base?.gameId && (
           <Button
             variant="quiet"
-            disabled={busy || base.cancelled}
+            disabled={disabled}
             onClick={() => void submit(true)}
           >
             <Unlink size={16} aria-hidden /> Unlink from game

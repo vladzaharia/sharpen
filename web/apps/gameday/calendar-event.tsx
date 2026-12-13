@@ -100,6 +100,7 @@ export function RallyEventRow({
       ) : onReplies ? (
         <Button
           variant="quiet"
+          className="gd-event-replies"
           onClick={onReplies}
           aria-label={`${answers || "Replies"} · ${event.title}`}
         >

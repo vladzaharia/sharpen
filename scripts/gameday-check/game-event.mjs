@@ -131,6 +131,15 @@ export async function run(h, size) {
     if (!add) assert.equal(body.expectedVersion, current.version);
     if (body.gameId !== undefined) {
       const fixture = games.find((g) => g.id === body.gameId);
+      if (fixture && fixture.startsAt !== body.confirmGameStartsAt)
+        return route.fulfill({
+          status: 400,
+          json: {
+            error: "The game time changed.",
+            code: "bad-input",
+            field: "gameId",
+          },
+        });
       assert.equal(body.confirmGameStartsAt, fixture?.startsAt);
       current.gameId = body.gameId;
       current.reference = fixture?.startsAt;
@@ -252,9 +261,14 @@ export async function run(h, size) {
   await replies.waitFor(closure);
 
   await editRow("Team dinner");
+  await t.context.setOffline(true);
   await button(edit, "Unlink from game").click();
   await edit.waitFor(closure);
   await dinner.waitFor(closure);
+  await section.getByText("Event link · To send").waitFor();
+  assert.equal(same.gameId, "g1");
+  await t.context.setOffline(false);
+  await section.getByText("Event link · To send").waitFor(closure);
   assert.equal(writes.at(-1).gameId, null);
   assert.ok(!("date" in writes.at(-1)));
   assert.equal(same.answers.length, 3);
@@ -284,6 +298,19 @@ export async function run(h, size) {
   await section.getByText(/Game moved/).waitFor();
   await editRow("Post-game drinks");
   await h.shot(t, "game-event-review");
+  // The second move happens after the form opened. The old confirmation
+  // cannot stand for the new start or make us discard the draft.
+  const previous = game.startsAt;
+  game.startsAt += 900;
+  game.endsAt += 900;
+  sync();
+  await button(edit, "Keep event time").click();
+  await edit.getByText("The game time changed.").waitFor();
+  assert.equal(writes.at(-1).confirmGameStartsAt, previous);
+  await edit
+    .getByRole("option", { name: /Wolves.*11:00/ })
+    .waitFor({ state: "attached" });
+  assert.equal(await edit.getByLabel("Place").inputValue(), "North café");
   await button(edit, "Keep event time").click();
   await edit.waitFor(closure);
   assert.equal(writes.at(-1).confirmGameStartsAt, game.startsAt);
@@ -307,6 +334,11 @@ export async function run(h, size) {
     .first();
   await calendar.getByRole("link", { name: /After Wolves/ }).waitFor();
   assert.equal(await page.getByText("Private table").count(), 0);
+  await calendar.getByRole("button", { name: /1 player in/ }).click();
+  await replies.getByText("1 in · 1 maybe · 1 out").waitFor();
+  assert.equal(await replies.getByText("Sam Ortiz").count(), 2);
+  await page.keyboard.press("Escape");
+  await replies.waitFor(closure);
   await calendar.getByRole("link", { name: /After Wolves/ }).click();
   await dinner.waitFor();
   await editRow("Team dinner");
@@ -317,6 +349,18 @@ export async function run(h, size) {
   await dinner.getByText("Cancelled").waitFor();
   assert.equal(writes.at(-1).eventId, "dinner");
   assert.equal(writes.at(-1).action, "event-cancel");
+  // A named answers read can be the first endpoint to notice a lost role.
+  const revoked = (route) =>
+    route.fulfill({
+      status: 403,
+      json: { error: "Captains and Alternates only.", code: "not-captain" },
+    });
+  await page.route(`${h.origin}${path}**`, revoked);
+  await page.route(`${h.origin}/api/gameday/game?**`, revoked);
+  await section.getByRole("button", { name: /0 players in/ }).click();
+  await section.waitFor(closure);
+  await replies.waitFor(closure);
+  assert.equal(await button(page, "Add announcement").count(), 0);
   assert.deepEqual(game.answers, before);
   assert.deepEqual(t.writes, []);
   await t.context.close();
