@@ -42,6 +42,7 @@ const rule = (group, key, topic, title, body, over = {}) => ({
 });
 /** The rules read of the dashboard page (the server's rules view, plus what a manager may do). */
 export const rulesView = {
+  guildId,
   sets: [
     {
       id: "set1",
