@@ -24,6 +24,28 @@ const shoot = Boolean(process.env.SHARPEN_DOCS_SHOTS);
 const output =
   process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-docs");
 await fs.mkdir(output, { recursive: true });
+// Lazy images can still be decoding after page load. Keep offscreen captures lazy.
+async function capture(page, name, options = {}) {
+  await page.evaluate(() =>
+    Promise.all(
+      [...document.images]
+        .filter((image) => {
+          const box = image.getBoundingClientRect();
+          return (
+            box.width &&
+            box.height &&
+            box.bottom > 0 &&
+            box.top < innerHeight &&
+            box.right > 0 &&
+            box.left < innerWidth
+          );
+        })
+        .map((image) => image.decode()),
+    ),
+  );
+  await page.screenshot({ path: `${output}/${name}.png`, ...options });
+}
+
 // Walk every published guide on its own host, as well as the unlisted kit.
 const guides = JSON.parse(
   await fs.readFile(
@@ -161,9 +183,7 @@ try {
                 (top) => scrollTo({ top, behavior: "instant" }),
                 y,
               );
-              await page.screenshot({
-                path: `${output}/${width}-${name}-${++shot}.png`,
-              });
+              await capture(page, `${width}-${name}-${++shot}`);
             }
           }
           // Wait on each actual entrance instead of guessing a delay per screen.
@@ -208,10 +228,7 @@ try {
             assert.ok(height > 120, `${where}: a scene ${height}px tall`);
         }
         await page.evaluate(() => scrollTo(0, 0));
-        if (reduce)
-          await page.screenshot({
-            path: `${output}/reduced-${width}-${name}.png`,
-          });
+        if (reduce) await capture(page, `reduced-${width}-${name}`);
       }
 
       // Zoom, return to the thumbnail and answer the illustrative Discord card.
@@ -229,9 +246,7 @@ try {
         .locator("img")
         .evaluate((img) => img.getBoundingClientRect().width);
       assert.ok(big >= small, `${label}: full size ${big} >= ${small}`);
-      await page.screenshot({
-        path: `${output}/${reduce ? "reduced-" : ""}${width}-lightbox.png`,
-      });
+      await capture(page, `${reduce ? "reduced-" : ""}${width}-lightbox`);
       await viewer.getByRole("button", { name: "Zoom" }).click();
       assert.ok(
         await viewer
@@ -266,9 +281,7 @@ try {
           `${label}: search focus`,
         );
         await page.locator('button.open[aria-expanded="true"]').waitFor();
-        await page.screenshot({
-          path: `${output}/${reduce ? "reduced-" : ""}${width}-sheet.png`,
-        });
+        await capture(page, `${reduce ? "reduced-" : ""}${width}-sheet`);
         await page.keyboard.press("Escape");
         await drawer.waitFor({ state: "hidden" });
         assert.ok(
@@ -321,10 +334,7 @@ try {
         await page.locator(`[data-scene="${scene}"]`).isVisible(),
         `no script ${width}: ${scene} shown`,
       );
-    await page.screenshot({
-      path: `${output}/noscript-${width}-kit.png`,
-      fullPage: true,
-    });
+    await capture(page, `noscript-${width}-kit`, { fullPage: true });
     if (width === 390) {
       const artwork = () =>
         page.locator("figure[data-scene]").evaluateAll((figures) =>
@@ -392,9 +402,7 @@ try {
     await drawer.getByRole("link", { name: "SharpenUI" }).click();
     await page.waitForURL(guideUrl("/docs/development/sharpen-ui"));
     await enlarge();
-    await page.screenshot({
-      path: `${output}/${scripts ? "reduced" : "noscript"}-320-double.png`,
-    });
+    await capture(page, `${scripts ? "reduced" : "noscript"}-320-double`);
     await context.close();
   }
 } finally {
