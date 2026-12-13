@@ -5,6 +5,22 @@ export function sessionStatus(
   if (session.cancelled) return "cancelled";
   return now >= session.startsAt ? "complete" : "scheduled";
 }
+/** Players changing hollow arrive at session start. Profiles also retain the
+ * nominal slot for the sharpener's work order and the closing deadline. */
+export function reservationArrival(
+  startsAt: number,
+  booking: { hollow_change?: number } & (
+    | { starts_at: number }
+    | { slot: number }
+  ),
+  slotMinutes = 5,
+): number {
+  if (booking.hollow_change) return startsAt;
+  return "starts_at" in booking
+    ? booking.starts_at
+    : startsAt + booking.slot * slotMinutes * 60;
+}
+
 export const WORK_GRACE_SECONDS = 30 * 60;
 // Slots run after startsAt, so sharpening stays open until the last slot ends plus a grace period.
 export function workEndsAt(session: {

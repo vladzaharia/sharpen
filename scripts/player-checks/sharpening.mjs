@@ -10,9 +10,16 @@ import {
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
 
-async function open(browser, origin, width, initial) {
+async function open(
+  browser,
+  origin,
+  width,
+  initial,
+  timezoneId = "America/Los_Angeles",
+) {
   const context = await browser.newContext({
     viewport: { width, height: heights[width] },
+    timezoneId,
   });
   const page = await context.newPage();
   await fixtureMedia(page);
@@ -153,6 +160,8 @@ export default async function ({ browser, origin, output }) {
           await next.evaluate((node) => getComputedStyle(node).borderTopWidth),
           "0px",
         );
+        assert.match(await next.textContent(), /12:10\s*PM PT/);
+        assert.equal(await page.locator(".calendar-visitor").count(), 0);
         // My slot: number, hollow, Change and Cancel.
         await page.getByText("Slot 3").waitFor();
         await page.getByText("Sharpened last").waitFor();
@@ -195,6 +204,73 @@ export default async function ({ browser, origin, output }) {
       }
       await context.close();
     }
+  }
+
+  // The session starts Friday. My second slot and the device clock are on Saturday.
+  const startsAt = Date.parse("2026-12-12T07:58:00Z") / 1000;
+  const sharpening = sharpeningPayload(now);
+  const mine = sharpening.reservations[0];
+  Object.assign(mine, { slot: 2, startsAt, at: startsAt + 300, change: false });
+  sharpening.sessions.find((s) => s.id === mine.sessionId).startsAt = startsAt;
+  sharpening.current = sharpening.saved;
+  const traveller = await open(
+    browser,
+    origin,
+    390,
+    {
+      now,
+      sharpening,
+      enabledModules: ["sharpening"],
+    },
+    "America/New_York",
+  );
+  try {
+    const { page, state } = traveller;
+    await page.goto(playerUrl(origin, "/sharpening"), {
+      waitUntil: "domcontentloaded",
+    });
+    const next = page.getByRole("region", { name: "My next slot" });
+    const dialog = page.getByRole("dialog");
+    const checkSlot = async (where) => {
+      const text = await where.textContent();
+      assert.match(text, /Sat Dec 12/);
+      assert.match(text, /12:03\s*AM PT/);
+      assert.match(text, /Sat 3:03\s*AM EST/);
+    };
+    await checkSlot(next);
+    await next.getByRole("button", { name: "Cancel" }).click();
+    await checkSlot(dialog);
+    await dialog.getByRole("button", { name: "Keep slot" }).click();
+    await next.getByRole("button", { name: "Change" }).click();
+    await checkSlot(dialog);
+    await dialog.getByRole("combobox", { name: "Hollow", exact: true }).click();
+    await page.getByRole("option", { name: '1/2"' }).click();
+    await dialog.getByText("Fri Dec 11 · 11:58 PM PT").waitFor();
+    await dialog.getByText("Sat 2:58 AM EST").waitFor();
+    state.onReserve = () => {
+      state.profileExtra = {
+        reservations: [
+          {
+            session_id: mine.sessionId,
+            slot: 2,
+            description: "Late skate",
+            starts_at: startsAt + 600,
+            session_starts_at: startsAt,
+            hollow_change: 1,
+            hollow_id: "radius-1_2",
+          },
+        ],
+      };
+    };
+    await dialog.getByRole("button", { name: "Confirm reservation" }).click();
+    await page.getByText("Reserved Fri 11:58 PM PT.").waitFor();
+    await next.getByText("Sat 2:58 AM EST").waitFor();
+    await page.getByRole("link", { name: "Profile", exact: true }).click();
+    const booking = page.locator(".reservation-row", { hasText: "Late skate" });
+    await booking.getByText("Fri Dec 11 · 11:58 PM PT").waitFor();
+    await booking.getByText("Sat 2:58 AM EST").waitFor();
+  } finally {
+    await traveller.context.close();
   }
 
   // Every write from the phone and from a desktop: reserve, cancel, request, withdraw.
@@ -253,7 +329,7 @@ export default async function ({ browser, origin, output }) {
     await dialog
       .getByRole("button", { name: "Confirm reservation" })
       .dispatchEvent("click");
-    await page.getByText(/^Reserved \w{3} \d{1,2}:\d{2} [AP]M\.$/).waitFor();
+    await page.getByText("Reserved Sun 12 PM PT.").waitFor();
     await gone();
     const sent = wrote("reserve").at(-1);
     assert.equal(sent.sessionId, "s-game");

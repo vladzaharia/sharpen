@@ -20,6 +20,7 @@ import { moduleOn } from "../../../src/core/module-registry";
 import { appsQuery, embedded, rememberServer } from "../../client";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { CalendarRowStyles } from "../calendar/row";
 import { ServerChoice } from "../server-choice";
 import {
   AccountLink,
@@ -219,6 +220,7 @@ export function PlayerApp({
       }
     >
       <link rel="stylesheet" href={styles} precedence="player" />
+      <CalendarRowStyles />
       <AppPage
         className={fullBleed ? "player-page" : "player-page app-content"}
       >

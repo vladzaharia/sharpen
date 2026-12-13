@@ -17,6 +17,7 @@ import {
   SHARPENING_OFF,
 } from "../src/copy";
 import { OFFER_SWEEP_KEY } from "../src/core/offers";
+import { profileMessage } from "../src/discord-profiles";
 import type {
   PlayerHome,
   PlayerSchedule,
@@ -163,8 +164,16 @@ describe("player sharpening read", () => {
     expect(sessionOf(before, id).endsAt - sessionOf(before, id).startsAt).toBe(
       3 * 5 * 60,
     );
-    await act(me, { action: "reserve", sessionId: id, hollow: "radius-1_2" });
+    const booked = await act(me, {
+      action: "reserve",
+      sessionId: id,
+      hollow: "radius-1_2",
+    });
     const after = await read(me);
+    expect(booked).toHaveProperty(
+      "result.reserved.at",
+      sessionOf(after, id).startsAt + 5 * 60,
+    );
     expect(sessionOf(after, id)).toMatchObject({ free: 1, mine: true });
     expect(after.reservations).toEqual([
       expect.objectContaining({
@@ -296,13 +305,21 @@ describe("player sharpening actions", () => {
   it("reserves, changes and cancels a reservation", async () => {
     const id = await session(3);
     const me = await player();
+    const startsAt = sessionOf(await read(me), id).startsAt;
     const first = await act(me, {
       action: "reserve",
       sessionId: id,
       hollow: "radius-1_2",
     });
     expect(first).toEqual({
-      result: { reserved: { sessionId: id, slot: 1, hollow: "radius-1_2" } },
+      result: {
+        reserved: {
+          sessionId: id,
+          slot: 1,
+          hollow: "radius-1_2",
+          at: startsAt,
+        },
+      },
     });
     const other =
       (await stockIds()).find((hollow) => hollow !== "radius-1_2") ?? "";
@@ -316,7 +333,14 @@ describe("player sharpening actions", () => {
         hollow: other,
         changeConfirmed: true,
       }),
-    ).toHaveProperty("result.reserved.hollow", other);
+    ).toMatchObject({
+      result: { reserved: { hollow: other, slot: 3, at: startsAt } },
+    });
+    const profile = await workshop().profile(me);
+    expect(profile.reservations[0]?.starts_at).toBe(startsAt + 10 * 60);
+    expect(JSON.stringify(profileMessage(profile))).toContain(
+      `Starts <t:${startsAt}:f>`,
+    );
     expect(await reservations(id)).toEqual([
       expect.objectContaining({
         user_id: me.id,
@@ -326,6 +350,7 @@ describe("player sharpening actions", () => {
       }),
     ]);
     expect((await read(me)).reservations[0]).toMatchObject({
+      at: startsAt,
       hollowId: other,
       change: true,
     });

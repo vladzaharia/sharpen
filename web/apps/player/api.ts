@@ -300,7 +300,14 @@ export type Actions = {
       currentHollow?: string;
       changeConfirmed?: boolean;
     };
-    result: { reserved: { sessionId: string; slot: number; hollow: string } };
+    result: {
+      reserved: {
+        sessionId: string;
+        slot: number | null;
+        hollow: string;
+        at?: number | null;
+      };
+    };
   };
   "cancel-reservation": {
     body: { sessionId: string; slot?: number };
