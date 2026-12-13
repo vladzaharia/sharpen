@@ -31,12 +31,6 @@
   font-weight: 900;
   font-stretch: 71%;
 }
-.ice-art[data-scene="phone"] .art-frame {
-  aspect-ratio: 350 / 284;
-}
-.ice-art[data-scene="bin"] .art-frame {
-  container-type: inline-size;
-}
 .ice-art[data-scene="locker"] .rinkside-art {
   --sweater: #20282c;
   --sweater-number: var(--ice);
@@ -49,8 +43,12 @@
 .ice-art[data-scene="net"] .art-frame {
   aspect-ratio: 480 / 330;
 }
+.ice-art[data-scene="net"] .s-net-sign {
+  scale: 1.32;
+  transform-origin: 240px 4px;
+}
 .ice-art[data-scene="net"] .s-bs {
-  font-size: 22px;
+  font-size: 24px;
 }
 .ice-art[data-scene="sharpener"] .s-jn {
   letter-spacing: -0.02em;

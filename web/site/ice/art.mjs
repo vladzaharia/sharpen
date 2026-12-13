@@ -1,18 +1,23 @@
 import { readFileSync } from "node:fs";
 import postcss from "postcss";
 import { interfaceMarkPath } from "../../../src/core/app-names.ts";
-import { rinkArt, rinkStyles, scenes } from "../scenes.mjs";
+import { rinkArt, scenes, sharedRinkStyles } from "../scenes.mjs";
 import { browserModule, renderModule } from "./compile.mjs";
 import { result } from "./game.ts";
 import { ink } from "./ink.ts";
 
 const file = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
-const [{ rack }, playback] = await Promise.all([
+const [{ rack, cover }, playback] = await Promise.all([
   renderModule("locker.tsx"),
   browserModule("playback.ts"),
 ]);
 
 const icon = interfaceMarkPath("launcher", "snow");
+const closeups = new Map([
+  ["phone", "reminder.svg"],
+  ["bin", "quiet.svg"],
+  ["board", "changes.svg"],
+]);
 const figures = new Map(
   scenes.map(({ key, rinkside }) => {
     if (key === "bench") {
@@ -33,15 +38,25 @@ const figures = new Map(
       ];
     }
     let label = rinkside.description;
-    const art = rinkArt(key, { name: "Pip", icon });
+    const drawing = closeups.get(key);
+    const art = drawing
+      ? file(drawing)
+          .replace("{{mark}}", icon)
+          .replaceAll(/>\s+</g, "><")
+          .trim()
+      : rinkArt(key, { name: "Pip", icon });
+    const resultArt =
+      key === "net" ? cover : key === "sharpener" ? file("receipt.svg") : "";
     if (key === "phone") {
       label =
         "Pip’s reminder for Thursday’s game arrives. Pip taps In, replacing Maybe.";
     }
-    if (key === "bin") {
+    if (key === "bin")
       label =
-        "Sky’s Discord thread is quiet at 7:59 AM. At 8 AM a private reminder arrives showing Maybe.";
-    }
+        "Reminders are paused at 7:59 AM. Quiet hours end at 8 AM and Sky gets a private reminder for Thursday.";
+    if (key === "sharpener")
+      label =
+        "Jo’s half-inch hollow takes four passes per blade. Sharpening both blades uses eight cycles.";
     if (key === "locker")
       label =
         "Rink 2, room 3. The door opens to reveal Sam’s dark number 7 jersey.";
@@ -52,7 +67,7 @@ const figures = new Map(
       key,
       {
         label,
-        content: `<div class="scene rinkside-art" aria-hidden="true"><div class="art-frame">${ink(art)}</div></div>`,
+        content: `<div class="scene rinkside-art" aria-hidden="true"><div class="art-frame">${ink(art)}</div>${resultArt}</div>`,
       },
     ];
   }),
@@ -66,7 +81,7 @@ export function renderIceScene(name) {
 
 // Leave the study's selectors and keyframes intact. Only selectors that
 // begin a rule tree need a boundary, nested rules inherit one.
-const sheet = postcss.parse(ink(rinkStyles));
+const sheet = postcss.parse(ink(sharedRinkStyles));
 sheet.walkRules((rule) => {
   if (rule.parent.type === "rule" || rule.parent.name === "keyframes") return;
   rule.selectors = rule.selectors.map(
@@ -76,6 +91,7 @@ sheet.walkRules((rule) => {
 export const iceStyles = [
   sheet.toString(),
   file("drawings.css"),
+  file("replays.css"),
   file("bench.css"),
 ].join("\n");
 export const icePlayback = playback;
