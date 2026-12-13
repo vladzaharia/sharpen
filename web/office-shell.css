@@ -14,7 +14,7 @@
     min-inline-size: 0;
     padding-block-end: var(--toast-size);
   }
-  .office :is(.app-content, .overview-agenda) > .empty,
+  .office .app-content > .empty,
   .office .setup .empty {
     justify-content: flex-start;
     gap: var(--space);
@@ -57,37 +57,15 @@
     overflow-wrap: anywhere;
     text-overflow: ellipsis;
   }
-  @container app-header (inline-size < 22rem) {
-    .office
-      .app-header:has(> .app-context > .header-team)
-      .app-wordmark
-      > strong {
-      display: none;
-    }
-  }
+  /* Keep the server name visible before the full app wordmark. */
   @container app-header (inline-size < 25rem) {
-    .office .server-switch .header-team > span:not(.crest) {
-      position: absolute;
-      clip-path: inset(50%);
-      inline-size: 1px;
-      block-size: 1px;
-    }
-    .office .header-team > .crest {
-      display: block;
-    }
-  }
-  @container app-header (inline-size < 21rem) {
     .office .app-wordmark > strong {
       display: none;
     }
+  }
+  @container app-header (inline-size < 21rem) {
     .office .header-team > .crest {
       display: none;
-    }
-    .office .server-switch .header-team > span:not(.crest) {
-      position: static;
-      clip-path: none;
-      inline-size: auto;
-      block-size: auto;
     }
   }
 
