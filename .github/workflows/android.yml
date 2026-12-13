@@ -87,6 +87,10 @@ jobs:
     needs: [validate, sign]
     runs-on: ubuntu-latest
     environment: F-Droid
+    outputs:
+      stride: ${{ steps.index.outputs.stride }}
+      rally: ${{ steps.index.outputs.rally }}
+      metadata: ${{ steps.publication.outputs.metadata }}
     permissions:
       contents: read
     timeout-minutes: 20
@@ -112,24 +116,37 @@ jobs:
           merge-multiple: true
           path: signed
       - name: Check every APK, sign the repository and write the update feeds
+        id: index
         env:
           KEYSTORE_B64: ${{ secrets.FDROID_KEYSTORE_B64 }}
           STORE_PASSWORD: ${{ secrets.FDROID_STORE_PASSWORD }}
           VERSION: ${{ inputs.version }}
           CODE: ${{ needs.validate.outputs.code }}
-          STRIDE_UPDATES: ${{ vars.STRIDE_UPDATES }}
-          RALLY_UPDATES: ${{ vars.RALLY_UPDATES }}
+          STRIDE_UPDATES: ${{ vars.STRIDE_UPDATES || 'direct' }}
+          RALLY_UPDATES: ${{ vars.RALLY_UPDATES || 'direct' }}
         run: |
+          set -euo pipefail
           echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
           export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
           python3 scripts/mobile/apk.py index --code "$CODE" --name "$VERSION" \
             --source signed --dest _site
+          # Pass on the exact direct/play choices validated by apk.py.
+          printf 'stride=%s\nrally=%s\n' "$STRIDE_UPDATES" "$RALLY_UPDATES" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup
       - name: Render the download page with the packaged SharpenUI
         run: |
           node scripts/mobile/downloads.mjs _site
           chmod -R u=rwX,go=rX _site
           (cd signed && sha256sum --check SHA256SUMS)
+      - name: Record the public metadata expected on Pages
+        id: publication
+        working-directory: _site
+        run: |
+          {
+            echo 'metadata<<END'
+            sha256sum android/{stride.json,rally.json,SHA256SUMS} fdroid/repo/{entry.jar,index-v2.json}
+            echo END
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-release
@@ -185,3 +202,42 @@ jobs:
     steps:
       - id: pages
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+  verify:
+    needs: [feeds, deploy]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'vladzaharia/sharpen'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platform-tools build-tools;36.0.0"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Verify public APKs and update feeds
+        env:
+          VERSION: ${{ inputs.version }}
+          STRIDE_UPDATES: ${{ needs.feeds.outputs.stride }}
+          RALLY_UPDATES: ${{ needs.feeds.outputs.rally }}
+          METADATA: ${{ needs.feeds.outputs.metadata }}
+        run: |
+          set -euo pipefail
+          args=(--version "$VERSION" --wait-for-pages "$METADATA")
+          for app in stride rally; do
+            setting="${app^^}_UPDATES"
+            case "${!setting}" in
+              direct) ;;
+              play) args+=(--play "$app") ;;
+              *) echo "::error::Missing or invalid update channel for $app"; exit 1 ;;
+            esac
+          done
+          python3 -B scripts/mobile/verify_android.py "${args[@]}"

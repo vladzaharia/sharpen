@@ -70,7 +70,7 @@ async function checkOffers(page, reduced) {
   await page.getByText("Subbing Thursday.", { exact: true }).waitFor();
 }
 
-async function checkForms(page) {
+async function checkForms(page, tab) {
   const form = page.getByRole("form", { name: "Roster entry" });
   const jersey = page.getByRole("textbox", { name: "Jersey number" });
   const sizes = await form
@@ -151,13 +151,19 @@ async function checkForms(page) {
   await page.keyboard.insertText("00");
   assert.equal(await jersey.inputValue(), "00");
   assert.equal(await error.count(), 0);
+  // Let the edit finish with a real focus change. Moving the focused input
+  // out of the disclosure can swallow the next keydown in Firefox.
+  const picker = page.getByRole("combobox", { name: "Position" });
+  await page.keyboard.press(tab);
+  await focused(page, team);
+  await page.keyboard.press(tab);
+  await focused(page, picker);
   await jersey.evaluate((input) => {
     const group = input.closest("details");
     group.previousElementSibling.remove();
     group.replaceWith(input.closest(".field"));
   });
-  const picker = page.getByRole("combobox", { name: "Position" });
-  await picker.press("Enter");
+  await page.keyboard.press("Enter");
   const region = page.getByRole("region", { name: "Position choices" });
   const options = region.getByRole("option");
   await focused(page, options.first());
@@ -184,10 +190,10 @@ async function checkForms(page) {
     .waitFor({ state: "hidden" });
 }
 
-export async function check({ page, reduced }) {
+export async function check({ page, reduced, tab }) {
   for (const gap of [-15, 1]) await checkTabClearance(page, gap);
   await checkOffers(page, reduced);
-  await checkForms(page);
+  await checkForms(page, tab);
   await checkSwitch(page);
   await checkCombobox(page);
   await checkIceTime(page);
