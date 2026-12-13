@@ -54,7 +54,8 @@
     -webkit-line-clamp: 2;
     overflow: hidden;
   }
-  @container club (width < 5.5rem) {
+  /* Keep two short words beside the crest when both shortcuts are present. */
+  @container club (width < 5rem) {
     [data-app="player"] .header-team > .crest {
       display: inline-flex;
     }
