@@ -31,6 +31,7 @@ import {
   openOfficeGroup,
 } from "./office-navigation.mjs";
 import { checkOfficePeople } from "./office-people-check.mjs";
+import { checkPlayerDecisions } from "./office-players-check.mjs";
 import { checkRulings } from "./office-rulings-check.mjs";
 import { checkGameDates, checkGameRights } from "./office-schedule-check.mjs";
 import { checkTeamEditors } from "./office-teams-check.mjs";
@@ -55,6 +56,26 @@ const playersFixture = JSON.parse(
     "utf8",
   ),
 );
+const reviewMatches = playersFixture.players
+  .filter((row) => row.status === "review")
+  .map((row) => {
+    const target = row.suggestions[0];
+    return {
+      personId: row.personId,
+      name: row.name,
+      number: row.number,
+      account: row.discord?.id ?? null,
+      targetRef: target.ref,
+      targetName: target.name,
+      targetNumber: target.number,
+      teamId: target.teamId,
+      teamName: playersFixture.teams.find((team) => team.id === target.teamId)
+        .name,
+      leagueTeam: target.leagueTeam,
+      evidence: target.evidence,
+      claim: target.claim,
+    };
+  });
 const labelIcon = JSON.parse(
   await fs.readFile(new URL("../src/label-icon.json", import.meta.url), "utf8"),
 ).data;
@@ -1621,6 +1642,7 @@ try {
       if (u.pathname === "/api/team/players/join-people")
         return route.fulfill({
           json: {
+            guildId,
             people: playersFixture.players
               .filter((row) => row.personId)
               .map((row) => ({
@@ -1635,6 +1657,7 @@ try {
       if (u.pathname === "/api/team/players/join")
         return route.fulfill({
           json: {
+            guildId,
             teams: 1,
             answers: 5,
             replaced: 1,
@@ -1658,6 +1681,16 @@ try {
                     }
                   : {
                       ...playersFixture,
+                      accounts: playersFixture.accounts.map((account) => ({
+                        ...account,
+                        leagueLinkRefs: Object.fromEntries(
+                          Object.keys(account.leagueLinks).map((key) => [
+                            key,
+                            `${key}:990009`,
+                          ]),
+                        ),
+                      })),
+                      matchReview: { matches: reviewMatches, revision: "r1" },
                       strong: {
                         count: 2,
                         teams: [{ id: "blue", name: "Blue Team", count: 2 }],
@@ -1700,6 +1733,13 @@ try {
                                   ],
                                 }
                               : p,
+                        )
+                        .filter(
+                          (p) =>
+                            !u.searchParams.get("team") ||
+                            [...p.teams, ...p.leagueTeams].includes(
+                              u.searchParams.get("team"),
+                            ),
                         )
                         .filter(
                           (p) =>
@@ -3212,10 +3252,20 @@ try {
       await players.getByRole("listitem").count(),
       playersFixture.players.length,
     );
-    await page
-      .getByRole("button", { name: "Accept 2 matches", exact: true })
-      .click();
-    await page.getByRole("dialog").getByText("Blue Team 2").waitFor();
+    await page.getByRole("button", { name: "Review 2", exact: true }).click();
+    const acceptDialog = page.getByRole("dialog", {
+      name: "Accept 2 matches?",
+    });
+    await acceptDialog.getByText("All teams", { exact: true }).waitFor();
+    const matches = acceptDialog.getByRole("list", { name: "Matches" });
+    assert.equal(
+      await matches.getByText("Blue Team", { exact: true }).count(),
+      2,
+    );
+    for (const row of reviewMatches) {
+      await matches.getByText(row.name, { exact: true }).waitFor();
+    }
+    await matches.getByText("Same name, number and role · Claimed").waitFor();
     await screenshot("players-confirm");
     const confirmed = await written(() =>
       page
@@ -3224,6 +3274,7 @@ try {
         .click(),
     );
     assert.equal(confirmed.action, "player-confirm-strong");
+    assert.equal(confirmed.expectedMatches, "r1");
     await page.getByRole("dialog").waitFor({ state: "detached" });
     // Join two records: the menu, the other record, which one stays, then the confirm with real numbers.
     const joinable = playersFixture.players.filter((row) => row.personId);
@@ -3257,7 +3308,9 @@ try {
         }),
       { times: 1 },
     );
-    await joinSheet.getByRole("button", { name: "Join", exact: true }).click();
+    await joinSheet
+      .getByRole("button", { name: "Review join", exact: true })
+      .click();
     const joinDialog = page.getByRole("dialog", {
       name: `Join ${label(first)} into ${label(second)}?`,
     });
@@ -3272,10 +3325,28 @@ try {
       .getByRole("button", { name: "Retry", exact: true })
       .click();
     await joinDialog
-      .getByText(
-        `Moves 1 team, 5 answers, 3 game records, 1 suspension, 2 lineup spots, the league link and the phone number to ${label(second)}. This cannot be undone.`,
-      )
+      .getByText("This cannot be undone.", { exact: true })
       .waitFor();
+    assert.deepEqual(
+      await joinDialog
+        .locator("dl > div")
+        .evaluateAll((pairs) =>
+          pairs.map((pair) => [
+            pair.querySelector("dt").textContent,
+            pair.querySelector("dd").textContent,
+          ]),
+        ),
+      [
+        ...(second.discord ? [["Discord account", label(second)]] : []),
+        ["Teams", "1"],
+        ["Answers", "5"],
+        ["Game records", "3"],
+        ["Suspensions", "1"],
+        ["Lineup spots", "2"],
+        ["League link", "Moves"],
+        ["Phone number", "Moves"],
+      ],
+    );
     await joinDialog
       .getByText(
         `1 record for a game both have: ${label(second)}'s stays, except a served suspension game or an accepted sub request.`,
@@ -3293,6 +3364,19 @@ try {
     assert.equal(joined.action, "player-join");
     assert.equal(joined.keepId, second.personId);
     assert.equal(joined.dropId, first.personId);
+    assert.equal(joined.expectedJoin.keep.personId, second.personId);
+    assert.equal(joined.expectedJoin.drop.personId, first.personId);
+    assert.deepEqual(joined.expectedJoin.moved, {
+      teams: 1,
+      answers: 5,
+      replaced: 1,
+      stats: 3,
+      penalties: 0,
+      suspensions: 1,
+      phone: true,
+      leagueLink: true,
+      lineupSpots: 2,
+    });
     await page.getByRole("dialog").first().waitFor({ state: "detached" });
     // Import positions: choose the file, read the preview, import.
     await page
@@ -3377,7 +3461,9 @@ try {
         .isChecked(),
       true,
     );
-    await mergeDialog.getByText("Jamie Holt", { exact: true }).click();
+    await mergeDialog
+      .getByRole("radio", { name: "Jamie Holt", exact: true })
+      .check();
     await screenshot("players-merge");
     const merged = await written(() =>
       mergeDialog.getByRole("button", { name: "Merge", exact: true }).click(),
@@ -3442,6 +3528,16 @@ try {
     const addDialog = page.getByRole("dialog", { name: "Add player" });
     await addDialog.waitFor();
     await screenshot("players-add");
+    assert.equal(
+      await addDialog
+        .getByRole("button", { name: "Add player", exact: true })
+        .isDisabled(),
+      true,
+    );
+    await addDialog
+      .getByRole("combobox", { name: "Team", exact: true })
+      .click();
+    await page.getByRole("option", { name: "Blue Team", exact: true }).click();
     await written(() =>
       addDialog
         .getByRole("button", { name: "Add player", exact: true })
@@ -3538,13 +3634,31 @@ try {
     await linkDialog.getByRole("button", { name: "Cancel" }).click();
     await linkDialog.waitFor({ state: "detached" });
     assert.equal(writes.length, writesBefore);
-    await page.keyboard.press("Escape");
+    await leagueSheet.getByRole("combobox", { name: "Link account" }).click();
+    await page.getByRole("option", { name: "Rae Holm", exact: true }).click();
+    const relink = await written(() =>
+      linkDialog.getByRole("button", { name: "Link", exact: true }).click(),
+    );
+    assert.equal(relink.action, "player-link");
+    assert.equal(relink.move, true);
+    assert.equal(relink.items[0].personId, "pm");
+    assert.equal(relink.expectedLink.holderId, null);
+    assert.ok(relink.expectedLink.previous.endsWith(":990009"));
     await leagueSheet.waitFor({ state: "detached" });
+    if (device === "phone")
+      await checkPlayerDecisions({
+        page,
+        origin,
+        guildId,
+        playersFixture,
+        reviewMatches,
+        screenshot,
+      });
     playersEmpty = true;
     await page.reload();
     await page.getByText("No players.", { exact: true }).waitFor();
     assert.equal(
-      await page.getByRole("button", { name: /^Confirm \d/ }).count(),
+      await page.getByRole("button", { name: /^Review \d/ }).count(),
       0,
     );
     await screenshot("players-empty");

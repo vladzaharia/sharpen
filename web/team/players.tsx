@@ -1,14 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
-import { useSearch } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   acceptMatches,
+  counted,
   JOIN_RECORDS,
   linkAccountReplaces,
   linkAccountTitle,
   OPEN_IN_DISCORD,
   PLAYER_ADD,
   PLAYER_REMOVE,
+  REMOVE_PLAYER_NOTE,
   removePlayerTitle,
   UNDO_MERGE,
   UNLINK_LEAGUE,
@@ -18,7 +20,7 @@ import {
 import type { PlayerRow, playersView, Status } from "../../src/team/players";
 import { JerseyDisc, useChangeMotion } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
-import { QueryContent, QueryFailure } from "../dashboard";
+import { QueryFailure } from "../dashboard";
 import {
   EmptyRowMenu,
   FilterBar,
@@ -26,7 +28,12 @@ import {
   PageActions,
   RowList,
 } from "../list";
-import { TeamCrest } from "../office-roster";
+import {
+  RosterHeading,
+  RosterStyles,
+  TeamCrest,
+  useRosterDenial,
+} from "../office-roster";
 import { RowMenu, RowMenuItem } from "../row-menu";
 import {
   type BadgeState,
@@ -35,8 +42,7 @@ import {
   Empty,
   Form,
   Modal,
-  PageHeading,
-  Panel,
+  Notice,
   Pending,
   SelectField,
   Sheet,
@@ -45,7 +51,7 @@ import {
   when,
 } from "../ui";
 import { useWrite } from "../use-write";
-import { useWorkspace } from "../workspace";
+import { scopedSearch, useWorkspace } from "../workspace";
 import { AddPlayer } from "./add-player";
 import { JoinPlayers } from "./join-players";
 import { ImportPositions } from "./positions-import";
@@ -134,53 +140,128 @@ const reasons = (evidence: string[]) => {
 };
 const PAGE = 100;
 
+type MatchReview = NonNullable<View["matchReview"]>;
+type Bulk = "player-link" | "player-dismiss" | "player-ignore";
+type Batch =
+  | { kind: "all"; review: MatchReview }
+  | { kind: Bulk; rows: PlayerRow[] };
+const BATCH_ACTION: Record<Bulk, string> = {
+  "player-link": "Confirm",
+  "player-dismiss": "Dismiss",
+  "player-ignore": "Ignore",
+};
+
+const conflict = (row: PlayerRow) =>
+  row.status === "conflict" ||
+  row.suggestions.length !== 1 ||
+  row.suggestions.some(
+    (s) =>
+      s.holder ||
+      s.others.length ||
+      row.links.some(
+        (link) =>
+          leagueKey(link.ref) === leagueKey(s.ref) && link.ref !== s.ref,
+      ),
+  );
+const suggestionRefs = (row: PlayerRow) => row.suggestions.map((s) => s.ref);
+const selectionKey = (row: PlayerRow) =>
+  JSON.stringify([
+    row.key,
+    row.name,
+    row.number,
+    row.teams,
+    row.status,
+    row.links,
+    row.suggestions,
+  ]);
+const playerName = (row: PlayerRow) =>
+  row.name || row.discord?.name || "Player";
+
 export function PlayersPage() {
-  const { guild } = useWorkspace();
-  const [team, setTeam] = useState("");
+  const { guild, manager } = useWorkspace();
   const search = useSearch({ strict: false });
-  const [status, setStatus] = useState(search.status ?? "");
+  const navigate = useNavigate();
+  const team = search.team === "all" ? "" : (search.team ?? "");
+  const status =
+    STATUS_OPTIONS.find((option) => option.value === search.status)?.value ??
+    "";
+  const q = search.q ?? "";
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team-players", team, status],
-    queryFn: ({ signal }) =>
-      get<View>("/api/team/players", {
+    queryFn: async ({ signal }) => {
+      const data = await get<View>("/api/team/players", {
         guild,
         signal,
         values: { team, status },
-      }),
+      });
+      if (data.guildId !== guild || !data.manager)
+        throw new ApiError("Players unavailable.", 403);
+      return data;
+    },
+    enabled: manager,
     placeholderData: (previous) =>
-      previous?.guildId === guild ? previous : undefined,
+      previous?.guildId === guild && previous.manager ? previous : undefined,
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
-  if (query.isPending) {
-    return (
-      <>
-        <PageHeading title="Players" />
-        <Pending page />
-      </>
-    );
-  }
-  if (query.isError && query.data === undefined)
-    return (
-      <>
-        <PageHeading title="Players" />
-        <QueryFailure error={query.error} retry={() => void query.refetch()} />
-      </>
-    );
+  const invalidTeam =
+    !!team &&
+    team !== "none" &&
+    !query.isPlaceholderData &&
+    query.data &&
+    !query.data.teams.some((row) => row.id === team);
+  const invalidStatus =
+    status &&
+    FROM_ROSTER.includes(status) &&
+    query.data &&
+    !query.data.league.roster;
+  const apply = useCallback(
+    (nextTeam: string, nextStatus: string, text: string, replace = false) =>
+      void navigate({
+        to: "/players",
+        replace,
+        search: scopedSearch(search, guild, {
+          team: nextTeam || undefined,
+          status: nextStatus || undefined,
+          q: text || undefined,
+        }),
+      }),
+    [navigate, search, guild],
+  );
+  useEffect(() => {
+    if (invalidTeam || invalidStatus)
+      apply(invalidTeam ? "" : team, invalidStatus ? "" : status, q, true);
+  }, [invalidTeam, invalidStatus, team, status, q, apply]);
   return (
-    <QueryContent query={query}>
-      {(data) => (
+    <div className="office-directory office-players">
+      <RosterStyles />
+      {query.isError || !manager ? (
+        <>
+          <RosterHeading title="Players" />
+          <QueryFailure
+            error={query.error ?? new Error("Players unavailable.")}
+            retry={() => void query.refetch()}
+          />
+        </>
+      ) : query.isPending ? (
+        <>
+          <RosterHeading title="Players" />
+          <Pending page />
+        </>
+      ) : (
         <Players
-          key={guild}
-          filtering={query.isPlaceholderData}
-          data={data}
+          key={`${guild}:${team}:${status}`}
+          data={query.data}
+          filtering={
+            query.isPlaceholderData || !!invalidTeam || !!invalidStatus
+          }
           team={team}
-          setTeam={setTeam}
           status={status}
-          setStatus={setStatus}
+          q={q}
+          apply={apply}
         />
       )}
-    </QueryContent>
+    </div>
   );
 }
 
@@ -188,23 +269,39 @@ function Players({
   filtering,
   data,
   team,
-  setTeam,
   status,
-  setStatus,
+  q,
+  apply,
 }: {
   data: View;
   filtering: boolean;
   team: string;
-  setTeam: (value: string) => void;
   status: string;
-  setStatus: (value: string) => void;
+  q: string;
+  apply: (
+    team: string,
+    status: string,
+    text: string,
+    replace?: boolean,
+  ) => void;
 }) {
   const { guild } = useWorkspace();
+  const route = useSearch({ strict: false });
+  const client = useQueryClient();
+  const denied = useRosterDenial(guild, "team-players");
   const write = useWrite(guild, data.csrf, "team");
-  const [search, setSearch] = useState("");
+  const [draft, setDraft] = useState({ q, text: q });
+  if (draft.q !== q) setDraft({ q, text: q });
+  const search = draft.text;
+  const setSearch = (text: string) => setDraft({ q, text });
+  useEffect(() => {
+    if (search === q) return;
+    const timer = setTimeout(() => apply(team, status, search, true), 250);
+    return () => clearTimeout(timer);
+  }, [search, q, team, status, apply]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [batch, setBatch] = useState<Batch>();
   const [importing, setImporting] = useState(false);
   const [adding, setAdding] = useState(false);
   const [joining, setJoining] = useState<string | null>(null);
@@ -227,27 +324,39 @@ function Players({
       ),
     [data.players, needle],
   );
-  const visible = shown.slice(0, page * PAGE);
+  const visible = filtering ? [] : shown.slice(0, page * PAGE);
   const withTeam = data.teams.length > 1 && team === "";
   const pickable = visible.filter((row) => row.personId);
-  const chosen = visible.filter((row) => row.personId && selected.has(row.key));
+  const chosen = visible.filter(
+    (row) => row.personId && selected.has(selectionKey(row)),
+  );
   const allChosen =
-    pickable.length > 0 && pickable.every((row) => selected.has(row.key));
+    pickable.length > 0 &&
+    pickable.every((row) => selected.has(selectionKey(row)));
   const count = useChangeMotion<HTMLElement>(chosen.length, "count");
   const all = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (all.current)
       all.current.indeterminate = !allChosen && chosen.length > 0;
   }, [allChosen, chosen.length]);
-  const run = (payload: object, done?: () => void) =>
+  const run = (payload: object, done?: () => void) => {
+    if (write.isPending || filtering) return;
     write.mutate(payload, {
       onSuccess: (result) => {
         const message = (result as { message?: string }).message;
         toast(message || "Saved.");
         done?.();
       },
-      onError: (error) => toast(error.message, "error"),
+      onError: (error) => {
+        if (denied(error)) return;
+        if (error instanceof ApiError && error.field === "matches") {
+          void client.invalidateQueries({
+            queryKey: [...workspaceKey(guild), "team-players"],
+          });
+        }
+      },
     });
+  };
   const toggle = (key: string) =>
     setSelected((current) => {
       const next = new Set(current);
@@ -255,112 +364,128 @@ function Players({
       else next.add(key);
       return next;
     });
-  const openRow = data.players.find((row) => row.key === open);
-  const joinRow = data.players.find((row) => row.key === joining);
+  const openRow = visible.find((row) => row.key === open);
+  const joinRow = visible.find((row) => row.key === joining);
+  useEffect(() => {
+    if (!openRow && open) setOpen(null);
+    if (!joinRow && joining) setJoining(null);
+  }, [open, openRow, joining, joinRow]);
   const teamName = (id: string) => teams.get(id)?.name ?? "";
   const canMatch = chosen.some((row) => row.suggestions.length > 0);
-  const selectedAction = (action: "player-link" | "player-dismiss") =>
-    run(
-      {
-        action,
-        items: chosen.map(({ personId }) => ({ personId })),
-      },
-      () => setSelected(new Set()),
-    );
+  const review = data.matchReview?.matches.length
+    ? data.matchReview
+    : undefined;
+  const chooseBatch = (kind: Bulk) => {
+    write.reset();
+    setBatch({
+      kind,
+      rows: chosen.filter(
+        (row) => kind === "player-ignore" || row.suggestions.length,
+      ),
+    });
+  };
+  const closeBatch = () => {
+    write.reset();
+    setBatch(undefined);
+  };
   const filtered = Boolean(needle || team || status);
   return (
     <>
-      <PageHeading title="Players">
+      <RosterHeading
+        title="Players"
+        total={filtering ? undefined : shown.length}
+      >
         <PageActions
           primary={
-            data.strong.count > 0 ? (
+            review ? (
               <Button
                 variant="primary"
-                disabled={write.isPending}
-                onClick={() => setConfirming(true)}
+                disabled={filtering || write.isPending}
+                onClick={() => {
+                  write.reset();
+                  setBatch({ kind: "all", review });
+                }}
               >
-                {acceptMatches(data.strong.count)}
+                Review {review.matches.length}
               </Button>
-            ) : data.manager && data.teams.length > 0 ? (
-              <Button variant="primary" onClick={() => setAdding(true)}>
+            ) : data.teams.length > 0 ? (
+              <Button
+                variant="primary"
+                disabled={filtering}
+                onClick={() => setAdding(true)}
+              >
                 {PLAYER_ADD}
               </Button>
             ) : undefined
           }
         >
-          {data.manager && data.strong.count > 0 && data.teams.length > 0 && (
-            <RowMenuItem onClick={() => setAdding(true)}>
+          {review && data.teams.length > 0 && (
+            <RowMenuItem disabled={filtering} onClick={() => setAdding(true)}>
               {PLAYER_ADD}
             </RowMenuItem>
           )}
-          {data.manager && (
-            <RowMenuItem onClick={() => setImporting(true)}>
-              Import positions
-            </RowMenuItem>
-          )}
+          <RowMenuItem disabled={filtering} onClick={() => setImporting(true)}>
+            Import positions
+          </RowMenuItem>
         </PageActions>
-      </PageHeading>
-      <div data-tour="players-filters">
-        <FilterBar
-          search={{
-            placeholder: "Search players",
-            value: search,
-            onChange: (value) => {
-              setSearch(value);
-              setSelected(new Set());
-              setPage(1);
-            },
-          }}
-          selects={[
-            ...(data.teams.length > 1
-              ? [
-                  {
-                    label: "Team",
-                    value: team,
-                    onChange: (value: string) => {
-                      setTeam(value);
-                      setSelected(new Set());
-                      setPage(1);
-                    },
-                    empty: "All teams",
-                    options: [
-                      ...data.teams.map((item) => ({
-                        value: item.id,
-                        label: item.name,
-                        content: <TeamName team={item} />,
-                      })),
-                      { value: "none", label: "No team" },
-                    ],
-                    renderValue: (value: string) => {
-                      const picked = teams.get(value);
-                      if (picked) return <TeamName team={picked} />;
-                      return (
-                        <span>
-                          {value === "none" ? "No team" : "All teams"}
-                        </span>
-                      );
-                    },
+      </RosterHeading>
+      <span className="sr-only" aria-live="polite">
+        {!filtering && counted(shown.length, "player")}
+      </span>
+      <FilterBar
+        tour="players-filters"
+        search={{
+          placeholder: "Search players",
+          value: search,
+          onChange: (value) => {
+            setSearch(value);
+            setSelected(new Set());
+            setPage(1);
+          },
+        }}
+        selects={[
+          ...(data.teams.length > 1 ||
+          team ||
+          data.players.some(
+            (row) => !row.teams.length && !row.leagueTeams.length,
+          )
+            ? [
+                {
+                  label: "Team",
+                  value: team,
+                  onChange: (value: string) => apply(value, status, search),
+                  empty: "All teams",
+                  options: [
+                    ...data.teams.map((item) => ({
+                      value: item.id,
+                      label: item.name,
+                      content: <TeamName team={item} />,
+                    })),
+                    { value: "none", label: "No team" },
+                  ],
+                  renderValue: (value: string) => {
+                    const picked = teams.get(value);
+                    if (picked) return <TeamName team={picked} />;
+                    return (
+                      <span>{value === "none" ? "No team" : "All teams"}</span>
+                    );
                   },
-                ]
-              : []),
-            {
-              label: "Status",
-              value: status,
-              onChange: (value) => {
-                setStatus(value);
-                setSelected(new Set());
-                setPage(1);
-              },
-              empty: "All",
-              options: STATUS_OPTIONS.filter(
-                (option) =>
-                  data.league.roster || !FROM_ROSTER.includes(option.value),
-              ),
-            },
-          ]}
-        />
-      </div>
-      <Panel className="players">
+                },
+              ]
+            : []),
+          {
+            label: "Status",
+            value: status,
+            onChange: (value) => apply(team, value, search),
+            empty: "All",
+            options: STATUS_OPTIONS.filter(
+              (option) =>
+                data.league.roster || !FROM_ROSTER.includes(option.value),
+            ),
+          },
+        ]}
+      />
+      <div className="players roster-list">
         {filtering ? (
           <Pending />
         ) : visible.length === 0 ? (
@@ -370,14 +495,21 @@ function Players({
                 <Button
                   onClick={() => {
                     setSearch("");
-                    setTeam("");
-                    setStatus("");
+                    apply("", "", "");
                     setSelected(new Set());
                     setPage(1);
                   }}
                 >
                   Clear filters
                 </Button>
+              ) : data.teams.length === 0 ? (
+                <Link
+                  className="button"
+                  to="/teams"
+                  search={scopedSearch(route, guild)}
+                >
+                  Teams
+                </Link>
               ) : undefined
             }
           >
@@ -385,7 +517,7 @@ function Players({
           </Empty>
         ) : (
           <>
-            <div className="selection-bar">
+            <div className="selection-bar" data-tour="office-player-selection">
               <label className="selection-label">
                 <span className="list-row__check">
                   <input
@@ -398,7 +530,7 @@ function Players({
                       setSelected(
                         allChosen
                           ? new Set()
-                          : new Set(pickable.map((row) => row.key)),
+                          : new Set(pickable.map(selectionKey)),
                       )
                     }
                   />
@@ -406,41 +538,29 @@ function Players({
                 <strong ref={count} role="status">
                   {chosen.length > 0
                     ? `${chosen.length} selected`
-                    : "Select all"}
+                    : shown.length > visible.length
+                      ? `Select ${pickable.length} shown`
+                      : "Select all"}
                 </strong>
               </label>
-              {chosen.length > 0 && (data.manager || canMatch) && (
+              {chosen.length > 0 && (
                 <RowMenu label="Selected players" disabled={write.isPending}>
                   {canMatch && (
-                    <RowMenuItem onClick={() => selectedAction("player-link")}>
+                    <RowMenuItem
+                      disabled={chosen.every(conflict)}
+                      onClick={() => chooseBatch("player-link")}
+                    >
                       Confirm
                     </RowMenuItem>
                   )}
                   {canMatch && (
-                    <RowMenuItem
-                      onClick={() => selectedAction("player-dismiss")}
-                    >
+                    <RowMenuItem onClick={() => chooseBatch("player-dismiss")}>
                       Dismiss
                     </RowMenuItem>
                   )}
-                  {data.manager && (
-                    <RowMenuItem
-                      onClick={() =>
-                        run(
-                          {
-                            action: "player-ignore",
-                            subjects: chosen.map(
-                              (row) => `person:${row.personId}`,
-                            ),
-                            clear: status === "ignored",
-                          },
-                          () => setSelected(new Set()),
-                        )
-                      }
-                    >
-                      {status === "ignored" ? "Unignore" : "Ignore"}
-                    </RowMenuItem>
-                  )}
+                  <RowMenuItem onClick={() => chooseBatch("player-ignore")}>
+                    {status === "ignored" ? "Unignore" : "Ignore"}
+                  </RowMenuItem>
                 </RowMenu>
               )}
             </div>
@@ -460,9 +580,12 @@ function Players({
                           .join(", ")
                       : null
                   }
-                  checked={selected.has(row.key)}
-                  onToggle={() => toggle(row.key)}
-                  onOpen={() => setOpen(row.key)}
+                  checked={selected.has(selectionKey(row))}
+                  onToggle={() => toggle(selectionKey(row))}
+                  onOpen={() => {
+                    write.reset();
+                    setOpen(row.key);
+                  }}
                   onJoin={
                     data.manager && row.personId
                       ? () => setJoining(row.key)
@@ -478,7 +601,7 @@ function Players({
             <Button onClick={() => setPage(page + 1)}>Show more</Button>
           </div>
         )}
-      </Panel>
+      </div>
       {data.manager && importing && (
         <ImportPositions
           guild={guild}
@@ -495,23 +618,23 @@ function Players({
           onClose={() => setAdding(false)}
         />
       )}
-      {confirming && data.strong.count > 0 && (
-        <ConfirmDialog
-          title={`${acceptMatches(data.strong.count)}?`}
-          confirm="Accept"
+      {batch && (
+        <ReviewBatch
+          batch={batch}
+          latest={review}
+          selected={chosen}
+          teams={teams}
+          restoring={status === "ignored"}
           busy={write.isPending}
           error={write.error}
-          onClose={() => setConfirming(false)}
-          onConfirm={() =>
-            run({ action: "player-confirm-strong" }, () => setConfirming(false))
+          close={closeBatch}
+          submit={(payload) =>
+            run(payload, () => {
+              setSelected(new Set());
+              closeBatch();
+            })
           }
-        >
-          <p>
-            {data.strong.teams
-              .map((item) => `${item.name} ${item.count}`)
-              .join(" · ")}
-          </p>
-        </ConfirmDialog>
+        />
       )}
       {data.manager && joinRow && (
         <JoinPlayers
@@ -523,8 +646,11 @@ function Players({
       )}
       {openRow && (
         <PlayerSheet
+          key={selectionKey(openRow)}
           row={openRow}
           data={data}
+          error={write.error}
+          reset={write.reset}
           teams={teams}
           busy={write.isPending}
           run={run}
@@ -532,6 +658,158 @@ function Players({
         />
       )}
     </>
+  );
+}
+
+function ReviewBatch({
+  batch,
+  latest,
+  selected,
+  teams,
+  restoring,
+  busy,
+  error,
+  close,
+  submit,
+}: {
+  batch: Batch;
+  latest?: MatchReview;
+  selected: PlayerRow[];
+  teams: Map<string, TeamRef>;
+  restoring: boolean;
+  busy: boolean;
+  error: Error | null;
+  close: () => void;
+  submit: (payload: object) => void;
+}) {
+  const global = batch.kind === "all";
+  const ignore = batch.kind === "player-ignore";
+  const rows = global ? [] : batch.rows;
+  const label = global
+    ? "Accept"
+    : ignore && restoring
+      ? "Unignore"
+      : BATCH_ACTION[batch.kind];
+  const blocked = batch.kind === "player-link" ? rows.filter(conflict) : [];
+  const eligible = rows.filter((row) => !blocked.includes(row));
+  const stale =
+    (error instanceof ApiError && error.field === "matches") ||
+    (global
+      ? batch.review.revision !== latest?.revision
+      : rows.some(
+          (row) =>
+            !selected.some(
+              (entry) => selectionKey(entry) === selectionKey(row),
+            ),
+        ));
+  const limit = !global && !ignore && eligible.length > 200;
+  const payload = global
+    ? {
+        action: "player-confirm-strong",
+        expectedMatches: batch.review.revision,
+      }
+    : ignore
+      ? {
+          action: batch.kind,
+          subjects: rows.map((row) => `person:${row.personId}`),
+          clear: restoring,
+        }
+      : {
+          action: batch.kind,
+          items: eligible.map((row) => ({
+            personId: row.personId,
+            expectedSuggestions: suggestionRefs(row),
+          })),
+        };
+  return (
+    <ConfirmDialog
+      title={
+        global
+          ? `${acceptMatches(batch.review.matches.length)}?`
+          : `${label} ${counted(eligible.length, "player")}?`
+      }
+      confirm={label}
+      tone={ignore && !restoring ? "danger" : "primary"}
+      busy={busy}
+      disabled={stale || limit || (!global && eligible.length === 0)}
+      error={stale ? null : error}
+      onClose={close}
+      onConfirm={() => submit(payload)}
+    >
+      {stale ? (
+        <Notice tone="error">These matches changed. Review them again.</Notice>
+      ) : null}
+      {limit && <Notice tone="error">Choose up to 200 players.</Notice>}
+      {global ? (
+        <>
+          <strong>All teams</strong>
+          <RowList label="Matches" cells={{ lead: true }}>
+            {batch.review.matches.map((match) => (
+              <ListRow
+                key={match.personId}
+                name={match.name}
+                lead={<JerseyDisc number={match.number} size={32} />}
+                meta={
+                  <span className="match-details">
+                    {match.teamName && <span>{match.teamName}</span>}
+                    <span>
+                      {chipText({
+                        name: match.targetName,
+                        number: match.targetNumber,
+                        leagueTeam: match.leagueTeam,
+                      })}
+                    </span>
+                    <span>
+                      {[reasons(match.evidence), match.claim ? "Claimed" : ""]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                }
+              />
+            ))}
+          </RowList>
+        </>
+      ) : (
+        <>
+          {blocked.length > 0 && (
+            <Notice tone="warning">
+              {counted(blocked.length, "conflict")} excluded.
+            </Notice>
+          )}
+          <RowList label="Selected players" cells={{ lead: true, badge: true }}>
+            {rows.map((row) => (
+              <ListRow
+                key={row.key}
+                name={playerName(row)}
+                lead={<JerseyDisc number={row.number} size={32} />}
+                meta={
+                  ignore ? (
+                    row.teams
+                      .map((id) => teams.get(id)?.name)
+                      .filter(Boolean)
+                      .join(", ")
+                  ) : (
+                    <span className="match-details">
+                      {row.suggestions.map((s) => (
+                        <span key={s.ref}>
+                          {chipText(s)} · {reasons(s.evidence)}
+                        </span>
+                      ))}
+                    </span>
+                  )
+                }
+                badge={
+                  blocked.includes(row) ? (
+                    <StatusBadge status="conflict" />
+                  ) : null
+                }
+              />
+            ))}
+          </RowList>
+        </>
+      )}
+    </ConfirmDialog>
   );
 }
 
@@ -564,6 +842,7 @@ function PlayerLine({
   return (
     <ListRow
       name={name}
+      className="player-line"
       meta={playerMeta(row, teamText)}
       open={
         <button type="button" onClick={onOpen}>
@@ -643,11 +922,35 @@ function chipText(
     .join(" · ");
 }
 
+const leagueKey = (target: string) => target.split(":").slice(0, 2).join(":");
+
+function LeagueLink({ url }: { url: string | null }) {
+  return url ? (
+    <a
+      className="button button--secondary"
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+    >
+      League profile
+    </a>
+  ) : null;
+}
+
+type Intent =
+  | { kind: "move"; suggestion: Suggestion }
+  | { kind: "unlink"; player: LeaguePlayer }
+  | { kind: "remove"; team: Pick<TeamRef, "id" | "name"> }
+  | { kind: "undo" }
+  | { kind: "merge" | "link"; account: Account };
+
 function PlayerSheet({
   row,
   data,
   teams,
   busy,
+  error,
+  reset,
   run,
   onClose,
 }: {
@@ -655,43 +958,55 @@ function PlayerSheet({
   data: View;
   teams: Map<string, TeamRef>;
   busy: boolean;
+  error: Error | null;
+  reset: () => void;
   run: (payload: object, done?: () => void) => void;
   onClose: () => void;
 }) {
-  const [moving, setMoving] = useState<Suggestion | null>(null);
-  const [unlinking, setUnlinking] = useState<string | null>(null);
-  const [merging, setMerging] = useState<Account | null>(null);
-  const [unmerging, setUnmerging] = useState(false);
-  const [linking, setLinking] = useState<Account | null>(null);
-  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(
-    null,
-  );
-  const name = row.name || row.discord?.name || "Player";
-  const personId = row.personId;
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const [intent, setIntent] = useState<Intent>();
+  const ask = (next?: Intent) => {
+    reset();
+    setIntent(next);
+  };
+  const close = () => ask();
+  const stale = error instanceof ApiError && error.field === "matches";
+  const confirmProps = { busy, error, disabled: stale, onClose: close };
+  const name = playerName(row);
+  const { personId, discord } = row;
   const leagueOnly = !personId;
   const target = row.links[0]?.ref;
+  const membership = [...new Set([...row.teams, ...row.leagueTeams])]
+    .map((id) => teams.get(id)?.name)
+    .filter(Boolean)
+    .join(", ");
   const accounts = data.accounts.filter((a) => a.personId !== personId);
+  const otherPlayer = (other: { personId: string; name: string }) => {
+    const player =
+      data.players.find((item) => item.personId === other.personId) ??
+      accounts.find((item) => item.personId === other.personId);
+    return [
+      other.name,
+      player?.number && `#${player.number}`,
+      player?.team && `· ${player.team}`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  };
   const linkAccount = (discordId: string) => {
     const account = accounts.find((a) => a.discordId === discordId);
-    if (!account) return;
-    if (personId) setMerging(account);
-    else if (target) setLinking(account);
+    if (account) ask({ kind: personId ? "merge" : "link", account });
   };
-  const replaced = linking
-    ? linking.leagueLinks[target?.split(":").slice(0, 2).join(":") ?? ""]
-    : undefined;
-  const membership = row.teams
-    .filter((id) => !row.removable.some((team) => team.id === id))
-    .map((id) => teams.get(id)?.name)
-    .filter(Boolean);
-  const profile = [
-    row.positions,
-    row.discord?.name && row.discord.name !== name
-      ? `@${row.discord.name}`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const linking = intent?.kind === "link" ? intent.account : undefined;
+  const replacing =
+    linking && target ? linking.leagueLinks[leagueKey(target)] : undefined;
+  const previous =
+    linking && target ? linking.leagueLinkRefs?.[leagueKey(target)] : undefined;
+  const previousLink = (s: Suggestion) =>
+    row.links.find(
+      (link) => leagueKey(link.ref) === leagueKey(s.ref) && link.ref !== s.ref,
+    );
   const events = [
     ...row.passedOver.map((item) => ({
       key: `${item.at}-${item.target}-${item.chosen}`,
@@ -711,87 +1026,225 @@ function PlayerSheet({
             : "Unlinked",
     })),
   ].sort((a, b) => b.at - a.at);
+  const item = (s: Suggestion) => ({
+    personId,
+    targetRef: s.ref,
+    expectedSuggestions: suggestionRefs(row),
+  });
+  const link = (s: Suggestion, move: boolean) =>
+    run(
+      {
+        action: "player-link",
+        items: [item(s)],
+        ...(move ? { move: true } : {}),
+        expectedLink: {
+          holderId: s.holder?.personId ?? null,
+          previous: previousLink(s)?.ref ?? null,
+          accountId: discord?.id ?? null,
+        },
+      },
+      onClose,
+    );
+  const decide = (s: Suggestion) => {
+    const moving = s.holder || previousLink(s);
+    return (
+      <>
+        <Button
+          disabled={busy}
+          onClick={() =>
+            run({ action: "player-dismiss", items: [item(s)] }, onClose)
+          }
+        >
+          {s.claim ? "Decline" : "Dismiss"}
+        </Button>
+        <Button
+          variant={row.suggestions.length === 1 ? "primary" : "secondary"}
+          disabled={busy}
+          onClick={() =>
+            moving ? ask({ kind: "move", suggestion: s }) : link(s, false)
+          }
+        >
+          {moving ? "Move link" : "Confirm"}
+        </Button>
+      </>
+    );
+  };
+  const single = row.suggestions.length === 1 ? row.suggestions[0] : undefined;
+  const flag = (keep: boolean) =>
+    run(
+      {
+        action: "player-ignore",
+        subjects: [personId ? `person:${personId}` : `league:${target}`],
+        ...(keep ? { flag: "non-league" } : {}),
+        clear: keep ? row.keep : row.status === "ignored",
+      },
+      onClose,
+    );
+  const moving = intent?.kind === "move" ? intent.suggestion : undefined;
   return (
-    <Sheet title={name} onClose={onClose} busy={busy}>
-      {(row.number ||
-        profile ||
-        membership.length > 0 ||
-        playerBadges(row).length > 0) && (
-        <div className="player-identity">
-          {row.number && <JerseyDisc number={row.number} size={48} />}
-          <div className="record-label">
-            {membership.length > 0 && <strong>{membership.join(", ")}</strong>}
-            {profile && <span>{profile}</span>}
-            <PlayerBadges row={row} />
+    <Sheet
+      title={name}
+      onClose={onClose}
+      busy={busy}
+      titleContent={
+        <div className="team-person">
+          {row.number && <JerseyDisc number={row.number} size={40} />}
+          <div>
+            <h2>{name}</h2>
+            {membership && <span>{membership}</span>}
           </div>
         </div>
+      }
+      footer={
+        single ? (
+          decide(single)
+        ) : leagueOnly && target ? (
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={() =>
+              run({ action: "player-add", targetRef: target }, onClose)
+            }
+          >
+            Add as player
+          </Button>
+        ) : undefined
+      }
+    >
+      <PlayerBadges row={row} />
+      {!intent && error && <Notice tone="error">{error.message}</Notice>}
+      {row.suggestions.length > 0 && (
+        <section className="player-facts" data-tour="office-match-evidence">
+          <h3>
+            {row.suggestions.length === 1
+              ? "Suggested link"
+              : "Suggested links"}
+          </h3>
+          {row.suggestions.map((s) => (
+            <div className="player-match" key={s.ref}>
+              <div className="team-person">
+                <TeamCrest
+                  team={s.teamId ? teams.get(s.teamId) : undefined}
+                  displayName={s.leagueTeam}
+                />
+                <div>
+                  <strong>{leagueIdentity(row, s) || chipText(s)}</strong>
+                  <span>
+                    {[reasons(s.evidence), s.claim ? "Claimed" : ""]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </div>
+              </div>
+              {(s.holder || s.others.length > 0 || previousLink(s)) && (
+                <dl className="roster-facts">
+                  {s.holder && (
+                    <div>
+                      <dt>Linked to</dt>
+                      <dd>{otherPlayer(s.holder)}</dd>
+                    </div>
+                  )}
+                  {s.others.length > 0 && (
+                    <div>
+                      <dt>Also suggested</dt>
+                      <dd>{s.others.map(otherPlayer).join(", ")}</dd>
+                    </div>
+                  )}
+                  {previousLink(s) && (
+                    <div>
+                      <dt>Replaces</dt>
+                      <dd>{previousLink(s)?.name}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+              {s.url && (
+                <div className="actions">
+                  <LeagueLink url={s.url} />
+                </div>
+              )}
+              {!single && <div className="actions">{decide(s)}</div>}
+            </div>
+          ))}
+        </section>
       )}
-      {row.links.map((link) => (
-        <div className="history-row player-pick" key={link.ref}>
-          <span className="logo-name">
-            <TeamCrest
-              team={link.teamId ? teams.get(link.teamId) : undefined}
-              displayName={link.leagueTeam}
-            />
-            {leagueIdentity(row, link)}
-          </span>
-          <span className="actions">
-            {link.url && (
+      {(row.positions ||
+        discord ||
+        row.links.length > 0 ||
+        row.candidates.length > 0) && (
+        <section className="player-facts">
+          <h3>Membership</h3>
+          <dl className="roster-facts">
+            {row.positions && (
+              <div>
+                <dt>Position</dt>
+                <dd>{row.positions}</dd>
+              </div>
+            )}
+            {discord?.name && discord.name !== name && (
+              <div>
+                <dt>Discord</dt>
+                <dd>{discord.name}</dd>
+              </div>
+            )}
+            {row.links.map((player) => (
+              <div key={player.ref}>
+                <dt>League</dt>
+                <dd>{leagueIdentity(row, player) || chipText(player)}</dd>
+              </div>
+            ))}
+            {row.candidates.length > 0 && (
+              <div>
+                <dt>Possible matches</dt>
+                <dd>{row.candidates.map((item) => item.name).join(", ")}</dd>
+              </div>
+            )}
+          </dl>
+          {discord && (
+            <div className="actions">
+              <Link
+                className="button button--secondary"
+                to="/profile"
+                search={scopedSearch(search, guild, { id: discord.id })}
+              >
+                View profile
+              </Link>
               <a
-                className="button button--quiet"
-                href={link.url}
+                className="button button--secondary"
+                href={`https://discord.com/users/${discord.id}`}
                 target="_blank"
                 rel="noreferrer"
               >
-                League profile
+                {OPEN_IN_DISCORD}
               </a>
-            )}
-            {data.manager && personId && (
-              <Button
-                variant="danger"
-                disabled={busy}
-                onClick={() => setUnlinking(link.ref)}
-              >
-                {UNLINK_LEAGUE}
-              </Button>
-            )}
-          </span>
-        </div>
-      ))}
-      {row.merge && (
-        <div className="history-row player-pick">
-          <span>{row.merge.name || "Discord account"}</span>
-          <span className="actions">
-            <Button
-              variant="danger"
-              disabled={busy}
-              onClick={() => setUnmerging(true)}
-            >
-              {UNDO_MERGE}
-            </Button>
-          </span>
-        </div>
+            </div>
+          )}
+          {row.links.map((player) => (
+            <div key={player.ref} className="actions">
+              {row.links.length > 1 && <strong>{chipText(player)}</strong>}
+              <LeagueLink url={player.url} />
+              {personId && (
+                <Button
+                  variant="quiet"
+                  className="is-danger"
+                  disabled={busy}
+                  onClick={() => ask({ kind: "unlink", player })}
+                >
+                  {UNLINK_LEAGUE}
+                </Button>
+              )}
+            </div>
+          ))}
+        </section>
       )}
-      {row.removable.map((team) => (
-        <div className="history-row player-pick" key={team.id}>
-          <span>{team.name}</span>
-          <span className="actions">
-            <Button
-              variant="danger"
-              disabled={busy}
-              onClick={() => setRemoving(team)}
-            >
-              {PLAYER_REMOVE}
-            </Button>
-          </span>
-        </div>
-      ))}
-      {data.manager && !row.discord && accounts.length > 0 && (
+      {!discord && accounts.length > 0 && (
         <SelectField
           label="Link account"
           options={accounts.map((a) => ({
             value: a.discordId,
-            label: a.number ? `${a.name} #${a.number}` : a.name,
+            label: a.number
+              ? `${a.name || "Discord account"} #${a.number}`
+              : a.name || "Discord account",
           }))}
           value=""
           empty="Choose an account"
@@ -799,302 +1252,198 @@ function PlayerSheet({
           onValueChange={linkAccount}
         />
       )}
-      {row.suggestions.map((s) => (
-        <div className="history-row player-pick" key={s.ref}>
-          <span className="record-label">
-            <strong className="logo-name">
-              <TeamCrest
-                team={s.teamId ? teams.get(s.teamId) : undefined}
-                displayName={s.leagueTeam}
-              />
-              {leagueIdentity(row, s)}
-            </strong>
-            <span>
-              {[
-                reasons(s.evidence),
-                s.claim ? "Claimed" : "",
-                s.holder ? `Linked to ${s.holder.name}` : "",
-                ...s.others.map((other) => `Also ${other.name}`),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </span>
-          <span className="actions">
-            {s.url && (
-              <a
-                className="button button--quiet"
-                href={s.url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                League profile
-              </a>
-            )}
-            <Button
-              disabled={busy}
-              onClick={() =>
-                run({
-                  action: "player-dismiss",
-                  items: [{ personId, targetRef: s.ref }],
-                })
-              }
-            >
-              {s.claim ? "Decline" : "Dismiss"}
-            </Button>
-            {s.holder ? (
-              data.manager && (
-                <Button
-                  variant="primary"
-                  disabled={busy}
-                  onClick={() => setMoving(s)}
-                >
-                  Move link
-                </Button>
-              )
-            ) : (
-              <Button
-                variant="primary"
-                disabled={busy}
-                onClick={() =>
-                  run(
-                    {
-                      action: "player-link",
-                      items: [{ personId, targetRef: s.ref }],
-                    },
-                    onClose,
-                  )
-                }
-              >
-                Confirm
-              </Button>
-            )}
-          </span>
-        </div>
-      ))}
-      {leagueOnly && data.manager && row.candidates.length > 0 && (
-        <p>
-          Possible matches: {row.candidates.map((item) => item.name).join(", ")}
-        </p>
-      )}
-      {leagueOnly && target && (
-        <div className="actions">
-          {(data.manager || !row.contested) && (
-            <Button
-              variant="primary"
-              disabled={busy}
-              onClick={() =>
-                run({ action: "player-add", targetRef: target }, onClose)
-              }
-            >
-              Add as player
-            </Button>
-          )}
-          {data.manager && (
-            <Button
-              variant="quiet"
-              disabled={busy}
-              onClick={() =>
-                run(
-                  {
-                    action: "player-ignore",
-                    subjects: [`league:${target}`],
-                    clear: row.status === "ignored",
-                  },
-                  onClose,
-                )
-              }
-            >
-              {row.status === "ignored" ? "Unignore" : "Ignore"}
-            </Button>
-          )}
-        </div>
-      )}
-      {personId && data.manager && (
-        <div className="actions">
-          {row.discord && (
-            <a
-              className="button button--secondary"
-              href={`https://discord.com/users/${row.discord.id}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {OPEN_IN_DISCORD}
-            </a>
-          )}
-          {row.status === "not-on-league" || row.keep ? (
-            <Button
-              disabled={busy}
-              onClick={() =>
-                run(
-                  {
-                    action: "player-ignore",
-                    subjects: [`person:${personId}`],
-                    flag: "non-league",
-                    clear: row.keep,
-                  },
-                  onClose,
-                )
-              }
-            >
-              {row.keep ? "Stop keeping" : "Keep"}
-            </Button>
-          ) : null}
+      {row.merge && (
+        <div className="player-removal">
+          <strong>{row.merge.name || "Discord account"}</strong>
           <Button
             variant="quiet"
+            className="is-danger"
             disabled={busy}
-            onClick={() =>
-              run(
-                {
-                  action: "player-ignore",
-                  subjects: [`person:${personId}`],
-                  clear: row.status === "ignored",
-                },
-                onClose,
-              )
-            }
+            onClick={() => ask({ kind: "undo" })}
           >
-            {row.status === "ignored" ? "Unignore" : "Ignore"}
+            {UNDO_MERGE}
           </Button>
         </div>
       )}
       {events.length > 0 && (
-        <RowList label="History" cells={{}}>
-          {events.map((event) => (
-            <ListRow
-              key={event.key}
-              name={event.label}
-              meta={when(event.at / 1000, data.timeZone)}
-            />
-          ))}
-        </RowList>
+        <section className="player-facts roster-list">
+          <h3>History</h3>
+          <RowList label="History" cells={{}}>
+            {events.map((event) => (
+              <ListRow
+                key={event.key}
+                name={event.label}
+                meta={when(event.at / 1000, data.timeZone)}
+              />
+            ))}
+          </RowList>
+        </section>
       )}
-      {unlinking && (
+      {row.removable.map((team) => (
+        <div className="player-removal" key={team.id}>
+          <strong>{team.name}</strong>
+          <Button
+            variant="quiet"
+            className="is-danger"
+            disabled={busy}
+            onClick={() => ask({ kind: "remove", team })}
+          >
+            {PLAYER_REMOVE}
+          </Button>
+        </div>
+      ))}
+      {(personId || target) && (
+        <div className="player-flags actions">
+          {personId && (row.status === "not-on-league" || row.keep) && (
+            <Button disabled={busy} onClick={() => flag(true)}>
+              {row.keep ? "Stop keeping" : "Keep"}
+            </Button>
+          )}
+          <Button variant="quiet" disabled={busy} onClick={() => flag(false)}>
+            {row.status === "ignored" ? "Unignore" : "Ignore"}
+          </Button>
+        </div>
+      )}
+      {intent?.kind === "unlink" && (
         <ConfirmDialog
+          {...confirmProps}
           title={`${UNLINK_LEAGUE} ${name} from the league?`}
           confirm={UNLINK_LEAGUE}
           tone="danger"
-          busy={busy}
-          onClose={() => setUnlinking(null)}
           onConfirm={() =>
             run(
-              { action: "player-unlink", personId, targetRef: unlinking },
-              () => {
-                setUnlinking(null);
-                onClose();
+              {
+                action: "player-unlink",
+                personId,
+                targetRef: intent.player.ref,
               },
+              onClose,
             )
           }
-        />
+        >
+          <p>{chipText(intent.player)}</p>
+        </ConfirmDialog>
       )}
-      {merging && personId && (
+      {intent?.kind === "merge" && personId && (
         <MergeModal
-          account={merging}
+          account={intent.account}
           row={row}
           busy={busy}
-          onClose={() => setMerging(null)}
+          onClose={close}
+          error={error}
           onMerge={(fields) =>
             run(
               {
                 action: "player-merge",
                 personId,
-                discordId: merging.discordId,
+                discordId: intent.account.discordId,
                 fields,
               },
-              () => {
-                setMerging(null);
-                onClose();
-              },
+              onClose,
             )
           }
         />
       )}
       {linking && target && (
         <ConfirmDialog
+          {...confirmProps}
           title={linkAccountTitle(linking.name || "the account", name)}
           confirm="Link"
-          busy={busy}
-          onClose={() => setLinking(null)}
           onConfirm={() =>
             run(
               {
                 action: "player-link",
                 items: [{ personId: linking.personId, targetRef: target }],
+                ...(replacing ? { move: true } : {}),
+                expectedLink: {
+                  holderId: null,
+                  previous: previous ?? null,
+                  accountId: linking.discordId,
+                },
               },
-              () => {
-                setLinking(null);
-                onClose();
-              },
+              onClose,
             )
           }
         >
-          {replaced && <p>{linkAccountReplaces(replaced)}</p>}
+          {replacing && <p>{linkAccountReplaces(replacing)}</p>}
+          {row.candidates.length > 0 && (
+            <p>
+              Possible matches ·{" "}
+              {row.candidates.map((item) => item.name).join(", ")}
+            </p>
+          )}
         </ConfirmDialog>
       )}
-      {removing && personId && (
+      {intent?.kind === "remove" && personId && (
         <ConfirmDialog
+          {...confirmProps}
           title={removePlayerTitle(name)}
           confirm={PLAYER_REMOVE}
           tone="danger"
-          busy={busy}
-          onClose={() => setRemoving(null)}
           onConfirm={() =>
             run(
-              { action: "player-remove", personId, teamId: removing.id },
-              () => {
-                setRemoving(null);
-                onClose();
-              },
+              { action: "player-remove", personId, teamId: intent.team.id },
+              onClose,
             )
           }
-        />
+        >
+          <strong>{intent.team.name}</strong>
+          <p>{REMOVE_PLAYER_NOTE}</p>
+        </ConfirmDialog>
       )}
-      {unmerging && row.merge && (
+      {intent?.kind === "undo" && row.merge && (
         <ConfirmDialog
+          {...confirmProps}
           title={undoMergeTitle(row.merge.name || "the account")}
           confirm={UNDO_MERGE}
           tone="danger"
-          busy={busy}
-          onClose={() => setUnmerging(false)}
           onConfirm={() =>
             run(
               {
                 action: "player-account-unlink",
                 discordId: row.merge?.discordId,
               },
-              () => {
-                setUnmerging(false);
-                onClose();
-              },
+              onClose,
             )
           }
         >
+          <strong>
+            {name}
+            {row.number ? ` #${row.number}` : ""}
+          </strong>
           <p>{undoMergeBody(row.merge.name || "The account")}</p>
         </ConfirmDialog>
       )}
       {moving && (
         <ConfirmDialog
+          {...confirmProps}
           title={`Move ${chipText(moving)}?`}
           confirm="Move link"
           cancel="Keep current"
           tone="danger"
-          busy={busy}
-          onClose={() => setMoving(null)}
-          onConfirm={() =>
-            run(
-              {
-                action: "player-link",
-                items: [{ personId, targetRef: moving.ref }],
-                move: true,
-              },
-              () => {
-                setMoving(null);
-                onClose();
-              },
-            )
-          }
+          onConfirm={() => link(moving, true)}
         >
-          <p>Unlinks {moving.holder?.name}.</p>
+          <dl className="roster-facts">
+            {moving.holder && (
+              <div>
+                <dt>From</dt>
+                <dd>{otherPlayer(moving.holder)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>To</dt>
+              <dd>
+                {name}
+                {row.number ? ` #${row.number}` : ""}
+              </dd>
+            </div>
+            {previousLink(moving) && (
+              <div>
+                <dt>Replaces</dt>
+                <dd>{previousLink(moving)?.name}</dd>
+              </div>
+            )}
+          </dl>
         </ConfirmDialog>
       )}
     </Sheet>
@@ -1105,12 +1454,14 @@ function PlayerSheet({
 function MergeModal({
   account,
   row,
+  error,
   busy,
   onClose,
   onMerge,
 }: {
   account: Account;
   row: PlayerRow;
+  error: Error | null;
   busy: boolean;
   onClose: () => void;
   onMerge: (fields: Partial<Record<MergeField, "account" | "player">>) => void;
@@ -1133,14 +1484,19 @@ function MergeModal({
       busy={busy}
       onClose={onClose}
       footer={
-        <Button
-          type="submit"
-          form="merge-profiles"
-          variant="primary"
-          disabled={busy}
-        >
-          Merge
-        </Button>
+        <>
+          <Button disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="merge-profiles"
+            variant="primary"
+            disabled={busy}
+          >
+            Merge
+          </Button>
+        </>
       }
     >
       <Form
@@ -1151,11 +1507,22 @@ function MergeModal({
           onMerge(fields);
         }}
       >
+        {error && <Notice tone="error">{error.message}</Notice>}
+        <dl className="roster-facts">
+          <div>
+            <dt>Discord account</dt>
+            <dd>{account.name}</dd>
+          </div>
+          <div>
+            <dt>Player record</dt>
+            <dd>{playerName(row)}</dd>
+          </div>
+        </dl>
         {differ.map(({ field, label }) => (
-          <fieldset className="work-choice" key={field}>
+          <fieldset className="join-options" key={field}>
             <legend>{label}</legend>
             {(["account", "player"] as const).map((side) => (
-              <label className="work-option" key={side}>
+              <label key={side}>
                 <input
                   type="radio"
                   name={field}
