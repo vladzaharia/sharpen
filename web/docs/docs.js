@@ -162,6 +162,72 @@
     sync();
   }
 
+  // Firefox can stop scrolling as soon as part of a control is visible.
+  // Let native Tab navigation finish before revealing a clipped target.
+  function revealTabFocus() {
+    const header = document.querySelector(".top");
+    let pending;
+    const cancel = () => cancelAnimationFrame(pending);
+    addEventListener("pointerdown", cancel, true);
+    addEventListener("keydown", (event) => {
+      cancel();
+      if (event.key !== "Tab" || event.defaultPrevented) return;
+      const previous = document.activeElement;
+      pending = requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (
+          event.defaultPrevented ||
+          active === previous ||
+          !active?.matches(".guide-main :focus-visible, .foot :focus-visible")
+        )
+          return;
+        const target = active.closest("label") || active;
+        const { top, bottom, height } = target.getBoundingClientRect();
+        const style = getComputedStyle(target);
+        const ring = Math.max(
+          0,
+          Number.parseFloat(style.outlineWidth) +
+            Number.parseFloat(style.outlineOffset),
+        );
+        const edge =
+          getComputedStyle(header).position === "sticky"
+            ? Math.max(0, header.getBoundingClientRect().bottom)
+            : 0;
+        if (top >= edge + ring && bottom <= innerHeight - ring) return;
+        // Keep the reader's place on a picture taller than the reading area.
+        const room = innerHeight - edge;
+        const visible = Math.min(innerHeight, bottom) - Math.max(edge, top);
+        const fits = height + 2 * ring <= room;
+        if (!fits && visible >= room * 0.75) return;
+        // A picture can fit on screen but exceed the scroll padding's bounds.
+        // In that case nearest can leave one edge clipped. Move only that edge.
+        if (fits && target.matches(".zoom")) {
+          const { scrollPaddingTop, scrollPaddingBottom } =
+            getComputedStyle(root);
+          const padding =
+            Number.parseFloat(scrollPaddingTop) +
+            Number.parseFloat(scrollPaddingBottom);
+          if (height > innerHeight - padding) {
+            const offset = top - edge - ring;
+            scrollBy({
+              top:
+                offset < 0
+                  ? Math.floor(offset)
+                  : Math.ceil(bottom + ring - innerHeight),
+              behavior: "instant",
+            });
+            return;
+          }
+        }
+        target.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+          behavior: "instant",
+        });
+      });
+    });
+  }
+
   // Keep wide tables keyboard-scrollable. A stacked table needs no extra focus stop.
   function tables() {
     const observer = new ResizeObserver((entries) => {
@@ -273,6 +339,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     contents();
     navigation();
+    revealTabFocus();
     tables();
     viewer();
     copy();
