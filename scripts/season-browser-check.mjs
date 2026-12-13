@@ -128,7 +128,10 @@ export async function checkSeasonChanges({
     await remove.focus();
     await page.keyboard.press("Enter");
     await dialog.waitFor();
-    await button("Cancel", dialog).and(page.locator(":focus")).waitFor();
+    // A short viewport opens at the title so the full decision is readable.
+    const cancel = button("Cancel", dialog).and(page.locator(":focus"));
+    const heading = role("heading", "Delete season?", dialog);
+    await cancel.or(heading.and(page.locator(":focus"))).waitFor();
     await assertLayerFits(dialog, "Delete season");
   };
   try {
@@ -142,9 +145,16 @@ export async function checkSeasonChanges({
       2,
     );
     await filter.fill("summer");
+    await page.waitForURL((url) => url.searchParams.get("q") === "summer");
     await role("link", entry.name).click();
     await role("heading", entry.name).waitFor();
     assert.equal(reads.at(-1), entry.key);
+    const back = new URL(
+      await role("link", "All seasons").getAttribute("href"),
+      origin,
+    );
+    assert.equal(back.searchParams.get("q"), "summer");
+    assert.equal(back.searchParams.get("part"), "seasons");
     await open();
     assert.ok(await confirm.isDisabled());
     assert.equal(
@@ -168,7 +178,7 @@ export async function checkSeasonChanges({
     };
     await page.reload();
     await open();
-    await page.keyboard.press("Enter");
+    await button("Cancel", dialog).press("Enter");
     await dialog.waitFor({ state: "hidden" });
     assert.equal(writes.length, 0);
     await open();
@@ -183,7 +193,17 @@ export async function checkSeasonChanges({
     ])
       await dialog.getByText(text).first().waitFor();
     await screenshot("season-delete");
-    await dialog.getByRole("checkbox").check();
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    await dialog.getByRole("checkbox").focus();
+    await assertLayerFits(dialog, "Delete season, enlarged");
+    await screenshot("season-delete-large");
+    await page.keyboard.press("Space");
+    assert.ok(await dialog.getByRole("checkbox").isChecked());
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "";
+    });
     await confirm.click();
     await dialog.getByRole("alert").waitFor();
     assert.ok(await confirm.isDisabled());
@@ -217,6 +237,7 @@ export async function checkSeasonChanges({
     assert.equal(await role("link", entry.name, current).count(), 0);
     // Even if the last linked team disappears, the League page still offers recovery.
     alone = true;
+    preview = { ...preview, connected: 0 };
     await page.goto(`${origin}/league?guild=${guildId}`);
     const deleted = role("list", "Deleted seasons");
     await deleted.waitFor();
@@ -225,6 +246,9 @@ export async function checkSeasonChanges({
     await button("Restore season").click();
     const restore = role("dialog", "Restore season?");
     await assertLayerFits(restore, "Restore season");
+    await restore
+      .getByText("No current team links. No posts for past games.")
+      .waitFor();
     await screenshot("season-restore");
     await button("Restore season", restore).click();
     await role("link", entry.name, role("list", "Seasons")).waitFor();
@@ -251,9 +275,11 @@ export async function checkSeasonChanges({
     await page.reload();
     await role("link", entry.name).click();
     await more.click();
-    await role("menuitem", "All seasons").waitFor();
+    await role("menuitem", "Rename").waitFor();
     assert.equal(await remove.count(), 0);
     await page.keyboard.press("Escape");
+    await role("link", "All seasons").click();
+    await role("list", "Seasons").waitFor();
   } finally {
     hold.resolve();
     asAdmin(true);
