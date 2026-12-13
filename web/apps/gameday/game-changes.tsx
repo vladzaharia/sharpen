@@ -41,11 +41,14 @@ export function placementChanges(
 
 function Decision({
   title,
+  eligible,
   note,
   accepted,
   children,
 }: {
   title: string;
+  /** null while the sub list is unknown, omitted when no count applies. */
+  eligible?: number | null;
   note?: string;
   accepted?: boolean;
   children: ReactNode;
@@ -56,7 +59,12 @@ function Decision({
     <div className="gd-decision">
       <Icon aria-hidden size={26} />
       <div ref={change}>
-        <h2>{title}</h2>
+        <div className="gd-decision-title">
+          <h2>{title}</h2>
+          {eligible !== undefined && (
+            <span>{eligible !== null && `${eligible} eligible`}</span>
+          )}
+        </div>
         {note && <span>{note}</span>}
       </div>
       {children}
@@ -124,18 +132,17 @@ function GoalieChange({
   const title = name ? "Goalie out" : NO_GOALIE;
   const note = [
     name,
-    !window.closed &&
-      (live
-        ? askingNow(live, window.stops, game.timeZone, now)
-        : eligible === undefined
-          ? null
-          : `${eligible} eligible`),
+    !window.closed && live && askingNow(live, window.stops, game.timeZone, now),
     window.left,
   ]
     .filter(Boolean)
     .join(" · ");
   return (
-    <Decision title={title} note={note}>
+    <Decision
+      title={title}
+      eligible={window.closed || live ? undefined : (eligible ?? null)}
+      note={note}
+    >
       {window.closed ? (
         <Review game={game} />
       ) : (

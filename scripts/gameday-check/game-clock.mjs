@@ -23,6 +23,47 @@ export async function run(h, size) {
   // Same Workshop deadlines on a fast phone, an accurate tablet and a slow desktop.
   const skew = { phone: 3600, tablet: 0, desktop: -3600 }[size[0]];
   const { open, now, url, lineupGame, shot, step } = h;
+  // The goalie action is available as soon as Home loads, before the sub list.
+  if (size[0] === "phone") {
+    const game = lineupGame();
+    vacancy(h, game);
+    const t = await open(["small", 320, 568], (s) => (s.games = [game]));
+    const p = t.page;
+    const fake = subs(h);
+    await fake.install(t);
+    const pending = Promise.withResolvers();
+    await p.route(
+      `${h.origin}/api/gameday/bench/subs**`,
+      async (route) => {
+        await pending.promise;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    await p.clock.install({ time: now * 1000 });
+    await p.goto(url());
+    const find = p.getByRole("link", { name: "Find goalie" });
+    const roll = p.getByRole("link", { name: "Open roll call" });
+    const decision = p.locator(".gd-decision");
+    const positions = () =>
+      Promise.all([find.boundingBox(), roll.boundingBox()]);
+    await find.waitFor();
+    await roll.waitFor();
+    await decision.getByText(/8 minutes left to ask/).waitFor();
+    await p.evaluate(() => document.fonts.ready);
+    await find.focus();
+    assert.equal(await decision.getByText(/eligible/).count(), 0);
+    const before = await positions();
+    pending.resolve();
+    await decision.getByText(/4 eligible/).waitFor();
+    assert.deepEqual(await positions(), before, "Sub count moved the actions");
+    fake.state.candidates.goalie = [];
+    await t.advance(11_000);
+    await decision.getByText(/0 eligible/).waitFor();
+    assert.deepEqual(await positions(), before, "Refresh moved the actions");
+    assert.ok(await find.evaluate((el) => el === document.activeElement));
+    await t.context.close();
+  }
   {
     const midnight = Temporal.Instant.fromEpochMilliseconds(now * 1000)
       .toZonedDateTimeISO("America/Los_Angeles")
@@ -80,7 +121,9 @@ export async function run(h, size) {
       .getByText(/^Dana Cruz ·/)
       .waitFor();
     await p.getByText("15 minutes late", { exact: true }).waitFor();
-    await p.getByText(/4 eligible · 8 minutes left to ask/).waitFor();
+    const decision = p.locator(".gd-decision");
+    await decision.getByText("4 eligible", { exact: true }).waitFor();
+    await decision.getByText("Dana Cruz · 8 minutes left to ask").waitFor();
     const target = new URL(await find.getAttribute("href"), p.url());
     assert.equal(target.pathname, "/apps/gameday/team/find-sub");
     assert.deepEqual(
