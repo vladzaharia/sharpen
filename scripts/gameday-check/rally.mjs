@@ -3,6 +3,68 @@ import assert from "node:assert/strict";
 /** The day board is interactive, with the same game, player and server as the focused views. */
 export async function run(h, size) {
   const { open, url, lineupGame, guildId, origin, shot, noOverflow } = h;
+  if (size[0] === "phone") {
+    // On a short screen the two bars and a sticky count can cover an
+    // entire jersey. Focus alone doesn't prove that its target is usable.
+    const t = await open(
+      ["landscape", 568, 320],
+      (s) => {
+        s.games = [lineupGame({ rollCall: { by: null, at: null } })];
+      },
+      { hasTouch: true },
+    );
+    try {
+      const p = t.page;
+      await p.goto(url());
+      const board = p.locator(".gd-roll");
+      await board.getByText("0 of 6 here").waitFor();
+      await p.evaluate(async () => {
+        document.documentElement.style.fontSize = "200%";
+        await document.fonts.ready;
+      });
+      const jersey = board.getByRole("button", {
+        name: /Sam Ortiz: not marked/,
+      });
+      const tab =
+        process.platform === "darwin" &&
+        h.browser.browserType().name() === "webkit"
+          ? "Alt+Tab"
+          : "Tab";
+      await board
+        .getByRole("button", { name: "More for Dana Cruz" })
+        .press(tab);
+      assert.ok(
+        await jersey.evaluate((node) => {
+          const { left, top, width, height } = node.getBoundingClientRect();
+          return (
+            width >= 44 &&
+            height >= 44 &&
+            node.matches(":focus-visible") &&
+            [0.1, 0.5, 0.9].every((at) =>
+              node.contains(
+                document.elementFromPoint(left + width / 2, top + height * at),
+              ),
+            )
+          );
+        }),
+        "The focused jersey stays visible between both bars",
+      );
+      await shot(t, "board-large");
+      const { x, y } = await jersey.evaluate((node) => {
+        node.scrollIntoView({ block: "center" });
+        const rect = node.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      });
+      assert.ok(
+        (await p.locator(".app-header").boundingBox()).y >= 0,
+        "Scrolling the roster keeps the header in view",
+      );
+      await p.touchscreen.tap(x, y);
+      await board.getByRole("button", { name: /Sam Ortiz: here/ }).waitFor();
+    } finally {
+      await t.context.close();
+    }
+  }
   {
     const t = await open(size, (s) => {
       s.games = [lineupGame({ rollCall: { by: null, at: null } })];

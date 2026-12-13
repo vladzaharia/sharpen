@@ -364,8 +364,8 @@
     }
   }
   .gd-page {
-    container: rally / inline-size;
-    scroll-padding-block-start: calc(var(--control-height) + var(--space));
+    /* The frame allocates the height left between the header and dock. */
+    container: rally / size;
   }
   /* No toast, no phantom scroll when a nearby disc receives focus. */
   body:not(:has(.toast)) .app > .gd-page {
