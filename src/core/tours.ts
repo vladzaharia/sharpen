@@ -1,6 +1,6 @@
 /**
  * Guided tours as data, shared by the Worker and the web app (settings design 7). No Worker
- * imports here. A tour belongs to one module and to the ranks it is written for; each step names
+ * imports here. Server and module tours name the ranks they serve. Each step names
  * the page it lives on and points at a `data-tour` anchor in that page's source, which
  * `scripts/check-tours.mjs` checks.
  */
@@ -77,7 +77,8 @@ export type TourStep = {
 
 export type TourDescriptor = {
   id: string;
-  module: TourModule;
+  /** Server settings remain available to administrators with all modules off. */
+  module: TourModule | "server";
   /** The app the tour runs in, when it is not the dashboard. Its pages are that app's own. */
   surface?: "gameday" | "player" | "sharpening";
   /** A personal game guide requires a visible game and keeps progress by team. */
@@ -343,16 +344,27 @@ export const tourById = (
   tours: readonly TourDescriptor[] = KNOWN_TOURS,
 ) => tours.find((tour) => tour.id === id);
 
-/** The tours this person may take: its modules are on and they hold one of its ranks. */
+function serverSettings(tour: TourDescriptor) {
+  return (
+    tour.surface === undefined &&
+    !tour.requires?.length &&
+    tour.ranks.length === 1 &&
+    tour.ranks[0] === "administrator"
+  );
+}
+
+/** Recheck rank and module requirements on the client and at every read and write. */
 export function toursFor(
   tours: readonly TourDescriptor[],
   who: { modules: ReadonlySet<string>; ranks: ReadonlySet<TourRank> },
 ) {
   return tours.filter(
     (tour) =>
-      [tour.module, ...(tour.requires ?? [])].every((id) =>
-        who.modules.has(id),
-      ) && tour.ranks.some((rank) => who.ranks.has(rank)),
+      (tour.module === "server"
+        ? serverSettings(tour)
+        : who.modules.has(tour.module) &&
+          (tour.requires ?? []).every((id) => who.modules.has(id))) &&
+      tour.ranks.some((rank) => who.ranks.has(rank)),
   );
 }
 
@@ -450,7 +462,14 @@ export function tourProblems(
     const name = `tour ${tour.id}`;
     if (ids.has(tour.id)) problems.push(`${name}: id used twice`);
     ids.add(tour.id);
-    for (const id of [tour.module, ...(tour.requires ?? [])])
+    const modules = [...(tour.requires ?? [])];
+    if (tour.module === "server") {
+      if (!serverSettings(tour))
+        problems.push(
+          `${name}: server tours require Front Office administrator access only`,
+        );
+    } else modules.unshift(tour.module);
+    for (const id of modules)
       if (!(TOUR_MODULES as readonly string[]).includes(id))
         problems.push(`${name}: unknown module ${id}`);
     if (!tour.ranks.length) problems.push(`${name}: no ranks`);
