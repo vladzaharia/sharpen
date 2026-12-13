@@ -5,7 +5,7 @@ import type { Search } from "../../router";
 import { Segmented } from "../../team/segmented";
 import { Button, Empty } from "../../ui";
 import styles from "./calendar.css?url";
-import { CalendarDays, CalendarPeriod } from "./days";
+import { CalendarDays, CalendarPeriod, periodLabel } from "./days";
 import { CalendarFilter } from "./filters";
 import type { CalendarFilters, CalendarRange } from "./model";
 import { useCalendarReturn } from "./return";
@@ -150,7 +150,7 @@ export function Calendar({
           {notice}
           {typeof ice.notice === "function" ? ice.notice(window) : ice.notice}
           {visible.length > 0 ? (
-            <ul className="calendar-list">
+            <ul className="calendar-list" aria-label={periodLabel(range)}>
               {visible.map(({ item, day }) => (
                 <CalendarEntry
                   key={item.key}

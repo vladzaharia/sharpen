@@ -45,7 +45,7 @@ export const usePlayerIdentity = () => useContext(PlayerIdentity);
 
 const TABS = [
   { to: playerPaths.home, label: "Home", icon: House },
-  { to: playerPaths.schedule, label: "Schedule", icon: CalendarDays },
+  { to: playerPaths.schedule, label: "Calendar", icon: CalendarDays },
   { to: playerPaths.games, label: "Games", icon: Goal },
   { to: playerPaths.sharpening, label: "Sharpening", icon: Disc3 },
   { to: playerPaths.profile, label: "Profile", icon: CircleUserRound },
@@ -119,17 +119,27 @@ export function PlayerApp({
 }) {
   const scope = useWorkspace();
   const { guild } = scope;
-  const me = useQuery({ ...meQuery(guild), retry: false });
-  const search = scopedSearch(useSearch({ strict: false }), guild);
-
-  const onProfile = useRouterState({
-    select: ({ matches }) =>
-      matches.some(
-        ({ routeId }) =>
-          routeId === playerPaths.person || routeId === playerPaths.settings,
-      ),
-  });
   const teamOn = moduleOn(scope, "team");
+  const identity = useQuery({
+    ...meQuery(guild),
+    enabled: teamOn,
+    retry: false,
+  });
+  const me =
+    teamOn && identity.data?.guildId === guild ? identity.data : undefined;
+  const current = useSearch({ strict: false });
+  const search = scopedSearch(current, guild);
+  const page = useRouterState({
+    select: ({ matches }) => matches.at(-1)?.routeId,
+  });
+  const currentTab =
+    page === playerPaths.game
+      ? current.origin === "schedule"
+        ? playerPaths.schedule
+        : playerPaths.games
+      : page === playerPaths.person || page === playerPaths.settings
+        ? playerPaths.profile
+        : page;
   const tabs = TABS.filter(({ to }) =>
     to === playerPaths.games
       ? teamOn
@@ -146,9 +156,7 @@ export function PlayerApp({
         <AppHeader
           app="player"
           themeTeams={
-            teamOn && !teamLoading && me.isSuccess && me.data.guildId === guild
-              ? me.data.teams
-              : []
+            teamOn && !teamLoading && identity.isSuccess && me ? me.teams : []
           }
           themeTeamId={themeTeamId === undefined ? selected?.id : themeTeamId}
           back={back}
@@ -159,11 +167,8 @@ export function PlayerApp({
                   key={to}
                   to={to}
                   search={search}
-                  activeOptions={{ exact: to === playerPaths.home }}
-                  activeProps={{ "aria-current": "page" }}
-                  {...(onProfile && to === playerPaths.profile
-                    ? { "aria-current": "page" }
-                    : {})}
+                  activeOptions={{ exact: true }}
+                  aria-current={currentTab === to ? "page" : undefined}
                 >
                   <Icon aria-hidden />
                   <span>{label}</span>
@@ -174,18 +179,15 @@ export function PlayerApp({
           context={
             <PlayerTeam
               selected={selected}
-              me={me.data}
-              loading={teamLoading || me.isLoading}
+              me={me}
+              loading={teamLoading || identity.isLoading}
             />
           }
           identity={
-            <AccountLink
-              profile={playerPaths.profile}
-              number={me.data?.numeral}
-            />
+            <AccountLink profile={playerPaths.profile} number={me?.numeral} />
           }
         >
-          {teamOn && me.data?.gameDay && (
+          {teamOn && me?.gameDay && (
             <Link
               to="/apps/gameday"
               search={search}
@@ -230,7 +232,11 @@ export function PlayerApp({
           ) : (
             <h1>{title}</h1>
           ))}
-        <PlayerIdentity.Provider value={me}>{children}</PlayerIdentity.Provider>
+        <PlayerIdentity.Provider
+          value={{ data: me, isLoading: identity.isLoading }}
+        >
+          {children}
+        </PlayerIdentity.Provider>
       </AppPage>
     </AppShell>
   );

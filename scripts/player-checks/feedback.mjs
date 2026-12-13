@@ -36,16 +36,28 @@ export default async function feedback({ browser, origin }) {
       assert.deepEqual(await failure.allTextContents(), []);
     };
     await open("/schedule");
-    const event = (hasText) => page.locator(".sched-row", { hasText }).first();
+    const event = (hasText) =>
+      page.locator(".calendar-row", { hasText }).first();
     const dinner = event("Team dinner");
     const skills = event("Skills night");
-    const reply = (row) => row.getByText("Maybe", { exact: true });
-    await reject(reply(dinner));
-    await reply(skills).tap();
+    const choose = async (row) => {
+      await row.locator(".calendar-action > button").tap();
+      return page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Maybe", exact: true });
+    };
+    await reject(await choose(dinner));
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).tap();
+    await (await choose(skills)).tap();
     await skills.getByText(/3 maybe/).waitFor();
-    // An unrelated successful write must not erase dinner's unresolved failure.
+    // Receipts share one visible slot. When the newer success expires,
+    // dinner's unresolved failure returns until this event gets a reply.
+    await page
+      .locator(".toast--success:visible", { hasText: "Skills night" })
+      .waitFor();
+    await page.clock.fastForward(6000);
     assert.equal(await failure.textContent(), "Couldn’t save that.");
-    await reply(dinner).tap();
+    await (await choose(dinner)).tap();
     await dinner.getByText("1 maybe", { exact: true }).waitFor();
     await settled();
 

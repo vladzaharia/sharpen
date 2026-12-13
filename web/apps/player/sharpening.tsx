@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { WALK_IN } from "../../../src/copy";
+import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { Crest, SegmentTime, useChangeMotion } from "../../brand";
 import type { Hollow } from "../../client";
@@ -190,7 +191,7 @@ function SessionRow({
 }) {
   const waiting = session.opensAt !== null && session.opensAt > now;
   const blocked = session.closed || session.full || waiting || !registered;
-  const game = session.game;
+  const game = moduleOn(useWorkspace(), "team") ? session.game : null;
   const facts = [
     game ? clock(session.startsAt, timeZone) : null,
     session.description === weekday(session.startsAt, timeZone) ||

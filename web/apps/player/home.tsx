@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { lazy, useEffect, useRef } from "react";
 import { NO_GOALIE } from "../../../src/copy";
+import { moduleOn } from "../../../src/core/module-registry";
 import {
   JerseyDisc,
   motionClass,
@@ -357,7 +358,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
           to={playerPaths.schedule}
           search={playerSearch(guild)}
         >
-          Schedule <ChevronRight aria-hidden size={17} />
+          Calendar <ChevronRight aria-hidden size={17} />
         </Link>
       </div>
       <ul
@@ -426,7 +427,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
             to={playerPaths.schedule}
             search={playerSearch(guild)}
           >
-            View schedule
+            View calendar
           </Link>
         )}
         {side}
@@ -435,9 +436,15 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
   );
 }
 
+const PersonalHome = lazy(async () => ({
+  default: (await import("./schedule")).PersonalHome,
+}));
 export function HomePage() {
-  const { guild } = useWorkspace();
-  const home = useQuery(homeQuery(guild));
+  const scope = useWorkspace();
+  const { guild } = scope;
+  const teamOn = moduleOn(scope, "team");
+  const home = useQuery({ ...homeQuery(guild), enabled: teamOn });
+  if (!teamOn) return <PersonalHome />;
   const hasMatchup =
     home.data?.hero || home.data?.stream.some((item) => item.kind === "ask");
   return (

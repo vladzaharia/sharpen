@@ -381,7 +381,7 @@ function Upcoming({ data }: { data: PlayerGames }) {
             to={playerPaths.schedule}
             search={playerSearch(guild)}
           >
-            View schedule
+            View calendar
           </Link>
         }
       >

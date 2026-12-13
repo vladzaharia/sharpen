@@ -66,6 +66,7 @@
     flex-wrap: wrap;
     gap: 4px 8px;
   }
+  .player-page > .player-home__side,
   .player-home__side:only-child,
   .player-home__decisions:not(
     :has(.player-home__side, .player-home__invitation)
@@ -125,7 +126,7 @@
       grid-template-rows: max-content 1fr;
       column-gap: clamp(26px, 3.2dvw, 48px);
     }
-    .player-home__side {
+    .player-home__decisions > .player-home__side {
       grid-column: 2;
       grid-row: 1 / span 2;
     }

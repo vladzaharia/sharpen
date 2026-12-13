@@ -142,6 +142,9 @@
   .calendar-sheet-title {
     gap: var(--space-xs);
   }
+  .calendar-sheet-title .display {
+    font-size: var(--text-xl);
+  }
   .calendar-sheet .calendar-sheet-title .icon-button {
     background: transparent;
     color: var(--ink);

@@ -25,7 +25,7 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
   const search = playerSearch(guild);
   const listed = me ? profileTeams(me) : teams;
   const rostered = teams.length > 0 || listed.length > 0;
-  const scheduleFirst = rostered && me?.registered !== false;
+  const calendarFirst = rostered && me?.registered !== false;
   return (
     <section className="player-quiet">
       <div className="player-quiet__identity">
@@ -50,15 +50,15 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
             to={rostered ? playerPaths.schedule : playerPaths.profile}
             search={search}
           >
-            {rostered ? "View schedule" : "Open my profile"}
+            {rostered ? "View calendar" : "Open my profile"}
           </Link>
         )}
         <Link
           className="button button--secondary"
-          to={scheduleFirst ? playerPaths.profile : playerPaths.schedule}
+          to={calendarFirst ? playerPaths.profile : playerPaths.schedule}
           search={search}
         >
-          {scheduleFirst ? "Open my profile" : "View schedule"}
+          {calendarFirst ? "Open my profile" : "View calendar"}
         </Link>
       </div>
       <PlayerTeams teams={listed} person={me} />

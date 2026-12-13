@@ -106,9 +106,9 @@ export default async function ({ browser, origin, output }) {
         });
       }
       if (name === "empty") {
-        await page.getByRole("link", { name: "View schedule" }).click();
+        await page.getByRole("link", { name: "View calendar" }).click();
         await page.waitForURL(playerUrl(origin, "/schedule"));
-        await page.getByRole("heading", { name: "Schedule" }).waitFor();
+        await page.getByRole("heading", { name: "Calendar" }).waitFor();
       }
       await context.close();
     }

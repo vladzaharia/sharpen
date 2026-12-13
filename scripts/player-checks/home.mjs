@@ -291,7 +291,7 @@ export default async function ({ browser, origin, output }) {
         await summary.getByText("No team on this server.").waitFor();
         assert.equal(await summary.locator(".profile-team").count(), 0);
         await summary.getByRole("link", { name: "Open my profile" }).waitFor();
-        await summary.getByRole("link", { name: "View schedule" }).waitFor();
+        await summary.getByRole("link", { name: "View calendar" }).waitFor();
       } else if (name === "empty" || name === "no-team") {
         const summary = page.locator(".player-quiet");
         await summary.getByRole("heading", { name: "Kim Lee" }).waitFor();
@@ -401,14 +401,14 @@ export default async function ({ browser, origin, output }) {
         }
         await page
           .getByRole("link", {
-            name: "View schedule",
+            name: "View calendar",
           })
           .click();
         await page.waitForURL(playerUrl(origin, "/schedule"));
         await page
           .getByRole("heading", {
             level: 1,
-            name: "Schedule",
+            name: "Calendar",
           })
           .waitFor();
       }
@@ -507,7 +507,7 @@ export default async function ({ browser, origin, output }) {
     });
   }
 
-  // Team events in the stream: the control on the open and the answered one, the counts in words, the bar on the unanswered one only.
+  // Team events use the same compact replies as Calendar.
   for (const width of widths) {
     const { page, state, context } = await open(browser, origin, width, {
       scenario: "day",
@@ -516,7 +516,7 @@ export default async function ({ browser, origin, output }) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
-    const rowOf = (title) => page.locator(".player-row", { hasText: title });
+    const rowOf = (title) => page.locator(".calendar-row", { hasText: title });
     const [open_, answered, ended, cancelled] = [
       "Team dinner",
       "Skills night",
@@ -525,25 +525,24 @@ export default async function ({ browser, origin, output }) {
     ].map(rowOf);
     await open_.waitFor();
     for (const row of [open_, answered])
-      assert.equal(await row.getByRole("radiogroup").count(), 1);
+      assert.equal(await row.locator(".calendar-action button").count(), 1);
     for (const row of [ended, cancelled])
-      assert.equal(await row.getByRole("radiogroup").count(), 0);
+      assert.equal(await row.locator(".calendar-action button").count(), 0);
     await cancelled.getByText("Cancelled", { exact: true }).waitFor();
     await answered.getByText("6 in, 2 maybe", { exact: true }).waitFor();
     await ended.getByText("4 in, 1 maybe, 1 out", { exact: true }).waitFor();
     assert.equal(await open_.getByText(/\d+ (in|maybe|out)/).count(), 0);
-    await answered.locator(".is-chosen", { hasText: "In" }).waitFor();
-    for (const [row, bar] of [
+    await answered
+      .locator(".calendar-action button", { hasText: "In" })
+      .waitFor();
+    for (const [row, unanswered] of [
       [open_, true],
       [answered, false],
       [ended, false],
       [cancelled, false],
     ])
-      assert.equal(
-        await row.evaluate((el) => el.matches(".player-row--rail")),
-        bar,
-      );
-    assert.equal(await page.locator(".player-row--rail").count(), 4);
+      assert.equal((await row.locator("[data-reply]").count()) > 0, unanswered);
+    assert.equal(await page.locator(".player-row--rail").count(), 3);
     await settle(page);
     await noOverflow(page, `home events ${width}`);
     await page.screenshot({
@@ -553,7 +552,7 @@ export default async function ({ browser, origin, output }) {
 
     // The control ends at the same edge answered or not, and answering does not move it.
     const edge = async (row) => {
-      const box = await row.getByRole("radiogroup").boundingBox();
+      const box = await row.locator(".calendar-action button").boundingBox();
       return { left: box.x, right: box.x + box.width };
     };
     const before = await edge(open_);
@@ -562,11 +561,15 @@ export default async function ({ browser, origin, output }) {
       Math.abs(before.right - kept.right) < 0.5,
       `home events ${width}: answered and open controls share a right edge`,
     );
-    await open_.getByText("Out", { exact: true }).click();
-    await open_.locator(".is-chosen", { hasText: "Out" }).waitFor();
-    await page.waitForFunction(
-      () => document.querySelectorAll(".player-row--rail").length === 3,
-    );
+    await open_.locator(".calendar-action button").click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Out", exact: true })
+      .click();
+    await open_
+      .locator(".calendar-action button", { hasText: "Out" })
+      .waitFor();
+    assert.equal(await open_.locator("[data-reply]").count(), 0);
     await settle(page);
     const after = await edge(open_);
     assert.ok(
@@ -579,7 +582,9 @@ export default async function ({ browser, origin, output }) {
     assert.equal(sent.eventId, "ev-open");
     assert.equal(sent.answer, "out");
     await page.reload({ waitUntil: "domcontentloaded" });
-    await open_.locator(".is-chosen", { hasText: "Out" }).waitFor();
+    await open_
+      .locator(".calendar-action button", { hasText: "Out" })
+      .waitFor();
     await open_.getByText("1 out", { exact: true }).waitFor();
     assert.equal(await page.locator(".player-row--rail").count(), 3);
     assert.deepEqual(errors, []);

@@ -10,6 +10,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   Beer,
+  ChevronDown,
   ClipboardList,
   Clock,
   Cookie,
@@ -81,6 +82,7 @@ import {
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { IceRow } from "../calendar/ice-pick";
+import { CalendarRow, CalendarTime } from "../calendar/row";
 import {
   type ActionName,
   type Actions,
@@ -555,6 +557,7 @@ export function useWrite() {
 export function useAnswerer(
   row: PlayerGameRow,
   feedback: "inline" | "toast" = "toast",
+  savedAnswer?: () => void,
 ) {
   const { busy, isBusy, write } = useWrite();
   const { guild } = useWorkspace();
@@ -663,6 +666,7 @@ export function useAnswerer(
         startsAt: choice.expectedStartsAt,
         showReceipt: feedback === "inline",
       });
+      savedAnswer?.();
       if (feedback === "toast")
         outcome.notify(
           answerReceipt(
@@ -849,31 +853,191 @@ export function AnswerBlock({
   );
 }
 
-/** Answering one team event: the chosen segment shows at once, a refusal puts it back. */
-export function useEventAnswerer(event: TeamEvent) {
+/** Keep the confirmed version between the write and the following read. */
+export function useEventAnswerer(event: TeamEvent, saved?: () => void) {
   const { isBusy, write } = useWrite();
   const key = `event-${event.id}`;
-  const [applied, setApplied] = useState<AnswerStatus | null>(null);
-  const server = event.myAnswer;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the server's answer arriving is what clears the one shown early
-  useEffect(() => setApplied(null), [server]);
+  const [latest, setLatest] = useState<Actions["event-answer"]["result"]>();
+  const ahead =
+    latest?.answer.eventId === event.id &&
+    latest.answer.version > (event.myAnswerVersion ?? -1)
+      ? latest
+      : undefined;
   const answer = async (status: AnswerStatus) => {
-    setApplied(status);
-    const outcome = await write(key, "event-answer", {
-      eventId: event.id,
-      answer: status,
-    });
-    if (!outcome.ok) setApplied(null);
+    const outcome = await write(
+      key,
+      "event-answer",
+      {
+        eventId: event.id,
+        answer: status,
+        expectedVersion: ahead?.answer.version ?? event.myAnswerVersion,
+      },
+      { waitForRead: true },
+    );
+    if (!outcome.ok) {
+      if (outcome.kind === "changed") setLatest(undefined);
+      return;
+    }
+    setLatest(outcome.data);
+    outcome.notify(
+      `${ANSWER_WORDS[outcome.data.answer.status]} for ${event.title}${event.teamName ? ` · ${event.teamName}` : ""}.`,
+    );
+    saved?.();
   };
-  return { value: applied ?? server, busy: isBusy(key), answer };
+  return {
+    value: ahead?.answer.status ?? event.myAnswer,
+    counts: ahead?.counts ?? event.counts,
+    busy: isBusy(key),
+    answer,
+  };
 }
 
-/** The In / Maybe / Out control for a team event; nothing once it can no longer be answered. */
-export function EventAnswerBlock({ event }: { event: TeamEvent }) {
-  const { value, busy, answer } = useEventAnswerer(event);
-  if (!event.canAnswer) return null;
+export function ReplyButton({
+  text,
+  label,
+  late,
+  open,
+}: {
+  text: string;
+  label: string;
+  late?: boolean;
+  open: () => void;
+}) {
   return (
-    <GameAnswer value={value} busy={busy ? "event" : null} answer={answer} />
+    <Button
+      aria-haspopup="dialog"
+      aria-label={`${text}, ${label}`}
+      variant="secondary"
+      data-reply={text === "Reply" || undefined}
+      data-late={late || undefined}
+      onClick={open}
+    >
+      {text}
+      {text !== "Reply" && !late && <ChevronDown size={14} aria-hidden />}
+    </Button>
+  );
+}
+
+/** A button group allows keyboard readers to inspect every option before
+ * committing. An arrow key on a radio must never submit and close the sheet. */
+export function ReplyChoices({
+  value,
+  busy,
+  answer,
+  reconfirm,
+}: {
+  value: AnswerStatus | null;
+  busy: boolean;
+  answer: (status: AnswerStatus) => void;
+  reconfirm?: boolean;
+}) {
+  return (
+    <fieldset className="player-pair">
+      <legend className="sr-only">Your answer</legend>
+      {(["in", "maybe", "out"] as const).map((status) => {
+        const keep = reconfirm && value === status && status !== "out";
+        return (
+          <Button
+            key={status}
+            disabled={busy}
+            aria-pressed={reconfirm ? undefined : value === status}
+            variant={value === status ? "primary" : "secondary"}
+            onClick={() => answer(status)}
+          >
+            {keep
+              ? status === "in"
+                ? STILL_IN
+                : "Still maybe"
+              : ANSWER_WORDS[status]}
+          </Button>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+export function TeamEventRow({
+  event,
+  timeZone,
+  now,
+  origin,
+}: {
+  event: TeamEvent;
+  timeZone: string;
+  now?: number;
+  origin?: "home" | "schedule";
+}) {
+  const [open, setOpen] = useState(false);
+  const dismiss = () => setOpen(false);
+  const { value, busy, answer, counts } = useEventAnswerer(event, dismiss);
+  const words = eventCountsWords(counts);
+  const motion = useChangeMotion<HTMLSpanElement>(words || undefined, "count");
+  const zone = event.timeZone ?? timeZone;
+  const tick = useSessionClock([event], zone, useContext(GameClock));
+  const date = dateShort(event.startsAt, zone);
+  const team = event.teamName;
+  const subject = [event.title, team, date].filter(Boolean).join(", ");
+  const game = event.game;
+  const canReply = event.canAnswer && !event.cancelled && tick < event.endsAt;
+  const clock = {
+    startsAt: event.startsAt,
+    endsAt: event.endsAt,
+    timeZone: zone,
+  };
+  return (
+    <CalendarRow
+      {...clock}
+      now={now}
+      title={event.title}
+      team={team}
+      place={event.place}
+      action={
+        canReply ? (
+          <ReplyButton
+            text={value ? ANSWER_WORDS[value] : "Reply"}
+            label={subject}
+            open={() => setOpen(true)}
+          />
+        ) : null
+      }
+    >
+      {event.cancelled && (
+        <span>
+          <Badge>Cancelled</Badge>
+        </span>
+      )}
+      {event.note && <span>{event.note}</span>}
+      {game && origin && (
+        <GameDetailsLink
+          origin={origin}
+          gameId={game.id}
+          className="calendar-related"
+        >
+          {game.kind === "practice"
+            ? "Practice"
+            : game.opponent || OPPONENT_FALLBACK}
+          {` · ${dateShort(game.startsAt, game.timeZone)}`}
+          {game.status === "cancelled"
+            ? " · Cancelled"
+            : game.status === "postponed"
+              ? " · Postponed"
+              : game.startsAt !== game.linkedStartsAt
+                ? " · Time changed"
+                : null}
+        </GameDetailsLink>
+      )}
+      {words && <span ref={motion}>{words}</span>}
+      {open && canReply && (
+        <Sheet title={event.title} onClose={dismiss} busy={busy}>
+          <div>
+            <strong>{[team, date].filter(Boolean).join(" · ")}</strong>
+            <CalendarTime {...clock} />
+            {event.place && <p>{event.place}</p>}
+          </div>
+          <ReplyChoices value={value} busy={busy} answer={answer} />
+        </Sheet>
+      )}
+    </CalendarRow>
   );
 }
 
@@ -1356,53 +1520,6 @@ export function SubReply({
   );
 }
 
-/** Going on one ice time; a Drop in asks Skater or Goalie first, a Stick and Puck is one tap. */
-export function IceGoing({ session }: { session: IceSession }) {
-  const { busy, write } = useWrite();
-  const [choosing, setChoosing] = useState(false);
-  const send = async (going: boolean, as?: "skater" | "goalie") => {
-    setChoosing(false);
-    const outcome = await write("ice", "ice-pick", {
-      kind: session.kind,
-      monday: session.monday,
-      rinkId: session.rinkId,
-      key: session.key,
-      going,
-      ...(as ? { as } : {}),
-    });
-    if (outcome.ok && !going) outcome.notify("Off the list.", "neutral");
-  };
-  if (!session.canGo && !session.mine) return null;
-  if (choosing)
-    return (
-      <div className="player-pair player-pair--compact">
-        {session.goingAs.map((as) => (
-          <Button
-            key={as}
-            disabled={busy !== null}
-            onClick={() => void send(true, as)}
-          >
-            {as === "skater" ? "Skater" : "Goalie"}
-          </Button>
-        ))}
-      </div>
-    );
-  return (
-    <Button
-      variant={session.mine ? "primary" : "secondary"}
-      aria-pressed={session.mine}
-      disabled={busy !== null}
-      onClick={() => {
-        if (session.mine) return void send(false);
-        if (session.goingAs.length > 1) return setChoosing(true);
-        void send(true, session.goingAs[0]);
-      }}
-    >
-      {session.state === "full" && !session.mine ? "Waitlist" : "Going"}
-    </Button>
-  );
-}
-
 export function IceStreamRow({
   session,
   now,
@@ -1840,26 +1957,12 @@ export function StreamRow({
       );
     case "event":
       return (
-        <Row
-          day={{ startsAt: item.event.startsAt, timeZone, now }}
-          muted={item.event.cancelled}
-          rail={needsAnswer(item.event)}
-        >
-          <p className="player-row__title">{item.event.title}</p>
-          <p className="player-facts">
-            <Fact>
-              <b>{clock(item.event.startsAt, timeZone)}</b>
-            </Fact>
-            {item.event.place ? <Fact>{item.event.place}</Fact> : null}
-            {item.event.cancelled ? <Badge>Cancelled</Badge> : null}
-          </p>
-          {eventCountsWords(item.event.counts) ? (
-            <p className="player-row__note">
-              {eventCountsWords(item.event.counts)}
-            </p>
-          ) : null}
-          <EventAnswerBlock event={item.event} />
-        </Row>
+        <TeamEventRow
+          event={item.event}
+          timeZone={timeZone}
+          now={now}
+          origin="home"
+        />
       );
   }
 }
