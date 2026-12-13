@@ -30,7 +30,7 @@ import {
   interfaceMarkPath,
 } from "../../src/core/app-names";
 
-type Link = { path: string; title: string; aliases?: string };
+type Link = { path: string; title: string; aliases?: string; members?: string };
 type Group = { key: string; name: string; pages: Link[] };
 type FrameProps = {
   page: Link & { group: string };
@@ -188,8 +188,8 @@ function GuideList({ groups, page }: Pick<FrameProps, "groups" | "page">) {
               </Button>
             </h2>
             <ul id={id}>
-              {pages.map(({ path, title, aliases }) => (
-                <li key={path} data-aliases={aliases}>
+              {pages.map(({ path, title, aliases, members }) => (
+                <li key={path} data-aliases={aliases} data-members={members}>
                   <a href={path} aria-current={current(path)}>
                     {title}
                   </a>

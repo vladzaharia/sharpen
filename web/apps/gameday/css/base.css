@@ -499,10 +499,6 @@
     }
   }
   @media (orientation: landscape) and (max-height: 28rem) {
-    .app[data-app="gameday"] .app-nav > a {
-      flex-direction: row;
-      min-block-size: var(--control-height);
-    }
     .gd-page .gd-work {
       padding-block: var(--space-sm);
       gap: var(--space-sm);

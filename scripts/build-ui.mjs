@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,10 +13,14 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import postcss from "postcss";
+import { groups } from "../web/docs/development/catalog.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const source = join(root, "packages/ui");
 const generated = join(root, "web/generated");
+const groupStyles = groups
+  .map(({ key }) => `${key}.css`)
+  .filter((name) => existsSync(join(source, "src", name)));
 const fonts = [
   "archivo-latin.woff2",
   "Archivo-LICENSE.txt",
@@ -26,7 +31,9 @@ const fonts = [
 /** The apps own the document. Consumers explicitly opt their page into the
  * same cascade, including overlays portalled to body. Keep specificity intact. */
 function distributionStyles() {
-  const css = readFileSync(join(source, "src/styles.css"), "utf8");
+  const css = ["styles.css", ...groupStyles]
+    .map((name) => readFileSync(join(source, "src", name), "utf8"))
+    .join("\n");
   const sheet = postcss.parse(css.replaceAll('url("/fonts/', 'url("./fonts/'));
   const scope = ":where([data-sharpen-ui])";
   sheet.walkRules((rule) => {
@@ -62,6 +69,17 @@ async function pack() {
   mkdirSync(generated, { recursive: true });
   const stage = mkdtempSync(join(generated, ".ui-"));
   try {
+    // The app and the browser kit load the same unscoped rules. Auth keeps
+    // its standalone raw stylesheet, with no imports or runtime file access.
+    const sheet = join(generated, "ui-groups.css");
+    const imports = groupStyles
+      .map((name) => `@import "/packages/ui/src/${name}";\n`)
+      .join("");
+    if (!existsSync(sheet) || readFileSync(sheet, "utf8") !== imports) {
+      const temporary = join(stage, "ui-groups.css");
+      writeFileSync(temporary, imports);
+      renameSync(temporary, sheet);
+    }
     const input = join(stage, "input");
     await compile(input);
     const [packed] = JSON.parse(

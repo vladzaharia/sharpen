@@ -15,10 +15,10 @@ import {
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { resources } from "../../../packages/ui/llms.mjs";
+import { articlePath, resources } from "../../../packages/ui/llms.mjs";
 import { publicUrl } from "../../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../../src/origin.ts";
-import { examples } from "./catalog.ts";
+import { articles, groups, names } from "./catalog.ts";
 
 const here = import.meta.dirname;
 const root = join(here, "../../..");
@@ -26,19 +26,31 @@ const assets = join(root, "public/assets");
 const read = (file) => readFileSync(file, "utf8");
 const url = (path) => publicUrl(path, CANONICAL_ORIGIN);
 
+const examples = articles.flatMap((article) => article.examples);
+const paths = Object.fromEntries(
+  articles.map(({ key }) => [key, articlePath(key)]),
+);
+const examplesDir = join(here, "examples");
+const dependency = (version) =>
+  `"@sharpen/ui": "file:./sharpen-ui-${version}.tgz"`;
+
 function markdown(version, sources) {
   const sections = [
     `# SharpenUI ${version}`,
     `[Guide](${url(resources.guide)}) · [Package](${url(resources.archive)}) · [AGENTS.md](${url(resources.instructions)})`,
-    ...examples.flatMap(({ title, id, file, usage, api }) => [
-      `## ${title}`,
-      usage,
-      ...Object.entries(api).map(
-        ([name, info]) =>
-          `- [${name}](${url(`${resources.guide}#${name}`)}) — ${info}`,
-      ),
-      `[${file}](${url(`${resources.guide}#source-${id}`)})`,
-      `\`\`\`tsx\n${sources[file]}\`\`\``,
+    `\`${dependency(version)}\``,
+    ...articles.flatMap(({ title, key, examples }) => [
+      `## [${title}](${url(paths[key])})`,
+      ...examples.flatMap(({ title, id, file, usage, api, types }) => [
+        `### [${title}](${url(`${paths[key]}#${id}`)})`,
+        usage,
+        ...Object.entries({ ...api, ...types }).map(
+          ([name, info]) =>
+            `- [${name}](${url(`${paths[key]}#${name}`)}) — ${info}`,
+        ),
+        `[${file}](${url(`${paths[key]}#source-${id}`)})`,
+        `\`\`\`tsx\n${sources[file]}\`\`\``,
+      ]),
     ]),
   ];
   return `${sections.join("\n\n")}\n`;
@@ -49,6 +61,11 @@ function markdown(version, sources) {
 function checkSources(directory, sources) {
   for (const [file, code] of Object.entries(sources))
     writeFileSync(join(directory, file), code);
+  const types = examples.flatMap((example) => Object.keys(example.types ?? {}));
+  writeFileSync(
+    join(directory, "types.ts"),
+    `import type { ${types.join(", ")} } from "@sharpen/ui";\n`,
+  );
   execFileSync(
     join(root, "node_modules/.bin/tsc"),
     [
@@ -64,6 +81,7 @@ function checkSources(directory, sources) {
       "react-jsx",
       "--types",
       "react,react-dom",
+      "types.ts",
       ...Object.keys(sources),
     ],
     { cwd: directory, stdio: "inherit" },
@@ -105,16 +123,82 @@ function publish(directory, script) {
   return { src: `/assets/${name}`, integrity };
 }
 
+// Bundle the same installation as the server. Each entry imports only its
+// own examples. The TypeScript source remains in the server-rendered article.
+async function client(options, ui, key) {
+  const article = key === "setup" ? "./setup" : `./groups/${key}`;
+  const previews = key === "setup" ? article : `${article}-previews`;
+  const browser = await build({
+    ...options,
+    stdin: {
+      resolveDir: here,
+      contents: `import {hydrate} from "./client";
+        import {examples} from "${article}";
+        import {previews} from "${previews}";
+        hydrate({examples, previews});`,
+    },
+    alias: { "@sharpen/ui": ui.directory },
+    write: false,
+    minify: true,
+    format: "iife",
+    legalComments: "inline",
+  });
+  return browser.outputFiles[0].contents;
+}
+
+// A table can be demonstrated in a hockey example while belonging to Layout.
+// Group the public values by their packed module and link to their actual demo.
+async function directoryLinks(ui) {
+  const documented = new Map(
+    articles.flatMap(({ key, examples }) =>
+      examples.flatMap(names).map((name) => [name, paths[key]]),
+    ),
+  );
+  const links = {};
+  for (const { key, examples } of groups) {
+    const module = await import(
+      pathToFileURL(join(ui.directory, "dist", `${key}.js`))
+    );
+    const entries = [
+      ...Object.keys(module),
+      ...examples.flatMap((example) => Object.keys(example.types ?? {})),
+    ].sort((a, b) => a.localeCompare(b, "en"));
+    links[key] = entries.map((name) => {
+      const path = documented.get(name);
+      assert(path, `Missing or repeated API entry: ${name}`);
+      documented.delete(name);
+      return { name, path };
+    });
+  }
+  assert.equal(documented.size, 0, "Every API belongs in the component index");
+  return links;
+}
+
 export async function buildDevelopment(ui) {
   const directory = mkdtempSync(join(dirname(ui.archive), ".examples-"));
   try {
+    assert.deepEqual(
+      examples.map(({ file }) => file).sort(),
+      readdirSync(examplesDir)
+        .filter((file) => file.endsWith(".tsx"))
+        .sort(),
+      "Register each typed example once",
+    );
+    const identifiers = examples.flatMap((example) => [
+      example.id,
+      ...names(example),
+    ]);
+    assert.equal(
+      new Set(identifiers).size,
+      identifiers.length,
+      "Duplicate Guide anchor",
+    );
     const sources = Object.fromEntries(
-      examples.map(({ file }) => [file, read(join(here, "examples", file))]),
+      examples.map(({ file }) => [file, read(join(examplesDir, file))]),
     );
     if (process.argv.includes("--check-ui")) checkSources(directory, sources);
+    sources["package.json"] = dependency(ui.version);
 
-    // Keep the public import intact on the server. Node resolves the installed
-    // package beside the compiled guide, exercising its real ESM exports.
     const options = {
       absWorkingDir: here,
       bundle: true,
@@ -122,7 +206,8 @@ export async function buildDevelopment(ui) {
       tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
     };
     const server = join(directory, "server.mjs");
-    const [, browser] = await Promise.all([
+    const [, scripts] = await Promise.all([
+      // The public import resolves from beside the unpacked archive.
       build({
         ...options,
         entryPoints: ["server.tsx"],
@@ -131,45 +216,42 @@ export async function buildDevelopment(ui) {
         format: "esm",
         packages: "external",
       }),
-      build({
-        ...options,
-        entryPoints: ["client.tsx"],
-        // Bundle the same installation for the browser, bypassing app aliases.
-        alias: { "@sharpen/ui": ui.directory },
-        write: false,
-        minify: true,
-        format: "iife",
-        legalComments: "inline",
-      }),
+      Promise.all(articles.map(({ key }) => client(options, ui, key))),
     ]);
     const { render, publicNames } = await import(pathToFileURL(server));
-    const body = render(ui.version, resources, sources);
-
     assert.deepEqual(
       examples.flatMap(({ api }) => Object.keys(api)).sort(),
       publicNames.sort(),
       "Document every public export once",
     );
     const index = read(join(ui.directory, "llms.txt"));
-    for (const { id } of examples)
-      assert(
-        index.includes(url(`${resources.guide}#${id}`)),
-        `Missing ${id} in llms.txt`,
-      );
+    const links = await directoryLinks(ui);
+    const css = read(join(here, "guide.css"));
     return {
-      pages: [
-        {
-          path: resources.guide,
-          title: "SharpenUI",
+      pages: articles.map((article, i) => {
+        const { key, title, examples } = article;
+        const path = paths[key];
+        for (const { id } of examples)
+          assert(
+            index.includes(url(`${path}#${id}`)),
+            `Missing ${id} in llms.txt`,
+          );
+        return {
+          path,
+          title,
+          aliases: key === "setup" ? "installation, @sharpen/ui" : undefined,
+          members: examples.flatMap(names).join(" "),
           description:
-            "React components, typed examples and API reference for SharpenUI.",
-          order: 1,
-          body,
-          css: read(join(here, "guide.css")),
-          script: publish(directory, browser.outputFiles[0].contents),
+            key === "setup"
+              ? "Install SharpenUI and browse the React examples and API reference."
+              : examples.map((item) => item.title).join(", "),
+          order: i + 1,
+          body: render(article, ui.version, resources, paths, sources, links),
+          css,
+          script: publish(directory, scripts[i]),
           markdown: resources.examples,
-        },
-      ],
+        };
+      }),
       files: {
         [resources.index]: index,
         [resources.instructions]: read(join(ui.directory, "AGENTS.md")),
