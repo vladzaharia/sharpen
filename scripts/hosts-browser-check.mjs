@@ -165,6 +165,23 @@ async function checkSwitches(context, failures) {
     await page.goto(task);
     await trigger(app).waitFor();
     assert.equal(await href(trigger(app)), home);
+    if (i === 0) {
+      await trigger(app).click();
+      await chooser.getByRole("button", { name: "Theme picker" }).click();
+      const dialog = page.getByRole("dialog", { name: "Theme picker" });
+      await dialog.getByRole("radio", { name: "Teal" }).check();
+      await dialog.getByRole("button", { name: "Done" }).click();
+      await trigger(app).and(page.locator(":focus")).waitFor();
+    }
+    assert.equal(
+      await page.evaluate(() =>
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--primary")
+          .trim(),
+      ),
+      "#169b88",
+      app.name,
+    );
     await trigger(app).click();
     await chooser.locator('[aria-current="page"]').waitFor();
     assert.equal(page.url(), task);
@@ -360,6 +377,13 @@ try {
   await page.goto(at("home", "/?from=app"));
   await page.getByRole("link", { name: "Account", exact: true }).click();
   await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
+  const account = page.url();
+  await page.getByRole("button", { name: "Theme picker" }).click();
+  const themes = page.getByRole("dialog", { name: "Theme picker" });
+  await themes.getByRole("button", { name: "Teal", pressed: true }).waitFor();
+  await themes.getByRole("button", { name: "App color" }).click();
+  await page.waitForURL(`${account}#theme-open`);
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "app");
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   assert.equal(

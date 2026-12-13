@@ -1437,15 +1437,16 @@ try {
     }
     await page.goto(`${origin}/signin`);
     await page.screenshot({ path: `${output}/sign-in-${name}.png` });
-    // Focus order: skip link, header lockup, primary, then the footer links.
+    // The header theme trigger follows the lockup and precedes sign-in.
     const order = [];
-    for (let index = 0; index < 7; index += 1) {
+    for (let index = 0; index < 8; index += 1) {
       await page.keyboard.press("Tab");
       order.push(await page.evaluate(() => document.activeElement.textContent));
     }
     assert.deepEqual(order, [
       "Skip to content",
       "Sharpen",
+      "Theme",
       "Continue with Discord",
       "Guides",
       "Terms",

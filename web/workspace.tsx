@@ -30,6 +30,7 @@ import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { entryApp } from "../src/core/sweater";
 import { publicUrl } from "../src/hosts";
 import { isSnowflake } from "../src/protocol";
+import { AccessCard } from "./access-card";
 import { clearQueues } from "./apps/queue";
 import {
   AppHeader,
@@ -81,7 +82,6 @@ import { playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { TourProvider } from "./tour/launch";
 import {
-  AccessCard,
   Avatar,
   Button,
   Empty,

@@ -38,12 +38,8 @@ import {
   type AppId,
   interfaceMarkPath,
 } from "../src/core/app-names";
-import { entryApp } from "../src/core/sweater";
-import { internalPath } from "../src/hosts";
 import { DEFAULT_TIMEZONE } from "../src/zones";
-import { ApiError, appHref, type Choice, type Hollow } from "./client";
-import { HockeySweater } from "./entry-sweater";
-import { useProductTheme } from "./theme";
+import { ApiError, type Choice, type Hollow } from "./client";
 import { useTourHere } from "./tour/context";
 
 export type Tone = "neutral" | "warning" | "success" | "error";
@@ -1357,8 +1353,6 @@ export function Sheet({
   );
 }
 
-/* Access and recovery share the sign-in layout and the requested app’s crest. */
-
 /** WebKit can leave the underlying page inert until the dismissed dialog leaves the top layer. */
 export function focusAfterDialog(current: () => HTMLElement | null) {
   const target = current();
@@ -1392,62 +1386,6 @@ export function useRecoveryFocus(enabled = true) {
     );
   }, [enabled]);
   return root;
-}
-
-export function AccessCard({
-  title,
-  children,
-  onSignOut,
-  signingOut = false,
-}: {
-  title: string;
-  children?: ReactNode;
-  onSignOut?: () => void;
-  signingOut?: boolean;
-}) {
-  const actions = useRecoveryFocus();
-  const address = new URL(location.pathname + location.search, location.origin);
-  const app = entryApp(internalPath(address) + address.search);
-  useProductTheme(app ?? "launcher");
-  return (
-    <div className="access-surface">
-      <div className="wardrobe">
-        <header className="site-top">
-          <span className="site-lockup">
-            <img
-              src={interfaceMarkPath("launcher", "snow")}
-              width={30}
-              height={30}
-              alt=""
-            />
-            Sharpen
-          </span>
-        </header>
-        <HockeySweater app={app} />
-      </div>
-      <div className="entry-content">
-        <main id="main" className="entry-body">
-          <h1 className={title === "Sharpen" ? "sr-only" : undefined}>
-            {title}
-          </h1>
-          <div className="access-actions" ref={actions}>
-            {children}
-            {onSignOut && (
-              <Button onClick={onSignOut} disabled={signingOut} variant="quiet">
-                Sign out
-              </Button>
-            )}
-          </div>
-        </main>
-        <footer className="entry-footer">
-          <nav aria-label="Legal">
-            <a href={appHref("/privacy")}>Privacy</a>
-            <a href={appHref("/terms")}>Terms</a>
-          </nav>
-        </footer>
-      </div>
-    </div>
-  );
 }
 
 /* Tables: scroll when wide, stack in narrow containers. */

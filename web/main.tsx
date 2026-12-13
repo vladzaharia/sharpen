@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { AppPending } from "./apps/shell";
 import { queryClient } from "./query-client";
 import { router } from "./router";
+import { resetTheme } from "./theme";
 import { ComponentProvider, ErrorBoundary, Pending } from "./ui";
 
 const PlatformApp = lazy(async () => ({
@@ -14,7 +15,8 @@ const platform =
   location.pathname === "/platform" ||
   location.pathname.startsWith("/platform/");
 const root = document.getElementById("root");
-if (root)
+if (root) {
+  if (!platform) resetTheme();
   createRoot(root).render(
     <ComponentProvider>
       <QueryClientProvider client={queryClient}>
@@ -30,3 +32,4 @@ if (root)
       </QueryClientProvider>
     </ComponentProvider>,
   );
+}

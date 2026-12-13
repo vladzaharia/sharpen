@@ -1,4 +1,9 @@
-import { APP_NAMES, APP_THEME, interfaceMarkPath } from "./core/app-names.ts";
+import {
+  APP_DEFAULT_ACCENTS,
+  APP_NAMES,
+  APP_THEME,
+  interfaceMarkPath,
+} from "./core/app-names.ts";
 import {
   entryApp,
   SWEATER,
@@ -6,6 +11,7 @@ import {
   type SweaterProps,
   sweaterFor,
 } from "./core/sweater.ts";
+import { palette, THEMES, type Theme, themeColor } from "./core/theme.ts";
 import { publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { avatarUrl } from "./protocol.ts";
@@ -110,6 +116,7 @@ function shell({
   heading = `<h1>${title}</h1>`,
   origin,
   server,
+  theme = "app",
   ...art
 }: SweaterProps & {
   title: string;
@@ -118,12 +125,13 @@ function shell({
   heading?: string;
   origin?: string;
   server?: ServerBrand;
+  theme?: Theme;
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
-  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${interfaceMarkPath("launcher", "snow")}" alt="" width="30" height="30"><span>Sharpen</span></a>${entryServer(server)}</header>`;
+  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${interfaceMarkPath("launcher", "snow")}" alt="" width="30" height="30"><span>Sharpen</span></a>${entryServer(server)}${status === 200 ? themeButton : ""}</header>`;
   const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="same-origin">
+    `<!doctype html><html lang="en" data-product="${art.app ?? "launcher"}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="referrer" content="same-origin">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="${APP_THEME}"><title>${title} · Sharpen</title>
@@ -139,7 +147,7 @@ function shell({
         <main id="main" class="entry-body" tabindex="-1">${heading}<div class="access-actions">${actions}</div></main>
         ${footer}
       </div>
-    </div></body></html>`,
+    </div>${status === 200 ? themePicker(theme) : ""}</body></html>`,
     {
       status,
       headers: {
@@ -151,8 +159,49 @@ function shell({
 }
 const login = (next: string) =>
   `/auth/discord?next=${encodeURIComponent(next)}`;
-const icon = (action: "apps" | "profile" | "logout") =>
+const icon = (
+  action: "apps" | "profile" | "logout" | "palette" | "close" | "check",
+) =>
   `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><use href="/entry/actions.svg#${action}"/></svg>`;
+/** Every account page gets the same cacheable CSS, without inline styles
+ * or a private palette. Team color follows the app until a roster loads. */
+function accessPalettes() {
+  function colors(fill: string) {
+    return Object.entries(palette(fill))
+      .map(([name, value]) => `--palette${name.slice(1)}:${value}`)
+      .join(";");
+  }
+  const swatch = (fill: string) =>
+    `--swatch:${fill};--swatch-edge:${palette(fill)["--primary-edge"]}`;
+  const defaults = Object.entries(APP_DEFAULT_ACCENTS).map(
+    ([app, fill]) =>
+      `:root[data-product="${app}"]{${swatch(fill)};${colors(fill)}}`,
+  );
+  const overrides = (["lime", "teal"] as const).map((choice) => {
+    const fill = themeColor("launcher", choice);
+    return `:root[data-product][data-theme="${choice}"]{${colors(fill)}}
+      #theme-picker [value="${choice}"]{${swatch(fill)}}`;
+  });
+  return `@layer tokens {@media screen {${defaults.join("")}${overrides.join("")}}}`;
+}
+export const accessThemeStyles = accessPalettes();
+
+const themeButton = `<button class="button button--quiet theme-trigger" type="button" aria-label="Theme picker" aria-haspopup="dialog" id="theme-open" commandfor="theme-picker" command="show-modal">${icon("palette")}Theme</button>`;
+
+/** Each button is a complete form submission. Closing a native dialog
+ * leaves form controls intact, so there must be no unsaved radio draft. */
+function themePicker(choice: Theme) {
+  const options = Object.entries(THEMES).map(([value, label]) => {
+    const selected = value === choice;
+    return `<button type="submit" class="theme-option" name="theme" value="${value}" aria-pressed="${selected}"${selected ? " autofocus" : ""}><span class="theme-swatch"></span>${label}${selected ? icon("check") : ""}</button>`;
+  });
+  return `<dialog id="theme-picker" class="choice-dialog" aria-labelledby="theme-title" closedby="any">
+    <header class="choice-heading"><h2 id="theme-title">Theme picker</h2>
+    <button class="button button--quiet icon-button" aria-label="Close" type="button" commandfor="theme-picker" command="close">${icon("close")}</button></header>
+    <form class="theme-form" method="post">${options.join("")}</form>
+  </dialog>`;
+}
+
 const signOut = (token?: string) =>
   token
     ? `<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(token)}"><button class="button button--quiet" type="submit">${icon("logout")}Sign out</button></form>`
@@ -170,11 +219,13 @@ export function signInPage(
   next = DEFAULT_RETURN,
   server?: ServerBrand,
   origin?: string,
+  theme?: Theme,
 ) {
   const app = entryApp(next);
   const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
   return shell({
     title,
+    theme,
     app,
     heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
     actions: signInMethods.map((action) => action(next)).join(""),
@@ -191,6 +242,7 @@ export function signedInPage(
   },
   origin: string,
   account?: { identity?: PlayerIdentity; guild?: string; server?: ServerBrand },
+  theme?: Theme,
 ) {
   const { identity, guild, server } = account ?? {};
   const name = escapeHtml(identity?.name || session.name);
@@ -207,6 +259,7 @@ export function signedInPage(
     : "";
   return shell({
     title: `Signed in as ${name}`,
+    theme,
     heading: `<div class="entry-person">${avatar}<h1>${name}${jersey}</h1></div>`,
     actions: `<a class="button button--primary" href="${scoped("/apps?from=app")}">${icon("apps")}Open my apps</a>${profile}${signOut(session.csrf)}`,
     origin,
@@ -219,9 +272,10 @@ const homeAction = (origin?: string) =>
   `<a class="button button--primary" href="${origin ? publicUrl("/", origin) : "/"}">Home</a>`;
 
 /** The page for a failure nobody planned for. */
-export function errorPage(origin?: string) {
+export function errorPage(origin?: string, theme?: Theme) {
   return shell({
     title: "Something went wrong",
+    theme,
     status: 500,
     actions: homeAction(origin),
     origin,
@@ -233,6 +287,7 @@ export function accessError(
   next = DEFAULT_RETURN,
   signOutToken?: string,
   origin?: string,
+  theme?: Theme,
 ) {
   const title = {
     expired: "Sign in again",
@@ -252,6 +307,7 @@ export function accessError(
           );
   return shell({
     title,
+    theme,
     status,
     app: entryApp(next),
     actions: action + signOut(signOutToken),

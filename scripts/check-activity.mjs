@@ -539,6 +539,21 @@ window.addEventListener('message', (event) => {
       await chooser.getByRole("button", { name: /^Switch server/ }).count(),
       0,
     );
+    const themeTrigger = chooser.getByRole("button", { name: "Theme picker" });
+    await themeTrigger.click();
+    const theme = frame.getByRole("dialog", { name: "Theme picker" });
+    await theme.getByRole("radio", { name: "Teal" }).check();
+    const color = () =>
+      frame
+        .locator("html")
+        .evaluate((node) =>
+          getComputedStyle(node).getPropertyValue("--primary").trim(),
+        );
+    assert.equal(await color(), "#169b88");
+    await page.screenshot({ path: `${output}/activity-theme-${name}.png` });
+    await theme.getByRole("button", { name: "Cancel" }).click();
+    await themeTrigger.and(frame.locator(":focus")).waitFor();
+    assert.equal(await color(), "#55c8ff");
     await chooser.getByRole("link", { name: "My apps", exact: true }).click();
     await frame
       .getByRole("heading", { name: "My apps", exact: true })
