@@ -121,27 +121,50 @@ function searchDirectory(directory: HTMLElement) {
 // move it under the header. Keep the reader's starting position only until
 // they move, interact with the article or navigate elsewhere.
 function keepBookmark(root: HTMLElement) {
-  const target = root.querySelector(":target");
-  if (!target) return;
-  const top = target.getBoundingClientRect().top;
-  if (top < 0 || top >= innerHeight) return;
+  let target: Element | null = null;
+  let position = 0;
   const events = new AbortController();
   const stop = () => {
     observer.disconnect();
     events.abort();
   };
   const observer = new ResizeObserver(() => {
-    if (!target.matches(":target")) return stop();
+    if (!target?.matches(":target")) return stop();
     const next = target.getBoundingClientRect().top;
     // Font loading can also trigger a native adjustment. Leave it alone if
     // the heading is still visible below the sticky header.
     const edge =
       document.querySelector(".top")?.getBoundingClientRect().bottom ?? 0;
-    if (next < edge || next >= innerHeight)
+    if (next < edge || next >= innerHeight) {
+      // The reader can also leave via a scrollbar or assistive technology.
+      if (scrollY !== position) return stop();
       target.scrollIntoView({ behavior: "instant" });
+    }
+    position = scrollY;
   });
+  // In WebKit, pageshow can run between the grid reflow and the browser's
+  // final fragment scroll. Wait for the heading to arrive before tracking it.
+  const arrive = () => {
+    const heading = root.querySelector(":target");
+    if (!heading) return;
+    const top = heading.getBoundingClientRect().top;
+    if (top < 0 || top >= innerHeight) return;
+    removeEventListener("scroll", arrive);
+    target = heading;
+    position = scrollY;
+    observer.observe(root);
+  };
+  addEventListener(
+    "pageshow",
+    () => {
+      addEventListener("scroll", arrive, { signal: events.signal });
+      arrive();
+    },
+    { once: true, signal: events.signal },
+  );
   for (const type of [
     "pointerdown",
+    "click",
     "keydown",
     "wheel",
     "touchstart",
@@ -154,7 +177,6 @@ function keepBookmark(root: HTMLElement) {
       passive: true,
       signal: events.signal,
     });
-  observer.observe(root);
 }
 
 export function hydrate({
@@ -163,9 +185,7 @@ export function hydrate({
 }: Pick<Gallery, "examples" | "previews">) {
   const root = document.getElementById("ui-examples");
   if (!root) return;
-  // Deferred scripts can run before the browser resolves :target.
-  if (location.hash)
-    addEventListener("pageshow", () => keepBookmark(root), { once: true });
+  if (location.hash) keepBookmark(root);
   const directory = document.querySelector<HTMLElement>(".kit-directory");
   if (directory) {
     searchDirectory(directory);
