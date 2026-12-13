@@ -257,6 +257,12 @@ export default async function ({ browser, origin, output }) {
         document.documentElement.style.fontSize = "200%";
       });
     });
+    // Option-Tab reaches all controls with the default macOS WebKit settings.
+    const tab =
+      process.platform === "darwin" &&
+      context.browser()?.browserType().name() === "webkit"
+        ? "Alt+Tab"
+        : "Tab";
     for (const elapsed of [0, 180]) {
       state.now = now + elapsed;
       if (elapsed) await page.clock.fastForward(elapsed * 1000);
@@ -272,7 +278,7 @@ export default async function ({ browser, origin, output }) {
           await puck.getByText("Fri 12:33 AM EST", { exact: true }).waitFor();
         }
         await button("I'm in").focus();
-        await page.keyboard.press("Tab");
+        await page.keyboard.press(tab);
         assert.ok(
           await button("Can't play").evaluate(
             (el) => el === document.activeElement,
