@@ -3,6 +3,7 @@ import { interfaceMarkPath } from "../../src/core/app-names.ts";
 import { assertAppHeader, fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
+  assertDuty,
   guildId,
   homePayload,
   mockPlayer,
@@ -362,6 +363,33 @@ export default async function ({ browser, origin, output }) {
       await context.close();
     }
 
+  {
+    const { page, context } = await open(browser, origin, 390);
+    const marks = {
+      beer: "beer",
+      pucks: "disc-3",
+      water: "droplet",
+      snacks: "cookie",
+      laundry: "washing-machine",
+      scorekeeper: "clipboard-list",
+    };
+    const payload = homePayload("day", PINNED_NOW);
+    payload.hero.game.duties = Object.keys(marks);
+    payload.hero.game.dutyCount = { covered: 6, total: 6 };
+    await page.route(
+      (url) => url.pathname === "/api/player",
+      (route) => route.fulfill({ json: { ...payload, csrf: "csrf", guildId } }),
+    );
+    await page.goto(playerUrl(origin));
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    for (const [duty, icon] of Object.entries(marks))
+      await assertDuty(page.locator(".player-lineup"), duty, icon);
+    await noOverflow(page, "enlarged duties");
+    await context.close();
+  }
+
   // The other stages carry the new pieces.
   {
     const check = async (scenario, width, run) => {
@@ -523,20 +551,7 @@ export default async function ({ browser, origin, output }) {
   await page.locator(".player-lineup").getByText("In goal").waitFor();
   await page.locator(".player-lineup").getByText("Remy Boucher").waitFor();
   await page.getByText("All duties covered.").first().waitFor();
-  // My duty: its mark beside its words, drawn and sized as a 20px square.
-  const dutyLine = page.locator(".player-duty-line", {
-    hasText: "You're on beer",
-  });
-  await dutyLine.first().waitFor();
-  await dutyLine.first().locator("img.player-duty-icon").waitFor();
-  assert.equal(
-    await dutyLine
-      .first()
-      .locator("img")
-      .evaluate((img) => img.complete && img.naturalWidth > 0),
-    true,
-    "home: duty icon did not load",
-  );
+  await assertDuty(page.locator(".player-lineup"), "beer", "beer");
   assert.ok((await page.locator("img.crest--logo").count()) >= 2);
 
   // The urgent rows mark exactly what waits on my answer: the sub ask, the moved game, the unanswered game.
