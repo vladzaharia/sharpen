@@ -147,6 +147,7 @@ const read = (
     id: string;
     person?: string;
     sharpeningOn?: boolean;
+    teamOn?: boolean;
     ranks?: Record<string, "captain" | "alternate" | "player">;
   } = {
     id: userId,
@@ -163,6 +164,7 @@ const read = (
       actorName: "Skater",
       personId: who.person,
       sharpeningOn: who.sharpeningOn,
+      teamOn: who.teamOn,
       rank: (team) => who.ranks?.[team] ?? null,
       now,
       zone: ZONE,
@@ -320,6 +322,36 @@ describe("Player API reads", () => {
     expect((await meNow()).phoneSource).toEqual({ by: null, refused: true });
     const stranger = (await read("me", now, { id: "9" })) as PlayerMe;
     expect(stranger.phoneSource).toBeNull();
+  });
+
+  it("lists only granted calendar teams and suppresses team reads while off", async () => {
+    await seed();
+    const now = la("2026-12-14", "07:00");
+    await addGame(now + 3600, "t1");
+    const member = {
+      id: userId,
+      person: "me",
+      ranks: { t1: "captain" as const },
+    };
+    const selection = { types: "game,event" };
+    const active = (await read(
+      "schedule",
+      now,
+      member,
+      selection,
+    )) as PlayerSchedule;
+    expect(active.teams.map((team) => team.id)).toEqual(["t1"]);
+    expect(active.gameDay).toBe(true);
+    expect(active.items.map((item) => item.type)).toEqual(["game"]);
+    for (const [who, params] of [
+      [{ ...member, teamOn: false }, selection],
+      [member, { types: "sharpening" }],
+    ] as const) {
+      const safe = (await read("schedule", now, who, params)) as PlayerSchedule;
+      expect(safe.teams).toEqual([]);
+      expect(safe.items).toEqual([]);
+      expect(safe.gameDay).toBeUndefined();
+    }
   });
 
   it("schedule merges games and ice times in order and survives Ice times being off", async () => {

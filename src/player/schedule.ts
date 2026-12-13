@@ -123,10 +123,13 @@ export function scheduleView(
   const rinks = list(params.arenas);
   const start = instantOf(from, ctx.zone);
   const end = instantOf(to.add({ days: 1 }), ctx.zone);
-  const teams = playerTeams(ctx);
+  const teams =
+    ctx.teamOn === false || (!wants("game") && !wants("event"))
+      ? []
+      : playerTeams(ctx);
   const teamIds = teams.map((team) => team.id);
   const items: ScheduleItem[] = [];
-  if (wants("game")) {
+  if (ctx.teamOn !== false && wants("game")) {
     const rows = gamesOf(
       ctx,
       { teams, includeSubAsks: true },
@@ -137,7 +140,7 @@ export function scheduleView(
     for (const game of gameRows(ctx, rows))
       items.push({ type: "game", startsAt: game.startsAt, game });
   }
-  if (wants("event"))
+  if (ctx.teamOn !== false && wants("event"))
     for (const event of eventsFor(ctx.sql, teams, start, end, ctx))
       items.push({ type: "event", startsAt: event.startsAt, event });
   if (wants("sharpening") && ctx.sharpeningOn !== false)
@@ -192,6 +195,7 @@ export function scheduleView(
   items.sort((a, b) => a.startsAt - b.startsAt);
   return {
     ...gameDayFlag(ctx, teamIds),
+    teams,
     from: from.toString(),
     to: to.toString(),
     items,
