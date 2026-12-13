@@ -16,6 +16,7 @@ export async function checkPlayerDecisions({
   const write = `${origin}/api/team/action**`;
   const rows = structuredClone(playersFixture.players);
   const get = (id) => rows.find((row) => row.personId === id);
+  get("pd").suggestions[0].leagueTeam = "Red Team";
   const move = get("pb");
   move.suggestions[0].holder = { personId: "pa", name: "Jane Doe" };
   move.status = "conflict";
@@ -205,6 +206,21 @@ export async function checkPlayerDecisions({
       "All teams",
     );
     await button(list, "Cara Lind").waitFor();
+    // League and local names can coincide. Retain distinct ones and the
+    // evidence on the player sheet regardless of the condensed row.
+    const same = list.getByRole("button", {
+      name: "Mika Rowan",
+      description: "Suggested: Red Team",
+      exact: true,
+    });
+    await same.waitFor();
+    await list
+      .getByRole("button", {
+        name: "Cara Lind",
+        description: `Suggested: ${get("pc").suggestions[0].leagueTeam} · Blue Team`,
+        exact: true,
+      })
+      .waitFor();
     assert.equal(await button(page, "Selected players").count(), 0);
     const selected = (name) =>
       page
@@ -279,6 +295,9 @@ export async function checkPlayerDecisions({
     const created = await submit(separate, "Add as player");
     assert.deepEqual(created.expectedCandidates, ["pnew"]);
     const mika = await open("Mika Rowan");
+    await mika
+      .getByText("Same name, number and role", { exact: true })
+      .waitFor();
     await button(mika, "Confirm").click();
     const contested = dialog(/^Link Mika Rowan/);
     await contested.getByText("Passes over", { exact: true }).waitFor();

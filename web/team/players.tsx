@@ -888,6 +888,9 @@ function leagueIdentity(
 
 function playerMeta(row: PlayerRow, teamText: string | null) {
   const suggestion = row.suggestions[0];
+  const includesTeam = row.links.length
+    ? row.links.some((link) => link.leagueTeam === teamText)
+    : suggestion?.leagueTeam === teamText;
   const league = row.links.length
     ? row.links
         .map((link) => leagueIdentity(row, link))
@@ -900,7 +903,7 @@ function playerMeta(row: PlayerRow, teamText: string | null) {
     ...new Set(
       [
         league,
-        teamText,
+        includesTeam ? "" : teamText,
         row.positions,
         row.discord?.name && row.discord.name !== row.name
           ? `@${row.discord.name}`
