@@ -18,7 +18,7 @@ import { build } from "esbuild";
 import { articlePath, resources } from "../../../packages/ui/llms.mjs";
 import { publicUrl } from "../../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../../src/origin.ts";
-import { articles, groups, names } from "./catalog.ts";
+import { articles, groups, hasRootBookmark, names } from "./catalog.ts";
 
 const here = import.meta.dirname;
 const root = join(here, "../../..");
@@ -199,7 +199,7 @@ function movedBookmarks() {
     assert(href.startsWith(`${prefix}/`));
     return [
       href.slice(prefix.length),
-      examples.map(({ id }) => id),
+      examples.filter(hasRootBookmark).map(({ id }) => id),
       examples.flatMap(names),
     ];
   });

@@ -1,7 +1,7 @@
 import * as ui from "@sharpen/ui";
 import { ChevronRight, Download, Search } from "lucide-react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
-import { type Article, groups, type Sources } from "./catalog";
+import { type Article, groups, hasRootBookmark, type Sources } from "./catalog";
 import { previews as display } from "./groups/display-previews";
 import { previews as hockey } from "./groups/hockey-previews";
 import { previews as inputs } from "./groups/inputs-previews";
@@ -69,7 +69,7 @@ function Directory({
               </li>
             ))}
           </ul>
-          {examples.flatMap(({ id, title, file }) =>
+          {examples.filter(hasRootBookmark).flatMap(({ id, title, file }) =>
             [id, `source-${id}`, `code-${id}`].map((anchor) => (
               <a
                 key={anchor}

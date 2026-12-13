@@ -20,6 +20,25 @@ export type Previews<T extends readonly Example[]> = Record<
 >;
 export type Sources = Record<string, string>;
 
+// Only the original examples had source fragments at the package root.
+// New examples link directly to their own article.
+const original = new Set([
+  "sub-offers",
+  "forms",
+  "dialogs",
+  "app-frame",
+  "lineup-actions",
+  "game-tour",
+  "line-notes",
+  "rink-entrances",
+  "season-games",
+  "team-colors",
+  "motion",
+  "game-reply",
+  "tables-and-jerseys",
+]);
+export const hasRootBookmark = ({ id }: Example) => original.has(id);
+
 export const groups = [
   { key: "inputs", title: "Actions and inputs", examples: inputs },
   { key: "navigation", title: "Navigation and overlays", examples: navigation },
