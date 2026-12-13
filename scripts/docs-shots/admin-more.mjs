@@ -71,6 +71,24 @@ export const rulesView = {
 };
 
 const modal = { selector: "[role=dialog]", pad: 0 };
+const draft = {
+  ...rulesView.league,
+  state: "draft",
+  revision_label: "Winter 2026",
+};
+const previewDraft = (p) =>
+  p.route(`${origin}/api/team/rules**`, (r) =>
+    r.fulfill({
+      json: {
+        ...rulesView,
+        league: draft,
+        sets: [
+          { ...rulesView.sets[0], id: "published" },
+          { ...draft, authority: "league" },
+        ],
+      },
+    }),
+  );
 const joinPreview = async (p) => {
   await p.route(`${origin}/api/team/players/join-people**`, (r) =>
     r.fulfill({
@@ -368,6 +386,28 @@ const screens = [
         r.fulfill({ json: rulesView }),
       ),
     ready: (p) => p.locator(".rule-library .rule-book").first().waitFor(),
+  },
+  {
+    name: "rules-edit",
+    path: "/rules",
+    only: "desktop",
+    setup: previewDraft,
+    act: async (p) => {
+      await button(p, "Edit Captains and Alternates").click();
+      await dialog(p, "Captains and Alternates").waitFor();
+    },
+    photo: modal,
+  },
+  {
+    name: "rules-publish",
+    path: "/rules",
+    only: "phone",
+    setup: previewDraft,
+    act: async (p) => {
+      await button(p, "Publish").click();
+      await dialog(p, "Publish Winter 2026?").waitFor();
+    },
+    photo: modal,
   },
   {
     name: "game-retry",
