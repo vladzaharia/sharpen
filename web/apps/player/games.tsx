@@ -5,6 +5,8 @@ import {
   LEADERS_EMPTY,
   LEADERS_GOALIES,
   LEADERS_SKATERS,
+  matchupName,
+  OPPONENT_FALLBACK,
 } from "../../../src/copy";
 import { Crest, DayBlock, JerseyDisc, motionClass } from "../../brand";
 import { playerPaths } from "../../routes";
@@ -144,7 +146,7 @@ function SkipGames({
       >
         {published.map((game) => (
           <p key={game.id}>
-            {game.teamName} vs {game.opponent} · {when(game)}
+            {matchupName(game.teamName, game)} · {when(game)}
           </p>
         ))}
       </ConfirmDialog>
@@ -219,9 +221,7 @@ function SkipGames({
                 }
               />
               <span>
-                <b>
-                  {game.teamName} vs {game.opponent}
-                </b>
+                <b>{matchupName(game.teamName, game)}</b>
                 <span>{when(game)}</span>
                 {game.published ? (
                   <span>In the lineup</span>
@@ -277,13 +277,21 @@ function GameItem({
         <span className="player-tv__match">
           <span className="player-tv__side">
             <Crest team={ownTeam(row)} size={22} decorative />
-            <b>{row.teamName}</b>
+            <b>
+              {row.kind === "practice"
+                ? matchupName(row.teamName, row)
+                : row.teamName}
+            </b>
           </span>
-          <span className="player-tv__vs">vs</span>
-          <span className="player-tv__side">
-            <Crest team={opponentTeam(row)} size={22} decorative />
-            <b>{row.opponent}</b>
-          </span>
+          {row.kind !== "practice" && (
+            <>
+              <span className="player-tv__vs">vs</span>
+              <span className="player-tv__side">
+                <Crest team={opponentTeam(row)} size={22} decorative />
+                <b>{row.opponent || OPPONENT_FALLBACK}</b>
+              </span>
+            </>
+          )}
         </span>
         <span className="player-tv__when">
           {score ??
@@ -336,7 +344,7 @@ function UpcomingRow({
         ) : (
           <AnswerBlock
             row={row}
-            label={`Your answer for ${row.teamName} vs ${row.opponent}, ${dateShort(row.startsAt, row.timeZone)}`}
+            label={`Your answer for ${matchupName(row.teamName, row)}, ${dateShort(row.startsAt, row.timeZone)}`}
           />
         )
       ) : null}

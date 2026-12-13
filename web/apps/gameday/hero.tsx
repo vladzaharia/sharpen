@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { startShort } from "../../../src/copy";
-import { GameHero } from "../../brand";
+import { clubCrest, GameHero } from "../../brand";
 import { useSessionClock } from "../../session-clock";
 import type { Game } from "./ops";
 import { readShort, subscribeShort } from "./roll-bar";
@@ -15,6 +15,8 @@ export function Hero({
     | "team"
     | "opponent"
     | "opponentLogo"
+    | "opponentColor"
+    | "kind"
     | "startsAt"
     | "timeZone"
     | "rink"
@@ -30,11 +32,16 @@ export function Hero({
       : null;
   return (
     <GameHero
-      left={{ name: game.team?.name ?? "", logoUrl: game.team?.logo }}
-      right={{
-        name: game.opponent ? String(game.opponent) : "",
-        logoUrl: game.opponentLogo,
-      }}
+      left={game.team ? clubCrest(game.team) : { name: "" }}
+      right={
+        game.kind === "practice"
+          ? null
+          : {
+              name: game.opponent ? String(game.opponent) : "",
+              colour: game.opponentColor,
+              logoUrl: game.opponentLogo,
+            }
+      }
       startsAt={game.startsAt}
       now={now}
       timeZone={game.timeZone}

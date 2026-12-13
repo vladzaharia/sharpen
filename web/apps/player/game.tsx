@@ -1064,7 +1064,11 @@ export function GamePage() {
       teamLoading={game.isLoading}
       team={
         game.data && !game.data.game.guest
-          ? { name: game.data.game.teamName, logo: game.data.game.teamLogo }
+          ? {
+              name: game.data.game.teamName,
+              logo: game.data.game.teamLogo,
+              color: game.data.game.teamColor,
+            }
           : undefined
       }
     >

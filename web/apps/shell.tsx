@@ -17,7 +17,7 @@ import {
   type AppId,
   interfaceMarkPath,
 } from "../../src/core/app-names";
-import { Crest, JerseyDisc } from "../brand";
+import { Crest, clubCrest, JerseyDisc } from "../brand";
 import { appHref, appsQuery, embedded, type Server } from "../client";
 import { useOwnProfilePath } from "../own-profile";
 import { Pending, Sheet } from "../ui";
@@ -28,7 +28,11 @@ export type GameBack = {
   to: "/apps/gameday";
   search: Record<string, string | undefined>;
 };
-export type HeaderTeam = { name: string; logo?: string | null };
+export type HeaderTeam = {
+  name: string;
+  logo?: string | null;
+  color?: string | null;
+};
 type Interface = AppId | "launcher";
 type Destination = Pick<LinkComponentProps<"a">, "to" | "search">;
 
@@ -90,11 +94,7 @@ export function HeaderTeamLabel({
 }) {
   return (
     <span className="header-team" title={team.name}>
-      <Crest
-        team={{ name: team.name, logoUrl: team.logo }}
-        size={22}
-        decorative
-      />
+      <Crest team={clubCrest(team)} size={22} decorative />
       <span>{team.name}</span>
       {switchable && <ChevronDown size={15} aria-hidden />}
     </span>
@@ -345,13 +345,7 @@ export function AppHeader({
         context && <div className="app-context">{context}</div>
       ) : (
         <>
-          {team && (
-            <Crest
-              team={{ name: team.name, logoUrl: team.logo }}
-              size={22}
-              decorative
-            />
-          )}
+          {team && <Crest team={clubCrest(team)} size={22} decorative />}
           {title && (
             <Heading
               className={

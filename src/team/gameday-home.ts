@@ -32,6 +32,7 @@ import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
 import { readRoster, slotKind, slotLine, slotOrder, slotWords } from "./roster";
 import { gameSettings } from "./settings";
+import { opponentMark, teamMarks } from "./team-marks";
 import { benchCount, seated, waitingFor } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -80,6 +81,7 @@ export type GameLine = {
   status: string;
   opponent: string;
   opponentLogo: string | null;
+  opponentColor: string | null;
   rink: string;
 };
 
@@ -87,9 +89,9 @@ export type GamedayHome = {
   now: number;
   /** Today's date in the server's time zone. */
   date: string;
-  team: { id: string; name: string; logo: string | null; minDressed: number };
+  team: ReturnType<typeof teamRef> & { minDressed: number };
   /** Every team the caller may open, to draw the team switch. */
-  teams: { id: string; name: string; logo: string | null }[];
+  teams: ReturnType<typeof teamRef>[];
   /** The game today: the next one, else the last one that ended today; null on a day without one. */
   today: (GamedaySnapshot & { standing: GameStanding }) | null;
   upcoming: (GameLine & { standing: GameStanding })[];
@@ -118,6 +120,7 @@ type GameRow = Record<string, SqlStorageValue> & {
   edited: string;
   kind: string;
   opponent: string;
+  opponent_team_id: string | null;
   local_time: string;
   rink: string;
 };
@@ -142,7 +145,12 @@ function peopleOf(sql: Sql, ids: string[]): Map<string, PersonRef> {
   return found;
 }
 
-function line(row: GameRow, zone: string, links?: GamedayLinks): GameLine {
+function line(
+  row: GameRow,
+  zone: string,
+  marks: ReturnType<typeof teamMarks>,
+  links?: GamedayLinks,
+): GameLine {
   return {
     id: row.id,
     startsAt: row.starts_at,
@@ -153,7 +161,7 @@ function line(row: GameRow, zone: string, links?: GamedayLinks): GameLine {
     kind: row.kind,
     status: row.status,
     opponent: row.opponent,
-    opponentLogo: links?.opponentLogo(row) ?? null,
+    ...opponentMark(row, marks, links?.opponentLogo),
     rink: row.rink,
   };
 }
@@ -428,6 +436,10 @@ export function gamedayHome(
     reach,
     names: peopleOf(sql, [...new Set([...reach.values()].flat())]),
   };
+  const marks = teamMarks(
+    sql,
+    [...upcoming, ...calledOff, ...played].map((row) => row.opponent_team_id),
+  );
   return {
     now,
     leagueLinked: leagueLinked(sql, id),
@@ -444,11 +456,11 @@ export function gamedayHome(
         }
       : null,
     upcoming: upcoming.map((row) => ({
-      ...line(row, zone, links),
+      ...line(row, zone, marks, links),
       standing: standing(sql, row.id, context),
     })),
     calledOff: calledOff.map((row) => ({
-      ...line(row, zone, links),
+      ...line(row, zone, marks, links),
       restorable: restorable({
         status: row.status,
         source: row.source,
@@ -456,7 +468,7 @@ export function gamedayHome(
       }),
     })),
     played: played.map((row) => ({
-      ...line(row, zone, links),
+      ...line(row, zone, marks, links),
       result: resultView(sql, row.id),
       wrapUp: wrapUp.has(row.id),
     })),
@@ -488,8 +500,8 @@ export type GamedayPlayer = {
   removable: boolean;
 };
 export type GamedayPlayers = {
-  team: { id: string; name: string; logo: string | null };
-  teams: { id: string; name: string; logo: string | null }[];
+  team: ReturnType<typeof teamRef>;
+  teams: ReturnType<typeof teamRef>[];
   count: number;
   /** By first position: C, W, D, G, then those with no answer yet (kind and position null). */
   groups: {

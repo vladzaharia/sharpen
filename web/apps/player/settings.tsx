@@ -18,7 +18,7 @@ import {
   TEST_DM,
   TEST_DM_SENT,
 } from "../../../src/copy";
-import { Crest, LineDiagram, useChangeMotion } from "../../brand";
+import { Crest, clubCrest, LineDiagram, useChangeMotion } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Segmented } from "../../team/segmented";
 import { Button, Failure, Field, Form, IconButton, Panel } from "../../ui";
@@ -460,11 +460,7 @@ function DutiesSection({ data }: { data: PlayerMe }) {
           <div className="settings-duty-team" key={team.id}>
             {data.teams.length > 1 && (
               <h3>
-                <Crest
-                  team={{ name: team.name, logoUrl: team.logo }}
-                  size={22}
-                  decorative
-                />
+                <Crest team={clubCrest(team)} size={22} decorative />
                 {team.name}
               </h3>
             )}

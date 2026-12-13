@@ -27,7 +27,12 @@ export type Member = {
 };
 export type HistoryRow = { id: number; at: number; who: string; what: string };
 export type TeamPage = {
-  team: { id: string; name: string; logo_emoji_id: string | null };
+  team: {
+    id: string;
+    name: string;
+    logo_emoji_id: string | null;
+    label_color: string;
+  };
   administrator: boolean;
   manager: boolean;
   method: WireMethod;
@@ -55,7 +60,7 @@ export function teamPage(
 ): TeamPage | null {
   const team = sql
     .exec<TeamPage["team"]>(
-      "SELECT id, name, logo_emoji_id FROM teams WHERE id = ?",
+      "SELECT id, name, logo_emoji_id, label_color FROM teams WHERE id = ?",
       teamId,
     )
     .toArray()[0];

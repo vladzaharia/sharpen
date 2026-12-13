@@ -9,6 +9,15 @@ export type CrestTeam = {
   colour?: string | null;
 };
 
+/** A club's selected logo and its configured fallback travel together. */
+export function clubCrest(team: {
+  name: string;
+  logo?: string | null;
+  color?: string | null;
+}): CrestTeam {
+  return { name: team.name, logoUrl: team.logo, colour: team.color };
+}
+
 /** A real team colour can be very dark or very light. Compare in linear
  * space so green and blue plates get legible initials too. */
 function crestInk(colour: string) {

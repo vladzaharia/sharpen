@@ -1,6 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
-import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
 import { lastGoalieOut, seated, shownAnswers } from "./availability";
 import { recountGame, todayIn } from "./discipline";
@@ -26,6 +25,7 @@ import { penaltyView } from "./penalty-view";
 import { playoffCounters } from "./playoff";
 import { restorable } from "./restorable";
 import { seasonKey } from "./rules/resolve";
+import { type MarkRow, opponentMark, teamMark, teamMarks } from "./team-marks";
 
 const CALLED_OFF = ["cancelled", "postponed"];
 
@@ -135,11 +135,12 @@ type Sql = Pick<SqlStorage, "exec">;
  *   `rollCall.byId`: the Discord id that confirmed roll call, or null.
  *   `mvpCandidates`: person ids who may be MVP (mvpCandidates below), the one list Discord and the app offer.
  *   `team.logo`: the team's logo URL (/team-logos/<id>.png), or null.
- *   `opponentLogo`: the opponent's league logo URL, or null.
+ *   `opponentLogo`: the opposing team’s logo, then its league logo, or null.
+ *   `team.color` and `opponentColor`: configured label colours for crests.
  *   `cardUrl`: the Discord link to the game's card message, or null before it is posted.
  *   `time`: the start's HH:mm in the server's time zone; `minutes`: the length; `source`: manual or league.
  *   `nudgeable`: person ids a nudge would reach now (the caller's own included).
- *   today carries `teams: [{id, name, logo}]` (every team the caller may open: their Captain or
+ *   today carries `teams: [{id, name, logo, color}]` (every team the caller may open: their Captain or
  *     Alternate teams, and for a manager or administrator every team) and `calledOff`: the
  *     upcoming cancelled or postponed games of their Captain or Alternate teams, soonest first (at most 10).
  *   Team access (GD1a): a Captain or Alternate opens their own teams; a manager or administrator
@@ -1207,17 +1208,13 @@ export function gamedaySnapshot(
   links?: GamedayLinks,
 ) {
   const game = sql
-    .exec<Record<string, SqlStorageValue> & Game>(
-      "SELECT * FROM games WHERE id = ?",
-      gameId,
-    )
+    .exec<
+      Record<string, SqlStorageValue> &
+        Game & { opponent_team_id: string | null; kind: string }
+    >("SELECT * FROM games WHERE id = ?", gameId)
     .one();
-  const team = sql
-    .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
-      "SELECT id, name, logo_emoji_id FROM teams WHERE id = ?",
-      game.team_id,
-    )
-    .toArray()[0];
+  const marks = teamMarks(sql, [game.team_id, game.opponent_team_id]);
+  const team = marks.get(game.team_id);
   const card = sql
     .exec<{ channel_id: string; message_id: string | null }>(
       "SELECT channel_id, message_id FROM posts WHERE id = ?",
@@ -1278,14 +1275,12 @@ export function gamedaySnapshot(
     teamId: game.team_id,
     team: team
       ? {
-          id: team.id,
-          name: team.name,
+          ...team,
           minDressed: gameSettings(sql, game.team_id).min_dressed,
-          logo: teamLogoPath(team.logo_emoji_id),
         }
       : null,
     opponent: game.opponent,
-    opponentLogo: links?.opponentLogo(game) ?? null,
+    ...opponentMark(game, marks, links?.opponentLogo),
     cardUrl:
       links?.guildId && card?.message_id
         ? `https://discord.com/channels/${links.guildId}/${card.channel_id}/${card.message_id}`
@@ -1532,16 +1527,12 @@ export const dayOf = (seconds: number, zone: string) =>
 /** A team as the switch lists it: id, name and the logo path the logo route serves. */
 export function teamRef(sql: Sql, id: string) {
   const team = sql
-    .exec<{ name: string; logo_emoji_id: string | null }>(
-      "SELECT name, logo_emoji_id FROM teams WHERE id = ?",
+    .exec<MarkRow>(
+      "SELECT id, name, logo_emoji_id, label_color FROM teams WHERE id = ?",
       id,
     )
     .one();
-  return {
-    id,
-    name: team.name,
-    logo: teamLogoPath(team.logo_emoji_id),
-  };
+  return teamMark(team);
 }
 
 /** How many cancelled or postponed games Game Day lists for Restore. */

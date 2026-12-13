@@ -163,6 +163,61 @@ const home = async (who: Actor, team = "t1") => {
   return read.view;
 };
 
+it("shows the same team marks across club games without granting the opponent’s roster", async () => {
+  await seed();
+  const now = at("2030-01-01T20:00:00Z");
+  vi.setSystemTime(now * 1000);
+  await inServer((sql) => {
+    sql.exec("UPDATE teams SET label_color = '#C3E8DE' WHERE id = 't1'");
+    sql.exec(
+      "UPDATE teams SET label_color = '#112233', logo_emoji_id = '123456789012345678' WHERE id = 't2'",
+    );
+  });
+  const opponent = { opponent_team_id: "t2", opponent: "Red Team" };
+  const id = await game(now + HOUR, "t1", opponent);
+  const tomorrow = await game(now + 25 * HOUR, "t1", opponent);
+  const practice = await game(now + 49 * HOUR, "t1", {
+    kind: "practice",
+    opponent: "",
+  });
+  const mark = {
+    opponentLogo: "/team-logos/123456789012345678.png",
+    opponentColor: "#112233",
+  };
+  const own = { id: "t1", logo: null, color: "#C3E8DE" };
+  const rally = await home(captain);
+  expect(rally.teams).toMatchObject([own]);
+  expect(rally.team).toMatchObject(own);
+  expect(rally.today).toMatchObject({ id, team: own, ...mark });
+  expect(await snapshot(captain, id)).toMatchObject({ team: own, ...mark });
+  expect(rally.upcoming).toMatchObject([
+    { id: tomorrow, ...mark },
+    { id: practice, opponentLogo: null, opponentColor: null },
+  ]);
+  expect(await workshop().player(player, "game", { id })).toMatchObject({
+    game: {
+      teamColor: own.color,
+      teamLogo: null,
+      opponentColor: mark.opponentColor,
+      opponentTeamLogo: mark.opponentLogo,
+    },
+  });
+  expect(await workshop().player(player, "me")).toMatchObject({ teams: [own] });
+  expect((await workshop().teamOverview(manager)).teams).toMatchObject([
+    own,
+    { id: "t2", logo: mark.opponentLogo, color: mark.opponentColor },
+  ]);
+  expect((await workshop().teamOverview(captain)).teams).toMatchObject([own]);
+  const office = await workshop().teamOverviewGames(manager);
+  expect(office.teams[0]).toMatchObject(own);
+  expect(office.games[0]).toMatchObject({ id, ...mark });
+  expect(await workshop().teamGame(manager, id)).toMatchObject({
+    colours: { team: own.color, opponent: mark.opponentColor },
+    opponentTeam: { logo_emoji_id: "123456789012345678" },
+  });
+  expect((await workshop().gamedayHome(captain, "t2")).view).toBeFalsy();
+});
+
 describe("home: today is the date in the server's time zone", () => {
   // [name, now, date, game a starts, game b starts, which is today, where the other one is listed]
   const cases: [string, string, string, string, string, "a" | "b", string][] = [

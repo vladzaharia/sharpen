@@ -44,12 +44,17 @@ function Day({ at, zone }: { at: number; zone: string }) {
 function Versus({
   line,
 }: {
-  line: { opponent: string; opponentLogo: string | null };
+  line: Pick<Upcoming, "kind" | "opponent" | "opponentLogo" | "opponentColor">;
 }) {
+  if (line.kind === "practice") return <strong>Practice</strong>;
   return (
     <span className="gd-versus">
       <Crest
-        team={{ name: line.opponent || "?", logoUrl: line.opponentLogo }}
+        team={{
+          name: line.opponent || OPPONENT_FALLBACK,
+          logoUrl: line.opponentLogo,
+          colour: line.opponentColor,
+        }}
         size={22}
         decorative
       />
@@ -173,7 +178,10 @@ export function GamesSection({
               const game = item.game;
               const off = calledOff.has(game.id);
               const standing = off ? null : (game as Upcoming).standing;
-              const title = `game vs ${game.opponent || OPPONENT_FALLBACK}`;
+              const title =
+                game.kind === "practice"
+                  ? "practice"
+                  : `game vs ${game.opponent || OPPONENT_FALLBACK}`;
               return (
                 <li
                   className="gd-game"
@@ -240,7 +248,7 @@ export function GamesSection({
                   <Link className="gd-game-main" {...open(game.id)}>
                     <Day at={game.startsAt} zone={zone} />
                     <span className="gd-game-body">
-                      {game.result?.result ? (
+                      {game.kind !== "practice" && game.result?.result ? (
                         <span className="gd-versus">
                           <strong>
                             {String(game.result.result)}{" "}
@@ -249,7 +257,8 @@ export function GamesSection({
                           </strong>
                           <Crest
                             team={{
-                              name: game.opponent || "?",
+                              name: game.opponent || OPPONENT_FALLBACK,
+                              colour: game.opponentColor,
                               logoUrl: game.opponentLogo,
                             }}
                             size={22}

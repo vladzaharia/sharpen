@@ -11,7 +11,12 @@ import {
   Shirt,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
-import { counted, lockerRoomName, POST_FAILED_LABEL } from "../src/copy";
+import {
+  counted,
+  lockerRoomName,
+  matchupName,
+  POST_FAILED_LABEL,
+} from "../src/copy";
 import { clock, gameDateTime } from "../src/core/game-clock";
 import { sessionReview } from "../src/sharpening/work";
 import { DEFAULT_TIMEZONE } from "../src/zones";
@@ -39,6 +44,8 @@ export type OverviewGame = {
   date: string;
   time: string;
   opponent: string;
+  opponentColor?: string | null;
+  opponentLogo?: string | null;
   rink: string;
   lockerRoom: string;
   jersey: "dark" | "light" | null;
@@ -49,7 +56,7 @@ export type OverviewGame = {
 };
 export type OverviewGames = {
   today: string;
-  teams: { id: string; name: string; logo: string | null }[];
+  teams: { id: string; name: string; logo: string | null; color?: string }[];
   games: OverviewGame[];
 };
 /** The search of a link from the Overview: the server, and the team in view where the page uses it. */
@@ -90,7 +97,10 @@ export function todoRows(
   extra: { lowRings: number; requests: number; likely: number },
 ): Todo[] {
   const name = (game: OverviewGame) =>
-    `${data?.teams.find((t) => t.id === game.teamId)?.name ?? ""} vs ${game.opponent}`;
+    matchupName(
+      data?.teams.find((t) => t.id === game.teamId)?.name ?? "Team",
+      game,
+    );
   const reasons = (game: OverviewGame) => {
     const focus = state?.focus.includes(game);
     return [
@@ -156,14 +166,21 @@ export function todoRows(
 function crestOf(
   data: OverviewGames,
   game: OverviewGame,
-): [CrestTeam, CrestTeam] {
+): [CrestTeam, CrestTeam | null] {
   const team = data.teams.find((t) => t.id === game.teamId);
   return [
     {
-      name: team?.name ?? "",
+      name: team?.name ?? "Team",
+      colour: team?.color,
       logoUrl: team?.logo ? `/team-logos/${team.logo}.png` : null,
     },
-    { name: game.opponent },
+    game.kind === "practice"
+      ? null
+      : {
+          name: game.opponent,
+          logoUrl: game.opponentLogo,
+          colour: game.opponentColor,
+        },
   ];
 }
 
@@ -310,9 +327,7 @@ function OtherGames({
             <li key={game.id}>
               <header>
                 <Crest team={left} size={22} decorative />
-                <strong>
-                  {left.name} vs {game.opponent}
-                </strong>
+                <strong>{matchupName(left.name, game)}</strong>
                 <span>{clock(game.startsAt, timeZone)}</span>
               </header>
               <FactsRow items={facts} />

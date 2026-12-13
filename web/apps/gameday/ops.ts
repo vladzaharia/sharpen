@@ -35,7 +35,7 @@ export type Today = {
   /** Upcoming cancelled or postponed games of the caller's teams, so one can be restored. */
   calledOff: GamedaySnapshot[];
   /** The teams the caller is Captain or Alternate of. */
-  teams: { id: string; name: string; logo: string | null }[];
+  teams: { id: string; name: string; logo: string | null; color?: string }[];
   timeZone: string;
   csrf: string;
   guildId: string;

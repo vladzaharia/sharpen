@@ -1,6 +1,8 @@
 import { teamMemberIds } from "./card";
 import { todayIn } from "./discipline";
+import type { GamedayLinks } from "./gameday";
 import { failedGamePosts, readableTeams, type Who } from "./games";
+import { opponentMark, teamMarks } from "./team-marks";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -14,6 +16,7 @@ type Row = {
   local_date: string;
   local_time: string;
   opponent: string;
+  opponent_team_id: string | null;
   rink: string;
   locker_room: string;
   jersey: "dark" | "light" | null;
@@ -25,12 +28,23 @@ type Row = {
  * whether the lineup is out and whether a post failed. The Overview picks tonight or the next
  * game from it, so it follows the date without a second read.
  */
-export function overviewGames(sql: Sql, who: Who, now: number, zone: string) {
+export function overviewGames(
+  sql: Sql,
+  who: Who,
+  now: number,
+  zone: string,
+  links?: GamedayLinks,
+) {
   const ids = readableTeams(sql, who);
   const teams = ids.length
     ? sql
-        .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
-          `SELECT id, name, logo_emoji_id FROM teams WHERE archived_at IS NULL AND id IN (${ids.map(() => "?").join(",")}) ORDER BY name`,
+        .exec<{
+          id: string;
+          name: string;
+          logo_emoji_id: string | null;
+          label_color: string;
+        }>(
+          `SELECT id, name, logo_emoji_id, label_color FROM teams WHERE archived_at IS NULL AND id IN (${ids.map(() => "?").join(",")}) ORDER BY name`,
           ...ids,
         )
         .toArray()
@@ -38,13 +52,17 @@ export function overviewGames(sql: Sql, who: Who, now: number, zone: string) {
   const rows = teams.length
     ? sql
         .exec<Row>(
-          `SELECT id, team_id, starts_at, local_date, local_time, opponent, rink, locker_room, jersey, kind FROM games WHERE team_id IN (${teams.map(() => "?").join(",")}) AND archived_at IS NULL AND status = 'scheduled' AND ends_at >= ? ORDER BY starts_at, id LIMIT ?`,
+          `SELECT id, team_id, starts_at, local_date, local_time, opponent, opponent_team_id, provider, league_ref, season_ref, opponent_ref, rink, locker_room, jersey, kind FROM games WHERE team_id IN (${teams.map(() => "?").join(",")}) AND archived_at IS NULL AND status = 'scheduled' AND ends_at >= ? ORDER BY starts_at, id LIMIT ?`,
           ...teams.map((team) => team.id),
           now,
           LIMIT,
         )
         .toArray()
     : [];
+  const opponents = teamMarks(
+    sql,
+    rows.map((row) => row.opponent_team_id),
+  );
   const failed = new Set(
     rows.length ? failedGamePosts(sql).map((row) => row.id) : [],
   );
@@ -81,6 +99,7 @@ export function overviewGames(sql: Sql, who: Who, now: number, zone: string) {
       id: team.id,
       name: team.name,
       logo: team.logo_emoji_id,
+      color: team.label_color,
     })),
     games: rows.map((row) => {
       const given = answers.get(row.id) ?? [];
@@ -94,6 +113,7 @@ export function overviewGames(sql: Sql, who: Who, now: number, zone: string) {
         date: row.local_date,
         time: row.local_time,
         opponent: row.opponent,
+        ...opponentMark(row, opponents, links?.opponentLogo),
         rink: row.rink,
         lockerRoom: row.locker_room,
         jersey: row.jersey,

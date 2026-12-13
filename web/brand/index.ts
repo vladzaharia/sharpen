@@ -6,7 +6,7 @@ export {
   gameDay,
   gameTime,
 } from "./clock";
-export { Crest, type CrestSize, type CrestTeam } from "./crest";
+export { Crest, type CrestSize, type CrestTeam, clubCrest } from "./crest";
 export * from "./data";
 export { GameDial, type GameScore, ProgressDial } from "./dial";
 export { type Fact, FactsRow } from "./facts-row";

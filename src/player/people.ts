@@ -18,6 +18,7 @@ import { playerKind, skaterPositions } from "../team/positions";
 import { reminderLevel } from "../team/reminders";
 import { scoreWords } from "../team/result";
 import { lastGames, playerStats } from "../team/stats";
+import { teamMarks } from "../team/team-marks";
 import { people as namesOf } from "../team/whos-in";
 import {
   gameDayFlag,
@@ -66,8 +67,15 @@ function withScores(
       ...games.map((g) => g.gameId),
     ).map((row) => [row.id, row]),
   );
+  const marks = teamMarks(
+    ctx.sql,
+    [...rows.values()].map((row) => row.opponent_team_id),
+  );
   return games.map((g) => {
     const row = rows.get(g.gameId);
+    const opponent = row?.opponent_team_id
+      ? marks.get(row.opponent_team_id)
+      : undefined;
     const words = row ? scoreWords(row) : null;
     const gf = row?.goals_for ?? 0;
     const ga = row?.goals_against ?? 0;
@@ -75,7 +83,9 @@ function withScores(
       ...g,
       score: words?.text ?? null,
       result: words ? (gf === ga ? "tied" : gf > ga ? "won" : "lost") : null,
-      opponentLogo: row ? opponentLogoPath(ctx.core, row) : null,
+      opponentLogo:
+        opponent?.logo ?? (row ? opponentLogoPath(ctx.core, row) : null),
+      opponentColor: opponent?.color ?? null,
     };
   });
 }
@@ -221,23 +231,6 @@ function registrationOf(
   };
 }
 
-/** Each team's stored logo path, for the teams listed; null when it has none. */
-function teamLogos(ctx: PlayerCtx, ids: readonly string[]) {
-  const logos = new Map<string, string | null>();
-  if (!ids.length) return logos;
-  for (const t of ctx.sql
-    .exec<{ id: string; logo_emoji_id: string | null }>(
-      `SELECT id, logo_emoji_id FROM teams WHERE id IN (${ids.map(() => "?").join(",")})`,
-      ...ids,
-    )
-    .toArray())
-    logos.set(
-      t.id,
-      t.logo_emoji_id ? `/team-logos/${t.logo_emoji_id}.png` : null,
-    );
-  return logos;
-}
-
 const ownPhoneSource = (sql: PlayerCtx["sql"], me: string) => {
   const { by, refused } = phoneSource(sql, me);
   return { by, refused };
@@ -259,7 +252,10 @@ function claimsOf(ctx: PlayerCtx, me: string) {
       const row = rosterRow(sql, target);
       return row ? [{ target, row }] : [];
     });
-    const logos = teamLogos(ctx, [...new Set(rows.map((r) => r.row.team_id))]);
+    const marks = teamMarks(
+      sql,
+      rows.map((r) => r.row.team_id),
+    );
     const claimed = new Set(
       sql
         .exec<{ target_ref: string }>(
@@ -287,14 +283,15 @@ function claimsOf(ctx: PlayerCtx, me: string) {
         league: leagueName(row.provider),
         claimed: claimed.has(target),
         contested: shared.has(target),
-        logo: logos.get(row.team_id) ?? null,
+        logo: marks.get(row.team_id)?.logo ?? null,
+        color: marks.get(row.team_id)?.color,
       })),
       accessAsks: [],
     };
   }
   const asks = noAccessTeams(sql, me, ctx.roles);
-  const logos = teamLogos(
-    ctx,
+  const marks = teamMarks(
+    ctx.sql,
     asks.map((a) => a.team.id),
   );
   return {
@@ -306,7 +303,8 @@ function claimsOf(ctx: PlayerCtx, me: string) {
       return {
         teamId: team.id,
         teamName: team.name,
-        logo: logos.get(team.id) ?? null,
+        logo: marks.get(team.id)?.logo ?? null,
+        color: marks.get(team.id)?.color,
         asked: last !== undefined && ctx.now * 1000 - last < ASK_EVERY,
       };
     }),
@@ -318,8 +316,8 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
   const me = ctx.personId;
   const teams = playerTeams(ctx);
   const form = registrationOf(ctx);
-  const logos = teamLogos(
-    ctx,
+  const marks = teamMarks(
+    ctx.sql,
     teams.map((t) => t.id),
   );
   if (!me)
@@ -340,7 +338,8 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
         ...t,
         role: roleOn(ctx, t.id),
         numeral: "",
-        logo: logos.get(t.id) ?? null,
+        logo: marks.get(t.id)?.logo ?? null,
+        color: marks.get(t.id)?.color,
       })),
       phone: null,
       timeZone: ctx.zone,
@@ -373,7 +372,8 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       role: roleOn(ctx, t.id),
       numeral:
         memberships.find((team) => team.id === t.id)?.numeral || fallback,
-      logo: logos.get(t.id) ?? null,
+      logo: marks.get(t.id)?.logo ?? null,
+      color: marks.get(t.id)?.color,
     })),
     phone: phoneFor(ctx.sql, me, me, NO_ROLES),
     prefs: {
