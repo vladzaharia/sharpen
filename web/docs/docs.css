@@ -376,7 +376,14 @@ html:not([data-guides]) .code { padding-inline-end: 8px; }
 /* Each mobile row keeps its column names. */
 .tbl { overflow-x: auto; }
 .guide-app { display: inline-flex; align-items: center; gap: var(--space-sm); font-weight: var(--weight-strong); }
-.tbl table { inline-size: 100%; border-collapse: collapse; font-size: var(--text-action); }
+.tbl table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-action);
+  /* Let whole words set column widths, with a fallback for oversized strings. */
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
 .tbl th { color: var(--muted); font-size: var(--text-sm); text-align: start; }
 .tbl :is(th,td) { padding: 10px 14px 10px 0; vertical-align: top; }
 .tbl td { border-block-start: 1px solid var(--line); }

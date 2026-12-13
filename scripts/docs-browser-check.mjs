@@ -144,6 +144,25 @@ try {
           () => document.documentElement.scrollWidth - innerWidth,
         );
         assert.ok(overflow <= 0, `${where}: horizontal overflow ${overflow}px`);
+        if (route === "/docs/start/roles") {
+          const split = await page
+            .locator(".tbl td:first-child")
+            .evaluateAll((roles) =>
+              roles
+                .filter((role) => {
+                  if (
+                    role.childElementCount ||
+                    /\s/.test(role.textContent.trim())
+                  )
+                    return false;
+                  const range = document.createRange();
+                  range.selectNodeContents(role);
+                  return range.getClientRects().length > 1;
+                })
+                .map((role) => role.textContent),
+            );
+          assert.deepEqual(split, [], `${where}: split role names`);
+        }
         assert.equal(await page.locator('a[href="#"]').count(), 0, where);
         assert.equal(await page.locator("h1").count(), 1, `${where}: one h1`);
         const noPointer = await page.evaluate(() =>
