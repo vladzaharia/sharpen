@@ -542,7 +542,11 @@ export async function profileRoute(
         equipment:
           operator && sharpening
             ? await workshop
-                .equipmentDescriptor(auth.actor, guildId)
+                .equipmentDescriptor(
+                  auth.actor,
+                  guildId,
+                  Boolean(url.searchParams.get("id")),
+                )
                 .then(async ({ members, ...rest }) =>
                   // The other servers in the pool are a manager's to see.
                   (await workshop.accessTiers(auth.actor)).manager
