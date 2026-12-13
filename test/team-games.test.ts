@@ -462,6 +462,24 @@ describe("editing, cancelling and deleting", () => {
       );
     }));
 
+  it("keeps a game protected after only the Captain card was sent", () =>
+    inServer(({ sql, blue, red }) => {
+      const sent = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      const draft = addGame(sql, manager, ZONE, NOW, { teamId: red, ...game });
+      expect(readGame(sql, manager, sent.id).deletable).toBe(true);
+      plan(sql, `ca:${sent.id}:card`, "m1");
+      plan(sql, `ca:${draft.id}:card`);
+      expect(readGame(sql, manager, sent.id).deletable).toBe(false);
+      expect(fails(() => deleteGame(sql, manager, sent.id))).toBe(
+        "Posted games can only be cancelled.",
+      );
+      expect(readGame(sql, manager, draft.id).deletable).toBe(true);
+      deleteGame(sql, manager, draft.id);
+      expect(sql.exec("SELECT id FROM games").toArray()).toEqual([
+        { id: sent.id },
+      ]);
+    }));
+
   it("refuses to delete a posted game or a league game", () =>
     inServer(({ sql, blue }) => {
       const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
