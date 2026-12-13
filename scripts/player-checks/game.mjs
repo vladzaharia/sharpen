@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
+  assertDuty,
   game,
   guildId,
   lateShown,
@@ -760,15 +761,7 @@ export default async function ({ browser, origin, output }) {
     state.actions.some((a) => a.action === "running-late" && a.gameId === "g1"),
   );
   await clearToasts(page);
-  const mineDuty = page.locator(".pgame-duty", { hasText: "You're on beer" });
-  await mineDuty.locator("img.player-duty-icon").waitFor();
-  assert.equal(
-    await mineDuty
-      .locator("img")
-      .evaluate((img) => img.complete && img.naturalWidth > 0),
-    true,
-    "game: duty icon did not load",
-  );
+  await assertDuty(page.locator(".pgame-duty"), "beer", "beer");
   const passed = actionDone(page, (a) => a.action === "cant-do-it");
   await page.getByRole("button", { name: "Can't do it" }).click();
   await passed;

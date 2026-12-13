@@ -7,7 +7,17 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Clock } from "lucide-react";
+import {
+  ArrowRight,
+  Beer,
+  ClipboardList,
+  Clock,
+  Cookie,
+  Disc3,
+  Droplet,
+  type LucideIcon,
+  WashingMachine,
+} from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -286,25 +296,25 @@ export function WaitlistLine({
   ) : null;
 }
 
-const dutyWords = (duty: string) =>
-  `You're on ${(DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty).toLowerCase()}`;
+type Duty = keyof typeof DUTY_NAMES;
+const DUTY_ICONS: Record<Duty, LucideIcon> = {
+  beer: Beer,
+  pucks: Disc3,
+  water: Droplet,
+  snacks: Cookie,
+  laundry: WashingMachine,
+  scorekeeper: ClipboardList,
+};
+const knownDuty = (duty: string): duty is Duty =>
+  Object.hasOwn(DUTY_NAMES, duty);
 
-export { dutyWords };
+export const dutyWords = (duty: string) =>
+  `You're on ${(knownDuty(duty) ? DUTY_NAMES[duty] : duty).toLowerCase()}`;
 
-/**
- * A duty's mark, the same art as Discord's custom emoji, served by the Worker
- * at /emojis/files. Lucide has no puck or scorekeeper, so the six stay one set.
- */
 export function DutyIcon({ duty }: { duty: string }) {
-  return (
-    <img
-      className="player-duty-icon"
-      src={`/emojis/files/duty_${duty}.png`}
-      alt=""
-      width={20}
-      height={20}
-    />
-  );
+  if (!knownDuty(duty)) return null;
+  const Icon = DUTY_ICONS[duty];
+  return <Icon className="player-duty-icon" size={20} aria-hidden />;
 }
 
 /** A clash: the other game I am In for within three hours, and the button that answers Out there. */

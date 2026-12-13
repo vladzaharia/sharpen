@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { Temporal } from "@js-temporal/polyfill";
 import { serverIcon } from "../browser-media.mjs";
@@ -54,6 +55,26 @@ export const teams = [
   { id: "t1", name: "Blue Team" },
   { id: "t2", name: "Purple Team" },
 ];
+
+/** A duty stays readable as text and its decorative mark scales with that text. */
+export async function assertDuty(line, duty, icon) {
+  const words = line.getByText(`You're on ${duty}`, { exact: true });
+  await words.waitFor();
+  const mark = words.locator(`svg.player-duty-icon.lucide-${icon}`);
+  assert.equal(await mark.count(), 1, `Missing mark for ${duty}`);
+  assert.equal(await mark.getAttribute("aria-hidden"), "true");
+  assert.ok(
+    await mark.evaluate((svg) => {
+      const size =
+        1.25 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const box = svg.getBoundingClientRect();
+      return (
+        box.width === size && box.height === size && svg.getBBox().width > 0
+      );
+    }),
+    `Empty or incorrectly sized mark for ${duty}`,
+  );
+}
 
 const line = (o = {}) => ({
   goalie: false,
