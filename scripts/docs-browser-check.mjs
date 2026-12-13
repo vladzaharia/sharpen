@@ -495,6 +495,22 @@ try {
     await page.waitForURL(guideUrl("/docs/development/sharpen-ui"));
     await enlarge();
     await capture(page, `${scripts ? "reduced" : "noscript"}-320-double`);
+    if (scripts) {
+      // With the header scrolled away, the tall screenshot and its focus ring fit.
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.goto(guideUrl("/docs/admin/messages"));
+      await enlarge();
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator(".guide-heading .jump:visible").press("Tab");
+      const room = await page
+        .locator(".shot .zoom:focus")
+        .evaluate(async (link) => {
+          await new Promise(requestAnimationFrame);
+          const { top, bottom } = link.getBoundingClientRect();
+          return Math.min(top, innerHeight - bottom);
+        });
+      assert.ok(room >= 4, `Tab left ${room}px for the screenshot focus ring`);
+    }
     await context.close();
   }
 } finally {
