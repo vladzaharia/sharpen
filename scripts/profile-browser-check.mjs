@@ -22,6 +22,7 @@ import {
   teamImage,
 } from "./browser-media.mjs";
 import { game } from "./gameday-fixture.mjs";
+import { officeRead } from "./office-home-fixture.mjs";
 import {
   closeOfficeMenu,
   officeBar,
@@ -1500,6 +1501,15 @@ try {
           if (waiter(payload))
             writeWaiters.splice(writeWaiters.indexOf(waiter), 1);
         return route.fulfill({ json: { saved: true } });
+      }
+      if (u.pathname === "/api/settings") {
+        const read = officeRead(
+          u.searchParams,
+          fixture,
+          common.enabledModules,
+          grants,
+        );
+        if (read) return route.fulfill({ json: read });
       }
       if (u.pathname === "/api/dashboard" || u.pathname === "/api/settings")
         return route.fulfill({
@@ -4116,7 +4126,7 @@ try {
       teamsOn = false;
       await page.goto(`${origin}/dashboard?guild=${guildId}`);
       await page
-        .getByRole("heading", { name: "Overview", exact: true })
+        .getByRole("heading", { name: "Server overview", exact: true })
         .waitFor();
       assert.deepEqual(await items(), [
         "Home",
@@ -6196,45 +6206,21 @@ try {
     if (device === "phone") {
       const shift = fixture.sessions[0];
       clubClock.now = shift.startsAt + 7 * 60;
-      const startsAt = clubClock.now + 38 * 60;
-      const puckDrop = Temporal.Instant.fromEpochMilliseconds(
-        startsAt * 1000,
-      ).toZonedDateTimeISO(clubClock.timeZone);
-      const date = puckDrop.toPlainDate().toString();
-      await page.route(`${origin}/api/team/overview-games**`, (route) =>
-        route.fulfill({
-          json: {
-            today: date,
-            teams: [captainTeam],
-            games: [
-              {
-                id: captainGame.id,
-                teamId: team.id,
-                opponent: captainGame.opponent,
-                date,
-                time: puckDrop
-                  .toPlainTime()
-                  .toString({ smallestUnit: "minute" }),
-                startsAt,
-                endsAt: startsAt + 90 * 60,
-                counts: { in: 12, maybe: 1, out: 3, noReply: 4 },
-              },
-            ],
-          },
-        }),
-      );
       const active = page.getByText(shift.description, { exact: true });
       for (const skew of [-7200, 7200]) {
         await page.clock.setFixedTime((clubClock.now + skew) * 1000);
         await page.goto(`${origin}/dashboard?guild=${guildId}`);
-        assert.match(
-          await page.locator(".game-hero").textContent(),
-          /In 38 min/,
-        );
-        assert.ok(
-          await active.isVisible(),
-          "Overview skipped the active shift",
-        );
+        await page.getByText("Server settings", { exact: true }).waitFor();
+        assert.equal(await active.count(), 0, "Home is server-wide");
+        assert.equal(await page.locator(".game-hero").count(), 0);
+        if (skew < 0) {
+          await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
+          await page.locator(".session summary").first().waitFor();
+          assert.ok(
+            await active.isVisible(),
+            "Slow device hid the active shift",
+          );
+        }
       }
       await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
       await page.locator(".session summary").first().waitFor();

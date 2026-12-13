@@ -13,6 +13,7 @@ import {
   serverIcon,
 } from "./browser-media.mjs";
 import { checkActivity } from "./check-activity.mjs";
+import { checkOfficeHome } from "./office-home-check.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import {
   assertTapTargets,
@@ -1621,6 +1622,7 @@ try {
     .waitFor();
   await page.screenshot({ path: `${output}/phone-unavailable.png` });
   await context.close();
+  await checkOfficeHome(browser, origin, fixture, output);
   await checkActivity(browser, origin, fixture, output);
   assert.deepEqual(failures, []);
   console.log(`Screenshots: ${output}`);
