@@ -295,7 +295,19 @@ export async function buildDevelopment(ui) {
               : examples.map((item) => item.title).join(", "),
           order: i + 1,
           bookmarks: key === "setup" ? movedBookmarks() : "",
-          body: render(article, ui.version, resources, paths, sources, links),
+          // JSX object literals inside code examples share the Guide's opening
+          // token. Only encode those braces, after React escapes the source,
+          // so the browser and clipboard still read the original TSX.
+          body: render(
+            article,
+            ui.version,
+            resources,
+            paths,
+            sources,
+            links,
+          ).replace(/<code data-source="[^"]+"[^>]*>[^<]*/g, (code) =>
+            code.replace(/\{{2,}/g, (run) => "&#123;".repeat(run.length)),
+          ),
           css,
           styles: scripts[i].styles,
           script: publish(directory, scripts[i].code),

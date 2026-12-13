@@ -6,18 +6,19 @@ const choices = ["Passing", "Breakouts", "Faceoffs"];
 export default function DrillQueue() {
   const [drills, setDrills] = useState(["Warm-up", "Edge work", "Sprints"]);
   const [current, start] = useState("");
-  const columns = {
-    display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr) auto",
-    gap: 12,
-    maxInlineSize: "28rem",
-  };
   return (
     <div className="stack">
       <p role="status">
         {current ? `Now skating · ${current}` : "Practice hasn’t started."}
       </p>
-      <div style={columns}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(0, 1fr) auto",
+          gap: 12,
+          maxInlineSize: "28rem",
+        }}
+      >
         <ActionList
           label="Start a drill"
           items={drills.map((name) => ({
