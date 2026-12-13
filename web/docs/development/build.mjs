@@ -194,27 +194,24 @@ async function directoryLinks(ui) {
 // shortcut. Links in the page still work without scripting.
 function movedBookmarks() {
   const prefix = url(paths.setup);
-  const destinations = {};
-  for (const { key, examples } of groups) {
+  const destinations = groups.map(({ key, examples }) => {
     const href = url(paths[key]);
     assert(href.startsWith(`${prefix}/`));
-    for (const example of examples) {
-      const { id } = example;
-      for (const anchor of [
-        id,
-        `source-${id}`,
-        `code-${id}`,
-        ...names(example),
-      ])
-        destinations[anchor] = href.slice(prefix.length);
-    }
-  }
+    return [
+      href.slice(prefix.length),
+      examples.map(({ id }) => id),
+      examples.flatMap(names),
+    ];
+  });
   return `(() => {
-    const routes = ${JSON.stringify(destinations)};
     const anchor = location.hash.slice(1);
-    if (!Object.hasOwn(routes, anchor)) return false;
+    if (!anchor) return false;
+    const routes = ${JSON.stringify(destinations)};
+    const id = anchor.replace(/^(?:source|code)-/, "");
+    const route = routes.find(([, ids, names]) => ids.includes(id) || names.includes(anchor));
+    if (!route) return false;
     const next = new URL(location.href);
-    next.pathname = next.pathname.replace(/\\/$/, "") + routes[anchor];
+    next.pathname = next.pathname.replace(/\\/$/, "") + route[0];
     location.replace(next.href);
     return true;
   })()`;
@@ -230,10 +227,15 @@ export async function buildDevelopment(ui) {
         .sort(),
       "Register each typed example once",
     );
-    const identifiers = examples.flatMap((example) => [
-      example.id,
-      ...names(example),
-    ]);
+    const identifiers = [
+      ...groups.map(({ key }) => key),
+      ...examples.flatMap((example) => [
+        example.id,
+        `source-${example.id}`,
+        `code-${example.id}`,
+        ...names(example),
+      ]),
+    ];
     assert.equal(
       new Set(identifiers).size,
       identifiers.length,

@@ -349,6 +349,13 @@ try {
       });
       await page.waitForURL(url(`${articlePath("inputs")}#SelectField`).href);
       await page.locator("#SelectField:target").waitFor();
+      // A source prefix belongs to an example, never an arbitrary API key.
+      await page.goto(url(`${articlePath("setup")}#code-SelectField`).href);
+      await button(page, "Copy package.json").waitFor();
+      assert.equal(
+        page.url(),
+        url(`${articlePath("setup")}#code-SelectField`).href,
+      );
       for (const [key, id] of [
         ["inputs", "forms"],
         ["display", "motion"],
