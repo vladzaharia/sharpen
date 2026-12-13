@@ -199,6 +199,9 @@
     addEventListener("scroll", sync, { passive: true });
     addEventListener("resize", sync);
     addEventListener("hashchange", sync);
+    // Some browsers resolve :target after DOMContentLoaded. A short article
+    // already fits the screen, so opening its bookmark fires no scroll event.
+    addEventListener("pageshow", sync);
     // Expanding source can move later sections without scrolling the document.
     document.addEventListener("toggle", sync, true);
     sync();
