@@ -288,16 +288,21 @@ export async function open(size, setup, { hasTouch = false } = {}) {
           json: { error: "Game not found.", code: "unknown-game" },
         });
       const snapshot = gameSnapshot(found);
-      if (url.searchParams.get("since") === String(server.revision))
+      if (url.searchParams.get("since") === String(server.revision)) {
+        const dismissedAnnouncements = snapshot.announcements
+          ?.filter((note) => note.dismissed)
+          .map(({ id, version }) => ({ id, version }));
         return route.fulfill({
           json: {
             unchanged: true,
+            ...(dismissedAnnouncements?.length && { dismissedAnnouncements }),
             now: server.now,
             revision: server.revision,
             csrf: server.csrf,
             viewer: server.viewer,
           },
         });
+      }
       return route.fulfill({
         json: {
           ...snapshot,
