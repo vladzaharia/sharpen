@@ -30,6 +30,7 @@ function searchDirectory(directory: HTMLElement) {
       items: [...section.querySelectorAll("li")].map((item) => ({
         item,
         name: normalize(item.textContent ?? ""),
+        alternatives: item.dataset.terms?.split(",").map(normalize) ?? [],
       })),
     }),
   );
@@ -39,8 +40,11 @@ function searchDirectory(directory: HTMLElement) {
     for (const { section, heading, items } of sections) {
       const before = total;
       const group = heading.includes(term);
-      for (const { item, name } of items) {
-        item.hidden = !group && !name.includes(term);
+      for (const { item, name, alternatives } of items) {
+        item.hidden =
+          !group &&
+          !name.includes(term) &&
+          !alternatives.some((entry) => entry.includes(term));
         if (!item.hidden) total++;
       }
       section.hidden = total === before;
@@ -63,6 +67,23 @@ function searchDirectory(directory: HTMLElement) {
   input.addEventListener("input", update);
   input.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
+    if (
+      event.key === "Enter" &&
+      !event.repeat &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      normalize(input.value)
+    ) {
+      const matches = directory.querySelectorAll<HTMLAnchorElement>(
+        "li:not([hidden]) > a",
+      );
+      if (matches.length === 1) {
+        event.preventDefault();
+        matches[0]?.click();
+      }
+    }
     if (event.key === "Escape" && input.value) {
       event.preventDefault();
       event.stopPropagation();

@@ -247,6 +247,21 @@ async function checkDirectory(page) {
   const input = directory.getByRole("searchbox", { name: "Find a component" });
   const links = directory.locator("li a:visible");
   const total = await links.count();
+  for (const [term, expected] of [
+    ["drawer", ["Sheet"]],
+    ["o-t-p", ["CodeInput"]],
+    ["shot   clock", ["SegmentScore", "SegmentTime"]],
+    ["tree table", ["TreeGrid"]],
+    ["speed dial", ["FloatingActions"]],
+    ["file picker", ["FileInput"]],
+    ["bar chart", ["Chart"]],
+  ]) {
+    await input.fill(term);
+    assert.deepEqual(await links.allTextContents(), expected, term);
+  }
+  await input.fill("shot clock");
+  await input.press("Enter");
+  await focused(page, input);
   await input.fill("jeRsey  disc");
   assert.deepEqual(await links.allTextContents(), ["JerseyDisc"]);
   assert.equal(await directory.locator("output").textContent(), "1 component");
@@ -265,6 +280,12 @@ async function checkDirectory(page) {
   await page.locator("#inputs:target").waitFor();
   assert.equal(await input.inputValue(), "");
   assert.equal(await links.count(), total);
+  await input.fill("file picker");
+  await input.press("Enter");
+  await page.waitForURL(url(`${articlePath("files")}#FileInput`).href);
+  await page.locator("#FileInput:target").waitFor();
+  await page.goto(guide.href);
+  await button(page, "Copy package.json").waitFor();
 }
 
 async function checkSourceLinks(page, scripts) {
@@ -340,6 +361,11 @@ try {
       }
       await checkLayout(page, scripts);
       await checkFields(page);
+      assert.equal(
+        await page.locator(".kit-names:not(:has(a))").count(),
+        0,
+        "An API list needs links",
+      );
       if (width === 1440) await checkHeaderClearance(page);
       if (!scripts) {
         await checkReference(page, response, article);

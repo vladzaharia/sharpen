@@ -168,7 +168,7 @@ async function client(options, ui, key) {
   return { code: browser.outputFiles[0].contents, styles: ui.stylesFor(used) };
 }
 
-// A table can be demonstrated in a hockey example while belonging to Layout.
+// A simple table is introduced in a hockey example but listed with other tables.
 // Group the public values by their packed module and link to their actual demo.
 async function directoryLinks(ui) {
   const documented = new Map(

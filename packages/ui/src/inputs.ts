@@ -1,4 +1,3 @@
-export { Button, IconButton } from "./buttons.js";
 export {
   Checkbox,
   CheckboxGroup,

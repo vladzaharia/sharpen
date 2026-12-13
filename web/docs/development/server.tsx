@@ -23,6 +23,7 @@ import { previews as status } from "./groups/status-previews";
 import { previews as structure } from "./groups/structure-previews";
 import { previews as typography } from "./groups/typography-previews";
 import { Guide } from "./guide";
+import { searchTerms } from "./search-terms";
 import { previews as setup } from "./setup";
 
 type Links = Record<
@@ -96,7 +97,7 @@ function Directory({
           </h2>
           <ul>
             {entries[key].map(({ name, path }) => (
-              <li key={name}>
+              <li key={name} data-terms={searchTerms.get(name)}>
                 {path === paths.setup ? (
                   <a href={`#${name}`}>{name}</a>
                 ) : (
