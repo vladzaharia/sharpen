@@ -20,7 +20,7 @@ import {
 import { Crest, JerseyDisc } from "../brand";
 import { appHref, appsQuery, embedded, type Server } from "../client";
 import { useOwnProfilePath } from "../own-profile";
-import { Sheet } from "../ui";
+import { Pending, Sheet } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { ServerChoice } from "./server-choice";
 
@@ -198,6 +198,22 @@ export function AppMark({ app }: { app: Interface }) {
       />
       <strong>{appName(app)}</strong>
     </>
+  );
+}
+
+/** Until the workspace is known, only the requested app is safe to show. */
+export function AppPending({ app }: { app: AppId }) {
+  return (
+    <main aria-label={appName(app)}>
+      <header className="app-header" aria-hidden>
+        <span className="app-wordmark">
+          <AppMark app={app} />
+        </span>
+      </header>
+      <div className="app-content">
+        <Pending page />
+      </div>
+    </main>
   );
 }
 

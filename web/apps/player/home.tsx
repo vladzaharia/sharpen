@@ -6,15 +6,9 @@ import { JerseyDisc, motionClass, useChangeMotion } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Badge, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
-import {
-  type Hero,
-  homeQuery,
-  meQuery,
-  type PlayerHome,
-  type StreamItem,
-} from "./api";
-import { PlayerApp } from "./app";
-import { Matchup, PlayerPlace } from "./matchup";
+import { type Hero, homeQuery, type PlayerHome, type StreamItem } from "./api";
+import { PlayerApp, usePlayerIdentity } from "./app";
+import { MatchContent, Matchup, PlayerPlace } from "./matchup";
 import { NoGames } from "./no-games";
 import {
   ClashLine,
@@ -159,8 +153,7 @@ function LinePlayer({
 function LineupDetails({ hero }: { hero: Hero }) {
   const { game: row, lineup } = hero;
   const duties = dutyFact(row);
-  const { guild } = useWorkspace();
-  const me = useQuery({ ...meQuery(guild), retry: false });
+  const me = usePlayerIdentity();
   const goalie = lineup?.goalie;
   return (
     <section className="player-lineup">
@@ -189,7 +182,7 @@ function LineupDetails({ hero }: { hero: Hero }) {
 
 function FinalCard({ row }: { row: Hero["game"] }) {
   const { guild } = useWorkspace();
-  const me = useQuery({ ...meQuery(guild), retry: false });
+  const me = usePlayerIdentity();
   const line = row.myLine ?? null;
   const words = myLineWords(line);
   const mvp = row.result?.mvp ?? null;
@@ -326,7 +319,7 @@ function HomeBody({ data }: { data: PlayerHome }) {
           jersey={hero?.jersey}
         />
       </div>
-      <div className="app-content">
+      <MatchContent personal={!!hero && !row.guest}>
         <div className="player-columns player-home__decisions">
           {hero ? (
             hero.stage === "final" ? (
@@ -367,7 +360,7 @@ function HomeBody({ data }: { data: PlayerHome }) {
             View schedule
           </Link>
         )}
-      </div>
+      </MatchContent>
     </div>
   );
 }

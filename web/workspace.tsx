@@ -26,10 +26,17 @@ import {
 import { MY_PROFILE, SHARPENING_OFF, TEAMS_OFF } from "../src/copy";
 import type { StaffGrants } from "../src/core/access";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
+import { entryApp } from "../src/core/sweater";
 import { publicUrl } from "../src/hosts";
 import { isSnowflake } from "../src/protocol";
 import { clearQueues } from "./apps/queue";
-import { AppHeader, AppNav, StaffIdentity, StaffServer } from "./apps/shell";
+import {
+  AppHeader,
+  AppNav,
+  AppPending,
+  StaffIdentity,
+  StaffServer,
+} from "./apps/shell";
 import { Crest } from "./brand";
 import {
   ApiError,
@@ -610,6 +617,19 @@ export function Workspace() {
   );
 }
 
+/** Keep the same frame while access, page code and styles arrive. In
+ * Front Office a matched page already has a header around its outlet. */
+export function WorkspacePending() {
+  const { pathname, searchStr } = useLocation();
+  const { guild } = useWorkspace();
+  const app = entryApp(pathname + searchStr);
+  return !app || (guild && app === "dashboard") ? (
+    <Pending page />
+  ) : (
+    <AppPending app={app} />
+  );
+}
+
 function WorkspaceScope() {
   const { pathname, searchStr } = useLocation();
   const search = useSearch({ strict: false });
@@ -735,10 +755,12 @@ function WorkspaceScope() {
           <Retry onClick={() => void host.refetch()} />
         </AccessCard>
       );
-    return (
+    return embedded ? (
       <AccessCard title="Sharpen">
-        {embedded ? <Launch loading={host.isSuccess} /> : <Pending page />}
+        <Launch loading={host.isSuccess} />
       </AccessCard>
+    ) : (
+      <WorkspacePending />
     );
   }
   if (directScan && !embedded && label.error)
