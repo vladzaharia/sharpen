@@ -1,5 +1,4 @@
 import { bindings, defineConfig, exports } from "cf/config";
-import { GUIDE_MEDIA } from "./src/guide-media.ts";
 
 export default defineConfig({
   worker: {
@@ -32,7 +31,10 @@ export default defineConfig({
         "/apple-touch-icon-precomposed.png",
         "/robots.txt",
         "/sitemap.xml",
-        ...GUIDE_MEDIA,
+        // Vite denies requests for modules imported by this config.
+        "/sharpen-ui-media/breakout.mp4",
+        "/sharpen-ui-media/breakout.webm",
+        "/sharpen-ui-media/cues.mp3",
       ],
     },
     exports: {
