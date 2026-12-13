@@ -15,7 +15,7 @@
     "dev": "cf dev",
     "build": "cf build",
     "build:ui": "node scripts/build-ui.mjs",
-    "check:ui": "node scripts/check-ui.mjs",
+    "check:ui": "node scripts/build-client.mjs --check-ui",
     "build:jersey-font": "node scripts/build-jersey-font.mjs",
     "deploy": "node scripts/deploy.mjs",
     "setup": "node scripts/prepare-env.mjs",
