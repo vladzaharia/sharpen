@@ -95,8 +95,13 @@
   .player-teams.player-tv {
     display: grid;
     gap: 8px 12px;
-    grid-template-columns: auto minmax(0, 1fr) fit-content(32%);
+    grid-template-columns: auto minmax(0, 1fr) fit-content(
+        var(--when-width, 32%)
+      );
     align-items: center;
+  }
+  .player-tv:has(.calendar-visitor) {
+    --when-width: 40%;
   }
   .player-tv__day,
   .player-tv__match,
@@ -136,6 +141,13 @@
     text-align: end;
     font-size: var(--text-action);
   }
+  .player-tv__when .calendar-time {
+    font-weight: var(--weight-strong);
+  }
+  .player-tv__when .calendar-visitor {
+    text-wrap: balance;
+  }
+  .player-tv__when .calendar-visitor,
   .player-tv__place,
   .player-game__notes,
   .player-game__line {
