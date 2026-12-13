@@ -722,6 +722,8 @@ function Played({
   meId: string | undefined;
 }) {
   const { guild } = useWorkspace();
+  const count = played.goalies.length + played.skaters.length;
+  if (!count) return null;
   const skaters = [...played.skaters].sort(
     (a, b) => b.p - a.p || b.g - a.g || a.name.localeCompare(b.name),
   );
@@ -737,8 +739,7 @@ function Played({
     <IceSheet className="pgame-sheet pgame-played">
       <div className="pgame-played__head">
         <h2>
-          Who played{" "}
-          <span>{played.goalies.length + played.skaters.length}</span>
+          Who played <span>{count}</span>
         </h2>
         <span className="pgame-gap3" aria-hidden="true">
           <span>G</span>
