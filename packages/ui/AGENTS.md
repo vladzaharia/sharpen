@@ -1,0 +1,25 @@
+# SharpenUI
+
+Use the examples linked in [llms.txt](./llms.txt) as the implementation reference. Each example includes the same typed source that runs in the guide.
+
+## Start a page
+
+- Install the supplied `@sharpen/ui` archive with matching React 19 and React DOM 19 peers. Keep one React instance.
+- Import components and types from `@sharpen/ui` and load `@sharpen/ui/styles.css` once. Preserve the stylesheet’s relative font URLs.
+- Set `data-sharpen-ui` on the document’s root element. Wrap each React root in one `ComponentProvider` so dialogs, sheets and notifications share the page’s styles.
+- Use one `Frame` per app page. Pair `FrameHeader` and `FramePage` with a labelled `AppNav`. Give the current link `aria-current="page"` and keep the skip link’s target in the page.
+
+## Compose controls
+
+- Use the public exports and their TypeScript declarations. Keep shared behavior in the component. Keep network requests and application state in the caller.
+- Give each action a clear label. Supply `label` to `IconButton` and mark its icon decorative. Keep the action’s name while it is disabled.
+- Use `Form` with a `Field` around each native control. Use `Options` for a native select and `SelectField` for custom option content. Keep the last confirmed `AnswerControl` value separate from a pending answer.
+- Show failures with a recovery action. Reuse a toast scope for a request and its retry. Preserve focus on dismissal and put the safe action first in destructive confirmations.
+- Keep jersey numbers as strings so `0` and `00` stay distinct. Pass a six-digit hex color to `palette` and apply the whole returned set of properties.
+- Attach `useChangeMotion` to the changed detail. Keep controls stationary and respect reduced motion and forced colors.
+
+## Verify changes
+
+- For every public API change, update its reference, typed example and browser checks together. Use the packed module and stylesheet in the guide.
+- Exercise the guide itself with the keyboard and pointer. Verify validation, pending, disabled, cancellation, failure, retry, success and focus return where applicable.
+- Inspect phone, tablet and desktop layouts, including 320 CSS pixels and doubled text. Check contrast for light and dark accents. Keep source, links and downloads readable with scripting disabled.
