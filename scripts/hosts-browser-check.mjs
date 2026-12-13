@@ -155,6 +155,7 @@ async function checkSwitches(context, failures) {
   });
   const scoped = (app) => publicUrl(`${app.route}?guild=${guild}`, at("apex"));
   const home = publicUrl(`/apps?guild=${guild}&from=app`, at("apex"));
+  const profile = publicUrl(`/apps/player/profile?guild=${guild}`, at("apex"));
   const trigger = (app) =>
     page.getByRole("link", { name: `${app.name}, Switch apps`, exact: true });
   const chooser = page.getByRole("dialog", { name: "Switch apps" });
@@ -195,6 +196,8 @@ async function checkSwitches(context, failures) {
     }
     const footer = chooser.getByRole("link", { name: "My apps", exact: true });
     assert.equal(await href(footer), home);
+    const mine = chooser.getByRole("link", { name: "My profile", exact: true });
+    assert.equal(await href(mine), profile);
     await footer.click();
     await page.waitForURL(home);
     await page
@@ -202,6 +205,14 @@ async function checkSwitches(context, failures) {
       .getByRole("link", { name: "My profile" })
       .waitFor();
     assert.equal(await page.locator(".wardrobe a").count(), 0);
+    await page.goBack();
+    await trigger(app).waitFor();
+    assert.equal(page.url(), task);
+    assert.equal(await chooser.count(), 0);
+    await trigger(app).click();
+    await mine.press("Enter");
+    await page.waitForURL(profile);
+    await page.locator(".profile-head").waitFor();
     await page.goBack();
     await trigger(app).waitFor();
     assert.equal(page.url(), task);

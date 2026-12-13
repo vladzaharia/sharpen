@@ -1,12 +1,7 @@
-import {
-  Link,
-  useNavigate,
-  useRouter,
-  useSearch,
-} from "@tanstack/react-router";
-import { CircleUserRound, IdCard } from "lucide-react";
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { CircleUserRound } from "lucide-react";
 import { useEffect } from "react";
-import { MY_APPS, MY_PROFILE } from "../../src/copy";
+import { MY_APPS } from "../../src/copy";
 import { directAppPath, pickServer } from "../../src/core/app-selection";
 import { hostMode, publicUrl } from "../../src/hosts";
 import {
@@ -18,7 +13,6 @@ import {
 } from "../client";
 import { QueryFailure } from "../dashboard";
 import { HockeySweater } from "../entry-sweater";
-import { ownProfilePath } from "../own-profile";
 import { Empty, Pending } from "../ui";
 import {
   ExternalLink,
@@ -27,7 +21,7 @@ import {
   signInUrl,
   useMembershipRefresh,
 } from "../workspace";
-import { AppLinks, useAppDirectory } from "./directory";
+import { AppLinks, ClubProfileLink, useAppDirectory } from "./directory";
 import { ServerChoice } from "./server-choice";
 import { AppHeader, AppShell } from "./shell";
 
@@ -57,7 +51,6 @@ export function Launcher() {
   const guild = selected?.guildId;
   const refreshMembership = useMembershipRefresh("apps", !!list && !guild);
   const identity = selected?.identity;
-  const player = selected?.rows.some(({ app }) => app.id === "player");
   const accountReady = !target && Boolean(list || error);
   const accountGuild = guild ?? requested;
   const account = accountGuild
@@ -147,16 +140,7 @@ export function Launcher() {
             )}
             {(!embedded || selected) && (
               <nav className="launcher-utilities" aria-label="Personal">
-                {selected && !target && (
-                  <Link
-                    className="launcher-profile"
-                    to={ownProfilePath(!!player)}
-                    search={scopedSearch(search, selected.guildId)}
-                  >
-                    <IdCard size={19} aria-hidden />
-                    {MY_PROFILE}
-                  </Link>
-                )}
+                {selected && !target && <ClubProfileLink club={selected} />}
                 {!embedded && (
                   <a
                     className="launcher-account"

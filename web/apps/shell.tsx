@@ -37,7 +37,13 @@ import {
   useWorkspace,
 } from "../workspace";
 import { ChoiceDialog } from "./choice-dialog";
-import { AppLinks, MyAppsLink, plainClick, useAppDirectory } from "./directory";
+import {
+  AppLinks,
+  ClubProfileLink,
+  MyAppsLink,
+  plainClick,
+  useAppDirectory,
+} from "./directory";
 import { ServerChoice, ServerLabel } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
 
@@ -302,7 +308,10 @@ function AppChooser({
           dismiss={dismiss}
         />
       )}
-      <MyAppsLink guild={selected} chooser />
+      <div className="choice-utilities">
+        <MyAppsLink guild={selected} chooser />
+        {club && <ClubProfileLink club={club} dismiss={dismiss} />}
+      </div>
     </ChoiceDialog>
   );
 }
