@@ -186,7 +186,7 @@ export default async function decisions({ browser, origin, output }) {
   await page.clock.fastForward(260000);
   await page
     .locator(".player-hero")
-    .getByText("Started", { exact: true })
+    .getByText("In progress", { exact: true })
     .waitFor();
   assert.equal(await button("Running late").count(), 0);
   assert.equal(await page.locator(".player-ice").getByRole("radio").count(), 0);

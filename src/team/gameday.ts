@@ -25,7 +25,13 @@ import { penaltyView } from "./penalty-view";
 import { playoffCounters } from "./playoff";
 import { restorable } from "./restorable";
 import { seasonKey } from "./rules/resolve";
-import { type MarkRow, opponentMark, teamMark, teamMarks } from "./team-marks";
+import {
+  fixtureHome,
+  type MarkRow,
+  opponentMark,
+  teamMark,
+  teamMarks,
+} from "./team-marks";
 
 const CALLED_OFF = ["cancelled", "postponed"];
 
@@ -1210,7 +1216,11 @@ export function gamedaySnapshot(
   const game = sql
     .exec<
       Record<string, SqlStorageValue> &
-        Game & { opponent_team_id: string | null; kind: string }
+        Game & {
+          opponent_team_id: string | null;
+          kind: string;
+          home: number | null;
+        }
     >("SELECT * FROM games WHERE id = ?", gameId)
     .one();
   const marks = teamMarks(sql, [game.team_id, game.opponent_team_id]);
@@ -1287,6 +1297,7 @@ export function gamedaySnapshot(
         : null,
     opponentTeamId: game.opponent_team_id,
     kind: game.kind,
+    home: fixtureHome(game),
     status: game.status,
     startsAt: game.starts_at,
     endsAt: game.ends_at,

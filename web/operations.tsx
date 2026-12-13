@@ -91,7 +91,7 @@ export function Overview() {
   const zone = data?.settings.timeZone ?? DEFAULT_TIMEZONE;
   const now = useSessionClock(
     [
-      // Keep the game dial on the current minute, even on a screen left open.
+      // Keep the game countdown on the current minute, even on a screen left open.
       ...(gamesAllowed && games.data?.games.length
         ? [{ startsAt: (Math.floor(Date.now() / 60_000) + 1) * 60 }]
         : []),
