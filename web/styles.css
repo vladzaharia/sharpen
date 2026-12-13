@@ -816,27 +816,6 @@
       grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     }
   }
-  .sync-records > .record {
-    min-block-size: calc(var(--control-height) + var(--space));
-    padding-block: var(--space);
-  }
-  .sync-records .record-label {
-    gap: var(--space-sm);
-    font-size: var(--text-lg);
-  }
-  .sync-log {
-    inline-size: 100%;
-    min-inline-size: 0;
-  }
-  .sync-log summary {
-    min-block-size: var(--control-height);
-  }
-  .sync-log .record {
-    margin-block-start: var(--space-sm);
-    color: var(--muted);
-    border-block-start: 1px solid var(--line);
-    border-block-end: 0;
-  }
   .session + .session {
     border-block-start: 1px solid var(--line);
   }
@@ -3672,56 +3651,7 @@
   }
 }
 
-/* The game and session share a full-width clock with the staff work page. */
 @layer features {
-  .overview {
-    container: overview / inline-size;
-  }
-  .overview-lead {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space) clamp(12px, 3cqi, 36px);
-    padding-block-end: clamp(16px, 2cqi, 24px);
-    border-block-end: 1px solid var(--line);
-  }
-  .overview-lead .team-control {
-    flex: 0 1 auto;
-    max-inline-size: min(100%, 17rem);
-  }
-  .overview-lead .nr-headcount {
-    flex: 1 1 19rem;
-    justify-content: center;
-    column-gap: clamp(18px, 4.5cqi, 62px);
-    font-size: var(--text-action);
-  }
-  .overview-lead :where(.nr-headcount) > li {
-    gap: 0.625rem;
-  }
-  .overview-lead .nr-headcount b {
-    font-size: 1.6rem;
-  }
-  .overview-columns,
-  .overview-agenda,
-  .overview-summary,
-  .overview-list {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: clamp(16px, 2cqi, 24px);
-    min-inline-size: 0;
-  }
-  .overview-columns > :only-child {
-    grid-column: 1 / -1;
-  }
-  .overview-agenda > section > h2 {
-    margin-block-end: var(--space-sm);
-  }
-  .overview-agenda .list-row__open {
-    min-block-size: var(--control-height);
-    display: inline-flex;
-    align-items: center;
-  }
   .overview-reports {
     border-block: 1px solid var(--line);
   }
@@ -3731,190 +3661,6 @@
   }
   .overview-reports[open] > .stack {
     margin-block: var(--space);
-  }
-  .overview-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .overview-list > li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    padding-block: var(--space);
-    border-block-start: 1px solid var(--line);
-  }
-  .overview-list header {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-    font-size: var(--text-lg);
-  }
-  .overview-list header span:last-child {
-    margin-inline-start: auto;
-  }
-  .overview-list .button {
-    justify-self: start;
-  }
-  .overview-summary {
-    container: summary / inline-size;
-    gap: 0;
-    padding: clamp(16px, 2cqi, 24px);
-    background: var(--surface);
-    border-radius: var(--radius-panel);
-    align-self: start;
-  }
-  .overview-summary:has(.metrics > :only-child):not(:has(.next-session)) {
-    background: transparent;
-    padding: 0;
-  }
-  .next-session {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space) var(--space-sm);
-    padding-block-end: var(--space);
-    margin-block-end: var(--space-xs);
-    border-block-end: 1px solid var(--line);
-  }
-  .next-session > div:first-child {
-    display: grid;
-    gap: var(--space-xs);
-    flex: 1 1 14rem;
-    min-inline-size: 0;
-  }
-  .next-session > div:first-child > span {
-    color: var(--muted);
-    font-size: var(--text-action);
-    font-weight: var(--weight-strong);
-  }
-  .next-session .nr-capacity {
-    flex: 1 1 100%;
-    font-size: var(--text-action);
-  }
-  .metrics {
-    min-inline-size: 0;
-  }
-  .metric {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    position: relative;
-    gap: 0 var(--space);
-  }
-  .metric + .metric {
-    border-block-start: 1px solid var(--line);
-  }
-  .metric:hover {
-    background: var(--raised);
-  }
-  .metric a {
-    display: flex;
-    align-items: center;
-    min-block-size: var(--control-height);
-    text-decoration: none;
-    font-weight: var(--weight-strong);
-  }
-  .metric a::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-  .metric:has(a:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .metric a:focus-visible {
-    outline: 0;
-  }
-  .metric dd {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-sm);
-    font-size: var(--text-action);
-    text-align: end;
-    color: var(--muted);
-    overflow-wrap: anywhere;
-  }
-  .metric dd svg {
-    flex: none;
-  }
-  @container summary (inline-size < 16rem) {
-    .metric {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .metric dd {
-      text-align: start;
-      justify-content: space-between;
-      padding-block-end: var(--space-sm);
-    }
-  }
-  @container overview (inline-size >= 48rem) {
-    .overview-columns {
-      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-      column-gap: clamp(24px, 3.5cqi, 44px);
-    }
-    .overview-summary:only-child:has(.next-session) {
-      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-      gap: var(--pad);
-    }
-    .overview-summary:only-child:has(.next-session) .next-session {
-      border-block-end: none;
-      padding: 0;
-      margin: 0;
-    }
-    .overview-summary:only-child:not(:has(.next-session)) .metrics {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space);
-    }
-    .overview-summary:only-child:not(:has(.next-session)) .metric {
-      border-block: 0;
-      flex: 1 1 13rem;
-    }
-  }
-  @container overview (inline-size < 44rem) {
-    .overview-lead {
-      justify-content: space-between;
-    }
-    .overview-lead .nr-headcount {
-      flex: 1 1 100%;
-      order: -1;
-      font-size: var(--text-sm);
-      justify-content: space-between;
-      gap: var(--space-sm);
-    }
-    .overview-lead .nr-headcount li {
-      gap: 0.375rem;
-    }
-    .overview-lead .nr-headcount b {
-      font-size: 1.35rem;
-    }
-  }
-  @container overview (17rem <= inline-size < 21rem) {
-    .overview-lead .team-control {
-      flex: 1 1 7rem;
-    }
-    .overview-lead .team-control .select-trigger {
-      min-inline-size: 0;
-    }
-    .overview-lead .crest-stack {
-      display: none;
-    }
-  }
-  @container overview (inline-size < 17rem) {
-    .overview-lead > .button,
-    .overview-lead > .team-control {
-      flex: 1 1 100%;
-      max-inline-size: 100%;
-    }
-    .overview-lead .nr-headcount {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
-    }
   }
 }
 /* Server setup. Keep the pending choice and the step it belongs to together. */
@@ -4662,7 +4408,7 @@
   }
 }
 
-/* list standard: sharpening lists (DB23): Hollows, Requests, Labels, Sessions, Overview To do */
+/* list standard: sharpening lists (DB23): Hollows, Requests, Labels, Sessions */
 @layer features {
   /* A row whose dim line carries facts wraps instead of cutting them. */
   .list-rows .list-row--wrap .list-row__name,

@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Link,
   useLocation,
@@ -12,31 +12,26 @@ import {
   CYCLES_LEFT,
   counted,
   HOLLOW_CHANGE_PASSES,
-  MODULE_NAMES,
   OPEN_IN_DISCORD,
   postRetryingIn,
   sessionPostFailed,
 } from "../src/copy";
 import { gameDateTime } from "../src/core/game-clock";
-import { moduleOn } from "../src/core/module-registry";
 import { postDelivery } from "../src/core/post-state";
 import { hollowLabel } from "../src/hollows";
 import { parseRepeat, type RepeatRule } from "../src/recurrence";
 import { sessionStatus, workEndsAt } from "../src/session-state";
-import { packOf } from "../src/stick-puck/packs";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { dayButtonLabel, weekday } from "./apps/calendar/dates";
 import { DayBlock } from "./brand";
-import { type Dashboard, dashboardQuery, settingsQuery } from "./client";
+import { type Dashboard, dashboardQuery } from "./client";
 import { DashboardContent, download } from "./dashboard";
 import { BookingRow, SkateList, WalkInRow } from "./event-reservations";
 import { FilterBar, PageActions } from "./list";
-import { Metric, OverviewDay, useOverviewGames } from "./overview";
 import { RepeatFields } from "./repeat";
 import { grindPaths, isGrindPath, routePaths } from "./routes";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { sessionStamp, sessionZone, useSessionClock } from "./session-clock";
-import { ownOf } from "./settings/data";
 import {
   HollowConfirmation,
   WorkControls,
@@ -49,7 +44,6 @@ import {
   Button,
   ConfirmDialog,
   Empty,
-  Failure,
   Field,
   Form,
   formData,
@@ -59,196 +53,15 @@ import {
   Options,
   PageHeading,
   Panel,
-  Pending,
   StatusBadge,
   Table,
   toast,
   when,
 } from "./ui";
 import { useWrite } from "./use-write";
-import {
-  ExternalLink,
-  linkSearch,
-  scopedSearch,
-  TeamControl,
-  useTeamOverview,
-  useTeamScope,
-  useWorkspace,
-} from "./workspace";
+import { ExternalLink, scopedSearch, useWorkspace } from "./workspace";
 
-export function Overview() {
-  const { guild, operator, serverClock } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const settings = useQuery(settingsQuery(guild));
-  const data = settings.data;
-  const teams = data?.scope === "manager" && moduleOn(data, "team");
-  const ice = data?.scope === "manager" && moduleOn(data, "stick-puck");
-  const sharpening = operator && !!data && moduleOn(data, "sharpening");
-  const team = useTeamOverview(guild, teams);
-  const scope = useTeamScope();
-  const dashboard = useQuery({ ...dashboardQuery(guild), enabled: sharpening });
-  const work =
-    sharpening && !dashboard.data?.schedulingOnly ? dashboard.data : undefined;
-  const gamesAllowed = teams && !!team.data?.manager && team.data.games;
-  const games = useOverviewGames(guild, gamesAllowed && scope.ready);
-  const schedule = ice && data ? ownOf(data)["ice-times"] : undefined;
-  const area = packOf(schedule?.area);
-  const selected = team.data?.teams?.find((t) => t.id === scope.team);
-  const link = scopedSearch(search, guild);
-  const zone = data?.settings.timeZone ?? DEFAULT_TIMEZONE;
-  const now = useSessionClock(
-    work?.sessions.map((session) => ({
-      startsAt: session.startsAt,
-      endsAt: workEndsAt(session),
-      cancelled: session.cancelled,
-    })) ?? [],
-    zone,
-    serverClock,
-    Boolean(gamesAllowed && games.data?.games.length),
-  );
-  const next = work?.sessions
-    .filter((session) => !session.cancelled && workEndsAt(session) > now)
-    .sort((a, b) => a.startsAt - b.startsAt)[0];
-  if (
-    !data ||
-    (teams && (team.isLoading || games.isLoading)) ||
-    (sharpening && dashboard.isLoading)
-  )
-    return (
-      <div className="app-content">
-        {settings.error ? (
-          <Failure
-            error={settings.error}
-            retry={() => void settings.refetch()}
-          />
-        ) : (
-          <Pending page />
-        )}
-      </div>
-    );
-  if (!(teams || ice || sharpening))
-    return (
-      <div className="app-content">
-        <PageHeading title="Overview" />
-        <Empty
-          action={
-            <Link className="button" to="/settings" search={link}>
-              Open settings
-            </Link>
-          }
-        >
-          No modules enabled.
-        </Empty>
-      </div>
-    );
-  return (
-    <OverviewDay
-      data={gamesAllowed && !games.error ? games.data : undefined}
-      team={scope.team}
-      timeZone={zone}
-      now={now}
-      link={(to, values) => linkSearch(search, guild, to, scope.team, values)}
-      extra={{
-        lowRings: work?.stats.lowRings ?? 0,
-        requests: work?.requests.length ?? 0,
-        likely: teams ? (team.data?.likelySuspensions ?? 0) : 0,
-      }}
-      control={
-        teams &&
-        team.data?.manager &&
-        team.data.teams.length > 1 && <TeamControl teams={team.data.teams} />
-      }
-      session={next}
-      metrics={
-        <dl className="metrics" aria-label="Modules">
-          {teams && (
-            <Metric
-              label={
-                <Link to="/teams" search={link}>
-                  {MODULE_NAMES.team}
-                </Link>
-              }
-              value={
-                selected?.name ??
-                (team.data ? team.data.teams.length : "Unavailable")
-              }
-            />
-          )}
-          {sharpening && (
-            <Metric
-              label={
-                <Link to="/sessions" search={link}>
-                  {MODULE_NAMES.sharpening}
-                </Link>
-              }
-              value={
-                work
-                  ? counted(work.stats.reservations, "reservation")
-                  : "Unavailable"
-              }
-            />
-          )}
-          {ice && (
-            <Metric
-              label={
-                <Link
-                  to="/settings/$section"
-                  params={{ section: "ice-times" }}
-                  search={link}
-                >
-                  {MODULE_NAMES["stick-puck"]}
-                </Link>
-              }
-              value={
-                area
-                  ? [area.name, schedule?.rinkCount].filter(Boolean).join(" · ")
-                  : schedule
-                    ? "No area selected"
-                    : "Unavailable"
-              }
-            />
-          )}
-        </dl>
-      }
-    >
-      {teams && team.error && (
-        <Failure error={team.error} retry={() => void team.refetch()} />
-      )}
-      {gamesAllowed && games.error && (
-        <Failure error={games.error} retry={() => void games.refetch()} />
-      )}
-      {teams && team.data && !gamesAllowed && (
-        <Empty
-          action={
-            <Link className="button" to="/teams" search={link}>
-              Manage teams
-            </Link>
-          }
-        >
-          No team schedule available.
-        </Empty>
-      )}
-      {sharpening && dashboard.error && (
-        <Failure
-          error={dashboard.error}
-          retry={() => void dashboard.refetch()}
-        />
-      )}
-      {work && !next && (
-        <Empty
-          action={
-            <Link className="button" to="/sessions" search={link}>
-              Sessions
-            </Link>
-          }
-        >
-          No upcoming sessions.
-        </Empty>
-      )}
-      {work && <SharpeningReports data={work} />}
-    </OverviewDay>
-  );
-}
+export { Overview } from "./overview";
 
 export function Reports() {
   return (

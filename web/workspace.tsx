@@ -950,6 +950,7 @@ function Tours({ children }: { children: ReactNode }) {
   return (
     <TourProvider
       guild={guild}
+      enabledModules={scope.enabledModules}
       administrator={administrator}
       operator={operator}
       manager={manager}
@@ -972,9 +973,11 @@ function GamedayTours({
 }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Search;
+  const { enabledModules } = useWorkspace();
   return (
     <TourProvider
       guild={guild}
+      enabledModules={enabledModules}
       surface="gameday"
       operator={false}
       manager={false}
