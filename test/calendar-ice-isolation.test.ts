@@ -23,7 +23,10 @@ import { saveSpSettings } from "../src/stick-puck/settings";
 import { type Session, sessionKey } from "../src/stick-puck/types";
 import {
   admin,
+  channelId,
+  creation,
   guildId,
+  registerPlayer,
   sessionCookie,
   userId,
   verifyStored,
@@ -357,6 +360,61 @@ describe("personal ice in Calendar", () => {
       status: "available",
       sessions: expect.any(Array),
     });
+  });
+
+  it("lists, books and cancels a posted sharpening session without a team grant", async () => {
+    await store((storage) => {
+      storage.kv.put("guild-id", guildId);
+      if (!brokenMode) setModule(storage, "team", false, admin.id, morning);
+    });
+    outbound.mockImplementation(async (url) =>
+      Response.json(
+        String(url).endsWith("/roles")
+          ? [{ id: guildId, permissions: "1024" }]
+          : [{ id: channelId, permission_overwrites: [] }],
+      ),
+    );
+    await registerPlayer(member.id);
+    await workshop().handle(creation(4));
+    const sessionId = await store(({ sql }) => {
+      const id = sql
+        .exec<{ id: string }>(
+          "SELECT id FROM sessions ORDER BY rowid DESC LIMIT 1",
+        )
+        .one().id;
+      sql.exec("UPDATE posts SET message_id = ? WHERE id = ?", "post", id);
+      return id;
+    });
+    const sessions = () => workshop().player(member, "sharpening");
+    expect(await sessions()).toMatchObject({
+      sessions: [{ id: sessionId, game: null, full: false }],
+      reservations: [],
+    });
+    const request = {
+      action: "reserve",
+      sessionId,
+      hollow: "radius-1_2",
+      requestId: crypto.randomUUID(),
+    };
+    const booked = await workshop().playerAction(member, request);
+    expect(booked).toMatchObject({
+      result: { reserved: { sessionId, slot: 1 } },
+    });
+    expect(await workshop().playerAction(member, request)).toEqual(booked);
+    expect(await sessions()).toMatchObject({
+      reservations: [{ sessionId, slot: 1 }],
+    });
+    expect(await workshop().player(other, "sharpening")).toMatchObject({
+      reservations: [],
+    });
+    expect(
+      await workshop().playerAction(member, {
+        action: "cancel-reservation",
+        sessionId,
+        requestId: crypto.randomUUID(),
+      }),
+    ).toHaveProperty("result");
+    expect(await sessions()).toMatchObject({ reservations: [] });
   });
 
   it("keeps only my booking visible without Teams, and refuses all team reads", async () => {

@@ -2130,11 +2130,11 @@ export class Workshop extends DurableObject<Env> {
   ): Promise<PlayerReply | null> {
     const enabled = this.enabledModules();
     const teamOn = enabled.has("team");
-    // An ice pick is personal. A booking-only agenda also needs no team.
-    // Every other read retains the existing Teams refusal and rank check.
+    // Personal picks, bookings and sharpening do not require a team.
+    // With Teams enabled only a current member may see an offer’s game.
     const bookings = view === "schedule" && params.types === "sharpening";
     const who =
-      view === "ice" || (!teamOn && bookings)
+      view === "ice" || (!teamOn && (bookings || view === "sharpening"))
         ? undefined
         : this.teamGamesWho(actor);
     const sql = this.ctx.storage.sql;
@@ -2442,13 +2442,14 @@ export class Workshop extends DurableObject<Env> {
       .toArray()[0];
     // An offer or a reservation already held is a way in that Discord honours without the list.
     const involved =
-      this.ctx.storage.sql
-        .exec(
-          "SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
-          config.id,
-          actor.id,
-        )
-        .toArray().length > 0 ||
+      (this.enabledModules().has("team") &&
+        this.ctx.storage.sql
+          .exec(
+            "SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
+            config.id,
+            actor.id,
+          )
+          .toArray().length > 0) ||
       this.bookings(config.id).some((r) => r.user_id === actor.id);
     if (!involved && !sessionListed(post, config.channelId, viewable))
       throw new InputError("This session is no longer available.");

@@ -150,9 +150,13 @@ export function scheduleView(
     const rows = gamesOf(
       ctx,
       { teams, includeSubAsks: true },
-      "games.starts_at >= ? AND games.starts_at < ? AND games.status IN ('scheduled','postponed','cancelled','final','forfeit') ORDER BY games.starts_at, games.id",
-      start,
+      `games.starts_at < ?
+        AND (games.starts_at >= ? OR (games.status = 'scheduled' AND games.ends_at > ?))
+        AND games.status IN ('scheduled','postponed','cancelled','final','forfeit')
+        ORDER BY games.starts_at, games.id`,
       end,
+      start,
+      Math.max(start, ctx.now),
     );
     for (const game of gameRows(ctx, rows))
       items.push({ type: "game", startsAt: game.startsAt, game });

@@ -219,11 +219,15 @@ describe("player sharpening read", () => {
 
   it("names the game a session is tied to, and Home's offer carries the saved hollow id", async () => {
     const id = await session(3);
-    const me = await player();
+    const me = { ...(await player()), roles: ["100000000000000011"] };
     const at = START / 1000 + 3 * 86400;
     await inServer((sql) => {
       sql.exec(
         "INSERT OR IGNORE INTO teams (id, name) VALUES ('t1', 'Blue Team')",
+      );
+      sql.exec(
+        "INSERT INTO team_roles (team_id,role_id,confirmed_by,confirmed_at) VALUES ('t1',?,'test',0)",
+        me.roles[0],
       );
       sql.exec(
         `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
@@ -265,6 +269,12 @@ describe("player sharpening read", () => {
       opponentLogo: "/team-logos/987654321098765432.png",
       opponentColor: "#112233",
     });
+    // An old offer is not an ongoing grant to the game.
+    const former = { ...me, roles: [] };
+    expect(sessionOf(await read(former), id).game).toBeNull();
+    expect(
+      ((await workshop().player(former, "home")) as PlayerHome).sharpening,
+    ).toEqual([]);
     // Nobody else sees the tie.
     expect(sessionOf(await read(await player()), id).game).toBeNull();
     const home = (await workshop().player(me, "home")) as PlayerHome | null;

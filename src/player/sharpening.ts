@@ -25,12 +25,20 @@ import type {
  * path (`answerWithOffer`) wrote it; this reads those rows and applies no rule of its own beyond "not yet run out".
  */
 export function openOffers(ctx: PlayerCtx, gameId?: string): SharpeningOffer[] {
+  if (ctx.teamOn === false) return [];
   const { sql, actorId, now } = ctx;
   const rows = sql
-    .exec<{ session_id: string; game_id: string; expires_at: number }>(
-      `SELECT session_id, game_id, expires_at FROM sharpen_offers
-       WHERE user_id = ? AND outcome IS NULL AND expires_at > ?${gameId ? " AND game_id = ?" : ""}
-       ORDER BY expires_at, session_id`,
+    .exec<{
+      session_id: string;
+      game_id: string;
+      team_id: string;
+      expires_at: number;
+    }>(
+      `SELECT o.session_id, o.team_id, o.game_id, o.expires_at FROM sharpen_offers o
+       JOIN teams t ON t.id = o.team_id AND t.archived_at IS NULL
+       JOIN games g ON g.id = o.game_id AND g.team_id = o.team_id AND g.archived_at IS NULL
+       WHERE o.user_id = ? AND o.outcome IS NULL AND o.expires_at > ?${gameId ? " AND o.game_id = ?" : ""}
+       ORDER BY o.expires_at, o.session_id`,
       actorId,
       now,
       ...(gameId ? [gameId] : []),
@@ -45,6 +53,7 @@ export function openOffers(ctx: PlayerCtx, gameId?: string): SharpeningOffer[] {
       )
       .toArray()[0]?.preferred_hollow ?? null;
   return rows.flatMap((row) => {
+    if (!ctx.rank(row.team_id)) return [];
     const config = sessionConfig(sql, row.session_id);
     if (!config || config.cancelled) return [];
     return [
@@ -69,6 +78,7 @@ const slotSeconds = (config: SessionConfig) => (config.slotMinutes ?? 5) * 60;
 
 /** The game a session is tied to for this player: the one their own offer for it names. */
 function gameOfOffer(ctx: PlayerCtx, sessionId: string): SharpeningGame | null {
+  if (ctx.teamOn === false) return null;
   const row = ctx.sql
     .exec<{
       id: string;
@@ -91,12 +101,14 @@ function gameOfOffer(ctx: PlayerCtx, sessionId: string): SharpeningGame | null {
               opponents.logo_emoji_id AS opponent_team_logo
        FROM sharpen_offers o JOIN games ON games.id = o.game_id JOIN teams ON teams.id = games.team_id
        LEFT JOIN teams opponents ON opponents.id = games.opponent_team_id
-       WHERE o.session_id = ? AND o.user_id = ? ORDER BY o.shown_at DESC LIMIT 1`,
+       WHERE o.session_id = ? AND o.user_id = ? AND teams.archived_at IS NULL
+         AND games.archived_at IS NULL AND o.team_id = games.team_id
+       ORDER BY o.shown_at DESC LIMIT 1`,
       sessionId,
       ctx.actorId,
     )
     .toArray()[0];
-  if (!row) return null;
+  if (!row || !ctx.rank(row.team_id)) return null;
   return {
     id: row.id,
     teamId: row.team_id,
