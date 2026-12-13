@@ -2260,6 +2260,17 @@ try {
         const own = page.locator(".panel", {
           has: page.getByRole("heading", { name: "Discipline", exact: true }),
         });
+        // A stale profile can still contain team data after Teams is disabled.
+        for (const name of ["Positions", "Discipline"])
+          assert.equal(
+            await page.getByRole("heading", { name, exact: true }).count(),
+            0,
+            `${device} exposed ${name} with Teams off`,
+          );
+        assert.equal(await page.getByText("Fog Hawks vs Ice Owls").count(), 0);
+        await screenshot("profile-teams-off");
+        teamsOn = true;
+        await page.reload();
         await own.waitFor();
         await own.getByText("2 games left").waitFor();
         await own.getByText("Fog Hawks vs Ice Owls").waitFor();
@@ -2298,6 +2309,7 @@ try {
             .click();
           await menu.waitFor({ state: "hidden" });
         }
+        teamsOn = false;
       }
       if (path === "teams") {
         await page.getByRole("list", { name: "Teams" }).waitFor();
@@ -5833,7 +5845,7 @@ try {
     managerPhone = false;
     managerSettings = false;
     teamsManager = true;
-    teamsOn = false;
+    teamsOn = true;
     await page.goto(`${origin}/profile?guild=${guildId}`);
     const panel = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Positions", exact: true }),
