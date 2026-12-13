@@ -66,6 +66,7 @@ export function useCalendarGames(
       "calendar",
       team,
       viewer.discordId,
+      viewer.personId,
       from,
       to,
     ],

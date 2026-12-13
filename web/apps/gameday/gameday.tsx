@@ -236,7 +236,13 @@ function GameScreen({ id }: { id: string }) {
   const search = useSearch({ strict: false });
   const online = useOnline();
   const query = useGameRead(guild, id, online);
-  const game = query.data;
+  // A cached fixture alone is not a current captain grant. Keep the
+  // existing offline path, but await an online Calendar entry's first read.
+  const checking =
+    search.origin === "schedule" &&
+    !query.isFetchedAfterMount &&
+    query.isFetching;
+  const game = checking ? undefined : query.data;
   const denied = deniedBy(query.error);
   const exit = gameBack(search, guild, denied ? undefined : game?.teamId);
 
@@ -246,7 +252,7 @@ function GameScreen({ id }: { id: string }) {
     return (
       <HomeFrame
         title={APP_NAMES.gameday}
-        teamLoading={query.isLoading}
+        teamLoading={query.isLoading || checking}
         back={exit}
       >
         <Page>

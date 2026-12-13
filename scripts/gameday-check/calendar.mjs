@@ -1,0 +1,400 @@
+import assert from "node:assert/strict";
+import { calendarIcePayload, setTextScale } from "../player-checks/fixture.mjs";
+
+const day = "2026-12-11";
+const at = (date, time) => Date.parse(`${date}T${time}:00-08:00`) / 1000;
+const button = (scope, name) =>
+  scope.getByRole("button", { name, exact: true });
+const params = (page) => Object.fromEntries(new URL(page.url()).searchParams);
+const row = (page, key) => page.locator(`[data-calendar-key="${key}"]`);
+const ready = (page) =>
+  page.locator('.calendar-events[aria-busy="false"]').waitFor();
+
+async function openCalendar(h, size) {
+  const teams = [
+    { id: "t1", name: "Ice Owls", logo: h.logo("#6695a7") },
+    { id: "t2", name: "Evergreens", logo: h.logo("#169b88") },
+  ];
+  const startsAt = at(day, "18:30");
+  const endsAt = at(day, "19:45");
+  const t = await h.open(size, (s) => {
+    s.teams = teams;
+    s.leagueLinked = true;
+    s.now = at(day, "09:00");
+    s.games = [
+      h.game("g1", {
+        team: teams[0],
+        opponent: "Northshore",
+        date: day,
+        startsAt,
+        endsAt,
+        rink: "Kirkland · Rink 2",
+        nudgeable: ["p2"],
+      }),
+      h.game("g2", {
+        team: teams[1],
+        teamId: teams[1].id,
+        opponent: "South Sound",
+        date: day,
+        startsAt,
+        endsAt,
+      }),
+      h.game("g3", {
+        team: teams[0],
+        date: "2026-12-13",
+        startsAt: at("2026-12-13", "12:00"),
+        endsAt: at("2026-12-13", "13:00"),
+        opponent: "",
+        kind: "practice",
+        nudgeable: [],
+      }),
+    ];
+  });
+  const { page, server } = t;
+  const who = {
+    viewer: server.viewer,
+    guildId: h.guildId,
+    csrf: server.csrf,
+    timeZone: "America/Los_Angeles",
+  };
+  const event = {
+    id: "e1",
+    gameId: "g1",
+    teamId: "t1",
+    title: "Post-game drinks",
+    startsAt: at(day, "23:10"),
+    endsAt: at("2026-12-12", "00:20"),
+    place: "Rink cafe",
+    note: "",
+    cancelled: false,
+    version: 0,
+    counts: { in: 7, out: 0, maybe: 1 },
+  };
+  await page.route(`${h.origin}/api/gameday/bench/events**`, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const query = new URL(route.request().url()).searchParams;
+    const visible =
+      query.get("team") === event.teamId &&
+      event.endsAt > Number(query.get("from")) &&
+      event.startsAt < Number(query.get("to"));
+    const g = server.games.find((game) => game.id === event.gameId);
+    const game = g && {
+      id: g.id,
+      opponent: g.opponent,
+      kind: g.kind,
+      status: g.status,
+      startsAt: g.startsAt,
+      endsAt: g.endsAt,
+      timeZone: who.timeZone,
+      linkedStartsAt: startsAt,
+    };
+    return route.fulfill({
+      json: {
+        ...who,
+        mayManage: true,
+        events: visible ? [{ ...event, game }] : [],
+      },
+    });
+  });
+  const picks = {
+    "drop-in-2026-12-11": "goalie",
+    "stick-puck-2026-12-12": "going",
+  };
+  const personal = [];
+  await page.route(`${h.origin}/api/player/ice**`, (route) => {
+    const { searchParams } = new URL(route.request().url());
+    const ice = calendarIcePayload({
+      now: server.now,
+      from: searchParams.get("from"),
+      to: searchParams.get("to"),
+      picks,
+    });
+    return route.fulfill({ json: { ...who, ...ice } });
+  });
+  await page.route(`${h.origin}/api/player/action**`, (route) => {
+    const payload = route.request().postDataJSON();
+    personal.push(payload);
+    const { key, going, as } = payload;
+    if (going) picks[key] = as || "going";
+    else delete picks[key];
+    return route.fulfill({ json: { mine: going, as, changed: true } });
+  });
+  return { ...t, personal };
+}
+
+/** Both the old Schedule URL and the new Calendar use the same dates, controls,
+ * personal picks and team. No team context may travel with a rink choice. */
+export async function run(h, size) {
+  const { shot, noOverflow, url, guildId, origin } = h;
+  const t = await openCalendar(h, size);
+  const { page, server, personal } = t;
+  const game = row(page, "game-g1");
+  const link = game.locator(".calendar-link a");
+  const gathering = row(page, "event-e1");
+  const pick = row(page, "ice-drop-in-2026-12-11");
+  const filter = page.locator(".calendar-filter");
+  const sheet = page.getByRole("dialog");
+  await page.goto(
+    `${url("/team/games")}&team=t1&return=%2F%2Funtrusted.test%2F&extra=no`,
+  );
+  await page.waitForURL(
+    (u) => u.pathname.endsWith("/team/calendar") && u.searchParams.has("mode"),
+  );
+  await ready(page);
+  assert.deepEqual(params(page), {
+    guild: guildId,
+    team: "t1",
+    mode: "mine",
+    view: "agenda",
+    day,
+  });
+  assert.equal(
+    await page.getByRole("link", { name: /Schedule|Ice times/ }).count(),
+    0,
+  );
+  await page
+    .getByRole("link", { name: "Calendar", exact: true })
+    .and(page.locator('[aria-current="page"]'))
+    .waitFor();
+  assert.deepEqual(
+    await page
+      .locator("[data-calendar-key]")
+      .evaluateAll((rows) => rows.map((entry) => entry.dataset.calendarKey)),
+    [
+      "game-g1",
+      "ice-drop-in-2026-12-11",
+      "event-e1",
+      "ice-stick-puck-2026-12-12",
+      "game-g3",
+    ],
+  );
+  await link.getByText("Northshore", { exact: true }).waitFor();
+  await gathering.getByText("7 players in").waitFor();
+  await gathering.getByText(/Sat 12:20\sAM/).waitFor();
+  await noOverflow(t, "Calendar agenda");
+  await shot(t, "calendar-mixed");
+  if (size[0] === "phone") {
+    await setTextScale(page, 200);
+    await noOverflow(t, "Calendar at double text size");
+    await shot(t, "calendar-double-text");
+    await setTextScale(page, null);
+  }
+  await gathering.getByRole("link", { name: "After Northshore" }).click();
+  await page.locator(".gd-information").waitFor();
+  assert.equal(params(page).origin, "schedule");
+  await page.goBack();
+  await gathering.locator("a:focus").waitFor();
+  await pick.getByRole("button", { name: /^Goalie/ }).click();
+  await button(sheet, "Skater").click();
+  await pick.getByRole("button", { name: /^Skater/ }).waitFor();
+  assert.deepEqual(
+    personal.map(({ action, as, team, teamId }) => [action, as, team, teamId]),
+    [["ice-pick", "skater", undefined, undefined]],
+  );
+  assert.equal(t.writes.length, 0);
+
+  await filter.click();
+  await shot(t, "calendar-filter");
+  await sheet.getByRole("button", { name: /^Event type/ }).click();
+  await sheet.getByRole("checkbox", { name: "Team events" }).check();
+  await sheet.getByLabel("Include").selectOption("game");
+  await sheet.getByRole("checkbox", { name: "Drop-In" }).check();
+  await button(sheet, "Done").click();
+  await sheet.getByRole("button", { name: /^Rink/ }).click();
+  await sheet.getByRole("checkbox", { name: /Iceplex/ }).check();
+  await button(sheet, "Done").click();
+  await button(sheet, "Apply").click();
+  await page.waitForURL((u) => u.searchParams.has("rinks"));
+  const selection = {
+    guild: guildId,
+    team: "t1",
+    day,
+    mode: "all",
+    types: "team,drop-in",
+    include: "game",
+    rinks: "r2",
+    view: "month",
+  };
+  await button(page, "Month").click();
+  await page.waitForURL((u) => u.searchParams.get("view") === "month");
+  assert.deepEqual(params(page), selection);
+  assert.equal(await gathering.count(), 0);
+  assert.equal(await pick.count(), 1);
+  await noOverflow(t, "Filtered Calendar month");
+  await shot(t, "calendar-month");
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await page.locator(".gd-information").waitFor();
+  assert.deepEqual(params(page), {
+    ...selection,
+    origin: "schedule",
+    tab: "game",
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Back to Calendar" }).click();
+  await game.locator(".calendar-link a:focus").waitFor();
+  assert.deepEqual(params(page), selection);
+
+  await filter.click();
+  await sheet.getByRole("button", { name: /^Team / }).click();
+  await sheet.getByRole("radio", { name: "Evergreens" }).check();
+  await button(sheet, "Done").click();
+  await button(sheet, "Apply").click();
+  await row(page, "game-g2").getByText("South Sound").waitFor();
+  await ready(page);
+  assert.deepEqual(params(page), { ...selection, team: "t2" });
+  assert.equal(await game.count(), 0);
+  assert.equal(await gathering.count(), 0);
+  await page.getByRole("button", { name: "Team: Evergreens" }).click();
+  await sheet.getByRole("radio", { name: /Ice Owls/ }).click();
+  await link.waitFor();
+  assert.deepEqual(params(page), selection);
+  await button(page, "Next month").click();
+  await page.waitForURL((u) => u.searchParams.get("day") === "2027-01-11");
+  await ready(page);
+  assert.equal(await game.count(), 0);
+  await button(page, "Previous month").click();
+  await link.waitFor();
+  await ready(page);
+  assert.deepEqual(params(page), selection);
+  assert.equal(await pick.count(), 1);
+  assert.deepEqual(t.errors, []);
+  if (size[0] !== "phone") {
+    await t.context.close();
+    return;
+  }
+
+  // A failed personal feed cannot hide the working game, or vice versa.
+  await page.route(`${origin}/api/player/ice**`, (route) =>
+    route.fulfill({ status: 503, json: { error: "Rink times unavailable." } }),
+  );
+  await page.reload();
+  await page.getByText("Rink times unavailable.").waitFor();
+  await link.waitFor();
+  await shot(t, "calendar-ice-failed");
+  assert.equal(await pick.count(), 0);
+
+  // A grant lost on return must not reopen cached private fixtures or actions.
+  await link.click();
+  await page.locator(".gd-information").waitFor();
+  server.teams = server.teams.filter(({ id }) => id !== "t1");
+  await page.goBack();
+  await page.getByText("Team not found.").waitFor();
+  assert.equal(await page.getByText("Northshore").count(), 0);
+  assert.equal(await button(page, "Add").count(), 0);
+  assert.deepEqual(t.errors, []);
+  await t.context.close();
+  await actions(h);
+}
+
+async function actions(h) {
+  const t = await openCalendar(h, h.sizes[0]);
+  const { page, server } = t;
+  const fixture = server.games[0];
+  const next = "2027-01-11";
+  server.action = (route, payload) => {
+    if (payload.action === "game-add") {
+      const startsAt = at(payload.date, payload.time);
+      server.games.push(
+        h.game("new", {
+          ...payload,
+          startsAt,
+          endsAt: startsAt + 4500,
+        }),
+      );
+      server.revision++;
+      return route.fulfill({
+        json: {
+          saved: true,
+          changed: true,
+          current: { gameId: "new", status: "scheduled" },
+          revision: server.revision,
+        },
+      });
+    }
+    if (payload.action !== "game-edit" || !payload.date) return;
+    fixture.date = payload.date;
+    fixture.startsAt = at(next, "18:30");
+    fixture.endsAt = at(next, "19:45");
+  };
+  const sync = [];
+  await page.route(`${h.origin}/api/gameday/bench/league**`, (route) => {
+    sync.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { saved: true, changed: true, current: { syncedAt: server.now } },
+    });
+  });
+  await page.goto(
+    `${h.url("/team/calendar")}&team=t1&day=${day}&view=month&mode=mine`,
+  );
+  await ready(page);
+  const game = row(page, "game-g1");
+  const sheet = page.getByRole("dialog");
+  const edit = game.getByRole("button", { name: /^Edit game/ });
+  const add = button(page, "Add");
+  const nudge = game.getByRole("button", { name: /^Nudge 1/ });
+  await nudge.click();
+  await add.click();
+  const synced = page.waitForResponse(`${h.origin}/api/gameday/bench/league**`);
+  await button(sheet, "Sync now").click();
+  await synced;
+  assert.deepEqual(
+    sync.map(({ action, team }) => [action, team]),
+    [["sync-now", "t1"]],
+  );
+  await add.click();
+  await button(sheet, "Add event").click();
+  assert.equal(
+    await sheet.locator("input[type=date]").first().inputValue(),
+    day,
+  );
+  await page.keyboard.press("Escape");
+  await edit.click();
+  await sheet.getByLabel("Date").fill(next);
+  await button(sheet, "Save changes").click();
+  await page.waitForURL((u) => u.searchParams.get("day") === next);
+  await edit.waitFor();
+  await button(page, "Previous month").click();
+  await page.waitForURL((u) => u.searchParams.get("day") === day);
+  await ready(page);
+  await row(page, "event-e1")
+    .getByText(/Game moved/)
+    .waitFor();
+  assert.equal(await game.count(), 0);
+  await button(page, "Next month").click();
+  await edit.click();
+  await button(sheet, "Cancel game").click();
+  await page
+    .getByRole("dialog", { name: "Cancel this game?" })
+    .getByRole("button", { name: "Cancel game" })
+    .click();
+  await game.getByText("Cancelled").waitFor();
+  await game.getByRole("button", { name: /^Restore game/ }).click();
+  await edit.waitFor();
+  await add.click();
+  await button(sheet, "Add game").click();
+  assert.equal(await sheet.getByLabel("Date").inputValue(), next);
+  await sheet.getByLabel("Team name").fill("Ravens");
+  await sheet.getByLabel("Time").fill("14:15");
+  await button(sheet, "Add game").click();
+  await sheet.waitFor({ state: "detached" });
+  assert.deepEqual(
+    t.writes.map(({ action }) => action),
+    ["game-nudge", "game-edit", "game-cancel", "game-restore", "game-add"],
+  );
+  assert.equal(t.writes.at(-1).date, next);
+  assert.equal(t.writes.at(-1).teamId, "t1");
+  assert.equal(params(page).view, "month");
+  await row(page, "game-new").getByText("Ravens").waitFor();
+  await t.context.setOffline(true);
+  await page.locator(".calendar-row button[disabled]").first().waitFor();
+  assert.equal(await edit.isDisabled(), true);
+  assert.equal(await nudge.isDisabled(), true);
+  await add.click();
+  assert.equal(await button(sheet, "Add game").isDisabled(), true);
+  assert.equal(await button(sheet, "Sync now").isDisabled(), true);
+  assert.equal(await button(sheet, "Add event").isDisabled(), false);
+  await h.shot(t, "calendar-offline");
+  assert.deepEqual(t.errors, []);
+  await t.context.close();
+}
