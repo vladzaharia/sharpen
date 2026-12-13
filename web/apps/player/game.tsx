@@ -30,13 +30,12 @@ import {
 import { useWorkspace } from "../../workspace";
 import {
   gameQuery,
-  meQuery,
   type PlayerGame,
   type PlayerGameRow,
   type Timing,
 } from "./api";
-import { PlayerApp } from "./app";
-import { Matchup, PlayerPlace } from "./matchup";
+import { PlayerApp, usePlayerIdentity } from "./app";
+import { MatchContent, Matchup, PlayerPlace } from "./matchup";
 import {
   answerScope,
   ClashLine,
@@ -957,7 +956,7 @@ function Offer({ data, now }: { data: PlayerGame; now: number }) {
 
 function GameBody({ data }: { data: PlayerGame }) {
   const { guild } = useWorkspace();
-  const me = useQuery({ ...meQuery(guild), retry: false });
+  const me = usePlayerIdentity();
   const meId = me.data?.personId ?? undefined;
   // The server's instant when the read has one; the device clock only moves it on.
   const serverNow = data.now;
@@ -1000,7 +999,12 @@ function GameBody({ data }: { data: PlayerGame }) {
         jersey={data.jersey}
         rink={data.rink}
       />
-      <div className="app-content player-columns">
+      <MatchContent
+        className="player-columns"
+        personal={
+          !row.guest && !who.viewerIsSub && !data.ask && !cancelled && !final
+        }
+      >
         <div className="pgame__head">
           {data.ask ? (
             <SubReply row={row} ask={data.ask} />
@@ -1036,7 +1040,7 @@ function GameBody({ data }: { data: PlayerGame }) {
             )}
           </section>
         )}
-      </div>
+      </MatchContent>
     </div>
   );
 }

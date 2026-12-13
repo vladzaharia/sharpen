@@ -31,9 +31,14 @@ async function switchClub(browser, origin, output) {
     apps: [{ id: "player", name: "Stride", route: "/apps/player", servers }],
   });
   const reads = [];
-  await page.route(`${origin}/api/**`, (route) => {
+  const access = Promise.withResolvers();
+  const identity = Promise.withResolvers();
+  await page.route(`${origin}/api/**`, async (route) => {
     const { pathname, searchParams } = new URL(route.request().url());
     const guild = searchParams.get("guild");
+    if (guild === guildId && pathname === "/api/profile") await access.promise;
+    if (guild === guildId && pathname === "/api/player/me")
+      await identity.promise;
     if (pathname === "/api/profile-servers")
       return route.fulfill({
         json: {
@@ -105,14 +110,43 @@ async function switchClub(browser, origin, output) {
   await page.goto(`${playerUrl(origin, "/games/g1")}&team=t1&game=g1`, {
     waitUntil: "domcontentloaded",
   });
-  await page.locator(".pgame").waitFor();
+  const app = page.getByRole("main", { name: "Stride" });
+  await app.getByRole("status").filter({ hasText: "Loading" }).waitFor();
+  assert.equal(await app.locator("a[href], button, .jersey-disc").count(), 0);
+  const header = page.locator(".app-header");
+  const height = (await header.boundingBox()).height;
+  access.resolve();
+
+  // With the matchup known but the registration outstanding, expose no
+  // provisional controls in the space for a player's spot or club picker.
+  await page.locator(".pgame .game-hero").waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  assert.equal(
+    await page.locator(".pgame .player-place, .server-switch").count(),
+    0,
+  );
+  const positions = () =>
+    header
+      .locator(".app-wordmark, .player-header__rules, .app-identity a")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getBoundingClientRect().toJSON()),
+      );
+  const before = await positions();
+  assert.equal(before.length, 3);
+  identity.resolve();
   const trigger = page.getByRole("button", {
     name: "Switch server, Ice Owls, Blue Team",
     exact: true,
   });
-  const header = page.locator(".app-header");
   await header.getByRole("link", { name: "Rally" }).waitFor();
+  await page.locator(".pgame .player-place").waitFor();
   await settle(page);
+  assert.equal((await header.boundingBox()).height, height);
+  assert.deepEqual(
+    await positions(),
+    before,
+    "The shortcuts keep their positions",
+  );
   for (const text of [
     header.locator(".app-wordmark > strong"),
     trigger.locator(".header-team > span:not(.crest)"),
@@ -329,6 +363,26 @@ export default async function ({ browser, origin, output }) {
     await page.getByText("In 37 min", { exact: true }).waitFor();
     assert.equal(await page.locator(".sport-dial [data-lit]").count(), 37);
     await page.screenshot({ path: `${output}/player-dock-${width}.png` });
+    if (width === 320) {
+      // A failed identity read still leaves the game's own actions usable.
+      // Mounting the lineup must not prompt another profile read.
+      let requests = 0;
+      await page.route(`${origin}/api/player/me?*`, (route) => {
+        requests++;
+        return route.fulfill({
+          status: 503,
+          json: { error: "Profile unavailable." },
+        });
+      });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await ice.getByRole("button", { name: "Running late" }).waitFor();
+      await settle(page);
+      assert.equal(requests, 1);
+      assert.equal(await ice.locator(".jersey-disc").count(), 0);
+      await header
+        .getByRole("link", { name: "Account", exact: true })
+        .waitFor();
+    }
     if (width === 390) {
       const skip = page.getByRole("link", {
         name: "Skip to content",
