@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { build } from "esbuild";
 import postcss from "postcss";
 import { groups } from "../web/docs/development/catalog.ts";
 
@@ -81,6 +82,38 @@ async function compile(input, css) {
   writeFileSync(join(input, "llms.txt"), llms());
 }
 
+// The component reference includes far more controls than the product apps.
+// Trace the eager and lazy client imports, with third-party code left external.
+// TypeScript group files are re-export lists. The bundler can keep their
+// interop wrappers even if none of the underlying components survive.
+async function appStyles() {
+  const { metafile } = await build({
+    absWorkingDir: root,
+    entryPoints: ["web/main.tsx"],
+    outdir: generated,
+    format: "esm",
+    packages: "external",
+    bundle: true,
+    write: false,
+    treeShaking: true,
+    metafile: true,
+    loader: { ".css": "text", ".svg": "text", ".woff2": "file" },
+  });
+  const used = new Set();
+  for (const output of Object.values(metafile.outputs)) {
+    for (const [path, input] of Object.entries(output.inputs)) {
+      if (input.bytesInOutput) used.add(path);
+    }
+  }
+  return groupStyles.filter((name) => {
+    const base = `packages/ui/src/${name.slice(0, -4)}`;
+    // A group can instead be defined directly as a component module.
+    if (used.has(`${base}.tsx`)) return true;
+    const entry = metafile.inputs[`${base}.ts`];
+    return entry?.imports.some(({ path }) => used.has(path));
+  });
+}
+
 async function pack() {
   mkdirSync(generated, { recursive: true });
   const stage = mkdtempSync(join(generated, ".ui-"));
@@ -88,7 +121,7 @@ async function pack() {
     // The app and the browser kit load the same unscoped rules. Auth keeps
     // its standalone raw stylesheet, with no imports or runtime file access.
     const sheet = join(generated, "ui-groups.css");
-    const imports = groupStyles
+    const imports = (await appStyles())
       .map((name) => `@import "/packages/ui/src/${name}";\n`)
       .join("");
     if (!existsSync(sheet) || readFileSync(sheet, "utf8") !== imports) {
