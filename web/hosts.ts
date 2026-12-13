@@ -7,6 +7,7 @@ import {
   productForHost,
 } from "../src/core/app-head";
 import { APP_NAMES } from "../src/core/app-names";
+import { nativeClient } from "../src/core/native-client";
 import {
   authUrl,
   hostMode,
@@ -144,6 +145,23 @@ export function syncProductHead(path: string) {
     link.href = `${icons}/startup/${link.href.split("/").at(-1)}`;
   }
   manifest.setAttribute("href", manifestPath(id, false));
+}
+
+/** Only a direct Android install owns the on-device updater. Keep the URL
+ * on the matching verified product host even if the user switches apps. */
+export function nativeUpdateHref(
+  id: keyof typeof APP_NAMES,
+  { origin }: { origin: string },
+  userAgent: string,
+) {
+  if (id !== "player" && id !== "gameday") return null;
+  const client = nativeClient(userAgent);
+  if (client?.channel !== "direct" || client.product !== APP_NAMES[id])
+    return null;
+  const app = new URL(publicUrl(`/apps/${id}`, origin), origin);
+  return app.origin === origin && hostRole(app.hostname) === id
+    ? new URL("/native/updates", app).href
+    : null;
 }
 
 /** A shared host keeps explicit sign-in links separate from the account page. */

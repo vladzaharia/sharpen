@@ -213,6 +213,9 @@
   .player-row__action:has(.player-answer--open) > .player-chip {
     justify-self: end;
   }
+  .player-facts > .badge {
+    margin-inline-start: 0.9rem;
+  }
   .player-facts > .player-fact + .player-fact::before {
     content: "·";
     position: absolute;

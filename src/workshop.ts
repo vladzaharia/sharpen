@@ -7735,6 +7735,12 @@ export class Workshop extends DurableObject<Env> {
   async sessionRevoked(key: string) {
     return new SignIns(this.ctx.storage.sql).revoked(key);
   }
+  saveNativeApproval(key: string, sealed: string) {
+    new SignIns(this.ctx.storage.sql).saveNative(key, sealed);
+  }
+  takeNativeApproval(key: string) {
+    return new SignIns(this.ctx.storage.sql).takeNative(key);
+  }
   claimSignInHandoff(key: string, expires: number) {
     return new SignIns(this.ctx.storage.sql).claimHandoff(key, expires);
   }

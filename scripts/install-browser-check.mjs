@@ -8,6 +8,8 @@ import {
 } from "../src/core/app-names.ts";
 import { checkAuthHandoff } from "./auth-handoff-browser-check.mjs";
 
+import { checkNative } from "./native-browser-check.mjs";
+
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const apps = [
   ["player", "Stride", "/apps/player"],
@@ -254,6 +256,7 @@ try {
   await tab.close();
   await checkPinnedHome(browser);
   await checkAuthHandoff(browser, origin);
+  await checkNative(browser, origin);
   console.log("install: ok");
 } finally {
   await browser.close();

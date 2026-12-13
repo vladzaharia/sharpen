@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
+import { nativeClient } from "../src/core/native-client";
 import { AppPending } from "./apps/shell";
 import { clockFeature } from "./brand/clock-feature";
 import { queryClient } from "./query-client";
@@ -23,6 +24,8 @@ if (root) {
     clockFeature(Math.random()),
   );
   if (!platform) resetTheme();
+  const native = nativeClient(navigator.userAgent);
+  if (native) document.documentElement.dataset.native = native.platform;
   // React inserts the first route sheet at the start of <head> unless it finds a precedence group.
   // Mark the boot links here because the production build combines them into a new link.
   for (const sheet of document.head.querySelectorAll<HTMLLinkElement>(

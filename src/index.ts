@@ -87,6 +87,7 @@ import {
 } from "./hosts";
 import { InputError } from "./model";
 import { selectNapkin } from "./napkin-preview";
+import { nativeDocument } from "./native-apps";
 import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
 import { playerActionRoute } from "./player-action-routes";
@@ -390,6 +391,10 @@ async function route(
           (role === "home" && url.searchParams.get("from") !== "app")));
     const target = page && (await landing(request, env, "/go"));
     if (target) return Response.redirect(new URL(target, url).href, 302);
+  }
+  if (request.method === "GET") {
+    const association = nativeDocument(url);
+    if (association) return association;
   }
   const hosted = hostRedirect(request, url);
   if (hosted) return hosted;
