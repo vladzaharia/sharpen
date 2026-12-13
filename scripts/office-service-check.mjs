@@ -279,8 +279,139 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     await page.getByText("Sharpening access required.").waitFor();
     assert.equal(await button("Export CSV").count(), 0);
     assert.equal(await page.locator("table").count(), 0);
+    dashboard.enabledModules = fixture.enabledModules;
+    await checkStock({
+      page,
+      origin,
+      dashboard,
+      by,
+      button,
+      writes,
+      closeTask,
+    });
+    await checkLabels(page, origin, by, button);
     assert.deepEqual(failures, []);
   } finally {
     await page.close();
   }
+}
+async function checkStock({
+  page,
+  origin,
+  dashboard,
+  by,
+  button,
+  writes,
+  closeTask,
+}) {
+  const [empty, low] = dashboard.hollows.filter((ring) => ring.enabled);
+  empty.cycles_used = empty.cycle_capacity;
+  low.cycles_used = low.cycle_capacity - 7;
+  dashboard.ringHistory = [
+    {
+      hollow_id: low.id,
+      ring_uses: 32,
+      cycles_used: 316,
+      cycle_capacity: 320,
+      replaced_at: Date.UTC(2028, 3, 7, 11),
+    },
+  ];
+  const before = writes.length;
+  await page.goto(`${origin}/hollows?guild=${north}`);
+  const history = button("Ring history");
+  await history.press("Enter");
+  const log = by("dialog", "Ring history");
+  await log.getByText("316 / 320").waitFor();
+  await page.keyboard.press("Escape");
+  await history.and(page.locator(":focus")).waitFor();
+  await closeTask();
+  const rows = by("list", "Rings").getByRole("listitem");
+  await rows.first().getByText("Empty").waitFor();
+  await rows
+    .first()
+    .getByRole("button", { name: /ring details/ })
+    .tap();
+  const details = by("dialog", "Ring details");
+  await details.getByText(`0 of ${empty.cycle_capacity}`).waitFor();
+  await button("Replace ring", details).tap();
+  const replace = by("dialog", "Replace this ring?");
+  await button("Keep ring", replace).tap();
+  await closeTask();
+  assert.equal(writes.length, before);
+  await button(`${low.label} actions`).tap();
+  await by("menuitem", "Replace ring").tap();
+  await replace.getByText("Cycles discarded").waitFor();
+  await replace.getByText("7", { exact: true }).waitFor();
+  await button("Replace ring", replace).tap();
+  await closeTask();
+  assert.equal(writes.length, before + 1);
+  const replacement = writes.at(-1);
+  assert.equal(replacement.action, "replace-ring");
+  assert.equal(replacement.hollow, low.id);
+  assert.equal(replacement.generation, low.generation);
+  assert.equal(replacement.equipmentEpoch, dashboard.equipment.epoch);
+
+  dashboard.requests = Array.from({ length: 200 }, (_, index) => ({
+    ...dashboard.requests[index % 2 ? 0 : 2],
+    user_id: String(100000000000000000n + BigInt(index)),
+    name: `Player ${index + 1}`,
+  }));
+  await page.goto(`${origin}/requests?guild=${north}`);
+  await page.getByText("Latest 200 requests").waitFor();
+  const search = by("searchbox", "Find request");
+  await search.fill("Player 153");
+  await page.getByText("1 request", { exact: true }).waitFor();
+  await page.getByText("Of the latest 200").waitFor();
+  await search.fill("No such name");
+  await page.getByText("No matching requests.").waitFor();
+  await button("Clear filter").tap();
+  await page.getByText("Latest 200 requests").waitFor();
+  assert.equal(await search.inputValue(), "");
+  assert.equal(writes.length, before + 1);
+}
+
+async function checkLabels(page, origin, by, button) {
+  const now = Date.now();
+  const inventory = Array.from({ length: 101 }, (_, index) => ({
+    code: String(100000000000 + index),
+    label: "Game skates",
+    batch_id: "spring",
+    created_at: now,
+    player_name: null,
+    player_number: null,
+    revoked_at: null,
+    profile_id: null,
+  }));
+  await page.route(`${origin}/api/labels**`, (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    const start = Number(q.get("offset"));
+    const labels = inventory.filter((row) =>
+      row.code.includes(q.get("q") || ""),
+    );
+    return route.fulfill({
+      json: {
+        csrf: "fixture-csrf",
+        timeZone: "Pacific/Chatham",
+        labels: labels.slice(start, start + 100),
+        batches: [
+          { batch_id: "spring", created_at: now, count: inventory.length },
+        ],
+        total: labels.length,
+      },
+    });
+  });
+  await page.goto(`${origin}/labels?guild=${north}`);
+  await page.getByText("1–100 of 101").waitFor();
+  assert.equal(await button("Print batch").count(), 0);
+  await by("link", "Next").tap();
+  await by("link", inventory[100].code).waitFor();
+  await page.getByText("101 of 101").waitFor();
+  await by("link", "Previous").tap();
+  await by("link", inventory[0].code).waitFor();
+  const search = by("searchbox", "Code or player");
+  await search.fill("no such code");
+  await page.getByText("No matching labels.").waitFor();
+  await button("Clear filters").tap();
+  await page.getByText("1–100 of 101").waitFor();
+  assert.equal(await search.inputValue(), "");
 }

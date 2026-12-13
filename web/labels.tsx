@@ -14,17 +14,18 @@ import {
   useRef,
   useState,
 } from "react";
+import { clock } from "../src/core/game-clock";
 import type { Profile } from "../src/profiles";
+import { DEFAULT_TIMEZONE } from "../src/zones";
 import { useWorkDialog } from "./apps/sharpening/dialog";
 import { LabelWorkspace } from "./apps/sharpening/label-editor";
 import { batchStickers, usePrint } from "./apps/sharpening/label-print";
 import { JerseyDisc } from "./brand";
 import { get, type LabelInventory, profileQuery, workspaceKey } from "./client";
-import { QueryContent } from "./dashboard";
-import { FilterBar, ListRow, PageActions, RowList } from "./list";
+import { QueryContent, QueryFailure } from "./dashboard";
+import { FilterBar, ListRow, RowList } from "./list";
 import { Identity } from "./player";
 import { grindPaths } from "./routes";
-import { RowMenuItem } from "./row-menu";
 import { WorkStyles } from "./sharpening";
 import { plural } from "./team-badges";
 import {
@@ -51,14 +52,13 @@ declare module "@tanstack/react-router" {
   }
 }
 
-function batchDate(ms: number, timeZone?: string) {
-  return new Intl.DateTimeFormat("en-US", {
+function batchDate(ms: number, timeZone = DEFAULT_TIMEZONE) {
+  const date = new Intl.DateTimeFormat("en-US", {
     timeZone,
     month: "short",
     day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
   }).format(ms);
+  return `${date}, ${clock(ms / 1000, timeZone)}`;
 }
 
 export function Labels() {
@@ -114,6 +114,13 @@ function LabelInventoryPage({ guild }: { guild: string }) {
           />
         )}
       </Modal>
+    );
+  if (inventory.error)
+    return (
+      <QueryFailure
+        error={inventory.error}
+        retry={() => void inventory.refetch()}
+      />
     );
   return (
     <QueryContent query={inventory}>
@@ -218,7 +225,7 @@ function LabelList({
           batch: result.batchId,
           id: search.id,
         }),
-        replace: grind,
+        replace: true,
       });
       toast("Label batch created.");
     } catch {
@@ -232,7 +239,8 @@ function LabelList({
   };
   const create = (
     <Button
-      data-tour="grind-new-batch"
+      data-tour={grind ? "grind-new-batch" : "office-new-batch"}
+      aria-haspopup="dialog"
       variant="primary"
       disabled={sheet.printing}
       onClick={() => {
@@ -246,30 +254,21 @@ function LabelList({
   const empty = !reading && !data.labels.length && !filtering && !offset;
   const List = !reading && data.labels.length > 1 ? Panel : "div";
   const first = data.labels.find((label) => !label.revoked_at);
+  const knownBatch = data.batches.some((item) => item.batch_id === batch);
+  const canPrint = batch && (first || (knownBatch && (query || search.state)));
   const recent = data.batches.slice(0, 5);
   const batches = grind && recent.length > 1;
   return (
     <>
       <WorkStyles />
-      <PageHeading title="Labels">
-        <PageActions primary={grind && empty ? undefined : create}>
-          {!grind && (
-            <RowMenuItem
-              disabled={!batch || sheet.printing}
-              onClick={printBatch}
-            >
-              Print batch
-            </RowMenuItem>
-          )}
-        </PageActions>
-      </PageHeading>
+      <PageHeading title="Labels">{!empty && create}</PageHeading>
       <div className={batches ? "grind-labels" : "stack"}>
         <section className="stack label-inventory" aria-label="Label inventory">
           {initialPlayer && <Identity profile={initialPlayer} />}
           {!empty && (
             <FilterBar
               search={{
-                placeholder: grind ? "Code or player" : "Search code or player",
+                placeholder: "Code or player",
                 value: needle,
                 onChange: setNeedle,
               }}
@@ -290,22 +289,27 @@ function LabelList({
                   value: batch || "",
                   onChange: (value) => filter({ batch: value || undefined }),
                   empty: "All batches",
-                  options: data.batches.map((value) => ({
-                    value: value.batch_id,
-                    label: `${value.count} · ${batchDate(value.created_at, data.timeZone)}`,
-                  })),
+                  options: [
+                    ...(batch && !knownBatch
+                      ? [{ value: batch, label: "Selected batch" }]
+                      : []),
+                    ...data.batches.map((value) => ({
+                      value: value.batch_id,
+                      label: `${value.count} · ${batchDate(value.created_at, data.timeZone)}`,
+                    })),
+                  ],
                 },
               ]}
             />
           )}
-          {grind && filtering && !!(data.labels.length || batch) && (
-            <div className="spread">
+          {filtering && !!(data.labels.length || batch) && (
+            <div className="spread label-filters">
               <Button variant="quiet" onClick={clear}>
                 Clear filters
               </Button>
-              {batch && (
+              {canPrint && (
                 <Button
-                  data-tour="grind-print-batch"
+                  data-tour={grind ? "grind-print-batch" : "office-print-batch"}
                   disabled={sheet.printing || reading}
                   onClick={printBatch}
                 >
@@ -322,8 +326,8 @@ function LabelList({
               <Empty
                 action={
                   empty ? (
-                    grind && create
-                  ) : filtering && !(grind && batch) ? (
+                    create
+                  ) : filtering && !batch ? (
                     <Button onClick={clear}>Clear filters</Button>
                   ) : undefined
                 }
@@ -414,6 +418,12 @@ function LabelList({
                   Previous
                 </Link>
               )}
+              {data.labels.length > 0 && (
+                <span>
+                  {data.labels.length > 1 && `${offset + 1}–`}
+                  {offset + data.labels.length} of {data.total}
+                </span>
+              )}
               {offset + 100 < data.total && (
                 <Link
                   className="button button--secondary"
@@ -463,14 +473,25 @@ function LabelList({
           onClose={() => show()}
           busy={write.isPending}
           footer={
-            <Button
-              type="submit"
-              form="batch-form"
-              variant="primary"
-              disabled={write.isPending}
-            >
-              {grind ? "Create labels" : "Create batch"}
-            </Button>
+            <>
+              {!grind && (
+                <Button
+                  variant="quiet"
+                  disabled={write.isPending}
+                  onClick={() => show()}
+                >
+                  Cancel
+                </Button>
+              )}
+              <Button
+                type="submit"
+                form="batch-form"
+                variant="primary"
+                disabled={write.isPending}
+              >
+                {grind ? "Create labels" : "Create batch"}
+              </Button>
+            </>
           }
         >
           <Form
@@ -478,7 +499,7 @@ function LabelList({
             className="stack"
             onSubmit={(e) => void createBatch(e)}
           >
-            <Field label="Labels">
+            <Field label="Labels" suffix="of 200">
               <input
                 type="number"
                 inputMode="numeric"

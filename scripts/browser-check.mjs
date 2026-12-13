@@ -979,7 +979,10 @@ try {
     await screenshot("requests");
     const yuki = page.getByRole("listitem").filter({ hasText: "Yuki" });
     const stockBefore = structuredClone(hollows);
-    const fulfilled = yuki.getByRole("button", { name: "Mark fulfilled" });
+    const fulfilled = yuki.getByRole("button", {
+      name: "Fulfill",
+      exact: true,
+    });
     await fulfilled.click();
     const decision = page.getByRole("dialog", { name: "Mark fulfilled?" });
     await decision

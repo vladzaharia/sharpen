@@ -4750,7 +4750,7 @@ try {
     await screenshot("labels");
     await page.getByRole("combobox", { name: "Status", exact: true }).click();
     await page.getByRole("option", { name: "Assigned", exact: true }).click();
-    const labelSearch = page.getByPlaceholder("Search code or player");
+    const labelSearch = page.getByPlaceholder("Code or player");
     await labelSearch.fill("Alex");
     await page.waitForURL(
       (url) =>
@@ -4761,10 +4761,7 @@ try {
     assert.equal(await codeLink(labels[1].code).count(), 0);
     // The chosen batch also has an unassigned label and a revoked one.
     await page
-      .getByRole("button", { name: "More actions", exact: true })
-      .click();
-    await page
-      .getByRole("menuitem", { name: "Print batch", exact: true })
+      .getByRole("button", { name: "Print batch", exact: true })
       .click();
     await page.waitForFunction(() => window.printedJobs.length === 1);
     assert.deepEqual(
