@@ -1,179 +1,189 @@
-// Captain shots for entering a result, removing a hand-added player and Sync now.
-import { people, roster } from "./cast.mjs";
+// Calendar, game details, team announcements, linked gatherings, score and tour.
+import { calendarIcePayload } from "../player-checks/fixture.mjs";
+import { guildId, pinned, wanted } from "./common.mjs";
 import {
-  capture,
-  guildId,
-  origin,
-  pinned,
-  pinnedMs,
-  sizes,
-} from "./common.mjs";
-import { shared } from "./gameday.mjs";
+  announcementText,
+  button,
+  dialog,
+  finished,
+  people,
+  scene,
+  sheet,
+} from "./gameday.mjs";
 
-const viewer = { discordId: "d1", personId: "p1" };
+async function calendar({ api, server, go, page }) {
+  await api("player/ice", (query) => ({
+    guildId,
+    viewer: server.viewer,
+    csrf: server.csrf,
+    ...calendarIcePayload({
+      now: pinned,
+      from: query.get("from"),
+      to: query.get("to"),
+      picks: { "drop-in-2026-12-18": "skater" },
+    }),
+  }));
+  await go("/team/calendar");
+  await page.locator('.calendar-events[aria-busy="false"]').waitFor();
+  await page.locator('[data-calendar-key="ice-drop-in-2026-12-18"]').waitFor();
+}
 
 export async function run(kinds) {
-  const { h, setKind, team, northshore } = shared;
-  for (const kind of kinds) {
-    if (kind !== "phone") continue;
-    setKind(kind);
-    const size = [kind, sizes[kind].width, sizes[kind].height];
-    const open = async (setup) => {
-      const t = await h.open(size, (s) => {
-        s.teams = [team];
-        s.games = shared.games();
-        s.viewer = viewer;
-        setup?.(s);
+  const phone = kinds.filter((kind) => kind === "phone");
+  await scene(
+    kinds,
+    ["calendar", "add-game", "sync-now"],
+    (s, g) => {
+      const startsAt = g.startsAt + 3 * 86400 - 2 * 3600;
+      s.games.push({
+        ...s.games[1],
+        id: "practice",
+        date: "2026-12-20",
+        time: "19:30",
+        opponent: "",
+        kind: "practice",
+        source: "manual",
+        startsAt,
+        endsAt: startsAt + 75 * 60,
       });
-      await t.context.clock.install({ time: pinnedMs });
-      await t.page.route(`${origin}/api/profile`, (route) =>
-        route.fulfill({
-          json: {
-            csrf: "csrf",
-            guildId,
-            operator: false,
-            settings: false,
-            enabledModules: ["team", "sharpening"],
-            server: { id: guildId, name: "Owls Hockey" },
-            profile: { discord_id: "d1", name: "Kim", display_name: "Kim" },
-            equipment: { epoch: 0, cyclesPerBlade: 4 },
-            events: [],
-            teams: [],
-            hollows: [],
-          },
-        }),
-      );
-      return t;
-    };
-    const shot = (t, name, options) =>
-      capture(t.page, `captain-${name}-${kind}`, options);
-    const wait = (t) => t.page.waitForTimeout(1200);
-
-    // Enter result: the game has started and the league has not reported a score.
-    {
-      const t = await open((s) => {
-        s.games = [
-          northshore({
-            status: "final",
-            result: null,
-            rollCall: { by: "Kim", at: pinned + 1800 },
-          }),
-        ];
-        for (const p of people)
-          s.attendance.set(p.id, {
-            personId: p.id,
-            status: "here",
-            source: "app",
-            by: "Kim",
-            byId: "d1",
-            at: pinned - 3 * 3600,
-            deviceAt: null,
-            sheetPlayed: null,
-            disagreement: null,
-            version: 1,
-          });
-      });
-      await t.context.clock.setFixedTime(pinnedMs + 3 * 3600_000);
-      await t.page.goto(`${h.url("/g1")}&tab=after`);
-      await t.page
-        .getByRole("button", { name: "Enter result", exact: true })
-        .click();
-      await t.page.getByRole("dialog", { name: "Enter result" }).waitFor();
-      const sheet = t.page.getByRole("dialog", { name: "Enter result" });
-      await sheet.getByLabel("Ice Owls").fill("5");
-      await sheet.getByLabel("Northshore").fill("3");
-      await t.page.getByRole("heading", { name: "Enter result" }).click();
-      await wait(t);
-      await shot(t, "result", {
-        clip: { x: 0, y: 0, width: 390, height: 777 },
-      });
-      await t.context.close();
-    }
-    // Remove from team: a hand-added player, Moe.
-    {
-      const t = await open();
-      const list = roster.map(([id, name, number, positions, rank]) => ({
-        personId: id,
-        name,
-        number,
-        rank,
-        positions: [positions[0]],
-        hasContact: id !== "p10",
-        suspended: false,
-        removable: id === "p3",
-      }));
-      const kinds2 = { C: "skater", W: "skater", D: "skater", G: "goalie" };
-      await t.page.route(`${origin}/api/gameday/players**`, (route) =>
-        route.fulfill({
-          json: {
-            team: {
-              id: "t1",
-              name: "Ice Owls",
-              logo: "/team-logos/ice-owls.png",
-            },
-            teams: [],
-            count: list.length,
-            groups: ["C", "W", "D", "G"].map((position) => ({
-              kind: kinds2[position],
-              position,
-              players: list.filter((x) => x.positions[0] === position),
-            })),
-            viewer,
-            csrf: "csrf",
-            timeZone: "America/Los_Angeles",
-          },
-        }),
-      );
-      await t.page.goto(h.url("/team/players"));
-      await t.page
-        .getByRole("heading", { name: /Ice Owls/, level: 2 })
-        .waitFor();
-      await t.page.getByRole("button", { name: /Moe/ }).click();
-      await t.page
-        .getByRole("button", { name: "Remove from team", exact: true })
-        .click();
-      await t.page
-        .getByRole("alertdialog", { name: "Remove Moe from the team?" })
-        .or(t.page.getByRole("dialog", { name: "Remove Moe from the team?" }))
-        .waitFor();
-      await wait(t);
-      await shot(t, "remove-player", {
-        clip: { x: 0, y: 0, width: 390, height: 777 },
-      });
-      await t.context.close();
-    }
-    // Sync now: the Games panel on Home.
-    {
-      const t = await open((s) => {
-        s.games = shared.games().slice(1);
-        s.leagueLinked = true;
-      });
-      await t.page.goto(h.url());
-      const panel = t.page.locator(".gd-games-panel");
-      const menu = panel.getByRole("button", { name: "More games actions" });
-      await menu.waitFor();
-      await wait(t);
-      await panel.evaluate((el) => el.scrollIntoView({ block: "start" }));
-      await t.page.evaluate(() => window.scrollBy(0, -140));
-      await menu.click();
-      await t.page.getByRole("menuitem", { name: "Sync now" }).waitFor();
-      await t.page.getByRole("menuitem", { name: "Add event" }).waitFor();
-      await shot(t, "sync-now");
-      await t.context.close();
-    }
-    // Tour: the first step on a first visit.
-    {
-      const t = await open((s) => {
-        s.tours = { progress: {}, available: ["gameday-captain"], saved: [] };
-      });
-      await shared.serveDuties(t);
-      await t.page.goto(h.url());
-      const coach = t.page.locator(".coach");
+    },
+    async ({ page, go, api, shot, kind, server }) => {
+      await calendar({ api, server, go, page });
+      await shot("calendar");
+      await button(page, "Add").click();
+      const add = dialog(page, "Add");
+      await button(add, "Sync now").waitFor();
+      if (kind === "phone") await shot("sync-now");
+      await button(add, "Add game").click();
+      const form = dialog(page, "Add game");
+      if (kind === "desktop") {
+        await button(form, "Practice").click();
+        await form.getByLabel("Date").fill("2026-12-20");
+        await form.getByLabel("Time").fill("19:30");
+        await form.getByLabel("Rink").fill("Kirkland, Rink 1");
+      } else {
+        await form.getByLabel("Team name").fill("Lakers");
+        await form.getByLabel("Date").fill("2027-01-14");
+        await form.getByLabel("Time").fill("21:30");
+        await form.getByLabel("Rink").fill("Snoqualmie");
+      }
+      await form.getByRole("heading").click();
+      await shot("add-game", sheet);
+    },
+  );
+  await scene(
+    kinds,
+    ["details", "event-replies"],
+    (_, g) => {
+      g.note = "Check in at the desk.";
+    },
+    async ({ page, go, shot, kind }) => {
+      await go("/g1", "game");
+      await page.locator(".gd-information").waitFor();
+      await page.locator(".gd-linked-events .calendar-visitor").waitFor();
+      await shot("details");
+      if (kind === "phone" && wanted("captain-event-replies-phone")) {
+        await page.getByRole("button", { name: /5 players in/ }).click();
+        await dialog(page, "Event replies")
+          .getByText("5 in · 1 maybe · 1 out")
+          .waitFor();
+        await shot("event-replies", sheet);
+      }
+    },
+    "America/New_York",
+  );
+  await scene(
+    phone,
+    ["announcement"],
+    (s, g) => {
+      g.announcements = [];
+      const nik = people.find((p) => p.name === "Nik");
+      s.viewer = { personId: nik.id, discordId: nik.discordId };
+    },
+    async ({ page, go, shot }) => {
+      await go();
+      await button(page, "Add announcement").click();
+      const add = dialog(page, "Add announcement");
+      await add
+        .getByLabel("Visible to Ice Owls members")
+        .fill(announcementText);
+      await button(add, "Post").waitFor();
+      await shot("announcement", sheet);
+    },
+  );
+  await scene(
+    kinds,
+    ["add-event"],
+    (_, g) => {
+      g.events = [];
+    },
+    async ({ api, server, page, go, shot, kind }) => {
+      if (kind === "desktop") {
+        await calendar({ api, server, go, page });
+        await button(page, "Add").click();
+        await button(dialog(page, "Add"), "Add event").click();
+        const event = dialog(page, "Add event");
+        await event.getByLabel("Title", { exact: true }).fill("Team breakfast");
+        await event.getByLabel("Place").fill("Kirkland Café");
+        await event.getByLabel("Date", { exact: true }).fill("2026-12-19");
+        await event.getByLabel("Start · PT").fill("09:00");
+        await event.getByLabel("End date").fill("2026-12-19");
+        await event.getByLabel("End · PT").fill("10:30");
+        await event.getByRole("heading").click();
+        await shot("add-event", sheet);
+        return;
+      }
+      await go("/g1", "game");
+      await button(page.locator(".gd-linked-events"), "Add event").click();
+      await button(dialog(page, "Add to game"), "New event").click();
+      const form = dialog(page, "Add event");
+      await form
+        .getByLabel("Title · Ice Owls members")
+        .fill("Post-game drinks");
+      await form.getByLabel("Place").fill("Kirkland Taproom");
+      await form.getByLabel("Start · PT").fill("23:15");
+      await form.getByLabel("End date").fill("2026-12-18");
+      await form.getByLabel("End · PT").fill("00:15");
+      await form
+        .getByLabel("Game", { exact: true })
+        .locator('option[value="g1"]')
+        .waitFor({ state: "attached" });
+      await form.getByRole("heading").click();
+      await shot("add-event", sheet);
+    },
+  );
+  await scene(
+    phone,
+    ["result"],
+    (s, g) => {
+      finished(s, g);
+      g.status = "scheduled";
+      g.result = null;
+    },
+    async ({ page, go, shot }) => {
+      await go("/g1", "after");
+      await button(page, "Enter result").click();
+      const form = dialog(page, "Enter result");
+      await form.getByLabel("Ice Owls").fill("5");
+      await form.getByLabel("Northshore").fill("3");
+      await form.getByRole("heading", { name: "Enter result" }).click();
+      await shot("result", sheet);
+    },
+  );
+  await scene(
+    phone,
+    ["tour"],
+    (s, g) => {
+      s.tours.progress = {};
+      g.events = [];
+      g.announcements = [];
+    },
+    async ({ page, go, shot }) => {
+      await go();
+      const coach = page.locator(".coach");
       await coach.getByText("1 of 7", { exact: true }).waitFor();
-      await coach.getByRole("button", { name: "Next", exact: true }).waitFor();
-      await wait(t);
-      await shot(t, "tour");
-      await t.context.close();
-    }
-  }
+      await button(coach, "Next").waitFor();
+      await shot("tour");
+    },
+  );
 }

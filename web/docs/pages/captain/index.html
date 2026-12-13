@@ -1,51 +1,56 @@
 <!--
 title: Run game day
-description: What Captains and Alternates do for each game, in Rally and in Discord.
+description: Open Rally for your team, check the game clock and plan the handoff from lineup to roll call and wrap-up.
 group: captain
 order: 0
 scene: bench
 -->
-<p>A Captain and an Alternate can do exactly the same things for their team. The two ranks differ only in name, so this guide says "Captain" for both. You work in <a href="/docs/captain/game-day">Rally</a> and in Discord. Nothing in this guide needs the dashboard. A manager can also open a team's Rally from the Teams page of the dashboard.</p>
-
-<h2>Get the rank</h2>
-<p>A manager gives the rank on the dashboard. It comes from the <strong>Captains</strong> or <strong>Alternates</strong> role together with the team's own role, or from a manager setting it for one player on the team's page. See <a href="/docs/admin">the administration guide</a>. If Rally does not list your team, ask a manager.</p>
+<p>An Alternate can make the same game changes as a Captain. Use <a href="/docs/captain/game-day">Rally</a> at the rink or <a href="/docs/captain/discord">Manage game in Discord</a> from the team’s channel.</p>
 
 <h2>Open Rally</h2>
 <ol class="steps">
-<li><h3>Sign in</h3><p><a href="{{signin}}">Sign in with Discord</a> and choose Rally if asked.</p></li>
-<li><h3>Pick the team</h3><p>With more than one team, choose one first. Rally opens on that team's Home.</p></li>
-<li><h3>Or use the link in Discord</h3><p>The <strong>Rally</strong> button on a Captain message opens that exact game.</p></li>
+<li><h3 id="sign-in">Choose your server</h3><p><a href="{{signin}}">Sign in with Discord</a>. If you see <strong>My apps</strong>, choose the server and <strong>Rally</strong>.</p></li>
+<li><h3 id="pick-the-team">Check the team and the date</h3><p>Choose a team if you lead several. <strong>Game day</strong> opens the current game. Last night’s game can stay here for up to 18 hours after its start if attendance or an MVP still needs attention. Use <strong>Calendar</strong> to open another game.</p></li>
 </ol>
-<p>Rally can be added to a phone's home screen with its own icon. See <a href="/docs/start">Set up your server</a>.</p>
 <div class="pair">
-<figure class="shot phone"><img src="/docs/img/captain-home-phone.webp" alt="Rally Home on a phone with the next game, its three steps and the Open roll call button"></figure>
-<figure class="shot"><img src="/docs/img/captain-home-desktop.webp" alt="Rally Home on a desktop with the next game and the team's links"></figure>
+<figure class="shot phone"><img src="/docs/img/captain-home-phone.webp" alt="Ice Owls play Northshore at 9:30 PM. Game day shows the locker room, dark jersey, Roll call and Nik’s announcement about the west entrance."></figure>
+<figure class="shot"><img src="/docs/img/captain-home-desktop.webp" alt="Game day with the lineup beside Roll call. Six of twelve players are here with 42 minutes to go."></figure>
 </div>
+<p id="or-use-the-link-in-discord">A <strong>Rally</strong> link in a Discord alert opens that game directly. With no current game, check the upcoming and played lists. You can also <a href="/docs/start">add Rally to your home screen</a>.</p>
+<p>Open the Rally mark in the header to switch servers or choose <strong>Theme</strong>. Preview <strong>App color</strong>, <strong>Team color</strong>, <strong>Lime</strong> or <strong>Teal</strong>, then choose <strong>Done</strong> to save.</p>
 
-<h2>Take the tour</h2>
-<p>The first time Rally's Home shows a game, a short tour walks you through it. To take it again, choose <strong>Tour</strong> in the header of Home. See <a href="/docs/captain/game-day#tour">the Rally guide</a>.</p>
+<h2>Get the rank</h2>
+<p>Missing a team? Ask a manager to check both your team role and the <strong>Captains</strong> or <strong>Alternates</strong> role. A manager can also assign your rank for just that team.</p>
+<p>Managers and administrators without a rank can open <strong>Front Office → Teams</strong>, then choose <strong>Rally</strong> in an active team’s menu. This route gives access to that team without adding a Rally tile to My apps or leadership controls in Discord.</p>
 
-<h2>The week at a glance</h2>
-<p>Most of it happens by itself. A manager sets the team's timings, and the card, the nudge and the game-day message follow them.</p>
+<h2 id="take-the-tour">Take the tour</h2>
+<p>When Game day has an active game, choose <strong>Tour</strong> in the header. The <a href="/docs/captain/game-day#tour">seven steps</a> take you from the first replies to the result.</p>
+
+<h2 id="the-week-at-a-glance">Follow the game clock</h2>
 <table>
-<caption>From the card to the result</caption>
-<thead><tr><th>When</th><th>What happens</th><th>Your part</th></tr></thead>
+<caption>What to do before, during and after a game</caption>
+<thead><tr><th>When</th><th>What to do</th></tr></thead>
 <tbody>
-<tr><td>Days before, set by the team</td><td>The Who's in card goes up.</td><td>Nothing. Answer for anyone who asks.</td></tr>
-<tr><td>Before the game, if the team has it on</td><td>Players with no reply get one nudge.</td><td>Send one yourself in Discord or on Home.</td></tr>
-<tr><td>Noon on game day, or 3 hours before if the team chose that or the game starts before 1 pm</td><td>The game-day message goes out and a draft lineup is built.</td><td>Check the lineup and <a href="/docs/captain/lineups">publish it</a>.</td></tr>
-<tr><td>Any time before the start</td><td>Answers move. Alerts arrive for a goalie out, too few players or a late out.</td><td><a href="/docs/captain/subs">Find a sub</a> or <a href="/docs/captain/discord">answer the alert</a>.</td></tr>
-<tr><td>90 minutes before the start</td><td>Rally moves to Roll call.</td><td><a href="/docs/captain/game-day">Mark who is here</a>.</td></tr>
-<tr><td>After the game</td><td>Rally moves to Wrap-up.</td><td>Confirm attendance, choose the MVP and add penalties.</td></tr>
-<tr><td>Up to 3 hours after the game is final</td><td>The result is posted to the team's channel.</td><td>Enter the result in Rally or Discord if the league has not.</td></tr>
+<tr><td>Once the game is on the calendar</td><td>Check <a href="/docs/captain/game-day#game-details">Game details</a>. Post an announcement, plan a gathering or ask for a sub. When the team’s <strong>Who’s in</strong> card goes up, watch the replies.</td></tr>
+<tr><td>18 hours before</td><td>Rally opens lineup changes and attendance. <a href="/docs/captain/lineups">Check the draft</a> or build one early.</td></tr>
+<tr><td>90 minutes before</td><td>Rally switches to <a href="/docs/captain/game-day#roll-call">Roll call</a>. Check the lineup above it before marking arrivals.</td></tr>
+<tr><td>30 minutes before</td><td><a href="/docs/captain/subs#find-sub">Sub requests</a> close. Place anyone who accepted and publish changes before the start.</td></tr>
+<tr><td>At the start</td><td>Lineup changes close. You can still mark attendance and <a href="/docs/captain/game-day#enter-the-result">enter a score</a>.</td></tr>
+<tr><td>At the scheduled end</td><td>Open <a href="/docs/captain/game-day#wrap-up">Wrap-up</a> to confirm attendance, choose the MVP and record penalties.</td></tr>
 </tbody>
 </table>
-<div class="note"><p>Rally opens a game for changes 18 hours before the start. Before that it answers "Roll call opens on game day."</p></div>
 
-<h2>In this guide</h2>
+<h2>When messages go out</h2>
 <dl class="defs">
-<div><dt><a href="/docs/captain/game-day">Rally</a></dt><dd>Home, the tour, the three steps of a game, players, suspensions, duties and alerts.</dd></div>
-<div><dt><a href="/docs/captain/lineups">Lineups</a></dt><dd>Lines, goalies, locks and publishing.</dd></div>
-<div><dt><a href="/docs/captain/subs">Subs, waitlist and duties</a></dt><dd>Asking for a sub and who gets asked.</dd></div>
-<div><dt><a href="/docs/captain/discord">Manage game in Discord</a></dt><dd>The panel, every alert and the result.</dd></div>
+<div><dt>Nudge</dt><dd>Players with no reply or a <strong>Maybe</strong> can get one nudge per start time. Sending one yourself counts toward the same limit as the team’s automatic nudge.</dd></div>
+<div><dt>Game day</dt><dd>Teams can choose noon or three hours before the game. Games before 1 PM always use three hours. The draft follows that message, or starts three hours before play if the message is off.</dd></div>
+<div><dt>Result</dt><dd>After the game goes final, the channel post can wait up to three hours for the first attempt to get the league sheet. Quiet hours can delay the post further.</dd></div>
 </dl>
+<p>A manager sets the team’s schedule and quiet hours. Quiet hours can shift the nudge and game-day message too.</p>
+
+<h2 id="in-this-guide">Find a task</h2>
+<ul>
+<li><a href="/docs/captain/game-day#announcements">Post directions for the team</a> or <a href="/docs/captain/game-day#team-events">plan a gathering</a>.</li>
+<li><a href="/docs/captain/lineups#move-players">Swap players</a> or <a href="/docs/captain/subs#place-the-sub">place a guest in goal</a>.</li>
+<li><a href="/docs/captain/game-day#alerts">Handle an alert in Rally</a> or <a href="/docs/captain/discord#captain-alerts">respond in the Captains thread</a>.</li>
+</ul>

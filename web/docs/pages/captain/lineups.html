@@ -1,53 +1,59 @@
 <!--
 title: Lineups
-description: How the draft lineup is made, how to move players, publish it and change it afterwards.
+description: Build a shared draft, move players on the rink, check eligibility and publish the lineup before puck drop.
 group: captain
 order: 2
 -->
-<h2>The draft</h2>
-<p>Sharpen builds a draft lineup from the answers. It is made with the game-day message, at noon on game day or 3 hours before a game that starts before 1 pm. With the game-day message off it is made 3 hours before the start. Only you see the draft until you publish it.</p>
-<p>The header reads <strong>In 12 · Draft</strong>, and "In 12 · Draft · 2 issues" when players are flagged. After publishing it reads <strong>Published</strong> with the time and how many changes are not out yet.</p>
+<p>Captains and Alternates work on the same draft. Players see the published lineup. If you change it, choose <strong>Update lineup</strong> before the game starts.</p>
 
-<h2>Choose how it is built</h2>
-<p>At the top of the Lineup step a switch labelled <strong>Hone</strong> picks the method for the whole team.</p>
+<h2>Read the rink</h2>
+<p>On <strong>Game day</strong>, look above Roll call on a phone or beside it on a larger screen. Choose <strong>Line 1</strong> or <strong>Line 2</strong> to see who plays together. Select a jersey to open that player or an empty spot to fill it.</p>
+<figure class="shot phone"><img src="/docs/img/captain-rink-phone.webp" alt="Published Line 1 with Kim at center, Sam and Moe on the wings, Nik and Ola on defense and Dee in goal. Full lineup opens all ten skaters."></figure>
+<p>Choose <strong>Open lineup</strong> early or <strong>Full lineup</strong> during roll call. From <strong>Game details</strong>, use <strong>Full lineup</strong> to see any changes waiting to go out.</p>
+
+<h2>The draft</h2>
+<p>Rally builds the first draft with the team’s <a href="/docs/captain#when-messages-go-out">game-day message</a>, or three hours before the game if that message is off. To start earlier, choose <strong>Build lineup</strong> up to 18 hours before the game.</p>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/captain-draft-phone.webp" alt="A draft with 12 In, one No reply and no open spots. Publish lineup is at the bottom."></figure>
+<figure class="shot"><img src="/docs/img/captain-lineup-desktop.webp" alt="The draft lists Dee in goal and Sam on Line 1 beside the rink. Choose a line to see the players in position."></figure>
+</div>
+
+<h3>Choose how it is built</h3>
+<p>Once you have a lineup, choose <strong>Hone</strong> or <strong>Traditional</strong> above the replies.</p>
 <dl class="defs">
-<div id="hone"><dt>Hone</dt><dd>Learns from previous games, and league records when the team has a league.</dd></div>
+<div id="hone"><dt>Hone</dt><dd>Learns from previous games and league records.</dd></div>
 <div id="traditional"><dt>Traditional</dt><dd>Puts the strongest line first.</dd></div>
 </dl>
-<p>Switching rebuilds this game's draft and keeps the moves you locked. On a published lineup the rebuild waits as changes for <strong>Update lineup</strong>. Once the game has started or closed the switch is held: "The method can't change for this game." A manager can also change <strong>Lineup method</strong> on the team's page of the dashboard. Switch again too soon after a change and you see "Your last change is still being saved." Wait a moment and try again.</p>
+<p>Switching sets the method for the team. It rebuilds this game and keeps locked spots. Other drafts use the new method the next time they’re rebuilt. A manager can also set <strong>Lineup method</strong> for the team.</p>
 
 <h2>Move players</h2>
 <ol class="steps">
-<li><h3>Tap a player or a seat</h3><p>A sheet opens with the jersey number, the answer and <strong>Slot</strong>.</p></li>
-<li><h3>Pick the slot</h3><p>Choose another line or pair, <strong>Spare</strong> or scratch. Choosing a taken seat swaps the two players.</p></li>
-<li><h3>Check the warning</h3><p>A player who is suspended or cannot play asks first. Use the anyway button (<strong>Publish anyway</strong>, <strong>In anyway</strong>) only when you mean it.</p></li>
+<li><h3 id="tap-a-player-or-a-seat">Check who can play</h3><p>Use <strong>In</strong>, <strong>No reply</strong> or <strong>Out</strong> to filter replies. <strong>Find player</strong> searches the team. Open a player to answer <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> for them.</p></li>
+<li><h3 id="pick-the-slot">Choose a spot</h3><p>Open a player and change <strong>Slot</strong>. Choose another line or pair, or use a spare or scratch spot when available. Picking an occupied spot swaps the two players.</p></li>
+<li><h3>Fill a gap</h3><p><strong>Short</strong> shows open spots. Select one to move a player into it. You can also <a href="/docs/captain/subs#the-waitlist">move up a waiting player</a> or <a href="/docs/captain/subs#find-sub">ask for a sub</a>.</p></li>
 </ol>
-<div class="pair">
-<figure class="shot phone"><img src="/docs/img/captain-lineup-phone.webp" alt="The Lineup step on a phone with the method switch, the answer chips and the first line"></figure>
-<figure class="shot"><img src="/docs/img/captain-lineup-desktop.webp" alt="The Lineup step on a desktop with the answer chips and the goalie and first two lines"></figure>
-</div>
-<p>A move you make locks that slot. <strong>Rebuild</strong> keeps every lock and rearranges the rest, and you see "Lineup rebuilt". <strong>Rebuild</strong> is for a draft. A published lineup changes with <strong>Update lineup</strong>. A locked slot whose player left stays open and names them. When more players are in than the team allows, the lineup lists the extras with the suggested one to scratch.</p>
-<p>The answer chips <strong>In</strong>, <strong>Short</strong>, <strong>No reply</strong>, <strong>Out</strong>, <strong>Waitlist</strong> and <strong>Issues</strong> filter the list, and <strong>Maybe</strong> and <strong>No reply</strong> fold away below it. The search button, <strong>Find player</strong>, finds anyone on the team. You can also answer for a player here, with <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> on their sheet.</p>
-
-<p>Under a player's name you see what they told the team: <strong>Running late</strong> with the minutes, <strong>Leaves early</strong>, or both, and "Note:" with their note. A player on time shows nothing.</p>
-<figure class="shot phone"><img src="/docs/img/captain-lineup-notes-phone.webp" alt="A published lineup on a phone with Moe shown as 10 minutes late with the note Parking, and Jo on the spare line marked Running late"></figure>
-<p>Badges mark players who may not play: <strong>Suspended</strong> (with "2 of 3" when it runs more than one game), <strong>Suspended elsewhere</strong>, <strong>Likely suspension</strong> and <strong>Not on roster</strong>. <strong>Approved</strong> shows once a Captain cleared the player, with <strong>Approve</strong> and <strong>Remove approval</strong> in their sheet (see <a href="/docs/captain/game-day#approve-a-player">Approve a player</a>). <strong>Issues</strong> lists exactly these players.</p>
-<figure class="shot phone"><img src="/docs/img/captain-eligibility-phone.webp" alt="A draft lineup on a phone with the Issues chip open, listing Tay as Suspended 2 of 3 and Lu as Suspended 1 of 1, and the header In 12 · Draft · 2 issues"></figure>
+<p>Read timing and notes before moving a player. If Sam leaves early and Moe arrives late, another wing may need to cover both ends of the game.</p>
+<figure class="shot phone"><img src="/docs/img/captain-lineup-notes-phone.webp" alt="On Line 1, Sam plans to leave at 10:30. Moe reports a ten-minute delay and adds a note about parking."></figure>
+<p>Moving a player locks the spot. <strong>Options → Rebuild</strong> rearranges the rest of a draft. A locked spot can stay open and show the name of the player who left. If you have too many players, check the suggested scratch.</p>
 
 <h3>The waitlist chip</h3>
-<p><strong>Waitlist</strong> opens the players waiting, <strong>Skaters</strong> and <strong>Goalies</strong> each with a count. A row shows their place, such as 1st, their position and when they answered. <strong>Move in</strong> seats them now and sends the player a Moved up message, and <strong>Up</strong> and <strong>Down</strong> change their place. When the team is over its limit, <strong>Latest in</strong> lists the newest answers, each with <strong>To waitlist</strong>. Moving someone past the limit asks first with <strong>Move in anyway</strong>. With nobody waiting you see "Nobody is waiting" and the counts, such as "Skaters 8 of 10, goalies 1 of 2". The list refreshes while it is open. If someone else got there first it shows the list as it stands.</p>
-<figure class="shot phone"><img src="/docs/img/captain-waitlist-phone.webp" alt="The Waitlist chip open on a phone with Skaters 3: Lu 1st, Jo 2nd and Tay 3rd, each with Move in, Up and Down"></figure>
+<p>Choose <strong>Waitlist</strong> to see who’s waiting for a skater or goalie spot. Check the order before using <a href="/docs/captain/subs#the-waitlist">Move in</a>.</p>
+
+<h2 id="check-the-warning">Check eligibility</h2>
+<p>Choose <strong>Issues</strong> and open each flagged player. <strong>Suspended · 2 of 3</strong> means this game is the second one Tay owes. Check <a href="/docs/captain/game-day#suspensions">Suspensions</a> for games served. Check <strong>Suspended elsewhere</strong> and <strong>Likely suspension</strong> with the league.</p>
+<figure class="shot phone"><img src="/docs/img/captain-eligibility-phone.webp" alt="Issues lists Tay on Line 2 serving game two of three and Lu on Pair 2 serving a one-game suspension."></figure>
+<p><strong>Not on roster</strong> flags a missing league entry. You can <a href="/docs/captain/game-day#approve-a-player">record league approval</a>. That flag alone allows publication. A suspended player can’t answer In for themselves. If you answer for them, Rally asks before accepting <strong>In anyway</strong>.</p>
 
 <h2>Publish</h2>
-<p><strong>Publish lineup</strong> posts it to the team's channel and tells players. Your toast reads "Lineup published". If the team set auto-publish, it goes out that many minutes before the game as the team chose; a manager sets it on the dashboard. Otherwise you publish by hand. With no lineup yet the button is <strong>Build lineup</strong>.</p>
-<ul>
-<li>After publishing the button reads <strong>Update lineup</strong>, and its toast reads "Lineup updated". It is greyed out until you change something.</li>
-<li>Players get a "Lineup changed" message a few minutes after your last change, not after every move.</li>
-<li>Nothing can change once the game has started.</li>
-</ul>
-<div class="warn"><p>A lineup with a player who may not play stops at <strong>Publish anyway</strong>. It lists each problem, such as a suspended player or a team below the league minimum. Read it before you confirm. When a suspended player is in the lineup and the rulebook sets a price, it ends with the rule, such as "Playing an ineligible player forfeits the game. Captains and Alternates sit 2 or more games." Once the team has forfeited before this season, a line follows, such as "A third forfeit this season: season forfeited." <strong>Move in anyway</strong> shows the same lines. A player who is not on the roster is badged but does not stop a publish; <a href="/docs/captain/game-day#approve-a-player">approve them</a> from their sheet to note it. In Discord, <a href="/docs/captain/discord#publish-anyway">Publish anyway</a> can also approve a player.</p></div>
-<figure class="shot phone"><img src="/docs/img/captain-publish-forfeit-phone.webp" alt="The Publish anyway? sheet: Sam is suspended, game 1 of 2, the forfeit rule, A second forfeit this season: playoff ban, with Cancel and Publish anyway"></figure>
-<figure class="shot phone"><img src="/docs/img/captain-eligibility-publish-phone.webp" alt="The Publish anyway? sheet on a phone listing Tay suspended, game 2 of 3, and Lu suspended, game 1 of 1, with Cancel and Publish anyway"></figure>
+<p>Get online and resolve any <a href="/docs/captain/game-day#changed-by-others">conflicting replies or lineup changes</a> before building, rebuilding or publishing. Choose <strong>Publish lineup</strong> to update the team’s Discord card.</p>
+<div class="warn"><p>If <strong>Publish anyway?</strong> appears, check each player and the minimum number eligible to start. Choose <strong>Cancel</strong> to fix the lineup. Publishing with an ineligible player can cost the team a forfeit and its leaders a suspension.</p></div>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/captain-eligibility-publish-phone.webp" alt="Publish anyway asks for confirmation because Tay and Lu are suspended. Cancel returns to the draft."></figure>
+<figure class="shot phone"><img src="/docs/img/captain-publish-forfeit-phone.webp" alt="With Sam suspended, this league warns of a forfeit and at least two games out for the leaders. A second forfeit brings a playoff ban."></figure>
+</div>
+<p>The warning follows your rulebook. Check the consequences for repeat forfeits before confirming. You may also see this warning when moving someone in from the waitlist. <a href="/docs/captain/discord#publish-anyway">Publishing in Discord</a> has its own confirmation.</p>
+<p>If a manager enables automatic publishing, the team sets how many minutes before the game the draft goes out. A blocking eligibility issue still needs a leader’s decision. Automatic publishing runs only for the first publication.</p>
 
 <h2>When someone drops out</h2>
-<p>If a player in the published lineup goes Out, or a late answer comes in, a private alert tells the Captains and shows the suggested fill. See <a href="/docs/captain/discord#late-out">Late out</a> and <a href="/docs/captain/discord#late-in">Late in</a>. A goalie who drops out starts <a href="/docs/captain/subs#find-sub">Find sub</a>.</p>
+<p>Check the <a href="/docs/captain/discord#late-out">late out</a> or <a href="/docs/captain/discord#late-in">late in</a> alert. The suggested move can publish the fill directly. For a goalie, start with <a href="/docs/captain/subs#find-sub">Find goalie</a>.</p>
+<p>After a manual swap, replacement or method change, look for <strong>Not published</strong> and the change count. Choose <strong>Update lineup</strong> before puck drop. The button stays disabled until there’s a change. Moved players can get a <strong>Lineup changed</strong> message after the last update.</p>
