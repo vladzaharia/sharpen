@@ -274,6 +274,7 @@ export function frame({ page, groups, toc, hasShots }: FrameProps) {
                     aria-label="On this page"
                   >
                     <List aria-hidden size={22} />
+                    <span>On this page</span>
                   </a>
                   <IconButton
                     className="jump"
@@ -281,6 +282,7 @@ export function frame({ page, groups, toc, hasShots }: FrameProps) {
                     label="On this page"
                   >
                     <List aria-hidden size={22} />
+                    <span>On this page</span>
                   </IconButton>
                 </>
               )}
