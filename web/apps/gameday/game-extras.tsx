@@ -4,8 +4,9 @@ import { useRallyQueues } from "./queues";
 
 export function GameExtras({ props }: { props: ScreenProps }) {
   const { game, guild, home, time } = props;
-  const { team, viewer } = useRallyQueues();
+  const { team, viewer, privateUnavailable } = useRallyQueues();
   if (
+    privateUnavailable ||
     game.guildId !== guild ||
     game.teamId !== team ||
     game.team?.id !== team ||

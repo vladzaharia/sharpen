@@ -2,10 +2,16 @@
 
 @layer features {
   .game-announcements {
+    container: game-announcements / inline-size;
     min-inline-size: 0;
     border-block-start: 1px solid var(--line);
     padding-block-start: var(--space-sm);
     overflow-wrap: anywhere;
+  }
+  @container game-announcements (inline-size < 12rem) {
+    .game-announcements h2 {
+      font-size: var(--text-lg);
+    }
   }
   .game-announcements > header {
     display: flex;

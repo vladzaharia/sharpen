@@ -279,6 +279,7 @@ function GameScreen({ id }: { id: string }) {
       team={game.teamId}
       gameId={game.id}
       identity={game}
+      readError={query.error}
       refresh={query.refetch}
     >
       <OpenGame game={game} guild={guild} online={online} exit={exit} />

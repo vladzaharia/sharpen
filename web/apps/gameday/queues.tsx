@@ -4,7 +4,7 @@ import { useAnnouncementQueue } from "./announcement-queue";
 import { useDutyQueue } from "./duties";
 import { useEventQueue } from "./events";
 import { useGameQueue } from "./game-queue";
-import { sendFresh, type Viewer } from "./ops";
+import { privateGameUnavailable, sendFresh, type Viewer } from "./ops";
 import { useSubQueue } from "./sub-queue";
 
 type Identity = { viewer: Viewer; csrf: string };
@@ -13,6 +13,7 @@ export type QueueSession = {
   viewer: Viewer;
   team: string;
   gameId?: string;
+  privateUnavailable?: boolean;
   ready: boolean;
   post<T>(path: string, body: object, signal: AbortSignal): Promise<T>;
 };
@@ -31,6 +32,7 @@ function useQueues(session: QueueSession) {
     announcements,
     viewer: session.viewer,
     team: session.team,
+    privateUnavailable: session.privateUnavailable,
   };
 }
 
@@ -47,6 +49,7 @@ export function RallyQueues({
   guild,
   team,
   gameId,
+  readError,
   identity,
   refresh,
   children,
@@ -54,6 +57,7 @@ export function RallyQueues({
   guild: string;
   team: string;
   gameId?: string;
+  readError?: Error | null;
   identity: Identity;
   refresh: () => Promise<{ data?: Identity; error: Error | null }>;
   children: ReactNode;
@@ -64,6 +68,7 @@ export function RallyQueues({
     team,
     viewer,
     gameId,
+    privateUnavailable: privateGameUnavailable(readError),
     ready: Boolean(viewer?.discordId && csrf),
     post<T>(path: string, body: object, signal: AbortSignal) {
       let token = csrf;
