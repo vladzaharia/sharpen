@@ -165,6 +165,15 @@ describe("sharpening receipts", () => {
     expect(await workshop().submitProfile(operator, stale)).toMatchObject({
       error: expect.stringContaining("equipment pool changed"),
     });
+    // A measured generation is meaningful only within the pool it came from.
+    expect(
+      await workshop().submitProfile(operator, {
+        ...stale,
+        equipmentEpoch: undefined,
+      }),
+    ).toMatchObject({
+      error: expect.stringContaining("equipment pool changed"),
+    });
     expect(await usage()).toEqual([]);
     expect((await roster(id)).walkups).toEqual([]);
     expect((await peer.equipmentDescriptor(admin, peerId, true)).rings).toEqual(
