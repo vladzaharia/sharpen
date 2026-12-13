@@ -1,0 +1,27 @@
+<svg class="scene-svg" viewBox="0 0 640 426" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <rect x="21" y="17" width="598" height="210" rx="21" fill="var(--rafters)"/>
+  <path class="cue-away" style="--at:1.63s" d="M89 65A24 24 0 1 1 58 33 22 22 0 0 0 89 65Z" fill="var(--steel)"/>
+  <g class="cue-rise" style="--at:1.67s" fill="var(--clock)">
+    <circle cx="68" cy="56" r="16"/>
+    <path stroke="var(--clock)" stroke-width="4" stroke-linecap="round" d="M68 31v-5m0 60v-5m-25-25h-5m60 0h-5M50 38l-4-4m40 4 4-4M50 74l-4 4m40-4 4 4"/>
+  </g>
+  <text x="114" y="68" class="s-bs" font-size="35">Quiet hours</text>
+  <text x="586" y="66" text-anchor="end" class="s-ps" font-size="26" fill="var(--frost)">10 PM to 8 AM</text>
+  <g text-anchor="middle" class="ice-digits" font-size="100">
+    <text x="280" y="193" class="cue-away" style="--at:1.64s">7:59</text>
+    <text x="280" y="193" class="cue-flip" style="--at:1.8s">8:00</text>
+  </g>
+  <text x="401" y="190" class="s-bs" font-size="46" fill="var(--frost)">AM</text>
+  <g stroke-width="9" stroke-dasharray="14 4" transform="skewX(-24)">
+    <path d="M150 246h554" stroke="var(--glass-strong)"/>
+    <path d="M150 246h554" stroke="var(--clock)" class="quiet-end"/>
+  </g>
+  <text x="320" y="347" text-anchor="middle" class="s-bs cue-away" style="--at:1.61s" fill="var(--frost)" font-size="37">Reminders paused</text>
+  <g class="cue" style="--at:2.12s">
+    <rect x="31" y="272" width="578" height="134" rx="21" fill="var(--glass)"/>
+    <image x="52" y="306" width="66" height="66" href="{{mark}}"/>
+    <text x="141" y="324" class="s-bs" font-size="34">Sharpen</text>
+    <text x="579" y="322" class="s-ps" font-size="24" fill="var(--clock)" text-anchor="end">8:00 AM</text>
+    <text x="141" y="371" class="s-ps" font-size="26">Sky, can you make Thursday?</text>
+  </g>
+</svg>

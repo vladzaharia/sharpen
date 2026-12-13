@@ -218,10 +218,11 @@ export async function checkLineup(page) {
 
   const next = page.locator("#goalie [data-next]");
   const position = await footprint(next);
-  for (const [state, label] of [
-    ["Not placed", "Place Remy in goal"],
-    ["In goal", "Replay"],
-    ["Invited", "Try Remy’s reply"],
+  const net = page.locator('#goalie [data-scene="net"]');
+  for (const [state, label, pose] of [
+    ["Not placed", "Place Remy in goal", "bench"],
+    ["In goal", "Replay", "goal"],
+    ["Invited", "Try Remy’s reply", ""],
   ]) {
     await next.press("Enter");
     assert.equal(
@@ -229,6 +230,9 @@ export async function checkLineup(page) {
       label,
     );
     assert.equal(await page.locator("[data-invitation]").textContent(), state);
+    assert.equal(await net.getAttribute("data-cover"), pose);
+    assert.equal(await net.locator(".sweater").isVisible(), Boolean(pose));
+    assert.equal(await net.locator(".s-net-sign").isVisible(), !pose);
     assert.equal(await page.locator(".stages li:visible").count(), 1);
     assert.deepEqual(await footprint(next), position);
   }
