@@ -94,7 +94,6 @@ function publish(directory, script) {
   const hash = createHash("sha256").update(contents).digest("hex").slice(0, 8);
   const name = `sharpen-ui-${hash}.js`;
   const integrity = `sha384-${createHash("sha384").update(contents).digest("base64")}`;
-  mkdirSync(assets, { recursive: true });
   const target = join(assets, name);
   if (existsSync(target)) assert(readFileSync(target).equals(contents));
   else {
@@ -103,25 +102,51 @@ function publish(directory, script) {
     renameSync(staged, target);
   }
 
-  // Keep the script in the currently served article until its replacement
-  // lands. A concurrent build may already have staged a newer script.
+  return { src: `/assets/${name}`, integrity };
+}
+
+// Sweep once before publishing anything. Keep the current manifest's
+// scripts and any newer ones staged by a concurrent build.
+function prepareAssets() {
+  mkdirSync(assets, { recursive: true });
   const manifest = join(root, "web/generated/docs.json");
   if (existsSync(manifest)) {
     const previous = statSync(manifest).mtimeMs;
     const html = read(manifest);
     for (const file of readdirSync(assets)) {
-      if (
-        file === name ||
-        !/^sharpen-ui-[0-9a-f]{8}\.js$/.test(file) ||
-        html.includes(file)
-      )
+      if (!/^sharpen-ui-[0-9a-f]{8}\.js$/.test(file) || html.includes(file))
         continue;
       const path = join(assets, file);
       if (statSync(path, { throwIfNoEntry: false })?.mtimeMs < previous)
         rmSync(path, { force: true });
     }
   }
-  return { src: `/assets/${name}`, integrity };
+}
+
+// Keep the peers in one immutable script. Tiny CommonJS aliases let every
+// article use that same instance, including imports inside the unpacked kit.
+const peerName = "sharpenGuideReact";
+function peers(directory) {
+  const alias = {};
+  const fields = [];
+  for (const id of [
+    "react",
+    "react/jsx-runtime",
+    "react-dom",
+    "react-dom/client",
+  ]) {
+    const file = join(directory, `${id.replace("/", "-")}.cjs`);
+    writeFileSync(file, `module.exports = ${peerName}["${id}"];`);
+    alias[id] = file;
+    fields.push(`"${id}": require("${id}")`);
+  }
+  return {
+    alias,
+    stdin: {
+      resolveDir: here,
+      contents: `module.exports = {${fields.join(",")}};`,
+    },
+  };
 }
 
 // Bundle the same installation as the server. Each entry imports only its
@@ -139,11 +164,7 @@ async function client(options, ui, key) {
         hydrate({examples, previews});`,
     },
     alias: { ...options.alias, "@sharpen/ui": ui.directory },
-    write: false,
     metafile: true,
-    minify: true,
-    format: "iife",
-    legalComments: "inline",
   });
   // Follow the packed barrels into the actual browser bundle. A group can
   // appear on another page, for example a table in a hockey example.
@@ -263,8 +284,23 @@ export async function buildDevelopment(ui) {
       target: "es2022",
       tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
     };
+    const browser = {
+      ...options,
+      write: false,
+      minify: true,
+      format: "iife",
+      legalComments: "inline",
+    };
+    const { alias, stdin } = peers(directory);
+    const articleOptions = {
+      ...browser,
+      alias: { ...options.alias, ...alias },
+      // A blocked or missing runtime leaves the static article intact.
+      banner: { js: `if(globalThis.${peerName}){` },
+      footer: { js: "}" },
+    };
     const server = join(directory, "server.mjs");
-    const [, scripts] = await Promise.all([
+    const [, react, scripts] = await Promise.all([
       // The public import resolves from beside the unpacked archive.
       build({
         ...options,
@@ -274,8 +310,11 @@ export async function buildDevelopment(ui) {
         format: "esm",
         packages: "external",
       }),
-      Promise.all(articles.map(({ key }) => client(options, ui, key))),
+      build({ ...browser, stdin, globalName: peerName }),
+      Promise.all(articles.map(({ key }) => client(articleOptions, ui, key))),
     ]);
+    prepareAssets();
+    const runtime = publish(directory, react.outputFiles[0].contents);
     const { render, publicNames } = await import(pathToFileURL(server));
     assert.deepEqual(
       examples.flatMap(({ api }) => Object.keys(api)).sort(),
@@ -328,7 +367,7 @@ export async function buildDevelopment(ui) {
           ),
           css,
           styles: scripts[i].styles,
-          script: publish(directory, scripts[i].code),
+          scripts: [runtime, publish(directory, scripts[i].code)],
           markdown: resources.examples,
         };
       }),

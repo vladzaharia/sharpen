@@ -88,8 +88,7 @@ async function examplesMarkdown(page) {
   return reference;
 }
 
-async function checkReference(page, response, { key, examples }) {
-  const script = page.locator("script[src][integrity]");
+async function checkScript(page, response, script) {
   const src = await script.getAttribute("src");
   const integrity = await script.getAttribute("integrity");
   assert.match(src, /^\/assets\/sharpen-ui-[\da-f]{8}\.js$/);
@@ -104,7 +103,12 @@ async function checkReference(page, response, { key, examples }) {
       .update(await assets.body())
       .digest("base64")}`,
   );
+}
 
+async function checkReference(page, response, { key, examples }) {
+  const scripts = await page.locator("script[defer][src][integrity]").all();
+  assert.equal(scripts.length, 2);
+  for (const script of scripts) await checkScript(page, response, script);
   if (key === "setup") await checkPackage(page);
   const markdown = await examplesMarkdown(page);
   for (const example of examples) {

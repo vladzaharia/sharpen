@@ -67,6 +67,8 @@ describe("the guides under /docs", () => {
       { script: string; style: string; bundle?: string }
     >;
     expect(Object.keys(hashes).sort()).toEqual([...paths].sort());
+    const runtimes = new Set<string>();
+    const articles = new Set<string>();
     for (const path of paths) {
       const { response, html } = await fetchPage(path);
       expect(response.status, path).toBe(200);
@@ -112,13 +114,15 @@ describe("the guides under /docs", () => {
       ];
       const admitted = policy.match(/'sha384-[^']+'/g) ?? [];
       if (path.startsWith("/docs/development/")) {
-        expect(external).toHaveLength(1);
-        expect(external[0]?.[1]).toMatch(
-          /^\/assets\/[a-z0-9-]+-[0-9a-f]{8}\.js$/,
-        );
-        expect(external[0]?.[2]).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
-        expect(hashes[path]?.bundle).toBe(`'${external[0]?.[2]}'`);
-        expect(admitted).toEqual([hashes[path]?.bundle]);
+        expect(external).toHaveLength(2);
+        for (const [index, [tag, src, integrity]] of external.entries()) {
+          expect(tag).toMatch(/^<script defer /);
+          expect(src).toMatch(/^\/assets\/[a-z0-9-]+-[0-9a-f]{8}\.js$/);
+          expect(integrity).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
+          (index === 0 ? runtimes : articles).add(tag);
+        }
+        expect(hashes[path]?.bundle).toBe(admitted.join(" "));
+        expect(admitted).toEqual(external.map(([, , hash]) => `'${hash}'`));
       } else {
         expect(external).toHaveLength(0);
         expect(admitted).toEqual([]);
@@ -138,6 +142,10 @@ describe("the guides under /docs", () => {
       );
       expect(response.headers.get("Referrer-Policy"), path).toBe("no-referrer");
     }
+    expect(runtimes.size).toBe(1);
+    expect(articles.size).toBe(
+      paths.filter((path) => path.startsWith("/docs/development/")).length,
+    );
     expect(
       new Set(paths.map((path) => hashes[path]?.style)).size,
     ).toBeGreaterThan(1);
