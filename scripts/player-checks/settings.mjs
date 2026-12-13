@@ -193,8 +193,12 @@ export default async function ({ browser, origin, output }) {
       const page = await context.newPage();
       await fixtureMedia(page);
       await mockPlayer(page, origin, {});
+      const pending = Promise.withResolvers();
       await page.route(`${origin}/api/player/me*`, async (route) => {
-        if (kind === "loading") await new Promise((r) => setTimeout(r, 4000));
+        if (kind === "loading") {
+          await pending.promise;
+          return route.fulfill({ json: me() });
+        }
         return route.fulfill({
           status: 500,
           json: { error: "Couldn’t load that." },
@@ -211,6 +215,10 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/settings-${kind}-${width}.png`,
         fullPage: true,
       });
+      if (kind === "loading") {
+        pending.resolve();
+        await button(page, "Edit positions").waitFor();
+      }
       await context.close();
     }
   }

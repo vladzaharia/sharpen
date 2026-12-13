@@ -233,13 +233,14 @@ async function open(browser, origin, width, kind, timezoneId) {
   await fixtureMedia(page);
   const state = await mockPlayer(page, origin, {});
   const now = state.now;
+  const pending = Promise.withResolvers();
   await page.route(`${origin}/api/player/me*`, async (route) => {
     if (kind === "failure")
       return route.fulfill({
         status: 500,
         json: { error: "Couldn’t load that." },
       });
-    if (kind === "loading") await new Promise((r) => setTimeout(r, 4000));
+    if (kind === "loading") await pending.promise;
     return route.fulfill({ json: mine(now, kind) });
   });
   await page.route(`${origin}/api/player/players/**`, async (route) => {
@@ -250,7 +251,7 @@ async function open(browser, origin, width, kind, timezoneId) {
       });
     return route.fulfill({ json: theirs(now, kind) });
   });
-  return { page, context, state };
+  return { page, context, state, release: pending.resolve };
 }
 
 const noOverflow = async (page, label) =>
@@ -291,7 +292,12 @@ export default async function ({ browser, origin, output }) {
   const theirStates = ["skater", "goalie", "limited"];
   for (const width of widths) {
     for (const kind of mineStates) {
-      const { page, context } = await open(browser, origin, width, kind);
+      const { page, context, release } = await open(
+        browser,
+        origin,
+        width,
+        kind,
+      );
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(playerUrl(origin, "/profile"), {
@@ -413,6 +419,10 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/profile-${kind}-${width}.png`,
         fullPage: true,
       });
+      if (kind === "loading") {
+        release();
+        await page.getByRole("heading", { name: "Kim Lee" }).waitFor();
+      }
       if (kind === "empty") {
         await page.getByRole("link", { name: "View calendar" }).click();
         await page.waitForURL(playerUrl(origin, "/schedule"));
