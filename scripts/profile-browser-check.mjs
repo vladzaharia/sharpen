@@ -5612,6 +5612,62 @@ try {
         `member-${path.split("/")[1]}${path.split("/").length > 2 ? "-detail" : ""}`,
       );
     }
+    // A schedule left open over rink midnight keeps the active search and the draft.
+    if (device === "phone") {
+      const rinkNow = Date.parse("2031-02-05T07:59:00Z") / 1000;
+      await page.clock.setFixedTime(new Date("2031-02-05T14:05:00Z"));
+      await page.route(
+        `${origin}/api/team/games**`,
+        (route) =>
+          route.fulfill({
+            json: {
+              manager: true,
+              now: rinkNow,
+              teams: [{ id: team.id, name: team.name }],
+              games: [
+                gameRow("tonight", 0, {
+                  starts_at: rinkNow - 3600,
+                  ends_at: rinkNow + 60,
+                }),
+              ],
+              seasons: [],
+              timeZone: "America/Los_Angeles",
+              csrf: "fixture-csrf",
+              guildId,
+            },
+          }),
+        { times: 1 },
+      );
+      await page.goto(`${origin}/games?guild=${guildId}`);
+      const scheduled = page.locator(".games-schedule .list-row");
+      await scheduled.locator('[aria-current="date"]').waitFor();
+      const search = page.getByRole("searchbox", { name: "Search" });
+      await search.fill("Fog");
+      await page.getByRole("button", { name: "Add game", exact: true }).click();
+      const draft = page
+        .getByRole("dialog", { name: "Add game" })
+        .getByLabel("Team name");
+      await draft.fill("Orcas");
+      await page.clock.setFixedTime(new Date("2031-02-05T14:06:00Z"));
+      await page.evaluate(() =>
+        document.dispatchEvent(new Event("visibilitychange")),
+      );
+      await scheduled
+        .locator('[aria-current="date"]')
+        .waitFor({ state: "hidden" });
+      assert.equal(await scheduled.count(), 1);
+      await page.clock.setFixedTime(new Date("2031-02-05T14:06:01Z"));
+      await page.evaluate(() =>
+        document.dispatchEvent(new Event("visibilitychange")),
+      );
+      await scheduled.waitFor({ state: "hidden" });
+      assert.equal(await draft.inputValue(), "Orcas");
+      await page.keyboard.press("Escape");
+      await draft.waitFor({ state: "hidden" });
+      assert.equal(await search.inputValue(), "Fog");
+      await page.getByRole("button", { name: "Past", exact: true }).click();
+      await scheduled.getByText(/Fog Hawks/).waitFor();
+    }
     teamsManager = true;
     teamsOn = false;
     await page.goto(`${origin}/games?guild=${guildId}`);
