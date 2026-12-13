@@ -130,3 +130,140 @@ export async function checkGameDates({
     await page.unroute(pattern, fixture);
   }
 }
+
+// Read grants are reevaluated with every game snapshot. A failed result can
+// still be retried after the game, when a pregame card can no longer be sent.
+export async function checkGameRights({
+  page,
+  origin,
+  guildId,
+  gameDetail,
+  screenshot,
+}) {
+  const game = (id) => `${origin}/games/${id}?guild=${guildId}`;
+  const pattern = `${origin}/api/team/game?*`;
+  const action = `${origin}/api/team/action*`;
+  const base = (id) => ({
+    ...gameDetail(id),
+    guildId,
+    timeZone: "America/Los_Angeles",
+    csrf: "fixture-csrf",
+  });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const next = base("g-next");
+  const final = {
+    ...base("g-old"),
+    checkable: true,
+    checkedToday: false,
+    posts: ["card", "result"].map((key) => ({
+      key,
+      label: key === "card" ? "Who's in" : "Result",
+      state: "failed",
+      at: next.now - 3600,
+      error: "The channel is missing.",
+      retryable: key === "result",
+    })),
+  };
+  const payloads = [];
+  let response = { status: 404, json: { error: "Game not found." } };
+  let refusal = null;
+  const read = (route) => route.fulfill(response);
+  const write = (route) => {
+    payloads.push(route.request().postDataJSON());
+    if (refusal) return route.fulfill(refusal);
+    return route.fulfill({ json: { saved: true } });
+  };
+  await page.route(pattern, read);
+  await page.route(action, write);
+  try {
+    await page.goto(`${game("g-next")}&range=past&q=wolves`);
+    await page.getByText("Game not found.").waitFor();
+    await page
+      .locator("#main")
+      .getByRole("link", { name: "Games", exact: true })
+      .click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/games" &&
+        url.searchParams.get("range") === "past" &&
+        url.searchParams.get("q") === "wolves",
+    );
+    await page.locator(".games-schedule .list-row").first().waitFor();
+    assert.equal(
+      await page
+        .getByRole("searchbox", { name: "Opponent or rink" })
+        .inputValue(),
+      "wolves",
+    );
+    response = { json: final };
+    await page.goto(`${game("g-old")}&part=posts`);
+    await button("Check again").waitFor();
+    assert.equal(await button("Retry").count(), 1);
+    await screenshot("game-final-post");
+    await button("Retry").click();
+    await page.getByText("Retrying.", { exact: true }).waitFor();
+    assert.equal(payloads[0].action, "post-retry");
+    assert.equal(payloads[0].key, "result");
+    await button("Check again").click();
+    await page.getByText("Checking again", { exact: true }).waitFor();
+    assert.equal(payloads[1].action, "game-check-again");
+    response = { json: { ...final, checkedToday: true } };
+    await page.reload();
+    await button("Check again").waitFor();
+    assert.equal(await button("Check again").isDisabled(), true);
+
+    response = {
+      json: {
+        ...next,
+        lineup: {
+          ...next.lineup,
+          lines: next.lineup.lines.filter((line) => line.kind === "goal"),
+        },
+      },
+    };
+    await page.goto(`${game("g-next")}&part=lineup`);
+    await button("Full lineup").click();
+    await button("Goalie").click();
+    await page
+      .locator('.game-lineup [data-place="G"]')
+      .getByText("Vic Hart")
+      .waitFor();
+    await screenshot("game-goalie");
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    await screenshot("game-large");
+    await button("Edit").click();
+    const edit = page.getByRole("dialog");
+    await edit.getByLabel("Rink", { exact: true }).fill("Updated arena");
+    await screenshot("game-edit-large");
+    refusal = { status: 403, json: { error: "No longer a manager." } };
+    response = refusal;
+    await edit.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByText("No longer a manager.").waitFor();
+    assert.equal(await edit.count(), 0);
+    assert.equal(await page.locator(".game-hero").count(), 0);
+    assert.equal(await page.title(), "Front Office");
+    assert.equal(payloads.length, 3);
+
+    response = { json: { ...next, seasonDeleted: true } };
+    await page.goto(`${game("g-next")}&part=posts`);
+    await page.locator(".game-hero").waitFor();
+    for (const name of [
+      "Edit",
+      "Retry",
+      "Game actions",
+      "Restore game",
+      "Check again",
+    ])
+      assert.equal(await button(name).count(), 0);
+    response = { json: { ...base("g-last"), seasonDeleted: true } };
+    await page.goto(game("g-last"));
+    await page.locator(".game-hero").waitFor();
+    assert.equal(await button("Edit result").count(), 0);
+    assert.equal(await button("Check again").count(), 0);
+  } finally {
+    await page.unroute(pattern, read);
+    await page.unroute(action, write);
+  }
+}

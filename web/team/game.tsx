@@ -1,8 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { ClipboardPen, Pencil, RefreshCw, Star } from "lucide-react";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
+import {
+  ChevronLeft,
+  ClipboardPen,
+  Pencil,
+  RefreshCw,
+  Star,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
+  counted,
   LEAGUE_CHECK_AGAIN,
   LEAGUE_CHECKING_AGAIN,
   OPEN_IN_DISCORD,
@@ -22,6 +34,7 @@ import { useOwnProfilePath } from "../own-profile";
 import { RowMenuItem } from "../row-menu";
 import { useSessionClock, withServerClock } from "../session-clock";
 import {
+  Badge,
   Button,
   ConfirmDialog,
   Empty,
@@ -33,12 +46,13 @@ import {
   StatusBadge,
   toast,
 } from "../ui";
-import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { calledOffKey, dayLabel, stamp } from "./format";
 import { EditGameForm, type ScheduleError } from "./game-form";
 import { LineupEmpty, LineupSheet, WhosIn } from "./game-roster";
 import { ResultFields, readResult, resultDefaults } from "./result-form";
+import { gameSearch, ScheduleStyles, useScheduleWrite } from "./schedule";
+import { Segmented } from "./segmented";
 
 type Game = ReturnType<typeof readGame> & {
   opponentLogo: string | null;
@@ -57,8 +71,10 @@ const KINDS: Record<string, string> = {
 export function GamePage() {
   const { gameId } = useParams({ from: "/games/$gameId" });
   const { guild, manager } = useWorkspace();
+  const search = useSearch({ strict: false });
   const mine = useOwnProfilePath(guild);
   const query = useQuery({
+    enabled: manager,
     queryKey: [...workspaceKey(guild), "team-game", gameId],
     queryFn: ({ signal }) =>
       get<Game>("/api/team/game", {
@@ -72,7 +88,9 @@ export function GamePage() {
   const start = query.data?.starts_at;
   const scheduled = query.data?.status === "scheduled";
   const now = useSessionClock(
-    scheduled && start !== undefined ? [{ startsAt: start }] : [],
+    scheduled && query.data
+      ? [{ startsAt: query.data.starts_at, endsAt: query.data.ends_at }]
+      : [],
     query.data?.timeZone,
     query.data?.serverClock,
     scheduled,
@@ -85,6 +103,21 @@ export function GamePage() {
     if (!before && scheduled && waiting.current === gameId) void refetch();
     waiting.current = before ? gameId : null;
   }, [before, gameId, refetch, scheduled]);
+  if (!manager)
+    return (
+      <QueryFailure
+        error={new ApiError("Only a manager can view games.", 403)}
+        action={
+          <Link
+            className="button"
+            to={mine}
+            search={scopedSearch(search, guild)}
+          >
+            My profile
+          </Link>
+        }
+      />
+    );
   if (query.isPending)
     return (
       <div className="app-content">
@@ -100,10 +133,10 @@ export function GamePage() {
           action={
             <Link
               className="button"
-              to={manager ? "/games" : mine}
-              search={scopedSearch({}, guild)}
+              to="/games"
+              search={gameSearch(search, guild)}
             >
-              {manager ? "Games" : "My profile"}
+              Games
             </Link>
           }
         />
@@ -111,7 +144,16 @@ export function GamePage() {
     );
   return (
     <QueryContent query={query}>
-      {(data) => <GameView key={data.id} data={data} now={now} />}
+      {(data) =>
+        data.guildId === guild && data.id === gameId ? (
+          <GameView key={data.id} data={data} now={now} />
+        ) : (
+          <QueryFailure
+            error={new Error("Game changed.")}
+            retry={() => void query.refetch()}
+          />
+        )
+      }
     </QueryContent>
   );
 }
@@ -127,7 +169,9 @@ const opponentName = (data: Game) =>
 function GameView({ data, now }: { data: Game; now: number }) {
   const { guild } = useWorkspace();
   const navigate = useNavigate();
-  const write = useWrite(guild, data.csrf, "team");
+  const search = useSearch({ strict: false });
+  const list = gameSearch(search, guild);
+  const write = useScheduleWrite(guild, data.csrf, "team-game");
   const [dialog, setDialog] = useState<
     "edit" | "cancel" | "restore" | "result"
   >();
@@ -137,6 +181,7 @@ function GameView({ data, now }: { data: Game; now: number }) {
   const canRestore = !data.seasonDeleted && restorable(data);
   const live = !data.seasonDeleted && !cancelled && data.status !== "final";
   const mayEnter =
+    !data.seasonDeleted &&
     data.mayEnterResult &&
     !cancelled &&
     data.kind !== "practice" &&
@@ -168,7 +213,21 @@ function GameView({ data, now }: { data: Game; now: number }) {
   const visible = cancelled
     ? data.posts.filter((post) => post.state !== "planned")
     : data.posts;
-  const mayRetry = !cancelled && data.status !== "final";
+  const hasLineup =
+    Boolean(data.lineup) || (!cancelled && data.status !== "final");
+  const failed = visible.filter((post) => post.state === "failed").length;
+  const views = [
+    { id: "roster", label: "Who's in" },
+    ...(hasLineup ? [{ id: "lineup", label: "Lineup" }] : []),
+    ...(goals.length ? [{ id: "goals", label: "Goals" }] : []),
+    { id: "posts", label: "Posts" },
+  ];
+  const part = views.some((view) => view.id === search.part)
+    ? search.part
+    : goals.length
+      ? "goals"
+      : "roster";
+  const checkable = !data.seasonDeleted && data.checkable;
   const cardPosted = data.posts.some(
     (post) => post.key !== "result" && post.state === "posted",
   );
@@ -208,10 +267,29 @@ function GameView({ data, now }: { data: Game; now: number }) {
     .join(" · ");
   return (
     <>
-      <GameSummary data={data} cancelled={cancelled} now={now} />
+      <ScheduleStyles />
+      <div data-tour="office-game-facts">
+        <GameSummary data={data} cancelled={cancelled} now={now} />
+      </div>
       <div className="app-content game-work">
         <div className="game-toolbar">
-          {note && <strong>{note}</strong>}
+          <div className="game-origin">
+            <Link className="button button--quiet" to="/games" search={list}>
+              <ChevronLeft size={16} aria-hidden /> Games
+            </Link>
+            {note && <strong>{note}</strong>}
+            {failed > 0 && (
+              <Link
+                className="button button--quiet game-post-jump"
+                to="/games/$gameId"
+                params={{ gameId: data.id }}
+                search={{ ...list, part: "posts" }}
+                hash="game-posts"
+              >
+                <Badge tone="error">{counted(failed, "failed post")}</Badge>
+              </Link>
+            )}
+          </div>
           <div className="actions">
             <PageActions
               menuLabel="Game actions"
@@ -242,7 +320,7 @@ function GameView({ data, now }: { data: Game; now: number }) {
                   >
                     Restore game
                   </Button>
-                ) : data.checkable ? (
+                ) : checkable ? (
                   <Button
                     variant="primary"
                     disabled={write.isPending || data.checkedToday}
@@ -262,7 +340,7 @@ function GameView({ data, now }: { data: Game; now: number }) {
                   Edit
                 </RowMenuItem>
               )}
-              {data.checkable && mayEnter && (
+              {checkable && mayEnter && (
                 <RowMenuItem
                   disabled={write.isPending || data.checkedToday}
                   onClick={check}
@@ -282,7 +360,34 @@ function GameView({ data, now }: { data: Game; now: number }) {
             </PageActions>
           </div>
         </div>
-        <div className="game-panels">
+        <div className="game-areas">
+          <Segmented label="Game details" hideLabel fill>
+            {views.map(({ id, label }) => (
+              <Button
+                key={id}
+                aria-pressed={part === id}
+                aria-label={label}
+                aria-description={
+                  id === "posts" && failed ? `${failed} failed` : undefined
+                }
+                onClick={() =>
+                  void navigate({
+                    to: "/games/$gameId",
+                    params: { gameId: data.id },
+                    search: { ...list, part: id },
+                    resetScroll: false,
+                  })
+                }
+              >
+                {label}
+                {id === "posts" && failed > 0 && (
+                  <Badge tone="error">{failed}</Badge>
+                )}
+              </Button>
+            ))}
+          </Segmented>
+        </div>
+        <div className="game-panels" data-part={part}>
           <WhosIn roster={data.roster} counts={data.counts} open={live} />
           <div className="game-side">
             {data.lineup ? (
@@ -291,7 +396,7 @@ function GameView({ data, now }: { data: Game; now: number }) {
               <LineupEmpty />
             )}
             {goals.length > 0 && (
-              <Panel title="Goals">
+              <Panel title="Goals" className="game-goal-panel">
                 <ol className="game-goals">
                   {goals.map((line, index) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: goal lines repeat and keep the sheet's order
@@ -300,80 +405,86 @@ function GameView({ data, now }: { data: Game; now: number }) {
                 </ol>
               </Panel>
             )}
-            <Panel title="Posts">
-              {visible.length === 0 ? (
-                <Empty>No posts.</Empty>
-              ) : (
-                <RowList label="Posts" cells={{ badge: true, action: true }}>
-                  {visible.map((post) => (
-                    <ListRow
-                      key={post.key}
-                      name={post.label}
-                      meta={
-                        post.state === "failed" && post.error
-                          ? post.error
-                          : post.at === null
-                            ? "After final"
-                            : stamp(post.at, data.timeZone)
-                      }
-                      badge={
-                        post.state === "failed" ? (
-                          <StatusBadge status="post-failed" />
-                        ) : post.state === "retrying" ? (
-                          <StatusBadge status="retrying" />
-                        ) : null
-                      }
-                      action={
-                        post.state === "failed" && mayRetry ? (
-                          <Button
-                            variant="primary"
-                            disabled={write.isPending}
-                            onClick={() =>
-                              act(
-                                { action: "post-retry", key: post.key },
-                                "Retrying.",
-                                false,
-                              )
-                            }
-                          >
-                            Retry
-                          </Button>
-                        ) : post.state === "posted" &&
-                          post.channelId &&
-                          post.messageId ? (
-                          <a
-                            className="button"
-                            href={`https://discord.com/channels/${data.guildId}/${post.channelId}/${post.messageId}`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {OPEN_IN_DISCORD}
-                          </a>
-                        ) : null
-                      }
-                    />
-                  ))}
-                </RowList>
-              )}
-            </Panel>
+            <div id="game-posts" className="game-post-panel" tabIndex={-1}>
+              <Panel title="Posts">
+                {visible.length === 0 ? (
+                  <Empty>No posts.</Empty>
+                ) : (
+                  <RowList label="Posts" cells={{ badge: true, action: true }}>
+                    {visible.map((post) => (
+                      <ListRow
+                        key={post.key}
+                        name={post.label}
+                        meta={
+                          post.state === "failed" && post.error
+                            ? post.error
+                            : post.at === null
+                              ? "After final"
+                              : stamp(post.at, data.timeZone)
+                        }
+                        badge={
+                          post.state === "failed" ? (
+                            <StatusBadge status="post-failed" />
+                          ) : post.state === "retrying" ? (
+                            <StatusBadge status="retrying" />
+                          ) : null
+                        }
+                        action={
+                          post.state === "failed" &&
+                          post.retryable &&
+                          !cancelled &&
+                          !data.seasonDeleted &&
+                          (post.key === "result" || data.ends_at > now) ? (
+                            <Button
+                              variant="primary"
+                              disabled={write.isPending}
+                              onClick={() =>
+                                act(
+                                  { action: "post-retry", key: post.key },
+                                  "Retrying.",
+                                  false,
+                                )
+                              }
+                            >
+                              Retry
+                            </Button>
+                          ) : post.state === "posted" &&
+                            post.channelId &&
+                            post.messageId ? (
+                            <a
+                              className="button"
+                              href={`https://discord.com/channels/${data.guildId}/${post.channelId}/${post.messageId}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {OPEN_IN_DISCORD}
+                            </a>
+                          ) : null
+                        }
+                      />
+                    ))}
+                  </RowList>
+                )}
+              </Panel>
+            </div>
           </div>
         </div>
       </div>
-      {dialog === "result" && (
+      {dialog === "result" && mayEnter && (
         <ResultModal data={data} onClose={() => setDialog(undefined)} />
       )}
-      {dialog === "edit" && (
+      {dialog === "edit" && live && (
         <EditGame
           data={data}
           heading={heading}
           onClose={() => setDialog(undefined)}
           onDeleted={() => {
             toast("Game deleted.");
-            void navigate({ to: "/games", search: scopedSearch({}, guild) });
+            void navigate({ to: "/games", search: list });
           }}
         />
       )}
-      {dialog === "restore" && (
+      {dialog === "restore" && canRestore && (
         <ConfirmDialog
           title={`Restore ${title}?`}
           confirm="Restore game"
@@ -383,10 +494,11 @@ function GameView({ data, now }: { data: Game; now: number }) {
           onClose={() => setDialog(undefined)}
           onConfirm={() => act({ action: "game-restore" }, "Game restored.")}
         >
+          <p>{stamp(data.starts_at, data.timeZone)}</p>
           <p>Who's in opens again with the answers kept.</p>
         </ConfirmDialog>
       )}
-      {dialog === "cancel" && (
+      {dialog === "cancel" && live && (
         <ConfirmDialog
           title={`Cancel ${title}?`}
           confirm="Cancel game"
@@ -397,6 +509,7 @@ function GameView({ data, now }: { data: Game; now: number }) {
           onClose={() => setDialog(undefined)}
           onConfirm={() => act({ action: "game-cancel" }, "Game cancelled.")}
         >
+          <p>{stamp(data.starts_at, data.timeZone)}</p>
           {(cardPosted || scheduled > 0) && (
             <p>
               {cardPosted && "Who's in is marked Cancelled. "}
@@ -473,28 +586,35 @@ export function GameSummary({
   );
 }
 
-/** A Captain or Alternate enters the score of a game the league has not reported. */
+/** Only when this manager has a current result grant for the game. */
 function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
   const { guild } = useWorkspace();
-  const write = useWrite(guild, data.csrf, "team");
+  const write = useScheduleWrite(guild, data.csrf, "team-game");
   return (
     <Modal
+      className="office-result-dialog"
       title={resultAction(data.goals_for !== null)}
       onClose={onClose}
       busy={write.isPending}
       footer={
-        <Button
-          type="submit"
-          form="enter-result"
-          variant="primary"
-          disabled={write.isPending}
-        >
-          {RESULT_SAVE}
-        </Button>
+        <>
+          <Button disabled={write.isPending} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="enter-result"
+            variant="primary"
+            disabled={write.isPending}
+          >
+            {RESULT_SAVE}
+          </Button>
+        </>
       }
     >
       <Form
         id="enter-result"
+        aria-busy={write.isPending}
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
@@ -540,72 +660,76 @@ function EditGame({
   onDeleted: () => void;
 }) {
   const { guild } = useWorkspace();
-  const write = useWrite(guild, data.csrf, "team");
-  const remove = useWrite(guild, data.csrf, "team");
+  const write = useScheduleWrite(guild, data.csrf, "team-game");
+  const remove = useScheduleWrite(guild, data.csrf, "team-game");
   const [confirming, setConfirming] = useState(false);
   const length = Math.round((data.ends_at - data.starts_at) / 60);
   return (
-    <>
-      <Modal
-        title={heading}
-        onClose={onClose}
-        busy={write.isPending || remove.isPending}
-        footer={
-          <>
-            {data.deletable && (
-              <Button
-                variant="quiet"
-                disabled={write.isPending}
-                onClick={() => setConfirming(true)}
-              >
-                Delete game
-              </Button>
-            )}
+    <Modal
+      className="office-game-dialog"
+      title={heading}
+      onClose={onClose}
+      busy={write.isPending || remove.isPending}
+      footer={
+        <>
+          {data.deletable && (
             <Button
-              type="submit"
-              form="edit-game"
-              variant="primary"
+              variant="quiet"
               disabled={write.isPending}
+              onClick={() => setConfirming(true)}
             >
-              Save
+              Delete game
             </Button>
-          </>
-        }
-      >
-        <EditGameForm
-          id="edit-game"
-          game={{
-            kind: data.kind,
-            source: data.source,
-            date: data.local_date,
-            time: data.local_time,
-            rink: data.rink,
-            lockerRoom: data.locker_room ?? "",
-            opponent: data.opponent,
-            opponentIsTeam: Boolean(data.opponent_team_id),
-            minutes: length,
-          }}
-          timeZone={data.timeZone}
-          error={write.error as ScheduleError}
-          pending={write.isPending}
-          onSubmit={(fields) => {
-            if (!fields) {
-              onClose();
-              return;
-            }
-            write.mutate(
-              { action: "game-edit", id: data.id, ...fields },
-              {
-                onSuccess: () => {
-                  toast("Game saved.");
-                  onClose();
-                },
+          )}
+          {!data.deletable && (
+            <Button disabled={write.isPending} onClick={onClose}>
+              Cancel
+            </Button>
+          )}
+          <Button
+            type="submit"
+            form="edit-game"
+            variant="primary"
+            disabled={write.isPending}
+          >
+            Save
+          </Button>
+        </>
+      }
+    >
+      <EditGameForm
+        id="edit-game"
+        game={{
+          kind: data.kind,
+          source: data.source,
+          date: data.local_date,
+          time: data.local_time,
+          rink: data.rink,
+          lockerRoom: data.locker_room ?? "",
+          opponent: data.opponent,
+          opponentIsTeam: Boolean(data.opponent_team_id),
+          minutes: length,
+        }}
+        timeZone={data.timeZone}
+        error={write.error as ScheduleError}
+        pending={write.isPending}
+        onSubmit={(fields) => {
+          if (!fields) {
+            onClose();
+            return;
+          }
+          write.mutate(
+            { action: "game-edit", id: data.id, ...fields },
+            {
+              onSuccess: () => {
+                toast("Game saved.");
+                onClose();
               },
-            );
-          }}
-        />
-      </Modal>
-      {confirming && (
+            },
+          );
+        }}
+      />
+      {data.deletable && confirming && (
         <ConfirmDialog
           title="Delete this game?"
           confirm="Delete game"
@@ -620,8 +744,14 @@ function EditGame({
               { onSuccess: onDeleted },
             )
           }
-        />
+        >
+          <p>
+            {data.team?.name}{" "}
+            {data.kind === "practice" ? "practice" : `vs ${opponentName(data)}`}
+          </p>
+          <p>{stamp(data.starts_at, data.timeZone)}</p>
+        </ConfirmDialog>
       )}
-    </>
+    </Modal>
   );
 }
