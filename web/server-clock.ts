@@ -1,4 +1,29 @@
-export type ServerClock = { serverSeconds: number; receivedAtMs: number };
+export type ServerClock = {
+  serverSeconds: number;
+  receivedAtMs: number;
+  monotonic?: true;
+};
+
+const elapsedMs = () => performance.now();
+export const clockSource = (sample?: ServerClock) =>
+  sample?.monotonic ? elapsedMs : Date.now;
+
+/** A phone clock correction must not close an open shift while the viewer's
+ * profile is being rechecked. A fresh read anchors the shift again on resume. */
+export function workspaceClock(
+  seconds: number,
+  sentAtMs = elapsedMs(),
+  previous?: ServerClock,
+): ServerClock | undefined {
+  if (!Number.isFinite(seconds)) return;
+  const sample = clockAfterRead(
+    seconds,
+    sentAtMs,
+    elapsedMs(),
+    previous?.monotonic ? previous : undefined,
+  );
+  return sample && { ...sample, monotonic: true };
+}
 
 /** Stamp the read once. Later local cache edits must not restart a cooldown. */
 export function withServerClock<T extends { now: number }>(data: T) {
@@ -9,7 +34,10 @@ export function withServerClock<T extends { now: number }>(data: T) {
 }
 
 /** Device milliseconds are only for elapsed time since a read, never the game's start. */
-export function serverNowMs(sample?: ServerClock, localMs = Date.now()) {
+export function serverNowMs(
+  sample?: ServerClock,
+  localMs = clockSource(sample)(),
+) {
   return sample && Number.isFinite(sample.serverSeconds)
     ? sample.serverSeconds * 1000 + Math.max(0, localMs - sample.receivedAtMs)
     : localMs;

@@ -95,8 +95,10 @@ export const personQuery = (guild: string, id: string) =>
 export const meQuery = (guild: string) =>
   queryOptions({
     queryKey: [...root(guild), "me"],
-    queryFn: ({ signal }) =>
-      get<Read<PlayerMe>>("/api/player/me", { guild, signal }).then(remember),
+    queryFn: (query) =>
+      get<Read<PlayerMe>>("/api/player/me", { guild, signal: query.signal })
+        .then(remember)
+        .then(clockForRead(query)),
   });
 
 export type ScheduleParams = {

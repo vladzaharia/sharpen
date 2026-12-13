@@ -868,10 +868,18 @@ export const THREE_PENALTY_GAMES = "3-penalty games";
 export const MAJORS = "Majors";
 export const GAMES_SERVED = "Games served";
 export const inTwelveMonths = (label: string) => `${label}, 12 months`;
-export const appealBy = (date: string) => `Appeal by ${date}`;
 export const appealSent = (date: string) => `Appeal sent ${date}`;
-export const appealDeadlinePassed = (date: string) =>
-  `Appeal deadline passed ${date}`;
+/** Both dates are YYYY-MM-DD in the club's zone. The whole deadline day counts. */
+export function appealDeadlineStatus(deadline: string, today: string) {
+  const passed = deadline < today;
+  const date = dateLabel(deadline);
+  const passedLabel = `Appeal deadline passed ${date}`;
+  return {
+    passed,
+    passedLabel,
+    label: passed ? passedLabel : `Appeal by ${date}`,
+  };
+}
 export const APPEAL_RECORD = "Record appeal";
 export const APPEAL_NOT_ALLOWED =
   "Only the player, a Captain, an Alternate or a manager can record this.";

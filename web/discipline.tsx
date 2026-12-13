@@ -1,13 +1,14 @@
 import {
-  appealBy,
   appealSent,
   gamesLeft,
   inTwelveMonths,
   MAJORS,
   THREE_PENALTY_GAMES,
 } from "../src/copy";
+import { AppealDeadline } from "./appeal-deadline";
 import type { ProfileContext } from "./client";
 import { ListRow, RowList } from "./list";
+import { useRinkDay } from "./session-clock";
 import { dateLabel } from "./team/format";
 import { Button, Panel, toast, when } from "./ui";
 import { useWrite } from "./use-write";
@@ -21,6 +22,7 @@ export function DisciplinePanel({
   };
 }) {
   const { suspensions, next, threePenalty, majors } = data.discipline;
+  const today = useRinkDay(data.timeZone, data.serverClock);
   const write = useWrite(data.guildId, data.csrf, "team");
   const sendAppeal = (id: string, expectedVersion: number) =>
     write
@@ -38,16 +40,24 @@ export function DisciplinePanel({
           {suspensions.map((row) => {
             const appeal =
               row.appealable &&
-              (row.appealSentOn
-                ? appealSent(dateLabel(row.appealSentOn))
-                : row.appealDeadline
-                  ? appealBy(dateLabel(row.appealDeadline))
-                  : "");
+              (row.appealSentOn ? (
+                appealSent(dateLabel(row.appealSentOn))
+              ) : row.appealDeadline ? (
+                <AppealDeadline deadline={row.appealDeadline} today={today} />
+              ) : null);
             return (
               <ListRow
                 key={row.id}
                 name={gamesLeft(row.left)}
-                meta={[row.teamName, appeal].filter(Boolean).join(" · ")}
+                meta={
+                  row.teamName && appeal ? (
+                    <>
+                      {row.teamName} · {appeal}
+                    </>
+                  ) : (
+                    row.teamName || appeal
+                  )
+                }
                 action={
                   row.appealable &&
                   !row.appealSentOn && (

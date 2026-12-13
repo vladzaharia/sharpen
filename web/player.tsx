@@ -29,6 +29,7 @@ import {
 } from "./client";
 import { ListRow, RowList } from "./list";
 import { ScanFooter } from "./scan-result";
+import { type ServerClock, serverNowMs } from "./server-clock";
 import {
   HollowConfirmation,
   WorkChoice,
@@ -54,7 +55,7 @@ import {
   when,
 } from "./ui";
 import { useWrite } from "./use-write";
-import { scopedSearch } from "./workspace";
+import { scopedSearch, useWorkspace } from "./workspace";
 
 export function Identity({ profile }: { profile: Profile }) {
   const name = profile.person.name || profile.discord_name;
@@ -267,8 +268,12 @@ export function PlayerPicker({
   );
 }
 
-function activeReservations(profile: Profile, rinkDay: Intl.DateTimeFormat) {
-  const now = Date.now() / 1000;
+export function activeReservations(
+  profile: Pick<Profile, "reservations">,
+  rinkDay: Intl.DateTimeFormat,
+  sample?: ServerClock,
+) {
+  const now = serverNowMs(sample) / 1000;
   return profile.reservations
     .filter(
       (booking) =>
@@ -302,10 +307,11 @@ type Receipt = {
   outcome: "sharpened" | "not-sharpened";
 };
 
-function priorWork(
-  profile: Profile,
+export function priorWork(
+  profile: Pick<Profile, "reservations" | "history">,
   target: WorkTarget,
   zone: string,
+  sample?: ServerClock,
 ): Receipt | undefined {
   if (target.kind === "event") {
     const recorded = profile.reservations.find(
@@ -329,7 +335,7 @@ function priorWork(
     }
   }
   const rinkDay = new Intl.DateTimeFormat("en-US", { timeZone: zone });
-  const today = rinkDay.format(Date.now());
+  const today = rinkDay.format(serverNowMs(sample));
   const work = profile.history
     .filter((r) =>
       target.kind === "event"
@@ -382,7 +388,11 @@ export function SharpenForm({
   const rinkDay = new Intl.DateTimeFormat("en-US", {
     timeZone: context.timeZone ?? DEFAULT_SETTINGS.timeZone,
   });
-  const active = activeReservations(profile, rinkDay);
+  const active = activeReservations(
+    profile,
+    rinkDay,
+    useWorkspace().serverClock,
+  );
   const events = [
     ...active.map((b) => ({
       id: b.session_id,
@@ -854,6 +864,7 @@ export function PlayerWorkSheet({
     profile,
     target,
     context.timeZone ?? DEFAULT_SETTINGS.timeZone,
+    useWorkspace().serverClock,
   );
   const [mode, setMode] = useState<WorkMode>(receipt ? "receipt" : "edit");
   const name = profile.person.name || profile.discord_name;

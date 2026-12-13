@@ -520,6 +520,7 @@ export type AccessAsk = {
 };
 
 export type PlayerMe = GameDayFlag & {
+  now: number;
   /** False until I have registered (the one-time form, in Discord or here). */
   registered: boolean;
   registration: PlayerRegistration;

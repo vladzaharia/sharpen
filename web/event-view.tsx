@@ -135,7 +135,7 @@ export function SessionWork({
   error,
   retry,
 }: SessionProps & { grind?: GrindActions }) {
-  const { guild } = useWorkspace();
+  const { guild, serverClock } = useWorkspace();
   const search = useSearch({ strict: false });
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -214,6 +214,7 @@ export function SessionWork({
   const now = useSessionClock(
     [{ startsAt: event.startsAt, endsAt: workEndsAt(event) }],
     event.timeZone,
+    serverClock,
   );
   const review = sessionReview(event);
   const canScan =

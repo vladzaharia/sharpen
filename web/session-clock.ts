@@ -3,7 +3,13 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { clock, gameDateTime, gameDay } from "../src/core/game-clock";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
-import { clockAfterRead, type ServerClock, serverNowMs } from "./server-clock";
+import { calendarDay } from "./apps/calendar/dates";
+import {
+  clockAfterRead,
+  clockSource,
+  type ServerClock,
+  serverNowMs,
+} from "./server-clock";
 
 export { type ServerClock, serverNowMs, withServerClock } from "./server-clock";
 
@@ -80,15 +86,20 @@ export function useSessionClock(
   sample?: ServerClock,
   tick: boolean | number = false,
 ) {
-  const [localMs, setLocalMs] = useState(() => Date.now());
+  const read = clockSource(sample);
+  const [last, setLast] = useState(() => ({ read, at: read() }));
+  // A profile can gain or lose a server sample while this page stays open.
+  // Never compare a wall-clock timestamp with elapsed time since page load.
+  const localMs = last.read === read ? last.at : read();
   // A phone may correct its clock backwards between two ticks. Don't let a
   // pre-correction local reading put an otherwise fresh game into the future.
   useLayoutEffect(() => {
-    if (sample && sample.receivedAtMs < localMs) {
-      const current = Date.now();
-      if (current < localMs) setLocalMs(current);
+    if (last.read !== read) setLast({ read, at: localMs });
+    else if (sample && sample.receivedAtMs < localMs) {
+      const current = read();
+      if (current < localMs) setLast({ read, at: current });
     }
-  }, [localMs, sample]);
+  }, [last.read, localMs, sample, read]);
   const { now, wakeAtMs } = sessionClockTime(
     sessions,
     localMs,
@@ -97,8 +108,8 @@ export function useSessionClock(
     tick,
   );
   useEffect(() => {
-    const update = () => setLocalMs(Date.now());
-    const timer = window.setTimeout(update, Math.max(1, wakeAtMs - Date.now()));
+    const update = () => setLast({ read, at: read() });
+    const timer = window.setTimeout(update, Math.max(1, wakeAtMs - read()));
     document.addEventListener("visibilitychange", update);
     window.addEventListener("pageshow", update);
     return () => {
@@ -106,8 +117,14 @@ export function useSessionClock(
       document.removeEventListener("visibilitychange", update);
       window.removeEventListener("pageshow", update);
     };
-  }, [wakeAtMs]);
+  }, [wakeAtMs, read]);
   return now;
+}
+
+/** Today's plain date in the club's zone, updated at its next midnight. */
+export function useRinkDay(zone = DEFAULT_TIMEZONE, sample?: ServerClock) {
+  const now = useSessionClock([], zone, sample);
+  return calendarDay(now, zone);
 }
 
 const sessionTime = (at: number, zone: string) =>

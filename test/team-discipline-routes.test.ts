@@ -191,6 +191,28 @@ const MANAGER_ONLY = {
 };
 
 describe("discipline through the routes", () => {
+  it("shares the club clock on team and personal discipline reads", async () => {
+    await server();
+    await seed();
+    const timeZone = "America/New_York";
+    await runInDurableObject(workshop(), (_, state) => {
+      const settings = state.storage.kv.get<object>("settings");
+      state.storage.kv.put("settings", { ...settings, timeZone });
+    });
+    for (const [who, path] of [
+      [boss, "/api/team/discipline?team=t1"],
+      [player, "/api/profile"],
+      [player, "/api/player/me"],
+    ] as const) {
+      const { body, status } = await call(who, path);
+      expect(status, path).toBe(200);
+      expect(body, path).toMatchObject({
+        now: Math.floor(Date.now() / 1000),
+        timeZone,
+      });
+    }
+  });
+
   it("refuses everyone but a manager, a Captain and an Alternate the team's record with the same body", async () => {
     await server();
     await seed();

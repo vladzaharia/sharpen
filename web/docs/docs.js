@@ -21,8 +21,11 @@
         ),
       );
     }
+    let appliedQuery = "";
     const filter = () => {
       const query = search.value.toLowerCase().trim();
+      if (query === appliedQuery) return;
+      appliedQuery = query;
       let found = 0;
       for (const group of groups) {
         const matches = (link) =>
@@ -62,7 +65,9 @@
       search.focus();
     });
     root.dataset.guides = "";
-    if (search.value) filter();
+    filter();
+    // Back and Forward can restore the field after DOMContentLoaded without an input event.
+    addEventListener("pageshow", filter);
 
     if (!("popover" in HTMLElement.prototype)) return;
     root.dataset.popovers = "";

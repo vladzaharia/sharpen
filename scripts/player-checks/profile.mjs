@@ -56,6 +56,7 @@ function mine(now, kind) {
   const skater = {
     ...base,
     ...person,
+    now,
     registered: true,
     registration: {
       ...registration,
@@ -223,9 +224,10 @@ function theirs(now, kind) {
   };
 }
 
-async function open(browser, origin, width, kind) {
+async function open(browser, origin, width, kind, timezoneId) {
   const context = await browser.newContext({
     viewport: { width, height: heights[width] },
+    timezoneId,
   });
   const page = await context.newPage();
   await fixtureMedia(page);
@@ -272,6 +274,7 @@ const settled = (page) =>
   );
 
 export default async function ({ browser, origin, output }) {
+  await appealMidnight(browser, origin);
   const mineStates = [
     "skater",
     "suspended",
@@ -585,6 +588,43 @@ async function registerRoundTrip(browser, origin, output) {
     });
     await noOverflow(page, `register ${width}`);
     assert.deepEqual(errors, []);
+    await context.close();
+  }
+}
+
+// Travelling with a skewed device clock, the page must roll at the club's midnight on its own.
+async function appealMidnight(browser, origin) {
+  const { page, context, state } = await open(
+    browser,
+    origin,
+    390,
+    "suspended",
+    "Asia/Tokyo",
+  );
+  try {
+    let reads = 0;
+    await page.route(`${origin}/api/player/me*`, (route) => {
+      reads++;
+      const body = mine(state.now, "suspended");
+      body.timeZone = "America/New_York";
+      body.now = Date.parse("2026-12-14T23:59:00-05:00") / 1000;
+      return route.fulfill({ json: body });
+    });
+    await page.goto(playerUrl(origin, "/profile"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.getByText("Appeal by Dec 14").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const record = page.getByRole("button", { name: "Record appeal" });
+    const position = await record.boundingBox();
+    const before = reads;
+    await page.clock.fastForward(60_000);
+    await page.getByText("Appeal deadline passed Dec 14").waitFor();
+    assert.equal(reads, before);
+    assert.equal(state.actions.length, 0);
+    assert.ok(await record.isEnabled());
+    assert.deepEqual(await record.boundingBox(), position);
+  } finally {
     await context.close();
   }
 }

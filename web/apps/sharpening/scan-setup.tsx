@@ -354,11 +354,11 @@ function WorkSurface({
   directCode?: string;
   refresh: () => void;
 }) {
-  const { guild, servers = [] } = useWorkspace();
+  const { guild, servers = [], serverClock } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const storeKey = runKey("sharpening", data.operatorId, guild);
-  const now = useSessionClock(data.events, data.timeZone);
+  const now = useSessionClock(data.events, data.timeZone, serverClock);
   const tomorrow = nextRinkDay(now, data.timeZone);
   const day = useRef(tomorrow);
   const upcoming = data.events
@@ -367,7 +367,8 @@ function WorkSurface({
   const today = upcoming.find((item) => item.startsAt < tomorrow)?.id;
   const [sessions, setSessions] = useState(false);
   const [initial, setTarget] = useState<WorkTarget | undefined>(() => {
-    if (directCode) return storedRun(storeKey, savedTarget, data.timeZone);
+    if (directCode)
+      return storedRun(storeKey, savedTarget, data.timeZone, serverClock);
     if (search.walkin === "1") return { kind: "adhoc" };
     return today ? { kind: "event", id: today } : undefined;
   });
@@ -494,7 +495,7 @@ function WorkSurface({
           onSubmit={(submit) => {
             formData(submit);
             if (!valid || !choice) return;
-            rememberRun(storeKey, choice, data.timeZone);
+            rememberRun(storeKey, choice, data.timeZone, serverClock);
             setTarget(choice);
           }}
         >
@@ -549,7 +550,7 @@ function WorkSurface({
       roster={roster.data}
       header={header}
       cameraHeader={<GrindHeader direct={Boolean(directCode)} />}
-      onStart={() => rememberRun(storeKey, target, data.timeZone)}
+      onStart={() => rememberRun(storeKey, target, data.timeZone, serverClock)}
       onChange={() => {
         rememberRun(storeKey);
         if (directCode) {

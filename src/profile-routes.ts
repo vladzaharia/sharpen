@@ -577,6 +577,7 @@ export async function profileRoute(
           profile.discord_id === auth.actor.id
             ? await workshop.profileDiscipline(auth.actor)
             : undefined,
+        now: Math.floor(Date.now() / 1000),
         hollows: HOLLOW_CATALOG,
         csrf: auth.csrf,
         guildId,
