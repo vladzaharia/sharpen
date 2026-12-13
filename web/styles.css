@@ -175,6 +175,44 @@
       calc(var(--layer-height, 100dvh) * 0.32)
     );
   }
+  /* Product controls keep the selected fill. Text and edges use lighter
+     tones when that fill would disappear on a dark surface. */
+  @media screen {
+    :root[data-product] {
+      --primary: var(--palette-primary);
+      --primary-ink: var(--palette-primary-ink);
+      --primary-edge: var(--palette-primary-edge);
+      --primary-hover: var(--palette-primary-hover);
+      --accent: var(--palette-accent);
+      --selected: var(--palette-selected);
+      --selected-hover: var(--palette-selected-hover);
+      --secondary-hover: var(--segment-active);
+    }
+    @supports (color: contrast-color(black)) {
+      :root[data-product] {
+        --primary-ink: contrast-color(var(--primary));
+      }
+    }
+    @media (prefers-contrast: more) {
+      :root[data-product] {
+        --line: var(--line-strong);
+        --muted: var(--frost);
+        --primary-edge: var(--accent);
+      }
+    }
+    @media (forced-colors: active) {
+      :root[data-product] {
+        --primary: Highlight;
+        --primary-ink: HighlightText;
+        --primary-edge: ButtonText;
+        --primary-hover: Highlight;
+        --accent: LinkText;
+        --focus: Highlight;
+        --selected: Canvas;
+        --selected-hover: Canvas;
+      }
+    }
+  }
   /* The public bot, emoji and policy pages keep their original artwork and typography. */
   :root:has(body > .site-top) {
     color-scheme: dark;
@@ -490,6 +528,7 @@
   }
   .button--primary {
     background: var(--primary);
+    border-color: var(--primary-edge, transparent);
     color: var(--primary-ink);
   }
   .button--ink {
@@ -544,6 +583,13 @@
     color: var(--muted);
     opacity: 0.57;
     cursor: not-allowed;
+  }
+  :where(:root[data-product])
+    .button:is(:disabled, [aria-disabled="true"], [data-disabled]) {
+    background: var(--raised);
+    color: var(--muted);
+    opacity: 1;
+    border: 1px dashed var(--line-strong);
   }
   .button[aria-busy="true"] {
     cursor: progress;
@@ -1525,9 +1571,9 @@
 
   /* Chosen: the pressed state of a segment */
   .is-chosen {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--inverse);
+    background: var(--primary);
+    border-color: var(--primary-edge);
+    color: var(--primary-ink);
   }
 
   /* Badge fills */
@@ -1826,6 +1872,7 @@
     translate: 0 -100%;
     background: var(--primary);
     color: var(--primary-ink);
+    border: 1px solid var(--primary-edge);
     padding: 0.6rem;
   }
   .skip-link:not(:focus-visible) {
@@ -2885,7 +2932,7 @@
   }
   .sweater {
     --sweater-fabric: #252a30;
-    --yoke: var(--accent);
+    --yoke: var(--team-color);
     --sweater-stroke: var(--inverse);
     display: block;
     block-size: clamp(158px, 28dvh, 350px);

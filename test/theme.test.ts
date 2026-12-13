@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import {
+  activeTeamColor,
+  contrast,
+  isTheme,
+  palette,
+  themeColor,
+} from "../src/core/theme";
+
+describe("product colors", () => {
+  it("keeps exact product marks, lime and logo teal", () => {
+    for (const [app, color] of [
+      ["launcher", "#c9fa3d"],
+      ["player", "#55c8ff"],
+      ["gameday", "#ff3b51"],
+      ["sharpening", "#36e496"],
+      ["dashboard", "#ffd335"],
+    ] as const) {
+      expect(themeColor(app, "app")).toBe(color);
+      expect(themeColor(app, "team")).toBe(color);
+      expect(themeColor(app, "lime")).toBe("#c9fa3d");
+      expect(themeColor(app, "teal")).toBe("#169b88");
+      expect(themeColor(app, "team", "#FFBC64")).toBe("#ffbc64");
+    }
+    expect(palette("#169b88")["--accent"]).toBe("#7fd3c2");
+  });
+  it("accepts only named preferences and complete opaque hex colors", () => {
+    for (const value of ["app", "team", "lime", "teal"])
+      expect(isTheme(value)).toBe(true);
+    for (const value of [
+      "constructor",
+      "__proto__",
+      "Team",
+      "",
+      "#123664",
+      null,
+      ["team"],
+    ])
+      expect(isTheme(value)).toBe(false);
+    for (const color of [
+      "",
+      "red",
+      "#fff",
+      "#abcdef11",
+      "#ffffff;",
+      " #abcdef",
+      "#abcdex",
+    ]) {
+      expect(activeTeamColor([{ id: "a", color }])).toBeUndefined();
+      expect(themeColor("player", "team", color)).toBe("#55c8ff");
+    }
+  });
+  it("forgets a prior team on a club switch, ambiguous view, or access change", () => {
+    const navy = { id: "a", color: "#123664" };
+    const peach = { id: "b", color: "#FFBC64" };
+    expect(activeTeamColor([navy])).toBe(navy.color);
+    expect(activeTeamColor([navy, peach])).toBeUndefined();
+    expect(activeTeamColor([navy, peach], "a")).toBe(navy.color);
+    expect(activeTeamColor([navy, peach], "b")).toBe(peach.color);
+    expect(activeTeamColor([navy], null)).toBeUndefined();
+    expect(activeTeamColor([navy, navy], "a")).toBeUndefined();
+    expect(activeTeamColor([peach], "a")).toBeUndefined();
+    expect(activeTeamColor([{ id: "a", color: null }], "a")).toBeUndefined();
+    expect(activeTeamColor(undefined, "a")).toBeUndefined();
+  });
+  it("keeps actual fills with legible labels, hover, focus, edges and selected surfaces", () => {
+    const gray = Array.from(
+      { length: 256 },
+      (_, i) => `#${i.toString(16).padStart(2, "0").repeat(3)}`,
+    );
+    for (const fill of [
+      ...gray,
+      "#123664",
+      "#000004",
+      "#00ffff",
+      "#0000ff",
+      "#ff0000",
+      "#ff3b51",
+      "#169b88",
+      "#36e496",
+      "#ffd335",
+      "#c9fa3d",
+      "#55c8ff",
+      "#ffbc64",
+      "#facade",
+    ]) {
+      const tokens = palette(fill);
+      const ink = tokens["--primary-ink"] === "#fff" ? "#ffffff" : "#000000";
+      expect(tokens["--primary"]).toBe(fill);
+      expect(tokens["--primary-hover"]).not.toBe(fill);
+      for (const label of [fill, tokens["--primary-hover"]])
+        expect(contrast(label, ink), label).toBeGreaterThanOrEqual(4.5);
+      for (const surface of [
+        "#101214",
+        "#181b1e",
+        "#222629",
+        "#303539",
+        "#393f43",
+        tokens["--selected"],
+        tokens["--selected-hover"],
+      ]) {
+        expect(
+          contrast(tokens["--accent"], surface),
+          fill,
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrast(tokens["--primary-edge"], surface),
+          fill,
+        ).toBeGreaterThanOrEqual(3);
+        expect(contrast("#f3f7f8", surface), fill).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});

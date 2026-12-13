@@ -81,6 +81,7 @@ const routes = [
 export function GameHeader({
   counts,
   team,
+  themeTeamId,
   teamLoading,
   today,
   back,
@@ -88,6 +89,7 @@ export function GameHeader({
 }: {
   counts?: Pick<Home, "subs" | "players">;
   team?: Today["teams"][number];
+  themeTeamId?: string | null;
   teamLoading?: boolean;
   today?: Today;
   back?: GameBack;
@@ -98,6 +100,7 @@ export function GameHeader({
   const search = useSearch({ strict: false });
   const { view, gameId } = useParams({ strict: false });
   const list = useToday(guild, Boolean(gameId && team));
+  const roster = today ?? list.data;
   const current =
     view === "find-sub"
       ? "subs"
@@ -110,6 +113,8 @@ export function GameHeader({
   return (
     <AppHeader
       app="gameday"
+      themeTeams={!teamLoading && roster?.guildId === guild ? roster.teams : []}
+      themeTeamId={themeTeamId === undefined ? (team?.id ?? null) : themeTeamId}
       back={back}
       nav={
         team && (
@@ -150,7 +155,7 @@ export function GameHeader({
       context={
         <TeamSwitch
           team={team}
-          today={today ?? list.data}
+          today={roster}
           loading={teamLoading || list.isLoading}
         />
       }

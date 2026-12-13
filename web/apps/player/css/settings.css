@@ -128,10 +128,11 @@
     translate: -9px;
   }
   .settings-switch > input:checked::before {
-    background: var(--action);
+    background: var(--primary);
+    border: 1px solid var(--primary-edge);
   }
   .settings-switch > input:checked::after {
-    background: var(--inverse);
+    background: var(--primary-ink);
     translate: 9px;
   }
   .settings-row:has(:disabled) {

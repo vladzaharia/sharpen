@@ -819,6 +819,11 @@ export function GamePage() {
       back={back}
       fullBleed={game.isSuccess}
       teamLoading={game.isLoading}
+      themeTeamId={
+        game.isSuccess && game.data.guildId === guild && !game.data.game.guest
+          ? game.data.game.teamId
+          : null
+      }
       team={
         game.data && !game.data.game.guest
           ? {
