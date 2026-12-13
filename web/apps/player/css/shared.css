@@ -493,6 +493,7 @@
     font-size: var(--text-sm);
     color: var(--warning);
     font-weight: var(--label-weight);
+    text-wrap: balance;
   }
   .player-ask__game,
   .player-ask__position {
