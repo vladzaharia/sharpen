@@ -5,8 +5,6 @@ import { lazy, useState } from "react";
 import {
   APPEAL_RECORD,
   APPEAL_RECORD_CONFIRM,
-  appealBy,
-  appealDeadlinePassed,
   appealSent,
   gamesLeft,
   inTwelveMonths,
@@ -16,8 +14,10 @@ import {
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
+import { AppealDeadline } from "../../appeal-deadline";
 import { Crest, IceSheet, JerseyDisc, useChangeMotion } from "../../brand";
 import { playerPaths } from "../../routes";
+import { useRinkDay } from "../../session-clock";
 import { dateLabel } from "../../team/format";
 import { Button, ConfirmDialog, Failure, Panel } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -26,6 +26,7 @@ import {
   type PlayerMe,
   type PlayerProfile,
   personQuery,
+  type Read,
   type StatsLine,
 } from "./api";
 import { PlayerApp } from "./app";
@@ -283,16 +284,14 @@ function Record({ person }: { person: PlayerMe }) {
 }
 
 /** My own suspensions, the next game one covers and the 12-month counts; the page leaves it out when the server sends nothing. */
-function Discipline({ person }: { person: PlayerMe }) {
+function Discipline({ person }: { person: Read<PlayerMe> }) {
   const { isBusy, write } = useWrite();
   const [recording, setRecording] = useState<string | null>(null);
   const found = person.discipline;
-  if (!found) return null;
   const zone = person.timeZone ?? ZONE;
+  const today = useRinkDay(zone, person.serverClock);
+  if (!found) return null;
   const { suspensions, next, threePenalty, majors } = found;
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(
-    new Date(),
-  );
   const recorded = suspensions.find((row) => row.id === recording);
   return (
     <Panel title="Discipline" className="profile-panel">
@@ -309,13 +308,10 @@ function Discipline({ person }: { person: PlayerMe }) {
               ) : (
                 <span className="profile-appeal">
                   {row.appealDeadline ? (
-                    row.appealDeadline < today ? (
-                      <span className="profile-appeal__passed">
-                        {appealDeadlinePassed(dateLabel(row.appealDeadline))}
-                      </span>
-                    ) : (
-                      <span>{appealBy(dateLabel(row.appealDeadline))}</span>
-                    )
+                    <AppealDeadline
+                      deadline={row.appealDeadline}
+                      today={today}
+                    />
                   ) : null}
                   <Button
                     disabled={isBusy(row.id)}
@@ -470,7 +466,7 @@ function ProfileDetails({
 
 function Body(
   props:
-    | { person: PlayerMe; mine: true; onEdit?: () => void }
+    | { person: Read<PlayerMe>; mine: true; onEdit?: () => void }
     | { person: PlayerProfile; mine: false },
 ) {
   const { guild } = useWorkspace();

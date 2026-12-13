@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { clock, gameDateTime, gameDay } from "../src/core/game-clock";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
+import { calendarDay } from "./apps/calendar/dates";
 import { clockAfterRead, type ServerClock, serverNowMs } from "./server-clock";
 
 export { type ServerClock, serverNowMs, withServerClock } from "./server-clock";
@@ -108,6 +109,12 @@ export function useSessionClock(
     };
   }, [wakeAtMs]);
   return now;
+}
+
+/** Today's plain date in the club's zone, updated at its next midnight. */
+export function useRinkDay(zone = DEFAULT_TIMEZONE, sample?: ServerClock) {
+  const now = useSessionClock([], zone, sample);
+  return calendarDay(now, zone);
 }
 
 const sessionTime = (at: number, zone: string) =>

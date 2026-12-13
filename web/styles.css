@@ -3312,6 +3312,24 @@
 }
 /* discipline: the team sheet and the profile panel */
 @layer features {
+  /* Midnight can lengthen the label while someone is reaching for Record appeal. */
+  .appeal-deadline {
+    display: inline-grid;
+    align-items: center;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    vertical-align: top;
+    text-wrap: balance;
+  }
+  .appeal-deadline::after,
+  .appeal-deadline > span {
+    grid-area: 1 / 1;
+  }
+  .appeal-deadline::after {
+    content: attr(data-longest);
+    visibility: hidden;
+  }
   .discipline-block,
   .discipline-games,
   .discipline-list,

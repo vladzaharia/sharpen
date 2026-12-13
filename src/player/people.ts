@@ -342,6 +342,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
         color: marks.get(t.id)?.color,
       })),
       phone: null,
+      now: ctx.now,
       timeZone: ctx.zone,
       phoneSource: null,
       stats: [],
@@ -385,6 +386,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
         ? null
         : ownDiscipline(ctx.sql, me, ctx.now, ctx.zone),
     nextGame: nextGame(ctx, teams),
+    now: ctx.now,
     timeZone: ctx.zone,
     phoneSource: ownPhoneSource(ctx.sql, me),
     stats: playerStats(ctx.sql, me, me, { seasonId: params.season }, NO_ROLES)

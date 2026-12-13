@@ -1,10 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import {
-  clock,
-  dayLabel,
-  gameDateTime,
-  monthLabel,
-} from "../../src/core/game-clock";
+import { clock, dayLabel, monthLabel } from "../../src/core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../src/zones";
 
 export { clock, dayLabel, monthLabel };
@@ -56,16 +51,5 @@ export const calledOffKey = (status: string) =>
     : status === "cancelled"
       ? ("cancelled" as const)
       : null;
-
-/** Whether a plain date (YYYY-MM-DD) is before today in the zone; today itself is not past. */
-export const isPast = (
-  date: string,
-  seconds: number,
-  timeZone = DEFAULT_TIMEZONE,
-) =>
-  Temporal.PlainDate.compare(
-    date,
-    gameDateTime(seconds, timeZone).toPlainDate(),
-  ) < 0;
 
 export { dateLabel } from "../../src/copy";

@@ -2,9 +2,9 @@ import {
   APPEAL_NOT_ALLOWED,
   APPEAL_RECORD,
   APPEAL_RECORD_CONFIRM,
-  appealBy,
-  appealDeadlinePassed,
+  appealDeadlineStatus,
   appealSent,
+  dateLabel,
   gamesLeft,
 } from "../copy";
 import { runMutation } from "../core/ledger";
@@ -34,14 +34,6 @@ import { settingsOf } from "./posts";
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 const zoneOf = (core: Core) => settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE;
-
-/** The date as the web shows it: "Dec 12". */
-const dateLabel = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
 
 /** Whether the appeal can be recorded: not sent and long enough to appeal. Like the web, a late one is recorded too. */
 function open(row: OwnSuspension) {
@@ -79,9 +71,7 @@ function view(row: OwnSuspension, title: string, today: string, note?: string) {
     ? appealSent(dateLabel(row.appealSentOn))
     : row.appealDeadline === null
       ? null
-      : row.appealDeadline < today
-        ? appealDeadlinePassed(dateLabel(row.appealDeadline))
-        : appealBy(dateLabel(row.appealDeadline));
+      : appealDeadlineStatus(row.appealDeadline, today).label;
   return richMessage(
     title,
     [

@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import {
-  appealBy,
   appealSent,
   counted,
   GAMES_SERVED,
@@ -20,10 +19,16 @@ import {
 } from "../../src/copy";
 import type { disciplineView } from "../../src/team/discipline";
 import { SUSPENSION_NOTE_MAX } from "../../src/team/limits";
+import { AppealDeadline } from "../appeal-deadline";
 import { JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import { ListRow, RowList } from "../list";
+import {
+  type ServerClock,
+  useRinkDay,
+  withServerClock,
+} from "../session-clock";
 import {
   Badge,
   Button,
@@ -82,7 +87,7 @@ export function DisciplinePanel({
         guild,
         values: { team: teamId },
         signal,
-      }),
+      }).then(withServerClock),
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
@@ -225,7 +230,7 @@ function DisciplineContent({
   adding,
   setAdding,
 }: {
-  data: View;
+  data: View & { serverClock: ServerClock };
   teamId: string;
   members: Member[];
   open: string | null;
@@ -234,6 +239,7 @@ function DisciplineContent({
   setAdding: (id: string | null | false) => void;
 }) {
   const { guild } = useWorkspace();
+  const today = useRinkDay(data.timeZone, data.serverClock);
   const write = useWrite(guild, data.csrf, "team");
   const run = (payload: object, done?: () => void) => {
     write
@@ -292,9 +298,14 @@ function DisciplineContent({
                 <strong>{owed}</strong> ·{" "}
               </>
             )}
-            {appealDate && <>{appealBy(day(appealDate))} · </>}
-            {THREE_PENALTY_GAMES} {record?.threePenalty ?? 0} · {MAJORS}{" "}
-            {record?.majors ?? 0}
+            {THREE_PENALTY_GAMES}&nbsp;{record?.threePenalty ?? 0} · {MAJORS}
+            &nbsp;{record?.majors ?? 0}
+            {appealDate && (
+              <>
+                <br />
+                <AppealDeadline deadline={appealDate} today={today} />
+              </>
+            )}
           </>
         }
         badge={record?.likely && <StatusBadge status="likely-suspension" />}
@@ -347,6 +358,7 @@ function DisciplineContent({
       {open && person && (
         <PersonSheet
           data={data}
+          today={today}
           personId={open}
           name={person.name}
           busy={write.isPending}
@@ -379,6 +391,7 @@ function DisciplineContent({
 
 function PersonSheet({
   data,
+  today,
   personId,
   name,
   busy,
@@ -387,6 +400,7 @@ function PersonSheet({
   onClose,
 }: {
   data: View;
+  today: string;
   personId: string;
   name: string;
   busy: boolean;
@@ -442,11 +456,11 @@ function PersonSheet({
           {row.note && <p>{row.note}</p>}
           {row.state === "active" && row.appealable && (
             <p className="discipline-meta">
-              {row.appealSentOn
-                ? appealSent(day(row.appealSentOn))
-                : row.appealDeadline
-                  ? appealBy(day(row.appealDeadline))
-                  : null}
+              {row.appealSentOn ? (
+                appealSent(day(row.appealSentOn))
+              ) : row.appealDeadline ? (
+                <AppealDeadline deadline={row.appealDeadline} today={today} />
+              ) : null}
             </p>
           )}
           <div className="actions">

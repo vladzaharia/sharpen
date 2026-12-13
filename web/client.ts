@@ -8,6 +8,7 @@ import { cookieDomain, publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Profile, Team } from "../src/profiles";
 import type { Workshop } from "../src/workshop";
+import { type ServerClock, withServerClock } from "./server-clock";
 
 export type Hollow = (typeof HOLLOW_CATALOG)[number];
 export type Choice = { id: string; name: string };
@@ -52,6 +53,8 @@ export type ManagerSettings = Extract<SettingsData, { scope: "manager" }> & {
   roles: Choice[];
 };
 export type ProfileContext = StaffGrants & {
+  now: number;
+  serverClock?: ServerClock;
   timeZone?: string;
   /** The modules that are on; Sharpening's sections leave the profile while it is off. */
   enabledModules: ModuleId[];
@@ -506,7 +509,7 @@ export const profileQuery = (guild: string, id?: string) =>
           );
         }
       }
-      return viewer;
+      return withServerClock(viewer);
     },
   });
 /** A manager or administrator's view of a person's phone number; `edit` is false for anyone else. */

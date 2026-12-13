@@ -3,8 +3,6 @@ import { useMemo, useState } from "react";
 import {
   APPEAL_RECORD,
   APPEAL_RECORD_CONFIRM,
-  appealBy,
-  appealDeadlinePassed,
   appealSent,
   counted,
   GAME_LEAGUE_DECIDES,
@@ -16,8 +14,9 @@ import {
   NO_SUSPENSIONS,
   servedCount,
 } from "../../../../src/copy";
-import { useSessionClock } from "../../../session-clock";
-import { dateLabel, isPast } from "../../../team/format";
+import { AppealDeadline } from "../../../appeal-deadline";
+import { useRinkDay } from "../../../session-clock";
+import { dateLabel } from "../../../team/format";
 import { Segmented } from "../../../team/segmented";
 import { Button, ConfirmDialog, Empty, Pending, Sheet } from "../../../ui";
 import { disciplineQuery, readFailure, type TeamDiscipline } from "../data";
@@ -56,8 +55,7 @@ export default function Discipline({ team, guild }: ViewProps) {
   const {
     game: { offline },
   } = useRallyQueues();
-  const zone = read.data?.timeZone;
-  const now = useSessionClock([], zone, read.data?.serverClock);
+  const today = useRinkDay(read.data?.timeZone, read.data?.serverClock);
   const [marking, setMarking] = useState<string | null>(null);
   const [recording, setRecording] = useState<string | null>(null);
 
@@ -122,9 +120,10 @@ export default function Discipline({ team, guild }: ViewProps) {
                   </p>
                 ) : row.canAppeal && row.appealDeadline ? (
                   <p className="gd-susp-facts">
-                    {(isPast(row.appealDeadline, now, zone)
-                      ? appealDeadlinePassed
-                      : appealBy)(dateLabel(row.appealDeadline))}
+                    <AppealDeadline
+                      deadline={row.appealDeadline}
+                      today={today}
+                    />
                   </p>
                 ) : null}
                 {(row.canMark || (row.canAppeal && !row.appealSentOn)) && (

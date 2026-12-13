@@ -149,11 +149,16 @@
   }
   .profile-appeal {
     display: flex;
+    flex: 1 1 20rem;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: var(--space-sm);
   }
-  .profile-appeal .profile-appeal__passed {
+  .profile-appeal > span {
+    flex: 1 1 10rem;
+  }
+  .profile-appeal .appeal-deadline[data-passed] > span {
     color: var(--warning);
   }
 

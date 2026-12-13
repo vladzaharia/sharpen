@@ -2300,6 +2300,8 @@ export function disciplineView(
   );
   return {
     teamId,
+    now: clock.now,
+    timeZone: clock.zone,
     manager: who.access.manager,
     suspensions,
     reviews,
