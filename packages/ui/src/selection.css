@@ -1,6 +1,11 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
+  @media (hover: hover) {
+    .ui-multi-popup .select-item:not([data-disabled]):hover {
+      background: var(--well);
+    }
+  }
   .ui-choice-list {
     min-inline-size: 0;
     max-block-size: min(19rem, 60dvh);

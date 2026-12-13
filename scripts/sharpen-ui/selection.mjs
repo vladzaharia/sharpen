@@ -91,6 +91,14 @@ async function invite(page) {
   await input.fill("netminders");
   await goalies.waitFor();
   assert.equal(await list.getByRole("option").count(), 1);
+  // Crossing the edge while narrowing the list should not clear the
+  // keyboard target. Firefox can also fire this exit after reflow.
+  await goalies.hover();
+  await page.mouse.move(2, 2);
+  assert.equal(
+    await input.getAttribute("aria-activedescendant"),
+    await goalies.getAttribute("id"),
+  );
   await input.press("Enter");
   const remove = button(example, "Remove Goalies");
   await remove.waitFor();

@@ -82,6 +82,9 @@ export function MultiSelect(props: Props) {
         modal={false}
         form={form}
         autoHighlight
+        // Filtering can move the list out from beneath a stationary pointer.
+        // A hover change must not clear the current keyboard choice.
+        highlightItemOnHover={false}
         openOnInputClick
         inputValue={query}
         onInputValueChange={search}
@@ -155,7 +158,7 @@ export function MultiSelect(props: Props) {
             sideOffset={4}
           >
             <Base.Popup
-              className="select-popup ui-combo-popup"
+              className="select-popup ui-combo-popup ui-multi-popup"
               ref={(popup) =>
                 nameFocusGuards(popup, `Return to ${label}`, node.current)
               }
