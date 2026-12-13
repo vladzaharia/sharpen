@@ -4,10 +4,14 @@ Manage games, lineups, ice times and skate sharpening for a Discord server.
 
 - Players use [Stride](https://stride.sharpen.here/) to answer for games, check duties and book a sharpening.
 - Captains and Alternates use [Rally](https://rally.sharpen.here/) to manage attendance, lineups and team events.
-- Sharpeners use [Grind](https://grind.sharpen.here/) to scan labels, work through reservations and record Walk-ins.
+- Sharpeners and administrators use [Grind](https://grind.sharpen.here/) to scan labels, work through reservations and record Walk-ins.
 - Managers and administrators use [Front Office](https://frontoffice.sharpen.here/) to run teams, schedules and server settings.
 
-Sign in with Discord. Select the app name in the header to switch apps. If you belong to several servers, you can choose a server there too. Front Office puts the main pages across the top on wide screens and along the bottom on phones. **More** holds the remaining pages.
+Sign in with Discord. Select the app icon at the top left to open **Switch apps**. To switch servers, choose the current server name, select another club, then open an app.
+
+In Front Office, look for **Server**, **Teams**, **Sharpening** and **Ice times** at the top on desktop or along the bottom on phones. Your roles and enabled modules determine which menus appear.
+
+[Download Stride or Rally for Android](https://vladzaharia.github.io/sharpen/). The [installation guide](https://docs.sharpen.here/start/apps#android) covers direct APKs and Sharpen’s F-Droid repository.
 
 [Guides](https://docs.sharpen.here/) · [Emoji gallery](https://sharpen.here/emojis) · [Terms](https://sharpen.here/terms) · [Privacy](https://sharpen.here/privacy)
 
@@ -21,12 +25,14 @@ In Stride and Rally, open **Calendar** for games, practices and gatherings. With
 
 Open `/profile` in Discord to register, edit your profile or review reservations. Register before booking a sharpening or requesting a hollow. Your preferred hollow can differ from the current hollow on your skates.
 
-In Front Office, open **Teams** to link Discord roles and channels or upload a team logo. Administrators assign individual ranks and enable rulebooks. Players can look up a rule with `/rules` in Discord.
+In Front Office, open **Server** → **People** for member profiles. Sharpeners without a **Server** menu use **Sharpening** → **People**.
+
+Open **Teams** → **Team list** to link Discord roles and channels or upload a team logo. Administrators assign individual ranks and enable rulebooks. Players can look up a rule with `/rules` in Discord.
 
 ## Booking a sharpening
 
 - In Discord, choose **Reserve slot** on the session post and submit your hollow. If the cut changes or the current hollow is unknown, check the details and choose **Confirm reservation**.
-- In Stride, choose **Reserve**, pick a hollow and choose **Confirm reservation**. To change a booking, choose **Change**, then **Save changes**.
+- In Stride, open **Sharpening** and choose **Reserve** under **Sessions**. Pick a hollow and choose **Confirm reservation**. To change a booking, choose **Change**, then **Save changes**.
 
 Check the arrival time on your reservation. Stride shows rink time first and adds device time when the offsets differ. For a hollow change, arrive at the session start. The Sharpener works on these pairs last and uses at least 10 passes per blade.
 
@@ -34,13 +40,13 @@ Cancelling before the deadline frees that slot and leaves other bookings in plac
 
 ## Skate labels
 
-In Front Office, open **Labels** to create a batch, assign codes or revoke a lost label. Print at actual size. A batch uses 1¼″ square QR labels. For individual labels, choose **QR**, **Player** or **Team logo** and a height of 1″, 1¼″ or 1½″. **Download SVG** preserves the print dimensions.
+In Front Office, open **Sharpening** → **Labels** to create a batch, assign codes or revoke a lost label. Print at actual size. A batch uses 1¼″ square QR labels. For individual labels, choose **QR**, **Player** or **Team logo** and a height of 1″, 1¼″ or 1½″. **Download SVG** preserves the print dimensions.
 
-In Grind, select the session and choose a reservation or **Scan label**. For an extra pair at that session, choose **Walk-in** beside the session name. Use the separate **Walk-in** tab for work outside a session. If the camera is unavailable, choose **Enter code**.
+In Grind, check the session on **Bench**, then choose a reservation or **Scan label**. For an extra pair, choose **Walk-in**. Keep the session selected or choose **No session** for a separate visit. If the camera is unavailable, choose **Enter code**.
 
 ## Scheduling
 
-In Front Office, open **Sessions** to schedule one session, repeat it or import dates. Choose **Repeat** for a daily, weekly, monthly or yearly series. Set **Ends** to a date, a session count or **Never**.
+In Front Office, open **Sharpening** → **Sessions** to schedule a session, repeat it or import dates. If you only have scheduling access, **Sessions** opens directly. Choose **Repeat** for a daily, weekly, monthly or yearly series. Set **Ends** to a date, a session count or **Never**.
 
 In Discord, `/sharpen` opens the private scheduling form. Use `/sharpen channel:#ice-time` to preselect a channel. You can also enter the details in one command. This example opens five slots and posts the announcement three days before the session.
 
@@ -50,7 +56,7 @@ In Discord, `/sharpen` opens the private scheduling form. Use `/sharpen channel:
 
 With the full command, leaving out `post_days_before` or setting it to zero posts immediately.
 
-Administrators set the server’s time zone in **Settings** under **Time**. It starts at America/Los_Angeles. Existing series keep their original zone. A repeat skips dates that don’t exist and local times that occur twice or never occur.
+Administrators set the time zone under **Server** → **Time zone**. The default is America/Los_Angeles. Existing series keep their original zone. A repeat skips dates that don’t exist and local times that occur twice or never occur.
 
 Managers and administrators can schedule sessions. Administrators can also grant access to Organizers or every member. Without an Organizers role, Sharpeners can schedule too. Before the session starts, its creator, a Sharpener or an administrator can cancel it.
 
@@ -67,17 +73,17 @@ FLAT is a preparation ring and is excluded from finishing-hollow bookings. Ring 
 
 On the Discord service panel, choose **Browse hollows** to compare bite and glide. **Request a hollow** sends a request to the Sharpeners. Use **My requests** to review or withdraw it.
 
-In Front Office, Sharpeners review **Requests** and set availability under **Hollows**. Fulfilling a request leaves availability and reservations unchanged.
+In Front Office, Sharpeners open **Sharpening** to review **Requests** or manage availability under **Hollows**. Fulfilling a request leaves availability and reservations unchanged.
 
 ## Recording work
 
 Sharpeners and administrators record the actual hollow and passes per blade in Grind or Discord. Each pass on one blade uses one cycle. Four passes per blade use eight cycles per pair. Reservations, cancellations and **Not sharpened** use none. **Record usage** is for completed work you haven’t logged elsewhere.
 
-For totals by person or hollow, open **Sharpening reports** on the Front Office overview and choose **Export CSV**.
+In Front Office, open **Sharpening** → **Reports**. Choose **By hollow** or **By person**, then **Export CSV**.
 
 Each new ring starts at 320 cycles. **Set remaining** corrects the estimate for the installed ring. **Replace ring** starts a new count and keeps the previous ring’s history. See the [Sparx 3 manual](https://cdn.shopify.com/s/files/1/0932/7770/files/Sparx_2025_ES300_Manual_Final_082825.pdf?v=1756397333), pages 16 and 27.
 
-## Permissions and dashboard
+## Front Office permissions
 
 Front Office checks each server’s Discord permissions and roles. **Administrator** or **Manage Server** gives full access. Managers can set team defaults. Administrators control modules and choose the Manager, Organizer and Sharpener roles. Sharpeners can manage equipment and reservations. Scheduling access alone lets an Organizer create sessions.
 
@@ -87,7 +93,7 @@ To share equipment, you need **Administrator** or **Manage Server** on both serv
 
 The browser and Activity share a React and TypeScript client built with Vite, TanStack Router, TanStack Query, and Base UI. The Worker uses Discord.js builders, native Discord HTTP interactions, and a SQLite-backed Durable Object per Discord server. Reservations, usage, requests, and schedules share one transactional store per server. No Gateway connection or privileged message-content intent is needed.
 
-The apps share **SharpenUI** for navigation, forms, dialogs and feedback. The public **Development** section of the guides includes typed React examples, the API reference and the package download. See [SharpenUI usage](packages/ui/AGENTS.md) for component and accessibility conventions.
+The apps share [SharpenUI](https://docs.sharpen.here/development/sharpen-ui) for navigation, forms, dialogs and feedback. The guide includes live React examples, TypeScript source, the API reference and the package download. See [SharpenUI usage](packages/ui/AGENTS.md) for component and accessibility conventions.
 
 Discord messages and confirmations are delivered from a persistent queue. Capacity checks, booking, cancellation, and completion happen in transactions before confirmation. Public posts are updated serially, with persisted retry times for rate limits and failures.
 
