@@ -765,85 +765,122 @@
 }
 
 @layer features {
+  .ring-inventory {
+    --ring-size: clamp(36px, 11vw, 48px);
+    padding-block: 6px;
+  }
   .ring-inventory .list-rows > ul {
-    grid-template-columns: 48px minmax(0, 1fr) var(--control-height);
-    column-gap: 12px;
+    grid-template-columns: var(--ring-size) minmax(0, 1fr) var(--control-height);
+    column-gap: clamp(8px, 2dvw, 12px);
   }
   .ring-inventory .list-rows .list-row {
-    padding-inline: 0;
+    padding: 14px 0;
   }
-  .ring-inventory .list-row__name {
-    font: var(--display-weight) 1.4rem / 1.15 var(--font-display);
+  .ring-inventory .list-row__lead img {
+    inline-size: var(--ring-size);
+    block-size: auto;
+  }
+  .ring-inventory .list-row__text {
+    gap: 9px;
+  }
+  .ring-inventory .list-row__open {
+    inline-size: 100%;
+  }
+  .stock-name,
+  .stock-life {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .stock-name {
+    font: var(--display-weight) 1.2rem / 1.2 var(--font-display);
     font-stretch: var(--display-width);
   }
-  .stock-guide {
-    display: block;
-    font: var(--weight-regular) var(--text-sm) / 1.4 var(--font-body);
-    color: var(--dim);
-    margin-block: 3px;
-  }
   .stock-life {
-    display: grid;
-    gap: var(--space-xs);
+    --life: var(--accent-ink);
     font-variant-numeric: tabular-nums;
   }
+  .stock-life[data-state="low"] {
+    --life: var(--warning-on-ice);
+  }
+  :is(.stock-life, .ring-guide) meter::-webkit-meter-optimum-value {
+    background: var(--life, var(--muted));
+  }
+  :is(.stock-life, .ring-guide) meter::-moz-meter-bar {
+    background: var(--life, var(--muted));
+  }
+  .ring-detail .hollow-value {
+    font: var(--display-weight) var(--text-xl) / 1.2 var(--font-display);
+    font-stretch: var(--display-width);
+  }
+  .ring-detail .hollow-value img {
+    width: 46px;
+    height: 46px;
+  }
+  @container list-rows (width >= 37rem) {
+    .ring-inventory .list-row__text {
+      grid-template-columns: minmax(0, 1fr) minmax(12rem, 52%);
+      gap: 24px;
+      align-items: center;
+    }
+  }
+
   .stock-life > :first-child {
     color: var(--ink);
     font-weight: var(--weight-strong);
   }
   .stock-life meter {
+    flex: 1 0 100%;
+    order: 1;
     inline-size: 100%;
     min-inline-size: 0;
+  }
+  :is(.stock-life, .ring-guide) meter {
     block-size: 7px;
     appearance: none;
     border: none;
     background: var(--well);
     border-radius: var(--radius-control);
   }
-  .stock-life meter::-webkit-meter-bar {
+  :is(.stock-life, .ring-guide) meter::-webkit-meter-bar {
     background: var(--well);
     border: none;
-  }
-  .stock-life meter::-webkit-meter-optimum-value {
-    background: var(--ink);
-  }
-  .stock-life meter::-moz-meter-bar {
-    background: var(--ink);
-  }
-  @container list-rows (width > 34rem) {
-    .ring-inventory .list-rows > ul {
-      grid-template-columns: 48px minmax(0, 1fr) auto auto var(--control-height);
-    }
-  }
-  @container list-rows (width >= 42rem) {
-    .ring-inventory .list-row__text {
-      grid-template-columns: minmax(0, 1fr) minmax(11rem, 42%);
-      gap: var(--space);
-      align-items: center;
-    }
-    .stock-life {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      column-gap: var(--space-sm);
-    }
-    .stock-life > :first-child {
-      grid-column: 1 / -1;
-    }
   }
   @container list-rows (width <= 14rem) {
     .ring-inventory .list-row__lead {
       grid-column: 1;
     }
   }
-  @container list-rows (width <= 17rem) {
-    .ring-inventory .list-row__end {
-      grid-column: 1 / -1;
+  .stock-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .stock-heading h2 {
+    margin-inline-end: auto;
+  }
+  .stock-heading .actions {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  @media (width < 30rem) {
+    .stock-heading .actions,
+    .stock-heading .button {
+      flex: 1 1 max-content;
     }
   }
-}
-@layer features {
   .page-heading:has([data-tour="hollows-record"]) .actions > .button {
     flex-grow: 1;
+  }
+  #ring-form .ring-choice .check-row {
+    flex-wrap: wrap;
+  }
+  #ring-form .ring-choice .hollow-value {
+    min-inline-size: min-content;
+    white-space: normal;
   }
   #ring-form .disclosure > summary {
     display: grid;
@@ -852,6 +889,26 @@
 }
 
 @layer features {
+  .hollow-requests .filter-bar {
+    margin-block-end: 0;
+  }
+  @container list-rows (14rem < width <= 34rem) {
+    .hollow-requests .list-row:has(.list-row__action) .list-row__text {
+      grid-column: 2 / -1;
+    }
+    .hollow-requests .list-row:has(.list-row__action) .list-row__last {
+      grid-area: 2 / -2;
+    }
+    .hollow-requests .list-row__end {
+      justify-content: end;
+    }
+  }
+  .request-count {
+    font-size: var(--text-sm);
+  }
+  .request-count > span {
+    color: var(--muted);
+  }
   .request-stock {
     display: flex;
     align-items: center;

@@ -398,74 +398,6 @@
       flex: 0 1 auto;
     }
   }
-  .grind-stock.ring-inventory {
-    --ring-size: clamp(36px, 11vw, 48px);
-    padding-block: 6px;
-  }
-  .grind-stock.ring-inventory .list-rows > ul {
-    grid-template-columns: var(--ring-size) minmax(0, 1fr) var(--control-height);
-  }
-  .grind-stock.ring-inventory .list-row {
-    padding-block: 14px;
-  }
-  .grind-stock .list-row__lead img {
-    inline-size: var(--ring-size);
-    block-size: auto;
-  }
-  .grind-stock .list-row__text {
-    gap: 9px;
-  }
-  .grind-stock .list-row__open {
-    inline-size: 100%;
-  }
-  .grind-stock__name,
-  .grind-stock .stock-life {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .grind-stock__name {
-    font: var(--display-weight) 1.2rem / 1.2 var(--font-display);
-    font-stretch: var(--display-width);
-  }
-  .grind-stock .stock-life {
-    --life: var(--accent-ink);
-  }
-  .grind-stock .stock-life[data-state="low"] {
-    --life: var(--warning-on-ice);
-  }
-  .grind-stock .stock-life meter {
-    flex: 1 0 100%;
-    order: 1;
-  }
-  .grind-stock .stock-life meter::-webkit-meter-optimum-value {
-    background: var(--life);
-  }
-  .grind-stock .stock-life meter::-moz-meter-bar {
-    background: var(--life);
-  }
-  .grind-ring .hollow-value {
-    font: var(--display-weight) var(--text-xl) / 1.2 var(--font-display);
-    font-stretch: var(--display-width);
-  }
-  .grind-ring .hollow-value img {
-    width: 46px;
-    height: 46px;
-  }
-  @container list-rows (width >= 37rem) {
-    .grind-stock.ring-inventory .list-row__text {
-      grid-template-columns: minmax(0, 1fr) minmax(12rem, 52%);
-      gap: 24px;
-      align-items: center;
-    }
-  }
-  @container list-rows (width < 18rem) {
-    .grind-stock .list-rows > ul {
-      column-gap: 8px;
-    }
-  }
 }
 
 @layer features {
@@ -478,9 +410,6 @@
     gap: 24px;
     align-items: start;
   }
-  .grind-requests .filter-bar {
-    margin-block-end: 0;
-  }
   .grind-requests .list-row__meta {
     display: grid;
     gap: 4px;
@@ -491,9 +420,6 @@
   .grind-request-hollow {
     color: var(--ink);
     font-size: var(--text-md);
-  }
-  .grind-request-count {
-    font-size: var(--text-sm);
   }
   .grind-by-hollow .work-facts {
     padding: 4px var(--space);
