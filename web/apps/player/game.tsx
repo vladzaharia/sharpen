@@ -1,17 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  ChevronDown,
-  NotebookPen,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   DUTY_NAMES,
   NO_GOALIE,
   runningLateWords,
-  TIMING_CHOICES,
   WAITLIST,
 } from "../../../src/copy";
 import { slotTitle } from "../../../src/team/lineup-slots";
@@ -24,34 +18,19 @@ import {
 import { rinkPositionName } from "../../brand/rink";
 import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
-import {
-  Badge,
-  Button,
-  Empty,
-  Failure,
-  Field,
-  Form,
-  Modal,
-  SelectField,
-  Sheet,
-  toast,
-} from "../../ui";
+import { Badge, Button, Empty, Failure, Sheet, toast } from "../../ui";
 import { useWorkspace } from "../../workspace";
-import {
-  gameQuery,
-  type PlayerGame,
-  type PlayerGameRow,
-  type Read,
-  type Timing,
-} from "./api";
+import { CalendarTime } from "../calendar/row";
+import { gameQuery, type PlayerGame, type Read } from "./api";
 import { PlayerApp, usePlayerIdentity } from "./app";
+import { GameExtras } from "./game-extras";
 import { useGameBack } from "./game-link";
-import { GameReport, OpponentLines } from "./game-report";
+import { GameReply } from "./game-reply";
+import { gameReport, OpponentLines } from "./game-report";
 import { MatchContent, Matchup, PlayerPlace } from "./matchup";
 import {
   answerScope,
   ClashLine,
-  GameAnswer,
   GameClock,
   GuestGame,
   LateControl,
@@ -66,7 +45,6 @@ import {
   useAnswerer,
   useGameStarted,
   useNow,
-  useWrite,
   WaitlistLine,
 } from "./shared";
 
@@ -89,93 +67,10 @@ const rowsOf = (who: WhosIn, ...keys: string[]) =>
 
 /* My answer, note and running late */
 
-const timingOf = (late: boolean, early: boolean): Timing =>
-  late ? (early ? "late_early" : "late") : early ? "early" : "on_time";
-
-function NoteModal({
-  row,
-  onClose,
-}: {
-  row: PlayerGameRow;
-  onClose: () => void;
-}) {
-  const { busy, write } = useWrite();
-  const [note, setNote] = useState(row.mine?.note ?? "");
-  const [seen] = useState({
-    gameId: row.id,
-    expectedVersion: row.mine?.version ?? null,
-    expectedStartsAt: row.startsAt,
-  });
-  // The timing the sheet opened with: it is sent only when the player changes it here.
-  const [first] = useState<Timing>(
-    timingOf(row.mine?.late ?? false, row.mine?.leavesEarly ?? false),
-  );
-  const [timing, setTiming] = useState<Timing>(first);
-  const timed = row.mine?.status !== "out";
-  return (
-    <Modal
-      title={row.mine?.note ? "Edit note" : "Add note"}
-      onClose={onClose}
-      busy={busy !== null}
-      footer={
-        <>
-          <Button onClick={onClose} disabled={busy !== null}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="pgame-note"
-            variant="primary"
-            disabled={busy !== null}
-          >
-            Save
-          </Button>
-        </>
-      }
-    >
-      <Form
-        id="pgame-note"
-        className="player-form"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          const outcome = await write("note", "note", {
-            ...seen,
-            note: note.trim(),
-            ...(timed && timing !== first ? { timing } : {}),
-          });
-          if (outcome.ok) {
-            onClose();
-            outcome.notify("Note saved.");
-          } else if (outcome.kind === "changed") onClose();
-        }}
-      >
-        {timed ? (
-          <SelectField
-            label="Timing"
-            value={timing}
-            onValueChange={(next) => setTiming(next as Timing)}
-            options={TIMING_CHOICES.map(([value, label]) => ({ value, label }))}
-          />
-        ) : null}
-        <Field label="Note">
-          <textarea
-            rows={3}
-            maxLength={60}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </Field>
-        <p className="pgame-who-sees">Captains and Alternates see it.</p>
-      </Form>
-    </Modal>
-  );
-}
-
 function MyBar({ data }: { data: PlayerGame }) {
   const row = data.game;
   const { value, busy, receipt, answer, runningLate, onTime, dialog } =
     useAnswerer(row, "inline");
-  const [noting, setNoting] = useState(false);
   const receiptNode = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (receipt && receiptNode.current) play(receiptNode.current, "receipt");
@@ -183,18 +78,6 @@ function MyBar({ data }: { data: PlayerGame }) {
   const open = row.state === "scheduled" || row.state === "started";
   const started = useGameStarted(row, true) || data.hero.stage === "started";
   const late = data.runningLate;
-  const answered = value !== null;
-  const noteButton = (
-    <Button
-      variant="quiet"
-      aria-haspopup="dialog"
-      disabled={busy !== null || !answered}
-      onClick={() => setNoting(true)}
-    >
-      <NotebookPen size={17} aria-hidden />{" "}
-      {row.mine?.note ? "Edit note" : "Add note"}
-    </Button>
-  );
   return (
     <section className="pgame-mine" aria-label="Your answer">
       <PlayerPlace row={row} lineup={data.hero.lineup}>
@@ -212,10 +95,7 @@ function MyBar({ data }: { data: PlayerGame }) {
         row.reconfirm ? (
           <Reconfirm row={row} />
         ) : (
-          <div className="pgame-mine__bar">
-            <GameAnswer value={value} busy={busy} answer={answer} />
-            {noteButton}
-          </div>
+          <GameReply row={row} value={value} busy={busy} answer={answer} />
         )
       ) : null}
       {open && !started ? <ClashLine row={row} /> : null}
@@ -224,9 +104,6 @@ function MyBar({ data }: { data: PlayerGame }) {
         <p className="pgame-line" ref={receiptNode} aria-live="polite">
           <b>{receipt}</b>
         </p>
-      ) : null}
-      {noting && open && !started ? (
-        <NoteModal row={row} onClose={() => setNoting(false)} />
       ) : null}
       {!started && open ? dialog : null}
     </section>
@@ -424,9 +301,11 @@ type ReplyListProps = {
   fresh: boolean;
 };
 
-function GameLineup({ lineup, who }: { lineup: LineupData; who: WhosIn }) {
+/** A final keeps the published positions, never a claim that anyone attended. */
+function GameLineup({ lineup, who }: { lineup: LineupData; who?: WhosIn }) {
   const [open, setOpen] = useState(false);
-  const people = new Map(allRows(who).map((row) => [row.personId, row]));
+  const people = who && new Map(allRows(who).map((row) => [row.personId, row]));
+  const title = who ? "Lineup" : "Published lineup";
   const players = [
     ...lineup.goalies,
     ...lineup.lines.flatMap((line) => line.slots),
@@ -435,7 +314,7 @@ function GameLineup({ lineup, who }: { lineup: LineupData; who: WhosIn }) {
   // Older responses know only the unit. Do not infer left and right from array order.
   const slots = players.flatMap((row): PublishedSlot[] => {
     if (!row.slot || !rinkPositionForSlot(row.slot)) return [];
-    const person = people.get(row.personId);
+    const person = people?.get(row.personId);
     return [
       {
         slot: row.slot,
@@ -448,16 +327,16 @@ function GameLineup({ lineup, who }: { lineup: LineupData; who: WhosIn }) {
     ];
   });
   return (
-    <section className="pgame-published" aria-label="Lineup">
+    <section className="pgame-published" aria-label={title}>
       <div className="pgame-head">
-        <h2>Lineup</h2>
-        <span>Published</span>
+        <h2>{title}</h2>
+        {who && <span>Published</span>}
       </div>
       {slots.length === players.length ? (
         <>
-          <PublishedRink slots={slots} openGoal={!!who.gap} />
+          <PublishedRink slots={slots} openGoal={!!who?.gap} />
           <div className="pgame-head">
-            <span>{plural(who.header.skaters.in, "skater")}</span>
+            {who && <span>{plural(who.header.skaters.in, "skater")}</span>}
             <Button
               variant="quiet"
               aria-haspopup="dialog"
@@ -747,7 +626,20 @@ function GameBody({
     return () => clearTimeout(timer);
   }, [fresh]);
 
-  const replies = <Replies data={data} meId={meId} fresh={fresh} team={team} />;
+  const active = !final && !cancelled;
+  const replies = active && (
+    <Replies data={data} meId={meId} fresh={fresh} team={team} />
+  );
+  const extras =
+    team &&
+    data.hero.game.id === row.id &&
+    (!!data.hero.announcements?.length || !!data.hero.events?.length);
+  const report = final && team ? gameReport(data, me.data) : null;
+  const published = !cancelled && lineup && (
+    <GameLineup lineup={lineup} who={final ? undefined : who} />
+  );
+  const main = active || extras || report?.highlights;
+  const side = active || (final && published) || report?.skaters;
   return (
     <div className="pgame">
       <Matchup
@@ -759,30 +651,42 @@ function GameBody({
         rink={data.rink}
         showEnd
       />
-      {!cancelled && (
+      <CalendarTime
+        className="pgame-visitor"
+        startsAt={row.startsAt}
+        endsAt={row.endsAt}
+        timeZone={row.timeZone}
+        visitorOnly
+      />
+      {(main || side) && (
         <MatchContent className="player-columns" personal={team}>
-          {final ? (
-            team && <GameReport data={data} me={me.data} />
-          ) : (
-            <>
-              <div className="pgame-stack">
-                {data.ask ? (
+          {main && (
+            <div className="pgame-stack">
+              {active &&
+                (data.ask ? (
                   <SubReply row={row} ask={data.ask} />
                 ) : row.guest ? (
                   <GuestGame row={row} />
                 ) : (
                   team && <MyBar data={data} />
-                )}
-                {lineup && <GameLineup lineup={lineup} who={who} />}
-                {repliesFirst && replies}
-              </div>
-              <div className="pgame-stack">
-                {team && <OpponentLines data={data} />}
-                {!repliesFirst && replies}
-                {team && <PlayerDuties row={row} assignments={data.duties} />}
-                {data.sharpening && <Offer data={data} now={now} />}
-              </div>
-            </>
+                ))}
+              {extras && <GameExtras hero={data.hero} now={now} />}
+              {active && !extras && published}
+              {repliesFirst && replies}
+              {report?.highlights}
+            </div>
+          )}
+          {side && (
+            <div className="pgame-stack">
+              {(extras || final) && published}
+              {active && team && <OpponentLines data={data} />}
+              {!repliesFirst && replies}
+              {active && team && (
+                <PlayerDuties row={row} assignments={data.duties} />
+              )}
+              {active && data.sharpening && <Offer data={data} now={now} />}
+              {report?.skaters}
+            </div>
           )}
         </MatchContent>
       )}
@@ -811,33 +715,35 @@ export function GamePage() {
   const game = useQuery({
     ...gameQuery(guild, gameId ?? ""),
     enabled: Boolean(gameId),
+    staleTime: 0,
     refetchInterval: 20_000,
   });
+  const read =
+    game.isSuccess &&
+    game.isFetchedAfterMount &&
+    game.data.guildId === guild &&
+    game.data.game.id === gameId
+      ? game.data
+      : undefined;
   return (
     <PlayerApp
       title="Game details"
       back={back}
-      fullBleed={game.isSuccess}
-      teamLoading={game.isLoading}
-      themeTeamId={
-        game.isSuccess && game.data.guildId === guild && !game.data.game.guest
-          ? game.data.game.teamId
-          : null
-      }
+      fullBleed={!!read}
+      teamLoading={!read && game.isFetching}
+      themeTeamId={read && !read.game.guest ? read.game.teamId : null}
       team={
-        game.data && !game.data.game.guest
+        read && !read.game.guest
           ? {
-              name: game.data.game.teamName,
-              logo: game.data.game.teamLogo,
-              color: game.data.game.teamColor,
+              name: read.game.teamName,
+              logo: read.game.teamLogo,
+              color: read.game.teamColor,
             }
           : undefined
       }
     >
       {!gameId ? (
         <Empty>No game here.</Empty>
-      ) : game.isPending ? (
-        <PlayerLoading />
       ) : game.isError &&
         game.error instanceof ApiError &&
         game.error.status === 404 ? (
@@ -856,11 +762,18 @@ export function GamePage() {
         >
           This game is no longer available.
         </Empty>
-      ) : game.isError ? (
-        <Failure error={game.error} retry={() => void game.refetch()} />
+      ) : game.isError ||
+        game.isPaused ||
+        (game.isFetchedAfterMount && !read) ? (
+        <Failure
+          error={game.error ?? new Error("Game unavailable.")}
+          retry={() => void game.refetch()}
+        />
+      ) : !read ? (
+        <PlayerLoading />
       ) : (
-        <GameClock value={game.data.serverClock}>
-          <GameBody key={game.data.game.id} data={game.data} back={back} />
+        <GameClock value={read.serverClock}>
+          <GameBody key={read.game.id} data={read} back={back} />
         </GameClock>
       )}
     </PlayerApp>

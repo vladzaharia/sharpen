@@ -1,0 +1,115 @@
+import { NotebookPen } from "lucide-react";
+import { useState } from "react";
+import { TIMING_CHOICES } from "../../../src/copy";
+import { Button, Field, Form, Modal, SelectField } from "../../ui";
+import type { PlayerGameRow, Timing } from "./api";
+import { GameAnswer, type useAnswerer, useWrite } from "./shared";
+
+const timingOf = (late: boolean, early: boolean): Timing =>
+  late ? (early ? "late_early" : "late") : early ? "early" : "on_time";
+
+function NoteModal({
+  row,
+  onClose,
+}: {
+  row: PlayerGameRow;
+  onClose: () => void;
+}) {
+  const { busy, write } = useWrite();
+  const [note, setNote] = useState(row.mine?.note ?? "");
+  const [seen] = useState({
+    gameId: row.id,
+    expectedVersion: row.mine?.version ?? null,
+    expectedStartsAt: row.startsAt,
+  });
+  // The timing the sheet opened with: it is sent only when the player changes it here.
+  const [first] = useState<Timing>(
+    timingOf(row.mine?.late ?? false, row.mine?.leavesEarly ?? false),
+  );
+  const [timing, setTiming] = useState<Timing>(first);
+  const timed = row.mine?.status !== "out";
+  return (
+    <Modal
+      title={row.mine?.note ? "Edit note" : "Add note"}
+      onClose={onClose}
+      busy={busy !== null}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={busy !== null}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="pgame-note"
+            variant="primary"
+            disabled={busy !== null}
+          >
+            Save
+          </Button>
+        </>
+      }
+    >
+      <Form
+        id="pgame-note"
+        className="player-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const outcome = await write("note", "note", {
+            ...seen,
+            note: note.trim(),
+            ...(timed && timing !== first ? { timing } : {}),
+          });
+          if (outcome.ok) {
+            onClose();
+            outcome.notify("Note saved.");
+          } else if (outcome.kind === "changed") onClose();
+        }}
+      >
+        {timed ? (
+          <SelectField
+            label="Timing"
+            value={timing}
+            onValueChange={(next) => setTiming(next as Timing)}
+            options={TIMING_CHOICES.map(([value, label]) => ({ value, label }))}
+          />
+        ) : null}
+        <Field label="Note">
+          <textarea
+            rows={3}
+            maxLength={60}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </Field>
+        <p className="pgame-who-sees">Captains and Alternates see it.</p>
+      </Form>
+    </Modal>
+  );
+}
+
+/** Quick game responses and the private note stay together on Home and Game details. */
+export function GameReply({
+  row,
+  value,
+  busy,
+  answer,
+}: Pick<ReturnType<typeof useAnswerer>, "value" | "busy" | "answer"> & {
+  row: PlayerGameRow;
+}) {
+  const [noting, setNoting] = useState(false);
+  return (
+    <div className="pgame-mine__bar">
+      <GameAnswer value={value} busy={busy} answer={answer} />
+      <Button
+        variant="quiet"
+        aria-haspopup="dialog"
+        disabled={busy !== null || value === null}
+        onClick={() => setNoting(true)}
+      >
+        <NotebookPen size={17} aria-hidden />{" "}
+        {row.mine?.note ? "Edit note" : "Add note"}
+      </Button>
+      {noting && <NoteModal row={row} onClose={() => setNoting(false)} />}
+    </div>
+  );
+}

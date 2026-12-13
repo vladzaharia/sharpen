@@ -1,4 +1,22 @@
 @layer features {
+  .pgame-visitor {
+    display: block;
+    padding-inline: var(--gutter);
+    margin-block-start: var(--space-sm);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .player-game-events {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space-sm);
+  }
+  .player-game-events h2 {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+  }
   .pgame-stack,
   .pgame-mine,
   .pgame-mine__bar,
@@ -38,7 +56,9 @@
     .pgame-mine {
       gap: 8px;
     }
-    .pgame-stack:has(> .pgame-published) {
+    .pgame-stack:has(
+      > :is(.pgame-published, .player-game-events, .game-announcements)
+    ) {
       gap: 10px;
     }
     .pgame-published .rink-line {
@@ -53,7 +73,7 @@
     padding-inline: 4px;
     gap: 6px;
   }
-  @container report (inline-size >= 21rem) {
+  @container self (inline-size >= 21rem) {
     .pgame-mine__bar {
       grid-template-columns: minmax(0, 1fr) auto;
     }

@@ -235,7 +235,7 @@ function Awards({ data, meId }: { data: PlayerGame; meId?: string | null }) {
   );
 }
 
-export function GameReport({ data, me }: { data: PlayerGame; me?: PlayerMe }) {
+export function gameReport(data: PlayerGame, me?: PlayerMe) {
   const { game, played } = data;
   const own = ownGame(data, me);
   const skaters = played?.skaters.toSorted(
@@ -244,46 +244,44 @@ export function GameReport({ data, me }: { data: PlayerGame; me?: PlayerMe }) {
   const goals = played?.goalRows?.length || played?.goals?.length;
   const highlights =
     own || goals || game.mark || game.result?.mvp || played?.goalies.length;
-  return (
-    <>
-      {!!highlights && (
-        <div className="pgame-stack">
-          {!own && !goals && <h2>Game recap</h2>}
-          {own && (
-            <section className="pgame-own">
-              <div className="pgame-head">
-                <h2>Your game</h2>
-                {own.person && (
-                  <Player
-                    person={{
-                      name: own.person.name,
-                      numeral: own.person.numeral,
-                    }}
-                    mine
-                  />
-                )}
-              </div>
-              <GameFigures items={own.stats} />
-            </section>
-          )}
-          {game.mark && <NoShowBadge />}
-          <GoalTimeline
-            team={game.teamName}
-            goals={played?.goalRows}
-            plain={played?.goals}
-          />
-          <Awards data={data} meId={me?.personId} />
+  return {
+    highlights: !!highlights && (
+      <>
+        {!own && !goals && <h2>Game recap</h2>}
+        {own && (
+          <section className="pgame-own">
+            <div className="pgame-head">
+              <h2>Your game</h2>
+              {own.person && (
+                <Player
+                  person={{
+                    name: own.person.name,
+                    numeral: own.person.numeral,
+                  }}
+                  mine
+                />
+              )}
+            </div>
+            <GameFigures items={own.stats} />
+          </section>
+        )}
+        {game.mark && <NoShowBadge />}
+        <GoalTimeline
+          team={game.teamName}
+          goals={played?.goalRows}
+          plain={played?.goals}
+        />
+        <Awards data={data} meId={me?.personId} />
+      </>
+    ),
+    skaters: !!skaters?.length && (
+      <section className="pgame-skaters">
+        <div className="pgame-head">
+          <h2>Skaters</h2>
+          <span>{game.teamName}</span>
         </div>
-      )}
-      {!!skaters?.length && (
-        <section className="pgame-skaters">
-          <div className="pgame-head">
-            <h2>Skaters</h2>
-            <span>{game.teamName}</span>
-          </div>
-          <ScoringTable rows={skaters} meId={me?.personId} />
-        </section>
-      )}
-    </>
-  );
+        <ScoringTable rows={skaters} meId={me?.personId} />
+      </section>
+    ),
+  };
 }

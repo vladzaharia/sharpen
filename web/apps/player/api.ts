@@ -340,7 +340,13 @@ export type Outcome<T> =
   | { ok: false; kind: "changed"; message: string }
   /** Dropping out of a published lineup spot: ask, then send again with `confirmed: true`. */
   | { ok: false; kind: "confirm"; message: string }
-  | { ok: false; kind: "failed"; message: string; field?: string };
+  | {
+      ok: false;
+      kind: "failed";
+      message: string;
+      field?: string;
+      status?: number;
+    };
 
 export const ANSWERS_CHANGED = "Answers changed.";
 
@@ -377,6 +383,7 @@ export function useAct(guild: string) {
           kind: "failed",
           message: error.message,
           field: error.field,
+          status: error.status,
         };
       }
     },
