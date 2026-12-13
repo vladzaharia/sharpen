@@ -145,7 +145,9 @@ export async function run(h, size) {
   {
     const t = await open(size, (s) => {
       s.games = [
-        game("g1", { status: "cancelled" }),
+        // Keep this an off-day list after Restore. A restored game today
+        // would correctly replace the list with the game itself.
+        game("g1", { status: "cancelled", startsAt: now + 86400 }),
         game("g2", { startsAt: now + 2 * 86400 }),
         game("g3", { startsAt: now + 5 * 86400 }),
         game("g4", {
@@ -172,6 +174,9 @@ export async function run(h, size) {
     );
     assert.deepEqual([back.action, back.gameId], ["game-restore", "g1"]);
     await t.page.getByText("Game restored.").waitFor();
+    await t.page
+      .getByRole("button", { name: "Restore", exact: true })
+      .waitFor({ state: "detached" });
     // Edit from the row, then cancel from the edit sheet.
     await t.page.getByRole("button", { name: /^Edit game vs Hawks/ }).click();
     const edit = t.page.getByRole("dialog", { name: "Edit game" });

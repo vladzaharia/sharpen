@@ -204,7 +204,7 @@ export async function run(h, size) {
       1,
     );
     await shot(t, `state-${path.split("/").pop()}`);
-    await t.page.getByRole("link", { name: "Back to Home" }).click();
+    await t.page.getByRole("link", { name: "Back to Game day" }).click();
     await t.page.waitForURL(url());
     await t.context.close();
   }
