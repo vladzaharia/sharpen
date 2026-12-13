@@ -46,6 +46,7 @@ const CHANNELS = [
   { id: "100000000000000005", name: "captains" },
   { id: "100000000000000006", name: "sharpening" },
   { id: "100000000000000007", name: "ice-times" },
+  { id: "100000000000000008", name: "team-leads" },
 ];
 const ROLES = [
   { id: "100000000000000501", name: "Managers" },
@@ -72,6 +73,7 @@ const FILLED = {
   captainRoleId: ROLES[1].id,
   operatorRoleId: ROLES[2].id,
   announcementChannelId: CHANNELS[3].id,
+  panelChannelId: CHANNELS[3].id,
   channelId: CHANNELS[4].id,
   dropInChannelId: CHANNELS[4].id,
 };
@@ -190,17 +192,22 @@ export async function run(kinds) {
         "sharpening",
         "ice-times",
         "final-steps",
+        "results",
+        "complete",
       ].some((slug) => wanted(`start-setup-${slug}-${kind}`))
     )
       continue;
     // Setup
     const kept = {
+      values: { ...FILLED },
       marks: new Map(),
       on: { team: true, sharpening: true, "stick-puck": true },
       init: new Map(),
       finishedAt: null,
     };
     const view = () => ({
+      paused: false,
+      panelChannelId: kept.on.sharpening ? FILLED.panelChannelId : null,
       equipment: { id: guildId, members: [], exclusive: false, shared: false },
       offered: !kept.finishedAt,
       finishedAt: kept.finishedAt,
@@ -210,17 +217,21 @@ export async function run(kinds) {
         offered: kept.on[item.id] && !kept.finishedAt,
         finishedAt: null,
       })),
-      steps: ONBOARDING.filter(
-        (entry) => entry.module === "core" || kept.on[entry.module],
-      ).map((entry) => ({
-        module: entry.module,
-        id: entry.id,
-        status: kept.marks.get(`${entry.module}/${entry.id}`) ?? "todo",
-        values: Object.fromEntries(
-          entry.fields.map((id) => [id, FILLED[id] ?? null]),
-        ),
-        ...(entry.needs === "teams" ? { progress: { done: 2, total: 2 } } : {}),
-      })),
+      steps: kept.finishedAt
+        ? []
+        : ONBOARDING.filter(
+            (entry) => entry.module === "core" || kept.on[entry.module],
+          ).map((entry) => ({
+            module: entry.module,
+            id: entry.id,
+            status: kept.marks.get(`${entry.module}/${entry.id}`) ?? "todo",
+            values: Object.fromEntries(
+              entry.fields.map((id) => [id, kept.values[id] ?? null]),
+            ),
+            ...(entry.needs === "teams"
+              ? { progress: { done: 2, total: 2 } }
+              : {}),
+          })),
       init: [...kept.init].map(([step, state]) => ({ step, at: 1, ...state })),
     });
     const { context, page } = await fresh();
@@ -349,14 +360,31 @@ export async function run(kinds) {
       if (payload.action === "setup-step") {
         if (payload.module === "core" && payload.step === "modules")
           Object.assign(kept.on, payload.values);
+        else if (payload.values) Object.assign(kept.values, payload.values);
         kept.marks.set(
           `${payload.module}/${payload.step}`,
           payload.skip ? "skipped" : "done",
         );
       }
-      if (payload.action === "setup-init")
-        for (const step of ["members", "league", "panel", "check"])
+      if (payload.action === "setup-init") {
+        for (const step of [
+          "members",
+          "league",
+          ...(payload.panel ? ["panel"] : []),
+        ]) {
           kept.init.set(step, { status: "done" });
+        }
+        const channel = kept.values.captainsChannelId;
+        kept.init.set("check", {
+          status: "done",
+          slots:
+            channel === FILLED.captainsChannelId
+              ? { "team.captains": "cant-post" }
+              : {},
+          roles: {},
+          destinations: { "team.captains": channel },
+        });
+      }
       if (payload.action === "setup-finish") kept.finishedAt = pinnedMs;
       return route.fulfill({ json: { saved: true, setup: view() } });
     });
@@ -377,7 +405,7 @@ export async function run(kinds) {
       if (kind === "phone" && boundary) {
         const top = await page.locator(".setup").boundingBox();
         const last = await page
-          .locator(".setup .settings-group")
+          .locator(".setup .setup-section")
           .nth(boundary - 1)
           .boundingBox();
         const y = Math.floor(top.y) - 16;
@@ -395,7 +423,7 @@ export async function run(kinds) {
     if (kind === "desktop")
       await page.setViewportSize({ width: 1440, height: 1220 });
     await page.goto(`${origin}/setup?guild=${guildId}`);
-    await step("Modules", "modules");
+    await step("Choose modules", "modules");
     if (
       kind === "phone" &&
       (wanted("start-switch-phone") || wanted("start-theme-phone"))
@@ -421,7 +449,7 @@ export async function run(kinds) {
       await chooser.waitFor({ state: "hidden" });
     }
     await next("Continue").click();
-    await step("Basics", "basics");
+    await step("Server basics", "basics");
     await next("Continue").click();
     await step("Teams", "teams");
     await page.getByRole("button", { name: "League for Ice Owls" }).click();
@@ -441,10 +469,20 @@ export async function run(kinds) {
     await next("Continue").click();
     await step("Ice times", "ice-times");
     await next("Continue").click();
-    await step("Final steps", "final-steps");
+    await step("Final checks", "final-steps");
     await next("Set up").click();
+    await step("Check results", "results");
+    await page
+      .locator(".setup-checks")
+      .getByRole("button", { name: /Captains channel/ })
+      .click();
+    const repair = page.getByRole("dialog");
+    await repair.getByRole("radio", { name: "#team-leads" }).check();
+    await repair.getByRole("button", { name: "Save", exact: true }).click();
+    await next("Recheck").click();
     await next("Finish").click();
-    await page.getByRole("link", { name: "Open dashboard" }).waitFor();
+    await page.getByRole("link", { name: "Open Home" }).waitFor();
+    await step("Setup complete", "complete");
     await context.close();
   }
   await browser.close();
