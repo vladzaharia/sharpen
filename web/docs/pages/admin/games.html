@@ -26,15 +26,19 @@ scene: board
 <div class="note"><p id="confirm-a-clash" tabindex="-1">A league game within three hours triggers a warning. Compare the dates and rinks. Choose <strong>Add anyway</strong> only if both games belong on the schedule.</p></div>
 
 <h2 id="a-game-s-page">Check who’s coming</h2>
-<p>Open a game to see <strong>Who’s in</strong>, the published lineup and <strong>Posts</strong>. In this example, 11 skaters and one goalie are in. Pat still needs to reply.</p>
-<figure class="shot"><img src="/docs/img/admin-game-desktop.webp" alt="The Ice Owls host Northshore at 9:30 PM in Kirkland, locker room 3. Pat is under No reply. Kim centers line one and Jo is a spare. Posts links to Discord."></figure>
-<p>Front Office shows the answers and lines. Captains and Alternates handle <a href="/docs/captain/game-day">answers, nudges, lineups and roll call in Rally</a>. Managers can open Rally from the team’s row in <strong>Teams</strong>.</p>
-<p>If an active game shows <strong>Post failed</strong>, check the <a href="/docs/admin/settings#channels">channel and permissions</a>. Choose <strong>Retry</strong> beside the failed post when available.</p>
+<p>Open a game. On a phone, choose <strong>Who’s in</strong>, <strong>Lineup</strong> or <strong>Posts</strong>. Choose a line to see the players on the ice. After a game with scoring details, open <strong>Goals</strong>. Wide screens show these sections together.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-game-desktop.webp" alt="The Ice Owls host Northshore at 9:30 PM in Kirkland, locker room 3. Pat is under No reply. Posts links to Discord."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-game-phone.webp" alt="Kim centers line one, Sam and Moe play wing, Nik and Ola play defense and Dee is in goal. Choose Full lineup to see everyone."></figure>
+</div>
+<p>Captains and Alternates handle <a href="/docs/captain/game-day">answers, nudges, lineups and roll call in Rally</a>. A manager can open Rally from the team’s row in <strong>Team list</strong>.</p>
+<p>For <strong>Post failed</strong>, open <strong>Posts</strong>. Check the <a href="/docs/admin/settings#channels">channel and permissions</a>, then choose <strong>Retry</strong> beside the post. After the game, you can still retry a failed result. Earlier attendance requests stay closed.</p>
+<figure class="shot phone"><img src="/docs/img/admin-game-retry-phone.webp" alt="After the 1–3 loss, both Who’s in and the result failed to post. Only the result has Retry."></figure>
 
 <h2>Change, cancel or restore a game</h2>
 <ul>
 <li>Choose <strong>Edit</strong> to change the date, time, rink or <strong>Locker room</strong> and choose <strong>Save</strong>. A locker room can take 120 characters. For a manual game you can also change the type and length. Look under <strong>Game actions</strong> if entering a result is the main action.</li>
-<li>For a game you added by hand with nothing posted, <strong>Edit</strong> also offers <strong>Delete game</strong>.</li>
+<li>For a game added by hand, <strong>Edit</strong> offers <strong>Delete game</strong> until the first Captain or game card has been posted.</li>
 <li><p id="what-a-league-game-allows" tabindex="-1">To call off a league game or one already posted, open <strong>Game actions</strong>, choose <strong>Cancel game</strong> and confirm. Scheduled posts stop and the shared card shows <strong>Cancelled</strong>.</p></li>
 <li>Choose <strong>Restore game</strong> to undo a cancellation or postponement made here. Who’s in reopens with answers kept. A cancellation from the league stays in effect.</li>
 </ul>
@@ -56,8 +60,8 @@ scene: board
 <figure class="shot"><img src="/docs/img/admin-check-again-desktop.webp" alt="An unofficial 1–3 loss to the Lakers. The Game actions menu beside Edit result is open with Check again."></figure>
 
 <h2 id="the-league-page">Update a league schedule</h2>
-<p id="what-a-team-s-league-offers" tabindex="-1">Open <strong>League</strong>. Check each team’s season and last update. If no team is linked, choose <strong>Link a team</strong>. The League page appears for sources that provide a schedule. Check the <a href="/docs/admin/settings#choose-a-league">team’s league choice</a> if it’s missing.</p>
-<figure class="shot"><img src="/docs/img/admin-league-desktop.webp" alt="The League page lists two teams and two seasons. More actions beside Update all contains Upload and Sync history."></figure>
+<p id="what-a-team-s-league-offers" tabindex="-1">Open <strong>League</strong> and choose <strong>Teams</strong>. Check the season and last update for each team. If no team is linked, choose <strong>Link a team</strong>. The League page appears for sources that provide a schedule. Check the <a href="/docs/admin/settings#choose-a-league">team’s league choice</a> if it’s missing.</p>
+<figure class="shot"><img src="/docs/img/admin-league-desktop.webp" alt="Two teams in Winter 2026. More actions offers Upload, League and rinks, and Sync history."></figure>
 <dl class="defs">
 <div id="update-now-limits" tabindex="-1"><dt>One team</dt><dd>Open the team’s menu and choose <strong>Update now</strong>. You can request an update every 15 minutes, up to six times a day per team. <strong>Next update</strong> shows when to try again.</dd></div>
 <div><dt>Every eligible team</dt><dd>Choose <strong>Update all</strong>. Teams still waiting for their next update are skipped.</dd></div>
@@ -73,8 +77,11 @@ scene: board
 </ol>
 
 <h2>Changes to review</h2>
-<p>Compare the incoming value with <strong>Yours</strong> on each row. The main button accepts the change. Open the row menu for the other choice.</p>
-<figure class="shot"><img src="/docs/img/admin-league-rink-desktop.webp" alt="Two rink changes for Northshore. The rink has 9:30 PM and locker room 3. The team has 9:15 PM and locker room 1. Each change has its own Use rink schedule button."></figure>
+<p>Choose <strong>Review</strong> and open a change. Compare <strong>Current</strong> with the league or rink schedule. Choose which to keep.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-league-rink-desktop.webp" alt="Ice Owls vs Northshore has two changes. Time is selected. Locker room is next."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-league-rink-phone.webp" alt="The current time is 9:15 PM. Choose Keep ours or use the rink’s 9:30 PM start."></figure>
+</div>
 <table>
 <caption>Decide each change separately</caption>
 <thead><tr><th>What changed</th><th>Accept</th><th>Keep</th></tr></thead>
@@ -90,8 +97,9 @@ scene: board
 <p>Captains and Alternates can answer schedule questions in Discord or Rally. Managers can answer here or in Rally. The first reply settles the change. Removing a <a href="/docs/admin/settings#rink-schedule">rink link</a> closes its open questions. Replacing the link keeps them.</p>
 
 <h2>Seasons</h2>
-<p>On <strong>League</strong>, open <strong>More actions</strong> and choose <strong>Seasons</strong>. Search by name or league number. Check the league, teams and dates before choosing between seasons with the same number.</p>
-<p>Look for the season name the league supplies, the time of year or a label such as <strong>Season 2120</strong>. Managers can use <strong>Rename</strong> even after a season ends. That name takes priority over the league’s name. Renaming a season doesn’t change playoff rules.</p>
+<p>On <strong>League</strong>, choose <strong>Seasons</strong>. Search by name or league number. Check the league, teams and dates before choosing between seasons with the same number.</p>
+<p>Look for the season name the league supplies, the time of year or a label such as <strong>Season 2120</strong>. To change the name, open the season and choose <strong>More actions</strong>, then <strong>Rename</strong>. Managers can rename a season after it ends. That name takes priority over the league’s name. Renaming a season doesn’t change playoff rules.</p>
+<figure class="shot"><img src="/docs/img/admin-seasons-desktop.webp" alt="Running and upcoming seasons appear first. Summer playoffs 2026 is marked Ended."></figure>
 <h3>Start a season</h3>
 <p>Choose <strong>Set up season</strong> for a newly found season. Until it starts, its cards, nudges and alerts wait.</p>
 <ol class="steps">
@@ -109,6 +117,10 @@ scene: board
 <li>If scores are missing or reviews are open, check the box to keep those games without scores and close those reviews. Confirm <strong>Delete season</strong>. If the season has changed, choose <strong>Refresh preview</strong> and check it again.</li>
 </ol>
 <p>To bring it back, choose the season under <strong>Deleted seasons</strong>. Choose <strong>Restore season</strong>, check the current team links and confirm. Restoring won’t start a season that hadn’t started or send posts for past games.</p>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/admin-season-delete-phone.webp" alt="Delete season shows the dates, eight games and two teams. The box for the missing score and two reviews is unchecked."></figure>
+<figure class="shot"><img src="/docs/img/admin-season-restore-desktop.webp" alt="Restore season shows two current team links. Restoring leaves past game posts alone."></figure>
+</div>
 
 <h3 id="playoffs">Check the playoff minimum</h3>
 <p>Where the team’s <a href="/docs/admin/settings#rulebooks">rulebook</a> sets a minimum, choose <strong>Fall and winter</strong> or <strong>Summer</strong> under <strong>Schedule</strong>. Changing the season type can change who is short. Confirm <strong>Change</strong> when prompted.</p>

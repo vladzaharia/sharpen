@@ -228,3 +228,122 @@
     }
   }
 }
+
+@layer features {
+  .game-work .game-toolbar {
+    display: flex;
+    gap: var(--space-sm);
+  }
+  .game-origin {
+    display: flex;
+    gap: var(--space-xs) var(--space-sm);
+    align-items: center;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+  }
+  .game-origin .button {
+    padding-inline: 0 var(--space-xs);
+    color: var(--muted);
+  }
+  .game-origin strong {
+    overflow-wrap: anywhere;
+  }
+  .game-areas {
+    display: none;
+  }
+  .game-work .game-goals li {
+    border-block-end: 1px solid var(--line);
+    padding-block: var(--space-sm);
+  }
+  .game-work .game-goals li:last-child {
+    border-block-end: none;
+  }
+  .office-result-dialog form {
+    container: result / inline-size;
+  }
+  .office-result-dialog .form-grid > .field:last-child {
+    grid-column: 1 / -1;
+  }
+  @container result (inline-size >= 17rem) {
+    .office-result-dialog .form-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .office-result-dialog .form-grid input {
+      font-size: var(--text-lg);
+      font-variant-numeric: tabular-nums;
+      font-weight: var(--weight-strong);
+    }
+  }
+  @container game (inline-size < 59rem) {
+    .game-areas {
+      display: block;
+    }
+    .game-origin .game-post-jump {
+      display: none;
+    }
+    .game-side {
+      display: contents;
+    }
+    .game-panels:not([data-part="roster"]) .game-roster,
+    .game-panels:not([data-part="lineup"])
+      :is(.game-lineup, .game-lineup-empty),
+    .game-panels:not([data-part="goals"]) .game-goal-panel,
+    .game-panels:not([data-part="posts"]) .game-post-panel {
+      display: none;
+    }
+    /* The selected control already names the visible panel. Keep its
+       heading for screen-reader navigation and show any roster exception. */
+    .game-panels .panel-heading:not(:has(.badge)),
+    .game-panels .panel-heading:has(.badge) h2 {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .game-areas .segmented > .button {
+      padding-inline: var(--space-xs);
+      gap: var(--space-xs);
+    }
+    .game-areas .badge {
+      flex: none;
+    }
+  }
+  @container game (inline-size < 30rem) {
+    .game-work .game-toolbar {
+      flex-wrap: nowrap;
+    }
+    .game-toolbar > .actions {
+      flex-shrink: 0;
+      max-inline-size: 100%;
+    }
+    .game-origin {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+    }
+    .game-origin strong {
+      font-size: var(--text-sm);
+    }
+    .game-areas .segmented:has(> :nth-child(4)) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @container game (inline-size < 16rem) {
+    .game-work .game-toolbar {
+      flex-wrap: wrap;
+    }
+    .game-origin {
+      flex-direction: row;
+      gap: var(--space-sm);
+      align-items: center;
+    }
+    .game-areas .segmented > .button {
+      flex-wrap: wrap;
+    }
+    .game-areas .segmented:has(> :nth-child(4)) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

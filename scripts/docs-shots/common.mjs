@@ -52,11 +52,9 @@ export const wanted = (name) =>
   !dropped.has(name) && (!only || name.includes(only));
 /** Variants no guide shows: a phone-only screen has no desktop shot, a desktop-first one no phone shot. */
 const dropped = new Set([
-  "admin-game-phone",
   "admin-hollows-phone",
   "admin-labels-phone",
   "admin-league-phone",
-  "admin-league-rink-phone",
   "admin-people-phone",
   "admin-requests-phone",
   "admin-scan-result-desktop",

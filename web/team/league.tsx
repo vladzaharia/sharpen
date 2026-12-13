@@ -1,8 +1,19 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { RefreshCw, Upload } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  Link,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
+import { ArrowRight, RefreshCw, Upload } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   KEEP_OURS,
   LEAGUE_NO_TEAM_LINKED,
@@ -21,9 +32,11 @@ import { Crest, DayBlock } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
 import { ListRow, PageActions, RowList } from "../list";
+import { useRosterDenial } from "../office-roster";
 import { RowMenu, RowMenuItem } from "../row-menu";
 import {
   type ServerClock,
+  sessionZone,
   useSessionClock,
   withServerClock,
 } from "../session-clock";
@@ -40,13 +53,15 @@ import {
   Panel,
   Pending,
   SelectField,
+  Sheet,
   StatusBadge,
   toast,
 } from "../ui";
-import { useMutationPost, useWrite } from "../use-write";
+import { useMutationPost } from "../use-write";
 import { scopedSearch, useTeamOverview, useWorkspace } from "../workspace";
 import { clock, dayLabel, plural, stamp } from "./format";
-import { SeasonLists } from "./season-list";
+import { useScheduleWrite } from "./schedule";
+import { LeagueStyles, SeasonLists } from "./season-list";
 import { Segmented } from "./segmented";
 
 type View = LeagueView & { timeZone: string; csrf: string; guildId: string };
@@ -78,11 +93,15 @@ function LeaveLeague({ guild }: { guild: string }) {
 }
 
 export function LeaguePage() {
-  const { guild } = useWorkspace();
+  const { guild, manager } = useWorkspace();
   const overview = useTeamOverview(guild);
   // No team's source offers a league page: the team pages hold what is left, such as an upload.
   const offered = overview.data?.league;
-  const query = useQuery({ ...fetchLeague(guild), enabled: offered === true });
+  const query = useQuery({
+    ...fetchLeague(guild),
+    enabled: manager && offered === true,
+  });
+  if (!manager) return <LeaveLeague guild={guild} />;
   if (offered === false) return <LeaveLeague guild={guild} />;
   if (overview.isError)
     return (
@@ -106,7 +125,16 @@ export function LeaguePage() {
     <QueryContent query={overview}>
       {() => (
         <QueryContent query={query}>
-          {(data) => <League key={guild} data={data} />}
+          {(data) =>
+            data.guildId === guild ? (
+              <League key={guild} data={data} />
+            ) : (
+              <QueryFailure
+                error={new Error("Server changed.")}
+                retry={() => void query.refetch()}
+              />
+            )
+          }
         </QueryContent>
       )}
     </QueryContent>
@@ -116,9 +144,12 @@ export function LeaguePage() {
 function League({ data }: { data: View & { serverClock: ServerClock } }) {
   const { guild, administrator } = useWorkspace();
   const search = useSearch({ strict: false });
-  const write = useWrite(guild, data.csrf, "team");
+  const navigate = useNavigate();
+  const write = useScheduleWrite(guild, data.csrf, "team-league");
+  const denied = useRosterDenial(guild, "team-league");
   const [uploading, setUploading] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const sending = useRef(false);
   const now = useSessionClock(
     data.teams.flatMap((team) =>
       team.syncOpensAt === null ? [] : [{ startsAt: team.syncOpensAt }],
@@ -128,93 +159,91 @@ function League({ data }: { data: View & { serverClock: ServerClock } }) {
   );
   const cooling = (team: Team) =>
     team.syncOpensAt !== null && team.syncOpensAt > now;
-  const blocked = data.paused;
   const syncTeams = data.features.sync
     ? data.teams.filter((team) => team.canSync)
     : [];
   const canUpload = data.uploadTeams.length > 0;
   const canUpdate = syncTeams.length > 0;
   const checking = syncing || write.isPending;
-  const review =
-    data.held.length > 0 ? (
-      <Panel
-        title={
-          search.part === "review"
-            ? undefined
-            : `Changes to review · ${data.held.length}`
-        }
-      >
-        <RowList
-          label="Changes to review"
-          cells={{ lead: true, action: true, last: true }}
-        >
-          {data.held.map((row) => (
-            <HeldRow key={`${row.id}-${row.seenAt}`} row={row} data={data} />
-          ))}
-        </RowList>
-      </Panel>
-    ) : null;
-  const seasons =
-    data.seasons.length ||
-    data.newSeason ||
-    (administrator && data.connection.admin && data.deletedSeasons?.length);
-  if (search.part === "review" || search.part === "seasons")
-    return (
-      <>
-        <PageHeading
-          title={search.part === "review" ? "Changes to review" : "Seasons"}
-        >
-          <Link
-            to="/league"
-            className="button button--quiet"
-            search={scopedSearch(search, guild)}
-          >
-            League
-          </Link>
-        </PageHeading>
-        {search.part === "review" ? (
-          (review ?? <Empty>No changes to review.</Empty>)
-        ) : (
-          <SeasonLists key={String(administrator)} data={data} full />
-        )}
-      </>
-    );
-  const syncOne = (team: Team) =>
+  const recovery =
+    administrator &&
+    data.connection.admin &&
+    Boolean(data.deletedSeasons?.length);
+  const tab =
+    search.part === "review" ||
+    search.part === "seasons" ||
+    search.part === "teams"
+      ? search.part
+      : !data.teams.length && recovery
+        ? "seasons"
+        : "teams";
+  const count = data.heldTotal ?? data.held.length;
+  const ready = syncTeams.filter((team) => !data.paused && !cooling(team));
+  const available = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    available.current = new Set(ready.map((team) => team.id));
+    return () => available.current.clear();
+  }, [ready]);
+
+  const syncOne = (team: Team) => {
+    if (!available.current.has(team.id) || sending.current || write.isPending)
+      return;
     write.mutate(
       { action: "sync-now", teamId: team.id },
       {
-        onSuccess: () => toast(`Checking the league for ${team.name}.`),
+        onSuccess: () =>
+          toast(`Checking the league for ${team.name}.`, "neutral"),
         onError: (error) => toast(message(error), "error"),
       },
     );
-  // One team at a time: each answer is its own refusal or success.
+  };
+
+  // Each team has its own cooldown. Stop on an access refusal, or if the
+  // manager changes clubs while this list of requests is in progress.
   const syncAll = async () => {
-    if (syncing || write.isPending || blocked) return;
+    if (sending.current || write.isPending || !ready.length) return;
+    sending.current = true;
     setSyncing(true);
     let started = 0;
     let refusal = "";
-    for (const team of syncTeams.filter((item) => !cooling(item)))
-      try {
-        await write.mutateAsync({ action: "sync-now", teamId: team.id });
-        started++;
-      } catch (error) {
-        refusal ||= message(error);
+    try {
+      for (const team of ready) {
+        if (!available.current.has(team.id)) continue;
+        try {
+          await write.mutateAsync({ action: "sync-now", teamId: team.id });
+          started++;
+        } catch (error) {
+          if (denied(error)) return;
+          refusal ||= `${team.name} · ${message(error)}`;
+        }
       }
-    setSyncing(false);
-    if (started) toast(`Checking the league for ${plural(started, "team")}.`);
-    if (refusal) toast(refusal, "error");
+      if (started)
+        toast(`Checking the league for ${plural(started, "team")}.`, "neutral");
+      if (refusal) toast(refusal, "error");
+    } finally {
+      sending.current = false;
+      setSyncing(false);
+    }
   };
+  const settings = (
+    <Link
+      to="/settings/$section"
+      params={{ section: "teams" }}
+      search={scopedSearch(search, guild, { part: "league" })}
+    />
+  );
   return (
-    <>
+    <div className="office-league">
+      <LeagueStyles />
       <PageHeading title="League">
         <PageActions
           primary={
-            canUpdate ? (
+            tab !== "teams" ? undefined : canUpdate ? (
               <Button
                 variant="primary"
                 data-tour="league-update"
                 aria-busy={checking || undefined}
-                disabled={checking || blocked || syncTeams.every(cooling)}
+                disabled={checking || ready.length === 0}
                 onClick={() => void syncAll()}
               >
                 {checking ? (
@@ -222,145 +251,199 @@ function League({ data }: { data: View & { serverClock: ServerClock } }) {
                     <span className="sr-only">Updating</span>
                   </InFlight>
                 ) : (
-                  <RefreshCw size={14} aria-hidden />
+                  <RefreshCw size={16} aria-hidden />
                 )}
                 {LEAGUE_UPDATE_ALL}
               </Button>
-            ) : canUpload && data.teams.length > 0 ? (
+            ) : canUpload ? (
               <Button variant="primary" onClick={() => setUploading("")}>
-                <Upload size={16} aria-hidden />
-                Upload
+                <Upload size={16} aria-hidden /> Upload
               </Button>
             ) : undefined
           }
         >
-          {canUpload && (canUpdate || data.teams.length === 0) && (
-            <RowMenuItem onClick={() => setUploading("")}>Upload</RowMenuItem>
-          )}
-          {seasons ? (
-            <RowMenuItem
-              render={
-                <Link
-                  to="/league"
-                  search={scopedSearch(search, guild, { part: "seasons" })}
-                />
-              }
-            >
-              Seasons
+          {canUpload && (canUpdate || tab !== "teams") && (
+            <RowMenuItem disabled={checking} onClick={() => setUploading("")}>
+              Upload
             </RowMenuItem>
-          ) : null}
+          )}
+          <RowMenuItem render={settings}>League and rinks</RowMenuItem>
           <RowMenuItem
             render={
-              <Link to="/sync-history" search={scopedSearch({}, guild)} />
+              <Link to="/sync-history" search={scopedSearch(search, guild)} />
             }
           >
             Sync history
           </RowMenuItem>
         </PageActions>
       </PageHeading>
-      <div className="stack league-desk">
-        {data.notices.map((notice) => (
-          <Notice key={notice.text} tone={notice.tone}>
-            {notice.text}
-          </Notice>
-        ))}
-        {review}
-        {data.teams.length === 0 && <SeasonLists data={data} />}
-        {data.teams.length === 0 ? (
-          <Panel>
-            <Empty
-              action={
-                <Link
-                  className="button"
-                  to="/settings/$section"
-                  params={{ section: "teams" }}
-                  search={scopedSearch({}, guild)}
+      <div className="league-desk stack">
+        <div className="league-tabs">
+          <Segmented label="League" hideLabel fill>
+            {(["teams", "review", "seasons"] as const).map((id) => {
+              const label = {
+                teams: "Teams",
+                review: "Review",
+                seasons: "Seasons",
+              }[id];
+              return (
+                <Button
+                  key={id}
+                  aria-label={label}
+                  aria-pressed={id === tab}
+                  aria-description={
+                    id === "review" ? plural(count, "change") : undefined
+                  }
+                  onClick={() =>
+                    void navigate({
+                      to: "/league",
+                      search: scopedSearch(search, guild, {
+                        part: id === "teams" && !recovery ? undefined : id,
+                      }),
+                    })
+                  }
                 >
-                  {LINK_A_TEAM}
-                </Link>
-              }
-            >
-              {LEAGUE_NO_TEAM_LINKED(data.features.sources[0]?.name ?? "")}
-            </Empty>
-          </Panel>
+                  {label}
+                  {id === "review" && count > 0 && (
+                    <span className="league-total">
+                      {count.toLocaleString("en-US")}
+                    </span>
+                  )}
+                </Button>
+              );
+            })}
+          </Segmented>
+        </div>
+        {tab === "review" ? (
+          <LeagueReview data={data} />
+        ) : tab === "seasons" ? (
+          <SeasonLists key={String(administrator)} data={data} />
         ) : (
-          <div className="league-columns">
-            <Panel title="Teams">
-              <RowList
-                label="Teams"
-                cells={{ lead: true, badge: true, last: true }}
-              >
-                {data.teams.map((team) => (
-                  <ListRow
-                    key={team.id}
-                    lead={
-                      <Crest
-                        team={{
-                          name: team.name,
-                          logoUrl: team.logo_emoji_id
-                            ? `/team-logos/${team.logo_emoji_id}.png`
-                            : null,
-                        }}
-                        size={32}
-                        decorative
-                      />
-                    }
-                    name={team.name}
-                    open={
-                      <Link
-                        to="/teams/$teamId"
-                        params={{ teamId: team.id }}
-                        search={scopedSearch({}, guild)}
-                      />
-                    }
-                    meta={[
-                      team.leagueTeam === team.name ? null : team.leagueTeam,
-                      team.season,
+          <>
+            {data.notices.map((notice) => (
+              <Notice key={notice.text} tone={notice.tone}>
+                {notice.text}
+              </Notice>
+            ))}
+            {data.teams.length ? (
+              <Panel className="league-teams">
+                <RowList
+                  label="Teams"
+                  cells={{ lead: true, badge: true, last: true }}
+                >
+                  {data.teams.map((team) => {
+                    const sync = syncTeams.includes(team);
+                    const upload = data.uploadTeams.some(
+                      (item) => item.id === team.id,
+                    );
+                    const next =
                       cooling(team) && team.syncOpensAt !== null
                         ? `Next update ${clock(team.syncOpensAt, data.timeZone)}`
                         : team.lastSync
                           ? `${LEAGUE_UPDATED} ${stamp(team.lastSync, data.timeZone)}`
-                          : null,
+                          : "";
+                    const summary = [
+                      team.leagueTeam === team.name ? null : team.leagueTeam,
+                      team.season,
                     ]
                       .filter(Boolean)
-                      .join(" · ")}
-                    badge={<Problem team={team} data={data} />}
-                    menu={
-                      <RowMenu
-                        label={`Actions for ${team.name}`}
-                        disabled={
-                          !syncTeams.includes(team) &&
-                          !data.uploadTeams.some((item) => item.id === team.id)
+                      .join(" · ");
+                    return (
+                      <ListRow
+                        key={team.id}
+                        className="list-row--wrap"
+                        lead={
+                          <Crest
+                            team={{
+                              name: team.name,
+                              logoUrl: team.logo_emoji_id
+                                ? `/team-logos/${team.logo_emoji_id}.png`
+                                : null,
+                            }}
+                            size={32}
+                            decorative
+                          />
                         }
-                      >
-                        {syncTeams.includes(team) && (
-                          <RowMenuItem
-                            disabled={
-                              write.isPending ||
-                              syncing ||
-                              blocked ||
-                              cooling(team)
-                            }
-                            onClick={() => syncOne(team)}
-                          >
-                            {LEAGUE_UPDATE_NOW}
-                          </RowMenuItem>
-                        )}
-                        {data.uploadTeams.some(
-                          (item) => item.id === team.id,
-                        ) && (
-                          <RowMenuItem onClick={() => setUploading(team.id)}>
-                            Upload file
-                          </RowMenuItem>
-                        )}
-                      </RowMenu>
-                    }
-                  />
-                ))}
-              </RowList>
-            </Panel>
-            <SeasonLists data={data} />
-          </div>
+                        name={team.name}
+                        open={
+                          <Link
+                            to="/teams/$teamId"
+                            params={{ teamId: team.id }}
+                            search={scopedSearch(search, guild)}
+                          />
+                        }
+                        meta={
+                          (summary || next) && (
+                            <>
+                              {summary && <span>{summary}</span>}
+                              {next && (
+                                <span className="league-update-time">
+                                  {next}
+                                </span>
+                              )}
+                            </>
+                          )
+                        }
+                        badge={<Problem team={team} data={data} />}
+                        menu={
+                          sync || upload ? (
+                            <RowMenu label={`Actions for ${team.name}`}>
+                              {sync && (
+                                <RowMenuItem
+                                  disabled={checking || !ready.includes(team)}
+                                  onClick={() => syncOne(team)}
+                                >
+                                  {LEAGUE_UPDATE_NOW}
+                                </RowMenuItem>
+                              )}
+                              {upload && (
+                                <RowMenuItem
+                                  disabled={checking}
+                                  onClick={() => setUploading(team.id)}
+                                >
+                                  Upload file
+                                </RowMenuItem>
+                              )}
+                            </RowMenu>
+                          ) : undefined
+                        }
+                      />
+                    );
+                  })}
+                </RowList>
+              </Panel>
+            ) : (
+              <Empty
+                action={
+                  <Link
+                    className="button"
+                    to="/settings/$section"
+                    params={{ section: "teams" }}
+                    search={scopedSearch(search, guild, { part: "league" })}
+                  >
+                    {LINK_A_TEAM}
+                  </Link>
+                }
+              >
+                {LEAGUE_NO_TEAM_LINKED(data.features.sources[0]?.name ?? "")}
+              </Empty>
+            )}
+            {data.newSeason && (
+              <div className="league-setup">
+                <strong>{data.newSeason.name}</strong>
+                <Link
+                  className="button"
+                  to="/league/seasons/$seasonId"
+                  params={{ seasonId: data.newSeason.id }}
+                  search={scopedSearch(search, guild, {
+                    season: data.newSeason.key,
+                  })}
+                >
+                  Set up season
+                </Link>
+              </div>
+            )}
+          </>
         )}
       </div>
       {canUpload && uploading !== null && (
@@ -372,7 +455,7 @@ function League({ data }: { data: View & { serverClock: ServerClock } }) {
           onClose={() => setUploading(null)}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -430,10 +513,22 @@ const wallSeconds = (value: unknown, zone: string | null) => {
 function heldTimes(row: Held, timeZone: string) {
   const one = row.leagueAt ?? wallSeconds(row.league, row.sourceZone);
   const two = row.startsAt ?? wallSeconds(row.yours, row.sourceZone);
-  if (one === null || two === null) return ["Not set", "Not set"];
-  const sameDay = dayLabel(one, timeZone) === dayLabel(two, timeZone);
-  const show = sameDay ? clock : stamp;
-  return [show(one, timeZone), show(two, timeZone)];
+  const sameDay =
+    one !== null &&
+    two !== null &&
+    gameDateTime(one, timeZone)
+      .toPlainDate()
+      .equals(gameDateTime(two, timeZone).toPlainDate());
+  const show = (value: number | null) => {
+    if (value === null) return "Not set";
+    const label = (sameDay ? clock : stamp)(value, timeZone);
+    return one !== null &&
+      two !== null &&
+      sessionZone(one, timeZone) !== sessionZone(two, timeZone)
+      ? `${label} ${sessionZone(value, timeZone)}`
+      : label;
+  };
+  return [show(two), show(one)] as [string, string];
 }
 
 type Score = {
@@ -443,50 +538,14 @@ type Score = {
 };
 const scoreText = (value: unknown) => {
   const one = value as Score | null;
-  if (!one || one.for === null || one.against === null) return "No score";
+  if (!one || typeof one.for !== "number" || typeof one.against !== "number")
+    return "No score";
   const word = one.result ? RESULT_WORDS[one.result] : undefined;
   return `${word ? `${word} ` : ""}${one.for}–${one.against}`;
 };
 
 const plain = (value: unknown) =>
   typeof value === "string" && value ? value : "None";
-
-function HeldChange({ row, data }: { row: Held; data: View }) {
-  const league = row.league as unknown;
-  const yours = row.yours as unknown;
-  if (row.kind === "edited") {
-    const [one, two] =
-      row.field === "time"
-        ? heldTimes(row, data.timeZone)
-        : row.field === "status"
-          ? [
-              STATUS_WORDS[String(league)] ?? "Changed",
-              STATUS_WORDS[String(yours)] ?? "Changed",
-            ]
-          : [plain(league), plain(yours)];
-    return (
-      <span className="league-game">
-        {FIELD_NOTE[row.field] ?? "Detail"} ·{" "}
-        <span>
-          {row.source === "rink" ? RINK_SCHEDULE : "League"}: {one} · Yours:{" "}
-          {two}
-        </span>
-      </span>
-    );
-  }
-  if (row.kind === "result")
-    return (
-      <span className="league-game">
-        Result ·{" "}
-        <span>
-          League: {scoreText(league)} · Yours: {scoreText(yours)}
-        </span>
-      </span>
-    );
-  if (row.kind === "missing") return <span>Not on the league schedule</span>;
-  if (row.kind === "adopt") return <span>League has this game</span>;
-  return <span>No longer on the league roster</span>;
-}
 
 const ACTIONS: Record<string, [string, string]> = {
   edited: [USE_LEAGUE, KEEP_OURS],
@@ -496,15 +555,237 @@ const ACTIONS: Record<string, [string, string]> = {
   roster_removed: ["Remove from team", "Keep"],
 };
 
-function HeldRow({ row, data }: { row: Held; data: View }) {
-  const { guild } = useWorkspace();
-  const write = useWrite(guild, data.csrf, "team");
-  const [confirming, setConfirming] = useState(false);
-  const [picked, setPicked] = useState("");
+function changeOf(row: Held, zone: string) {
+  const game = [row.team, row.opponent].filter(Boolean).join(" vs ") || "Game";
+  const name = row.kind === "roster_removed" ? row.player || "Player" : game;
+  const source = row.source === "rink" ? RINK_SCHEDULE : "League";
+  const gameTime =
+    row.startsAt === null ? "Not set" : stamp(row.startsAt, zone);
+  const when = row.startsAt === null ? "" : clock(row.startsAt, zone);
+  const title =
+    FIELD_NOTE[row.field] ??
+    (
+      {
+        missing: "Missing game",
+        adopt: "Duplicate game",
+        roster_removed: "Roster change",
+        result: "Result",
+      } as Record<string, string>
+    )[row.kind] ??
+    "Change";
   const [apply, keep] =
     row.kind === "edited" && row.source === "rink"
       ? [USE_RINK_SCHEDULE, KEEP_OURS]
       : (ACTIONS[row.kind] ?? [USE_LEAGUE, KEEP_OURS]);
+  const values = (): [string, string] => {
+    if (row.kind === "missing") return [gameTime, "Not on schedule"];
+    if (row.kind === "roster_removed")
+      return [row.team || "On team", "Not on roster"];
+    if (row.kind === "adopt") {
+      const first = row.candidates[0];
+      return [
+        first && row.candidates.length === 1
+          ? stamp(first.startsAt, zone)
+          : first
+            ? plural(row.candidates.length, "matching game")
+            : "No match",
+        gameTime,
+      ];
+    }
+    if (row.kind === "result")
+      return [scoreText(row.yours), scoreText(row.league)];
+    if (row.field === "time") return heldTimes(row, zone);
+    if (row.field === "status")
+      return [
+        STATUS_WORDS[String(row.yours)] ?? "Changed",
+        STATUS_WORDS[String(row.league)] ?? "Changed",
+      ];
+    return [plain(row.yours), plain(row.league)];
+  };
+  const [current, proposed] = values();
+  return {
+    apply,
+    keep,
+    name,
+    title,
+    current,
+    proposed,
+    source,
+    gameTime,
+    when,
+  };
+}
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    reviewList?: boolean;
+  }
+}
+
+function LeagueReview({ data }: { data: View }) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const router = useRouter();
+  const [wide, setWide] = useState<boolean>();
+  const measure = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const size = () =>
+      setWide(
+        getComputedStyle(node).getPropertyValue("--detail").trim() === "inline",
+      );
+    const observer = new ResizeObserver(size);
+    observer.observe(node);
+    if (node.firstElementChild) observer.observe(node.firstElementChild);
+    size();
+    return () => observer.disconnect();
+  }, []);
+  const found = data.held.find((row) => row.id === search.change);
+  const selected = found ?? (wide ? data.held[0] : undefined);
+
+  // Cold links and decisions completed elsewhere have no local opener.
+  const close = useCallback(() => {
+    if (router.history.location.state.reviewList) router.history.back();
+    else
+      void router.navigate({
+        to: "/league",
+        search: scopedSearch(search, guild, { part: "review" }),
+        replace: true,
+        resetScroll: false,
+      });
+  }, [guild, router, search]);
+  useEffect(() => {
+    if (search.change && !found) close();
+  }, [search.change, found, close]);
+
+  if (!data.held.length) return <Empty>No changes to review.</Empty>;
+  return (
+    <div ref={measure} className="league-columns league-review">
+      <Panel className="league-inbox">
+        <RowList label="Changes to review" cells={{ lead: true, last: true }}>
+          {data.held.map((row) => {
+            const { name, title, current, proposed, when } = changeOf(
+              row,
+              data.timeZone,
+            );
+            const date = row.startsAt
+              ? gameDateTime(row.startsAt, data.timeZone)
+              : null;
+            const detail = ["edited", "result"].includes(row.kind);
+            return (
+              <ListRow
+                key={row.id}
+                className={
+                  row.id === selected?.id
+                    ? "list-row--wrap list-row--next"
+                    : "list-row--wrap"
+                }
+                name={name}
+                lead={
+                  date ? (
+                    <DayBlock
+                      weekday={date.toLocaleString("en-US", { month: "short" })}
+                      date={date.day}
+                    />
+                  ) : row.team ? (
+                    <Crest team={{ name: row.team }} size={32} decorative />
+                  ) : undefined
+                }
+                meta={
+                  <>
+                    <span>
+                      {[
+                        title,
+                        row.kind === "roster_removed"
+                          ? row.team
+                          : row.field === "time"
+                            ? null
+                            : when,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    {detail && (
+                      <span className="league-diff">
+                        {current}
+                        <ArrowRight aria-hidden size={14} />
+                        <span className="sr-only"> to </span>
+                        <strong>{proposed}</strong>
+                      </span>
+                    )}
+                  </>
+                }
+                open={
+                  <Link
+                    to="/league"
+                    search={scopedSearch(search, guild, {
+                      part: "review",
+                      change: row.id,
+                    })}
+                    state={wide ? {} : { reviewList: true }}
+                    aria-current={row.id === selected?.id ? "true" : undefined}
+                    aria-haspopup={wide ? undefined : "dialog"}
+                    aria-label={[
+                      `Review ${name}`,
+                      title,
+                      row.startsAt && stamp(row.startsAt, data.timeZone),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    replace={Boolean(search.change)}
+                    resetScroll={false}
+                  />
+                }
+              />
+            );
+          })}
+        </RowList>
+      </Panel>
+      {selected && wide !== undefined && (
+        <Decision
+          key={`${selected.id}-${selected.seenAt}`}
+          row={selected}
+          data={data}
+          wide={wide}
+          close={close}
+        />
+      )}
+    </div>
+  );
+}
+
+function Decision({
+  row,
+  data,
+  wide,
+  close,
+}: {
+  row: Held;
+  data: View;
+  wide: boolean;
+  close: () => void;
+}) {
+  const { guild } = useWorkspace();
+  const write = useScheduleWrite(guild, data.csrf, "team-league");
+  const queryClient = useQueryClient();
+  const stale =
+    write.error instanceof ApiError &&
+    write.error.status < 500 &&
+    !write.error.field;
+  const refresh = stale && (
+    <Button
+      onClick={() =>
+        void queryClient
+          .invalidateQueries({ queryKey: leagueKey(guild) })
+          .then(() => write.reset())
+      }
+    >
+      Refresh change
+    </Button>
+  );
+  const [confirming, setConfirming] = useState(false);
+  const [picked, setPicked] = useState("");
+  const { apply, keep, title, name, source, current, proposed, gameTime } =
+    changeOf(row, data.timeZone);
   const removal = row.kind === "roster_removed";
   const destructive = row.kind === "missing" || removal;
   const merge = row.kind === "adopt";
@@ -512,119 +793,115 @@ function HeldRow({ row, data }: { row: Held; data: View }) {
   const target = multiple
     ? row.candidates.find((game) => game.id === picked)?.id
     : row.candidates[0]?.id;
-  const gameName =
-    [row.team, row.opponent].filter(Boolean).join(" vs ") || "Game";
-  const name = removal
-    ? [row.player, row.team].filter(Boolean).join(" · ")
-    : gameName;
-  const date = row.startsAt ? gameDateTime(row.startsAt, data.timeZone) : null;
-  const subject =
-    FIELD_NOTE[row.field] ??
-    (removal
-      ? "Roster change"
-      : merge
-        ? "Duplicate game"
-        : destructive
-          ? "Missing game"
-          : "Result");
   const decide = (decision: "apply" | "keep") => {
-    if (write.isPending || (decision === "apply" && multiple && !target))
+    if (stale || write.isPending || (decision === "apply" && merge && !target))
       return;
     write.mutate(
       {
         action: "league-decide",
         id: row.id,
         decision,
-        target: decision === "apply" ? target : undefined,
+        target: decision === "apply" && merge ? target : undefined,
         seenAt: row.seenAt ?? undefined,
       },
       {
         onSuccess: () => {
           setConfirming(false);
+          if (!wide) close();
           toast(decision === "keep" ? "Kept." : "Saved.");
-        },
-        onError: (error) => {
-          if (!confirming) toast(message(error), "error");
         },
       },
     );
   };
-  return (
+  const controls = (
     <>
-      <ListRow
-        name={name}
-        lead={
-          date ? (
-            <DayBlock
-              weekday={date.toLocaleString("en-US", { month: "short" })}
-              date={date.day}
-            />
-          ) : row.team ? (
-            <Crest team={{ name: row.team }} size={32} decorative />
-          ) : null
-        }
-        meta={
-          <>
-            {row.startsAt && row.field !== "time" && (
-              <>{clock(row.startsAt, data.timeZone)} · </>
-            )}
-            <HeldChange row={row} data={data} />
-          </>
-        }
-        action={
-          <Button
-            variant={destructive ? "danger" : "primary"}
-            disabled={write.isPending}
-            onClick={() => {
-              if (destructive || merge) {
-                write.reset();
-                setPicked("");
-                setConfirming(true);
-              } else decide("apply");
-            }}
-          >
-            {apply}
-          </Button>
-        }
-        menu={
-          <RowMenu
-            label={[
-              `Review ${name}`,
-              subject,
-              row.startsAt && stamp(row.startsAt, data.timeZone),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            disabled={write.isPending}
-          >
-            <RowMenuItem onClick={() => decide("keep")}>{keep}</RowMenuItem>
-          </RowMenu>
-        }
-      />
+      <Button
+        disabled={stale || write.isPending}
+        onClick={() => decide("keep")}
+      >
+        {keep}
+      </Button>
+      <Button
+        variant={destructive ? "danger" : "primary"}
+        disabled={stale || write.isPending || (merge && !row.candidates.length)}
+        onClick={() => {
+          if (destructive || merge) {
+            write.reset();
+            setPicked("");
+            setConfirming(true);
+          } else decide("apply");
+        }}
+      >
+        {apply}
+      </Button>
+    </>
+  );
+  const body = (
+    <>
+      <div className="league-change">
+        <strong>{name}</strong>
+        {row.startsAt && row.kind !== "missing" && !merge && (
+          <span className="muted">
+            {row.field === "time"
+              ? dayLabel(row.startsAt, data.timeZone)
+              : gameTime}
+          </span>
+        )}
+      </div>
+      <dl className="league-comparison">
+        <div>
+          <dt>Current</dt>
+          <dd>{current}</dd>
+        </div>
+        <div>
+          <dt>{source}</dt>
+          <dd>{proposed}</dd>
+        </div>
+      </dl>
+      {write.error && !confirming && (
+        <>
+          <Notice tone="error">{write.error.message}</Notice>
+          {refresh}
+        </>
+      )}
       {confirming && (
         <ConfirmDialog
           title={
             removal
-              ? `Remove ${row.player || "player"} from ${row.team || "the team"}?`
+              ? `Remove ${name} from ${row.team || "the team"}?`
               : merge
                 ? `Merge ${name}?`
                 : `Cancel ${name}?`
           }
           tone={destructive ? "danger" : "primary"}
           confirm={apply}
-          disabled={multiple && !target}
+          disabled={stale || (merge && !target)}
           busy={write.isPending}
-          onClose={() => setConfirming(false)}
+          onClose={() => {
+            write.reset();
+            setConfirming(false);
+          }}
           error={write.error}
           onConfirm={() => decide("apply")}
         >
-          {row.startsAt && <p>{stamp(row.startsAt, data.timeZone)}</p>}
+          {refresh}
+          {removal ? (
+            <p>No longer on the league roster.</p>
+          ) : merge ? (
+            <p>League · {gameTime}</p>
+          ) : (
+            <p>{gameTime} · Not on the league schedule</p>
+          )}
           {multiple ? (
             <SelectField
               label="Game to merge"
               value={picked}
-              onValueChange={setPicked}
+              onValueChange={(value) => {
+                write.reset();
+                setPicked(value);
+              }}
               empty="Choose a game"
+              disabled={write.isPending}
               options={row.candidates.map((game) => ({
                 value: game.id,
                 label: [game.opponent, stamp(game.startsAt, data.timeZone)]
@@ -649,6 +926,22 @@ function HeldRow({ row, data }: { row: Held; data: View }) {
       )}
     </>
   );
+  return wide ? (
+    <Panel className="league-decision" title={title}>
+      {body}
+      <div className="actions">{controls}</div>
+    </Panel>
+  ) : (
+    <Sheet
+      title={title}
+      className="league-decision-sheet"
+      busy={write.isPending}
+      onClose={close}
+      footer={controls}
+    >
+      {body}
+    </Sheet>
+  );
 }
 
 type UploadDone = {
@@ -658,6 +951,17 @@ type UploadDone = {
   pending?: { gameId: string; from: number; to: number }[];
 };
 
+// Duplicate lines are distinct skipped file rows.
+function uploadLines(done: UploadDone) {
+  const seen = new Map<string, number>();
+  const moves = done.moves ?? [];
+  return [...moves, ...(done.warnings ?? [])].map((line, index) => {
+    const occurrence = (seen.get(line) ?? 0) + 1;
+    seen.set(line, occurrence);
+    return { line, id: `${line}:${occurrence}`, move: index < moves.length };
+  });
+}
+
 export function UploadFile({
   csrf,
   teams,
@@ -666,16 +970,27 @@ export function UploadFile({
   onClose,
 }: {
   csrf: string;
-  teams: { id: string; name: string }[];
+  teams: { id: string; name: string; schedule?: boolean; roster?: boolean }[];
   initialTeam: string;
   guild: string;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const denied = useRosterDenial(guild, "team-league");
   const upload = useMutationPost("/api/team/upload", guild, csrf);
   const sending = useRef(false);
   const [team, setTeam] = useState(initialTeam || (teams[0]?.id ?? ""));
-  const [kind, setKind] = useState("schedule");
+  const selected = teams.find((item) => item.id === team);
+  const [preferred, setKind] = useState("schedule");
+  const kind =
+    selected?.schedule === false
+      ? "roster"
+      : selected?.roster === false
+        ? "schedule"
+        : preferred;
+  const preview = useRef<{ text: string; kind: string; team: string } | null>(
+    null,
+  );
   const [done, setDone] = useState<UploadDone | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -686,7 +1001,7 @@ export function UploadFile({
   ) => {
     if (sending.current) return;
     setError(null);
-    if (!teams.some((item) => item.id === team)) {
+    if (!selected) {
       setError(new Error("Choose a team."));
       return;
     }
@@ -697,12 +1012,22 @@ export function UploadFile({
     sending.current = true;
     setBusy(true);
     try {
+      const pending = preview.current;
+      if (
+        confirmMoves &&
+        (!pending || pending.kind !== kind || pending.team !== team)
+      ) {
+        setError(new Error("The team changed. Upload the file again."));
+        return;
+      }
+      const text = confirmMoves && pending ? pending.text : await chosen.text();
       const result = await upload<UploadDone>({
         teamId: team,
         kind,
-        text: await chosen.text(),
+        text,
         confirmMoves,
       });
+      preview.current = result.pending?.length ? { team, kind, text } : null;
       await queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
       // Rows that were skipped or need a decision stay on screen; a clean upload is a toast.
       if (result.warnings?.length || result.moves?.length) setDone(result);
@@ -711,6 +1036,10 @@ export function UploadFile({
         onClose();
       }
     } catch (failure) {
+      if (denied(failure)) {
+        onClose();
+        return;
+      }
       setError(failure as Error & { field?: string });
     } finally {
       sending.current = false;
@@ -721,6 +1050,7 @@ export function UploadFile({
     error?.field === field ? error.message : null;
   return (
     <Modal
+      className="league-upload"
       title="Upload"
       onClose={onClose}
       busy={busy}
@@ -736,45 +1066,48 @@ export function UploadFile({
                 Move {plural(done.moves.length, "game")}
               </Button>
             ) : null}
-            {kind === "schedule" ? (
-              <Link
-                className="button button--quiet"
-                to="/games"
-                search={scopedSearch({}, guild)}
-              >
-                Open games
-              </Link>
-            ) : (
-              <Link
-                className="button button--quiet"
-                to="/players"
-                search={scopedSearch({}, guild)}
-              >
-                Open players
-              </Link>
-            )}
+            <Link
+              className="button button--quiet"
+              disabled={busy}
+              to={kind === "schedule" ? "/games" : "/players"}
+              search={scopedSearch({}, guild, { team })}
+            >
+              {kind === "schedule" ? "Open games" : "Open players"}
+            </Link>
             <Button disabled={busy} onClick={onClose}>
               Done
             </Button>
           </>
         ) : (
-          <Button
-            type="submit"
-            form="league-upload"
-            variant="primary"
-            disabled={busy}
-          >
-            Upload
-          </Button>
+          <>
+            <Button disabled={busy} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="league-upload"
+              variant="primary"
+              disabled={busy}
+            >
+              Upload
+            </Button>
+          </>
         )
       }
     >
+      <LeagueStyles />
       {done ? (
         <div className="stack">
+          <strong>{selected?.name}</strong>
           <p role="status">{done.summary}</p>
           <RowList label="Rows to check" cells={{}}>
-            {[...(done.moves ?? []), ...(done.warnings ?? [])].map((line) => (
-              <ListRow key={line} name={line} />
+            {uploadLines(done).map(({ line, id, move }) => (
+              <ListRow
+                key={id}
+                name={line}
+                className="list-row--wrap"
+                meta={move ? "Pending move" : undefined}
+              />
             ))}
           </RowList>
         </div>
@@ -787,6 +1120,7 @@ export function UploadFile({
             void submit(file);
           }}
         >
+          {teams.length === 1 && <strong>{selected?.name}</strong>}
           {teams.length > 1 && (
             <SelectField
               label="Team"
@@ -806,7 +1140,7 @@ export function UploadFile({
           <Segmented label="Type" fill>
             <Button
               aria-pressed={kind === "schedule"}
-              disabled={busy}
+              disabled={busy || selected?.schedule === false}
               onClick={() => {
                 setError(null);
                 setKind("schedule");
@@ -816,7 +1150,7 @@ export function UploadFile({
             </Button>
             <Button
               aria-pressed={kind === "roster"}
-              disabled={busy}
+              disabled={busy || selected?.roster === false}
               onClick={() => {
                 setError(null);
                 setKind("roster");
@@ -830,6 +1164,7 @@ export function UploadFile({
               name="file"
               type="file"
               accept=".csv,.txt,.html,text/*"
+              required
               disabled={busy}
               onChange={(event) => {
                 setError(null);

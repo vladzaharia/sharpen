@@ -9,10 +9,12 @@ import {
 } from "./admin.mjs";
 import {
   disciplineExample,
+  gameDetail,
   heldRow,
   leagueBase,
   leagueId,
   savedCalendar,
+  season,
   team,
 } from "./admin-mock.mjs";
 import { guildId, origin, pinned } from "./common.mjs";
@@ -41,6 +43,7 @@ const rule = (group, key, topic, title, body, over = {}) => ({
 });
 /** The rules read of the dashboard page (the server's rules view, plus what a manager may do). */
 export const rulesView = {
+  guildId,
   sets: [
     {
       id: "set1",
@@ -68,6 +71,24 @@ export const rulesView = {
 };
 
 const modal = { selector: "[role=dialog]", pad: 0 };
+const draft = {
+  ...rulesView.league,
+  state: "draft",
+  revision_label: "Winter 2026",
+};
+const previewDraft = (p) =>
+  p.route(`${origin}/api/team/rules**`, (r) =>
+    r.fulfill({
+      json: {
+        ...rulesView,
+        league: draft,
+        sets: [
+          { ...rulesView.sets[0], id: "published" },
+          { ...draft, authority: "league" },
+        ],
+      },
+    }),
+  );
 const joinPreview = async (p) => {
   await p.route(`${origin}/api/team/players/join-people**`, (r) =>
     r.fulfill({
@@ -117,7 +138,7 @@ const chooseRecord = async (p) => {
   const sheet = dialog(p, "Join with another record");
   await sheet.getByRole("combobox").click();
   await p.getByRole("option", { name: /Lucas #27/ }).click();
-  await sheet.getByRole("radio", { name: "Lu #27", exact: true }).waitFor();
+  await sheet.getByRole("radio", { name: /Lu #27 .*14 games/ }).waitFor();
 };
 const schedule = async (p) => {
   await p.locator("input[name=description]").fill("Winter skills");
@@ -156,7 +177,87 @@ const settings = [
   photo: (_, kind) => (kind === "desktop" ? { fit: true } : {}),
 }));
 
+const summer = {
+  id: "76",
+  key: `${leagueId}:9941:76`,
+  name: "Summer playoffs 2026",
+  source: season.source,
+  first: Date.UTC(2026, 7, 18, 2) / 1000,
+  last: Date.UTC(2026, 7, 30, 1) / 1000,
+  status: "archived",
+};
+function endedSeason(p, deleted) {
+  const { first, last } = summer;
+  return p.route(`${origin}/api/team/season**`, (route) =>
+    route.fulfill({
+      json: {
+        ...season,
+        ...summer,
+        startedAt: first - 86400,
+        firstGameAt: first,
+        lastGameAt: last,
+        schedule: season.schedule.map((row) => ({
+          ...row,
+          first,
+          last,
+          games: 4,
+        })),
+        removal: {
+          token: "guide",
+          version: 1,
+          deletedAt: deleted ? pinned - 3600 : null,
+          first,
+          last,
+          teams: season.teams.map(({ name }) => name),
+          games: 8,
+          connected: 2,
+          blocking: 0,
+          firstBlocker: null,
+          missing: 1,
+          reviews: deleted ? 0 : 2,
+        },
+      },
+    }),
+  );
+}
+
 const screens = [
+  {
+    name: "seasons",
+    path: "/league?part=seasons",
+    only: "desktop",
+    setup: (p) =>
+      p.route(`${origin}/api/team/league?**`, (route) =>
+        route.fulfill({
+          json: { ...leagueBase, seasons: [...leagueBase.seasons, summer] },
+        }),
+      ),
+    ready: (p) => text(p, summer.name).waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "season-delete",
+    path: "/league/seasons/76",
+    only: "phone",
+    setup: (p) => endedSeason(p, false),
+    act: async (p) => {
+      await openMenu(p, "More actions", "Delete season");
+      await item(p, "Delete season").click();
+      await dialog(p, "Delete season?").getByRole("checkbox").waitFor();
+    },
+    photo: { selector: ".modal--confirm", pad: 0 },
+  },
+  {
+    name: "season-restore",
+    path: "/league/seasons/76",
+    only: "desktop",
+    setup: (p) => endedSeason(p, true),
+    act: async (p) => {
+      await button(p, "Restore season").click();
+      await dialog(p, "Restore season?").waitFor();
+    },
+    photo: { selector: ".modal--confirm", pad: 0 },
+  },
   ...settings,
   {
     name: "settings-leagues",
@@ -239,8 +340,9 @@ const screens = [
     act: async (p) => {
       await button(p, "Enter result").click();
       const sheet = dialog(p, "Enter result");
-      // Wait for the dialog’s initial focus so it cannot return after blur.
-      await sheet.locator("input[name=goalsFor]:focus").fill("3");
+      // Touch opens at the title. Keyboard entry can start on the score.
+      await sheet.and(p.locator(":focus-within")).waitFor();
+      await sheet.locator("input[name=goalsFor]").fill("3");
       await sheet.locator("input[name=goalsAgainst]").fill("2");
       await sheet.locator("input[name=goalsAgainst]").blur();
       const ended = sheet.locator("select[name=decidedIn]");
@@ -286,6 +388,77 @@ const screens = [
     ready: (p) => p.locator(".rule-library .rule-book").first().waitFor(),
   },
   {
+    name: "rules-edit",
+    path: "/rules",
+    only: "desktop",
+    setup: previewDraft,
+    act: async (p) => {
+      await button(p, "Edit Captains and Alternates").click();
+      await dialog(p, "Captains and Alternates").waitFor();
+    },
+    photo: modal,
+  },
+  {
+    name: "rules-publish",
+    path: "/rules",
+    only: "phone",
+    setup: previewDraft,
+    act: async (p) => {
+      await button(p, "Publish").click();
+      await dialog(p, "Publish Winter 2026?").waitFor();
+    },
+    photo: modal,
+  },
+  {
+    name: "game-retry",
+    path: "/games/g-last?part=posts",
+    only: "phone",
+    role: "manager",
+    setup: (p) =>
+      p.route(`${origin}/api/team/game?*`, (r) => {
+        const final = gameDetail("g-last");
+        return r.fulfill({
+          json: {
+            ...final,
+            guildId,
+            csrf: "fixture-csrf",
+            timeZone: "America/Los_Angeles",
+            posts: [
+              {
+                ...final.posts[0],
+                key: "card",
+                state: "failed",
+                error: "The channel is missing.",
+                messageId: null,
+                retryable: false,
+              },
+              {
+                key: "result",
+                label: "Result",
+                state: "failed",
+                at: final.starts_at + 7200,
+                error: "The channel is missing.",
+                retryable: true,
+              },
+            ],
+          },
+        });
+      }),
+    ready: (p) => button(p, "Retry").waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "players-review",
+    path: "/players",
+    role: "manager",
+    only: "phone",
+    act: async (p) => {
+      await button(p, "Review 1").click();
+      await dialog(p, "Accept 1 match?").waitFor();
+    },
+    photo: modal,
+  },
+  {
     name: "players-join",
     path: "/players",
     role: "manager",
@@ -300,16 +473,15 @@ const screens = [
     setup: joinPreview,
     act: async (p) => {
       await chooseRecord(p);
-      await button(p, "Join").click();
+      await button(p, "Review join").click();
       await p.getByText(/This cannot be undone/).waitFor();
     },
     photo: { selector: ".modal--confirm", pad: 0 },
   },
   {
     name: "league-rink",
-    path: "/league",
+    path: "/league?part=review&change=r0",
     role: "manager",
-    only: "desktop",
     setup: (p) =>
       p.route(`${origin}/api/team/league?**`, (r) =>
         r.fulfill({
@@ -332,12 +504,9 @@ const screens = [
           },
         }),
       ),
-    ready: (p) =>
-      p
-        .getByRole("list", { name: "Changes to review" })
-        .getByText("Rink schedule: 9:30 PM · Yours: 9:15 PM")
-        .waitFor(),
-    photo: { fit: true },
+    ready: (p) => button(p, "Use rink schedule").waitFor(),
+    photo: (_, kind) =>
+      kind === "phone" ? { selector: "[role=dialog]", pad: 0 } : { fit: true },
   },
   {
     name: "players-detail",

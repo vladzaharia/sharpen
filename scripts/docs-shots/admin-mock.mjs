@@ -95,6 +95,8 @@ export const leagueBase = {
   seasons: [
     {
       id: "78",
+      key: `${leagueId}:9941:78`,
+      source: league.name,
       name: "Spring 2027",
       status: "not-started",
       first: 1804224600,
@@ -102,6 +104,8 @@ export const leagueBase = {
     },
     {
       id: "77",
+      key: `${leagueId}:9941:77`,
+      source: league.name,
       name: "Winter 2026",
       status: "running",
       first: 1793943000,
@@ -130,8 +134,8 @@ export const leagueBase = {
   },
   paused: false,
   uploadTeams: [
-    { id: team.id, name: team.name },
-    { id: team2.id, name: team2.name },
+    { id: team.id, name: team.name, schedule: true, roster: true },
+    { id: team2.id, name: team2.name, schedule: true, roster: true },
   ],
   teams: [
     {
@@ -197,6 +201,7 @@ export const heldRow = (id, kind, extra) => ({
 export const season = {
   id: "77",
   key: `${leagueId}:9941:77`,
+  source: league.name,
   name: "Winter 2026",
   status: "running",
   startedAt: 1793638800,
@@ -492,7 +497,7 @@ const rosterFor = (id) => {
   if (id === "g-channel") return [];
   return people;
 };
-const gameDetail = (id) => {
+export const gameDetail = (id) => {
   const row = [...gamesFixture, startedGame].find((item) => item.id === id);
   const at = row.starts_at;
   const roster = rosterFor(id);
@@ -1046,7 +1051,28 @@ const players = ["Tay", "Gus", "Bo", "Bo", "Rae", "Ola", "Jo", "Lu"].map(
     return player;
   },
 );
+const matched = players.find((row) => row.name === "Tay");
+const target = matched.suggestions[0];
 const playerDirectory = {
+  matchReview: {
+    revision: "owls-review",
+    matches: [
+      {
+        name: matched.name,
+        personId: matched.personId,
+        number: matched.number,
+        account: matched.discord?.id ?? null,
+        targetRef: target.ref,
+        targetName: target.name,
+        targetNumber: target.number,
+        teamId: target.teamId,
+        teamName: team.name,
+        leagueTeam: target.leagueTeam,
+        evidence: target.evidence,
+        claim: target.claim,
+      },
+    ],
+  },
   players,
   teams: teamLabels,
   manager: true,

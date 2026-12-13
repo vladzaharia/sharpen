@@ -920,13 +920,19 @@ export function gamePosts(
   const out: GamePost[] = [];
   const known = new Set<string>();
   for (const row of stored) {
-    const key = row.id.split(":")[2] ?? row.id;
-    known.add(key);
+    const key = row.id.slice(`game:${game.id}:`.length);
+    // The stored player card is the planned Who's in post, not a second one.
+    known.add(key === "card" ? "whos-in" : key);
     const posted = row.message_id !== null;
     if (!posted && !row.active && !row.last_error) continue;
     out.push({
       key,
-      label: key === "result" ? "Result" : "Who's in",
+      label:
+        key === "result"
+          ? "Result"
+          : key === "game-day"
+            ? "Game day"
+            : "Who's in",
       at: row.publish_at,
       state: posted
         ? "posted"
@@ -951,7 +957,7 @@ export function gamePosts(
         time.team.quietEnd,
       );
     const planned = (key: string, label: string, at: number | null) => {
-      if (!known.has(key) && !known.has(label))
+      if (!known.has(key))
         out.push({
           key,
           label,
@@ -1028,6 +1034,15 @@ export function readGame(
   const now = Math.floor(Date.now() / 1000);
   const deleted = season?.removed_at != null;
   const posts = time ? gamePosts(sql, game, time) : [];
+  const visiblePosts =
+    season &&
+    (deleted ||
+      (season.restored_at != null && game.ends_at <= season.restored_at))
+      ? posts.filter((post) => post.state === "posted")
+      : posts;
+  const canSend =
+    visiblePosts.some((post) => post.state === "failed") &&
+    gameSeasonStarted(sql, id);
   return {
     ...withSettings(sql, game),
     now,
@@ -1049,12 +1064,13 @@ export function readGame(
       team: colour(game.team_id),
       opponent: colour(game.opponent_team_id),
     },
-    posts:
-      season &&
-      (deleted ||
-        (season.restored_at != null && game.ends_at <= season.restored_at))
-        ? posts.filter((post) => post.state === "posted")
-        : posts,
+    posts: visiblePosts.map((post) => ({
+      ...post,
+      retryable:
+        post.state === "failed" &&
+        canSend &&
+        postRetryable(game, post.key, now),
+    })),
     /** The Result panel: the MVP and our goals from the sheet. */
     resultInfo: resultSummary(sql, id),
     /** Enter result is offered only where it would be accepted. */

@@ -1,42 +1,24 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarDays, Trophy } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { SeasonView } from "../../src/team/season";
-import { FactsRow } from "../brand";
 import { ApiError } from "../client";
 import { Button, ConfirmDialog, Notice, toast } from "../ui";
-import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { plural } from "./format";
+import { useScheduleWrite } from "./schedule";
 import { seasonDates } from "./season-list";
 
 type Impact = NonNullable<SeasonView["removal"]>;
 
-/** Two activations can arrive before React draws the pending button. */
-export function useSeasonWrite(guild: string, csrf: string) {
-  const write = useWrite(guild, csrf, "team");
-  const sending = useRef(false);
-  const mutate: typeof write.mutate = (payload, options) => {
-    if (sending.current) return;
-    sending.current = true;
-    write.mutate(payload, {
-      ...options,
-      onSettled: (...args) => {
-        sending.current = false;
-        options?.onSettled?.(...args);
-      },
-    });
-  };
-  return { ...write, mutate };
-}
-
 export function SeasonImpact({ preview }: { preview: Impact }) {
   return (
-    <div>
+    <div className="season-impact">
       <strong>
         {plural(preview.games, "game")} · {plural(preview.teams.length, "team")}
       </strong>
-      {preview.teams.length > 0 && <p>{preview.teams.join(" · ")}</p>}
+      {preview.teams.length > 0 && (
+        <p className="muted">{preview.teams.join(" · ")}</p>
+      )}
     </div>
   );
 }
@@ -56,7 +38,7 @@ export function SeasonDecision({
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const write = useSeasonWrite(guild, data.csrf);
+  const write = useScheduleWrite(guild, data.csrf, "team-season");
   const [acknowledged, setAcknowledged] = useState(false);
   const restoring = preview.deletedAt !== null;
   const blocked = !restoring && preview.blocking > 0;
@@ -97,17 +79,10 @@ export function SeasonDecision({
       busy={write.isPending}
       error={stale ? null : write.error}
     >
-      <div>
+      <div className="season-impact">
         <strong>{data.name}</strong>
-        <FactsRow
-          items={[
-            { icon: Trophy, text: data.source },
-            {
-              icon: CalendarDays,
-              text: seasonDates(preview.first, preview.last, data.timeZone),
-            },
-          ]}
-        />
+        <span className="muted">{data.source}</span>
+        <span>{seasonDates(preview.first, preview.last, data.timeZone)}</span>
       </div>
       <SeasonImpact preview={preview} />
       {blocked ? (
@@ -117,7 +92,7 @@ export function SeasonDecision({
             <Link
               to="/games/$gameId"
               params={{ gameId: preview.firstBlocker }}
-              search={scopedSearch(search, guild)}
+              search={scopedSearch(search, guild, { season: data.key })}
             >
               Review game
             </Link>
@@ -134,7 +109,7 @@ export function SeasonDecision({
         <>
           <p>League updates stop. Games and player records stay in history.</p>
           {outstanding && (
-            <label className="check-row">
+            <label className="check-row season-acknowledge">
               <input
                 type="checkbox"
                 checked={acknowledged}

@@ -175,8 +175,12 @@ const screens = [
     name: "game",
     path: "/games/g-next",
     role: "manager",
-    ready: (p) => button(p, "Edit").waitFor(),
-    photo: { full: true },
+    ready: (p) => p.locator(".game-hero").waitFor(),
+    act: async (p, kind) => {
+      if (kind === "phone") await button(p, "Lineup").click();
+      await p.locator(".game-lineup").waitFor();
+    },
+    photo: (_, kind) => (kind === "phone" ? {} : { full: true }),
   },
   {
     name: "league",

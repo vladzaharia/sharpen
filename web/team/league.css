@@ -1,0 +1,265 @@
+@layer features {
+  .office-league {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    justify-self: center;
+    inline-size: min(100%, 64rem);
+    min-inline-size: 0;
+  }
+  .office-league .league-tabs {
+    max-inline-size: 30rem;
+  }
+  .league-tabs .segmented > .button {
+    gap: var(--space-xs);
+    padding-inline: var(--space-sm);
+  }
+  .league-tabs .league-total,
+  .league-diff strong {
+    color: var(--accent-ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .league-desk .empty {
+    justify-content: flex-start;
+    gap: var(--space);
+  }
+  .league-teams .list-row__meta,
+  .league-inbox .list-row__meta,
+  .league-change {
+    display: grid;
+    gap: 2px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .league-change,
+  .league-setup,
+  .league-comparison {
+    overflow-wrap: anywhere;
+    min-inline-size: 0;
+  }
+  .league-setup {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm) var(--space);
+    padding-block: var(--space-sm);
+  }
+  .league-setup > strong {
+    font-size: var(--text-lg);
+  }
+  .league-diff {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 var(--space-xs);
+  }
+  .league-diff svg {
+    flex: none;
+  }
+  .league-diff > strong {
+    min-inline-size: 0;
+  }
+  .league-comparison {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+  }
+  .league-comparison > div {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space);
+    padding-block: var(--space-sm);
+    align-items: baseline;
+  }
+  .league-comparison > div + div {
+    border-block-start: 1px solid var(--line);
+  }
+  .league-comparison dt {
+    color: var(--muted);
+  }
+  .league-comparison dd {
+    font-weight: var(--weight-strong);
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .league-comparison > div:last-child dd {
+    color: var(--accent-ink);
+  }
+  .league-decision .actions {
+    justify-content: flex-end;
+  }
+  @container league-desk (inline-size >= 56rem) {
+    .league-review {
+      --detail: inline;
+    }
+    .league-decision {
+      position: sticky;
+      inset-block-start: calc(var(--app-header-height) + var(--space));
+    }
+  }
+  @container league-desk (inline-size >= 41rem) {
+    .league-teams .list-row__text {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(10rem, 24cqi);
+      gap: 2px var(--space);
+    }
+    .league-teams .list-row__meta {
+      display: contents;
+    }
+    .league-teams .league-update-time {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      align-self: center;
+    }
+  }
+  @container league-desk (inline-size < 24rem) {
+    .league-tabs .segmented > .button {
+      padding-inline: var(--space-xs);
+    }
+  }
+  .league-upload input[type="file"] {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .league-upload input[type="file"]::file-selector-button {
+    cursor: pointer;
+  }
+  .league-upload input[type="file"]:disabled::file-selector-button {
+    cursor: not-allowed;
+  }
+  .league-upload .list-row__name {
+    font-weight: var(--weight-regular);
+  }
+}
+
+@layer features {
+  .office-season {
+    display: grid;
+    min-inline-size: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+    inline-size: min(100%, 70rem);
+    justify-self: center;
+  }
+  .season-heading {
+    container: season-title / inline-size;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-xs);
+  }
+  .season-heading > .button {
+    padding-inline: 0 var(--space-xs);
+    color: var(--muted);
+    min-inline-size: 2rem;
+  }
+  .season-heading > .page-heading {
+    min-inline-size: 0;
+  }
+  @container season-title (inline-size < 26rem) {
+    .season-heading .page-heading:has(.button--primary) > h1 {
+      font-size: var(--text-xl);
+    }
+    .season-heading .page-heading,
+    .season-heading .page-heading > .actions {
+      gap: var(--space-xs);
+    }
+  }
+  .office-season .facts-row {
+    justify-content: flex-start;
+  }
+  .season-impact,
+  .season-record,
+  .season-summary,
+  .season-playoffs .list-row__meta,
+  .season-list .list-row__meta {
+    display: grid;
+    gap: var(--space-xs);
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .season-impact > strong {
+    font-size: var(--text-md);
+  }
+  .season-impact > * {
+    margin: 0;
+  }
+  .season-summary {
+    gap: 0;
+  }
+  .season-summary:empty {
+    display: none;
+  }
+  .season-summary > div {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-xs) var(--space);
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding-block: var(--space-sm);
+  }
+  .season-summary > div + div {
+    border-block-start: 1px solid var(--line);
+  }
+  .season-summary dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-strong);
+  }
+  .season-summary dt {
+    color: var(--muted);
+  }
+  .season-acknowledge {
+    line-height: 1.25;
+    min-block-size: var(--control-height);
+    gap: var(--space-sm);
+    align-items: flex-start;
+  }
+  .season-acknowledge > input {
+    flex: none;
+    margin-block-start: 0.1em;
+    /* Keep the terms of consent above the action bar with keyboard focus. */
+    scroll-margin-block-end: 5lh;
+  }
+  .season-settings {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    min-inline-size: 0;
+    gap: var(--space-sm);
+    align-items: end;
+  }
+  .season-settings > .field {
+    min-inline-size: 0;
+  }
+  .season-schedule .list-row {
+    padding-inline: 0;
+  }
+  .season-playoffs .list-row__meta,
+  .season-list .list-row__meta {
+    gap: 2px;
+  }
+  @container league-desk (inline-size >= 40rem) {
+    .season-playoffs .list-row__text,
+    .season-list .list-row__text {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(12rem, 27cqi);
+      gap: 2px var(--space);
+    }
+    .season-playoffs .list-row__meta,
+    .season-list .list-row__meta {
+      display: contents;
+    }
+    .season-playoffs .list-row__meta > :last-child,
+    .season-list .list-row__meta > :last-child {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      align-self: center;
+    }
+  }
+  @container league-desk (inline-size < 40rem) {
+    .season-list .list-row__meta {
+      font-variant-numeric: tabular-nums;
+    }
+  }
+}

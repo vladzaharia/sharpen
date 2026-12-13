@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { assertLayerFits } from "./browser-media.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
@@ -41,6 +42,7 @@ const entry = (group, key, topic, title, body, over = {}) => ({
   ...over,
 });
 const view = {
+  guildId: guild,
   sets: [
     {
       id: "set1",
@@ -88,7 +90,16 @@ const view = {
       "penalties",
       "Penalty lengths",
       "A minor is 2 minutes, a major 5 and a misconduct 10.",
-      { edited: true },
+      {
+        edited: true,
+        related: [
+          {
+            label: "League rule",
+            title: "Local penalties",
+            url: "https://example.test/local.pdf#page=3",
+          },
+        ],
+      },
     ),
     entry(
       "league",
@@ -144,9 +155,10 @@ try {
       captain: false,
       alternate: false,
     };
-    const listed = { servers: [{ ...server, ...administrator }] };
+    const grants = { ...administrator };
+    const listed = { servers: [{ ...server, ...grants }] };
     await page.route(`${origin}/api/profile?*`, (r) =>
-      staffProfile(r, enabledModules),
+      staffProfile(r, enabledModules, grants),
     );
     await page.route(`${origin}/api/servers`, (r) =>
       r.fulfill({ json: listed }),
@@ -174,6 +186,11 @@ try {
     let published;
     await page.route(`${origin}/api/team/rules**`, (r) => {
       const selected = new URL(r.request().url()).searchParams.get("set");
+      if (selected === "removed")
+        return r.fulfill({
+          status: 404,
+          json: { error: "Rule set not found." },
+        });
       const current = selected === "draft-2" ? state : (published ?? state);
       return r.fulfill({ json: { ...current, sets: state.sets } });
     });
@@ -239,7 +256,8 @@ try {
       );
       await page.screenshot({
         path: `${output}/rules-${size}-${name}.png`,
-        fullPage: true,
+        fullPage:
+          !(await page.getByRole("dialog").count()) && !name.endsWith("large"),
       });
     };
     await page.goto(`${origin}/rules?guild=${guild}`);
@@ -267,7 +285,29 @@ try {
       (await page.getByText("League decides", { exact: true }).count()) > 0,
       true,
     );
+    await page.getByText("Draft", { exact: true }).waitFor();
+    const local = page.getByRole("link", { name: "Local penalties" });
+    assert.equal(
+      await local.getAttribute("href"),
+      view.entries[1].related[0].url,
+    );
+    assert.equal(await local.getAttribute("target"), "_blank");
+    assert.equal(await local.getAttribute("rel"), "noreferrer");
     await shot("list");
+    const topic = page.getByRole("combobox", { name: "Topic", exact: true });
+    await topic.click();
+    await page.getByRole("option", { name: "Penalties", exact: true }).click();
+    await page.getByText("Misconduct", { exact: true }).waitFor();
+    assert.equal(
+      await page
+        .locator(".rule-library")
+        .getByText("Captains", { exact: true })
+        .count(),
+      0,
+    );
+    await shot("topic");
+    await topic.click();
+    await page.getByRole("option", { name: "All", exact: true }).click();
     await page
       .getByRole("searchbox", { name: "Search rules", exact: true })
       .fill("captain");
@@ -298,7 +338,17 @@ try {
     await edit.press("Enter");
     const editor = dialog("Penalty lengths");
     await editor.waitFor();
+    await assertLayerFits(editor, "Edit rule");
     await shot("edit");
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    await editor.getByRole("checkbox").focus();
+    await assertLayerFits(editor, "Edit rule, enlarged");
+    await shot("rule-large");
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "";
+    });
     await page.keyboard.press("Escape");
     await editor.waitFor({ state: "hidden" });
     await edit.click();
@@ -309,6 +359,10 @@ try {
     const restore = dialog("Restore Penalty lengths?");
     await restore.getByText(view.entries[1].seed_body).waitFor();
     await shot("restore");
+    await page.keyboard.press("Escape");
+    await restore.waitFor({ state: "hidden" });
+    await button("Restore", editor).and(page.locator(":focus")).waitFor();
+    await button("Restore", editor).click();
     await button("Cancel", restore).click();
     await editor.waitFor();
     assert.equal(writes.length, 0);
@@ -391,6 +445,42 @@ try {
       0,
     );
     await shot("read-only");
+    grants.administrator = false;
+    listed.servers[0].administrator = false;
+    state.canEdit = true;
+    state.league.state = state.sets[0].state = "draft";
+    await page.reload();
+    await page.getByText("Rules unavailable.").waitFor();
+    assert.equal(await page.locator(".rule-library").count(), 0);
+    assert.equal(await button("Publish").count(), 0);
+    Object.assign(state, {
+      canEdit: false,
+      groups: [],
+      entries: [],
+      sets: [],
+      league: null,
+    });
+    await page.reload();
+    await page.getByText("No rules yet.").waitFor();
+    const books = page.getByRole("link", { name: "Rulebooks", exact: true });
+    assert.equal(await books.count(), 0);
+    grants.administrator = true;
+    listed.servers[0].administrator = true;
+    state.canEdit = true;
+    await page.reload();
+    await books.waitFor();
+    const settings = new URL(await books.getAttribute("href"), origin);
+    assert.equal(settings.pathname, "/settings/teams");
+    assert.equal(settings.searchParams.get("part"), "rulebooks");
+    await shot("no-books");
+    // A single draft is still selectable without a published league edition.
+    state.sets = [{ ...view.sets[0], id: "removed" }];
+    await page.reload();
+    await version.click();
+    await page.getByRole("option", { name: /2026 .*draft/ }).click();
+    await page.getByText("Rule set not found.").waitFor();
+    await button("Current rules").click();
+    await version.waitFor();
 
     assert.deepEqual(failures, [], `${size}: page errors`);
     await context.close();
