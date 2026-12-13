@@ -401,8 +401,51 @@ async function checkPages(page) {
   await picker.waitFor({ state: "hidden" });
 }
 
-export async function check({ page, tab }) {
+async function checkLandscapeDialog(page, tab) {
+  const size = page.viewportSize();
+  try {
+    await page.setViewportSize({ width: 667, height: 375 });
+    const trigger = button(page, "Reset note");
+    await trigger.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Reset note?" });
+    // A long confirmation starts at its heading, otherwise at Cancel.
+    const title = dialog.getByRole("heading", { name: "Reset note?" });
+    const cancel = button(page, "Cancel");
+    await focused(page, title.or(cancel));
+    if (await title.evaluate((node) => node === document.activeElement)) {
+      await page.keyboard.press(tab);
+      await focused(page, button(page, "Close"));
+      await page.keyboard.press(tab);
+      await focused(page, cancel);
+    }
+    await checkLayout(page);
+    const pinned = await dialog.evaluate((node) => {
+      const header = node.querySelector(".layer-heading");
+      const footer = node.querySelector(".layer-footer");
+      node.scrollTop = node.scrollHeight;
+      const start = header.getBoundingClientRect();
+      const end = footer.getBoundingClientRect();
+      return (
+        !node.hasAttribute("data-unpinned") &&
+        start.top >= innerHeight * 0.32 &&
+        end.top - start.bottom >= 89 &&
+        end.bottom <= innerHeight
+      );
+    });
+    assert.ok(
+      pinned,
+      "Doubled text leaves the title, actions and receipt lane clear",
+    );
+    await page.keyboard.press("Escape");
+    await focused(page, trigger);
+  } finally {
+    await page.setViewportSize(size);
+  }
+}
+
+export async function check({ page, tab, scale }) {
   await checkDialogs(page);
+  if (scale === 200) await checkLandscapeDialog(page, tab);
   await checkFrame(page);
   await checkMenu(page);
   await checkTour(page, tab);

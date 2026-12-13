@@ -1006,6 +1006,14 @@
     padding: 0 var(--pad) min(8dvh, var(--top-space));
     pointer-events: none;
   }
+  /* Keep the receipt lane above. On a short landscape screen give the
+     excess lower margin to the form before unpinning its actions. */
+  @media (orientation: landscape) and (max-height: 25rem) and (min-width: 601px) {
+    .modal-viewport,
+    .sheet-viewport {
+      padding-block-end: max(var(--space-sm), env(safe-area-inset-bottom));
+    }
+  }
   .sheet-viewport {
     justify-content: flex-end;
     padding-inline-end: max(16px, env(safe-area-inset-right));
