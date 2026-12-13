@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { eventsFor } from "../team/game-extras";
 import {
   DAY,
   gameDayFlag,
@@ -14,13 +15,7 @@ import {
 } from "./games";
 import { meView, personView } from "./people";
 import { rulesView } from "./rules";
-import {
-  defaultAs,
-  eventsFor,
-  iceOrOff,
-  iceSession,
-  scheduleView,
-} from "./schedule";
+import { defaultAs, iceOrOff, iceSession, scheduleView } from "./schedule";
 import { openOffers, sharpeningView } from "./sharpening";
 import type { PlayerHome, PlayerReply, PlayerView, StreamItem } from "./views";
 
@@ -78,10 +73,7 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
           startsAt: s.startsAt,
           session: iceSession(arena, s, defaultAs(ctx)),
         });
-  for (const event of eventsFor(sql, teamIds, now, now + WEEK, {
-    personId: ctx.personId,
-    now,
-  }))
+  for (const event of eventsFor(sql, teams, now, now + WEEK, ctx))
     stream.push({
       kind: "event",
       actBy: null,

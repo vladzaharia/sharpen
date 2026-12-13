@@ -9,8 +9,7 @@ import {
 } from "../stick-puck/ice-times";
 import { groupWords, PACKS } from "../stick-puck/packs";
 import { dropInSpotsLabel, spotsLabel } from "../stick-puck/render";
-import { eventAnswerCounts, eventAnswerOf } from "../team/event-answers";
-import { teamEvents } from "../team/events";
+import { eventsFor } from "../team/game-extras";
 import { playerKind } from "../team/positions";
 import {
   gameDayFlag,
@@ -20,14 +19,7 @@ import {
   playerTeams,
 } from "./games";
 import { sharpeningView } from "./sharpening";
-import type {
-  IceSession,
-  PlayerSchedule,
-  ScheduleItem,
-  TeamEvent,
-} from "./views";
-
-type Sql = SqlStorage;
+import type { IceSession, PlayerSchedule, ScheduleItem } from "./views";
 
 /** Ice times, or the off answer when the module is off or its storage is unavailable: a failing module never takes a Player screen down. */
 export function iceOrOff(
@@ -41,32 +33,6 @@ export function iceOrOff(
     if (error instanceof InputError) throw error;
     return { area: null, timeZone: null, regions: [], arenas: [] };
   }
-}
-
-/** The viewer's teams' events in [from, to), cancelled ones flagged, from the one reader Game Day shares, with the viewer's answer. */
-export function eventsFor(
-  sql: Sql,
-  teamIds: string[],
-  from: number,
-  to: number,
-  viewer: { personId: string | undefined; now: number },
-): TeamEvent[] {
-  return teamEvents(sql, teamIds, from, to).map((e) => ({
-    id: e.id,
-    teamId: e.teamId,
-    title: e.title,
-    startsAt: e.startsAt,
-    endsAt: e.endsAt,
-    place: e.place,
-    note: e.note,
-    cancelled: e.cancelled,
-    myAnswer:
-      (viewer.personId && eventAnswerOf(sql, e.id, viewer.personId)?.status) ||
-      null,
-    canAnswer:
-      viewer.personId !== undefined && !e.cancelled && viewer.now < e.endsAt,
-    counts: eventAnswerCounts(sql, e.id),
-  }));
 }
 
 const TYPES = ["game", "stick-puck", "drop-in", "event", "sharpening"] as const;
@@ -172,10 +138,7 @@ export function scheduleView(
       items.push({ type: "game", startsAt: game.startsAt, game });
   }
   if (wants("event"))
-    for (const event of eventsFor(ctx.sql, teamIds, start, end, {
-      personId: ctx.personId,
-      now: ctx.now,
-    }))
+    for (const event of eventsFor(ctx.sql, teams, start, end, ctx))
       items.push({ type: "event", startsAt: event.startsAt, event });
   if (wants("sharpening") && ctx.sharpeningOn !== false)
     for (const r of sharpeningView(ctx).reservations)

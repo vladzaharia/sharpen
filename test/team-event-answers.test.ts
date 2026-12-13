@@ -362,7 +362,10 @@ describe("event answers", () => {
       ).items.flatMap((i) => (i.type === "event" ? [i.event] : []));
     const mine = await events("player");
     expect(mine.find((e) => e.id === open)).toMatchObject({
+      teamName: "Blue Team",
+      timeZone: "America/Los_Angeles",
       myAnswer: "in",
+      myAnswerVersion: 0,
       canAnswer: true,
       counts: { in: 1, maybe: 0, out: 1 },
     });
@@ -374,6 +377,7 @@ describe("event answers", () => {
     const captain = await events("captain");
     expect(captain.find((e) => e.id === open)).toMatchObject({
       myAnswer: null,
+      myAnswerVersion: null,
       canAnswer: true,
     });
     expect(await events("stranger")).toEqual([]);
