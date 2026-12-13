@@ -62,18 +62,6 @@ const dropped = new Set([
   "captain-rules-desktop",
   "captain-waitlist-desktop",
   "captain-watch-desktop",
-  "player-claim-desktop",
-  "player-claim-no-access-desktop",
-  "player-game-desktop",
-  "player-game-opponent-desktop",
-  "player-games-desktop",
-  "player-profile-desktop",
-  "player-register-desktop",
-  "player-rules-desktop",
-  "player-schedule-desktop",
-  "player-settings-desktop",
-  "player-sharpening-desktop",
-  "player-test-dm-desktop",
 ]);
 export const written = [];
 /** Hash of each picture written this run, so two shots with the same bytes are caught. */

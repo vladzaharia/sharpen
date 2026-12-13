@@ -1,13 +1,13 @@
 <!--
 title: Duties, waitlist and subbing
-description: Hand a duty over, understand the waitlist, answer a sub ask, and set your positions, phone number and stats.
+description: Pass a duty to someone else, check your waitlist place or answer a sub invitation before it closes.
 group: player
 order: 2
 -->
 <h2 id="duties">Duties</h2>
-<p>Some teams hand out jobs for each game: Beer, Pucks, Water, Snacks, Laundry and Scorekeeper. If you hold one, the game card shows it and you get a message.</p>
+<p>Check the game card for your name next to Beer, Pucks, Water, Snacks, Laundry or Scorekeeper. Sharpen also sends a direct message when you get a duty.</p>
 <figure class="dc">
-<figcaption class="sr">A message from Sharpen titled Ice Owls vs Northshore, saying Beer duty is yours for Thursday, December 17, 2026 at 9:30 PM, with the buttons Can't do it and My games, and Game card below them.</figcaption>
+<figcaption class="sr">Beer duty is yours for the Ice Owls game against Northshore on December 17 at 9:30 PM. The message offers Can’t do it, My games and Game card.</figcaption>
 <div class="dc-head dm" aria-hidden="true"><svg class="hav" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
 <div class="dc-body">
 <div class="msg">
@@ -20,22 +20,19 @@ order: 2
 <p>{{e:duty_beer}} Beer duty is yours · Thursday, December 17, 2026 at 9:30 PM · in 7 days</p>
 </div>
 <div class="btns" role="group" aria-label="Duty"><button type="button" class="btn">Can't do it</button><button type="button" class="btn">{{e:game}}My games</button></div>
-<div class="btns" role="group" aria-label="Game card"><button type="button" class="btn">{{e:game}}Game card</button></div>
+<div class="btns" role="group" aria-label="Game card"><button type="button" class="btn link">{{e:servers}}Game card<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
 </div>
 </div>
 </div>
 </div>
 </figure>
 <h3>Hand a duty over</h3>
-<ol class="steps">
-<li><h3>Press Can't do it</h3><p>It is on the message above, on your <strong>You're in</strong> confirmation, and in Stride on the game's page beside <strong>You're on beer</strong>. If you hold several duties the button names it, for example <strong>Can't do beer</strong>.</p></li>
-<li><h3>Read the reply</h3><p>The message changes to <strong>Beer duty handed on</strong>.</p></li>
-</ol>
-<p>If the duty already moved on, you see <strong>Beer duty is no longer yours</strong>, or <strong>That duty is not yours</strong>. Once the game has started you see <strong>This game has started.</strong></p>
+<p id="press-can-t-do-it" tabindex="-1">Choose <strong>Can't do it</strong> in the message, on your <strong>You're in</strong> reply or next to the duty in Stride’s <strong>Game details</strong>. If you have several duties, check which one you’re passing. In Discord the button can say <strong>Can't do beer</strong>.</p>
+<p id="read-the-reply" tabindex="-1">Look for <strong>Beer duty handed on</strong> in Discord. If the assignment has already changed, check the game card for the new holder. You can pass a duty until the game starts.</p>
 <h3>Choose your duties</h3>
-<p>Switching a duty on tells your Captains they can pick you. In Discord, press <strong>Duties</strong> on <strong>My games</strong>. In Stride, <strong>Settings</strong> has a <strong>Duties</strong> panel with a switch for each duty, per team.</p>
+<p>In Discord, open <strong>My games</strong>, then <strong>Duties</strong>. Select the jobs you can do for each team. In Stride, go to <strong>Profile</strong>, then <strong>Settings</strong> and switch them on under <strong>Duties</strong>.</p>
 <figure class="dc">
-<figcaption class="sr">A private message titled Duties with the line Captains can pick you, then Ice Owls and a select of duties with Beer and Water chosen, drawn open: Beer, Pucks, Water, Snacks, Laundry and Scorekeeper.</figcaption>
+<figcaption class="sr">Duties for the Ice Owls. Beer and Water are selected. Pucks, Snacks, Laundry and Scorekeeper are also available.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
 <div class="dc-body">
 <div class="msg">
@@ -62,16 +59,13 @@ order: 2
 </div>
 </div>
 </figure>
-<p>Each of your teams has its own select, showing <strong>No duties</strong> until you pick. Every change is saved at once and the title reads <strong>Duties saved</strong>. With many teams, <strong>Previous</strong> and <strong>Next</strong> turn the pages. With no team you see <strong>Not on a team yet</strong>.</p>
+<p>Each change saves right away. Here the Ice Owls Captains can pick you for Beer or Water. Check the game card to see who actually has each job.</p>
 
 <h2 id="waitlist">The waitlist</h2>
-<p>A team can cap its lineup. If you answer <strong>In</strong> after the lineup is full, you join the waitlist. Skaters and goalies have separate lists, and you go to the end of yours.</p>
-<p>Your confirmation shows your position on the skater or goalie waitlist. The game card lists the players waiting in order.</p>
-<h3>How a spot opens</h3>
-<p>When someone drops out while answers are open, the first player waiting moves up on their own, goalies first. If the lineup is already published, you join it as a spare.</p>
-<p>You get a message titled with the game, saying <strong>You're in</strong> and <strong>Moved up from the waitlist</strong>, with your lineup spot once the lineup is out. It has <strong>Can't make it</strong> if you cannot go after all. This message arrives at every reminder level.</p>
+<p>If you answer <strong>In</strong> and your team has filled its spots, you join the end of the skater or goalie waitlist. Check your place in the reply or in Stride on Home or the game’s page. <strong>Maybe</strong> or <strong>Out</strong> takes you off the list.</p>
+<p id="how-a-spot-opens" tabindex="-1">While replies are open, a free spot goes to the first player on the matching list. If the lineup is already published, you join as a spare.</p>
 <figure class="dc">
-<figcaption class="sr">A direct message from Sharpen titled Ice Owls vs Northshore, saying You're in and Moved up from the waitlist, with the game time and place, and the buttons Can't make it and Game card.</figcaption>
+<figcaption class="sr">You’re in against Northshore after moving up from the waitlist. The message gives the time, rink and locker room, with Can’t make it and a Game card link.</figcaption>
 <div class="dc-head dm" aria-hidden="true"><svg class="hav" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
 <div class="dc-body">
 <div class="msg">
@@ -87,28 +81,28 @@ order: 2
 <p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span></p>
 </div>
 <div class="btns" role="group" aria-label="Moved up"><button type="button" class="btn">{{e:answer_out}}Can't make it</button></div>
-<div class="btns" role="group" aria-label="Game card"><button type="button" class="btn">{{e:game}}Game card</button></div>
+<div class="btns" role="group" aria-label="Game card"><button type="button" class="btn link">{{e:servers}}Game card<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
 </div>
 </div>
 </div>
 </div>
 </figure>
-<p>A Captain or Alternate can also move you in from the waitlist in Rally, or move you up or down it. Moving you in sends you the same Moved up message. Moving you up or down sends nothing.</p>
-<p>Answering <strong>Maybe</strong> or <strong>Out</strong> takes you off the waitlist. In Stride, the Home screen and the game's page show your place, for example <strong>2nd on the skater waitlist</strong>.</p>
+<p>Watch for <strong>Moved up from the waitlist</strong> at any reminder level. Check your spot if the lineup is out. Choose <strong>Can't make it</strong> if you need to give it up.</p>
+<p>A Captain or Alternate can also move you into the game. You get the same message. A change in the order of the list alone is silent.</p>
 
 <h2 id="sub">Being asked to sub</h2>
-<p>When a team is short, a Captain or Alternate can ask you to sub. You get a message, titled with the position and the time.</p>
+<p>A Captain or Alternate can invite you as a guest for a game. If you’re on that team, use the game card to answer. If you’re on its waitlist, keep an eye out for the message above.</p>
 <figure class="dc">
-<figcaption class="sr">A message from Sharpen asking Defense for Barn Owls, Sun 5:45 PM, with the buttons I'm in and Can't.</figcaption>
+<figcaption class="sr">Goalie for Ice Owls, Thu 9:30 PM? The choices are I’m in and Can’t.</figcaption>
 <div class="dc-head dm" aria-hidden="true"><svg class="hav" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
 <div class="dc-body">
 <div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 10:00 AM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 8:52 PM</span></p>
 <div class="card">
 <div aria-hidden="true">
-<p class="title">Defense for Barn Owls, Sun 5:45 PM?</p>
+<p class="title">Goalie for Ice Owls, Thu 9:30 PM?</p>
 </div>
 <div class="btns" role="group" aria-label="Ask"><button type="button" class="btn">{{e:answer_in}}I'm in</button><button type="button" class="btn">{{e:answer_out}}Can't</button></div>
 </div>
@@ -117,49 +111,49 @@ order: 2
 </div>
 </figure>
 <ol class="steps">
-<li><h3>Answer</h3><p>Press <strong>I'm in</strong> to take the spot or <strong>Can't</strong> to pass. In Stride the ask shows as <strong>Can you sub?</strong> on Home and on the game's page, with <strong>Answer by</strong> and the same two buttons.</p></li>
-<li><h3>Read the result</h3><p>The message changes to <strong>You're in</strong> or <strong>Passed</strong>. If someone else got there first it reads <strong>Spot taken</strong>. Later it can read <strong>Ask closed</strong>, <strong>Ask stopped</strong> or <strong>Ask expired</strong>.</p></li>
+<li><h3>Check the game and position</h3><p>The Discord message gives the team’s local time. In Stride, look for <strong>Can you sub?</strong> on Home, in Games, in Calendar or in the game details.</p></li>
+<li><h3>Check the deadline</h3><p><strong>Answer by</strong> is the final cutoff, 30 minutes before puck drop. Here the Ice Owls need a goalie by Thursday at 9 PM Pacific. The same deadline is midnight Friday in New York. The game starts at 9:30 PM Pacific, or 12:30 AM Eastern.</p></li>
+<li><h3 id="answer">Take the spot or pass</h3><p>Choose <strong>I'm in</strong> to play. To pass, choose <strong>Can't</strong> in Discord or <strong>Can't play</strong> in Stride. The first player to accept gets the spot.</p></li>
 </ol>
-<p>A sub is seated as a guest and is never waitlisted. The card marks the name <strong>sub</strong>. Asks stop 30 minutes before the game. Sub asks reach you at every reminder level, unless your <strong>Sub requests</strong> choice is <strong>Off</strong>.</p>
-<p>If you are on a team's waitlist for a game, you are not asked to sub for it. A Captain moves you in from the waitlist instead.</p>
-<p>When a Captain asks several people one after another, you have 3 hours to answer if the game is more than 3 days away, 1 hour from 1 to 3 days away, and 20 minutes inside a day. When a Captain asks everyone at once, there is no time limit until the ask stops.</p>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/player-sub-phone.webp" alt="The Ice Owls have 11 skaters and no goalie. The invitation shows Answer by Thu 9 PM PT and Fri 12 AM EST above I’m in and Can’t play."><figcaption>Remy checks the deadline for a 9:30 PM game.</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/player-subbing-phone.webp" alt="Subbing · Goalie replaces the invitation. The game now has 11 skaters and one goalie."><figcaption>Remy has the spot. The published lineup will show who starts.</figcaption></figure>
+</div>
+<p id="read-the-result" tabindex="-1">In Discord, look for <strong>You're in</strong> or <strong>Passed</strong>. If someone else took the spot first, you’ll see <strong>Spot taken</strong> in Discord or <strong>Spot already filled.</strong> in Stride. A stopped or expired invitation can no longer be accepted.</p>
+<p>Guests skip the waitlist. In Stride you can see the game details, headcount and result. The roster, team announcements and gatherings stay private to the team.</p>
 
-<h3>Who may ask me to sub</h3>
-<p>In Discord, press <strong>Sub requests</strong> on <strong>My games</strong>. The message has two selects, one for who may ask you and one for your positions (placeholder <strong>Any position</strong>), and saves with <strong>Sub requests saved</strong>. In Stride, open Profile, then <strong>Settings</strong>. Under <strong>Sub requests</strong> pick one:</p>
-<table>
-<caption>Sub request choices</caption>
-<thead><tr><th>Choice</th><th>What it means</th></tr></thead>
-<tbody>
-<tr><td><strong>Off</strong></td><td>No sub asks.</td></tr>
-<tr><td><strong>My teams</strong></td><td>Asks from your teams. This is the default.</td></tr>
-<tr><td><strong>Any team</strong></td><td>Asks from any team.</td></tr>
-</tbody>
-</table>
-<p><strong>Sub positions</strong> sets which positions you will sub at: Center, Wing, Defense and Goalie.</p>
+<h3>When players take turns</h3>
+<p><strong>Your turn until</strong> tells you when the next person can be asked. If you see <strong>Turn ended · Spot still open</strong>, you can still accept while another turn is open. Check for confirmation before heading out.</p>
+<p>More than three days before the game, a turn usually lasts three hours. From one to three days out, it lasts an hour. Inside a day, expect 20 minutes. If everyone gets asked at once, there are no turns. The invitation closes when the spot fills, the team stops asking or the cutoff arrives.</p>
+
+<h3 id="who-may-ask-me-to-sub">Who can ask you to sub</h3>
+<p>In Discord, open <strong>My games</strong>, then <strong>Sub requests</strong>. In Stride, open <strong>Profile</strong>, then <strong>Settings</strong>. Invitations can reach you at any reminder level. Keep direct messages open for Sharpen.</p>
+<dl class="defs">
+<div><dt>My teams</dt><dd>Only teams that have you on their sub list. This is the default.</dd></div>
+<div><dt>Any team</dt><dd>Other teams on this server can ask too.</dd></div>
+<div><dt>Off</dt><dd>Stop all sub requests.</dd></div>
+</dl>
+<p>Choose your <strong>Sub positions</strong> separately. You can play Center, Wing, Defense or Goalie. Leave all choices empty for any position.</p>
 
 <h2>Positions</h2>
-<p>Positions tell your Captain where you play.</p>
+<p>Tell your Captains where you prefer to play on your own team.</p>
 <ol class="steps">
-<li><h3>Press Positions</h3><p>It is on the game card, your confirmation, <strong>My games</strong> and your profile card. A message titled <strong>Positions</strong> opens.</p></li>
-<li><h3>Choose Skater or Goalie</h3><p><strong>Goalie</strong> saves at once. <strong>Skater</strong> opens a form.</p></li>
-<li><h3>Rank your positions</h3><p>For <strong>Center</strong>, <strong>Wing</strong> and <strong>Defense</strong> choose <strong>1st</strong>, <strong>2nd</strong>, <strong>3rd</strong> or <strong>No</strong>. You see <strong>Positions saved</strong>.</p></li>
+<li><h3 id="press-positions">Open Positions in Discord</h3><p>Use the game card, your reply, <strong>My games</strong> or your profile.</p></li>
+<li><h3>Choose Skater or Goalie</h3><p>Goalie saves right away. Skater opens the form.</p></li>
+<li><h3 id="rank-your-positions">Rank Center, Wing and Defense</h3><p>Pick a <strong>1st</strong> choice. Use each rank once, with <strong>No</strong> for any position you don’t play. Submit and look for <strong>Positions saved</strong>. Use <strong>Positions</strong> again to correct your picks if needed.</p></li>
 </ol>
-<p>Use each rank once, and pick a first choice. If you do not, you see <strong>Use each rank once</strong> or <strong>Pick a 1st choice</strong>, with a <strong>Positions</strong> button that reopens the form with your picks kept. In Stride, the Positions panel in Settings has <strong>Skater</strong> and <strong>Goalie</strong> and buttons such as <strong>Move Wing up</strong>.</p>
+<p>In Stride’s <a href="/docs/player/app#settings">Settings</a>, choose Skater or Goalie. Use the up arrows to move a skater position higher.</p>
 
 <h2>Your phone number</h2>
-<p>Your phone number is optional. Your Captains, Alternates and managers see it, and nobody else. Your profile card shows <strong>Phone</strong> with the number, or <strong>No number saved</strong>.</p>
-<ol class="steps">
-<li><h3>Open the form</h3><p>On your profile card press <strong>Add my number</strong>, or <strong>Change</strong> if you have one. In Stride, open Settings and use the <strong>Phone</strong> field.</p></li>
-<li><h3>Enter the number</h3><p>Type it as you like. For another country start with +.</p></li>
-<li><h3>Save</h3><p>You see <strong>Number saved</strong>. <strong>Clear</strong> removes it and shows <strong>Number cleared</strong>.</p></li>
-</ol>
-<p>A bad number is refused with <strong>Enter a valid phone number</strong>. If a Captain saves a number for you, you get a message titled <strong>A Captain saved your phone number</strong> with a <strong>Clear</strong> button. After you clear it, <strong>Nobody can add one for you.</strong></p>
+<p>A number is optional. Your Captains, Alternates and managers can see it.</p>
+<p id="open-the-form" tabindex="-1">In Discord, open <strong>/profile</strong> and choose <strong>Add my number</strong> or <strong>Change</strong>. <span id="enter-the-number" tabindex="-1">Enter the number and submit.</span> For a number outside the US or Canada, include + and the country code. <span id="save" tabindex="-1">In Stride, enter it in <strong>Phone</strong> under Settings and choose <strong>Save</strong>.</span></p>
+<p>If someone saves a number for you, Sharpen sends you a message naming their role. Choose <strong>Clear</strong> there or in your settings to remove it. After you clear it, only you can add a number again.</p>
 
 <h2>Your stats</h2>
-<p>If you are on a team, press <strong>My stats</strong> on your profile card. It shows games played, goals, assists and points, penalty minutes, and a goalie's saves and shutouts. It also shows <strong>Answered</strong> and <strong>No-shows</strong> counts. With no games yet it reads <strong>No games played yet</strong>.</p>
-<p>Press <strong>Leaders</strong> beside <strong>My stats</strong> on your profile card to see who leads your team this season. The private message lists up to 5 <strong>Skaters</strong> with games, goals, assists and points, and up to 5 <strong>Goalies</strong> with games, save percentage and shutouts. More names show as <strong>… 3 more</strong>. With several teams a <strong>Team</strong> select switches between them, and with no games yet it reads <strong>No stats yet</strong>.</p>
+<p>On your Discord profile, choose <strong>My stats</strong> for games played, goals, assists, points, penalty minutes and goalie stats. Check <strong>Answered</strong> and <strong>No-shows</strong> for your own record. In Stride, open <a href="/docs/player/app#profile">Profile</a>.</p>
+<p><strong>Leaders</strong> shows up to five skaters and five goalies for the season. Use <strong>Team</strong> to switch if you play for several. In Stride, open <strong>Games</strong>, then <strong>Leaders</strong>.</p>
 <figure class="dc">
-<figcaption class="sr">A private message titled Leaders, listing Skaters Kim, Rae and Lu with games, goals, assists and points, and Goalies Dee with games, save percentage and shutouts, with the buttons My stats and My games.</figcaption>
+<figcaption class="sr">Leaders shows Kim ahead of Rae and Lu with 18 points in 12 games. Dee has a .912 save percentage and two shutouts. The buttons are My stats and My games.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
 <div class="dc-body">
 <div class="msg">
@@ -182,8 +176,8 @@ order: 2
 </div>
 </div>
 </figure>
-<p>After a game, <strong>Game stats</strong> under the card lists who played. You only see your own penalty minutes there. Stride's <a href="/docs/player/app#profile">Profile</a> shows the same numbers as tiles, and a <strong>Leaders</strong> tab on Games.</p>
+<p>After a game, choose <strong>Game stats</strong> on its Discord card to see who played. Players can see their own penalty minutes. Captains and Alternates can see everyone’s.</p>
 
 <h2>Rules</h2>
-<p>Use <code>/rules</code> to choose a federation, rulebook and topic. You can also enter a word in the command and pick a match. Each rule has a link to the official source. <strong>League decides</strong> marks a ruling that needs the league’s decision.</p>
-<p>Stride’s <strong>Rules</strong> page also lets you browse by federation and topic and search across books.</p>
+<p>Use <strong>/rules</strong> to choose a federation, rulebook and topic, or type a word in the command and pick a match. Follow the link on a rule to read the official text. <strong>League decides</strong> means you’ll need a ruling from your league.</p>
+<p>In Stride, open the book in the header for <a href="/docs/player/app#rules">Rules</a> and search across the available books.</p>

@@ -1,23 +1,24 @@
 <!--
 title: Getting skates sharpened
-description: Choose a hollow, reserve a slot, change or cancel it, and know what you will be told when the work is done.
+description: Choose a hollow, reserve or change a slot and check when to bring your skates.
 group: player
 order: 3
 scene: sharpener
 -->
 <h2>What a hollow is</h2>
-<p>A hollow is the shallow groove ground along the bottom of each blade. It sets how the blade feels on the ice. A deeper groove bites more and glides less. A shallower one glides more and bites less. Most skaters start with <strong>1/2"</strong>.</p>
-<p>Hollows come in two kinds, <strong>Radius</strong> and <strong>FIRE</strong>. A FIRE hollow has a flat bottom with radius edges, so it is named like <strong>1/2" FIRE</strong>. You pick one by name. Sharpeners keep a grinding ring for each hollow, and a hollow can only be booked while its ring has life left.</p>
-<p>Your <strong>Hollow</strong> in your profile is the one you prefer. The one on your skates now is a separate fact, and Sharpeners can see both when they scan your label.</p>
+<p>The hollow is the groove along the bottom of each skate blade. A deeper groove gives more bite. A shallower one gives more glide. A 1/2" Radius hollow cuts deeper than a 5/8" Radius. A FIRE hollow has a flat bottom with curved edges.</p>
+<p>Your profile can show two hollows. <strong>Hollow</strong> is your preference. <strong>On skates</strong> is the last known cut. Compare them before booking. Ask a Sharpener if you’re unsure.</p>
 
 <h2>Reserve a slot</h2>
+<p><a href="/docs/player#register">Register</a> first. Choose a session with room and an available hollow. If booking opens early for a role, check when everyone else can book.</p>
+<h3>In Discord</h3>
 <ol class="steps">
-<li><h3>Find a session</h3><p>Press <strong>Reserve slot</strong> on a session's post in its channel. Or press <strong>View sessions</strong> on the sharpening panel and choose one from <strong>Choose a session</strong>. In <a href="/docs/player/app#sharpening">Stride</a>, open the Sharpening tab and press <strong>Reserve</strong> on a row under <strong>Sessions</strong>. Until you register, the tab shows <strong>You’re not registered yet.</strong> with <strong>Register</strong>, and <strong>Reserve</strong> stays disabled. A session that has not opened reads, for example, <strong>Opens Mon 6:00 PM</strong>.</p></li>
-<li><h3>Choose your hollow</h3><p>The form is titled <strong>Reserve slot</strong>. <strong>Hollow</strong> lists the hollows that can be booked now, with your preferred one chosen. If Sharpen does not know what is on your skates yet, a second choice, <strong>Hollow on your skates</strong>, asks. Pick <strong>Same as requested</strong>, <strong>I don’t know</strong> or a hollow. <strong>I don’t know</strong> counts as a hollow change, so you are asked to confirm 10 passes. Stride form has <strong>Hollow</strong> and <strong>Hollow on skates</strong>. The second is filled in and locked once Sharpen knows what is on your skates.</p></li>
-<li><h3>Confirm</h3><p>You see your slot, for example <strong>Slot 3</strong>, with the session's start and your hollow. A hollow change has no slot number or start time: the card shows the hollow change line instead, because it takes the last free slot. In Stride the button is <strong>Confirm reservation</strong> and the toast says your time.</p></li>
+<li><h3 id="find-a-session">Find the session</h3><p>Choose <strong>Reserve slot</strong> on the post. From the sharpening panel, choose <strong>View sessions</strong> and pick one under <strong>Choose a session</strong>.</p></li>
+<li><h3 id="choose-your-hollow">Choose the cut you want</h3><p>Check <strong>Hollow</strong>. Your preferred cut starts selected when it’s available.</p></li>
+<li><h3 id="confirm">Check the cut you have</h3><p>If asked for <strong>Hollow on your skates</strong>, choose <strong>Same as requested</strong>, the current cut or <strong>I don’t know</strong>. Then choose <strong>Submit</strong>.</p></li>
 </ol>
 <figure class="dc modal">
-<figcaption class="sr">The Reserve slot form: Hollow set to 1/2", Hollow on your skates set to Same as requested, with Cancel and Submit.</figcaption>
+<figcaption class="sr">Reserve slot shows 1/2 inch selected and 5/8 inch available. Hollow on your skates is set to Same as requested. The form offers Cancel and Submit.</figcaption>
 <div aria-hidden="true">
 <div class="mh"><p class="mt">Reserve slot</p><svg class="ic" viewBox="0 0 24 24"><use href="#i-x"/></svg></div>
 <div class="mbd">
@@ -31,14 +32,28 @@ scene: sharpener
 <div class="mf"><span class="fb">Cancel</span><span class="fb submit">Submit</span></div>
 </div>
 </figure>
-<figure class="shot phone"><img src="/docs/img/player-sharpening-phone.webp" alt="The Sharpening tab in Stride: a booked slot on Fri Dec 18 at 6:10 PM, Slot 3, Hollow 5/8&quot;, marked Hollow change, sharpened last, with Change and Cancel; then Sessions with a Reserve button on Sunday practice and before the Fog Hawks game."><figcaption>The Sharpening tab in Stride</figcaption></figure>
-<p>A reservation holds a slot and nothing more. It never counts as ring use. Only finished work does.</p>
-<p>Slots are short. By default each is 5 minutes, and slot 3 starts 10 minutes after the session does. Bookings and cancellations close when the session starts, unless the server chose an earlier time.</p>
+<p>If the cuts match, check the slot number and start time on your confirmation. A different or unknown cut needs one more <a href="#if-you-change-your-hollow">confirmation</a>.</p>
 
-<h3>If you change your hollow</h3>
-<p>Asking for a different hollow than the one on your skates is a hollow change. It takes longer, so it gets the last free slot and is sharpened last. You are asked first.</p>
+<h3>In Stride</h3>
+<p>Open <strong>Sharpening</strong>. Under <strong>Sessions</strong>, choose <strong>Reserve</strong>. In <strong>Reserve slot</strong>, choose your hollow and check <strong>Hollow on skates</strong>. That field is locked when the cut is known. Otherwise, select the actual hollow or use Discord if you don’t know it.</p>
+<p>Choose <strong>Confirm reservation</strong>. Check the time on your booked slot. The form shows the session start before you book. By default, slots start five minutes apart.</p>
+<p>To edit a booking, choose <strong>Change</strong> on the slot. In <strong>Change reservation</strong>, pick the new <strong>Hollow</strong>. Check the cut and time, then choose <strong>Save changes</strong>.</p>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/player-reserve-phone.webp" alt="Reserve slot shows 11:58 PM Pacific on Thursday, 2:58 AM Eastern on Friday. Both fields show 1/2 inch. Hollow on skates is locked."><figcaption>Kim books a 1/2" cut for the late session.</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/player-change-phone.webp" alt="Change reservation compares the deeper 1/2 inch cut on Kim’s skates with the shallower 5/8 inch cut. It shows 10 passes per blade above Save changes."><figcaption>Kim changes the cut to 5/8".</figcaption></figure>
+</div>
+
+<h3 id="if-you-change-your-hollow">If you change your hollow</h3>
+<div class="warn"><p><strong>Bring your skates at the start of the session.</strong> A hollow change takes the last free slot and the Sharpener does it last.</p></div>
+<p>Changing the groove takes at least 10 passes per blade. A pass is one trip of the ring along the blade.</p>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/player-slot-phone.webp" alt="Slot 2 for a 1/2 inch cut shows 12:03 AM Pacific on Friday, 3:03 AM Eastern, with Change and Cancel."><figcaption>At first, Kim’s slot starts on Friday.</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/player-arrival-phone.webp" alt="Slot 2 now shows Thursday at 11:58 PM Pacific, Friday at 2:58 AM Eastern, and Hollow change, sharpened last."><figcaption>After the change, Kim needs to arrive on Thursday.</figcaption></figure>
+</div>
+<p>Recheck <strong>Sharpening</strong> or open <strong>Calendar</strong> and choose <strong>Details</strong> on your booking. Stride updates the time there too. Here Kim’s arrival moves from 12:03 AM Friday to 11:58 PM Thursday at the rink. In New York, that’s 2:58 AM Friday.</p>
+<p>In Discord, open <strong>My reservations</strong> on your profile or press <strong>Reserve slot</strong> on the post again. Choose <strong>Change hollow</strong>, select a cut and submit. For a hollow change, choose <strong>Confirm reservation</strong> or <strong>Go back</strong>.</p>
 <figure class="dc">
-<figcaption class="sr">A private card asking you to confirm a hollow change from 1/2" to 5/8", with the line 10 passes per blade, takes longer, sharpened last, and the buttons Confirm reservation and Go back.</figcaption>
+<figcaption class="sr">Confirm hollow change compares 1/2 inch with 5/8 inch. The change takes 10 passes per blade and gets sharpened last. The choices are Confirm reservation and Go back.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>sharpening</div>
 <div class="dc-body">
 <div class="msg">
@@ -51,23 +66,22 @@ scene: sharpener
 <p>{{e:radius_ring}} {{e:hollow_1_2}} 1/2″ {{e:next}} {{e:radius_ring}} {{e:hollow_5_8}} 5/8″</p>
 <p>10 passes per blade · takes longer · sharpened last</p>
 </div>
-<div class="btns" role="group" aria-label="Choice"><button type="button" class="btn blurple">Confirm reservation</button><button type="button" class="btn">Go back</button></div>
+<div class="btns" role="group" aria-label="Choice"><button type="button" class="btn blurple">{{e:reserved}}Confirm reservation</button><button type="button" class="btn">Go back</button></div>
 </div>
 </div>
 </div>
 </div>
 </figure>
-<p>A pass is one trip of the ring along a blade. A normal sharpening takes a few passes. A hollow change takes 10 per blade. Press <strong>Confirm reservation</strong> to go ahead or <strong>Go back</strong> to pick again. Your reservation shows <strong>Hollow change · 10 passes per blade · takes longer · sharpened last</strong>. In Stride the form itself shows the change with a blade picture and <strong>10 passes per blade</strong>, with <strong>Confirm reservation</strong> as the one button, and the slot card says <strong>Hollow change, sharpened last</strong>.</p>
+<p>A confirmation from the session post shows <strong>Hollow change</strong> and the passes in place of a slot time. Use the session start on the post. A booked offer shows your arrival.</p>
 
-<h3>Change or cancel</h3>
-<p>Open your reservation: use the <strong>My reservations</strong> select on your profile card, or press <strong>Reserve slot</strong> on the session post again. You see <strong>Change hollow</strong>, <strong>Cancel reservation</strong>, <strong>My profile</strong> and <strong>Open post</strong>. In Stride, the slot card has <strong>Change</strong> and <strong>Cancel</strong>.</p>
-<p>Cancelling shows <strong>Reservation cancelled</strong> and <strong>Slot 3 is open again</strong>, with <strong>Reserve again</strong> while bookings are open. Stride asks <strong>Cancel slot 3?</strong> and you press <strong>Cancel slot</strong>, or <strong>Keep slot</strong> to back out.</p>
-<div class="warn"><p>Common refusals: <strong>This session is full.</strong>, <strong>Bookings are closed for this session.</strong>, <strong>Cancellations are closed for this session.</strong>, <strong>Register first.</strong> and <strong>Your sharpening for this event is already recorded.</strong> A session open to a role first says <strong>Booking is open to</strong> that role, and when everyone can book.</p></div>
+<h3 id="change-or-cancel">Cancel a booking</h3>
+<p>In Stride choose <strong>Cancel</strong> on the slot, then <strong>Cancel slot</strong> or <strong>Keep slot</strong>. In Discord, open your reservation and choose <strong>Cancel reservation</strong>. Look for <strong>Reservation cancelled</strong>. You can <strong>Reserve again</strong> while bookings are open.</p>
+<p>Bookings and cancellations close at the session start unless your server sets an earlier cutoff. If the session is full or closed, check the other sessions.</p>
 
 <h2 id="offer">Sharpen before the game?</h2>
-<p>When you answer <strong>In</strong> for a game and a sharpening session ends before it starts, Sharpen offers you a slot. The offer shows under your <strong>You're in</strong> reply for a short while. It also comes as a message for up to 12 hours, never past the booking cutoff.</p>
+<p>When you answer <strong>In</strong>, you may get an offer for a session that finishes before puck drop. You need to be eligible to book and there must be room. <strong>An offer holds no slot.</strong></p>
 <figure class="dc">
-<figcaption class="sr">A message from Sharpen titled Sharpen before the game? for the session Thursday sharpening on Thursday, December 17, 2026, saying Hollow 1/2" and 3 slots left, with the buttons Reserve slot and No thanks.</figcaption>
+<figcaption class="sr">Before the 9:30 PM Northshore game on December 17, Thursday sharpening has three slots left at 6:40 PM. The offer shows a 1/2 inch hollow with Reserve slot and No thanks.</figcaption>
 <div class="dc-head dm" aria-hidden="true"><svg class="hav" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
 <div class="dc-body">
 <div class="msg">
@@ -76,43 +90,45 @@ scene: sharpener
 <p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:31 PM</span></p>
 <div class="card">
 <div aria-hidden="true">
+<p class="title">Ice Owls vs Northshore</p>
+<p>{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM</p>
+</div>
+<div class="btns" role="group" aria-label="Game card"><button type="button" class="btn link">{{e:servers}}Game card<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
+</div>
+<div class="card">
+<div aria-hidden="true">
 <p class="title">Sharpen before the game?</p>
 <p><b>Thursday sharpening</b> · Thursday, December 17, 2026 at 6:40 PM · in 7 days</p>
 <p>Hollow · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″</p>
 <p>3 slots left</p>
 </div>
-<div class="btns" role="group" aria-label="Offer"><button type="button" class="btn blurple">Reserve slot</button><button type="button" class="btn">No thanks</button></div>
+<div class="btns" role="group" aria-label="Offer"><button type="button" class="btn blurple">{{e:reserved}}Reserve slot</button><button type="button" class="btn">No thanks</button></div>
 </div>
 </div>
 </div>
 </div>
 </figure>
-<p>Press <strong>Reserve slot</strong> and go through the steps above. Press <strong>No thanks</strong> to decline. The message changes to <strong>Offer declined</strong>. In Stride the offer has <strong>Reserve</strong> and <strong>No thanks</strong> side by side.</p>
-<p>When the offer is over it says why: <strong>Offer expired</strong>, <strong>Offer withdrawn</strong>, <strong>Session full</strong>, <strong>Offer ended</strong> or <strong>Already reserved</strong>. The message offer goes to people whose reminder level is <strong>All</strong> or <strong>Game day</strong>, not <strong>Essentials</strong>. Your level counts when the offer is sent: if you switch to <strong>Essentials</strong> before it reaches you, it is dropped and the spot goes to the next player. Stride shows the same offer as <strong>Sharpen before puck drop?</strong> on Home and on the game's page.</p>
-<p>There is no reminder before a session. Put your slot in your calendar.</p>
+<p>In Discord, look under your <strong>You're in</strong> reply or in your direct messages. Choose <strong>Reserve slot</strong> and complete the form, or <strong>No thanks</strong> to pass. In Stride, check Home or the game details for <strong>Sharpen before puck drop?</strong> and choose <strong>Reserve</strong> or <strong>No thanks</strong>.</p>
+<p>The offer on your reply is brief. Direct offers last up to 12 hours and end by the booking cutoff. Only <strong>All</strong> and <strong>Game day</strong> include these messages. If you see <strong>Offer expired</strong> or <strong>Session full</strong>, check <strong>Sharpening</strong> for other openings.</p>
 
-<h2>Ask for a hollow that is not available</h2>
-<p>If the hollow you want is not on the list, ask for it. In Discord the form lists only hollows the server has turned off. A hollow whose ring is empty is not listed, but booking it is refused until the ring is replaced.</p>
+<h2 id="ask-for-a-hollow-that-is-not-available">Request a hollow</h2>
+<p>If the cut you want is missing, you can ask the Sharpeners for it. You’ll still need to reserve a slot.</p>
 <ol class="steps">
-<li><h3>Press Request a hollow</h3><p>It is on the sharpening panel. In Stride, press <strong>Request hollow</strong> under <strong>My skates</strong>. It shows only when there is something to request.</p></li>
-<li><h3>Fill in the form</h3><p>Choose a <strong>Hollow</strong> from the ones that are not available. Add <strong>Future session or note (optional)</strong>, up to 200 characters. In Stride the field is <strong>Note</strong>, with <strong>Go back</strong> and <strong>Request hollow</strong> as buttons. Sharpeners see your note.</p></li>
-<li><h3>Send it</h3><p>You see <strong>My hollow requests</strong> with your request and the date. <strong>Withdraw request</strong> takes it back. In Stride the request shows under My skates with <strong>Withdraw</strong>.</p></li>
+<li><h3 id="press-request-a-hollow">Open the request</h3><p>Choose <strong>Request a hollow</strong> on the Discord sharpening panel. In Stride, go to <strong>Sharpening</strong>, then <strong>Request hollow</strong> under <strong>My skates</strong> if available.</p></li>
+<li><h3 id="fill-in-the-form">Choose a hollow</h3><p>In Discord, the list includes cuts the server has turned off. A cut with an empty ring can be missing from both the booking and request lists. Ask a Sharpener about the replacement.</p></li>
+<li><h3 id="send-it">Send the request</h3><p>Add an optional note of up to 200 characters for the Sharpeners. Use <strong>Future session or note (optional)</strong> in Discord or <strong>Note</strong> in Stride. Submit in Discord or choose <strong>Request hollow</strong> in Stride.</p></li>
 </ol>
-<p>If every hollow can be booked you see <strong>All hollows available</strong>. If the hollow already can be booked, you see <strong>That hollow is already available for booking.</strong></p>
-<h3>How a request ends</h3>
-<ul>
-<li><strong>The hollow becomes available.</strong> You get <strong>Hollow available</strong> with the hollow, <strong>you asked for it</strong>, and a button <strong>Open session</strong> for the next session with room, or <strong>Open server</strong>. The request is then cleared.</li>
-<li><strong>A Sharpener closes it.</strong> You get <strong>Hollow request done</strong> or <strong>Hollow request dismissed</strong>. Each shows the hollow's name and picture and an <strong>Open server</strong> button.</li>
-</ul>
+<p>Changed your mind? Choose <strong>Withdraw request</strong> in <strong>My hollow requests</strong> in Discord or <strong>Withdraw</strong> under My skates in Stride.</p>
+<p id="how-a-request-ends" tabindex="-1">A <strong>Hollow available</strong> message links to an open session or the server. Reserve a slot when you’re ready. If a Sharpener closes the request, you get <strong>Hollow request done</strong> or <strong>Hollow request dismissed</strong>.</p>
 
 <h2>Labels and QR codes</h2>
-<p>A label is a printed QR code stuck to a skate or bag. Sharpeners scan it to find you, your hollow and your slot. The code holds no personal details. It is only a way to look you up.</p>
-<p>A Sharpener prints labels and assigns them to you, up to 20. You do not scan your own label, and Stride has no label screen. If a label is cancelled, scanning it says <strong>This QR code was revoked.</strong> Ask a Sharpener for a new one.</p>
+<p>A Sharpener can print a QR label for your skates or bag and link it to your profile. The code holds no personal details. The Sharpener scans it to find your name, hollow and booking.</p>
+<p>You can have up to 20 labels. If a scan says <strong>This QR code was revoked.</strong> ask the Sharpener for a replacement.</p>
 
 <h2>When the work is done</h2>
-<p>A Sharpener finishes each reservation with one of two outcomes. You get a message for either.</p>
+<p>Check Discord for the result or open <strong>History</strong> in Stride’s Sharpening tab.</p>
 <figure class="dc">
-<figcaption class="sr">A message from Sharpen titled Skates sharpened for Sunday practice, held December 20, 2026 at 6:00 PM, with Hollow 1/2" and the button Open session.</figcaption>
+<figcaption class="sr">Skates sharpened confirms a 1/2 inch cut at Sunday practice on December 20. Open session links back to the session.</figcaption>
 <div class="dc-head dm" aria-hidden="true"><svg class="hav" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
 <div class="dc-body">
 <div class="msg">
@@ -125,17 +141,17 @@ scene: sharpener
 <p>Sunday practice · Held December 20, 2026 at 6:00 PM</p>
 <p>Hollow · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″</p>
 </div>
-<div class="btns" role="group" aria-label="Session"><button type="button" class="btn link">Open session<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
+<div class="btns" role="group" aria-label="Session"><button type="button" class="btn link">{{e:servers}}Open session<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
 </div>
 </div>
 </div>
 </div>
 </figure>
-<ul>
-<li><strong>Sharpened.</strong> The message is titled <strong>Skates sharpened</strong> and names the hollow that was ground.</li>
-<li><strong>Not sharpened.</strong> The message is titled <strong>Not sharpened</strong>, with the session and no hollow. No ring life is used.</li>
-</ul>
-<p>Your profile then counts the sharpening and lists it under <strong>History</strong>. Stride shows it under <strong>History</strong> on the Sharpening tab, with <strong>Sharpened</strong> or <strong>Not sharpened</strong> beside each.</p>
+<dl class="defs">
+<div><dt>Skates sharpened</dt><dd>The message gives the actual cut. Your sharpening count goes up and your profile records the hollow on your skates.</dd></div>
+<div><dt>Not sharpened</dt><dd>The message names the session. Your cut and sharpening count stay the same.</dd></div>
+</dl>
+<p>Only completed work uses ring cycles. Booking or cancelling a slot uses none.</p>
 
 <h2>Walk-ins</h2>
-<p>A Walk-in is sharpening outside a session. A Sharpener records it at the rink. There is nothing to press in Discord for it. If you already hold a slot for a session, the Sharpener finishes that reservation instead.</p>
+<p>If you have no reservation, ask a Sharpener to record a <strong>Walk-in</strong>. If you already have a slot for that session, show them your booking instead.</p>

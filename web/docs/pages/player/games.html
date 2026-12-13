@@ -1,19 +1,18 @@
 <!--
 title: Answering for games
-description: Answer In, Maybe or Out, add a note, say you are running late, and know every message you can get about a game.
+description: Reply to a game, read team announcements, answer for a gathering and update your arrival time.
 group: player
 order: 1
 -->
 <h2>Answer on the game card</h2>
-<p>Your team's game card appears in its channel a week before the game by default. Answer there, in a direct message from Sharpen (reminders and the game-day message have the buttons), or in <a href="/docs/player/app#home">Stride</a>.</p>
+<p>Open the game in your team’s Discord channel or use <strong>/team</strong>. The card normally appears a week before the game. You can also answer in a reminder or in <a href="/docs/player/app#home">Stride</a>.</p>
 <ol class="steps">
-<li><h3>Press an answer</h3><p>Press <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong>. A private message confirms it.</p></li>
-<li><h3>Add a note if it helps</h3><p>Press <strong>Note</strong> to tell your Captain something. See the form below.</p></li>
-<li><h3>Check the card</h3><p>Your name moves into the lineup lines on the card for everyone to see.</p></li>
+<li><h3>Check the game</h3><p>Look for the opponent, date and rink. If you see <strong>Moved from</strong>, the first time is the new one.</p></li>
+<li><h3 id="press-an-answer">Choose In, Maybe or Out</h3><p>Read your private confirmation. If the bench is full, check your <a href="/docs/player/team#waitlist">waitlist</a> place.</p></li>
+<li><h3 id="check-the-card">Check for updates</h3><p>Open <strong>Announcements &amp; events</strong> for team instructions and a separate reply to any linked gathering.</p></li>
 </ol>
-
 <figure class="dc">
-<figcaption class="sr">The game card for Ice Owls vs Northshore on Thursday, December 17, 2026 at 9:30 PM at Kirkland, Rink 2, with the answer buttons In, Maybe, Out and Note, and Positions and My games below them.</figcaption>
+<figcaption class="sr">The public Ice Owls game card shows six skaters and one goalie. Below the replies are In, Maybe, Out, Note, Positions, My games and Announcements &amp; events.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
 <div class="dc-body">
 <div class="msg">
@@ -24,42 +23,37 @@ order: 1
 <div aria-hidden="true">
 <p class="title">Ice Owls vs Northshore</p>
 <p>{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 7 days</p>
-<p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · <span class="nw">{{e:game_home}} Home</span> · <span class="nw">{{e:jersey_dark}} Dark jerseys</span></p>
+<p><span class="nw">{{e:rink}} Kirkland, Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · <span class="nw">{{e:game_home}} Home</span> · <span class="nw">{{e:jersey_dark}} Dark jerseys</span></p>
 <p><b>{{e:answer_in}} Skaters 6 of 15</b> · 1 goalie · {{e:warning}} Need 10 to play</p>
 <p>{{e:pos_g}} Goalies · {{n:31 Dee}}</p>
 <p>{{e:pos_c}} Centers · {{n:19 Kim rank_c}} · {{n:9 Rae}}</p>
 <p>{{e:pos_w}} Wings · {{n:22 Jo}} · {{n:7 Sam}}</p>
 <p>{{e:pos_d}} Defense · {{n:4 Nik rank_a}} · {{n:2 Ola}}</p>
 <p>{{e:duty_beer}} Beer Kim</p>
-<p><b>{{e:answer_out}} Out 1</b> · <b>{{e:answer_none}} No reply 2</b></p>
+<p><b>{{e:answer_out}} Out 1</b> · <b>{{e:answer_none}} No reply 4</b></p>
 </div>
 <div class="btns" role="group" aria-label="Answers"><button type="button" class="btn green">{{e:answer_in}}In</button><button type="button" class="btn">{{e:answer_maybe}}Maybe</button><button type="button" class="btn">{{e:answer_out}}Out</button><button type="button" class="btn">{{e:note}}Note</button></div>
 <div class="btns" role="group" aria-label="More"><button type="button" class="btn">{{e:positions}}Positions</button><button type="button" class="btn">{{e:game}}My games</button></div>
+<div class="btns" aria-hidden="true"><span class="btn">{{e:game_day}}Announcements &amp; events</span></div>
 </div>
 </div>
 </div>
 </div>
 </figure>
-
-<h3>The card, line by line</h3>
+<h3 id="the-card-line-by-line">Read the card</h3>
 <dl class="defs">
-<div><dt>Title</dt><dd>The teams, for example <strong>Ice Owls vs Northshore</strong>. A game with no opponent reads <strong>Ice Owls game</strong>, or playoff game, scrimmage or practice.</dd></div>
-<div><dt>Game line</dt><dd>The date and time in your own time zone, and how far away it is. For two days after a move, a <strong>Moved from</strong> line shows the old time.</dd></div>
-<div><dt>Place line</dt><dd>Rink, locker room, <strong>Home</strong> or <strong>Away</strong>, and <strong>Dark jerseys</strong> or <strong>Light jerseys</strong>. Only what is known shows.</dd></div>
-<div><dt>Who's in</dt><dd><strong>No answers yet</strong> until someone answers. After that, a headline such as <strong>Skaters 11 of 15</strong>, the goalie count such as <strong>1 goalie</strong>, and how the lineup stands: open spots, a full lineup, or what is short. Below it are the names by position, then the waitlists (skaters and goalies each have one, <strong>Goalie waitlist</strong> for the goalies) and the Maybes.</dd></div>
-<div><dt>Warnings</dt><dd>A line such as <strong>Need 10 to play</strong> shows when fewer are In than your team's minimum, and the card turns amber. <strong>No goalie</strong> shows when none is In, with the name of a goalie who is a maybe.</dd></div>
-<div><dt>Opponent logo</dt><dd>Shown beside the title when the opponent has one.</dd></div>
-<div><dt>Role mention</dt><dd>When your team turned it on, the first post of the card mentions your team's role above it.</dd></div>
-<div><dt>Name marks</dt><dd><strong>sub</strong>, <strong>late</strong> or <strong>10 minutes late</strong>, <strong>leaves early</strong>, and a C or A for Captains and Alternates.</dd></div>
-<div><dt>Duties</dt><dd>Who has Beer or Pucks, for example. See <a href="/docs/player/team">Duties, waitlist and subbing</a>.</dd></div>
-<div><dt>Out and No reply</dt><dd>One line of counts, such as <strong>Out 1</strong> and <strong>No reply 2</strong>. Names of people who are out stay off the card.</dd></div>
-<div><dt>Lineup</dt><dd>Once your Captain publishes the lineup, the answers list is replaced by <strong>Lineup</strong>, with lines, pairs, goalies and spares. It reads <strong>Lineup changed</strong> after a republish.</dd></div>
+<div><dt>Time and place</dt><dd>Discord shows the card time in your time zone. A move stays marked for two days. Look for rink, locker room, Home or Away and jersey color when known.</dd></div>
+<div><dt>Replies</dt><dd><strong>No answers yet</strong> gives way to skater and goalie counts, names by position, waitlists and Maybes. Out and No reply show totals. A C or A marks a Captain or Alternate.</dd></div>
+<div><dt>Short bench</dt><dd><strong>Need 10 to play</strong> means the team is below its minimum. Check for <strong>No goalie</strong>, open spots or positions the team still needs.</dd></div>
+<div><dt>Names</dt><dd>Look for sub, late, minutes late or leaves early beside a player. The <a href="/docs/player/team#duties">duties</a> line names who brings what.</dd></div>
+<div><dt>Lineup</dt><dd>After publication, lines, pairs, goalies and spares replace the reply list. Check <strong>Lineup changed</strong> for a new assignment.</dd></div>
 </dl>
-<p>When the game starts the answer buttons go away and only <strong>My games</strong> stays. A cancelled or postponed game shows <strong>Cancelled</strong> or <strong>Postponed</strong> with its date, in grey.</p>
+<p>A team may turn on a role mention for the first post. A practice can appear without an opponent. When the opponent has a logo, it can appear beside the title.</p>
 
 <h2>What your answer does</h2>
+<p><strong>In</strong> tells your team you can play. <strong>Maybe</strong> leaves the spot open. Choose <strong>Out</strong> if you can’t make it. Wait for the published lineup to see your position.</p>
 <figure class="dc">
-<figcaption class="sr">The private confirmation You're in for Ice Owls vs Northshore, with the buttons Note, Out and Positions, and Open Sharpen below them.</figcaption>
+<figcaption class="sr">A private You’re in reply for Northshore on December 17 offers Note, Out, Positions and Open Sharpen.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
 <div class="dc-body">
 <div class="msg">
@@ -78,21 +72,18 @@ order: 1
 </div>
 </div>
 </figure>
-<p>The reply is titled <strong>You're in</strong>, <strong>You're a maybe</strong> or <strong>You're out</strong>. It shows the game and time, plus any of these lines when they apply:</p>
+<p>In Discord, check for <strong>You’re in</strong>, <strong>You’re a maybe</strong> or <strong>You’re out</strong>. The buttons let you change the answer, add a note or set positions. <strong>Open Sharpen</strong> takes you to this game in Stride.</p>
 <ul>
-<li><strong>Running late</strong> or <strong>Leaves early</strong>, and <strong>Note:</strong> followed by your note.</li>
-<li><strong>Waitlist</strong> and your place. See <a href="/docs/player/team#waitlist">the waitlist</a>.</li>
-<li><strong>Lineup is full</strong>: you answered In after the lineup was published and there is no spot for you.</li>
-<li><strong>No positions set</strong>: press <strong>Positions</strong> to pick yours.</li>
-<li><strong>Same day</strong> and the other game, when you are In for a game within 3 hours of this one.</li>
+<li><strong>No positions set</strong> means you can use <a href="/docs/player/team#positions">Positions</a> to tell the team where you play.</li>
+<li><strong>Lineup is full</strong> means you have no spot in the published lineup.</li>
+<li><strong>Same day</strong> flags another game you’re In for within three hours. Read the other team’s name before using its Out button.</li>
+<li>If you can play but can’t cover a duty, use <strong>Can’t do it</strong> to hand it over.</li>
 </ul>
-<p>The buttons under the reply depend on your answer: after <strong>In</strong> you get <strong>Note</strong>, <strong>Out</strong> and <strong>Positions</strong>; after <strong>Maybe</strong>, <strong>In</strong>, <strong>Out</strong> and <strong>Note</strong>; after <strong>Out</strong>, <strong>In</strong> and <strong>Note</strong>. If you have no positions yet, <strong>Positions</strong> comes first. A clash adds <strong>Out vs Northshore</strong> or <strong>Out of other game</strong>. A duty adds <strong>Can't do it</strong>. <strong>Open Sharpen</strong> opens the game in Stride.</p>
 
 <h2>Change your answer</h2>
-<p>Press another answer on the card, on your confirmation, in <strong>My games</strong> or in a game message. The latest answer wins. Pressing the same answer twice changes nothing.</p>
-<p>If you are in a published lineup and move to <strong>Maybe</strong> or <strong>Out</strong>, you are asked first.</p>
+<p>Choose a different answer on the card, in <strong>My games</strong> or in Stride. If a move asks you to confirm again, check the date and choose <strong>Still in</strong> or, in Stride, <strong>Still maybe</strong> when offered. Choose Out if the new time doesn’t work.</p>
 <figure class="dc">
-<figcaption class="sr">The question Drop out of the lineup? for Ice Owls vs Northshore, saying You're on Line 2 · Wing, with the buttons Drop out and Stay in.</figcaption>
+<figcaption class="sr">Discord asks whether to drop out as a wing on Line 2. Choose Drop out or Stay in.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
 <div class="dc-body">
 <div class="msg">
@@ -111,12 +102,14 @@ order: 1
 </div>
 </div>
 </figure>
-<p>Press the red <strong>Drop out</strong> to leave your spot, or <strong>Stay in</strong> to keep it. In Stride the question is <strong>Drop out of the lineup?</strong> with a button that reads <strong>Out</strong> or <strong>Maybe</strong>. If you were scratched from the lineup, you are not asked.</p>
+<p>If you’re in the published lineup, switching to Maybe or Out asks for confirmation. In Discord choose <strong>Drop out</strong> to give up the spot or <strong>Stay in</strong> to keep it. In Stride, confirm with <strong>Maybe</strong> or <strong>Out</strong>. A scratched player has no spot to give up.</p>
 
 <h2>Add a note</h2>
-<p>Press <strong>Note</strong> under the card or under your confirmation. A form opens titled with the game, for example <strong>Note vs Northshore</strong>.</p>
+<p>Captains and Alternates can read your note. Teammates may see the timing mark beside your name. Keep the note to 60 characters or fewer.</p>
+<h3>In Discord</h3>
+<p id="add-a-note-if-it-helps" tabindex="-1">Choose <strong>Note</strong> on the game card or confirmation. Check <strong>Answer</strong>, choose <strong>Timing</strong>, add optional text and choose <strong>Submit</strong>.</p>
 <figure class="dc modal">
-<figcaption class="sr">The Note vs Northshore form with Answer set to In, Timing set to Running late and the note Stuck on the bridge, with Cancel and Submit.</figcaption>
+<figcaption class="sr">The Note form for Northshore shows In, Running late and the note “Stuck on the bridge.” The buttons are Cancel and Submit.</figcaption>
 <div aria-hidden="true">
 <div class="mh"><p class="mt">Note vs Northshore</p><svg class="ic" viewBox="0 0 24 24"><use href="#i-x"/></svg></div>
 <div class="mbd">
@@ -127,55 +120,71 @@ order: 1
 <div class="mf"><span class="fb">Cancel</span><span class="fb submit">Submit</span></div>
 </div>
 </figure>
-<ul>
-<li><strong>Answer</strong>: <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong>.</li>
-<li><strong>Timing</strong>: <strong>On time</strong>, <strong>Running late</strong>, <strong>Leaves early</strong> or <strong>Running late, leaves early</strong>. Your Captain sees it on the card as a mark by your name.</li>
-<li><strong>Note</strong>: optional, up to 60 characters. Your Captains and Alternates see it.</li>
-</ul>
-<div class="warn"><p>A note over 60 characters is refused with <strong>Keep it under 60 characters.</strong> Shorten it and save again.</p></div>
-<p>In Stride, <strong>Add note</strong> sits beside your answer on a game's page. It reads <strong>Edit note</strong> once you have one, and it stays disabled until you have answered. The form has the same <strong>Timing</strong> choice and a <strong>Note</strong> field, and says <strong>Captains and Alternates see it.</strong></p>
+<h3>In Stride</h3>
+<p>Answer first. On Home or in Game details, choose <strong>Add note</strong> or <strong>Edit note</strong>. Pick a time, add text and choose <strong>Save</strong>. With Out selected, Stride hides Timing.</p>
+<figure class="shot phone"><img src="/docs/img/player-note-phone.webp" alt="Add note has Leaves early selected and the note Leaving after the second period. Captains and Alternates see it. Cancel and Save are below."></figure>
 
 <h2>Running late</h2>
-<p>Only the game-day message has a <strong>Running late</strong> button. It is a direct message from Sharpen on the day of the game, to players who are In.</p>
+<p>When you’re In, report a delay from 6 AM on game day at the rink until puck drop. You stay In and keep your spot.</p>
 <figure class="dc">
-<figcaption class="sr">A direct message from Sharpen titled Ice Owls vs Northshore, saying Game today 9:30 PM, with the rink, locker room, home and jerseys, and that the lineup is not out yet. The buttons are Running late and Can't make it, then Reminders and Game card.</figcaption>
+<figcaption class="sr">Game today at 9:30 PM. Kirkland, Rink 2, locker room 3, dark jerseys at home. The lineup is pending. The message offers Running late, Can’t make it, Reminders and Game card.</figcaption>
 <div class="dc-head dm" aria-hidden="true"><svg class="hav" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
 <div class="dc-body">
 <div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 12:00 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 6:30 PM</span></p>
 <div class="card">
 <div aria-hidden="true">
 <p class="title">Ice Owls vs Northshore</p>
-<p>{{e:game_day}} Game today 9:30 PM · in 9 hours</p>
-<p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span></p>
+<p>{{e:game_day}} Game today 9:30 PM · in 3 hours</p>
+<p><span class="nw">{{e:rink}} Kirkland, Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span></p>
 <p><span class="nw">{{e:game_home}} Home</span> · <span class="nw">{{e:jersey_dark}} Dark jerseys</span></p>
 <p>Lineup not out yet</p>
 </div>
 <div class="btns" role="group" aria-label="Game day"><button type="button" class="btn">{{e:answer_late}}Running late</button><button type="button" class="btn">{{e:answer_out}}Can't make it</button></div>
 <div class="btns" role="group" aria-label="Reminders"><button type="button" class="btn">{{e:reminder}}Reminders</button></div>
-<div class="btns" role="group" aria-label="Game card"><button type="button" class="btn">{{e:game}}Game card</button></div>
+<div class="btns" role="group" aria-label="Game card"><button type="button" class="btn link">{{e:servers}}Game card<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
 </div>
 </div>
 </div>
 </div>
 </figure>
 <ol class="steps">
-<li><h3>Press Running late</h3><p>You must be In. If you are not, you see <strong>Answer in first</strong>.</p></li>
-<li><h3>Choose how late</h3><p>Pick <strong>5 minutes late</strong>, <strong>10 minutes late</strong>, <strong>15 minutes late</strong>, <strong>20 minutes late</strong> or <strong>30 minutes or more late</strong>. <strong>On time</strong> takes it back.</p></li>
+<li><h3 id="press-running-late">Open Running late</h3><p>Use the Discord game-day message or Stride’s Home or Game details. In Calendar, open your reply on the game row.</p></li>
+<li><h3 id="choose-how-late">Choose your delay</h3><p>Pick 5, 10, 15, 20 or 30+ minutes. In Discord choose <strong>Submit</strong>. The team sees your delay. Choose <strong>On time</strong> to clear it.</p></li>
 </ol>
-<p>If the game moves to another time, rink or locker room after the message was sent, it changes in place to the new details and does not send a second one.</p>
-<p>The button works from 6 AM on the day of the game until the game starts. Before that you see <strong>Running late opens on game day</strong>.</p>
-<p>The message updates to show how late you said. The game card and your confirmation mark you, for example <strong>10 minutes late</strong>, or <strong>30+ minutes late</strong> for the longest choice. In Stride, the <strong>Running late</strong> button sits on Home and on the game's page, and opens a sheet with the same choices.</p>
+<p>If you see <strong>Answer in first</strong>, check your game reply. If your plans change again, use <strong>Can’t make it</strong> in the game-day message. Recheck the same message if the rink, locker room or game time changes.</p>
 
 <h2>When answers close</h2>
-<p>You can answer until the game starts. After that you see <strong>Answers closed for Ice Owls vs Northshore</strong>. For a game that is off, you see <strong>Game cancelled</strong> or <strong>Game postponed</strong>.</p>
+<p>Replies close at puck drop. At the start or on a <strong>Cancelled</strong> or <strong>Postponed</strong> card, you can still open <strong>My games</strong> and <strong>Announcements &amp; events</strong>.</p>
 <h3>If you are suspended</h3>
-<p>Answering <strong>In</strong> for a game you are suspended for is refused with <strong>Suspended · vs Northshore</strong>, and under it which game of the suspension it is, for example <strong>Game 2 of 3</strong>, with the game time. An open-ended one reads <strong>Until the league rules</strong>. <strong>Maybe</strong> and <strong>Out</strong> still work.</p>
-<p>Your profile card shows <strong>Suspended</strong> with the games you have left. While the suspension can still be appealed, the card has a <strong>Record appeal</strong> button.</p>
+<p>You can choose Maybe or Out for a covered game. An In reply shows <strong>Suspended</strong> with the game and remaining term. An open-ended suspension says <strong>Until the league rules</strong>.</p>
 <figure class="dc">
-<figcaption class="sr">A private message titled Record appeal for Ice Owls, 2 games left, Appeal by Dec 21, with a Record button.</figcaption>
+<figcaption class="sr">A three-game suspension posted December 10 covers Northshore on December 17, Fog Hawks on December 23 and Wolves on January 7. The appeal deadline is December 17. The message offers Rule and My games.</figcaption>
+<div class="dc-head dm" aria-hidden="true"><svg class="hav" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
+<div class="dc-body">
+<div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 10:15 AM</span></p>
+<div class="card amber">
+<div aria-hidden="true">
+<p class="title">{{e:susp_active}} Suspended 3 games</p>
+<p>{{e:league}} League posted December 10, 2026</p>
+<p>{{e:calendar}} Sits out vs Northshore December 17, 2026 · vs Fog Hawks December 23, 2026 · vs Wolves January 7, 2027</p>
+<p>{{e:appeal}} Appeal by December 17, 2026</p>
+</div>
+<div class="btns" role="group" aria-label="Suspension"><button type="button" class="btn">{{e:rules}}Rule</button><button type="button" class="btn">{{e:game}}My games</button></div>
+</div>
+</div>
+</div>
+</div>
+</figure>
+<p>Check your direct message and profile for the games covered and any appeal deadline. <strong>Rule</strong> opens the rule. A suspension entered by team leadership says <strong>Added by a Captain</strong>.</p>
+<div class="warn"><p>Send the appeal to your league first. <strong>Record appeal</strong> only records that you sent it.</p></div>
+<figure class="dc">
+<figcaption class="sr">Record appeal shows the Ice Owls, three games left and a December 17 deadline. Record confirms you filed the appeal.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
 <div class="dc-body">
 <div class="msg">
@@ -185,8 +194,8 @@ order: 1
 <div class="card">
 <div aria-hidden="true">
 <p class="title">Record appeal</p>
-<p>Ice Owls · 2 games left</p>
-<p>Appeal by Dec 21</p>
+<p>Ice Owls · 3 games left</p>
+<p>Appeal by Dec 17</p>
 </div>
 <div class="btns" role="group" aria-label="Appeal"><button type="button" class="btn blurple">{{e:appeal}}Record</button></div>
 </div>
@@ -194,85 +203,91 @@ order: 1
 </div>
 </div>
 </figure>
-<p>You are told about your suspension in a direct message, with <strong>Rule</strong> to read the suspension rule and <strong>My games</strong>.</p>
-<figure class="dc">
-<figcaption class="sr">A direct message from Sharpen titled Suspended 2 games, saying the league posted it on December 10, 2026, that you sit out vs Northshore on December 17, 2026 and vs Wolves on December 24, 2026, and Appeal by December 21, 2026, with the buttons Rule and My games.</figcaption>
-<div class="dc-head dm" aria-hidden="true"><svg class="hav" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
-<div class="dc-body">
-<div class="msg">
-<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
-<div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 10:15 AM</span></p>
-<div class="card amber">
-<div aria-hidden="true">
-<p class="title">{{e:susp_active}} Suspended 2 games</p>
-<p>{{e:league}} League posted December 10, 2026</p>
-<p>{{e:calendar}} Sits out vs Northshore December 17, 2026 · vs Wolves December 24, 2026</p>
-<p>{{e:appeal}} Appeal by December 21, 2026</p>
-</div>
-<div class="btns" role="group" aria-label="Suspension"><button type="button" class="btn">Rule</button><button type="button" class="btn">My games</button></div>
-</div>
-</div>
-</div>
-</div>
-</figure>
-<p>A suspension a Captain entered says <strong>Added by a Captain</strong> instead of <strong>League posted</strong>. Two days before the appeal deadline, if no appeal is recorded, you get a reminder titled <strong>Appeal by</strong> and the date, with <strong>Appeal sent</strong> and <strong>Rule</strong>. <strong>Appeal sent</strong> records it the same way <strong>Record</strong> does.</p>
-<p>When the suspension ends you get <strong>Suspension served</strong> with <strong>Back for</strong> your next game. If it is lifted early you get <strong>Suspension lifted</strong> and <strong>You can answer In again</strong>. Both have <strong>My games</strong>.</p>
-<p>Press <strong>Record</strong> and the message becomes <strong>Appeal recorded</strong>. If the suspension changed in the meantime you see <strong>This suspension changed.</strong> and the latest numbers. A late appeal is recorded too. A refusal reads <strong>Only the player, a Captain, an Alternate or a manager can record this.</strong></p>
+<p>Choose <strong>Record appeal</strong> on your profile and confirm with <strong>Record</strong> in Discord. A reminder two days before the deadline can offer <strong>Appeal sent</strong>. Check for <strong>Appeal recorded</strong>. You can record a late appeal too. If the suspension changed, review it again.</p>
+<p><strong>Suspension served</strong> can name your next game. <strong>Suspension lifted</strong> means you can answer In again.</p>
 
-<h2>Who's in</h2>
-<p>The game card is the list. In Stride, a game's page has a <strong>Who's in</strong> section: a bar of answers with <strong>In</strong>, <strong>Waitlist</strong>, <strong>Maybe</strong>, <strong>Out</strong> and <strong>No reply</strong> counts, then the names by position, with duties, <strong>Sub</strong>, <strong>Late</strong> and <strong>Leaves early</strong> marks.</p>
-<figure class="shot phone"><img src="/docs/img/player-game-phone.webp" alt="A game's page in Stride with the answer buttons In, Maybe and Out, an Add note button, the duty line You're on beer with Can't do it, and the Who's in section with a count bar (In 12, Waitlist 1) and the names by position."><figcaption>A game's page in Stride</figcaption></figure>
+<h2 id="who-s-in">Who’s in</h2>
+<p>In Stride, open <strong>Game details</strong> on Home or choose a game in Calendar or Games. Check when the game ends, which locker room to use and which jersey to bring.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/player-game-desktop.webp" alt="The announcement and drinks reply sit beside the published lineup. Kim is at center on Line 1 with Sam, Moe, Nik, Ola and Dee."></figure>
+<figure class="shot phone"><img src="/docs/img/player-game-phone.webp" alt="The Northshore game ends at 10:45 PM Pacific. Running late and Add note are above Nik’s announcement and the reply for drinks."></figure>
+</div>
+<p>Under <strong>Who’s in</strong>, choose <strong>All replies</strong> to see names and check the waitlist. For a published lineup, choose a line on the rink or open <strong>Full lineup</strong>.</p>
+<figure class="shot phone"><img src="/docs/img/player-lineup-phone.webp" alt="Lineup is Published. Line 1 shows Kim’s highlighted number 19 between Sam and Moe, with Nik and Ola on defense and Dee in goal. Full lineup is below."></figure>
+<p>After the game, look for the score, <strong>Game recap</strong> and <strong>Published lineup</strong> when available. The lineup shows where people were assigned. Roll call records who played.</p>
 
 <h2>My games</h2>
-<p>Press <strong>My games</strong> to see up to 5 coming games across your teams. Each shows its time and place, your answer, and the two answers you have not given. Pressing one edits the message in place.</p>
-<p>The bottom row has <strong>Skip games</strong> (when you have games), <strong>Positions</strong>, <strong>Reminders</strong> and <strong>Sub requests</strong>. If you are on a team it also has <strong>Duties</strong>. See <a href="/docs/player/team#sub">Being asked to sub</a> and <a href="/docs/player/team#duties">Duties</a>. A game that clashes with another you are In for shows <strong>Same day</strong> and the other game under it.</p>
-<p><strong>Skip games</strong> opens a form with a <strong>Games</strong> select of your next 25 games, each with its team logo. Pick the games you will miss and each is marked Out. If you pick none you see <strong>Choose the games to skip</strong>. With no games at all you see <strong>No games yet</strong>.</p>
-<p>In Stride, <strong>Skip games</strong> sits on the Games tab. Enter a <strong>From</strong> and a <strong>To</strong> date and every game of yours in that range is marked Out.</p>
+<p>In Discord, choose <strong>My games</strong> on a game card or on <strong>/profile</strong>. Check up to five upcoming games across your teams. Select a different answer to update the message. The last row includes <strong>Positions</strong>, <strong>Reminders</strong>, <a href="/docs/player/team#sub">Sub requests</a> and, on a team, <a href="/docs/player/team#duties">Duties</a>.</p>
+<h3>Skip games</h3>
+<p>To mark several games Out in Discord, choose <strong>Skip games</strong>. Use the <strong>Games</strong> list to select from your next 25, then submit. Previously skipped games start checked.</p>
+<ol class="steps">
+<li><h3>In Stride, open Games</h3><p>Choose <strong>Upcoming</strong>, then <strong>Skip games</strong>.</p></li>
+<li><h3>Pick the games</h3><p>Check individual games or enter <strong>From</strong> and <strong>To</strong> dates to preselect a range. Uncheck any game or practice you’ll attend.</p></li>
+<li><h3>Review your choices</h3><p>Choose <strong>Skip games</strong>. If you’re in a published lineup, review the games again before confirming the count, for example <strong>Skip 2 games</strong>.</p></li>
+</ol>
+<figure class="shot phone"><img src="/docs/img/player-skip-phone.webp" alt="December 17 to 23 includes two checked games, Northshore and Fog Hawks, and an unchecked Sunday practice. Northshore says In the lineup."><figcaption>Only the games with checks will change to Out.</figcaption></figure>
 
-<h2>Team events</h2>
-<p>A team event, like a dinner, is answered in Stride. It shows on Home and on the Schedule tab with <strong>In</strong>, <strong>Maybe</strong> and <strong>Out</strong> while it is open. A finished event reads <strong>This event has ended</strong> and a called-off one <strong>This event is cancelled</strong>.</p>
+<h2 id="team-events">Announcements and team events</h2>
+<p>A team announcement is for members of that team. A gathering such as drinks has its own time, place and reply. Your reply applies only to that gathering.</p>
+<h3>Read a notice in Discord</h3>
+<ol class="steps">
+<li><h3>Open Announcements &amp; events</h3><p>Use the game card or <strong>/team</strong>. Only you see the panel. To switch within the team, choose <strong>Other games</strong>, then <strong>Choose a game</strong>.</p></li>
+<li><h3>Check the date</h3><p>Browse announcements with <strong>Newer</strong> and <strong>Older</strong>. Use <strong>Next event</strong> and <strong>Previous event</strong> for multiple gatherings.</p></li>
+<li><h3>Reply to the gathering</h3><p>Choose <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong>. Check <strong>Your reply</strong>. The other answers remain available. Use <strong>Refresh</strong> to see changes or <strong>Back to team</strong> to return.</p></li>
+</ol>
+<figure class="dc">
+<figcaption class="sr">Sam’s private view for Northshore shows Nik’s west entrance notice. Drinks at Kirkland Taproom run from Thursday at 11:15 PM to Friday at 12:15 AM Pacific. Sam replied Maybe and can switch to In or Out.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 8:48 PM</span></p>
+<div class="card grey" aria-hidden="true">
+<p class="title">Announcements &amp; events</p>
+<p>{{e:game}} Ice Owls vs Northshore · Thu Dec 17 · 9:30 PM PST</p>
+<p><b>Announcement</b><br>Use the west entrance. The lobby doors are locked.<br>Nik · Posted December 17, 2026 at 7:45 PM</p>
+<p><b>Team event</b> · Post-game drinks<br>Thu Dec 17 · 11:15 PM PST to Fri Dec 18 · 12:15 AM PST<br>Kirkland Taproom</p>
+<p>{{e:answer_maybe}} Your reply · Maybe</p>
+<p>{{e:answer_in}} In 5 · {{e:answer_maybe}} Maybe 1 · {{e:answer_out}} Out 1</p>
+<div class="btns"><span class="btn">{{e:answer_in}}In</span><span class="btn">{{e:answer_out}}Out</span></div>
+<div class="btns"><span class="btn">Refresh</span><span class="btn">Other games</span><span class="btn">Back to team</span></div>
+</div></div></div></div>
+</figure>
+<p>Sam chose Maybe for drinks. The game card shows only the button for this private view. A sub without membership sees <strong>Game unavailable</strong>, even after accepting the spot.</p>
+<h3>Change a gathering reply in Stride</h3>
+<p>On Home, in Calendar or under <strong>Team events</strong> in Game details, choose <strong>Reply</strong> or your current choice. Select In, Maybe or Out. A game move or cancellation leaves the gathering as scheduled unless the organizer changes it too.</p>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/player-final-phone.webp" alt="Ice Owls have an unofficial 5–3 win. Kim’s Out button for post-game drinks is still available after the final."><figcaption>Kim was In for the game and is Out for drinks.</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/player-event-phone.webp" alt="Post-game drinks at Kirkland Taproom has Out selected. Kim can switch to In or Maybe before 12:15 AM Friday Pacific."><figcaption>Kim can still choose In here.</figcaption></figure>
+</div>
+<p>Replies stay open until the gathering ends, even after the final score. In Stride, <strong>Ended</strong> or <strong>Cancelled</strong> replaces the reply control.</p>
 
 <h2>Reminders and messages</h2>
-<p>You choose how much Sharpen sends you. Press <strong>Reminders</strong> on <strong>My games</strong> or on most messages, or open Settings in Stride. Pick one level.</p>
+<p>Choose <strong>Reminders</strong> in My games or in <a href="/docs/player/app#settings">Stride settings</a>. Your choice applies when the message goes out.</p>
+<dl class="defs">
+<div><dt>All</dt><dd>Who’s in, reminders to answer and everything in Game day.</dd></div>
+<div><dt>Game day</dt><dd>The game-day message, answers set for you, sharpening offers and everything in Essentials.</dd></div>
+<div><dt>Essentials</dt><dd>The lineup, changes, cancellations and a move off the waitlist.</dd></div>
+</dl>
+<p>Switching to Essentials can pass a pending sharpening offer to the next player. Duty handovers reach every level. <a href="/docs/player/team#sub">Sub requests</a> have their own setting.</p>
 <table>
-<caption>Reminder levels</caption>
-<thead><tr><th>Level</th><th>What it says</th><th>What it sends you</th></tr></thead>
+<caption>When to expect a Discord message</caption>
+<thead><tr><th>Message</th><th>When it arrives</th></tr></thead>
 <tbody>
-<tr><td><strong>All</strong></td><td>Who's in, reminders, game day, lineup, offers, changes</td><td>Everything below.</td></tr>
-<tr><td><strong>Game day</strong></td><td>Game day, lineup, offers, changes</td><td>The game-day message, the lineup, answers set for you, sharpening offers and all changes. No reminder to answer.</td></tr>
-<tr><td><strong>Essentials</strong></td><td>Lineup, changes and cancellations</td><td>The lineup and changes: moves, cancellations, the waitlist and lineup changes. Duty handovers and sub asks reach every level.</td></tr>
+<tr><td>Reminder</td><td>With All selected, a missing answer or Maybe can bring a reminder two days before the game by default. The team can change that timing, turn it off or nudge you directly. You get at most one nudge per start time.</td></tr>
+<tr><td>Game today</td><td>When you’re In. Teams can choose noon, three hours before the start or no message. Early games use the earlier time. Check the same message for rink or time changes.</td></tr>
+<tr><td>Answered for you</td><td>A Captain, Alternate or manager changed your answer.</td></tr>
+<tr><td>Moved or Games moved</td><td>One or several games changed time. Check any request to answer again.</td></tr>
+<tr><td>Cancelled or Postponed</td><td>A game you answered In or Maybe for is off.</td></tr>
+<tr><td>Lineup changed</td><td>Your spot changed. Edits close together usually arrive in one update after about five minutes.</td></tr>
+<tr><td>Moved up from the waitlist</td><td>A spot opened for you.</td></tr>
+<tr><td>Is this you?</td><td>A league roster may list you. Review your <a href="/docs/player/app#claim-your-league-entry">league entry</a> before claiming it.</td></tr>
 </tbody>
 </table>
-<p>Your level counts when a message is sent, not when it was planned. If you switch to <strong>Essentials</strong> while a sharpening offer is waiting to reach you, the offer is dropped and the spot goes to the next player. Switch back and later offers reach you again.</p>
-<p>Quiet hours are 10 PM to 8 AM unless your server changed them. A reminder that falls inside them waits until they end. If the game would start too soon after that, it goes 30 minutes before quiet hours begin instead. Changes (moves, cancellations, move-ups and duty handovers) go straight away when the game starts before quiet hours end.</p>
-<p>A message about a game that was cancelled, moved or already played does not arrive. Nothing goes out for a game whose league season has not started.</p>
-
-<table>
-<caption>Messages you can get from your teams</caption>
-<thead><tr><th>Message</th><th>When it comes</th><th>Levels</th></tr></thead>
-<tbody>
-<tr><td>Reminder to answer, titled with the game: <strong>You haven't answered</strong> or <strong>You said Maybe</strong></td><td>Two days before the game by default; your team can change that or turn it off. Never later than an hour before. Only if you have not answered or said Maybe. A Captain or Alternate can also send it by hand, once for each start time.</td><td>All</td></tr>
-<tr><td>Game day: <strong>Game today</strong> with the time</td><td>Your team picks noon on game day, 3 hours before, or none. Only if you are In. It has <strong>Running late</strong> and <strong>Can't make it</strong>, and updates itself if the time, rink or locker room changes. When the game moves to another day it reads "Game" with the date instead of "Game today". A message you would no longer get, because of your Reminders choice or the team's setting, is not edited.</td><td>All, Game day</td></tr>
-<tr><td>Answered for you</td><td>When a Captain, Alternate or manager sets your answer.</td><td>All, Game day</td></tr>
-<tr><td>Moved</td><td>When the game's time changes, if you are In or Maybe. A new date asks again with <strong>Still in</strong> and <strong>Out</strong>.</td><td>All three</td></tr>
-<tr><td>Games moved</td><td>When one schedule update moves several games.</td><td>All three</td></tr>
-<tr><td>Cancelled or Postponed</td><td>When the game is called off, if you are In or Maybe.</td><td>All three</td></tr>
-<tr><td>Lineup changed</td><td>About 5 minutes after your Captain's last edit, with your new spot.</td><td>All three</td></tr>
-<tr><td>Moved up from the waitlist, titled with the game</td><td>When a spot opens for you. It says <strong>You're in</strong> and <strong>Moved up from the waitlist</strong>.</td><td>All three</td></tr>
-<tr><td>Sharpening offer</td><td>See <a href="/docs/player/sharpening#offer">Getting skates sharpened</a>.</td><td>All, Game day</td></tr>
-<tr><td>Duty handover</td><td>When a duty is yours.</td><td>Always sent</td></tr>
-<tr><td>Sub ask</td><td>When a Captain asks you to sub. Not if your <strong>Sub requests</strong> choice is <strong>Off</strong>, or the ask is from a team you did not allow.</td><td>Every level</td></tr>
-<tr><td><strong>Is this you?</strong></td><td>Once, when a team's league roster lists someone like you. See below.</td><td>Any</td></tr>
-<tr><td><strong>Linked</strong>, <strong>Not linked</strong> or <strong>Linked to someone else</strong></td><td>After you press <strong>That's me</strong>, when a Captain, Alternate or manager decides.</td><td>Any</td></tr>
-<tr><td><strong>Test DM</strong></td><td>When you press <strong>Test DM</strong>. It proves messages reach you.</td><td>Any</td></tr>
-</tbody>
-</table>
-
+<p>Quiet hours normally run from 10 PM to 8 AM. A scheduled reminder waits for morning if that leaves at least an hour before the game. Otherwise it can arrive 30 minutes before quiet hours start. A Captain or Alternate can nudge you closer to puck drop outside quiet hours. Urgent changes can arrive overnight when play starts before quiet hours end.</p>
 <h3>Is this you?</h3>
-<p>When your team's league roster lists a player who looks like you, Sharpen asks once. <strong>That's me</strong> sends your claim to a Captain, Alternate or manager. <strong>Not me</strong> dismisses it, and <strong>League profile</strong> opens the player's page.</p>
 <figure class="dc">
-<figcaption class="sr">A direct message from Sharpen titled Is this you?, showing the Ice Owls roster with number 9 Rae and the league, with the buttons That's me, Not me and League profile.</figcaption>
+<figcaption class="sr">Is this you? asks about Rae, number 9 on the Ice Owls roster. The choices are That’s me and Not me.</figcaption>
 <div class="dc-head dm" aria-hidden="true"><svg class="hav" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
 <div class="dc-body">
 <div class="msg">
@@ -283,13 +298,15 @@ order: 1
 <div aria-hidden="true">
 <p class="title">{{e:link_suggested}} Is this you?</p>
 <p>{{e:team}} Ice Owls roster · {{n:9 Rae}}</p>
-<p>{{e:league}} Lakeside Hockey League</p>
+<p>{{e:league}} League</p>
 </div>
-<div class="btns" role="group" aria-label="Is this you"><button type="button" class="btn blurple">{{e:link_linked}}That's me</button><button type="button" class="btn">{{e:link_unlinked}}Not me</button><button type="button" class="btn">{{e:league}}League profile</button></div>
+<div class="btns" role="group" aria-label="Is this you"><button type="button" class="btn blurple">{{e:link_linked}}That's me</button><button type="button" class="btn">{{e:link_unlinked}}Not me</button></div>
 </div>
 </div>
 </div>
 </div>
 </figure>
-
-<div class="note"><p>Press <strong>Test DM</strong> in Stride's Settings, under Reminders, or on your Discord profile card when it says <strong>DMs blocked</strong>, to check that messages reach you. If you press it again too soon, it says <strong>Test DM sent a moment ago</strong> and how long to wait.</p></div>
+<p>Open <strong>League profile</strong> when available. Choose <strong>That’s me</strong> for your own entry or <strong>Not me</strong> to dismiss it. If a Captain, Alternate or manager reviews the claim, check for <strong>Linked</strong>, <strong>Not linked</strong> or <strong>Linked to someone else</strong>.</p>
+<h3>Missing a message</h3>
+<p>Allow direct messages from server members. In Stride, open <strong>Settings</strong> and choose <strong>Test DM</strong>. In Discord, it appears on <strong>/profile</strong> with <strong>DMs blocked</strong>. Wait a minute before trying again.</p>
+<p>League reminders start with the season. An old reminder won’t arrive for a game that moved, was called off or already started.</p>
