@@ -132,7 +132,7 @@ async function checkHeaderClearance(page) {
   );
 }
 
-async function checkTabClearance(page) {
+async function checkTabClearance(page, gap) {
   const summary = page
     .locator("details.kit-source summary")
     .filter({ hasText: "for Forms" });
@@ -141,17 +141,21 @@ async function checkTabClearance(page) {
     ["Edit note", "Shift+Tab"],
   ]) {
     await button(page, start).focus();
-    // Leave the next control partly below the viewport or behind the header.
-    await summary.evaluate((el, key) => {
-      const { top, bottom } = el.getBoundingClientRect();
-      const bar = document.querySelector("header.top").getBoundingClientRect();
-      scrollBy(
-        0,
-        key === "Tab"
-          ? bottom - innerHeight - 15
-          : top - Math.max(0, bar.bottom) + 15,
-      );
-    }, key);
+    await summary.evaluate(
+      (el, [key, gap]) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        const bar = document
+          .querySelector("header.top")
+          .getBoundingClientRect();
+        scrollBy(
+          0,
+          key === "Tab"
+            ? bottom - innerHeight + gap
+            : top - Math.max(0, bar.bottom) - gap,
+        );
+      },
+      [key, gap],
+    );
     await page.keyboard.press(key);
     await focused(page, summary);
     const room = await summary.evaluate(async (el) => {
@@ -492,7 +496,8 @@ try {
           fullPage: true,
         });
       }
-      await checkTabClearance(page);
+      // Clip the control itself, then just its 4px focus ring.
+      for (const gap of [-15, 1]) await checkTabClearance(page, gap);
       await checkSource(page);
       await checkActions(page, reduced);
       await checkForms(page);
