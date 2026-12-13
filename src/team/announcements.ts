@@ -1,10 +1,14 @@
+import {
+  ANNOUNCEMENT_MISSING,
+  announcementTextError,
+} from "../core/game-announcements";
 import { InputError } from "../errors";
 import { onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
 
 type Sql = Pick<SqlStorage, "exec">;
 
-export const ANNOUNCEMENT_MAX = 300;
+export { ANNOUNCEMENT_MAX } from "../core/game-announcements";
 export type GameAnnouncement = {
   id: string;
   gameId: string;
@@ -89,10 +93,9 @@ export const isAnnouncement = (action: unknown): action is Change["action"] =>
   action === "announcement-remove";
 
 function message(input: string) {
-  const value = input.trim();
-  if (!value || value.includes("\0") || value.length > ANNOUNCEMENT_MAX)
-    throw new InputError(`Use 1 to ${ANNOUNCEMENT_MAX} characters.`, "text");
-  return value;
+  const error = announcementTextError(input);
+  if (error) throw new InputError(error, "text");
+  return input.trim();
 }
 
 /** Game Day has authorized this one team and game. Writes never touch a post, notification or game note. */
@@ -106,7 +109,7 @@ export function changeAnnouncement(
   const { id } = change;
   const read = () => gameAnnouncements(sql, teamId, gameId, id)[0];
   const before = read();
-  const missing = () => new InputError("Announcement not found.");
+  const missing = () => new InputError(ANNOUNCEMENT_MISSING);
   if (change.action === "announcement-add") {
     const text = message(change.text);
     // Remember the id even after removal, so a late offline add cannot bring a withdrawn notice back.
