@@ -27,7 +27,7 @@ import { GameExtras } from "./game-extras";
 import { useGameBack } from "./game-link";
 import { GameReply } from "./game-reply";
 import { gameReport, OpponentLines } from "./game-report";
-import { MatchContent, Matchup, PlayerPlace } from "./matchup";
+import { MatchContent, Matchup, PlayerPlace, useMatchup } from "./matchup";
 import {
   answerScope,
   ClashLine,
@@ -44,7 +44,6 @@ import {
   SubReply,
   useAnswerer,
   useGameStarted,
-  useNow,
   WaitlistLine,
 } from "./shared";
 
@@ -301,7 +300,7 @@ type ReplyListProps = {
   fresh: boolean;
 };
 
-/** A final keeps the published positions, never a claim that anyone attended. */
+/** After the scheduled end, show published positions without claiming anyone attended. */
 function GameLineup({ lineup, who }: { lineup: LineupData; who?: WhosIn }) {
   const [open, setOpen] = useState(false);
   const people = who && new Map(allRows(who).map((row) => [row.personId, row]));
@@ -584,11 +583,11 @@ function GameBody({
     if (document.activeElement === document.body)
       document.getElementById("player-matchup")?.focus({ preventScroll: true });
   }, []);
-  // The server's instant when the read has one; the device clock only moves it on.
-  const now = useNow(data.serverClock);
   const row = data.game;
-  const final = row.state === "final";
-  const cancelled = row.state === "cancelled" || row.state === "postponed";
+  const { state, now } = useMatchup(row, data.hero.stage);
+  const final = state === "final" || state === "forfeit";
+  const cancelled = state === "cancelled" || state === "postponed";
+  const active = state === "scheduled" || state === "started";
   const who = data.whoIsIn;
   const team = !row.guest && !who.viewerIsSub && !data.ask;
   const lineup =
@@ -609,7 +608,7 @@ function GameBody({
   useEffect(() => {
     const before = lastPlace.current;
     lastPlace.current = place;
-    if (before === null || before === place) return;
+    if (!active || before === null || before === place) return;
     if (place === null && row.mine?.status === "in") {
       toast("Moved in.", "success", answerScope(guild, row.id));
       setFresh(true);
@@ -619,14 +618,13 @@ function GameBody({
         "success",
         answerScope(guild, row.id),
       );
-  }, [place, row.mine?.status, row.id, guild]);
+  }, [active, place, row.mine?.status, row.id, guild]);
   useEffect(() => {
     if (!fresh) return;
     const timer = setTimeout(() => setFresh(false), 2400);
     return () => clearTimeout(timer);
   }, [fresh]);
 
-  const active = !final && !cancelled;
   const replies = active && (
     <Replies data={data} meId={meId} fresh={fresh} team={team} />
   );
@@ -636,10 +634,13 @@ function GameBody({
     (!!data.hero.announcements?.length || !!data.hero.events?.length);
   const report = final && team ? gameReport(data, me.data) : null;
   const published = !cancelled && lineup && (
-    <GameLineup lineup={lineup} who={final ? undefined : who} />
+    <GameLineup lineup={lineup} who={active ? who : undefined} />
   );
-  const main = active || extras || report?.highlights;
-  const side = active || (final && published) || report?.skaters;
+  // Keep the selected line mounted when the game ends without a recap.
+  const lineupFirst = !extras && !report?.highlights;
+  const main =
+    active || extras || report?.highlights || (lineupFirst && published);
+  const side = active || (!lineupFirst && published) || report?.skaters;
   return (
     <div className="pgame">
       <Matchup
@@ -671,14 +672,14 @@ function GameBody({
                   team && <MyBar data={data} />
                 ))}
               {extras && <GameExtras hero={data.hero} now={now} />}
-              {active && !extras && published}
+              {lineupFirst && published}
               {repliesFirst && replies}
               {report?.highlights}
             </div>
           )}
           {side && (
             <div className="pgame-stack">
-              {(extras || final) && published}
+              {!lineupFirst && published}
               {active && team && <OpponentLines data={data} />}
               {!repliesFirst && replies}
               {active && team && (
@@ -690,7 +691,7 @@ function GameBody({
           )}
         </MatchContent>
       )}
-      {(final || cancelled) && (
+      {!active && (
         <div className="app-content pgame-return">
           <Link
             className="button button--quiet"

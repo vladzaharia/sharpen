@@ -5,12 +5,14 @@ import {
   GAME_COUNTDOWN_SECONDS,
   GameHero,
   gameMatchup,
+  gameStage,
   JerseyDisc,
   LineDiagram,
   rinkPositionForSlot,
   useChangeMotion,
 } from "../../brand";
 import { rinkPositionName } from "../../brand/rink";
+import { useSessionClock } from "../../session-clock";
 import { Pending } from "../../ui";
 import type { Hero, PlayerGameRow } from "./api";
 import { usePlayerIdentity } from "./app";
@@ -22,7 +24,6 @@ import {
   previousTime,
   profileTeams,
   TimeChangedBadge,
-  useNow,
 } from "./shared";
 
 /** Home receives the combined place, detail receives the rink separately. */
@@ -32,6 +33,36 @@ function rinkOf(row: PlayerGameRow, room?: string | null) {
   if (place === room) return "";
   const suffix = ` · ${room}`;
   return place.endsWith(suffix) ? place.slice(0, -suffix.length) : place;
+}
+
+/** A game may still read "started" while waiting for a result. Wake at
+ * the scheduled end, even if the next read is still in flight. */
+export function useMatchup(
+  row: PlayerGameRow,
+  stage?: Hero["stage"],
+  tick = 30,
+) {
+  const now = Math.floor(
+    useSessionClock([row], row.timeZone, useContext(GameClock), tick),
+  );
+  const practice = row.kind === "practice";
+  const game = {
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    timeZone: row.timeZone,
+    now,
+    ...gameMatchup({
+      team: ownTeam(row),
+      opponent: practice ? null : opponentTeam(row),
+      status:
+        row.state === "scheduled" && stage === "started"
+          ? "started"
+          : row.state,
+      result: row.result,
+      home: row.home,
+    }),
+  };
+  return { ...game, state: gameStage({ ...game, practice }) };
 }
 
 /** The same puck drop, travel details and moved time on Home and detail. */
@@ -52,16 +83,8 @@ export function Matchup({
   jersey?: string | null;
   showEnd?: boolean;
 }) {
-  const sample = useContext(GameClock);
-  const now = useNow(sample, stage === "day" ? 1000 : 30_000);
-  const state =
-    row.state === "scheduled" && stage === "started" ? "started" : row.state;
-  const timing = {
-    startsAt: row.startsAt,
-    endsAt: row.endsAt,
-    now,
-    timeZone: row.timeZone,
-  };
+  const game = useMatchup(row, stage, stage === "day" ? 1 : 30);
+  const { state, now } = game;
   // Preserve the longer game-day countdown before the last three hours.
   const early =
     stage === "day" &&
@@ -70,14 +93,7 @@ export function Matchup({
   return (
     <GameHero
       headingId={headingId}
-      {...timing}
-      {...gameMatchup({
-        team: ownTeam(row),
-        opponent: row.kind === "practice" ? null : opponentTeam(row),
-        status: state,
-        result: row.result,
-        home: row.home,
-      })}
+      {...game}
       showEnd={showEnd}
       rink={rink ?? rinkOf(row, lockerRoom)}
       lockerRoom={lockerRoom}

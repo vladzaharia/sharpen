@@ -26,7 +26,7 @@ import { PlayerApp, usePlayerIdentity } from "./app";
 import { GameExtras, linkedEvents } from "./game-extras";
 import { GameDetailsLink } from "./game-link";
 import { GameReply } from "./game-reply";
-import { MatchContent, Matchup, PlayerPlace } from "./matchup";
+import { MatchContent, Matchup, PlayerPlace, useMatchup } from "./matchup";
 import { NoGames } from "./no-games";
 import {
   ClashLine,
@@ -75,9 +75,11 @@ function IceCard({ hero }: { hero: Hero }) {
   const { game: row, counts, lineup } = hero;
   const { value, busy, isBusy, receipt, answer, runningLate, onTime, dialog } =
     useAnswerer(row, "inline");
-  const started = useGameStarted(row, true) || hero.stage === "started";
+  const { state } = useMatchup(row, hero.stage);
+  const started = useGameStarted(row, true) || state !== "scheduled";
+  const ended = state === "ended";
   const skaters = counts?.skaters;
-  const noGoalie = counts?.goalies.in === 0 && !lineup?.goalie;
+  const noGoalie = !ended && counts?.goalies.in === 0 && !lineup?.goalie;
   const ref = useChangeMotion<HTMLParagraphElement>(
     receipt ?? undefined,
     "receipt",
@@ -88,7 +90,7 @@ function IceCard({ hero }: { hero: Hero }) {
       aria-label={row.guest || started ? "Your spot" : "Your answer"}
     >
       {row.guest ? (
-        <GuestGame row={row} />
+        !ended && <GuestGame row={row} />
       ) : (
         <PlayerPlace row={row} lineup={lineup}>
           {!started &&
@@ -118,7 +120,7 @@ function IceCard({ hero }: { hero: Hero }) {
           {receipt ??
             (skaters ? (
               <>
-                {skaters.max
+                {skaters.max && !ended
                   ? `${skaters.in} of ${skaters.max} skaters`
                   : plural(skaters.in, "skater")}
                 {noGoalie ? (

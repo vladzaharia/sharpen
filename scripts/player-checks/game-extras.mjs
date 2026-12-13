@@ -109,7 +109,108 @@ const noLeaks = async (page) => {
   );
 };
 
+// A practice can stay "started" in the API long after its scheduled end.
+// The device is three hours ahead. A refresh sent during practice arrives
+// afterward, while the reader is looking at a teammate's line.
+async function practiceEnd({ browser, origin, output }) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  const pending = Promise.withResolvers();
+  try {
+    const page = await context.newPage();
+    await page.clock.setSystemTime((now + 3 * 3600) * 1000);
+    await fixtureMedia(page);
+    await mockPlayer(page, origin);
+    const api = `${origin}/api/player`;
+    const data = payload("started", now);
+    Object.assign(data.game, {
+      kind: "practice",
+      opponent: "",
+      opponentTeamLogo: null,
+      place: data.rink,
+      endsAt: now + 27,
+    });
+    const base = { guildId, csrf: "csrf" };
+    const home = {
+      ...homePayload("day", now),
+      hero: data.hero,
+      stream: [],
+      sharpening: [],
+      lastGame: null,
+    };
+    await page.route(`${api}?*`, (route) =>
+      route.fulfill({ json: { ...base, ...home } }),
+    );
+    await page.route(`${api}/games/g1?*`, async (route) => {
+      const json = { ...base, ...data };
+      if (json.now === data.game.endsAt - 1) await pending.promise;
+      await route.fulfill({ json });
+    });
+    await page.goto(playerUrl(origin));
+    const hero = page.locator(".game-hero");
+    await hero.getByText("In progress", { exact: true }).waitFor();
+    await link(page, "Game details").click();
+    const lineup = page.locator(".pgame-published");
+    await button(lineup, "Line 1").click();
+    await lineup.getByText("15 minutes late").waitFor();
+    const next = page.waitForRequest(`${api}/games/g1?*`);
+    data.now = data.game.endsAt - 1;
+    data.rink = "Iceplex Rink 3";
+    data.game.place = data.rink;
+    await page.clock.fastForward(21000);
+    await next;
+    await page.clock.fastForward(6000);
+    await hero.getByText("Ended", { exact: true }).waitFor();
+    await lineup.getByText("Published lineup").waitFor();
+    pending.resolve();
+    // Wait until the delayed read has actually painted.
+    await hero.getByText(data.rink, { exact: true }).waitFor();
+    await settle(page);
+    assert.match(await lineup.textContent(), /Published lineup.*Ann Wu/);
+    assert.doesNotMatch(
+      await page.locator(".pgame").textContent(),
+      /late|skaters|Who's in|Open goal|Awaiting result|No score reported/i,
+    );
+    assert.equal(
+      await page.locator(".pgame-mine,.pgame-replies,.pgame-skaters").count(),
+      0,
+    );
+    await page.screenshot({ path: `${output}/practice-ended.png` });
+    await setTextScale(page, 200);
+    await settle(page);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.screenshot({ path: `${output}/practice-ended-zoom.png` });
+    await setTextScale(page, null);
+    data.now = data.game.endsAt + 3 * 3600;
+    home.now = data.now;
+    await link(page, "Return to Home").click();
+    await hero.getByText("Ended", { exact: true }).waitFor();
+    await page.getByText("Your line").waitFor();
+    await page.getByText("11 skaters", { exact: false }).waitFor();
+    assert.doesNotMatch(
+      await page.locator(".player-ice").textContent(),
+      /late|of 11|No goalie/i,
+    );
+    await page.screenshot({ path: `${output}/practice-ended-home.png` });
+    await link(page, "Game details").click();
+    await lineup.getByText("Published lineup").waitFor();
+    await button(lineup, "Line 1").click();
+    await lineup.getByText("Ann Wu").waitFor();
+    assert.doesNotMatch(await lineup.textContent(), /late/i);
+  } finally {
+    pending.resolve();
+    await context.close();
+  }
+}
+
 export default async function check({ browser, origin, output }) {
+  await practiceEnd({ browser, origin, output });
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     timezoneId: "America/New_York",
@@ -295,18 +396,37 @@ export default async function check({ browser, origin, output }) {
     game.state = "started";
     gathering.game.status = "scheduled";
     data.hero.stage = "started";
-    data.now = game.startsAt;
+    // Cross the scheduled end before another server read. The stale
+    // "started" row still has a late skater, but the gathering remains open.
+    data.now = game.endsAt - 7;
     await refresh();
     await page.getByText("In progress", { exact: true }).waitFor();
     assert.equal(await page.getByRole("radio").count(), 0);
+    const lineup = page.locator(".pgame-published");
+    await button(page, "Line 1").click();
+    await lineup.getByText("15 minutes late").waitFor();
     await open(blue);
+    await page.clock.fastForward(8000);
+    await settle(page);
+    assert.match(
+      await page.locator(".game-hero").textContent(),
+      /Awaiting result/,
+    );
+    assert.match(await lineup.textContent(), /Published lineup.*Ann Wu/);
+    assert.doesNotMatch(await lineup.textContent(), /late|skaters|Open goal/i);
+    assert.equal(
+      await page.locator(".pgame-replies,.pgame-mine,.pgame-own").count(),
+      0,
+    );
+    await button(replies(page), "Out").waitFor();
     game.state = "final";
     game.result = { ...payload("scoreOnly", now).game.result, mvp: null };
     game.myLine = null;
     data.played = { goalies: [], skaters: [], goals: [], goalRows: [] };
     data.hero.stage = "final";
-    data.now = game.endsAt;
+    data.now = game.endsAt + 30;
     await refresh();
+    await page.locator(".game-hero").getByText(/Final/).waitFor();
     await page.getByText("Published lineup", { exact: true }).waitFor();
     loseNext = true;
     await button(replies(page), "Out").click();
@@ -317,8 +437,6 @@ export default async function check({ browser, origin, output }) {
     assert.deepEqual(state.actions.at(-2), state.actions.at(-1));
     assert.equal(gathering.myAnswerVersion, 2);
     assert.equal(state.actions.at(-1).expectedVersion, 1);
-    await button(page, "Line 1").click();
-    const lineup = page.locator(".pgame-published");
     await lineup.getByText("Ann Wu").waitFor();
     assert.doesNotMatch(await lineup.textContent(), /late|skaters|Open goal/i);
     assert.equal(
