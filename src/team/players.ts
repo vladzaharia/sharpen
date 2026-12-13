@@ -841,6 +841,27 @@ type Item = {
 };
 const stale = () =>
   new InputError("These matches changed. Review them again.", "matches");
+/** An empty review is significant. A new candidate may have claimed the
+ * player after the manager opened the sheet. Legacy actions omit this field. */
+function checkCandidates(sql: Sql, target: string, review: unknown) {
+  if (!Array.isArray(review) || !review.every((id) => typeof id === "string"))
+    throw stale();
+  const current = sql
+    .exec<{ subject_id: string }>(
+      "SELECT subject_id FROM link_suggestions WHERE kind = 'player-league' AND target_ref = ? AND dismissed_at IS NULL",
+      target,
+    )
+    .toArray()
+    .map((item) => item.subject_id)
+    .sort();
+  const expected = [...review].sort();
+  if (
+    current.length !== expected.length ||
+    current.some((id, index) => id !== expected[index])
+  )
+    throw stale();
+}
+
 function items(payload: Record<string, unknown>): Item[] {
   const raw = Array.isArray(payload.items) ? payload.items : [];
   if (!raw.length || raw.length > 200) throw new InputError("Choose a player.");
@@ -1027,6 +1048,10 @@ export function applyPlayerAction(
         .toArray().length
     )
       throw new InputError("A manager has to resolve this.");
+    if (payload.expectedCandidates !== undefined) {
+      manager();
+      checkCandidates(sql, target, payload.expectedCandidates);
+    }
     const row = currentRoster(sql).find(
       (r) => playerTarget(r.provider, r.league_ref, r.player_ref) === target,
     );
@@ -1111,9 +1136,14 @@ export function applyPlayerAction(
     // Move link: the league player's holder is unlinked first, in the same transaction.
     const move = payload.move === true;
     if (move) manager("Only a manager can move a link.");
-    if (payload.expectedLink !== undefined) {
+    if (
+      payload.expectedLink !== undefined ||
+      payload.expectedCandidates !== undefined
+    ) {
       manager();
       if (wanted.length !== 1 || !wanted[0]?.targetRef) throw stale();
+      if (payload.expectedCandidates !== undefined)
+        checkCandidates(sql, wanted[0].targetRef, payload.expectedCandidates);
     }
     let confirmed = 0;
     let missing = 0;

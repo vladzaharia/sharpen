@@ -1987,6 +1987,72 @@ describe("second re-review of 88559d5", () => {
       expect(links(sql)).toEqual([]);
     }));
 
+  it("rechecks every candidate before a manager adds or links, including an empty list or same-name replacement", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+      person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
+      person(sql, "pq", "Jane Doe", "", USER_B, [RED_ROLE]);
+      person(sql, "py", "Jane Doe", "00", USER_E, [RED_ROLE]);
+      const add = (expectedCandidates: unknown) => ({
+        action: "player-add",
+        targetRef: target("900001"),
+        expectedCandidates,
+      });
+      const link = (expectedCandidates: unknown) => ({
+        action: "player-link",
+        ...item("pa", "900001"),
+        expectedCandidates,
+      });
+      system(sql, "pa", "900001");
+      system(sql, "pq", "900001");
+      sql.exec(
+        "UPDATE link_suggestions SET source = 'claim' WHERE subject_id='pq'",
+      );
+      for (const make of [add, link]) {
+        for (const invalid of [
+          null,
+          false,
+          [],
+          ["pa"],
+          ["pq", "pq"],
+          [{}, null],
+        ]) {
+          expect(() => act(sql, manager, make(invalid))).toThrow(
+            "These matches changed.",
+          );
+        }
+        expect(() => act(sql, captainOf("blue"), make(["pa", "pq"]))).toThrow();
+      }
+      sql.exec(
+        "UPDATE link_suggestions SET subject_id='py' WHERE subject_id='pq'",
+      );
+      for (const make of [add, link])
+        expect(() => act(sql, manager, make(["pa", "pq"]))).toThrow(
+          "These matches changed.",
+        );
+      expect(links(sql)).toEqual([]);
+      expect(passed(sql)).toEqual([]);
+      const done = act(sql, manager, link(["py", "pa"]));
+      expect(links(sql)).toEqual(["pa=900001"]);
+      expect(done.claimOutcomes).toEqual([
+        { personId: "py", target: target("900001"), outcome: "passed" },
+      ]);
+    }));
+
+  it("records the precise candidates a manager passed over with Add as player", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+      person(sql, "pq", "Jane Dow", "", USER_B, [RED_ROLE]);
+      system(sql, "pq", "900001");
+      act(sql, manager, {
+        action: "player-add",
+        targetRef: target("900001"),
+        expectedCandidates: ["pq"],
+      });
+      expect(passed(sql).map((row) => row.person_id)).toEqual(["pq"]);
+      expect(links(sql)).toHaveLength(1);
+    }));
+
   it("keeps Add as player from passing over a candidate: refused to a Captain, a manager's call with a record", () =>
     inServer((sql) => {
       rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
