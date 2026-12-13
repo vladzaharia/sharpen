@@ -25,6 +25,7 @@ import {
   SelectField,
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { CalendarTime } from "../calendar/row";
 import {
   type GamesParams,
   type GamesSegment,
@@ -301,7 +302,7 @@ function GameItem({
             (cancelled ? (
               <s>{clock(row.startsAt, row.timeZone)}</s>
             ) : (
-              <b>{clock(row.startsAt, row.timeZone)}</b>
+              <CalendarTime startsAt={row.startsAt} timeZone={row.timeZone} />
             ))}
           {row.place && <span className="player-tv__place">{row.place}</span>}
         </span>

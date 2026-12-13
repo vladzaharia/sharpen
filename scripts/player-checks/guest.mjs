@@ -10,13 +10,18 @@ import {
   zone,
 } from "./fixture.mjs";
 
-const now = PINNED_NOW;
-const startsAt = now + 35 * 60;
-const closesAt = startsAt - 30 * 60;
 const id = "cup";
 const detail = `/games/${id}`;
-const open = async (browser, origin, width, result = "subbing") => {
+const open = async (
+  browser,
+  origin,
+  width,
+  { result = "subbing", now = PINNED_NOW, timezoneId = zone } = {},
+) => {
+  const startsAt = now + 35 * 60;
+  const closesAt = startsAt - 30 * 60;
   const context = await browser.newContext({
+    timezoneId,
     viewport: {
       width,
       height: width === 320 ? 568 : width === 820 ? 1180 : 900,
@@ -26,6 +31,7 @@ const open = async (browser, origin, width, result = "subbing") => {
   const page = await context.newPage();
   await fixtureMedia(page);
   const state = await mockPlayer(page, origin, {
+    now,
     meFields: { teams: [], gameDay: false },
   });
   state.status = "asked";
@@ -177,7 +183,7 @@ const open = async (browser, origin, width, result = "subbing") => {
       ),
     );
   };
-  return { page, context, state, goto, button, noRoster };
+  return { page, context, state, goto, button, noRoster, closesAt };
 };
 
 export default async function ({ browser, origin, output }) {
@@ -190,7 +196,13 @@ export default async function ({ browser, origin, output }) {
     for (const path of ["", "/games", "/schedule", detail]) {
       await goto(path);
       await button("I'm in").waitFor();
-      await page.getByText(/Answer by Thu 12:05/).waitFor();
+      await page
+        .getByText("Answer by Thu 12:05 PM PT", { exact: true })
+        .waitFor();
+      assert.equal(
+        await page.locator(".player-ask .calendar-visitor").count(),
+        0,
+      );
       await noRoster();
       if (!path) {
         await settle(page);
@@ -234,6 +246,55 @@ export default async function ({ browser, origin, output }) {
     }
     await context.close();
   }
+  {
+    // Midnight on the phone falls between the invitation and the rink cutoff.
+    const now = Date.parse("2026-12-11T04:58:00Z") / 1000;
+    const { page, context, state, goto, button, noRoster, closesAt } =
+      await open(browser, origin, 320, { now, timezoneId: "America/New_York" });
+    await page.clock.setSystemTime(now * 1000);
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.style.fontSize = "200%";
+      });
+    });
+    // Option-Tab reaches all controls with the default macOS WebKit settings.
+    const tab =
+      process.platform === "darwin" &&
+      context.browser()?.browserType().name() === "webkit"
+        ? "Alt+Tab"
+        : "Tab";
+    for (const elapsed of [0, 180]) {
+      state.now = now + elapsed;
+      if (elapsed) await page.clock.fastForward(elapsed * 1000);
+      for (const path of ["", "/games", "/schedule", detail]) {
+        await goto(path);
+        await button("I'm in").waitFor();
+        const heading = page.locator(".player-ask__heading");
+        await heading.getByText(/Answer by Thu 9:03\sPM PT/).waitFor();
+        await heading.getByText("Fri 12:03 AM EST", { exact: true }).waitFor();
+        if (path === "/games") {
+          const puck = page.locator(".player-tv__when");
+          await puck.getByText("9:33 PM PT", { exact: true }).waitFor();
+          await puck.getByText("Fri 12:33 AM EST", { exact: true }).waitFor();
+        }
+        await button("I'm in").focus();
+        await page.keyboard.press(tab);
+        assert.ok(
+          await button("Can't play").evaluate(
+            (el) => el === document.activeElement,
+          ),
+        );
+        await noRoster();
+      }
+    }
+    state.now = closesAt;
+    state.status = "closed";
+    await page.clock.fastForward(120_000);
+    await page.getByText("Invitation closed.").waitFor();
+    assert.equal(await button("I'm in").count(), 0);
+    assert.equal(state.actions.length, 0);
+    await context.close();
+  }
   for (const [outcome, choice, receipt] of [
     ["taken", "I'm in", "Spot already filled."],
     ["closed", "I'm in", "Invitation closed."],
@@ -245,7 +306,7 @@ export default async function ({ browser, origin, output }) {
       browser,
       origin,
       390,
-      outcome,
+      { result: outcome },
     );
     await goto(detail);
     await button(choice).tap();
@@ -280,7 +341,7 @@ export default async function ({ browser, origin, output }) {
     await context.close();
   }
   {
-    const { page, context, state, goto, button } = await open(
+    const { page, context, state, goto, button, closesAt } = await open(
       browser,
       origin,
       390,

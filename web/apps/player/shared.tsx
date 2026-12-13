@@ -223,9 +223,6 @@ export const addDays = (seconds: number, timeZone: string, days: number) =>
       .toZonedDateTimeISO(timeZone)
       .add({ days }).epochMilliseconds / 1000,
   );
-/** "Wed 10:10 AM" for a deadline. */
-export const deadline = (seconds: number, timeZone: string) =>
-  `${weekday(seconds, timeZone)} ${clock(seconds, timeZone)}`;
 
 export const ordinal = (value: number) => {
   const rest = value % 100;
@@ -1495,19 +1492,29 @@ export function SubReply({
       : ask.position === "C" || ask.position === "D" || ask.position === "W"
         ? ask.position
         : null;
+  const turn = ask.until < ask.closesAt;
+  const until = calendarTime({ startsAt: ask.until, timeZone: row.timeZone });
+  const showDay =
+    !turn ||
+    !!until.visitor ||
+    dayKey(ask.until, row.timeZone) !== dayKey(now, row.timeZone);
+  const game =
+    showGame &&
+    calendarTime({ startsAt: row.startsAt, timeZone: row.timeZone });
   return (
     <div className="player-ask">
       <div className="player-ask__heading">
         <h2>Can you sub?</h2>
         <span ref={deadlineMotion}>
-          {ask.until < ask.closesAt ? "Your turn until" : "Answer by"}{" "}
-          {ask.until < ask.closesAt &&
-          dayKey(ask.until, row.timeZone) === dayKey(now, row.timeZone)
-            ? clock(ask.until, row.timeZone)
-            : deadline(ask.until, row.timeZone)}
+          {turn ? "Your turn until" : "Answer by"}{" "}
+          {showDay && `${weekday(ask.until, row.timeZone)} `}
+          {until.local}
+          {until.visitor && (
+            <span className="calendar-visitor">{until.visitor}</span>
+          )}
         </span>
       </div>
-      {showGame ? (
+      {game ? (
         <GameDetailsLink
           className="player-ask__game"
           origin="home"
@@ -1517,9 +1524,10 @@ export function SubReply({
           <span>
             <b>{matchupName(row.teamName, row)}</b>
             <span>
-              {dateShort(row.startsAt, row.timeZone)} ·{" "}
-              {clock(row.startsAt, row.timeZone)} · {subSeat(ask)}
+              {dateShort(row.startsAt, row.timeZone)} · {game.local} ·{" "}
+              {subSeat(ask)}
             </span>
+            {game.visitor && <span>{game.visitor}</span>}
             {row.place && <span>{row.place}</span>}
           </span>
         </GameDetailsLink>
