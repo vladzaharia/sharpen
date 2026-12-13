@@ -165,7 +165,7 @@ try {
       const setupModules = [];
       const equipment = structuredClone(fixture.equipment);
       const writes = [];
-      const behaviour = { fail: false, stale: null, delay: 0 };
+      const behaviour = { fail: false, stale: null, hold: null };
       const context = await browser.newContext({
         viewport: { width, height },
         reducedMotion: "reduce",
@@ -482,8 +482,7 @@ try {
           if (!payload.on && index >= 0) enabled.splice(index, 1);
           return route.fulfill({ json: { saved: true } });
         }
-        if (behaviour.delay)
-          await new Promise((done) => setTimeout(done, behaviour.delay));
+        if (behaviour.hold) await behaviour.hold;
         if (behaviour.fail) {
           behaviour.fail = false;
           return route.fulfill({
@@ -523,11 +522,13 @@ try {
         }
         return route.fulfill({ json: { saved: true } });
       });
-      const shot = (name) =>
-        page.screenshot({
-          path: `${output}/${label}-${name}-${size}.png`,
-          fullPage: true,
-        });
+      const shot = async (name) => {
+        const path = `${output}/${label}-${name}-${size}`;
+        const dialog = await page.getByRole("dialog").count();
+        await page.screenshot({ path: `${path}.png`, fullPage: !dialog });
+        if (!dialog && label === "admin")
+          await page.screenshot({ path: `${path}-viewport.png` });
+      };
       const written = async (trigger) => {
         const response = page.waitForResponse(
           (item) =>
@@ -1214,8 +1215,9 @@ try {
         const bar = await page.locator(".app-nav").boundingBox();
         assert.ok(
           last.y >= header.y + header.height && last.y + last.height <= bar.y,
-          "Save clears the bottom bar",
+          "Save clears the header and the bottom bar",
         );
+        await shot("offers-zoom");
         await page.evaluate(() =>
           document.documentElement.style.removeProperty("font-size"),
         );
@@ -1712,6 +1714,10 @@ try {
     await scenario("routing", {}, async ({ page, open, shot, writes }) => {
       await open("");
       await page.getByRole("link", { name: "Channels", exact: true }).click();
+      // The settings index also has Weekly posts. Wait until we have
+      // entered Channels before checking its own links and active rail.
+      await page.getByRole("heading", { name: "Channels", level: 1 }).waitFor();
+      assert.equal(await page.locator(".settings-rail [data-tour]").count(), 0);
       const weekly = page
         .getByRole("main")
         .getByRole("link", { name: "Weekly posts", exact: true })
@@ -1868,6 +1874,47 @@ try {
       },
     );
 
+    if (size === "narrow")
+      await scenario(
+        "zoom",
+        { long: true },
+        async ({ page, open, layout, writes }) => {
+          await open("/channels");
+          const trigger = page.getByRole("button", { name: "League alerts" });
+          await trigger.waitFor();
+          await page.evaluate(() => {
+            document.documentElement.style.fontSize = "200%";
+          });
+          for (const [width, height] of [
+            [320, 568],
+            [667, 375],
+          ]) {
+            await page.setViewportSize({ width, height });
+            await layout(`zoom ${width}`);
+            await trigger.click();
+            const dialog = page.getByRole("dialog", { name: "League alerts" });
+            await dialog.waitFor();
+            await assertLayerFits(dialog, `Zoom ${width}`);
+            await dialog.getByRole("radio", { name: /International/ }).check();
+            for (const name of ["Close", "Done"]) {
+              const button = await dialog
+                .getByRole("button", { name })
+                .boundingBox();
+              assert.ok(
+                button.y >= 0 &&
+                  button.y + button.height <= height + 1 &&
+                  button.x >= 0 &&
+                  button.x + button.width <= width + 1,
+                `${name} remains reachable`,
+              );
+            }
+            await page.screenshot({ path: `${output}/zoom-${width}.png` });
+            await dialog.getByRole("button", { name: "Cancel" }).click();
+          }
+          assert.equal(writes.length, 0);
+        },
+      );
+
     // Saving twice at once sends one request.
     await scenario("double", {}, async (t) => {
       const { page, save, panel, open, writes, behaviour } = t;
@@ -1875,10 +1922,24 @@ try {
       const time = panel();
       await time.waitFor();
       await time.getByLabel("Quiet hours from").fill("23:15");
-      behaviour.delay = 600;
-      await save.dblclick();
-      await time.getByLabel("Quiet hours from").press("Enter");
-      await page.waitForTimeout(1200);
+      const gate = Promise.withResolvers();
+      behaviour.hold = gate.promise;
+      const submitted = page.waitForRequest(
+        (request) =>
+          request.url().includes("/api/settings") &&
+          request.method() === "POST",
+      );
+      try {
+        await save.dblclick();
+        await submitted;
+        await time.getByLabel("Quiet hours from").press("Enter");
+      } finally {
+        gate.resolve();
+      }
+      await page
+        .getByText("Time zone saved.", { exact: true })
+        .first()
+        .waitFor();
       assert.equal(
         writes.filter((item) => item.action === "settings-section").length,
         1,

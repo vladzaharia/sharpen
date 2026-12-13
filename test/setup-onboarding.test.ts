@@ -522,6 +522,36 @@ describe("initialise", () => {
     expect(await panelPosts()).toBe(1);
   });
 
+  it("rechecks Discord permissions after a restart without opting in to post a panel", async () => {
+    answer();
+    await save(
+      "sharpening",
+      "channels",
+      { panelChannelId: panelChannel },
+      { verified: [panelChannel] },
+    );
+    discord.botPermissions = VIEW | SEND;
+    await initialise(false);
+    expect(
+      (await view()).init.find((item) => item.step === "check"),
+    ).toMatchObject({
+      slots: { "sharpening.panel": "cant-post" },
+      destinations: { "sharpening.panel": panelChannel },
+    });
+    await evictDurableObject(workshop());
+    discord.botPermissions = VIEW | SEND | PIN;
+    const refresh = { action: "setup-init", requestId: crypto.randomUUID() };
+    await workshop().submitSetup(admin, guildId, refresh);
+    await workshop().submitSetup(admin, guildId, refresh);
+    const checked = await view();
+    expect(checked.init.find((item) => item.step === "check")).toMatchObject({
+      slots: { "sharpening.panel": "ok" },
+      destinations: {},
+    });
+    expect(checked.init.find((item) => item.step === "panel")).toBeUndefined();
+    expect(await panelPosts()).toBe(0);
+  });
+
   it("keeps the captain channel check independent from the captain role", async () => {
     answer();
     await save("team", "roles", { captainRoleId: captainRole });

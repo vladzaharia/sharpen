@@ -1,6 +1,12 @@
 /* Front Office uses document scrolling, including for browser Back and print. */
 @layer features {
+  /* In WebKit, rem in root scroll padding uses the initial font size.
+     Measure the Office header against the person's enlarged text there. */
+  :root:has(.office) {
+    --identity-size: 2em;
+  }
   .office {
+    --identity-size: 2rem;
     min-inline-size: 0;
     min-block-size: 100dvh;
     padding-block-end: var(--app-nav-clearance, env(safe-area-inset-bottom));

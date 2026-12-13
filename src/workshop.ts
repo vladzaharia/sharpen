@@ -8483,9 +8483,10 @@ export class Workshop extends DurableObject<Env> {
       return "failed";
     }
   }
-  /** The part of the snapshot that Settings reads, which needs no sharpening data. */
-  /** A section's own stored values for a save; a store decides for itself what it refuses when it cannot be read. */
+  /** A stale editor can outlive a team migration failure and its missing tables. */
   private ownRead(section: SectionId, core: Core) {
+    if (section === "teams" && teamBroken(core))
+      throw new InputError(TEAMS_UNAVAILABLE_NOTICE);
     return SECTION_STORES[section]?.read(core);
   }
   /**

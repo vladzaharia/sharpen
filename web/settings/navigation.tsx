@@ -1,6 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, History } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import {
   counted,
   hourName,
@@ -59,6 +59,7 @@ function SettingsLink({
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const rail = !!active;
+  const description = useId();
   return (
     <Link
       to="/settings/$section"
@@ -66,15 +67,18 @@ function SettingsLink({
       search={scopedSearch(search, guild, { part: entry.part })}
       ref={active === entry ? revealActive : undefined}
       aria-label={entry.label}
+      aria-describedby={detail === undefined ? undefined : description}
       aria-current={active === entry ? "page" : undefined}
       activeOptions={{ exact: true }}
       className={rail ? "settings-nav-link" : "setting-value"}
       data-tour={
-        entry.part === "booking"
-          ? "settings-sharpening"
-          : entry.part === "league"
-            ? "settings-teams"
-            : undefined
+        rail
+          ? undefined
+          : entry.part === "booking"
+            ? "settings-sharpening"
+            : entry.part === "league"
+              ? "settings-teams"
+              : undefined
       }
     >
       {rail ? (
@@ -82,7 +86,7 @@ function SettingsLink({
       ) : (
         <>
           <strong>{entry.label}</strong>
-          {detail !== undefined && <span>{detail}</span>}
+          {detail !== undefined && <span id={description}>{detail}</span>}
           <ChevronRight size={16} aria-hidden />
         </>
       )}
