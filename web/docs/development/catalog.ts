@@ -11,6 +11,7 @@ import { examples as navigation } from "./groups/navigation.ts";
 import { examples as overlays } from "./groups/overlays.ts";
 import { examples as selection } from "./groups/selection.ts";
 import { examples as status } from "./groups/status.ts";
+import { examples as transitions } from "./groups/transitions.ts";
 import { examples as typography } from "./groups/typography.ts";
 import { examples as setup } from "./setup.ts";
 
@@ -61,6 +62,7 @@ export const groups = [
   { key: "typography", title: "Typography", examples: typography },
   { key: "status", title: "Status and progress", examples: status },
   { key: "data", title: "Tables and filters", examples: data },
+  { key: "transitions", title: "Motion", examples: transitions },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;
 export const articles = [
