@@ -462,7 +462,7 @@ import {
 } from "./team/offer-store";
 import { overviewGames } from "./team/overview-games";
 import { teamPage, writeRank } from "./team/page";
-import { forgetPhone, phoneDigest, setPhone } from "./team/phone";
+import { forgetPhone, phoneDigest, phoneSource, setPhone } from "./team/phone";
 import {
   applyPlayerAction,
   type ClaimOutcome,
@@ -7689,24 +7689,26 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
-  // P09a: a person's phone number on the People page; managers and administrators only.
-  /** The number a manager or administrator may edit for a person; null for anyone else, so the form is theirs alone. */
+  /** Only the open manager editor may read this. A person can always replace their own refusal. */
   async personPhone(
     actor: Actor,
     personId: string,
-  ): Promise<{ phone: string | null } | null> {
-    if (this.teamOff() !== null || typeof personId !== "string") return null;
-    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
-    if (!access.manager) return null;
-    return {
-      phone:
-        this.ctx.storage.sql
-          .exec<{ phone: string }>(
-            "SELECT phone FROM person_phones WHERE person_id = ?",
-            personId,
-          )
-          .toArray()[0]?.phone ?? null,
-    };
+  ): Promise<{ phone: string | null; refused?: true } | null> {
+    if (typeof personId !== "string" || !this.managerReads(actor)) return null;
+    const sql = this.ctx.storage.sql;
+    const person = sql
+      .exec<{ phone: string | null }>(
+        "SELECT h.phone FROM people p LEFT JOIN person_phones h ON h.person_id = p.id WHERE p.id = ?",
+        personId,
+      )
+      .toArray()[0];
+    if (!person) return null;
+    if (
+      (personOf(sql, actor.id) ?? actor.id) !== personId &&
+      phoneSource(sql, personId).refused
+    )
+      return { phone: null, refused: true };
+    return person;
   }
   /** A manager or administrator sets or, with an empty number, clears a person's phone; a repeated request id replays. */
   async savePlayerPhone(

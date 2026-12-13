@@ -521,7 +521,7 @@ export async function profileRoute(
         url.searchParams.get("person") ?? "",
       );
       return Response.json(
-        read ? { ...read, edit: true } : { phone: null, edit: false },
+        read ? { ...read, edit: !read.refused } : { phone: null, edit: false },
       );
     }
     if (url.pathname === "/api/profile") {
@@ -868,10 +868,17 @@ export async function profileRoute(
     return jsonError(EDITOR_REFUSED.manager, 403);
   if (url.pathname === "/api/profile-action") {
     if (payload.action === "phone-save") {
+      // Only an explicit empty string requests a clear.
+      if (
+        typeof payload.phone !== "string" ||
+        (payload.phone && !payload.phone.trim())
+      )
+        throw new InputError("Enter a valid phone number.");
       const outcome = await workshop.savePlayerPhone(auth.actor, {
-        requestId: String(payload.requestId ?? ""),
-        personId: String(payload.personId ?? ""),
-        phone: String(payload.phone ?? ""),
+        requestId:
+          typeof payload.requestId === "string" ? payload.requestId : "",
+        personId: typeof payload.personId === "string" ? payload.personId : "",
+        phone: payload.phone,
       });
       if ("error" in outcome) throw new InputError(outcome.error);
       return Response.json(outcome.result);
