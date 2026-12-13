@@ -59,17 +59,21 @@ describe("brand mark", () => {
       expect(html).not.toContain('src="/icon.svg"');
     }
   });
-  it("the bot icon is the reverse mark on a Rafters square", () => {
-    expect(icon).toContain('fill="#0F161C"');
-    for (const path of four.match(/ d="[^"]+"/g) ?? [])
-      expect(icon).toContain(path);
+  it("uses both Slot Cut paths inside the circular bot avatar", () => {
+    expect(icon).toContain(`fill="${APP_THEME}"`);
+    expect(icon).toContain('viewBox="0 0 16 16"');
+    expect(icon).toContain("translate(8 8) scale(0.75) translate(-8 -8)");
+    const marks = slotCut.match(/<path [^>]*\/>/g) ?? [];
+    expect(marks).toHaveLength(2);
+    for (const path of marks) expect(icon).toContain(path);
+    expect(icon.match(/<path /g)).toHaveLength(2);
   });
   it("serves the bot icon", async () => {
     const response = await SELF.fetch("https://sharpen.example/icon.svg");
     expect(response.status).toBe(200);
     const body = await response.text();
     expect(body).toBe(icon);
-    const d = four.match(/ d="[^"]+"/g) ?? [];
+    const d = slotCut.match(/ d="[^"]+"/g) ?? [];
     expect(d.length).toBeGreaterThan(0);
     for (const path of d) expect(body).toContain(path);
   });

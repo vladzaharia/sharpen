@@ -1,0 +1,17 @@
+/* The motion studies use the same tabular figures as SharpenUI's JerseyDisc. */
+@font-face {
+  font-family: Archivo;
+  src: url("/fonts/archivo-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+:root {
+  --font-jersey: Archivo, var(--display);
+}
+:root :is(.jn, .s-jn, .np-h-number, .np-jersey, .player-no, .magnet b) {
+  font-weight: 850;
+  font-stretch: 76%;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
