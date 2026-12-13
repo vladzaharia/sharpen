@@ -1,0 +1,121 @@
+import { appLanding } from "./apps";
+import {
+  checkedReturn,
+  HANDOFF_CLEAR,
+  handoffDestination,
+  loginSession,
+  managedServers,
+  type SignedIn,
+  signIns,
+} from "./auth";
+import { entryApp } from "./core/sweater";
+import { readTheme } from "./core/theme";
+import type { Env } from "./env";
+import { loginReturnUrl, publicUrl } from "./hosts";
+import { BRAND_WAIT_MS } from "./server-name";
+import { handoffPage, serverOf } from "./web-routes";
+
+async function destination(
+  request: Request,
+  env: Env,
+  session: SignedIn,
+  next: string,
+) {
+  const { pathname, searchParams } = new URL(next, request.url);
+  const { guild } = serverOf(next);
+  if (
+    pathname === "/go" ||
+    (pathname === "/apps" && searchParams.get("from") !== "app")
+  ) {
+    if (checkedReturn(searchParams.get("next"))) return { next };
+    const { direct, home, identity } = await appLanding(
+      request,
+      env,
+      session,
+      guild,
+    );
+    if (!direct && pathname === "/apps") searchParams.set("from", "app");
+    return {
+      next: direct ?? (pathname === "/apps" ? `/apps?${searchParams}` : home),
+      identity,
+    };
+  }
+
+  // A printed label owns its server. Never guess from a saved server or a link parameter.
+  if (/^\/s\//i.test(pathname) || (!entryApp(next) && pathname !== "/apps"))
+    return { next };
+  // Run the workspace's normal first listing here, so its request reads the same
+  // session cache. Only a fresh Discord response may supply the viewer's name.
+  const members: { id: string; name: string }[] = [];
+  const self = pathname === "/profile" && !searchParams.get("id");
+  await managedServers(
+    session,
+    env,
+    self || pathname === "/apps",
+    (id, name) => {
+      if (!guild || guild === id) members.push({ id, name });
+    },
+  );
+  const member = members.length === 1 && members[0];
+  if (!member) return { next };
+  const identity = await env.WORKSHOPS.getByName(member.id).signInIdentity({
+    id: session.id,
+    name: member.name,
+  });
+  return { next, identity };
+}
+
+/** A clean browser URL, separate from the OAuth callback. Losing the optional
+ * artwork must never lose the approved deep link or change its authorization. */
+export async function signInHandoff(request: Request, env: Env) {
+  const { origin } = new URL(request.url);
+  const redirect = (target: string) =>
+    new Response(null, {
+      status: 302,
+      headers: { Location: target, "Set-Cookie": HANDOFF_CLEAR },
+    });
+  const account = publicUrl("/signin", origin);
+  const approval = await handoffDestination(request, env);
+  if (!approval) return redirect(account);
+  const fallback = loginReturnUrl(approval.next, origin);
+  const confirmed = async () => {
+    const session = await loginSession(request, env, true);
+    if (
+      !session ||
+      !(await signIns(env, session.key).claimSignInHandoff(
+        session.key,
+        approval.expires,
+      ))
+    )
+      return redirect(account);
+    const result = await destination(request, env, session, approval.next);
+    if (!result.identity?.number)
+      return redirect(loginReturnUrl(result.next, origin));
+    if (
+      !(await loginSession(request, env, true)) ||
+      approval.expires <= Date.now()
+    )
+      return redirect(account);
+    const page = handoffPage(
+      result.identity,
+      result.next,
+      origin,
+      readTheme(request.headers.get("Cookie")),
+    );
+    page.headers.append("Set-Cookie", HANDOFF_CLEAR);
+    return page;
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      confirmed(),
+      new Promise<Response>((resolve) => {
+        timer = setTimeout(() => resolve(redirect(fallback)), BRAND_WAIT_MS);
+      }),
+    ]);
+  } catch {
+    return redirect(fallback);
+  } finally {
+    clearTimeout(timer);
+  }
+}

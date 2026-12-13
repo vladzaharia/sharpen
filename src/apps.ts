@@ -14,7 +14,7 @@ import { authUrl, publicUrl } from "./hosts";
 import type { PlayerIdentity } from "./player/registration";
 import { isSnowflake } from "./protocol";
 import { SERVER_SIGNATURE } from "./server-link";
-import { withGuild } from "./web-routes";
+import { serverOf, withGuild } from "./web-routes";
 
 export type AppServer = {
   identity?: PlayerIdentity;
@@ -161,6 +161,18 @@ export async function landing(
     );
   }
   if (next) return publicUrl(next, url.origin);
+  const { direct, home } = await appLanding(request, env, session, guild);
+  if (direct) return publicUrl(direct, url.origin);
+  return page === "/apps" ? null : publicUrl(home, url.origin);
+}
+
+/** A browser returning from sign-in uses this same decision and its already verified profile. */
+export async function appLanding(
+  request: Request,
+  env: Env,
+  session: SignedIn,
+  guild?: string,
+) {
   const list = await listApps(session, env, guild).catch(() => null);
   const saved = cookie(request, "sharpen_server");
   const direct = directAppPath(
@@ -168,11 +180,15 @@ export async function landing(
     isSnowflake(saved) ? saved : undefined,
     guild,
   );
-  if (direct) return publicUrl(direct, url.origin);
-  return page === "/apps"
-    ? null
-    : publicUrl(
-        withGuild("/apps", guild) + (guild ? "&from=app" : "?from=app"),
-        url.origin,
-      );
+  const profiles = list?.apps.find((app) => app.id === "player")?.servers;
+  const picked = direct ? serverOf(direct).guild : guild;
+  return {
+    direct,
+    home: withGuild("/apps", guild) + (guild ? "&from=app" : "?from=app"),
+    identity: picked
+      ? profiles?.find((profile) => profile.guildId === picked)?.identity
+      : profiles?.length === 1
+        ? profiles[0]?.identity
+        : undefined,
+  };
 }

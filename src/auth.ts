@@ -94,13 +94,14 @@ export function cookie(request: Request, name: string): string | undefined {
 }
 /** The session token, or undefined when the name arrives more than once: a planted copy with a narrower Path must not win, so such a request is signed out. */
 export function sessionToken(request: Request): string | undefined {
+  return uniqueCookie(request, SESSION_COOKIE);
+}
+function uniqueCookie(request: Request, name: string): string | undefined {
   const found = (request.headers.get("Cookie") ?? "")
     .split(";")
     .map((v) => v.trim())
-    .filter((v) => v.startsWith(`${SESSION_COOKIE}=`));
-  return found.length === 1
-    ? found[0]?.slice(SESSION_COOKIE.length + 1)
-    : undefined;
+    .filter((v) => v.startsWith(`${name}=`));
+  return found.length === 1 ? found[0]?.slice(name.length + 1) : undefined;
 }
 // Expire narrower copies along the request path. Duplicates remain signed out even
 // if an unusually deep path exhausts the cleanup response's header budget.
@@ -157,6 +158,38 @@ export const SESSION_COOKIE = "__Secure-sharpen_session";
 /** The old host-only cookie. Never read; cleared whenever a session starts or ends. */
 const LEGACY_SESSION_COOKIE = "sharpen_session";
 const LOGIN_COOKIE = "__Host-sharpen_login";
+const HANDOFF_COOKIE = "__Host-sharpen_handoff";
+export const HANDOFF_PATH = "/auth/continue";
+export const HANDOFF_CLEAR = `${HANDOFF_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
+export function browserNavigation(request: Request) {
+  const destination = request.headers.get("Sec-Fetch-Dest");
+  return (
+    request.method === "GET" &&
+    !request.headers.get("Sec-Purpose")?.includes("prefetch") &&
+    (destination === "document" ||
+      (!destination && request.headers.get("Accept")?.includes("text/html")))
+  );
+}
+// An approval is valid only alongside the browser session issued with it.
+const handoffSecret = (env: Env, token: string) =>
+  `${env.SESSION_SECRET}\0handoff\0${token}`;
+export async function handoffDestination(request: Request, env: Env) {
+  const token = sessionToken(request);
+  if (
+    !token ||
+    token.length > 4096 ||
+    !env.SESSION_SECRET ||
+    env.SESSION_SECRET.length < 32 ||
+    request.headers.has("Authorization")
+  )
+    return null;
+  const approval = await readCookie<{ next: string; expires: number }>(
+    uniqueCookie(request, HANDOFF_COOKIE),
+    handoffSecret(env, token),
+  );
+  const next = checkedReturn(approval?.next);
+  return next && approval ? { next, expires: approval.expires } : null;
+}
 const LEGACY_CLEAR = `${LEGACY_SESSION_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 const LOGIN_CLEAR = `${LOGIN_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 function sessionCookieHeader(url: URL, value: string, maxAge: number): string {
@@ -223,6 +256,13 @@ export class SignIns {
   }
   revoked(session: string) {
     return Boolean(this.row(`revoked:${session}`));
+  }
+  claimHandoff(session: string, expires: number) {
+    const key = `handoff:${session}`;
+    if (expires <= Date.now() || this.revoked(session) || this.row(key))
+      return false;
+    this.put(key, "", expires);
+    return true;
   }
   revoke(session: string, expires: number) {
     this.forget(session);
@@ -512,6 +552,7 @@ export async function managedServers(
   session: Pick<SignedIn, "id" | "key">,
   env: Env,
   includeMembers?: boolean,
+  onMember?: (guildId: string, name: string) => void,
 ): Promise<ServerList | null>;
 export async function managedServers(
   session: { id: string },
@@ -522,6 +563,7 @@ export async function managedServers(
   session: { id: string; key?: string },
   env: Env,
   includeMembers = false,
+  onMember?: (guildId: string, name: string) => void,
 ): Promise<ServerList | null> {
   const scope = includeMembers ? "members" : "operators";
   if (session.key) {
@@ -552,6 +594,8 @@ export async function managedServers(
       installed.slice(offset, offset + 4).map(async (guild) => {
         const actor = await guildActor(session, guild.id, env);
         if (!actor) return null;
+        // Only a live membership may identify a sweater. Never use a cached listing.
+        onMember?.(guild.id, actor.name);
         const server = {
           id: guild.id,
           name: guild.name,
@@ -832,6 +876,17 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     });
     startSession(headers, url, signed);
     headers.append("Set-Cookie", LOGIN_CLEAR);
+    if (browserNavigation(request)) {
+      const approval = await signCookie(
+        { next: safeReturnPath(login.next), expires: Date.now() + 30_000 },
+        handoffSecret(env, signed),
+      );
+      headers.set("Location", HANDOFF_PATH);
+      headers.append(
+        "Set-Cookie",
+        `${HANDOFF_COOKIE}=${approval}; Path=/; Max-Age=30; Secure; HttpOnly; SameSite=Lax`,
+      );
+    }
     return new Response(null, { status: 302, headers });
   } catch {
     return withoutLogin(
