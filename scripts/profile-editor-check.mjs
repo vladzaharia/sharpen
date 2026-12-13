@@ -143,7 +143,20 @@ export async function checkProfileEditors({
       assert.equal(body.preferredHollow, undefined);
     }
     assert.equal(requests.length, 0);
-    await identity.getByText("0", { exact: true }).waitFor();
+    const jersey = identity.getByRole("img", { name: "Jersey 0", exact: true });
+    await jersey.waitFor();
+    assert.equal(await jersey.textContent(), "0");
+    const offset = await jersey.evaluate((disc) => {
+      const range = document.createRange();
+      range.selectNodeContents(disc);
+      const digit = range.getBoundingClientRect();
+      const badge = disc.getBoundingClientRect();
+      return (digit.left + digit.right - badge.left - badge.right) / 2;
+    });
+    assert.ok(
+      Math.abs(offset) < 1,
+      "A single digit stays centered on the jersey",
+    );
     await screenshot("profile-operator");
     await work.click();
     const sharpening = page.getByRole("dialog", {

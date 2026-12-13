@@ -137,7 +137,7 @@ function PersonLine({ data, self }: Pick<View, "data" | "self">) {
         <div className="staff-affiliation">
           {!self && number && <JerseyDisc number={number} size={32} />}
           {team && (
-            <span>
+            <span className="staff-club">
               {linked && (
                 <Crest
                   team={{
