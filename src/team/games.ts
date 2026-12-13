@@ -709,6 +709,17 @@ const penaltyPeople = (sql: Sql, games: string[]) =>
     ? [...new Set(games.flatMap((id) => gamePeople(sql, id)))].sort()
     : [];
 
+/** A posted Captain or Alternate card protects a game just like its player card.
+ * The delete transaction checks again even when the editor showed Delete. */
+const hasGamePost = (sql: Sql, id: string) =>
+  sql
+    .exec(
+      "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2) LIMIT 1",
+      `game:${id}:`,
+      `ca:${id}:`,
+    )
+    .toArray().length > 0;
+
 /**
  * Only a manual game with nothing posted is deleted (design 7.4). Its planned
  * post rows and pending notices are retired in the same transaction, so no post
@@ -719,14 +730,7 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
   allow(who, game.team_id);
   if (game.source !== "manual")
     throw new InputError("A league game can only be cancelled.");
-  const posted = sql
-    .exec(
-      "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2)",
-      `game:${id}:`,
-      `ca:${id}:`,
-    )
-    .toArray();
-  if (posted.length)
+  if (hasGamePost(sql, id))
     throw new InputError("Posted games can only be cancelled.");
   stopUnposted(sql, id);
   sql.exec(
@@ -1021,12 +1025,6 @@ export function readGame(
           )
           .toArray()[0]?.label_color ?? null)
       : null;
-  const posted = sql
-    .exec(
-      "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND substr(id, 1, length(?1)) = ?1",
-      `game:${id}:`,
-    )
-    .toArray().length;
   const now = Math.floor(Date.now() / 1000);
   const deleted = season?.removed_at != null;
   const posts = time ? gamePosts(sql, game, time) : [];
@@ -1081,7 +1079,7 @@ export function readGame(
     /** Check again was pressed today: it asks for nothing more until tomorrow. */
     checkedToday: checkedToday(sql, id),
     /** A manual game with nothing posted can be deleted. */
-    deletable: game.source === "manual" && !posted,
+    deletable: game.source === "manual" && !hasGamePost(sql, id),
     changes: sql
       .exec(
         "SELECT at, source, field, before, after, actor_id FROM game_changes WHERE game_id = ? ORDER BY id",
