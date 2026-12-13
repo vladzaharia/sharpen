@@ -7,7 +7,6 @@ import {
 } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, CircleUserRound } from "lucide-react";
 import {
-  type ComponentProps,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -16,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Frame, FrameHeader } from "../../packages/ui/src";
 import { MY_PROFILE } from "../../src/copy";
 import {
   APP_NAMES,
@@ -23,7 +23,7 @@ import {
   interfaceMarkPath,
 } from "../../src/core/app-names";
 import { activeTeamColor, type TeamColor } from "../../src/core/theme";
-import { Crest, clubCrest, JerseyDisc, useActiveRule } from "../brand";
+import { Crest, clubCrest, JerseyDisc } from "../brand";
 import { appHref, appsQuery, embedded, type Server } from "../client";
 import { useOwnProfilePath } from "../own-profile";
 import { accessLost } from "../query-client";
@@ -72,56 +72,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-// A header can also have navigation while a screen has its own action dock.
-// One hidden bar or side rail must never reset the other bar's clearance.
-const bottomBars = new Set<HTMLElement>();
-function measureBottomBars() {
-  let height = 0;
-  for (const bar of bottomBars) {
-    const style = getComputedStyle(bar);
-    if (
-      (style.position === "fixed" || style.position === "absolute") &&
-      style.bottom === "0px" &&
-      style.visibility === "visible" &&
-      !style.flexDirection.startsWith("column")
-    )
-      height = Math.max(height, bar.offsetHeight);
-  }
-  const root = document.documentElement.style;
-  if (height) root.setProperty("--app-nav-clearance", `${height}px`);
-  else root.removeProperty("--app-nav-clearance");
-}
-
-function observeBottomBar(bar: HTMLElement | null) {
-  if (!bar) return;
-  bottomBars.add(bar);
-  const observer = new ResizeObserver(measureBottomBars);
-  observer.observe(bar, { box: "border-box" });
-  measureBottomBars();
-  return () => {
-    observer.disconnect();
-    bottomBars.delete(bar);
-    measureBottomBars();
-  };
-}
-
-/** One set of links, in the header when it fits and at the foot on smaller screens. */
-export function AppNav({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  const nav = useRef<HTMLElement>(null);
-  useLayoutEffect(() => observeBottomBar(nav.current), []);
-  useActiveRule(nav, "page");
-  return (
-    <nav className="app-nav" aria-label={label} ref={nav}>
-      {children}
-    </nav>
-  );
-}
+export { AppNav, FramePage as AppPage } from "../../packages/ui/src";
 
 /** Put inside a context button or link when the user can change the selection. */
 export function HeaderTeamLabel({
@@ -476,10 +427,7 @@ export function AppHeader({
   const title = team?.name ?? (teams && teams.length > 1 ? "Home" : fallback);
   const Heading = utility ? "span" : "h1";
   return (
-    <header
-      className={utility ? "app-header utility" : "app-header"}
-      data-tour-clear
-    >
+    <FrameHeader className={utility ? "utility" : undefined} data-tour-clear>
       {back && (
         <Link
           className="button button--quiet icon-button"
@@ -522,19 +470,7 @@ export function AppHeader({
       {children}
       {app === "launcher" && <ThemeButton theme={theme} />}
       {identity && <div className="app-identity">{identity}</div>}
-    </header>
-  );
-}
-
-/** The page scrolls between the header and navigation. Use .app-content inside for inset sections. */
-export function AppPage({ className = "", ...props }: ComponentProps<"div">) {
-  return (
-    <div
-      id="app-content"
-      tabIndex={-1}
-      {...props}
-      className={`app-page app-page--flow ${className}`}
-    />
+    </FrameHeader>
   );
 }
 
@@ -572,19 +508,17 @@ export function AppShell({
 }) {
   const { guild } = useWorkspace();
   return (
-    <main className="app" id="main" data-app={app} aria-label={label}>
-      {app !== "launcher" && (
-        <a className="skip-link" href="#app-content">
-          Skip to content
-        </a>
-      )}
-      {header ?? (app !== "launcher" && <AppHeader app={app} title={title} />)}
+    <Frame
+      id="main"
+      data-app={app}
+      label={label}
+      skipTo={app === "launcher" ? null : "app-content"}
+      header={
+        header ?? (app !== "launcher" && <AppHeader app={app} title={title} />)
+      }
+      dock={dock}
+    >
       {children}
-      {dock && (
-        <div className="app-dock" ref={observeBottomBar}>
-          {dock}
-        </div>
-      )}
       {options && (
         <Sheet
           title={options.title}
@@ -599,6 +533,6 @@ export function AppShell({
           <MyAppsLink guild={guild} />
         </Sheet>
       )}
-    </main>
+    </Frame>
   );
 }

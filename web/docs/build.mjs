@@ -2,18 +2,29 @@
 // pages/ is an HTML fragment with a head block; the sidebar, previous and next
 // links and "On this page" come from those head blocks, so a page is one file.
 // The Worker fills {{install}} per request and serves each page with a policy
-// that admits the one inline style and the one inline script by hash.
+// admitting only the exact styles and scripts used by that page.
 import { createHash } from "node:crypto";
 import {
   existsSync,
-  mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, dirname, join, relative } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build, transformSync } from "esbuild";
+import postcss from "postcss";
+import { resources as uiResources } from "../../packages/ui/llms.mjs";
+import { buildUi } from "../../scripts/build-ui.mjs";
+import {
+  APP_NAMES,
+  APP_THEME,
+  interfaceMarkPath,
+} from "../../src/core/app-names.ts";
 import { publicUrl } from "../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { emojiDefs } from "../site/emoji.mjs";
@@ -24,6 +35,7 @@ import {
   rinkStyles,
   scenes,
 } from "../site/scenes.mjs";
+import { buildDevelopment } from "./development/build.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(DIR, "../..");
@@ -37,12 +49,21 @@ const GROUPS = [
   ["admin", "Administration"],
   ["captain", "Captains and Alternates"],
   ["player", "Players"],
+  ["sharpeners", "Sharpeners"],
   ["reference", "Reference"],
+  ["development", "Development"],
 ];
 const GROUP_NAMES = new Map(GROUPS);
 const FIELDS = ["title", "description", "group", "order"];
 /** The pages outside /docs that a guide may link to. */
-const SITE_ROUTES = new Set(["/", "/terms", "/privacy", "/signin", "/bot"]);
+const SITE_ROUTES = new Set([
+  "/",
+  "/terms",
+  "/privacy",
+  "/signin",
+  "/bot",
+  "/icon.svg",
+]);
 const fail = (file, message) => {
   throw new Error(`${relative(ROOT, file)}: ${message}`);
 };
@@ -106,10 +127,51 @@ function readPage(file) {
   };
 }
 
-const pages = walk(PAGES).map(readPage);
+// The renderer resolves the package unpacked from the very archive readers download.
+// Each build imports a private, short-lived module, including during parallel previews.
+const ui = await buildUi();
+const generated = join(ROOT, "web/generated");
+const stage = mkdtempSync(join(generated, ".guide-"));
+async function renderer() {
+  const outfile = join(stage, "frame.mjs");
+  try {
+    await build({
+      entryPoints: [join(DIR, "frame.tsx")],
+      outfile,
+      bundle: true,
+      alias: { "@sharpen/ui": ui.directory },
+      platform: "node",
+      format: "esm",
+      packages: "external",
+    });
+    return await import(pathToFileURL(outfile));
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
+}
+const { directory, frame, symbols } = await renderer();
+const { pages: examples, files } = await buildDevelopment(ui);
+const archiveBytes = readFileSync(ui.archive);
+const archive = {
+  path: uiResources.archive,
+  name: basename(ui.archive),
+  digest: createHash("sha256").update(archiveBytes).digest("base64"),
+  content: archiveBytes.toString("base64"),
+};
+const resources = new Set([archive.path, ...Object.keys(files)]);
+const pages = [
+  ...walk(PAGES).map(readPage),
+  ...examples.map((page) => ({
+    ...page,
+    file: join(DIR, "development/build.mjs"),
+    group: "development",
+    scene: "",
+  })),
+];
 const byPath = new Map();
 for (const page of pages) {
-  if (byPath.has(page.path)) fail(page.file, `two pages at ${page.path}`);
+  if (byPath.has(page.path) || resources.has(page.path))
+    fail(page.file, `two pages at ${page.path}`);
   byPath.set(page.path, page);
 }
 if (!byPath.has("/docs"))
@@ -128,6 +190,19 @@ const groups = GROUPS.map(([key, name]) => ({
 })).filter((g) => g.pages.length);
 /** Reading order for previous and next: the home, then each guide in sidebar order. */
 const sequence = [byPath.get("/docs"), ...groups.flatMap((g) => g.pages)];
+// The two source documents are direct links, outside the article sequence and sitemap.
+const navigation = groups.map((group) =>
+  group.key !== "development"
+    ? group
+    : {
+        ...group,
+        pages: [
+          ...group.pages,
+          { path: uiResources.instructions, title: "AGENTS.md" },
+          { path: uiResources.index, title: "llms.txt" },
+        ],
+      },
+);
 
 const esc = (s) =>
   s
@@ -137,19 +212,6 @@ const esc = (s) =>
     .replaceAll('"', "&quot;");
 const icon = (name, cls = "ic") =>
   `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-${name}"/></svg>`;
-
-function sidebar(current) {
-  const link = (p, label = p.title) => {
-    const on = p.path === current.path;
-    return `<a class="edge-link${on ? " on" : ""}" href="${p.path}"${on ? ' aria-current="page"' : ""}>${on ? '<span class="blade" aria-hidden="true"></span>' : ""}${esc(label)}</a>`;
-  };
-  return `<ul class="toc-home"><li>${link(byPath.get("/docs"), "Guides")}</li></ul>${groups
-    .map(
-      (g) =>
-        `<p class="grp">${esc(g.name)}</p><ul>${g.pages.map((p) => `<li>${link(p)}</li>`).join("")}</ul>`,
-    )
-    .join("")}`;
-}
 
 function pager(page) {
   const at = sequence.indexOf(page);
@@ -205,28 +267,6 @@ function expandEmoji(file, html) {
   return { html, used };
 }
 
-/* ---------- Brand mark ---------- */
-
-const MARK = join(ROOT, "assets/brand/four-reverse.svg");
-const markPaths = [
-  ...readFileSync(MARK, "utf8").matchAll(
-    /<path d="([^"]+)"[^>]*fill="([^"]+)"/g,
-  ),
-];
-if (markPaths.length !== 2) throw new Error("Brand mark must have two paths");
-const bars = [
-  ...markPaths[0][1]
-    .split("Z")
-    .filter(Boolean)
-    .map((d) => [`${d}Z`, "currentColor"]),
-  [markPaths[1][1], markPaths[1][2]],
-]
-  .map(
-    ([d, fill], i) =>
-      `<path class="bar bar-${i + 1}" d="${d}" fill="${fill}"/>`,
-  )
-  .join("");
-
 /* ---------- Images ---------- */
 
 /** Reads the pixel size of a WebP or PNG, so every screenshot reserves its box. */
@@ -260,23 +300,17 @@ const slug = (text) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-/** Splits a heading's words so they can land one after another; only plain-text headings. */
-const words = (text, cls) =>
-  text
-    .trim()
-    .split(/\s+/)
-    .map((w, i) => `<span class="${cls}" style="--i:${i}">${w}</span>`)
-    .join(" ");
-
-const PUCK =
-  '<svg class="puck" viewBox="0 0 30 17" aria-hidden="true" focusable="false"><path d="M1 4.6v7.2c0 2.9 6.3 5.2 14 5.2s14-2.3 14-5.2V4.6z" fill="#2C353F"/><path d="M3.5 7.2v6.2M5.5 7.9v6.6M7.5 8.4v6.8M9.5 8.8v6.9M11.5 9v7M13.5 9.2v7M15.5 9.2v7M17.5 9.1v7M19.5 8.9v7M21.5 8.5v6.9M23.5 8v6.7M25.5 7.4v6.4M27.3 6.6v5.8" stroke="#46515C" stroke-width=".9"/><path d="M1 11.8c0 2.9 6.3 5.2 14 5.2s14-2.3 14-5.2" fill="none" stroke="#0F161C" stroke-width="1.6" opacity=".55"/><ellipse cx="15" cy="4.6" rx="14" ry="4.1" fill="#46515C"/><path d="M1 4.6c0 2.3 6.3 4.1 14 4.1s14-1.8 14-4.1" fill="none" stroke="#8E9AA5" stroke-width=".9"/></svg>';
-
 function blocks(page, html) {
   const { file } = page;
+  // Only answer demos respond to input. Illustrated controls are part of the picture.
+  html = html.replace(
+    /<button\b(?![^>]*data-answer=)[^>]*class="(btn [^"]*|btn)"[^>]*>([\s\S]*?)<\/button>/g,
+    '<span class="$1">$2</span>',
+  );
   if (/<h1[\s>]/.test(html))
     fail(file, "the h1 comes from the title field; use h2 and h3 in the body");
 
-  // Headings: an id for "On this page" and links, and words that land in turn.
+  // A link target for every heading, focusable when reached by keyboard.
   const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
   const toc = [];
   html = html.replace(/<h2([^>]*)>([\s\S]*?)<\/h2>/g, (_, attrs, inner) => {
@@ -289,30 +323,30 @@ function blocks(page, html) {
       attrs += ` id="${id}"`;
     }
     toc.push([id, inner.replace(/<[^>]+>/g, "").trim()]);
-    const text = /</.test(inner) ? inner : words(inner, "hw");
-    return `<h2${attrs} data-once>${text}</h2>`;
+    return `<h2${attrs} tabindex="-1">${inner}</h2>`;
   });
 
   // Subheadings: an id each so pages can link to them, unique on the page.
-  html = html.replace(/<h3([^>]*)>([\s\S]*?)<\/h3>/g, (whole, attrs, inner) => {
-    if (/\sid="/.test(attrs)) return whole;
+  html = html.replace(/<h3([^>]*)>([\s\S]*?)<\/h3>/g, (_, attrs, inner) => {
+    if (/\sid="/.test(attrs)) return `<h3${attrs} tabindex="-1">${inner}</h3>`;
     const base = slug(inner);
     if (!base) fail(file, `a heading needs words: ${inner}`);
     let id = base;
     for (let n = 2; ids.has(id); n += 1) id = `${base}-${n}`;
     ids.add(id);
-    return `<h3${attrs} id="${id}">${inner}</h3>`;
+    return `<h3${attrs} id="${id}" tabindex="-1">${inner}</h3>`;
   });
 
-  // Steps: numerals lit by a puck passed down the list.
+  html = html.replace(/<button(?=[^>]*data-answer=)/g, "<button disabled");
+  // Keep a semantic list with one visible step number per item.
   html = html.replace(/<ol class="steps">([\s\S]*?)<\/ol>/g, (_, items) => {
     let n = 0;
     const lis = items.replace(/<li>([\s\S]*?)<\/li>/g, (__, inner) => {
       n += 1;
-      return `<li><span class="num" data-n="${n}" aria-hidden="true">${n}</span><div class="sc">${inner.trim()}</div></li>`;
+      return `<li><span class="num" aria-hidden="true">${n}</span><div class="sc">${inner.trim()}</div></li>`;
     });
     if (!n) fail(file, "a steps list has no <li> items");
-    return `<div class="track" data-once><ol class="steps">${lis}</ol>${PUCK}</div>`;
+    return `<ol class="steps" role="list">${lis}</ol>`;
   });
 
   // Callouts: a lucide icon and a word for screen readers.
@@ -326,10 +360,10 @@ function blocks(page, html) {
   html = html.replace(
     /<code>([^<]+)<\/code>/g,
     (_, value) =>
-      `<span class="code"><code>${value}</code><button type="button" class="cp" aria-label="Copy ${esc(value).replaceAll('"', "&quot;")}">${icon("copy", "ic c1")}${icon("check", "ic c2")}</button></span>`,
+      `<span class="code"><code>${value}</code><button type="button" class="cp button button--quiet icon-button" aria-label="Copy ${esc(value).replaceAll('"', "&quot;")}">${icon("copy", "ic c1")}${icon("check", "ic c2")}</button></span>`,
   );
 
-  // Tables scroll on their own at phone width.
+  // Tables stack into labelled rows on small screens.
   html = html.replace(/<table>([\s\S]*?)<\/table>/g, (_, inner) => {
     const caption = /<caption>([\s\S]*?)<\/caption>/.exec(inner)?.[1];
     if (!caption) fail(file, "a table needs a <caption>");
@@ -337,19 +371,22 @@ function blocks(page, html) {
     const heads = [...inner.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) =>
       esc(m[1].replace(/<[^>]+>/g, "").trim()).replaceAll('"', "&quot;"),
     );
-    const cells = inner.replace(
-      /<tr>(?:(?!<\/tr>)[\s\S])*?<td[\s>][\s\S]*?<\/tr>/g,
-      (row) => {
+    const cells = inner
+      .replaceAll("<th>", '<th scope="col">')
+      .replace(/<tr>(?:(?!<\/tr>)[\s\S])*?<td[\s>][\s\S]*?<\/tr>/g, (row) => {
         let i = 0;
         return row.replace(
           /<td>/g,
           () => `<td data-label="${heads[i++] ?? ""}">`,
         );
-      },
-    );
+      });
     return `<div class="tbl" role="region" tabindex="0" aria-label="${esc(caption.replace(/<[^>]+>/g, ""))}"><table>${cells}</table></div>`;
   });
 
+  html = html.replace(/\{\{mark:(\w+)\}\}/g, (_, app) => {
+    if (!Object.hasOwn(APP_NAMES, app)) fail(file, `unknown app "${app}"`);
+    return interfaceMarkPath(app, "snow");
+  });
   // Screenshots: the file exists, has alt text and reserves its box.
   html = html.replace(/<img\b([^>]*)>/g, (_, attrs) => {
     const src = /\ssrc="([^"]+)"/.exec(attrs)?.[1];
@@ -375,16 +412,6 @@ function blocks(page, html) {
     (_, rest, w, h) =>
       `<figure class="shot${rest}" style="--r:${(w / h).toFixed(4)}">`,
   );
-  // Figures arrive once: screenshots rise, Discord messages tick in.
-  html = html
-    .replace(
-      /<figure class="shot([^"]*)"([^>]*)>/g,
-      '<figure class="shot$1"$2 data-once data-enter="rise">',
-    )
-    .replace(
-      /<figure class="dc( [^"]*)?"([^>]*)>/g,
-      '<figure class="dc$1"$2 data-once data-enter="tick">',
-    );
   // A screenshot opens full size: a link to the file, and a lightbox with JavaScript.
   html = html.replace(/<figure class="shot[\s\S]*?<\/figure>/g, (figure) =>
     figure.replace(
@@ -411,92 +438,142 @@ function sceneHtml(file, name) {
   return renderScene(scene, "current");
 }
 
-function doors() {
-  const landings = groups
-    .map((g) => byPath.get(`/docs/${g.key}`))
-    .filter(Boolean);
-  if (!landings.length) return "";
-  return `<ul class="doors">${landings
-    .map(
-      (p) =>
-        `<li><a href="${p.path}"><span class="dt">${esc(p.title)}</span>${icon("right")}</a></li>`,
-    )
-    .join("")}</ul>`;
-}
-
 /* ---------- Pages ---------- */
 
 const template = readFileSync(join(DIR, "layout.html"), "utf8");
-const style = readFileSync(join(DIR, "docs.css"), "utf8").trim();
-const script = readFileSync(join(DIR, "docs.js"), "utf8").trim();
+const css = readFileSync(join(DIR, "docs.css"), "utf8");
+const discord = readFileSync(join(DIR, "discord.css"), "utf8");
+const script = readFileSync(join(DIR, "docs.js"), "utf8");
+const styles = ui.css.replaceAll("./fonts/", "/fonts/");
+// Static articles use the package's tokens, base rules, header and controls.
+// Drop unattached rules for overlays, selections, toasts and other live controls.
+const articleStyles = postcss.parse(styles);
+articleStyles.walkAtRules("layer", (layer) => {
+  if (!["components", "features"].includes(layer.params)) return;
+  layer.walkRules((rule) => {
+    if (!/\.(button|icon-button|panel|app-header)\b/.test(rule.selector))
+      rule.remove();
+  });
+});
+// Only shared illustrations retain the homepage palette and faces.
+const site = readFileSync(join(DIR, "../site/page.html"), "utf8");
+const artwork = [
+  ...site.match(/@font-face\{[^}]+\}/g),
+  readFileSync(join(DIR, "../site/palette.css"), "utf8").replace(
+    ":root",
+    ".scene",
+  ),
+  /:root\s*\{[^}]+\}/.exec(site)[0].replace(":root", ".scene"),
+].join("\n");
+const compact = (code, loader) =>
+  transformSync(code, { loader, minify: true, target: "es2022" }).code;
 const hash = (body) =>
   `'sha256-${createHash("sha256").update(body).digest("base64")}'`;
 
-// A page stays small enough to load quickly on a phone at the rink. The kit
-// is no guide: it holds every scene and block, so it gets more room.
+function exampleScript(page) {
+  if (!page.script) return "";
+  const { src, integrity } = page.script;
+  if (
+    page.group !== "development" ||
+    !/^\/assets\/[a-z0-9-]+-[a-f0-9]{8}\.js$/.test(src) ||
+    integrity !==
+      `sha384-${createHash("sha384")
+        .update(readFileSync(join(PUBLIC, src)))
+        .digest("base64")}`
+  )
+    fail(page.file, "invalid example bundle or integrity hash");
+  return `<script defer src="${src}" integrity="${integrity}"></script>`;
+}
+
+// A regular article and an interactive example have the same size limit.
 const MAX_PAGE = 160_000;
 const MAX_KIT = 200_000;
 const built = {};
 const index = [];
+const csp = {};
 for (const page of pages) {
-  const { html: withEmoji, used } = expandEmoji(
-    page.file,
-    page.body.replace("{{doors}}", doors),
-  );
-  const { html: block, toc } = blocks(page, withEmoji);
+  const dev = page.group === "development",
+    home = page.group === "home";
   const shown = new Set();
+  const { html: withEmoji, used } = dev
+    ? { html: page.body, used: new Set() }
+    : expandEmoji(page.file, page.body);
   function draw(name) {
     shown.add(name);
     const drawing = expandEmoji(page.file, sceneHtml(page.file, name));
     for (const emoji of drawing.used) used.add(emoji);
     return drawing.html;
   }
-  // Keep times together in guide prose. Insert the finished artwork afterwards.
-  const body = block
-    .replace(
-      />([^<]*)</g,
-      (_, t) => `>${t.replace(/(\d:\d\d) (AM|PM)\b/g, "$1\u00a0$2")}<`,
-    )
-    .replace(/\{\{scene:([a-z-]+)\}\}/g, (_, name) => draw(name));
-  const drawing = page.scene ? draw(page.scene) : "";
-  const hero = `<header class="hero${drawing ? " has-scene" : ""}"><div class="hero-text"><h1>${words(esc(page.title), "w")}</h1></div>${drawing}</header>`;
-  const onPage = toc.length
-    ? `<nav class="toc" aria-label="On this page"><p class="grp">On this page</p><ul>${toc.map(([id, text]) => `<li><a href="#${id}">${text}</a></li>`).join("")}</ul></nav>`
-    : "";
+  // Keep example source and server-rendered React untouched. Only extract the headings.
+  let body, toc;
+  if (dev) {
+    body = page.body;
+    toc = [
+      ...body.matchAll(/<h2\b[^>]*\sid="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g),
+    ].map(([, id, text]) => [id, text.replace(/<[^>]+>/g, "").trim()]);
+  } else if (home) {
+    body = page.body.replace("{{directory}}", () => directory(navigation));
+    toc = [];
+  } else {
+    const block = blocks(page, withEmoji);
+    toc = block.toc;
+    const text = block.html
+      .replace(
+        />([^<]*)</g,
+        (_, t) => `>${t.replace(/(\d:\d\d) (AM|PM)\b/g, "$1\u00a0$2")}<`,
+      )
+      .replace(/\{\{scene:([a-z-]+)\}\}/g, (_, name) => draw(name));
+    body = `${page.scene ? draw(page.scene) : ""}<div class="prose">${text}</div>`;
+  }
   const hasRinkScene = [...shown].some((name) => name !== "bench");
+  const pagerHtml = home ? "" : pager(page);
+  const shell = frame({
+    page,
+    groups: navigation,
+    toc,
+    hasShots: !dev && body.includes('class="zoom"'),
+  })
+    .replace("{{slot:body}}", () => body)
+    .replace("{{slot:pager}}", () => pagerHtml);
   const fill = {
-    title:
-      page.path === "/docs"
-        ? "Sharpen guides"
-        : `${esc(page.title)}: Sharpen guides`,
+    title: home ? "Sharpen guides" : `${esc(page.title)} | Sharpen guides`,
     description: esc(page.description),
     canonical: publicUrl(page.path, CANONICAL_ORIGIN),
+    theme: APP_THEME,
+    shareImage: publicUrl("/brand/sharpen-og.png", CANONICAL_ORIGIN),
+    alternate: page.markdown
+      ? `<link rel="alternate" type="text/markdown" href="${esc(page.markdown)}">`
+      : "",
     robots:
       page.group === "none" ? '<meta name="robots" content="noindex">\n' : "",
-    style: [
-      style,
-      shown.has("bench") && benchStyles,
-      hasRinkScene && rinkStyles,
-    ]
-      .filter(Boolean)
-      .join("\n"),
-    script: hasRinkScene
-      ? `${script}
-document.addEventListener("DOMContentLoaded", () => {
-${playback}
-});`
-      : script,
-    mark: bars,
-    guides: page.path === "/docs" ? ' aria-current="page"' : "",
-    sidebar: sidebar(page),
-    hero,
-    body,
-    pager: pager(page),
-    toc: onPage,
+    style: compact(
+      [
+        dev ? styles : articleStyles.toString(),
+        css,
+        body.includes('class="dc') && discord,
+        shown.size && artwork,
+        shown.has("bench") && benchStyles,
+        hasRinkScene && rinkStyles,
+        page.css,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      "css",
+    ),
+    script: compact(
+      hasRinkScene
+        ? `${script}\ndocument.addEventListener("DOMContentLoaded",()=>{\n${playback}\n});`
+        : script,
+      "js",
+    ),
+    symbols: symbols(body + pagerHtml),
+    frame: shell,
+    examples: exampleScript(page),
     emoji: emojiDefs(used, emojiSource),
   };
   const html = template.replace(/\{\{slot:(\w+)\}\}/g, (_, key) => {
-    if (!(key in fill)) throw new Error(`layout.html: unknown slot ${key}`);
+    if (!Object.hasOwn(fill, key))
+      throw new Error(`layout.html: unknown slot ${key}`);
     return fill[key];
   });
   // The Worker fills these two public links per request.
@@ -516,6 +593,24 @@ ${playback}
       page.file,
       `the built page is ${Buffer.byteLength(html)} bytes; the limit is ${limit}`,
     );
+  // An interactive page may add precisely the bundle verified above, by hash.
+  for (const tag of ["script", "style"]) {
+    const bodies = [
+      ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
+    ];
+    const count = (html.match(new RegExp(`<${tag}[\\s>]`, "g")) ?? []).length;
+    if (
+      bodies.length !== 1 ||
+      count !== (tag === "script" && page.script ? 2 : 1) ||
+      bodies[0][1] !== fill[tag]
+    )
+      fail(page.file, `unexpected ${tag} block`);
+  }
+  csp[page.path] = {
+    style: hash(fill.style),
+    script: hash(fill.script),
+    ...(page.script ? { bundle: `'${page.script.integrity}'` } : {}),
+  };
   built[page.path] = html;
   if (page.group !== "none") index.push(page.path);
 }
@@ -541,6 +636,7 @@ for (const page of pages) {
     // A screenshot's own file was checked when its image was.
     if (path.startsWith("/docs/img/") && existsSync(join(PUBLIC, path)))
       continue;
+    if (!fragment && resources.has(target)) continue;
     const to = built[target];
     if (to === undefined) fail(page.file, `dead link ${href}`);
     if (fragment && !idsOf(to).has(fragment))
@@ -548,31 +644,11 @@ for (const page of pages) {
   }
 }
 
-// Each page's policy admits exactly its own one style and one script, by hash.
-const csp = {};
-for (const [path, html] of Object.entries(built)) {
-  csp[path] = {};
-  for (const tag of ["script", "style"]) {
-    const bodies = [
-      ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
-    ].map((m) => m[1]);
-    if (
-      bodies.length !== 1 ||
-      (html.match(new RegExp(`<${tag}[\\s>]`, "g")) ?? []).length !== 1
-    )
-      throw new Error(`${path}: expected exactly one bare <${tag}> block`);
-    if (bodies[0].includes("{{install}}"))
-      throw new Error(`${path}: {{install}} inside a ${tag} block`);
-    csp[path][tag] = hash(bodies[0]);
-  }
+// Readers of the generated file never see a partial build.
+const output = join(generated, "docs.json");
+const manifest = JSON.stringify({ pages: built, index, csp, files, archive });
+if (!existsSync(output) || readFileSync(output, "utf8") !== manifest) {
+  const temporary = `${output}.${process.pid}.tmp`;
+  writeFileSync(temporary, manifest);
+  renameSync(temporary, output);
 }
-
-mkdirSync(join(DIR, "../generated"), { recursive: true });
-writeFileSync(
-  join(DIR, "../generated/docs.json"),
-  JSON.stringify({
-    pages: built,
-    index,
-    csp,
-  }),
-);

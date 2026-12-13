@@ -1,93 +1,217 @@
 (() => {
   const root = document.documentElement;
-  root.dataset.motion = matchMedia("(prefers-reduced-motion: reduce)").matches
-    ? "off"
-    : "on";
-  // The mark's bars slide in on the first guide of a visit, not on every page after it.
-  try {
-    if (sessionStorage.getItem("docs-seen")) root.dataset.back = "";
-    else sessionStorage.setItem("docs-seen", "1");
-  } catch {}
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const motion = () => {
+    root.dataset.motion = reduced.matches ? "off" : "on";
+  };
+  motion();
+  reduced.addEventListener("change", motion);
 
-  const main = () => {
-    const all = (selector, from = document) => [
-      ...from.querySelectorAll(selector),
-    ];
-    const io = "IntersectionObserver" in window;
-    const motion = root.dataset.motion === "on";
-
-    /* ---------- Guides sheet on phone and tablet ---------- */
-    const drawer = document.getElementById("drawer");
-    const opener = document.querySelector(".open");
-    if (drawer && opener) {
-      opener.addEventListener("click", () => {
-        drawer.showModal();
-        opener.setAttribute("aria-expanded", "true");
-      });
-      drawer.addEventListener("close", () =>
-        opener.setAttribute("aria-expanded", "false"),
+  function navigation() {
+    const side = document.getElementById("drawer");
+    const search = side.querySelector("input");
+    const status = side.querySelector('[role="status"]');
+    const empty = side.querySelector(".no-guides");
+    const groups = [...side.querySelectorAll("[data-name]")];
+    for (const button of side.querySelectorAll("h2 button")) {
+      button.addEventListener("click", () =>
+        button.setAttribute(
+          "aria-expanded",
+          button.getAttribute("aria-expanded") !== "true",
+        ),
       );
-      drawer
-        .querySelector(".x")
-        .addEventListener("click", () => drawer.close());
-      // A tap on the dimmed page beside the sheet closes it.
-      drawer.addEventListener("click", (event) => {
-        if (event.target === drawer) drawer.close();
-      });
-      for (const a of all("a", drawer))
-        a.addEventListener("click", () => drawer.close());
-      matchMedia("(min-width: 900px)").addEventListener("change", (event) => {
-        if (event.matches && drawer.open) drawer.close();
-      });
     }
-
-    /* ---------- The current guide is in view in a long sidebar ---------- */
-    const side = document.querySelector(".side");
-    const here = side?.querySelector("a.on");
-    if (side && here && side.scrollHeight > side.clientHeight) {
-      const top =
-        here.offsetTop + here.offsetHeight / 2 - side.clientHeight / 2;
-      side.scrollTop = Math.max(0, top);
-    }
-
-    /* ---------- Screenshots open full size ---------- */
-    const box = document.getElementById("lb");
-    if (box?.showModal) {
-      const big = box.querySelector("img");
-      for (const link of all(".zoom")) {
-        link.addEventListener("click", (event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey) return;
-          event.preventDefault();
-          const img = link.querySelector("img");
-          big.src = link.href;
-          big.alt = img.alt;
-          big.width = img.width;
-          big.height = img.height;
-          box.classList.toggle("phone", !!link.closest(".phone"));
-          box.showModal();
-        });
-      }
-      box.querySelector(".x").addEventListener("click", () => box.close());
-      // A tap anywhere closes it: the backdrop, the margin or the image.
-      box.addEventListener("click", (event) => {
-        if (!event.target.closest(".x")) box.close();
-      });
-    }
-
-    /* ---------- Copy buttons ---------- */
-    for (const button of all(".cp")) {
-      const label = button.getAttribute("aria-label");
-      let timer = 0;
-      button.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(
-            button.previousElementSibling.textContent,
-          );
-        } catch {
-          return;
+    const filter = () => {
+      const query = search.value.toLowerCase().trim();
+      let found = 0;
+      for (const group of groups) {
+        const matches = (link) =>
+          `${group.dataset.name} ${link.textContent}`
+            .toLowerCase()
+            .includes(query);
+        const button = group.querySelector("button");
+        if (!button) {
+          group.hidden = !matches(group);
+          if (!group.hidden) found++;
+          continue;
         }
-        button.classList.add("ok");
-        button.setAttribute("aria-label", "Copied");
+        const items = [...group.querySelectorAll("li")];
+        for (const item of items) {
+          item.hidden = !matches(item);
+          if (!item.hidden) found++;
+        }
+        group.hidden = items.every((item) => item.hidden);
+        if (query) {
+          button.dataset.expanded ??= button.getAttribute("aria-expanded");
+          button.setAttribute("aria-expanded", "true");
+        } else if (button.dataset.expanded) {
+          button.setAttribute("aria-expanded", button.dataset.expanded);
+          delete button.dataset.expanded;
+        }
+      }
+      empty.hidden = found !== 0;
+      status.textContent = query
+        ? `${found} ${found === 1 ? "guide" : "guides"}`
+        : "";
+      side.scrollTop = 0;
+    };
+    search.addEventListener("input", filter);
+    empty.querySelector("button").addEventListener("click", () => {
+      search.value = "";
+      filter();
+      search.focus();
+    });
+    root.dataset.guides = "";
+    if (search.value) filter();
+
+    if (!("popover" in HTMLElement.prototype)) return;
+    root.dataset.popovers = "";
+    // The same links stay inline at larger sizes. Only compact menus enter the top layer.
+    for (const trigger of document.querySelectorAll(
+      ".top button.open, .guide-heading button.jump",
+    )) {
+      const menu = document.getElementById(
+        trigger.getAttribute("popovertarget"),
+      );
+      if (!menu.showPopover) continue;
+      const isOpen = () => menu.matches(":popover-open");
+      const showCurrent = () => {
+        const current = menu.querySelector("[aria-current]");
+        if (!current || !menu.clientHeight) return;
+        const focused = current.getBoundingClientRect();
+        const view = menu.getBoundingClientRect();
+        if (focused.top < view.top || focused.bottom > view.bottom)
+          menu.scrollTop +=
+            focused.top - view.top - (view.height - focused.height) / 2;
+      };
+      const layout = () => {
+        if (trigger.getClientRects().length)
+          menu.setAttribute("popover", "auto");
+        else {
+          menu.removeAttribute("popover");
+          showCurrent();
+        }
+      };
+      layout();
+      new ResizeObserver(layout).observe(trigger);
+      menu.addEventListener("toggle", () => {
+        trigger.setAttribute("aria-expanded", isOpen());
+        if (isOpen()) showCurrent();
+      });
+      menu.addEventListener("click", (e) => {
+        if (
+          e.target.closest("a") &&
+          isOpen() &&
+          !e.metaKey &&
+          !e.ctrlKey &&
+          !e.shiftKey
+        )
+          menu.hidePopover();
+      });
+      menu.addEventListener("focusout", (e) => {
+        if (
+          e.relatedTarget &&
+          !menu.contains(e.relatedTarget) &&
+          e.relatedTarget !== trigger &&
+          isOpen()
+        )
+          menu.hidePopover();
+      });
+    }
+  }
+
+  function contents() {
+    const links = [...document.querySelectorAll(".toc li a")];
+    if (!links.length) return;
+    const heads = links.map((a) => document.getElementById(a.hash.slice(1)));
+    const native = CSS.supports("scroll-target-group: auto");
+    const sync = () => {
+      let at = -1;
+      if (native) at = links.findIndex((a) => a.matches(":target-current"));
+      if (at < 0)
+        heads.forEach((h, i) => {
+          if (h.getBoundingClientRect().top < innerHeight / 2) at = i;
+        });
+      links.forEach((a, i) => {
+        if (i === at) a.setAttribute("aria-current", "true");
+        else a.removeAttribute("aria-current");
+      });
+    };
+    if (!native && "IntersectionObserver" in window) {
+      const spy = new IntersectionObserver(sync, {
+        rootMargin: "-45% 0px -45% 0px",
+      });
+      for (const h of heads) spy.observe(h);
+    }
+    addEventListener("scrollend", sync);
+    addEventListener("hashchange", sync);
+    sync();
+  }
+
+  // Keep wide tables keyboard-scrollable. A stacked table needs no extra focus stop.
+  function tables() {
+    const observer = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const wrapper = target.parentElement;
+        if (wrapper.scrollWidth > wrapper.clientWidth) wrapper.tabIndex = 0;
+        else wrapper.removeAttribute("tabindex");
+      }
+    });
+    for (const table of document.querySelectorAll(".tbl table"))
+      observer.observe(table);
+  }
+
+  function viewer() {
+    const box = document.getElementById("lb");
+    if (!box?.showModal) return;
+    const big = box.querySelector("img");
+    const view = big.parentElement;
+    const zoom = box.querySelector(".magnify");
+    const magnify = (enlarged) => {
+      zoom.setAttribute("aria-pressed", enlarged);
+      view.tabIndex = enlarged ? 0 : -1;
+      view.scrollTo(0, 0);
+    };
+    zoom.addEventListener("click", () =>
+      magnify(zoom.getAttribute("aria-pressed") !== "true"),
+    );
+    for (const link of document.querySelectorAll(".shot .zoom")) {
+      link.addEventListener("click", (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+          return;
+        event.preventDefault();
+        const img = link.querySelector("img");
+        big.src = link.href;
+        big.alt = img.alt;
+        big.width = img.naturalWidth || img.width;
+        big.height = img.naturalHeight || img.height;
+        magnify(false);
+        box.showModal();
+      });
+    }
+    box.addEventListener("click", (event) => {
+      if (event.target === box || event.target === view) box.close();
+    });
+  }
+
+  function copy() {
+    for (const button of document.querySelectorAll(".prose .cp")) {
+      const label = button.getAttribute("aria-label");
+      let timer;
+      button.addEventListener("click", async () => {
+        const code = button.previousElementSibling;
+        try {
+          await navigator.clipboard.writeText(code.textContent);
+          button.classList.add("ok");
+          button.setAttribute("aria-label", "Copied");
+        } catch {
+          const range = new Range();
+          range.selectNodeContents(code);
+          const selection = getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          button.setAttribute("aria-label", "Copy failed. Text selected.");
+        }
         clearTimeout(timer);
         timer = setTimeout(() => {
           button.classList.remove("ok");
@@ -95,138 +219,49 @@
         }, 1600);
       });
     }
+  }
 
-    /* ---------- Drawn Discord answers work, as on the home page ---------- */
-    for (const figure of all("[data-answers]")) {
+  function examples() {
+    for (const figure of document.querySelectorAll(".dc[data-answers]")) {
       const box = figure.querySelector(".states");
-      const buttons = all("[data-answer]", figure);
+      const buttons = figure.querySelectorAll("[data-answer]");
       for (const button of buttons) {
+        button.disabled = false;
         button.setAttribute("aria-pressed", "false");
         button.addEventListener("click", () => {
-          if (button.classList.contains("busy")) return;
-          const run = () => {
-            for (const other of buttons)
-              other.setAttribute("aria-pressed", String(other === button));
-            for (const card of box.children)
-              card.classList.toggle(
-                "on",
-                card.dataset.state === button.dataset.answer,
-              );
-          };
-          if (!motion) return run();
-          button.classList.add("busy");
-          setTimeout(() => {
-            button.classList.remove("busy");
-            run();
-          }, 450);
+          for (const other of buttons)
+            other.setAttribute("aria-pressed", other === button);
+          for (const card of box.children)
+            card.classList.toggle(
+              "on",
+              card.dataset.state === button.dataset.answer,
+            );
         });
       }
     }
 
-    /* ---------- On this page: the section being read ---------- */
-    const links = all(".toc a");
-    if (links.length) {
-      const native = CSS.supports("scroll-target-group: auto");
-      const current = (a) => {
-        if (!native) return a.classList.contains("target-current");
-        try {
-          return a.matches(":target-current");
-        } catch {
-          return false;
-        }
-      };
-      const mirror = () => {
-        for (const a of links) {
-          if (current(a)) a.setAttribute("aria-current", "true");
-          else a.removeAttribute("aria-current");
-        }
-      };
-      if (native) {
-        addEventListener("scrollend", mirror);
-        mirror();
-      } else if (io) {
-        const heads = links.map((a) =>
-          document.getElementById(a.hash.slice(1)),
-        );
-        const pick = () => {
-          const line = innerHeight / 2;
-          let at = -1;
-          heads.forEach((h, i) => {
-            if (h.getBoundingClientRect().top < line) at = i;
-          });
-          links.forEach((a, i) => {
-            a.classList.toggle("target-current", i === at);
-          });
-          mirror();
-        };
-        const spy = new IntersectionObserver(pick, {
-          rootMargin: "-50% 0px -50% 0px",
-        });
-        for (const h of heads) spy.observe(h);
-        addEventListener("scrollend", pick);
-        pick();
-      }
-    }
-
-    /* ---------- Motion ---------- */
-    // Without motion every drawing shows its end state.
-    if (!motion || !io) {
-      for (const el of all("[data-once]")) el.classList.add("done");
-      for (const li of all(".steps li")) li.classList.add("on");
+    const drawn = document.querySelectorAll("[data-once]");
+    if (!drawn.length) return;
+    if (reduced.matches || !("IntersectionObserver" in window)) {
+      for (const figure of drawn) figure.classList.add("done");
       return;
     }
+    const watch = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("done");
+        watch.unobserve(entry.target);
+      }
+    });
+    for (const figure of drawn) watch.observe(figure);
+  }
 
-    const seen = (el, threshold, run) => {
-      const watch = new IntersectionObserver(
-        (entries) => {
-          if (!entries.some((e) => e.isIntersecting)) return;
-          watch.disconnect();
-          run();
-        },
-        { threshold },
-      );
-      watch.observe(el);
-    };
-
-    // Steps: a puck is passed along the list and each number lights as it arrives.
-    for (const track of all(".track")) {
-      const puck = track.querySelector(".puck");
-      const items = all(".steps li", track);
-      let at = 0;
-      const place = () => {
-        const base = track.getBoundingClientRect();
-        const num = items[at].querySelector(".num").getBoundingClientRect();
-        puck.style.transform = `translate(${num.left - base.left}px, ${num.top - base.top - 33}px)`;
-      };
-      puck.classList.add("parked");
-      new ResizeObserver(() => {
-        puck.classList.add("parked");
-        place();
-      }).observe(track);
-      seen(track, 0.4, () => {
-        items[0].classList.add("on");
-        const pass = () => {
-          if (at === items.length - 1) return;
-          const reached = items[++at];
-          puck.classList.remove("parked");
-          // The puck is out of sight while it crosses the numeral above and lands clear of the next.
-          puck.classList.add("hop");
-          place();
-          setTimeout(() => puck.classList.remove("hop"), 240);
-          setTimeout(() => reached.classList.add("on"), 300);
-          setTimeout(pass, 560);
-        };
-        setTimeout(pass, 520);
-      });
-    }
-
-    for (const el of all("[data-once]"))
-      seen(el, 0.35, () => el.classList.add("done"));
-    // Reveals hide their content only once this script has run to the end.
-    root.classList.add("ready");
-  };
-
-  if (document.readyState === "loading")
-    document.addEventListener("DOMContentLoaded", main);
-  else main();
+  document.addEventListener("DOMContentLoaded", () => {
+    contents();
+    navigation();
+    tables();
+    viewer();
+    copy();
+    examples();
+  });
 })();

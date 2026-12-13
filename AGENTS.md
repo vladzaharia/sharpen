@@ -58,6 +58,7 @@ These hold for every screen, message and diff. A change that breaks one does not
 - A list of like items is one panel with dividers, never a grid of identical bordered cards. No bordered box inside a panel, and no panel holding a single row or button.
 - Icons come from lucide-react only: at most one per button or nav item, never repeated on every row. No Unicode emoji in headings or controls.
 - Build from the shared foundation (control height token, type scale, Modal, Sheet, ConfirmDialog, Form and Field, Failure, Empty, toast, Badge). Do not restyle a one-off.
+- For SharpenUI changes, follow [the package guidance](packages/ui/AGENTS.md) and exercise the examples in the public Development guide.
 
 ### Discord
 

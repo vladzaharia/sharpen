@@ -1,4 +1,5 @@
 import icon from "../assets/icon.svg?raw";
+import accessStyles from "../web/access-styles";
 import botPage from "../web/bot.html?raw";
 import discordScript from "../web/discord.js?raw";
 import emojiPage from "../web/emojis.html?raw";
@@ -15,7 +16,6 @@ import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import privacy from "../web/privacy.html?raw";
-import accessStyles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
 import { landing, listApps, signedInAccount } from "./apps";
@@ -64,7 +64,7 @@ import { isTheme, readTheme, themeCookie } from "./core/theme";
 import { verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
-import { docsHashes, docsHtml, docsSitemap } from "./docs";
+import { docsHashes, docsHtml, docsResource, docsSitemap } from "./docs";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
@@ -134,7 +134,7 @@ const motionPreviews = new Map([
 /** Both public sites admit their own inline code by hash. Only their page links change with the host. */
 function hashedPage(
   html: string,
-  hashes: typeof siteHashes,
+  hashes: typeof siteHashes & { bundle?: string },
   origin: string,
   preview = false,
 ) {
@@ -142,12 +142,12 @@ function hashedPage(
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
-      "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script}${hashes.bundle ? ` ${hashes.bundle}` : ""} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   });
   if (hostMode(new URL(origin).hostname) !== "single")
     page = new HTMLRewriter()
-      .on('a[href^="/"]', {
+      .on('a[href^="/"], link[rel="alternate"][href^="/docs/"]', {
         element(link) {
           const path = link.getAttribute("href");
           if (path && !path.startsWith("//"))
@@ -382,6 +382,8 @@ async function route(
     if (url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml")
       return env.ASSETS.fetch(request);
     if (ownerOf(path) === "docs") {
+      const resource = docsResource(path, url.origin);
+      if (resource) return resource;
       const trimmed = path.replace(/\/+$/, "");
       const hashes = docsHashes(trimmed);
       if (hashes) {

@@ -54,6 +54,7 @@ describe("product colors", () => {
       " #abcdef",
       "#abcdex",
     ]) {
+      expect(() => palette(color)).toThrow(TypeError);
       expect(activeTeamColor([{ id: "a", color }])).toBeUndefined();
       expect(themeColor("player", "team", color)).toBe("#55c8ff");
     }

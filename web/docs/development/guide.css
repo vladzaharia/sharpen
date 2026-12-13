@@ -1,0 +1,144 @@
+.kit-files,
+.kit-files a,
+.kit-source summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  gap: var(--space-sm);
+  font-size: var(--text-action);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+}
+.kit-files {
+  gap: var(--space-xs) var(--space);
+  flex-wrap: wrap;
+  margin-block-end: 18px;
+}
+.kit-files a:not(.button),
+.kit-detail a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+.kit-files a:not(.button):hover,
+.kit-detail a:hover {
+  text-decoration: underline;
+}
+#ui-examples {
+  container: samples / inline-size;
+  overflow-wrap: anywhere;
+}
+.kit-example {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 20px;
+  border-block-start: 1px solid var(--line);
+}
+.kit-example h2 {
+  margin: 0;
+}
+.kit-example fieldset {
+  min-inline-size: 0;
+}
+.kit-source {
+  min-inline-size: 0;
+  color: var(--frost);
+  font-size: var(--text-action);
+}
+.kit-source summary {
+  list-style: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.kit-source summary::-webkit-details-marker {
+  display: none;
+}
+.kit-source[open] summary,
+.kit-source summary:hover {
+  color: var(--ink);
+}
+.kit-source[open] summary svg {
+  rotate: 90deg;
+}
+.kit-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
+}
+.kit-detail > .spread,
+.kit-detail pre {
+  background: var(--surface);
+  padding-inline: var(--space);
+}
+.kit-detail > .spread {
+  min-block-size: var(--control-height);
+  margin-block-end: calc(-1 * var(--space-sm));
+  border-start-start-radius: var(--radius-panel);
+  border-start-end-radius: var(--radius-panel);
+}
+.kit-detail pre {
+  margin: 0;
+  padding-block: var(--space-sm) var(--space);
+  border-end-start-radius: var(--radius-panel);
+  border-end-end-radius: var(--radius-panel);
+  font: var(--text-sm) / 1.55 ui-monospace, monospace;
+  white-space: pre-wrap;
+}
+.kit-detail code {
+  font: inherit;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.kit-detail a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  justify-self: start;
+  text-decoration: none;
+  font-weight: var(--weight-strong);
+  scroll-margin-block-start: var(--space);
+}
+.kit-detail dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+  gap: 0 var(--space);
+  align-items: baseline;
+  border-block-start: 1px solid var(--line);
+  padding-block: 6px;
+}
+.kit-detail dd {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.example-app[open] {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  color: var(--ink);
+  background: var(--ground);
+}
+html:has(.example-app[open]) { overflow: hidden; }
+@container samples (max-width: 30rem) {
+  .kit-detail dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kit-detail pre,
+  .kit-detail > .spread {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 36rem) {
+  .kit-files { justify-content: space-between; }
+  .kit-files .button { inline-size: 100%; }
+}
+/* WebKit can keep punctuation-heavy JSX together even with overflow-wrap.
+   At large text sizes it must be possible to break between any characters. */
+@container samples (max-width: 21rem) {
+  .kit-detail code { line-break: anywhere; }
+}

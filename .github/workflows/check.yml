@@ -38,7 +38,7 @@ jobs:
             if gh api "repos/$REPO/compare/$BASE...$HEAD" | jq -e '
               def docs:
                 type == "string" and (. == "LICENSE" or endswith(".md")) and
-                (test("^(src|web|public|test|scripts)/") | not);
+                (test("^(src|web|public|test|scripts|packages)/") | not);
               .files | length > 0 and length < 300 and all(.[];
                 (.filename | docs) and (.status != "renamed" or (.previous_filename | docs))
               )
@@ -179,7 +179,7 @@ jobs:
       fail-fast: false
       matrix:
         # The shared runner assigns suites and Game Day shards to these groups.
-        group: [profile, gameday-1, gameday-2, rest]
+        group: [profile, gameday-1, gameday-2, guides, rest]
     env:
       BROWSER_GROUP: ${{ matrix.group }}
       SHARPEN_PREVIEW_URL: http://127.0.0.1:8794
