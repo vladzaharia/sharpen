@@ -81,6 +81,7 @@ describe("shared and separate equipment", () => {
     const original = await second.equipmentDescriptor(admin, secondId);
     const shared = await workshop().equipmentDescriptor(admin, guildId);
     await second.connectEquipment(admin, secondId, shared);
+    const { epoch } = await second.equipmentDescriptor(admin, secondId);
     await Promise.all([
       workshop().mutate(
         admin,
@@ -90,7 +91,11 @@ describe("shared and separate equipment", () => {
       second.mutate(
         admin,
         secondId,
-        change("usage", { hollow: "radius-1_2", uses: 2 }),
+        change("usage", {
+          hollow: "radius-1_2",
+          uses: 2,
+          equipmentEpoch: epoch,
+        }),
       ),
     ]);
     const first = await workshop().dashboard(admin);

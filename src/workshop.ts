@@ -207,6 +207,7 @@ import { requestsMessage } from "./discord-requests";
 import {
   catalogueMessage,
   completionModal,
+  equipmentTarget,
   hollowModal,
   managementMessage,
   modalValue,
@@ -5696,8 +5697,17 @@ export class Workshop extends DurableObject<Env> {
           ),
         ),
       );
-    if (i.type === 5 && custom === "hollows:usage-submit") {
+    const inventoryForm = /^hollows:(usage|configure)-submit(?::e(\d+))?$/.exec(
+      custom,
+    );
+    if (i.type === 5 && inventoryForm) {
       this.operator(actor);
+      const epoch = Number(inventoryForm[2] ?? 0);
+      this.checkEquipmentEpoch(epoch);
+      if (inventoryForm[1] === "configure") {
+        this.setInventory(modalValue(i, "hollow")?.values ?? []);
+        return this.queue(i, renderPanel(this.stock()));
+      }
       const hollow = modalValue(i, "hollow")?.values?.[0] ?? "";
       const uses = Number(modalValue(i, "uses")?.value);
       const cycles = Number(modalValue(i, "cycles")?.values?.[0]);
@@ -5721,7 +5731,7 @@ export class Workshop extends DurableObject<Env> {
                   type: 2,
                   style: 2,
                   label: "Log sharpening",
-                  custom_id: `hollows:usage:${hollow}`,
+                  custom_id: equipmentTarget(`hollows:usage:${hollow}`, epoch),
                 },
               ],
             },
@@ -5762,11 +5772,16 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError(
           "This ring was replaced. Open the rings list again.",
         );
-      if (i.type === 3 && action === "usage")
-        return usageModal(stock, this.settings().cyclesPerBlade, ring.id);
       const epoch = Number(ringAction[4] ?? 0);
+      if (i.type === 3) this.checkEquipmentEpoch(epoch);
+      if (i.type === 3 && action === "usage")
+        return usageModal(
+          stock,
+          this.settings().cyclesPerBlade,
+          ring.id,
+          epoch,
+        );
       if (i.type === 3 && (action === "replace" || action === "remaining")) {
-        this.checkAdjustmentEpoch(epoch);
         if (action === "remaining") return remainingModal(ring, epoch);
         return privateMessage(
           richMessage(
@@ -5934,7 +5949,7 @@ export class Workshop extends DurableObject<Env> {
       }
       if (sub?.name === "configure")
         return hollowModal(
-          "hollows:configure-submit",
+          equipmentTarget("hollows:configure-submit", this.equipmentEpoch()),
           "Available hollows",
           this.stock(),
           "configure",
@@ -5978,11 +5993,6 @@ export class Workshop extends DurableObject<Env> {
         i,
         requestsMessage(this.requestRows(actor.id), false, hollow),
       );
-    }
-    if (i.type === 5 && custom === "hollows:configure-submit") {
-      this.operator(actor);
-      this.setInventory(modalValue(i, "hollow")?.values ?? []);
-      return this.queue(i, renderPanel(this.stock()));
     }
     const match =
       /^sharpen:(view|reserve|change|book|cancel|manage|complete|finish|close|confirm-close):([a-zA-Z0-9-]{1,40})(?::(\d{1,2}))?(?::e(\d{1,9}))?$/.exec(
@@ -7092,7 +7102,7 @@ export class Workshop extends DurableObject<Env> {
     expectedGeneration: number,
     equipmentEpoch: unknown,
   ): void {
-    this.checkAdjustmentEpoch(equipmentEpoch);
+    this.checkEquipmentEpoch(equipmentEpoch);
     const ring = this.stock().find((h) => h.id === hollow);
     if (!ring) throw new InputError("Unknown hollow.");
     if (ring.generation !== expectedGeneration)
@@ -7106,8 +7116,8 @@ export class Workshop extends DurableObject<Env> {
     );
     this.dirtyPanels();
   }
-  private checkAdjustmentEpoch(epoch: unknown = 0) {
-    // Generation-only clients can only be trusted on the original equipment.
+  private checkEquipmentEpoch(epoch: unknown = 0) {
+    // An earlier form with no epoch can only belong to the original equipment.
     if (epoch !== this.equipmentEpoch())
       throw new InputError(
         "The equipment pool changed. Refresh the dashboard.",
@@ -7123,7 +7133,7 @@ export class Workshop extends DurableObject<Env> {
     generation: unknown,
     equipmentEpoch: unknown,
   ): void {
-    this.checkAdjustmentEpoch(equipmentEpoch);
+    this.checkEquipmentEpoch(equipmentEpoch);
     const ring = this.stock().find((h) => h.id === hollow);
     if (ring && generation !== ring.generation)
       throw new InputError("This ring was replaced. Refresh the dashboard.");
@@ -8554,16 +8564,18 @@ export class Workshop extends DurableObject<Env> {
           return Object.keys(values).length ? [[id, values] as const] : [];
         }),
       );
-    } else if (payload.action === "inventory") this.setInventory(payload.ids);
-    else if (payload.action === "usage")
-      this.logUsage(
-        String(payload.requestId),
-        String(payload.hollow),
-        Number(payload.uses),
-        actor.id,
-        Number(payload.cyclesPerBlade ?? settings.cyclesPerBlade),
-      );
-    else if (payload.action === "replace-ring")
+    } else if (payload.action === "inventory" || payload.action === "usage") {
+      this.checkEquipmentEpoch(payload.equipmentEpoch);
+      if (payload.action === "inventory") this.setInventory(payload.ids);
+      else
+        this.logUsage(
+          String(payload.requestId),
+          String(payload.hollow),
+          Number(payload.uses),
+          actor.id,
+          Number(payload.cyclesPerBlade ?? settings.cyclesPerBlade),
+        );
+    } else if (payload.action === "replace-ring")
       this.replaceRing(
         String(payload.hollow),
         actor.id,
