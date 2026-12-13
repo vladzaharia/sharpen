@@ -68,10 +68,22 @@ function reveal(anchor: HTMLElement) {
       continue;
     const panel = parent.getBoundingClientRect();
     const control = anchor.getBoundingClientRect();
+    const sticky = (selector: string) => {
+      const node = parent?.querySelector(selector);
+      return node &&
+        getComputedStyle(node).position === "sticky" &&
+        !node.contains(anchor)
+        ? node.getBoundingClientRect().height
+        : 0;
+    };
+    const before = sticky(":scope > .layer-heading");
+    const after = sticky(":scope > .layer-footer");
+    const room = panel.height - before - after - control.height;
     const inset =
-      panel.height <= 540
+      before +
+      (panel.height <= 540 && !parent.matches(DIALOG)
         ? 16
-        : Math.max(16, (panel.height - control.height) / 2);
+        : Math.max(12, room / 2));
     parent.scrollBy({
       top: control.top - panel.top - inset,
       behavior: "instant",
@@ -143,7 +155,10 @@ export default function TourEngine({
   const copy = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
-  const focusedStep = useRef(-1);
+  const focusedStep = useRef<{
+    index: number;
+    node: HTMLElement | null;
+  } | null>(null);
   const held = useRef<{
     step: TourStep;
     n: number;
@@ -183,7 +198,7 @@ export default function TourEngine({
     if (state.outcome !== "quiet")
       live.current.record(state.outcome, Math.max(0, before.index));
     const active = document.activeElement;
-    if (!active || active === document.body) {
+    if (!active || active === document.body || active === host) {
       // The control that started the tour, else the page's heading; never a panel the tour
       // made focusable.
       const anchor = anchorOf(before.tour, before.index);
@@ -206,7 +221,7 @@ export default function TourEngine({
       target?.focus();
     }
     live.current.onEnd(state.outcome);
-  }, [state]);
+  }, [state, host]);
 
   // A new page: carry on there, jump to a later step on it, or end if the tour has none.
   const page = useRef(pathname);
@@ -401,7 +416,7 @@ export default function TourEngine({
       }
       if (!layer.current || !card.current) return;
       const rect = anchor.getBoundingClientRect();
-      const frame = clearOf(layer.current.getBoundingClientRect());
+      const frame = clearOf(layer.current.getBoundingClientRect(), !!host);
       const next = {
         spot: round({
           left: rect.left - SPOT_PAD,
@@ -455,14 +470,16 @@ export default function TourEngine({
       !place ||
       state.phase !== "showing" ||
       state.hidden ||
-      focusedStep.current === state.index
+      (focusedStep.current?.index === state.index &&
+        focusedStep.current.node === heading.current) ||
+      (state.tour?.steps[state.index]?.within && !host)
     )
       return;
-    focusedStep.current = state.index;
+    focusedStep.current = { index: state.index, node: heading.current };
     if (card.current) card.current.scrollTop = 0;
     if (copy.current) copy.current.scrollTop = 0;
     heading.current?.focus({ preventScroll: true });
-  }, [place, state.phase, state.hidden, state.index]);
+  }, [place, state.phase, state.hidden, state.index, state.tour, host]);
 
   // The card stays up, marked busy, while the next step is sought: no flash of the bare page,
   // and focus stays on it.
@@ -505,7 +522,11 @@ export default function TourEngine({
           }}
         />
       )}
-      <div className="tour-layer" ref={layer}>
+      <div
+        className="tour-layer"
+        data-in-dialog={host ? "" : undefined}
+        ref={layer}
+      >
         <section
           ref={card}
           className="coach"
@@ -515,7 +536,7 @@ export default function TourEngine({
           aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
           data-anchor={view.step.anchor}
           data-limited={
-            place?.maxHeight && place.maxHeight >= 180 ? "" : undefined
+            place?.maxHeight && place.maxHeight >= 142 ? "" : undefined
           }
           aria-describedby={view.step.body ? bodyId : undefined}
           data-side={place?.side}

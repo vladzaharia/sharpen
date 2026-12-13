@@ -1,11 +1,130 @@
 import type { TourDescriptor } from "../tours";
 
 export const STRIDE_PAGES = {
-  "/apps/player/profile": ["apps/player/profile-identity.tsx"],
+  "/apps/player/profile": [
+    "apps/player/profile-identity.tsx",
+    "apps/player/register.tsx",
+    "apps/player/claims.tsx",
+  ],
+  "/apps/player/sharpening": [
+    "apps/player/sharpening.tsx",
+    "apps/player/shared.tsx",
+  ],
   "/apps/player/settings": ["apps/player/settings.tsx"],
 } as const;
 
 export const STRIDE_TOURS: readonly TourDescriptor[] = [
+  {
+    id: "strideJoin",
+    module: "team",
+    surface: "player",
+    label: "Join your team",
+    ranks: ["member"],
+    version: 1,
+    where: "/apps/player/profile",
+    steps: [
+      {
+        route: "/apps/player/profile",
+        anchor: "player-register",
+        kind: "do",
+        title: "Roster name",
+        body: "Open the form to register.",
+      },
+      {
+        route: "/apps/player/profile",
+        anchor: "player-jersey",
+        kind: "point",
+        within: "dialog",
+        title: "Your jersey",
+        body: "Use the number on your sweater.",
+      },
+      {
+        route: "/apps/player/profile",
+        anchor: "player-team",
+        kind: "point",
+        within: "dialog",
+        title: "Your team",
+        body: "Choose your team before saving.",
+      },
+      {
+        route: "/apps/player/profile",
+        anchor: "player-memberships",
+        kind: "point",
+        within: "dialog",
+        title: "Team numbers",
+        body: "Check the numbers assigned by your teams.",
+      },
+      {
+        route: "/apps/player/profile",
+        anchor: "player-claim-pending",
+        kind: "point",
+        title: "Pending claim",
+        body: "A Captain or manager checks the match.",
+      },
+      {
+        route: "/apps/player/profile",
+        anchor: "player-claim",
+        kind: "point",
+        title: "Roster match",
+        body: "Check your name and number before claiming.",
+      },
+    ],
+  },
+  {
+    id: "strideSlot",
+    module: "sharpening",
+    surface: "player",
+    label: "Reserve sharpening",
+    ranks: ["member"],
+    version: 1,
+    where: "/apps/player/sharpening",
+    steps: [
+      {
+        route: "/apps/player/sharpening",
+        anchor: "player-reserve",
+        kind: "do",
+        title: "Pick a session",
+        body: "Open a session to check its time.",
+      },
+      {
+        route: "/apps/player/sharpening",
+        anchor: "player-slot-time",
+        kind: "point",
+        within: "dialog",
+        title: "Start time",
+        body: "Confirm to get your slot time.",
+      },
+      {
+        route: "/apps/player/sharpening",
+        anchor: "player-slot-hollow",
+        kind: "point",
+        within: "dialog",
+        title: "Your spot",
+        body: "Confirm your hollow to reserve.",
+      },
+      {
+        route: "/apps/player/sharpening",
+        anchor: "player-reservation",
+        kind: "point",
+        title: "Your reservation",
+        body: "Change your hollow or cancel the slot.",
+      },
+      {
+        route: "/apps/player/sharpening",
+        anchor: "player-cancel-only",
+        kind: "point",
+        title: "Release your slot",
+        body: "Cancel if you can’t make it.",
+      },
+      {
+        route: "/apps/player/sharpening",
+        anchor: "player-change-only",
+        kind: "point",
+        title: "Your reservation",
+        body: "You can update your hollow here.",
+      },
+    ],
+  },
   {
     id: "strideMessages",
     module: "team",

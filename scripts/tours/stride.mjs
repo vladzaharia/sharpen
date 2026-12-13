@@ -5,7 +5,9 @@ import {
   mockPlayer,
   PINNED_NOW,
   playerUrl,
+  registration,
   setTextScale,
+  sharpeningPayload,
 } from "../player-checks/fixture.mjs";
 import {
   button,
@@ -177,6 +179,14 @@ export async function stride({
       await button(cue, "Close tour").click();
       await coach(page).waitFor({ state: "detached" });
     }
+    const open = async (path, ...available) => {
+      state.available = available;
+      for (const id of available) delete state.progress[id];
+      await page.goto(playerUrl(origin, path));
+      await setTextScale(page, scale);
+    };
+    const visit = { page, player, state, open, shot, width };
+    await joinAndReserve(visit);
     assert.deepEqual(errors, []);
     assert.deepEqual(player.actions, []);
   } catch (error) {
@@ -190,5 +200,128 @@ export async function stride({
     throw error;
   } finally {
     await context.close();
+  }
+}
+
+async function start(page, label) {
+  const invitation = offer(page);
+  await invitation.waitFor();
+  assert.equal(await invitation.locator("h2").textContent(), label);
+  await button(invitation, "Start tour").click();
+}
+
+async function finish(page) {
+  await button(coach(page), "Done").click();
+  await coach(page).waitFor({ state: "detached" });
+}
+
+async function joinAndReserve({ page, player, open, shot, width }) {
+  player.meFields = {
+    registered: false,
+    personId: null,
+    prefs: null,
+    teams: [],
+    gameDay: false,
+  };
+  await open("/profile", "strideJoin", "strideMessages");
+  await start(page, "Join your team");
+  const cue = await checkCue(page, "player-register", "1 of 3");
+  await shot("register");
+  await button(cue, "Focus").click();
+  await page.keyboard.press("Enter");
+  await checkCue(page, "player-jersey", "2 of 3");
+  const form = page.getByRole("dialog", { name: "Register", exact: true });
+  assert.equal(await form.locator(".coach").count(), 1);
+  await shot("jersey");
+  await button(cue, "Next").click();
+  await checkCue(page, "player-team", "3 of 3");
+  await shot("team");
+  await page.keyboard.press("Escape");
+  await cue.waitFor({ state: "detached" });
+  await form.waitFor();
+  assert.equal(
+    await form.locator("input[name=number]").inputValue(),
+    registration.number,
+  );
+  await button(form, "Cancel").click();
+
+  if (width === 390) {
+    player.meFields.registration = {
+      ...registration,
+      memberships: [{ id: "t1", name: "Blue Team", numeral: "21" }],
+    };
+    await open("/profile", "strideJoin");
+    await start(page, "Join your team");
+    await checkCue(page, "player-register", "1 of 2");
+    await target(page, "player-register").click();
+    await checkCue(page, "player-memberships", "2 of 2");
+    assert.equal(await target(page, "player-jersey").count(), 0);
+    await finish(page);
+    await button(form, "Cancel").click();
+    player.meFields = {
+      gameDay: false,
+      leagueSuggestions: [
+        {
+          claimed: true,
+          target: "p1",
+          name: "Kim Lee",
+          teamName: "Blue Team",
+          league: "League",
+          contested: false,
+          logo: null,
+          numeral: "21",
+        },
+      ],
+    };
+    await open("/profile", "strideJoin", "strideMessages");
+    await start(page, "Join your team");
+    await checkCue(page, "player-claim-pending");
+    await shot("claim");
+    await finish(page);
+  }
+
+  player.meFields = { gameDay: false };
+  player.sharpening = sharpeningPayload(PINNED_NOW, { reservations: [] });
+  await open("/sharpening", "strideSlot");
+  await start(page, "Reserve sharpening");
+  await checkCue(page, "player-reserve", "1 of 3");
+  await shot("reserve");
+  await target(page, "player-reserve").click();
+  await checkCue(page, "player-slot-time", "2 of 3");
+  const sheet = page.getByRole("dialog", { name: "Reserve slot", exact: true });
+  assert.equal(await sheet.locator(".coach").count(), 1);
+  await button(cue, "Next").click();
+  await checkCue(page, "player-slot-hollow", "3 of 3");
+  await shot("hollow");
+  await button(cue, "Back").click();
+  await checkCue(page, "player-slot-time", "2 of 3");
+  await button(cue, "Next").click();
+  await checkCue(page, "player-slot-hollow", "3 of 3");
+  await finish(page);
+  await button(sheet, "Go back").click();
+
+  if (width === 390) {
+    player.sharpening = sharpeningPayload(PINNED_NOW);
+    await open("/profile", "strideSlot");
+    await chooseTour(page, "Reserve sharpening");
+    await checkCue(page, "player-reservation");
+    await shot("reservation");
+    await finish(page);
+    player.sharpening.reservations[0].canChange = false;
+    await open("/sharpening", "strideSlot");
+    await start(page, "Reserve sharpening");
+    await checkCue(page, "player-cancel-only");
+    await finish(page);
+    player.sharpening.reservations = [];
+    player.sharpening.sessions = player.sharpening.sessions.filter(
+      (session) => session.full || session.closed,
+    );
+    await open("/sharpening", "strideSlot");
+    await page
+      .getByRole("button", { name: "Reserve", exact: true })
+      .first()
+      .waitFor();
+    assert.equal(await target(page, "player-reserve").count(), 0);
+    assert.equal(await offer(page).count(), 0);
   }
 }

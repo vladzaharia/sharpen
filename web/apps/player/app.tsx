@@ -98,6 +98,37 @@ function PlayerTeam({
   );
 }
 
+function registrationPlan(me?: PlayerMe) {
+  if (!me) return { steps: [] };
+  if (me.registered) {
+    const pending = me.leagueSuggestions.find(
+      (suggestion) => suggestion.claimed,
+    );
+    return me.personId && me.leagueSuggestions.length
+      ? {
+          subject: JSON.stringify([
+            me.personId,
+            pending?.target ?? me.leagueSuggestions.map((s) => s.target),
+          ]),
+          steps: [pending ? "player-claim-pending" : "player-claim"],
+        }
+      : { steps: [] };
+  }
+  const teams = me.registration.memberships ?? [];
+  const jersey = !teams.length || teams.some((team) => !team.numeral);
+  return {
+    subject: JSON.stringify([
+      me.personId,
+      teams.map((team) => [team.id, team.numeral]),
+    ]),
+    steps: [
+      "player-register",
+      ...(jersey ? ["player-jersey"] : []),
+      teams.length ? "player-memberships" : "player-team",
+    ],
+  };
+}
+
 export function PlayerApp({
   title,
   back,
@@ -143,6 +174,7 @@ export function PlayerApp({
   const page = useRouterState({
     select: ({ matches }) => matches.at(-1)?.routeId,
   });
+  useTourPlan("strideJoin", registrationPlan(me));
   useTourPlan(
     "strideMessages",
     identity.isLoading
