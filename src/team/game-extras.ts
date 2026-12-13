@@ -1,4 +1,5 @@
 import type { PlayerTeam, TeamEvent } from "../player/views";
+import { gameAnnouncements } from "./announcements";
 import { eventAnswerCounts, eventAnswerOf } from "./event-answers";
 import {
   type TeamEvent as EventRecord,
@@ -76,6 +77,7 @@ export function playerGameExtras(
     .toArray()[0];
   if (!team || !viewer.rank(team.id)) return null;
   return {
+    announcements: gameAnnouncements(sql, team.id, gameId),
     events: gameEvents(sql, team.id, gameId).map((event) =>
       playerEvent(sql, event, team.name, viewer),
     ),

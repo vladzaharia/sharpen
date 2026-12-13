@@ -1,3 +1,4 @@
+import type { GameAnnouncement } from "../team/announcements";
 import type { OwnDiscipline } from "../team/discipline-own";
 import type { EventGame } from "../team/events";
 import type { PlayerKind, SkaterPosition } from "../team/positions";
@@ -134,6 +135,7 @@ export type PlayerAsk = PlayerInvitation & { game: PlayerGameRow };
 
 export type Hero = {
   events?: TeamEvent[];
+  announcements?: GameAnnouncement[];
   stage: HeroStage;
   game: PlayerGameRow;
   /** Skater and goalie counts, from week stage on. */

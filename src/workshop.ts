@@ -2907,7 +2907,7 @@ export class Workshop extends DurableObject<Env> {
       }),
     );
   }
-  /** Team events: event-add, event-edit, event-cancel. */
+  /** Team events and private game announcements. */
   async gamedayEventAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "events", input, (caller, now, requestId) =>
       bench.eventAction(
