@@ -364,7 +364,11 @@ import {
   isCaptainAction,
 } from "./team/gameday-captain";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
-import { gamedayHome, gamedayPlayers } from "./team/gameday-home";
+import {
+  gamedayCalendar,
+  gamedayHome,
+  gamedayPlayers,
+} from "./team/gameday-home";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
 import { applyPenaltyOp, isPenaltyAction } from "./team/gameday-penalties";
 import {
@@ -2623,6 +2627,22 @@ export class Workshop extends DurableObject<Env> {
         this.ctx.storage.sql,
         caller,
         team,
+        now,
+        zone,
+        this.gamedayLinks(),
+      ),
+    );
+  }
+  /** `/api/gameday/calendar`: every active fixture in the signed-in team's date range. */
+  async gamedayCalendar(
+    actor: Actor,
+    input: { team: unknown; from?: string; to?: string },
+  ) {
+    return this.gamedayRead(actor, (caller, now, zone) =>
+      gamedayCalendar(
+        this.ctx.storage.sql,
+        caller,
+        input,
         now,
         zone,
         this.gamedayLinks(),
