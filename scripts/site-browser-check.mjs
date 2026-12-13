@@ -179,7 +179,9 @@ async function checkOpening(page, width) {
       );
     }
   }
-  const header = page.locator(".app-header");
+  const header = page.getByRole("banner");
+  assert.equal(await page.getByRole("main").count(), 1);
+  assert.equal(await page.getByRole("contentinfo").count(), 1);
   const login = header.getByRole("link", { name: "Sign in" });
   assert.equal(await login.getAttribute("href"), "/signin");
   const button = header.getByRole("link", { name: "Add to Discord" });

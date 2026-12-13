@@ -1,4 +1,4 @@
-import { Button, Frame, FrameHeader, FramePage, JerseyDisc } from "@sharpen/ui";
+import { Button, FrameHeader, FramePage, JerseyDisc } from "@sharpen/ui";
 import {
   ArrowDown,
   ArrowUp,
@@ -728,19 +728,6 @@ function Setup() {
       <section className="finale" id="ice" aria-label="The closing play">
         <Drawing name="rink" />
       </section>
-      <footer>
-        <a href="#top" className="logotype display">
-          <img src={mark()} loading="lazy" alt="" width="30" height="30" />
-          Sharpen
-        </a>
-        <a href={linkTo("/docs")}>Guides</a>
-        <a href={linkTo("/terms")}>Terms</a>
-        <a href={linkTo("/privacy")}>Privacy</a>
-        <a href="mailto:support@sharpen.here">support@sharpen.here</a>
-        <a href="#top">
-          Back to top <ArrowUp size={17} aria-hidden />
-        </a>
-      </footer>
     </>
   );
 }
@@ -844,32 +831,51 @@ function HowToStart({ steps }: { steps: [string, string][] }) {
 }
 function Page() {
   return (
-    <Frame header={<Header />} label="Sharpen">
+    <div className="app">
+      <a className="skip-link" href="#app-content">
+        Skip to content
+      </a>
+      <Header />
       <FramePage>
-        <div id="main" className="wrap">
-          <Opening />
-          <Week />
-          <Beat name="phone" flip />
-          <Beat name="bin" />
-          <Stride />
-          <Beat name="locker" flip />
-          <TeamWeek />
-          <Beat name="board" />
-          <Rally />
-          <Drawing name="zam" />
-          <PositionStory />
-          <Beat name="napkin" id="hone" />
-          <LineupStory />
-          <Backup />
-          <Beat name="faceoff" />
-          <Drawing name="skate" />
-          <Grind />
-          <Beat name="sharpener" flip />
-          <Office />
-          <Setup />
+        <div className="wrap">
+          <main id="main" aria-label="Sharpen">
+            <Opening />
+            <Week />
+            <Beat name="phone" flip />
+            <Beat name="bin" />
+            <Stride />
+            <Beat name="locker" flip />
+            <TeamWeek />
+            <Beat name="board" />
+            <Rally />
+            <Drawing name="zam" />
+            <PositionStory />
+            <Beat name="napkin" id="hone" />
+            <LineupStory />
+            <Backup />
+            <Beat name="faceoff" />
+            <Drawing name="skate" />
+            <Grind />
+            <Beat name="sharpener" flip />
+            <Office />
+            <Setup />
+          </main>
+          <footer>
+            <a href="#top" className="logotype display">
+              <img src={mark()} loading="lazy" alt="" width="30" height="30" />
+              Sharpen
+            </a>
+            <a href={linkTo("/docs")}>Guides</a>
+            <a href={linkTo("/terms")}>Terms</a>
+            <a href={linkTo("/privacy")}>Privacy</a>
+            <a href="mailto:support@sharpen.here">support@sharpen.here</a>
+            <a href="#top">
+              Back to top <ArrowUp size={17} aria-hidden />
+            </a>
+          </footer>
         </div>
       </FramePage>
-    </Frame>
+    </div>
   );
 }
 export const content = renderToStaticMarkup(<Page />).replace(
