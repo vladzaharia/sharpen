@@ -7,6 +7,28 @@
     min-inline-size: 0;
     overflow-wrap: anywhere;
   }
+  .gd-linked-events {
+    min-inline-size: 0;
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space-sm);
+  }
+  .gd-linked-events > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0 var(--space-sm);
+    min-block-size: var(--control-height);
+  }
+  .gd-linked-events h2 {
+    margin: 0;
+  }
+  .gd-linked-events .calendar-body .button {
+    justify-self: start;
+    padding-inline: 0;
+    color: var(--accent);
+    font-size: var(--text-sm);
+  }
   .gd-game-extras :is(.game-announcements, .gd-linked-events) > header .button {
     padding-inline: var(--space-sm);
     gap: var(--space-xs);
