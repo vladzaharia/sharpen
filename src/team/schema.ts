@@ -1722,4 +1722,24 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "team-0047-game-announcements",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS game_announcements (
+          id TEXT PRIMARY KEY, team_id TEXT NOT NULL,
+          game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+          text TEXT CHECK (length(text) BETWEEN 1 AND 300),
+          created_at INTEGER NOT NULL, created_by TEXT NOT NULL,
+          updated_at INTEGER NOT NULL, updated_by TEXT NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1, change_number INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS game_announcements_by_game ON game_announcements (game_id, updated_at, change_number);
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_announcement_in AFTER INSERT ON game_announcements
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_announcement_up AFTER UPDATE ON game_announcements
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id IN (OLD.game_id,NEW.game_id); END;
+      `);
+    },
+  },
 ];
