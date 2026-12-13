@@ -171,6 +171,15 @@ try {
         if (url.protocol !== "data:" && url.origin !== new URL(origin).origin)
           problems.push(`request: ${request.url()}`);
       });
+      if (reduce) {
+        // A section link can start and finish its highlight between screenshots.
+        await page.addInitScript(() => {
+          window.transitions = [];
+          document.addEventListener("transitionrun", (event) => {
+            window.transitions.push(event.propertyName);
+          });
+        });
+      }
       await page.goto(`${origin}/`, { waitUntil: "load" });
       await page.waitForTimeout(3200);
       const overflow = await page.evaluate(
@@ -253,7 +262,7 @@ try {
       for (const id of sections) {
         const section = page.locator(`#${id}`);
         await section.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(reduce ? 400 : 1500);
+        if (!reduce) await page.waitForTimeout(1500);
         if (reduce) assert.equal(await running(), 0, `${label}: ${id} still`);
         if (id === "week") {
           const card = section.locator(".stage");
@@ -264,6 +273,12 @@ try {
           path: `${output}/${reduce ? "reduced-" : ""}${width}-${id}.png`,
         });
       }
+      if (reduce)
+        assert.deepEqual(
+          await page.evaluate(() => window.transitions),
+          [],
+          `${label}: no transitions while navigating sections`,
+        );
       const legacyBench = page.locator('#top figure[data-scene="bench"]');
       assert.equal(await legacyBench.locator(".s-bench-pl").count(), 12);
       assert.equal(
