@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { publicUrl } from "../src/hosts.ts";
+import { checkGrindLabels } from "./grind-labels-check.mjs";
 import { checkGrindReports } from "./grind-reports-check.mjs";
 import { checkGrindStock } from "./grind-stock-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
@@ -396,6 +397,7 @@ export async function checkGrindTools(browser, origin, fixture) {
         onAction = handler;
       },
     });
+    await checkGrindLabels({ page, guild, url, by });
     await checkGrindReports({
       page,
       origin,

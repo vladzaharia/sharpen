@@ -84,6 +84,10 @@ export function Identity({ profile }: { profile: Profile }) {
         <span className="team-name">
           {!profile.person.team_override && profile.team?.logo_emoji_id && (
             <img
+              key={profile.team.logo_emoji_id}
+              onError={(event) => {
+                event.currentTarget.hidden = true;
+              }}
               src={`/team-logos/${profile.team.logo_emoji_id}.png`}
               width="18"
               height="18"

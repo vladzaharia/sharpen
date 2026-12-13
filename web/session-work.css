@@ -766,13 +766,14 @@
   .request-stock > .notice {
     flex: 1 1 12rem;
   }
-  .filter-bar:has(+ .labels) {
+  .label-inventory > .filter-bar {
+    margin-block-end: 0;
     align-items: stretch;
   }
-  .filter-bar:has(+ .labels) .filter-bar__select {
+  .label-inventory > .filter-bar .filter-bar__select {
     align-content: stretch;
   }
-  .filter-bar:has(+ .labels) .filter-bar__search input {
+  .label-inventory > .filter-bar .filter-bar__search input {
     block-size: 100%;
   }
   .label-editor {
@@ -806,6 +807,7 @@
     align-items: start;
   }
   .label-assignment .record {
+    border: 0;
     padding-block: 0;
   }
   .label-options {
@@ -830,13 +832,13 @@
     block-size: clamp(110px, 17dvh, 146px);
     object-fit: contain;
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .label-preview img {
-      transition: opacity 0.15s;
+  @container label-editor (22rem <= width < 37rem) or (width >= 44rem) {
+    .label-options {
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.05fr) minmax(0, 0.8fr);
     }
-  }
-  .label-preview img[data-stale] {
-    opacity: 0.45;
+    .label-options > :first-child {
+      grid-column: auto;
+    }
   }
   @container label-editor (max-width: 19rem) {
     .layer-footer > .button {
@@ -852,7 +854,7 @@
     }
   }
   @container label-editor (min-width: 37rem) {
-    .label-design {
+    .label-design:not([data-dirty]) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space);
     }

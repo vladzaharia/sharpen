@@ -602,3 +602,45 @@
     }
   }
 }
+@layer features {
+  .grind-labels,
+  .grind-tools .label-inventory {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+  .grind-tools:has(.grind-labels) {
+    container: grind-labels / inline-size;
+  }
+  .grind-labels .grind-batches {
+    display: none;
+  }
+  .grind-labels .grind-batches [aria-pressed="true"] {
+    color: var(--accent-ink);
+    text-decoration: underline;
+  }
+  .grind-label-meta {
+    display: flex;
+    gap: 4px 12px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .grind-label-meta .label-code {
+    font-size: var(--text-sm);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  @container grind-labels (width >= 60rem) {
+    .grind-labels {
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+      gap: clamp(24px, 4cqi, 48px);
+    }
+    .grind-labels .grind-batches {
+      display: grid;
+      gap: 12px;
+    }
+  }
+}
