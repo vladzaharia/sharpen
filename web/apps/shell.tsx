@@ -269,7 +269,7 @@ function AppChooser({
 }) {
   const { guild, server } = useWorkspace();
   const [selected, setSelected] = useState(guild);
-  const { clubs, list, error } = useAppDirectory();
+  const { clubs, list, error, pendingCount } = useAppDirectory(selected);
   const club = clubs.find(({ guildId }) => guildId === selected);
   const retry = useMembershipRefresh("apps", !!list && !club);
   const fallback = !list && !accessLost(error) && server && selected === guild;
@@ -311,7 +311,20 @@ function AppChooser({
       {error ? (
         <Failure error={error} action={<MembershipActions retry={retry} />} />
       ) : !list ? (
-        <Pending />
+        <>
+          <p className="sr-only" role="status" tabIndex={-1}>
+            Loading…
+          </p>
+          <ul className="app-list" aria-busy="true" aria-hidden inert>
+            {Object.keys(APP_NAMES)
+              .slice(0, pendingCount || 1)
+              .map((key) => (
+                <li key={key}>
+                  <span className="choice-placeholder" />
+                </li>
+              ))}
+          </ul>
+        </>
       ) : !club ? (
         <Empty action={<MembershipActions retry={retry} />}>
           Server unavailable.

@@ -202,10 +202,11 @@
     }
     @media (forced-colors: active) {
       :root[data-product] {
-        --primary: Highlight;
-        --primary-ink: HighlightText;
-        --primary-edge: ButtonText;
-        --primary-hover: Highlight;
+        /* Chromium paints a Canvas backplate behind text in forced colors. */
+        --primary: ButtonFace;
+        --primary-ink: ButtonText;
+        --primary-edge: Highlight;
+        --primary-hover: ButtonFace;
         --accent: LinkText;
         --focus: Highlight;
         --selected: Canvas;
@@ -1568,6 +1569,14 @@
     .nav-link[aria-current] {
       outline: 2px solid SelectedItem;
     }
+    :root[data-product]
+      .button--primary:not(:disabled, [aria-disabled="true"]) {
+      border: 3px double ButtonText;
+    }
+    :root[data-product] .button:is(.is-chosen, [aria-pressed="true"]) {
+      border-color: Highlight;
+      text-decoration: underline;
+    }
     .warning,
     .notice,
     .failure,
@@ -2342,6 +2351,7 @@
   /* The two selectors share one modal surface. It sits by the wordmark on a
      wide screen, and above the device's safe area at the foot of a phone. */
   .choice-dialog {
+    container: chooser / inline-size;
     --choice-gap: 12px;
     --choice-row: 64px;
     position: fixed;
@@ -2408,13 +2418,14 @@
     border-block-start: 1px solid var(--line);
   }
   .app-row,
+  .choice-placeholder,
   .server-choices button {
     display: grid;
     align-items: center;
     text-decoration: none;
     gap: 14px;
   }
-  .choice-dialog .app-row,
+  .choice-dialog :is(.app-row, .choice-placeholder),
   .server-choices button {
     position: relative;
     grid-template-columns: 32px minmax(0, 1fr) 20px;
@@ -2430,8 +2441,51 @@
     inline-size: 30px;
     block-size: 30px;
   }
-  .choice-dialog .app-row strong {
+  .choice-dialog :is(.app-row, .choice-placeholder) {
     font-size: 1.5rem;
+    line-height: var(--leading-tight);
+    min-block-size: max(var(--choice-row), 1lh + 20px);
+  }
+  /* Only the geometry of a previous grant survives rechecking it. */
+  .app-list[aria-busy] .choice-placeholder {
+    --tone: color-mix(in oklab, var(--surface), var(--ink) 12%);
+    pointer-events: none;
+  }
+  .app-list[aria-busy] .choice-placeholder::before,
+  .app-list[aria-busy] .choice-placeholder::after {
+    content: "";
+    block-size: 30px;
+    inline-size: 30px;
+    border-radius: 7px;
+    background: var(--tone);
+  }
+  .app-list[aria-busy] .choice-placeholder::after {
+    inline-size: min(80%, 4.8em);
+    block-size: 0.7em;
+    border-radius: 4px;
+  }
+  @container chooser (width < 11rem) {
+    .choice-dialog :is(.app-row, .choice-placeholder) {
+      gap: 6px;
+      padding-inline: 6px;
+      --display-width: 68%;
+    }
+  }
+  @media (forced-colors: active) {
+    .app-list[aria-busy] .choice-placeholder {
+      --tone: GrayText;
+      forced-color-adjust: none;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes checking-access {
+      to {
+        background-color: var(--steel);
+      }
+    }
+    .app-list[aria-busy] .choice-placeholder::after {
+      animation: checking-access 700ms var(--motion-ease) alternate infinite;
+    }
   }
   .choice-dialog :where(.app-row, .server-choices button) > svg {
     color: var(--accent);
@@ -2508,7 +2562,7 @@
     .choice-dialog::backdrop {
       background: color-mix(in srgb, var(--scrim) 60%, transparent);
     }
-    .choice-dialog .app-row strong {
+    .choice-dialog :is(.app-row, .choice-placeholder) {
       font-size: 1.375rem;
     }
   }
