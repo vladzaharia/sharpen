@@ -16,9 +16,11 @@ import {
 } from "../../src/copy";
 import type { PlayerRow } from "../../src/team/players";
 import { get, workspaceKey } from "../client";
+import { QueryFailure } from "../dashboard";
 import {
   Button,
   ConfirmDialog,
+  InFlight,
   Notice,
   SelectField,
   Sheet,
@@ -106,8 +108,11 @@ export function JoinPlayers({
       }),
     enabled: confirming && !!keep && !!drop && !bothAccounts,
     retry: false,
+    staleTime: 0,
     gcTime: 0,
   });
+  const ready =
+    preview.isSuccess && !preview.isFetching && !bothAccounts && !!other;
   const join = () =>
     write.mutate(
       { action: "player-join", keepId: keep?.personId, dropId: drop?.personId },
@@ -133,16 +138,32 @@ export function JoinPlayers({
         </Button>
       }
     >
-      <SelectField
-        label={joinSame(label(here))}
-        value={otherId}
-        empty={JOIN_CHOOSE_PLAYER}
-        options={others.map((item) => ({
-          value: item.personId,
-          label: joinOption(label(item), item.account, item.games),
-        }))}
-        onValueChange={setOtherId}
-      />
+      {people.isPending && <InFlight>Loading players</InFlight>}
+      {people.isError && (
+        <QueryFailure
+          error={people.error}
+          retry={() => void people.refetch()}
+        />
+      )}
+      {people.data && others.length === 0 && (
+        <Notice tone="neutral">No other players.</Notice>
+      )}
+      {others.length > 0 && (
+        <SelectField
+          label={joinSame(label(here))}
+          value={otherId}
+          empty={JOIN_CHOOSE_PLAYER}
+          options={others.map((item) => ({
+            value: item.personId,
+            label: joinOption(label(item), item.account, item.games),
+          }))}
+          onValueChange={(value) => {
+            setOtherId(value);
+            setKeepThis(true);
+            setConfirming(false);
+          }}
+        />
+      )}
       {bothAccounts && <Notice tone="error">{JOIN_TWO_ACCOUNTS}</Notice>}
       {mustKeep && <Notice tone="neutral">{JOIN_KEEP_ACCOUNT}</Notice>}
       {other && !bothAccounts && (
@@ -165,24 +186,28 @@ export function JoinPlayers({
           ))}
         </fieldset>
       )}
-      {confirming && keep && drop && (
+      {confirming && keep && drop && !bothAccounts && (
         <ConfirmDialog
           title={joinTitle(label(keep), label(drop))}
           confirm={JOIN_ACTION}
           tone="danger"
           busy={write.isPending}
-          disabled={!preview.data}
+          disabled={!ready}
           error={write.error}
           onClose={() => {
             setConfirming(false);
             write.reset();
           }}
           onConfirm={() => {
-            if (preview.data) join();
+            if (ready) join();
           }}
         >
+          {preview.isFetching && <InFlight>Checking records</InFlight>}
           {preview.isError && (
-            <Notice tone="error">{preview.error.message}</Notice>
+            <QueryFailure
+              error={preview.error}
+              retry={() => void preview.refetch()}
+            />
           )}
           {preview.data && (
             <>

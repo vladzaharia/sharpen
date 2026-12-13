@@ -22,21 +22,28 @@ export function AddPlayer({
   guild,
   csrf,
   teams,
+  selectedTeam,
   onClose,
 }: {
   guild: string;
   csrf: string;
   teams: { id: string; name: string }[];
+  selectedTeam?: string;
   onClose: () => void;
 }) {
   const write = useWrite(guild, csrf, "team");
-  const [team, setTeam] = useState(teams[0]?.id ?? "");
+  const [team, setTeam] = useState(selectedTeam ?? teams[0]?.id ?? "");
   const [name, setName] = useState("");
   const [jersey, setJersey] = useState("");
   const [kind, setKind] = useState("skater");
   const error = write.error instanceof ApiError ? write.error : null;
   const on = (field: string) => (error?.field === field ? error.message : null);
-  const send = (confirm: boolean) =>
+  const change = (set: (value: string) => void) => (value: string) => {
+    if (write.error) write.reset();
+    set(value);
+  };
+  const send = (confirm: boolean) => {
+    if (write.isPending || (confirm && error?.field !== "force")) return;
     write.mutate(
       { action: "player-create", teamId: team, name, jersey, kind, confirm },
       {
@@ -46,7 +53,8 @@ export function AddPlayer({
         },
       },
     );
-  const known = ["name", "jersey", "kind", "force"];
+  };
+  const known = ["name", "jersey", "force"];
   return (
     <Modal
       title={PLAYER_ADD}
@@ -75,7 +83,8 @@ export function AddPlayer({
           <SelectField
             label="Team"
             value={team}
-            onValueChange={setTeam}
+            disabled={write.isPending}
+            onValueChange={change(setTeam)}
             options={teams.map((item) => ({
               value: item.id,
               label: item.name,
@@ -91,28 +100,33 @@ export function AddPlayer({
             value={name}
             maxLength={PLAYER_NAME_MAX}
             autoComplete="off"
-            onChange={(event) => setName(event.target.value)}
+            disabled={write.isPending}
+            onChange={(event) => change(setName)(event.target.value)}
           />
         </Field>
-        <Field label={PLAYER_JERSEY_LABEL} error={on("jersey")}>
-          <input
-            name="jersey"
-            value={jersey}
-            inputMode="numeric"
-            maxLength={2}
-            autoComplete="off"
-            onChange={(event) => setJersey(event.target.value)}
+        <div className="form-grid form-grid--top">
+          <Field label={PLAYER_JERSEY_LABEL} error={on("jersey")}>
+            <input
+              name="jersey"
+              value={jersey}
+              inputMode="numeric"
+              maxLength={2}
+              autoComplete="off"
+              disabled={write.isPending}
+              onChange={(event) => change(setJersey)(event.target.value)}
+            />
+          </Field>
+          <SelectField
+            label={PLAYER_KIND_LABEL}
+            value={kind}
+            disabled={write.isPending}
+            onValueChange={change(setKind)}
+            options={KINDS}
+            renderValue={(value) => (
+              <span>{KINDS.find((item) => item.value === value)?.label}</span>
+            )}
           />
-        </Field>
-        <SelectField
-          label={PLAYER_KIND_LABEL}
-          value={kind}
-          onValueChange={setKind}
-          options={KINDS}
-          renderValue={(value) => (
-            <span>{KINDS.find((item) => item.value === value)?.label}</span>
-          )}
-        />
+        </div>
         {error?.field === "force" && (
           <Notice tone="warning">
             <span>{error.message}</span>

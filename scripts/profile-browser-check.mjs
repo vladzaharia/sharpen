@@ -2921,6 +2921,38 @@ try {
       1,
     );
     await screenshot("players");
+    const selectPlayers = page.getByRole("checkbox", {
+      name: "Select all players",
+    });
+    await selectPlayers.focus();
+    await page.keyboard.press("Space");
+    const selectedPlayers = page.getByRole("button", {
+      name: "Selected players",
+      exact: true,
+    });
+    await selectedPlayers.click();
+    const selectedMenu = page.getByRole("menu", { name: "Selected players" });
+    for (const action of ["Confirm", "Dismiss", "Ignore"])
+      await selectedMenu
+        .getByRole("menuitem", { name: action, exact: true })
+        .waitFor();
+    await page.keyboard.press("Escape");
+    await selectedMenu.waitFor({ state: "hidden" });
+    const playerSearch = page.getByRole("searchbox", {
+      name: "Search players",
+    });
+    await playerSearch.fill("#17");
+    assert.equal(await players.getByRole("listitem").count(), 1);
+    assert.equal(await selectPlayers.isChecked(), false);
+    await players
+      .getByRole("button", { name: "Jane Doe", exact: true })
+      .waitFor();
+    await playerSearch.fill("No matching player");
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    assert.equal(
+      await players.getByRole("listitem").count(),
+      playersFixture.players.length,
+    );
     await page
       .getByRole("button", { name: "Accept 2 matches", exact: true })
       .click();
@@ -2956,10 +2988,30 @@ try {
       .getByRole("option", { name: new RegExp(`^${second.name}`) })
       .click();
     await joinSheet.getByRole("radio").nth(1).check();
+    // A failed preview must never permit an unreviewed join.
+    await page.route(
+      "**/api/team/players/join?*",
+      (route) =>
+        route.fulfill({
+          status: 503,
+          json: { error: "Couldn’t check records." },
+        }),
+      { times: 1 },
+    );
     await joinSheet.getByRole("button", { name: "Join", exact: true }).click();
     const joinDialog = page.getByRole("dialog", {
       name: `Join ${label(first)} into ${label(second)}?`,
     });
+    await joinDialog.getByText("Couldn’t check records.").waitFor();
+    assert.equal(
+      await joinDialog
+        .getByRole("button", { name: "Join", exact: true })
+        .isDisabled(),
+      true,
+    );
+    await joinDialog
+      .getByRole("button", { name: "Retry", exact: true })
+      .click();
     await joinDialog
       .getByText(
         `Moves 1 team, 5 answers, 3 game records, 1 suspension, 2 lineup spots, the league link and the phone number to ${label(second)}. This cannot be undone.`,
@@ -2997,13 +3049,27 @@ try {
       true,
     );
     await screenshot("players-import");
-    await importDialog.locator('input[type="file"]').setInputFiles({
+    const signups = {
       name: "signups.csv",
       mimeType: "text/csv",
       buffer: Buffer.from(
         "Name,Center,Wing,Defense,Goalie\nJane Doe,1,2,3,4\n",
       ),
+    };
+    const positionFile = importDialog.locator('input[type="file"]');
+    await positionFile.setInputFiles(signups);
+    await importDialog.getByText("3 matched").waitFor();
+    await positionFile.setInputFiles({
+      ...signups,
+      buffer: Buffer.alloc(150001),
     });
+    await importDialog.getByText("That file is too large.").waitFor();
+    assert.equal(
+      await importDialog.getByRole("button", { name: "Import" }).isDisabled(),
+      true,
+    );
+    assert.equal(await importDialog.getByText("3 matched").count(), 0);
+    await positionFile.setInputFiles(signups);
     await importDialog.getByText("3 matched").waitFor();
     await importDialog.getByText("Jordan Pike").waitFor();
     await screenshot("players-import-preview");
@@ -3142,6 +3208,18 @@ try {
     );
     await addDialog.getByText("Jane Doe is already on the team.").waitFor();
     await screenshot("players-add-anyway");
+    const overridePlayer = addDialog.getByRole("button", {
+      name: "Add anyway",
+      exact: true,
+    });
+    await addDialog.getByLabel("Jersey number").fill("19");
+    assert.equal(await overridePlayer.count(), 0);
+    const checkedPlayer = await written(() =>
+      addDialog.getByLabel("Jersey number").press("Enter"),
+    );
+    assert.equal(checkedPlayer.confirm, false);
+    assert.equal(checkedPlayer.jersey, "19");
+    await overridePlayer.waitFor();
     const anyway = await written(() =>
       addDialog
         .getByRole("button", { name: "Add anyway", exact: true })

@@ -269,13 +269,7 @@ function MemberRow({
           )}
         </>
       }
-      lead={
-        member.number ? (
-          <JerseyDisc number={member.number} size={32} />
-        ) : (
-          <span className="jersey-slot" aria-hidden />
-        )
-      }
+      lead={<JerseyDisc number={member.number} size={32} />}
       badge={member.inactive && <StatusBadge status="not-on-team" />}
       menu={
         canChange ? (
