@@ -321,11 +321,7 @@ try {
 
     // A link off the tour's pages, whichever navigation the width shows.
     const away = () =>
-      page
-        .locator(
-          ':is(a.utility-brand, a.nav-link:not([href^="/hollows"], [href^="/requests"])):visible',
-        )
-        .first();
+      page.locator('.app-nav a[href^="/dashboard"]:visible').first();
     // Later cases resume the tour on its do step, as a reload would.
     const resume = async () => {
       stored = {

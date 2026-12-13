@@ -256,21 +256,23 @@ export async function assertAppHeader(page, team) {
   const picker = header.locator(".app-switcher");
   const brand = picker.locator(".app-wordmark");
   await brand.waitFor();
-  const standalone = await picker.locator(".app-switch").count();
   const name = await brand.locator("strong").textContent();
-  const expected = standalone ? "My apps" : `${name}, My apps`;
-  const label = { name: expected, exact: true };
-  const switcher = picker
-    .getByRole("link", label)
-    .or(picker.getByRole("button", label));
+  const switcher = picker.getByRole("link", {
+    name: `${name}, Switch apps`,
+    exact: true,
+  });
   await switcher.waitFor();
+  assert.equal(await picker.locator("a,button").count(), 1);
   assert.ok(
     await switcher.evaluate(
       (node) =>
-        node.matches('a[href], button[aria-haspopup="dialog"]') &&
-        node.tabIndex === 0,
+        node.matches('a.app-wordmark[href][aria-haspopup="dialog"]') &&
+        node.tabIndex === 0 &&
+        node.querySelector("strong") &&
+        node.querySelector("img") &&
+        !!node.querySelector("svg"),
     ),
-    "My apps opens a link or a dialog from the keyboard",
+    "The whole brand switches apps and links to My apps",
   );
   const mark = header.locator(".app-header-mark");
   await mark.waitFor();

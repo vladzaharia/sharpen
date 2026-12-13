@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
 import {
+  officeBar,
   officeDestinations,
   officeLink,
   openMore,
@@ -341,8 +342,16 @@ try {
       };
       const menuLinks = () => officeDestinations(page);
       const openHome = async (path) => {
-        const brand = page.locator(".brand:visible, .utility-brand:visible");
-        await brand.and(page.locator(`[href^="${path}?"]`)).click();
+        await officeBar(page).waitFor();
+        const destination = await officeLink(
+          page,
+          path === "/settings" ? "Settings" : "Overview",
+        );
+        assert.equal(
+          new URL(await destination.getAttribute("href"), origin).pathname,
+          path,
+        );
+        await destination.click();
         await page.waitForURL(
           (url) =>
             url.pathname === path && url.searchParams.get("guild") === guild,
@@ -728,7 +737,7 @@ try {
       await shot("settings");
     });
 
-    // The brand link goes to the first page this manager may use.
+    // Navigation exposes the first page this manager may use.
     await scenario(
       "manager-home",
       "manager",

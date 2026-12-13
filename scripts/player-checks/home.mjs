@@ -350,7 +350,7 @@ export default async function ({ browser, origin, output }) {
         const multipleApps = name === "empty";
         const launcher = page
           .locator(".app-header")
-          .getByRole("link", { name: "Stride, My apps", exact: true });
+          .getByRole("link", { name: "Stride, Switch apps", exact: true });
         await assertAppHeader(page);
         const target = new URL(await launcher.getAttribute("href"), origin);
         assert.equal(target.pathname, "/apps");

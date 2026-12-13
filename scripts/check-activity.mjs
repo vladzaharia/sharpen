@@ -292,7 +292,10 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
-    const apps = frame.getByRole("link", { name: "My apps", exact: true });
+    const apps = frame.getByRole("link", {
+      name: "Front Office, Switch apps",
+      exact: true,
+    });
     await apps.waitFor();
     const destination = new URL(await apps.getAttribute("href"), embedded);
     assert.equal(destination.pathname, "/apps");
@@ -510,7 +513,16 @@ window.addEventListener('message', (event) => {
       await frame.getByRole("button", { name: /^Switch server/ }).count(),
       0,
     );
-    await frame.getByRole("link", { name: "My apps", exact: true }).click();
+    await frame
+      .getByRole("link", { name: "Stride, Switch apps", exact: true })
+      .click();
+    const chooser = frame.getByRole("dialog", { name: "Switch apps" });
+    await chooser.getByRole("link", { name: "Rally", exact: true }).waitFor();
+    assert.equal(
+      await chooser.getByRole("button", { name: /^Switch server/ }).count(),
+      0,
+    );
+    await chooser.getByRole("link", { name: "My apps", exact: true }).click();
     await frame
       .getByRole("heading", { name: "My apps", exact: true })
       .waitFor();

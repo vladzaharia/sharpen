@@ -82,7 +82,7 @@ export async function run(h, size) {
     await t.page.goto(url());
     await t.page.getByText(text).waitFor();
     await t.page
-      .getByRole("link", { name: "Rally, My apps", exact: true })
+      .getByRole("link", { name: "Rally, Switch apps", exact: true })
       .waitFor();
     await shot(t, `home-${name}`);
     await t.context.close();

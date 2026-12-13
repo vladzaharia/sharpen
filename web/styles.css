@@ -2187,7 +2187,6 @@
     z-index: 4;
   }
   .app-switcher,
-  .app-switch,
   .app-wordmark,
   .header-team,
   .app-context,
@@ -2204,7 +2203,6 @@
     gap: 0;
     flex: none;
   }
-  .app-switch,
   .app-wordmark,
   .app-identity > :is(a, button),
   .app-context > :is(a, button) {
@@ -2218,9 +2216,6 @@
     font: inherit;
     font-weight: var(--weight-strong);
     justify-content: center;
-  }
-  .app-switch {
-    color: var(--silver);
   }
   .app-wordmark > strong,
   .brand > strong {
@@ -2289,27 +2284,112 @@
     color: var(--silver);
     flex: none;
   }
-  .server-choices {
+  /* The two selectors share one modal surface. It sits by the wordmark on a
+     wide screen, and above the device's safe area at the foot of a phone. */
+  .choice-dialog {
+    --choice-gap: 12px;
+    --choice-row: 64px;
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0;
+    padding: 0 max(var(--choice-gap), env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(var(--choice-gap), env(safe-area-inset-left));
+    inline-size: 100%;
+    max-inline-size: none;
+    max-block-size: calc(
+      var(--layer-height, 100dvh) -
+      max(12px, env(safe-area-inset-top))
+    );
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: calc(var(--radius-panel) + 8px)
+      calc(var(--radius-panel) + 8px) 0 0;
+    box-shadow: var(--shadow-sheet);
+    overflow: auto;
+    scroll-padding-block: var(--choice-gap);
+  }
+  .choice-dialog:modal,
+  .choice-dialog::backdrop {
+    overscroll-behavior: contain;
+  }
+  .choice-dialog::backdrop {
+    background: var(--scrim);
+    overflow: hidden;
+  }
+  .choice-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    min-block-size: calc(var(--choice-row) + 6px);
+    padding-inline-start: 6px;
+  }
+  .choice-heading h1 {
+    font-size: 1.75rem;
+  }
+  .choice-heading .server-switch {
+    display: flex;
+    align-items: center;
+    gap: var(--control-gap);
+    min-block-size: var(--control-height);
+    min-inline-size: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    border-radius: var(--radius);
+  }
+  .choice-heading .icon-button {
+    color: var(--muted);
+  }
+  .server-choices,
+  .app-list {
     list-style: none;
     padding: 0;
     margin: 0;
   }
-  .server-choices > li + li {
-    border-block-start: 1px solid var(--rule);
+  :is(.server-choices, .app-list) > li + li {
+    border-block-start: 1px solid var(--line);
   }
+  .app-row,
   .server-choices button {
     display: grid;
-    inline-size: 100%;
-    grid-template-columns: 32px minmax(0, 1fr) 18px;
     align-items: center;
-    gap: 12px;
+    text-decoration: none;
+    gap: 14px;
+  }
+  .choice-dialog .app-row,
+  .server-choices button {
+    position: relative;
+    grid-template-columns: 32px minmax(0, 1fr) 20px;
+    inline-size: 100%;
+    min-block-size: var(--choice-row);
+    background: transparent;
     border: none;
-    background: none;
-    padding: 12px 4px;
-    color: inherit;
-    font: inherit;
+    border-radius: var(--radius);
+    padding: 10px 14px;
     text-align: start;
-    min-block-size: 68px;
+  }
+  .choice-dialog .app-row img {
+    inline-size: 30px;
+    block-size: 30px;
+  }
+  .choice-dialog .app-row strong {
+    font-size: 1.5rem;
+  }
+  .choice-dialog :where(.app-row, .server-choices button) > svg {
+    color: var(--accent);
+    stroke-width: 2.6;
+  }
+  .choice-dialog :is([aria-current], [aria-pressed="true"]) {
+    background: var(--raised);
+  }
+  .server-choices {
+    padding-block-end: var(--space-sm);
+  }
+  .server-choices button {
+    min-block-size: calc(var(--choice-row) + var(--space-sm));
   }
   .server-choices small {
     display: block;
@@ -2317,8 +2397,91 @@
     color: var(--muted);
     font-weight: 550;
   }
-  .server-choices button:is(:hover, :focus-visible) {
-    background: var(--raised);
+  .choice-dialog > :is(.pending, .empty, .failure) {
+    padding: var(--space) var(--space-sm);
+  }
+  .choice-home,
+  .launcher-utilities > a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--control-gap);
+    text-decoration: none;
+    color: var(--muted);
+    font-size: var(--text-action);
+    font-weight: var(--weight-strong);
+    min-block-size: var(--control-height);
+    scroll-margin-block: var(--space-sm);
+  }
+  .choice-home {
+    border-block-start: 1px solid var(--line);
+    min-block-size: calc(var(--control-height) + 8px);
+    margin-block-start: var(--space-sm);
+    padding-block-start: 6px;
+  }
+  @media (min-width: 44rem) and (height > 29rem) {
+    .choice-dialog {
+      --choice-row: 60px;
+      --size: min(23rem, 100dvw - 2 * var(--choice-gap));
+      --left: calc(var(--trigger-start) - var(--choice-gap));
+      --top: clamp(
+        var(--choice-gap),
+        var(--trigger-bottom) +
+        9px,
+        100dvh -
+        210px
+      );
+      inset: var(--top) auto auto
+        clamp(
+          var(--choice-gap),
+          var(--left),
+          100dvw -
+          var(--size) -
+          var(--choice-gap)
+        );
+      inline-size: var(--size);
+      max-block-size: calc(
+        var(--layer-height, 100dvh) -
+        var(--top) -
+        var(--choice-gap)
+      );
+      border-radius: calc(var(--radius-panel) + 4px);
+    }
+    .choice-dialog[data-align="end"] {
+      --left: calc(var(--trigger-end) + var(--choice-gap) - var(--size));
+    }
+    .choice-dialog::backdrop {
+      background: color-mix(in srgb, var(--scrim) 60%, transparent);
+    }
+    .choice-dialog .app-row strong {
+      font-size: 1.375rem;
+    }
+  }
+  @media (max-height: 29rem) {
+    .choice-dialog {
+      --choice-row: var(--control-height);
+    }
+  }
+  @media (hover: hover) {
+    .choice-dialog :is(.app-row, .server-choices button):hover {
+      background: var(--well);
+    }
+    .choice-home:hover,
+    .choice-heading .server-switch:hover,
+    .launcher-utilities a[href]:hover,
+    .entry-body .app-row:hover strong {
+      color: var(--accent);
+    }
+  }
+  @media (forced-colors: active) {
+    .choice-dialog :is([aria-current], [aria-pressed="true"]) {
+      border: 2px solid Highlight;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .choice-dialog :is([aria-current], [aria-pressed="true"]) > svg {
+      animation: nr-pop var(--motion-pop) var(--motion-ease);
+    }
   }
   .app-identity {
     flex: none;
@@ -2346,7 +2509,6 @@
   }
   .app-header .button--quiet:hover,
   .app-header .nav-link:hover,
-  .app-switch:hover,
   :is(button, a).app-wordmark:hover,
   .app-identity > :is(button, a):hover,
   .app-context > :is(button, a):hover {
@@ -2638,7 +2800,6 @@
   .launcher-screen .wardrobe .app-header {
     flex-wrap: nowrap;
   }
-  .wardrobe .app-switcher,
   .wardrobe .app-context {
     max-inline-size: 100%;
   }
@@ -2654,6 +2815,7 @@
   /* Reserve two lines for the server before membership arrives. The compact
      mark leaves the full server button within reach at large text sizes. */
   .launcher-screen .wardrobe .app-wordmark {
+    flex: none;
     min-block-size: max(var(--control-height), 2.4 * var(--text-action));
   }
   .wardrobe .server-current > :last-child {
@@ -2841,60 +3003,78 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
   }
-  .launcher-screen .entry-body {
-    margin-block-start: 0;
+  .launcher-screen {
+    --row-height: clamp(58px, 8.5dvh, 92px);
+    --mark-size: 34px;
+    --app-name: clamp(1.45rem, 1.16rem + 1.25dvw, 2rem);
+    --title-gap: clamp(10px, 2dvh, 24px);
+    --utility-gap: clamp(12px, 2.25dvh, 24px);
   }
-  .launcher-title,
-  .launcher-account,
-  .launcher-profile {
-    display: flex;
-    align-items: center;
-    min-block-size: var(--control-height);
-    gap: var(--space-sm);
-    text-decoration: none;
-  }
-  .launcher-title {
-    justify-content: space-between;
-    flex-wrap: wrap;
-    margin-block-end: 12px;
-  }
-  .launcher-account {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    gap: 6px;
-  }
-  .app-list {
-    list-style: none;
-    padding: 0;
+  .launcher-identity {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-content: center;
+    flex: 1;
+    gap: 10px;
+    padding: 10px var(--pad) 20px;
     margin: 0;
   }
-  .app-list {
+  .launcher-identity .sweater-rack {
+    padding-block: 0;
+  }
+  .launcher-identity figcaption,
+  .launcher-screen:has(.launcher-pending) .launcher-identity::after {
+    min-block-size: 1lh;
+    font-size: 1.0625rem;
+    font-weight: var(--weight-strong);
+    text-align: center;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .launcher-screen:has(.launcher-pending) .launcher-identity::after {
+    content: "";
+  }
+  .launcher-screen .entry-body {
+    margin-block-start: 0;
+    max-inline-size: 38rem;
+    padding-block: clamp(20px, 2.8dvh, 36px) 22px;
+  }
+  .launcher-title {
+    margin-block-end: var(--title-gap);
+  }
+  .launcher-pending {
+    /* Keep the heading and utilities in place as the four grants arrive. */
+    display: grid;
+    grid-template-rows: repeat(4, var(--row-height));
+    gap: 1px;
+    padding-block: 1px;
+  }
+  .entry-body .app-list {
     border-block: 1px solid var(--rule);
   }
-  .app-list > li + li {
-    border-block-start: 1px solid var(--rule);
+  .entry-body .app-row {
+    grid-template-columns: var(--mark-size) minmax(0, max-content) minmax(
+        0,
+        1fr
+      );
+    min-block-size: var(--row-height);
+    gap: 4px clamp(10px, 3.6dvw, 21px);
+    padding-block: 8px;
+    scroll-margin-block: var(--space-sm);
   }
-  .app-row {
-    display: grid;
-    grid-template-columns: 36px minmax(0, max-content) minmax(0, 1fr);
-    align-items: center;
-    min-block-size: 74px;
-    gap: 4px 14px;
-    padding-block: 13px;
-    text-decoration: none;
+  .entry-body .app-row img {
+    inline-size: var(--mark-size);
+    block-size: var(--mark-size);
   }
-  .app-row .display {
-    font-stretch: 86%;
-    font-size: 1.48rem;
-    font-weight: 765;
-  }
-  .app-row small,
-  .launcher-profile small {
-    font-size: var(--text-sm);
-    color: var(--muted);
-    font-weight: 550;
+  .entry-body .app-row .display {
+    font-stretch: 89%;
+    font-size: var(--app-name);
+    letter-spacing: -0.025em;
   }
   .app-row small {
+    font-size: var(--text-sm);
+    color: var(--muted);
+    font-weight: 590;
     text-align: end;
     text-wrap: balance;
   }
@@ -2902,20 +3082,30 @@
     display: inline-block;
     max-inline-size: 100%;
   }
-  .launcher-profile {
-    min-block-size: 64px;
-    gap: 6px 14px;
-    padding-block-start: 16px;
-    font-weight: var(--weight-strong);
+  .launcher-utilities {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-block-start: var(--utility-gap);
   }
-  .launcher-profile .jersey-disc {
-    --plate: max(34px, 1.9rem);
-    background: var(--snow);
-    color: var(--inverse);
-    border-radius: 7px;
+  .launcher-utilities a {
+    position: relative;
+    padding-block: var(--space-xs);
   }
-  .launcher-profile small {
-    margin-inline-start: auto;
+  .launcher-utilities a:only-child {
+    grid-column: 1 / -1;
+  }
+  .launcher-utilities .launcher-account[aria-disabled] {
+    grid-column: 2;
+  }
+  .launcher-utilities a + a::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    inline-size: 1px;
+    block-size: 50%;
+    background: var(--rule);
+  }
+  .launcher-utilities svg {
     flex: none;
   }
   .entry-body :is(.empty, .empty > .actions) {
@@ -2926,14 +3116,9 @@
   .entry-body .empty > .actions {
     margin-block-start: var(--space-sm);
   }
-  .entry-footer a:hover,
-  .launcher-account[href]:hover,
-  .launcher-profile:hover .launcher-person {
+  .entry-footer a:hover {
     text-decoration: underline;
     color: var(--ink);
-  }
-  .app-row:is(:hover, :focus-visible) {
-    background: var(--raised);
   }
   @media (max-width: 23rem), (min-width: 34rem) and (max-height: 32rem) {
     .wardrobe :is(.app-wordmark, .site-lockup) {
@@ -2960,12 +3145,27 @@
     .entry-body {
       padding-block: 12px;
     }
-    .launcher-title {
-      margin-block-end: 8px;
+  }
+  @media (max-width: 44rem) and (max-height: 44rem) {
+    .launcher-screen {
+      --entry-display: 2rem;
+      --row-height: 52px;
+      --title-gap: 9px;
+      --utility-gap: var(--space-sm);
     }
-    .launcher-profile {
-      min-block-size: 56px;
-      padding-block-start: var(--space-sm);
+    .launcher-identity {
+      gap: 3px;
+      padding-block: 5px 9px;
+    }
+    .launcher-identity .sweater {
+      block-size: 22dvh;
+    }
+    .launcher-identity figcaption,
+    .launcher-screen:has(.launcher-pending) .launcher-identity::after {
+      font-size: var(--text-action);
+    }
+    .launcher-screen .entry-body {
+      padding-block: 14px 12px;
     }
   }
   @media (min-width: 34rem) and (height > 32rem) {
@@ -2975,20 +3175,8 @@
     .entry-body {
       padding-block: 32px;
     }
-    .app-row {
-      min-block-size: 85px;
-      grid-template-columns: 44px minmax(0, max-content) minmax(0, 1fr);
-      gap: 18px;
-    }
-    .app-row img {
-      inline-size: 40px;
-      block-size: 40px;
-    }
-    .app-row .display {
-      font-size: 1.8rem;
-    }
-    .app-row small {
-      font-size: var(--text-action);
+    .launcher-identity .sweater {
+      block-size: clamp(138px, 28dvh, 350px);
     }
   }
   @media (min-width: 56rem) and (height > 32rem) {
@@ -3023,22 +3211,40 @@
     .entry-footer {
       max-inline-size: min(39dvw, 38rem);
     }
-    /* Keep My apps and Account anchored as the app list fills in. */
+    .launcher-screen {
+      --row-height: clamp(72px, 10.5dvh, 105px);
+      --mark-size: 38px;
+      --app-name: clamp(1.75rem, 1.44rem + 0.8dvw, 2.14rem);
+      --utility-gap: 24px;
+    }
+    .launcher-screen .wardrobe {
+      border-inline-end: 1px solid var(--rule);
+    }
+    .launcher-screen .wardrobe .app-header {
+      min-block-size: var(--app-header-height);
+    }
+    .launcher-screen .wardrobe .app-wordmark {
+      font-size: 1.48rem;
+    }
+    .launcher-identity {
+      padding-block: 32px clamp(38px, 9dvh, 100px);
+      gap: 21px;
+    }
+    .launcher-identity figcaption,
+    .launcher-screen:has(.launcher-pending) .launcher-identity::after {
+      font-size: 1.25rem;
+    }
+    .launcher-identity .sweater {
+      inline-size: min(37dvw, 53.2dvh, 532px);
+      block-size: auto;
+    }
     .launcher-screen .entry-body {
-      margin-block-start: clamp(0px, 50dvh - 20rem, 25dvh);
+      max-inline-size: min(40dvw, 36rem);
+      margin-block: auto;
     }
-    .launcher-title {
-      margin-block-end: 28px;
-    }
-    .app-row {
-      min-block-size: clamp(76px, 11dvh, 102px);
-    }
-    .app-row .display {
-      font-size: clamp(1.65rem, 1.3rem + 1dvw, 2.15rem);
-    }
-    .launcher-profile {
-      margin-block-start: 16px;
-      padding-block: 12px;
+    .app-row small,
+    .launcher-utilities > a {
+      font-size: var(--text-md);
     }
     .entry-body > h1 > span {
       display: block;
@@ -3079,47 +3285,28 @@
     .entry-body {
       padding-block: 6px;
     }
-    .launcher-title {
-      margin-block-end: 4px;
+    .launcher-screen {
+      --row-height: clamp(52px, 14dvh, 68px);
+      --title-gap: 4px;
+      --utility-gap: 4px;
+      --app-name: 1.33rem;
+      --mark-size: 32px;
     }
-    .app-row {
-      grid-template-columns: 32px minmax(0, max-content) minmax(0, 1fr);
-      min-block-size: clamp(54px, 14dvh, 68px);
-      gap: 4px 12px;
-      padding-block: 8px;
+    .launcher-screen .entry-body {
+      padding-block: 6px;
     }
-    .app-row img {
-      inline-size: 32px;
-      block-size: 32px;
-    }
-    .app-row .display {
-      font-size: 1.33rem;
-    }
-    .app-row small {
-      font-size: var(--text-sm);
-    }
-    .launcher-profile {
-      min-block-size: var(--control-height);
-      padding-block: 0;
-      margin-block-start: 4px;
+    .launcher-identity {
+      padding-block: 6px max(12px, env(safe-area-inset-bottom));
     }
     .entry-body > h1:has(> span) {
       font-size: 2.4rem;
     }
   }
   @container entry (max-width: 20rem) {
-    .app-row {
-      grid-template-columns: 32px minmax(0, max-content) minmax(0, 1fr);
-      gap: 2px 10px;
-      min-block-size: 64px;
-      padding-block: 10px;
-    }
-    .app-row img {
-      inline-size: 32px;
-      block-size: 32px;
-    }
-    .app-row .display {
-      font-size: 1.33rem;
+    .entry-body .app-row {
+      --mark-size: 28px;
+      --app-name: 1.35rem;
+      column-gap: 10px;
     }
     .app-row small,
     .entry-footer nav a[href] {
@@ -3127,24 +3314,24 @@
     }
   }
   @container entry (max-width: 17rem) {
-    .app-row {
-      grid-template-columns: 32px minmax(0, 1fr);
+    .entry-body .app-row {
+      --app-name: 1.25rem;
+      grid-template-columns: var(--mark-size) minmax(0, 1fr);
     }
-    .app-row img {
-      grid-row: span 2;
+    .entry-body .app-row img {
+      grid-row: 1 / span 2;
     }
     .app-row small {
       text-align: start;
     }
-    .launcher-profile {
-      flex-wrap: wrap;
-      gap: 4px 10px;
+    .launcher-utilities {
+      grid-template-columns: minmax(0, 1fr);
     }
-    .launcher-profile .launcher-person {
-      flex: 1 1 6rem;
+    .launcher-utilities .launcher-account[aria-disabled] {
+      grid-column: 1;
     }
-    .launcher-profile small {
-      margin-inline-start: 0;
+    .launcher-utilities a + a::before {
+      display: none;
     }
   }
   .app-dock {
@@ -3703,13 +3890,6 @@
     50% {
       background: var(--line);
     }
-  }
-  .utility-brand {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    min-block-size: var(--control-height);
-    cursor: pointer;
   }
   .utility-context .server-name {
     min-inline-size: 0;

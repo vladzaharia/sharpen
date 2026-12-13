@@ -635,6 +635,15 @@ export function WorkspacePending() {
   );
 }
 
+export function useActivityGuild() {
+  return useQuery({
+    queryKey: ["activity"],
+    queryFn: () => hostSession().then((result) => result?.guildId ?? null),
+    enabled: embedded,
+    staleTime: Infinity,
+  });
+}
+
 function WorkspaceScope() {
   const { pathname, searchStr } = useLocation();
   const search = useSearch({ strict: false });
@@ -644,12 +653,7 @@ function WorkspaceScope() {
   const scanner =
     pathname === "/apps/sharpening" || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
-  const host = useQuery({
-    queryKey: ["activity"],
-    queryFn: () => hostSession().then((result) => result?.guildId ?? null),
-    enabled: embedded,
-    staleTime: Infinity,
-  });
+  const host = useActivityGuild();
   const operators = useQuery({
     ...serversQuery(),
     enabled: !embedded && !self,
@@ -1243,7 +1247,6 @@ function DashboardShell({
   const scope = useWorkspace();
   const { guild, operator, manager, scheduler } = scope;
   const shell = hasDashboardShell(scope);
-  const { team } = useTeamScope();
   const teamsOn = useTeamOverview(guild);
   const on = (id: ModuleId) => moduleOn(scope, id);
   const navigation = operatorGroups({
@@ -1326,13 +1329,6 @@ function DashboardShell({
     }
   }
   const app = shell ? "dashboard" : "player";
-  const brandPage =
-    manager && !operator && !on("team") && !on("stick-puck")
-      ? "/settings"
-      : shell
-        ? (navigation[0]?.items.find((item) => item.to !== "/sync-history")
-            ?.to ?? mine.to)
-        : mine.to;
   const selectServer = (id: string) => {
     rememberServer(id);
     void navigate({
@@ -1363,10 +1359,6 @@ function DashboardShell({
       </a>
       <AppHeader
         app={app}
-        home={{
-          to: brandPage,
-          search: linkSearch(search, guild, brandPage, team),
-        }}
         nav={
           shell && (
             <DashboardNav

@@ -223,7 +223,7 @@ try {
         const row = visit.getByRole("link", { name: new RegExp(name) });
         assert.equal(
           await row.locator("img").getAttribute("src"),
-          interfaceMarkPath(id),
+          interfaceMarkPath(id, "snow"),
         );
       }
       const links = await visit
