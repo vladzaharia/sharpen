@@ -492,7 +492,7 @@ const rosterFor = (id) => {
   if (id === "g-channel") return [];
   return people;
 };
-const gameDetail = (id) => {
+export const gameDetail = (id) => {
   const row = [...gamesFixture, startedGame].find((item) => item.id === id);
   const at = row.starts_at;
   const roster = rosterFor(id);
@@ -1046,7 +1046,28 @@ const players = ["Tay", "Gus", "Bo", "Bo", "Rae", "Ola", "Jo", "Lu"].map(
     return player;
   },
 );
+const matched = players.find((row) => row.name === "Tay");
+const target = matched.suggestions[0];
 const playerDirectory = {
+  matchReview: {
+    revision: "owls-review",
+    matches: [
+      {
+        name: matched.name,
+        personId: matched.personId,
+        number: matched.number,
+        account: matched.discord?.id ?? null,
+        targetRef: target.ref,
+        targetName: target.name,
+        targetNumber: target.number,
+        teamId: target.teamId,
+        teamName: team.name,
+        leagueTeam: target.leagueTeam,
+        evidence: target.evidence,
+        claim: target.claim,
+      },
+    ],
+  },
   players,
   teams: teamLabels,
   manager: true,

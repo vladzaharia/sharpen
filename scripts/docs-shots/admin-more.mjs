@@ -9,6 +9,7 @@ import {
 } from "./admin.mjs";
 import {
   disciplineExample,
+  gameDetail,
   heldRow,
   leagueBase,
   leagueId,
@@ -117,7 +118,7 @@ const chooseRecord = async (p) => {
   const sheet = dialog(p, "Join with another record");
   await sheet.getByRole("combobox").click();
   await p.getByRole("option", { name: /Lucas #27/ }).click();
-  await sheet.getByRole("radio", { name: "Lu #27", exact: true }).waitFor();
+  await sheet.getByRole("radio", { name: /Lu #27 .*14 games/ }).waitFor();
 };
 const schedule = async (p) => {
   await p.locator("input[name=description]").fill("Winter skills");
@@ -239,8 +240,9 @@ const screens = [
     act: async (p) => {
       await button(p, "Enter result").click();
       const sheet = dialog(p, "Enter result");
-      // Wait for the dialog’s initial focus so it cannot return after blur.
-      await sheet.locator("input[name=goalsFor]:focus").fill("3");
+      // Touch opens at the title. Keyboard entry can start on the score.
+      await sheet.and(p.locator(":focus-within")).waitFor();
+      await sheet.locator("input[name=goalsFor]").fill("3");
       await sheet.locator("input[name=goalsAgainst]").fill("2");
       await sheet.locator("input[name=goalsAgainst]").blur();
       const ended = sheet.locator("select[name=decidedIn]");
@@ -286,6 +288,55 @@ const screens = [
     ready: (p) => p.locator(".rule-library .rule-book").first().waitFor(),
   },
   {
+    name: "game-retry",
+    path: "/games/g-last?part=posts",
+    only: "phone",
+    role: "manager",
+    setup: (p) =>
+      p.route(`${origin}/api/team/game?*`, (r) => {
+        const final = gameDetail("g-last");
+        return r.fulfill({
+          json: {
+            ...final,
+            guildId,
+            csrf: "fixture-csrf",
+            timeZone: "America/Los_Angeles",
+            posts: [
+              {
+                ...final.posts[0],
+                key: "card",
+                state: "failed",
+                error: "The channel is missing.",
+                messageId: null,
+                retryable: false,
+              },
+              {
+                key: "result",
+                label: "Result",
+                state: "failed",
+                at: final.starts_at + 7200,
+                error: "The channel is missing.",
+                retryable: true,
+              },
+            ],
+          },
+        });
+      }),
+    ready: (p) => button(p, "Retry").waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "players-review",
+    path: "/players",
+    role: "manager",
+    only: "phone",
+    act: async (p) => {
+      await button(p, "Review 1").click();
+      await dialog(p, "Accept 1 match?").waitFor();
+    },
+    photo: modal,
+  },
+  {
     name: "players-join",
     path: "/players",
     role: "manager",
@@ -300,7 +351,7 @@ const screens = [
     setup: joinPreview,
     act: async (p) => {
       await chooseRecord(p);
-      await button(p, "Join").click();
+      await button(p, "Review join").click();
       await p.getByText(/This cannot be undone/).waitFor();
     },
     photo: { selector: ".modal--confirm", pad: 0 },
