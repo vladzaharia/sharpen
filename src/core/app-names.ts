@@ -16,15 +16,16 @@ export const APP_THEME = "#101214";
 export const APP_BACKGROUND = APP_THEME;
 export const APP_SNOW = "#f3f7f8";
 export const APP_ACCENT = "#c9fa3d";
+const SHARPEN_ACCENTS = { ink: "#638000", snow: APP_ACCENT } as const;
 
 /** Each app keeps its own mark, independent of control colors. */
 export const APP_MARK_ACCENTS = {
-  launcher: { ink: "#638000", snow: APP_ACCENT },
+  launcher: SHARPEN_ACCENTS,
   auth: { ink: "#c04c00", snow: "#ff873d" },
   player: { ink: "#007bca", snow: "#55c8ff" },
   gameday: { ink: "#e5233f", snow: "#ff3b51" },
   sharpening: { ink: "#00885c", snow: "#36e496" },
-  dashboard: { ink: "#ad7700", snow: "#ffd335" },
+  dashboard: SHARPEN_ACCENTS,
 } as const satisfies Record<Product, { ink: string; snow: string }>;
 
 /** Rally's pennant stays vivid. Give its controls a quieter shade. */

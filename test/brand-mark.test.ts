@@ -114,10 +114,12 @@ describe("brand mark", () => {
     }
     expect(html).not.toContain("<script");
   });
-  it("reserves the shared accent for Sharpen on both surfaces", () => {
+  it("shares Sharpen's two accent colors only with Front Office", () => {
     expect(APP_MARK_ACCENTS.launcher.snow).toBe(APP_ACCENT);
     expect(APP_MARK_ACCENTS.launcher.ink).toBe("#638000");
-    const marks = Object.values(APP_MARK_ACCENTS);
+    const { dashboard, ...others } = APP_MARK_ACCENTS;
+    expect(dashboard).toEqual(others.launcher);
+    const marks = Object.values(others);
     for (const variant of ["ink", "snow"] as const) {
       const accents = new Set(marks.map((mark) => mark[variant]));
       expect(accents.size).toBe(marks.length);
