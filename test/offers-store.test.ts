@@ -16,6 +16,7 @@ import { enqueueNotice } from "../src/core/delivery";
 import { setModule } from "../src/core/module-registry";
 import { OFFER_SWEEP_KEY, OFFERS_LIVE, offerCounts } from "../src/core/offers";
 import { escapeMarkdown } from "../src/discord-layout";
+import { parseLocalTime } from "../src/local-time";
 import { Profiles } from "../src/profiles";
 import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
 import { type Answerer, answer } from "../src/team/availability";
@@ -112,6 +113,7 @@ async function setup({
   slots = 3,
   date = "2030-01-08",
   time = "18:00",
+  gameDate = date,
   gameTime = "20:00",
   on = true,
 }: {
@@ -119,6 +121,7 @@ async function setup({
   slots?: number;
   date?: string;
   time?: string;
+  gameDate?: string;
   gameTime?: string;
   on?: boolean;
 } = {}): Promise<Setup> {
@@ -147,7 +150,7 @@ async function setup({
       );
     const game = addGame(sql, manager, TZ, seconds(), {
       teamId: team,
-      date,
+      date: gameDate,
       time: gameTime,
     });
     const people = Object.fromEntries(
@@ -1516,7 +1519,11 @@ describe("offer messages", () => {
       ...rest,
       user: { id: player, username: "Skater" },
     } as never);
-    expect(json(done)).toContain("Slot ");
+    expect(json(done)).toContain("Slot 3");
+    expect(json(done)).toContain(
+      `<t:${parseLocalTime("2030-01-08 18:00", TZ)}:F>`,
+    );
+    expect(json(done)).toContain("Hollow change · 10 passes per blade");
     expect((await offers())[0]?.outcome).toBe("reserved");
     expect(
       await inside((storage) =>
@@ -1528,6 +1535,79 @@ describe("offer messages", () => {
       ),
     ).toEqual([{ message_id: DM_MESSAGE, edited_at: null }]);
   });
+
+  it.each([
+    { dm: true, change: true },
+    { dm: true, change: false },
+    { dm: false, change: true },
+    { dm: false, change: false },
+  ])(
+    "edits an overnight offer with the arrival for slot 2 (DM $dm, hollow change $change)",
+    async ({ dm, change }) => {
+      const s = await setup({
+        players: 2,
+        slots: 2,
+        time: "23:58",
+        gameDate: "2030-01-09",
+        gameTime: "00:45",
+      });
+      const [first = "", player = ""] = s.players;
+      if (dm) {
+        await dmOffer(s, player);
+        await inside((storage) =>
+          storage.sql.exec(
+            "INSERT INTO offer_messages (session_id, user_id, channel_id, message_id) VALUES (?, ?, ?, ?)",
+            s.sessionId,
+            player,
+            CHANNEL,
+            DM_MESSAGE,
+          ),
+        );
+      } else {
+        await workshop().handle(serverPress(player, `tm:game:${s.gameId}:in`));
+      }
+      const original = await inside(({ sql }) =>
+        offerFor(sql, dm ? guildId : undefined, s.sessionId, player),
+      );
+      await book(s, first);
+      if (change) await registerPlayer(player, "radius-1_4");
+      const input = action(s.sessionId, "book", player);
+      await registeredHandle(input);
+      if (change)
+        await registeredHandle(action(input.id, "confirm-hollow", player));
+      expect((await offers())[0]?.outcome).toBe("reserved");
+
+      const patches: string[] = [];
+      outbound.mockImplementation(async (_url, init) => {
+        if (init?.method === "PATCH") {
+          patches.push(String(init.body));
+          return Response.json({});
+        }
+        return Response.json(original);
+      });
+      await runInDurableObject(workshop(), (_, state) =>
+        dm
+          ? editEndedOffers({ storage: state.storage })
+          : editEphemeralOffers({ storage: state.storage }),
+      );
+      expect(patches).toHaveLength(1);
+      const [edit] = patches;
+      const start = parseLocalTime("2030-01-08 23:58", TZ);
+      const slot = parseLocalTime("2030-01-09 00:03", TZ);
+      expect(edit).toContain("Slot 2");
+      expect(edit).toContain(`<t:${change ? start : slot}:F>`);
+      expect(edit).toContain(`<t:${change ? start : slot}:R>`);
+      expect(edit).not.toContain(`<t:${change ? slot : start}:`);
+      if (change) expect(edit).toContain("Hollow change · 10 passes per blade");
+      else expect(edit).not.toContain("Hollow change");
+      expect(edit).toContain(
+        dm
+          ? `tm:dm:${guildId}:${s.sessionId}:cancel`
+          : `sharpen:cancel:${s.sessionId}`,
+      );
+      expect(edit).not.toContain("no-thanks");
+    },
+  );
 
   it("the private confirmation is edited through its token at 13 minutes, once, and promptly when the offer ends", async () => {
     const s = await setup({ players: 2 });

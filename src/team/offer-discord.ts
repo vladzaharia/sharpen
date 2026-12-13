@@ -1,3 +1,4 @@
+import { HOLLOW_CHANGE_ORDER, HOLLOW_CHANGE_RULE } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { freeSlots } from "../core/offers";
@@ -7,6 +8,7 @@ import { privateMessage } from "../discord-ui";
 import { componentEmoji, hollowWords, textEmoji } from "../emojis";
 import { cancelButton } from "../model";
 import type { Message, MessageRows } from "../protocol";
+import { reservationArrival } from "../session-state";
 import type { TeamContext } from "./discord";
 import { dmRows } from "./dm";
 import {
@@ -40,23 +42,29 @@ function reservedContainer(
 ): Component {
   const config = sessionConfig(sql, sessionId);
   const booking = sql
-    .exec<{ slot: number; hollow_id: string }>(
-      "SELECT slot, hollow_id FROM reservations WHERE session_id = ? AND user_id = ?",
+    .exec<{ slot: number; hollow_id: string; hollow_change: number }>(
+      "SELECT slot, hollow_id, hollow_change FROM reservations WHERE session_id = ? AND user_id = ?",
       sessionId,
       userId,
     )
     .toArray()[0];
-  const at =
-    (config?.startsAt ?? 0) +
-    (booking?.slot ?? 0) * (config?.slotMinutes ?? 5) * 60;
+  const lines: string[] = [];
+  if (booking && config) {
+    const at = reservationArrival(config.startsAt, booking, config.slotMinutes);
+    const when = `<t:${at}:F> · <t:${at}:R>`;
+    if (booking.hollow_change)
+      lines.push(
+        `Arrive ${when}`,
+        `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} · ${HOLLOW_CHANGE_ORDER}`,
+      );
+    else lines.push(when);
+  }
+  if (booking) lines.push(`Hollow · ${hollowWords(booking.hollow_id)}`);
   return richMessage(
     booking
       ? `Slot ${booking.slot + 1} · ${escapeMarkdown(config?.description ?? "")}`
       : escapeMarkdown(config?.description ?? "Your reservation"),
-    [
-      `<t:${at}:F> · <t:${at}:R>`,
-      ...(booking ? [`Hollow · ${hollowWords(booking.hollow_id)}`] : []),
-    ],
+    lines,
     dm
       ? [
           {
