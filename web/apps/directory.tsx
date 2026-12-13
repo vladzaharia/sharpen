@@ -100,6 +100,9 @@ export function plainClick(event: MouseEvent<HTMLAnchorElement>) {
 function replaceChooser(event: MouseEvent<HTMLAnchorElement>) {
   if (!plainClick(event) || event.currentTarget.origin === location.origin)
     return;
+  // Keep the initiating tap for universal links and Android App Links.
+  // Both web views reject automatic navigation away from their own app.
+  if (document.documentElement.dataset.native) return;
   event.preventDefault();
   location.replace(event.currentTarget.href);
 }

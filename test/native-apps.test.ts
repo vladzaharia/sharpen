@@ -1,12 +1,12 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { nativeUpdateHref } from "../src/core/native-client";
 import { publicUrl } from "../src/hosts";
 import { nativeDestination } from "../src/native-apps";
 import certificates from "../src/native-certificates.json" with {
   type: "json",
 };
 import { CANONICAL_ORIGIN } from "../src/origin";
-import { nativeUpdateHref } from "../web/hosts";
 import { guildId } from "./helpers";
 
 const android = "/.well-known/assetlinks.json";
@@ -17,6 +17,26 @@ const order = [
 ] as const;
 
 describe("verified app domains", () => {
+  it.each(order)(
+    "returns Account and My apps to the installed %s app with the same server",
+    async (id, _app, name) => {
+      const host = new URL(publicUrl("/signin", CANONICAL_ORIGIN));
+      for (const next of ["/go", "/apps?from=app"]) {
+        host.searchParams.set("next", next);
+        host.searchParams.set("guild", guildId);
+        const response = await SELF.fetch(host.href, {
+          headers: {
+            "User-Agent": `Mozilla/5.0 SharpenNative/1 Android ${name} direct`,
+          },
+        });
+        expect(response.status).toBe(200);
+        const html = await response.text();
+        expect(html).toContain(
+          `/auth/discord?next=${encodeURIComponent(`/apps/${id}?guild=${guildId}`)}`,
+        );
+      }
+    },
+  );
   it.each(order)(
     "associates only %s pages and the sign-in link",
     async (id, app, name) => {
@@ -47,6 +67,7 @@ describe("verified app domains", () => {
       expect(ios.webcredentials.apps).toEqual([owner]);
       expect(ios.applinks.details).toHaveLength(1);
       const rule = ios.applinks.details[0];
+      if (!rule) throw new Error("Expected a verified app");
       expect(rule.appIDs).toEqual([owner]);
       expect(rule.components).toContainEqual({ "/": "/native/callback" });
       expect(rule.components).toContainEqual({ "/": `/apps/${id}/*` });

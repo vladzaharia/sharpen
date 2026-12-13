@@ -126,6 +126,28 @@ export async function checkNative(browser, origin) {
         );
         await update.click({ trial: true });
       } else assert.equal(await update.count(), 0);
+      // The native shell hands a real user tap to the OS. A scripted
+      // location change would lose the user gesture required by WebKit.
+      const apps = picker.getByRole("link", { name: "My apps", exact: true });
+      const outside = await apps.getAttribute("href");
+      assert.notEqual(new URL(outside, host).origin, host);
+      await page.evaluate(() => {
+        window.addEventListener(
+          "click",
+          (event) => {
+            document.body.dataset.userLink = event.defaultPrevented
+              ? "blocked"
+              : "allowed";
+            event.preventDefault();
+          },
+          { once: true },
+        );
+      });
+      await apps.click();
+      assert.equal(
+        await page.locator("body").getAttribute("data-user-link"),
+        "allowed",
+      );
       if (suffix === "iOS Stride") {
         await page.keyboard.press("Escape");
         await picker.waitFor({ state: "hidden" });

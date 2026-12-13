@@ -1,3 +1,4 @@
+import { nativeClient } from "./core/native-client";
 import { originOf, ownerOf, publicUrl } from "./hosts";
 import certificates from "./native-certificates.json" with { type: "json" };
 import { CANONICAL_ORIGIN } from "./origin";
@@ -26,8 +27,24 @@ export function nativeDestination(app: NativeApp, path: string | null) {
   const { root, role } = products[app];
   const parsed = new URL(path, CANONICAL_ORIGIN);
   if (parsed.searchParams.has("legacyInstall")) return null;
-  if (parsed.pathname === "/go") return root + parsed.search;
+  if (parsed.pathname === "/go" || parsed.pathname === "/apps") {
+    const scope = new URLSearchParams();
+    for (const name of ["guild", "sig"]) {
+      const value = parsed.searchParams.get(name);
+      if (value) scope.set(name, value);
+    }
+    return scope.size ? `${root}?${scope}` : root;
+  }
   return ownerOf(path) === role ? path : null;
+}
+
+/** The generic Account and My apps entry points don’t know which icon
+ * launched them. Keep a validated server scope when returning to that app. */
+export function accountReturn(next: string, request: Request) {
+  const client = nativeClient(request.headers.get("User-Agent") ?? "");
+  if (!client) return next;
+  const app = client.product === "Rally" ? "rally" : "stride";
+  return nativeDestination(app, next) ?? products[app].root;
 }
 
 export function nativeCallback(

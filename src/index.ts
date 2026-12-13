@@ -87,7 +87,7 @@ import {
 } from "./hosts";
 import { InputError } from "./model";
 import { selectNapkin } from "./napkin-preview";
-import { nativeDocument } from "./native-apps";
+import { accountReturn, nativeDocument } from "./native-apps";
 import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
 import { playerActionRoute } from "./player-action-routes";
@@ -495,13 +495,11 @@ async function route(
       (role === "auth" && (url.pathname === "/" || url.pathname === "/signin")))
   ) {
     const session = await loginSession(request, env, true).catch(() => null);
+    const next = accountReturn(signInDestination(url.searchParams), request);
     // An old /signin?next= link goes on to its page; without one the page says who is signed in.
     if (session && url.searchParams.has("next"))
       return Response.redirect(
-        new URL(
-          loginReturnUrl(signInDestination(url.searchParams), url.origin),
-          url,
-        ).href,
+        new URL(loginReturnUrl(next, url.origin), url).href,
         302,
       );
     if (session)
@@ -511,7 +509,6 @@ async function route(
         await signedInAccount(request, session, env),
         readTheme(request.headers.get("Cookie")),
       );
-    const next = signInDestination(url.searchParams);
     return signInPage(
       next,
       await signedServer(env, next),

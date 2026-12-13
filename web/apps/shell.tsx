@@ -30,10 +30,11 @@ import {
   type AppId,
   interfaceMarkPath,
 } from "../../src/core/app-names";
+import { nativeUpdateHref } from "../../src/core/native-client";
 import { activeTeamColor, type TeamColor } from "../../src/core/theme";
 import { Crest, clubCrest, JerseyDisc } from "../brand";
 import { appsQuery, embedded, type Server } from "../client";
-import { accountHref, nativeUpdateHref } from "../hosts";
+import { accountHref } from "../hosts";
 import { useOwnProfilePath } from "../own-profile";
 import { accessLost } from "../query-client";
 import type { playerPaths } from "../routes";
