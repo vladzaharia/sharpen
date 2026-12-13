@@ -1138,8 +1138,21 @@ describe("Player app fields", () => {
       position: "G",
     });
     expect(v.played?.goalRows).toEqual([
-      { period: 1, time: "05:10", scorer: "Skater", assists: ["Remy"] },
-      { period: null, time: "01:00", scorer: "Skater", assists: [] },
+      {
+        period: 1,
+        time: "05:10",
+        scorer: "Skater",
+        mine: true,
+        assists: ["Remy"],
+      },
+      {
+        period: null,
+        overtime: true,
+        time: "01:00",
+        scorer: "Skater",
+        mine: true,
+        assists: [],
+      },
     ]);
     expect(v.played?.goals).toHaveLength(2);
     expect(v.game.result).toMatchObject({

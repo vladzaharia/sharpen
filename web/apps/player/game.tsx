@@ -13,6 +13,7 @@ import {
   WAITLIST,
 } from "../../../src/copy";
 import { CapacityTicks, IceSheet, JerseyDisc, play } from "../../brand";
+import { GoalTimeline } from "../../brand/goal-timeline";
 import { type Headcount, HeadcountBar } from "../../brand/headcount-bar";
 import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
@@ -688,28 +689,11 @@ function Highlights({
           ) : null}
         </div>
       ) : null}
-      {played?.goalRows?.length ? (
-        <GoalTimeline
-          goals={played.goalRows}
-          numerals={
-            new Map(
-              [...played.skaters, ...played.goalies].map((p) => [
-                p.name,
-                p.numeral,
-              ]),
-            )
-          }
-        />
-      ) : played?.goals.length ? (
-        <section className="panel pgame-goals" aria-label="Goals">
-          <h2>Goals</h2>
-          <ul>
-            {played.goals.map((goal) => (
-              <li key={goal}>{goal}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <GoalTimeline
+        team={data.game.teamName}
+        goals={played?.goalRows}
+        plain={played?.goals}
+      />
     </>
   );
 }
@@ -786,57 +770,6 @@ function Played({
         })}
       </ul>
     </IceSheet>
-  );
-}
-
-type GoalRow = NonNullable<
-  NonNullable<PlayerGame["played"]>["goalRows"]
->[number];
-const PERIOD_WORDS: Record<number, string> = { 1: "1st", 2: "2nd", 3: "3rd" };
-
-/** Our goals by period, in the order they went in; a scorer is a jersey disc, name and clock. */
-function GoalTimeline({
-  goals,
-  numerals,
-}: {
-  goals: GoalRow[];
-  numerals: Map<string, string | null | undefined>;
-}) {
-  const goalKeys = uniqueKeys(goals, (goal) => `${goal.time}-${goal.scorer}`);
-  const periods = [...new Set(goals.map((goal) => goal.period))].sort(
-    (a, b) => (a ?? 99) - (b ?? 99),
-  );
-  return (
-    <section className="panel pgame-timeline" aria-label="Goals by period">
-      <h2>Goals</h2>
-      <div className="pgame-timeline__periods">
-        {periods.map((period, _column) => (
-          <div key={period ?? "ot"}>
-            <h3>{period === null ? "OT" : (PERIOD_WORDS[period] ?? period)}</h3>
-            <ol>
-              {goals
-                .filter((goal) => goal.period === period)
-                .map((goal) => (
-                  <li className="pgame-timeline__goal" key={goalKeys.get(goal)}>
-                    <JerseyDisc number={numerals.get(goal.scorer)} size={24} />
-                    <b className="pgame-timeline__name">{goal.scorer}</b>
-                    {goal.time ? (
-                      <small className="pgame-timeline__time">
-                        {goal.time}
-                      </small>
-                    ) : null}
-                    {goal.assists.length ? (
-                      <small className="pgame-timeline__time">
-                        {goal.assists.join(", ")}
-                      </small>
-                    ) : null}
-                  </li>
-                ))}
-            </ol>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }
 

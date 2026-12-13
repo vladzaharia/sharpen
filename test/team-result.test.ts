@@ -24,6 +24,7 @@ import {
   RESULT_WAIT,
   resultMessage,
   resultPostId,
+  resultSummary,
   scoreLine,
   setMvp,
 } from "../src/team/result";
@@ -173,6 +174,64 @@ const components = (message: unknown): Node[] => {
     (node.components ?? []).flatMap((child) => [child, ...walk(child)]);
   return walk(message as Node);
 };
+
+describe("game details scoring", () => {
+  it("reads our goals in order, preserving exact numbers, OT and unknowns without exposing references", async () => {
+    const summary = await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE game_player_stats SET sheet_number = '00' WHERE player_ref = 'ref-ann'",
+      );
+      sql.exec(
+        "UPDATE game_player_stats SET sheet_number = '0', sheet_name = 'Ann' WHERE player_ref = 'name:bo'",
+      );
+      sql.exec(
+        "UPDATE game_player_stats SET league_team_ref = 'theirs' WHERE player_ref = 'ref-cy'",
+      );
+      sql.exec(
+        "INSERT INTO game_goals (provider, league_ref, game_ref, seq, league_team_ref, period, scorer_ref, assist1_ref, assist2_ref, source) VALUES ('p','l','gr',4,'mine','','no-such-ref','ref-cy','missing','league')",
+      );
+      return resultSummary(sql, "g1", "ann");
+    });
+    expect(summary.goalRows).toEqual([
+      {
+        period: 1,
+        time: "5:00",
+        scorer: "Ann",
+        numeral: "00",
+        mine: true,
+        assists: ["Ann"],
+      },
+      {
+        period: null,
+        overtime: true,
+        time: "5:00",
+        scorer: "Ann",
+        numeral: "0",
+        assists: [],
+      },
+      {
+        period: null,
+        time: null,
+        scorer: "Unknown",
+        assists: ["Unknown", "Unknown"],
+      },
+    ]);
+    expect(summary.goals).toEqual([
+      "1st period 5:00 Ann (Ann)",
+      "Overtime 5:00 Ann",
+      "Unknown (Unknown, Unknown)",
+    ]);
+  });
+
+  it("withholds sheet goals before a result", async () => {
+    const summary = await inServer((_, sql) => {
+      sql.exec("UPDATE games SET status = 'scheduled' WHERE id = 'g1'");
+      return resultSummary(sql, "g1");
+    });
+    expect(summary.goals).toEqual([]);
+    expect(summary.goalRows).toEqual([]);
+  });
+});
 
 describe("result post", () => {
   it("lists our goal lines from the sheet, with period counts and the shutout left out when there is none", async () => {
