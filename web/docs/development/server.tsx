@@ -7,6 +7,7 @@ import { previews as color } from "./groups/color-previews";
 import { previews as dates } from "./groups/dates-previews";
 import { previews as display } from "./groups/display-previews";
 import { previews as fields } from "./groups/fields-previews";
+import { previews as files } from "./groups/files-previews";
 import { previews as hockey } from "./groups/hockey-previews";
 import { previews as inputs } from "./groups/inputs-previews";
 import { previews as navigation } from "./groups/navigation-previews";
@@ -40,6 +41,7 @@ const galleries = {
   display,
   typography,
   status,
+  files,
   hockey,
 };
 export const publicNames = Object.keys(ui);

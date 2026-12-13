@@ -4,6 +4,7 @@ import { examples as color } from "./groups/color.ts";
 import { examples as dates } from "./groups/dates.ts";
 import { examples as display } from "./groups/display.ts";
 import { examples as fields } from "./groups/fields.ts";
+import { examples as files } from "./groups/files.ts";
 import { examples as hockey } from "./groups/hockey.ts";
 import { examples as inputs } from "./groups/inputs.ts";
 import { examples as navigation } from "./groups/navigation.ts";
@@ -59,6 +60,7 @@ export const groups = [
   { key: "display", title: "Layout and lists", examples: display },
   { key: "typography", title: "Typography", examples: typography },
   { key: "status", title: "Status and progress", examples: status },
+  { key: "files", title: "Files and gestures", examples: files },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;
 export const articles = [

@@ -3,6 +3,7 @@ export * from "./color.js";
 export * from "./dates.js";
 export * from "./display.js";
 export * from "./fields.js";
+export * from "./files.js";
 export * from "./hockey.js";
 export * from "./inputs.js";
 export * from "./navigation.js";
