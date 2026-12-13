@@ -294,6 +294,24 @@ export async function checkLocker(page, reduce) {
   );
 }
 
+// The goal must stay in the picture when the window changes size, including
+// while the final pose is held. A fully lit lamp can still be off screen.
+async function goalInFrame(picture, selector) {
+  const framed = await picture.evaluate((el, selector) => {
+    const view = el.getBoundingClientRect();
+    const lamp = el.querySelector(selector).getBoundingClientRect();
+    return (
+      lamp.width > 0 &&
+      lamp.height > 0 &&
+      lamp.left >= view.left &&
+      lamp.right <= view.right &&
+      lamp.top >= view.top &&
+      lamp.bottom <= view.bottom
+    );
+  }, selector);
+  assert.ok(framed, "The goal light is inside the rink");
+}
+
 export async function checkIceStories(page, reduce) {
   const art = page.locator("figure.ice-art:not([data-scene=bench])");
   assert.deepEqual(
@@ -341,6 +359,7 @@ export async function checkIceStories(page, reduce) {
     assert.equal(await button.isDisabled(), reduce, name);
     if (reduce) {
       assert.equal(await finish(picture), 0, name);
+      if (name === "rink") await goalInFrame(picture, ".still-game > rect");
       continue;
     }
     if (["skate", "rink", "zam", "setup"].includes(name)) {
@@ -365,6 +384,21 @@ export async function checkIceStories(page, reduce) {
         assert.ok((await finish(picture)) > 0);
       }
       assert.equal(await picture.getAttribute("data-stage"), "goal");
+      await goalInFrame(picture, ".goal-lamp");
+      if (page.viewportSize()?.width === 390) {
+        const start = page.viewportSize();
+        for (const width of [1440, 320, start.width]) {
+          await page.setViewportSize({ ...start, width });
+          await page.evaluate(
+            () =>
+              new Promise((resolve) =>
+                requestAnimationFrame(() => requestAnimationFrame(resolve)),
+              ),
+          );
+          await goalInFrame(picture, ".goal-lamp");
+          assert.equal(await picture.getAttribute("data-stage"), "goal");
+        }
+      }
       assert.equal(
         await picture
           .locator(".goal-lamp")

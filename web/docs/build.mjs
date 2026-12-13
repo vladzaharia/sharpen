@@ -440,6 +440,10 @@ const guideStyles = (css) =>
   css
     .replaceAll("./fonts/", "/fonts/")
     .replace(/:where\(\[data-sharpen-ui\]\) (?=[.a-z])/g, "");
+const clockFaces = postcss
+  .parse(readFileSync(join(DIR, "../brand/css/data.css"), "utf8"))
+  .nodes.filter((node) => node.type === "atrule" && node.name === "font-face")
+  .join("\n");
 // Static articles use the package's tokens, base rules, header and controls.
 // Drop unattached rules for overlays, selections, toasts and other live controls.
 const articleStyles = postcss.parse(guideStyles(ui.stylesFor(new Set())));
@@ -535,6 +539,7 @@ for (const page of pages) {
         dev ? guideStyles(page.styles) : articleStyles.toString(),
         css,
         body.includes('class="dc') && discord,
+        body.includes("ice-digits") && clockFaces,
         shown.size && iceStyles,
         page.css,
       ]

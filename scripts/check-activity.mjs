@@ -416,7 +416,7 @@ window.addEventListener('message', (event) => {
     assert.equal(writes.length, beforePicking);
     await frame
       .locator("#main")
-      .getByRole("link", { name: "Scan in Grind", exact: true })
+      .getByRole("link", { name: "Open in Grind", exact: true })
       .click();
     await page.waitForFunction(
       ([scanner, eventId]) =>
@@ -429,7 +429,7 @@ window.addEventListener('message', (event) => {
     });
     await frame
       .locator("#main")
-      .getByRole("link", { name: "Scan in Grind", exact: true })
+      .getByRole("link", { name: "Open in Grind", exact: true })
       .click();
     await frame
       .getByRole("status")

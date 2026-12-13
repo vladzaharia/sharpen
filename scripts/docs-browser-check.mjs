@@ -60,7 +60,13 @@ const pages = Object.fromEntries(
     route,
   ]),
 );
-const scenes = ["bench", "board", "locker", "phone", "sharpener"];
+const kitScenes = ["bench", "board", "locker", "phone", "sharpener"];
+const featured = {
+  kit: kitScenes,
+  "admin-messages": ["bin"],
+  "captain-lineups": ["faceoff"],
+  "captain-subs": ["net"],
+};
 
 async function checkGuideSearch(drawer) {
   const search = drawer.getByRole("searchbox");
@@ -337,7 +343,8 @@ try {
             ).length,
         );
         assert.equal(waiting, 0, `${where}: every entrance played`);
-        if (name === "kit") {
+        const scenes = featured[name];
+        if (scenes) {
           const shown = await page.evaluate(() =>
             [...document.querySelectorAll("[data-scene]")]
               .map((el) => el.dataset.scene)
@@ -551,7 +558,7 @@ try {
     });
     const page = await context.newPage();
     await page.goto(guideUrl("/docs/kit"), { waitUntil: "load" });
-    for (const scene of scenes)
+    for (const scene of kitScenes)
       assert.ok(
         await page.locator(`[data-scene="${scene}"]`).isVisible(),
         `no script ${width}: ${scene} shown`,
@@ -572,11 +579,20 @@ try {
           ),
         );
       const kit = await artwork();
+      for (const [name, ids] of Object.entries(featured)) {
+        if (name === "kit") continue;
+        await page.goto(guideUrl(pages[name]));
+        assert.equal(await page.locator("[data-replay]:visible").count(), 0);
+        const figures = await artwork();
+        assert.deepEqual(Object.keys(figures), ids);
+        Object.assign(kit, figures);
+      }
       await page.goto(new URL(publicUrl("/", preview.origin), preview).href, {
         waitUntil: "load",
       });
       const homepage = await artwork();
-      for (const scene of scenes)
+      assert.deepEqual(Object.keys(kit).sort(), Object.keys(homepage).sort());
+      for (const scene of Object.keys(kit))
         assert.deepEqual(
           kit[scene],
           homepage[scene],
