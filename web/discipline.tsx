@@ -7,6 +7,7 @@ import {
   THREE_PENALTY_GAMES,
 } from "../src/copy";
 import type { ProfileContext } from "./client";
+import { ListRow, RowList } from "./list";
 import { dateLabel } from "./team/format";
 import { Button, Panel, toast, when } from "./ui";
 import { useWrite } from "./use-write";
@@ -32,54 +33,59 @@ export function DisciplinePanel({
       );
   return (
     <Panel title="Discipline">
-      <ul className="discipline-list">
-        {suspensions.map((row) => (
-          <li key={row.id}>
-            <span>
-              {gamesLeft(row.left)}
-              {row.teamName ? ` · ${row.teamName}` : ""}
-            </span>
-            {row.appealable &&
-              (row.appealSentOn ? (
-                <span className="discipline-meta">
-                  {appealSent(dateLabel(row.appealSentOn))}
-                </span>
-              ) : (
-                <span className="actions">
-                  {row.appealDeadline && (
-                    <span className="discipline-meta">
-                      {appealBy(dateLabel(row.appealDeadline))}
-                    </span>
-                  )}
-                  <Button
-                    disabled={write.isPending}
-                    onClick={() => void sendAppeal(row.id, row.version)}
-                  >
-                    Appeal sent
-                  </Button>
-                </span>
-              ))}
-          </li>
-        ))}
+      {suspensions.length > 0 && (
+        <RowList label="Suspensions" cells={{ action: true }}>
+          {suspensions.map((row) => {
+            const appeal =
+              row.appealable &&
+              (row.appealSentOn
+                ? appealSent(dateLabel(row.appealSentOn))
+                : row.appealDeadline
+                  ? appealBy(dateLabel(row.appealDeadline))
+                  : "");
+            return (
+              <ListRow
+                key={row.id}
+                name={gamesLeft(row.left)}
+                meta={[row.teamName, appeal].filter(Boolean).join(" · ")}
+                action={
+                  row.appealable &&
+                  !row.appealSentOn && (
+                    <Button
+                      disabled={write.isPending}
+                      onClick={() => void sendAppeal(row.id, row.version)}
+                    >
+                      Appeal sent
+                    </Button>
+                  )
+                }
+              />
+            );
+          })}
+        </RowList>
+      )}
+      <div className="record-list">
         {next && (
-          <li>
-            <span>
-              {next.teamName} vs {next.opponent}
+          <div className="record">
+            <span className="record-label">
+              <strong>
+                {next.teamName} vs {next.opponent}
+              </strong>
+              <span>{when(next.startsAt, data.timeZone)}</span>
             </span>
-            <span className="discipline-meta">
-              {when(next.startsAt, data.timeZone)}
-            </span>
-          </li>
+          </div>
         )}
-        <li>
-          <span>{inTwelveMonths(THREE_PENALTY_GAMES)}</span>
-          <span>{threePenalty}</span>
-        </li>
-        <li>
-          <span>{inTwelveMonths(MAJORS)}</span>
-          <span>{majors}</span>
-        </li>
-      </ul>
+        <div className="record">
+          <span className="record-label">
+            {inTwelveMonths(THREE_PENALTY_GAMES)}
+          </span>
+          <strong>{threePenalty}</strong>
+        </div>
+        <div className="record">
+          <span className="record-label">{inTwelveMonths(MAJORS)}</span>
+          <strong>{majors}</strong>
+        </div>
+      </div>
     </Panel>
   );
 }

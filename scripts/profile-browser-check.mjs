@@ -2635,6 +2635,18 @@ try {
         await page.reload();
         await page.getByRole("list", { name: "Members" }).waitFor();
         await screenshot("team-members");
+        const teamTitle = page.locator(".page-heading h1");
+        assert.equal(await teamTitle.locator(".crest").count(), 1);
+        if (width >= 1024) {
+          const [members, messages] = await Promise.all(
+            ["Members", "Messages"].map((name) =>
+              page.getByRole("heading", { name, exact: true }).boundingBox(),
+            ),
+          );
+          assert.ok(
+            Math.abs(members.y - messages.y) < 1 && members.x < messages.x,
+          );
+        }
         // The rank menu, then the page with no members, while loading and when the read fails.
         const rank = page.getByRole("button", {
           name: "Change rank: Nadia Okafor",
@@ -2690,14 +2702,28 @@ try {
         await page.reload();
         await page.getByRole("list", { name: "Members" }).waitFor();
         // Discipline: the record, then one person's sheet with its actions.
-        const record = page.getByRole("region", { name: "Discipline" });
+        const record = page.locator("section.panel", {
+          has: page.getByRole("heading", { name: "Discipline", exact: true }),
+        });
         await record.waitFor();
-        assert.equal(await record.locator("tbody tr").count(), 2);
+        assert.equal(
+          await record
+            .getByRole("list", { name: "Discipline" })
+            .getByRole("listitem")
+            .count(),
+          2,
+        );
         assert.equal(
           await record.getByText("Likely suspension", { exact: true }).count(),
           1,
         );
-        assert.equal(await record.getByText("2 games left").count(), 1);
+        assert.equal(
+          await record
+            .getByRole("list", { name: "Discipline" })
+            .getByText("2 games left", { exact: true })
+            .count(),
+          1,
+        );
         await record.scrollIntoViewIfNeeded();
         await screenshot("team-discipline");
         const held = page
@@ -2782,7 +2808,7 @@ try {
           page.getByRole("menuitem", { name: "Clear rank" }).click(),
         );
         assert.equal(rankClear.personId, "p7");
-        await page.getByRole("region", { name: "History" }).waitFor();
+        await page.getByRole("list", { name: "History" }).waitFor();
         await screenshot("team-history");
         teamsOn = false;
         await page.goto(`${origin}/teams?guild=${guildId}`);
@@ -4160,8 +4186,14 @@ try {
     await messages.waitFor({ state: "hidden" });
     assert.equal(teamSettings.action, "settings-team");
     assert.deepEqual(teamSettings.patch, { open_days: 3 });
+    await page.getByRole("button", { name: "Use defaults" }).click();
+    const resetMessages = page.getByRole("dialog", {
+      name: "Use defaults for Ice Owls?",
+    });
+    await resetMessages.waitFor();
+    await screenshot("team-messages-reset");
     const usedDefaults = await written(() =>
-      page.getByRole("button", { name: "Use defaults" }).click(),
+      resetMessages.getByRole("button", { name: "Use defaults" }).click(),
     );
     assert.equal(usedDefaults.useDefaults, true);
     void messagesPanel;
