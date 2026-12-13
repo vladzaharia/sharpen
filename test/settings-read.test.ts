@@ -314,36 +314,41 @@ describe("POST /api/settings", () => {
     });
   });
 
-  it.skipIf(brokenMode)(
-    "preserves unrelated message defaults and refuses a stale column before applying any changes",
-    async () => {
-      await configure();
-      const opened = await workshop().settingsRead(admin);
-      if (opened.scope !== "manager" || !opened.messageDefaults)
-        throw new Error("Missing defaults");
-      const base = opened.messageDefaults;
-      const write = (messages: object) =>
-        workshop().submitSettings(as([managerRole]), guildId, {
-          action: "settings-section",
-          requestId: crypto.randomUUID(),
-          section: "teams",
-          values: { messages },
-          base: { messages: base },
-        });
-      const open_days = base.open_days === 3 ? 5 : 3;
-      expect(await write({ open_days })).toHaveProperty("result");
-      await evictDurableObject(workshop());
-      expect(await write({ ping_role: !base.ping_role })).toHaveProperty(
-        "result",
-      );
-      expect(
-        await write({ open_days: 6, ping_role: base.ping_role }),
-      ).toMatchObject({ error: SETTINGS_STALE, field: "messages" });
-      expect(await workshop().settingsRead(admin)).toMatchObject({
-        messageDefaults: { open_days, ping_role: !base.ping_role },
+  it("preserves unrelated message defaults and refuses stale or unavailable fields", async () => {
+    await configure();
+    const opened = await workshop().settingsRead(admin);
+    if (opened.scope !== "manager")
+      throw new Error("Manager settings required");
+    const base = opened.messageDefaults;
+    const write = (messages: object) =>
+      workshop().submitSettings(as([managerRole]), guildId, {
+        action: "settings-section",
+        requestId: crypto.randomUUID(),
+        section: "teams",
+        values: { messages },
+        base: { messages: base },
       });
-    },
-  );
+    if (brokenMode) {
+      expect(base).toBeNull();
+      expect(await write({ open_days: 3 })).toMatchObject({
+        error: TEAMS_UNAVAILABLE_NOTICE,
+      });
+      return;
+    }
+    if (!base) throw new Error("Missing defaults");
+    const open_days = base.open_days === 3 ? 5 : 3;
+    expect(await write({ open_days })).toHaveProperty("result");
+    await evictDurableObject(workshop());
+    expect(await write({ ping_role: !base.ping_role })).toHaveProperty(
+      "result",
+    );
+    expect(
+      await write({ open_days: 6, ping_role: base.ping_role }),
+    ).toMatchObject({ error: SETTINGS_STALE, field: "messages" });
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      messageDefaults: { open_days, ping_role: !base.ping_role },
+    });
+  });
 
   it("lets an administrator switch a module and refuses everyone else", async () => {
     await configure();
