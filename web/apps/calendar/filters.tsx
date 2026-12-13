@@ -162,6 +162,16 @@ function Rinks({ filters, choices, range, timeZone, update }: Edit) {
   const [query, setQuery] = useState("");
   const list = visibleRinks(ice, region, query);
   const period = calendarWindow(range);
+  const unavailable =
+    typeof ice.unavailable === "function"
+      ? ice.unavailable({
+          ...period,
+          mode: "all",
+          types: ice.types,
+          rinks: [],
+          region,
+        })
+      : ice.unavailable;
   const totals = new Map<string, number>();
   for (const item of ice.items) {
     if (
@@ -232,7 +242,7 @@ function Rinks({ filters, choices, range, timeZone, update }: Edit) {
               change={() => change(toggle(rinks, arena.rinkId), region)}
             >
               {arena.name}
-              {!ice.unavailable && (
+              {!unavailable && (
                 <small>
                   {count
                     ? `${count} ${count === 1 ? "session" : "sessions"}`

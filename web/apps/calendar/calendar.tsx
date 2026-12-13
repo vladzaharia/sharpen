@@ -57,7 +57,11 @@ export function Calendar({
   );
   const selection = calendarSearch(range, filters);
   const pending = !!busy || !!ice.busy;
-  const incomplete = unavailable || ice.unavailable;
+  const incomplete =
+    unavailable ||
+    (typeof ice.unavailable === "function"
+      ? ice.unavailable(window)
+      : ice.unavailable);
   const position = useCalendarReturn(guild, teamId, selection, pending);
   const followingToday = useRef(!calendarDate(search.day));
   const previousToday = useRef(range.today);
