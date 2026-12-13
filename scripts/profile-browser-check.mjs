@@ -4290,6 +4290,37 @@ try {
         Math.abs(boxes[0].y - boxes[1].y) < 4 && boxes[0].x < boxes[1].x,
       );
     else assert.ok(boxes[0].y < boxes[1].y && boxes[1].y < boxes[2].y);
+    if (device === "phone") {
+      // A private matchup leaves the browser tab on navigation or lost access.
+      await (await officeLink(page, "Games")).click();
+      await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+      assert.equal(await page.title(), "Front Office");
+      await page.goBack();
+      await matchup.waitFor();
+      assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
+      await page.route(
+        "**/api/profile?*",
+        (route) =>
+          route.fulfill({
+            status: 403,
+            json: { error: "This server is unavailable." },
+          }),
+        { times: 1 },
+      );
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("visibilitychange")),
+      );
+      await page.getByRole("heading", { name: "Access required" }).waitFor();
+      assert.equal(await matchup.count(), 0);
+      assert.equal(await page.title(), "Front Office");
+      await page
+        .getByRole("button", { name: "Retry" })
+        .and(page.locator(":focus"))
+        .waitFor();
+      await page.keyboard.press("Enter");
+      await matchup.waitFor();
+      assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
+    }
     // A tab reopened at puck drop refreshes its result permission before showing the action.
     const drop = {
       ...gameDetail("g-next"),

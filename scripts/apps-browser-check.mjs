@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import { chromium } from "playwright";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { mePayload } from "./player-checks/fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-apps";
@@ -287,7 +288,7 @@ try {
           true,
         );
         await page.keyboard.press("Enter");
-        await north.waitFor();
+        await north.and(page.locator(":focus")).waitFor();
         await page.screenshot({
           path: `${output}/launcher-select-${size}.png`,
         });
@@ -312,6 +313,7 @@ try {
           assert.equal(href.searchParams.get("guild"), second, href.toString());
         }
         await jersey(page, "BENNETT", "0");
+        await switcher(page).and(page.locator(":focus")).waitFor();
         assert.equal(await stitches(page).getAttribute("data-changed"), null);
         await page.emulateMedia({ reducedMotion: "no-preference" });
         await switcher(page).click();
@@ -345,6 +347,31 @@ try {
           await page.getByText("Morgan Lee", { exact: true }).count(),
           0,
         );
+        // A background tab may lose access while its server picker is open.
+        await switcher(page).click();
+        await picker(page).waitFor();
+        await page.route(
+          `${origin}/api/apps**`,
+          (route) =>
+            route.fulfill({
+              status: 403,
+              json: { error: "Access required." },
+            }),
+          { times: 1 },
+        );
+        await resume(page);
+        await page
+          .getByRole("button", { name: "Retry" })
+          .and(page.locator(":focus"))
+          .waitFor();
+        assert.equal(
+          await page.locator(".app-row, .launcher-profile").count(),
+          0,
+        );
+        assert.equal(await stitches(page).locator("text, use").count(), 0);
+        await page.keyboard.press("Enter");
+        await profile.waitFor();
+        assert.equal(await picker(page).count(), 0);
         // A short phone must show the task beside the sweater before scrolling.
         const checkLandscape = async (action) => {
           for (const [width, height] of [
@@ -422,6 +449,12 @@ try {
   await browser.close();
 }
 
+async function resume(page) {
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+}
+
 /** Even a single alternative requires a choice when the link names a different server. */
 async function checkMembership() {
   const context = await browser.newContext({
@@ -432,10 +465,16 @@ async function checkMembership() {
   page.on("pageerror", (error) => failures.push(error.message));
   const harbor = { id: second, name: "Harbor Hockey", icon: serverIcon };
   let servers = [harbor];
-  let revoked = false;
+  let denied;
+  let viewer = {
+    name: "Morgan Bennett",
+    number: "0",
+    id: "100000000000000041",
+  };
+  let pending;
   const scoped = [];
   const installUrl = "https://discord.invalid/install?client_id=1";
-  await page.route(`${origin}/api/**`, (route) => {
+  await page.route(`${origin}/api/**`, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const guild =
@@ -447,7 +486,7 @@ async function checkMembership() {
           apps: [
             player({
               ...server(second, harbor.name, ""),
-              identity: { name: "Morgan Bennett", number: "0" },
+              identity: { name: viewer.name, number: viewer.number },
             }),
           ],
           installUrl,
@@ -456,22 +495,37 @@ async function checkMembership() {
     if (url.pathname === "/api/servers")
       return route.fulfill({
         json: {
-          servers: revoked
-            ? [
-                {
-                  id: first,
-                  name: "North Shore",
-                  manager: false,
-                  scheduler: true,
-                },
-              ]
-            : [],
+          servers:
+            denied === first
+              ? [
+                  {
+                    id: first,
+                    name: "North Shore",
+                    manager: false,
+                    scheduler: true,
+                  },
+                ]
+              : [],
           installUrl,
         },
       });
     if (url.pathname === "/api/profile-servers")
       return route.fulfill({ json: { servers } });
-    if (url.pathname === "/api/profile" && revoked && guild === first)
+    if (url.pathname === "/api/player/me") {
+      const me = mePayload();
+      const { name, number } = viewer;
+      const payload = {
+        ...me,
+        name,
+        numeral: number,
+        registration: { ...me.registration, name, number },
+        guildId: guild,
+        csrf: "fixture",
+      };
+      await pending?.promise;
+      return route.fulfill({ json: payload });
+    }
+    if (url.pathname === "/api/profile" && guild === denied)
       return route.fulfill({
         status: 403,
         json: { error: "You don’t have access to this server." },
@@ -489,8 +543,8 @@ async function checkMembership() {
           teams: [],
           hollows: [],
           profile: {
-            discord_id: "100000000000000041",
-            discord_name: "Morgan",
+            discord_id: viewer.id,
+            discord_name: viewer.name,
             reservations: [],
             used_hollows: [],
             history: [],
@@ -550,19 +604,36 @@ async function checkMembership() {
   await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
   // A membership revoked after listing is denied by the live profile. Recovery
   // must not request a replacement server's data until the person chooses it.
-  revoked = true;
+  denied = first;
   await page.goto(`${origin}/sessions?guild=${first}`);
   await page
     .getByRole("heading", { name: "Access required", exact: true })
     .waitFor();
-  const denied = scoped.findLastIndex(
+  const lastRead = scoped.findLastIndex(
     ([, path, guild]) => path === "/api/profile" && guild === first,
   );
-  assert.ok(denied >= 0);
-  assert.deepEqual(scoped.slice(denied), [["GET", "/api/profile", first]]);
+  assert.ok(lastRead >= 0);
+  assert.deepEqual(scoped.slice(lastRead), [["GET", "/api/profile", first]]);
   assert.equal(await page.getByRole("combobox", { name: "Server" }).count(), 1);
   await choose();
   await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
-  assert.deepEqual(scoped[denied + 1], ["GET", "/api/profile", second]);
+  assert.deepEqual(scoped[lastRead + 1], ["GET", "/api/profile", second]);
+
+  // Retry can belong to a new account, even with the same server and roles.
+  const oldName = page.getByText(viewer.name).first();
+  await oldName.waitFor();
+  denied = second;
+  await resume(page);
+  await page.getByRole("heading", { name: "Access required" }).waitFor();
+  denied = undefined;
+  viewer = { name: "Jesse Quinn", number: "31", id: "100000000000000042" };
+  pending = Promise.withResolvers();
+  const newRead = page.waitForRequest(`${origin}/api/player/me**`);
+  await page.getByRole("button", { name: "Retry" }).click();
+  await newRead;
+  assert.equal(await oldName.count(), 0);
+  pending.resolve();
+  await page.getByText(viewer.name).first().waitFor();
+  assert.equal(await oldName.count(), 0);
   await context.close();
 }

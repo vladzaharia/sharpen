@@ -1358,6 +1358,19 @@ export function Sheet({
 
 /* Access and recovery share the sign-in layout and the requested app’s crest. */
 
+/** Focus recovery only when the page lost the previous focus target. */
+export function useRecoveryFocus(enabled = true) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!enabled || document.activeElement !== document.body) return;
+    const target =
+      root.current?.querySelector<HTMLElement>("a[href], button:enabled") ??
+      root.current;
+    target?.focus();
+  }, [enabled]);
+  return root;
+}
+
 export function AccessCard({
   title,
   children,
@@ -1369,6 +1382,7 @@ export function AccessCard({
   onSignOut?: () => void;
   signingOut?: boolean;
 }) {
+  const actions = useRecoveryFocus();
   const address = new URL(location.pathname + location.search, location.origin);
   const app = entryApp(internalPath(address) + address.search);
   return (
@@ -1392,7 +1406,7 @@ export function AccessCard({
           <h1 className={title === "Sharpen" ? "sr-only" : undefined}>
             {title}
           </h1>
-          <div className="access-actions">
+          <div className="access-actions" ref={actions}>
             {children}
             {onSignOut && (
               <Button onClick={onSignOut} disabled={signingOut} variant="quiet">

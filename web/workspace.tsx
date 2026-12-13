@@ -691,6 +691,9 @@ function WorkspaceScope() {
   const own = useQuery({
     ...profileQuery(guild),
     enabled: Boolean(guild),
+    // A switch or restored membership changes the key without remounting this
+    // observer. Always verify who returned before showing cached pages.
+    staleTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
   });
