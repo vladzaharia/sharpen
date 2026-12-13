@@ -869,6 +869,49 @@ describe("retrying a failed post", () => {
       id,
     );
   };
+  it("keeps the original card key and allows only a failed result after the game", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      const id = "league:season:division:game";
+      sql.exec(
+        "UPDATE games SET id = ?, status = 'final', starts_at = 1, ends_at = 2 WHERE id = ?",
+        id,
+        made.id,
+      );
+      fail(sql, `game:${id}:card`, 0);
+      fail(sql, `game:${id}:result`, 0);
+      const time = {
+        timeZone: ZONE,
+        team: { quietStart: "22:00", quietEnd: "08:00" },
+      };
+      const read = () => readGame(sql, manager, id, time).posts;
+      expect(read()).toMatchObject([
+        { key: "card", state: "failed", retryable: false },
+        { key: "result", state: "failed", retryable: true },
+      ]);
+      expect(() => retryGamePost(sql, manager, NOW, id, "card")).toThrow(
+        "can no longer be sent",
+      );
+      retryGamePost(sql, manager, NOW, id, "result");
+      expect(read().find((post) => post.key === "result")?.retryable).toBe(
+        false,
+      );
+      sql.exec(
+        "UPDATE games SET status = 'scheduled', season_ref = 'future' WHERE id = ?",
+        id,
+      );
+      fail(sql, `game:${id}:result`, 0);
+      expect(read().filter((post) => post.label === "Who's in")).toHaveLength(
+        1,
+      );
+      expect(read().find((post) => post.key === "result")?.retryable).toBe(
+        false,
+      );
+      expect(() => retryGamePost(sql, manager, NOW, id, "result")).toThrow(
+        "can no longer be sent",
+      );
+    }));
+
   it("lists a stopped post as failed and queues it again for its team's Captain or a manager", () =>
     inServer(({ sql, blue, red }) => {
       const { id } = addGame(sql, manager, ZONE, NOW, {
