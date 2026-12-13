@@ -1,0 +1,471 @@
+.ice-art[data-scene="bench"] {
+  --rail-y: 6.3%;
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 640 / 427;
+  background: #131619;
+  border-radius: var(--radius-panel, 18px);
+  --team-color: var(--clock);
+  --accent: var(--clock);
+  --heading: var(--display);
+  --snow: var(--ice);
+  --silver: #abb5bc;
+  --ground: var(--rafters);
+  --raised: var(--bench);
+  --inverse: var(--rafters);
+  --font-body: var(--text);
+}
+.ice-art[data-scene="bench"] .sweater {
+  --sweater-fabric: #252a30;
+  --accent: var(--team-color);
+  --yoke: var(--team-color);
+  --sweater-stroke: var(--inverse);
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 448 / 480;
+  color: var(--snow);
+  forced-color-adjust: none;
+}
+.ice-art[data-scene="bench"] .sweater-body {
+  fill: var(--sweater-fabric);
+  stroke: #060a0e;
+  stroke-width: 2;
+}
+.ice-art[data-scene="bench"] .sweater-stitches text {
+  font-family: var(--heading);
+  font-weight: 900;
+  font-stretch: 72%;
+  font-size: 38px;
+  letter-spacing: 4px;
+  fill: currentColor;
+  text-anchor: middle;
+}
+.ice-art[data-scene="bench"] .bench,
+.ice-art[data-scene="bench"] .locker,
+.ice-art[data-scene="bench"] .rail {
+  position: absolute;
+  inset: 0;
+}
+.ice-art[data-scene="bench"] .bench {
+  background: var(--ground);
+}
+.ice-art[data-scene="bench"] .bench > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ice-art[data-scene="bench"] .s-jn {
+  font-family: var(--heading);
+  font-size: 27px;
+  font-weight: 900;
+  font-stretch: 70%;
+  letter-spacing: -0.055em;
+}
+.ice-art[data-scene="bench"] .arena-large,
+.ice-art[data-scene="bench"] .board-text {
+  font-family: var(--heading);
+  font-weight: 850;
+  font-stretch: 82%;
+  letter-spacing: -0.02em;
+}
+.ice-art[data-scene="bench"] .arena-small {
+  font-size: 18px;
+  font-family: var(--font-body);
+  font-weight: 630;
+  letter-spacing: -0.016em;
+}
+.ice-art[data-scene="bench"] [data-playing="false"] .lu-seat {
+  opacity: 0;
+}
+.ice-art[data-scene="bench"] .locker {
+  background: #181b1e;
+}
+.ice-art[data-scene="bench"] .rail {
+  overflow: hidden;
+}
+.ice-art[data-scene="bench"] .rail::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--raised);
+  clip-path: polygon(0 0, 100% 0, 100% 4%, 0% 4%);
+}
+.ice-art[data-scene="bench"] .rail-line {
+  position: absolute;
+  top: var(--rail-y);
+  left: 0;
+  right: 0;
+  height: 3.6%;
+  background: #606a71;
+  border-top: 2px solid #84909a;
+  border-bottom: 3px solid #3c454b;
+}
+.ice-art[data-scene="bench"] .rail-line i {
+  position: absolute;
+  left: 6%;
+  width: 3.5%;
+  height: 210%;
+  top: -80%;
+  background: #31373d;
+  border-radius: 3px;
+  border-bottom: 2px solid #101214;
+}
+.ice-art[data-scene="bench"] .rail-line i:last-child {
+  left: auto;
+  right: 6%;
+}
+.ice-art[data-scene="bench"] .rail-line i:before {
+  content: "";
+  position: absolute;
+  width: 22%;
+  left: 39%;
+  top: 18%;
+  background: var(--silver);
+  aspect-ratio: 1;
+  border-radius: 100%;
+}
+.ice-art[data-scene="bench"] .sweater-slot {
+  position: absolute;
+  left: 50%;
+  transform-origin: 50% 3%;
+  translate: -50% 0;
+}
+.ice-art[data-scene="bench"] .slot1 {
+  z-index: 1;
+  rotate: -3deg;
+  width: 56%;
+  top: 3.6%;
+}
+.ice-art[data-scene="bench"] .slot0,
+.ice-art[data-scene="bench"] .slot2 {
+  width: 51%;
+  top: 3.5%;
+  --team-color: #9ca7b0;
+}
+.ice-art[data-scene="bench"] .slot0 {
+  left: 12%;
+  rotate: 5deg;
+}
+.ice-art[data-scene="bench"] .slot2 {
+  left: 88%;
+  rotate: -4deg;
+}
+.ice-art[data-scene="bench"] .slot0 .sweater,
+.ice-art[data-scene="bench"] .slot2 .sweater {
+  --sweater-fabric: #23282d;
+  --yoke: #e3ebed;
+}
+.ice-art[data-scene="bench"] .locker {
+  visibility: hidden;
+  pointer-events: none;
+}
+.ice-art[data-scene="bench"] .s-bench-pl {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.ice-art[data-scene="bench"] .s-bench-pl .nod {
+  transform-origin: 0 -99px;
+}
+.ice-art[data-scene="bench"] .s-bench-pl .stick-wrist {
+  transform-origin: 0 -66px;
+}
+.ice-art[data-scene="bench"] .s-bench-gk .s-jn {
+  font-size: 28px;
+}
+.ice-art[data-scene="bench"] .arena-dark,
+.ice-art[data-scene="bench"] .flood,
+.ice-art[data-scene="bench"] [data-playing="true"] .place27 {
+  opacity: 0;
+}
+.ice-art[data-scene="bench"] .arena-digit {
+  font:
+    400 75px "Sharpen Clock Plain",
+    Archivo,
+    sans-serif;
+  fill: #f3f7f8;
+  letter-spacing: 0;
+}
+.ice-art[data-scene="bench"] .arena-sign .arena-large {
+  font-size: 32px;
+  font-stretch: 79%;
+  font-weight: 900;
+}
+@keyframes locker-lift-rack {
+  0%,
+  52% {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+    visibility: visible;
+    transform: none;
+  }
+  71% {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 84%);
+    transform: translateY(-2%);
+  }
+  99% {
+    visibility: visible;
+  }
+  100% {
+    clip-path: polygon(0 0, 100% 0, 100% 0, 0 0);
+    visibility: hidden;
+    transform: translateY(-32%);
+  }
+}
+@keyframes locker-hang-left {
+  0% {
+    translate: -37% 0;
+    rotate: -4deg;
+  }
+  47% {
+    translate: -51% 0;
+    rotate: 8deg;
+  }
+  65% {
+    translate: -50% 0;
+    rotate: 3deg;
+  }
+  100% {
+    translate: -155% 0;
+    rotate: -13deg;
+  }
+}
+@keyframes locker-hang-right {
+  0% {
+    translate: -64% 0;
+    rotate: 4deg;
+  }
+  47% {
+    translate: -49% 0;
+    rotate: -8deg;
+  }
+  65% {
+    translate: -50% 0;
+    rotate: -3deg;
+  }
+  100% {
+    translate: 55% 0;
+    rotate: 13deg;
+  }
+}
+@keyframes locker-hang-front {
+  0% {
+    rotate: 4deg;
+  }
+  36% {
+    rotate: -5deg;
+  }
+  57% {
+    rotate: -2deg;
+    translate: -50% 0;
+    scale: 1;
+  }
+  73% {
+    rotate: 0deg;
+    translate: -50% 2%;
+    scale: 1.07;
+  }
+  100% {
+    translate: -50% -100%;
+    scale: 1.1;
+  }
+}
+@keyframes locker-bank-on {
+  0% {
+    opacity: 0.05;
+  }
+  30% {
+    opacity: 1;
+  }
+  48% {
+    opacity: 0.52;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes locker-beam {
+  0% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.22;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes locker-house-on {
+  0% {
+    opacity: 0.77;
+  }
+  32% {
+    opacity: 0.57;
+  }
+  55% {
+    opacity: 0.32;
+  }
+  82% {
+    opacity: 0.16;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes sit-down {
+  0% {
+    transform: translate(-12px, 216px) rotate(-5deg);
+    animation-timing-function: cubic-bezier(0.24, 0.55, 0.32, 1);
+  }
+  45% {
+    transform: translate(-3px, -9px) rotate(-2deg);
+    animation-timing-function: cubic-bezier(0.59, 0, 1, 0.73);
+  }
+  61% {
+    transform: translate(0, 3px) scaleY(0.955);
+    animation-timing-function: ease-out;
+  }
+  81% {
+    transform: translateY(-1px) scaleY(1.012);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes locker-stick-flick {
+  0%,
+  100% {
+    transform: none;
+  }
+  32% {
+    transform: rotate(var(--wrist)) translateY(-7px);
+  }
+  61% {
+    transform: rotate(calc(var(--wrist) * -0.3)) translateY(1px);
+  }
+  79% {
+    transform: rotate(calc(var(--wrist) * 0.17));
+  }
+}
+@keyframes locker-tilt {
+  0% {
+    transform: translate(0, 0);
+  }
+  22% {
+    transform: translateY(4px) rotate(var(--tilt));
+  }
+  58% {
+    transform: translateY(-1px) rotate(calc(var(--tilt) * -0.54));
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes locker-light-board {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes locker-celebrate {
+  0%,
+  100% {
+    transform: none;
+  }
+  36% {
+    transform: scale(1.055);
+  }
+}
+@keyframes locker-ticket {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes locker-join27 {
+  0% {
+    transform: translateY(213px) rotate(-6deg);
+  }
+  46% {
+    transform: translateY(-11px) rotate(2deg);
+  }
+  65% {
+    transform: translateY(3px) scaleY(0.94);
+  }
+  85% {
+    transform: translateY(-1px);
+  }
+  100% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ice-art[data-scene="bench"].run .locker {
+    animation: locker-lift-rack 1160ms cubic-bezier(0.63, 0, 0.24, 1) both;
+  }
+  .ice-art[data-scene="bench"].run .slot0 {
+    animation: locker-hang-left 1110ms cubic-bezier(0.2, 0.65, 0.23, 1) both;
+  }
+  .ice-art[data-scene="bench"].run .slot2 {
+    animation: locker-hang-right 1110ms cubic-bezier(0.2, 0.65, 0.23, 1) both;
+  }
+  .ice-art[data-scene="bench"].run .slot1 {
+    animation: locker-hang-front 1110ms cubic-bezier(0.38, 0.06, 0.49, 1) both;
+  }
+  .ice-art[data-scene="bench"].run .s-bench-lamp {
+    animation: locker-bank-on 0.15s linear calc(0.675s + var(--t)) both;
+  }
+  .ice-art[data-scene="bench"].run .arena-dark {
+    animation: locker-house-on 0.73s steps(7) 0.77s both;
+  }
+  .ice-art[data-scene="bench"].run .flood {
+    animation: locker-beam 0.68s ease-out calc(0.22s + var(--flash)) both;
+  }
+  .ice-art[data-scene="bench"].run .s-bench-pl:not(.lu-seat) {
+    animation: sit-down 0.345s linear var(--arrival) both;
+  }
+  .ice-art[data-scene="bench"].run
+    .s-bench-pl:where(:not(.lu-seat))
+    .stick-wrist {
+    animation:
+      locker-stick-flick 0.51s ease calc(var(--arrival) + 90ms),
+      locker-stick-flick 0.73s ease var(--celly);
+  }
+  .ice-art[data-scene="bench"].run .s-bench-pl:not(.lu-seat) .nod {
+    animation: locker-tilt 0.48s ease calc(var(--arrival) + 98ms);
+  }
+  .ice-art[data-scene="bench"].run .screen-lit {
+    animation: locker-light-board 0.18s ease-out 1.12s both;
+  }
+  .ice-art[data-scene="bench"].run .arena-sign {
+    transform-origin: 320px 0;
+    animation: locker-celebrate 0.39s ease-out 3.33s;
+  }
+  .ice-art[data-scene="bench"].run .gap-bolt,
+  .ice-art[data-scene="bench"].run .place27 {
+    animation:
+      locker-light-board 0.3s 3.38s both,
+      locker-ticket 0.63s ease 3.8s 2;
+  }
+  .ice-art[data-scene="bench"] [data-playing="true"] .lu-seat {
+    animation: locker-join27 0.43s cubic-bezier(0.3, 0.68, 0.39, 1) both;
+  }
+  .ice-art[data-scene="bench"] [data-playing="true"] .lu-seat .stick-wrist {
+    animation: locker-stick-flick 0.63s ease 0.15s;
+  }
+  .ice-art[data-scene="bench"]
+    [data-playing="true"]
+    .s-bench-pl:not(.lu-seat)
+    .stick-wrist {
+    animation: locker-stick-flick 0.65s ease calc(0.15s + var(--arrival) * 0.09);
+  }
+  .ice-art[data-scene="bench"] [data-playing="true"] .screen-lit {
+    transform-origin: 320px 94px;
+    animation: locker-celebrate 0.38s ease 0.17s;
+  }
+}
