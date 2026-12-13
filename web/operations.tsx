@@ -733,6 +733,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
               (session) => session.id === refused.session,
             ) && <Notice tone="error">{refused.message}</Notice>}
           <SessionList
+            covered={!!requested}
             data={data}
             now={now}
             history={history}

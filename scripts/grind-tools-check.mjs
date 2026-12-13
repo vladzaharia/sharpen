@@ -308,6 +308,28 @@ export async function checkGrindTools(browser, origin, fixture) {
     session.startsAt += 3600;
     await reload();
     await edit.getByText(/This session changed/).waitFor();
+    // An unsaved change must remain the top dialog through a fold and
+    // return, even when the session behind it changed on the server.
+    for (const [width, height] of [
+      [1440, 900],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(
+        (wide) =>
+          (getComputedStyle(document.querySelector(".session-directory"))
+            .getPropertyValue("--sessions-inline")
+            .trim() ===
+            "1") ===
+          wide,
+        width > 1000,
+      );
+      await by("button", "Keep my edits", edit).click({ trial: true });
+      assert.equal(
+        await field("description", edit).inputValue(),
+        "Winter skate",
+      );
+    }
     assert.ok(await by("button", "Save", edit).isDisabled());
     assert.equal(await field("description", edit).inputValue(), "Winter skate");
     await by("button", "Keep my edits", edit).click();
