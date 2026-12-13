@@ -387,7 +387,17 @@ describe("tour progress rules", () => {
 
 describe("tour checks", () => {
   const anchors = new Map([
-    ["equipment.tsx", new Set(DEMO_TOUR.steps.map((step) => step.anchor))],
+    [
+      "equipment.tsx",
+      new Set([
+        "hollows-start",
+        "hollows-availability",
+        "availability-save",
+        "hollows-record",
+      ]),
+    ],
+    ["apps/sharpening/rings.tsx", new Set(["hollows-ring"])],
+    ["apps/sharpening/requests.tsx", new Set(["requests-list"])],
     ["workspace.tsx", new Set(["nav-requests"])],
   ]);
   const pages = new Set(Object.keys(TOUR_PAGES));
@@ -402,7 +412,8 @@ describe("tour checks", () => {
         // A shell anchor is on every page; a Hollows anchor is not on Games.
         { ...DEMO_TOUR.steps[1], anchor: "nav-requests" },
         { ...DEMO_TOUR.steps[2], route: "/games" },
-        ...DEMO_TOUR.steps.slice(3),
+        ...DEMO_TOUR.steps.slice(3, 5),
+        { ...DEMO_TOUR.steps[5], route: "/hollows" },
       ],
     } as TourDescriptor;
     const without = new Set([...pages].filter((page) => page !== "/league"));
@@ -410,6 +421,7 @@ describe("tour checks", () => {
       "page /league: not a route",
       'tour demo step 1: no data-tour="nowhere" on /hollows in the web source',
       'tour demo step 3: no data-tour="hollows-availability" on /games in the web source',
+      'tour demo step 6: no data-tour="requests-list" on /hollows in the web source',
     ]);
   });
   it("fails an unknown module, rank or page, bad copy and a duplicate id", () => {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { grindPaths } from "../../web/routes.ts";
 import { openOfficeGroup } from "../office-navigation.mjs";
 import { installAdmin, shift, team } from "./admin-mock.mjs";
 import {
@@ -187,8 +188,8 @@ const screens = [
     name: "sync",
     path: "/sync-history",
     act: async (p) => {
-      await p.getByRole("link", {name: /Barn Owls · Schedule/}).click();
-      await p.getByRole("list", {name: "Attempts"}).waitFor();
+      await p.getByRole("link", { name: /Barn Owls · Schedule/ }).click();
+      await p.getByRole("list", { name: "Attempts" }).waitFor();
     },
     photo: { fit: true },
   },
@@ -258,7 +259,10 @@ const screens = [
     photo: (_, kind) => (kind === "desktop" ? { full: true } : {}),
     act: async (p, kind) => {
       await button(p, "Scan label").waitFor();
-      if (kind === "desktop") await button(p, "Complete reservation").waitFor();
+      if (kind === "desktop") {
+        await button(p, /Kim .*jersey 19/).click();
+        await button(p, "Complete reservation").waitFor();
+      }
     },
   },
   {
@@ -282,6 +286,48 @@ const screens = [
     photo: { selector: ".modal--confirm", pad: 0 },
   },
   {
+    name: "grind-schedule",
+    path: grindPaths.schedule,
+    only: "desktop",
+    act: async (p) => {
+      await p.getByLabel("Name players see").fill("Before the Winter Classic");
+      await p.getByLabel("Date", { exact: true }).fill("2026-12-27");
+      await p.getByLabel("Time (PT)", { exact: true }).fill("18:30");
+      await p.getByRole("spinbutton", { name: "Slots" }).fill("6");
+      await p.getByRole("spinbutton", { name: "Slots" }).blur();
+      await text(p, "Bookings close").waitFor();
+    },
+    photo: { fit: true },
+  },
+  {
+    name: "grind-sessions",
+    path: grindPaths.sessions,
+    only: "phone",
+    ready: (p) => button(p, /Before Northshore, Dec 17/).waitFor(),
+  },
+  {
+    name: "grind-walk-in",
+    path: grindPaths.walkIn,
+    role: "sharpener",
+    only: "phone",
+    ready: (p) => button(p, "Scan image").waitFor(),
+    photo: { fit: true },
+  },
+  {
+    name: "grind-hollows",
+    path: grindPaths.hollows,
+    role: "sharpener",
+    only: "phone",
+    ready: (p) => button(p, "Record usage").waitFor(),
+  },
+  {
+    name: "grind-reports",
+    path: grindPaths.reports,
+    role: "sharpener",
+    only: "phone",
+    ready: (p) => button(p, "By person").waitFor(),
+  },
+  {
     name: "open-label",
     path: "/s/0123456789AB",
     setup: (p) => p.setViewportSize({ width: 430, height: 932 }),
@@ -299,11 +345,10 @@ const screens = [
   },
   {
     name: "enter-code",
-    path: "/apps/sharpening?walkin=1",
+    path: grindPaths.walkIn,
     role: "sharpener",
     only: "phone",
     act: async (p) => {
-      await button(p, "Options").click();
       await button(p, "Enter code").click();
       // Leave focus on the code field, the sheet’s own initial focus target.
       await dialog(p, "Enter code")

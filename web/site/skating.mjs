@@ -198,8 +198,10 @@ export function skating(ink = (value) => value) {
     );
     const crossOn = () => {
       const set = [];
-      const w = strip.getBoundingClientRect().width;
-      const speed = single ? (w < 580 ? 207 : 275) : 170;
+      const box = strip.getBoundingClientRect();
+      const w = single ? (box.width * 53) / Math.max(1, box.height) : box.width;
+      if (single) strip.setAttribute("viewBox", `0 0 ${w} 53`);
+      const speed = single ? (w < 580 ? 188 : 220) : 170;
       const ms = Math.round(((w + 440) * 1000) / speed);
       anims(
         set,
@@ -255,16 +257,10 @@ export function skating(ink = (value) => value) {
   function game(root = document, single = false) {
     // ---- The end of the page: two plays from the same faceoff ----
     const play = root.querySelector("#play");
-    const narrow = innerWidth < (single ? 790 : 600);
-    // On a phone the view closes in on the ice and a camera follows the play.
-
+    const narrow = !single && innerWidth < 600;
     const S = 1.3;
     const cam = root.querySelector(".benchview .cam");
-    if (narrow)
-      cam.ownerSVGElement.setAttribute(
-        "viewBox",
-        single ? "0 138 1440 222" : "0 140 1440 220",
-      );
+    if (narrow) cam.ownerSVGElement.setAttribute("viewBox", "0 140 1440 220");
     const depth = (y) => S * (0.84 + (y - 240) * 0.0035);
     const atT = (keys, t) => {
       for (let i = 1; i < keys.length; i++) {
@@ -499,7 +495,7 @@ export function skating(ink = (value) => value) {
       wg: [A + 4.68, A + 5.8],
     };
     const slump = { dg: [7.9, A + 0.4] };
-    // The camera on a phone: where the middle of the view sits over the loop.
+    // Track the puck through the save and back up the ice.
     const camA = [
       [0, 720],
       [0.9, 720],
@@ -738,19 +734,37 @@ export function skating(ink = (value) => value) {
         ]),
         opts,
       );
-      if (narrow) {
-        const ck = [...camA, ...camB.map(([t, x]) => [t + A, x])];
-        anims(
-          playSet,
-          cam,
-          ck.map(([t, x]) => ({
+      // Open on the whole sheet. For play, move close enough to see the
+      // pass and the net. Constrain pans to the boards at any window size.
+      const zoom = 1.56;
+      const follow = (x) =>
+        `translate(720px,180px) scale(${zoom}) translate(${-x}px,-239px)`;
+      const keys = [...camA, ...camB.map(([t, x]) => [t + A, x])];
+      const cameraFrames = () => {
+        const half =
+          Math.min(
+            720,
+            (bench.clientWidth * 180) / Math.max(1, bench.clientHeight),
+          ) / zoom;
+        return keys.map(([t, x]) => {
+          const aim =
+            x > 1050
+              ? Math.max(x + 36, 1310 - half)
+              : x < 380
+                ? Math.min(x - 40, 130 + half)
+                : x;
+          return {
             offset: t / T,
-            transform: `translate(${720 - (single && x > 1050 ? x + 36 : single && x < 380 ? x - 40 : x)}px, 0)`,
+            transform: single
+              ? follow(Math.max(half, Math.min(1440 - half, aim)))
+              : `translate(${720 - x}px,0)`,
             easing: "ease-in-out",
-          })),
-          opts,
-        );
-      }
+          };
+        });
+      };
+      const camera =
+        single || narrow ? anims(playSet, cam, cameraFrames(), opts) : null;
+      const reframe = () => camera?.effect.setKeyframes(cameraFrames());
       // The goal light comes on with the goal and stays lit until the celebration is over.
       const blink = [
         [0, 0],
@@ -808,10 +822,24 @@ export function skating(ink = (value) => value) {
         ],
         once,
       );
+      if (single) {
+        const wide = "translate(720px,180px) scale(1) translate(-720px,-180px)";
+        anims(
+          introSet,
+          cam,
+          [
+            { transform: wide },
+            { transform: wide, offset: 0.2, easing: "ease-in-out" },
+            { transform: follow(720), offset: 0.96 },
+            { transform: follow(720) },
+          ],
+          once,
+        );
+      }
       for (const g of [...Object.values(figures), thePuck])
         g.style.opacity = "0";
 
-      return { bench, legs, cycle, introSet, figures, thePuck };
+      return { bench, legs, cycle, introSet, figures, thePuck, reframe };
     };
     return playOn;
   }

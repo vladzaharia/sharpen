@@ -23,3 +23,14 @@ export const rack = renderToStaticMarkup(
   </div>,
   { identifierPrefix: "bench-" },
 );
+
+export const cover = renderToStaticMarkup(
+  <div className="cover" aria-hidden>
+    <div className="call-up">
+      <span>Remy accepts</span>
+      <span>Lineup updated</span>
+    </div>
+    <HockeySweater identity={{ name: "Remy", number: "30" }} />
+  </div>,
+  { identifierPrefix: "cover-" },
+);

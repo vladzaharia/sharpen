@@ -1,0 +1,225 @@
+/* At rest, every scene shows its result. Replay starts the same timeline
+   whether the scene is in the Guide or the public game week. */
+.ice-art {
+  &[data-scene="phone"] .scene-svg,
+  &[data-scene="bin"] .scene-svg,
+  &[data-scene="board"] .scene-svg,
+  .cycle-slip {
+    fill: var(--ice);
+  }
+  .cycle-slip {
+    display: block;
+    width: 100%;
+    background: var(--rafters);
+  }
+  &[data-scene="sharpener"] .scene {
+    overflow: hidden;
+    border-radius: clamp(9px, 1.4vw, 18px);
+  }
+  &[data-scene="sharpener"] .art-frame {
+    border-radius: 0;
+  }
+  .ice-digits {
+    color: var(--clock);
+    fill: currentColor;
+    font-family: "Sharpen Clock", "Sharpen Clock Plain", var(--display);
+    font-weight: 400;
+    font-feature-settings: var(--clock-feature, normal);
+    letter-spacing: normal;
+    text-rendering: geometricPrecision;
+  }
+  :is(.cue-away, .dm-glove, .dm-tap) {
+    opacity: 0;
+  }
+}
+@media (forced-colors: active) {
+  .ice-art .ice-digits {
+    font-family: "Sharpen Clock Plain", var(--display);
+    fill: CanvasText;
+  }
+}
+
+.ice-art[data-scene="net"] .scene {
+  position: relative;
+  container-type: inline-size;
+}
+.ice-art .cover {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+
+  .call-up {
+    position: absolute;
+    inset: 8% 18% auto;
+    display: grid;
+    place-items: center;
+    height: 28%;
+    background: var(--rafters);
+    color: var(--ice);
+    border-inline-start: 1.3cqw solid var(--clock);
+    font: 830 6.6cqw / 1 var(--display);
+    font-stretch: 80%;
+    letter-spacing: -0.03em;
+  }
+  .sweater-rack {
+    width: 28%;
+    position: absolute;
+    inset-block-start: 40%;
+    inset-inline-start: 36%;
+    translate: 114% 7%;
+    rotate: 6deg;
+  }
+}
+.ice-art:is([data-cover="goal"], [data-cover="bench"]) {
+  .s-net-sign {
+    display: none;
+  }
+  .cover {
+    display: block;
+  }
+}
+.ice-art[data-cover="bench"] .call-up span:last-child,
+.ice-art[data-cover="goal"] .call-up span:first-child {
+  display: none;
+}
+.ice-art[data-cover="goal"] .cover .sweater-rack {
+  translate: 0 0;
+  rotate: 0deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ice-art .cover .sweater-rack {
+    transition:
+      translate 380ms var(--hinge),
+      rotate 380ms var(--hinge);
+  }
+  .ice-art .cover .call-up span {
+    animation: result-in 230ms var(--hinge) both;
+  }
+  .ice-art[data-cover="bench"] .sweater-rack {
+    animation: result-in 240ms var(--hinge) both;
+  }
+  .ice-art .scene.run {
+    :is(.cue, .cue-flip, .cue-away, .cue-swap, .cue-rise) {
+      animation: result-in 0.38s var(--hinge) var(--at) both;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .cue-away {
+      animation-name: result-out;
+      animation-duration: 0.14s;
+    }
+    .cue-flip {
+      animation-name: flip-result;
+    }
+    .cue-rise {
+      animation-name: sun-up;
+    }
+    .cue-swap {
+      animation-name: reply-in;
+      animation-duration: 0.16s;
+    }
+    .dm-case {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: buzz 0.45s ease-in-out;
+    }
+    .dm-tap {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: tap-in 0.44s ease-out 1.66s both;
+    }
+    .dm-glove {
+      animation: choose-in 1.17s ease-in-out 1.04s both;
+    }
+    .quiet-end {
+      animation: until-morning 1.7s linear both;
+    }
+  }
+  @keyframes result-in {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+  @keyframes result-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: translateY(-5px);
+    }
+  }
+  @keyframes reply-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes flip-result {
+    from {
+      opacity: 0;
+      transform: scaleY(0);
+    }
+    70% {
+      transform: scaleY(1.06);
+    }
+  }
+  @keyframes sun-up {
+    from {
+      transform: rotate(-45deg) scale(0.4);
+      opacity: 0;
+    }
+    70% {
+      transform: scale(1.1);
+    }
+  }
+  @keyframes buzz {
+    18%,
+    62% {
+      transform: rotate(-1deg);
+    }
+    40%,
+    78% {
+      transform: rotate(1deg);
+    }
+  }
+  @keyframes tap-in {
+    from {
+      opacity: 0;
+      transform: scale(0.55);
+    }
+    15% {
+      opacity: 1;
+      transform: scale(0.62);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.55);
+    }
+  }
+  @keyframes choose-in {
+    0%,
+    100% {
+      opacity: 1;
+      transform: translate(412px, 195px);
+    }
+    42% {
+      opacity: 1;
+      transform: translate(5px, -8px);
+    }
+    55%,
+    62% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes until-morning {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+}
