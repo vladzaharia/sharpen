@@ -483,7 +483,9 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
-  @container work-form (max-width: 28rem) {
+  /* Match the single-column field layout. At normal phone widths the
+     hollow and ring still have room for the full workbench sizes. */
+  @container work-form (width < 20rem) {
     .work-form .scan-ring img {
       inline-size: max(36px, 2.25rem);
     }
