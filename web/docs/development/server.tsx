@@ -4,6 +4,7 @@ import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { type Article, groups, hasRootBookmark, type Sources } from "./catalog";
 import { previews as actions } from "./groups/actions-previews";
 import { previews as color } from "./groups/color-previews";
+import { previews as data } from "./groups/data-previews";
 import { previews as dates } from "./groups/dates-previews";
 import { previews as display } from "./groups/display-previews";
 import { previews as fields } from "./groups/fields-previews";
@@ -40,6 +41,7 @@ const galleries = {
   display,
   typography,
   status,
+  data,
   hockey,
 };
 export const publicNames = Object.keys(ui);

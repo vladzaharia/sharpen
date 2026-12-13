@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { examples as actions } from "./groups/actions.ts";
 import { examples as color } from "./groups/color.ts";
+import { examples as data } from "./groups/data.ts";
 import { examples as dates } from "./groups/dates.ts";
 import { examples as display } from "./groups/display.ts";
 import { examples as fields } from "./groups/fields.ts";
@@ -59,6 +60,7 @@ export const groups = [
   { key: "display", title: "Layout and lists", examples: display },
   { key: "typography", title: "Typography", examples: typography },
   { key: "status", title: "Status and progress", examples: status },
+  { key: "data", title: "Tables and filters", examples: data },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;
 export const articles = [
