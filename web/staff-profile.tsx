@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ChevronLeft, Pencil, Phone, Printer } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -200,6 +200,9 @@ function ProfileView(props: View) {
     props;
   const { profile, guildId } = data;
   const search = useSearch({ strict: false });
+  const viewer = useQueryClient().getQueryData(profileQuery(guildId).queryKey);
+  // A manager can also open their own row through People. Their Clear records a personal refusal.
+  const ownContact = self || viewer?.profile.person.id === profile.person.id;
   const [mode, setMode] = useState<Mode>();
   const sheet = !useTabletUp();
   const Layer = sheet ? Sheet : Modal;
@@ -315,7 +318,9 @@ function ProfileView(props: View) {
           sharpening={sharpening}
         />
       )}
-      {mode === "phone" && contact && <ManagerPhone {...editor} self={self} />}
+      {mode === "phone" && contact && (
+        <ManagerPhone {...editor} self={ownContact} />
+      )}
       {mode === "hollow" && registered && sharpening && (
         <Preference {...editor} self={self} />
       )}
@@ -425,8 +430,8 @@ function Reservations({ data, memberApp }: Pick<View, "data" | "memberApp">) {
                     ) : (
                       when(r.starts_at, timeZone)
                     )}
-                    {" · Slot "}
-                    {r.slot + 1}
+                    {!memberApp && " · "}
+                    <span>Slot {r.slot + 1}</span>
                   </span>
                   {r.hollow_change ? (
                     <span>{passesPerBlade(HOLLOW_CHANGE_PASSES)}</span>

@@ -593,7 +593,22 @@ async function registerRoundTrip(browser, origin, output) {
       )
       .waitFor();
     assert.equal(state.actions.length, 0);
-    await dialog.getByLabel("Jersey number").fill("7");
+    const number = dialog.getByLabel("Jersey number");
+    if (width === 390) {
+      const name = dialog.getByLabel("Name");
+      await name.fill("");
+      await number.fill("");
+      await dialog
+        .getByRole("button", { name: "Register", exact: true })
+        .click();
+      assert.equal(state.actions.length, 0);
+      await name.press("K");
+      await number.press("0");
+      assert.equal(await name.inputValue(), "K");
+      assert.equal(await number.inputValue(), "0");
+      await name.fill("Kim Lee");
+    }
+    await number.fill("7");
     await dialog.getByRole("combobox", { name: "Team" }).click();
     await page.getByRole("option", { name: "Blue Team" }).click();
     await page.screenshot({

@@ -1177,7 +1177,12 @@ try {
       discord_id: jordanId,
       discord_name: "Jordan",
       avatar: null,
-      person: { ...profileFixture.person, name: "Jordan Reed", number: "12" },
+      person: {
+        ...profileFixture.person,
+        id: "431ea52a-0001-4000-8000-000000000099",
+        name: "Jordan Reed",
+        number: "12",
+      },
       preferred_hollow: "fire-1_2",
       current_hollow: "fire-1_2",
       reservations: [jordanBooking],
@@ -1187,7 +1192,12 @@ try {
       ...jordan,
       discord_id: "100000000000000097",
       discord_name: "Sam",
-      person: { ...jordan.person, name: "Sam Chen", number: "31" },
+      person: {
+        ...jordan.person,
+        id: "431ea52a-0001-4000-8000-000000000097",
+        name: "Sam Chen",
+        number: "31",
+      },
       preferred_hollow: "radius-1_2",
       current_hollow: "radius-1_2",
       reservations: [

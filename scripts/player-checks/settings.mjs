@@ -362,6 +362,12 @@ export default async function ({ browser, origin, output }) {
   assert.equal(await phone.inputValue(), "(206) 555-0000");
   assert.notEqual(state.actions.at(-1).phone, "");
   await clear.click();
+  await confirm.getByText("Only you can add a number again.").waitFor();
+  await page.keyboard.press("Escape");
+  await confirm.waitFor({ state: "hidden" });
+  assert.equal(await phone.inputValue(), "(206) 555-0000");
+  assert.notEqual(state.actions.at(-1).phone, "");
+  await clear.click();
   await button(confirm, "Clear").click();
   await page.getByText("Phone cleared.").waitFor();
   await page.getByText("Nobody can add one for you.").waitFor();

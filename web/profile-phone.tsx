@@ -125,23 +125,23 @@ export function PhoneEditor({
             )}
           </>
         )}
+        {clearing && (
+          <ConfirmDialog
+            title="Clear phone number?"
+            confirm={PHONE_CLEAR}
+            tone="danger"
+            onClose={() => setClearing(false)}
+            busy={busy}
+            onConfirm={() => void send("")}
+          >
+            <p>
+              {mine
+                ? "Only you can add a number again."
+                : "They can still add a number later."}
+            </p>
+          </ConfirmDialog>
+        )}
       </ProfileForm>
-      {clearing && (
-        <ConfirmDialog
-          title="Clear phone number?"
-          confirm={PHONE_CLEAR}
-          tone="danger"
-          onClose={() => setClearing(false)}
-          busy={busy}
-          onConfirm={() => void send("")}
-        >
-          <p>
-            {mine
-              ? "Only you can add a number again."
-              : "They can still add a number later."}
-          </p>
-        </ConfirmDialog>
-      )}
     </>
   );
 }

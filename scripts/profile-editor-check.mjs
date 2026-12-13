@@ -17,7 +17,7 @@ export async function checkProfileEditors({
   const phonePath = `${origin}/api/person-phone?*`;
   const writePath = `${origin}/api/profile-action?*`;
   const target = structuredClone(jordan);
-  target.person.id = "431ea52a-0001-4000-8000-000000000099";
+  assert.notEqual(target.person.id, profile.person.id);
   target.person.number = "00";
   target.current_hollow = "radius-1_2";
   target.preferred_hollow = "radius-5_8";
@@ -38,6 +38,7 @@ export async function checkProfileEditors({
     if (id) assert.equal(id, target.discord_id);
     return route.fulfill({
       json: {
+        now: target.reservations[0].starts_at - 60,
         profile: id ? target : viewer,
         manager,
         operator,
@@ -155,6 +156,17 @@ export async function checkProfileEditors({
     assert.ok(await walkIn.isChecked());
     await assertLayerFits(sharpening, "Profile sharpening");
     await screenshot("profile-walk-in");
+    const event = sharpening.getByRole("radio", { name: "Event", exact: true });
+    await event.check();
+    assert.ok(await event.isChecked());
+    await button(sharpening, "Complete reservation").click();
+    const changed = page.getByRole("dialog", { name: "Hollow changed" });
+    await button(changed, "Back").click();
+    await changed.waitFor({ state: "hidden" });
+    assert.equal(writes.length, 2);
+    assert.ok(await event.isChecked());
+    await walkIn.check();
+    await button(sharpening, "Record sharpening").waitFor();
     await page.keyboard.press("Escape");
     await sharpening.waitFor({ state: "hidden" });
     assert.equal(writes.length, 2);
@@ -162,6 +174,12 @@ export async function checkProfileEditors({
     await editPhone.click();
     await input.waitFor();
     assert.equal(await input.inputValue(), "(415) 555-0132");
+    await button(contact, "Clear").click();
+    await page.getByText("They can still add a number later.").waitFor();
+    await page.keyboard.press("Escape");
+    await page
+      .getByText("They can still add a number later.")
+      .waitFor({ state: "hidden" });
     await input.fill("4155550119");
     await button(contact, "Save").click();
     await contact.getByText("They asked us not to keep a number.").waitFor();
@@ -207,6 +225,27 @@ export async function checkProfileEditors({
     await editPhone.waitFor({ state: "hidden" });
     await work.waitFor();
     assert.equal(await page.locator("input[type=tel]").count(), 0);
+    assert.equal(writes.length, 3);
+
+    // A manager on their own explicit row still records a refusal when clearing.
+    teamOn = true;
+    delay = false;
+    Object.assign(viewer, structuredClone(target));
+    await page.goto(
+      `${origin}/profile?guild=${guildId}&id=${target.discord_id}`,
+    );
+    await editPhone.click();
+    await contact
+      .getByText("Your Captains, Alternates and managers see it.")
+      .waitFor();
+    await button(contact, "Clear").click();
+    await page.getByText("Only you can add a number again.").waitFor();
+    await page.keyboard.press("Escape");
+    await page
+      .getByText("Only you can add a number again.")
+      .waitFor({ state: "hidden" });
+    await page.keyboard.press("Escape");
+    await contact.waitFor({ state: "hidden" });
     assert.equal(writes.length, 3);
   } finally {
     release.resolve();
