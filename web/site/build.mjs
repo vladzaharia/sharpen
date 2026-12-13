@@ -6,8 +6,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync, transformSync } from "esbuild";
+import { productHead } from "../../src/core/app-head.ts";
 import { APP_NAMES } from "../../src/core/app-names.ts";
+import { publicUrl } from "../../src/hosts.ts";
 import { napkinPreview } from "../../src/napkin-preview.ts";
+import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
 import { buildHome } from "./ice/build.mjs";
@@ -16,9 +19,20 @@ import { prepareNapkins } from "./napkin/studies.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
-const metadata = readFileSync(join(DIR, "metadata.html"), "utf8")
-  .trim()
-  .replace(/\{\{app:(\w+)\}\}/g, (_, id) => APP_NAMES[id]);
+const metadata =
+  readFileSync(join(DIR, "metadata.html"), "utf8")
+    .trim()
+    .replaceAll("{{home}}", publicUrl("/", CANONICAL_ORIGIN))
+    .replaceAll(
+      "{{share}}",
+      publicUrl("/brand/sharpen-og.png", CANONICAL_ORIGIN),
+    )
+    .replaceAll(
+      "{{share-alt}}",
+      "Sharpen asks “Who’s skating Thursday?” beside Lu’s number 27 hockey jersey.",
+    )
+    .replace(/\{\{app:(\w+)\}\}/g, (_, id) => APP_NAMES[id]) +
+  productHead("launcher");
 const stage = (name, players = "") =>
   readFileSync(join(DIR, "rinkside", `${name}.html`), "utf8")
     .trim()

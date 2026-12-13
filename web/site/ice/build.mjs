@@ -178,10 +178,6 @@ export async function buildHome(stage, emoji, metadata) {
   const page = `<!doctype html><html lang="en" data-sharpen-ui>
  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  ${metadata.replace("{{theme}}", APP_THEME)}
- <link rel="icon" type="image/svg+xml" href="/app-icons/launcher/favicon.svg">
- <link rel="icon" type="image/png" sizes="16x16" href="/app-icons/launcher/16.png">
- <link rel="icon" type="image/png" sizes="32x32" href="/app-icons/launcher/32.png">
- <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/launcher/180.png">
  ${fonts.map((name) => `<link rel="preload" href="/fonts/${name}.woff2" as="font" type="font/woff2" crossorigin>`).join("")}
  <style>${stylesheet(napkin)}</style>
  <script>${setup}</script>

@@ -9,7 +9,9 @@ import { signCookie } from "../src/auth";
 import { installUrl } from "../src/channel-permissions";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names";
 import type { Env } from "../src/env";
+import { publicUrl } from "../src/hosts";
 import worker from "../src/index";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import { sessionCookie, userId } from "./helpers";
 import { outbound } from "./setup";
 
@@ -24,6 +26,14 @@ describe("the marketing page at /", () => {
     const html = await response.text();
     expect(html).toContain(
       "<title>Sharpen · Hockey team schedules, lineups and ice times</title>",
+    );
+    const share = publicUrl("/brand/sharpen-og.png", CANONICAL_ORIGIN);
+    for (const key of ["og", "twitter"]) {
+      expect(html).toContain(`"${key}:image" content="${share}"`);
+      expect(html).toContain(`"${key}:image:alt" content="Sharpen asks`);
+    }
+    expect(html).toContain(
+      `rel="canonical" href="${publicUrl("/", CANONICAL_ORIGIN)}"`,
     );
     const install = installUrl("100000000000000001").replaceAll("&", "&amp;");
     expect(html.split(`href="${install}"`).length - 1).toBe(3);
