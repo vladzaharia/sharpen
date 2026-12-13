@@ -505,6 +505,38 @@ describe("coach card placement", () => {
       );
     }
   });
+  it("fits beside a landscape action above its fixed footer", () => {
+    for (const width of [568, 667]) {
+      const frame = { left: 0, top: 69, width, height: 133 };
+      const control = { left: width - 155, top: 80, width: 130, height: 58 };
+      const cue = placeCard(frame, control, 95, 462, { across: true });
+      expect(cue.side).toBe("left");
+      expect(cue.maxHeight).toBeUndefined();
+      expect(cue.left).toBeGreaterThanOrEqual(12);
+      expect(cue.left + cue.width + 14).toBeLessThanOrEqual(control.left);
+      expect(cue.top + 95).toBeLessThanOrEqual(frame.top + frame.height - 12);
+    }
+  });
+  it("leaves fields and Save visible beside a desktop form and above a phone sheet", () => {
+    const desktop = placeCard(
+      { left: 0, top: 0, width: 1440, height: 900 },
+      { left: 966, top: 404, width: 226, height: 58 },
+      160,
+      384,
+      { dialog: { left: 944, top: 312, width: 480, height: 330 } },
+    );
+    expect(desktop.side).toBe("left");
+    expect(desktop.left + desktop.width + 14).toBeLessThanOrEqual(944);
+    const phone = placeCard(
+      { left: 0, top: 0, width: 390, height: 844 },
+      { left: 16, top: 530, width: 358, height: 58 },
+      160,
+      328,
+      { dialog: { left: 0, top: 412, width: 390, height: 432 } },
+    );
+    expect(phone.side).toBe("above");
+    expect(phone.top + 160 + 14).toBeLessThanOrEqual(412);
+  });
   it("points at the control on both a full-width phone and a desktop", () => {
     const phone = placeCard(
       { left: 0, top: 0, width: 390, height: 772 },
