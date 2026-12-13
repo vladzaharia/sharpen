@@ -4,6 +4,7 @@ import { examples as display } from "./groups/display.ts";
 import { examples as hockey } from "./groups/hockey.ts";
 import { examples as inputs } from "./groups/inputs.ts";
 import { examples as navigation } from "./groups/navigation.ts";
+import { examples as typography } from "./groups/typography.ts";
 import { examples as setup } from "./setup.ts";
 
 type PublicName = keyof typeof import("@sharpen/ui");
@@ -45,6 +46,7 @@ export const groups = [
   { key: "actions", title: "Actions and shortcuts", examples: actions },
   { key: "navigation", title: "Navigation and overlays", examples: navigation },
   { key: "display", title: "Layout and feedback", examples: display },
+  { key: "typography", title: "Typography", examples: typography },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;
 export const articles = [

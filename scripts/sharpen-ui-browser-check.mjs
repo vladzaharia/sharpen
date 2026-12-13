@@ -12,8 +12,9 @@ import { check as hockey } from "./sharpen-ui/hockey.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
 import { check as navigation } from "./sharpen-ui/navigation.mjs";
 import { button, checkLayout, focused } from "./sharpen-ui/shared.mjs";
+import { check as typography } from "./sharpen-ui/typography.mjs";
 
-const checks = { inputs, actions, navigation, display, hockey };
+const checks = { inputs, actions, navigation, display, typography, hockey };
 const requested = new Set(process.argv.slice(2));
 for (const key of requested)
   assert(
