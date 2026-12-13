@@ -163,7 +163,7 @@ html[data-guides] .guide-group h2 > span,
 html[data-guides] .guide-group:has([aria-expanded=false]) ul { display: none; }
 .no-guides { padding-block: 16px; }
 .no-guides button { margin-block-start: 12px; }
-.toc ul { scroll-target-group: auto; }
+html:not([data-guides]) .toc ul { scroll-target-group: auto; }
 .toc li a {
   display: flex;
   align-items: center;

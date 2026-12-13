@@ -325,6 +325,17 @@ try {
       await drawer.getByRole("link", { name: "SharpenUI" }).click();
       await page.waitForURL(guideUrl("/docs/development/sharpen-ui"));
       assert.equal(await page.locator("h1").textContent(), "SharpenUI");
+      if (width === 1440) {
+        // Several short sections share the last screen. Mark the one chosen.
+        await page.locator('.toc a[href="#motion"]').click();
+        await page.locator("#motion:focus").waitFor();
+        await page.locator('.toc a[href="#motion"][aria-current]').waitFor();
+        assert.deepEqual(
+          await page.locator(".toc a[aria-current]").allTextContents(),
+          ["Motion"],
+          `${label}: current section`,
+        );
+      }
       await page
         .locator(`a[href="${guideLink("/docs")}"]:visible`)
         .first()

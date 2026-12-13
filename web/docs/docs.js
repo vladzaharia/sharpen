@@ -124,27 +124,35 @@
     const links = [...document.querySelectorAll(".toc li a")];
     if (!links.length) return;
     const heads = links.map((a) => document.getElementById(a.hash.slice(1)));
-    const native = CSS.supports("scroll-target-group: auto");
+    const header = document.querySelector(".top");
+    let current = -1;
     const sync = () => {
-      let at = -1;
-      if (native) at = links.findIndex((a) => a.matches(":target-current"));
-      if (at < 0)
-        heads.forEach((h, i) => {
-          if (h.getBoundingClientRect().top < innerHeight / 2) at = i;
-        });
-      links.forEach((a, i) => {
-        if (i === at) a.setAttribute("aria-current", "true");
-        else a.removeAttribute("aria-current");
-      });
+      const top = Math.max(0, header.getBoundingClientRect().bottom);
+      const line = top + (innerHeight - top) / 4;
+      const offsets = heads.map((h) => h.getBoundingClientRect().top);
+      const end = scrollY + innerHeight >= root.scrollHeight - 1;
+      const target = links.findIndex((a) => a.hash === location.hash);
+      let at = offsets.findLastIndex((offset) => offset <= line);
+      // Several short sections can share one scroll position near the footer.
+      // Keep the requested heading current until the reader scrolls past it.
+      if (
+        target >= 0 &&
+        offsets[target] >= top - 1 &&
+        offsets[target] < innerHeight &&
+        (end || offsets[target] <= line)
+      )
+        at = target;
+      else if (end && scrollY > 0) at = heads.length - 1;
+      if (current === at) return;
+      links[current]?.removeAttribute("aria-current");
+      links[at]?.setAttribute("aria-current", "true");
+      current = at;
     };
-    if (!native && "IntersectionObserver" in window) {
-      const spy = new IntersectionObserver(sync, {
-        rootMargin: "-45% 0px -45% 0px",
-      });
-      for (const h of heads) spy.observe(h);
-    }
-    addEventListener("scrollend", sync);
+    addEventListener("scroll", sync, { passive: true });
+    addEventListener("resize", sync);
     addEventListener("hashchange", sync);
+    // Expanding source can move later sections without scrolling the document.
+    document.addEventListener("toggle", sync, true);
     sync();
   }
 
