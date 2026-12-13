@@ -366,6 +366,55 @@ try {
     await heading(current);
     await by("img", "Jersey 00", by("link", "Account Jersey 00")).waitFor();
   }
+
+  // Just after rink midnight, a slow phone still sees yesterday. A fast
+  // one thinks the active session has ended and opens the later one.
+  const active = current.startsAt + 60;
+  let resume;
+  await page.route("**/api/profile?*", async (route) => {
+    if (resume) await resume.promise;
+    return staffProfile(route, ["sharpening"], {
+      ...sharpener,
+      now: active,
+      timeZone: zone,
+    });
+  });
+  for (const offset of [3600, -3600]) {
+    await page.clock.setSystemTime((active + offset) * 1000);
+    await page.goto(grind);
+    const scan = by("button", "Scan label");
+    await scan.or(by("button", "Open session")).waitFor();
+    assert.ok(await by("heading", current.description).isVisible());
+    assert.ok(await scan.isVisible());
+  }
+
+  // Correcting the slow phone on wake must not close an active search,
+  // even while the fresh club time is in flight.
+  await page.route("**/api/profiles?*", (route) =>
+    route.fulfill({ json: { profiles: [] } }),
+  );
+  await click("Find player");
+  await search.fill("Kim");
+  await manual.getByText("No matching players.").waitFor();
+  resume = Promise.withResolvers();
+  const pending = page.waitForRequest("**/api/profile?*");
+  await page.clock.setSystemTime(active * 1000);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+  const request = await pending;
+  const checkSearch = async () => {
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    assert.ok(await search.isVisible());
+    assert.equal(await search.inputValue(), "Kim");
+  };
+  try {
+    await checkSearch();
+  } finally {
+    resume.resolve();
+  }
+  await (await request.response()).finished();
+  await checkSearch();
   assert.deepEqual(failures, []);
 } finally {
   await browser.close();
