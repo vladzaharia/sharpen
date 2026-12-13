@@ -60,6 +60,55 @@ const fields = (id: string, extra: Record<string, unknown> = {}) => ({
 });
 
 describe("session edit", () => {
+  it("binds changing channel and cancellation to the reviewed session across retries", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    await registeredHandle(action(session.id, "book"));
+    const snapshot = await workshop().dashboard(admin);
+    const original = snapshot.sessions[0];
+    if (!original) throw new Error("Session missing");
+    const expectedSession = sessionEditBase(
+      original,
+      snapshot.settings.timeZone,
+    );
+    const move = {
+      action: "post-channel",
+      sessionId: session.id,
+      channelId: nextId(),
+      expectedSession,
+      requestId: crypto.randomUUID(),
+    };
+    const cancel = {
+      action: "cancel-session",
+      sessionId: session.id,
+      expectedSession,
+      requestId: crypto.randomUUID(),
+    };
+    grant();
+    const accepted = await edit(move);
+    const moved = await first();
+    if (!moved) throw new Error("Session missing");
+    expect(moved.channelId).toBe(move.channelId);
+    expect(
+      await fails({
+        ...move,
+        channelId: nextId(),
+        requestId: crypto.randomUUID(),
+      }),
+    ).toContain("session changed");
+    expect(await fails(cancel)).toContain("session changed");
+    expect(await first()).toEqual(moved);
+    await evictDurableObject(workshop());
+    expect(await edit(move)).toEqual(accepted);
+    const current = {
+      ...cancel,
+      expectedSession: sessionEditBase(moved, snapshot.settings.timeZone),
+    };
+    const cancelled = await edit(current);
+    expect(await first()).toMatchObject({ cancelled: true, reservations: [] });
+    expect(await edit(current)).toEqual(cancelled);
+  });
+
   it("rejects concurrent changes and replays the winning request after a restart", async () => {
     const session = creation();
     await registeredHandle(session);

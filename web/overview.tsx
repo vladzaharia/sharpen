@@ -1,508 +1,446 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  CalendarDays,
-  ChevronRight,
-  Clock3,
-  DoorOpen,
-  MapPin,
-  Shirt,
-} from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
-import {
-  counted,
-  lockerRoomName,
-  matchupName,
-  POST_FAILED_LABEL,
-} from "../src/copy";
-import { clock, gameDateTime } from "../src/core/game-clock";
-import { sessionReview } from "../src/sharpening/work";
-import { DEFAULT_TIMEZONE } from "../src/zones";
-import {
-  Crest,
-  type CrestTeam,
-  type Fact,
-  FactsRow,
-  GameHero,
-  gameMatchup,
-  HeadcountBar,
-  SessionHero,
-  useChangeMotion,
-} from "./brand";
-import { type Dashboard, get, workspaceKey } from "./client";
+import { Link, useSearch } from "@tanstack/react-router";
+import { CalendarDays, RotateCw, Settings } from "lucide-react";
+import { Children, type ReactNode } from "react";
+import { counted, MODULE_NAMES } from "../src/copy";
+import { moduleOn } from "../src/core/module-registry";
+import { officeAccess } from "../src/core/office";
+import { zoneLabel } from "../src/zones";
+import { useChangeMotion } from "./brand";
+import { type OfficeHome, officeHomeQuery, syncHistoryQuery } from "./client";
+import { QueryFailure } from "./dashboard";
 import { ListRow, RowList } from "./list";
-import type { Search } from "./router";
-import { sessionWhen } from "./session-clock";
-import { Empty, PageHeading, StatusBadge } from "./ui";
+import { syncOverview } from "./office-home";
+import {
+  OverviewStyles,
+  priority,
+  SyncList,
+  type SyncSummary,
+} from "./office-sync";
+import { accessLost } from "./query-client";
+import { Badge, Button, Failure, PageHeading, Pending } from "./ui";
+import { scopedSearch, useWorkspace } from "./workspace";
 
-export type OverviewGame = {
-  id: string;
-  teamId: string;
-  startsAt: number;
-  endsAt?: number;
-  home?: boolean | null;
-  date: string;
-  time: string;
-  opponent: string;
-  opponentColor?: string | null;
-  opponentLogo?: string | null;
-  rink: string;
-  lockerRoom: string;
-  jersey: "dark" | "light" | null;
-  kind: string;
-  counts: { in: number; maybe: number; out: number; noReply: number };
-  lineup: "draft" | "published" | null;
-  postFailed: boolean;
-};
-export type OverviewGames = {
-  today: string;
-  teams: { id: string; name: string; logo: string | null; color?: string }[];
-  games: OverviewGame[];
-};
-/** The search of a link from the Overview: the server, and the team in view where the page uses it. */
-type LinkSearch = (to: string, values?: Search) => Search;
-
-/** Tonight's games when there are any, else the next one, else none: the Overview follows the date. `team` is the validated scope: 'all' or a team id. */
-export function dayState(data: OverviewGames, team: string) {
-  const games = data.games.filter(
-    (game) => team === "all" || game.teamId === team,
-  );
-  const tonight = games.filter((game) => game.date === data.today);
-  const focus = tonight.length ? tonight : games.slice(0, 1);
-  return {
-    games,
-    focus,
-    kind: tonight.length
-      ? ("today" as const)
-      : focus.length
-        ? ("next" as const)
-        : ("none" as const),
-  };
-}
-
-export type Todo = {
-  key: string;
-  text: string;
-  action: {
-    to: string;
-    search?: Record<string, string>;
-    params?: Record<string, string>;
-  };
-};
-
-/** One row per thing an admin can fix now, and one per game however many things are wrong with it. Each reads data the server already sent. */
-export function todoRows(
-  state: ReturnType<typeof dayState> | undefined,
-  data: OverviewGames | undefined,
-  extra: { lowRings: number; requests: number; likely: number },
-): Todo[] {
-  const name = (game: OverviewGame) =>
-    matchupName(
-      data?.teams.find((t) => t.id === game.teamId)?.name ?? "Team",
-      game,
-    );
-  const reasons = (game: OverviewGame) => {
-    const focus = state?.focus.includes(game);
-    return [
-      ...(focus && game.counts.noReply > 0
-        ? [`${counted(game.counts.noReply, "player")} with no reply`]
-        : []),
-      ...(focus && game.lineup !== "published" ? ["No lineup published"] : []),
-      ...(game.postFailed ? [POST_FAILED_LABEL] : []),
-    ];
-  };
-  return [
-    ...(state?.games ?? []).flatMap((g) => {
-      const why = reasons(g);
-      if (!why.length) return [];
-      return [
-        {
-          key: `game:${g.id}`,
-          // Match a task to its game whenever several teams play tonight.
-          text:
-            state?.focus.length === 1 && state.focus[0] === g
-              ? why.join(" · ")
-              : `${why.join(" · ")} · ${name(g)}`,
-          action: {
-            to: "/games/$gameId",
-            params: { gameId: g.id },
-          },
-        },
-      ];
-    }),
-    ...(extra.lowRings > 0
-      ? [
-          {
-            key: "rings",
-            text: `${counted(extra.lowRings, "ring")} running low`,
-            action: { to: "/hollows" },
-          },
-        ]
-      : []),
-    ...(extra.requests > 0
-      ? [
-          {
-            key: "requests",
-            text: counted(extra.requests, "hollow request"),
-            action: { to: "/requests" },
-          },
-        ]
-      : []),
-    ...(extra.likely > 0
-      ? [
-          {
-            key: "likely",
-            text: counted(extra.likely, "likely suspension"),
-            action: {
-              to: "/players",
-              search: { status: "likely" },
-            },
-          },
-        ]
-      : []),
-  ];
-}
-
-function crestOf(
-  data: OverviewGames,
-  game: OverviewGame,
-): [CrestTeam, CrestTeam | null] {
-  const team = data.teams.find((t) => t.id === game.teamId);
-  return [
-    {
-      name: team?.name ?? "Team",
-      colour: team?.color,
-      logoUrl: team?.logo ? `/team-logos/${team.logo}.png` : null,
-    },
-    game.kind === "practice"
-      ? null
-      : {
-          name: game.opponent,
-          logoUrl: game.opponentLogo,
-          colour: game.opponentColor,
-        },
-  ];
-}
-
-/** The club schedule belongs to managers with Teams and the game list. */
-export function useOverviewGames(guild: string, enabled: boolean) {
-  return useQuery({
-    queryKey: [...workspaceKey(guild), "overview-games"],
-    queryFn: ({ signal }) =>
-      get<OverviewGames>("/api/team/overview-games", { guild, signal }),
-    enabled,
-    retry: false,
-  });
-}
-
-export function Metric({
-  label,
-  value,
-}: {
-  label: ReactElement;
-  value: string | number;
-}) {
+function Total({ value, label }: { value: number; label: string }) {
   const ref = useChangeMotion<HTMLElement>(value, "count");
   return (
-    <div className="metric">
-      <dt>{label}</dt>
-      <dd>
-        <strong ref={ref}>{value}</strong>
-        <ChevronRight size={16} aria-hidden />
-      </dd>
-    </div>
+    <>
+      <strong ref={ref}>{value.toLocaleString("en-US")}</strong>
+      <span>{label}</span>
+    </>
   );
 }
 
-type Session = Dashboard["sessions"][number];
-
-function WorkHero({
-  compact,
-  actions,
-  session,
-  now,
-  timeZone,
+function Entries({
+  title,
+  children,
+  tour,
 }: {
-  session: Session;
-  compact?: boolean;
-  actions?: ReactNode;
-  now: number;
-  timeZone: string;
+  title: string;
+  children: ReactNode;
+  tour?: string;
 }) {
-  const review = sessionReview({
-    reservations: session.reservations.map((item) => ({
-      ...item,
-      number: item.player_number ?? "",
-    })),
-    walkups: session.unreservedWork ?? [],
-  });
-  const facts: Fact[] = [];
-  if (session.capacity)
-    facts.push({
-      icon: CalendarDays,
-      text: `${session.reservations.length} of ${session.capacity} booked`,
-    });
-  if (session.slotMinutes && !compact)
-    facts.push({ icon: Clock3, text: `${session.slotMinutes} min slots` });
+  if (!Children.toArray(children).length) return null;
   return (
-    <SessionHero
-      compact={compact}
-      actions={actions}
-      heading="h2"
-      title={session.description}
-      when={sessionWhen(session, now, timeZone)}
-      reviewed={review.reviewed}
-      total={review.total}
-      facts={facts}
-    />
-  );
-}
-
-function SessionLink({
-  session,
-  link,
-  primary,
-}: {
-  session: Session;
-  link: LinkSearch;
-  primary?: boolean;
-}) {
-  return (
-    <Link
-      className={primary ? "button button--primary" : "button"}
-      to="/events/$eventId"
-      params={{ eventId: session.id }}
-      search={link("/events/$eventId")}
-    >
-      Open session <ArrowRight size={17} aria-hidden />
-    </Link>
-  );
-}
-
-function OpenGame({
-  game,
-  link,
-  primary,
-}: {
-  game: OverviewGame;
-  link: LinkSearch;
-  primary?: boolean;
-}) {
-  return (
-    <Link
-      className={primary ? "button button--primary" : "button"}
-      to="/games/$gameId"
-      params={{ gameId: game.id }}
-      search={link("/games/$gameId")}
-    >
-      Open game <ArrowRight size={17} aria-hidden />
-    </Link>
-  );
-}
-
-function OtherGames({
-  data,
-  games,
-  link,
-  timeZone,
-}: {
-  data: OverviewGames;
-  games: OverviewGame[];
-  link: LinkSearch;
-  timeZone: string;
-}) {
-  return (
-    <section>
-      <h2>Also today</h2>
-      <ul className="overview-list">
-        {games.map((game) => {
-          const [left] = crestOf(data, game);
-          const facts: Fact[] = [];
-          if (game.rink) facts.push({ icon: MapPin, text: game.rink });
-          if (game.lockerRoom)
-            facts.push({
-              icon: DoorOpen,
-              text: lockerRoomName(game.lockerRoom),
-            });
-          if (game.jersey)
-            facts.push({
-              icon: Shirt,
-              text: game.jersey === "dark" ? "Dark jersey" : "Light jersey",
-            });
-          return (
-            <li key={game.id}>
-              <header>
-                <Crest team={left} size={22} decorative />
-                <strong>{matchupName(left.name, game)}</strong>
-                <span>{clock(game.startsAt, timeZone)}</span>
-              </header>
-              <FactsRow items={facts} />
-              <HeadcountBar counts={game.counts} roll />
-              <OpenGame game={game} link={link} />
-            </li>
-          );
-        })}
-      </ul>
+    <section className="office-group" data-tour={tour}>
+      <h2>{title}</h2>
+      <RowList label={title} cells={{ last: true }}>
+        {children}
+      </RowList>
     </section>
   );
 }
 
-/** The most urgent game leads. Without one, staff can go straight into session work. */
-export function OverviewDay({
-  data,
-  team,
-  link,
-  extra,
-  timeZone = DEFAULT_TIMEZONE,
-  now = Date.now() / 1000,
-  control,
-  session,
-  metrics,
-  children,
+function Entry({
+  name,
+  fact,
+  open,
 }: {
-  data?: OverviewGames;
-  team: string;
-  link: LinkSearch;
-  extra: { lowRings: number; requests: number; likely: number };
-  timeZone?: string;
-  now?: number;
-  control?: ReactNode;
-  session?: Session;
-  metrics?: ReactNode;
-  children?: ReactNode;
+  name: string;
+  fact?: ReactNode;
+  open: React.ComponentProps<typeof ListRow>["open"];
 }) {
-  const state = data && dayState(data, team);
-  const tasks = todoRows(state, data, extra);
-  const first = state?.focus[0];
-  const others = state?.focus.slice(1) ?? [];
-  const sides = first && data && crestOf(data, first);
-  const days =
-    first &&
-    gameDateTime(now, timeZone)
-      .toPlainDate()
-      .until(Temporal.PlainDate.from(first.date)).days;
-  const hero = first || session;
-  const showSession = session && first;
+  return (
+    <ListRow
+      className="list-row--wrap"
+      name={
+        <span className="office-entry">
+          {name}
+          {fact != null && <span>{fact}</span>}
+        </span>
+      }
+      open={open}
+    />
+  );
+}
+
+function Recent({
+  summary,
+  zone,
+  fallback,
+}: {
+  summary?: SyncSummary;
+  zone: string;
+  fallback: ReactNode;
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const rows = summary?.sources.toSorted(priority).slice(0, 5);
+  return (
+    <section className="office-group" data-tour="office-syncs">
+      <header className="panel-heading">
+        <h2>Recent syncs</h2>
+        <Link
+          className="button button--quiet"
+          to="/sync-history"
+          search={scopedSearch(search, guild)}
+        >
+          View history
+        </Link>
+      </header>
+      {fallback ??
+        (rows?.length ? (
+          <SyncList rows={rows} zone={zone} compact />
+        ) : (
+          <p className="empty">No sync history.</p>
+        ))}
+    </section>
+  );
+}
+
+export function HomeSummary({
+  data,
+  syncs,
+  historyFallback,
+  retry,
+  fetching,
+}: {
+  data: OfficeHome;
+  syncs?: SyncSummary;
+  historyFallback?: ReactNode;
+  retry: () => void;
+  fetching: boolean;
+}) {
+  const scope = useWorkspace();
+  const access = officeAccess(scope);
+  const search = useSearch({ strict: false });
+  const link = scopedSearch(search, scope.guild);
+  const server = access.server ? data.server : undefined;
+  const teams = access.teams ? server?.teams : undefined;
+  const ice = access.ice ? server?.ice : undefined;
+  const work = access.sharpening ? data.sharpening : undefined;
+  const registered = access.people ? data.registered : undefined;
+  const reports = (by: "hollow" | "people") => ({
+    ...link,
+    view: "reports",
+    by,
+  });
+  const section = (name: string, part?: string) => (
+    <Link
+      to="/settings/$section"
+      params={{ section: name }}
+      search={{ ...link, part }}
+    />
+  );
+  const failed =
+    syncs && !syncs.unavailable && syncs.sources.some((row) => row.latest)
+      ? syncs.failed
+      : undefined;
+  const served = work && counted(work.served, "person served", "people served");
+  const showRoles = server && !work;
+  const showChannels = showRoles && registered == null;
   return (
     <>
-      {hero && <h1 className="sr-only">Overview</h1>}
-      {first && sides ? (
-        <GameHero
-          heading="h2"
-          {...gameMatchup({
-            team: sides[0],
-            opponent: sides[1],
-            home: first.home,
-          })}
-          endsAt={first.endsAt}
-          startsAt={first.startsAt}
-          timeZone={timeZone}
-          now={now}
-          rink={first.rink}
-          lockerRoom={first.lockerRoom}
-          jersey={first.jersey}
-          facts={
-            days && days > 1
-              ? [{ icon: CalendarDays, text: `In ${days} days` }]
-              : undefined
-          }
-        />
-      ) : (
-        session && <WorkHero session={session} now={now} timeZone={timeZone} />
-      )}
-      <div className="app-content overview">
-        {hero ? (
-          <div className="overview-lead">
-            {control}
-            {first && <HeadcountBar counts={first.counts} roll />}
-            {first ? (
-              <OpenGame game={first} link={link} primary />
-            ) : (
-              session && <SessionLink session={session} link={link} primary />
-            )}
-          </div>
-        ) : (
-          <PageHeading title="Overview">{control}</PageHeading>
+      <section
+        className="office-totals"
+        aria-label={scope.server?.name ?? "Totals"}
+        data-tour="office-totals"
+      >
+        {server && (
+          <Link to="/settings" search={link}>
+            <Total
+              value={server.modulesOn}
+              label={server.modulesOn === 1 ? "Module on" : "Modules on"}
+            />
+          </Link>
         )}
-        <div className="overview-columns">
-          {(state?.kind === "none" || !!others.length || !!tasks.length) && (
-            <div className="overview-agenda">
-              {state?.kind === "none" && (
-                <Empty
-                  heading="Next game"
-                  action={
-                    <Link
-                      className="button"
-                      to="/games"
-                      search={link("/games")}
-                    >
-                      Games
-                    </Link>
-                  }
-                >
-                  No game scheduled.
-                </Empty>
-              )}
-              {tasks.length > 0 && (
-                <section>
-                  <h2>To do</h2>
-                  <RowList label="To do" cells={{ last: true }}>
-                    {tasks.map((row) => (
-                      <ListRow
-                        key={row.key}
-                        className="list-row--wrap"
-                        name={row.text}
-                        open={
-                          <Link
-                            to={row.action.to}
-                            params={row.action.params}
-                            search={link(row.action.to, row.action.search)}
-                          />
-                        }
-                      />
-                    ))}
-                  </RowList>
-                </section>
-              )}
-              {data && !!others.length && (
-                <OtherGames
-                  data={data}
-                  games={others}
-                  timeZone={timeZone}
-                  link={link}
+        {registered != null && (
+          <Link to="/profiles" search={{ ...link, registered: "1" }}>
+            <Total
+              value={registered}
+              label={
+                registered === 1 ? "Registered profile" : "Registered profiles"
+              }
+            />
+          </Link>
+        )}
+        {work && (
+          <Link to="/sessions" search={reports("hollow")}>
+            <Total
+              value={work.completed}
+              label={work.completed === 1 ? "Sharpening" : "Sharpenings"}
+            />
+          </Link>
+        )}
+        {!server && work && (
+          <Link to="/sessions" search={reports("people")}>
+            <Total
+              value={work.served}
+              label={work.served === 1 ? "Person served" : "People served"}
+            />
+          </Link>
+        )}
+        {showRoles && (
+          <Link
+            to="/settings/$section"
+            params={{ section: "roles" }}
+            search={link}
+          >
+            <Total
+              value={server.roles}
+              label={server.roles === 1 ? "Role" : "Roles"}
+            />
+          </Link>
+        )}
+        {showChannels && (
+          <Link
+            to="/settings/$section"
+            params={{ section: "channels" }}
+            search={link}
+          >
+            <Total
+              value={server.channels}
+              label={server.channels === 1 ? "Channel" : "Channels"}
+            />
+          </Link>
+        )}
+        {server && failed != null && (
+          <Link to="/sync-history" search={{ ...link, status: "failed" }}>
+            <Total
+              value={failed}
+              label={failed === 1 ? "Failed sync" : "Failed syncs"}
+            />
+          </Link>
+        )}
+      </section>
+      <div className="office-summary">
+        <div>
+          <Entries title="Needs attention" tour="office-attention">
+            {server?.unavailable.map((id) => (
+              <Entry
+                key={id}
+                name={MODULE_NAMES[id]}
+                fact={<Badge tone="warning">Unavailable</Badge>}
+                open={<Link to="/settings" search={link} />}
+              />
+            ))}
+            {!!teams?.held && (
+              <Entry
+                name={counted(teams.held, "league change")}
+                open={
+                  <Link to="/league" search={{ ...link, part: "review" }} />
+                }
+              />
+            )}
+            {!!work?.requests && (
+              <Entry
+                name={counted(work.requests, "hollow request")}
+                open={<Link to="/requests" search={link} />}
+              />
+            )}
+            {!!work?.failedPanels && (
+              <Entry
+                name="Session posts"
+                fact={
+                  <Badge tone="error">
+                    {counted(work.failedPanels, "post failed", "posts failed")}
+                  </Badge>
+                }
+                open={section("sharpening", "posts")}
+              />
+            )}
+            {!!work?.lowRings && (
+              <Entry
+                name="Hollows"
+                fact={
+                  <Badge tone="warning">
+                    {counted(work.lowRings, "low ring")}
+                  </Badge>
+                }
+                open={<Link to="/hollows" search={link} />}
+              />
+            )}
+          </Entries>
+          {work?.lowRings === null && (
+            <Failure
+              error={new Error("Couldn’t check ring life.")}
+              action={
+                <Button disabled={fetching} onClick={retry}>
+                  <RotateCw size={16} aria-hidden /> Retry
+                </Button>
+              }
+            />
+          )}
+          {server && server.modulesOn > 0 && (
+            <Entries title="Enabled modules" tour="office-modules">
+              {teams && (
+                <Entry
+                  name={MODULE_NAMES.team}
+                  fact={counted(teams.count, "team")}
+                  open={<Link to="/teams" search={link} />}
                 />
               )}
-            </div>
-          )}
-          {(metrics || showSession) && (
-            <div className="overview-summary">
-              {showSession && (
-                <div className="next-session">
-                  <WorkHero
-                    compact
-                    session={session}
-                    now={now}
-                    timeZone={timeZone}
-                    actions={
-                      <div className="actions">
-                        {session.capacity > 0 &&
-                          session.reservations.length >= session.capacity && (
-                            <StatusBadge status="full" />
-                          )}
-                        <SessionLink session={session} link={link} />
-                      </div>
+              {moduleOn(scope, "sharpening") &&
+                !server.unavailable.includes("sharpening") && (
+                  <Entry
+                    name={MODULE_NAMES.sharpening}
+                    fact={served ?? "Booking"}
+                    open={
+                      work ? (
+                        <Link to="/sessions" search={reports("people")} />
+                      ) : (
+                        section("sharpening", "booking")
+                      )
                     }
                   />
-                </div>
+                )}
+              {ice && (
+                <Entry
+                  name={MODULE_NAMES["stick-puck"]}
+                  fact={
+                    ice.rinks === null
+                      ? "Choose area"
+                      : counted(ice.rinks, "rink")
+                  }
+                  open={section("ice-times", "rinks")}
+                />
               )}
-              {metrics}
-            </div>
+            </Entries>
           )}
         </div>
-        {children}
+        <div>
+          {server ? (
+            <>
+              <Entries title="Server settings" tour="office-server-settings">
+                <Entry
+                  name="Roles"
+                  fact={showRoles ? null : server.roles}
+                  open={section("roles")}
+                />
+                <Entry
+                  name="Channels"
+                  fact={showChannels ? null : server.channels}
+                  open={section("channels")}
+                />
+                <Entry
+                  name="Time zone"
+                  fact={zoneLabel(data.timeZone)}
+                  open={section("time")}
+                />
+              </Entries>
+              <Recent
+                summary={syncs}
+                zone={data.timeZone}
+                fallback={historyFallback}
+              />
+            </>
+          ) : (
+            work && (
+              <Entries title="Tools" tour="office-tools">
+                {!work.lowRings && (
+                  <Entry
+                    name="Hollows"
+                    open={<Link to="/hollows" search={link} />}
+                  />
+                )}
+                <Entry
+                  name="People"
+                  open={<Link to="/profiles" search={link} />}
+                />
+                {!work.requests && (
+                  <Entry
+                    name="Requests"
+                    open={<Link to="/requests" search={link} />}
+                  />
+                )}
+                <Entry
+                  name="Reports"
+                  open={<Link to="/sessions" search={reports("hollow")} />}
+                />
+                <Entry
+                  name="Labels"
+                  open={<Link to="/labels" search={link} />}
+                />
+              </Entries>
+            )
+          )}
+        </div>
       </div>
     </>
+  );
+}
+
+export function Overview() {
+  const scope = useWorkspace();
+  const search = useSearch({ strict: false });
+  const access = officeAccess(scope);
+  const home = useQuery(officeHomeQuery(scope));
+  const history = useQuery(syncHistoryQuery(scope));
+  const link = scopedSearch(search, scope.guild);
+  if (!access.home) return <PageHeading title="Staff access required" />;
+  const choose =
+    scope.administrator && home.isSuccess && home.data.server?.modulesOn === 0;
+  const denied = access.server && history.isError && accessLost(history.error);
+  const retryHome = () => void home.refetch();
+  const historyError = history.isError ? (
+    <QueryFailure error={history.error} retry={() => void history.refetch()} />
+  ) : null;
+  return (
+    <div className="app-content office-overview">
+      <OverviewStyles />
+      <PageHeading
+        title={access.server ? "Server overview" : MODULE_NAMES.sharpening}
+      >
+        {access.server ? (
+          <Link
+            className="button button--primary"
+            data-tour="office-settings"
+            to="/settings"
+            search={link}
+          >
+            <Settings size={17} aria-hidden />{" "}
+            {choose ? "Choose modules" : "Settings"}
+          </Link>
+        ) : (
+          <Link
+            className="button button--primary"
+            data-tour="office-sessions"
+            to="/sessions"
+            search={link}
+          >
+            <CalendarDays size={17} aria-hidden /> Sessions
+          </Link>
+        )}
+      </PageHeading>
+      {home.isError ? (
+        <QueryFailure error={home.error} retry={retryHome} />
+      ) : denied ? (
+        historyError
+      ) : home.isPending ? (
+        <Pending page />
+      ) : (
+        <HomeSummary
+          data={home.data}
+          syncs={
+            access.server && history.isSuccess
+              ? syncOverview(history.data)
+              : undefined
+          }
+          historyFallback={history.isPending ? <Pending /> : historyError}
+          retry={retryHome}
+          fetching={home.isFetching}
+        />
+      )}
+    </div>
   );
 }

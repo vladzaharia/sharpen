@@ -7,7 +7,7 @@ import { useWorkspace } from "../../workspace";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    grindDialog?: string;
+    workDialog?: string;
   }
 }
 
@@ -17,23 +17,19 @@ export function useWorkDialog<T>() {
     select: (location) => isGrindPath(location.pathname),
   });
   const marker = useLocation({
-    select: (location) => location.state.grindDialog,
+    select: (location) => location.state.workDialog,
   });
   const navigate = useNavigate();
   const router = useRouter();
-  const [entry, setEntry] = useState<{ id?: string; value: T }>();
-  const active = entry?.id === marker || !grind ? entry : undefined;
+  const [entry, setEntry] = useState<{ id: string; value: T }>();
+  const active = entry?.id === marker ? entry : undefined;
   useLayoutEffect(() => {
-    if (!grind || !marker) return;
+    if (!marker) return;
     // Going forward after Back must not revive an unsaved confirmation.
     return () =>
       setEntry((current) => (current?.id === marker ? undefined : current));
-  }, [grind, marker]);
+  }, [marker]);
   function show(value?: T) {
-    if (!grind) {
-      setEntry(value === undefined ? undefined : { value });
-      return;
-    }
     if (value !== undefined) {
       const id = active?.id ?? crypto.randomUUID();
       setEntry({ id, value });
@@ -41,13 +37,13 @@ export function useWorkDialog<T>() {
         void navigate({
           to: ".",
           search: true,
-          state: (previous) => ({ ...previous, grindDialog: id }),
+          state: (previous) => ({ ...previous, workDialog: id }),
           resetScroll: false,
         });
     } else if (active) {
       // A delayed save must not dismiss a later task or navigate a different page.
       setEntry((current) => (current === active ? undefined : current));
-      if (router.history.location.state.grindDialog === active.id)
+      if (router.history.location.state.workDialog === active.id)
         router.history.back();
     }
   }

@@ -27,11 +27,20 @@ export type TourRank = (typeof TOUR_RANKS)[number];
  * person reaches it through a do step.
  */
 export const TOUR_PAGES = {
-  "/sessions": ["operations.tsx"],
+  "/sessions": [
+    "operations.tsx",
+    "apps/sharpening/session-list.tsx",
+    "apps/sharpening/office-session.tsx",
+    "apps/sharpening/schedule.tsx",
+  ],
   "/events/$eventId": ["event-view.tsx"],
   "/hollows": ["equipment.tsx", "apps/sharpening/rings.tsx"],
   "/requests": ["apps/sharpening/requests.tsx"],
-  "/settings": ["settings/page.tsx", "settings/panel.tsx"],
+  "/settings": [
+    "settings/page.tsx",
+    "settings/navigation.tsx",
+    "settings/panel.tsx",
+  ],
   "/teams": ["teams.tsx"],
   "/teams/$teamId": ["team/team.tsx"],
   "/games": ["team/games.tsx"],

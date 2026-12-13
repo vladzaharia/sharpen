@@ -1,4 +1,5 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
+import { Link, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   CAL_CANCEL,
@@ -40,7 +41,7 @@ import {
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
-import { useWorkspace } from "../workspace";
+import { scopedSearch, useWorkspace } from "../workspace";
 import { ZONES } from "./fields";
 import { RinkScheduleRead } from "./rink-schedule";
 
@@ -75,7 +76,7 @@ function TeamLeague({
   data: LeagueSources;
   onClose: () => void;
 }) {
-  const { guild } = useWorkspace();
+  const { guild, administrator } = useWorkspace();
   const write = useWrite(guild, data.csrf, "league-source");
   const linkWrite = useWrite(guild, data.csrf, "league-link");
   const zoneWrite = useWrite(guild, data.csrf, "league-link");
@@ -89,7 +90,7 @@ function TeamLeague({
   const changed = selection !== initial;
   // The calendar is offered to an administrator on a server that may use it, and to a team that already has it.
   const calendar = data.linkSource;
-  const mayLink = !!data.links;
+  const mayLink = administrator && !!data.links;
   const onCalendar = !!calendar && source === calendar.id;
   const held = data.links?.find((link) => link.teamId === team.id);
   const [chosenZone, setZone] = useState(held?.zone ?? "");
@@ -109,12 +110,15 @@ function TeamLeague({
       },
     );
   return (
-    <>
-      <Modal
-        title={team.name}
-        onClose={onClose}
-        busy={busy}
-        footer={
+    <Modal
+      title={team.name}
+      onClose={onClose}
+      busy={busy}
+      footer={
+        <>
+          <Button disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
           <Button
             type="submit"
             form="league-form"
@@ -123,181 +127,182 @@ function TeamLeague({
           >
             {LEAGUE_SAVE}
           </Button>
-        }
+        </>
+      }
+    >
+      <Form
+        id="league-form"
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (busy) return;
+          if (source === "none" && team.source !== "none") {
+            write.reset();
+            setStopping(true);
+            return;
+          }
+          const url = String(
+            new FormData(event.currentTarget).get("url") ?? "",
+          ).trim();
+          if (onCalendar) {
+            if (!editing) return onClose();
+            linkWrite.mutate(
+              { teamId: team.id, url },
+              {
+                onSuccess: () => {
+                  onClose();
+                  toast(LEAGUE_SAVED);
+                },
+              },
+            );
+            return;
+          }
+          if (!changed && !url) return onClose();
+          save(url);
+        }}
       >
-        <Form
-          id="league-form"
-          className="stack"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (source === "none" && team.source !== "none") {
+        <div>
+          <SelectField
+            label={LEAGUE_FIELD}
+            value={selection}
+            onValueChange={(next) => {
               write.reset();
-              setStopping(true);
-              return;
-            }
-            const url = String(
-              new FormData(event.currentTarget).get("url") ?? "",
-            ).trim();
-            if (onCalendar) {
-              if (!editing) return onClose();
-              linkWrite.mutate(
-                { teamId: team.id, url },
-                {
-                  onSuccess: () => {
-                    onClose();
-                    toast(LEAGUE_SAVED);
-                  },
-                },
-              );
-              return;
-            }
-            if (!changed && !url) return onClose();
-            save(url);
-          }}
-        >
-          <div>
-            <SelectField
-              label={LEAGUE_FIELD}
-              value={selection}
-              onValueChange={(next) => {
-                write.reset();
-                linkWrite.reset();
-                setReplacing(false);
-                setSource(next);
-              }}
-              options={[
-                {
-                  value: "default",
-                  label: `Server default · ${sourceName(data, fallback)}`,
-                },
-                { value: "none", label: LEAGUE_NONE },
-                ...data.sources.map((item) => ({
-                  value: item.id,
-                  label: item.name,
-                })),
-                ...(calendar && (mayLink || team.source === calendar.id)
-                  ? [{ value: calendar.id, label: calendar.name }]
-                  : []),
-              ]}
-              disabled={busy}
-            />
-            {!onCalendar && (
-              <p className="setup-note">
-                {source === "none"
-                  ? LEAGUE_RECEIVES.none
-                  : LEAGUE_RECEIVES.synced}
-              </p>
-            )}
-          </div>
-          {onCalendar && mayLink && (
-            <>
-              <div className="inline-form">
-                <Field
-                  label={CAL_LINK}
-                  error={
-                    linkWrite.error instanceof Error
-                      ? linkWrite.error.message
-                      : null
-                  }
-                >
-                  {editing ? (
-                    <input
-                      key="edit"
-                      name="url"
-                      type="url"
-                      inputMode="url"
-                      autoComplete="off"
-                      required
-                      disabled={busy}
-                    />
-                  ) : (
-                    <input key="held" readOnly value={held?.host ?? ""} />
-                  )}
-                </Field>
-                {held && editing ? (
-                  <Button
-                    disabled={busy}
-                    onClick={() => {
-                      linkWrite.reset();
-                      setReplacing(false);
-                    }}
-                  >
-                    {CAL_CANCEL}
-                  </Button>
-                ) : (
-                  <Button
-                    disabled={!held || busy}
-                    onClick={() => setReplacing(true)}
-                  >
-                    {CAL_REPLACE}
-                  </Button>
-                )}
-              </div>
-              {held?.failure && !editing ? (
-                <Failure error={new Error(CAL_LINK_FAILED[held.failure])} />
-              ) : (
-                <p
-                  className="setup-note"
-                  aria-hidden={!held}
-                  style={held ? undefined : { visibility: "hidden" }}
-                >
-                  {CAL_LINK_SEEN}
-                </p>
-              )}
+              linkWrite.reset();
+              setReplacing(false);
+              setSource(next);
+            }}
+            options={[
+              {
+                value: "default",
+                label: `Server default · ${sourceName(data, fallback)}`,
+              },
+              { value: "none", label: LEAGUE_NONE },
+              ...data.sources.map((item) => ({
+                value: item.id,
+                label: item.name,
+              })),
+              ...(calendar && (mayLink || team.source === calendar.id)
+                ? [{ value: calendar.id, label: calendar.name }]
+                : []),
+            ]}
+            disabled={busy}
+          />
+          {!onCalendar && (
+            <p className="setup-note">
+              {source === "none"
+                ? LEAGUE_RECEIVES.none
+                : LEAGUE_RECEIVES.synced}
+            </p>
+          )}
+        </div>
+        {onCalendar && mayLink && (
+          <>
+            <div className="inline-form">
               <Field
-                label={CAL_ZONE}
+                label={CAL_LINK}
                 error={
-                  zoneWrite.error instanceof Error
-                    ? zoneWrite.error.message
+                  linkWrite.error instanceof Error
+                    ? linkWrite.error.message
                     : null
                 }
               >
-                <Options
-                  value={zone}
-                  options={
-                    ZONES.some((item) => item.id === zone)
-                      ? ZONES
-                      : [{ id: zone, name: zone }, ...ZONES]
-                  }
-                  disabled={!held || busy}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setZone(next);
-                    zoneWrite.mutate(
-                      { teamId: team.id, zone: next },
-                      {
-                        onSuccess: () => toast(CAL_ZONE_SAVED),
-                        onError: () => setZone(held?.zone ?? ""),
-                      },
-                    );
-                  }}
-                />
+                {editing ? (
+                  <input
+                    key="edit"
+                    name="url"
+                    type="url"
+                    inputMode="url"
+                    autoComplete="off"
+                    required
+                    disabled={busy}
+                  />
+                ) : (
+                  <input key="held" readOnly value={held?.host ?? ""} />
+                )}
               </Field>
-            </>
-          )}
-          {linking && !onCalendar && (
+              {held && editing ? (
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    linkWrite.reset();
+                    setReplacing(false);
+                  }}
+                >
+                  {CAL_CANCEL} replacement
+                </Button>
+              ) : (
+                <Button
+                  disabled={!held || busy}
+                  onClick={() => setReplacing(true)}
+                >
+                  {CAL_REPLACE}
+                </Button>
+              )}
+            </div>
+            {held?.failure && !editing ? (
+              <Failure error={new Error(CAL_LINK_FAILED[held.failure])} />
+            ) : (
+              <p
+                className="setup-note"
+                aria-hidden={!held}
+                style={held ? undefined : { visibility: "hidden" }}
+              >
+                {CAL_LINK_SEEN}
+              </p>
+            )}
             <Field
-              label={LEAGUE_TEAM_LINK}
+              label={CAL_ZONE}
               error={
-                write.error instanceof Error && !stopping
-                  ? write.error.message
+                zoneWrite.error instanceof Error
+                  ? zoneWrite.error.message
                   : null
               }
             >
-              <input
-                name="url"
-                type="url"
-                inputMode="url"
-                autoComplete="off"
-                required={selection !== "default" && !team.linked}
-                disabled={write.isPending}
-                placeholder={team.linked ?? undefined}
+              <Options
+                value={zone}
+                options={
+                  ZONES.some((item) => item.id === zone)
+                    ? ZONES
+                    : [{ id: zone, name: zone }, ...ZONES]
+                }
+                disabled={!held || busy}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setZone(next);
+                  zoneWrite.mutate(
+                    { teamId: team.id, zone: next },
+                    {
+                      onSuccess: () => toast(CAL_ZONE_SAVED),
+                      onError: () => setZone(held?.zone ?? ""),
+                    },
+                  );
+                }}
               />
             </Field>
-          )}
-        </Form>
-        <RinkScheduleRead team={team.id} teamName={team.name} />
-      </Modal>
+          </>
+        )}
+        {linking && !onCalendar && (
+          <Field
+            label={LEAGUE_TEAM_LINK}
+            error={
+              write.error instanceof Error && !stopping
+                ? write.error.message
+                : null
+            }
+          >
+            <input
+              name="url"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              required={selection !== "default" && !team.linked}
+              disabled={busy}
+              placeholder={team.linked ?? undefined}
+            />
+          </Field>
+        )}
+      </Form>
+      <RinkScheduleRead team={team.id} teamName={team.name} />
       {stopping && (
         <ConfirmDialog
           title={leagueStopTitle(team.name)}
@@ -311,21 +316,29 @@ function TeamLeague({
           <p>{LEAGUE_STOP_EFFECT}</p>
         </ConfirmDialog>
       )}
-    </>
+    </Modal>
   );
 }
 
 /** The teams of this server, each with the league it follows; the dashboard is the only place this is changed. */
-export function LeagueSourceList({ data }: { data: LeagueSources }) {
+export function LeagueSourceList({
+  data,
+  paused = false,
+}: {
+  data: LeagueSources;
+  paused?: boolean;
+}) {
+  const search = useSearch({ strict: false });
   const [open, setOpen] = useState<string | null>(null);
   const team = data.teams.find((item) => item.id === open);
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "league-source");
   const current = data.serverDefault ?? { choice: "none", version: 0 };
-  const [choice, setChoice] = useState<string | null>(null);
+  const [editing, setEditing] = useState<typeof current>();
+  const close = () => setEditing(undefined);
   return (
     <>
-      <div className="record-list">
+      <div className="record-list settings-leagues">
         <div className="record">
           <div className="record-label">
             <strong>Server default</strong>
@@ -333,9 +346,10 @@ export function LeagueSourceList({ data }: { data: LeagueSources }) {
           </div>
           <Button
             aria-label="Change default league"
+            disabled={paused}
             onClick={() => {
               write.reset();
-              setChoice(current.choice);
+              setEditing(current);
             }}
           >
             Change
@@ -357,6 +371,7 @@ export function LeagueSourceList({ data }: { data: LeagueSources }) {
             </div>
             <Button
               aria-label={leagueEditLabel(item.name)}
+              disabled={paused}
               onClick={() => setOpen(item.id)}
             >
               {LEAGUE_EDIT}
@@ -364,40 +379,69 @@ export function LeagueSourceList({ data }: { data: LeagueSources }) {
           </div>
         ))}
       </div>
-      {!data.teams.length && <Empty>{LEAGUE_NO_TEAMS}</Empty>}
-      {choice !== null && (
+      {!data.teams.length && (
+        <Empty
+          action={
+            !paused && (
+              <Link
+                className="button"
+                to="/teams"
+                search={scopedSearch(search, guild, { action: "add-team" })}
+              >
+                Add team
+              </Link>
+            )
+          }
+        >
+          {LEAGUE_NO_TEAMS}
+        </Empty>
+      )}
+      {editing && !paused && (
         <Modal
           title="Default league"
           busy={write.isPending}
-          onClose={() => setChoice(null)}
+          onClose={close}
           footer={
-            <Button
-              variant="primary"
-              disabled={write.isPending || choice === current.choice}
-              onClick={() =>
-                write.mutate(
-                  {
-                    scope: "server",
-                    source: choice,
-                    expectedVersion: current.version,
-                  },
-                  {
-                    onSuccess: () => {
-                      setChoice(null);
-                      toast(LEAGUE_SAVED);
+            <>
+              <Button disabled={write.isPending} onClick={close}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={
+                  write.isPending ||
+                  editing.choice === current.choice ||
+                  editing.version !== current.version
+                }
+                onClick={() =>
+                  write.mutate(
+                    {
+                      scope: "server",
+                      source: editing.choice,
+                      expectedVersion: editing.version,
                     },
-                  },
-                )
-              }
-            >
-              Save
-            </Button>
+                    {
+                      onSuccess: () => {
+                        close();
+                        toast(LEAGUE_SAVED);
+                      },
+                    },
+                  )
+                }
+              >
+                Save
+              </Button>
+            </>
           }
         >
           <SelectField
             label={LEAGUE_FIELD}
-            value={choice}
-            onValueChange={setChoice}
+            value={editing.choice}
+            disabled={write.isPending}
+            onValueChange={(choice) => {
+              write.reset();
+              setEditing({ ...current, choice });
+            }}
             options={[
               { value: "none", label: LEAGUE_NONE },
               ...data.sources.map((item) => ({
@@ -406,16 +450,21 @@ export function LeagueSourceList({ data }: { data: LeagueSources }) {
               })),
             ]}
           />
-          {choice !== current.choice && current.choice !== "none" && (
-            <p>
-              Teams using the server default will stop syncing with{" "}
-              {sourceName(data, current.choice)}.
-            </p>
+          {editing.version !== current.version ? (
+            <p role="alert">The default league changed. Choose again.</p>
+          ) : (
+            editing.choice !== current.choice &&
+            current.choice !== "none" && (
+              <p>
+                Teams using the server default will stop syncing with{" "}
+                {sourceName(data, current.choice)}.
+              </p>
+            )
           )}
           {write.error && <Failure error={write.error} />}
         </Modal>
       )}
-      {team && (
+      {team && !paused && (
         <TeamLeague team={team} data={data} onClose={() => setOpen(null)} />
       )}
     </>

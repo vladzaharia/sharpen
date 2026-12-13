@@ -1,7 +1,17 @@
-import { env, runInDurableObject, SELF } from "cloudflare:test";
+import {
+  env,
+  evictDurableObject,
+  runInDurableObject,
+  SELF,
+} from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
-import { SLOT_ROLE_REFUSED, TEAMS_UNAVAILABLE_NOTICE } from "../src/copy";
+import {
+  SERVER_PAUSED,
+  SETTINGS_STALE,
+  SLOT_ROLE_REFUSED,
+  TEAMS_UNAVAILABLE_NOTICE,
+} from "../src/copy";
 import { MODULE_IDS, moduleOn } from "../src/core/module-registry";
 import type { Actor } from "../src/settings";
 import {
@@ -9,7 +19,9 @@ import {
   channelId,
   failure,
   guildId,
+  namespace,
   nextId,
+  registerPlayer,
   sessionCookie,
   userId,
   workshop,
@@ -82,8 +94,8 @@ const switchModule = (
     module,
     on,
   });
-const get = async () =>
-  SELF.fetch("https://sharpen.example/api/settings", {
+const get = async (query = "") =>
+  SELF.fetch(`https://sharpen.example/api/settings${query}`, {
     headers: { Cookie: await cookie(), "X-Sharpen-Guild": guildId },
   });
 const post = async (body: object) =>
@@ -101,6 +113,79 @@ const post = async (body: object) =>
 const allOff = async () => {
   for (const id of MODULE_IDS) await switchModule(admin, id, false);
 };
+
+describe("Front Office reads", () => {
+  const registered = async (search = "") =>
+    SELF.fetch(`https://sharpen.example/api/profiles?registered=1${search}`, {
+      headers: { Cookie: await cookie(), "X-Sharpen-Guild": guildId },
+    });
+  it("keeps Home independent of Sync history, equipment and the settings pickers", async () => {
+    await configure();
+    await allOff();
+    for (const role of [managerRole, adminRole]) {
+      member([role]);
+      const response = await get("?home=1");
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        timeZone: "America/Los_Angeles",
+        server: { modulesOn: 0, unavailable: [], roles: 1, channels: 0 },
+      });
+      expect((await get("?sync=1")).status).toBe(200);
+      expect((await registered()).status).toBe(403);
+    }
+    expect(
+      outbound.mock.calls.some(([input]) =>
+        String(input).endsWith("/channels"),
+      ),
+    ).toBe(false);
+    member([sharpenerRole]);
+    expect((await get("?home=1")).status).toBe(403);
+  });
+
+  it("limits each read to its own grants", async () => {
+    await configure();
+    member([sharpenerRole]);
+    const response = await get("?home=1");
+    expect(response.status).toBe(200);
+    const home = await response.json();
+    expect(home).not.toHaveProperty("server");
+    expect(home).toMatchObject({ registered: 0, sharpening: { completed: 0 } });
+    expect((await get("?sync=1")).status).toBe(403);
+    const rows = await registered();
+    expect(rows.status).toBe(200);
+    expect(await rows.json()).toMatchObject({ profiles: [], total: 0 });
+    member([managerRole]);
+    const manager = await get("?home=1");
+    expect(manager.status).toBe(200);
+    expect(await manager.json()).not.toHaveProperty("sharpening");
+    expect((await registered()).status).toBe(brokenMode ? 403 : 200);
+    for (const roles of [[captainRole], []]) {
+      member(roles);
+      expect((await get("?home=1")).status).toBe(403);
+      expect((await get("?sync=1")).status).toBe(403);
+      expect((await registered()).status).toBe(403);
+    }
+  });
+
+  it("links registrations to the first matching page even with an invalid offset", async () => {
+    await configure();
+    await registerPlayer();
+    member([sharpenerRole]);
+    expect(await (await get("?home=1")).json()).toMatchObject({
+      registered: 1,
+    });
+    expect(
+      await (await registered("&q=Skater&offset=bad")).json(),
+    ).toMatchObject({
+      profiles: [{ discord_id: userId }],
+      total: 1,
+    });
+    expect(await (await registered("&q=absent")).json()).toMatchObject({
+      profiles: [],
+      total: 0,
+    });
+  });
+});
 
 describe("GET /api/settings", () => {
   it("answers administrators and managers, and refuses a Captain and a player", async () => {
@@ -156,6 +241,115 @@ describe("GET /api/settings", () => {
 });
 
 describe("POST /api/settings", () => {
+  it("keeps settings editable while paused, without restoring operational permissions after a restart", async () => {
+    await configure();
+    await workshop().bootstrap(guildId);
+    const operator = nextId();
+    await namespace().getByName("member-directory").reportSummary(guildId, {});
+    await workshop().platformSuspend(true, operator);
+    await evictDurableObject(workshop());
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      paused: true,
+      scope: "manager",
+    });
+    expect(await workshop().settingsRead(as([sharpenerRole]))).toMatchObject({
+      paused: true,
+      scope: "posts",
+    });
+    expect(await switchModule(admin, "stick-puck", false)).toMatchObject({
+      error: `${SERVER_PAUSED}.`,
+    });
+    const fields = {
+      action: "settings-section",
+      section: "time",
+      values: { timeZone: "UTC" },
+    };
+    await expect(
+      workshop().submitSettings(as([managerRole]), guildId, {
+        ...fields,
+        requestId: crypto.randomUUID(),
+      }),
+    ).resolves.toHaveProperty("error");
+    expect((await workshop().settingsRead(admin)).settings.timeZone).toBe(
+      "America/Los_Angeles",
+    );
+    const request = { ...fields, requestId: crypto.randomUUID() };
+    expect(
+      await workshop().submitSettings(admin, guildId, request),
+    ).toHaveProperty("result");
+    await evictDurableObject(workshop());
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      paused: true,
+      settings: { timeZone: "UTC" },
+    });
+    expect(
+      await workshop().submitSettings(admin, guildId, request),
+    ).toHaveProperty("result");
+    await workshop().platformSuspend(false, operator);
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      paused: false,
+    });
+    expect(await switchModule(admin, "stick-puck", false)).toHaveProperty(
+      "result",
+    );
+  });
+
+  it("offers setup only for a newly enabled module, only to an administrator", async () => {
+    await configure();
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      setupModules: [],
+    });
+    await switchModule(admin, "stick-puck", false);
+    await switchModule(admin, "stick-puck", true);
+    await evictDurableObject(workshop());
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      setupModules: ["stick-puck"],
+    });
+    expect(await workshop().settingsRead(as([managerRole]))).toMatchObject({
+      setupModules: [],
+    });
+    await switchModule(admin, "stick-puck", false);
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      setupModules: [],
+    });
+  });
+
+  it("preserves unrelated message defaults and refuses stale or unavailable fields", async () => {
+    await configure();
+    const opened = await workshop().settingsRead(admin);
+    if (opened.scope !== "manager")
+      throw new Error("Manager settings required");
+    const base = opened.messageDefaults;
+    const write = (messages: object) =>
+      workshop().submitSettings(as([managerRole]), guildId, {
+        action: "settings-section",
+        requestId: crypto.randomUUID(),
+        section: "teams",
+        values: { messages },
+        base: { messages: base },
+      });
+    if (brokenMode) {
+      expect(base).toBeNull();
+      expect(await write({ open_days: 3 })).toMatchObject({
+        error: TEAMS_UNAVAILABLE_NOTICE,
+      });
+      return;
+    }
+    if (!base) throw new Error("Missing defaults");
+    const open_days = base.open_days === 3 ? 5 : 3;
+    expect(await write({ open_days })).toHaveProperty("result");
+    await evictDurableObject(workshop());
+    expect(await write({ ping_role: !base.ping_role })).toHaveProperty(
+      "result",
+    );
+    expect(
+      await write({ open_days: 6, ping_role: base.ping_role }),
+    ).toMatchObject({ error: SETTINGS_STALE, field: "messages" });
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      messageDefaults: { open_days, ping_role: !base.ping_role },
+    });
+  });
+
   it("lets an administrator switch a module and refuses everyone else", async () => {
     await configure();
     expectLogs("request_failed:input");
@@ -294,6 +488,11 @@ describe("settings across servers and deliveries", () => {
     await configure();
     await switchModule(admin, "team", false);
     memberOf([adminRole]);
+    for (const query of ["?home=1", "?sync=1"]) {
+      expect((await read({ "X-Sharpen-Guild": other }, query)).status).toBe(
+        403,
+      );
+    }
     expect((await read({ "X-Sharpen-Guild": other })).status).toBe(403);
     expect(
       (
@@ -373,6 +572,46 @@ describe("settings across servers and deliveries", () => {
     ).toEqual([]);
   });
 
+  it("resolves the posting channel for a sharpener and the panel default for an operator", async () => {
+    await configure();
+    const save = (values: object, verified: string[] = []) =>
+      workshop().submitSettings(
+        admin,
+        guildId,
+        {
+          requestId: crypto.randomUUID(),
+          action: "settings-section",
+          section: "channels",
+          values,
+        },
+        verified,
+      );
+    expect(await save({ announcementsChannelId: channelId })).toHaveProperty(
+      "result",
+    );
+    expect(await workshop().settingsRead(as([sharpenerRole]))).toMatchObject({
+      settings: { announcementChannelId: "" },
+    });
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      panelChannelId: null,
+    });
+    expect(
+      await save({ announcementsChannelId: channelId }, [channelId]),
+    ).toHaveProperty("result");
+    const read = await workshop().settingsRead(as([sharpenerRole]));
+    expect(read).toMatchObject({
+      scope: "posts",
+      settings: { announcementChannelId: channelId },
+    });
+    expect(read.settings).not.toHaveProperty("announcementsChannelId");
+    expect(await workshop().settingsRead(admin)).toMatchObject({
+      panelChannelId: channelId,
+    });
+    expect(await workshop().settingsRead(as([managerRole]))).toMatchObject({
+      panelChannelId: null,
+    });
+  });
+
   it("gives a sharpener the Posts subset only", async () => {
     await configure();
     memberOf([sharpenerRole]);
@@ -387,6 +626,7 @@ describe("settings across servers and deliveries", () => {
         "csrf",
         "enabledModules",
         "panels",
+        "paused",
         "scope",
         "settings",
       ].sort(),

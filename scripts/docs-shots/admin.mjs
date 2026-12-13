@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { grindPaths } from "../../web/routes.ts";
+import { openOfficeGroup } from "../office-navigation.mjs";
 import { installAdmin, shift, team } from "./admin-mock.mjs";
 import {
   capture,
@@ -113,7 +114,7 @@ const screens = [
   {
     name: "overview",
     path: "/dashboard",
-    ready: (p) => text(p, "Sharpening reports").waitFor(),
+    ready: (p) => text(p, "Recent syncs").waitFor(),
     photo: { fit: true },
   },
   {
@@ -121,24 +122,31 @@ const screens = [
     path: "/dashboard",
     only: "phone",
     role: "manager",
-    ready: (p) => text(p, "Open game").waitFor(),
-    act: async (p) => {
-      await button(p, "More").click();
-      await text(p, "Sync history").waitFor();
-    },
+    ready: (p) => text(p, "Server overview").waitFor(),
+    act: (p) => openOfficeGroup(p, "Server"),
   },
   {
     name: "teams",
     path: "/teams",
     role: "manager",
     ready: (p) => button(p, "Add team").waitFor(),
-    photo: { fit: true },
+    act: async (p, kind) => {
+      if (kind === "phone") {
+        await button(p, "Review 2 for Barn Owls").click();
+        await dialog(p, "Link Barn Owls?").waitFor();
+      }
+    },
+    photo: (_, kind) =>
+      kind === "phone" ? { selector: "[role=dialog]", pad: 0 } : { fit: true },
   },
   {
     name: "team",
     path: `/teams/${team.id}`,
     ready: (p) => button(p, "Change rank: Kim").waitFor(),
-    photo: { full: true },
+    act: async (p, kind) => {
+      if (kind === "phone") await openMenu(p, "Team actions", "History");
+    },
+    photo: (_, kind) => (kind === "phone" ? {} : { full: true }),
   },
   {
     name: "players",
@@ -167,8 +175,12 @@ const screens = [
     name: "game",
     path: "/games/g-next",
     role: "manager",
-    ready: (p) => button(p, "Edit").waitFor(),
-    photo: { full: true },
+    ready: (p) => p.locator(".game-hero").waitFor(),
+    act: async (p, kind) => {
+      if (kind === "phone") await button(p, "Lineup").click();
+      await p.locator(".game-lineup").waitFor();
+    },
+    photo: (_, kind) => (kind === "phone" ? {} : { full: true }),
   },
   {
     name: "league",
@@ -181,14 +193,25 @@ const screens = [
   {
     name: "settings",
     path: "/settings",
-    ready: (p) => button(p, "Turn off Teams").waitFor(),
+    setup: (p, kind) =>
+      kind === "desktop" && p.setViewportSize({ width: 1440, height: 1180 }),
+    ready: (p) => p.getByRole("switch", { name: "Teams" }).waitFor(),
     photo: { fit: true },
   },
   {
-    name: "settings-sharpening",
-    path: "/settings/sharpening",
-    ready: (p) => text(p, "Equipment pool").waitFor(),
-    photo: { full: true },
+    name: "sync",
+    path: "/sync-history",
+    act: async (p) => {
+      await p.getByRole("link", { name: /Barn Owls · Schedule/ }).click();
+      await p.getByRole("list", { name: "Attempts" }).waitFor();
+    },
+    photo: { fit: true },
+  },
+  {
+    name: "reports",
+    path: "/sessions?view=reports",
+    ready: (p) => button(p, "Export CSV").waitFor(),
+    photo: { fit: true },
   },
   {
     name: "sessions",
@@ -197,7 +220,7 @@ const screens = [
     act: async (p, kind) => {
       if (kind === "desktop") {
         await text(p, "Friday skills class").click();
-        await openMenu(p, "More for Friday skills class", "Event view");
+        await p.getByRole("link", { name: "Event view" }).waitFor();
       } else await openMenu(p, "More actions", "Import");
     },
     photo: { fit: true },
@@ -223,7 +246,7 @@ const screens = [
     name: "requests",
     path: "/requests",
     role: "sharpener",
-    ready: (p) => button(p, "Mark fulfilled").first().waitFor(),
+    ready: (p) => button(p, "Fulfill").first().waitFor(),
     photo: { fit: true },
   },
   {

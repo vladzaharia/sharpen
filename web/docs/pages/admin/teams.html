@@ -4,29 +4,38 @@ description: Set up teams, assign ranks, add players and import positions. Choos
 group: admin
 order: 1
 -->
-<p>In Front Office, open <strong>Teams</strong> to manage a team, <strong>Players</strong> to work on the roster or <strong>People</strong> to edit a server member’s profile. Managers and administrators can use all three.</p>
+<p>In Front Office, open <strong>Teams</strong>. Choose <strong>Team list</strong> to manage teams or <strong>Players</strong> to work on the roster. For a member’s profile, open <strong>Server</strong>, then <a href="#people">People</a>.</p>
 
 <h2>Add or accept a team</h2>
-<p id="accept-suggestions" tabindex="-1">Check the list before adding a team. If the suggested Discord role and channel are right, choose <strong>Accept</strong>. <strong>Accept all</strong> takes every strong suggestion. The <a href="/docs/admin#guided-tours">Teams tour</a> starts on this page.</p>
-<figure class="shot"><img src="/docs/img/admin-teams-desktop.webp" alt="Ice Owls already has a role and channel. Barn Owls has a suggested role and channel with an Accept button. Add team is above the list."></figure>
+<p id="accept-suggestions" tabindex="-1">Check the team list before adding a team. Choose <strong>Review</strong> beside a suggestion. Check the Discord role and channel before you choose <strong>Accept</strong>. For <strong>No access</strong>, restore access in Discord first.</p>
+<p>To review strong matches together, open <strong>More actions</strong> and choose <strong>Accept all</strong>. For more than 100 suggestions, review them in batches of 100. The <a href="/docs/admin#guided-tours">Teams tour</a> starts here.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-teams-desktop.webp" alt="Ice Owls already has a role and channel. Barn Owls has two suggested links and no assigned channel."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-teams-phone.webp" alt="The suggested Barn Owls role and channel share the team name. Sharpen has no access to #barn-owls."></figure>
+</div>
 <ol class="steps">
 <li><p id="add-a-team" tabindex="-1">Choose <strong>Add team</strong>. Under <strong>Name</strong>, pick the team with the right division and season.</p></li>
 <li>If the team is missing, choose <strong>Other team</strong> and enter a <strong>Team name</strong> up to 80 characters. If there’s no list, type the name directly. Add the team’s league link when offered.</li>
-<li>Choose <strong>Save team</strong>. On the team’s row, use <strong>Link roles</strong> for membership and <strong>Link channel</strong> for Discord posts. Look under <strong>Actions for</strong> the team if needed.</li>
+<li>Choose <strong>Save team</strong>. To set membership and the posting channel, open the team, choose <strong>Team actions</strong> and select <strong>Edit roles</strong> or <strong>Edit channel</strong>.</li>
 </ol>
 <p id="check-the-badge" tabindex="-1"><strong>No channel</strong> means the team has no channel of its own. Cards can still use <a href="/docs/admin/settings#channels">Game posts or Announcements</a>. For <strong>Can’t post</strong>, restore access in Discord and choose <strong>Check again</strong>.</p>
+<p>Before moving a role or channel, check which team will lose it and who can see the posts. If someone changed the links while you were editing, compare them before choosing <strong>Use current</strong> or <strong>Keep my changes</strong>.</p>
 
 <h3>Open a team’s Rally</h3>
 <p>Open the row menu and choose <strong>Rally</strong> to open that team in a new tab. For example, open the Ice Owls’ menu for their <a href="/docs/captain/game-day">game-day view</a>.</p>
 
 <h3>Edit or delete a team</h3>
 <p>Choose <strong>Edit team</strong> in the row menu. Change the name, <strong>Logo</strong> or <strong>Color</strong>. Use <strong>Upload logo</strong> for a PNG, JPEG or GIF up to 256 KB. If the league provides logos, choose <strong>League</strong> and use <strong>Fetch logo</strong> when needed. Choose <strong>Save team</strong>.</p>
+<p>If the team changed while you were editing, compare the names and logos. Choose <strong>Use current</strong> or <strong>Keep my edits</strong> before saving.</p>
 <p>Finish or cancel outstanding games before you choose <strong>Delete team</strong>. Check the team name in the confirmation.</p>
 <p id="link-a-team-to-a-league" tabindex="-1">To link an existing team or stop league updates, change its <a href="/docs/admin/settings#choose-a-league">league connection</a>.</p>
 
 <h2>A team’s page</h2>
-<p>Open a team to check <strong>Members</strong>, <strong>Discipline</strong>, <strong>Messages</strong> and <strong>History</strong>. The Ice Owls have one Captain, Kim, and one Alternate, Nik.</p>
-<figure class="shot"><img src="/docs/img/admin-team-desktop.webp" alt="The Ice Owls’ captain is Kim, number 19. Nik, number 4, is the alternate. Messages shows a five-day card lead against the seven-day default. Add suspension is under Discipline."></figure>
+<p>Open a team and choose <strong>Members</strong>, <strong>Discipline</strong> or <strong>Messages</strong>. Choose a name to open the member’s profile.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-team-desktop.webp" alt="The Ice Owls have 13 members. Kim is Captain and Nik is Alternate. The lineup calls for three forward lines and three defense pairs."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-team-phone.webp" alt="Team actions includes Edit team, Edit roles, Edit channel and History."></figure>
+</div>
 
 <h3>Lineup method</h3>
 <p>For <strong>Lineup method</strong>, managers and administrators can choose <strong>Hone</strong> or <strong>Traditional</strong>. Hone learns from previous games and league records. Traditional puts the strongest line first.</p>
@@ -38,7 +47,7 @@ order: 1
 <li>To undo a manual rank, choose <strong>Use roles</strong> for a Discord team member or <strong>Use roster rank</strong> to return to Player access through the roster.</li>
 </ol>
 <p><strong>No Discord account</strong> identifies an unlinked player. A missing team role can appear under the name too. When a player with a manual rank leaves, look for <strong>Not on team</strong> and use <strong>Clear rank</strong>.</p>
-<p id="history" tabindex="-1">Check <strong>History</strong> for who changed ranks, linked roles, channels or the lineup method. For team-specific reminders, an administrator can edit <a id="messages" href="/docs/admin/messages">Messages</a>.</p>
+<p id="history" tabindex="-1">Under <strong>Team actions</strong>, choose <strong>History</strong> to see who changed ranks, roles, channels or the lineup method. For team-specific reminders, an administrator can edit <a id="messages" href="/docs/admin/messages">Messages</a>.</p>
 
 <h3>Discipline</h3>
 <ol class="steps">
@@ -46,8 +55,14 @@ order: 1
 <li>For <strong>Length</strong>, choose <strong>Games</strong> and enter 1 to 99, or choose <strong>Until the league rules</strong>.</li>
 <li>Use today’s date or one in the last 14 days. Managers, Captains and Alternates can read the note. Keep it to 60 characters and choose <strong>Save</strong>.</li>
 </ol>
-<p>Use <strong>Edit</strong>, <strong>Appeal sent</strong>, <strong>Lift</strong> or <strong>Restore</strong> as the case changes. Under <strong>Games served</strong>, choose <strong>Served</strong>, <strong>Not served</strong> or <strong>League decides</strong>.</p>
-<p>When league details differ, compare the date and length. Choose <strong>Use league</strong> and confirm, or <strong>Keep ours</strong>. If the league removed a suspension, confirm <strong>Lift</strong> to follow that decision.</p>
+<p>Open the player under <strong>Records</strong>. Under <strong>Games served</strong>, choose <strong>Served</strong>, <strong>Not served</strong> or <strong>League decides</strong>. The record shows the original length and the games left separately.</p>
+<p>After sending an appeal to the league, choose <strong>Appeal sent</strong> and confirm with <strong>Record</strong>. You can record a past appeal after its deadline. This step doesn’t send the appeal.</p>
+<p>Use <strong>Lift</strong> to end a suspension and give a reason. The player stays under Records so you can <strong>Restore</strong> it. If the suspension changed during an edit, compare the current version before saving.</p>
+<p>Under <strong>League change</strong>, compare the full lengths. Choose <strong>Use league</strong> and confirm, or <strong>Keep ours</strong>. If the league removed a suspension, confirm <strong>Lift</strong> to follow that decision.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-discipline-desktop.webp" alt="The Ice Owls recorded three games for Nik. The league lists two. Choose Keep ours or Use league."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-discipline-phone.webp" alt="Nik has served one game of a three-game suspension and has two left. An appeal is due December 18."></figure>
+</div>
 
 <h2>Rules</h2>
 <p>Open <strong>Rules</strong> to browse by federation, book and topic. Try <strong>Search rules</strong> or limit results by <strong>Topic</strong>. Use <strong>Version</strong> when several are available. For no matches, choose <strong>Clear</strong>.</p>
@@ -64,15 +79,21 @@ order: 1
 <li><p id="edit-the-rule" tabindex="-1">In the draft, choose <strong>Edit</strong>. Update <strong>Title</strong>, <strong>Text</strong>, <strong>Citation</strong>, <strong>Page</strong> or <strong>League decides</strong>, then choose <strong>Save</strong>. Use <strong>Restore</strong> and confirm to return an edited rule to its original wording.</p></li>
 <li><p id="publish" tabindex="-1">Review the draft. Choose <strong>Publish</strong> and confirm to make the new version available.</p></li>
 </ol>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-rules-edit-desktop.webp" alt="The draft of Captains and Alternates shows the rule text, citation and page number."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-rules-publish-phone.webp" alt="Publish Winter 2026 asks for confirmation and names the league book."></figure>
+</div>
 <p>To choose which books apply to each team, see <a href="/docs/admin/settings#rulebooks">Rulebooks</a>.</p>
 
 <h2>Players</h2>
 <p>Search by name or number and filter by <strong>Team</strong> or <strong>Status</strong>. A league with rosters can flag <strong>Conflict</strong> and <strong>Not on league</strong>. Open each conflict to compare the people before deciding.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-players-desktop.webp" alt="The Players page offers Accept 1 match. More actions contains Add player and Import positions. Two rows named Bo have conflicts."></figure>
-<figure class="shot phone"><img src="/docs/img/admin-players-phone.webp" alt="The open menu beside Accept 1 match has Add player and Import positions. Search and the team filter are below."></figure>
+<figure class="shot"><img src="/docs/img/admin-players-desktop.webp" alt="Review shows one strong match. More actions includes Add player and Import positions. The two records for Bo show a conflict."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-players-phone.webp" alt="The Players menu on a phone, with Add player and Import positions above search and the team and status filters."></figure>
 </div>
-<p>Check the count on <strong>Accept</strong> before confirming all strong matches. For a selection, tick the rows and choose <strong>Confirm</strong>, <strong>Dismiss</strong> or <strong>Ignore</strong>.</p>
+<p>Choose <strong>Review</strong> to compare strong matches across <strong>All teams</strong>, even when you’re viewing one team. Check the player, jersey, team and account before you choose <strong>Accept</strong>. If matches changed, reopen the review.</p>
+<figure class="shot phone"><img src="/docs/img/admin-players-review-phone.webp" alt="Tay matches the league entry by name, jersey and role. The review covers all teams."></figure>
+<p>For a smaller group, check the players and open <strong>Selected players</strong>. Choose <strong>Confirm</strong>, <strong>Dismiss</strong> or <strong>Ignore</strong> and review the names.</p>
 
 <h3>Add a player</h3>
 <ol class="steps">
@@ -107,21 +128,21 @@ order: 1
 <h2>Join two records</h2>
 <div class="warn"><p><strong>Join with another record</strong> is permanent. Use it only for two records of the same person. The name and jersey alone can match someone else.</p></div>
 <ol class="steps">
-<li><p id="choose-the-other-record" tabindex="-1">Open the player’s row menu and choose <strong>Join with another record</strong>. Under <strong>Same person as</strong>, choose the other record. Check its games and Discord account.</p></li>
+<li><p id="choose-the-other-record" tabindex="-1">Open the player’s row menu and choose <strong>Join with another record</strong>. Select the other record. Compare the games played and Discord accounts.</p></li>
 <li><p id="check-what-stays" tabindex="-1">Under <strong>Keep</strong>, select the record that stays. If one has a Discord account, that one stays. Two linked Discord accounts block the join.</p></li>
 </ol>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/admin-players-join-desktop.webp" alt="Lucas and Lu both wear 27. Lucas has three games. Lu has the Discord account, so only Lu can be kept."></figure>
 <figure class="shot phone"><img src="/docs/img/admin-players-join-phone.webp" alt="Lucas #27 is selected as the same person as Lu #27. Keep is locked to Lu, the record with the Discord account."></figure>
 </div>
-<p id="join" tabindex="-1">Choose <strong>Join</strong> to see what would move. Read the direction and counts before choosing <strong>Join</strong> again. Choose <strong>Cancel</strong> if anything looks wrong.</p>
+<p id="join" tabindex="-1">Choose <strong>Review join</strong>. Check which record stays and the count for each item moving to it. Choose <strong>Join</strong> or <strong>Cancel</strong>. If either record changed, choose <strong>Review changes</strong> and check again.</p>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/admin-players-join-confirm-desktop.webp" alt="The confirmation moves one team, six answers, three game records, one penalty and the league link from Lucas to Lu. Joining cannot be undone."></figure>
 <figure class="shot phone"><img src="/docs/img/admin-players-join-confirm-phone.webp" alt="Join Lucas #27 into Lu #27 transfers the listed records permanently. Cancel leaves the two records separate."></figure>
 </div>
 
 <h2>People</h2>
-<p>Search by name, number or team. Sharpeners and administrators can use <strong>Sync members</strong> to refresh the Discord list. They see the preferred hollow, or the current one when there’s no preference.</p>
+<p>Open <strong>Server</strong>, then <strong>People</strong>. Search by name, number or team, or select <strong>Registered</strong> to see members with profiles. Sharpeners and administrators can use <strong>Sync members</strong> to refresh the Discord list. Each row shows the preferred hollow or, if none is set, the current one.</p>
 <figure class="shot"><img src="/docs/img/admin-people-desktop.webp" alt="The server directory shows 13 members and a Sync members button. Each row has a jersey, name, team and hollow."></figure>
 <p>Open the person and choose <strong>Edit profile</strong>. Use <strong>Players</strong> for roster membership changes.</p>
 <h3>Phone numbers</h3>

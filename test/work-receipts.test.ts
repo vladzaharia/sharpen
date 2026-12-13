@@ -61,6 +61,71 @@ const roster = async (eventId: string) => {
 };
 
 describe("sharpening receipts", () => {
+  it("keeps Front Office completion and correction on the reviewed booking and ring", async () => {
+    const sessionId = await session();
+    const equipment = await workshop().equipmentDescriptor(
+      operator,
+      guildId,
+      true,
+    );
+    const finish = {
+      action: "complete",
+      profileId: userId,
+      sessionId,
+      slot: 0,
+      expectedBookedHollow: booked,
+      expectedCompletedAt: null,
+      actualHollow: booked,
+      cyclesPerBlade: 6,
+      ringGeneration: 1,
+      equipmentEpoch: equipment.epoch,
+      requestId: request(),
+    };
+    const save = (payload: Record<string, unknown>) =>
+      workshop().submit(operator, guildId, payload);
+    expect(
+      await save({ ...finish, expectedBookedHollow: actual }),
+    ).toMatchObject({
+      field: "expectedBookedHollow",
+    });
+    await workshop().mutate(operator, guildId, {
+      action: "replace-ring",
+      hollow: booked,
+      generation: 1,
+      equipmentEpoch: equipment.epoch,
+      requestId: request(),
+    });
+    expect(await save(finish)).toMatchObject({ field: "ringGeneration" });
+    expect(await usage()).toEqual([]);
+    const after = await roster(sessionId);
+    expect(after.reservations[0]?.completed_at).toBeNull();
+    expect(await ring(booked)).toMatchObject({ generation: 2, cycles_used: 0 });
+    const current = { ...finish, ringGeneration: 2 };
+    const accepted = await save(current);
+    expect(accepted).toHaveProperty("result");
+    const recorded = await roster(sessionId);
+    const reverse = {
+      ...current,
+      correct: true,
+      pairs: 0,
+      requestId: request(),
+    };
+    expect(await save(reverse)).toMatchObject({ field: "expectedCompletedAt" });
+    expect(await roster(sessionId)).toEqual(recorded);
+    expect(await ring(booked)).toMatchObject({ cycles_used: 12 });
+    await evictDurableObject(workshop());
+    expect(await save(current)).toEqual(accepted);
+    expect(await usage()).toHaveLength(1);
+    const undo = {
+      ...reverse,
+      expectedCompletedAt: recorded.reservations[0]?.completed_at,
+      ringGeneration: 1,
+    };
+    expect(await save(undo)).toHaveProperty("result");
+    expect(await usage()).toEqual([]);
+    expect(await ring(booked)).toMatchObject({ cycles_used: 0 });
+  });
+
   it("binds a reviewed booking and Walk-in to the displayed ring while replay and correction keep the original usage", async () => {
     const sessionId = await session();
     const guest = nextId();

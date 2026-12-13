@@ -1,13 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams, useSearch } from "@tanstack/react-router";
-import { Upload } from "lucide-react";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
 import { useState } from "react";
 import {
   CHANGE_RANK,
   CLEAR_RANK,
+  DEFENSE_PAIRS,
   DISCORD_ROLES_SAY,
+  FORWARD_LINES,
   LINEUP_METHOD_LABEL,
   LINEUP_METHODS,
+  MESSAGE_CHOICE,
   PLAYER_RANK_NAME,
   RANK_NAMES,
   USE_ROLES,
@@ -17,24 +24,27 @@ import type { Rank } from "../../src/team/ranks";
 import { Crest, JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
-import { EmptyRowMenu, ListRow, RowList } from "../list";
+import { EmptyRowMenu, ListRow, PageActions, RowList } from "../list";
+import { RosterStyles, useRosterDenial } from "../office-roster";
 import { useOwnProfilePath } from "../own-profile";
 import { RowMenu, RowMenuItem } from "../row-menu";
+import { type TeamEditorKind, TeamTools } from "../teams";
 import {
   Button,
   Empty,
   PageHeading,
-  Panel,
   SelectField,
+  Sheet,
   StatusBadge,
   toast,
   when,
 } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
-import { DisciplinePanel } from "./discipline";
+import { DisciplinePanel, DisciplineSummary } from "./discipline";
 import { UploadFile } from "./league";
-import { type MessagesData, MessagesPanel } from "./messages";
+import { describe, type MessagesData, MessagesPanel } from "./messages";
+import { Segmented } from "./segmented";
 
 type Page = TeamData & {
   csrf: string;
@@ -58,12 +68,20 @@ export function TeamPage() {
   const search = useSearch({ strict: false });
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team", teamId],
-    queryFn: ({ signal }) =>
-      get<Page>("/api/team/team", { guild, values: { id: teamId }, signal }),
+    queryFn: async ({ signal }) => {
+      const page = await get<Page>("/api/team/team", {
+        guild,
+        values: { id: teamId },
+        signal,
+      });
+      if (page.team.id !== teamId || (page.guildId && page.guildId !== guild))
+        throw new Error("Team unavailable.");
+      return page;
+    },
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
-  if (query.isError && query.data === undefined)
+  if (query.isError)
     return (
       <QueryFailure
         error={query.error}
@@ -81,16 +99,45 @@ export function TeamPage() {
     );
   return (
     <QueryContent query={query}>
-      {(data) => <Team key={data.team.id} data={data} />}
+      {(data) => (
+        <Team
+          key={`${guild}:${data.team.id}:${data.manager}:${data.administrator}`}
+          data={data}
+        />
+      )}
     </QueryContent>
   );
 }
 
 function Team({ data }: { data: Page }) {
-  const { guild } = useWorkspace();
+  const scope = useWorkspace();
+  const { guild } = scope;
+  const manager = scope.manager && data.manager;
+  const editable = manager && scope.administrator && data.administrator;
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const part =
+    search.part === "discipline" ||
+    (search.part === "messages" && data.messages)
+      ? search.part
+      : "members";
+  const select = (section: string) => {
+    if (section !== part)
+      void navigate({
+        to: "/teams/$teamId",
+        params: { teamId: data.team.id },
+        search: scopedSearch(search, guild, {
+          part: section === "members" ? undefined : section,
+        }),
+      });
+  };
+  const denied = useRosterDenial(guild, "team");
   const write = useWrite(guild, data.csrf, "team");
-  const [uploading, setUploading] = useState(false);
+  const [open, setOpen] = useState<TeamEditorKind | "upload" | "history">();
+  const close = () => setOpen(undefined);
+  const active = data.members.filter((member) => !member.inactive);
   const act = async (payload: { action: string; [key: string]: unknown }) => {
+    if (!manager || write.isPending) return;
     try {
       await write.mutateAsync({ teamId: data.team.id, ...payload });
       toast(
@@ -101,6 +148,7 @@ function Team({ data }: { data: Page }) {
         `${guild}:roster:${data.team.id}`,
       );
     } catch (error) {
+      if (denied(error)) return;
       toast(
         error instanceof Error ? error.message : "Unable to save.",
         "error",
@@ -108,7 +156,8 @@ function Team({ data }: { data: Page }) {
     }
   };
   return (
-    <>
+    <div className="team-desk">
+      <RosterStyles />
       <PageHeading
         title={data.team.name}
         leading={
@@ -125,124 +174,246 @@ function Team({ data }: { data: Page }) {
           />
         }
       >
-        {data.manager && (
-          <Button variant="primary" onClick={() => setUploading(true)}>
-            <Upload size={16} aria-hidden /> Upload
-          </Button>
-        )}
+        <PageActions menuLabel="Team actions">
+          {manager && (
+            <RowMenuItem onClick={() => setOpen("upload")}>Upload</RowMenuItem>
+          )}
+          {manager && (
+            <RowMenuItem onClick={() => setOpen("edit")}>Edit team</RowMenuItem>
+          )}
+          {manager && (
+            <RowMenuItem onClick={() => setOpen("roles")}>
+              Edit roles
+            </RowMenuItem>
+          )}
+          {manager && (
+            <RowMenuItem onClick={() => setOpen("channel")}>
+              Edit channel
+            </RowMenuItem>
+          )}
+          {data.history.length > 0 && (
+            <RowMenuItem onClick={() => setOpen("history")}>
+              History
+            </RowMenuItem>
+          )}
+        </PageActions>
       </PageHeading>
-      <div className="team-desk">
-        <div className="team-columns">
-          <div className="team-column">
-            <Panel
-              title="Members"
-              actions={
-                data.manager && (
-                  <SelectField
-                    className="rank-select"
-                    label={LINEUP_METHOD_LABEL}
-                    options={[...LINEUP_METHODS]}
-                    value={data.method}
-                    disabled={write.isPending}
-                    onValueChange={(method) => {
-                      if (method !== data.method)
-                        void act({ action: "lineup-method", method });
-                    }}
-                  />
-                )
-              }
+      <div className="team-sections" data-tour="office-membership">
+        <Segmented label="Team sections" fill hideLabel>
+          <Button
+            aria-pressed={part === "members"}
+            onClick={() => select("members")}
+          >
+            Members <span className="roster-count">{active.length}</span>
+          </Button>
+          <Button
+            aria-pressed={part === "discipline"}
+            onClick={() => select("discipline")}
+          >
+            Discipline
+          </Button>
+          {data.messages && (
+            <Button
+              aria-pressed={part === "messages"}
+              onClick={() => select("messages")}
             >
+              Messages
+            </Button>
+          )}
+        </Segmented>
+      </div>
+      {part === "discipline" ? (
+        <DisciplinePanel
+          teamId={data.team.id}
+          teamName={data.team.name}
+          manager={manager}
+          members={active}
+        />
+      ) : part === "messages" && data.messages ? (
+        <div className="team-settings">
+          <MessagesPanel
+            teamId={data.team.id}
+            teamName={data.team.name}
+            messages={data.messages}
+            csrf={data.csrf}
+            timeZone={data.timeZone}
+            guildId={data.guildId}
+            editable={editable}
+          />
+        </div>
+      ) : (
+        <>
+          {manager && (
+            <DisciplineSummary
+              teamId={data.team.id}
+              members={active}
+              review={() => select("discipline")}
+            />
+          )}
+          <div className="team-columns">
+            <div className="roster-list" data-tour="office-team-ranks">
               {data.members.length === 0 ? (
-                <Empty>No members.</Empty>
+                <Empty
+                  action={
+                    manager && (
+                      <Link
+                        className="button"
+                        to="/players"
+                        search={scopedSearch(search, guild)}
+                      >
+                        Players
+                      </Link>
+                    )
+                  }
+                >
+                  No members.
+                </Empty>
               ) : (
                 <RowList
                   label="Members"
-                  cells={{
-                    lead: true,
-                    badge: true,
-                    last: data.administrator,
-                  }}
+                  cells={{ lead: true, badge: true, last: manager }}
                 >
                   {data.members.map((member) => (
                     <MemberRow
                       key={member.personId}
                       member={member}
                       team={data.team.name}
-                      editable={data.administrator}
+                      manager={manager}
+                      editable={editable}
                       busy={write.isPending}
                       act={act}
                     />
                   ))}
                 </RowList>
               )}
-            </Panel>
-            <DisciplinePanel
-              teamId={data.team.id}
-              members={data.members
-                .filter((member) => !member.inactive)
-                .map(({ personId, name, number }) => ({
-                  personId,
-                  name,
-                  number,
-                }))}
-            />
-          </div>
-          {(data.messages || data.history.length > 0) && (
-            <div className="team-column">
-              {data.messages && (
-                <MessagesPanel
-                  teamId={data.team.id}
-                  teamName={data.team.name}
-                  messages={data.messages}
-                  csrf={data.csrf}
-                  timeZone={data.timeZone}
-                  guildId={data.guildId}
-                  editable={data.administrator}
-                />
-              )}
-              {data.history.length > 0 && (
-                <Panel title="History">
-                  <RowList label="History" cells={{}}>
-                    {data.history.map((row) => (
-                      <ListRow
-                        key={row.id}
-                        name={row.what}
-                        meta={`${row.who} · ${when(row.at / 1000, data.timeZone)}`}
-                      />
-                    ))}
-                  </RowList>
-                </Panel>
-              )}
             </div>
-          )}
-        </div>
-      </div>
-      {uploading && data.manager && (
+            {(manager || data.messages) && (
+              <div className="roster-index">
+                <section>
+                  <h2>Lineup</h2>
+                  {manager && (
+                    <SelectField
+                      className="rank-select"
+                      label={LINEUP_METHOD_LABEL}
+                      options={[...LINEUP_METHODS]}
+                      value={data.method}
+                      disabled={write.isPending}
+                      onValueChange={(method) => {
+                        if (method !== data.method)
+                          void act({ action: "lineup-method", method });
+                      }}
+                    />
+                  )}
+                  {data.messages && (
+                    <dl className="roster-facts">
+                      <div>
+                        <dt>{FORWARD_LINES}</dt>
+                        <dd>{describe.max_lines(data.messages.settings)}</dd>
+                      </div>
+                      <div>
+                        <dt>{DEFENSE_PAIRS}</dt>
+                        <dd>{describe.max_pairs(data.messages.settings)}</dd>
+                      </div>
+                      <div>
+                        <dt>{MESSAGE_CHOICE.minimum}</dt>
+                        <dd>{describe.min_dressed(data.messages.settings)}</dd>
+                      </div>
+                    </dl>
+                  )}
+                </section>
+                {data.messages && (
+                  <section>
+                    <div className="team-section-title">
+                      <h2>Messages</h2>
+                      <Button
+                        variant="quiet"
+                        onClick={() => select("messages")}
+                      >
+                        View
+                      </Button>
+                    </div>
+                    <dl className="roster-facts">
+                      <div>
+                        <dt>Who’s in</dt>
+                        <dd>{describe.open_days(data.messages.settings)}</dd>
+                      </div>
+                      <div>
+                        <dt>Game day</dt>
+                        <dd>{describe.gameday(data.messages.settings)}</dd>
+                      </div>
+                      <div>
+                        <dt>Lineup</dt>
+                        <dd>
+                          {describe.roster_publish_minutes(
+                            data.messages.settings,
+                          )}
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+                )}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+      {manager && open === "upload" && (
         <UploadFile
           csrf={data.csrf}
           teams={[{ id: data.team.id, name: data.team.name }]}
           initialTeam={data.team.id}
           guild={guild}
-          onClose={() => setUploading(false)}
+          onClose={close}
         />
       )}
-    </>
+      {open === "history" && data.history.length > 0 && (
+        <Sheet title={`${data.team.name} history`} onClose={close}>
+          <RowList label="History" cells={{}}>
+            {data.history.map((row) => (
+              <ListRow
+                key={row.id}
+                name={row.what}
+                meta={`${row.who} · ${when(row.at / 1000, data.timeZone)}`}
+              />
+            ))}
+          </RowList>
+        </Sheet>
+      )}
+      {manager && open && open !== "history" && open !== "upload" && (
+        <TeamTools
+          teamId={data.team.id}
+          kind={open}
+          close={close}
+          deleted={() =>
+            void navigate({
+              to: "/teams",
+              replace: true,
+              search: scopedSearch(search, guild),
+            })
+          }
+        />
+      )}
+    </div>
   );
 }
 
 function MemberRow({
   member,
   team,
+  manager,
   editable,
   busy,
   act,
 }: {
   member: Member;
   team: string;
+  manager: boolean;
   editable: boolean;
   busy: boolean;
   act: (payload: { action: string; [key: string]: unknown }) => Promise<void>;
 }) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
   const clear = () =>
     void act({ action: "rank-clear", personId: member.personId });
   const live = !member.inactive && member.eligible;
@@ -259,6 +430,14 @@ function MemberRow({
     <ListRow
       className="team-line"
       name={member.name}
+      open={
+        manager && member.discordId ? (
+          <Link
+            to="/profile"
+            search={scopedSearch(search, guild, { id: member.discordId })}
+          />
+        ) : undefined
+      }
       meta={
         <>
           {note}
@@ -306,9 +485,9 @@ function MemberRow({
               </>
             )}
           </RowMenu>
-        ) : (
+        ) : editable ? (
           <EmptyRowMenu label={name} />
-        )
+        ) : undefined
       }
     />
   );

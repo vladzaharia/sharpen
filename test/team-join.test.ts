@@ -1,7 +1,7 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "../src/settings";
-import { joinPreview } from "../src/team/merge";
+import { joinCandidates, joinPreview } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { guildId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -128,6 +128,83 @@ async function seed() {
   });
 }
 beforeEach(seed);
+
+async function reviewed(keepId = "keep", dropId = "drop") {
+  return inServer((sql) => {
+    const candidates = joinCandidates(sql);
+    return {
+      keepId,
+      dropId,
+      expectedJoin: {
+        keep: candidates.find((item) => item.personId === keepId),
+        drop: candidates.find((item) => item.personId === dropId),
+        moved: joinPreview(sql, keepId, dropId),
+      },
+    };
+  });
+}
+
+describe("reviewed joins", () => {
+  it("checks grants before the preview, preserves omitted legacy behaviour and rejects an incomplete review", async () => {
+    const decision = await reviewed();
+    for (const viewer of [player, alternate, captain, sharpener]) {
+      expect(error(await send(viewer, decision))).toBe(
+        "Only a manager can do this.",
+      );
+    }
+    for (const expectedJoin of [
+      null,
+      "",
+      false,
+      {},
+      { ...decision.expectedJoin, keep: decision.expectedJoin.drop },
+    ]) {
+      expect(await send(manager, { ...decision, expectedJoin })).toMatchObject({
+        field: "expectedJoin",
+      });
+    }
+    expect(await reviewed()).toEqual(decision);
+  });
+  it("holds a changed name, number, account or consequence for fresh review", async () => {
+    for (const edit of [
+      "UPDATE people SET name='Jane Doe Jr' WHERE id='drop'",
+      "UPDATE people SET number='00' WHERE id='keep'",
+      "UPDATE people SET number='0' WHERE id='keep'",
+      "INSERT INTO profiles (discord_id,person_id) VALUES ('100000000000000391','keep')",
+      "DELETE FROM suspensions WHERE id='s1'",
+      "DELETE FROM team_players WHERE person_id='drop' AND team_id='t2'",
+    ]) {
+      const before = await reviewed();
+      await inServer((sql) => {
+        sql.exec(edit);
+      });
+      expect(await send(manager, before)).toMatchObject({
+        field: "expectedJoin",
+      });
+      expect(await reviewed()).not.toEqual(before);
+    }
+    const fresh = await reviewed();
+    const requestId = crypto.randomUUID();
+    const saved = await send(manager, fresh, requestId);
+    expect(error(saved)).toBe("");
+    await evictDurableObject(workshop());
+    expect(await send(manager, fresh, requestId)).toEqual(saved);
+  });
+  it("only applies the first of two simultaneous decisions about the same dropped record", async () => {
+    const a = await reviewed();
+    const b = await reviewed("third", "drop");
+    const outcomes = await Promise.all([
+      send(manager, a),
+      send(otherManager, b),
+    ]);
+    expect(outcomes.filter((answer) => !error(answer))).toHaveLength(1);
+    expect(
+      await inServer((sql) =>
+        one(sql, "SELECT id FROM people WHERE merged_into IS NOT NULL"),
+      ),
+    ).toEqual([{ id: "drop" }]);
+  });
+});
 
 describe("joining two player records", () => {
   it("moves the other record's rows to the kept one, and the kept answer stands", async () => {

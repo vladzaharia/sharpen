@@ -1,0 +1,217 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  /* Platform has no server picker beside the wordmark. */
+  @container app-header (min-width: 17rem) {
+    .office.platform .app-wordmark > strong {
+      display: block;
+      position: static;
+      clip-path: none;
+      inline-size: auto;
+      block-size: auto;
+      overflow: visible;
+    }
+  }
+  .platform > main {
+    --gutter: max(var(--pad), (100% - 58rem) / 2);
+    container: platform-page / inline-size;
+    padding-block-start: clamp(16px, 2dvw, 28px);
+  }
+  .platform .page-heading,
+  .platform .filter-bar {
+    margin: 0;
+  }
+  @container platform-page (inline-size >= 21.5rem) {
+    .platform .filter-bar__search {
+      flex: 2 1 9.5rem;
+    }
+    .platform .filter-bar__select {
+      flex: 1 1 11.5rem;
+    }
+  }
+  @container platform-page (inline-size < 11.5rem) {
+    .platform .filter-bar__value {
+      display: grid;
+    }
+  }
+  .platform .list-rows > ul {
+    --list-end-width: 30px;
+  }
+  .platform .list-rows > ul:has(> li:nth-child(2)) {
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+    overflow: clip;
+  }
+  .platform .list-rows .list-row {
+    padding: 6px 12px;
+  }
+  .platform .list-row__meta {
+    text-wrap: balance;
+  }
+  .platform .list-row__last {
+    justify-content: flex-end;
+  }
+  .platform .list-row__badge {
+    pointer-events: none;
+  }
+  .platform-more,
+  .platform-tools,
+  .platform-status {
+    display: flex;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    gap: var(--space-sm);
+    align-items: center;
+  }
+  .platform-more {
+    gap: var(--space);
+  }
+  .platform-server,
+  .platform-reports,
+  .platform-reports section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-sm);
+  }
+  .platform-server {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "back tools"
+      "heading heading";
+    align-items: center;
+  }
+  .platform-back {
+    grid-area: back;
+  }
+  .platform-server .page-heading {
+    grid-area: heading;
+  }
+  .platform-tools {
+    grid-area: tools;
+  }
+  .platform-status {
+    margin-inline-start: auto;
+  }
+  .platform-server h1 {
+    overflow-wrap: anywhere;
+  }
+  .platform-reports {
+    gap: clamp(20px, 3cqi, 32px);
+  }
+  .platform-reports .record--pair {
+    min-block-size: var(--control-height);
+  }
+  .platform-reports .record-label {
+    color: var(--dim);
+  }
+  .platform-reports .record-value {
+    flex-shrink: 0;
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+  }
+  .platform-retry {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: var(--space-sm);
+    margin-block-start: var(--space-xs);
+  }
+  .platform-event .list-row__open {
+    inline-size: 100%;
+  }
+  .platform-event :is(.list-row__name, .list-row__meta) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    justify-content: space-between;
+    gap: 2px var(--space);
+  }
+  .platform-event .list-row__name > :first-child {
+    flex: 1 1 7rem;
+  }
+  .platform-event .list-row__name > span:not(:first-child, .badge) {
+    font-size: var(--text-action);
+  }
+  @container platform-page (inline-size >= 44rem) {
+    .platform-server {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas: "back heading tools";
+    }
+    .platform-back span {
+      display: none;
+    }
+    .platform-reports:has(> section + section) {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    }
+    .platform-event .list-row__text,
+    .platform-event :is(.list-row__name, .list-row__meta) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space);
+    }
+    .platform-event .list-row__name > .badge {
+      justify-self: start;
+    }
+  }
+  @container platform-page (inline-size < 23rem) {
+    .platform-server:has(.platform-status:not(:empty)) .platform-back span {
+      display: none;
+    }
+    .platform-server h1 {
+      font-size: var(--text-xl);
+    }
+  }
+  @container platform-page (inline-size < 19rem) {
+    .platform-tools:has(.badge + .badge) .platform-resume {
+      flex: 1 1 100%;
+    }
+  }
+  @container platform-page (inline-size < 17rem) {
+    .platform-back span {
+      display: none;
+    }
+    .platform-server {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "back state menu"
+        "resume resume resume"
+        "heading heading heading";
+    }
+    .platform-tools {
+      display: contents;
+    }
+    .platform-status {
+      grid-area: state;
+      justify-content: flex-end;
+    }
+    .platform-tools > .icon-button {
+      grid-area: menu;
+    }
+    .platform-resume {
+      grid-area: resume;
+    }
+    .platform-reports .record--pair {
+      flex-direction: column;
+      align-items: start;
+      gap: var(--space-xs);
+    }
+    .platform-reports .record-value {
+      max-inline-size: 100%;
+      text-align: start;
+    }
+    .platform-server h1.logo-name {
+      flex-direction: column;
+      align-items: start;
+      gap: var(--space-sm);
+    }
+  }
+  @container platform-page (inline-size < 14rem) {
+    .platform .list-rows .list-row {
+      padding-inline: var(--space-sm);
+    }
+    .platform .list-rows > ul {
+      --list-end-width: 26px;
+    }
+  }
+}

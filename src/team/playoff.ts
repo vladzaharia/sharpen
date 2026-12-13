@@ -214,12 +214,12 @@ function currentSeasons(sql: Sql) {
   const out: { row: SeasonRow; link: Link }[] = [];
   for (const found of sql
     .exec<SeasonRow & Omit<Link, "name"> & { team_name: string }>(
-      `SELECT s.provider, s.league_ref, s.season_ref, s.name, s.state, s.started_at, s.started_by, s.first_game_at,
+      `SELECT s.provider, s.league_ref, s.season_ref, s.name, s.source_name, s.state, s.started_at, s.started_by, s.first_game_at,
          s.last_game_at, s.discovered_at, s.archived_at, l.team_id, l.league_team_ref, t.name AS team_name
        FROM league_seasons s
        JOIN team_league_links l ON l.provider = s.provider AND l.league_ref = s.league_ref AND l.season_ref = s.season_ref AND l.conflict IS NULL
        JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
-       WHERE s.started_at IS NOT NULL AND s.state != 'archived'
+       WHERE s.started_at IS NOT NULL AND s.state != 'archived' AND s.removed_at IS NULL
        ORDER BY s.started_at DESC, s.season_ref DESC`,
     )
     .toArray()) {
@@ -238,6 +238,15 @@ function currentSeasons(sql: Sql) {
 }
 
 const KINDS = ["roster-size", "forfeits"] as const;
+
+export function endSeasonAlerts(core: Core, teamId: string, now: number) {
+  if (
+    !currentSeasons(core.storage.sql).some(
+      ({ link }) => link.team_id === teamId,
+    )
+  )
+    endAlerts(core, teamId, now);
+}
 
 /** Ends every open alert of the two kinds for a team. */
 function endAlerts(

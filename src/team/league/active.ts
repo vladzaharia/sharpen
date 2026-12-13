@@ -6,7 +6,7 @@ import { DEFAULT_ZONE, sourceOf, sourceOff } from "./sources";
 /**
  * A team's league sources (design 3.1): one row in `team_league_sources`, `none` or no row for a team with no source.
  * A link is active when it joins its team's source row with the same provider, that source is registered and not in
- * `LEAGUE_SOURCES_OFF`, and the link has no conflict. Every engine path reads links through this and nothing else; `sync`
+ * `LEAGUE_SOURCES_OFF`, the season hasn't been deleted and the link has no conflict. Every engine path reads links through this; `sync`
  * is not part of it.
  */
 
@@ -20,7 +20,25 @@ export const activeSources = (env?: Off): string[] =>
 
 /** The active links as a FROM clause: the link is `l`, its team's source row `s`. It ends in an ON, so a join to another table appends `AND` conditions. */
 export const ACTIVE_FROM =
-  "team_league_links l JOIN team_league_sources s ON s.team_id = l.team_id AND s.source = l.provider";
+  "available_league_links l JOIN team_league_sources s ON s.team_id = l.team_id AND s.source = l.provider";
+
+export function seasonRemoved(
+  sql: Pick<SqlStorage, "exec">,
+  provider: string,
+  league: string,
+  season: string,
+) {
+  return (
+    sql
+      .exec(
+        "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ? AND removed_at IS NOT NULL",
+        provider,
+        league,
+        season,
+      )
+      .toArray().length > 0
+  );
+}
 
 /** The source half of `activeWhere`: the team's source is the link's, registered and on. For a read that must also see a link in conflict. */
 export const sourceWhere = (env?: Off) =>

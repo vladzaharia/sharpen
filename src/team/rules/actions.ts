@@ -306,14 +306,16 @@ function seasonRules(sql: Sql, actorId: string, payload: Payload, now: number) {
   const season = parseSeason(text(payload.season));
   if (!season) throw new InputError("Choose a season.");
   const known = sql
-    .exec(
-      "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+    .exec<{ removal_version: number }>(
+      "SELECT removal_version FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ? AND removed_at IS NULL",
       season.provider,
       season.leagueRef,
       season.seasonRef,
     )
-    .toArray().length;
+    .toArray()[0];
   if (!known) throw new InputError("Choose a season.");
+  if ((payload.version ?? 0) !== known.removal_version)
+    throw new InputError("The season changed. Review it again.");
   const before = sql
     .exec<{ rule_set_id: string }>(
       "SELECT rule_set_id FROM season_rule_sets WHERE provider = ? AND league_ref = ? AND season_ref = ?",

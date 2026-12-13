@@ -49,7 +49,7 @@ export function teamOffers(
   const rows = core.storage.sql
     .exec<{ team_id: string; source: string; linked: number }>(
       `SELECT s.team_id, s.source,
-         EXISTS (SELECT 1 FROM team_league_links l WHERE l.team_id = s.team_id AND l.provider = s.source AND l.conflict IS NULL) AS linked
+         EXISTS (SELECT 1 FROM available_league_links l WHERE l.team_id = s.team_id AND l.provider = s.source AND l.conflict IS NULL) AS linked
        FROM team_league_sources s JOIN teams t ON t.id = s.team_id
        WHERE t.archived_at IS NULL AND ${sourceWhere(core.env)}${teamId ? " AND s.team_id = ?" : ""}`,
       ...(teamId ? [teamId] : []),

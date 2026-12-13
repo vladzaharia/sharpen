@@ -1,22 +1,28 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { RotateCw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { counted } from "../src/copy";
-import { moduleOn } from "../src/core/module-registry";
+import { officeAccess } from "../src/core/office";
 import { playerHollow } from "../src/hollows";
-import type { Profile } from "../src/profiles";
-import { JerseyDisc, useChangeMotion } from "./brand";
+import { DEFAULT_TIMEZONE } from "../src/zones";
+import { JerseyDisc } from "./brand";
 import { type Directory, directoryQuery } from "./client";
-import { QueryContent } from "./dashboard";
+import { QueryFailure } from "./dashboard";
 import { FilterBar, ListRow, RowList } from "./list";
+import {
+  RosterHeading,
+  RosterStyles,
+  TeamCrest,
+  useRosterDenial,
+} from "./office-roster";
 import {
   Avatar,
   Button,
   Empty,
   HollowValue,
+  InFlight,
   Notice,
-  PageHeading,
+  Pending,
   StatusBadge,
   toast,
   when,
@@ -24,245 +30,321 @@ import {
 import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
 
+const pageSize = 100;
+
+function filters(q: string, registered: boolean, offset = 0) {
+  return {
+    q: q || undefined,
+    registered: registered ? "1" : undefined,
+    offset: offset > 0 ? String(offset) : undefined,
+  };
+}
+
+// An explicit sync clears completedAt. A scheduled pass can keep the previous date while it imports.
+function syncing(sync?: Directory["sync"]) {
+  return Boolean(
+    sync && !sync.error && (sync.completedAt === null || sync.count > 0),
+  );
+}
+
 export function People() {
   const scope = useWorkspace();
   const { guild } = scope;
+  const { sharpening, people } = officeAccess(scope);
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const q = search.q || "";
+  const registered = search.registered === "1";
+  const q = (search.q ?? "").slice(0, 100).trim();
   const start = Number(search.offset);
   const offset = Number.isSafeInteger(start) && start > 0 ? start : 0;
-  const [text, setText] = useState(q);
-  // The query this page last put in the address; any other change came from outside.
-  const pushed = useRef(q);
-  useEffect(() => {
-    if (q === pushed.current) return;
-    pushed.current = q;
-    setText(q);
-  }, [q]);
+  const [draft, setDraft] = useState({ q, text: q });
+  // History can change the search while this input is mounted.
+  if (draft.q !== q) {
+    setDraft({ q, text: draft.text.trim() === q ? draft.text : q });
+  }
+  const term = draft.text.trim();
+  const typing = term !== q;
   const query = useQuery({
-    ...directoryQuery(guild, q, offset),
-    placeholderData: keepPreviousData,
+    ...directoryQuery(guild, q, offset, registered),
+    enabled: people && !typing,
+    refetchInterval: ({ state }) =>
+      sharpening && !state.error && syncing(state.data?.sync) ? 3000 : false,
   });
-  // Typing searches as you go; the address follows once you pause.
+  const mismatch = query.data && query.data.guildId !== guild;
+  const data =
+    people && !typing && !query.isError && !mismatch ? query.data : undefined;
+  // Commit both filters together, including a segment change during typing.
   useEffect(() => {
-    const value = text.trim();
-    if (value === q) return;
+    if (!typing) return;
     const timer = setTimeout(() => {
-      pushed.current = value;
       void navigate({
         to: "/profiles",
-        search: scopedSearch(search, guild, { q: value || undefined }),
+        search: scopedSearch(search, guild, filters(term, registered)),
         replace: true,
       });
     }, 250);
     return () => clearTimeout(timer);
-  }, [text, q, guild, navigate, search]);
+  }, [term, typing, registered, guild, navigate, search]);
+  function apply(text: string, onlyRegistered: boolean) {
+    setDraft({ q, text });
+    void navigate({
+      to: "/profiles",
+      search: scopedSearch(search, guild, filters(text.trim(), onlyRegistered)),
+    });
+  }
   return (
-    <>
-      <PageHeading title="People">
-        {query.data && <SyncMembers data={query.data} />}
-      </PageHeading>
-      <div className="directory-search">
-        <FilterBar
-          search={{
-            value: text,
-            onChange: (value) => setText(value.slice(0, 100)),
-            placeholder: "Name, number, or team",
-          }}
-        />
-        <DirectoryCount
-          data={query.isPlaceholderData ? undefined : query.data}
+    <div className="office-directory">
+      <RosterStyles />
+      <RosterHeading title="People" total={data?.total}>
+        {sharpening && <SyncMembers data={data} reading={query.isFetching} />}
+      </RosterHeading>
+      <FilterBar
+        tour="office-people"
+        search={{
+          value: draft.text,
+          onChange: (value) => setDraft({ q, text: value.slice(0, 100) }),
+          placeholder: "Name, number, or team",
+        }}
+        segment={{
+          label: "Registration",
+          value: registered ? "registered" : "all",
+          options: [
+            { label: "All", value: "all" },
+            { label: "Registered", value: "registered" },
+          ],
+          onChange: (value) => apply(draft.text, value === "registered"),
+        }}
+      />
+      <span className="sr-only" aria-live="polite">
+        {data && counted(data.total, "member")}
+      </span>
+      {data ? (
+        <PeopleList
+          data={data}
+          q={q}
           offset={offset}
+          registered={registered}
+          clear={() => apply("", q ? registered : false)}
         />
-      </div>
-      <QueryContent query={query}>
-        {(data) => (
-          <PeopleList
-            data={data}
-            q={q}
-            offset={offset}
-            withTeam={
-              scope.manager && moduleOn(scope, "team") && data.teams.length > 1
-            }
-            clear={() => setText("")}
-          />
-        )}
-      </QueryContent>
-    </>
+      ) : !typing && (query.isError || mismatch) ? (
+        <QueryFailure
+          error={query.error ?? new Error("Directory unavailable.")}
+          retry={() => void query.refetch()}
+        />
+      ) : (
+        <Pending page />
+      )}
+    </div>
   );
 }
 
-function DirectoryCount({
+function SyncMembers({
   data,
-  offset,
+  reading,
 }: {
   data?: Directory;
-  offset: number;
+  reading: boolean;
 }) {
-  const ref = useChangeMotion<HTMLSpanElement>(data?.total, "count");
-  return (
-    <span className="directory-count" ref={ref} aria-live="polite">
-      {!data?.total
-        ? null
-        : data.total > data.profiles.length && data.profiles.length > 0
-          ? `${offset + 1}–${offset + data.profiles.length} of ${data.total}`
-          : counted(data.total, "member")}
-    </span>
-  );
-}
-
-function SyncMembers({ data }: { data: Directory }) {
-  const { guild, operator } = useWorkspace();
-  const write = useWrite(guild, data.csrf, true);
-  if (!operator) return null;
-  const synced = data.sync?.completedAt
+  const { guild } = useWorkspace();
+  const write = useWrite(guild, data?.csrf ?? "", true);
+  const denied = useRosterDenial(guild, "people");
+  const busy = syncing(data?.sync) || write.isPending;
+  const synced = data?.sync?.completedAt
     ? `Synced ${when(data.sync.completedAt / 1000, data.timeZone)}`
     : undefined;
   return (
     <Button
-      disabled={write.isPending}
+      disabled={!data || busy || reading}
+      aria-label="Sync members"
+      aria-busy={busy}
       title={synced}
       onClick={() =>
         write.mutate(
           { action: "sync-members" },
           {
             onSuccess: () => toast("Syncing members."),
-            onError: (error) => toast(error.message, "error"),
+            onError: (error) => {
+              denied(error);
+              toast(error.message, "error");
+            },
           },
         )
       }
     >
-      <RotateCw size={16} aria-hidden /> Sync members
+      {busy ? <InFlight>Sync members</InFlight> : "Sync members"}
     </Button>
   );
-}
-
-/** The one dim line of a person's row: number, then the team on a server with several. */
-function personMeta(profile: Profile, withTeam: boolean) {
-  const own = profile.person.team_override || profile.team?.name || "";
-  return [
-    profile.person.number && profile.avatar ? `#${profile.person.number}` : "",
-    profile.registered_at
-      ? withTeam || profile.person.team_override
-        ? own || "No team"
-        : own
-          ? ""
-          : "No team"
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 function PeopleList({
   data,
   q,
   offset,
-  withTeam,
+  registered,
   clear,
 }: {
   data: Directory;
   q: string;
   offset: number;
-  withTeam: boolean;
+  registered: boolean;
   clear: () => void;
 }) {
-  const { guild, operator } = useWorkspace();
+  const scope = useWorkspace();
+  const { guild } = scope;
+  const { teams, sharpening } = officeAccess(scope);
   const search = useSearch({ strict: false });
-  const nextSearch = (query: string, next = 0) =>
-    scopedSearch(search, guild, {
-      q: query || undefined,
-      offset: next ? String(next) : undefined,
-    });
-  const paged =
-    offset > 0 || (data.profiles.length === 100 && offset + 100 < data.total);
+  const page = (start: number) =>
+    scopedSearch(search, guild, filters(q, registered, start));
+  const withTeam = teams && data.teams.length > 1;
+  const more = offset + data.profiles.length < data.total;
+  const date = new Intl.DateTimeFormat("en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: data.timeZone ?? DEFAULT_TIMEZONE,
+  });
   return (
-    <div className="people">
-      {data.sync?.error && <Notice tone="warning">{data.sync.error}</Notice>}
+    <>
+      {sharpening && data.sync?.error && (
+        <Notice tone="warning">{data.sync.error}</Notice>
+      )}
       {data.profiles.length === 0 ? (
         <Empty
           action={
-            q && (
-              <Button variant="secondary" onClick={clear}>
-                Clear search
-              </Button>
+            offset ? (
+              <Link className="button" to="/profiles" search={page(0)}>
+                First page
+              </Link>
+            ) : (
+              (q || registered) && (
+                <Button variant="secondary" onClick={clear}>
+                  {q ? "Clear search" : "Show all"}
+                </Button>
+              )
             )
           }
         >
-          {q ? "No matching players." : "No players yet."}
+          {offset
+            ? "No profiles on this page."
+            : q
+              ? "No matching profiles."
+              : registered
+                ? "No registered profiles."
+                : "No members yet."}
         </Empty>
       ) : (
-        <RowList label="People" cells={{ lead: true, badge: true, last: true }}>
-          {data.profiles.map((profile) => {
-            const name = profile.person.name || profile.discord_name;
-            const hollow = playerHollow(profile);
-            return (
-              <ListRow
-                key={profile.discord_id}
-                className="people-line list-row--wrap"
-                name={name}
-                meta={personMeta(profile, withTeam)}
-                open={
-                  <Link
-                    to="/profile"
-                    search={scopedSearch(search, guild, {
-                      id: profile.discord_id,
-                    })}
-                  >
-                    {null}
-                  </Link>
-                }
-                lead={
-                  !profile.avatar && profile.person.number ? (
-                    <JerseyDisc number={profile.person.number} />
-                  ) : (
-                    <Avatar
-                      name={name}
-                      size={32}
-                      src={
-                        profile.avatar
-                          ? `/avatars/${profile.discord_id}/${profile.avatar}.png`
-                          : undefined
-                      }
-                    />
-                  )
-                }
-                badge={
-                  !profile.registered_at ? (
-                    <StatusBadge status="unregistered" />
-                  ) : operator ? (
-                    <HollowValue id={hollow} catalog={data.hollows} />
-                  ) : null
-                }
-              />
-            );
-          })}
-        </RowList>
-      )}
-      {paged && (
-        <div className="actions pagination">
-          {offset > 0 && (
-            <Link
-              className="button button--secondary"
-              to="/profiles"
-              search={nextSearch(q, offset - 100)}
-            >
-              Previous
-            </Link>
+        <>
+          <RowList
+            label="People"
+            cells={{ lead: true, badge: true, last: true }}
+          >
+            {data.profiles.map((profile) => {
+              const { person, avatar, discord_name, discord_id, team } =
+                profile;
+              const name = person.name || discord_name;
+              const alias = discord_name !== name ? discord_name : null;
+              const number =
+                person.number && avatar ? `#${person.number}` : null;
+              const teamName = profile.registered_at
+                ? person.team_override ||
+                  (team ? (withTeam ? team.name : "") : "No team")
+                : "";
+              return (
+                <ListRow
+                  key={discord_id}
+                  className="people-line list-row--wrap"
+                  name={
+                    <>
+                      {name}
+                      {number && (
+                        <span className="person-number"> {number}</span>
+                      )}
+                      {alias && <span className="person-alias">{alias}</span>}
+                    </>
+                  }
+                  meta={
+                    <>
+                      <span className="person-summary">
+                        {[number, teamName].filter(Boolean).join(" · ") ||
+                          alias}
+                      </span>
+                      {teamName && (
+                        <span className="person-team">
+                          {!person.team_override && <TeamCrest team={team} />}
+                          {teamName}
+                        </span>
+                      )}
+                    </>
+                  }
+                  open={
+                    <Link
+                      to="/profile"
+                      search={scopedSearch(search, guild, { id: discord_id })}
+                    >
+                      {null}
+                    </Link>
+                  }
+                  lead={
+                    !avatar && person.number ? (
+                      <JerseyDisc number={person.number} />
+                    ) : (
+                      <Avatar
+                        name={name}
+                        size={32}
+                        src={
+                          avatar
+                            ? `/avatars/${discord_id}/${avatar}.png`
+                            : undefined
+                        }
+                      />
+                    )
+                  }
+                  badge={
+                    !profile.registered_at ? (
+                      <StatusBadge status="unregistered" />
+                    ) : sharpening ? (
+                      <HollowValue
+                        id={playerHollow(profile)}
+                        catalog={data.hollows}
+                      />
+                    ) : (
+                      <span className="person-date">
+                        Registered {date.format(profile.registered_at)}
+                      </span>
+                    )
+                  }
+                />
+              );
+            })}
+          </RowList>
+          {(offset > 0 || more) && (
+            <nav className="actions pagination" aria-label="People pages">
+              {offset > 0 && (
+                <Link
+                  className="button button--secondary"
+                  to="/profiles"
+                  search={page(offset - pageSize)}
+                >
+                  Previous
+                </Link>
+              )}
+              <span>
+                {offset + 1}–{offset + data.profiles.length} of {data.total}
+              </span>
+              {more && (
+                <Link
+                  className="button button--secondary"
+                  to="/profiles"
+                  search={page(offset + pageSize)}
+                >
+                  Next
+                </Link>
+              )}
+            </nav>
           )}
-          {data.profiles.length === 100 && offset + 100 < data.total && (
-            <Link
-              className="button button--secondary"
-              to="/profiles"
-              search={nextSearch(q, offset + 100)}
-            >
-              Next
-            </Link>
-          )}
-        </div>
+        </>
       )}
-    </div>
+    </>
   );
 }
 

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import type { PositionsImport } from "../../src/team/positions-import";
 import { workspaceKey } from "../client";
 import { ListRow, RowList } from "../list";
+import { useRosterDenial } from "../office-roster";
 import { Button, Failure, Field, Form, InFlight, Modal, toast } from "../ui";
 import { useMutationPost } from "../use-write";
 import { plural } from "./format";
@@ -21,6 +22,8 @@ export function ImportPositions({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const denied = useRosterDenial(guild, "team-players");
+  const [source, setSource] = useState<File>();
   const [csv, setCsv] = useState("");
   const [preview, setPreview] = useState<PositionsImport | null>(null);
   const sending = useRef(false);
@@ -40,18 +43,24 @@ export function ImportPositions({
     setPreview(null);
     setCsv("");
     setError(null);
+    setSource(undefined);
     if (!file) return;
+    if (file.size === 0) {
+      setError(new Error("This file is empty."));
+      return;
+    }
     if (file.size > MAX_BYTES) {
       setError(new Error("That file is too large."));
       return;
     }
+    setSource(file);
     setBusy(true);
     try {
       const text = await file.text();
       setCsv(text);
       setPreview((await send(true, text)).positions);
     } catch (failure) {
-      setError(failure as Error);
+      if (!denied(failure)) setError(failure as Error);
     } finally {
       setBusy(false);
     }
@@ -71,7 +80,7 @@ export function ImportPositions({
       await queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
       onClose();
     } catch (failure) {
-      setError(failure as Error);
+      if (!denied(failure)) setError(failure as Error);
     } finally {
       sending.current = false;
       setBusy(false);
@@ -84,14 +93,19 @@ export function ImportPositions({
       onClose={onClose}
       busy={busy}
       footer={
-        <Button
-          type="submit"
-          form="positions-import"
-          variant="primary"
-          disabled={busy || !preview || preview.matched === 0}
-        >
-          Import
-        </Button>
+        <>
+          <Button disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="positions-import"
+            variant="primary"
+            disabled={busy || !preview || preview.matched === 0}
+          >
+            Import
+          </Button>
+        </>
       }
     >
       <Form
@@ -114,14 +128,19 @@ export function ImportPositions({
         {busy && (
           <InFlight>{preview ? "Importing" : "Matching players"}</InFlight>
         )}
-        {error && <Failure error={error} />}
+        {error && (
+          <Failure
+            error={error}
+            retry={!preview && source ? () => void choose(source) : undefined}
+          />
+        )}
         {preview && (
           <>
-            <p role="status">
+            <div className="position-counts" role="status">
               <strong>{preview.matched} matched</strong>
-              {left > 0 && ` · ${left} not imported`}
-              {preview.kept > 0 && ` · ${preview.kept} already set`}
-            </p>
+              {left > 0 && <span>{left} not imported</span>}
+              {preview.kept > 0 && <span>{preview.kept} already set</span>}
+            </div>
             {preview.rows.length > 0 && (
               <RowList label="Not imported" cells={{}}>
                 {preview.rows.map((row) => (

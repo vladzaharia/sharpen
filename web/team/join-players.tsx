@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   JOIN_ACTION,
   JOIN_CHOOSE_PLAYER,
@@ -8,15 +8,16 @@ import {
   JOIN_RECORDS,
   JOIN_TWO_ACCOUNTS,
   JOINED,
-  joinBody,
   joinOption,
   joinReplaced,
   joinSame,
   joinTitle,
 } from "../../src/copy";
 import type { PlayerRow } from "../../src/team/players";
-import { get, workspaceKey } from "../client";
+import { JerseyDisc } from "../brand";
+import { ApiError, get, workspaceKey } from "../client";
 import { QueryFailure } from "../dashboard";
+import { useRosterDenial } from "../office-roster";
 import {
   Button,
   ConfirmDialog,
@@ -64,65 +65,135 @@ export function JoinPlayers({
   onClose: () => void;
 }) {
   const write = useWrite(guild, csrf, "team");
+  const denied = useRosterDenial(guild, "team-players");
   const [otherId, setOtherId] = useState("");
   const [keepThis, setKeepThis] = useState(true);
-  const [confirming, setConfirming] = useState(false);
+  const [review, setReview] = useState<{ keep: Person; drop: Person }>();
   const people = useQuery({
     queryKey: [...workspaceKey(guild), "team-join-people"],
-    queryFn: ({ signal }) =>
-      get<{ people: Person[] }>("/api/team/players/join-people", {
-        guild,
-        signal,
-      }),
+    queryFn: async ({ signal }) => {
+      const result = await get<{ people: Person[]; guildId: string }>(
+        "/api/team/players/join-people",
+        { guild, signal },
+      );
+      if (result.guildId !== guild)
+        throw new ApiError("Players unavailable.", 403);
+      return result.people;
+    },
     gcTime: 0,
+    refetchOnWindowFocus: !review,
   });
-  const here: Person = {
-    personId: row.personId ?? "",
-    name: row.name || row.discord?.name || "",
-    number: row.number,
-    account: !!row.discord,
-    games: 0,
-  };
-  const others = (people.data?.people ?? []).filter(
-    (item) => item.personId !== row.personId,
-  );
-  const other = others.find((item) => item.personId === otherId);
-  // The record with the Discord account is the one to keep; with two accounts there is nothing to join.
-  const mustKeep = other && here.account !== other.account;
-  const bothAccounts = !!other && here.account && other.account;
-  const keepHere = mustKeep ? here.account : keepThis;
+  const here = people.isSuccess
+    ? people.data.find((person) => person.personId === row.personId)
+    : undefined;
+  const others = people.isSuccess
+    ? people.data.filter((person) => person.personId !== row.personId)
+    : [];
+  const other = others.find((person) => person.personId === otherId);
+  const mustKeep = here && other && here.account !== other.account;
+  const bothAccounts = here?.account && other?.account;
+  const blocked = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (bothAccounts) blocked.current?.scrollIntoView({ block: "center" });
+  }, [bothAccounts]);
+  const keepHere = mustKeep ? here?.account : keepThis;
   const keep = keepHere ? here : other;
   const drop = keepHere ? other : here;
   const preview = useQuery({
     queryKey: [
       ...workspaceKey(guild),
       "team-join",
-      keep?.personId,
-      drop?.personId,
+      review?.keep.personId,
+      review?.drop.personId,
     ],
-    queryFn: ({ signal }) =>
-      get<Moved>("/api/team/players/join", {
-        guild,
-        signal,
-        values: { keep: keep?.personId ?? "", drop: drop?.personId ?? "" },
-      }),
-    enabled: confirming && !!keep && !!drop && !bothAccounts,
+    queryFn: async ({ signal }) => {
+      const result = await get<Moved & { guildId: string }>(
+        "/api/team/players/join",
+        {
+          guild,
+          signal,
+          values: { keep: review?.keep.personId, drop: review?.drop.personId },
+        },
+      );
+      if (result.guildId !== guild)
+        throw new ApiError("Records unavailable.", 403);
+      const {
+        teams,
+        answers,
+        replaced,
+        stats,
+        penalties,
+        suspensions,
+        phone,
+        leagueLink,
+        lineupSpots,
+      } = result;
+      return {
+        teams,
+        answers,
+        replaced,
+        stats,
+        penalties,
+        suspensions,
+        phone,
+        leagueLink,
+        lineupSpots,
+      };
+    },
+    enabled: !!review && people.isSuccess,
     retry: false,
     staleTime: 0,
+    refetchOnWindowFocus: false,
     gcTime: 0,
   });
+  const failure = people.error ?? preview.error;
+  useEffect(() => {
+    if (failure) denied(failure);
+  }, [failure, denied]);
+  const stale =
+    write.error instanceof ApiError &&
+    (write.error.field === "expectedJoin" || write.error.status === 400);
   const ready =
-    preview.isSuccess && !preview.isFetching && !bothAccounts && !!other;
-  const join = () =>
+    !!review &&
+    preview.isSuccess &&
+    !preview.isFetching &&
+    people.isSuccess &&
+    !people.isFetching &&
+    !write.isPending &&
+    !stale;
+  const close = () => {
+    setReview(undefined);
+    if (stale) void people.refetch();
+    write.reset();
+  };
+  const join = () => {
+    if (!ready || !review || !preview.data) return;
     write.mutate(
-      { action: "player-join", keepId: keep?.personId, dropId: drop?.personId },
+      {
+        action: "player-join",
+        keepId: review.keep.personId,
+        dropId: review.drop.personId,
+        expectedJoin: { ...review, moved: preview.data },
+      },
       {
         onSuccess: () => {
           toast(JOINED);
           onClose();
         },
+        onError: (error) => {
+          denied(error);
+        },
       },
     );
+  };
+  // Open the confirmation at its measured height. Focusing the safe footer
+  // before a late preview grows can scroll the first identity out of sight.
+  const checking = !!review && !preview.isFetched;
+  const moved = preview.data;
+  const separate =
+    review &&
+    (label(review.keep) === label(review.drop) ||
+      label(review.keep).length + label(review.drop).length > 48);
   return (
     <Sheet
       title={JOIN_RECORDS}
@@ -131,10 +202,19 @@ export function JoinPlayers({
       footer={
         <Button
           variant="primary"
-          disabled={!other || bothAccounts || write.isPending}
-          onClick={() => setConfirming(true)}
+          disabled={
+            !keep ||
+            !drop ||
+            !!bothAccounts ||
+            checking ||
+            people.isFetching ||
+            write.isPending
+          }
+          onClick={() => {
+            if (keep && drop) setReview({ keep, drop });
+          }}
         >
-          {JOIN_ACTION}
+          {checking ? <InFlight>Review join</InFlight> : "Review join"}
         </Button>
       }
     >
@@ -145,63 +225,102 @@ export function JoinPlayers({
           retry={() => void people.refetch()}
         />
       )}
-      {people.data && others.length === 0 && (
-        <Notice tone="neutral">No other players.</Notice>
+      {people.isSuccess && (!here || !others.length) && (
+        <Notice tone="neutral">
+          {here ? "No other players." : "Player unavailable."}
+        </Notice>
       )}
-      {others.length > 0 && (
-        <SelectField
-          label={joinSame(label(here))}
-          value={otherId}
-          empty={JOIN_CHOOSE_PLAYER}
-          options={others.map((item) => ({
-            value: item.personId,
-            label: joinOption(label(item), item.account, item.games),
-          }))}
-          onValueChange={(value) => {
-            setOtherId(value);
-            setKeepThis(true);
-            setConfirming(false);
-          }}
-        />
+      {here && others.length > 0 && (
+        <>
+          <div className="team-person">
+            {here.number && <JerseyDisc number={here.number} size={32} />}
+            <div>
+              <strong>{here.name || "Player"}</strong>
+              {here.account && <span>Discord account</span>}
+            </div>
+          </div>
+          <SelectField
+            label={joinSame(label(here))}
+            disabled={checking}
+            hideLabel
+            required
+            value={otherId}
+            empty={JOIN_CHOOSE_PLAYER}
+            options={others.map((item) => ({
+              value: item.personId,
+              label: joinOption(label(item), item.account, item.games),
+            }))}
+            onValueChange={(value) => {
+              setOtherId(value);
+              setKeepThis(true);
+            }}
+          />
+          {bothAccounts && (
+            <Notice tone="error">
+              <span ref={blocked}>{JOIN_TWO_ACCOUNTS}</span>
+            </Notice>
+          )}
+          {mustKeep && <Notice tone="neutral">{JOIN_KEEP_ACCOUNT}</Notice>}
+          {other && !bothAccounts && (
+            <fieldset className="join-options">
+              <legend>{JOIN_KEEP}</legend>
+              {[here, other].map((item) => (
+                <label key={item.personId}>
+                  <input
+                    type="radio"
+                    name="join-keep"
+                    checked={keep?.personId === item.personId}
+                    disabled={checking || (!!mustKeep && !item.account)}
+                    onChange={() => setKeepThis(item === here)}
+                  />
+                  <span>
+                    {joinOption(label(item), item.account, item.games)}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+        </>
       )}
-      {bothAccounts && <Notice tone="error">{JOIN_TWO_ACCOUNTS}</Notice>}
-      {mustKeep && <Notice tone="neutral">{JOIN_KEEP_ACCOUNT}</Notice>}
-      {other && !bothAccounts && (
-        <fieldset className="work-choice">
-          <legend>{JOIN_KEEP}</legend>
-          {[
-            { value: true, item: here },
-            { value: false, item: other },
-          ].map(({ value, item }) => (
-            <label className="work-option" key={String(value)}>
-              <input
-                type="radio"
-                name="join-keep"
-                checked={keepHere === value}
-                disabled={!!mustKeep && item.account !== true}
-                onChange={() => setKeepThis(value)}
-              />
-              {label(item)}
-            </label>
-          ))}
-        </fieldset>
-      )}
-      {confirming && keep && drop && !bothAccounts && (
+      {people.isSuccess && review && !checking && (
         <ConfirmDialog
-          title={joinTitle(label(keep), label(drop))}
+          title={
+            separate
+              ? "Join these records?"
+              : joinTitle(label(review.keep), label(review.drop))
+          }
           confirm={JOIN_ACTION}
           tone="danger"
           busy={write.isPending}
           disabled={!ready}
-          error={write.error}
-          onClose={() => {
-            setConfirming(false);
-            write.reset();
-          }}
-          onConfirm={() => {
-            if (ready) join();
-          }}
+          error={stale ? null : write.error}
+          onClose={close}
+          onConfirm={join}
         >
+          {separate && (
+            <dl className="roster-facts">
+              <div>
+                <dt>Move from</dt>
+                <dd>
+                  {joinOption(
+                    label(review.drop),
+                    review.drop.account,
+                    review.drop.games,
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Keep</dt>
+                <dd>
+                  {joinOption(
+                    label(review.keep),
+                    review.keep.account,
+                    review.keep.games,
+                  )}
+                </dd>
+              </div>
+            </dl>
+          )}
           {preview.isFetching && <InFlight>Checking records</InFlight>}
           {preview.isError && (
             <QueryFailure
@@ -209,11 +328,75 @@ export function JoinPlayers({
               retry={() => void preview.refetch()}
             />
           )}
-          {preview.data && (
+          {stale && (
             <>
-              <p>{joinBody(label(keep), preview.data)}</p>
-              {preview.data.replaced > 0 && (
-                <p>{joinReplaced(label(keep), preview.data.replaced)}</p>
+              <Notice tone="error">{write.error?.message}</Notice>
+              <div className="actions">
+                <Button onClick={close}>Review changes</Button>
+              </div>
+            </>
+          )}
+          {preview.isSuccess && moved && !stale && !preview.isFetching && (
+            <>
+              <strong>This cannot be undone.</strong>
+              <dl className="roster-facts">
+                {review.keep.account && !separate && (
+                  <div>
+                    <dt>Discord account</dt>
+                    <dd>{label(review.keep)}</dd>
+                  </div>
+                )}
+                {moved.teams > 0 && (
+                  <div>
+                    <dt>Teams</dt>
+                    <dd>{moved.teams}</dd>
+                  </div>
+                )}
+                {moved.answers > 0 && (
+                  <div>
+                    <dt>Answers</dt>
+                    <dd>{moved.answers}</dd>
+                  </div>
+                )}
+                {moved.stats > 0 && (
+                  <div>
+                    <dt>Game records</dt>
+                    <dd>{moved.stats}</dd>
+                  </div>
+                )}
+                {moved.penalties > 0 && (
+                  <div>
+                    <dt>Penalties</dt>
+                    <dd>{moved.penalties}</dd>
+                  </div>
+                )}
+                {moved.suspensions > 0 && (
+                  <div>
+                    <dt>Suspensions</dt>
+                    <dd>{moved.suspensions}</dd>
+                  </div>
+                )}
+                {moved.lineupSpots > 0 && (
+                  <div>
+                    <dt>Lineup spots</dt>
+                    <dd>{moved.lineupSpots}</dd>
+                  </div>
+                )}
+                {moved.leagueLink && (
+                  <div>
+                    <dt>League link</dt>
+                    <dd>Moves</dd>
+                  </div>
+                )}
+                {moved.phone && (
+                  <div>
+                    <dt>Phone number</dt>
+                    <dd>Moves</dd>
+                  </div>
+                )}
+              </dl>
+              {moved.replaced > 0 && (
+                <p>{joinReplaced(label(review.keep), moved.replaced)}</p>
               )}
             </>
           )}

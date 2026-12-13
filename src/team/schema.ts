@@ -1758,4 +1758,31 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "team-0049-season-removal",
+    run(sql) {
+      for (const [name, definition] of [
+        ["source_name", "TEXT NOT NULL DEFAULT ''"],
+        ["removed_at", "INTEGER"],
+        ["restored_at", "INTEGER"],
+        ["removal_version", "INTEGER NOT NULL DEFAULT 0"],
+      ] as const)
+        if (
+          !sql
+            .exec(
+              "SELECT 1 FROM pragma_table_info('league_seasons') WHERE name = ?",
+              name,
+            )
+            .toArray().length
+        )
+          sql.exec(
+            `ALTER TABLE league_seasons ADD COLUMN ${name} ${definition}`,
+          );
+      // Keep links for past scores and sheets. New links also work before their first import creates a season.
+      sql.exec(`CREATE VIEW IF NOT EXISTS available_league_links AS
+        SELECT l.* FROM team_league_links l WHERE NOT EXISTS (
+          SELECT 1 FROM league_seasons s WHERE s.provider=l.provider AND s.league_ref=l.league_ref
+          AND s.season_ref=l.season_ref AND s.removed_at IS NOT NULL)`);
+    },
+  },
 ];

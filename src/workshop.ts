@@ -15,6 +15,7 @@ import {
   validateSlotChannel,
 } from "./channel-permissions";
 import {
+  ACCESS_ERRORS,
   CA_ONLY,
   CAL_LINK_REFUSED,
   CAL_ZONE_REFUSED,
@@ -55,6 +56,7 @@ import {
   SERVER_PAUSED_OPEN,
   SESSION_IN_PROGRESS,
   SETTINGS_ON_DASHBOARD,
+  SETTINGS_STALE,
   SETTINGS_UNKNOWN,
   SETUP_PANEL_CHANGED,
   SETUP_RUNNING,
@@ -124,12 +126,14 @@ import {
   withdrawSessionOffers,
   withdrawSurplus,
 } from "./core/offers";
+import { officeAccess } from "./core/office";
 import {
   finishSetup,
   type InitState,
   markStep,
   markTurnedOn,
   moduleChoices,
+  moduleOffered,
   readInit,
   readOnboarding,
   type SetupView,
@@ -255,6 +259,7 @@ import {
   reservationCard,
   type SessionConfig,
 } from "./model";
+import { officeSummary } from "./office-home";
 import {
   type PlayerEnv,
   parsePlayerAction,
@@ -507,7 +512,13 @@ import { rulesView } from "./team/rules/api";
 import { changeRulebook, rulebookSettings } from "./team/rules/books/settings";
 import { gamedayRules } from "./team/rules/gameday";
 import { seedRules } from "./team/rules/store";
-import { SEASON_ACTIONS, seasonAction, seasonView } from "./team/season";
+import {
+  findSeason,
+  SEASON_ACTIONS,
+  seasonAction,
+  seasonView,
+} from "./team/season";
+import { isSeasonChange, seasonRequest } from "./team/season-removal";
 import {
   clearGameSettings,
   DEFAULT_TEAM_SETTINGS,
@@ -1351,11 +1362,25 @@ export class Workshop extends DurableObject<Env> {
   async profileDirectory(actor: Actor, query = "", offset = 0) {
     const operator = isOperator(actor, this.settings(), this.sharpeningOn());
     if (!operator && !this.managerReads(actor)) this.operator(actor);
+    return this.directoryPage(query, offset, operator, false);
+  }
+  async registeredDirectory(actor: Actor, query = "", offset = 0) {
+    const { allowed } = this.officeScope(actor);
+    if (!allowed.people) return null;
+    return this.directoryPage(query, offset, allowed.sharpening, true);
+  }
+  private directoryPage(
+    query: string,
+    offset: number,
+    operator: boolean,
+    registered: boolean,
+  ) {
     return {
       ...this.profiles.list(
         query,
         offset,
         operator ? "sharpening" : "identity",
+        registered,
       ),
       sync: operator ? (this.ctx.storage.kv.get("member-sync") ?? null) : null,
     };
@@ -1562,8 +1587,8 @@ export class Workshop extends DurableObject<Env> {
     const off = this.teamOff();
     if (off) throw new InputError(off);
     const settings = this.settings();
-    if (!computeAccess(actor, settings, this.sharpeningOn()).manager)
-      return "forbidden" as const;
+    const access = computeAccess(actor, settings, this.sharpeningOn());
+    if (!access.manager) return "forbidden" as const;
     return seasonView(
       this.ctx.storage.sql,
       id,
@@ -1572,6 +1597,9 @@ export class Workshop extends DurableObject<Env> {
       (teamId) =>
         teamPostChannel({ storage: this.ctx.storage }, teamId)?.channelId,
       settings.timeZone,
+      access.administrator
+        ? { actor: actor.id, guild: this.serverIdOrNull() ?? "", env: this.env }
+        : undefined,
     );
   }
   /** `/api/team/upload`: a schedule or roster file for a linked team, applied like a fetched page (5.8). */
@@ -3113,14 +3141,17 @@ export class Workshop extends DurableObject<Env> {
       this.settings().timeZone,
     );
   }
-  /** The Players page; null for anyone but managers and C/A (design 11.6). */
-  async teamPlayers(actor: Actor, filter: PlayerFilter) {
-    const { timeZone } = this.settings();
-    const rosterTeams = new Set(
+  private rosterTeams() {
+    return new Set(
       [...teamOffers(this.leagueCore())]
         .filter(([, offer]) => offers(offer, "roster"))
         .map(([id]) => id),
     );
+  }
+  /** The Players page; null for anyone but managers and C/A (design 11.6). */
+  async teamPlayers(actor: Actor, filter: PlayerFilter) {
+    const { timeZone } = this.settings();
+    const rosterTeams = this.rosterTeams();
     const view = playersView(
       this.ctx.storage.sql,
       this.teamGamesWho(actor),
@@ -3249,7 +3280,7 @@ export class Workshop extends DurableObject<Env> {
         String(payload.teamId ?? ""),
         Math.floor(Date.now() / 1000),
       );
-    const result = runMutation(this.ctx.storage, "mutations", key, () => {
+    const apply = () => {
       // A replay is answered before this, so a request that already ran is never refused later.
       // Teams may have been turned off while this request awaited.
       const late = this.teamOff();
@@ -3369,6 +3400,7 @@ export class Workshop extends DurableObject<Env> {
           payload,
           now,
           settings.timeZone,
+          this.leagueCore(),
         );
         // A newly linked team's games come with the next league plan (the feed keeps one request per page).
         if (action === "season-link" && Number(extra.linked) > 0)
@@ -3438,7 +3470,17 @@ export class Workshop extends DurableObject<Env> {
       } else if (isPlayerAction(action)) {
         seedRules(this.ctx.storage);
         const { claimOutcomes, ...rest } = applyPlayerAction(
-          { sql, who, now },
+          {
+            sql,
+            who,
+            now,
+            rosterTeams:
+              action === "player-confirm-strong" &&
+              payload.expectedMatches !== undefined &&
+              who.access.manager
+                ? this.rosterTeams()
+                : undefined,
+          },
           payload,
         );
         queueClaimOutcomes(
@@ -3450,7 +3492,27 @@ export class Workshop extends DurableObject<Env> {
         extra = applyMergeAction({ sql, who, now }, payload);
       } else throw new InputError("Unknown action.");
       return { saved: true, ...extra };
-    });
+    };
+    const result = runMutation(
+      this.ctx.storage,
+      "mutations",
+      key,
+      apply,
+      (saved) => {
+        if (!isSeasonChange(action) && !("seasonChange" in saved)) return;
+        if (
+          !computeAccess(actor, this.settings()).administrator ||
+          !("seasonChange" in saved) ||
+          saved.seasonChange !== seasonRequest(payload) ||
+          !("version" in saved) ||
+          saved.version !==
+            findSeason(this.ctx.storage.sql, String(payload.season ?? ""), true)
+              ?.removal_version
+        )
+          throw new InputError(REQUEST_OUT_OF_DATE);
+      },
+    );
+    if (isSeasonChange(action)) await settleFeed(this.leagueCore());
     await this.schedule();
     return result;
   }
@@ -7610,15 +7672,65 @@ export class Workshop extends DurableObject<Env> {
     new SignIns(this.ctx.storage.sql).forget(key);
   }
 
+  private officeScope(actor: Actor) {
+    const settings = this.settings();
+    const active = this.enabledModules();
+    const on = enabledModules(modulesOf(this.ctx.storage));
+    const available = {
+      enabledModules: on.filter((id) => active.has(id)),
+    };
+    const access = computeAccess(
+      actor,
+      settings,
+      moduleOn(available, "sharpening"),
+    );
+    const allowed = officeAccess({ ...staffGrants(access), ...available });
+    return { settings, access, on, available, allowed };
+  }
+  private lowRingCount(settings: Settings) {
+    return this.stock().filter(
+      (h) =>
+        h.enabled &&
+        ringStatus(
+          h.cycle_capacity - h.cycles_used,
+          h.cycle_capacity,
+          settings.lowRingPercent,
+        ),
+    ).length;
+  }
+  async officeHome(actor: Actor) {
+    let scope = this.officeScope(actor);
+    let lowRings: number | null = null;
+    if (scope.allowed.sharpening && !this.suspended()) {
+      // A shared pool can change elsewhere. A failed refresh must not turn
+      // the last cached measurement into an all-clear, or hide other totals.
+      const refreshed = await this.syncEquipment().then(
+        () => true,
+        () => false,
+      );
+      scope = this.officeScope(actor);
+      if (refreshed && scope.allowed.sharpening && !this.suspended())
+        lowRings = this.lowRingCount(scope.settings);
+    }
+    return officeSummary(this.slotCore(), scope, lowRings);
+  }
   async syncHistory(actor: Actor) {
     this.requireManager(actor);
     const enabled = this.enabledModules();
-    return syncHistory(
+    const sources = await syncHistory(
       this.ctx.storage,
       this.env,
       enabled.has("team"),
       enabled.has("stick-puck"),
     );
+    // A feed read can yield to a role change or module shutdown.
+    this.requireManager(actor);
+    const current = this.enabledModules();
+    if (
+      ["team", "stick-puck"].some((id) => enabled.has(id) !== current.has(id))
+    )
+      throw new InputError(ACCESS_ERRORS.stale);
+    return sources;
   }
   /**
    * What the Settings page reads (settings design 4.2): a manager, an administrator or a sharpener
@@ -7629,24 +7741,44 @@ export class Workshop extends DurableObject<Env> {
     const access = computeAccess(actor, settings, this.sharpeningOn());
     if (!access.manager && !access.sharpener)
       throw new InputError("Operator access required.");
-    if (access.manager)
+    if (access.manager) {
+      const storage = this.ctx.storage;
+      const setup = readOnboarding(storage);
+      const modules = modulesOf(storage);
       return {
         scope: "manager" as const,
+        paused: this.suspended(),
         access,
+        panelChannelId: access.sharpener
+          ? channelOf(resolveChannel(this.slotCore(), "sharpening.panel")) ||
+            null
+          : null,
+        // Only an unfinished module enabled after initial setup has a next step here.
+        setupModules:
+          access.administrator && setup.finished_at
+            ? MODULE_IDS.filter((id) => moduleOffered(setup, id, modules, true))
+            : [],
         ...this.settingsFields(
           actor,
           settings,
           await this.assignableRoles(guildId),
         ),
       };
+    }
     // A sharpener who is not a manager sees what `viewableFields` gives that rank: Sharpening › Posts.
     return {
       scope: "posts" as const,
+      paused: this.suspended(),
       access,
       settings: Object.fromEntries(
         viewableFields(access).map(({ field }) => [
           field.id,
-          valueAt(settings, field.path ?? field.id),
+          // Only the effective channel is useful on this read-only row.
+          field.id === "announcementChannelId"
+            ? channelOf(
+                resolveChannel(this.slotCore(), "sharpening.sessions"),
+              ) || ""
+            : valueAt(settings, field.path ?? field.id),
         ]),
       ) as Pick<
         Settings,
@@ -7844,6 +7976,8 @@ export class Workshop extends DurableObject<Env> {
     | { error: string; field?: string }
     | { result: Awaited<ReturnType<Workshop["mutate"]>> | { saved: true } }
   > {
+    // Pausing stops operational changes. Ordinary settings are still editable
+    // and any waitlist changes settle on resume in platformSuspend.
     if (payload.action === "module-state")
       return this.submit(actor, guildId, payload);
     if (payload.action !== "settings-section")
@@ -7900,6 +8034,10 @@ export class Workshop extends DurableObject<Env> {
           )
           .toArray()[0] ?? { total: 0, withRole: 0 });
     return setupView({
+      paused: this.suspended(),
+      panelChannelId: this.sharpeningOn()
+        ? channelOf(resolveChannel(this.slotCore(), "sharpening.panel")) || null
+        : null,
       state: readOnboarding(storage),
       hasSettings: storage.kv.get("settings") !== undefined,
       modules: modulesOf(storage),
@@ -7952,7 +8090,8 @@ export class Workshop extends DurableObject<Env> {
         result = await this.initialise(
           actor,
           guildId,
-          payload.panel === true,
+          payload.panel,
+          payload.panelChannelId,
           payload.requestId,
         );
       else if (payload.action === "setup-finish")
@@ -8062,7 +8201,8 @@ export class Workshop extends DurableObject<Env> {
   private async initialise(
     actor: Actor,
     guildId: string,
-    panel: boolean,
+    panel: unknown,
+    consentedChannel: unknown,
     requestId: string,
   ) {
     const key = `setup-init:${actor.id}:${requestId}`;
@@ -8078,10 +8218,17 @@ export class Workshop extends DurableObject<Env> {
       resolveChannel(slotCore, "sharpening.panel"),
     );
     const wantsPanel =
-      panel &&
-      moduleOn(modules, "sharpening") &&
-      isSnowflake(panelChannel) &&
-      readInit(this.ctx.storage, "panel")?.status !== "done";
+      panel === true && readInit(this.ctx.storage, "panel")?.status !== "done";
+    // A click approves the channel that was displayed. A different fallback
+    // must be shown again before any permission check or attempt to post.
+    if (
+      !replay &&
+      wantsPanel &&
+      (!moduleOn(modules, "sharpening") ||
+        !isSnowflake(panelChannel) ||
+        panelChannel !== consentedChannel)
+    )
+      throw new InputError(SETUP_PANEL_CHANGED);
     let panelError: string | undefined;
     const health: Record<string, string> = {};
     const roles: Record<string, string> = {};
@@ -8121,6 +8268,8 @@ export class Workshop extends DurableObject<Env> {
       }
     }
     return runMutation(this.ctx.storage, "mutations", key, () => {
+      this.pauseRefusal();
+      this.requireManager(actor);
       const { kv } = this.ctx.storage;
       const now = Date.now();
       const seconds = Math.floor(now / 1000);
@@ -8162,14 +8311,21 @@ export class Workshop extends DurableObject<Env> {
         requestReplan(this.leagueCore(), seconds);
         writeInit(this.ctx.storage, "league", { status: "done", at: now });
       }
-      if (wantsPanel) {
+      const previousPanel = readInit(this.ctx.storage, "panel");
+      // Explicitly declining an optional post can retire a failed attempt.
+      // An unrelated recheck never discards it or reopens a successful post.
+      if (panel === false && previousPanel?.status === "failed")
+        kv.delete("init:panel");
+      if (wantsPanel && previousPanel?.status !== "done") {
         // The channel was checked before the transaction; one chosen meanwhile is not posted to.
         const current = channelOf(
           resolveChannel(this.slotCore(), "sharpening.panel"),
         );
         const error =
           panelError ??
-          (current === panelChannel ? undefined : SETUP_PANEL_CHANGED);
+          (this.sharpeningOn() && current === panelChannel
+            ? undefined
+            : SETUP_PANEL_CHANGED);
         if (error) {
           writeInit(this.ctx.storage, "panel", {
             status: "failed",
@@ -8260,7 +8416,23 @@ export class Workshop extends DurableObject<Env> {
         base,
       );
       settings = result.settings;
-      if (result.messages) messages.push(result.messages);
+      if (result.messages) {
+        // A Messages form edits several independent defaults. Check only
+        // its changed columns, after authorization and before any write.
+        const opened = base?.messages;
+        if (opened && typeof opened === "object" && !Array.isArray(opened)) {
+          const current = gameSettings(this.ctx.storage.sql, "*");
+          for (const key of Object.keys(result.messages)) {
+            if (
+              Object.hasOwn(opened, key) &&
+              (opened as Record<string, unknown>)[key] !==
+                current[key as keyof typeof current]
+            )
+              throw new InputError(SETTINGS_STALE, "messages");
+          }
+        }
+        messages.push(result.messages);
+      }
       for (const [id, own] of Object.entries(result.own ?? {}))
         owned.push([id as SectionId, own]);
     }
@@ -8324,9 +8496,10 @@ export class Workshop extends DurableObject<Env> {
       return "failed";
     }
   }
-  /** The part of the snapshot that Settings reads, which needs no sharpening data. */
-  /** A section's own stored values for a save; a store decides for itself what it refuses when it cannot be read. */
+  /** A stale editor can outlive a team migration failure and its missing tables. */
   private ownRead(section: SectionId, core: Core) {
+    if (section === "teams" && teamBroken(core))
+      throw new InputError(TEAMS_UNAVAILABLE_NOTICE);
     return SECTION_STORES[section]?.read(core);
   }
   /**
@@ -8495,15 +8668,7 @@ export class Workshop extends DurableObject<Env> {
             "SELECT COALESCE(SUM(uses),0) AS total FROM usage_log",
           )
           .one().total,
-        lowRings: this.stock().filter(
-          (h) =>
-            h.enabled &&
-            ringStatus(
-              h.cycle_capacity - h.cycles_used,
-              h.cycle_capacity,
-              settings.lowRingPercent,
-            ),
-        ).length,
+        lowRings: this.lowRingCount(settings),
       },
     };
   }
@@ -8929,16 +9094,11 @@ export class Workshop extends DurableObject<Env> {
     ) {
       const config = this.config(String(payload.sessionId));
       if (!config) throw new InputError("Session not found.");
-      if (payload.action === "complete")
-        if (
-          payload.equipmentEpoch !== undefined &&
-          Number(payload.pairs ?? 1) !== 0 &&
-          Number(payload.equipmentEpoch) !==
-            (this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0)
-        )
-          throw new InputError(
-            "The equipment pool changed. Open the form again.",
-          );
+      if (
+        payload.action === "cancel-session" &&
+        payload.expectedSession !== undefined
+      )
+        this.reviewedPost(config, settings, payload.expectedSession);
       if (payload.action === "complete") {
         const booking = this.bookings(config.id).find(
           (r) => r.slot === Number(payload.slot),
@@ -8949,6 +9109,42 @@ export class Workshop extends DurableObject<Env> {
           booking?.user_id !== payload.profileId
         )
           throw new InputError("That reservation is no longer available.");
+        // Check the reviewed booking before reversing a receipt or charging a ring.
+        if (
+          payload.expectedBookedHollow !== undefined &&
+          payload.expectedBookedHollow !== (booking?.hollow_id ?? null)
+        )
+          throw new InputError(
+            "The booked hollow changed.",
+            "expectedBookedHollow",
+          );
+        if (
+          payload.expectedCompletedAt !== undefined &&
+          payload.expectedCompletedAt !== (booking?.completed_at ?? null)
+        )
+          throw new InputError(
+            "This reservation changed.",
+            "expectedCompletedAt",
+          );
+        if (Number(payload.pairs ?? 1) !== 0) {
+          if (
+            (payload.equipmentEpoch !== undefined ||
+              payload.ringGeneration !== undefined) &&
+            Number(payload.equipmentEpoch) !== this.equipmentEpoch()
+          )
+            throw new InputError(
+              "The equipment pool changed. Open the form again.",
+              "equipmentEpoch",
+            );
+          if (
+            payload.ringGeneration !== undefined &&
+            this.stock().find(
+              (ring) =>
+                ring.id === (payload.actualHollow ?? booking?.hollow_id),
+            )?.generation !== payload.ringGeneration
+          )
+            throw new InputError("This ring was replaced.", "ringGeneration");
+        }
         if (booking && payload.correct === true)
           this.reopenForCorrection(
             config,
@@ -9056,9 +9252,7 @@ export class Workshop extends DurableObject<Env> {
     ) {
       const config = this.config(String(payload.sessionId));
       if (!config) throw new InputError("Session not found.");
-      const post = this.ctx.storage.sql
-        .exec<Post>("SELECT * FROM posts WHERE id = ?", config.id)
-        .toArray()[0];
+      const post = this.reviewedPost(config, settings, payload.expectedSession);
       const now = Math.floor(Date.now() / 1000);
       if (
         config.cancelled ||
@@ -9099,6 +9293,31 @@ export class Workshop extends DurableObject<Env> {
     return { saved: true };
   }
 
+  // Compare inside runMutation, after any asynchronous channel checks. A
+  // replay returns its original result before reaching this guard.
+  private reviewedPost(
+    session: SessionConfig,
+    settings: Settings,
+    expected: unknown,
+  ) {
+    const post = this.ctx.storage.sql
+      .exec<Post>("SELECT * FROM posts WHERE id = ?", session.id)
+      .toArray()[0];
+    if (
+      expected !== undefined &&
+      !matchesSessionEdit(
+        expected,
+        { ...session, messageId: post?.active ? post.message_id : null },
+        settings.timeZone,
+      )
+    )
+      throw new InputError(
+        "This session changed. Review the latest details.",
+        "expectedSession",
+      );
+    return post;
+  }
+
   // Applies the scheduling rules to one upcoming session and queues the
   // Discord post for an update, or for a fresh send when it is not out yet.
   private editSession(
@@ -9110,20 +9329,7 @@ export class Workshop extends DurableObject<Env> {
     if (!old) throw new InputError("Session not found.");
     if (sessionStatus(old) !== "scheduled")
       throw new InputError("Only upcoming sessions can be edited.");
-    const post = this.ctx.storage.sql
-      .exec<Post>("SELECT * FROM posts WHERE id = ?", old.id)
-      .toArray()[0];
-    // Compare inside runMutation, after any asynchronous channel checks. A
-    // replay returns its original result before reaching this guard.
-    if (
-      payload.expectedSession !== undefined &&
-      !matchesSessionEdit(
-        payload.expectedSession,
-        { ...old, messageId: post?.active ? post.message_id : null },
-        settings.timeZone,
-      )
-    )
-      throw new InputError("This session changed. Review the latest details.");
+    const post = this.reviewedPost(old, settings, payload.expectedSession);
     const posted = Boolean(post?.message_id && post.active);
     const channelId = String(payload.channelId || old.channelId);
     if (!isSnowflake(channelId))

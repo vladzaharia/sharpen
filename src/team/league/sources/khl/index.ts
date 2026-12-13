@@ -28,6 +28,40 @@ import { khlJobsFor, khlSeasons } from "./plan";
 import { KHL_LEAGUE_REF } from "./refs";
 import { khlSheet } from "./sheet";
 
+/** The seasons menu varies the season. The adjacent division menu varies the standings page. */
+export function seasonNames(html: string) {
+  const names = new Map<string, string>();
+  for (const menu of html.matchAll(
+    /<button\b[^>]*class="[^"]*\bdropdown-toggle\b[^"]*"[^>]*>([^<]*)<\/button>\s*<ul\b[^>]*class="[^"]*\bdropdown-menu\b[^"]*"[^>]*>([\s\S]*?)<\/ul>/gi,
+  )) {
+    if (/^division\b|^all divisions$/i.test(htmlText(menu[1] ?? ""))) continue;
+    const links = [
+      ...(menu[2] ?? "").matchAll(
+        /<a\b[^>]*href="(\/(?:standings\/\d+|suspensions)\/?)\?season=(\d{1,20})"[^>]*>([^<]{1,256})<\/a>/gi,
+      ),
+    ];
+    if (
+      !links.length ||
+      links.length > 256 ||
+      new Set(links.map((l) => l[1])).size !== 1
+    )
+      continue;
+    for (const [, , ref, text] of links) {
+      const name = htmlText(text ?? "");
+      if (
+        !ref ||
+        !name ||
+        name.length > 80 ||
+        /[<>\p{C}]|:\/\/|www\./iu.test(name)
+      )
+        continue;
+      if (names.size < 256 || names.has(ref))
+        names.set(ref, names.has(ref) && names.get(ref) !== name ? "" : name);
+    }
+  }
+  return Object.fromEntries([...names].filter(([, name]) => name));
+}
+
 const DAY = 24 * 3600 * 1000;
 const ORIGIN = "https://krakenhockeyleague.com";
 /**
@@ -287,11 +321,16 @@ export const khlSource: LeagueSource = {
       return {
         batch: parseTicker(response.body, { seasonRef: ROLLING_WINDOW }),
       };
-    if (kind === "division-stats")
-      return divisionParse({ payload }, response.body);
+    if (kind === "division-stats") {
+      const result = divisionParse({ payload }, response.body);
+      if (!payload.leagueTeamRef)
+        result.seasonNames = seasonNames(response.body);
+      return result;
+    }
     if (kind === "suspensions") {
       const list = parseSuspensions(response.body);
       return {
+        seasonNames: seasonNames(response.body),
         batch: {
           coverage: {
             season: ROLLING_WINDOW,

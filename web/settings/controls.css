@@ -1,0 +1,182 @@
+@layer features {
+  .setting-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+  }
+  .setting-list > * + *,
+  .setting-choices > * + * {
+    border-block-start: 1px solid var(--line);
+  }
+  .module-toggle,
+  .setting-value {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-inline-size: 0;
+    min-block-size: calc(var(--control-height) + 12px);
+    gap: 6px 12px;
+    padding: 12px var(--space);
+    overflow-wrap: anywhere;
+    text-align: start;
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink);
+    font-size: var(--text-action);
+    cursor: pointer;
+  }
+  .module-toggle {
+    min-block-size: calc(var(--control-height) + 20px);
+    gap: 12px;
+  }
+  .setting-value {
+    display: grid;
+    grid-template-columns: minmax(min(38%, 11rem), 1fr) minmax(0, max-content) 16px;
+    column-gap: 8px;
+    inline-size: 100%;
+    border-inline: 0;
+    border-block-end: 0;
+    text-decoration: none;
+  }
+  .setting-value:first-child {
+    border-block-start: 0;
+  }
+  .setting-value > svg {
+    grid-column: 3;
+  }
+  .setting-value:disabled {
+    grid-template-columns: minmax(min(38%, 11rem), 1fr) minmax(0, max-content);
+  }
+  .module-toggle:first-child,
+  .setting-value:first-child {
+    border-start-start-radius: var(--radius-panel);
+    border-start-end-radius: var(--radius-panel);
+  }
+  .module-toggle:last-child,
+  .setting-value:last-child {
+    border-end-start-radius: var(--radius-panel);
+    border-end-end-radius: var(--radius-panel);
+  }
+  .module-toggle:has(:disabled),
+  .setting-value:disabled {
+    cursor: default;
+    color: var(--muted);
+  }
+  .module-toggle > strong,
+  .setting-value > strong {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+  .module-toggle > svg,
+  .setting-value > svg {
+    flex: none;
+    color: var(--muted);
+  }
+  .setting-value > span {
+    color: var(--muted);
+    font-weight: var(--weight-regular);
+    min-inline-size: 0;
+  }
+  .setting-value:not(:has(> span)) > strong {
+    grid-column: 1 / 3;
+  }
+  .setting-value > span:not(.badge) {
+    text-align: end;
+  }
+  .setting-value .field-error {
+    display: block;
+  }
+  .module-toggle:has(:checked:not(:disabled)) > svg {
+    color: var(--accent);
+  }
+  .module-toggle > input[role="switch"] {
+    display: grid;
+    appearance: none;
+    padding: 3px;
+    margin: 0;
+    flex: none;
+    inline-size: 46px;
+    block-size: 28px;
+    background: var(--well);
+    border: 1px solid var(--muted);
+    border-radius: 100px;
+    cursor: pointer;
+  }
+  .module-toggle > input[role="switch"]::before {
+    content: "";
+    inline-size: 20px;
+    block-size: 20px;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+  .module-toggle > input[role="switch"]:checked {
+    background: var(--primary);
+    border-color: var(--primary-edge);
+  }
+  .module-toggle > input[role="switch"]:checked::before {
+    justify-self: end;
+    background: var(--primary-ink);
+  }
+  .module-toggle > input[role="switch"]:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+  @media (forced-colors: active) {
+    .module-toggle > input[role="switch"] {
+      appearance: auto;
+    }
+    .module-toggle > input[role="switch"]::before {
+      display: none;
+    }
+  }
+  .setting-scope {
+    color: var(--muted);
+  }
+  .setting-choices {
+    min-inline-size: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setting-choices .check-row {
+    min-block-size: var(--control-height);
+    overflow-wrap: anywhere;
+  }
+  .setting-choices .check-row:has(:disabled) {
+    color: var(--muted);
+    cursor: default;
+  }
+  @container office-page (inline-size < 21rem) {
+    .setting-value {
+      padding-inline: 12px;
+    }
+  }
+  @container office-page (inline-size < 18rem) {
+    .setting-value,
+    .setting-value:disabled {
+      grid-template-columns: minmax(0, 1fr) 16px;
+      gap: 4px;
+    }
+    .setting-value > strong,
+    .setting-value:not(:has(> span)) > strong {
+      grid-column: 1;
+    }
+    .setting-value > span:not(.badge),
+    .setting-value > .badge {
+      grid-column: 1;
+      text-align: start;
+      justify-self: start;
+    }
+    .setting-value > svg {
+      grid-column: 2;
+      grid-row: 1 / 3;
+    }
+  }
+  .module-toggle:not(:has(:disabled)):hover,
+  .setting-value:enabled:hover,
+  a.setting-value:hover,
+  .setting-choices .check-row:not(:has(:disabled)):hover {
+    background: var(--raised);
+  }
+}

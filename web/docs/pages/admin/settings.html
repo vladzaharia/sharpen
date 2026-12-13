@@ -4,11 +4,14 @@ description: Set roles, channels and time in Front Office. Choose leagues and ru
 group: admin
 order: 6
 -->
-<p>Open <strong>Settings</strong> in Front Office. Choose a section on the right or use <strong>Sections</strong> on a phone. Choose <strong>Save</strong> after editing a section.</p>
+<p>In Front Office, open <strong>Server</strong> and choose <strong>Settings</strong>. Select a page and choose <strong>Save</strong> after editing. On a phone, use the back arrow beside the page title to return to Settings.</p>
 
 <h2 id="modules">Turn a module on or off</h2>
-<p>In <strong>Modules</strong>, choose <strong>Turn on</strong> or <strong>Turn off</strong> and confirm. You need Discord’s Administrator or Manage Server permission. Managers can see the switches, but they’re disabled.</p>
-<figure class="shot"><img src="/docs/img/admin-settings-desktop.webp" alt="An administrator’s Modules page. Teams, Sharpening and Ice times each show Turn off. The section list on the right includes Roles, Channels and Time."></figure>
+<p>Under <strong>Modules</strong>, switch Teams, Sharpening or Ice times on or off. Review the change and confirm. Discord’s Administrator or Manage Server permission is required. Managers can see which modules are on.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-settings-desktop.webp" alt="The Settings index groups modules, server access, team and sharpening choices, and ice times."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-settings-phone.webp" alt="Switches for Teams, Sharpening and Ice times appear first. Roles, Channels and Time zone are under Server."></figure>
+</div>
 <dl class="defs">
 <div><dt>Teams</dt><dd>Turning it off stops cards, reminders and alerts. Existing posts stay.</dd></div>
 <div><dt>Sharpening</dt><dd>Wait for any session in progress to finish. Turning it off stops session posts, requests and direct messages. Bookings stay.</dd></div>
@@ -43,7 +46,7 @@ order: 6
 </div>
 <h3>Server channels</h3>
 <p>An administrator sets <strong>Announcements</strong>, <strong>Sessions</strong> and <strong>Service panel</strong>. With Sessions blank, session posts use Announcements. The service panel tries its own channel, then Sessions, then Announcements.</p>
-<p>An administrator or a manager who also holds Sharpener can post the booking panel. Open <strong>Sharpening</strong> and choose <strong>Post service panel</strong>. Check the actual <strong>Channel</strong>, then choose <strong>Post and pin</strong>.</p>
+<p>An administrator or a manager who also holds Sharpener can post the booking panel. Open <strong>Sharpening</strong>, then <strong>Session posts</strong> and choose <strong>Post service panel</strong>. Check the actual <strong>Channel</strong>, then choose <strong>Post and pin</strong>.</p>
 
 <h3>Team channels</h3>
 <p>Managers and administrators choose these channels.</p>
@@ -53,17 +56,17 @@ order: 6
 <li><strong>League alerts</strong> needs its own channel for season and schedule problems.</li>
 </ul>
 
-<h2>Time</h2>
+<h2 id="time">Time zone</h2>
 <p>An administrator sets the <strong>Time zone</strong>. It starts at Los Angeles, Pacific Time. Managers can also set <strong>Quiet hours from</strong> and <strong>Quiet hours until</strong>. The default runs from 10 PM to 8 AM. See <a href="/docs/admin/messages#quiet-hours">which reminders wait</a>.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-settings-time-desktop.webp" alt="Time shows Los Angeles, Pacific Time. Quiet hours start at 10 PM and end at 8 AM."></figure>
+<figure class="shot"><img src="/docs/img/admin-settings-time-desktop.webp" alt="Time zone shows Los Angeles, Pacific time. Quiet hours start at 10 PM and end at 8 AM."></figure>
 <figure class="shot phone"><img src="/docs/img/admin-settings-time-phone.webp" alt="On a phone, the Time zone selector sits above Quiet hours from and Quiet hours until."></figure>
 </div>
 
 <h2 id="league-and-messages">Choose a league</h2>
-<p id="choose-a-league" tabindex="-1">In <strong>League and messages</strong>, open <strong id="leagues">Leagues</strong>. Managers and administrators can choose <strong>Change</strong> beside <strong>Server default</strong>. Use a team’s <strong id="edit-the-team">Edit</strong> button for an exception.</p>
+<p id="choose-a-league" tabindex="-1">Under <strong>Teams</strong>, open <strong id="leagues">League and rinks</strong>. Managers and administrators can choose <strong>Change</strong> beside <strong>Server default</strong>. Use a team’s <strong id="edit-the-team">Edit</strong> button for an exception.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-settings-teams-desktop.webp" alt="The League and messages page has separate lists for Leagues and Rulebooks. Each list has a server default and choices for both teams."></figure>
+<figure class="shot"><img src="/docs/img/admin-settings-teams-desktop.webp" alt="League and rinks shows the server default and separate choices for the Ice Owls and Barn Owls."></figure>
 <figure class="shot phone"><img src="/docs/img/admin-settings-teams-phone.webp" alt="Change sets the default league. Edit opens the league choice for Ice Owls or Barn Owls. Rulebooks are below."></figure>
 </div>
 <ol class="steps">
@@ -90,16 +93,18 @@ order: 6
 <h2>Rulebooks</h2>
 <p>Choosing a league leaves rulebook checks unchanged. On a new server every book starts off. Players can still read published references.</p>
 <ol class="steps">
-<li>As an administrator, open <strong>League and messages</strong>. Under <strong>Rulebooks</strong>, choose <strong>Enable</strong> beside each book your teams can use.</li>
+<li>As an administrator, open <strong>Teams</strong>, then <strong>Rulebooks</strong>. Choose <strong>Enable</strong> beside each book your teams can use.</li>
 <li>Choose <strong>Change</strong> beside <strong>Server default</strong>. Check the books that apply and choose <strong>Save</strong>.</li>
 <li>Managers and administrators can choose <strong>Change</strong> beside a team. Use <strong>Server default</strong>, check enabled books or choose <strong>None</strong>. If a league book inherits national rules, the league book is marked <strong>Governing</strong> when both are selected.</li>
 </ol>
 <p>The first team choice covers earlier games. Later changes apply from that day in the server’s time zone. Open suspensions can be recalculated under the rules for the game date. Closed suspensions keep their terms.</p>
 <p>If <strong>Disable</strong> is unavailable, remove the book from the server default and every team under <strong>Used by</strong> first.</p>
+<figure class="shot phone"><img src="/docs/img/admin-settings-rulebooks-phone.webp" alt="Rulebooks shows which teams use each book. Change the default or pick a different book for a team."></figure>
 
 <h2>Team defaults</h2>
-<p id="settings" tabindex="-1">In <strong>League and messages</strong>, an administrator can set <strong>League</strong> where the source supports it. Choose <strong>Off</strong>, <strong>Schedule only</strong> or the default <strong>Schedule, rosters and results</strong>.</p>
-<p>Managers and administrators can set the following defaults.</p>
+<p id="settings" tabindex="-1">In <strong>League and rinks</strong>, an administrator can set <strong>League</strong> where the source supports it. Choose <strong>Off</strong>, <strong>Schedule only</strong> or the default <strong>Schedule, rosters and results</strong>.</p>
+<p>Open <strong>Teams</strong>, then <strong>Team defaults</strong>. Managers and administrators can change the following settings.</p>
+<figure class="shot"><img src="/docs/img/admin-settings-defaults-desktop.webp" alt="Team defaults for skater and goalie limits, season rollover and duties."></figure>
 <ul>
 <li>Leave <strong>Skater maximum</strong> and <strong>Goalie maximum</strong> blank for no cap, or set 1 to 40 skaters and 1 to 4 goalies.</li>
 <li>Choose <strong>Duties</strong> from Beer, Pucks, Water, Snacks, Laundry and Scorekeeper.</li>
@@ -108,8 +113,12 @@ order: 6
 </ul>
 
 <h2>Sharpening</h2>
-<p>Administrators set the booking, post and ring defaults. A Sharpener can also change <strong>Post</strong>. With that role alone, the Sessions channel and time zone are read-only.</p>
-<figure class="shot"><img src="/docs/img/admin-settings-sharpening-desktop.webp" alt="The Sharpening form shows five-minute slots, a maximum of 20, a three-day post lead, four passes per blade and the equipment source."></figure>
+<p>Open <strong>Sharpening</strong> and choose <strong>Bookings</strong> for slot length, limits and closing times. Choose <strong>Session posts</strong> to set how early a session is announced. Administrators can change both pages. A Sharpener can change <strong>Post</strong>. With that role alone, the Sessions channel and time zone are read-only.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-settings-sharpening-desktop.webp" alt="Bookings with five-minute slots, a maximum of 20 and booking and cancellation open until the start."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-settings-posts-phone.webp" alt="A new session post goes out three days in advance. Post service panel is a separate action."></figure>
+</div>
+<figure class="shot phone"><img src="/docs/img/admin-settings-sharpening-phone.webp" alt="Bookings shows slot length and closing times in minutes. Every member can create sessions is unchecked."></figure>
 <table>
 <caption>Defaults for new sharpening sessions and rings</caption>
 <thead><tr><th>Setting</th><th>Range</th><th>Default</th></tr></thead>
@@ -126,6 +135,8 @@ order: 6
 </table>
 
 <h3>Share equipment</h3>
+<p>Open <strong>Sharpening</strong>, then <strong>Equipment</strong>. Set the usual passes per blade and the warning level for ring life.</p>
+<figure class="shot"><img src="/docs/img/admin-settings-equipment-desktop.webp" alt="Equipment uses four passes per blade, a warning at 20 percent and the club’s own rings."></figure>
 <p>Under <strong>Equipment pool</strong>, choose <strong>Source</strong>, select the server whose equipment you use and choose <strong>Save</strong>. You need Administrator or Manage Server in both servers.</p>
 <div class="warn"><p>Switching back to <strong>Own equipment</strong> is permanent. After <strong>Save</strong>, choose <strong>Leave permanently</strong> only if this server will always use its own equipment.</p></div>
 
@@ -142,7 +153,7 @@ order: 6
 </table>
 
 <h2>Ice times</h2>
-<p>Administrators choose the area, rinks, channels and weekly posting time under <a href="/docs/admin/ice-times">Ice times</a>.</p>
+<p>Administrators choose <strong>Area and rinks</strong> and schedule <strong>Weekly posts</strong> under <a href="/docs/admin/ice-times">Ice times</a>.</p>
 
 <h2 id="refusals">If a change won’t save</h2>
 <p>If someone saved first, review the new values and make your change again. For <strong>Choose from the list</strong>, select an existing option. If you see a role requirement, check which Discord role you hold on this server and who can edit that section.</p>

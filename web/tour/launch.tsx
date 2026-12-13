@@ -12,7 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { MODULE_NAMES, TOUR_COPY } from "../../src/copy";
-import { MODULE_IDS, moduleOn } from "../../src/core/module-registry";
+import type { ModuleId } from "../../src/core/module-registry";
 import {
   DEMO_TOUR,
   mergeProgress,
@@ -27,13 +27,7 @@ import {
   type TourStatus,
   toursFor,
 } from "../../src/core/tours";
-import {
-  dashboardQuery,
-  get,
-  post,
-  settingsQuery,
-  workspaceKey,
-} from "../client";
+import { get, post, workspaceKey } from "../client";
 import { Button, toast } from "../ui";
 import { TourContext } from "./context";
 
@@ -78,6 +72,7 @@ const demoOn = () => {
  */
 export function TourProvider({
   guild,
+  enabledModules,
   reach,
   open,
   administrator = false,
@@ -88,6 +83,8 @@ export function TourProvider({
   children,
 }: {
   guild: string;
+  /** The same verified modules that gate the staff pages. */
+  enabledModules: readonly ModuleId[];
   /** The app the tours belong to; the dashboard's when absent. */
   surface?: "gameday";
   administrator?: boolean;
@@ -117,10 +114,6 @@ export function TourProvider({
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
-  const modules = useQuery({
-    ...dashboardQuery(guild),
-    enabled: !!running && !surface && operator,
-  });
   const progress = tours.data?.progress;
   const mine = useMemo(
     () =>
@@ -137,13 +130,6 @@ export function TourProvider({
   // has nothing to point at, and the tour waits for one.
   const first = surface ? mine[0]?.steps[0] : undefined;
   const ready = useAnchorShown(first?.anchor);
-  // The page's Tour button comes from what the workspace already read, so it is there at first
-  // paint and does not wait for the tours read.
-  const settings = useQuery({
-    ...settingsQuery(guild),
-    retry: false,
-    enabled: !surface,
-  });
   const ranks = new Set<TourRank>();
   if (administrator) ranks.add("administrator");
   if (manager) ranks.add("manager");
@@ -157,11 +143,7 @@ export function TourProvider({
       : toursFor(
           TOURS.filter((tour) => !tour.surface),
           {
-            modules: new Set(
-              MODULE_IDS.filter(
-                (id) => settings.data && moduleOn(settings.data, id),
-              ),
-            ),
+            modules: new Set(enabledModules),
             ranks,
           },
         );
@@ -251,11 +233,8 @@ export function TourProvider({
   const start = here
     ? { tour: here, running: !!running, start: () => begin(here, 0) }
     : null;
-  const activeModules = operator ? modules.data : settings.data;
   const ending =
-    !!running &&
-    !!activeModules &&
-    !moduleOn(activeModules, running.tour.module);
+    !!running && !surface && !enabledModules.includes(running.tour.module);
   useEffect(() => {
     // Unmounting the engine ends the tour quietly.
     if (ending) setRunning(null);

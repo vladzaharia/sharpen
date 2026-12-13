@@ -124,12 +124,14 @@ export function RuleLibrary<T extends Rule>({
   expanded = false,
   entryClassName,
   renderAction,
+  bookNote,
 }: {
   groups: readonly RuleGroup[];
   entries: readonly T[];
   expanded?: boolean;
   entryClassName?: string;
   renderAction?: (entry: T) => ReactNode;
+  bookNote?: (book: RuleGroup) => ReactNode;
 }) {
   return (
     <div className="rule-library">
@@ -143,10 +145,21 @@ export function RuleLibrary<T extends Rule>({
             <h2>{single ? <BookLink book={single} /> : federation}</h2>
             {books.map(({ book, topics }) => (
               <section className="rule-book" key={book.id}>
-                {!single && (
-                  <h3>
-                    <BookLink book={book} />
-                  </h3>
+                {bookNote ? (
+                  <div className="rule-heading">
+                    {!single && (
+                      <h3>
+                        <BookLink book={book} />
+                      </h3>
+                    )}
+                    {bookNote(book)}
+                  </div>
+                ) : (
+                  !single && (
+                    <h3>
+                      <BookLink book={book} />
+                    </h3>
+                  )
                 )}
                 {topics.map(({ topic, entries: rows }, index) => (
                   <details

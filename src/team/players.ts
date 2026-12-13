@@ -6,6 +6,7 @@ const DECLINED = "declined:player-league";
 
 import { NO_LEAGUE_TO_LINK, playerAdded, playerRemoved } from "../copy";
 import { InputError } from "../errors";
+import { sha256Hex } from "../sha256";
 import { leagueLinkConfirmed, suspensionShownTo } from "./discipline";
 import { openWarningPeople } from "./discipline-record";
 import type { Who } from "./games";
@@ -270,7 +271,7 @@ export function playersView(
   const linkedTeams = new Set(roster.map((row) => row.team_id));
   for (const row of sql
     .exec<{ team_id: string }>(
-      "SELECT DISTINCT team_id FROM team_league_links WHERE conflict IS NULL",
+      "SELECT DISTINCT team_id FROM available_league_links WHERE conflict IS NULL",
     )
     .toArray())
     linkedTeams.add(row.team_id);
@@ -645,6 +646,10 @@ export function playersView(
     players: shown,
     teams: visibleTeams,
     manager: who.access.manager,
+    // A filtered list can still have a server-wide action. Its exact scope and evidence travel together.
+    ...(who.access.manager
+      ? { matchReview: reviewMatches(strong, visibleTeams) }
+      : {}),
     // Managers only: the accounts Link account can merge into a player who has none.
     accounts: who.access.manager
       ? people
@@ -659,6 +664,15 @@ export function playersView(
             name: p.name || p.member || "",
             number: p.number,
             team: teamText(p),
+            // Preserve the exact references, even for players with the same name.
+            leagueLinkRefs: Object.fromEntries(
+              links
+                .filter((l) => l.person_id === p.id)
+                .map((l) => [
+                  `${l.provider}:${l.league_ref}`,
+                  playerTarget(l.provider, l.league_ref, l.player_ref),
+                ]),
+            ),
             // The league player the account is linked to in each league, which Link account would replace.
             leagueLinks: Object.fromEntries(
               links
@@ -695,9 +709,45 @@ function strongMatches(rows: PlayerRow[]) {
     row.personId &&
     row.suggestions.length === 1 &&
     row.suggestions[0]?.strong
-      ? [{ personId: row.personId, ...row.suggestions[0] }]
+      ? [
+          {
+            personId: row.personId,
+            personName: row.name || row.discord?.name || "Player",
+            personNumber: row.number,
+            account: row.discord?.id ?? null,
+            ...row.suggestions[0],
+          },
+        ]
       : [],
   );
+}
+
+/** A short revision keeps large server-wide reviews out of the write body.
+ * A name, number, team or piece of evidence changing invalidates the review too. */
+function reviewMatches(
+  strong: ReturnType<typeof strongMatches>,
+  teams: TeamRef[],
+) {
+  const matches = strong
+    .map((s) => ({
+      personId: s.personId,
+      name: s.personName,
+      number: s.personNumber,
+      account: s.account,
+      targetRef: s.ref,
+      targetName: s.name,
+      targetNumber: s.number,
+      teamId: s.teamId,
+      teamName: teams.find((team) => team.id === s.teamId)?.name ?? null,
+      leagueTeam: s.leagueTeam,
+      evidence: s.evidence,
+      claim: s.claim,
+    }))
+    .sort((a, b) => a.personId.localeCompare(b.personId, "en"));
+  return {
+    matches,
+    revision: sha256Hex(new TextEncoder().encode(JSON.stringify(matches))),
+  };
 }
 
 /** The roster teams of a league player, for who may link it. */
@@ -784,7 +834,34 @@ const PLAYER_ACTIONS = [
 export const isPlayerAction = (action: string) =>
   (PLAYER_ACTIONS as readonly string[]).includes(action);
 
-type Item = { personId: string; targetRef?: string };
+type Item = {
+  personId: string;
+  targetRef?: string;
+  expectedSuggestions?: unknown;
+};
+const stale = () =>
+  new InputError("These matches changed. Review them again.", "matches");
+/** An empty review is significant. A new candidate may have claimed the
+ * player after the manager opened the sheet. Legacy actions omit this field. */
+function checkCandidates(sql: Sql, target: string, review: unknown) {
+  if (!Array.isArray(review) || !review.every((id) => typeof id === "string"))
+    throw stale();
+  const current = sql
+    .exec<{ subject_id: string }>(
+      "SELECT subject_id FROM link_suggestions WHERE kind = 'player-league' AND target_ref = ? AND dismissed_at IS NULL",
+      target,
+    )
+    .toArray()
+    .map((item) => item.subject_id)
+    .sort();
+  const expected = [...review].sort();
+  if (
+    current.length !== expected.length ||
+    current.some((id, index) => id !== expected[index])
+  )
+    throw stale();
+}
+
 function items(payload: Record<string, unknown>): Item[] {
   const raw = Array.isArray(payload.items) ? payload.items : [];
   if (!raw.length || raw.length > 200) throw new InputError("Choose a player.");
@@ -794,6 +871,7 @@ function items(payload: Record<string, unknown>): Item[] {
       throw new InputError("Choose a player.");
     return {
       personId: value.personId,
+      expectedSuggestions: value.expectedSuggestions,
       ...(typeof value.targetRef === "string"
         ? { targetRef: value.targetRef }
         : {}),
@@ -810,6 +888,28 @@ const openSuggestions = (sql: Sql, personId: string) =>
     .toArray()
     .map((row) => row.target_ref);
 
+/** Without a named target, bulk actions must still address exactly the suggestions on screen. */
+function checkedItems(sql: Sql, who: Who, payload: Record<string, unknown>) {
+  const chosen = items(payload);
+  for (const { personId, expectedSuggestions } of chosen) {
+    if (expectedSuggestions === undefined) continue;
+    if (
+      !who.access.manager ||
+      !Array.isArray(expectedSuggestions) ||
+      !expectedSuggestions.every((target) => typeof target === "string")
+    )
+      throw stale();
+    const current = openSuggestions(sql, personId).sort();
+    const reviewed = [...expectedSuggestions].sort();
+    if (
+      current.length !== reviewed.length ||
+      current.some((ref, index) => ref !== reviewed[index])
+    )
+      throw stale();
+  }
+  return chosen;
+}
+
 /** The open claims on a league player other than `except`'s, with the outcome they will get. */
 const claimOutcomes = (
   sql: Sql,
@@ -824,11 +924,16 @@ const claimOutcomes = (
 const counted = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
-export type PlayerContext = { sql: Sql; who: Who; now: number };
+export type PlayerContext = {
+  sql: Sql;
+  who: Who;
+  now: number;
+  rosterTeams?: ReadonlySet<string>;
+};
 
 /** The Players page writes (design 11.6, API table): link, dismiss, unlink, ignore, add, Confirm N, season link. */
 export function applyPlayerAction(
-  { sql, who, now }: PlayerContext,
+  { sql, who, now, rosterTeams }: PlayerContext,
   payload: Record<string, unknown>,
 ): Record<string, unknown> {
   const action = String(payload.action);
@@ -943,6 +1048,10 @@ export function applyPlayerAction(
         .toArray().length
     )
       throw new InputError("A manager has to resolve this.");
+    if (payload.expectedCandidates !== undefined) {
+      manager();
+      checkCandidates(sql, target, payload.expectedCandidates);
+    }
     const row = currentRoster(sql).find(
       (r) => playerTarget(r.provider, r.league_ref, r.player_ref) === target,
     );
@@ -960,7 +1069,7 @@ export function applyPlayerAction(
   if (action === "player-dismiss") {
     let dismissed = 0;
     const outcomes: ClaimOutcome[] = [];
-    for (const item of items(payload)) {
+    for (const item of checkedItems(sql, who, payload)) {
       const targets = item.targetRef
         ? [item.targetRef]
         : openSuggestions(sql, item.personId);
@@ -997,24 +1106,45 @@ export function applyPlayerAction(
     return { dismissed, claimOutcomes: outcomes };
   }
   if (action === "player-link" || action === "player-confirm-strong") {
-    const wanted: Item[] =
-      action === "player-link"
-        ? items(payload)
-        : (playersView(sql, who)?.players ?? [])
-            .filter(
-              (row) =>
-                row.status === "review" &&
-                row.personId &&
-                row.suggestions.length === 1 &&
-                row.suggestions[0]?.strong,
-            )
-            .map((row) => ({
-              personId: row.personId as string,
-              targetRef: row.suggestions[0]?.ref,
-            }));
+    let wanted: Item[];
+    if (action === "player-link") wanted = checkedItems(sql, who, payload);
+    else if (payload.expectedMatches !== undefined) {
+      manager();
+      const review = playersView(
+        sql,
+        who,
+        {},
+        undefined,
+        rosterTeams,
+      )?.matchReview;
+      if (
+        !review ||
+        review.revision !== payload.expectedMatches ||
+        !review.matches.length
+      )
+        throw stale();
+      wanted = review.matches.map(({ personId, targetRef }) => ({
+        personId,
+        targetRef,
+      }));
+    } else {
+      // The legacy command still uses the caller's own eligible suggestions.
+      wanted = strongMatches(playersView(sql, who)?.players ?? []).map(
+        ({ personId, ref }) => ({ personId, targetRef: ref }),
+      );
+    }
     // Move link: the league player's holder is unlinked first, in the same transaction.
     const move = payload.move === true;
     if (move) manager("Only a manager can move a link.");
+    if (
+      payload.expectedLink !== undefined ||
+      payload.expectedCandidates !== undefined
+    ) {
+      manager();
+      if (wanted.length !== 1 || !wanted[0]?.targetRef) throw stale();
+      if (payload.expectedCandidates !== undefined)
+        checkCandidates(sql, wanted[0].targetRef, payload.expectedCandidates);
+    }
     let confirmed = 0;
     let missing = 0;
     let conflicts = 0;
@@ -1058,6 +1188,27 @@ export function applyPlayerAction(
           ref.league,
         )
         .toArray()[0]?.player_ref;
+      if (payload.expectedLink !== undefined) {
+        const expected = payload.expectedLink as {
+          holderId?: unknown;
+          previous?: unknown;
+          accountId?: unknown;
+        } | null;
+        const account = sql
+          .exec<{ discord_id: string }>(
+            "SELECT discord_id FROM profiles WHERE person_id = ?",
+            item.personId,
+          )
+          .toArray()[0]?.discord_id;
+        if (
+          !expected ||
+          expected.holderId !== (holder ?? null) ||
+          expected.previous !==
+            (own ? playerTarget(ref.provider, ref.league, own) : null) ||
+          expected.accountId !== (account ?? null)
+        )
+          throw stale();
+      }
       // Without a named target, a suggestion someone else also has is a conflict a person settles.
       const contested =
         !item.targetRef &&
@@ -1184,7 +1335,7 @@ export function seasonLink(
   const latest = sql
     .exec<{ ref: string }>(
       `SELECT provider || ':' || league_ref || ':' || season_ref || ':' || league_team_ref AS ref
-       FROM team_league_links WHERE team_id = ? ORDER BY confirmed_at DESC LIMIT 1`,
+       FROM available_league_links WHERE team_id = ? ORDER BY confirmed_at DESC LIMIT 1`,
       teamId,
     )
     .toArray()[0]?.ref;

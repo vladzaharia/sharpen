@@ -4,7 +4,13 @@ import { localDate as leagueDate } from "../../local-time";
 import { warningFetches } from "../penalties";
 import { seasonStarted } from "../posts";
 import { rinkCovers } from "../rink/provenance";
-import { ACTIVE_FROM, type ActiveLink, activeWhere, teamZone } from "./active";
+import {
+  ACTIVE_FROM,
+  type ActiveLink,
+  activeWhere,
+  seasonRemoved,
+  teamZone,
+} from "./active";
 import type { LeagueSheetRecord } from "./provider";
 import {
   type GameRef,
@@ -317,9 +323,13 @@ export function planLink(
   // The next season: from 14 days before the last game, each Monday at 06:00, then monthly 8 weeks after it (5.5).
   const seasons = source.seasons;
   const probes = Array.from({ length: seasons?.probes ?? 0 }, (_, i) =>
-    resolve({ kind: "season", link: sl, probe: i + 1 }).filter(
-      (job) => job.allowed,
-    ),
+    resolve({ kind: "season", link: sl, probe: i + 1 }).filter((job) => {
+      const target = seasons?.target?.(link.season_ref, i + 1);
+      return (
+        job.allowed &&
+        (!target || !seasonRemoved(sql, link.provider, link.league_ref, target))
+      );
+    }),
   ).flat();
   if (seasons && probes.length) {
     const span = sql
@@ -333,7 +343,7 @@ export function planLink(
     // A later season already started, or one this team is in, ends the probing.
     const later = sql
       .exec<{ season_ref: string }>(
-        `SELECT n.season_ref FROM league_seasons n WHERE n.provider = ? AND n.league_ref = ?
+        `SELECT n.season_ref FROM league_seasons n WHERE n.provider = ? AND n.league_ref = ? AND n.removed_at IS NULL
            AND (n.started_at IS NOT NULL OR EXISTS (SELECT 1 FROM league_teams t WHERE t.provider = n.provider AND t.league_ref = n.league_ref AND t.season_ref = n.season_ref AND t.league_team_ref = ?))`,
         link.provider,
         link.league_ref,

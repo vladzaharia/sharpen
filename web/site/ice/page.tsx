@@ -529,23 +529,23 @@ function Office() {
     <Product
       app="dashboard"
       oldId="web"
-      summary="Managers and administrators run the club in a browser. Front Office brings the teams, league schedule, sharpening room and server settings together."
+      summary="Run your club’s Discord server from one place. See which features are on, how many members have registered and which updates need attention."
       facts={[
         [
-          "Connect a schedule",
-          "Add games and practices by hand or connect a supported league. Match roster entries to Discord members. Review the rink, opponent and game time across teams.",
+          "Check the server",
+          "Go from a failed update to its history, or from a count of registered players to their profiles. Find requests and posts that need another try.",
         ],
         [
           "Set each team’s routine",
           "Link the Discord role, choose a game channel and name Captains and Alternates. Decide when cards open, whether to mention the team and when reminders go out.",
         ],
         [
-          "Handle changes",
-          "Check who’s coming, a moved start time or a cancelled game. The shared card reflects changes. If league data stops updating, open Sync history to see what failed.",
+          "Keep schedules current",
+          "Add games by hand or connect a supported league. Review changes before applying them. A new time or cancellation carries through to the team’s Discord card.",
         ],
         [
-          "Schedule a sharpening",
-          "Assign Sharpeners and set up sessions. A dedicated Organizer can have access to Sessions alone. Administrators decide which features the server uses.",
+          "Share the work",
+          "Give Organizers access to scheduling, assign Sharpeners and choose where booking posts go. Turn on just the features your club uses.",
         ],
       ]}
       links={[
