@@ -12,6 +12,7 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  clearToasts,
   Failure,
   Field,
   Form,
@@ -45,6 +46,7 @@ import {
   ReserveLayer,
   type ReserveTarget,
   Row,
+  reservationScope,
   useNow,
   useTabletUp,
   useWrite,
@@ -466,6 +468,17 @@ function Body({ data }: { data: Read<PlayerSharpening> }) {
     { label: "On skates", value: data.current?.label },
   ];
 
+  function openReservation(row: ReserveTarget) {
+    clearToasts(reservationScope(guild, row.sessionId));
+    setTarget(row);
+  }
+
+  function openCancellation(row: SharpeningReservation) {
+    clearToasts(reservationScope(guild, row.sessionId));
+    setRefusal(null);
+    setCancelling(row);
+  }
+
   async function cancel(reservation: SharpeningReservation) {
     const outcome = await write("cancel", "cancel-reservation", {
       sessionId: reservation.sessionId,
@@ -500,11 +513,8 @@ function Body({ data }: { data: Read<PlayerSharpening> }) {
           <NextSlot
             mine={mine}
             timeZone={zone}
-            onChange={setTarget}
-            onCancel={(row) => {
-              setRefusal(null);
-              setCancelling(row);
-            }}
+            onChange={openReservation}
+            onCancel={openCancellation}
           />
         ) : (
           <PlayerEmpty
@@ -526,11 +536,8 @@ function Body({ data }: { data: Read<PlayerSharpening> }) {
             rows={later}
             zone={zone}
             now={now}
-            onChange={setTarget}
-            onCancel={(reservation) => {
-              setRefusal(null);
-              setCancelling(reservation);
-            }}
+            onChange={openReservation}
+            onCancel={openCancellation}
           />
         ) : null}
         {data.registered ? (
@@ -580,7 +587,7 @@ function Body({ data }: { data: Read<PlayerSharpening> }) {
                   now={now}
                   timeZone={zone}
                   registered={data.registered}
-                  onReserve={setTarget}
+                  onReserve={openReservation}
                 />
               ))}
             </ul>
