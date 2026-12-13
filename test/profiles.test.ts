@@ -11,6 +11,11 @@ import { profileMessage } from "../src/discord-profiles";
 import { jerseyEmoji } from "../src/emojis";
 import { newLabelCode, type Profile, validCode } from "../src/profiles";
 import {
+  TEAM_EDIT_CHANGED,
+  TEAM_EDIT_REMOVED,
+  teamSnapshot,
+} from "../src/team-edit";
+import {
   action,
   admin,
   creation,
@@ -185,6 +190,96 @@ describe("profiles and team registration", () => {
     await expect(
       mutation({ action: "team-save", name: "ice owls" }),
     ).rejects.toThrow("already assigned");
+  });
+  it("refuses competing team edits and never recreates a team deleted during an edit", async () => {
+    const initial = await mutation({ action: "team-save", name: "Ice Owls" });
+    const id = initial.teamId;
+    if (!id) throw new Error("Expected a saved team");
+    const read = async () => {
+      const row = (await workshop().teams(admin)).find(
+        (team) => team.id === id,
+      );
+      const state = await workshop().logoState(admin, id);
+      if (!row || !state) throw new Error("Missing team");
+      return teamSnapshot(row, state);
+    };
+    const expectedTeam = await read();
+    const open = (name: string) => ({
+      action: "team-save",
+      id,
+      name,
+      expectedTeam,
+      requestId: crypto.randomUUID(),
+    });
+    const editors = [open("North Shore"), open("Fog Hawks")];
+    // Both editors saw the same values. Only the first transaction can win.
+    const results = await Promise.all(
+      editors.map((editor) => workshop().submitProfile(admin, editor)),
+    );
+    const accepted = results.findIndex((result) => "result" in result);
+    expect(accepted).toBeGreaterThan(-1);
+    expect(results[1 - accepted]).toEqual({ error: TEAM_EDIT_CHANGED });
+    const winner = editors[accepted];
+    if (!winner) throw new Error("Missing saved edit");
+    await evictDurableObject(workshop());
+    expect(await workshop().submitProfile(admin, winner)).toEqual(
+      results[accepted],
+    );
+    const latest = await read();
+    expect(latest.name).toBe(winner.name);
+    await mutation({ ...open("Renamed"), expectedTeam: latest });
+    const after = await read();
+    expect(after.name).toBe("Renamed");
+    await mutation({ action: "team-delete", id });
+    await evictDurableObject(workshop());
+    await expect(
+      mutation({ ...open("Outdated"), expectedTeam: after }),
+    ).rejects.toThrow(TEAM_EDIT_REMOVED);
+    expect((await workshop().teams(admin)).some((t) => t.id === id)).toBe(
+      false,
+    );
+  });
+  it("checks every field an editor can replace and keeps omitted legacy baselines valid", async () => {
+    const id = crypto.randomUUID();
+    const legacy = {
+      action: "team-save",
+      id,
+      name: "West",
+      labelColor: "#123456",
+      logoEmojiId: nextId(),
+      logoEmojiName: "west",
+    };
+    await mutation(legacy);
+    const team = (await workshop().teams(admin)).find((row) => row.id === id);
+    const state = await workshop().logoState(admin, id);
+    if (!team || !state) throw new Error("Missing team");
+    const base = teamSnapshot(team, state);
+    for (const expectedTeam of [
+      null,
+      [],
+      {},
+      "stale",
+      { ...base, id: crypto.randomUUID() },
+      { ...base, name: "East" },
+      { ...base, labelColor: "#654321" },
+      { ...base, logoEmojiId: nextId() },
+      { ...base, logoEmojiName: "east" },
+      { ...base, source: base.source === "upload" ? "league" : "upload" },
+      { ...base, upload: "a".repeat(64) },
+      { ...base, upload: undefined },
+    ]) {
+      await expect(
+        mutation({ ...legacy, name: "Changed", expectedTeam }),
+      ).rejects.toThrow(TEAM_EDIT_CHANGED);
+    }
+    expect(
+      (await workshop().teams(admin)).find((row) => row.id === id),
+    ).toEqual(team);
+    expect(await workshop().logoState(admin, id)).toEqual(state);
+    await mutation({ ...legacy, name: "Updated" });
+    expect(
+      (await workshop().teams(admin)).find((row) => row.id === id)?.name,
+    ).toBe("Updated");
   });
   it("syncs every human, excludes bots, preserves registration, and resumes after eviction", async () => {
     await register();
