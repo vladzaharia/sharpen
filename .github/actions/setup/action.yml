@@ -1,8 +1,11 @@
 name: Setup
-description: Node from .nvmrc, cached npm install, and optionally Chromium for browser checks.
+description: Node from .nvmrc, cached npm install, and optional browsers for Playwright.
 inputs:
   playwright:
     description: Install Chromium and its system dependencies.
+    default: "false"
+  firefox:
+    description: Include Firefox in the Playwright installation.
     default: "false"
 runs:
   using: composite
@@ -22,9 +25,9 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+        key: playwright-${{ inputs.firefox == 'true' && 'with-firefox-' || '' }}${{ runner.os }}-${{ steps.playwright.outputs.version }}
     - if: inputs.playwright == 'true' && steps.browsers.outputs.cache-hit != 'true'
-      run: npx playwright install chromium
+      run: npx playwright install chromium ${{ inputs.firefox == 'true' && 'firefox' || '' }}
       shell: bash
     # The runner image already carries what Chromium needs, so system packages are installed only when
     # it cannot start. That keeps a package mirror that fails to answer out of every browser job.
@@ -44,4 +47,10 @@ runs:
         done
         echo "::error::Chromium cannot start and its system packages could not be installed."
         exit 1
+      shell: bash
+    - if: inputs.playwright == 'true' && inputs.firefox == 'true'
+      run: |
+        if ! node -e 'import("playwright").then(async ({ firefox }) => { const b = await firefox.launch(); await b.close(); })'; then
+          npx playwright install-deps firefox
+        fi
       shell: bash

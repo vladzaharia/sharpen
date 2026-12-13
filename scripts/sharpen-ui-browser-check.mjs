@@ -489,10 +489,12 @@ try {
       await page.locator("#code-game-reply").waitFor();
       await checkSourceLinks(page);
     } else {
-      if (screenshots && engine === chromium) {
+      // WebKit injects an inline stylesheet during capture, which violates the Guide CSP.
+      if (screenshots && engine !== webkit) {
         await mkdir(screenshots, { recursive: true });
+        const suffix = engine === chromium ? "" : `-${engine.name()}`;
         await page.screenshot({
-          path: join(screenshots, `sharpen-ui-${width}.png`),
+          path: join(screenshots, `sharpen-ui${suffix}-${width}.png`),
           fullPage: true,
         });
       }
