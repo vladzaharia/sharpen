@@ -1,4 +1,5 @@
 import { type ChangeEvent, useState } from "react";
+import { DateField } from "../../../packages/ui/src";
 import { gameDateTime } from "../../../src/core/game-clock";
 import { parseLocalTime } from "../../../src/local-time";
 import {
@@ -7,16 +8,7 @@ import {
 } from "../../../src/session-state";
 import type { Dashboard } from "../../client";
 import { zoneLabel } from "../../team/format";
-import {
-  Button,
-  Field,
-  Form,
-  Modal,
-  Notice,
-  Options,
-  TextField,
-  when,
-} from "../../ui";
+import { Button, Field, Form, Modal, Notice, Options, when } from "../../ui";
 import type { Session } from "./session-status";
 
 function fields(session: Session, zone: string) {
@@ -70,15 +62,17 @@ export function EditSession({
   );
   const issue = invalid || (!edited && !changed && error?.message);
 
+  function update(name: keyof typeof draft, value: string) {
+    setDraft((old) => ({ ...old, [name]: value }));
+    setInvalid("");
+    setEdited(true);
+  }
   function control(name: keyof typeof draft) {
     return {
       name,
       value: draft[name],
-      onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-        setDraft({ ...draft, [name]: event.currentTarget.value });
-        setInvalid("");
-        setEdited(true);
-      },
+      onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+        update(name, event.currentTarget.value),
     };
   }
   function review() {
@@ -173,17 +167,22 @@ export function EditSession({
             required
           />
         </Field>
-        <TextField
+        <DateField
           label="Date"
-          {...control("date")}
-          type="date"
+          name="date"
+          value={draft.date}
+          onValueChange={(date) => update("date", date)}
           disabled={busy}
           required
         />
-        <TextField
+        <DateField
           label={`Time (${zoneLabel(zone, draft.date || undefined)})`}
-          {...control("time")}
+          name="time"
+          value={draft.time}
+          onValueChange={(time) => update("time", time)}
           type="time"
+          date={draft.date}
+          timeZone={zone}
           disabled={busy}
           required
         />

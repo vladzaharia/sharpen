@@ -7,19 +7,28 @@ import { articlePath, resources } from "../packages/ui/llms.mjs";
 import { publicUrl } from "../src/hosts.ts";
 import { articles, names } from "../web/docs/development/catalog.ts";
 import { check as actions } from "./sharpen-ui/actions.mjs";
+import { check as charts } from "./sharpen-ui/charts.mjs";
 import { check as color } from "./sharpen-ui/color.mjs";
+import { check as conversation } from "./sharpen-ui/conversation.mjs";
 import { check as data } from "./sharpen-ui/data.mjs";
 import { check as dates } from "./sharpen-ui/dates.mjs";
 import { check as display } from "./sharpen-ui/display.mjs";
+import { check as editor } from "./sharpen-ui/editor.mjs";
 import { check as fields } from "./sharpen-ui/fields.mjs";
+import { check as files } from "./sharpen-ui/files.mjs";
 import { check as hockey } from "./sharpen-ui/hockey.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
+import { check as maps } from "./sharpen-ui/maps.mjs";
+import { check as media } from "./sharpen-ui/media.mjs";
 import { check as navigation } from "./sharpen-ui/navigation.mjs";
 import { check as overlays } from "./sharpen-ui/overlays.mjs";
 import { check as selection } from "./sharpen-ui/selection.mjs";
 import { button, checkLayout, focused } from "./sharpen-ui/shared.mjs";
 import { check as status } from "./sharpen-ui/status.mjs";
+import { check as structure } from "./sharpen-ui/structure.mjs";
+import { check as transitions } from "./sharpen-ui/transitions.mjs";
 import { check as typography } from "./sharpen-ui/typography.mjs";
+import { check as utilities } from "./sharpen-ui/utilities.mjs";
 
 const checks = {
   inputs,
@@ -34,6 +43,15 @@ const checks = {
   typography,
   status,
   data,
+  structure,
+  charts,
+  media,
+  maps,
+  files,
+  editor,
+  conversation,
+  transitions,
+  utilities,
   hockey,
 };
 const requested = new Set(process.argv.slice(2));
@@ -233,6 +251,21 @@ async function checkDirectory(page) {
   const input = directory.getByRole("searchbox", { name: "Find a component" });
   const links = directory.locator("li a:visible");
   const total = await links.count();
+  for (const [term, expected] of [
+    ["drawer", ["Sheet"]],
+    ["o-t-p", ["CodeInput"]],
+    ["shot   clock", ["SegmentScore", "SegmentTime"]],
+    ["tree table", ["TreeGrid"]],
+    ["speed dial", ["FloatingActions"]],
+    ["file picker", ["FileInput"]],
+    ["bar chart", ["Chart"]],
+  ]) {
+    await input.fill(term);
+    assert.deepEqual(await links.allTextContents(), expected, term);
+  }
+  await input.fill("shot clock");
+  await input.press("Enter");
+  await focused(page, input);
   await input.fill("jeRsey  disc");
   assert.deepEqual(await links.allTextContents(), ["JerseyDisc"]);
   assert.equal(await directory.locator("output").textContent(), "1 component");
@@ -251,6 +284,12 @@ async function checkDirectory(page) {
   await page.locator("#inputs:target").waitFor();
   assert.equal(await input.inputValue(), "");
   assert.equal(await links.count(), total);
+  await input.fill("file picker");
+  await input.press("Enter");
+  await page.waitForURL(url(`${articlePath("files")}#FileInput`).href);
+  await page.locator("#FileInput:target").waitFor();
+  await page.goto(guide.href);
+  await button(page, "Copy package.json").waitFor();
 }
 
 async function checkSourceLinks(page, scripts) {
@@ -269,6 +308,56 @@ async function checkSourceLinks(page, scripts) {
   await page.waitForURL(url(`${articlePath("inputs")}#SelectField`).href);
   await page.locator("#SelectField").waitFor();
 }
+// Let the reader reach the static article before React can measure its grids.
+async function checkBookmark(page) {
+  const bundle = /\/assets\/sharpen-ui-[a-f0-9]+\.js$/;
+  const held = Promise.withResolvers();
+  await page.route(bundle, async (route) => {
+    await held.promise;
+    await route.fallback();
+  });
+  const heading = page.locator("#sharpen-queue");
+  try {
+    await page.goto(url(`${articlePath("structure")}#sharpen-queue`).href, {
+      waitUntil: "commit",
+    });
+    await heading.evaluate((node) => {
+      document.documentElement.style.overflowAnchor = "none";
+      node.scrollIntoView();
+    });
+  } finally {
+    held.resolve();
+  }
+  await page.waitForLoadState("load");
+  await page.unroute(bundle);
+  await page.locator("#ui-examples fieldset:enabled").first().waitFor();
+  const visible = () =>
+    heading.evaluate(async (node) => {
+      await document.fonts.ready;
+      await new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+      const edge = document
+        .querySelector(".top")
+        .getBoundingClientRect().bottom;
+      const { top } = node.getBoundingClientRect();
+      return top >= edge && top < innerHeight;
+    });
+  assert(await visible(), "The grid above the bookmark changed height");
+  // A second reflow can arrive independently of hydration, as with web fonts.
+  const grid = page.locator("#bench-picks + nav + fieldset");
+  await grid.evaluate((node) => {
+    node.hidden = true;
+  });
+  assert(await visible(), "The bookmark moved behind the header");
+  await page.keyboard.press("Home");
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await grid.evaluate((node) => {
+    node.hidden = false;
+  });
+  assert(!(await visible()), "Resizing pulled the reader back to the bookmark");
+}
+
 const browser = await engine.launch();
 try {
   for (const [width, height, scale, scripts, reduced] of [
@@ -312,6 +401,12 @@ try {
         },
       });
     });
+    if (
+      scripts &&
+      width === 390 &&
+      selected.some(({ key }) => key === "structure")
+    )
+      await checkBookmark(page);
     for (const article of selected) {
       const { key } = article;
       const response = await page.goto(url(articlePath(key)).href);
@@ -326,6 +421,11 @@ try {
       }
       await checkLayout(page, scripts);
       await checkFields(page);
+      assert.equal(
+        await page.locator(".kit-names:not(:has(a))").count(),
+        0,
+        "An API list needs links",
+      );
       if (width === 1440) await checkHeaderClearance(page);
       if (!scripts) {
         await checkReference(page, response, article);
@@ -381,6 +481,12 @@ try {
       width === 820 &&
       (!requested.size || requested.has("setup"))
     ) {
+      await page.goto(url(`${articlePath("overlays")}#period-tools`).href);
+      await page.locator("#ui-examples fieldset:enabled").first().waitFor();
+      await button(page, "Update game").waitFor();
+      await page
+        .locator('.toc a[href="#period-tools"][aria-current]')
+        .waitFor({ state: "attached" });
       // Old bookmarks should resolve before the directory hydrates. Keep
       // the query and do not interpret inherited object keys as routes.
       await page.goto(`${guide.href}?view=api#source-game-reply`, {

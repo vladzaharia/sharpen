@@ -1,0 +1,211 @@
+@layer components {
+  .ui-file-input,
+  .ui-signature,
+  .ui-upload-list,
+  .ui-sort-list,
+  .ui-upload-list > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    gap: var(--space-sm);
+    padding: 0;
+    margin: 0;
+    border: none;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-file-trigger {
+    position: relative;
+    justify-self: start;
+  }
+  .ui-file-trigger[data-drop] {
+    inline-size: 100%;
+    min-block-size: calc(var(--control-height) * 1.8);
+    background: var(--surface);
+    border: 2px dashed var(--line);
+  }
+  .ui-file-trigger[data-drop]:hover,
+  .ui-file-trigger[data-drag] {
+    border-color: var(--accent);
+  }
+  .ui-file-trigger[data-drag] {
+    background: var(--well);
+  }
+  .ui-file-trigger:has(input[aria-invalid="true"]) {
+    border-color: var(--danger);
+  }
+  .ui-file-trigger:has(input:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .ui-file-trigger > input[type="file"] {
+    min-block-size: 0;
+    padding: 0;
+    line-height: 1;
+    font-size: 1px;
+    border: 0;
+    overflow: hidden;
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .ui-file-trigger > input[type="file"]::file-selector-button {
+    display: none;
+  }
+  .ui-signature > canvas {
+    display: block;
+    inline-size: 100%;
+    aspect-ratio: 3 / 1;
+    border-radius: var(--radius-control);
+    outline: 1px solid var(--line);
+    background: white;
+    cursor: crosshair;
+    touch-action: none;
+    forced-color-adjust: none;
+  }
+  .ui-file-trigger:has(input:disabled),
+  .ui-signature:disabled > canvas {
+    opacity: 0.5;
+    cursor: not-allowed;
+    touch-action: auto;
+  }
+  .ui-file-trigger > input:disabled {
+    cursor: not-allowed;
+  }
+  .ui-file-input > .button {
+    justify-self: start;
+  }
+  .ui-file-row,
+  .ui-sort-list > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .ui-file-row > div {
+    display: flex;
+    align-items: center;
+    flex: 1 1 min(100%, 10rem);
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .ui-file-preview {
+    flex: none;
+    inline-size: 56px;
+    block-size: 56px;
+  }
+  .ui-file-preview > img {
+    display: block;
+    border-radius: var(--radius-control);
+    object-fit: cover;
+  }
+  .ui-file-row > div > div {
+    display: grid;
+    gap: var(--space-xs);
+    min-inline-size: 0;
+  }
+  .ui-file-row > div > div > span {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-upload-list,
+  .ui-sort-list {
+    list-style: none;
+    gap: 0;
+  }
+  .ui-upload-list > li,
+  .ui-sort-list > li {
+    padding-block: var(--space-sm);
+  }
+  .ui-sort-list {
+    container-type: inline-size;
+  }
+  .ui-sort-list > li {
+    position: relative;
+    justify-content: space-between;
+  }
+  .ui-upload-list > li + li,
+  .ui-sort-list > li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .ui-upload-list li > .failure {
+    margin: 0;
+  }
+  .ui-sort-grip {
+    display: flex;
+    flex: 1 1 min(100%, 10rem);
+    min-inline-size: 0;
+    min-block-size: var(--control-height);
+    align-items: center;
+    gap: var(--space-sm);
+    font-weight: var(--weight-strong);
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: pan-x pinch-zoom;
+  }
+  .ui-sort-grip:active {
+    cursor: grabbing;
+  }
+  .ui-sort-grip > span:first-child {
+    flex: none;
+    min-inline-size: 1.5em;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    text-align: center;
+  }
+  fieldset:disabled .ui-sort-grip,
+  .ui-sort-list[data-disabled] .ui-sort-grip,
+  .ui-sort-list > li:only-child > .ui-sort-grip {
+    cursor: default;
+    touch-action: auto;
+  }
+  .ui-sort-list > li[data-lifted] > .ui-sort-grip {
+    color: var(--accent);
+  }
+  .ui-sort-list > li[data-insert]::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    border-block-start: 3px solid var(--accent);
+  }
+  .ui-sort-list > li[data-insert="before"]::before {
+    inset-block-start: -1px;
+  }
+  .ui-sort-list > li[data-insert="after"]::before {
+    inset-block-end: -1px;
+  }
+  .ui-sort-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    margin-inline-start: auto;
+  }
+  @container (max-width: 19rem) {
+    .ui-sort-grip {
+      flex-basis: 100%;
+    }
+    .ui-sort-actions {
+      margin-inline-start: calc(1.5em + var(--space-sm));
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-file-trigger {
+      border-color: ButtonText;
+    }
+    .ui-file-trigger[data-drag],
+    .ui-sort-list > li[data-insert]::before {
+      border-color: Highlight;
+    }
+    .ui-file-trigger:has(input:disabled) {
+      border-color: GrayText;
+      color: GrayText;
+    }
+  }
+}

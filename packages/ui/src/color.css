@@ -24,7 +24,7 @@
     gap: var(--control-gap);
     overflow-wrap: anywhere;
   }
-  .ui-color-swatches .ui-choice:has(:disabled) .ui-color-swatch {
+  .ui-color-swatches :where(.ui-choice:has(:disabled)) .ui-color-swatch {
     opacity: 0.5;
   }
 
@@ -168,9 +168,50 @@
       grid-column: 1 / -1;
     }
   }
-  .ui-theme-picker .ui-options {
+  .ui-color-list .ui-options {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-xs);
+    gap: 0;
+  }
+  .ui-color-list .ui-choice {
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) 4px;
+    min-block-size: max(var(--choice-row, 0px), var(--control-height));
+    font-weight: var(--weight-strong);
+    line-height: 1.2;
+  }
+  .ui-color-list .ui-choice + .ui-choice {
+    border-block-start: 1px solid var(--line);
+  }
+  .ui-color-list .ui-choice > span {
+    min-inline-size: 0;
+  }
+  .ui-color-list .ui-color-option {
+    gap: 12px;
+  }
+  .ui-color-list .ui-color-swatch {
+    inline-size: 26px;
+    border-radius: 50%;
+    border: 1px solid var(--line-strong);
+    outline: 2px solid transparent;
+  }
+  .ui-color-list svg {
+    border-radius: inherit;
+  }
+  .ui-color-list input:checked + span .ui-color-swatch {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) {
+    .ui-color-list .ui-choice:not(:has(:disabled)):hover {
+      background: var(--well);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .ui-color-list .ui-color-swatch {
+      transition: outline-offset var(--motion-enter) var(--motion-ease);
+    }
   }
   .ui-theme-picker > output {
     font-size: var(--text-sm);

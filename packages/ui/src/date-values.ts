@@ -47,6 +47,24 @@ export function localSeconds(
   }
 }
 
+/** Explain rejected clock readings without accepting a fallback instant. */
+export function clockIssue(date: string, time: string, timeZone = defaultZone) {
+  if (localSeconds(date, time, timeZone) !== null) return "";
+  const day = plainDate(date);
+  if (!day) return "Choose a valid date.";
+  try {
+    const wall = day.toPlainDateTime(time);
+    const earlier = wall.toZonedDateTime(timeZone, {
+      disambiguation: "earlier",
+    });
+    return earlier.toPlainDateTime().equals(wall)
+      ? "This time occurs twice. Choose another."
+      : "Clocks skip this time. Choose another.";
+  } catch {
+    return "Check the time zone.";
+  }
+}
+
 export function unavailable(date: string, limits: DateLimits) {
   return (
     date < (limits.min ?? minimum) ||

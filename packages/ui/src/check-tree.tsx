@@ -5,7 +5,7 @@ import {
   SquareCheck,
   SquareMinus,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Checkbox, Fieldset } from "./choices.js";
 import {
   type BranchOption,
@@ -131,30 +131,37 @@ export function CheckTree(props: Props) {
     const Mark =
       marked === "mixed" ? SquareMinus : marked ? SquareCheck : Square;
     const Arrow = isOpen ? ChevronDown : ChevronRight;
+    const id = cursor.itemId(index);
+    // Give the branch its own name and focus bounds. The child group belongs
+    // to this node in the accessibility tree, outside the row's click target.
     return (
-      <div
-        role="treeitem"
-        tabIndex={-1}
-        key={row.value}
-        id={cursor.itemId(index)}
-        data-index={index}
-        aria-label={row.label}
-        aria-checked={marked}
-        aria-disabled={row.disabled || disabled}
-        aria-expanded={branch ? isOpen : undefined}
-        data-active={cursor.active === row || undefined}
-      >
-        <div className="ui-choice-row" aria-hidden>
-          {branch && (
-            <span className="ui-tree-toggle" data-toggle="">
-              <Arrow size={17} />
-            </span>
-          )}
-          <Mark size={18} />
-          <span>{row.content ?? row.label}</span>
+      <Fragment key={row.value}>
+        <div
+          role="treeitem"
+          tabIndex={-1}
+          id={id}
+          aria-owns={isOpen ? `${id}-items` : undefined}
+          data-index={index}
+          aria-label={row.label}
+          aria-checked={marked}
+          aria-disabled={row.disabled || disabled}
+          aria-expanded={branch ? isOpen : undefined}
+          data-active={cursor.active === row || undefined}
+        >
+          <div className="ui-choice-row">
+            {branch && (
+              <span className="ui-tree-toggle" data-toggle="">
+                <Arrow aria-hidden size={17} />
+              </span>
+            )}
+            <Mark aria-hidden size={18} />
+            <span>{row.content ?? row.label}</span>
+          </div>
         </div>
-        {isOpen && <fieldset>{row.children.map(render)}</fieldset>}
-      </div>
+        {isOpen && (
+          <fieldset id={`${id}-items`}>{row.children.map(render)}</fieldset>
+        )}
+      </Fragment>
     );
   }
   return (

@@ -1,0 +1,230 @@
+@layer components {
+  .ui-venue {
+    --pin-size: max(44px, var(--control-height));
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .ui-venue-plan {
+    position: relative;
+    min-block-size: var(--pin-size);
+    inline-size: 100%;
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+  }
+  .ui-venue-drawing,
+  .ui-venue-drawing > :is(svg, img) {
+    display: block;
+    block-size: 100%;
+    inline-size: 100%;
+    border-radius: inherit;
+    overflow: clip;
+    user-select: none;
+    pointer-events: none;
+  }
+  .ui-venue-drawing {
+    position: absolute;
+    inset: 0;
+  }
+  .ui-venue-size,
+  .ui-venue-plan .ui-venue-pin {
+    position: absolute;
+    box-sizing: border-box;
+    inline-size: var(--pin-size);
+    block-size: var(--pin-size);
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    min-block-size: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    place-items: center;
+    border-radius: 50%;
+  }
+  .ui-venue-size {
+    visibility: hidden;
+  }
+  .ui-venue-plan .ui-venue-pin {
+    translate: -50% -50%;
+    font-size: var(--text-sm);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-strong);
+    background: transparent;
+  }
+  .ui-venue-plan .ui-venue-pin > span {
+    display: grid;
+    background: var(--surface);
+    place-items: center;
+    inline-size: 80%;
+    block-size: 80%;
+    font-size: min(var(--text-sm), 18px);
+    border: 2px solid var(--ink);
+    border-radius: inherit;
+  }
+  .ui-venue-plan .ui-venue-pin[data-active] > span {
+    color: var(--primary-ink);
+    background: var(--primary);
+    border-color: currentColor;
+  }
+  .ui-venue-plan .ui-venue-pin[data-shared] > span {
+    outline: 2px dashed var(--ink);
+    outline-offset: 1px;
+  }
+  .ui-venue-pin:enabled:is(:focus-visible, :hover) > span {
+    border-color: var(--accent);
+    outline: 2px solid var(--ink);
+    outline-offset: 1px;
+  }
+  .ui-venue-key {
+    margin-block-start: var(--space-sm);
+  }
+  .ui-venue-key > label {
+    display: grid;
+    align-items: center;
+    min-block-size: var(--control-height);
+    padding-block: var(--space-sm);
+    grid-template-columns: 1.5em minmax(0, 1fr) auto;
+    gap: var(--space-sm);
+    font-weight: var(--weight-strong);
+  }
+  .ui-venue-key > label + label {
+    border-block-start: 1px solid var(--line);
+  }
+  .ui-venue-key > label:has(input:enabled) {
+    cursor: pointer;
+  }
+  .ui-venue-key > label:has(input:disabled) {
+    opacity: 0.65;
+  }
+  .ui-venue-key input[type="radio"] {
+    grid-column: 3;
+    grid-row: 1;
+    accent-color: var(--accent);
+  }
+  .ui-venue-number {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    font-size: var(--text-lg);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  .ui-venue-key :checked + .ui-venue-number {
+    color: var(--accent);
+  }
+  .ui-venue-detail {
+    display: block;
+    color: var(--muted);
+    font-weight: var(--weight-regular);
+    font-size: var(--text-sm);
+  }
+
+  .ui-book {
+    container: ui-book / inline-size;
+    min-inline-size: 0;
+  }
+  .ui-book-pages {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space);
+    overflow-wrap: anywhere;
+  }
+  .ui-book-cover {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: space-between;
+    gap: var(--space-sm);
+    color: var(--ink);
+    background: var(--raised);
+    border-radius: var(--space-xs) var(--radius-panel) var(--radius-panel)
+      var(--space-xs);
+    border-inline-start: 7px double var(--accent);
+    padding: var(--space);
+    overflow-wrap: anywhere;
+  }
+  .ui-book-cover:dir(rtl) {
+    border-radius: var(--radius-panel) var(--space-xs) var(--space-xs)
+      var(--radius-panel);
+  }
+  .ui-book-cover > strong {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    font-size: var(--text-xl);
+    letter-spacing: var(--display-tracking);
+    line-height: var(--leading-tight);
+    text-wrap: balance;
+  }
+  .ui-book-illustration {
+    display: none;
+    color: var(--accent);
+  }
+  .ui-book-illustration svg {
+    display: block;
+    max-inline-size: 100%;
+  }
+  .ui-book-edition {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .ui-book-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+  }
+  .ui-book-body article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+  .ui-book-body article > :is(p, h3) {
+    margin: 0;
+  }
+  .ui-book-body article > h3 {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
+  }
+  @media screen {
+    .ui-book-pages[data-paged] article:not([data-open]) {
+      display: none;
+    }
+  }
+  @media print {
+    .ui-book-body nav {
+      display: none;
+    }
+    .ui-book-body article {
+      break-inside: avoid;
+    }
+  }
+  @container ui-book (min-width: 34rem) {
+    .ui-book-pages:has(> .ui-book-binding) {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+    .ui-book-cover {
+      min-block-size: 15rem;
+    }
+    .ui-book-illustration {
+      display: block;
+    }
+  }
+  @container ui-book (max-width: 19rem) {
+    .ui-book-body .pagination {
+      justify-content: space-between;
+    }
+    .ui-book-body
+      .pagination
+      > button:not(:first-child, :last-child, [aria-current]) {
+      display: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-venue-plan .ui-venue-pin[data-active] > span {
+      outline: 3px double Highlight;
+      outline-offset: 1px;
+    }
+    .ui-book-cover {
+      border: 1px solid CanvasText;
+    }
+  }
+}

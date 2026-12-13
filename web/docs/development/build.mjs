@@ -19,6 +19,7 @@ import { articlePath, resources } from "../../../packages/ui/llms.mjs";
 import { publicUrl } from "../../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../../src/origin.ts";
 import { articles, groups, hasRootBookmark, names } from "./catalog.ts";
+import { searchTerms } from "./search-terms.ts";
 
 const here = import.meta.dirname;
 const root = join(here, "../../..");
@@ -148,11 +149,11 @@ async function client(options, ui, key) {
   // appear on another page, for example a table in a hockey example.
   const { inputs, outputs } = browser.metafile;
   const [{ inputs: included }] = Object.values(outputs);
-  // Buttons, forms, dialogs and receipts also power the Guide itself.
+  // Buttons, forms, layout, dialogs and receipts also power the Guide itself.
   // Their rules live in styles.css. Following them into their whole public
   // groups would pull unrelated sliders, tours and lists onto every page.
   const foundation =
-    /\/@sharpen\/ui\/dist\/(buttons|forms|layers|feedback|layout|motion|palette)\.js$/;
+    /\/@sharpen\/ui\/dist\/(buttons|forms|layers|feedback|flow|layout|motion|palette)\.js$/;
   const usesGroupStyles = (file) =>
     included[file]?.bytesInOutput && !foundation.test(file);
   const used = new Set([key]);
@@ -168,7 +169,7 @@ async function client(options, ui, key) {
   return { code: browser.outputFiles[0].contents, styles: ui.stylesFor(used) };
 }
 
-// A table can be demonstrated in a hockey example while belonging to Layout.
+// A simple table is introduced in a hockey example but listed with other tables.
 // Group the public values by their packed module and link to their actual demo.
 async function directoryLinks(ui) {
   const documented = new Map(
@@ -295,7 +296,15 @@ export async function buildDevelopment(ui) {
           path,
           title,
           aliases: key === "setup" ? "installation, @sharpen/ui" : undefined,
-          members: examples.flatMap(names).join(" "),
+          members: examples
+            .flatMap(names)
+            .map((name) => {
+              const terms = searchTerms
+                .get(name)
+                ?.replace(/[\s_\p{Dash_Punctuation}]/gu, "");
+              return terms ? `${name}:${terms}` : name;
+            })
+            .join(" "),
           description:
             key === "setup"
               ? "Install SharpenUI and browse the React examples and API reference."

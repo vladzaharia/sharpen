@@ -41,7 +41,7 @@ export const examples = [
       "Validate in the club’s zone before converting. The default zone is America/Los_Angeles. Changing the date rechecks both times.",
     api: {
       DateField:
-        "Use date or time as type. Pass label, value and onValueChange. Link a time to date for clock-change validation. Set timeZone, min, max, required, disabled, name or a custom error. Times use minute precision.",
+        "Use date or time as type. Pass label, value and onValueChange. Link a time to date to flag skipped and repeated minutes separately. Set timeZone, min, max, required, disabled, name, tour or a custom error. Times use minute precision.",
       DateTimeField:
         "Supply a group label, value and onValueChange. Pass names for form submission and dateLabel or timeLabel to change the labels. The pair validates both parts in timeZone and accepts a shared error.",
       localSeconds:

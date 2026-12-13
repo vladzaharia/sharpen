@@ -5,6 +5,7 @@ Use the examples linked in the package’s `llms.txt` as the implementation refe
 ## Start a page
 
 - Install the supplied `@sharpen/ui` archive with matching React 19 and React DOM 19 peers. Keep one React instance.
+- The `BagLabel.tsx` example uses `uqr` 0.1.3 to encode its value. `QRCode` takes a boolean matrix from your encoder.
 - Import components and types from `@sharpen/ui` and load `@sharpen/ui/styles.css` once. Preserve the stylesheet’s relative font URLs.
 - Set `data-sharpen-ui` on the document’s root element. Use one React root and one `ComponentProvider` per page. Multiple providers duplicate notifications.
 - To render in another part of the page, use `createPortal` from `react-dom` inside the provider.
