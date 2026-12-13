@@ -42,6 +42,7 @@ import {
   gameStats,
   leaders,
 } from "../team/stats";
+import { teamMarks } from "../team/team-marks";
 import { ASK_STOP_BEFORE } from "../team/timing";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
 import { people, whoIsIn } from "../team/whos-in";
@@ -528,39 +529,19 @@ type AppFacts = {
   lines: Map<string, GameLine>;
 };
 
-const logoPath = (emojiId: string | null | undefined) =>
-  emojiId ? `/team-logos/${emojiId}.png` : null;
-
 /** What the extra row fields need, one query per kind over every game listed. */
 function appFacts(ctx: PlayerCtx, rows: readonly Row[]): AppFacts {
   const { sql, personId, now } = ctx;
   const marks = (list: readonly string[]) => list.map(() => "?").join(",");
   const out: AppFacts = {
-    teams: new Map(),
+    teams: teamMarks(
+      sql,
+      rows.flatMap((row) => [row.team_id, row.opponent_team_id]),
+    ),
     dutyCounts: new Map(),
     lines: new Map(),
   };
   if (rows.length === 0) return out;
-  const teamIds = [
-    ...new Set(
-      rows.flatMap((r) =>
-        r.opponent_team_id ? [r.team_id, r.opponent_team_id] : [r.team_id],
-      ),
-    ),
-  ];
-  for (let at = 0; at < teamIds.length; at += ID_BATCH) {
-    const chunk = teamIds.slice(at, at + ID_BATCH);
-    for (const t of sql
-      .exec<{ id: string; logo_emoji_id: string | null; label_color: string }>(
-        `SELECT id, logo_emoji_id, label_color FROM teams WHERE id IN (${marks(chunk)})`,
-        ...chunk,
-      )
-      .toArray())
-      out.teams.set(t.id, {
-        logo: logoPath(t.logo_emoji_id),
-        color: t.label_color,
-      });
-  }
   const open = rows.filter((r) => {
     const state = stateOf(r, now);
     return (
@@ -733,7 +714,7 @@ export function skipChoices(
         source: string | null;
       }
     >(
-      `SELECT g.id, g.team_id AS teamId, t.name AS teamName, g.opponent,
+      `SELECT g.id, g.team_id AS teamId, t.name AS teamName, g.kind, g.opponent,
       g.starts_at AS startsAt, g.time_zone AS timeZone,
       a.version, a.status, a.source
     FROM games g JOIN teams t ON t.id=g.team_id

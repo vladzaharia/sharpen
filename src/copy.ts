@@ -1542,6 +1542,13 @@ export const RESULT_SAVING = "Saving…";
 export const RESULT_REVIEW = "Review result";
 export const RESULT_SAVE = "Save";
 export const OPPONENT_FALLBACK = "Opponent";
+export const matchupName = (
+  team: string,
+  game: { kind?: string; opponent: string },
+) =>
+  game.kind === "practice"
+    ? `${team} practice`
+    : `${team} vs ${game.opponent.trim() || OPPONENT_FALLBACK}`;
 export const resultChanged = (by: string | null, words: string | null) =>
   `${by ?? "Someone"} changed the result${words ? `: ${words}` : ""}`;
 

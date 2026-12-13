@@ -245,6 +245,8 @@ describe("player sharpening read", () => {
       teamName: "Blue Team",
       opponent: "Wolves",
       teamLogo: null,
+      teamColor: "#C3E8DE",
+      opponentColor: null,
       opponentLogo: null,
       name: "Blue Team vs Wolves",
     });
@@ -254,13 +256,14 @@ describe("player sharpening read", () => {
         "UPDATE teams SET logo_emoji_id = '123456789012345678' WHERE id = 't1'",
       );
       sql.exec(
-        "INSERT INTO teams (id, name, logo_emoji_id) VALUES ('t9', 'Wolves', '987654321098765432')",
+        "INSERT INTO teams (id, name, logo_emoji_id, label_color) VALUES ('t9', 'Wolves', '987654321098765432', '#112233')",
       );
       sql.exec("UPDATE games SET opponent_team_id = 't9' WHERE id = 'g1'");
     });
     expect(sessionOf(await read(me), id).game).toMatchObject({
       teamLogo: "/team-logos/123456789012345678.png",
       opponentLogo: "/team-logos/987654321098765432.png",
+      opponentColor: "#112233",
     });
     // Nobody else sees the tie.
     expect(sessionOf(await read(await player()), id).game).toBeNull();

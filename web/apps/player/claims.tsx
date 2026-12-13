@@ -9,7 +9,7 @@ import {
   NOT_ME,
   THATS_ME,
 } from "../../../src/copy";
-import { Crest, prefersReducedMotion } from "../../brand";
+import { Crest, clubCrest, prefersReducedMotion } from "../../brand";
 import { Button } from "../../ui";
 import type { LeagueSuggestion, MyTeam, PlayerMe, PlayerTeam } from "./api";
 import { useWrite } from "./shared";
@@ -90,11 +90,7 @@ export function PlayerTeams({
           const facts = [role, number].filter(Boolean).join(" · ");
           return (
             <li className="profile-team" key={team.id}>
-              <Crest
-                team={{ name: team.name, logoUrl: team.logo }}
-                size={32}
-                decorative
-              />
+              <Crest team={clubCrest(team)} size={32} decorative />
               <div>
                 <b>{team.name}</b>
                 {facts ? <p className="profile-teams__role">{facts}</p> : null}
@@ -173,7 +169,11 @@ export function Claims({ person }: { person: PlayerMe }) {
             onGone={() => out.done(row.key)}
           >
             <Crest
-              team={{ name: row.teamName, logoUrl: row.logo }}
+              team={{
+                name: row.teamName,
+                logoUrl: row.logo,
+                colour: row.color,
+              }}
               size={22}
               decorative
             />

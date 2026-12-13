@@ -10,7 +10,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { KIND_NAMES, MODULE_NAMES } from "../../../src/copy";
+import {
+  KIND_NAMES,
+  MODULE_NAMES,
+  matchupName,
+  OPPONENT_FALLBACK,
+} from "../../../src/copy";
 import { Crest, DayBlock, useChangeMotion } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Segmented } from "../../team/segmented";
@@ -39,6 +44,7 @@ import {
   IceGoing,
   needsAnswer,
   opponentTeam,
+  ownTeam,
   PlayerEmpty,
   PlayerLoading,
   playerSearch,
@@ -327,7 +333,7 @@ function ItemRow({
           ) : (
             <AnswerBlock
               row={item.game}
-              label={`Your answer for ${item.game.teamName} vs ${item.game.opponent}, ${dateShort(item.game.startsAt, zone)}`}
+              label={`Your answer for ${matchupName(item.game.teamName, item.game)}, ${dateShort(item.game.startsAt, zone)}`}
             />
           )
         ) : item.type === "event" ? (
@@ -532,7 +538,10 @@ function MonthCell({
   const others = items.length - (lead ? 1 : 0);
   let label = dateWords(date);
   if (lead) {
-    label += `, game against ${lead.game.opponent}`;
+    label +=
+      lead.game.kind === "practice"
+        ? `, ${matchupName(lead.game.teamName, lead.game)}`
+        : `, game against ${lead.game.opponent || OPPONENT_FALLBACK}`;
     if (gone) label += ", cancelled";
   }
   if (others > 0) label += `, ${others} more`;
@@ -550,7 +559,15 @@ function MonthCell({
       <span className="sched-cell__n">{date.day}</span>
       {lead ? (
         <span className="sched-cell__crest">
-          <Crest team={opponentTeam(lead.game)} size={22} decorative />
+          <Crest
+            team={
+              lead.game.kind === "practice"
+                ? ownTeam(lead.game)
+                : opponentTeam(lead.game)
+            }
+            size={22}
+            decorative
+          />
         </span>
       ) : others > 0 ? (
         <small>+{others}</small>

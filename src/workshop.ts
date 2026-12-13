@@ -2917,6 +2917,7 @@ export class Workshop extends DurableObject<Env> {
       this.teamGamesWho(actor),
       Math.floor(Date.now() / 1000),
       this.settings().timeZone,
+      this.gamedayLinks(),
     );
   }
   async teamGames(actor: Actor, filter: GameFilter) {

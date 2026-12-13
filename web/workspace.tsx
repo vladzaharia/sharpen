@@ -25,6 +25,7 @@ import {
 } from "react";
 import { MY_PROFILE, SHARPENING_OFF, TEAMS_OFF } from "../src/copy";
 import type { StaffGrants } from "../src/core/access";
+import type { AppTeam } from "../src/core/apps";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { entryApp } from "../src/core/sweater";
 import { publicUrl } from "../src/hosts";
@@ -37,7 +38,7 @@ import {
   StaffIdentity,
   StaffServer,
 } from "./apps/shell";
-import { Crest } from "./brand";
+import { Crest, clubCrest } from "./brand";
 import {
   ApiError,
   activityStage,
@@ -1099,7 +1100,7 @@ const readTeamOverview = (guild: string, signal?: AbortSignal) =>
     players: boolean;
     games: boolean;
     league: boolean;
-    teams: { id: string; name: string; rank: string | null }[];
+    teams: (AppTeam & { rank: string | null })[];
     likelySuspensions: number | null;
   }>("/api/team/overview", { guild, signal });
 
@@ -1138,11 +1139,7 @@ export function useTeamScope(): { ready: boolean; team: "all" | string } {
 }
 
 /** All teams, or one team; shown only when the server has more than one. */
-export function TeamControl({
-  teams,
-}: {
-  teams: { id: string; name: string }[];
-}) {
+export function TeamControl({ teams }: { teams: AppTeam[] }) {
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -1152,18 +1149,19 @@ export function TeamControl({
     <span className="actions">
       <span className="crest-stack">
         {teams.slice(0, 3).map((team) => (
-          <Crest key={team.id} team={team} size={22} decorative />
+          <Crest key={team.id} team={clubCrest(team)} size={22} decorative />
         ))}
       </span>
       All teams
     </span>
   );
-  const one = (team: { id: string; name: string }) => (
-    <span className="actions">
-      <Crest team={team} size={22} decorative />
-      {team.name}
-    </span>
-  );
+  const one = (team: AppTeam | undefined) =>
+    team && (
+      <span className="actions">
+        <Crest team={clubCrest(team)} size={22} decorative />
+        {team.name}
+      </span>
+    );
   return (
     <SelectField
       className="team-control"
@@ -1191,10 +1189,7 @@ export function TeamControl({
       renderValue={(value) =>
         value === "all"
           ? everyone
-          : one(
-              teams.find((team) => team.id === value) ??
-                teams[0] ?? { id: "", name: "" },
-            )
+          : one(teams.find((team) => team.id === value) ?? teams[0])
       }
     />
   );

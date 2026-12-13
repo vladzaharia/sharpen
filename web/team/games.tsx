@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import { lockerRoomName } from "../../src/copy";
+import { lockerRoomName, OPPONENT_FALLBACK } from "../../src/copy";
 import { gameDateTime } from "../../src/core/game-clock";
 import type { gamesView } from "../../src/team/games";
 import { Crest, DayBlock, SegmentScore } from "../brand";
@@ -304,6 +304,7 @@ function TeamName({ team }: { team: TeamRef }) {
 
 const crestOf = (team: TeamRef | undefined, name: string) => ({
   name,
+  colour: team?.label_color,
   logoUrl: team?.logo_emoji_id ? `/team-logos/${team.logo_emoji_id}.png` : null,
 });
 
@@ -328,7 +329,9 @@ function GameRow({
   const problem = game.problem ? PROBLEMS[game.problem] : null;
   const note = KIND_NOTE[game.kind];
   const practice = game.kind === "practice";
-  const who = practice ? "Practice" : opponent?.name || game.opponent || "TBD";
+  const who = practice
+    ? "Practice"
+    : opponent?.name || game.opponent || OPPONENT_FALLBACK;
   const day = gameDateTime(game.starts_at, timeZone);
   const date = day.toPlainDate().toString();
   const official = game.result_source === "league" || game.kind === "scrimmage";
@@ -431,6 +434,7 @@ function AddGame({
         teams={data.teams.map((item) => ({
           id: item.id,
           name: item.name,
+          color: item.label_color,
           logo: item.logo_emoji_id
             ? `/team-logos/${item.logo_emoji_id}.png`
             : null,

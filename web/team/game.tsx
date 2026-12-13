@@ -13,6 +13,7 @@ import {
   LEAGUE_CHECK_AGAIN,
   LEAGUE_CHECKING_AGAIN,
   OPEN_IN_DISCORD,
+  OPPONENT_FALLBACK,
   RESULT_SAVE,
   RESULT_SAVED,
   resultAction,
@@ -128,7 +129,7 @@ export const started = (startsAt: number, now: number) => startsAt <= now;
 const opponentName = (data: Game) =>
   data.opponentTeam?.name ||
   data.opponent ||
-  (data.kind === "practice" ? "practice" : "TBD");
+  (data.kind === "practice" ? "practice" : OPPONENT_FALLBACK);
 
 function GameView({ data, now }: { data: Game; now: number }) {
   const { guild } = useWorkspace();

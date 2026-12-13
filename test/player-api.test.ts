@@ -1890,6 +1890,7 @@ describe("Player app profile fields", () => {
         name: "Blue Team",
         role: "captain",
         numeral: "17",
+        color: "#C3E8DE",
         logo: "/team-logos/123456789012345678.png",
       },
       {
@@ -1897,6 +1898,7 @@ describe("Player app profile fields", () => {
         name: "Purple Team",
         role: null,
         numeral: "17",
+        color: "#C3E8DE",
         logo: null,
       },
     ]);

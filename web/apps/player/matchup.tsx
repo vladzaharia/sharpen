@@ -58,7 +58,7 @@ export function Matchup({
     <GameHero
       {...timing}
       left={ownTeam(row)}
-      right={opponentTeam(row)}
+      right={row.kind === "practice" ? null : opponentTeam(row)}
       score={
         row.result && {
           left: row.result.goalsFor,

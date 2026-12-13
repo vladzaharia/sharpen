@@ -8,13 +8,13 @@ import {
 import { workEndsAt } from "../session-state";
 import type { Actor, Settings } from "../settings";
 import { effectiveRank } from "../team/ranks";
+import { type MarkRow, teamMark } from "../team/team-marks";
 import type { Access } from "./access";
 import { APP_BACKGROUND, APP_NAMES, APP_THEME, type AppId } from "./app-names";
 import { clock, gameDateTime, gameDay } from "./game-clock";
-import { teamLogoPath } from "./team-logos";
 
 export type { AppId } from "./app-names";
-export type AppTeam = { id: string; name: string; logo: string | null };
+export type AppTeam = ReturnType<typeof teamMark>;
 /** What a server grants one person in one app. */
 export type AppGrant = {
   identity?: PlayerIdentity;
@@ -90,12 +90,8 @@ function ranked(context: AppContext, leadersOnly = true): AppTeam[] {
     .toArray()[0]?.person_id;
   if (!person) return [];
   return sql
-    .exec<{
-      id: string;
-      name: string;
-      logo_emoji_id: string | null;
-    }>(
-      "SELECT id, name, logo_emoji_id FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
+    .exec<MarkRow>(
+      "SELECT id, name, logo_emoji_id, label_color FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
     )
     .toArray()
     .filter((team) => {
@@ -104,11 +100,7 @@ function ranked(context: AppContext, leadersOnly = true): AppTeam[] {
         ? rank === "captain" || rank === "alternate"
         : rank !== null;
     })
-    .map((team) => ({
-      id: team.id,
-      name: team.name,
-      logo: teamLogoPath(team.logo_emoji_id),
-    }));
+    .map(teamMark);
 }
 
 const plural = (count: number, one: string) =>
@@ -254,16 +246,12 @@ function staffTeams({ sql, actor, access }: AppContext): AppTeam[] {
   if (!memberships.length && !access.manager) return [];
   const ids = new Set(memberships.map((team) => team.id));
   return sql
-    .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
-      "SELECT id, name, logo_emoji_id FROM teams WHERE archived_at IS NULL ORDER BY name, id",
+    .exec<MarkRow>(
+      "SELECT id, name, logo_emoji_id, label_color FROM teams WHERE archived_at IS NULL ORDER BY name, id",
     )
     .toArray()
     .filter((team) => !ids.size || ids.has(team.id))
-    .map((team) => ({
-      id: team.id,
-      name: team.name,
-      logo: teamLogoPath(team.logo_emoji_id),
-    }));
+    .map(teamMark);
 }
 
 export function appGrants(context: AppContext): AppGrants {

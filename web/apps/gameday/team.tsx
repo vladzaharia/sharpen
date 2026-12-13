@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
-import { Crest } from "../../brand";
+import { Crest, clubCrest } from "../../brand";
 import { appsQuery, embedded, rememberServer } from "../../client";
 import { stamp } from "../../team/format";
 import { Sheet } from "../../ui";
@@ -153,11 +153,7 @@ export function TeamSwitch({
                       setOpen(false);
                     }}
                   />
-                  <Crest
-                    team={{ name: item.name, logoUrl: item.logo }}
-                    size={32}
-                    decorative
-                  />
+                  <Crest team={clubCrest(item)} size={32} decorative />
                   <span className="work-option-label">
                     <strong>{item.name}</strong>
                     {next && today && (

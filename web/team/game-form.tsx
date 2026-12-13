@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../../src/team/limits";
-import { Crest } from "../brand";
+import { Crest, clubCrest } from "../brand";
 import { Button, Field, Form, Notice, SelectField } from "../ui";
 import { foldChoices, zoneLabel } from "./format";
 import { Segmented } from "./segmented";
@@ -11,7 +11,12 @@ export type ScheduleError = (Error & { field?: string }) | null;
 export const pickOf = (error: ScheduleError) =>
   /Pick (\S+) or (\S+?)\./.exec(error?.message ?? "");
 
-export type GameFormTeam = { id: string; name: string; logo: string | null };
+export type GameFormTeam = {
+  id: string;
+  name: string;
+  logo: string | null;
+  color?: string;
+};
 
 const KINDS = [
   { value: "scrimmage", label: "Scrimmage" },
@@ -22,11 +27,7 @@ const KINDS = [
 function TeamName({ team }: { team: GameFormTeam }) {
   return (
     <span className="logo-name">
-      <Crest
-        team={{ name: team.name, logoUrl: team.logo }}
-        size={22}
-        decorative
-      />
+      <Crest team={clubCrest(team)} size={22} decorative />
       {team.name}
     </span>
   );

@@ -109,6 +109,24 @@ describe("Overview follows the date", () => {
     expect(out).toContain('href="/games/g1"');
   });
 
+  it("carries both fallback crests, preferred logos and solo practices into Overview", () => {
+    const data = base([game("g1", { opponentColor: "#16192D" })]);
+    data.teams = [{ id: "t1", name: "Ice Owls", color: "#C3E8DE", logo: null }];
+    const html = render(data);
+    for (const colour of ["#C3E8DE", "#16192D"])
+      expect(html).toContain(`fill="${colour}"`);
+    const logo = "/team-logos/123456789012345678.png";
+    expect(
+      render({ ...data, games: [game("g2", { opponentLogo: logo })] }),
+    ).toContain(`src="${logo}"`);
+    const practice = render({
+      ...data,
+      games: [game("g3", { kind: "practice", opponent: "" })],
+    });
+    expect(practice).toContain("Ice Owls practice");
+    expect(practice).not.toContain(" vs ");
+  });
+
   it("leads with the first game and lists the rest of tonight together", () => {
     const data = base([
       game("g1"),

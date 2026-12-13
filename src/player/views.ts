@@ -244,7 +244,7 @@ export type GamesSegment = "upcoming" | "results" | "leaders";
 
 export type SkipGame = Pick<
   PlayerGameRow,
-  "id" | "teamId" | "teamName" | "opponent" | "startsAt" | "timeZone"
+  "id" | "teamId" | "teamName" | "kind" | "opponent" | "startsAt" | "timeZone"
 > & {
   version: number | null;
   published: boolean;
@@ -417,6 +417,7 @@ export type PlayerProfile = GameDayFlag & {
     result?: "won" | "lost" | "tied" | null;
     /** Profile fields: path of the opponent's stored logo, or null. */
     opponentLogo?: string | null;
+    opponentColor?: string | null;
   }[];
   /** The next game of a team we share, with their answer to it. */
   nextTogether: {
@@ -431,6 +432,7 @@ export type PlayerProfile = GameDayFlag & {
 
 /** A team of mine with my own role and jersey number there. */
 export type MyTeam = PlayerTeam & {
+  color?: string;
   role: "captain" | "alternate" | null;
   numeral: string;
   /** Path of the team's stored logo, or null. */
@@ -455,6 +457,7 @@ export type PlayerRegistration = {
 
 /** A league roster entry that may be me, as Discord's Is this you? shows it. */
 export type LeagueSuggestion = {
+  color?: string;
   /** The league player's id: what `league-claim` and `league-not-me` send. */
   target: string;
   name: string;
@@ -473,6 +476,7 @@ export type LeagueSuggestion = {
 
 /** A team whose league roster has my linked player while I hold none of its roles. */
 export type AccessAsk = {
+  color?: string;
   teamId: string;
   teamName: string;
   logo: string | null;
@@ -616,6 +620,8 @@ export type PlayerView =
 export type SharpeningHollowRef = { id: string; label: string };
 /** The game a session is tied to for this player, from their own offer. */
 export type SharpeningGame = {
+  teamColor: string;
+  opponentColor: string | null;
   id: string;
   teamId: string;
   teamName: string;

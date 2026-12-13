@@ -11,6 +11,7 @@ import {
   gamesLeft,
   inTwelveMonths,
   MAJORS,
+  matchupName,
   POSITION_NAMES,
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
@@ -187,7 +188,11 @@ function LastGames({ person }: { person: Person }) {
             >
               <b className="profile-last__vs">
                 <Crest
-                  team={{ name: game.opponent, logoUrl: game.opponentLogo }}
+                  team={{
+                    name: game.opponent,
+                    logoUrl: game.opponentLogo,
+                    colour: game.opponentColor,
+                  }}
                   size={22}
                   decorative
                 />
@@ -232,7 +237,9 @@ function NextTogether({
       >
         <span className="profile-nx__pair">
           <Crest team={ownTeam(game)} size={22} decorative />
-          <Crest team={opponentTeam(game)} size={22} decorative />
+          {game.kind !== "practice" && (
+            <Crest team={opponentTeam(game)} size={22} decorative />
+          )}
         </span>
         <span className="profile-nx__when">
           <b>
@@ -240,7 +247,7 @@ function NextTogether({
             {clock(game.startsAt, game.timeZone)}
           </b>
           <span>
-            {game.teamName} vs {game.opponent}
+            {matchupName(game.teamName, game)}
             {game.place ? ` · ${game.place}` : ""}
           </span>
         </span>

@@ -33,9 +33,11 @@ import {
   HOLLOW_CHANGE_PASSES,
   LATE_CHOICES,
   lateMinutesWords,
+  matchupName,
   NO_SHOW,
   NO_THANKS,
   ON_TIME,
+  OPPONENT_FALLBACK,
   passesPerBlade,
   RUNNING_LATE,
   runningLateWords,
@@ -121,6 +123,7 @@ export function profileTeams(me: PlayerMe): PlayerMe["teams"] {
       id: request.teamId,
       name: team?.name ?? request.teamName,
       logo: team?.logo ?? request.logo,
+      color: team?.color ?? request.color,
       role: team?.role ?? null,
       numeral: team?.numeral ?? "",
     });
@@ -380,7 +383,7 @@ export const ownTeam = (row: PlayerGameRow): CrestTeam => ({
   colour: row.teamColor ?? null,
 });
 export const opponentTeam = (row: PlayerGameRow): CrestTeam => ({
-  name: row.opponent,
+  name: row.opponent || OPPONENT_FALLBACK,
   logoUrl: row.opponentTeamLogo ?? row.opponentLogo,
   colour: row.opponentColor ?? null,
 });
@@ -916,9 +919,7 @@ export function TeamsLine({ row }: { row: PlayerGameRow }) {
       params={{ gameId: row.id }}
       search={playerSearch(guild)}
     >
-      <b>
-        {row.teamName} vs {row.opponent}
-      </b>
+      <b>{matchupName(row.teamName, row)}</b>
     </Link>
   );
 }
@@ -1251,9 +1252,7 @@ export function SubReply({
         >
           <Crest team={ownTeam(row)} size={32} decorative />
           <span>
-            <b>
-              {row.teamName} vs {row.opponent}
-            </b>
+            <b>{matchupName(row.teamName, row)}</b>
             <span>
               {dateShort(row.startsAt, row.timeZone)} ·{" "}
               {clock(row.startsAt, row.timeZone)} · {subSeat(ask)}

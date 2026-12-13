@@ -231,14 +231,22 @@ function SessionRow({
           search={playerSearch(guild)}
         >
           <Crest
-            team={{ name: game.teamName, logoUrl: game.teamLogo }}
+            team={{
+              name: game.teamName,
+              logoUrl: game.teamLogo,
+              colour: game.teamColor,
+            }}
             size={22}
             decorative
           />
           <b>{game.name}</b>
           {game.opponent ? (
             <Crest
-              team={{ name: game.opponent, logoUrl: game.opponentLogo }}
+              team={{
+                name: game.opponent,
+                logoUrl: game.opponentLogo,
+                colour: game.opponentColor,
+              }}
               size={22}
               decorative
             />

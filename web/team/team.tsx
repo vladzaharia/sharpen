@@ -117,6 +117,7 @@ function Team({ data }: { data: Page }) {
             decorative
             team={{
               name: data.team.name,
+              colour: data.team.label_color,
               logoUrl: data.team.logo_emoji_id
                 ? `/team-logos/${data.team.logo_emoji_id}.png`
                 : null,
