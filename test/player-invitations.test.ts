@@ -401,6 +401,8 @@ it("refreshes a published game after a suspension edit and protects attendance b
       .find((person) => person.id === "center")
       ?.issues.find((issue) => issue.kind === "suspended");
   expect(status(after)).toMatchObject({ game: 1, of: 2 });
+  expect((await detail("center"))?.game.spot).toBeNull();
+  expect((await detail("center"))?.hero.lineup).toBeNull();
   expect(after.roster?.published).toEqual(before.roster?.published);
   const submit = (body: object) =>
     workshop().submitGameday(actors.alternate, {
@@ -629,14 +631,30 @@ it("keeps final scorer and MVP names private after a guest appearance", async ()
     );
     sql.exec(
       `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, person_id, sheet_name, goals, assists, source, sheet_hash, fetched_at)
-      VALUES ('team','t1',?,'center','t1','center','Private center',1,0,'upload','h',0)`,
+      VALUES ('team','t1',?,'center','t1','center','Private center',1,0,'upload','h',0),
+        ('team','t1',?,'first','t1','first','Private guest',0,1,'upload','h',0)`,
+      gameId,
+      gameId,
+    );
+    sql.exec(
+      "INSERT INTO game_goals (provider, league_ref, game_ref, seq, league_team_ref, period, clock, scorer_ref, assist1_ref, source) VALUES ('team','t1',?,1,'t1','1','1:30','center','first','upload')",
       gameId,
     );
   });
-  const { game } = await visit("first");
+  const { home, schedule, game } = await visit("first");
+  const results = await workshop().player(actors.first, "games", {
+    segment: "results",
+  });
+  const row = { id: gameId, result: { mvp: null, goalsFor: 1 }, myLine: null };
+  expect(home.hero?.game).toMatchObject(row);
+  expect(schedule.items).toMatchObject([{ type: "game", game: row }]);
+  expect(results).toMatchObject({ games: [row] });
   expect(game).toMatchObject({
-    game: { result: { mvp: null, goalsFor: 1 } },
+    game: row,
     played: null,
     statsFor: null,
   });
+  expect((await detail("center"))?.played?.goalRows).toMatchObject([
+    { scorer: "Private center" },
+  ]);
 });

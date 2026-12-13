@@ -152,6 +152,7 @@ export type Hero = {
     label: string;
     /** The others on my line or pair. */
     mates: {
+      slot?: string;
       personId: string;
       name: string;
       numeral: string;
@@ -369,6 +370,8 @@ export type OpponentLine = {
 };
 
 export type LineupSlot = {
+  /** The published position, absent on older responses. */
+  slot?: string;
   personId: string;
   name: string;
   numeral: string | null;
