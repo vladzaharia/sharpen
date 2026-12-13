@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { chromium, firefox, webkit } from "playwright";
 import { resources } from "../packages/ui/llms.mjs";
 import { publicUrl } from "../src/hosts.ts";
@@ -90,10 +91,9 @@ async function checkLayout(page, scripts = true) {
   if (scripts) await page.evaluate(() => document.fonts.ready);
   else {
     // Firefox with scripts disabled never runs page promise callbacks. Poll from Node.
-    const deadline = AbortSignal.timeout(30_000);
+    const signal = AbortSignal.timeout(30_000);
     while ((await page.evaluate(() => document.fonts.status)) !== "loaded") {
-      assert(!deadline.aborted, "Timed out waiting for the Guide fonts");
-      await page.waitForTimeout(25);
+      await delay(25, undefined, { signal });
     }
   }
   const overflow = await page.evaluate(() => {
