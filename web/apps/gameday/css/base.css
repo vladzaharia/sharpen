@@ -482,23 +482,32 @@
       flex-direction: row;
       min-block-size: var(--control-height);
     }
-    .gd-page .sport-stage {
-      min-block-size: 7rem;
-      grid-template-columns: minmax(0, 1fr) 11rem;
-      --cut-top: calc(100% - var(--edge) - 10.7rem);
-      --cut-bottom: calc(100% - var(--edge) - 13rem);
+    /* Keep the shared fluid columns until the clock fits in a third of the hero. */
+    @container hero (width >= 33rem) {
+      .gd-page .sport-stage {
+        grid-template-columns: minmax(0, 1fr) 11rem;
+        --cut-top: calc(100% - var(--edge) - 10.7rem);
+        --cut-bottom: calc(100% - var(--edge) - 13rem);
+      }
+      .gd-page .sport-matchup:not([data-long]) {
+        font-size: 1.85rem;
+      }
     }
     .gd-page .sport-matchup {
-      font-size: 1.85rem;
       gap: 4px;
       padding-block: 8px;
     }
-    .gd-page .game-hero__when {
-      --reading: 1.9rem;
-      gap: 1px;
-      max-inline-size: 7rem;
-      font-size: 0.75rem;
-      justify-self: center;
+    @container hero (width >= 20rem) {
+      .gd-page .sport-stage {
+        min-block-size: 7rem;
+      }
+      .gd-page .game-hero__when {
+        --reading: 1.9rem;
+        gap: 1px;
+        inline-size: 7rem;
+        font-size: 0.75rem;
+        justify-self: center;
+      }
     }
     .gd-page .game-hero > .facts-row {
       min-block-size: 2.45rem;

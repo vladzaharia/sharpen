@@ -44,7 +44,10 @@ export async function run(h, size) {
     await t.context.close();
   }
   {
-    const g = lineupGame({ startsAt: now + 91 * minute });
+    const g = lineupGame({
+      startsAt: now + 91 * minute,
+      opponent: "Northshore",
+    });
     const t = await open(size, (s) => (s.games = [g]));
     const { page: p, server } = t;
     const fake = subs({ ...h, now: now + 53 * minute });
@@ -81,6 +84,40 @@ export async function run(h, size) {
       ["t1", "g1", "goalie"],
     );
     await shot(t, "urgent-home");
+    if (size[0] === "phone") {
+      await p.setViewportSize({ width: 667, height: 375 });
+      for (const scale of [100, 150, 200]) {
+        const clear = await p.evaluate(async (scale) => {
+          document.documentElement.style.fontSize = `${scale}%`;
+          await document.fonts.ready;
+          const name = document.querySelector(
+            ".game-hero__team--right .game-hero__name",
+          );
+          const dial = document
+            .querySelector(".sport-dial")
+            .getBoundingClientRect();
+          const time = document
+            .querySelector(".sport-reading")
+            .getBoundingClientRect();
+          // The longest ticks leave 85% of the diameter clear.
+          return {
+            oneLine:
+              name.offsetHeight <=
+              Math.ceil(parseFloat(getComputedStyle(name).lineHeight)),
+            inside: time.width < dial.width * 0.85,
+          };
+        }, scale);
+        assert.deepEqual(
+          clear,
+          { oneLine: true, inside: true },
+          `Landscape game clock at ${scale}%`,
+        );
+      }
+      await p.evaluate(() =>
+        document.documentElement.style.removeProperty("font-size"),
+      );
+      await p.setViewportSize({ width: size[1], height: size[2] });
+    }
     await roll.click();
     await p
       .locator(".roll-row")
