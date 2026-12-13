@@ -6,6 +6,7 @@ import { examples as hockey } from "./groups/hockey.ts";
 import { examples as inputs } from "./groups/inputs.ts";
 import { examples as navigation } from "./groups/navigation.ts";
 import { examples as overlays } from "./groups/overlays.ts";
+import { examples as status } from "./groups/status.ts";
 import { examples as typography } from "./groups/typography.ts";
 import { examples as setup } from "./setup.ts";
 
@@ -51,6 +52,7 @@ export const groups = [
   { key: "overlays", title: "Menus and panels", examples: overlays },
   { key: "display", title: "Layout and feedback", examples: display },
   { key: "typography", title: "Typography", examples: typography },
+  { key: "status", title: "Status and progress", examples: status },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;
 export const articles = [

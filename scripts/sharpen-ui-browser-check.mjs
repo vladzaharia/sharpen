@@ -14,6 +14,7 @@ import { check as inputs } from "./sharpen-ui/inputs.mjs";
 import { check as navigation } from "./sharpen-ui/navigation.mjs";
 import { check as overlays } from "./sharpen-ui/overlays.mjs";
 import { button, checkLayout, focused } from "./sharpen-ui/shared.mjs";
+import { check as status } from "./sharpen-ui/status.mjs";
 import { check as typography } from "./sharpen-ui/typography.mjs";
 
 const checks = {
@@ -24,6 +25,7 @@ const checks = {
   overlays,
   display,
   typography,
+  status,
   hockey,
 };
 const requested = new Set(process.argv.slice(2));
