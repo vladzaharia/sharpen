@@ -748,7 +748,12 @@ export function LateControl({
         onClick={() => setChoosing(true)}
       >
         <Clock size={19} aria-hidden />
-        {set ? runningLateWords(minutes) : RUNNING_LATE}
+        <span
+          className="player-late__label"
+          data-longest={runningLateWords(LATE_CHOICES.at(-1))}
+        >
+          <span>{set ? runningLateWords(minutes) : RUNNING_LATE}</span>
+        </span>
       </Button>
       {choosing ? (
         <Sheet

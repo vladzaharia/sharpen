@@ -366,6 +366,20 @@
     flex: none;
     padding-inline: clamp(10px, 1.1dvw, 16px);
   }
+  /* The longest arrival keeps the button and the player's position fixed. */
+  .player-late__label {
+    display: grid;
+    min-inline-size: 0;
+    align-items: center;
+  }
+  .player-late__label::after,
+  .player-late__label > span {
+    grid-area: 1 / 1;
+  }
+  .player-late__label::after {
+    content: attr(data-longest);
+    visibility: hidden;
+  }
   .player-late[data-late] {
     background: var(--tone-warning);
     color: var(--warning);
