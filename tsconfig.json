@@ -30,13 +30,16 @@
     "test/team-game-roster.test.tsx",
     "test/jersey-number.test.ts",
     "test/queue.test.ts",
+    "test/gameday-alerts.test.ts",
+    "test/gameday-bench.test.ts",
     "test/gameday-queue.test.ts",
+    "test/gameday-roll-cycle.test.ts",
     "test/gameday-lineup-client.test.ts",
     "test/gameday-device.test.ts",
     "test/gameday-steps.test.ts",
     "test/gameday-dock.test.ts",
+    "test/player-invitations.test.ts",
     "test/settings-fields.test.ts",
-    "test/client-hosts.test.ts",
-    "test/queue-store-globals.d.ts"
+    "test/client-hosts.test.ts"
   ]
 }

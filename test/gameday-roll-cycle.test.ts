@@ -1,4 +1,3 @@
-/// <reference path="./queue-store-globals.d.ts" />
 import { runInDurableObject } from "cloudflare:test";
 import {
   afterAll,

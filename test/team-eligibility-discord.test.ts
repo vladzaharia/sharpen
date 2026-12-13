@@ -285,7 +285,7 @@ describe("eligibility in Discord", () => {
 
   it("raises one alert per issue, and survives a restart without a second", async () => {
     const g = await published();
-    await inServer((sql, core) => detectAlerts(core, nowSeconds()));
+    await inServer((_, core) => detectAlerts(core, nowSeconds()));
     const first = await alerts();
     expect(first).toHaveLength(1);
     expect(first[0]?.detail).toContain("Suspended player in the lineup");
@@ -293,8 +293,8 @@ describe("eligibility in Discord", () => {
       "suspended",
     ]);
     await evictDurableObject(workshop());
-    await inServer((sql, core) => detectAlerts(core, nowSeconds()));
-    await inServer((sql, core) => detectAlerts(core, nowSeconds()));
+    await inServer((_, core) => detectAlerts(core, nowSeconds()));
+    await inServer((_, core) => detectAlerts(core, nowSeconds()));
     const again = await alerts();
     expect(again.map((row) => row.id)).toEqual(first.map((row) => row.id));
     // The status line of the game says the issue too.
@@ -325,7 +325,7 @@ describe("eligibility in Discord", () => {
 
   it("clears the alert when the player is no longer suspended", async () => {
     const g = await published();
-    await inServer((sql, core) => detectAlerts(core, nowSeconds()));
+    await inServer((_, core) => detectAlerts(core, nowSeconds()));
     expect(await alerts()).toHaveLength(1);
     expect((await banners(g)).lineup).toHaveLength(1);
     await inServer((sql, core) => {
