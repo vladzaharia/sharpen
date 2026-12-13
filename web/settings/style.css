@@ -87,7 +87,7 @@
   .settings-title > .settings-back {
     inline-size: var(--control-height);
     padding-inline: 0;
-    margin-inline-start: -10px;
+    margin-inline: -12px -4px;
     flex: none;
   }
   .settings-title > .button--primary {
