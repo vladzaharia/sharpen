@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { examples as actions } from "./groups/actions.ts";
+import { examples as dates } from "./groups/dates.ts";
 import { examples as display } from "./groups/display.ts";
 import { examples as fields } from "./groups/fields.ts";
 import { examples as hockey } from "./groups/hockey.ts";
@@ -49,6 +50,7 @@ export const groups = [
   { key: "actions", title: "Actions and shortcuts", examples: actions },
   { key: "fields", title: "Input formats", examples: fields },
   { key: "selection", title: "Selection", examples: selection },
+  { key: "dates", title: "Dates and times", examples: dates },
   { key: "navigation", title: "Navigation", examples: navigation },
   { key: "overlays", title: "Menus and panels", examples: overlays },
   { key: "display", title: "Layout and lists", examples: display },

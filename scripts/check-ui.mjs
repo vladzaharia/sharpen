@@ -19,7 +19,11 @@ assert.deepEqual(manifest.exports["./styles.css"], {
   default: "./styles.css",
 });
 
-const dependencies = ["@base-ui/react", "lucide-react"];
+const dependencies = [
+  "@base-ui/react",
+  "@js-temporal/polyfill",
+  "lucide-react",
+];
 const peers = ["react", "react-dom"];
 assert.deepEqual(Object.keys(manifest.dependencies).sort(), dependencies);
 assert.deepEqual(Object.keys(manifest.peerDependencies).sort(), peers);
