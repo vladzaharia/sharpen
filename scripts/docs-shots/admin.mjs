@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { openOfficeGroup } from "../office-navigation.mjs";
 import { installAdmin, shift, team } from "./admin-mock.mjs";
 import {
   capture,
@@ -112,7 +113,7 @@ const screens = [
   {
     name: "overview",
     path: "/dashboard",
-    ready: (p) => text(p, "Sharpening reports").waitFor(),
+    ready: (p) => text(p, "Recent syncs").waitFor(),
     photo: { fit: true },
   },
   {
@@ -120,11 +121,8 @@ const screens = [
     path: "/dashboard",
     only: "phone",
     role: "manager",
-    ready: (p) => text(p, "Open game").waitFor(),
-    act: async (p) => {
-      await button(p, "More").click();
-      await text(p, "Sync history").waitFor();
-    },
+    ready: (p) => text(p, "Server overview").waitFor(),
+    act: (p) => openOfficeGroup(p, "Server"),
   },
   {
     name: "teams",
@@ -180,14 +178,25 @@ const screens = [
   {
     name: "settings",
     path: "/settings",
-    ready: (p) => button(p, "Turn off Teams").waitFor(),
+    setup: (p, kind) =>
+      kind === "desktop" && p.setViewportSize({ width: 1440, height: 1180 }),
+    ready: (p) => p.getByRole("switch", { name: "Teams" }).waitFor(),
     photo: { fit: true },
   },
   {
-    name: "settings-sharpening",
-    path: "/settings/sharpening",
-    ready: (p) => text(p, "Equipment pool").waitFor(),
-    photo: { full: true },
+    name: "sync",
+    path: "/sync-history",
+    act: async (p) => {
+      await p.getByRole("link", {name: /Barn Owls · Schedule/}).click();
+      await p.getByRole("list", {name: "Attempts"}).waitFor();
+    },
+    photo: { fit: true },
+  },
+  {
+    name: "reports",
+    path: "/sessions?view=reports",
+    ready: (p) => button(p, "Export CSV").waitFor(),
+    photo: { fit: true },
   },
   {
     name: "sessions",

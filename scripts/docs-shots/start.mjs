@@ -1,5 +1,4 @@
 import fs from "node:fs/promises";
-import { registerHooks } from "node:module";
 import { APP_NAMES } from "../../src/core/app-names.ts";
 import { signedInPage } from "../../src/web-routes.ts";
 import { fixtureMedia } from "../browser-media.mjs";
@@ -12,22 +11,8 @@ import {
   pinnedMs,
   wanted,
 } from "./common.mjs";
+import { LEAGUE_SOURCES, ONBOARDING } from "./office-data.mjs";
 
-// The app's own imports leave off ".ts"; plain node needs it.
-registerHooks({
-  resolve(specifier, context, next) {
-    try {
-      return next(specifier, context);
-    } catch (error) {
-      if (error?.code !== "ERR_MODULE_NOT_FOUND" || !specifier.startsWith("."))
-        throw error;
-      return next(`${specifier}.ts`, context);
-    }
-  },
-});
-const { ONBOARDING } = await import("../../src/core/module-registry.ts");
-
-const { LEAGUE_SOURCES } = await import("../../src/team/league/sources.ts");
 const sources = Object.values(LEAGUE_SOURCES).filter(
   (source) => source.link === "team-url",
 );

@@ -125,47 +125,35 @@ const schedule = async (p) => {
   await time.fill("18:00");
   await time.blur();
 };
-const settings = ["roles", "channels", "time", "teams", "ice-times"].map(
-  (section, index) => ({
-    name: `settings-${section}`,
-    path: `/settings/${section}`,
-    setup: (p, kind) => {
-      if (kind === "desktop" && section === "teams")
-        return p.setViewportSize({ width: 1440, height: 1300 });
-      if (kind === "phone" && ["roles", "channels"].includes(section))
-        return p.setViewportSize({ width: 430, height: 932 });
-    },
-    ready: async (p) => {
-      await pageTitle(
-        p,
-        ["Roles", "Channels", "Time", "League and messages", "Ice times"][
-          index
-        ],
-      ).waitFor();
-      if (section === "teams") await button(p, "League for Ice Owls").waitFor();
-    },
-    photo: async (p, kind) => {
-      if (kind === "desktop" && section === "teams") {
-        // Stop before Team defaults. The league and rulebook choices are separate.
-        const defaults = p.getByRole("heading", {
-          name: "Team defaults",
-          exact: true,
-        });
-        const end = await defaults.evaluate(
-          (h) =>
-            h.closest(".panel")?.getBoundingClientRect().top ??
-            h.getBoundingClientRect().top - 22,
-        );
-        return {
-          clip: { x: 0, y: 0, width: 1440, height: Math.floor(end) - 10 },
-        };
-      }
-      return kind === "desktop" && section === "ice-times"
-        ? { full: true }
-        : { fit: true };
-    },
-  }),
-);
+const settings = [
+  ["roles", "roles", "Roles"],
+  ["channels", "channels", "Channels"],
+  ["time", "time", "Time zone"],
+  ["teams", "teams?part=league", "League and rinks"],
+  ["ice-times", "ice-times?part=posts", "Weekly posts"],
+  ["rinks", "ice-times?part=rinks", "Area and rinks", "phone"],
+  ["sharpening", "sharpening?part=booking", "Bookings"],
+  ["posts", "sharpening?part=posts", "Session posts", "phone"],
+  ["equipment", "sharpening?part=equipment", "Equipment", "desktop"],
+  ["defaults", "teams?part=defaults", "Team defaults", "desktop"],
+  ["messages", "teams?part=messages", "Messages", "desktop"],
+  ["rulebooks", "teams?part=rulebooks", "Rulebooks", "phone"],
+].map(([section, path, title, only]) => ({
+  name: `settings-${section}`,
+  path: `/settings/${path}`,
+  only,
+  setup: (p, kind) =>
+    p.setViewportSize(
+      kind === "desktop"
+        ? { width: 1440, height: 1330 }
+        : { width: 414, height: 896 },
+    ),
+  ready: async (p) => {
+    await pageTitle(p, title).waitFor();
+    if (section === "teams") await button(p, "League for Ice Owls").waitFor();
+  },
+  photo: (_, kind) => (kind === "desktop" ? { fit: true } : {}),
+}));
 
 const screens = [
   ...settings,

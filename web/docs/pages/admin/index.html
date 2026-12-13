@@ -1,25 +1,31 @@
 <!--
 title: Run your server
-description: Find your next game, tasks and sharpening reports in Front Office. Check which roles can run a team, schedule a session or record work.
+description: Check server activity, fix missed updates, manage access and download sharpening reports in Front Office.
 aliases: Front Office, Managers and administrators, dashboard
 group: admin
 order: 0
-scene: board
 -->
-<p><a href="{{signin}}">Sign in with Discord</a>, choose your server and open <strong>Front Office</strong>. Start with <strong>Overview</strong> on game day. If you only schedule sharpening, go straight to <strong>Sessions</strong>.</p>
+<p><a href="{{signin}}">Sign in with Discord</a>, choose your server and open <strong>Front Office</strong>. If you only schedule sharpening, you’ll go straight to <strong>Sessions</strong>.</p>
 
-<h2 id="your-day-at-a-glance">Check tonight’s game</h2>
-<ol class="steps">
-<li>Choose a team under <strong>All teams</strong> to narrow Overview. This choice appears when you have more than one team.</li>
-<li>Check the time, rink, locker room and jersey. Choose <strong>Open game</strong> for <a href="/docs/admin/games">answers, the lineup and posts</a>.</li>
-<li>Follow a row in <strong>To do</strong>. Here, one player hasn’t replied and three players have requested hollows.</li>
-</ol>
-<figure class="shot"><img src="/docs/img/admin-overview-desktop.webp" alt="The Ice Owls play Northshore at 9:30 PM Pacific in dark jerseys. Twelve are in. Open session leads to Before Northshore, with 3 of 5 reviewed."></figure>
+<h2 id="your-day-at-a-glance">Check your server</h2>
+<p>On <strong>Home</strong>, open a count to see the records behind it. <strong>Registered profiles</strong> opens People with the Registered filter on. <strong>Sharpenings</strong> counts completed work. <strong>Failed sync</strong> opens sources whose latest update failed.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-overview-desktop.webp" alt="Owls Hockey has three modules on, 13 registered profiles, 18 sharpenings and one failed sync. Recent syncs shows a failed update for the Barn Owls."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-overview-phone.webp" alt="The server overview shows three hollow requests under Needs attention. Teams, Sharpening and Ice times are on."></figure>
+</div>
+<p>Start with <strong>Needs attention</strong>. Open a problem to review a change, answer a request or retry a failed post. <strong>Server settings</strong> takes you to roles, channels and the server time zone.</p>
 
 <h2 id="the-menu">Find a page</h2>
-<p>Look for <strong>More</strong> after the main destinations. Up to seven fit across the top on a wide screen and four along the bottom on a phone. Your roles and the server’s <a href="/docs/admin/settings">enabled modules</a> determine what appears.</p>
-<figure class="shot phone"><img src="/docs/img/admin-menu-phone.webp" alt="A manager’s More menu has People, Teams, League, Rules, Sync history and Settings. Games, Sessions and Players are on the bottom bar."></figure>
+<p>Choose a group along the top or, on a phone, at the bottom. Each opens a menu for your roles and <a href="/docs/admin/settings">enabled modules</a>.</p>
+<dl class="defs">
+<div><dt>Server</dt><dd>Open Settings, People or Sync history. Discord roles and channels are here too.</dd></div>
+<div><dt>Teams</dt><dd>Open the team list, players, games or league sync. Change team defaults and messages.</dd></div>
+<div><dt>Sharpening</dt><dd>Schedule sessions, check rings, review requests, manage labels and export reports.</dd></div>
+<div><dt>Ice times</dt><dd>Choose an area, follow rinks and schedule weekly posts.</dd></div>
+</dl>
+<figure class="shot phone"><img src="/docs/img/admin-menu-phone.webp" alt="The Server menu opens Settings, People and Sync history above the Discord choices for Roles, Channels and Time zone."></figure>
 
+<h2>Who can open each page</h2>
 <dl id="who-can-open-it" tabindex="-1" class="defs">
 <div id="only-an-administrator-can-change" tabindex="-1"><dt>Administrator</dt><dd>Discord’s Administrator or Manage Server permission gives full access. Only administrators can turn modules on or off, set the server time zone and change a player’s team rank or a team’s message settings.</dd></div>
 <div><dt>Manager</dt><dd>Run <a href="/docs/admin/teams">teams and rosters</a>, <a href="/docs/admin/games">games and league updates</a>. Set <a href="/docs/admin/messages">message defaults</a> and schedule sharpening. Players and League appear when your server uses those features.</dd></div>
@@ -32,10 +38,18 @@ scene: board
 <p>As a manager or administrator, go to <strong>Teams</strong>, open <strong>Actions for</strong> the team and choose <strong>Rally</strong>. In Discord you need the team’s Captain or Alternate rank for <a href="/docs/captain/game-day">captain actions</a>.</p>
 
 <h3>Check a missed update</h3>
-<p>Managers and administrators can open <strong>Sync history</strong> to find failures and retries. Expand a source for earlier attempts. For a missing rink, check the area and rinks in <a href="/docs/admin/ice-times">Ice times</a>.</p>
+<p>Open <strong>Server</strong>, then <strong>Sync history</strong>. Choose <strong>Failed</strong> to see which sources need attention. Open one to compare the latest attempt with earlier updates. If a rink is missing, check the area and rinks in <a href="/docs/admin/ice-times">Ice times</a>.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-sync-desktop.webp" alt="Sync history with the Barn Owls schedule selected. The latest update failed after earlier successful attempts."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-sync-phone.webp" alt="The latest schedule update for the Barn Owls failed because the league data was incomplete."></figure>
+</div>
 
 <h3>Download a sharpening report</h3>
-<p>Sharpeners and administrators can choose <strong>Open session</strong> to review today’s work. For totals across sessions, expand <strong>Sharpening reports</strong> on Overview. Choose <strong>By hollow</strong> or <strong>By person</strong>, then <strong>Export CSV</strong>.</p>
+<p>Sharpeners and administrators can open <strong>Sharpening</strong>, then <strong>Reports</strong>. Choose <strong>By hollow</strong> for reservations, completed work and ring life, or <strong>By person</strong> for player totals. Choose <strong>Export CSV</strong>.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-reports-desktop.webp" alt="The By hollow report separates reserved pairs from sharpened pairs and shows remaining cycles."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-reports-phone.webp" alt="The club has recorded 18 sharpenings. Export CSV is above the By hollow and By person choices."></figure>
+</div>
 
 <h2>Guided tours</h2>
 <p id="start-a-tour" tabindex="-1">Start on <strong id="open-the-first-page">Teams</strong> for team management or <strong>Sessions</strong> for sharpening. A manager gets the Teams tour, a Sharpener gets the Sharpening tour and an administrator gets both when the modules are on.</p>

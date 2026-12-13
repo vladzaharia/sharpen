@@ -61,8 +61,6 @@ const dropped = new Set([
   "admin-requests-phone",
   "admin-scan-result-desktop",
   "admin-settings-leagues-phone",
-  "admin-settings-phone",
-  "admin-settings-sharpening-phone",
   "admin-team-phone",
   "admin-teams-phone",
   "captain-eligibility-desktop",

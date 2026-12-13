@@ -72,7 +72,19 @@ export const photos = {
       "Server overview",
       "admin-overview-phone",
       "admin-overview-desktop",
-      "The club’s tasks and next sharpening session in Front Office.",
+      "Registered profiles, completed sharpenings, failed updates and outstanding requests in Front Office.",
+    ],
+    [
+      "Sync history",
+      "admin-sync-phone",
+      "admin-sync-desktop",
+      "The Barn Owls’ latest schedule update failed. Earlier attempts succeeded.",
+    ],
+    [
+      "Settings",
+      "admin-settings-phone",
+      "admin-settings-desktop",
+      "Switches for Teams, Sharpening and Ice times above the club’s Discord settings.",
     ],
   ],
 } as const;

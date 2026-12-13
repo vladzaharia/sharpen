@@ -4,9 +4,11 @@ import { Temporal } from "@js-temporal/polyfill";
 import { LEAGUE_SOURCE_NAMES, RULEBOOK_NAMES } from "../../src/copy.ts";
 import { sessionStatus, workEndsAt } from "../../src/session-state.ts";
 import { fixtureMedia, serverIcon } from "../browser-media.mjs";
+import { officeRead } from "../office-home-fixture.mjs";
 import { administrator } from "../staff-fixture.mjs";
 import { server as club, roster, slots } from "./cast.mjs";
 import { guildId, pinned, pinnedMs } from "./common.mjs";
+import { assignments } from "./office-data.mjs";
 
 const fixture = async (file) =>
   JSON.parse(await fs.readFile(new URL(file, import.meta.url), "utf8"));
@@ -1178,6 +1180,39 @@ export async function installAdmin(page, origin, role = "administrator") {
     },
     equipment: { epoch: 0 },
   };
+  const home = officeRead(
+    new URLSearchParams({ home: "1" }),
+    { ...work, settings },
+    enabledModules,
+    grants,
+  );
+  if (home?.server) {
+    const ice = settingsOwn["ice-times"];
+    Object.assign(
+      home.server,
+      assignments(settings, access, { enabledModules }, ice),
+    );
+    if (home.server.teams)
+      home.server.teams = { count: teams.length, held: leagueBase.held.length };
+    if (home.server.ice) home.server.ice.rinks = seattleRinks.length;
+  }
+  if (home?.registered !== undefined)
+    home.registered = profiles.filter((p) => p.registered_at).length;
+  if (home?.sharpening) home.sharpening.failedPanels = 0;
+  const sync = [team, team2].map(({ id, name }, index) => ({
+    id: JSON.stringify([id, "games"]),
+    name,
+    task: "Schedule",
+    attempts: Array.from({ length: 10 }, (_, i) => {
+      const failed = index ? i === 0 : i === 2;
+      return {
+        id: String(i + 1),
+        at: pinnedMs - (index + 1 + i * 2) * 3600000,
+        outcome: failed ? "Failed" : "Updated",
+        ...(failed ? { reason: "Incomplete league data" } : {}),
+      };
+    }),
+  }));
   const appIds = [
     "player",
     "dashboard",
@@ -1302,6 +1337,10 @@ export async function installAdmin(page, origin, role = "administrator") {
     const send = (json) => route.fulfill({ json });
     const id = searchParams.get("id");
     if (route.request().method() === "GET") {
+      if (pathname === "/api/settings") {
+        if (home && searchParams.get("home") === "1") return send(home);
+        if (manager && searchParams.get("sync") === "1") return send(sync);
+      }
       if (pathname === "/api/profile" && (!id || operator)) {
         const profile = id ? profiles.find((p) => p.discord_id === id) : viewer;
         if (profile)
