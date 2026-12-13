@@ -182,7 +182,7 @@ jobs:
       fail-fast: false
       matrix:
         # The shared runner assigns suites and Game Day shards to these groups.
-        group: [profile, gameday-1, gameday-2, guides, rest]
+        group: [profile, gameday-1, gameday-2, guides, components, players, rest]
     env:
       BROWSER_GROUP: ${{ matrix.group }}
       SHARPEN_PREVIEW_URL: http://127.0.0.1:8794
@@ -194,7 +194,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           playwright: "true"
-          firefox: ${{ matrix.group == 'guides' }}
+          firefox: ${{ matrix.group == 'components' }}
       - run: node scripts/build-client.mjs
       - name: Browser checks against the local preview
         run: |
@@ -209,7 +209,7 @@ jobs:
             sleep 1
           done
           node scripts/run-browser-checks.mjs "$BROWSER_GROUP"
-          if [ "$BROWSER_GROUP" = guides ]; then
+          if [ "$BROWSER_GROUP" = components ]; then
             SHARPEN_BROWSER=firefox SHARPEN_SCREENSHOTS="$SHARPEN_SCREENSHOTS/firefox" \
               node scripts/sharpen-ui-browser-check.mjs
           fi
