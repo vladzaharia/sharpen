@@ -330,6 +330,18 @@ export default async function ({ browser, origin, output }) {
     assert.equal(await page.locator(".sport-dial [data-lit]").count(), 37);
     await page.screenshot({ path: `${output}/player-dock-${width}.png` });
     if (width === 390) {
+      const skip = page.getByRole("link", {
+        name: "Skip to content",
+        exact: true,
+      });
+      await skip.focus();
+      await page.keyboard.press("Enter");
+      await page.locator(".app-page:focus").waitFor();
+      await page.keyboard.press("Tab");
+      assert.ok(
+        await page.locator(".app-page :focus-visible").count(),
+        "Tab after Skip reaches the page, past both bars",
+      );
       const late = ice.getByRole("button", { name: "Running late" });
       await late.focus();
       await page.keyboard.press("Enter");

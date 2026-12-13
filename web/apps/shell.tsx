@@ -357,7 +357,14 @@ export function AppHeader({
 
 /** The page scrolls between the header and navigation. Use .app-content inside for inset sections. */
 export function AppPage({ className = "", ...props }: ComponentProps<"div">) {
-  return <div {...props} className={`app-page app-page--flow ${className}`} />;
+  return (
+    <div
+      id="app-content"
+      tabIndex={-1}
+      {...props}
+      className={`app-page app-page--flow ${className}`}
+    />
+  );
 }
 
 export function AppSheetTitle({ app, title }: { app: AppId; title: string }) {
@@ -408,6 +415,11 @@ export function AppShell({
 }) {
   return (
     <main className="app" id="main" data-app={app} aria-label={label}>
+      {app !== "launcher" && (
+        <a className="skip-link" href="#app-content">
+          Skip to content
+        </a>
+      )}
       {header ?? (app !== "launcher" && <AppHeader app={app} title={title} />)}
       {children}
       {dock && (

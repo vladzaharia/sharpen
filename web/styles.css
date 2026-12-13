@@ -159,8 +159,10 @@
     --sidebar-width: 14rem;
     --app-header-y: 10px;
     --app-header-x: var(--gutter);
+    /* Leave room for the actual plate before the account read resolves. */
+    --identity-size: 2rem;
     --app-header-height: calc(
-      var(--control-height) +
+      max(var(--control-height), var(--identity-size)) +
       max(var(--app-header-y), env(safe-area-inset-top)) +
       var(--app-header-y)
     );
@@ -215,8 +217,14 @@
     font: var(--weight-regular) 100% / var(--leading) var(--font-body);
     font-variant-numeric: tabular-nums;
     letter-spacing: var(--body-tracking);
-    scroll-padding-block: var(--app-header-height)
-      calc(var(--app-nav-clearance, 0px) + var(--toast-size));
+    /* A permanent toast allowance can push the top of a large focused
+       control behind a fixed header on short screens. */
+    --focus-clearance: var(--space);
+    scroll-padding-block: calc(var(--app-header-height) + var(--space-sm))
+      calc(var(--app-nav-clearance, 0px) + var(--focus-clearance));
+  }
+  html[data-toast] {
+    --focus-clearance: calc(var(--toast-size) + 12px);
   }
   body {
     margin: 0;
@@ -2300,11 +2308,16 @@
   .app-identity {
     flex: none;
   }
+  .app-identity > :is(a, button) {
+    min-inline-size: max(44px, var(--identity-size));
+    min-block-size: max(var(--control-height), var(--identity-size));
+  }
   .app-identity:only-child,
   .app-header:not(:has(.app-context, .app-header-title)) > .app-identity {
     margin-inline-start: auto;
   }
   .app-identity .jersey-disc {
+    --plate: var(--identity-size);
     color: var(--ink);
     background: var(--snow);
     font-weight: var(--display-weight);
@@ -2554,7 +2567,8 @@
     justify-items: stretch;
     margin-block-end: var(--app-nav-clearance, 0px);
     padding: 0 0 max(var(--space), env(safe-area-inset-bottom));
-    scroll-padding-block: var(--space) var(--toast-size);
+    scroll-padding-block: var(--space) var(--focus-clearance);
+    outline-offset: -2px;
   }
   .app-content {
     display: grid;
@@ -2570,11 +2584,14 @@
   .app[data-app="launcher"] {
     overflow: auto;
   }
-  :is(.access-page, .app[data-app="launcher"]) > .skip-link:focus-visible {
+  :is(.access-page, .app, .office) > .skip-link:focus-visible {
     inset-block-start: max(6px, env(safe-area-inset-top));
     inset-inline-start: max(6px, env(safe-area-inset-left));
     min-block-size: var(--control-height);
     border-radius: var(--radius-control);
+  }
+  .app:has(> .app-page[hidden]) > .skip-link {
+    display: none;
   }
   .access-surface,
   .launcher-screen {
