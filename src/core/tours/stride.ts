@@ -1,6 +1,16 @@
-import type { TourDescriptor } from "../tours";
+import type { TourDescriptor, TourStep } from "../tours";
+
+const home = "/apps/player";
+const details = "/apps/player/games/$gameId";
+const gameViews = [
+  "apps/player/matchup.tsx",
+  "apps/player/shared.tsx",
+  "apps/player/game-link.tsx",
+];
 
 export const STRIDE_PAGES = {
+  [home]: [...gameViews, "apps/player/home.tsx"],
+  [details]: [...gameViews, "apps/player/game.tsx"],
   "/apps/player/profile": [
     "apps/player/profile-identity.tsx",
     "apps/player/register.tsx",
@@ -18,7 +28,112 @@ export const STRIDE_PAGES = {
   "/apps/player/settings": ["apps/player/settings.tsx"],
 } as const;
 
+// Both pages draw the same reply controls for the selected game. A slot
+// in the descriptor belongs to each alternative, including a guest turn.
+function replies(route: typeof home | typeof details): TourStep[] {
+  return [
+    {
+      route,
+      anchor: "player-game-time",
+      kind: "point",
+      title: "Game time",
+      body: "Check the start time.",
+    },
+    {
+      route,
+      anchor: "player-reconfirm",
+      kind: "point",
+      title: "New game time",
+      body: "Check the change before answering again.",
+    },
+    {
+      route,
+      anchor: "player-answer",
+      kind: "point",
+      title: "Your answer",
+      body: "Maybe leaves a spot open.",
+    },
+    {
+      route,
+      anchor: "player-full",
+      kind: "point",
+      title: "Full position",
+      body: "You may join the waitlist when you answer.",
+    },
+    {
+      route,
+      anchor: "player-waiting",
+      kind: "point",
+      title: "Your place",
+      body: "Watch for a spot to open.",
+    },
+    {
+      route,
+      anchor: "player-late",
+      kind: "point",
+      title: "Arrival time",
+      body: "Let your team know how late.",
+    },
+    {
+      route,
+      anchor: "player-turn",
+      kind: "point",
+      title: "Your turn",
+      body: "Check when the next person gets a chance.",
+    },
+    {
+      route,
+      anchor: "player-deadline",
+      kind: "point",
+      title: "Reply window",
+      body: "Check how long the invitation stays open.",
+    },
+    {
+      route,
+      anchor: "player-position",
+      kind: "point",
+      title: "Open position",
+      body: "Check the role before accepting.",
+    },
+    {
+      route,
+      anchor: "player-invite",
+      kind: "point",
+      title: "Your invitation",
+      body: "The spot may fill before you answer.",
+    },
+  ];
+}
+
 export const STRIDE_TOURS: readonly TourDescriptor[] = [
+  {
+    id: "strideAnswer",
+    module: "team",
+    surface: "player",
+    gameTeam: true,
+    label: "Answer a game",
+    ranks: ["member"],
+    version: 1,
+    where: home,
+    steps: [
+      ...replies(home),
+      {
+        route: home,
+        anchor: "player-game-details",
+        kind: "do",
+        title: "Who’s playing",
+        body: "Open details to see team replies.",
+      },
+      ...replies(details),
+      {
+        route: details,
+        anchor: "player-game-replies",
+        kind: "point",
+        title: "Team replies",
+        body: "Compare skaters and goalies.",
+      },
+    ],
+  },
   {
     id: "strideIce",
     module: "stick-puck",

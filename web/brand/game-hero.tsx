@@ -240,7 +240,11 @@ export function GameHero(props: GameHeroProps) {
               </span>
             )}
           </Heading>
-          <div className="game-hero__when" data-tour={props.tour}>
+          <div
+            className="game-hero__when"
+            data-tour={props.tour}
+            data-tour-control={props.tour ? ".sport-reading" : undefined}
+          >
             {"top" in props ? (
               <>
                 <span className="game-hero__top">

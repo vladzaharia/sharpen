@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 /** Install after the product fixture. Capture every progress write without
  * replacing the product's own routes or accepting any other mutations. */
 export async function mockTours(page, origin, available, progress = {}) {
-  const state = { available, progress, reads: [], writes: [], refuse: false };
+  const state = {
+    available,
+    progress,
+    reads: [],
+    writes: [],
+    refuse: false,
+    gameTeams: new Map(),
+  };
   const byContext = new Map();
   await page.route(`${origin}/api/tours**`, async (route) => {
     const request = route.request();
@@ -14,7 +21,10 @@ export async function mockTours(page, origin, available, progress = {}) {
     const key = JSON.stringify([params.guild, input.surface, input.team]);
     if (!byContext.has(key))
       byContext.set(key, byContext.size ? {} : state.progress);
-    const records = byContext.get(key);
+    const selected = input.game && state.gameTeams.get(input.game);
+    const gameScope = selected ? JSON.stringify([key, selected]) : undefined;
+    if (gameScope && !byContext.has(gameScope)) byContext.set(gameScope, {});
+    const records = byContext.get(gameScope ?? key);
     if (get) state.reads.push(input);
     else state.writes.push(input);
     if (state.refuse)
@@ -24,11 +34,12 @@ export async function mockTours(page, origin, available, progress = {}) {
         json: {
           csrf: "csrf",
           available: state.available,
-          progress: records,
+          progress: gameScope ? { ...byContext.get(key), ...records } : records,
           scope: key,
+          gameScope,
         },
       });
-    assert.equal(input.scope, key);
+    assert.equal(input.scope, gameScope ?? key);
     assert.ok(state.available.includes(input.tour));
     const { tour, status, step, version } = input;
     const record = { status, step, version, updatedAt: 1 };
@@ -83,12 +94,24 @@ export async function checkCue(page, name, progress) {
     const card = document
       .querySelector(`.coach[data-anchor="${name}"]`)
       ?.getBoundingClientRect();
-    const control = Array.from(
+    const marker = Array.from(
       document.querySelectorAll(`[data-tour="${name}"]`),
-    )
-      .find((node) => node.getClientRects().length)
-      ?.getBoundingClientRect();
+    ).find((node) => node.getClientRects().length);
+    const control = (
+      marker?.dataset.tourControl
+        ? marker.querySelector(marker.dataset.tourControl)
+        : marker
+    )?.getBoundingClientRect();
     if (!card || !control) return false;
+    if (card.height >= 142) {
+      for (const button of document.querySelectorAll(
+        ".coach:not(.coach--offer) .coach-footer button",
+      )) {
+        const bounds = button.getBoundingClientRect();
+        if (bounds.top < card.top - 1 || bounds.bottom > card.bottom + 1)
+          return false;
+      }
+    }
     const gap = Math.max(
       card.left - control.right,
       control.left - card.right,

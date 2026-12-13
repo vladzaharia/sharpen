@@ -206,6 +206,71 @@ describe("the Game Day Captain tour", () => {
     ).toHaveProperty("error");
   });
 
+  it("uses the selected game's team and refuses progress after role loss, cancellation or a team change", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    const both = { ...player, roles: [teamRole, otherRole] };
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      const start = Math.floor(Date.now() / 1000) + 3600;
+      sql.exec(
+        "UPDATE profiles SET roles=? WHERE discord_id=?",
+        JSON.stringify(both.roles),
+        player.id,
+      );
+      for (const [id, team] of [
+        ["blue", "t1"],
+        ["next", "t1"],
+        ["red", "t2"],
+      ] as const)
+        sql.exec(
+          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'America/Los_Angeles', '2030-01-01', '15:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+          id,
+          team,
+          start,
+          start + 3600,
+        );
+    });
+    const view = (game: string) => ({ surface: "player", game });
+    const read = (game: string, who = both) =>
+      workshop().tours(who, undefined, view(game));
+    const offered = await read("blue");
+    expect(offered.available).toContain("strideAnswer");
+    expect((await read("unknown")).available).not.toContain("strideAnswer");
+    const record = {
+      ...view("blue"),
+      ...body("done"),
+      tour: "strideAnswer",
+      scope: offered.gameScope,
+    };
+    expect(await workshop().submitTour(both, record)).toHaveProperty("result");
+    expect((await read("next")).progress.strideAnswer?.status).toBe("done");
+    const other = await read("red");
+    expect(other.available).toContain("strideAnswer");
+    expect(other.gameScope).not.toBe(offered.gameScope);
+    expect(other.progress.strideAnswer).toBeUndefined();
+    expect(
+      await workshop().submitTour(both, { ...record, ...view("red") }),
+    ).toHaveProperty("error");
+    expect(
+      await workshop().submitTour(both, { ...record, scope: offered.scope }),
+    ).toHaveProperty("error");
+    const demoted = { ...both, roles: [otherRole] };
+    expect((await read("blue", demoted)).progress.strideAnswer).toBeUndefined();
+    expect(await workshop().submitTour(demoted, record)).toHaveProperty(
+      "error",
+    );
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "UPDATE games SET status='cancelled' WHERE id='blue'",
+      ),
+    );
+    expect((await read("blue")).available).not.toContain("strideAnswer");
+    expect(await workshop().submitTour(both, record)).toHaveProperty("error");
+    expect((await read("next")).progress.strideAnswer?.status).toBe("done");
+  });
+
   it("is gone when Teams is off", async () => {
     await workshop().bootstrap(guildId);
     await seed();
