@@ -6,6 +6,7 @@ import { examples as hockey } from "./groups/hockey.ts";
 import { examples as inputs } from "./groups/inputs.ts";
 import { examples as navigation } from "./groups/navigation.ts";
 import { examples as overlays } from "./groups/overlays.ts";
+import { examples as selection } from "./groups/selection.ts";
 import { examples as typography } from "./groups/typography.ts";
 import { examples as setup } from "./setup.ts";
 
@@ -47,6 +48,7 @@ export const groups = [
   { key: "inputs", title: "Form controls", examples: inputs },
   { key: "actions", title: "Actions and shortcuts", examples: actions },
   { key: "fields", title: "Input formats", examples: fields },
+  { key: "selection", title: "Selection", examples: selection },
   { key: "navigation", title: "Navigation", examples: navigation },
   { key: "overlays", title: "Menus and panels", examples: overlays },
   { key: "display", title: "Layout and lists", examples: display },
