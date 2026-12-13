@@ -19,6 +19,13 @@ function FramePreview() {
     if (open) dialog.current?.showModal();
   }, [open]);
 
+  function close() {
+    // Native close restores focus before the queued close event. Clear the
+    // preview immediately so that the trigger can reopen it on the next key.
+    dialog.current?.close();
+    setOpen(false);
+  }
+
   return (
     <>
       <Button onClick={() => setOpen(true)}>Open team app</Button>
@@ -28,9 +35,12 @@ function FramePreview() {
             className="example-app"
             aria-label="App frame"
             ref={dialog}
-            onClose={() => setOpen(false)}
+            onCancel={(event) => {
+              event.preventDefault();
+              close();
+            }}
           >
-            <TeamFrame onExit={() => dialog.current?.close()} />
+            <TeamFrame onExit={close} />
           </dialog>,
           document.body,
         )}
