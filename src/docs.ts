@@ -7,7 +7,7 @@ const attr = (value: string) =>
 
 type Hashes = { script: string; style: string; bundle?: string };
 
-/** The optional extra script is the verified example bundle on that guide only. */
+/** Only the example guides admit the verified React and article scripts. */
 export function docsHashes(path: string): Hashes | null {
   const csp: Record<string, Hashes> = docs.csp;
   return Object.hasOwn(csp, path) ? (csp[path] ?? null) : null;
