@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
   useSearch,
@@ -35,6 +36,7 @@ import {
 } from "./event-reservations";
 import { PageActions } from "./list";
 import { PlayerWorkSheet } from "./player";
+import { grindPaths, isGrindPath } from "./routes";
 import { RowMenuItem } from "./row-menu";
 import { sessionWhen, useSessionClock } from "./session-clock";
 import { WorkFacts, WorkPane, WorkPlayer, WorkStyles } from "./sharpening";
@@ -52,6 +54,10 @@ import { ExternalLink, scopedSearch, useWorkspace } from "./workspace";
 
 export function EventView() {
   const { eventId } = useParams({ from: "/events/$eventId" });
+  return <Session eventId={eventId} />;
+}
+export function Session({ eventId }: { eventId: string }) {
+  const grind = useLocation({ select: (l) => isGrindPath(l.pathname) });
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const query = useEventRoster(guild, eventId);
@@ -82,7 +88,7 @@ export function EventView() {
           missing ? (
             <Link
               className="button"
-              to="/sessions"
+              to={grind ? grindPaths.history : "/sessions"}
               search={scopedSearch(search, guild)}
             >
               Sessions
@@ -135,7 +141,10 @@ export function SessionWork({
   error,
   retry,
 }: SessionProps & { grind?: GrindActions }) {
-  const { guild, serverClock } = useWorkspace();
+  const { guild, serverClock, operator } = useWorkspace();
+  const history = useLocation({
+    select: (l) => l.pathname === grindPaths.history,
+  });
   const search = useSearch({ strict: false });
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -218,12 +227,13 @@ export function SessionWork({
   );
   const review = sessionReview(event);
   const canScan =
+    operator &&
     event.workOpen &&
     event.status !== "cancelled" &&
     (!event.capacity || now < workEndsAt(event));
   const scanButton = (
     <>
-      <ScanLine size={18} aria-hidden /> Scan in Grind
+      <ScanLine size={18} aria-hidden /> Open in Grind
     </>
   );
   const facts = [];
@@ -277,7 +287,7 @@ export function SessionWork({
                   <RowMenuItem
                     render={
                       <Link
-                        to="/sessions"
+                        to={history ? grindPaths.history : "/sessions"}
                         search={scopedSearch(search, guild, {
                           session: event.id,
                         })}
@@ -506,6 +516,7 @@ function RingUsage({
   event: EventRoster;
 }) {
   const { guild } = useWorkspace();
+  const grind = useLocation({ select: (l) => isGrindPath(l.pathname) });
   const search = useSearch({ strict: false });
   const ref = useChangeMotion<HTMLSpanElement>(
     review.cycles ?? "unknown",
@@ -563,7 +574,7 @@ function RingUsage({
         </span>
         <Link
           className="button button--quiet"
-          to="/hollows"
+          to={grind ? grindPaths.hollows : "/hollows"}
           search={scopedSearch(search, guild)}
         >
           All hollows <ArrowUpRight size={18} aria-hidden />

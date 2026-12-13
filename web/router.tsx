@@ -9,7 +9,12 @@ import { moduleOn } from "../src/core/module-registry";
 import { hostMode } from "../src/hosts";
 import { embedded } from "./client";
 import { hostRewrite, installedWindow, syncProductHead } from "./hosts";
-import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
+import {
+  grindPaths,
+  labelScanCaseSensitive,
+  playerPaths,
+  routePaths,
+} from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated } from "./sharpening-gate";
 import { Crashed } from "./ui";
@@ -160,6 +165,16 @@ const scan = createRoute({
   path: routePaths.scan,
   component: ScannerPage,
 });
+const GrindToolsPage = gated(
+  nested(async () => (await import("./apps/sharpening/tools")).GrindTools),
+);
+const grindPages = Object.values(grindPaths).map((path) =>
+  createRoute({
+    getParentRoute: () => root,
+    path,
+    component: path === grindPaths.walkIn ? ScannerPage : GrindToolsPage,
+  }),
+);
 const eventView = createRoute({
   getParentRoute: () => root,
   path: "/events/$eventId",
@@ -314,6 +329,7 @@ export const router = createRouter({
     rules,
     labels,
     scan,
+    ...grindPages,
     eventView,
     labelScan,
     apps,

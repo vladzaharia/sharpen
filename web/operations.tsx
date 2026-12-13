@@ -1,6 +1,11 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearch,
+} from "@tanstack/react-router";
 import { ChevronRight, Download, Pencil, Plus, Upload } from "lucide-react";
 import { type FormEvent, Fragment, type ReactNode, useState } from "react";
 import {
@@ -28,6 +33,7 @@ import { BookingRow, SkateList, WalkInRow } from "./event-reservations";
 import { FilterBar, PageActions } from "./list";
 import { Metric, OverviewDay, useOverviewGames } from "./overview";
 import { RepeatFields } from "./repeat";
+import { grindPaths, isGrindPath, routePaths } from "./routes";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { sessionStamp, sessionZone, useSessionClock } from "./session-clock";
 import { ownOf } from "./settings/data";
@@ -244,7 +250,30 @@ export function Overview() {
   );
 }
 
-function SharpeningReports({ data }: { data: Dashboard }) {
+export function Reports() {
+  return (
+    <DashboardContent>
+      {(data) =>
+        data.schedulingOnly ? (
+          <Empty>Sharpening access required.</Empty>
+        ) : (
+          <>
+            <PageHeading title="Reports" />
+            <SharpeningReports data={data} standalone />
+          </>
+        )
+      }
+    </DashboardContent>
+  );
+}
+
+function SharpeningReports({
+  data,
+  standalone,
+}: {
+  data: Dashboard;
+  standalone?: boolean;
+}) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const [byPerson, setByPerson] = useState(false);
@@ -293,6 +322,64 @@ function SharpeningReports({ data }: { data: Dashboard }) {
       byPerson ? "sharpen-people.csv" : "sharpen-hollows.csv",
     );
   }
+  const content = (
+    <div className="stack">
+      <div className="spread report-controls">
+        <Segmented label="Group by" hideLabel>
+          <Button aria-pressed={!byPerson} onClick={() => setByPerson(false)}>
+            By hollow
+          </Button>
+          <Button aria-pressed={byPerson} onClick={() => setByPerson(true)}>
+            By person
+          </Button>
+        </Segmented>
+        <Button
+          onClick={exportReport}
+          disabled={!(byPerson ? data.people : hollows).length}
+        >
+          <Download size={17} aria-hidden /> Export CSV
+        </Button>
+      </div>
+      {!byPerson ? (
+        <Table
+          label="Usage by hollow"
+          headers={hollowHeaders}
+          numeric={[1, 2, 3]}
+          rows={hollows.map((h) => ({
+            key: h.id,
+            cells: [
+              <HollowValue key="hollow" id={h.id} catalog={data.hollows} />,
+              h.reserved,
+              h.completed,
+              `${cyclesLeft(h)} / ${h.cycle_capacity ?? 0}`,
+            ],
+          }))}
+        />
+      ) : (
+        <Table
+          label="Reservations by person"
+          headers={["Person", "Reserved", "Cancelled", "Sharpened"]}
+          numeric={[1, 2, 3]}
+          rows={data.people.map((p) => ({
+            key: p.id,
+            cells: [
+              <Link
+                key="person"
+                to="/profile"
+                search={scopedSearch(search, guild, { id: p.id })}
+              >
+                {p.name}
+              </Link>,
+              p.reservations,
+              p.cancellations,
+              p.completed,
+            ],
+          }))}
+        />
+      )}
+    </div>
+  );
+  if (standalone) return content;
   return (
     <details className="disclosure overview-reports">
       <summary>
@@ -302,61 +389,7 @@ function SharpeningReports({ data }: { data: Dashboard }) {
         </span>
         <ChevronRight className="disclosure-icon" size={17} aria-hidden />
       </summary>
-      <div className="stack">
-        <div className="spread report-controls">
-          <Segmented label="Group by" hideLabel>
-            <Button aria-pressed={!byPerson} onClick={() => setByPerson(false)}>
-              By hollow
-            </Button>
-            <Button aria-pressed={byPerson} onClick={() => setByPerson(true)}>
-              By person
-            </Button>
-          </Segmented>
-          <Button
-            onClick={exportReport}
-            disabled={!(byPerson ? data.people : hollows).length}
-          >
-            <Download size={17} aria-hidden /> Export CSV
-          </Button>
-        </div>
-        {!byPerson ? (
-          <Table
-            label="Usage by hollow"
-            headers={hollowHeaders}
-            numeric={[1, 2, 3]}
-            rows={hollows.map((h) => ({
-              key: h.id,
-              cells: [
-                <HollowValue key="hollow" id={h.id} catalog={data.hollows} />,
-                h.reserved,
-                h.completed,
-                `${cyclesLeft(h)} / ${h.cycle_capacity ?? 0}`,
-              ],
-            }))}
-          />
-        ) : (
-          <Table
-            label="Reservations by person"
-            headers={["Person", "Reserved", "Cancelled", "Sharpened"]}
-            numeric={[1, 2, 3]}
-            rows={data.people.map((p) => ({
-              key: p.id,
-              cells: [
-                <Link
-                  key="person"
-                  to="/profile"
-                  search={scopedSearch(search, guild, { id: p.id })}
-                >
-                  {p.name}
-                </Link>,
-                p.reservations,
-                p.cancellations,
-                p.completed,
-              ],
-            }))}
-          />
-        )}
-      </div>
+      {content}
     </details>
   );
 }
@@ -422,12 +455,24 @@ function SessionState({ session, now }: { session: Session; now: number }) {
 function SessionsContent({ data }: { data: Dashboard }) {
   const { guild, operator, scheduler, serverClock } = useWorkspace();
   const search = useSearch({ strict: false });
-  const [action, setAction] = useState<SessionAction>();
+  const { pathname } = useLocation();
+  const grind = isGrindPath(pathname);
+  const history = pathname === grindPaths.history;
+  const scheduling =
+    pathname === grindPaths.schedule || pathname === grindPaths.import;
+  const [localAction, setAction] = useState<SessionAction>();
+  const action: SessionAction | undefined =
+    scheduling && scheduler
+      ? { kind: pathname === grindPaths.import ? "import" : "schedule" }
+      : localAction;
   const [term, setTerm] = useState("");
-  const range =
-    search.range === "past" || search.range === "upcoming"
-      ? search.range
-      : "all";
+  const range = history
+    ? "past"
+    : grind
+      ? "upcoming"
+      : search.range === "past" || search.range === "upcoming"
+        ? search.range
+        : "all";
   const navigate = useNavigate();
   const client = useQueryClient();
   const [cancelScope, setCancelScope] = useState("one");
@@ -450,6 +495,22 @@ function SessionsContent({ data }: { data: Dashboard }) {
   const [repost, setRepost] = useState<{ session?: Session; error: unknown }>();
   const zone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
   const show = (next?: SessionAction) => {
+    if (
+      grind &&
+      (next?.kind === "schedule" || next?.kind === "import" || scheduling)
+    ) {
+      void navigate({
+        to:
+          next?.kind === "import"
+            ? grindPaths.import
+            : next?.kind === "schedule"
+              ? grindPaths.schedule
+              : grindPaths.sessions,
+        search: scopedSearch(search, guild),
+        replace: scheduling,
+      });
+      return;
+    }
     write.reset();
     setAction(next);
     setCancelScope("one");
@@ -510,14 +571,25 @@ function SessionsContent({ data }: { data: Dashboard }) {
       ? { session: write.variables.sessionId, message: write.error.message }
       : undefined;
   const renderSession = (session: Session) => {
-    const workLink = (reservation: string) => (
-      <Link
-        to="/events/$eventId"
-        params={{ eventId: session.id }}
-        search={scopedSearch(search, guild, { reservation })}
-        aria-haspopup="dialog"
-      />
-    );
+    const detailsTo = (reservation?: string) =>
+      grind ? (
+        <Link
+          to={
+            history || session.cancelled ? grindPaths.history : routePaths.scan
+          }
+          search={scopedSearch(search, guild, {
+            event: session.id,
+            reservation,
+          })}
+        />
+      ) : (
+        <Link
+          to="/events/$eventId"
+          params={{ eventId: session.id }}
+          search={scopedSearch(search, guild, { reservation })}
+          aria-haspopup={reservation ? "dialog" : undefined}
+        />
+      );
     const stamp = sessionStamp(session.startsAt, zone);
     const scheduled = sessionStatus(session, now) === "scheduled";
     const delivery = pendingPost(session, now);
@@ -580,7 +652,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
                       name: booking.player_name ?? booking.name,
                       number: booking.player_number,
                     }}
-                    open={workLink(booking.user_id)}
+                    open={detailsTo(booking.user_id)}
                     time={`Slot ${booking.slot + 1}`}
                     action={
                       done ? (
@@ -616,7 +688,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
                 <WalkInRow
                   key={entry.user_id}
                   work={entry}
-                  open={workLink(entry.user_id)}
+                  open={detailsTo(entry.user_id)}
                 />
               ))}
             </SkateList>
@@ -674,16 +746,10 @@ function SessionsContent({ data }: { data: Dashboard }) {
                     Change channel
                   </RowMenuItem>
                 )}
-                <RowMenuItem
-                  render={
-                    <Link
-                      to="/events/$eventId"
-                      params={{ eventId: session.id }}
-                      search={scopedSearch(search, guild)}
-                    />
-                  }
-                >
-                  Event view
+                <RowMenuItem render={detailsTo()}>
+                  {grind && !history && !session.cancelled
+                    ? "Open bench"
+                    : "Event view"}
                 </RowMenuItem>
                 {session.messageId && (
                   <RowMenuItem
@@ -714,7 +780,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
   return (
     <>
       <WorkStyles />
-      <PageHeading title="Sessions">
+      <PageHeading title={history ? "Past sessions" : "Sessions"}>
         {scheduler && !privateSessions && (
           <Button
             aria-haspopup="dialog"
@@ -724,7 +790,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
             <Upload size={18} aria-hidden /> Import
           </Button>
         )}
-        {scheduler && privateSessions && (
+        {scheduler && privateSessions && !history && (
           <PageActions
             primary={
               <Button
@@ -767,24 +833,28 @@ function SessionsContent({ data }: { data: Dashboard }) {
                 onChange: setTerm,
                 placeholder: "Search sessions",
               }}
-              segment={{
-                label: "Session dates",
-                value: range,
-                onChange: (value) =>
-                  void navigate({
-                    to: "/sessions",
-                    search: scopedSearch(search, guild, {
-                      range: value === "all" ? undefined : value,
-                    }),
-                    replace: true,
-                    resetScroll: false,
-                  }),
-                options: [
-                  { value: "all", label: "All" },
-                  { value: "upcoming", label: "Upcoming" },
-                  { value: "past", label: "Past" },
-                ],
-              }}
+              segment={
+                grind
+                  ? undefined
+                  : {
+                      label: "Session dates",
+                      value: range,
+                      onChange: (value) =>
+                        void navigate({
+                          to: "/sessions",
+                          search: scopedSearch(search, guild, {
+                            range: value === "all" ? undefined : value,
+                          }),
+                          replace: true,
+                          resetScroll: false,
+                        }),
+                      options: [
+                        { value: "all", label: "All" },
+                        { value: "upcoming", label: "Upcoming" },
+                        { value: "past", label: "Past" },
+                      ],
+                    }
+              }
             />
           )}
           {refused &&

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Disc3, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { CYCLES, cyclesLeft } from "../src/copy";
@@ -15,6 +15,7 @@ import { ApiError, type Dashboard, dashboardQuery } from "./client";
 import { DashboardContent } from "./dashboard";
 import { FilterBar, ListRow, RowList } from "./list";
 import { hollows as hollowsPage, requests as requestsPage } from "./navigation";
+import { grindPaths, isGrindPath } from "./routes";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { WorkControls, WorkStyles } from "./sharpening";
 import { plural } from "./team-badges";
@@ -520,6 +521,7 @@ export function Requests() {
 function RequestList({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
+  const grind = useLocation({ select: (l) => isGrindPath(l.pathname) });
   const resolve = useWrite(guild, data.csrf);
   const [decision, setDecision] = useState<{
     request: Dashboard["requests"][number];
@@ -560,7 +562,7 @@ function RequestList({ data }: { data: Dashboard }) {
       <PageHeading title={requestsPage.label}>
         <Link
           className="button"
-          to="/hollows"
+          to={grind ? grindPaths.hollows : "/hollows"}
           search={scopedSearch(search, guild)}
         >
           <Disc3 size={18} aria-hidden /> {hollowsPage.label}

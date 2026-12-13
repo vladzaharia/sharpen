@@ -35,8 +35,9 @@ import {
 } from "../../client";
 import { orderedReservations } from "../../event-reservations";
 import { PlayerPicker, PlayerWorkSheet } from "../../player";
+import { grindPaths } from "../../routes";
 import { labelFailure, ScanResult } from "../../scan-result";
-import { WorkStyles, type WorkTarget } from "../../sharpening";
+import type { WorkTarget } from "../../sharpening";
 import {
   Button,
   Field,
@@ -81,7 +82,7 @@ function parseCode(input: string) {
   return code;
 }
 
-type EntryMode = "camera" | "options" | "people";
+type EntryMode = "camera" | "options" | "people" | "code" | "image";
 export function ScannerExperience({
   guild,
   servers,
@@ -138,11 +139,11 @@ export function ScannerExperience({
     setView({ kind: "work" });
     if (directCode) {
       void navigate({
-        to: "/apps/sharpening",
+        to: target.kind === "event" ? "/apps/sharpening" : grindPaths.walkIn,
         search: scopedSearch(
           search,
           guild,
-          target.kind === "event" ? { event: target.id } : { walkin: "1" },
+          target.kind === "event" ? { event: target.id } : {},
         ),
         replace: true,
       });
@@ -254,6 +255,7 @@ export function ScannerExperience({
     setReceipt("");
     onStart();
     if (entry === "camera") start();
+    else if (entry === "image") image.current?.click();
     else setView({ kind: entry });
   }
   useEffect(() => {
@@ -343,7 +345,6 @@ export function ScannerExperience({
   const progress = roster && sessionReview(roster);
   const nextUp =
     roster && orderedReservations(roster).find((r) => !r.completed_at);
-  const returnSearch = scopedSearch(search, guild);
   const toOptions = () => setView({ kind: "options" });
   const toPeople = () => setView({ kind: "people" });
   /** What resolves an empty result: back to the camera, or start it. */
@@ -390,11 +391,10 @@ export function ScannerExperience({
         {target.kind === "event" && (
           <Link
             className="button"
-            to="/events/$eventId"
-            params={{ eventId: target.id }}
-            search={returnSearch}
+            to={grindPaths.sessions}
+            search={scopedSearch(search, guild, { session: target.id })}
           >
-            <CalendarDays size={17} aria-hidden /> Event view
+            <CalendarDays size={17} aria-hidden /> Session details
           </Link>
         )}
         {armed && (
@@ -461,7 +461,6 @@ export function ScannerExperience({
           : undefined
       }
     >
-      <WorkStyles />
       <AppPage hidden={armed} inert={armed}>
         {children(enter, (player) => void pick(player), view.kind)}
       </AppPage>
@@ -583,7 +582,7 @@ export function ScannerExperience({
           primary={
             <Link
               className="button button--primary"
-              to="/labels"
+              to={grindPaths.labels}
               search={scopedSearch(search, view.guild, { code: view.code })}
             >
               Assign label
