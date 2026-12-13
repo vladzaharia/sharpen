@@ -102,6 +102,30 @@ async function checkLayout(page) {
   assert.deepEqual(overflow, []);
 }
 
+async function checkHeaderClearance(page) {
+  const { height, padding } = await page
+    .locator("header.top")
+    .evaluate((bar) => {
+      const root = document.documentElement;
+      const previous = root.style.fontSize;
+      root.style.fontSize = "200%";
+      const height =
+        getComputedStyle(bar).position === "sticky"
+          ? bar.getBoundingClientRect().height
+          : 0;
+      const padding = Number.parseFloat(
+        getComputedStyle(root).scrollPaddingTop,
+      );
+      root.style.fontSize = previous;
+      return { height, padding };
+    });
+  // Leave room for the 2px focus ring and its 2px offset.
+  assert(
+    !height || padding >= height + 4,
+    `At doubled text, ${padding}px scroll padding clips focus under the ${height}px header`,
+  );
+}
+
 async function checkFields(page) {
   const invalid = await page
     .locator("#ui-examples label")
@@ -208,12 +232,33 @@ async function checkActions(page, reduced) {
 }
 
 async function checkForms(page) {
+  const form = page.getByRole("form", { name: "Roster entry" });
   const jersey = page.getByRole("textbox", { name: "Jersey number" });
+  const error = form.locator(".field-error");
+  // The form can scroll on focus. Measure the controls against their grid.
+  const firstRow = () =>
+    form.locator(".form-grid").evaluate((grid) => {
+      const top = grid.getBoundingClientRect().top;
+      const offsets = Array.from(grid.querySelectorAll("label"), (label) =>
+        Math.round(label.control.getBoundingClientRect().top - top),
+      );
+      return offsets.filter((offset) => offset === offsets[0]);
+    });
+  await jersey.fill("123");
+  assert.equal(await error.count(), 0);
+  await jersey.fill("");
+  const before = await firstRow();
   await button(page, "Save player").press("Enter");
   await focused(page, jersey);
   assert.equal(await jersey.getAttribute("aria-invalid"), "true");
-  await page.getByText("Required.", { exact: true }).waitFor();
+  assert.equal(await error.textContent(), "Required.");
+  await jersey.fill("123");
+  assert.equal(await error.textContent(), "Enter one or two digits.");
+  assert.deepEqual(await firstRow(), before);
+  await jersey.fill("");
+  assert.equal(await error.textContent(), "Required.");
   await jersey.fill("00");
+  assert.equal(await error.count(), 0);
   const picker = page.getByRole("combobox", { name: "Position" });
   await picker.press("Enter");
   const region = page.getByRole("region", { name: "Position choices" });
@@ -390,6 +435,7 @@ try {
       await page.locator("#ui-examples fieldset:enabled").first().waitFor();
     await checkLayout(page);
     await checkFields(page);
+    if (width === 1440) await checkHeaderClearance(page);
     if (!scripts) {
       await checkReference(page, response);
       assert.equal(await page.locator("button[commandfor]").count(), 0);

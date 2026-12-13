@@ -1,163 +1,202 @@
 <!--
 title: Manage game in Discord
-description: The Manage game panel, nudges, the result and every alert Captains get in Discord.
+description: Use the private game controls to follow up on replies, share team news, change the lineup and respond to Captain alerts.
 group: captain
 order: 4
 -->
 <h2>Panel tabs</h2>
-<p>After you answer on the Who's in card, the private reply has a <strong>Manage game</strong> button. The Captains thread alerts open the same panel. Four tabs sit along the top, and the one you are on is highlighted.</p>
+<p>Answer on the team’s <strong>Who’s in</strong> card and choose <strong>Manage game</strong> in the private reply. You can also open it from an alert in the Captains thread. Only a Captain or Alternate for that team can use these controls.</p>
 <dl class="defs">
-<div id="tab-answers"><dt>Answers</dt><dd>Who is <strong>No reply</strong>, <strong>Maybe</strong>, <strong>Out</strong> and <strong>In</strong>, with names. Empty, it reads "No answers yet". Nudge, answer for someone and add a player here.</dd></div>
-<div id="tab-lineup"><dt>Lineup</dt><dd>The draft or the published lineup, with the moves and the buttons <strong>Publish lineup</strong> or <strong>Update lineup</strong>, and <strong>Rebuild</strong>. See <a href="/docs/captain/lineups">Lineups</a>.</dd></div>
-<div id="tab-game"><dt>Game</dt><dd><strong>Edit game</strong>, <strong>Cancel game</strong>, <strong>Add game</strong>, the sub buttons <strong>Find sub</strong>, <strong>Find goalie</strong> and <strong>Sub list</strong>, and <strong>Sync now</strong> when the team follows a league schedule. It also shows when Who's in opens and the line count.</dd></div>
-<div id="tab-after"><dt>After</dt><dd>The result, attendance and MVP. <strong>Enter result</strong>, <strong>All showed</strong> or <strong>Confirm attendance</strong>, and an <strong>MVP</strong> select with <strong>No MVP</strong>.</dd></div>
+<div id="tab-answers"><dt>Answers</dt><dd>Check who’s in, out, unsure or missing. Send a nudge, answer for a teammate or add a player. <strong>Waitlist and duties</strong> appears when there’s a player or duty to manage.</dd></div>
+<div id="tab-lineup"><dt>Lineup</dt><dd>Opening this tab builds the draft if needed. Choose a player in <strong>Move…</strong>, then a spot in <strong>Move to…</strong>. Use <strong>Rebuild → Rebuild lineup</strong> to keep your locked moves and redo the rest. <a href="/docs/captain/lineups#publish">Publish or update</a> before play.</dd></div>
+<div id="tab-game"><dt>Game</dt><dd>Check when replies open and how many lines and pairs the team uses. For a scheduled game you can edit, cancel, add a game or <a href="#find-sub-in-discord">ask for a sub</a>. <strong>Sync now</strong> checks a linked league schedule.</dd></div>
+<div id="tab-after"><dt>After</dt><dd>Enter the score, confirm attendance and choose the MVP. Once you’ve given the award, <strong>No MVP</strong> clears it.</dd></div>
 </dl>
 <figure class="dc">
-<figcaption class="sr">The Answers tab of Manage game for Ice Owls vs Northshore: the In count, who has not replied, Maybe, Out and In lists, a Nudge select with Send nudge, an Answer for select and Add player.</figcaption>
+<figcaption class="sr">Private Manage game panel for Ice Owls against Northshore on December 17 at 9:30 PM. Answers is selected beside Lineup, Game and After. Seven are in and eight are needed. Pat hasn’t replied. Sam is Maybe. Moe, Rae, Gus and Jo are Out. Kim, Nik, Dee, Bo, Tay, Ola and Lu are In. The panel offers Announcements and events, Nudge, Send nudge, Answer for, Add player and Waitlist and duties.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
-<div class="card grey"><div aria-hidden="true"><p class="title">Ice Owls vs Northshore · December 17, 2026 9:30 PM</p><p>{{e:answer_in}} In 8 · {{e:answer_none}} No reply 2 · {{e:lineup_draft}} Lineup draft</p><p><b>{{e:answer_none}} No reply 2</b> · {{n:22 Jo}} · {{n:55 Gus}}</p><p><b>{{e:answer_maybe}} Maybe 1</b> · {{n:8 Bo}}</p><p><b>{{e:answer_out}} Out 1</b> · {{n:12 Moe}}</p><p><b>{{e:answer_in}} In 8</b> · {{n:19 Kim rank_c}} · {{n:9 Rae}} · {{n:7 Sam}} · {{n:4 Nik rank_a}} · {{n:2 Ola}} · {{n:27 Lu}} · {{n:31 Dee}} · {{n:17 Tay}}</p></div>
-<div class="btns" role="group" aria-label="Tabs"><span class="btn green">Answers</span><span class="btn">Lineup</span><span class="btn">Game</span><span class="btn">After</span></div>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/16/2026 7:30 PM</span></p>
+<div class="card grey"><div aria-hidden="true"><p class="title">Ice Owls vs Northshore · December 17, 2026 9:30 PM</p>
+<p>{{e:answer_in}} In 7 · {{e:warning}} Need 8 to play · {{e:answer_none}} No reply 1</p>
+<p><b>{{e:answer_none}} No reply 1</b> · {{n:14 Pat}}</p>
+<p><b>{{e:answer_maybe}} Maybe 1</b> · {{n:7 Sam}}</p>
+<p><b>{{e:answer_out}} Out 4</b> · {{n:12 Moe}} · {{n:9 Rae}} · {{n:55 Gus}} · {{n:22 Jo}}</p>
+<p><b>{{e:answer_in}} In 7</b> · {{n:19 Kim}} · {{n:4 Nik}} · {{n:31 Dee}} · {{n:8 Bo}} · {{n:17 Tay}} · {{n:2 Ola}} · {{n:27 Lu}}</p></div>
+<div class="btns" aria-hidden="true"><span class="btn blurple">{{e:people}}Answers</span><span class="btn">Lineup</span><span class="btn">{{e:game_manage}}Game</span><span class="btn">After</span></div>
+<div class="btns" aria-hidden="true"><span class="btn">{{e:game_day}}Announcements &amp; events</span></div>
 <div class="sel" aria-hidden="true"><span class="face ph">Nudge</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div>
 <div class="btns" aria-hidden="true"><span class="btn">Send nudge</span></div>
 <div class="sel" aria-hidden="true"><span class="face ph">Answer for</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div>
 <div class="btns" aria-hidden="true"><span class="btn">Add player</span></div>
+<div class="sel" aria-hidden="true"><span class="face ph">Waitlist and duties</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div>
 </div>
 </div></div></div>
 </figure>
-<p>Only Captains and Alternates can use these buttons. Anyone else is told "Captains and Alternates only". Before the season has started, the <strong>Answers</strong> tab shows "Season not started" and <strong>Send nudge</strong> is greyed out.</p>
 
-<h2 id="publish-anyway">Publish anyway</h2>
-<p>The <strong>Lineup</strong> tab shows an issues line when players are flagged, such as "Issues · 2 suspended · Below the minimum · 1 not on roster". Pressing <strong>Publish lineup</strong> with a hard issue opens <strong>Publish anyway?</strong> with each issue listed.</p>
-<dl class="defs">
-<div><dt>Publish anyway</dt><dd>Publishes with the issues. Use it only when you mean it.</dd></div>
-<div><dt>Approve player</dt><dd>Shown when a player is not on the roster. The button names the player, for example <strong>Tay is approved</strong>, or reads <strong>Approve players</strong> for several. It opens <strong>Approve player</strong> with a <strong>Player</strong> select, a <strong>For</strong> select of <strong>This game</strong> or, when the game belongs to a season, <strong>Rest of season</strong>, and a note shown to Captains and Alternates. The panel then reads "Tay approved".</dd></div>
-<div><dt>Back</dt><dd>Returns to the lineup.</dd></div>
-</dl>
-<p>A suspended player who answers In is asked "Answer in anyway?" when a Captain answers for them. A suspended player who answers for themself is told how many games are left, with "Game 2 of 3", or "Until the league rules".</p>
+<h2 id="announcements-and-events">Announcements and events</h2>
+<p>Use <strong>/team</strong> or the <strong>Who’s in</strong> card and choose <strong>Announcements &amp; events</strong>. Inside Manage game, use <strong>Answers</strong>, <strong>Game</strong> or <strong>After</strong>. If you’re on Lineup, switch tabs first.</p>
+<p>The button is always on the public game card. Only the private view shows team messages and gatherings. Invited and confirmed subs without team membership see <strong>Game unavailable</strong>.</p>
+<figure class="dc">
+<figcaption class="sr">Kim’s private view for Ice Owls against Northshore, Thursday December 17 at 9:30 PM Pacific. Nik posted directions to use the west entrance because the lobby doors are locked. Kim can post, edit or remove an announcement. Post-game drinks at Kirkland Taproom runs from Thursday at 11:15 PM to Friday at 12:15 AM Pacific. Five are In, one Maybe and one Out. Kim is Out and can choose In or Maybe. The other actions are Refresh, Other games, Back to team and Rally events.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 8:48 PM</span></p>
+<div class="card grey"><div aria-hidden="true">
+<p class="title">Announcements &amp; events</p>
+<p>{{e:game}} Ice Owls vs Northshore · Thu Dec 17 · 9:30 PM PST</p>
+<p><b>Announcement</b></p>
+<p>Use the west entrance. The lobby doors are locked.</p>
+<p>Nik · Posted December 17, 2026 8:38 PM</p></div>
+<div class="btns" aria-hidden="true"><span class="btn">Post announcement</span><span class="btn">Edit</span><span class="btn">Remove</span></div>
+<div aria-hidden="true"><p><b>Team event</b> · Post-game drinks</p>
+<p>Thu Dec 17 · 11:15 PM PST to Fri Dec 18 · 12:15 AM PST</p>
+<p>Kirkland Taproom</p>
+<p>{{e:answer_out}} Your reply · Out</p>
+<p>{{e:answer_in}} In 5 · {{e:answer_maybe}} Maybe 1 · {{e:answer_out}} Out 1</p></div>
+<div class="btns" aria-hidden="true"><span class="btn">{{e:answer_in}}In</span><span class="btn">{{e:answer_maybe}}Maybe</span></div>
+<div class="btns" aria-hidden="true"><span class="btn">Refresh</span><span class="btn">Other games</span><span class="btn">Back to team</span></div>
+<div class="btns" aria-hidden="true"><span class="btn link">{{e:game_day}}Rally events<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></span></div>
+</div></div></div></div>
+</figure>
+<ol class="steps">
+<li><h3>Check the game</h3><p>Read the date and opponent. For another date on the same team, use <strong>Other games → Choose a game</strong> when available.</p></li>
+<li><h3>Share an announcement</h3><p>Choose <strong>Post announcement</strong>. Check who can see it, enter up to 300 characters and choose <strong>Submit</strong>. Use <strong>Newer</strong> and <strong>Older</strong> to browse.</p></li>
+<li><h3>Correct or remove it</h3><p>Either leader can update the other’s message with <strong>Edit</strong>. To take one down, choose <strong>Remove</strong>, check the text and choose <strong>Remove</strong> again or <strong>Keep</strong>.</p></li>
+</ol>
+<p>Use <strong>Rally events</strong> to <a href="/docs/captain/game-day#team-events">create or change a gathering</a>. In Discord, use <strong>Previous event</strong> and <strong>Next event</strong> to check each gathering’s replies.</p>
+<p>Choose <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> for yourself. Once <strong>Your reply</strong> appears, only the other choices remain. You can change your reply until the gathering ends, even after the game. Your game answer stays the same.</p>
+<p><strong>Refresh</strong> gets the latest changes. <strong>Back to team</strong> returns to the private team view.</p>
 
 <h2>Nudge players</h2>
-<p>On the <strong>Answers</strong> tab, pick players in the <strong>Nudge</strong> select and press <strong>Send nudge</strong>. Each option says <strong>No reply</strong>, <strong>Maybe</strong> or "Nudged 2h ago".</p>
+<p>On <strong>Answers</strong>, check the names selected under <strong>Nudge</strong> and choose <strong>Send nudge</strong>. Before the season starts this button is disabled.</p>
 <ul>
-<li>It reaches only players with no reply or a Maybe, who take all reminders and can get a private message.</li>
-<li>A player is nudged once per start time, whoever sends it. A time change resets that.</li>
-<li>Nudges wait for the end of quiet hours. You see "2 nudges held until 8:00 AM", or "Not sent. Quiet hours, and the game is too close to wait".</li>
-<li>Other results read "Nudged 2 players", "Nobody to nudge", "Already nudged", "Everyone answered" and "2 players have no Discord".</li>
+<li>You can nudge other players who haven’t replied or answered Maybe. They need Discord, private messages open and all reminders enabled.</li>
+<li>Each player can get one nudge per start time, including automatic nudges. A new start time resets that limit.</li>
+<li>During quiet hours, check the reply for the send time. If the game is too close to wait, the nudge won’t go out.</li>
 </ul>
 
 <h2>Answer for a player</h2>
-<p>Pick a player in <strong>Answer for</strong> and press <strong>In</strong>, <strong>Maybe</strong>, <strong>Out</strong> or <strong>Back</strong>. <strong>Add player</strong> adds someone who has no Discord. A player added by hand also has <strong>Remove from team</strong>. For waitlist moves and duties, see <a href="/docs/captain/subs">Subs, waitlist and duties</a>.</p>
+<p>Under <strong>Answers → Answer for</strong>, pick a player and choose <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong>. Choose <strong>Back</strong> to leave their reply unchanged. If they’re suspended, check the warning before answering In for them.</p>
+<p>Use <strong>Add player</strong> for someone without Discord. <strong>Remove from team</strong> applies only to a player added by hand with no Discord or league entry. See <a href="/docs/captain/subs#the-waitlist">waitlist moves and duties</a> for an extra player or an open duty.</p>
 
-<h2>Find sub in Discord</h2>
-<p>The <strong>Game</strong> tab opens <strong>Find sub</strong>, or <strong>Find goalie</strong>. It lists the team's subs and people who take requests from any team, as "Moe · Wing · Sub list · Same day". Someone whose <strong>Sub requests</strong> choice is Off reads "Sub requests off". Choose a position, then <strong>Ask all</strong> or <strong>Ask in order</strong>. While asking, the status reads "Wing · Asking 2 of 5 · Bo until 8:15 PM", and <strong>Cancel ask</strong> stops it. <strong>Sub list</strong> opens the team's list.</p>
+<h2 id="publish-anyway">Publish anyway</h2>
+<p>On <strong>Lineup</strong>, check <strong>Issues</strong> before choosing <strong>Publish lineup</strong>. If <strong>Publish anyway?</strong> appears, read the list. Use <strong>Back</strong> to fix the lineup. Choosing <strong>Publish anyway</strong> sends it with those issues and can risk a forfeit.</p>
+<p>For someone missing from the league roster, a button such as <strong>Rae is approved</strong> opens <strong>Approve player</strong>. For several names, use <strong>Approve players</strong>. Check <strong>Player</strong>, choose <strong>This game</strong> or <strong>Rest of season</strong> under <strong>For</strong> when offered, and enter a note for Captains and Alternates. <a href="/docs/captain/game-day#approve-a-player">Review the approval in Rally</a>.</p>
 
-<h2>Enter the result</h2>
-<p>On the <strong>After</strong> tab, <strong>Enter result</strong> opens a form. It becomes <strong>Edit result</strong> once there is a score.</p>
-<dl class="defs">
-<div><dt>Ice Owls</dt><dd>Our goals, 0 to 99.</dd></div>
-<div><dt>Northshore</dt><dd>Their goals, 0 to 99.</dd></div>
-<div><dt>Ended in</dt><dd><strong>Regulation</strong>, <strong>Overtime</strong> or <strong>Shootout</strong>.</dd></div>
-</dl>
+<h2 id="find-sub-in-discord">Find sub in Discord</h2>
+<p>Open <strong>Game → Find sub</strong> and choose a position, or use <strong>Find goalie</strong>. Check each name and choose <strong>Ask all</strong> or <strong>Ask in order</strong>. Choose <strong>Cancel ask</strong> to stop. <strong>Sub list</strong> changes the team’s order for future requests.</p>
+<p>Requests close 30 minutes before play. When someone accepts, <a href="/docs/captain/subs#place-the-sub">check their spot and publish the lineup</a>.</p>
+
+<h2 id="enter-the-result">Enter the result</h2>
+<p>Once a game starts, choose <strong>After → Enter result</strong>. Fill in both goal counts, 0 to 99, and set <strong>Ended in</strong> to <strong>Regulation</strong>, <strong>Overtime</strong> or <strong>Shootout</strong>. Choose <strong>Submit</strong>. A tie counts as regulation.</p>
 <figure class="dc modal">
-<figcaption class="sr">The Enter result form with a goals field for Ice Owls, a goals field for Northshore and an Ended in menu set to Regulation, with Cancel and Submit.</figcaption>
+<figcaption class="sr">Enter result for Ice Owls against Northshore. Ice Owls have five goals, Northshore three and Ended in is Regulation. Choose Cancel or Submit.</figcaption>
 <div aria-hidden="true">
 <div class="mh"><p class="mt">Enter result</p><svg class="ic" viewBox="0 0 24 24"><use href="#i-x"/></svg></div>
 <div class="mbd">
-<div><p class="fl">Ice Owls</p><div class="inp"></div></div>
-<div><p class="fl">Northshore</p><div class="inp"></div></div>
+<div><p class="fl">Ice Owls</p><div class="inp">5</div></div>
+<div><p class="fl">Northshore</p><div class="inp">3</div></div>
 <div><p class="fl">Ended in</p><div class="sel"><span class="face">Regulation</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
 </div>
 <div class="mf"><span class="fb">Cancel</span><span class="fb submit">Submit</span></div>
 </div>
 </figure>
-<p>The same form is in <a href="/docs/captain/game-day">Rally</a>, on Wrap-up. Your result is saved as unofficial. When the league has its own result, that one is kept and your form is refused with "The league's result is in." Before the start it says "The game hasn't started." A bad score reads "Enter a number from 0 to 99." and a missing ending "Pick how it ended." The result is posted in the team's channel up to 3 hours after the game is final.</p>
-<p>Then confirm attendance with <strong>All showed</strong> or <strong>Confirm attendance</strong> and pick the <strong>MVP</strong>.</p>
+<p>The score is unofficial. <strong>Edit result</strong> lets you correct it until the league result arrives. Check <a href="/docs/captain/game-day#enter-the-result">Wrap-up in Rally</a> if the scores differ. The <a href="/docs/captain#when-messages-go-out">channel post</a> can wait for the league sheet and quiet hours.</p>
+<p>Use <strong>All showed</strong> only if every unmarked player was there. Otherwise, <a href="/docs/captain/game-day#roll-call">mark the exceptions</a>, choose <strong>Confirm attendance</strong> and pick the <strong>MVP</strong>.</p>
 
-<h2>Captain alerts</h2>
-<p>Alerts go to the private Captains thread. A status card there shows the game, how many are In and whether the lineup is a draft or out, with <strong>Manage game</strong>. A Captain presses <strong>Manage game</strong> on an alert to take it, and it then reads "Kim is on it". A fixed alert reads "Resolved by Kim".</p>
-<p>Goalie out, Below minimum, Moved, Cancelled, Could not post, Late out and Suspended player in the lineup mention Captains and Alternates. A suspension alert mentions them when its first game is within 72 hours. Goalie out, Below minimum, Late out, Cancelled and Moved skip quiet hours when the game is within 12 hours. Most need a posted Who's in card and a game still ahead.</p>
-<p>Without a thread, Sharpen sends a private message with <strong>I'm on it</strong> and <strong>Rally</strong>.</p>
+<h2 id="captain-alerts">Captain alerts</h2>
+<p>Check the private Captains thread for the game status and alerts. <strong>Manage game</strong> on an alert can tell the other leaders who’s handling it. They can still act. Look for a name on a resolved alert before making another change.</p>
+<p>Most game alerts need a posted <strong>Who’s in</strong> card. Within 12 hours of play, goalie changes, a short bench, a late out, a move or a cancellation can bypass quiet hours. Without a thread, look for a direct message.</p>
+<p>Direct messages for a late reply or a player dropping out of the published lineup link only to <strong>Rally</strong>. For other alerts, check the choices in the message.</p>
 <figure class="dc">
-<figcaption class="sr">A private message alert: Goalie out vs Northshore, with the buttons I'm on it and Game day.</figcaption>
+<figcaption class="sr">Sharpen’s private alert says goalie Dee dropped out of the Northshore game at 8:52 PM. Choose I’m on it or open Rally.</figcaption>
 <div class="dc-head dm" aria-hidden="true"><svg class="hav" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
-<div class="card amber"><div aria-hidden="true"><p class="title">{{e:warning}} Goalie out · vs Northshore</p><p>{{e:goalie_start}} {{n:31 Dee}} dropped out · 9:15 PM</p></div>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 8:52 PM</span></p>
+<div class="card amber"><div aria-hidden="true"><p class="title">{{e:warning}} Goalie out · vs Northshore</p><p>{{e:goalie_start}} {{n:31 Dee}} dropped out · 8:52 PM</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">I'm on it</span><span class="btn link">{{e:game_day}}Rally<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></span></div>
 </div></div></div></div>
 </figure>
+
 <h3 id="goalie-out">Goalie out</h3>
+<p>In the last 72 hours, a goalie dropping out can trigger this alert. Choose <strong>Manage game → Game → Find goalie</strong> while <a href="/docs/captain/subs#find-sub">requests are open</a>. The alert clears when a goalie is in again.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Goalie out vs Northshore, Dee dropped out.</figcaption>
+<figcaption class="sr">The Captains thread mentions Kim and Nik because Dee, number 31, dropped out at 8:52 PM. Manage game opens the Northshore game.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
-<div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">{{e:warning}} Goalie out · vs Northshore</p><p>{{e:goalie_start}} {{n:31 Dee}} dropped out · 9:15 PM</p></div>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 8:52 PM</span></p>
+<div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">{{e:warning}} Goalie out · vs Northshore</p><p>{{e:goalie_start}} {{n:31 Dee}} dropped out · 8:52 PM</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">{{e:game_manage}}Manage game</span></div>
 </div></div></div></div>
 </figure>
-<p>Raised within 72 hours of the game. It clears itself when a goalie is In again.</p>
+
 <h3 id="below-the-minimum">Below the minimum</h3>
+<p>In the last 48 hours, check the team minimum. Use <strong>Nudge</strong> to reach undecided players or <strong>Find sub</strong> to ask for help.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Below 8 players, in 7 need 8.</figcaption>
+<figcaption class="sr">Kim and Nik are alerted that only seven of the eight players needed are in for Northshore at Kirkland, Rink 2, locker room 3. The controls are Find sub, Nudge and Manage game.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/15/2026 9:31 PM</span></p>
 <div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">{{e:warning}} Below 8 players · vs Northshore</p><p>{{e:answer_in}} In 7 · need 8 · in 2 days</p><p>{{e:rink}} Kirkland · Rink 2 · {{e:locker}} Locker room 3</p></div>
-<div class="btns" aria-hidden="true"><span class="btn">{{e:game_manage}}Manage game</span></div>
+<div class="btns" aria-hidden="true"><span class="btn">{{e:roster_sub}}Find sub</span><span class="btn">{{e:reminder}}Nudge</span><span class="btn">{{e:game_manage}}Manage game</span></div>
 </div></div></div></div>
 </figure>
-<p>Raised within 48 hours of the game when fewer players are In than the team's minimum. The title shows that number.</p>
-<p>A team with a league sees the league's minimum instead, with the rule it comes from. <strong>In</strong> counts the players who are In and may play, so it can be lower than the answers.</p>
+<p>When a league minimum applies, count only eligible players who are in. This can be fewer than the total replies. Check the cited rule before filling the gap.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Below the league minimum, in 5 need 6, USAH 201(a).</figcaption>
+<figcaption class="sr">The league minimum for Northshore is six and only five eligible players are in. The thread names rule 201(a) and offers Find sub, Nudge and Manage game.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/15/2026 9:31 PM</span></p>
 <div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">{{e:warning}} Below the league minimum · vs Northshore</p><p>{{e:answer_in}} In 5 · need 6 · in 2 days</p><p>{{e:rules}} USAH 201(a)</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">{{e:roster_sub}}Find sub</span><span class="btn">{{e:reminder}}Nudge</span><span class="btn">{{e:game_manage}}Manage game</span></div>
 </div></div></div></div>
 </figure>
+
 <h3 id="moved">Moved</h3>
+<p>Compare <strong>Now</strong> and <strong>Was</strong>. A change can appear here for 24 hours. Recheck replies and <a href="/docs/captain/game-day#team-events">the time of any linked gathering</a>.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Moved, now Thursday 10:30 PM, was 9:30 PM.</figcaption>
+<figcaption class="sr">The Northshore game moved from 9:30 to 10:30 PM on December 17 at Kirkland, Rink 2, locker room 3. Kim and Nik can open Manage game.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/16/2026 3:10 PM</span></p>
 <div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">{{e:game_moved}} Moved · vs Northshore</p><p>Now Thursday, December 17, 2026 10:30 PM</p><p>Was December 17, 2026 9:30 PM</p><p>{{e:rink}} Kirkland · Rink 2 · {{e:locker}} Locker room 3</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">{{e:game_manage}}Manage game</span></div>
 </div></div></div></div>
 </figure>
-<p>For 24 hours after a move. Mentions the Captains.</p>
+
 <h3 id="cancelled">Cancelled</h3>
+<p>A posted game can show <strong>Cancelled</strong> or <strong>Postponed</strong>. Check the team’s plans separately. A gathering can still go ahead.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Cancelled game, was December 17, 9:30 PM.</figcaption>
+<figcaption class="sr">The Northshore game scheduled for December 17 at 9:30 PM was cancelled. Kim and Nik can open Manage game.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 4:05 PM</span></p>
 <div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">{{e:game_cancelled}} Cancelled · vs Northshore</p><p>Was December 17, 2026 9:30 PM</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">{{e:game_manage}}Manage game</span></div>
 </div></div></div></div>
 </figure>
-<p>A postponed game reads <strong>Postponed</strong> the same way. Both are raised once the Who's in card is posted.</p>
+
 <h3 id="could-not-post">Could not post</h3>
+<p>Choose <strong>Retry</strong> to try the Discord post again or <strong>Rally</strong> to open the game. If posting still fails, ask a manager to check the channel.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: The Who's in card could not be posted.</figcaption>
+<figcaption class="sr">Sharpen could not post the Northshore game’s Who’s in card in the Ice Owls channel. Kim and Nik can choose Retry or Rally.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
@@ -167,149 +206,159 @@ order: 4
 <div class="btns" aria-hidden="true"><span class="btn">{{e:sync}}Retry</span><span class="btn link">{{e:game_day}}Rally<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></span></div>
 </div></div></div></div>
 </figure>
-<p><strong>Retry</strong> tries the post again. <strong>Rally</strong> opens the game’s <a href="/docs/captain/game-day">game-day view</a>.</p>
+
 <h3 id="late-out">Late out</h3>
+<p>A player in the published lineup dropped out. Check the suggested placement first. <strong>Move Jo in</strong> can publish the fill immediately. For a different move, open <strong>Manage game</strong> and update the lineup yourself. Once filled, the alert reads <strong>Late out filled</strong>.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Late out, Sam dropped out after the lineup was published, with Jo suggested.</figcaption>
+<figcaption class="sr">Sam dropped out at 9:15 PM. Kim and Nik can move spare Jo to Line 1 wing with Kim and Moe or open Manage game.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 9:15 PM</span></p>
 <div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">{{e:warning}} Late out · vs Northshore</p><p>{{e:answer_out}} {{n:7 Sam}}</p><p>Dropped out · 9:15 PM</p><p>{{e:roster_spare}} Spare {{n:22 Jo}}</p><p>Moves to {{e:line_1}} Line 1 wing</p><p>with {{n:19 Kim rank_c}}</p><p>and {{n:12 Moe}}</p></div>
-<div class="btns" aria-hidden="true"><span class="btn green">{{e:line_1}}Move Jo in</span><span class="btn">{{e:game_manage}}Manage game</span></div>
+<div class="btns" aria-hidden="true"><span class="btn blurple">{{e:line_1}}Move Jo in</span><span class="btn">{{e:game_manage}}Manage game</span></div>
 </div></div></div></div>
 </figure>
-<p>When a player in the published lineup goes out. The alert names the suggested player, and <strong>Move Jo in</strong> puts them in the spot. When it is filled the alert reads <strong>Late out filled</strong>.</p>
+
 <h3 id="late-in">Late in</h3>
+<p>Check the time of the new reply against the last publication. Move the player back to a suggested spot if offered, choose <strong>Add as spare</strong> or choose <strong>Keep off</strong>. A late In doesn’t mention anyone.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Late in, Jo answered after the lineup was published.</figcaption>
+<figcaption class="sr">Jo answered In at 9:05 PM after the lineup went out at 8:18 PM. The choices are Move Jo in on Line 2, Add as spare or Keep off.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
-<div class="card amber"><div aria-hidden="true"><p class="title">{{e:answer_in}} Late in · vs Northshore</p><p>{{n:22 Jo}}</p><p>{{e:lineup_published}} Lineup out 8:40 PM</p><p>{{e:answer_in}} Answered 9:05 PM</p><p>Not placed {{n:22 Jo}}</p><p>Moves to {{e:line_2}} Line 2 wing</p></div>
-<div class="btns" aria-hidden="true"><span class="btn green">{{e:line_2}}Move Jo in</span><span class="btn">{{e:roster_spare}}Add as spare</span><span class="btn">Keep off</span></div>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 9:05 PM</span></p>
+<div class="card amber"><div aria-hidden="true"><p class="title">{{e:answer_in}} Late in · vs Northshore</p><p>{{n:22 Jo}}</p><p>{{e:lineup_published}} Lineup out 8:18 PM</p><p>{{e:answer_in}} Answered 9:05 PM</p><p>Not placed {{n:22 Jo}}</p><p>Moves to {{e:line_2}} Line 2 wing</p></div>
+<div class="btns" aria-hidden="true"><span class="btn blurple">{{e:line_2}}Move Jo in</span><span class="btn">{{e:roster_spare}}Add as spare</span><span class="btn">Keep off</span></div>
 </div></div></div></div>
 </figure>
-<p>When a player says In after the lineup is out. It does not mention anyone.</p>
+
 <h3 id="suspended-in-lineup">Suspended player in the lineup</h3>
+<p>A published lineup can trigger a warning for each blocking issue in the last 72 hours. Use <strong>Rule</strong> to check the consequences and <strong>Manage game</strong> to review the spot. Clearing the issue closes the alert. If a suspended player is counted as having played, look for <strong>Played while suspended</strong>.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Suspended player in the lineup, Tay is suspended, game 2 of 3, vs Northshore.</figcaption>
+<figcaption class="sr">Tay is in the published lineup for Northshore but owes game two of a three-game suspension. Kim and Nik can use Manage game, Rally or Rule.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/15/2026 9:31 PM</span></p>
 <div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">{{e:warning}} Suspended player in the lineup · Tay</p><p>{{e:susp_active}} Tay is suspended · game 2 of 3</p><p>vs Northshore · in 2 days</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">{{e:game_manage}}Manage game</span><span class="btn link">{{e:game_day}}Rally<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></span><span class="btn">{{e:rules}}Rule</span></div>
 </div></div></div></div>
 </figure>
-<p>Raised for a published lineup when the game is within 72 hours, once for each suspended player. It clears itself when the problem goes. A player not on the roster gets the same alert, headed "Ineligible player in the lineup". If a suspended player is later counted as having played, <strong>Played while suspended</strong> tells the Captains once. <strong>Rule</strong> shows the rule behind it.</p>
+
 <h3 id="suspension">Suspension</h3>
+<p>Check who posted the suspension and which games it covers. The thread mentions leaders if the first game is within 72 hours. A player can also be suspended until the league rules. They get a separate message.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Tay suspended 2 games, added by a Captain, sits out the next two games.</figcaption>
+<figcaption class="sr">The league posted Tay’s two-game suspension on December 9. Tay sits out Northshore on December 17 and Fog Hawks on December 23. The controls are Rule and Rally.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
-<div class="card amber"><div aria-hidden="true"><p class="title">{{e:susp_active}} Tay · suspended 2 games</p><p>{{e:league}} League posted December 9, 2026</p><p>{{e:calendar}} Sits out vs Northshore December 17, 2026 · vs Wolves December 24, 2026</p></div>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/09/2026 5:30 PM</span></p>
+<div class="card amber"><div aria-hidden="true"><p class="title">{{e:susp_active}} Tay · suspended 2 games</p><p>{{e:league}} League posted December 9, 2026</p><p>{{e:calendar}} Sits out vs Northshore December 17, 2026 · vs Fog Hawks December 23, 2026</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">{{e:rules}}Rule</span><span class="btn link">{{e:game_day}}Rally<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></span></div>
 </div></div></div></div>
 </figure>
-<p>When a suspension is posted by the league or added by a Captain. It mentions the Captains only when the first game it covers is within 72 hours. An open-ended one reads "suspended until the league rules". The player gets a message of their own.</p>
+
 <h3 id="likely-suspension">Likely suspension</h3>
+<p>Choose <strong>Add suspension</strong> to record the date and number of games, or <strong>Until the league rules</strong>. For <strong>Dismiss</strong>, give a reason such as <strong>League ruled none</strong>, <strong>Sheet is wrong</strong> or <strong>Other</strong>. <strong>Already decided</strong> means another leader acted first.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Likely suspension for Tay, League decides, likely 2 games.</figcaption>
+<figcaption class="sr">A penalty in the December 10 game could cost Tay two games. The league decides. The controls are Add suspension, Dismiss and Rule.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 10:55 PM</span></p>
 <div class="card amber"><div aria-hidden="true"><p class="title">{{e:susp_likely}} Likely suspension · Tay</p><p>{{e:game}} vs Northshore · December 10</p><p>{{e:league_decides}} League decides · likely 2 games</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">{{e:susp_active}}Add suspension</span><span class="btn">Dismiss</span><span class="btn">{{e:rules}}Rule</span></div>
 </div></div></div></div>
 </figure>
-<p>When the league sheet shows a penalty that may bring a suspension. <strong>Add suspension</strong> opens a form with <strong>Length</strong> (<strong>Games</strong> or <strong>Until the league rules</strong>), the number of games and the date. <strong>Dismiss</strong> asks for a reason: "League ruled none", "Sheet is wrong" or "Other". A second Captain who presses either reads "Already decided".</p>
+
 <h3 id="appeal-due">Appeal due</h3>
+<p>Look for the reminder at noon two days before the deadline. After sending the appeal to the league, choose <strong>Appeal sent</strong> to record it. The alert closes once recorded or after the deadline.</p>
+<p>For <strong>Unlinked penalty</strong> or <strong>Penalty to check</strong>, compare the infraction, period and time. Use <strong>Rally</strong> to review it.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Appeal due for Tay, appeal by December 12.</figcaption>
+<figcaption class="sr">Tay’s appeal is due December 12, in two days. Appeal sent records the appeal. Rule opens the relevant rule.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 12:00 PM</span></p>
 <div class="card amber"><div aria-hidden="true"><p class="title">{{e:appeal}} Appeal due · Tay</p><p>Appeal by December 12 · in 2 days</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">{{e:appeal}}Appeal sent</span><span class="btn">{{e:rules}}Rule</span></div>
 </div></div></div></div>
 </figure>
-<p>Sent at noon two days before the deadline. <strong>Appeal sent</strong> records it and the alert closes: "Appeal recorded". After the deadline you see "The appeal deadline has passed".</p>
-<p>A penalty on a sheet that Sharpen cannot place on a player raises <strong>Unlinked penalty</strong> or <strong>Penalty to check</strong>. It names the infraction, the clock and the period, and <strong>Rally</strong> opens it.</p>
+
 <h3 id="access-request">Access request</h3>
+<p>When a player chooses <strong>Request Discord role</strong>, check their roster entry. Choose <strong>Open in Discord</strong> to see the profile. Grant the team role if you have permission or ask a manager. Each person can trigger one request in seven days. It closes once they have a team role.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Pat requests the Discord team role, on the Ice Owls roster as 14, with Open in Discord.</figcaption>
+<figcaption class="sr">Pat, number 14, a center on the Ice Owls roster, requests the team role. Open in Discord goes to Pat’s profile.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
-<div class="card amber"><div aria-hidden="true"><p class="title">Pat requests the Discord team role</p><p>On the Ice Owls roster · {{n:14 Pat}}</p><p>Wing</p></div>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/09/2026 8:25 PM</span></p>
+<div class="card amber"><div aria-hidden="true"><p class="title">Pat requests the Discord team role</p><p>On the Ice Owls roster · {{n:14 Pat}}</p><p>Center</p></div>
 <div class="btns" aria-hidden="true"><span class="btn link">{{e:servers}}Open in Discord<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></span></div>
 </div></div></div></div>
 </figure>
-<p>When someone on the roster presses <strong>Request Discord role</strong> to get the team’s Discord role. It mentions no one. <strong>Open in Discord</strong> goes to their profile so you can give them the team role. It goes out once for each person every 7 days, so asking again changes nothing, and it closes when they have a team role. With no thread, each Captain and Alternate gets it in a private message.</p>
+
 <h3 id="sheet-differs">Game sheet differs</h3>
+<p>Compare the league sheet with <a href="/docs/captain/game-day#roll-call">Roll call</a>. A player marked Here can be missing from the sheet, or someone marked No-show or Excused can appear as having played. <strong>Use sheet</strong> accepts the league’s entry. <strong>Keep ours</strong> retains the team’s mark. A private message links to Rally.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Game sheet differs for Moe, marked here but not on the sheet.</figcaption>
+<figcaption class="sr">Roll call marks Moe Here, but Moe is missing from the league sheet. The thread offers Use sheet, Keep ours and Rally.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 11:10 PM</span></p>
 <div class="card amber"><div aria-hidden="true"><p class="title">{{e:warning}} Game sheet differs · Moe</p><p>{{e:roll_here}} Marked here · {{e:roll_noshow}} not on sheet</p></div>
-<div class="btns" aria-hidden="true"><span class="btn green">Use sheet</span><span class="btn">Keep ours</span><span class="btn link">{{e:game_day}}Rally<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></span></div>
+<div class="btns" aria-hidden="true"><span class="btn blurple">Use sheet</span><span class="btn">Keep ours</span><span class="btn link">{{e:game_day}}Rally<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></span></div>
 </div></div></div></div>
 </figure>
-<p>When the league's game sheet disagrees with your roll call: "Marked here but not on the sheet", or "Marked no-show or excused but the sheet says played". <strong>Use sheet</strong> takes the sheet's version, and <strong>Keep ours</strong> keeps yours. In a private message only <strong>Rally</strong> shows.</p>
+
 <h3 id="schedule-differs">Game time, rink or locker room differs</h3>
+<p>Review each difference separately. Choose <strong>Use league</strong> or <strong>Use rink schedule</strong> to take the proposed change, or <strong>Keep ours</strong> to keep the game as listed. If the proposed time has passed, only Keep ours remains.</p>
+<p>The first decision in the thread or <a href="/docs/captain/game-day#alerts">Rally</a> settles both views. Check the updated message to see the outcome if nobody answered. Managers without a rank use Rally or Front Office.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Game locker room differs vs Northshore, the game has 1 and the rink schedule says 3, with the buttons Use rink schedule and Keep ours.</figcaption>
+<figcaption class="sr">Kim and Nik see locker room 1 on the game and locker room 3 on the rink schedule. They can choose Use rink schedule or Keep ours.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 6:15 PM</span></p>
 <div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">Game locker room differs · vs Northshore</p><p>{{e:game}} Game has 1</p><p>{{e:rink}} Rink schedule says 3</p></div>
 <div class="btns" aria-hidden="true"><span class="btn blurple">Use rink schedule</span><span class="btn">Keep ours</span></div>
 </div></div></div></div>
 </figure>
-<p>This alert appears when a game's time, rink or locker room differs from the league or the rink schedule. It names the field in the title, shows what the game has and what the league or the rink schedule says, and mentions the Captains and Alternates. One alert for each difference. Press <strong>Use league</strong> or <strong>Use rink schedule</strong> to take the new value, or <strong>Keep ours</strong> to keep yours. If the new time has already passed, only <strong>Keep ours</strong> shows and the alert adds "That time has passed".</p>
-<p>The first answer wins, from here or from the same question under <strong>Needs you</strong> in <a href="/docs/captain/game-day">Rally</a>. The alert then reads, for example, "Kim used the rink schedule: 3" or "Kim kept 1", and keeps <strong>Rally</strong>. It also ends with "Nobody answered, so the game now has 3 from the rink schedule", "Closed: that time passed before anyone answered" or "Closed: nothing is left to decide". A manager who presses a button is refused with "Captains and Alternates only": managers answer in Rally or on the dashboard. In a private message only <strong>Rally</strong> shows.</p>
+
 <h3 id="roster-size">Roster over or under the limit</h3>
+<p>Check playoff limits in the enabled rulebook. The alert can flag too many or too few skaters, too few goalies or no goalie. It closes when the roster is back in range. A direct message links to Rally.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: Roster over the limit, 17 skaters, limit 16, with the buttons Game day and Rule.</figcaption>
+<figcaption class="sr">The league lists 17 skaters against a limit of 16. Rule opens the requirement and Rally opens the team.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/11/2026 10:25 AM</span></p>
 <div class="card amber"><div aria-hidden="true"><p class="title">{{e:warning}} Roster over the limit</p><p>{{e:league}} 17 skaters · limit 16</p></div>
 <div class="btns" aria-hidden="true"><span class="btn link">{{e:game_day}}Rally<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></span><span class="btn">{{e:rules}}Rule</span></div>
 </div></div></div></div>
 </figure>
-<p>When the league's roster count for the team is out of range for the playoffs, only where the server has turned on the league's rulebook. The title also reads "Roster under the limit", "Too few goalies on the roster" or "No goalie on the roster", with the count and what is needed, and the rule it cites when there is one. It mentions no one, stays one alert while the roster is out of range, and closes itself when the roster is back. <strong>Rule</strong> shows the rule behind it. In a private message only <strong>Rally</strong> shows.</p>
+
 <h3 id="forfeits">Forfeits</h3>
+<p>Check <strong>Rule</strong> before the next game. The alert can appear one forfeit before the playoff limit and stays open at or above the limit. If the count is corrected, check whether the warning has cleared.</p>
 <figure class="dc">
-<figcaption class="sr">Captains thread alert: 2nd forfeit this season, with the season name and that a 3rd may remove the team from the playoffs, with the buttons Game day and Rule.</figcaption>
+<figcaption class="sr">The Ice Owls have two forfeits in winter 2026. A third may remove them from the playoffs. The controls are Rule and Rally.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
 <div class="dc-body"><div class="msg">
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
-<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/11/2026 11:05 AM</span></p>
 <div class="card amber"><div aria-hidden="true"><p class="title">{{e:warning}} 2nd forfeit this season</p><p>{{e:league}} Winter 2026</p><p>{{e:rules}} A 3rd may remove the team from the playoffs</p></div>
 <div class="btns" aria-hidden="true"><span class="btn link">{{e:game_day}}Rally<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></span><span class="btn">{{e:rules}}Rule</span></div>
 </div></div></div></div>
 </figure>
-<p>One forfeit before the one the rulebook says may remove the team from the playoffs. At or past that number it reads, for example, "3 forfeits may remove the team from the playoffs". It mentions no one and closes itself when the count falls back. <strong>Rule</strong> shows the rule behind it.</p>

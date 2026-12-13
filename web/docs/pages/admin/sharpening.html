@@ -1,80 +1,90 @@
 <!--
 title: Sharpening
-description: Schedule sessions, manage reservations, hollows and rings, answer requests and print labels.
+description: Schedule or import sharpening sessions, review bookings and Walk-ins, manage rings, answer hollow requests and print skate labels.
 group: admin
 order: 4
 -->
-<p>The Sharpening pages are for the people who plan the work. The scanner, used at the rink, is at the end of this page.</p>
+<p>Open <strong>Sessions</strong> in Front Office to set up a booking post. To work through the roster at the rink, see <a href="/docs/player/sharpeners">For Sharpeners</a>.</p>
 
-<p>A short tour of these pages starts from <strong>Tour</strong> in the heading of Sessions: see <a href="/docs/admin#guided-tours">Guided tours</a>.</p>
-
-<h2>Sessions</h2>
-<p><strong>Sessions</strong> lists each session with its date, channel, when it posts and how many slots are booked.</p>
-<figure class="shot"><img src="/docs/img/admin-sessions-desktop.webp" alt="The Sessions page with Import and Schedule buttons and two sessions, Friday skills class (0 of 3 booked) and Sunday practice (3 of 5 booked)"><figcaption>Sessions</figcaption></figure>
-
-<h3>Schedule a session</h3>
+<h2 id="sessions">Find the scheduling form</h2>
+<p>Managers, Organizers and administrators can schedule. A Sharpener can schedule if the server has no Organizers role, they also hold a scheduling role or <strong>Every member can create sessions</strong> is on.</p>
+<h3>Scheduling access only</h3>
+<p>The form opens on the page. Pick a day in the coming week or enter a later date. Check <strong>Post</strong> and <strong>Channel</strong> before you schedule. The page shows how many sessions you created.</p>
+<figure class="shot phone"><img src="/docs/img/admin-organizer-phone.webp" alt="An Organizer has Import and the scheduling form. Tuesday the 22nd is selected for Winter skills at 6 PM Pacific with eight slots."></figure>
+<h3>Sharpener or administrator</h3>
+<p id="choose-schedule" tabindex="-1">You get a session list with <strong>Search sessions</strong>, <strong>Upcoming</strong> and <strong>Past</strong>. If you can schedule, choose <strong>Schedule</strong> beside the heading or <strong>Import</strong> under <strong>More actions</strong>. The <a href="/docs/admin#guided-tours">Sharpening tour</a> starts here.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-session-new-desktop.webp" alt="The Schedule session sheet with Name, Date, Time, Slots, Post, Repeat and Channel, a closed Priority booking section and the Schedule button"><figcaption>Schedule session</figcaption></figure>
-<figure class="shot phone"><img src="/docs/img/admin-session-new-phone.webp" alt="The Schedule session sheet on a phone with the same fields, a closed Priority booking section and the Schedule button"></figure>
+<figure class="shot"><img src="/docs/img/admin-sessions-desktop.webp" alt="Friday skills class is expanded. Two of four slots are booked. Its menu offers Event view, Open in Discord and Cancel session."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-sessions-phone.webp" alt="The Sessions menu beside Schedule shows Import and Tour. Before Northshore has four of six slots booked."></figure>
 </div>
+
+<h2>Schedule a session</h2>
 <ol class="steps">
-<li><h3>Choose Schedule</h3><p>Fill in <strong>Name</strong>, <strong>Date</strong>, <strong>Time</strong>, <strong>Slots</strong>, <strong>Post</strong> (days before) and <strong>Channel</strong>.</p></li>
-<li><h3>Set a repeat</h3><p><strong>Repeat</strong> is Does not repeat, Daily, Weekly, Monthly or Yearly. <strong>Every</strong> (1 to 99) sets the gap, Weekly adds a weekday picker, Monthly asks <strong>On</strong> the same day of the month or the same weekday of the month, and you can set an end.</p></li>
-<li><h3>Add early booking</h3><p>Open <strong>Priority booking</strong>, then choose a <strong>Role</strong> and when it <strong>Opens</strong>.</p></li>
-<li><h3>Save</h3><p>The session posts the number of days before that you chose.</p></li>
+<li>Enter a <strong>Name</strong> up to 200 characters. Set the <strong>Date</strong> and <strong>Time</strong> of the first slot in the server’s time zone.</li>
+<li>Choose <strong>Slots</strong> from 1 to the server maximum, up to 20. Check the <a href="/docs/admin/settings#sharpening">slot length and booking cutoff</a> before choosing how many pairs to take.</li>
+<li>Set <strong>Post</strong> from 0 to 60 days before the session. Zero posts now. The announcement must reach players before booking closes. Check the <strong>Channel</strong>.</li>
+<li><p id="add-early-booking" tabindex="-1">For early access, expand <strong>Priority booking</strong>. Choose a <strong>Role</strong> and set <strong>Opens</strong> to the time everyone else can book. Pick a time after now and before the session, or leave both fields empty.</p></li>
+<li><p id="save" tabindex="-1">For a series, set <strong>Repeat</strong> and <strong>Ends</strong>. Choose <strong>Schedule</strong>.</p></li>
 </ol>
-<p><strong>Import</strong> takes pasted lines, one per session: date | time | session | slots. Set <strong>Post</strong> and <strong>Channel</strong> once for all of them, then choose <strong>Import</strong>. A bad line says <strong>Line N: use date | time | session | slots.</strong> or <strong>Line N: slots must be a number.</strong></p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-session-new-desktop.webp" alt="The weekly Winter skills series repeats on Tuesdays. Ends is set to After and Total is four sessions."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-session-new-phone.webp" alt="A single Winter skills session with eight slots. The post goes to sessions three days before. Open Priority booking to give a role early access."></figure>
+</div>
+<div class="note"><p id="time-zones-and-refused-times" tabindex="-1">Choose a future time. If the clocks skip that time in spring or repeat it in fall, choose a different time.</p></div>
 
-<h3>Time zones and refused times</h3>
-<p>Times are in the server's time zone. A past start says <strong>Choose a sharpening time in the future.</strong> A time that does not exist or is ambiguous at the daylight-saving change says <strong>That date or time is invalid or ambiguous during the daylight-saving change. Choose another time.</strong></p>
+<h3 id="set-a-repeat">Repeat on a regular schedule</h3>
+<p>Choose <strong>Daily</strong>, <strong>Weekly</strong>, <strong>Monthly</strong> or <strong>Yearly</strong>. Set <strong>Every</strong> from 1 to 99. Pick weekdays for a weekly series, or a date or weekday of the month for a monthly series.</p>
+<p>Under <strong>Ends</strong>, choose <strong>Never</strong>, <strong>On date</strong> or <strong>After</strong>. For <strong>After</strong>, enter a <strong>Total</strong> of 1 to 9,999 sessions.</p>
 
-<h3>Cancel a session</h3>
-<p>Cancelling a repeating session asks <strong>This session</strong> or <strong>This and all following</strong>.</p>
+<h3>Import different dates</h3>
+<p>Choose <strong>Import</strong>. In <strong>Import schedule</strong>, paste 1 to 60 nonempty lines. Separate the date, 24-hour time, name and slot count with vertical bars.</p>
+<p><code>2026-12-22 | 18:00 | Winter skills | 8</code></p>
+<p>Set one <strong>Post</strong> and <strong>Channel</strong> for the whole list. Choose <strong>Import</strong>. If a line fails, check its separators and use a whole number for slots.</p>
 
-<h2>A session's page</h2>
-<figure class="shot"><img src="/docs/img/admin-event-desktop.webp" alt="The Sunday practice page with a Reservations panel listing Nik and Sam, Sam marked Sharpened, and Scan, Details and a 1/2 sharpened count"><figcaption>A session's reservations</figcaption></figure>
-<p>Open a session's page from its row menu with <strong>Event view</strong>. The row also expands in place with <strong>Complete</strong>, <strong>Correct</strong>, <strong>Edit</strong>, <strong>Change channel</strong>, <strong>Open in Discord</strong> and <strong>Cancel session</strong>.</p>
-<p>The Reservations panel lists each slot with the player and their hollow. A sharpened pair gets a <strong>Sharpened</strong> badge, and a header counts them. <strong>Scan</strong> opens the scanner for this session. <strong>Details</strong> shows the time of each slot.</p>
-<p>A reservation can be completed or corrected. Changing a hollow needs 10 passes per blade: <strong>Hollow change needs 10 passes per blade.</strong> with the confirm <strong>Confirm 10 passes</strong>.</p>
+<h2>Change or cancel a session</h2>
+<p>As a Sharpener or administrator, expand the session before it starts. Choose <strong>Edit</strong> or open <strong>More for</strong> that session.</p>
+<ul>
+<li>Before the booking post goes out, use <strong>Change channel</strong> to move it.</li>
+<li>For <strong>Post failed</strong>, check channel access, then choose <strong>Repost</strong>. Look for <strong>Edit</strong> in the row menu while Repost is showing.</li>
+<li>After posting, choose <strong>Open in Discord</strong> to check the announcement.</li>
+<li><p id="cancel-a-session" tabindex="-1">Choose <strong>Cancel session</strong> to remove open reservations. Completed work stays. For a series, check <strong>This session</strong> or <strong>This and all following</strong> before confirming.</p></li>
+</ul>
 
-<h2>Walk-ins</h2>
-<p>A Walk-in is someone without a reservation. In the scanner choose <strong>Walk-in</strong> instead of an event.</p>
+<h2 id="a-session-s-page">Review reservations and Walk-ins</h2>
+<p>Expand a session and use <strong>Complete</strong> or <strong>Correct</strong> on a booking. For the whole roster, open the session’s menu and choose <strong>Event view</strong>. Under <strong>More actions</strong>, choose <strong>Show slot times</strong>.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-event-desktop.webp" alt="Rae’s receipt shows 11 passes per blade and 22 cycles. The session used 30 cycles including Dee’s Walk-in. Correct outcome is below Next player."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-event-phone.webp" alt="Before Northshore shows 3 of 5 reviewed. Kim and Nik are pending. Sam is marked Not sharpened. Scan in Grind opens this session."></figure>
+</div>
+<p>A hollow change goes after the regular slots. Ask the player to arrive at the start even if their slot shows a later time.</p>
+<p id="walk-ins" tabindex="-1"><strong id="the-scanner">Scan in Grind</strong> opens this session. Choose <strong>Walk-in</strong> inside it to include an extra pair here. The separate Walk-in tab in Grind records a visit outside the session.</p>
+<p>Search and filters leave the totals alone. In this example, <strong>3 of 5 reviewed</strong> includes Sam’s <strong>Not sharpened</strong>, Rae’s pair and Dee’s Walk-in. <strong>Ring usage</strong> counts only the two sharpened pairs.</p>
 
 <h2>Hollows and rings</h2>
-<figure class="shot"><img src="/docs/img/admin-hollows-desktop.webp" alt="The Hollows page with four hollows, each with a ring meter in cycles out of 320 and the pairs left, and Manage availability and Record usage buttons"><figcaption>Hollows</figcaption></figure>
-<p>Each hollow shows its ring meter in cycles, out of 320, and about how many pairs are left. A ring at or below the <strong>Low at or below</strong> percentage gets a <strong>Low</strong> badge, and a used-up ring gets <strong>Empty</strong>.</p>
-<ul>
-<li><strong>Replace ring</strong> sets a fresh ring. It is a button on the row when the ring is empty, and in the row menu otherwise.</li>
-<li><strong>Set remaining</strong>, in the row menu, corrects the cycles left.</li>
-<li><strong>Manage availability</strong> chooses which hollows are offered.</li>
-<li><strong>Record usage</strong> logs work done outside a session.</li>
-<li><strong>Ring history</strong> lists Hollow, Pairs, Used and Replaced.</li>
-</ul>
-<p>A reservation never counts as ring use. Usage is recorded only for completed work, and <strong>Not sharpened</strong> records none.</p>
+<p>Open <strong>Hollows</strong> for cycles left on each ring and an estimate of how many pairs it can sharpen. <strong>Manage availability</strong> controls which hollows players can book.</p>
+<figure class="shot"><img src="/docs/img/admin-hollows-desktop.webp" alt="The 5/8-inch ring has 224 of 320 cycles left, about 28 pairs. Manage availability and Record usage sit beside the heading."></figure>
+<dl class="defs">
+<div><dt>Set remaining</dt><dd>Use the row menu to correct the cycles left on the installed ring. A ring reaches <strong>Low</strong> at the server’s threshold.</dd></div>
+<div><dt>Replace ring</dt><dd>Use this after fitting a new ring. It appears on an <strong>Empty</strong> row or in the menu for a ring with cycles left. The new ring starts at 320 cycles. Check past rings under <strong>Ring history</strong>.</dd></div>
+<div><dt>Record usage</dt><dd>Log 1 to 10,000 pairs of completed work that you haven’t recorded elsewhere. Choose the hollow and passes per blade.</dd></div>
+</dl>
+<div class="warn"><p>A booking uses no cycles. Completing the reservation or recording a Walk-in already counts the work. Using <strong>Record usage</strong> for the same pair counts it twice.</p></div>
 
-<h2>Requests</h2>
-<figure class="shot"><img src="/docs/img/admin-requests-desktop.webp" alt="The Requests page with a Hollow filter and three requests from Moe, Sam and Tay, each with a Resolve button and a menu"><figcaption>Requests</figcaption></figure>
-<p>Players ask for a hollow. The <strong>Hollow</strong> filter shows when more than one hollow has requests. <strong>Resolve</strong> marks a request done. <strong>Dismiss</strong>, in the row menu, closes it without doing it.</p>
-<p>Either way the player gets a private message with the hollow's name and picture: <strong>Hollow request done</strong> after Resolve, <strong>Hollow request dismissed</strong> after Dismiss.</p>
+<h2 id="requests">Answer a hollow request</h2>
+<p>Open <strong>Requests</strong>. Use the <strong>Hollow</strong> filter when players have requested several sizes. Check availability in <strong>Hollows</strong> first. Enable the hollow or replace an empty ring if you plan to offer it.</p>
+<figure class="shot"><img src="/docs/img/admin-requests-desktop.webp" alt="Moe and Sam have requested 3/8 inch. Tay wants 5/8-inch FIRE. Each row has Mark fulfilled and a menu."></figure>
+<p>Choose <strong>Mark fulfilled</strong> and confirm, or choose <strong>Dismiss</strong> from the row menu. Either sends the player a private message. Marking a request fulfilled leaves booking availability unchanged.</p>
 
-<h2>Labels and QR codes</h2>
-<figure class="shot"><img src="/docs/img/admin-labels-desktop.webp" alt="The Labels page with Search, Status and Batch filters, Find, Create batch, a greyed-out Print batch and two label codes"><figcaption>Labels</figcaption></figure>
+<h2 id="labels-and-qr-codes">Assign and print labels</h2>
 <ol class="steps">
-<li><h3>Create a batch</h3><p>Choose <strong>Create batch</strong> and enter a count from 1 to 200.</p></li>
-<li><h3>Print it</h3><p>Pick the batch in the <strong>Batch</strong> filter, then choose <strong>Print batch</strong>. A single label opens for <strong>Print label</strong> or <strong>Download SVG</strong>, with a <strong>Design</strong> (<strong>QR</strong>, <strong>Name / number</strong> or <strong>Team / name / number</strong>), a <strong>Height</strong> (1″, 1¼″ or 1½″) and <strong>Copies</strong> from 1 to 20. The two name designs are unavailable until the player is registered or the team has a logo.</p></li>
-<li><h3>Find labels</h3><p>Search by code or player, or filter by <strong>Status</strong> to find unassigned labels, and by <strong>Batch</strong>.</p></li>
-<li><h3>Revoke a lost one</h3><p>Open the label and choose <strong>Revoke code</strong>. The code stops working.</p></li>
+<li><p id="create-a-batch" tabindex="-1">In <strong>Labels</strong>, choose <strong>Create batch</strong> and enter 1 to 200 labels. The new batch is selected.</p></li>
+<li><p id="find-labels" tabindex="-1">Search by code or player as you type, or filter by <strong>Status</strong> and <strong>Batch</strong>. Open a code, select the <strong>Player</strong>, enter a <strong>Name</strong> up to 40 characters and choose <strong>Save</strong>. Each player can hold 20 active labels.</p></li>
+<li>Pick a <strong>Design</strong>. <strong>QR</strong> works on its own. <strong>Player</strong> needs a registered player. <strong>Team logo</strong> also needs a team logo.</li>
+<li><p id="print-it" tabindex="-1">Set <strong>Height</strong> to 1″, 1¼″ or 1½″ and <strong>Copies</strong> from 1 to 20. Wait for the preview to update, then choose <strong>Print label</strong> or <strong>Download SVG</strong>.</p></li>
 </ol>
-<p>Codes are made of letters and numbers, for example <code>0123456789AB</code>.</p>
-
-<h2>The scanner</h2>
-<p><strong>Scan</strong> opens a setup. Choose the session under <strong>Sharpening for</strong>, or <strong>Walk-in</strong>, then <strong>Start camera</strong>. <strong>Find player</strong> looks someone up by name, <strong>Options</strong> opens more choices and <strong>Enter code</strong> types a label code.</p>
-<div class="pair">
-<figure class="shot"><img src="/docs/img/admin-scan-desktop.webp" alt="The Scan setup dialog with Event and Walk-in choices, a session to pick, Start camera, Find player, Options and the session's reservations"><figcaption>Scan setup</figcaption></figure>
-<figure class="shot phone"><img src="/docs/img/admin-scan-result-phone.webp" alt="A scanned player, Kim, with preferred and current hollow, 10 passes, and Complete reservation and Not sharpened buttons"><figcaption>A scan result</figcaption></figure>
-</div>
-<p>A result shows the player, the hollow and the passes. <strong>Complete reservation</strong> (<strong>Record sharpening</strong> for a Walk-in) records the work and the ring use. <strong>Not sharpened</strong> records none.</p>
+<figure class="shot"><img src="/docs/img/admin-labels-desktop.webp" alt="Kim’s left skate is assigned code 0123456789AB. The second code is unassigned. Search by code or player, status or batch."></figure>
+<p>To print a whole batch, select it and choose <strong>More actions</strong>, then <strong>Print batch</strong>. This prints every active label in that batch, including any hidden by search or Status.</p>
+<p id="revoke-a-lost-one" tabindex="-1">For a lost label, open its code and choose <strong>Label actions</strong>, then <strong>Revoke code</strong>. Confirm to stop that code from working.</p>
 
 <h2>Sharpening settings</h2>
-<figure class="shot"><img src="/docs/img/admin-settings-sharpening-desktop.webp" alt="The Sharpening settings with Bookings, Posts, Rings and Equipment pool sections"><figcaption>Sharpening settings</figcaption></figure>
-<p>The fields are in <a href="/docs/admin/settings">Settings and modules</a>.</p>
+<p>For slot length, booking deadlines and low ring warnings, open <a href="/docs/admin/settings#sharpening">Settings in Front Office</a>. Check the <a href="/docs/admin/settings#share-equipment">equipment pool</a> before changing rings shared with another server.</p>

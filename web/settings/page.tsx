@@ -326,7 +326,9 @@ function SectionPage({ data, id }: { data: PageData; id?: string }) {
             title: SETTING_GROUP_NAMES[group],
             fields: visible.filter((field) => field.group === group),
             actions:
-              group === "announcements" && data.access.manager ? (
+              group === "announcements" &&
+              data.access.manager &&
+              data.access.sharpener ? (
                 <ServicePanel
                   data={data}
                   channels={channels}

@@ -1,92 +1,100 @@
 <!--
 title: Games and league
-description: Add, cancel and score games on the dashboard, and keep league schedules and rosters in step.
+description: Add or change games in Front Office. Enter a score, check the league sheet, review rink changes and start a season.
 group: admin
 order: 2
 -->
-<p>Open <strong>Games</strong> to see every game. Filter by <strong>Team</strong>, <strong>Season</strong> and <strong>Show</strong> (Upcoming or Past), or search for an opponent or rink. Badges mark exceptions only, such as <strong>Post failed</strong>, <strong>Held</strong>, <strong>No channel</strong>, <strong>Postponed</strong> and <strong>Cancelled</strong>.</p>
+<p>Open <strong>Games</strong> in Front Office. Search by opponent or rink. Choose <strong>Upcoming</strong> or <strong>Past</strong> and narrow the list by <strong>Team</strong> or <strong>Season</strong> when those filters appear.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-games-desktop.webp" alt="The Games page with Team, Season, Show and Search filters above December and January games for Ice Owls, one with a result of L 1–3"><figcaption>Games</figcaption></figure>
-<figure class="shot phone"><img src="/docs/img/admin-games-phone.webp" alt="The Games page on a phone with the Show and Search filters above the December games"></figure>
+<figure class="shot"><img src="/docs/img/admin-games-desktop.webp" alt="Upcoming games for all teams. The Ice Owls play Northshore on December 17, practice on the 22nd and have a cancelled game in January."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-games-phone.webp" alt="Search opponent or rink and Team sit above Upcoming and Past. Add game is beside Games."></figure>
 </div>
 
 <h2>Add a game</h2>
 <ol class="steps">
-<li><h3>Choose Add game</h3><p>Choose the <strong>Team</strong> and the game type: Scrimmage, Practice or Game. For a Scrimmage or Game, choose the <strong>Opponent</strong> or enter a <strong>Team name</strong>. Then fill in <strong>Date</strong>, <strong>Time</strong>, <strong>Length</strong> in minutes (15 to 240, 75 if empty) and <strong>Rink</strong>. The rink and the opponent can each be up to 120 characters, and so can the locker room when you edit a game.</p></li>
-<li><h3>Check the time zone</h3><p>Times are in the server's time zone, shown beside the <strong>Time</strong> field. A time that does not exist at the daylight-saving change is refused. A time that happens twice asks you to pick which one in <strong>Time zone</strong>. A time in the past is refused.</p></li>
-<li><h3>Confirm a clash</h3><p>If a league game is close you see <strong>A league game is within 3 hours.</strong> Choose <strong>Add anyway</strong> to keep both.</p></li>
+<li><p id="choose-add-game" tabindex="-1">Choose <strong>Add game</strong> and check the <strong>Team</strong>. The form starts on <strong>Scrimmage</strong>. Change it to <strong>Practice</strong> or <strong>Game</strong> if needed.</p></li>
+<li>For a scrimmage or game, choose an <strong>Opponent</strong>. For <strong>Other team</strong>, enter the <strong>Team name</strong>. A practice needs no opponent.</li>
+<li>Enter a future <strong>Date</strong> and <strong>Time</strong> in the zone beside the field. Set <strong>Length</strong> from 15 to 240 minutes, or leave it empty for 75 minutes.</li>
+<li>Enter the <strong>Rink</strong> and choose <strong>Add game</strong>. The rink and opponent each allow up to 120 characters.</li>
 </ol>
+<p id="check-the-time-zone" tabindex="-1">If the clock repeats a time in fall, use <strong>Time zone</strong> to choose which occurrence. If the clock skips a time in spring, enter a different time.</p>
+<div class="note"><p id="confirm-a-clash" tabindex="-1">A league game within three hours triggers a warning. Compare the dates and rinks. Choose <strong>Add anyway</strong> only if both games belong on the schedule.</p></div>
 
-<h2>A game's page</h2>
-<figure class="shot"><img src="/docs/img/admin-game-desktop.webp" alt="The page for Ice Owls vs Northshore with Who's in, the lineup and a Posts panel with Who's in, Game day and Result"><figcaption>A game's page</figcaption></figure>
-<p>The page shows who answered, the lineup and the <strong>Posts</strong> panel. Lineup, answers, nudges and roll call are read-only here: Captains and Alternates handle them in Rally. A post that failed shows <strong>Post failed</strong> and a <strong>Retry</strong> button.</p>
-<p>Buttons: <strong>Enter result</strong> or <strong>Edit result</strong> once the game has started, <strong>Edit</strong> and <strong>Cancel game</strong> while the game is live, and <strong>Restore game</strong> after a cancel. The <strong>Edit</strong> form also has <strong>Delete game</strong>.</p>
+<h2 id="a-game-s-page">Check who’s coming</h2>
+<p>Open a game to see <strong>Who’s in</strong>, the published lineup and <strong>Posts</strong>. In this example, 11 skaters and one goalie are in. Pat still needs to reply.</p>
+<figure class="shot"><img src="/docs/img/admin-game-desktop.webp" alt="The Ice Owls host Northshore at 9:30 PM in Kirkland, locker room 3. Pat is under No reply. Kim centers line one and Jo is a spare. Posts links to Discord."></figure>
+<p>Front Office shows the answers and lines. Captains and Alternates handle <a href="/docs/captain/game-day">answers, nudges, lineups and roll call in Rally</a>. Managers can open Rally from the team’s row in <strong>Teams</strong>.</p>
+<p>If an active game shows <strong>Post failed</strong>, check the <a href="/docs/admin/settings#channels">channel and permissions</a>. Choose <strong>Retry</strong> beside the failed post when available.</p>
 
-<h3>Enter a result</h3>
-<ol class="steps">
-<li><h3>Open the game</h3><p>Choose <strong>Enter result</strong>, or <strong>Edit result</strong> if one is saved.</p></li>
-<li><h3>Fill in the score</h3><p>Enter both scores from 0 to 99 and choose how it <strong>Ended in</strong>: Regulation, Overtime or Shootout.</p></li>
-<li><h3>Save</h3><p>Choose <strong>Save</strong>. You see <strong>Result saved.</strong> and the result is marked unofficial until the league's own result arrives.</p></li>
-</ol>
-<div class="pair">
-<figure class="shot"><img src="/docs/img/admin-game-result-desktop.webp" alt="The Enter result sheet for a game against Northshore with a score box for each team, Ended in and Save"><figcaption>Enter result</figcaption></figure>
-<figure class="shot phone"><img src="/docs/img/admin-game-result-phone.webp" alt="The Enter result sheet for a game against Northshore with a score box for each team, Ended in and Save on a phone"></figure>
-</div>
-<p>A score outside 0 to 99 says <strong>Enter a number from 0 to 99.</strong> Other refusals you may see: <strong>The game hasn't started.</strong>, <strong>The league's result is in.</strong>, <strong>Game cancelled.</strong> and <strong>Game postponed.</strong></p>
-
-<h3>Check again</h3>
-<p>On the page of a finished league game, a manager sees <strong>Check again</strong>. It asks the league for the game's sheet once more. You see <strong>Checking again</strong>. A game can be checked once a day, and the button is greyed out until tomorrow. A game with no league sheet, such as one you made by hand or uploaded, has no button. If league updates are paused you see <strong>Can't read league games today. Try again tomorrow</strong>.</p>
-<figure class="shot"><img src="/docs/img/admin-check-again-desktop.webp" alt="A finished game page, Ice Owls vs Lakers, final 1-3, with Check again in the page heading"></figure>
-
-<h3>What a league game allows</h3>
-<p>A league game, and any game that has been posted, can only be cancelled. You see <strong>A league game can only be cancelled.</strong> or <strong>Posted games can only be cancelled.</strong></p>
-
-<h2>The League page</h2>
-<p><strong>League</strong> lists each team with its league team, season and <strong>Updated</strong> time, and the seasons below. A team shows here only once it has a league.</p>
-<p>The page and its menu item appear only when a team's league gives a schedule to read. When none does, <strong>League</strong> is not in the menu, and opening its link goes straight to <strong>Teams</strong> without showing the League page first. When one does but no team is linked yet, the page says <strong>No team is linked to</strong> the league's name, with a <strong>Link a team</strong> button that opens Settings.</p>
-<figure class="shot"><img src="/docs/img/admin-league-desktop.webp" alt="The League page with Update all and Upload buttons, a Teams list and a Seasons list"><figcaption>League</figcaption></figure>
+<h2>Change, cancel or restore a game</h2>
 <ul>
-<li><strong>Update all</strong> checks every team that is not waiting out its 15 minutes. It shows only when a team is linked to a league that gives a schedule.</li>
-<li><strong>Upload</strong> takes a Schedule or Roster file (.csv, .txt or .html) for a team. Confirm with <strong>Move N games</strong>. If the team's league does not provide that kind of file you see <strong>This team’s league does not provide that.</strong> Each team's own page has an <strong>Upload</strong> button too.</li>
-<li>A team's menu holds <strong>Update now</strong> and <strong>Upload file</strong>. While a team waits, <strong>Update now</strong> is disabled and its row shows <strong>Next update</strong> with a time.</li>
+<li>Choose <strong>Edit</strong> to change the date, time, rink or <strong>Locker room</strong> and choose <strong>Save</strong>. A locker room can take 120 characters. For a manual game you can also change the type and length. Look under <strong>Game actions</strong> if entering a result is the main action.</li>
+<li>For a game you added by hand with nothing posted, <strong>Edit</strong> also offers <strong>Delete game</strong>.</li>
+<li><p id="what-a-league-game-allows" tabindex="-1">To call off a league game or one already posted, open <strong>Game actions</strong>, choose <strong>Cancel game</strong> and confirm. Scheduled posts stop and the shared card shows <strong>Cancelled</strong>.</p></li>
+<li>Choose <strong>Restore game</strong> to undo a cancellation or postponement made here. Who’s in reopens with answers kept. A cancellation from the league stays in effect.</li>
 </ul>
 
-<h3>Update now limits</h3>
-<p>Each team can be updated once every 15 minutes and 6 times a day. Past that you see <strong>Synced at 7:48 PM. Try again after 8:03 PM.</strong> or <strong>Synced 6 times today. Try again tomorrow.</strong> A team not on a league season says <strong>Link this team to a league season first.</strong> Choose its league in <strong>Settings</strong>, <strong>League and messages</strong>, <strong>Leagues</strong>: see <a href="/docs/admin/teams">Teams and players</a>.</p>
+<h2>Enter a result</h2>
+<p id="open-the-game" tabindex="-1">After the start, open the game and choose <strong>Enter result</strong> or <strong>Edit result</strong>. Practices, cancelled games and postponed games have no score entry.</p>
+<ol class="steps">
+<li><p id="fill-in-the-score" tabindex="-1">Check each team’s name above its field and enter both scores from 0 to 99.</p></li>
+<li>Under <strong>Ended in</strong>, choose <strong>Regulation</strong>, <strong>Overtime</strong> or <strong>Shootout</strong>. A tie saves as regulation.</li>
+<li><p id="save" tabindex="-1">Choose <strong>Save</strong>. A score entered here is <strong>Unofficial</strong>. The league’s result takes precedence when it arrives.</p></li>
+</ol>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-game-result-desktop.webp" alt="Enter result shows the Ice Owls beating Northshore 3–2 in overtime."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-game-result-phone.webp" alt="The Ice Owls have 3, Northshore has 2 and Ended in is Overtime. Save is below the fields."></figure>
+</div>
 
-<h3>Changes to review</h3>
-<p>When the league disagrees with a game on your list, <strong>Changes to review</strong> lists it with a pair of choices.</p>
+<h3 id="check-again">Check the league sheet again</h3>
+<p>Open a final game with a league reference. Choose <strong>Check again</strong>, or open <strong>Game actions</strong> beside <strong>Edit result</strong> to find it. You can check that game once a day. Games added by hand or uploaded from a file have no league sheet to check.</p>
+<figure class="shot"><img src="/docs/img/admin-check-again-desktop.webp" alt="An unofficial 1–3 loss to the Lakers. The Game actions menu beside Edit result is open with Check again."></figure>
+
+<h2 id="the-league-page">Update a league schedule</h2>
+<p id="what-a-team-s-league-offers" tabindex="-1">Open <strong>League</strong>. Check each team’s season and last update. If no team is linked, choose <strong>Link a team</strong>. The League page appears for sources that provide a schedule. Check the <a href="/docs/admin/settings#choose-a-league">team’s league choice</a> if it’s missing.</p>
+<figure class="shot"><img src="/docs/img/admin-league-desktop.webp" alt="The League page lists two teams and two seasons. More actions beside Update all contains Upload and Sync history."></figure>
+<dl class="defs">
+<div id="update-now-limits" tabindex="-1"><dt>One team</dt><dd>Open the team’s menu and choose <strong>Update now</strong>. You can request an update every 15 minutes, up to six times a day per team. <strong>Next update</strong> shows when to try again.</dd></div>
+<div><dt>Every eligible team</dt><dd>Choose <strong>Update all</strong>. Teams still waiting for their next update are skipped.</dd></div>
+<div id="problems" tabindex="-1"><dt>A failed update</dt><dd>Check <strong>Sync history</strong> for the source and previous attempts. <strong>Retrying</strong> shows the next attempt. <strong>Stale</strong> flags an overdue update. If league updates are paused for the day, try again tomorrow.</dd></div>
+</dl>
+<p id="server-wide-league-setting" tabindex="-1">Administrators can limit what comes from the league in <a href="/docs/admin/settings#team-defaults">Team defaults</a>. Use <strong>League alerts</strong> to receive schedule and season problems in Discord.</p>
+
+<h3>Upload a schedule or roster</h3>
+<ol class="steps">
+<li>Choose <strong>Upload</strong> on League or under <strong>More actions</strong>. For one team, its menu also offers <strong>Upload file</strong> where supported.</li>
+<li>Check the team and choose <strong>Schedule</strong> or <strong>Roster</strong>. Select a CSV, TXT or HTML file the team’s league supports. Choose <strong>Upload</strong>.</li>
+<li>Review any rows flagged for checking. If prompted to move games, check the count and dates before choosing <strong>Move</strong> with that count.</li>
+</ol>
+
+<h2>Changes to review</h2>
+<p>Compare the incoming value with <strong>Yours</strong> on each row. The main button accepts the change. Open the row menu for the other choice.</p>
+<figure class="shot"><img src="/docs/img/admin-league-rink-desktop.webp" alt="Two rink changes for Northshore. The rink has 9:30 PM and locker room 3. The team has 9:15 PM and locker room 1. Each change has its own Use rink schedule button."></figure>
 <table>
-<caption>Changes to review</caption>
-<thead><tr><th>The league says</th><th>Take the league's</th><th>Keep yours</th></tr></thead>
+<caption>Decide each change separately</caption>
+<thead><tr><th>What changed</th><th>Accept</th><th>Keep</th></tr></thead>
 <tbody>
-<tr><td>Game edited or result in</td><td><strong>Use league</strong></td><td><strong>Keep ours</strong></td></tr>
-<tr><td>Not on the league schedule</td><td><strong>Cancel game</strong></td><td><strong>Keep</strong></td></tr>
-<tr><td>League has this game</td><td><strong>Merge</strong></td><td><strong>Keep both</strong></td></tr>
-<tr><td>Rink schedule has a different time, rink or locker room</td><td><strong>Use rink schedule</strong></td><td><strong>Keep ours</strong></td></tr>
-<tr><td>No longer on the league roster</td><td><strong>Remove from team</strong></td><td><strong>Keep</strong></td></tr>
+<tr><td>League details or score</td><td>Use league</td><td>Keep ours</td></tr>
+<tr><td>Game missing from the league schedule</td><td>Cancel game</td><td>Keep</td></tr>
+<tr><td>League game matches a manual game</td><td>Merge</td><td>Keep both</td></tr>
+<tr><td>Rink time, location or locker room</td><td>Use rink schedule</td><td>Keep ours</td></tr>
+<tr><td>Player missing from the league roster</td><td>Remove from team</td><td>Keep</td></tr>
 </tbody>
 </table>
-<figure class="shot"><img src="/docs/img/admin-league-rink-desktop.webp" alt="The League page with Changes to review: a time of 9:30 PM from the rink schedule against 9:15 PM yours, and a locker room of 3 against 1, each with Use rink schedule and Keep ours"><figcaption>Changes to review</figcaption></figure>
-<p>A time, rink or locker room that differs is also asked of the team's Captains and Alternates in Discord and Rally, and the first answer settles it. You answer here or in Rally, never in Discord.</p>
-<p>If you remove a team's rink link in <a href="/docs/admin/settings#rink-schedule">Settings</a>, its open rink questions here close. Replacing a link with another keeps them.</p>
-<p>When a league game takes the place of one you made by hand, <strong>Merge</strong> keeps the hand-made game's game sheet.</p>
-
-<h3>What a team's league offers</h3>
-<p>Each league feature shows only for a team whose league provides it: the League page and <strong>Update all</strong>, the league statuses and filters on Players, and the <strong>League</strong> choice for a team's logo. A team with no league shows none of them. Asking for something a team's league does not provide says <strong>This team’s league does not provide that.</strong> A <strong>Sync now</strong> pressed for a team that no longer follows a league says <strong>This team is not following a league.</strong></p>
-
-<h3>Problems</h3>
-<p>A team row can show <strong>Update failed</strong>, <strong>Retrying</strong> with a time, or <strong>Stale</strong>. A banner <strong>Can't read league games today. Try again tomorrow</strong> means the league's page could not be read. When a league stops answering, one alert for the whole server goes to the League alerts channel with <strong>Open league</strong> (<strong>Open teams</strong> when no team's league has a League page) and <strong>Rally</strong>, which opens Rally's home.</p>
+<p>For <strong>Merge</strong>, choose the matching game if several are listed. Confirm to keep the manual game’s sheet with the league game.</p>
+<p>Captains and Alternates can answer schedule questions in Discord or Rally. Managers can answer here or in Rally. The first reply settles the change. Removing a <a href="/docs/admin/settings#rink-schedule">rink link</a> closes its open questions. Replacing the link keeps them.</p>
 
 <h2>Seasons</h2>
-<p>A running season shows <strong>Current</strong>, an ended one <strong>Ended</strong>, and an upcoming one nothing. When a new one appears you see <strong>New season found</strong> with <strong>Set up season</strong>. Open a season to <strong>Rename</strong> it (40 characters at most) and choose <strong>Start season</strong>, which is disabled while the season has no games. Starting asks you to confirm with the counts of games, teams, posts and channels. Until a season starts, no card, nudge or alert is sent for it. <strong>Accept N matches</strong> takes suggested team links. An ended season says <strong>This season is over.</strong></p>
-<p>Turn on <strong>Start next season automatically</strong> in <a href="/docs/admin/settings">Settings</a> to skip the manual start.</p>
+<p>On <strong>League</strong>, look under <strong>Seasons</strong>. The running season comes first. Choose <strong>Set up season</strong> for a newly found one. Until it starts, its cards, nudges and alerts wait.</p>
+<ol class="steps">
+<li>Check the teams. Use <strong>Accept</strong> with the suggested match count for correct matches, or <strong>Link</strong> a missing team.</li>
+<li>Check the schedule. A season needs games before you can start it. Use <strong>Rename</strong> for a name up to 40 characters.</li>
+<li>Choose <strong>Start season</strong>. Review the numbers of games, teams, posts and channels and any games left in the previous season. Confirm <strong>Start season</strong>.</li>
+</ol>
+<p><strong>Start next season automatically</strong> works after a manual start in that league. There must be only one new season and every team must carry over as the same league team. Otherwise, use <strong>Set up season</strong>.</p>
 
-<h3>Playoffs</h3>
-<p>The season page shows playoff requirements for each team whose <a href="/docs/admin/settings#rulebooks">selected rulebook</a> sets a minimum. The <strong>Schedule</strong> panel gets a <strong>Season type</strong> select, <strong>Fall and winter</strong> or <strong>Summer</strong>. The type sets the minimum number of regular-season games a player needs to play in the playoffs. Changing it after games exist asks <strong>Change to</strong> the new type, with <strong>Who counts as short will change.</strong> Choose <strong>Change</strong> to confirm: <strong>Season type saved.</strong></p>
-<p>Once the type is set, a <strong>Playoff minimum</strong> panel lists each player who is short, as <strong>3 of 5 games</strong>, with a team name when the server has more than one team. Each row has <strong>Mark exempt</strong>, which asks <strong>Mark Kim exempt?</strong> A player marked exempt stays in the list with an <strong>Exempt</strong> badge and a <strong>Remove exemption</strong> button that takes it back. Exempt players are not counted as short. Both buttons are greyed out on an ended season. The Season page also shows each team's logo.</p>
-<figure class="shot"><img src="/docs/img/admin-playoffs-desktop.webp" alt="A season page with a Playoff minimum panel: Moe at 5 of 8 games and Bo at 3 of 8 games with Mark exempt, and Lu marked Exempt with Remove exemption"></figure>
-<p>Captain alerts go out when a team's league roster goes over or under the rulebook's size, or has too few goalies, and when a team is one forfeit from the number that may remove it from the playoffs. Each alert has a <strong>Rally</strong> button and a <strong>Rule</strong> button that opens the rule it cites. An alert ends by itself once the cause is gone.</p>
-
-<h2>Server-wide league setting</h2>
-<p>An administrator chooses how much the league feeds in, under Settings, League and messages, <strong>League</strong>: <strong>Off</strong>, <strong>Schedule only</strong> or <strong>Schedule, rosters and results</strong>. The default is the last. The choice appears only once a team follows a league that can be read in two ways. When league updates are paused for every server, that page says <strong>League updates are off</strong>. See <a href="/docs/admin/settings">Settings and modules</a>.</p>
+<h3 id="playoffs">Check the playoff minimum</h3>
+<p>Where the team’s <a href="/docs/admin/settings#rulebooks">rulebook</a> sets a minimum, choose <strong>Fall and winter</strong> or <strong>Summer</strong> under <strong>Schedule</strong>. Changing the season type can change who is short. Confirm <strong>Change</strong> when prompted.</p>
+<figure class="shot"><img src="/docs/img/admin-playoffs-desktop.webp" alt="Winter 2026 has an eight-game minimum. Moe has played five and Bo three. Lu has four and is exempt. Mark exempt and Remove exemption appear on the appropriate rows."></figure>
+<p>In <strong>Playoff minimum</strong>, choose <strong>Mark exempt</strong> and confirm for a player with an exemption. They remain visible and stop counting as short. Choose <strong>Remove exemption</strong> to reverse it. You can’t change exemptions for an ended season.</p>
+<p>Captains can receive alerts for a roster outside the rulebook’s limits, too few goalies or a team one forfeit away from losing playoff eligibility. Use <strong>Rule</strong> to read the requirement or <strong>Rally</strong> to open the team.</p>

@@ -6,7 +6,8 @@ Use the examples linked in the package’s `llms.txt` as the implementation refe
 
 - Install the supplied `@sharpen/ui` archive with matching React 19 and React DOM 19 peers. Keep one React instance.
 - Import components and types from `@sharpen/ui` and load `@sharpen/ui/styles.css` once. Preserve the stylesheet’s relative font URLs.
-- Set `data-sharpen-ui` on the document’s root element. Wrap each React root in one `ComponentProvider` so dialogs, sheets and notifications share the page’s styles.
+- Set `data-sharpen-ui` on the document’s root element. Use one React root and one `ComponentProvider` per page. Multiple providers duplicate notifications.
+- To render in another part of the page, use `createPortal` from `react-dom` inside the provider.
 - Use one `Frame` per app page. Pair `FrameHeader` and `FramePage` with a labelled `AppNav`. Give the current link `aria-current="page"` and keep the skip link’s target in the page.
 
 ## Compose controls

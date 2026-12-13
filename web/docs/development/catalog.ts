@@ -29,7 +29,7 @@ export const examples = [
       'Install the archive with React 19 and React DOM 19. Add data-sharpen-ui to the document root and a div with id="root" to the body.',
     api: {
       ComponentProvider:
-        "Wrap each React root once for overlays and notifications. Keep main.tsx beside GameReply.tsx and preserve the CSS font URLs.",
+        "Use one React root and one ComponentProvider per page for overlays and notifications. Use createPortal from react-dom for other mount points. Keep main.tsx beside GameReply.tsx and preserve the CSS font URLs.",
     },
   },
   {

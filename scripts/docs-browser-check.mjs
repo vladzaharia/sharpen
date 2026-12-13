@@ -144,6 +144,25 @@ try {
           () => document.documentElement.scrollWidth - innerWidth,
         );
         assert.ok(overflow <= 0, `${where}: horizontal overflow ${overflow}px`);
+        if (route === "/docs/start/roles") {
+          const split = await page
+            .locator(".tbl td:first-child")
+            .evaluateAll((roles) =>
+              roles
+                .filter((role) => {
+                  if (
+                    role.childElementCount ||
+                    /\s/.test(role.textContent.trim())
+                  )
+                    return false;
+                  const range = document.createRange();
+                  range.selectNodeContents(role);
+                  return range.getClientRects().length > 1;
+                })
+                .map((role) => role.textContent),
+            );
+          assert.deepEqual(split, [], `${where}: split role names`);
+        }
         assert.equal(await page.locator('a[href="#"]').count(), 0, where);
         assert.equal(await page.locator("h1").count(), 1, `${where}: one h1`);
         const noPointer = await page.evaluate(() =>
@@ -306,6 +325,20 @@ try {
       await drawer.getByRole("link", { name: "SharpenUI" }).click();
       await page.waitForURL(guideUrl("/docs/development/sharpen-ui"));
       assert.equal(await page.locator("h1").textContent(), "SharpenUI");
+      if (width === 1440) {
+        // Several short sections share the last screen. Mark the one chosen.
+        await page.locator('.toc a[href="#motion"]').click();
+        await page.locator("#motion:focus").waitFor();
+        await page.locator('.toc a[href="#motion"][aria-current]').waitFor();
+        assert.deepEqual(
+          await page.locator(".toc a[aria-current]").allTextContents(),
+          ["Motion"],
+          `${label}: current section`,
+        );
+        await page.goto(guideUrl("/docs/development/sharpen-ui#ConfirmDialog"));
+        await page.locator("#ConfirmDialog").waitFor();
+        await page.locator('.toc a[href="#dialogs"][aria-current]').waitFor();
+      }
       await page
         .locator(`a[href="${guideLink("/docs")}"]:visible`)
         .first()
@@ -316,6 +349,20 @@ try {
         "Guides",
         `${label}: navigation`,
       );
+      if (width === 820) {
+        // The header and the article must change columns together on rotation.
+        await page.setViewportSize({ width: 1440, height: 900 });
+        assert.equal(await open.isVisible(), false, `${label}: expanded menu`);
+        await page.locator("#drawer:not([popover])").waitFor();
+        await page.setViewportSize({ width, height: 844 });
+        assert.ok(await open.isVisible(), `${label}: compact menu`);
+        await page.locator("#drawer[popover]").waitFor({ state: "attached" });
+        assert.equal(
+          await drawer.isVisible(),
+          false,
+          `${label}: compact drawer`,
+        );
+      }
       if (reduce) {
         // Snow marks need their usual dark ground even on a white Canvas.
         // Links and focus rings must still follow the system palette.
@@ -401,6 +448,21 @@ try {
       reducedMotion: "reduce",
     });
     const page = await context.newPage();
+    // The menu gains its text label at 376px. A wrapped sticky bar must
+    // never cover the heading a player opens from a shared link.
+    for (const width of [320, 376]) {
+      await page.setViewportSize({ width, height: 720 });
+      await page.goto(guideUrl("/docs/admin/messages#the-game-card"));
+      const clear = await page.locator("#the-game-card").evaluate((heading) => {
+        const bar = document.querySelector(".top");
+        return (
+          heading.getBoundingClientRect().top >=
+          bar.getBoundingClientRect().bottom
+        );
+      });
+      assert.ok(clear, `${width}px: header covers linked section`);
+    }
+    await page.setViewportSize({ width: 320, height: 720 });
     const enlarge = async () => {
       const overflow = await page.evaluate(() => {
         document.documentElement.style.fontSize = "200%";

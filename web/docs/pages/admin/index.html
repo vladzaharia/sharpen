@@ -1,74 +1,51 @@
 <!--
 title: Run your server
-description: The dashboard for managers and administrators: its menu, who can open it, and what only an administrator can change.
+description: Find your next game, tasks and sharpening reports in Front Office. Check which roles can run a team, schedule a session or record work.
 group: admin
 order: 0
 scene: board
 -->
-<p>Managers and administrators run the server in Front Office. <a href="{{signin}}">Sign in with Discord</a> and choose Front Office if asked.</p>
+<p><a href="{{signin}}">Sign in with Discord</a>, choose your server and open <strong>Front Office</strong>. Start with <strong>Overview</strong> on game day. If you only schedule sharpening, go straight to <strong>Sessions</strong>.</p>
 
-<h2>Who can open it</h2>
-<ul>
-<li>An <strong>administrator</strong> is anyone with Administrator or Manage Server in Discord. Administrators can change everything.</li>
-<li>A <strong>manager</strong> holds the Manager role. Up to 5 roles can be set as Managers. Managers run teams, games, players, People and the league, and read the rules, and change the settings marked for managers.</li>
-<li>A <strong>Sharpener</strong> sees the Sharpening pages and a short list of settings.</li>
-<li>An <strong>Organizer</strong> sees only Sessions.</li>
-</ul>
-<p>Captains and Alternates work in Discord and in Rally, not on the dashboard. Players use <a href="/docs/player">Stride</a>.</p>
+<h2 id="your-day-at-a-glance">Check tonight’s game</h2>
+<ol class="steps">
+<li>Choose a team under <strong>All teams</strong> to narrow Overview. This choice appears when you have more than one team.</li>
+<li>Check the time, rink, locker room and jersey. Choose <strong>Open game</strong> for <a href="/docs/admin/games">answers, the lineup and posts</a>.</li>
+<li>Follow a row in <strong>To do</strong>. Here, one player hasn’t replied and three players have requested hollows.</li>
+</ol>
+<figure class="shot"><img src="/docs/img/admin-overview-desktop.webp" alt="The Ice Owls play Northshore at 9:30 PM Pacific in dark jerseys. Twelve are in. Open session leads to Before Northshore, with 3 of 5 reviewed."></figure>
 
-<h2>The menu</h2>
-<p>The menu is grouped by module, and Teams comes before Sharpening. A module that is switched off drops its group.</p>
-<figure class="shot"><img src="/docs/img/admin-overview-desktop.webp" alt="The Overview page with the menu on the left (Teams, Sharpening, Settings), the next game against Northshore, a To do list and the counts below"><figcaption>The menu and the Overview page</figcaption></figure>
-<table>
-<caption>Dashboard menu</caption>
-<thead><tr><th>Group</th><th>Pages</th></tr></thead>
-<tbody>
-<tr><td>Top</td><td><strong>Overview</strong></td></tr>
-<tr><td><strong>Teams</strong></td><td><strong>Games</strong>, <strong>Players</strong>, <strong>People</strong>, <strong>Teams</strong>, <strong>League</strong>, <strong>Rules</strong></td></tr>
-<tr><td><strong>Sharpening</strong></td><td><strong>Scan</strong>, <strong>Sessions</strong>, <strong>Hollows</strong>, <strong>Requests</strong>, <strong>Labels</strong></td></tr>
-<tr><td>Bottom</td><td><strong>Settings</strong></td></tr>
-</tbody>
-</table>
-<p>When Teams is off, <strong>People</strong> moves to the Sharpening group. A manager who is not a Sharpener sees Overview, the Teams group and Settings only. <strong>Players</strong> shows only when the server has player lists. A Sharpening page opened while the module is off shows <strong>Sharpening is off</strong>. On a phone the menu is four tabs and a <strong>More</strong> tab.</p>
+<h2 id="the-menu">Find a page</h2>
+<p>Look for <strong>More</strong> after the main destinations. Up to seven fit across the top on a wide screen and four along the bottom on a phone. Your roles and the server’s <a href="/docs/admin/settings">enabled modules</a> determine what appears.</p>
+<figure class="shot phone"><img src="/docs/img/admin-menu-phone.webp" alt="A manager’s More menu has People, Teams, League, Rules, Sync history and Settings. Games, Sessions and Players are on the bottom bar."></figure>
 
-<h2>Your day at a glance</h2>
-<p><strong>Overview</strong> shows the modules you can use. Select <strong>Teams</strong> to manage teams, <strong>Sharpening</strong> to open sessions or <strong>Ice times</strong> to check your area and rinks. The next game, tasks and next sharpening session appear below. Open <strong>Sharpening reports</strong> and select <strong>By hollow</strong> or <strong>By person</strong>. <strong>Export CSV</strong> downloads the selected report.</p>
-<p>Managers and administrators can open <strong>Sync history</strong> above <strong>Settings</strong> in the sidebar or under <strong>More</strong> on a phone. Failed updates and retries appear first. Expand a source for earlier attempts.</p>
-<p>When the server has two or more teams, a team select at the top narrows the team parts of the page.</p>
+<dl id="who-can-open-it" tabindex="-1" class="defs">
+<div id="only-an-administrator-can-change" tabindex="-1"><dt>Administrator</dt><dd>Discord’s Administrator or Manage Server permission gives full access. Only administrators can turn modules on or off, set the server time zone and change a player’s team rank or a team’s message settings.</dd></div>
+<div><dt>Manager</dt><dd>Run <a href="/docs/admin/teams">teams and rosters</a>, <a href="/docs/admin/games">games and league updates</a>. Set <a href="/docs/admin/messages">message defaults</a> and schedule sharpening. Players and League appear when your server uses those features.</dd></div>
+<div><dt>Sharpener</dt><dd>Open <a href="/docs/player/sharpeners">Grind</a> to record work. Use Front Office for reservations, people, hollows, requests and labels.</dd></div>
+<div><dt>Organizer</dt><dd>Use <a href="/docs/admin/sharpening">Sessions</a> to schedule and import. A scheduling role alone shows the form and a count of scheduled sessions.</dd></div>
+</dl>
+<p>Roles add together. A Manager who also holds Sharpener can schedule sessions <em>and</em> see the bookings. A Sharpener can schedule when the server leaves Organizers blank, gives them an eligible role or allows everyone to schedule.</p>
+
+<h3>Open one team in Rally</h3>
+<p>As a manager or administrator, go to <strong>Teams</strong>, open <strong>Actions for</strong> the team and choose <strong>Rally</strong>. In Discord you need the team’s Captain or Alternate rank for <a href="/docs/captain/game-day">captain actions</a>.</p>
+
+<h3>Check a missed update</h3>
+<p>Managers and administrators can open <strong>Sync history</strong> to find failures and retries. Expand a source for earlier attempts. For a missing rink, check the area and rinks in <a href="/docs/admin/ice-times">Ice times</a>.</p>
+
+<h3>Download a sharpening report</h3>
+<p>Sharpeners and administrators can choose <strong>Open session</strong> to review today’s work. For totals across sessions, expand <strong>Sharpening reports</strong> on Overview. Choose <strong>By hollow</strong> or <strong>By person</strong>, then <strong>Export CSV</strong>.</p>
 
 <h2>Guided tours</h2>
-<p>The dashboard offers two short tours, one for the Teams pages and one for the Sharpening pages. Managers and administrators are offered <strong>Teams</strong>. Sharpeners and administrators are offered <strong>Sharpening</strong>. A tour is offered only while its module is on.</p>
-<h3>Start a tour</h3>
+<p id="start-a-tour" tabindex="-1">Start on <strong id="open-the-first-page">Teams</strong> for team management or <strong>Sessions</strong> for sharpening. A manager gets the Teams tour, a Sharpener gets the Sharpening tour and an administrator gets both when the modules are on.</p>
+<figure class="shot"><img src="/docs/img/admin-tour-offer-desktop.webp" alt="The Teams tour offers Not now and Start below the team list."></figure>
 <ol class="steps">
-<li><h3>Open the first page</h3><p>The Teams tour starts on <strong>Teams</strong> and the Sharpening tour on <strong>Sessions</strong>. The first time you open that page a card at the bottom asks <strong>Take the Teams tour?</strong> or <strong>Take the Sharpening tour?</strong></p></li>
-<li><h3>Choose Start</h3><p>Choose <strong>Start</strong>. <strong>Not now</strong> (or Escape) closes the card and the tour is not offered again.</p></li>
-<li><h3>Follow the card</h3><p>A card points at one control on the page and says what it is for, with a count such as <strong>2 of 6</strong>. Choose <strong>Next</strong> to go on and <strong>Back</strong> to return. The tour opens the next page for you. The last card has <strong>Done</strong>.</p></li>
+<li><p id="choose-start" tabindex="-1">Choose <strong>Start</strong>. The tour points to a control you can use.</p></li>
+<li><p id="follow-the-card" tabindex="-1">Follow <strong>Next</strong> and <strong>Back</strong> across pages. Steps depend on your access and the controls available.</p></li>
+<li>Choose <strong>Done</strong> at the end. To leave early, use <strong>Close tour</strong> or press Escape.</li>
 </ol>
-<figure class="shot"><img src="/docs/img/admin-tour-offer-desktop.webp" alt="The Teams page with a card asking Take the Teams tour?, with Not now and Start, and a Tour button in the page heading"></figure>
-<figure class="shot"><img src="/docs/img/admin-tour-step-desktop.webp" alt="The Teams tour at 1 of 6: a card headed Add a team points at the Add team button, with Next and a close X"></figure>
-<p>The Teams tour walks through <strong>Add team</strong> and the <strong>Setup</strong> panel on Teams, <strong>Add game</strong> on Games, the filters on Players, <strong>Update all</strong> on League (where a team's league offers it) and the Teams section of Settings. The Sharpening tour walks through scheduling a session, the first session's slots, ring life, availability and recording usage on Hollows, the Requests list and the Sharpening section of Settings. A page you cannot open is left out, so a Sharpener who is not a manager does not get the Settings step.</p>
-<p>Rally has its own tour for Captains, Alternates and a manager who opens a team there. See <a href="/docs/captain/game-day#tour">the Rally guide</a>.</p>
-<h3>Leave a tour, or start it again</h3>
-<p>Choose the <strong>X</strong> (<strong>Close tour</strong>) on the card, or press Escape, to leave at any step. A tour you leave this way is not offered again. A tour you started and never finished, for example by closing the tab, picks up again at the step you reached the next time you open that page.</p>
-<p>To take a tour again, open its first page, <strong>Teams</strong> or <strong>Sessions</strong>, and choose <strong>Tour</strong> in the page heading. The button is greyed out while a tour is running. If Teams or Sharpening is switched off while its tour runs, the tour ends.</p>
-
-<h2>Only an administrator can change</h2>
-<ul>
-<li>Switching modules on and off.</li>
-<li>The time zone, and the Announcements, Sessions, Service panel and Ice times channels.</li>
-<li>The League setting, shown once a team follows a league, the Sharpening settings and Offers.</li>
-<li>Everything under Ice times settings.</li>
-<li>A team's ranks and its Messages.</li>
-</ul>
-<p>The rest is open to managers. Managers also choose each team's league and team link in the <strong>Leagues</strong> panel under Settings, League and messages.</p>
-<p>A refusal says <strong>Only an administrator can change this.</strong> or <strong>Only a manager can change this.</strong> See <a href="/docs/admin/settings">Settings and modules</a>.</p>
+<figure class="shot"><img src="/docs/img/admin-tour-step-desktop.webp" alt="The first of six steps in this Teams tour highlights Add team and points out the role and channel links."></figure>
+<p id="leave-a-tour-or-start-it-again" tabindex="-1"><strong>Not now</strong> or closing a tour dismisses the offer. To start again, choose <strong>Tour</strong> on its first page. Look under <strong>More actions</strong> beside the heading. If you close the browser tab mid-tour, the tour can resume when you return.</p>
 
 <h2>Where to go next</h2>
-<ul>
-<li><a href="/docs/admin/teams">Teams and players</a></li>
-<li><a href="/docs/admin/games">Games and league</a></li>
-<li><a href="/docs/admin/messages">Messages and reminders</a></li>
-<li><a href="/docs/admin/sharpening">Sharpening</a></li>
-<li><a href="/docs/admin/ice-times">Ice times</a></li>
-<li><a href="/docs/admin/settings">Settings and modules</a></li>
-</ul>
+<p>For a new server, choose <a href="/docs/admin/settings#roles">roles</a> and <a href="/docs/admin/settings#channels">channels</a> first. Then <a href="/docs/admin/teams">add a team</a>, <a href="/docs/admin/games">enter a game</a> or <a href="/docs/admin/sharpening#schedule-a-session">schedule a sharpening session</a>.</p>

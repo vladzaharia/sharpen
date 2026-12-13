@@ -62,29 +62,20 @@ const dropped = new Set([
   "captain-rules-desktop",
   "captain-waitlist-desktop",
   "captain-watch-desktop",
-  "player-claim-desktop",
-  "player-claim-no-access-desktop",
-  "player-game-desktop",
-  "player-game-opponent-desktop",
-  "player-games-desktop",
-  "player-profile-desktop",
-  "player-register-desktop",
-  "player-rules-desktop",
-  "player-schedule-desktop",
-  "player-settings-desktop",
-  "player-sharpening-desktop",
-  "player-test-dm-desktop",
 ]);
 export const written = [];
 /** Hash of each picture written this run, so two shots with the same bytes are caught. */
 const seen = new Map();
+// The homepage keeps its own product shots in the same public directory.
+const homepage = await fs.readFile(
+  new URL("../../web/site/page.html", import.meta.url),
+  "utf8",
+);
 
 await fs.mkdir(outDir, { recursive: true });
 
 export const contextOptions = (kind) => ({
   viewport: sizes[kind],
-  // The dev server injects its styles inline, which the page's policy refuses.
-  bypassCSP: true,
   deviceScaleFactor: 2,
   reducedMotion: "reduce",
   hasTouch: kind === "phone",
@@ -121,18 +112,21 @@ export async function settle(page) {
  */
 export async function capture(page, name, options = {}) {
   if (!wanted(name)) return;
+  if (homepage.includes(`/docs/img/${name}.webp`))
+    throw new Error(`${name}: choose a separate filename for the guide`);
   await settle(page);
   // A shot of the app's error screen is never a shot to keep.
   if (await page.getByText("Something went wrong").count())
     throw new Error(`${name}: the page shows "Something went wrong"`);
   // An error box (the app's Failure or an error Notice) or a signed-out refusal in a signed-in app page.
-  const signedIn =
-    !(await page
-      .getByRole("link", { name: /sign in with discord/i })
-      .count()) &&
-    !(await page
-      .getByRole("button", { name: /sign in with discord/i })
-      .count());
+  const signedIn = !name.startsWith("start-sign-in-");
+  const login = { name: /(?:sign in|continue) with discord/i };
+  if (
+    signedIn &&
+    ((await page.getByRole("link", login).count()) ||
+      (await page.getByRole("button", login).count()))
+  )
+    throw new Error(`${name}: the page requires sign-in`);
   const failed = await page.evaluate((signedIn) => {
     const shown = (el) => {
       const r = el.getBoundingClientRect();

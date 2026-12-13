@@ -7,12 +7,12 @@ export const teams = {
 /** [id, first name, number, positions, jersey line] */
 export const roster = [
   ["p1", "Kim", "19", ["C", "W"], "captain"],
-  ["p2", "Sam", "7", ["W"], "alternate"],
+  ["p2", "Sam", "7", ["W"], "player"],
   ["p3", "Moe", "12", ["W", "C"], "player"],
   ["p4", "Bo", "8", ["W"], "player"],
   ["p5", "Rae", "9", ["C"], "player"],
   ["p6", "Tay", "17", ["W", "D"], "player"],
-  ["p7", "Nik", "4", ["D"], "player"],
+  ["p7", "Nik", "4", ["D"], "alternate"],
   ["p8", "Ola", "2", ["D"], "player"],
   ["p9", "Gus", "55", ["D"], "player"],
   ["p10", "Lu", "27", ["D", "W"], "player"],

@@ -1,17 +1,18 @@
-// Captain shots for rules, eligibility, the waitlist and notes with timing.
-import { people } from "./cast.mjs";
+// Lineups, timing, waitlists, players, suspensions and published rules.
+import { roster } from "./cast.mjs";
+import { guildId, pinned } from "./common.mjs";
 import {
-  capture,
-  guildId,
-  origin,
-  pinned,
-  pinnedMs,
-  sizes,
-} from "./common.mjs";
-import { shared } from "./gameday.mjs";
+  button,
+  dialog,
+  draft,
+  people,
+  scene,
+  shared,
+  sheet,
+  team,
+} from "./gameday.mjs";
 import { rulebooks, topics, viewEntries } from "./rules-book.mjs";
 
-const viewer = { discordId: "d1", personId: "p1" };
 const entry = (group, key, topic, title, body, over = {}) => ({
   rule_set_id: group === "league" ? "set1" : "set2",
   key,
@@ -27,7 +28,6 @@ const entry = (group, key, topic, title, body, over = {}) => ({
   seed_body: body,
   version: 1,
   group,
-  provider: group === "league" ? "khl" : null,
   edited: false,
   url: `https://example.test/${group}.pdf#page=4`,
   replaces: null,
@@ -65,253 +65,295 @@ const gate = {
   hash: "aaaa1111",
   lines: ["Tay is suspended · game 2 of 3", "Lu is suspended · game 1 of 1"],
 };
-const said = (personId, more = {}) => ({
-  personId,
-  status: "in",
-  timing: "on_time",
-  note: "",
-  runningLateAt: null,
-  runningLateMinutes: null,
-  by: null,
-  at: pinned - 3600,
-  version: 0,
-  ...more,
-});
-const row = (id, position, place) => {
-  const who = people.find((p) => p.id === id);
-  return {
-    personId: id,
-    numeral: who.number,
-    name: who.name,
-    position,
-    sub: false,
-    late: false,
-    leavesEarly: false,
-    ...(place ? { place } : {}),
+
+const waitlist = ["p10", "p11", "p6"];
+function waiting(g) {
+  const skaters = g.answers.filter(
+    (a) => a.personId !== "p12" && !waitlist.includes(a.personId),
+  );
+  const seated = [...skaters.map((a) => a.personId), "p12"];
+  const row = (personId, i, waiting = false) => {
+    const [, name, numeral, [position]] = roster.find(
+      ([id]) => id === personId,
+    );
+    return {
+      personId,
+      name,
+      numeral,
+      position,
+      sub: false,
+      late: false,
+      leavesEarly: false,
+      ...(waiting ? { place: i + 1 } : {}),
+    };
   };
+  const index = [...seated, ...waitlist];
+  return {
+    game: g.id,
+    whoIsIn: {
+      header: { skaters: { in: skaters.length, max: 8 }, goalies: 1 },
+      groups: [
+        { key: "goalies", rows: [row("p12")] },
+        { key: "any", rows: skaters.map(({ personId }) => row(personId)) },
+        { key: "waitlist", rows: waitlist.map((id, i) => row(id, i, true)) },
+      ],
+      gap: null,
+      duties: [],
+      viewerIsSub: false,
+    },
+    bench: {
+      skaters: { in: skaters.length, max: 8 },
+      goalies: { in: 1, max: null },
+    },
+    may: Object.fromEntries(
+      index.map((id) => {
+        const n = waitlist.indexOf(id);
+        return [
+          id,
+          {
+            moveIn: n >= 0,
+            toWaitlist: false,
+            moveUp: n > 0,
+            moveDown: n >= 0 && n < waitlist.length - 1,
+          },
+        ];
+      }),
+    ),
+    answered: Object.fromEntries(
+      index.map((id, i) => [
+        id,
+        { version: 1, at: pinned - (index.length - i) * 3600 },
+      ]),
+    ),
+  };
+}
+
+const players = [
+  ...roster,
+  ["p13", "Pat", "14", ["C"], "player"],
+  ["p14", "Mel", "16", ["C"], "player"],
+].map(([personId, name, number, positions, rank]) => ({
+  personId,
+  name,
+  number,
+  positions,
+  rank,
+  hasContact: personId !== "p14",
+  removable: personId === "p14",
+  suspended: personId === "p6" || personId === "p10",
+}));
+const match = (gameId, date, opponent, state = null, version = 0) => ({
+  gameId,
+  date,
+  opponent,
+  state,
+  version,
+});
+const discipline = {
+  teamId: team.id,
+  open: [
+    {
+      id: "s1",
+      personId: "p6",
+      name: "Tay",
+      onDate: "2026-12-03",
+      games: 3,
+      openEnded: false,
+      served: 1,
+      remaining: 2,
+      appealSentOn: null,
+      appealDeadline: "2026-12-19",
+      version: 1,
+      canAppeal: true,
+      canMark: true,
+      matches: [
+        match("m0", "2026-12-07", "Fog Hawks", "not-served", 1),
+        match("m1", "2026-12-10", "Lakers", "served", 1),
+        match("m2", "2026-12-13", "Wolves", "league-decides", 1),
+      ],
+    },
+    {
+      id: "s2",
+      personId: "p10",
+      name: "Lu",
+      onDate: "2026-12-10",
+      games: 1,
+      openEnded: false,
+      served: 0,
+      remaining: 1,
+      appealSentOn: "2026-12-11",
+      appealDeadline: "2026-12-17",
+      version: 1,
+      canAppeal: false,
+      canMark: true,
+      matches: [match("m2", "2026-12-13", "Wolves", "not-served", 1)],
+    },
+  ],
 };
 
-export async function run(kinds) {
-  const { h, setKind, team, northshore } = shared;
-  const { browser } = h;
-  for (const kind of kinds) {
-    setKind(kind);
-    const size = [kind, sizes[kind].width, sizes[kind].height];
-    const open = async (setup) => {
-      const t = await h.open(size, (s) => {
-        s.teams = [team];
-        s.games = shared.games();
-        s.viewer = viewer;
-        setup?.(s);
-      });
-      await t.context.clock.install({ time: pinnedMs });
-      await t.page.route(`${origin}/api/profile`, (route) =>
-        route.fulfill({
-          json: {
-            csrf: "csrf",
-            guildId,
-            operator: false,
-            settings: false,
-            enabledModules: ["team", "sharpening"],
-            server: { id: guildId, name: "Owls Hockey" },
-            profile: { discord_id: "d1", name: "Kim", display_name: "Kim" },
-            equipment: { epoch: 0, cyclesPerBlade: 4 },
-            events: [],
-            teams: [],
-            hollows: [],
-          },
-        }),
+async function lineups(kinds, phone) {
+  await scene(phone, ["rink"], null, async ({ go, page, shot }) => {
+    await go();
+    await page
+      .locator(".gd-lineup")
+      .evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await shot("rink", { selector: ".gd-lineup" });
+  });
+  await scene(
+    kinds,
+    ["lineup", "draft"],
+    (_, g) => {
+      g.roster = draft();
+    },
+    async ({ go, page, shot, kind }) => {
+      await go("/g1", "lineup");
+      await button(page, "Publish lineup").waitFor();
+      await page.locator(".method-switch").waitFor();
+      await shot(kind === "desktop" ? "lineup" : "draft");
+    },
+  );
+  await scene(
+    phone,
+    ["eligibility", "eligibility-publish"],
+    (s, g) => {
+      s.gate = gate;
+      g.roster = draft();
+      g.people = withIssues(people);
+    },
+    async ({ go, page, shot }) => {
+      await go("/g1", "lineup");
+      await page.getByRole("button", { name: /^Issues/ }).click();
+      await shared.h
+        .row({ page }, "Tay")
+        .getByText("Suspended · 2 of 3")
+        .waitFor();
+      await shot("eligibility");
+      await button(page, "Publish lineup").click();
+      await dialog(page, "Publish anyway?").waitFor();
+      await shot("eligibility-publish", sheet);
+    },
+  );
+  await scene(
+    phone,
+    ["eligibility-roll-call"],
+    (_, g) => {
+      g.people = withIssues(people);
+    },
+    async ({ go, page, shot }) => {
+      await go("/g1", "roll");
+      await page.getByRole("button", { name: /Tay.*Mark here/ }).click();
+      await dialog(page, "Tay is suspended").waitFor();
+      await shot("eligibility-roll-call", sheet);
+    },
+  );
+  await scene(
+    phone,
+    ["waitlist"],
+    (_, g) => {
+      g.roster = draft();
+      g.roster.slots = g.roster.slots.filter(
+        (slot) => !waitlist.includes(slot.personId),
       );
-      return t;
-    };
-    const shot = (t, name, options) =>
-      capture(t.page, `captain-${name}-${kind}`, options);
-    // Scroll a line to just under the page header.
-    const top = async (locator) => {
-      await locator.evaluate((el) => el.scrollIntoView({ block: "start" }));
-      await locator.page().evaluate(() => window.scrollBy(0, -140));
-    };
-    const wait = (t) => t.page.waitForTimeout(1200);
-    const column = kind === "desktop" ? { column: 1040 } : {};
-    const dialog =
-      kind === "desktop" ? { selector: "[role=dialog]", fit: true } : {};
+      for (const a of g.answers) a.waitlisted = waitlist.includes(a.personId);
+    },
+    async ({ go, page, shot, read, server }) => {
+      await read("bench/waitlist", waiting(server.games[0]));
+      await go("/g1", "lineup");
+      await page.getByRole("button", { name: /^Waitlist/ }).click();
+      await page.getByRole("heading", { name: /^Skaters/ }).waitFor();
+      await shot("waitlist");
+    },
+  );
+  await scene(
+    phone,
+    ["lineup-notes"],
+    (_, g) => {
+      Object.assign(
+        g.answers.find((p) => p.personId === "p2"),
+        { timing: "early", note: "Leaving at 10:30" },
+      );
+      Object.assign(
+        g.answers.find((p) => p.personId === "p3"),
+        {
+          timing: "late",
+          runningLateAt: pinned - 60,
+          runningLateMinutes: 10,
+          note: "Parking",
+        },
+      );
+    },
+    async ({ go, page, shot }) => {
+      await go("/g1", "lineup");
+      const selector = '.player-section:has-text("Leaving at 10:30")';
+      await page
+        .locator(selector)
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await shot("lineup-notes", { selector });
+    },
+  );
+}
 
-    // Rules
-    {
-      const t = await open();
-      await t.page.route(`${origin}/api/gameday/rules**`, (route) =>
-        route.fulfill({ json: rulesView }),
-      );
-      await t.page.goto(h.url("/team/rules"));
-      await t.page.locator(".gd-rule").first().waitFor();
-      await wait(t);
-      await shot(
-        t,
-        "rules",
-        kind === "desktop" ? { fit: true, column: 680 } : {},
-      );
-      await t.context.close();
-    }
-    // Eligibility: tags and the Issues chip on a draft lineup, then the publish check
-    {
-      const t = await open((s) => {
-        s.gate = gate;
-        const g = northshore({
-          people: withIssues(people),
-          roster: { ...northshore().roster, state: "draft", staged: 0 },
-        });
-        s.games = [g, ...s.games.slice(1)];
+async function contacts(kinds, phone) {
+  await scene(
+    kinds,
+    ["players", "remove-player"],
+    null,
+    async ({ page, go, shot, read, kind }) => {
+      await read("players", {
+        team,
+        teams: [team],
+        count: players.length,
+        groups: ["C", "W", "D", "G"].map((position) => ({
+          kind: position === "G" ? "goalie" : "skater",
+          position,
+          players: players.filter((p) => p.positions[0] === position),
+        })),
       });
-      await t.page.goto(`${h.url("/g1")}&tab=lineup`);
-      await t.page.getByText("Suspended · 2 of 3").first().waitFor();
-      await t.page.getByRole("button", { name: /^Issues/ }).click();
-      await wait(t);
-      await shot(t, "eligibility", column);
-      await t.page.getByRole("button", { name: "Publish lineup" }).click();
-      await t.page.getByRole("dialog", { name: "Publish anyway?" }).waitFor();
-      await wait(t);
-      await shot(t, "eligibility-publish", dialog);
-      await t.context.close();
-    }
-    // Roll call: the warning before a suspended player is marked here
-    {
-      const t = await open((s) => {
-        s.games = [
-          northshore({
-            rollCall: { by: null, at: null },
-            people: withIssues(people),
-          }),
-          ...s.games.slice(1),
-        ];
+      await read("discipline", discipline);
+      await read("bench/reliability", {
+        personId: "p14",
+        reliability: { answered: 0, of: 0, noShows: 0, played: 0 },
       });
-      await t.page.goto(`${h.url("/g1")}&tab=roll`);
-      await t.page.getByRole("button", { name: /Tay.*Mark here/ }).click();
-      const warn = t.page.getByRole("dialog", { name: "Tay is suspended" });
-      await warn.waitFor();
-      await wait(t);
-      await shot(t, "eligibility-roll-call", dialog);
-      await t.context.close();
-    }
-    // Waitlist
-    {
-      const t = await open((s) => {
-        s.bench = h.benchSeed({
-          max: 8,
-          seated: ["p1", "p2", "p3", "p4", "p5", "p7", "p8", "p9"],
-          waiting: ["p10", "p11", "p6"],
-          versions: Object.fromEntries(people.map((p) => [p.id, 1])),
-        });
-      });
-      await t.page.route(`${origin}/api/gameday/bench/waitlist**`, (route) => {
-        const seated = ["p1", "p2", "p3", "p4", "p5", "p7", "p8", "p9"];
-        const waiting = ["p10", "p11", "p6"];
-        const pos = {
-          p1: "C",
-          p2: "W",
-          p3: "W",
-          p4: "W",
-          p5: "C",
-          p7: "D",
-          p8: "D",
-          p9: "D",
-          p10: "D",
-          p11: "W",
-          p6: "W",
-        };
-        return route.fulfill({
-          json: {
-            game: "g1",
-            whoIsIn: {
-              header: { skaters: { in: seated.length, max: 8 }, goalies: 0 },
-              groups: [
-                { key: "any", rows: seated.map((id) => row(id, pos[id])) },
-                {
-                  key: "waitlist",
-                  rows: waiting.map((id, i) => row(id, pos[id], i + 1)),
-                },
-              ],
-              gap: null,
-              duties: [],
-              viewerIsSub: false,
-            },
-            bench: {
-              skaters: { in: seated.length, max: 8 },
-              goalies: { in: 0, max: null },
-            },
-            may: {
-              ...Object.fromEntries(
-                seated.map((id) => [
-                  id,
-                  {
-                    moveIn: false,
-                    toWaitlist: false,
-                    moveUp: false,
-                    moveDown: false,
-                  },
-                ]),
-              ),
-              ...Object.fromEntries(
-                waiting.map((id, i) => [
-                  id,
-                  {
-                    moveIn: true,
-                    toWaitlist: false,
-                    moveUp: i > 0,
-                    moveDown: i < waiting.length - 1,
-                  },
-                ]),
-              ),
-            },
-            answered: Object.fromEntries(
-              [...seated, ...waiting].map((id, i) => [
-                id,
-                { version: 1, at: pinned - (i + 1) * 3600 },
-              ]),
-            ),
-            timeZone: "America/Los_Angeles",
-            csrf: "csrf",
-            viewer,
-            guildId,
-          },
-        });
-      });
-      await t.page.goto(`${h.url("/g1")}&tab=lineup`);
-      await t.page.getByRole("button", { name: /^Waitlist/ }).click();
-      await t.page.getByRole("heading", { name: /^Skaters/ }).waitFor();
-      await wait(t);
-      await top(t.page.getByRole("heading", { name: /^Skaters/ }));
-      await shot(t, "waitlist", column);
-      await t.context.close();
-    }
-    // Notes and timing on the lineup rows
-    {
-      const t = await open((s) => {
-        s.games = [
-          northshore({
-            answers: people.map((p) =>
-              p.id === "p2"
-                ? said(p.id, { timing: "early", note: "Gone by 7" })
-                : p.id === "p3"
-                  ? said(p.id, {
-                      timing: "late",
-                      runningLateMinutes: 10,
-                      note: "Parking",
-                    })
-                  : p.id === "p11"
-                    ? said(p.id, { timing: "late" })
-                    : said(p.id),
-            ),
-          }),
-          ...s.games.slice(1),
-        ];
-      });
-      await t.page.goto(`${h.url("/g1")}&tab=lineup`);
-      await t.page.getByText("Gone by 7").first().waitFor();
-      await wait(t);
-      await top(t.page.getByText("Gone by 7").first());
-      await shot(t, "lineup-notes", column);
-      await t.context.close();
-    }
+      await go("/team/players");
+      await button(page, "Add player").waitFor();
+      await shot("players");
+      if (kind !== "phone") return;
+      await shared.h.row({ page }, "Mel").click();
+      const form = dialog(page, "Mel");
+      await button(form, "Add number").waitFor();
+      await button(form, "Remove from team").click();
+      await dialog(page, "Remove Mel from the team?").waitFor();
+      await shot("remove-player", sheet);
+    },
+  );
+  await scene(
+    kinds,
+    ["suspensions"],
+    null,
+    async ({ page, go, shot, read, kind }) => {
+      await read("discipline", discipline);
+      await go("/team/discipline");
+      await button(page, "Record appeal").waitFor();
+      if (kind === "desktop") {
+        await button(page, "Mark games").first().click();
+        await dialog(page, "Tay").getByText("League decides").waitFor();
+        await shot("suspensions", sheet);
+      } else await shot("suspensions", { selector: ".gd-discipline" });
+    },
+  );
+  await scene(phone, ["rules"], null, async ({ page, go, shot, read }) => {
+    await read("rules", rulesView);
+    await go("/team/rules");
+    await page.locator(".gd-rule").first().waitFor();
+    await shot("rules");
+  });
+}
+export async function run(kinds) {
+  const phone = kinds.filter((kind) => kind === "phone");
+  try {
+    await lineups(kinds, phone);
+    await contacts(kinds, phone);
+  } finally {
+    await shared.h.browser.close();
   }
-  await browser.close();
 }

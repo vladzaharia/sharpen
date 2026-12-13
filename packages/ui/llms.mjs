@@ -16,7 +16,7 @@ export function llms() {
 
 > React components, styles and typed hockey examples for @sharpen/ui.
 
-Use React 19 and React DOM 19. Import from @sharpen/ui, load @sharpen/ui/styles.css once and set data-sharpen-ui on the document root. Wrap each React root in one ComponentProvider.
+Use React 19 and React DOM 19. Import from @sharpen/ui, load @sharpen/ui/styles.css once and set data-sharpen-ui on the document root. Use one React root and one ComponentProvider per page. To render elsewhere on the page, use createPortal from react-dom inside the provider.
 
 ## Implementation
 

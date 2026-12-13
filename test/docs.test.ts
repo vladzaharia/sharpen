@@ -154,15 +154,15 @@ describe("the guides under /docs", () => {
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
 
-  it("shows every screenshot on some page", () => {
+  it("serves exactly the screenshots used by the guides and homepage", () => {
     const shown = new Set(
-      Object.values(pages).flatMap((html) =>
+      [page, ...Object.values(pages)].flatMap((html) =>
         [...html.matchAll(/(?:src|href)="(\/docs\/img\/[^"]+)"/g)].map(
           (m) => m[1],
         ),
       ),
     );
-    expect([...images].filter((src) => !shown.has(src)).sort()).toEqual([]);
+    expect(shown).toEqual(images);
   });
 
   it("links only to pages, headings and images that exist", () => {

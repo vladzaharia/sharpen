@@ -1,348 +1,223 @@
-// Added captain shots: subs, find sub, late out, add game, add event, changed by others, players to watch.
-import { people } from "./cast.mjs";
+// Requests, placement and publication are separate actions.
+import { pinned } from "./common.mjs";
 import {
-  capture,
-  guildId,
-  origin,
-  pinned,
-  pinnedMs,
-  sizes,
-} from "./common.mjs";
-import { shared } from "./gameday.mjs";
+  arrived,
+  button,
+  dialog,
+  people,
+  scene,
+  shared,
+  sheet,
+} from "./gameday.mjs";
 
-const viewer = { discordId: "d1", personId: "p1" };
-const sub = (personId, position, name, numeral) => ({
+const subs = [
+  ["s1", "G", "Remy", "30"],
+  ["s2", "G", "Cole", "35"],
+  ["s3", "C", "Dana", "10"],
+  ["s4", "C", "Ravi", "15"],
+  ["s5", "W", "Mika", "18"],
+  ["s6", "W", "Pia", "11"],
+  ["s7", "D", "Otto", "6"],
+].map(([personId, position, name, numeral], i, list) => ({
   personId,
   position,
   name,
   numeral,
-});
-const subList = [
-  sub("s1", "G", "Remy", "30"),
-  sub("s2", "G", "Cole", "35"),
-  sub("s3", "C", "Dana", "10"),
-  sub("s4", "C", "Ravi", "15"),
-  sub("s5", "W", "Mika", "18"),
-  sub("s6", "W", "Pia", "11"),
-  sub("s7", "D", "Otto", "6"),
-].map((x, at, all) => ({
-  ...x,
-  place: all.slice(0, at).filter((y) => y.position === x.position).length + 1,
+  place: list.slice(0, i).filter(([, p]) => p === position).length + 1,
 }));
-const mate = (personId, name, numeral, positions = []) => ({
-  personId,
-  name,
-  numeral,
-  positions,
+const candidates = subs
+  .filter((p) => p.position === "G")
+  .map(({ personId, name, position }) => ({
+    personId,
+    name,
+    position,
+    source: "team",
+    off: false,
+    clash: false,
+  }));
+const data = (s, find) => ({
+  version: 4,
+  list: subs,
+  addable: [{ personId: "x1", name: "Nils", numeral: "21", positions: ["D"] }],
+  candidates: { skater: [], goalie: find ? candidates : [] },
+  asks: [],
+  now: s.now,
+  game: find ? { startsAt: s.games[0].startsAt, scheduled: true } : null,
 });
-const candidate = (personId, name, source, over = {}) => ({
-  personId,
-  name,
-  source,
-  position: null,
-  clash: false,
-  off: false,
-  ...over,
-});
-const at = (iso) => Math.floor(Date.parse(iso) / 1000);
+
+function withdraw(g, personId) {
+  const place = g.roster.slots.find((p) => p.personId === personId);
+  place.personId = null;
+  place.vacatedBy = personId;
+  g.roster.staged = 1;
+  g.answers.find((p) => p.personId === personId).status = "out";
+}
+function goalieOut(s, g) {
+  s.now = pinned + 4 * 60;
+  withdraw(g, "p12");
+  g.alerts = [shared.h.alert("a1", "goalie-out", { personId: "p12" })];
+  arrived(s);
+}
 
 export async function run(kinds) {
-  const { h, setKind, team, northshore } = shared;
-  // The later games start at the same 9:30 PM as Northshore.
-  const games = () =>
-    shared
-      .games()
-      .map((g, at) =>
-        at === 0
-          ? g
-          : { ...g, startsAt: pinned + 42 * 60 + (at === 1 ? 6 : 21) * 86400 },
-      );
-  for (const kind of kinds) {
-    setKind(kind);
-    const size = [kind, sizes[kind].width, sizes[kind].height];
-    const open = async (setup) => {
-      const t = await h.open(size, (s) => {
-        s.teams = [team];
-        s.games = games();
-        s.viewer = viewer;
-        setup?.(s);
+  const phone = kinds.filter((kind) => kind === "phone");
+  await scene(
+    kinds,
+    ["subs"],
+    null,
+    async ({ page, go, read, server, kind, shot }) => {
+      await read("bench/subs", data(server, false));
+      await go("/team/subs");
+      await button(page, "Add sub").waitFor();
+      if (kind === "desktop") {
+        await button(page, "Add sub").click();
+        const add = dialog(page, "Add sub");
+        await add.getByLabel("Name or number").fill("21");
+        await add.getByText("Nils").click();
+        const sub = dialog(page, "Nils");
+        await button(sub, "Defense").click();
+        await sub.getByRole("button", { name: /^Add Nils as/ }).waitFor();
+        await shot("subs", sheet);
+      } else {
+        await page.locator(".gd-sub-name", { hasText: "Cole" }).click();
+        await shot("subs", {
+          selector: ".gd-subs .gd-section:has(.gd-sub-moves)",
+          pad: 0,
+        });
+      }
+    },
+  );
+  await scene(
+    kinds,
+    ["goalie-out", "find-sub"],
+    goalieOut,
+    async ({ page, go, read, shot, kind, server }) => {
+      await read("bench/subs", data(server, true));
+      await go();
+      const find = page.getByRole("link", { name: "Find goalie" });
+      await find.waitFor();
+      if (kind === "phone") {
+        await page.getByRole("heading", { name: "Goalie out" }).waitFor();
+        await shot("goalie-out");
+      }
+      await find.click();
+      const ask = dialog(page, "Find goalie");
+      await button(ask, "Start asking").waitFor();
+      await ask.getByText(/^Remy/).waitFor();
+      if (kind === "desktop") await button(ask, "Ask in order").click();
+      await shot("find-sub", sheet);
+    },
+  );
+  await scene(
+    phone,
+    ["accepted", "pending"],
+    (s, g) => {
+      goalieOut(s, g);
+      g.alerts = [];
+      // Dee is out and Remy is waiting for a place. Both differ from the published lineup.
+      g.roster.staged = 2;
+      g.roster.slots.push({
+        slot: "UN1",
+        personId: "s1",
+        position: "G",
+        locked: false,
       });
-      await t.context.clock.install({ time: pinnedMs });
-      await t.page.route(`${origin}/api/profile`, (route) =>
-        route.fulfill({
-          json: {
-            csrf: "csrf",
-            guildId,
-            operator: false,
-            settings: false,
-            enabledModules: ["team", "sharpening"],
-            server: { id: guildId, name: "Owls Hockey" },
-            profile: { discord_id: "d1", name: "Kim", display_name: "Kim" },
-            equipment: { epoch: 0, cyclesPerBlade: 4 },
-            events: [],
-            teams: [],
-            hollows: [],
-          },
-        }),
-      );
-      return t;
-    };
-    const shot = (t, name, options) =>
-      capture(t.page, `captain-${name}-${kind}`, options);
-    const wait = (t) => t.page.waitForTimeout(1200);
-    const list = kind === "desktop" ? { column: 680 } : {};
-    const sheet =
-      kind === "desktop" ? { selector: "[role=dialog]", fit: true } : {};
-    const subsRead = (extra = {}) => ({
-      list: subList,
-      version: 4,
-      addable: [mate("x1", "Nils", "21", ["D"])],
-      candidates: { skater: [], goalie: [] },
-      asks: [],
-      timeZone: "America/Los_Angeles",
-      csrf: "csrf",
-      viewer: { personId: "p1" },
-      ...extra,
-    });
-    const serveSubs = (t, extra) =>
-      t.page.route(`${origin}/api/gameday/bench/subs**`, (route) =>
-        route.fulfill({ json: subsRead(extra) }),
-      );
-
-    // Subs
-    {
-      const t = await open();
-      await serveSubs(t);
-      await t.page.goto(h.url("/team/subs"));
-      await t.page.getByRole("button", { name: "Add sub" }).waitFor();
-      await wait(t);
-      await shot(t, "subs", { fit: true, ...list });
-      await t.context.close();
-    }
-    // Find sub, with an ask under way
-    {
-      const t = await open();
-      const asked = [
-        { ...mate("s5", "Mika", "18", ["W"]), state: "no", at: pinned - 600 },
-        { ...mate("s6", "Pia", "11", ["W"]), state: "asked", at: pinned - 300 },
+      g.answers.push({
+        personId: "s1",
+        status: "in",
+        sub: { kind: "goalie", position: null },
+      });
+      g.people = [
+        ...people,
         {
-          ...mate("s4", "Ravi", "15", ["C"]),
-          state: "no-reply",
-          at: pinned - 900,
-        },
-        {
-          ...mate("s3", "Dana", "10", ["C"]),
-          state: "asked",
-          at: pinned - 300,
+          id: "s1",
+          name: "Remy",
+          number: "30",
+          discordId: "200000000000000030",
+          issues: [],
         },
       ];
-      await serveSubs(t, {
-        candidates: {
-          skater: [
-            candidate("s5", "Mika", "team", { position: "W" }),
-            candidate("s6", "Pia", "team", { position: "W" }),
-            candidate("s4", "Ravi", "team", { position: "C" }),
-            candidate("s3", "Dana", "team", { position: "C" }),
-            candidate("w1", "Ola", "waitlist"),
-          ],
-          goalie: [],
-        },
-        asks: [
-          {
-            askId: "a1",
-            kind: "skater",
-            position: "W",
-            asked: 4,
-            of: 4,
-            current: null,
-            state: "asking",
-            askedPeople: asked,
-            upPersonId: null,
-            skipped: [],
-            next: [],
-            acceptedBy: null,
-          },
-        ],
-      });
-      await t.page.goto(
-        `${h.url("/team/find-sub")}&team=t1&game=g1&kind=skater&position=W`,
-      );
-      await t.page.getByText(/Asked 4 of 4/).waitFor();
-      await wait(t);
-      await shot(t, "find-sub", { fit: true, ...list });
-      await t.context.close();
-    }
-    // Late out, in its lineup group
-    {
-      const t = await open((s) => {
-        s.games = [
-          northshore({
-            alerts: [
-              h.alert("a1", "late-out", {
-                slot: "L1W1",
-                personId: "p2",
-                suggest: { slot: "L1W1", personId: "p11", revision: 3 },
-              }),
-            ],
-          }),
-          ...games().slice(1),
-        ];
-      });
-      await t.page.goto(`${h.url("/g1")}&tab=lineup`);
-      await t.page.locator(".gd-alert", { hasText: "Late out" }).waitFor();
-      await t.page
-        .locator(".gd-alert", { hasText: "Late out" })
+    },
+    async ({ page, go, shot }) => {
+      await go();
+      const place = button(page, "Place in goal, Remy");
+      await place.waitFor();
+      await shot("accepted");
+      await place.click();
+      await page.getByText("Lineup update needed", { exact: false }).waitFor();
+      await page.getByRole("link", { name: "Review lineup" }).click();
+      const update = button(page, "Update lineup");
+      await update.and(page.locator(":enabled")).waitFor();
+      await shared.h.row({ page }, "Remy").waitFor();
+      await shot("pending");
+    },
+  );
+  await scene(
+    phone,
+    ["late-out"],
+    (_, g) => {
+      withdraw(g, "p2");
+      g.alerts = [
+        shared.h.alert("a1", "late-out", {
+          slot: "L1W1",
+          personId: "p2",
+          suggest: { slot: "L1W1", personId: "p11", revision: 3 },
+        }),
+      ];
+    },
+    async ({ page, go, shot }) => {
+      await go("/g1", "lineup");
+      const selector = ".player-section:has(.gd-alert)";
+      await page
+        .locator(selector)
         .evaluate((el) => el.scrollIntoView({ block: "center" }));
-      await wait(t);
-      await shot(t, "late-out", {
-        selector: ".player-section:has(.gd-alert)",
-      });
-      await t.context.close();
-    }
-    // Add game
-    {
-      const t = await open();
-      await t.page.goto(h.url("/team/games"));
-      await t.page.getByRole("button", { name: "Add game" }).first().click();
-      const dialog = t.page.getByRole("dialog", { name: "Add game" });
-      await dialog.getByLabel("Team name").waitFor();
-      await dialog.getByLabel("Team name").fill("Lakers");
-      await dialog.getByLabel("Date").fill("2027-01-14");
-      await dialog.getByLabel("Time").fill("21:30");
-      await dialog.getByLabel("Rink").fill("Kirkland, Rink 2");
-      await wait(t);
-      await shot(t, "add-game", sheet);
-      await t.context.close();
-    }
-    // Add event
-    {
-      const t = await open();
-      const event = (id, title, start, end, place) => ({
-        id,
-        teamId: "t1",
-        title,
-        place,
-        note: "",
-        startsAt: at(start),
-        endsAt: at(end),
-        cancelled: false,
-        version: 1,
-      });
-      await t.page.route(`${origin}/api/gameday/bench/events**`, (route) =>
-        route.fulfill({
-          json: {
-            events: [
-              event(
-                "e1",
-                "Team dinner",
-                "2026-12-20T18:00:00-08:00",
-                "2026-12-20T20:00:00-08:00",
-                "Kirkland Taproom",
-              ),
-            ],
-            mayManage: true,
-            timeZone: "America/Los_Angeles",
-            csrf: "csrf",
-            guildId,
-            viewer,
-          },
-        }),
-      );
-      await t.page.goto(h.url("/team/games"));
-      await t.page.getByRole("button", { name: "Add event" }).click();
-      const dialog = t.page.getByRole("dialog", { name: "Add event" });
-      await dialog.getByLabel("Title").waitFor();
-      await dialog.getByLabel("Title").fill("Skills clinic");
-      await dialog.getByLabel("Date").fill("2026-12-27");
-      await dialog.getByLabel("Start").fill("19:00");
-      await dialog.getByLabel("End").fill("20:00");
-      await dialog.getByLabel("Place").fill("Kirkland, Rink 2");
-      await wait(t);
-      await shot(t, "add-event", sheet);
-      await t.context.close();
-    }
-    // Changed by others: Sam answered for Nik first
-    {
-      const t = await open((s) => {
-        const seen = northshore({
-          answers: northshore().answers.map((a) =>
-            a.personId === "p7" ? { ...a, status: "out" } : a,
-          ),
-        });
-        s.games = [
-          northshore({
-            answers: northshore().answers.map((a) =>
-              a.personId === "p7" ? { ...a, by: "Sam", version: 1 } : a,
-            ),
-          }),
-          ...games().slice(1),
-        ];
-        s.shown.set("g1", seen);
-      });
-      await t.page.goto(`${h.url("/g1")}&tab=lineup`);
-      await h.row(t, "Nik").click();
-      const sheet = t.page.getByRole("dialog", { name: "Nik" });
-      await sheet.getByRole("button", { name: "Maybe", exact: true }).click();
-      await t.page.locator(".conflict-line").waitFor();
-      await t.page.keyboard.press("Escape");
-      await t.page.getByRole("button", { name: "Review" }).click();
-      await t.page.getByText("Changed by others").waitFor();
-      await wait(t);
-      await shot(t, "changed-by-others", sheet);
-      await t.context.close();
-    }
-    // Players to look out for
-    {
-      const t = await open((s) => {
-        s.games = [
-          northshore({
-            watch: [
-              { name: "Dane", games: 9, goals: 8, assists: 5, points: 13 },
-              { name: "Mo", games: 7, goals: 3, assists: 6, points: 9 },
-              { name: "Lee", games: 8, goals: 0, assists: 7, points: 7 },
-            ],
-          }),
-          ...games().slice(1),
-        ];
-      });
-      const seat = (id) => ({
-        personId: id,
-        name: people.find((p) => p.id === id).name,
-      });
-      await t.page.route(`${origin}/api/gameday/bench/duties**`, (route) =>
-        route.fulfill({
-          json: {
-            game: "g1",
-            duties: [
-              { duty: "beer", holder: seat("p4"), version: 2, mayEdit: true },
-              { duty: "pucks", holder: seat("p2"), version: 1, mayEdit: true },
-              { duty: "water", holder: null, version: null, mayEdit: true },
-              {
-                duty: "scorekeeper",
-                holder: seat("p6"),
-                version: 1,
-                mayEdit: true,
-              },
-            ],
-            eligible: people.map((p) => seat(p.id)),
-            csrf: "csrf",
-            viewer,
-            timeZone: "America/Los_Angeles",
-          },
-        }),
-      );
-      await t.page.goto(h.url());
-      await t.page.locator(".gd-duty-name").first().waitFor();
-      await t.page.locator(".gd-watch").waitFor();
-      await wait(t);
-      if (kind === "phone") {
-        // The bottom of Home: the watch panel and the Players, Subs and Rules rows.
-        await t.page
-          .locator(".gd-watch")
-          .evaluate((el) => el.scrollIntoView({ block: "center" }));
-        await shot(t, "watch");
-      } else await shot(t, "watch", { fit: true });
-      await t.context.close();
-    }
-  }
+      await shot("late-out", { selector });
+    },
+  );
+  await scene(
+    kinds,
+    ["changed-by-others"],
+    (s, g, kind) => {
+      s.shown.set(g.id, structuredClone(g));
+      if (kind === "desktop") {
+        // Nik swapped the wings after Kim opened the lineup.
+        const [sam, moe] = ["L1W1", "L1W2"].map((slot) =>
+          g.roster.slots.find((row) => row.slot === slot),
+        );
+        [sam.personId, moe.personId] = [moe.personId, sam.personId];
+        g.roster.revision++;
+        g.roster.staged = 2;
+        s.action = async (route, op) => {
+          if (op.action !== "roster-move") return;
+          s.shown.delete(g.id);
+          await route.fulfill({
+            json: {
+              conflict: { current: g.roster, by: "Nik", at: pinned },
+              revision: s.revision,
+            },
+          });
+        };
+        return;
+      }
+      const answer = g.answers.find((p) => p.personId === "p5");
+      answer.by = "Nik";
+      answer.version++;
+    },
+    async ({ page, go, shot, kind }) => {
+      await go("/g1", "lineup");
+      await shared.h.row({ page }, "Rae").click();
+      if (kind === "desktop")
+        await dialog(page, "Rae").getByLabel("Slot").selectOption("L1C");
+      else await button(dialog(page, "Rae"), "Maybe").click();
+      await page.locator(".conflict-line").waitFor();
+      await page.keyboard.press("Escape");
+      await button(page, "Review").click();
+      await dialog(page, "Changed by others")
+        .getByText(
+          kind === "desktop" ? /Nik changed the lineup/ : /Nik answered in/i,
+        )
+        .waitFor();
+      await shot("changed-by-others", sheet);
+    },
+  );
 }

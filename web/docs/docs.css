@@ -1,6 +1,11 @@
 /* The guide uses the app's type, control, spacing, focus and colour tokens.
    Articles scroll with the document so links and browser history work natively. */
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  /* WebKit resolves rem in root scroll padding at the initial font size.
+     Use the enlarged text size so focus clears the sticky guide header. */
+  --identity-size: 2em;
+}
 body {
   container: guide / inline-size;
   min-block-size: 100dvh;
@@ -23,7 +28,15 @@ body {
 :is(.top, .side, .toc, .directory, .foot, .pager) a { text-decoration: none; }
 .skip-link { min-block-size: var(--control-height); display: flex; align-items: center; }
 .skip-link:focus-visible { inset: 6px auto auto 6px; border-radius: var(--radius); }
-.top { position: sticky; inset-block-start: 0; z-index: 3; flex-wrap: wrap; }
+.top {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
+  flex-wrap: wrap;
+  /* The drawer button and its column both follow the guide container.
+     A nested header container can leave the button at its old width on resize. */
+  container-type: normal;
+}
 .lockup, .guide-home {
   display: inline-flex;
   align-items: center;
@@ -155,7 +168,7 @@ html[data-guides] .guide-group h2 > span,
 html[data-guides] .guide-group:has([aria-expanded=false]) ul { display: none; }
 .no-guides { padding-block: 16px; }
 .no-guides button { margin-block-start: 12px; }
-.toc ul { scroll-target-group: auto; }
+html:not([data-guides]) .toc ul { scroll-target-group: auto; }
 .toc li a {
   display: flex;
   align-items: center;
@@ -208,12 +221,18 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
   .top { gap: 6px; }
   .top .button { padding-inline: 9px; }
 }
+/* Keep all four header actions on one line on phones, including the
+   transition from the menu icon to the labelled Guides button. */
+@container guide (width < 26rem) {
+  .top { gap: var(--space-xs); }
+  .top .button { padding-inline: 6px; }
+  .top .signin { padding-inline: 2px; }
+}
 @container guide (width < 23.5rem) {
   .top .open span { display: none; }
   .top .open { inline-size: 44px; }
-  .top .button { padding-inline: 7px; }
 }
-@container guide (width < 19.5rem) {
+@container guide (width < 20rem) {
   .top { position: static; }
   .top .add { flex: 1 0 100%; }
   .guide-heading h1 { font-size: var(--text-xl); hyphens: auto; }
@@ -376,7 +395,14 @@ html:not([data-guides]) .code { padding-inline-end: 8px; }
 /* Each mobile row keeps its column names. */
 .tbl { overflow-x: auto; }
 .guide-app { display: inline-flex; align-items: center; gap: var(--space-sm); font-weight: var(--weight-strong); }
-.tbl table { inline-size: 100%; border-collapse: collapse; font-size: var(--text-action); }
+.tbl table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-action);
+  /* Let whole words set column widths, with a fallback for oversized strings. */
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
 .tbl th { color: var(--muted); font-size: var(--text-sm); text-align: start; }
 .tbl :is(th,td) { padding: 10px 14px 10px 0; vertical-align: top; }
 .tbl td { border-block-start: 1px solid var(--line); }
