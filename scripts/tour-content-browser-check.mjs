@@ -19,6 +19,7 @@ const read = async (name) =>
   );
 const fixture = await read("dashboard.json");
 const settings = await read("settings.json");
+const players = await read("players.json");
 fixture.panels ??= [];
 fixture.equipment ??= {
   id: "fixture-pool",
@@ -137,6 +138,73 @@ try {
         },
       }),
     );
+    await page.route(`${origin}/api/team/overview?*`, (route) =>
+      route.fulfill({
+        json: {
+          teams: [],
+          manager: true,
+          players: true,
+          league: true,
+          games: true,
+          likelySuspensions: 0,
+        },
+      }),
+    );
+    await page.route(`${origin}/api/team/players?*`, (route) =>
+      route.fulfill({
+        json: {
+          ...players,
+          league: { roster: true },
+          timeZone: "America/Los_Angeles",
+          csrf: "csrf",
+          guildId: "100000000000000009",
+        },
+      }),
+    );
+    await page.route(`${origin}/api/team/league?*`, (route) =>
+      route.fulfill({
+        json: {
+          guildId: "100000000000000009",
+          csrf: "csrf",
+          now: Math.floor(Date.now() / 1000),
+          seasons: [],
+          newSeason: null,
+          notices: [],
+          requests: null,
+          connection: {
+            host: null,
+            scope: "full",
+            global: "full",
+            effective: "full",
+            admin: true,
+          },
+          features: {
+            page: true,
+            sync: true,
+            roster: false,
+            logos: false,
+            sources: [],
+          },
+          paused: false,
+          uploadTeams: [],
+          teams: [
+            {
+              id: team.id,
+              name: team.name,
+              leagueTeam: team.name,
+              season: "Fall 2026",
+              lastSync: null,
+              syncOpensAt: null,
+              canSync: true,
+              problem: null,
+            },
+          ],
+          held: [],
+          runs: [],
+          timeZone: "America/Los_Angeles",
+        },
+      }),
+    );
     await page.route(`${origin}/api/profile?*`, (route) =>
       staffProfile(route, fixture.enabledModules),
     );
@@ -174,6 +242,35 @@ try {
         .getByRole("dialog", { name: new RegExp(title) })
         .and(page.locator(".coach"));
 
+    const settingsTarget = async (section, part) => {
+      const selector = `[data-tour="settings-${section}"]`;
+      const link = page.locator(selector);
+      await link.waitFor();
+      assert.equal(await link.count(), 1);
+      const address = new URL(await link.getAttribute("href"), origin);
+      assert.equal(address.pathname, `/settings/${section}`);
+      assert.equal(address.searchParams.get("part"), part);
+      // The tour targets the first match. Its spotlight must frame the visible
+      // index link, even at widths where the section rail would be hidden.
+      await page.waitForFunction((selector) => {
+        const row = document.querySelector(selector)?.getBoundingClientRect();
+        const spot = document
+          .querySelector(".tour-spot")
+          ?.getBoundingClientRect();
+        return (
+          row &&
+          spot &&
+          row.width > 0 &&
+          row.height > 0 &&
+          row.top >= 0 &&
+          row.bottom <= innerHeight &&
+          spot.left <= row.left &&
+          spot.right >= row.right &&
+          spot.top <= row.top &&
+          spot.bottom >= row.bottom
+        );
+      }, selector);
+    };
     // Teams comes first, even for an administrator who lands on Sessions.
     const teamsOffer = page.getByRole("dialog", {
       name: "Take the Teams tour?",
@@ -199,7 +296,30 @@ try {
     await card("Add a game").waitFor();
     assert.match(new URL(page.url()).pathname, /\/games$/);
     await shot("teams-step-3");
-    await page.keyboard.press("Escape");
+    for (const title of [
+      "Find a player",
+      "Check the league",
+      "Team settings",
+    ]) {
+      await page
+        .locator(".coach")
+        .getByRole("button", { name: "Next", exact: true })
+        .click();
+      await card(title).waitFor();
+    }
+    await settingsTarget("teams", "league");
+    await shot("teams-step-6");
+    const done = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/tours") &&
+        response.request().method() === "POST" &&
+        response.request().postDataJSON().status === "done",
+    );
+    await page
+      .locator(".coach")
+      .getByRole("button", { name: "Done", exact: true })
+      .click();
+    await done;
     await page.locator(".coach").waitFor({ state: "detached" });
     // The Teams tour is taken; Sharpening is offered next.
     stored = {
@@ -263,7 +383,8 @@ try {
     ];
     for (const [index, title] of titles.entries()) {
       await card(title).waitFor();
-      await page.waitForTimeout(150);
+      if (title === "Sharpening settings")
+        await settingsTarget("sharpening", "booking");
       if (index === 0 || index === 3 || index === 6)
         await shot(`step-${index + 1}`);
       assert.equal(

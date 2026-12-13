@@ -31,7 +31,11 @@ export const TOUR_PAGES = {
   "/events/$eventId": ["event-view.tsx"],
   "/hollows": ["equipment.tsx"],
   "/requests": ["equipment.tsx"],
-  "/settings": ["settings/page.tsx", "settings/panel.tsx"],
+  "/settings": [
+    "settings/page.tsx",
+    "settings/navigation.tsx",
+    "settings/panel.tsx",
+  ],
   "/teams": ["teams.tsx"],
   "/teams/$teamId": ["team/team.tsx"],
   "/games": ["team/games.tsx"],
