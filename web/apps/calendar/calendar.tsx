@@ -55,14 +55,20 @@ export function Calendar({
     timeZone,
     now,
   );
-  const selection = calendarSearch(range, filters);
+  const requested = calendarSelection(search);
   const pending = !!busy || !!ice.busy;
   const incomplete =
     unavailable ||
     (typeof ice.unavailable === "function"
       ? ice.unavailable(window)
       : ice.unavailable);
-  const position = useCalendarReturn(guild, teamId, selection, pending);
+  // A failed or pending feed cannot tell us which of its filters are still
+  // valid. Carry the requested choices through date, view and mode changes.
+  const selection =
+    pending || incomplete
+      ? { day, view, mode: filters.mode, ...requested }
+      : calendarSearch(range, filters);
+  const position = useCalendarReturn(guild, teamId, requested, pending);
   const followingToday = useRef(!calendarDate(search.day));
   const previousToday = useRef(range.today);
   const replacing = useRef<string | null>(null);
@@ -76,7 +82,7 @@ export function Calendar({
       onChange({ ...selection, day: range.today }, teamId);
       return;
     }
-    const current = JSON.stringify(calendarSelection(search));
+    const current = JSON.stringify(requested);
     const target = JSON.stringify(selection);
     // Navigation is asynchronous. An unrelated render can arrive with the
     // old search while the router is still replacing this very same entry.
@@ -85,7 +91,15 @@ export function Calendar({
       replacing.current = target;
       onChange(selection, teamId);
     }
-  }, [pending, incomplete, onChange, range.today, selection, search, teamId]);
+  }, [
+    pending,
+    incomplete,
+    onChange,
+    range.today,
+    selection,
+    requested,
+    teamId,
+  ]);
 
   function choose(next: string) {
     if (!calendarDate(next)) return;
@@ -129,7 +143,7 @@ export function Calendar({
             <Button
               key={mode}
               aria-pressed={filters.mode === mode}
-              onClick={() => apply({ ...filters, mode })}
+              onClick={() => onChange({ ...selection, mode }, teamId)}
             >
               {mode === "mine" ? "My plans" : "All events"}
             </Button>

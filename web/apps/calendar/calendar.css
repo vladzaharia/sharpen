@@ -273,6 +273,11 @@
     line-height: 1.1;
     text-decoration: none;
   }
+  /* The button announces the total. Keep the visual “+1” separate from
+     its day number, so speech input can still match the visible date. */
+  .calendar-marker[data-extra]::after {
+    content: attr(data-extra);
+  }
   .calendar-marker i {
     display: block;
     inline-size: 5px;

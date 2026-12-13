@@ -13,6 +13,7 @@ type Position = {
   top: number;
   row?: string;
   day?: boolean;
+  action?: boolean;
 };
 
 const storageKey = "sharpen:calendar:position";
@@ -96,6 +97,7 @@ export function useCalendarReturn(
           scope,
           top: page.scrollTop,
           row: getRow(target),
+          action: !!target?.closest(".calendar-action"),
           day: target?.hasAttribute("data-day"),
         });
     }
@@ -116,11 +118,14 @@ export function useCalendarReturn(
       const row = [
         ...calendar.querySelectorAll<HTMLElement>("[data-calendar-key]"),
       ].find((entry) => entry.dataset.calendarKey === position.row);
+      const action = row?.querySelector<HTMLElement>(
+        ".calendar-action button:enabled, .calendar-action a[href]",
+      );
       const link = row?.querySelector<HTMLElement>(
         ".calendar-link a[href], a[href], .calendar-link button",
       );
       const target =
-        link ??
+        (position.action ? (action ?? link) : (link ?? action)) ??
         (position.row || position.day
           ? calendar.querySelector<HTMLElement>("[data-day][aria-pressed=true]")
           : null);
