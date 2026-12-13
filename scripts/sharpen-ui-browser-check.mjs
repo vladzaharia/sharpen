@@ -488,37 +488,42 @@ async function checkBookmark(page) {
   const bundle = /\/assets\/sharpen-ui-[a-f0-9]+\.js$/;
   const heading = page.locator("#sharpen-queue");
   const grid = page.locator("#bench-picks + nav + fieldset");
-  for (const late of [false, true]) {
+  for (const arrival of ["native", "late", "partial"]) {
     const held = Promise.withResolvers();
     await page.route(bundle, async (route) => {
       await held.promise;
       await route.fallback();
     });
     try {
-      if (late) await page.reload({ waitUntil: "commit" });
+      // A cold link mustn't restore the previous reader's scroll position.
+      if (arrival === "partial") await page.goto("about:blank");
+      if (arrival === "late") await page.reload({ waitUntil: "commit" });
       else
         await page.goto(url(`${articlePath("structure")}#sharpen-queue`).href, {
           waitUntil: "commit",
         });
-      await heading.evaluate((node, late) => {
+      await heading.evaluate((node, arrival) => {
         document.documentElement.style.overflowAnchor = "none";
         node.scrollIntoView();
-        // WebKit can fire pageshow with the heading above the viewport and
-        // finish its native fragment scroll only after hydration.
-        if (late)
+        // WebKit can fire pageshow with the heading outside the viewport
+        // or already visible, a line short of its final fragment alignment.
+        if (arrival !== "native")
           addEventListener(
             "pageshow",
-            () => scrollBy({ top: innerHeight, behavior: "instant" }),
+            () => {
+              const top = arrival === "late" ? innerHeight : -22;
+              scrollBy({ top, behavior: "instant" });
+            },
             { once: true },
           );
-      }, late);
+      }, arrival);
     } finally {
       held.resolve();
     }
     await page.waitForLoadState("load");
     await page.unroute(bundle);
     await page.locator("#ui-examples fieldset:enabled").first().waitFor();
-    if (late)
+    if (arrival !== "native")
       await heading.evaluate((node) =>
         node.scrollIntoView({ behavior: "instant" }),
       );
@@ -527,22 +532,27 @@ async function checkBookmark(page) {
       "The grid above the bookmark changed height",
     );
     // A second reflow can arrive independently of hydration, as with web fonts.
-    await grid.evaluate((node) => {
+    await grid.evaluate((node, adjust) => {
       node.hidden = true;
-    });
+      // WebKit can also adjust the scroll partway as the grid shrinks.
+      if (adjust) scrollBy({ top: -39, behavior: "instant" });
+    }, arrival === "late");
     assert(
       await bookmarkVisible(heading),
       "The bookmark moved behind the header",
     );
-    if (!late) await page.keyboard.press("Home");
-    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-    await grid.evaluate((node) => {
+    if (arrival === "native") await page.keyboard.press("Home");
+    // A reader can scroll up in the same frame as an article reflow.
+    const destination = arrival === "partial" ? 200 : 0;
+    await grid.evaluate((node, top) => {
+      scrollTo({ top, behavior: "instant" });
       node.hidden = false;
-    });
+    }, destination);
     assert(
       !(await bookmarkVisible(heading)),
       "Resizing pulled the reader back to the bookmark",
     );
+    assert.equal(await page.evaluate(() => Math.round(scrollY)), destination);
   }
 }
 
