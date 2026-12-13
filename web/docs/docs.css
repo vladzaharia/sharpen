@@ -53,11 +53,14 @@ body {
   padding-inline: max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-right));
 }
 .guide-layout {
+  --guide-padding-start: 28px;
+  --guide-padding-end: 48px;
+  --rail-start: calc(var(--app-header-height) + 10px);
   display: grid;
   grid-template-columns: 16.5rem minmax(0, 1fr) 13rem;
   align-items: start;
   gap: clamp(24px, 3dvw, 44px);
-  padding-block: 28px 48px;
+  padding-block: var(--guide-padding-start) var(--guide-padding-end);
 }
 .guide-layout.index { grid-template-columns: 16.5rem minmax(0, 1fr); }
 .guide-main { min-inline-size: 0; }
@@ -87,8 +90,10 @@ body {
 .side, .toc {
   inset: auto;
   position: sticky;
-  inset-block-start: calc(var(--app-header-height) + 10px);
-  max-block-size: calc(100dvh - var(--app-header-height) - 20px);
+  inset-block-start: var(--rail-start);
+  /* The rails start below the grid padding before they stick. Leave room
+     for the scroll container's focus ring, even with a static header. */
+  max-block-size: calc(100dvh - var(--app-header-height) - var(--guide-padding-start) - var(--space-sm));
   overflow-y: auto;
   overscroll-behavior: contain;
   min-inline-size: 0;
@@ -101,6 +106,8 @@ body {
   scrollbar-width: thin;
   scroll-padding-block: 8px;
 }
+/* A partially visible row can otherwise keep its label under the edge. */
+:is(.side,.toc):not([popover],:target) :is(a,button,input) { scroll-margin-block: var(--space); }
 .side { padding: 4px; margin-block-start: -4px; }
 .guide-tools, .toc > div { display: flex; align-items: center; gap: var(--space-sm); justify-content: space-between; }
 .guide-tools {
@@ -217,7 +224,7 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
   .guide-layout, .guide-layout.index { grid-template-columns: minmax(0, 1fr); }
 }
 @container guide (width < 38rem) {
-  .guide-layout { padding-block-start: 18px; }
+  .guide-layout { --guide-padding-start: 18px; }
   .guide-heading { margin-block-end: 16px; }
   .lockup span { display: none; }
   .top { gap: 6px; }
@@ -249,8 +256,19 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
 }
 @media (height < 28rem) {
   .top { position: static; }
-  :is(.side,.toc) { inset-block-start: 0; max-block-size: 100dvh; }
+  .guide-layout { --rail-start: var(--space-sm); }
   html { scroll-padding-block-start: var(--space); }
+}
+
+/* Without the Tab handler, Firefox can focus a scrollable rail itself
+   under the header at the footer. Keep the end of its grid in view only
+   while the rail itself has keyboard focus. */
+@media (scripting: none) {
+  html:has(:is(.side,.toc):not(:target):focus-visible) { scroll-snap-type: y proximity; }
+  .guide-layout { scroll-snap-align: end; }
+  @media (height >= 28rem) {
+    .guide-layout { scroll-margin-block-end: calc(0px - var(--guide-padding-end) - var(--rail-start)); }
+  }
 }
 
 /* Directory */

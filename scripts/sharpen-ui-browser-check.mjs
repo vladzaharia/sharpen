@@ -178,6 +178,61 @@ async function checkHeaderClearance(page) {
   );
 }
 
+async function checkGuideRails(page, scripts) {
+  // The directory has enough links for both rails to scroll. Firefox tabs
+  // to the scroll container itself, so its whole outline needs to fit.
+  await page.goto(guide.href);
+  await checkLayout(page, scripts);
+  for (const [width, height, scale] of [
+    [1440, 900, 100],
+    [1440, 320, 100],
+    [2560, 900, 200],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate((scale) => {
+      document.documentElement.style.fontSize = `${scale}%`;
+      scrollTo({ top: 0, behavior: "instant" });
+    }, scale);
+    await page.locator(".top .add").press(tab);
+    await page.locator(".side:focus-within").waitFor();
+    for (const top of [0, 500]) {
+      const rails = await page.evaluate((top) => {
+        scrollTo({ top, behavior: "instant" });
+        const header = document.querySelector(".top").getBoundingClientRect();
+        return Array.from(document.querySelectorAll(".side, .toc"), (nav) => {
+          const box = nav.getBoundingClientRect();
+          return {
+            name: nav.getAttribute("aria-label"),
+            above: box.top - Math.max(0, header.bottom),
+            below: innerHeight - box.bottom,
+          };
+        });
+      }, top);
+      assert.equal(rails.length, 2);
+      for (const { name, above, below } of rails)
+        assert(
+          Math.min(above, below) >= 4,
+          `${width}×${height} at ${scale}%, scroll ${top}: ${name} has ${above}px above and ${below}px below`,
+        );
+    }
+    await page.locator(".top .add").focus();
+    await page.evaluate(() =>
+      scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+    );
+    await page.keyboard.press(tab);
+    await page.locator(".side:focus-within").waitFor();
+    if (scripts) await page.evaluate(() => new Promise(requestAnimationFrame));
+    const room = await page.evaluate(() => {
+      const header = document.querySelector(".top").getBoundingClientRect();
+      return (
+        document.activeElement.getBoundingClientRect().top -
+        Math.max(0, header.bottom)
+      );
+    });
+    assert(room >= 4, `Footer left ${room}px for navigation focus`);
+  }
+}
+
 async function checkFields(page) {
   const invalid = await page
     .locator("#ui-examples label")
@@ -524,6 +579,13 @@ try {
           `#${id}`,
         );
       }
+      assert.deepEqual(problems, []);
+    }
+    if (
+      (!scripts || width === 1440) &&
+      selected.some(({ key }) => key === "setup")
+    ) {
+      await checkGuideRails(page, scripts);
       assert.deepEqual(problems, []);
     }
     await context.close();
