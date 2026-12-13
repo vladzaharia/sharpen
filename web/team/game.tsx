@@ -1,13 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import {
-  CalendarDays,
-  ClipboardPen,
-  Pencil,
-  RefreshCw,
-  Star,
-  Trophy,
-} from "lucide-react";
+import { ClipboardPen, Pencil, RefreshCw, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   LEAGUE_CHECK_AGAIN,
@@ -21,7 +14,7 @@ import {
 import { APP_NAMES } from "../../src/core/app-names";
 import type { readGame } from "../../src/team/games";
 import { restorable } from "../../src/team/restorable";
-import { type Fact, GameHero, gameDay } from "../brand";
+import { type Fact, GameHero, gameMatchup } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
 import { ListRow, PageActions, RowList } from "../list";
@@ -422,11 +415,6 @@ function GameView({ data, now }: { data: Game; now: number }) {
   );
 }
 
-const ENDED_IN: Record<string, string> = {
-  OT: "Overtime",
-  SO: "Shootout",
-};
-
 /** Both crests with the time or the final score, and the date, rink, locker room and jersey under them. */
 export function GameSummary({
   data,
@@ -452,67 +440,38 @@ export function GameSummary({
       : data.opponentLogo,
   };
   const practice = data.kind === "practice";
-  const away = !practice && data.home === 0;
   const calledOff =
     calledOffKey(data.status) ?? (cancelled ? "cancelled" : null);
-  const scored =
-    !calledOff &&
-    !practice &&
-    data.goals_for !== null &&
-    data.goals_against !== null;
-  const state = calledOff ?? (scored ? "final" : "scheduled");
-  const day = dayLabel(data.starts_at, data.timeZone);
   const facts: Fact[] = [];
-  // Relative dates on the dial still need an unambiguous calendar date.
-  if (
-    state === "scheduled" &&
-    !started(data.starts_at, now) &&
-    gameDay(data.starts_at, now, data.timeZone) !== day
-  )
-    facts.push({ icon: CalendarDays, text: day });
-  const endedIn = ENDED_IN[data.decided_in ?? ""];
-  if (scored && endedIn) facts.push({ icon: Trophy, text: endedIn });
   if (data.resultInfo.mvp && !calledOff && !practice)
     facts.push({ icon: Star, text: `MVP ${data.resultInfo.mvp}` });
-  const moved = data.previous_starts_at !== null && !calledOff && !scored;
-  const unreported =
-    !scored && !calledOff && !practice && started(data.starts_at, now);
+  const matchup = gameMatchup({
+    team: us,
+    opponent: practice ? null : them,
+    home: data.home == null ? null : data.home === 1,
+    status: calledOff ?? data.status,
+    result: {
+      goalsFor: data.goals_for,
+      goalsAgainst: data.goals_against,
+      decidedIn: data.decided_in,
+      unofficial: data.resultInfo.score?.unofficial,
+    },
+  });
   return (
     <GameHero
-      left={away ? them : us}
-      right={practice ? null : away ? us : them}
+      {...matchup}
       startsAt={data.starts_at}
+      endsAt={data.ends_at}
       now={now}
       timeZone={data.timeZone}
-      state={state}
-      score={
-        scored
-          ? {
-              left: away ? data.goals_against : data.goals_for,
-              right: away ? data.goals_for : data.goals_against,
-            }
-          : null
-      }
       rink={data.rink}
       lockerRoom={data.locker_room}
       jersey={data.jersey}
       facts={facts}
       under={
-        scored && data.resultInfo.score ? (
-          <>
-            <strong>{data.resultInfo.score.outcome}</strong>
-            {data.resultInfo.score.unofficial && (
-              <>
-                {data.resultInfo.score.outcome ? " · " : ""}
-                <span>Unofficial</span>
-              </>
-            )}
-          </>
-        ) : moved && data.previous_starts_at !== null ? (
-          `Moved from ${stamp(data.previous_starts_at, data.timeZone)}`
-        ) : unreported ? (
-          "No result"
-        ) : undefined
+        matchup.state === "scheduled" && data.previous_starts_at !== null
+          ? `Moved from ${stamp(data.previous_starts_at, data.timeZone)}`
+          : undefined
       }
     />
   );

@@ -135,17 +135,17 @@ export async function checkHockeyMotion(page) {
   for (const reducedMotion of ["no-preference", "reduce"]) {
     await page.emulateMedia({ reducedMotion });
     await page.reload();
-    await page.locator("[data-match] .sport-dial").waitFor();
+    await page.locator("[data-match] .sport-detail").waitFor();
     await page.evaluate(() => document.fonts.ready);
     for (const [selector, changed, result] of [
-      ["[data-tick]", ".sport-dial", "In 37 min"],
+      ["[data-tick]", ".sport-detail", "In 37 min"],
       [
         '[data-section="sport"] input[value="out"]',
         ".answer-control__segment",
         "Out",
       ],
       [".rink-line button", ".rink-plate", "Cole Reed"],
-      ["[data-review]", ".sport-reading", "0 left"],
+      ["[data-review]", ".session-reviewed", "4 of 4 reviewed"],
       ["[data-final]", ".sport-reading", "1–0"],
       ["[data-final]", ".nr-seg", "2–0"],
     ]) {

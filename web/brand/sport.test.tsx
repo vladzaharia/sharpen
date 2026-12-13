@@ -5,10 +5,10 @@ import {
   deadlineMinutes,
   GameHero,
   gameDay,
+  gameMatchup,
   gameTime,
   JerseyDisc,
   LineDiagram,
-  ProgressDial,
   rinkPositionForSlot,
   SessionHero,
   TacticalRink,
@@ -43,15 +43,72 @@ describe("game clock", () => {
     expect(deadlineMinutes(start, start)).toBe(0);
     expect(deadlineMinutes(start, start + 60)).toBe(0);
     const at = (left: number) => gameTime({ ...game, now: start - left });
-    expect(at(10801).detail).toBeNull();
-    expect(at(3601)).toMatchObject({ ticks: null, detail: "In 1 h 1 min" });
-    expect(at(3600)).toMatchObject({ ticks: 60, detail: "In 1 h" });
-    expect(at(1)).toMatchObject({ ticks: 1, detail: "In 1 min" });
+    expect(at(10801).detail).toBe("Tonight");
+    expect(at(3601).detail).toBe("In 1 h 1 min");
+    expect(at(3600).detail).toBe("In 1 h");
+    expect(at(1).detail).toBe("In 1 min");
     expect(at(0)).toMatchObject({
       label: "Started",
-      ticks: null,
-      detail: "Sat Dec 12",
+      detail: "Sat Dec 12 · PT",
     });
+  });
+  it("distinguishes the expected end, an unreported result and a finished practice", () => {
+    const late = Date.UTC(2026, 11, 13, 7, 30) / 1000;
+    const timing = { ...game, startsAt: late, endsAt: late + 3600 };
+    expect(gameTime({ ...timing, showEnd: true }).detail).toBe(
+      "Ends Sun Dec 13 12:30\u00a0AM PT",
+    );
+    const running = { ...timing, now: late + 3599 };
+    expect(gameTime(running)).toMatchObject({
+      top: "In progress",
+      detail: "Sat Dec 12 · PT",
+    });
+    const ended = { ...timing, now: late + 3600 };
+    expect(gameTime(ended)).toMatchObject({
+      stage: "ended",
+      top: "Awaiting result",
+      score: null,
+    });
+    expect(gameTime({ ...ended, state: "started", practice: true }).top).toBe(
+      "Ended",
+    );
+  });
+  it("orders the crests and decision by the fixture's actual side", () => {
+    const matchup = gameMatchup({
+      team: game.left,
+      opponent: game.right,
+      home: false,
+      status: "final",
+      result: {
+        goalsFor: 3,
+        goalsAgainst: 2,
+        decidedIn: "OT",
+        unofficial: true,
+      },
+    });
+    const htmlScore = html(<GameHero {...game} {...matchup} />);
+    expect(htmlScore).toContain('aria-label="City B vs City A"');
+    expect(htmlScore).toContain('aria-label="2 to 3"');
+    expect(htmlScore).toContain("Won in overtime");
+    expect(htmlScore).toContain("Unofficial");
+    expect(htmlScore).toContain("Away");
+    expect(htmlScore).not.toContain("Dark jersey");
+    expect(
+      gameTime({ ...game, state: "forfeit", score: { left: 0, right: 1 } })
+        .detail,
+    ).toBe("Lost by forfeit");
+    expect(html(<GameHero {...game} state="forfeit" />)).toContain("Forfeit");
+    expect(
+      gameTime({ ...game, state: "final", score: { left: 0, right: 0 } })
+        .detail,
+    ).toBe("Tied");
+    expect(
+      gameTime({
+        ...game,
+        state: "final",
+        score: { left: 1, right: 2, decidedIn: "SO" },
+      }).detail,
+    ).toBe("Lost in a shootout");
   });
   it("shows both teams and only the supplied game facts", () => {
     const out = html(
@@ -60,8 +117,8 @@ describe("game clock", () => {
     expect(out).toContain('aria-label="City A vs City B"');
     expect(out).toContain('aria-label="9:30 PM"');
     expect(out).toContain("In 38 min");
-    expect(out.match(/data-lit=/g)).toHaveLength(38);
-    expect(out.match(/rotate\(/g)).toHaveLength(60);
+    expect(out).toContain("Sat Dec 12 · PT");
+    expect(out).not.toMatch(/data-lit=|sport-dial/);
     expect(out.match(/facts-row__item/g)).toHaveLength(3);
     expect(out).toContain("Locker room 3");
     expect(out).toContain("Dark jersey");
@@ -94,17 +151,19 @@ describe("game clock", () => {
       <GameHero {...game} state="final" score={{ left: 0, right: 10 }} />,
     );
     expect(score).toContain('aria-label="0 to 10"');
-    expect(score).not.toMatch(/sport-dial|9:30/);
+    expect(score).toContain("9:30\u00a0PM PT");
+    expect(score).not.toMatch(/sport-dial|aria-label="9:30 PM"/);
     const noScore = html(
       <GameHero {...game} state="final" score={{ left: null, right: 0 }} />,
     );
     expect(noScore).toContain("Final");
-    expect(noScore).not.toMatch(/sport-dial|nr-seg|9:30/);
+    expect(noScore).toContain("No score reported");
+    expect(noScore).not.toMatch(/sport-dial|nr-seg/);
   });
 });
 
 describe("work progress", () => {
-  it("uses the same stage with real reviewed, total and remaining counts", () => {
+  it("uses real reviewed and total counts without a gauge", () => {
     const out = html(
       <SessionHero
         title="Evening skate"
@@ -114,33 +173,27 @@ describe("work progress", () => {
         reviewed={3}
       />,
     );
-    expect(out).toContain('class="sport-stage"');
     expect(out).toContain("Evening skate");
     expect(out).toContain("Lee");
-    expect(out).toContain("3<small> of 4</small>");
-    expect(out).toContain("1 left");
-    expect(out.match(/data-lit=/g)).toHaveLength(45);
+    expect(out).toContain("3 of 4 reviewed");
+    expect(out).not.toMatch(/data-lit|sport-dial|sport-stage/);
     expect(
-      html(<ProgressDial label="Reviewed" value={120} total={120} />).match(
-        /data-lit=/g,
-      ),
-    ).toHaveLength(60);
+      html(<SessionHero title="Practice" total={120} reviewed={119} />),
+    ).toContain("119 of 120 reviewed");
     expect(
-      html(<ProgressDial label="Reviewed" value={119} total={120} />).match(
-        /data-lit=/g,
-      ),
-    ).toHaveLength(59);
+      html(<SessionHero title="Practice" total={120} reviewed={120} />),
+    ).toContain("120 of 120 reviewed");
   });
   it("never paints unknown or invalid totals as finished work", () => {
-    for (const total of [undefined, null, 0, 1]) {
+    for (const total of [undefined, null, 0, 1, NaN, 3.5]) {
       const out = html(
         <SessionHero title="Practice" total={total} reviewed={2} />,
       );
-      expect(out).not.toMatch(/sport-dial|Reviewed|left/);
+      expect(out).not.toMatch(/sport-dial|reviewed|left/);
     }
     expect(
       html(<SessionHero title="Practice" total={4} reviewed={0} />),
-    ).toContain("4 left");
+    ).toContain("0 of 4 reviewed");
   });
 });
 

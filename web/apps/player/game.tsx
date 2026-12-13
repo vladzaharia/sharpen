@@ -999,6 +999,7 @@ function GameBody({ data }: { data: Read<PlayerGame> }) {
         lockerRoom={data.lockerRoom}
         jersey={data.jersey}
         rink={data.rink}
+        showEnd
       />
       <MatchContent
         className="player-columns"

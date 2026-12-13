@@ -98,9 +98,9 @@ describe("Overview follows the date", () => {
   it("shows a game today with segment time, facts and the headcount in words", () => {
     const out = render(base([game("g1")]));
     expect(out).toContain('aria-label="9:30 PM"');
-    expect(out).toContain("Tonight");
+    expect(out).toContain("Tue Jan 1 · PT");
     expect(out).toContain("In 45 min");
-    expect(out.match(/data-lit=/g)).toHaveLength(45);
+    expect(out).not.toContain("data-lit");
     expect(out).toContain("Kirkland · Rink 2");
     expect(out).toContain("Locker room 3");
     expect(out).toContain("Dark jersey");

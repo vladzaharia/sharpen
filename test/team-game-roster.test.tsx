@@ -278,6 +278,7 @@ describe("game page fixes", () => {
   it("counts a game as started at its start time and not before", () => {
     expect(started(STARTS, STARTS)).toBe(true);
     expect(started(STARTS, STARTS - 1)).toBe(false);
-    expect(html({})).toContain("No result");
+    expect(html({})).toContain("Started");
+    expect(html({ ends_at: STARTS + 3600 })).toContain("Awaiting result");
   });
 });

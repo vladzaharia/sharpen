@@ -1,20 +1,20 @@
 export { AnswerControl, type AnswerOption } from "./answer-control";
 export {
   deadlineMinutes,
+  type GameScore,
   type GameState,
   type GameTime,
   gameDay,
+  gameStage,
   gameTime,
 } from "./clock";
 export { Crest, type CrestSize, type CrestTeam, clubCrest } from "./crest";
 export * from "./data";
-export { GameDial, type GameScore, ProgressDial } from "./dial";
 export { type Fact, FactsRow } from "./facts-row";
 export {
   GameHero,
   type GameHeroProps,
-  SessionHero,
-  type SessionHeroProps,
+  gameMatchup,
 } from "./game-hero";
 export {
   JerseyDisc,
@@ -31,3 +31,4 @@ export {
   rinkPositionForSlot,
   TacticalRink,
 } from "./rink";
+export { SessionHero, type SessionHeroProps } from "./session-hero";

@@ -4160,7 +4160,11 @@ try {
     // A scrimmage with a score and no league result: Edit result sends the score as the app does.
     // Under the digits: the outcome the digits do not say, and Unofficial only because the shared isUnofficial says so.
     await page
-      .locator(".game-hero", { hasText: /Lost · Unofficial/ })
+      .locator(".game-hero .sport-detail", { hasText: /^Lost$/ })
+      .waitFor();
+    await page
+      .locator(".game-hero .facts-row")
+      .getByText("Unofficial", { exact: true })
       .waitFor();
     assert.equal(await page.getByText("Lost 1–3").count(), 0);
     assert.equal(
@@ -4342,7 +4346,7 @@ try {
     await page.locator(".game-hero__top").waitFor();
     assert.notEqual(
       await page.locator(".game-hero__top").textContent(),
-      "Started",
+      "In progress",
     );
     assert.equal(
       await page
@@ -4367,7 +4371,9 @@ try {
       Date.now = () => advanced;
       document.dispatchEvent(new Event("visibilitychange"));
     }, drop.starts_at - drop.now);
-    await page.locator(".game-hero__top", { hasText: /^Started$/ }).waitFor();
+    await page
+      .locator(".game-hero__top", { hasText: /^In progress$/ })
+      .waitFor();
     await page
       .getByRole("button", { name: "Enter result", exact: true })
       .waitFor();
@@ -4424,7 +4430,7 @@ try {
     await cancelling.waitFor({ state: "hidden" });
     assert.equal(gameCancelled.action, "game-cancel");
     await page.goto(`${origin}/games/g-cancelled?guild=${guildId}`);
-    // The dial names a cancelled game once. Its old time is struck, the stale sheet hidden.
+    // The header names a cancelled game once. Its old time is struck, the stale sheet hidden.
     await page.locator(".game-hero__top", { hasText: /^Cancelled$/ }).waitFor();
     assert.equal(await page.getByText("Cancelled", { exact: true }).count(), 1);
     await page.locator(".game-hero s time").waitFor();
@@ -5266,7 +5272,7 @@ try {
       .waitFor();
     // Reversing work removes its cycles, but a negative outcome is still reviewed.
     await usage.getByText("64 cycles", { exact: true }).waitFor();
-    const reviewed = page.getByText("3 of 4", { exact: true });
+    const reviewed = page.getByText("3 of 4 reviewed", { exact: true });
     await reviewed.waitFor();
     await runRoster
       .getByRole("button", { name: /Alex Skater.*Sharpened/ })

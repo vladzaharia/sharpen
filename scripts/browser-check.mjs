@@ -403,8 +403,8 @@ try {
             await page.getByText("Locker room 3").waitFor();
             await page.getByText("In 45 min").waitFor();
             assert.equal(
-              await page.locator(".sport-dial [data-lit]").count(),
-              45,
+              await page.locator(".game-hero .sport-detail").textContent(),
+              "In 45 min",
             );
             const open = page.getByRole("link", { name: "Open session" });
             assert.match(
