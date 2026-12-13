@@ -13,6 +13,7 @@ import type { Search } from "../../../router";
 import { useSessionClock } from "../../../session-clock";
 import { dayLabel, plural } from "../../../team/format";
 import { Badge, Button, Failure, InFlight, Sheet } from "../../../ui";
+import { useCurrentPage } from "../../../use-current-page";
 import { scopedSearch } from "../../../workspace";
 import { Calendar } from "../../calendar/calendar";
 import { calendarDay, calendarRange } from "../../calendar/dates";
@@ -163,6 +164,7 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
   const online = useOnline();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
+  const isCurrent = useCurrentPage();
   const client = useQueryClient();
   const [layer, setLayer] = useState<Layer>();
   const close = () => setLayer(undefined);
@@ -183,8 +185,9 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
       resetScroll: false,
     });
   };
-  const reveal = (day: string, id?: string) =>
-    change({ ...rallySelection(search), day }, id);
+  const reveal = (day: string, id?: string) => {
+    if (isCurrent()) change({ ...rallySelection(search), day }, id);
+  };
   const games = useCalendarGames(guild, team.id, today.viewer, range);
   const ice = useCalendarIce(guild, range);
   const events = useTeamEvents({

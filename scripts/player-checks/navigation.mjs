@@ -9,6 +9,7 @@ import {
   playerUrl,
   settle,
   teams,
+  whileTabLoads,
 } from "./fixture.mjs";
 import { payload } from "./game.mjs";
 
@@ -243,7 +244,41 @@ async function switchClub(browser, origin, output) {
   await context.close();
 }
 
+async function pendingTabs(browser, origin) {
+  for (const [from, query, next, loaded] of [
+    [
+      "/games",
+      "&segment=results&season=retired",
+      "Calendar",
+      ".player-games__team",
+    ],
+    ["/schedule", "", "Games", '.calendar-events[aria-busy="false"]'],
+  ]) {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    await fixtureMedia(page);
+    await mockPlayer(page, origin);
+    const read = Promise.withResolvers();
+    const pattern = `${origin}/api/player${from}?*`;
+    await page.route(pattern, async (route) => {
+      await read.promise;
+      return route.fallback();
+    });
+    await Promise.all([
+      page.waitForRequest(pattern),
+      page.goto(playerUrl(origin, from) + query),
+    ]);
+    await whileTabLoads(page, next, async () => {
+      read.resolve();
+      await page.locator(loaded).first().waitFor();
+    });
+    await page.context().close();
+  }
+}
+
 export default async function ({ browser, origin, output }) {
+  await pendingTabs(browser, origin);
   await switchClub(browser, origin, output);
   for (const width of [320, 390, 820, 1440]) {
     const context = await browser.newContext({
