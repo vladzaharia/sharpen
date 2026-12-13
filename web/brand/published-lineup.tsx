@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { JerseyDisc } from "../../packages/ui/src/jersey-disc";
 import { runningLateWords } from "../../src/copy";
 import {
   gameDaySlotOrder,
@@ -6,7 +7,6 @@ import {
   slotTitle,
 } from "../../src/team/lineup-slots";
 import { Badge, Button } from "../ui";
-import { JerseyDisc } from "./jersey-disc";
 import {
   type RinkSlot,
   rinkLines,

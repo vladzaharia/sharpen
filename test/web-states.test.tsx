@@ -1,3 +1,4 @@
+import type { HistoryLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,13 +27,24 @@ vi.mock("@tanstack/react-query", async (original) => ({
     refetch: () => undefined,
   }),
 }));
-vi.mock("@tanstack/react-router", async (original) => ({
-  ...(await original<typeof import("@tanstack/react-router")>()),
-  useSearch: () => ({}),
-  useRouter: () => ({ history: { replace: () => undefined } }),
-  useNavigate: () => () => undefined,
-  Link: ({ children }: { children?: ReactNode }) => <a href="/">{children}</a>,
-}));
+vi.mock("@tanstack/react-router", async (original) => {
+  const router = await original<typeof import("@tanstack/react-router")>();
+  const history = router.createMemoryHistory({ initialEntries: ["/apps"] });
+  return {
+    ...router,
+    useSearch: () => ({}),
+    useRouter: () => ({ history }),
+    useLocation: ({
+      select,
+    }: {
+      select: (location: HistoryLocation) => unknown;
+    }) => select(history.location),
+    useNavigate: () => () => undefined,
+    Link: ({ children }: { children?: ReactNode }) => (
+      <a href="/">{children}</a>
+    ),
+  };
+});
 vi.mock("../web/workspace", async (original) => ({
   ...(await original<typeof import("../web/workspace")>()),
   useMembershipRefresh: () => () => undefined,
@@ -169,6 +181,9 @@ describe("shared states", () => {
     const html = renderToStaticMarkup(<Launcher />);
     expect(html).not.toContain("Dashboard");
     expect(html).toContain("<h1>My apps</h1>");
+    expect(html).toMatch(
+      /<button[^>]*aria-label="Theme picker"[^>]*aria-expanded="false"/,
+    );
     expect(html).toContain("No apps available for this account.");
     expect(html).toContain("Retry");
     expect(html).toContain("App guide");

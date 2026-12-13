@@ -396,6 +396,7 @@ assert(js, "bundle produced no script");
 
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Brand kit</title>
+<link rel="stylesheet" href="/packages/ui/src/styles.css">
 <link rel="stylesheet" href="/web/brand/css/motion.css">
 <link rel="stylesheet" href="/web/brand/css/core.css">
 <link rel="stylesheet" href="/web/brand/css/data.css">
@@ -417,9 +418,10 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://x").pathname;
   const hit = static_[url];
   if (hit) return res.writeHead(200, { "content-type": hit[0] }).end(hit[1]);
-  const file = url.startsWith("/web/")
-    ? path.join(root, url)
-    : path.join(root, "public", url);
+  const file =
+    url.startsWith("/web/") || url === "/packages/ui/src/styles.css"
+      ? path.join(root, url)
+      : path.join(root, "public", url);
   try {
     const body = await fs.readFile(file);
     const type = file.endsWith(".css")

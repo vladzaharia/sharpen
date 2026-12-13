@@ -1,5 +1,5 @@
 import { Check, Clock, type LucideIcon, Minus, X } from "lucide-react";
-import { useChangeMotion } from "./motion";
+import { useChangeMotion } from "./motion.js";
 
 export type JerseySize = 24 | 32 | 40 | 44 | 48 | 92;
 export type JerseyVariant = "default" | "me" | "gap";

@@ -1,4 +1,13 @@
-export { AnswerControl, type AnswerOption } from "./answer-control";
+export {
+  AnswerControl,
+  type AnswerOption,
+} from "../../packages/ui/src/answer-control";
+export {
+  JerseyDisc,
+  type JerseySize,
+  type JerseyVariant,
+  type RollCall,
+} from "../../packages/ui/src/jersey-disc";
 export {
   deadlineMinutes,
   GAME_COUNTDOWN_SECONDS,
@@ -17,12 +26,6 @@ export {
   type GameHeroProps,
   gameMatchup,
 } from "./game-hero";
-export {
-  JerseyDisc,
-  type JerseySize,
-  type JerseyVariant,
-  type RollCall,
-} from "./jersey-disc";
 export * from "./motion";
 export {
   LineDiagram,
