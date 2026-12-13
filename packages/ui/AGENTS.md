@@ -1,6 +1,6 @@
 # SharpenUI
 
-Use the examples linked in [llms.txt](./llms.txt) as the implementation reference. Each example includes the same typed source that runs in the guide.
+Use the examples linked in the package’s `llms.txt` as the implementation reference. Each example includes the same typed source that runs in the guide.
 
 ## Start a page
 
@@ -15,7 +15,7 @@ Use the examples linked in [llms.txt](./llms.txt) as the implementation referenc
 - Give each action a clear label. Supply `label` to `IconButton` and mark its icon decorative. Keep the action’s name while it is disabled.
 - Use `Form` with a `Field` around each native control. Use `Options` for a native select and `SelectField` for custom option content. Keep the last confirmed `AnswerControl` value separate from a pending answer.
 - Show failures with a recovery action. Reuse a toast scope for a request and its retry. Preserve focus on dismissal and put the safe action first in destructive confirmations.
-- Keep jersey numbers as strings so `0` and `00` stay distinct. Pass a six-digit hex color to `palette` and apply the whole returned set of properties.
+- Keep jersey numbers as strings so `0` and `00` stay distinct. Pass a six-digit hex color to `palette` and apply the whole returned set of properties to the document root so portalled overlays inherit the same palette.
 - Attach `useChangeMotion` to the changed detail. Keep controls stationary and respect reduced motion and forced colors.
 
 ## Verify changes

@@ -1,0 +1,21 @@
+import { Button, useChangeMotion } from "@sharpen/ui";
+import { useState } from "react";
+
+export default function Attendance() {
+  const [count, setCount] = useState(1);
+  const tally = useChangeMotion<HTMLElement>(count, "count");
+
+  return (
+    <div className="spread">
+      <strong ref={tally} role="status">
+        {count} {count === 1 ? "skater" : "skaters"}
+      </strong>
+      <div className="actions">
+        <Button onClick={() => setCount((n) => n + 1)}>Add skater</Button>
+        <Button disabled={!count} onClick={() => setCount((n) => n - 1)}>
+          Remove skater
+        </Button>
+      </div>
+    </div>
+  );
+}
