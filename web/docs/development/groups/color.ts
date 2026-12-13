@@ -47,7 +47,7 @@ export const examples = [
       ColorSwatch:
         "Set value to a CSS hex color or ColorValue. Give the sample a label or mark it aria-hidden when the same information appears beside it.",
       ColorSwatches:
-        "Pass a label and options. Control the selected option through value and onValueChange, or start with defaultValue. Set name for a radio group in a form.",
+        'Pass a label and options. Control the selected option through value and onValueChange, or start with defaultValue. Set name for a radio group in a form. Use layout="list" for a single column with dividers.',
     },
     types: {
       ColorOption:

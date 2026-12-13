@@ -1,0 +1,361 @@
+@layer features {
+  .ui-chart,
+  .ui-breakdown,
+  .ui-radar,
+  .ui-heat {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    margin: 0;
+    gap: var(--space);
+  }
+  .ui-chart,
+  .ui-breakdown,
+  .ui-radar,
+  .ui-heat,
+  .ui-metric,
+  .ui-trend,
+  .ui-gauge {
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-chart {
+    container-type: inline-size;
+  }
+  .ui-chart-axis {
+    display: grid;
+    grid-template-columns: fit-content(24%) minmax(0, 1fr);
+    gap: min(1rem, 20px) min(1.35rem, 26px);
+    padding-block-start: 1rem;
+    padding-inline-end: 1.1rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .ui-chart-ticks {
+    display: grid;
+    position: relative;
+    text-align: end;
+  }
+  .ui-chart-ticks span {
+    position: relative;
+    grid-area: 1 / 1;
+    align-self: start;
+    translate: 0 -50%;
+  }
+  .ui-chart-plot {
+    position: relative;
+    block-size: clamp(160px, 32dvh, 272px);
+    min-inline-size: 0;
+  }
+  @media (max-height: 380px) {
+    .ui-chart-plot {
+      block-size: 128px;
+    }
+  }
+  .ui-chart-plot > svg,
+  .ui-sparkline {
+    display: block;
+    overflow: visible;
+  }
+  .ui-chart-plot:has(:enabled) {
+    touch-action: pan-y;
+    cursor: crosshair;
+  }
+  .ui-chart-plot:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 6px;
+  }
+  .ui-chart-plot:has(:focus-visible) .ui-chart-cursor {
+    stroke-dasharray: none;
+  }
+  .ui-chart-plot > input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    padding: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ui-chart-limits {
+    position: relative;
+    min-block-size: 1.5em;
+    grid-column: 2;
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  .ui-chart-limits span:where(:last-child) {
+    text-align: end;
+  }
+  .ui-chart-limits span:where(:not(:first-child):not(:last-child)) {
+    display: none;
+  }
+  .ui-chart-limits span:where([data-selected]) {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  @container (min-width: 19rem) {
+    .ui-chart-limits span[data-position] {
+      display: block;
+      position: absolute;
+      translate: -50% 0;
+    }
+  }
+  .ui-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-sm) var(--space);
+  }
+  .ui-chart > .ui-chart-legend {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  }
+  .ui-chart-legend > span,
+  .ui-breakdown dt {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .ui-chart-key {
+    flex: none;
+  }
+  .ui-chart-legend > span,
+  .ui-radar-web > span {
+    color: var(--muted);
+  }
+  .ui-chart-legend b {
+    color: var(--ink);
+  }
+  :is(.ui-chart, .ui-radar) .table-scroll :is(td, th) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .ui-breakdown > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 1.3rem;
+    border-radius: 5px;
+  }
+  .ui-breakdown:where([data-view="pie"], [data-view="donut"]) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    align-items: center;
+  }
+  .ui-breakdown:where([data-view="pie"], [data-view="donut"]) > svg {
+    justify-self: center;
+    inline-size: min(100%, 12rem);
+    block-size: auto;
+  }
+  .ui-breakdown dl > div {
+    display: grid;
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) fit-content(43%);
+    gap: var(--space-sm);
+    align-items: baseline;
+    padding-block: var(--space-sm);
+  }
+  .ui-breakdown dl > div + div {
+    border-block-start: 1px solid var(--line);
+  }
+  .ui-breakdown dd {
+    font-weight: var(--weight-strong);
+    text-align: end;
+  }
+  .ui-breakdown[data-view="bar"] dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+    gap: var(--space-sm) var(--space);
+    font-size: var(--text-sm);
+  }
+  .ui-breakdown[data-view="bar"] dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    padding-block: 0;
+    border: none;
+    align-items: center;
+  }
+  .ui-breakdown[data-view="list"] dl > div {
+    padding-block-end: var(--space);
+  }
+  .ui-breakdown-bar {
+    position: absolute;
+    inset: auto 0 var(--space-xs);
+    block-size: 6px;
+    background: var(--line);
+  }
+  .ui-breakdown-bar > span {
+    position: absolute;
+    block-size: 100%;
+    background: var(--accent);
+  }
+  .ui-breakdown-bar > i {
+    position: absolute;
+    inset-block: -3px;
+    inline-size: 2px;
+    background: var(--ink);
+  }
+  .ui-metric {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--space-xs);
+    font-weight: var(--weight-strong);
+    color: var(--muted);
+  }
+  .ui-metric > strong {
+    line-height: var(--leading-tight);
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: var(--text-display);
+    font-weight: var(--display-weight);
+    font-stretch: var(--display-width);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--display-tracking);
+  }
+  .ui-trend {
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .ui-trend b {
+    color: var(--ink);
+  }
+  .ui-sparkline {
+    color: var(--accent);
+    inline-size: calc(100% - 8px);
+    block-size: 2.25rem;
+    margin: var(--space-sm) 4px 4px;
+  }
+  .ui-gauge {
+    display: flex;
+    align-items: center;
+    gap: var(--space);
+    flex-wrap: wrap;
+  }
+  .ui-gauge > svg {
+    inline-size: min(35%, 6rem);
+  }
+  .ui-gauge > span {
+    flex: 1 1 min(6rem, 55%);
+  }
+  .ui-gauge strong {
+    display: block;
+    font-size: var(--text-lg);
+  }
+  .ui-radar {
+    container-type: inline-size;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    align-items: center;
+  }
+  .ui-radar-web {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: var(--space-sm);
+    text-align: center;
+    font-size: var(--text-sm);
+  }
+  .ui-radar-plot {
+    position: relative;
+    inline-size: min(100%, 19rem);
+    aspect-ratio: 1;
+  }
+  .ui-radar-plot > span {
+    position: absolute;
+    translate: -50% -50%;
+    font-weight: var(--weight-strong);
+  }
+  .ui-radar-values :is(th, td) {
+    padding: 0.62rem 0.18rem;
+    text-align: end;
+    white-space: normal;
+    font-size: var(--text-sm);
+    background: transparent;
+  }
+  .ui-radar-values th:where(:first-child) {
+    text-align: start;
+  }
+  .ui-radar-values .ui-chart-key {
+    vertical-align: middle;
+    margin-inline-end: var(--space-xs);
+  }
+  @container (max-width: 16rem) {
+    .ui-radar-values {
+      table-layout: fixed;
+    }
+    .ui-radar-values :is(th, td) {
+      padding-inline: 1px;
+      font-size: var(--text-xs);
+    }
+    .ui-radar-values th:where(:first-child) {
+      width: 48%;
+    }
+    .ui-radar-values .ui-chart-key {
+      display: block;
+      margin-inline: auto 0;
+    }
+  }
+  .ui-heat {
+    container-type: inline-size;
+  }
+  .ui-heat table {
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: var(--space-xs);
+  }
+  .ui-heat :is(td, th) {
+    border: 0;
+    text-align: center;
+    padding: var(--space-xs) 0;
+    background: transparent;
+    font-size: var(--text-sm);
+  }
+  .ui-heat td:not(:empty) {
+    background: color-mix(
+      in srgb,
+      var(--accent) calc(var(--ui-heat) * 0.27),
+      var(--surface)
+    );
+    border-radius: 5px;
+    vertical-align: top;
+  }
+  .ui-heat time {
+    display: block;
+    font-size: var(--text-xs);
+  }
+  .ui-heat strong {
+    display: block;
+    font-size: var(--text-md);
+  }
+  .ui-heat td:not(:empty)::after {
+    content: "";
+    display: block;
+    block-size: 4px;
+    inline-size: var(--ui-heat);
+    background: var(--accent);
+    margin-block-start: var(--space-xs);
+  }
+  @container (max-width: 16rem) {
+    .ui-heat strong {
+      font-size: var(--text-sm);
+    }
+  }
+  @media (forced-colors: active), print {
+    :is(.ui-chart, .ui-radar, .ui-gauge, .ui-breakdown) svg,
+    .ui-sparkline,
+    .ui-breakdown-bar,
+    .ui-heat td::after {
+      --surface: Canvas;
+      --ground: Canvas;
+      --accent: CanvasText;
+      --ink: CanvasText;
+      --muted: CanvasText;
+      --line: GrayText;
+      --line-strong: GrayText;
+      color: CanvasText;
+      forced-color-adjust: none;
+    }
+  }
+}

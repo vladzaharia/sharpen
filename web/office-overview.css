@@ -25,9 +25,6 @@
     border-radius: var(--radius-panel);
   }
   .office-totals > a {
-    display: grid;
-    align-content: start;
-    gap: var(--space-xs);
     background: var(--surface);
     padding: clamp(12px, 2cqi, 24px);
     color: var(--dim);
@@ -44,20 +41,13 @@
   .office-totals > a:focus-visible {
     outline-offset: -2px;
   }
-  .office-totals > a > strong {
-    line-height: var(--leading-tight);
-    color: var(--ink);
-    font-family: var(--font-display);
-    font-size: var(--text-display);
-    font-weight: var(--display-weight);
-    font-stretch: var(--display-width);
-    letter-spacing: var(--display-tracking);
-    font-variant-numeric: tabular-nums;
+  .office-totals .ui-metric {
+    color: inherit;
   }
   .office-totals:has(> :nth-child(3):last-child) {
     grid-template-columns: repeat(3, minmax(min-content, 1fr));
   }
-  .office-totals :where(a > span) {
+  .office-totals :where(.ui-metric > span) {
     overflow-wrap: break-word;
   }
   @container office-overview (inline-size < 25rem) {
@@ -74,13 +64,13 @@
       display: flex;
       flex-direction: column;
     }
-    .office-totals > a {
+    .office-totals .ui-metric {
       flex-wrap: wrap;
       display: flex;
       align-items: center;
       gap: var(--space-sm) var(--space);
     }
-    .office-totals > a > strong {
+    .office-totals .ui-metric > strong {
       font-size: var(--text-xl);
     }
   }

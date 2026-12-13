@@ -270,7 +270,16 @@ async function draw(page) {
   const ice = role(tree, "treeitem", "Ice Owls");
   const barn = role(tree, "treeitem", "Barn Owls");
   const south = role(tree, "treeitem", "South");
+  const ownsIce = async () =>
+    ice.evaluate(
+      (child, owner) => {
+        const branch = child.parentElement;
+        return owner && branch.id === owner && branch.matches("fieldset");
+      },
+      await north.getAttribute("aria-owns"),
+    );
   assert.equal(await north.getAttribute("aria-checked"), "mixed");
+  assert(await ownsIce());
   assert(await all.evaluate((input) => input.indeterminate));
   await search.press("ArrowDown");
   await focused(page, tree);
@@ -279,6 +288,7 @@ async function draw(page) {
   await active(tree, north);
   await page.keyboard.press("ArrowLeft");
   assert.equal(await ice.count(), 0);
+  assert.equal(await north.getAttribute("aria-owns"), null);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await active(tree, ice);
@@ -294,6 +304,7 @@ async function draw(page) {
   assert.equal(await north.getAttribute("aria-expanded"), "false");
   await search.fill("Owls");
   assert.equal(await north.getAttribute("aria-expanded"), "true");
+  assert(await ownsIce());
   assert.equal(await role(tree, "treeitem", "Snow Owls").count(), 1);
   await north.getByText("North", { exact: true }).click();
   await submitted(example, "teams", ["fox", "huskies"]);

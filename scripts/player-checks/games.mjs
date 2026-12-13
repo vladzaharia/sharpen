@@ -217,8 +217,20 @@ export default async function ({ browser, origin, output }) {
   await page.getByRole("combobox", { name: "Team" }).click();
   await page.getByRole("option", { name: "Blue Team" }).click();
   await page.getByRole("button", { name: "Skip games" }).click();
-  await page.getByLabel("From").fill("2026-12-11");
-  await page.getByLabel("To").fill("2026-12-14");
+  const from = page.getByLabel("From");
+  const to = page.getByLabel("To");
+  await to.fill("2026-12-14");
+  await from.fill("2026-12-15");
+  assert.ok(await from.evaluate((input) => input.validity.rangeOverflow));
+  assert.ok(await to.evaluate((input) => input.validity.rangeUnderflow));
+  assert.ok(
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Skip games" })
+      .isDisabled(),
+  );
+  await from.fill("2026-12-11");
+  assert.ok(await to.evaluate((input) => input.validity.valid));
   const modal = page.getByRole("dialog");
   assert.equal(await modal.getByRole("checkbox").count(), 3);
   assert.equal(await modal.getByText(/Purple Team/).count(), 0);

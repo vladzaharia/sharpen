@@ -4,8 +4,7 @@
   /* A skate edge follows the new choice. Start it on an existing control
      changing state, never on mount. Keep the underline reserved for today. */
   @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    :is(.segmented > .button, .calendar-days button, .schedule-days .button),
-    .theme-swatch {
+    :is(.segmented > .button, .calendar-days button, .schedule-days .button) {
       position: relative;
     }
     :is(
@@ -24,18 +23,6 @@
       scale: 0.3 1;
       pointer-events: none;
     }
-    .theme-swatch::after {
-      content: "";
-      position: absolute;
-      inset: -5px;
-      border: 2px solid transparent;
-      border-radius: inherit;
-      scale: 0.8;
-      pointer-events: none;
-    }
-    .theme-option:has(input:checked) .theme-swatch::after {
-      border-color: currentColor;
-    }
     :is(
       .segmented > .button,
       .calendar-days button,
@@ -47,8 +34,7 @@
       .segmented > .button,
       .calendar-days button,
       .schedule-days .button
-    )[aria-pressed="true"]::before,
-    .theme-option:has(input:checked) .theme-swatch::after {
+    )[aria-pressed="true"]::before {
       scale: 1 1;
       opacity: 0;
       transition:

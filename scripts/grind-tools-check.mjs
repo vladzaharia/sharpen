@@ -129,7 +129,8 @@ export async function checkGrindTools(browser, origin, fixture) {
     await field("date", form).fill("2030-03-10");
     await field("time", form).fill("02:30");
     await create.click();
-    await form.getByText(/daylight-saving/).waitFor();
+    await form.getByText(/Clocks skip this time/).waitFor();
+    assert.equal(await form.getByText(/daylight-saving/).count(), 0);
     assert.deepEqual(writes, []);
     await field("date", form).fill("2030-02-03");
     await field("time", form).fill("18:00");
@@ -305,6 +306,26 @@ export async function checkGrindTools(browser, origin, fixture) {
     await edit.getByText("Slot 9 is booked.", { exact: true }).waitFor();
     assert.equal(writes.length, beforeInvalid);
     await field("slots", edit).fill("10");
+    const date = field("date", edit);
+    const time = field("time", edit);
+    const beforeDate = await date.inputValue();
+    const beforeTime = await time.inputValue();
+    for (const [day, hour, warning] of [
+      ["2030-03-10", "02:30", /Clocks skip this time/],
+      ["2030-11-03", "01:30", /This time occurs twice/],
+    ]) {
+      await date.fill(day);
+      await time.fill(hour);
+      await by("button", "Save", edit).click();
+      await edit.getByText(warning).waitFor();
+      assert.ok(
+        await time.evaluate((input) => input === document.activeElement),
+      );
+      assert.equal(writes.length, beforeInvalid);
+      await date.fill(beforeDate);
+      await edit.getByText(warning).waitFor({ state: "hidden" });
+    }
+    await time.fill(beforeTime);
     session.startsAt += 3600;
     await reload();
     await edit.getByText(/This session changed/).waitFor();

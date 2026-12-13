@@ -1,7 +1,8 @@
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { Palette } from "lucide-react";
-import { type CSSProperties, useLayoutEffect, useRef } from "react";
-import { palette, THEMES, type Theme, themeColor } from "../../src/core/theme";
+import { useLayoutEffect, useRef } from "react";
+import { ColorSwatches } from "../../packages/ui/src";
+import { isTheme, THEMES, type Theme, themeColor } from "../../src/core/theme";
 import type { ProductTheme } from "../theme";
 import { Button } from "../ui";
 import { ChoiceDialog } from "./choice-dialog";
@@ -64,30 +65,21 @@ export function ThemeButton({ theme }: { theme: ProductTheme }) {
               else router.history.back();
             }}
           >
-            {(Object.keys(THEMES) as Theme[]).map((value) => {
-              const swatch = palette(themeColor(app, value, team));
-              return (
-                <label className="theme-option" key={value}>
-                  <span
-                    className="theme-swatch"
-                    style={
-                      {
-                        "--swatch": swatch["--primary"],
-                        "--swatch-edge": swatch["--primary-edge"],
-                      } as CSSProperties
-                    }
-                  />
-                  {THEMES[value]}
-                  <input
-                    type="radio"
-                    name="theme"
-                    value={value}
-                    checked={choice === value}
-                    onChange={() => setPreview(value)}
-                  />
-                </label>
-              );
-            })}
+            <ColorSwatches
+              layout="list"
+              label="Accent"
+              hideLabel
+              name="theme"
+              value={choice}
+              onValueChange={(value) => {
+                if (isTheme(value)) setPreview(value);
+              }}
+              options={(Object.keys(THEMES) as Theme[]).map((value) => ({
+                value,
+                label: THEMES[value],
+                color: themeColor(app, value, team),
+              }))}
+            />
             <div className="theme-actions">
               <Button onClick={() => router.history.back()}>Cancel</Button>
               <Button type="submit" variant="primary">

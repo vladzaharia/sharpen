@@ -30,11 +30,10 @@
     // page URL so single-host previews and the public Guide behave alike.
     const members = [...side.querySelectorAll("li[data-members]")].flatMap(
       (item) =>
-        item.dataset.members.split(" ").map((name) => ({
-          item,
-          name,
-          term: normalize(name),
-        })),
+        item.dataset.members.split(" ").map((entry) => {
+          const [name, alternatives = ""] = entry.split(":");
+          return { item, name, term: normalize(name), alternatives };
+        }),
     );
     let appliedQuery = "";
     const filter = () => {
@@ -45,11 +44,12 @@
         result.remove();
       const compact = query.replaceAll(" ", "");
       const exact = members.some(({ term }) => term === compact);
-      for (const { item, name, term } of members) {
+      for (const { item, name, term, alternatives } of members) {
         if (
           exact
             ? term !== compact
-            : compact.length < 3 || !term.includes(compact)
+            : compact.length < 3 ||
+              !(term.includes(compact) || alternatives.includes(compact))
         )
           continue;
         const result = document.createElement("li");
@@ -184,7 +184,7 @@
         rect?.height &&
         rect.top >= top - 1 &&
         rect.top < innerHeight &&
-        (end || rect.top <= line)
+        (end || rect.top <= line || target === document.activeElement)
       )
         at = heads.findLastIndex(
           (head) =>
@@ -230,7 +230,7 @@
           !active?.matches(".guide-main :focus-visible, .foot :focus-visible")
         )
           return;
-        const target = active.closest("label") || active;
+        const target = active.closest("label, .ui-binary") || active;
         const { top, bottom, height } = target.getBoundingClientRect();
         const style = getComputedStyle(target);
         const ring = Math.max(

@@ -66,6 +66,7 @@ export function ThemePicker({
     >
       <div className="ui-theme-picker stack" style={tokens}>
         <ColorSwatches
+          layout="list"
           label="Accent"
           hideLabel
           options={choices}
