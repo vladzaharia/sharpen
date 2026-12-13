@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -54,12 +53,9 @@ async function compile(input) {
     copyFileSync(join(root, "public/fonts", file), join(input, "fonts", file));
   writeFileSync(join(input, "styles.css"), distributionStyles());
   writeFileSync(join(input, "styles.css.d.ts"), "export {};\n");
-  if (existsSync(join(source, "AGENTS.md")))
-    copyFileSync(join(source, "AGENTS.md"), join(input, "AGENTS.md"));
-  if (existsSync(join(source, "llms.mjs"))) {
-    const { llms } = await import("../packages/ui/llms.mjs");
-    writeFileSync(join(input, "llms.txt"), await llms());
-  }
+  copyFileSync(join(source, "AGENTS.md"), join(input, "AGENTS.md"));
+  const { llms } = await import("../packages/ui/llms.mjs");
+  writeFileSync(join(input, "llms.txt"), llms());
 }
 
 async function pack() {

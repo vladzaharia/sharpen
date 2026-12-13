@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { build } from "esbuild";
 import { buildUi } from "./build-ui.mjs";
@@ -44,7 +38,9 @@ const allowed = [
   "fonts/Inter-LICENSE.txt",
 ];
 for (const path of ["AGENTS.md", "llms.txt"]) {
-  if (existsSync(join(directory, path))) allowed.push(path);
+  assert.equal(manifest.exports[`./${path}`], `./${path}`);
+  assert(readFileSync(join(directory, path), "utf8").trim(), `Empty ${path}`);
+  allowed.push(path);
 }
 for (const path of Object.keys(metafile.inputs)) {
   if (allowed.includes(path)) continue;
