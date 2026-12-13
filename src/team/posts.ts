@@ -295,7 +295,7 @@ export const gameCard: PostKind = {
   render(core, post) {
     const game = gameOf(core, post);
     if (!game) return null;
-    if (calledOff(game)) return calledOffCard(game);
+    if (calledOff(game)) return calledOffCard(core, game);
     if (game.status === "final" || game.status === "forfeit")
       return finalCard(core, game);
     if (game.status !== "scheduled") return null;
