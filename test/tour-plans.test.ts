@@ -58,6 +58,29 @@ describe("a tour for the task at hand", () => {
     expect(offerFor([job], {}, [job], {}, history, new Set())).toBeUndefined();
     expect(offerFor([job], {}, [job], {}, history, visible)?.at).toBe(0);
   });
+  it("keeps a selected record's pane or dialog local and manual", () => {
+    for (const within of ["dialog", "pane"] as const) {
+      const current: TourDescriptor = {
+        ...job,
+        steps: [
+          {
+            route: "/sessions",
+            title: "Pair",
+            anchor: "pair",
+            kind: "point",
+            within,
+          },
+        ],
+      };
+      const selected = new Set(["pair"]);
+      expect(canEnter(current, home, selected)).toBe(false);
+      expect(canEnter(current, history, new Set())).toBe(false);
+      expect(canEnter(current, history, selected)).toBe(true);
+      expect(
+        offerFor([current], {}, [current], {}, history, selected),
+      ).toBeUndefined();
+    }
+  });
   it("never substitutes a different record when the selected event is gone", () => {
     const event = planTour(job, { steps: ["event"] }, any, true);
     expect(canEnter(event, home, visible)).toBe(false);

@@ -54,7 +54,9 @@ export function canEnter(
   const step = tour.steps[0];
   return (
     !!step &&
-    (matches(step, page) ? visible.has(step.anchor) : fixedPage(step.route))
+    (matches(step, page)
+      ? visible.has(step.anchor)
+      : !step.within && fixedPage(step.route))
   );
 }
 
