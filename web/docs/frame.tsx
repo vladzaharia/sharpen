@@ -29,6 +29,7 @@ import {
   type AppId,
   interfaceMarkPath,
 } from "../../src/core/app-names";
+import { Replay, type Story } from "../site/ice/replay";
 
 type Link = { path: string; title: string; aliases?: string; members?: string };
 type Group = { key: string; name: string; pages: Link[] };
@@ -305,6 +306,10 @@ export function frame({ page, groups, toc, hasShots }: FrameProps) {
       {hasShots && <Viewer />}
     </ComponentProvider>,
   );
+}
+
+export function replay(name: Story) {
+  return renderToStaticMarkup(<Replay name={name} />);
 }
 
 // The bot in the Discord examples keeps the same artwork as the bot itself.

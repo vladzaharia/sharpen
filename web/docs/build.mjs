@@ -28,13 +28,7 @@ import {
 import { publicUrl } from "../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { emojiDefs } from "../site/emoji.mjs";
-import {
-  benchStyles,
-  playback,
-  renderScene,
-  rinkStyles,
-  scenes,
-} from "../site/scenes.mjs";
+import { icePlayback, iceStyles, renderIceScene } from "../site/ice/art.mjs";
 import { buildDevelopment } from "./development/build.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
@@ -149,7 +143,7 @@ async function renderer() {
     rmSync(stage, { recursive: true, force: true });
   }
 }
-const { directory, frame, symbols } = await renderer();
+const { directory, frame, replay, symbols } = await renderer();
 const { pages: examples, files } = await buildDevelopment(ui);
 const archiveBytes = readFileSync(ui.archive);
 const archive = {
@@ -432,12 +426,6 @@ function blocks(page, html) {
   return { html, toc };
 }
 
-function sceneHtml(file, name) {
-  const scene = scenes.find((item) => item.key === name);
-  if (!scene) fail(file, `no homepage scene named "${name}"`);
-  return renderScene(scene, "current");
-}
-
 /* ---------- Pages ---------- */
 
 const template = readFileSync(join(DIR, "layout.html"), "utf8");
@@ -455,16 +443,6 @@ articleStyles.walkAtRules("layer", (layer) => {
       rule.remove();
   });
 });
-// Only shared illustrations retain the homepage palette and faces.
-const site = readFileSync(join(DIR, "../site/page.html"), "utf8");
-const artwork = [
-  ...site.match(/@font-face\{[^}]+\}/g),
-  readFileSync(join(DIR, "../site/palette.css"), "utf8").replace(
-    ":root",
-    ".scene",
-  ),
-  /:root\s*\{[^}]+\}/.exec(site)[0].replace(":root", ".scene"),
-].join("\n");
 const compact = (code, loader) =>
   transformSync(code, { loader, minify: true, target: "es2022" }).code;
 const hash = (body) =>
@@ -500,9 +478,9 @@ for (const page of pages) {
     : expandEmoji(page.file, page.body);
   function draw(name) {
     shown.add(name);
-    const drawing = expandEmoji(page.file, sceneHtml(page.file, name));
+    const drawing = expandEmoji(page.file, renderIceScene(name));
     for (const emoji of drawing.used) used.add(emoji);
-    return drawing.html;
+    return `<div class="guide-scene" data-replay-scene>${drawing.html}${replay(name)}</div>`;
   }
   // Keep example source and server-rendered React untouched. Only extract the headings.
   let body, toc;
@@ -525,7 +503,6 @@ for (const page of pages) {
       .replace(/\{\{scene:([a-z-]+)\}\}/g, (_, name) => draw(name));
     body = `${page.scene ? draw(page.scene) : ""}<div class="prose">${text}</div>`;
   }
-  const hasRinkScene = [...shown].some((name) => name !== "bench");
   const pagerHtml = home ? "" : pager(page);
   const shell = frame({
     page,
@@ -551,9 +528,7 @@ for (const page of pages) {
         dev ? styles : articleStyles.toString(),
         css,
         body.includes('class="dc') && discord,
-        shown.size && artwork,
-        shown.has("bench") && benchStyles,
-        hasRinkScene && rinkStyles,
+        shown.size && iceStyles,
         page.css,
       ]
         .filter(Boolean)
@@ -561,9 +536,11 @@ for (const page of pages) {
       "css",
     ),
     script: compact(
-      hasRinkScene
-        ? `${script}\ndocument.addEventListener("DOMContentLoaded",()=>{\n${playback}\n});`
-        : script,
+      shown.size
+        ? `${script}\n${icePlayback}\ndocument.addEventListener("DOMContentLoaded", () => window.sharpenIce.mount());`
+        : page.bookmarks
+          ? `if (!${page.bookmarks}) { ${script} }`
+          : script,
       "js",
     ),
     symbols: symbols(body + pagerHtml),

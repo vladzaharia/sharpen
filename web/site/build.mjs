@@ -1,22 +1,55 @@
-// Assembles page.html into web/generated/site.html: inlines the custom emoji
-// the page uses (already Night rink coloured in assets/emojis) and draws the
-// scoreboard numerals. The Worker fills the install and account links per request.
+// The homepage and the earlier motion studies share original drawings.
+// The Worker fills install and account links on each request.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { transformSync } from "esbuild";
+import { buildSync, transformSync } from "esbuild";
+import { productHead } from "../../src/core/app-head.ts";
 import { APP_NAMES } from "../../src/core/app-names.ts";
+import { publicUrl } from "../../src/hosts.ts";
 import { napkinPreview } from "../../src/napkin-preview.ts";
+import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
+import { buildHome } from "./ice/build.mjs";
+import { renderModule } from "./ice/compile.mjs";
 import { prepareNapkins } from "./napkin/studies.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
+const metadata =
+  readFileSync(join(DIR, "metadata.html"), "utf8")
+    .trim()
+    .replaceAll("{{home}}", publicUrl("/", CANONICAL_ORIGIN))
+    .replaceAll(
+      "{{share}}",
+      publicUrl("/brand/sharpen-og.png", CANONICAL_ORIGIN),
+    )
+    .replaceAll(
+      "{{share-alt}}",
+      "Sharpen asks “Who’s skating Thursday?” beside Lu’s number 27 hockey jersey.",
+    )
+    .replace(/\{\{app:(\w+)\}\}/g, (_, id) => APP_NAMES[id]) +
+  productHead("launcher");
+const stage = (name, players = "") =>
+  readFileSync(join(DIR, "rinkside", `${name}.html`), "utf8")
+    .trim()
+    .replace("{{players}}", () => players);
+const script = buildSync({
+  entryPoints: [join(DIR, "skating.mjs")],
+  format: "iife",
+  globalName: "RinkPlays",
+  minify: true,
+  write: false,
+  target: "es2022",
+}).outputFiles[0].text;
 const { html: featuredPage, parts: napkinParts } = prepareNapkins(
-  readFileSync(join(DIR, "page.html"), "utf8"),
+  readFileSync(join(DIR, "page.html"), "utf8")
+    .replace("{{metadata}}", metadata.replace("{{theme}}", "#0F161C"))
+    .replace(/\{\{stage:(\w+)\}\}/g, (_, name) => stage(name))
+    .replace("/* skating */", () => script),
 );
 let html = featuredPage.replace("{{night-rink-palette}}", () => palette);
 for (const [id, name] of Object.entries(APP_NAMES))
@@ -185,7 +218,12 @@ if (left.length) throw new Error(`Unexpanded placeholders: ${left.join(", ")}`);
 mkdirSync(join(DIR, "../generated"), { recursive: true });
 // The Worker's policy admits exactly these inline blocks, by hash.
 // Per-request links only change markup outside script and style blocks.
-const hashes = (page, tag) => {
+const hashes = (page, tag, asset) => {
+  if (asset && tag === "script") {
+    if (!page.includes(asset.tag))
+      throw new Error("Missing signed homepage script");
+    page = page.replace(asset.tag, "");
+  }
   const bodies = [
     ...page.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
   ].map((m) => m[1]);
@@ -212,8 +250,7 @@ function writeGenerated(name, contents) {
   if (!existsSync(path) || readFileSync(path, "utf8") !== contents)
     writeFileSync(path, contents);
 }
-// Keep the inline homepage and its interactive review within the same page budget.
-const current = homepage(html, "current")
+const legacy = homepage(html, "current")
   .replace(
     /<script>([\s\S]*?)<\/script>/g,
     (_, script) =>
@@ -224,10 +261,15 @@ const current = homepage(html, "current")
     (_, css) =>
       `<style>${transformSync(css, { loader: "css", minifyWhitespace: true }).code}</style>`,
   );
-writeGenerated("napkin-parts.json", JSON.stringify(napkinParts));
+const { supportPage } = await renderModule("support.tsx");
+for (const name of ["bot", "emojis", "terms", "privacy"]) {
+  const article = readFileSync(join(DIR, "..", `${name}.html`), "utf8");
+  writeGenerated(`${name}.html`, supportPage(name, article));
+}
+const { page: current, asset } = await buildHome(stage, source, metadata);
 for (const [name, page] of [
   ["site", current],
-  ["napkin-review", napkinPreview(current, napkinParts)],
+  ["napkin-review", napkinPreview(legacy, napkinParts)],
   ["rinkside", homepage(html, "rinkside")],
   ["motion-review", reviewPage()],
   ["game-sheet", sheetPage()],
@@ -238,7 +280,10 @@ for (const [name, page] of [
   writeGenerated(
     `${name}-csp.json`,
     JSON.stringify({
-      script: hashes(page, "script"),
+      script:
+        name === "site"
+          ? `${hashes(page, "script", asset)} '${asset.integrity}'`
+          : hashes(page, "script"),
       style: hashes(page, "style"),
     }),
   );

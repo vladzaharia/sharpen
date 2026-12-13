@@ -298,6 +298,7 @@ import { ringStatus } from "./ring-status";
 import { cleanServerName } from "./server-name";
 import { sessionListed } from "./session-listing";
 import {
+  matchesSessionEdit,
   reservationArrival,
   sessionLifecycle,
   sessionStatus,
@@ -313,6 +314,7 @@ import {
   isOperator,
   type Settings,
 } from "./settings";
+import { sha256Hex } from "./sha256";
 import {
   drainEquipment,
   nextEquipmentAttempt,
@@ -465,7 +467,7 @@ import {
 } from "./team/offer-store";
 import { overviewGames } from "./team/overview-games";
 import { teamPage, writeRank } from "./team/page";
-import { forgetPhone, phoneDigest, setPhone } from "./team/phone";
+import { forgetPhone, phoneDigest, phoneSource, setPhone } from "./team/phone";
 import {
   applyPlayerAction,
   type ClaimOutcome,
@@ -560,12 +562,14 @@ export function sharpenerSettings(
   | "announcementChannelId"
   | "announcementDaysBefore"
   | (typeof SHARPENER_OPERATING)[number]
-> {
+> &
+  Partial<Pick<Settings, "slotMinutes" | "bookingCloseMinutes">> {
   const out = {} as Settings;
   const target = out as unknown as Record<string, unknown>;
   const paths = [
     ...viewableFields(access).map(({ field }) => field.path ?? field.id),
     ...SHARPENER_OPERATING,
+    ...(access.organizer ? ["slotMinutes", "bookingCloseMinutes"] : []),
   ];
   for (const path of paths) {
     const keys = path.split(".");
@@ -884,13 +888,38 @@ export class Workshop extends DurableObject<Env> {
   }
   async labelDetails(actor: Actor, code: string) {
     this.sharpeningRefusal();
-    const label = this.profiles.label(code);
-    if (label.revoked_at) throw new InputError("This QR code was revoked.");
     this.operator(actor);
-    return {
-      label,
-      profile: label.profile_id ? this.profiles.read(label.profile_id) : null,
-    };
+    const details = this.reviewedLabel(code);
+    if (details.label.revoked_at)
+      throw new InputError("This QR code was revoked.");
+    return details;
+  }
+
+  // Bind an editor and its SVG to the same code, assignment and printed identity.
+  // An unrelated booking or hollow change must not invalidate a label.
+  private reviewedLabel(code: string) {
+    const label = this.profiles.label(code);
+    const profile = label.profile_id
+      ? this.profiles.read(label.profile_id)
+      : null;
+    const revision = sha256Hex(
+      new TextEncoder().encode(
+        JSON.stringify([
+          label.id,
+          label.code,
+          label.profile_id,
+          label.label,
+          label.revoked_at,
+          profile?.registered_at,
+          profile?.person.name,
+          profile?.person.number,
+          profile?.team_name,
+          profile?.team?.logo_emoji_id,
+          profile?.team?.label_color,
+        ]),
+      ),
+    );
+    return { label, profile, revision };
   }
 
   async bootstrap(guildId: string, brand?: { name?: unknown; icon?: unknown }) {
@@ -2430,6 +2459,20 @@ export class Workshop extends DurableObject<Env> {
       { action: "register" }
     >,
   ) {
+    const memberships = this.registrationTeams(actor);
+    if (action.expectedMemberships) {
+      const expected = new Map(
+        action.expectedMemberships.map((team) => [team.id, team.numeral]),
+      );
+      if (
+        expected.size !== memberships.length ||
+        memberships.some((team) => expected.get(team.id) !== team.numeral)
+      )
+        throw new InputError(
+          "Your teams changed. Review your profile.",
+          "expectedMemberships",
+        );
+    }
     this.profiles.ensure(actor);
     const override = action.customTeam.trim();
     this.profiles.register(
@@ -2444,9 +2487,9 @@ export class Workshop extends DurableObject<Env> {
             : this.profiles.teams().find((t) => t.id === action.teamId)
                 ?.name) ||
           "",
-        preferredHollow: action.hollow,
+        preferredHollow: this.sharpeningOn() ? action.hollow : undefined,
       },
-      this.registrationTeams(actor),
+      memberships,
     );
     return { saved: true };
   }
@@ -2593,12 +2636,23 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(REQUEST_HOLLOW_INVALID);
     if (this.stock().some((h) => h.id === hollow && bookable(h)))
       throw new InputError(REQUEST_HOLLOW_AVAILABLE);
+    // The timestamp identifies the reviewed request and its notification.
+    // Retain it through withdrawal, even when the next note arrives in the same millisecond.
+    const last =
+      this.ctx.storage.kv.get<number>("last-hollow-request") ??
+      this.ctx.storage.sql
+        .exec<{ latest: number }>(
+          "SELECT COALESCE(MAX(created_at), 0) AS latest FROM requests",
+        )
+        .one().latest;
+    const at = Math.max(Date.now(), last + 1);
+    this.ctx.storage.kv.put("last-hollow-request", at);
     this.ctx.storage.sql.exec(
       "INSERT INTO requests VALUES (?, ?, ?, ?) ON CONFLICT(user_id, hollow_id) DO UPDATE SET note = excluded.note, created_at = excluded.created_at",
       userId,
       hollow,
       note.trim(),
-      Date.now(),
+      at,
     );
     return hollow;
   }
@@ -3491,6 +3545,17 @@ export class Workshop extends DurableObject<Env> {
           teamId?: string;
         };
       this.writeRefusal(payload.action);
+      if (
+        (payload.action === "label-assign" ||
+          payload.action === "label-revoke") &&
+        payload.expectedLabelRevision !== undefined &&
+        this.reviewedLabel(String(payload.code)).revision !==
+          payload.expectedLabelRevision
+      )
+        throw new InputError(
+          "This label changed. Refresh the label.",
+          "expectedLabelRevision",
+        );
       // Team setup is manager and administrator work, not a Sharpener's.
       if (
         (payload.action === "team-save" || payload.action === "team-delete") &&
@@ -7220,6 +7285,7 @@ export class Workshop extends DurableObject<Env> {
     uses: number,
     actorId: string,
     cyclesPerBlade = this.settings().cyclesPerBlade,
+    expectedGeneration?: unknown,
   ): void {
     if (
       !HOLLOW_CATALOG.some((h) => h.id === hollow) ||
@@ -7233,6 +7299,11 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("Choose a hollow and 1–10000 pairs.");
     const currentRing = this.stock().find((h) => h.id === hollow);
     if (!currentRing) throw new InputError("Unknown hollow.");
+    if (
+      expectedGeneration !== undefined &&
+      currentRing.generation !== expectedGeneration
+    )
+      throw new InputError("This ring was replaced.", "generation");
     const cycles = ringCycles(cyclesPerBlade, uses);
     const at = Date.now();
     const inserted = this.ctx.storage.sql
@@ -7522,6 +7593,8 @@ export class Workshop extends DurableObject<Env> {
       settings: {
         timeZone: settings.timeZone,
         maxSlots: settings.maxSlots,
+        slotMinutes: settings.slotMinutes,
+        bookingCloseMinutes: settings.bookingCloseMinutes,
         announcementChannelId: settings.announcementChannelId,
         announcementDaysBefore: settings.announcementDaysBefore,
         priorityRoleId: settings.priorityRoleId,
@@ -7772,24 +7845,26 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
-  // P09a: a person's phone number on the People page; managers and administrators only.
-  /** The number a manager or administrator may edit for a person; null for anyone else, so the form is theirs alone. */
+  /** Only the open manager editor may read this. A person can always replace their own refusal. */
   async personPhone(
     actor: Actor,
     personId: string,
-  ): Promise<{ phone: string | null } | null> {
-    if (this.teamOff() !== null || typeof personId !== "string") return null;
-    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
-    if (!access.manager) return null;
-    return {
-      phone:
-        this.ctx.storage.sql
-          .exec<{ phone: string }>(
-            "SELECT phone FROM person_phones WHERE person_id = ?",
-            personId,
-          )
-          .toArray()[0]?.phone ?? null,
-    };
+  ): Promise<{ phone: string | null; refused?: true } | null> {
+    if (typeof personId !== "string" || !this.managerReads(actor)) return null;
+    const sql = this.ctx.storage.sql;
+    const person = sql
+      .exec<{ phone: string | null }>(
+        "SELECT h.phone FROM people p LEFT JOIN person_phones h ON h.person_id = p.id WHERE p.id = ?",
+        personId,
+      )
+      .toArray()[0];
+    if (!person) return null;
+    if (
+      (personOf(sql, actor.id) ?? actor.id) !== personId &&
+      phoneSource(sql, personId).refused
+    )
+      return { phone: null, refused: true };
+    return person;
   }
   /** A manager or administrator sets or, with an empty number, clears a person's phone; a repeated request id replays. */
   async savePlayerPhone(
@@ -8552,13 +8627,16 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     payload: Record<string, unknown>,
   ): Promise<
-    | { error: string }
+    | { error: string; staleLabel?: true }
     | { result: Awaited<ReturnType<Workshop["profileMutation"]>> }
   > {
     try {
       return { result: await this.profileMutation(actor, payload) };
     } catch (error) {
-      if (error instanceof InputError) return { error: error.message };
+      if (error instanceof InputError)
+        return error.field === "expectedLabelRevision"
+          ? { error: error.message, staleLabel: true }
+          : { error: error.message };
       throw error;
     }
   }
@@ -8810,6 +8888,7 @@ export class Workshop extends DurableObject<Env> {
           Number(payload.uses),
           actor.id,
           Number(payload.cyclesPerBlade ?? settings.cyclesPerBlade),
+          payload.generation,
         );
     } else if (payload.action === "replace-ring")
       this.replaceRing(
@@ -9013,13 +9092,20 @@ export class Workshop extends DurableObject<Env> {
         !HOLLOW_CATALOG.some((entry) => entry.id === hollow)
       )
         throw new InputError("Request not found.");
+      const expected = payload.expectedCreatedAt;
+      if (expected !== undefined && !Number.isSafeInteger(expected))
+        throw new InputError("The request changed.", "expectedCreatedAt");
       const request = this.ctx.storage.sql
         .exec<{ created_at: number }>(
-          "DELETE FROM requests WHERE user_id = ? AND hollow_id = ? RETURNING created_at",
+          "DELETE FROM requests WHERE user_id = ? AND hollow_id = ? AND (? IS NULL OR created_at = ?) RETURNING created_at",
           payload.userId,
           hollow,
+          expected ?? null,
+          expected ?? null,
         )
         .toArray()[0];
+      if (!request && expected !== undefined)
+        throw new InputError("The request changed.", "expectedCreatedAt");
       if (!request) throw new InputError("Request not found.");
       this.notify(
         `request-${outcome}:${hollow}:${payload.userId}:${request.created_at}`,
@@ -9116,6 +9202,17 @@ export class Workshop extends DurableObject<Env> {
     const post = this.ctx.storage.sql
       .exec<Post>("SELECT * FROM posts WHERE id = ?", old.id)
       .toArray()[0];
+    // Compare inside runMutation, after any asynchronous channel checks. A
+    // replay returns its original result before reaching this guard.
+    if (
+      payload.expectedSession !== undefined &&
+      !matchesSessionEdit(
+        payload.expectedSession,
+        { ...old, messageId: post?.active ? post.message_id : null },
+        settings.timeZone,
+      )
+    )
+      throw new InputError("This session changed. Review the latest details.");
     const posted = Boolean(post?.message_id && post.active);
     const channelId = String(payload.channelId || old.channelId);
     if (!isSnowflake(channelId))

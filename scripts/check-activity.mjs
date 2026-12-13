@@ -296,7 +296,8 @@ window.addEventListener('message', (event) => {
     const frame = page.frameLocator('iframe[title="Sharpen"]');
     const go = async (label) => (await officeLink(frame, label)).click();
     await frame
-      .getByRole("heading", { name: "My profile", exact: true })
+      .getByRole("region", { name: "My profile", exact: true })
+      .getByRole("heading", { name: own.person.name, exact: true })
       .waitFor();
     await go("Home");
     await frame
@@ -323,7 +324,8 @@ window.addEventListener('message', (event) => {
     });
     await mine.click();
     await frame
-      .getByRole("heading", { name: "My profile", exact: true })
+      .getByRole("region", { name: "My profile", exact: true })
+      .getByRole("heading", { name: own.person.name, exact: true })
       .waitFor();
     await go("Home");
     await apps.waitFor();
@@ -462,7 +464,8 @@ window.addEventListener('message', (event) => {
       .waitFor();
     await frame.getByRole("link", { name: "My profile", exact: true }).click();
     await frame
-      .getByRole("heading", { name: "My profile", exact: true })
+      .getByRole("region", { name: "My profile", exact: true })
+      .getByRole("heading", { name: own.person.name, exact: true })
       .waitFor();
     await frame.getByText("Friday game", { exact: true }).waitFor();
     await frame
@@ -515,14 +518,17 @@ window.addEventListener('message', (event) => {
     assert.equal(preferred.action, "profile-preference");
     assert.equal(preferred.preferredHollow, "radius-5_8");
     assert.equal(preferred.currentHollow, undefined);
+    const hollows = frame.locator(".staff-hollows");
+    await hollows.locator('img[src="/ring-icons/radius-5_8.webp"]').waitFor();
+    assert.deepEqual(await hollows.locator("dt").allTextContents(), [
+      "On skates",
+      "Preferred hollow",
+    ]);
     assert.deepEqual(
-      await frame.locator(".profile-hollows dt").allTextContents(),
-      ["Hollow"],
-    );
-    assert.equal(await frame.locator(".profile-hollows img").count(), 1);
-    assert.equal(
-      await frame.locator(".profile-hollows img").getAttribute("src"),
-      "/ring-icons/radius-5_8.webp",
+      await hollows
+        .locator("img")
+        .evaluateAll((images) => images.map((img) => img.getAttribute("src"))),
+      ["/ring-icons/radius-1_2.webp", "/ring-icons/radius-5_8.webp"],
     );
     await page.screenshot({ path: `${output}/activity-profile-${name}.png` });
     operator = false;
@@ -532,7 +538,8 @@ window.addEventListener('message', (event) => {
     });
     await frame
       .locator(".office-member")
-      .getByRole("heading", { name: "My profile", exact: true })
+      .getByRole("region", { name: "My profile", exact: true })
+      .getByRole("heading", { name: own.person.name, exact: true })
       .waitFor();
     await frame
       .getByRole("button", { name: "Change hollow", exact: true })

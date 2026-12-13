@@ -1,6 +1,6 @@
 import { registration } from "../player-checks/fixture.mjs";
 import { teams } from "./cast.mjs";
-import { button, dialog, focus, scene } from "./player-club.mjs";
+import { button, dialog, focus, kim, scene } from "./player-club.mjs";
 import { entries, pageLink, rulebooks } from "./rules-book.mjs";
 
 const rules = {
@@ -82,8 +82,39 @@ export async function run(browser, kinds) {
     await shot("register", { selector: "[role=dialog]", pad: 0 });
   });
   await open(["profile"], "/profile", {}, async (page, shot) => {
-    await page.locator(".profile-teams").waitFor();
+    await button(page, "Edit").waitFor();
     await shot("profile");
+  });
+  const second = { ...teams.barn, role: null, numeral: "91" };
+  const both = {
+    ...kim,
+    teams: [...kim.teams, second],
+    registration: {
+      ...kim.registration,
+      memberships: [...kim.registration.memberships, second],
+    },
+    stats: [
+      ...kim.stats,
+      {
+        teamId: second.id,
+        teamName: second.name,
+        line: {
+          ...kim.stats[0].line,
+          games: 4,
+          goals: 1,
+          assists: 2,
+          points: 3,
+          pim: 0,
+        },
+        reliability: { answered: 4, of: 4, noShows: 0, played: 4 },
+      },
+    ],
+  };
+  await open(["team-stats"], "/profile", { me: both }, async (page, shot) => {
+    await button(page, "All teams").click();
+    const select = dialog(page);
+    await select.getByText("4 games · 1 goal · 2 assists · 3 points").waitFor();
+    await shot("team-stats", { selector: "[role=dialog]", pad: 0 });
   });
   const claims = {
     leagueSuggestions: [
@@ -117,10 +148,18 @@ export async function run(browser, kinds) {
       await shot("claim-no-access", { selector: ".profile-teams" });
     },
   );
+  await open(["positions"], "/settings", {}, async (page, shot) => {
+    await button(page, "Edit positions").click();
+    await dialog(page).getByRole("combobox", { name: "Center" }).waitFor();
+    await shot("positions", { selector: "[role=dialog]", pad: 0 });
+  });
   await open(["settings", "test-dm"], "/settings", {}, async (page, shot) => {
+    const messages = button(page, "Messages");
+    await messages.waitFor();
+    await shot("settings");
+    await messages.click();
     const test = button(page, "Test DM");
     await test.waitFor();
-    await shot("settings");
     const selector = ".settings-panel:has([name=reminders])";
     await focus(page, selector);
     await shot("test-dm", { selector });

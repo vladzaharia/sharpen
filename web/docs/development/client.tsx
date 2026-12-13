@@ -2,7 +2,7 @@ import { hydrateRoot } from "react-dom/client";
 import { type Gallery, Guide } from "./guide";
 
 function followBookmark() {
-  // A deferred script can run before the browser applies :target.
+  // Fragment-only navigation after hydration stays on this document.
   const target = document.getElementById(location.hash.slice(1));
   if (
     target instanceof HTMLAnchorElement &&
@@ -20,7 +20,6 @@ export function hydrate({
   const root = document.getElementById("ui-examples");
   if (!root) return;
   if (document.querySelector(".kit-directory")) {
-    followBookmark();
     addEventListener("hashchange", followBookmark);
   }
   // Reuse static source text and the link resolved by the Guide host.

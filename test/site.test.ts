@@ -7,9 +7,11 @@ import {
 import { describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
 import { installUrl } from "../src/channel-permissions";
-import { APP_NAMES, appMarkPath } from "../src/core/app-names";
+import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names";
 import type { Env } from "../src/env";
+import { publicUrl } from "../src/hosts";
 import worker from "../src/index";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import { sessionCookie, userId } from "./helpers";
 import { outbound } from "./setup";
 
@@ -25,22 +27,34 @@ describe("the marketing page at /", () => {
     expect(html).toContain(
       "<title>Sharpen · Hockey team schedules, lineups and ice times</title>",
     );
+    const share = publicUrl("/brand/sharpen-og.png", CANONICAL_ORIGIN);
+    for (const key of ["og", "twitter"]) {
+      expect(html).toContain(`"${key}:image" content="${share}"`);
+      expect(html).toContain(`"${key}:image:alt" content="Sharpen asks`);
+    }
+    expect(html).toContain(
+      `rel="canonical" href="${publicUrl("/", CANONICAL_ORIGIN)}"`,
+    );
     const install = installUrl("100000000000000001").replaceAll("&", "&amp;");
     expect(html.split(`href="${install}"`).length - 1).toBe(3);
     expect(html).not.toContain('href="#"');
     expect(html).not.toContain("{{");
     expect(html).toContain('href="/signin"');
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
-    expect(html).toContain("<h3>A teammate isn't on Discord?</h3>");
+    expect(html).toContain("<summary>Can a teammate play without Discord?");
     expect(html).toContain("mailto:support@sharpen.here");
     const bench = html.match(
       /<figure [^>]*data-scene="bench"[\s\S]*?<\/figure>/,
     )?.[0];
-    expect(bench).toContain('class="scene" data-scene="bench" data-once');
+    expect(bench).toContain('data-scene="bench" data-once');
+    expect(bench).toContain(
+      'aria-label="The Ice Owls bench with 10 skaters and 1 goalie. Seat 27 is open."',
+    );
     expect(bench?.match(/class="s-bench-pl\b/g)).toHaveLength(12);
-    expect(bench).toContain('id="sc-hero-count"');
-    expect(html.match(/class="fig scene rinkside-art"/g)).toHaveLength(7);
-    expect(html).toContain('class="quiet-reminder"');
+    expect(bench).toMatch(/class="arena-digit"[^>]*>11<\/text>/);
+    expect(html.match(/<figure class="ice-art" data-scene=/g)).toHaveLength(8);
+    expect(html).toContain('href="/docs/admin/messages#quiet-hours"');
+    expect(html).not.toContain('href="/motion');
     const external = [...html.matchAll(/\b(?:src|href)="(https?:\/\/[^"]+)"/g)]
       .map((match) => match[1] ?? "")
       .filter(
@@ -50,16 +64,27 @@ describe("the marketing page at /", () => {
       );
     expect(external).toEqual([]);
     expect(html).not.toContain("fonts.googleapis");
-    expect(html).toContain("/fonts/jersey-93-latin.woff2");
-    // The page's inline script runs by hash, so an injected script is blocked.
+    for (const face of [
+      "archivo-latin",
+      "inter-latin",
+      "sharpen-clock",
+      "sharpen-clock-blade",
+    ])
+      expect(html).toContain(`/fonts/${face}.woff2`);
+    // Only the two inline initializers and the exact same-origin bundle can run.
     const policy = response.headers.get("Content-Security-Policy") ?? "";
     expect(policy).not.toContain("nonce-");
     const scriptSrc = /script-src ([^;]+)/.exec(policy)?.[1] ?? "";
     const styleSrc = /style-src-elem ([^;]+)/.exec(policy)?.[1] ?? "";
     expect(scriptSrc).not.toContain("'self'");
+    const bundle = html.match(
+      /<script defer src="\/assets\/sharpen-home-[a-f0-9]+\.js" integrity="(sha384-[A-Za-z0-9+/=]+)"><\/script>/,
+    )?.[1];
+    expect(bundle).toBeDefined();
     expect(
-      scriptSrc.split(" ").filter((s) => !s.startsWith("'sha256-")),
-    ).toEqual(["https://static.cloudflareinsights.com"]);
+      scriptSrc.split(" ").filter((source) => !source.startsWith("'sha256-")),
+    ).toEqual([`'${bundle}'`, "https://static.cloudflareinsights.com"]);
+    expect(scriptSrc.match(/'sha256-/g)).toHaveLength(2);
     expect(policy).toContain(
       "connect-src 'self' https://cloudflareinsights.com;",
     );
@@ -102,16 +127,19 @@ describe("the marketing page at /", () => {
     for (const id of Object.keys(guides) as (keyof typeof guides)[]) {
       const name = APP_NAMES[id];
       const slug = name.toLowerCase().replaceAll(" ", "-");
-      expect(nav).toContain(`href="#${slug}"><img src="${appMarkPath(id)}"`);
+      const mark = interfaceMarkPath(id, "snow");
+      expect(nav).toContain(
+        `href="#${slug}" aria-label="${name}" aria-describedby="${slug}-role"><img src="${mark}"`,
+      );
       const section = html.match(
         new RegExp(`<section [^>]*id="${slug}"[^>]*>[\\s\\S]*?</section>`),
       )?.[0];
       expect(section).toContain(`aria-labelledby="${slug}-h"`);
       expect(section).toContain(
-        `<h2 id="${slug}-h"><img src="${appMarkPath(id)}"`,
+        `<h2 id="${slug}-h" class="product-name"><img src="${mark}"`,
       );
       expect(section).toContain(`>${name}</h2>`);
-      expect(section?.match(/<dt>/g)).toHaveLength(3);
+      expect(section?.match(/<dt>/g)).toHaveLength(id === "dashboard" ? 4 : 3);
       expect(section).toContain(
         `href="https://docs.sharpen.here/${guides[id]}"`,
       );
@@ -157,7 +185,7 @@ describe("the marketing page at /", () => {
   it.each([
     ["/motion", "Homepage motion review", 16],
     ["/motion/hone", "Unfold the draft", 8],
-    ["/motion/current", "Who’s skating this week?", 8],
+    ["/motion/current", "Who’s</span> <span>skating</span> <em>Thursday?", 8],
     ["/motion/rinkside", "Who’s skating this week?", 8],
     ["/motion/game-sheet", "Thursday’s game sheet", 8],
   ] as const)(
@@ -178,7 +206,9 @@ describe("the marketing page at /", () => {
       expect(html.match(/<figure [^>]*data-scene="/g)).toHaveLength(scenes);
       expect(html).not.toContain("{{");
       if (path === "/motion/current")
-        expect(html.match(/class="fig scene rinkside-art"/g)).toHaveLength(7);
+        expect(html.match(/<figure class="ice-art" data-scene=/g)).toHaveLength(
+          8,
+        );
       if (path === "/motion/rinkside") expect(html).toContain("rinkside-art");
       const policy = response.headers.get("Content-Security-Policy");
       for (const [, , body] of html.matchAll(

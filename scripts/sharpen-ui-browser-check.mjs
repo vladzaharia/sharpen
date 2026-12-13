@@ -301,6 +301,37 @@ try {
       }
       assert.deepEqual(problems, [], `${key}: ${problems.join(", ")}`);
     }
+    if (scripts && width === 820) {
+      // Old bookmarks should resolve before the directory hydrates. Keep
+      // the query and do not interpret inherited object keys as routes.
+      await page.goto(`${guide.href}?view=api#source-game-reply`);
+      await page.waitForURL(
+        url(`${articlePath("hockey")}?view=api#source-game-reply`).href,
+      );
+      await page.locator("#source-game-reply:target").waitFor();
+      await page.goto(`${guide.href}#constructor`);
+      await button(page, "Copy package.json").waitFor();
+      assert.equal(page.url(), `${guide.href}#constructor`);
+      // Following a fragment while the directory is already open uses the
+      // same destinations as a cold bookmark.
+      await page.evaluate(() => {
+        location.hash = "SelectField";
+      });
+      await page.waitForURL(url(`${articlePath("inputs")}#SelectField`).href);
+      await page.locator("#SelectField:target").waitFor();
+      for (const [key, id] of [
+        ["inputs", "forms"],
+        ["display", "motion"],
+      ]) {
+        await page.goto(url(`${articlePath(key)}#${id}`).href);
+        await page.locator(`#${id}:target`).waitFor();
+        assert.equal(
+          await page.locator(".toc a[aria-current]").getAttribute("href"),
+          `#${id}`,
+        );
+      }
+      assert.deepEqual(problems, []);
+    }
     await context.close();
     console.log(
       `SharpenUI ${engine.name()} ${width}px ${scale}% ${scripts ? "interactive" : "without scripts"}`,

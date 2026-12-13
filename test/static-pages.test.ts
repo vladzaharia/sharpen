@@ -2,11 +2,11 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { HOLLOW_CATALOG } from "../src/hollows";
 import { errorPage, signInPage } from "../src/web-routes";
-import bot from "../web/bot.html?raw";
-import emojis from "../web/emojis.html?raw";
-import privacy from "../web/privacy.html?raw";
+import bot from "../web/generated/bot.html?raw";
+import emojis from "../web/generated/emojis.html?raw";
+import privacy from "../web/generated/privacy.html?raw";
+import terms from "../web/generated/terms.html?raw";
 import styles from "../web/styles.css?raw";
-import terms from "../web/terms.html?raw";
 import { expectLogs, outbound } from "./setup";
 
 const origin = "https://sharpen.example";
@@ -60,12 +60,15 @@ describe("static and access pages", () => {
   it("shares one header and footer across the static pages and sign-in", async () => {
     const signIn = await signInPage().text();
     for (const html of [terms, privacy, bot, emojis, signIn]) {
-      expect(html).toContain('<header class="site-top">');
-      const mark =
-        html === signIn
-          ? "/app-icons/auth/snow.svg"
-          : "/brand/four-reverse.svg";
-      expect(html).toContain(`href="/"><img src="${mark}"`);
+      const entry = html === signIn;
+      const header = entry ? "site-top" : "app-header";
+      const mark = entry ? "auth" : "launcher";
+      expect(html).toContain(`<header class="${header}">`);
+      expect(html).toContain(`href="/"><img src="/app-icons/${mark}/snow.svg"`);
+      if (!entry) {
+        expect(html).toContain('href="/docs"');
+        expect(html).toMatch(/<title>[^<]+ · Sharpen<\/title>/);
+      }
       const footer = footerOf(html);
       expect(footer).toContain('href="/terms"');
       expect(footer).toContain('href="/privacy"');
@@ -73,7 +76,7 @@ describe("static and access pages", () => {
       expect(footer.toLowerCase()).not.toContain("operated by");
       expect(footer).not.toContain("<p>");
       expect(footer).not.toContain("site-lockup");
-      expect(html.match(/class="site-lockup"/g)).toHaveLength(1);
+      expect(html.match(/class="site-lockup(?: display)?"/g)).toHaveLength(1);
     }
     expect(terms).toContain(operator);
     expect(privacy).toContain(operator);

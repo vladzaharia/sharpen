@@ -10,7 +10,8 @@ import {
 } from "../src/core/app-names";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
 import docs from "../web/generated/docs.json";
-import page from "../web/site/page.html?raw";
+import { image, photos } from "../web/site/ice/photos";
+import studies from "../web/site/page.html?raw";
 import { outbound } from "./setup";
 
 const origin = "https://sharpen.example";
@@ -156,12 +157,19 @@ describe("the guides under /docs", () => {
 
   it("serves exactly the screenshots used by the guides and homepage", () => {
     const shown = new Set(
-      [page, ...Object.values(pages)].flatMap((html) =>
+      [studies, ...Object.values(pages)].flatMap((html) =>
         [...html.matchAll(/(?:src|href)="(\/docs\/img\/[^"]+)"/g)].map(
           (m) => m[1],
         ),
       ),
     );
+    // Some shots appear only after changing tabs or widening the window.
+    for (const gallery of Object.values(photos)) {
+      for (const [, phone, wide] of gallery) {
+        shown.add(image(phone));
+        if (wide) shown.add(image(wide));
+      }
+    }
     expect(shown).toEqual(images);
   });
 
@@ -233,18 +241,23 @@ describe("the guides under /docs", () => {
         );
   });
 
-  it("keeps the original homepage styles scoped to the shared scenes", () => {
-    const site = rootVars(page);
+  it("shares the current artwork and playback only with illustrated guides", () => {
     const kit = pages["/docs/kit"] ?? "";
-    const artwork = variables(
-      [...kit.matchAll(/\.scene\{(--[^}]*)\}/g)]
-        .map((match) => match[1])
-        .join(";"),
-    );
-    expect(Object.keys(site).length).toBeGreaterThan(5);
-    for (const [name, value] of Object.entries(site))
-      expect(artwork[name], name).toBe(value);
-    expect(rootVars(kit)["--font-jersey"]).not.toBe(site["--font-jersey"]);
+    const artwork = variables(/\.ice-art\s*\{([^}]*)\}/.exec(kit)?.[1] ?? "");
+    expect(artwork["--clock"]).toBe(APP_ACCENT);
+    expect(artwork["--ice"]).toBe(APP_SNOW);
+    expect(artwork["--rafters"]).toBe(APP_THEME);
+    expect(artwork["--display"]).toContain("Archivo");
+    expect(artwork["--text"]).toContain("Inter");
+    expect(rootVars(kit)["--font-jersey"]).not.toBe(artwork["--font-jersey"]);
+    for (const html of Object.values(pages)) {
+      const drawings = html.match(/<figure class="ice-art"/g) ?? [];
+      expect(html.includes("sharpenIce")).toBe(drawings.length > 0);
+      expect(html.match(/<button[^>]+data-replay=/g) ?? []).toHaveLength(
+        drawings.length,
+      );
+      expect(html).not.toContain("/fonts/big-shoulders-latin.woff2");
+    }
   });
 
   it("links the component index, grouped examples and typed references", () => {

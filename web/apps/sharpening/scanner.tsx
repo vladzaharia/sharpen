@@ -1,4 +1,10 @@
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import {
   CalendarDays,
   Camera,
@@ -16,6 +22,7 @@ import {
   type FormEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -30,11 +37,9 @@ import {
   type EventRoster,
   get,
   type LabelDetails,
-  type ProfileContext,
   type Server,
 } from "../../client";
-import { orderedReservations } from "../../event-reservations";
-import { PlayerPicker, PlayerWorkSheet } from "../../player";
+import { PlayerPicker } from "../../player";
 import { grindPaths } from "../../routes";
 import { labelFailure, ScanResult } from "../../scan-result";
 import type { WorkTarget } from "../../sharpening";
@@ -51,6 +56,8 @@ import {
 import { SignIn, scopedSearch } from "../../workspace";
 import { AppPage, AppShell } from "../shell";
 import { type CameraFault, decodeQr, useCamera } from "./camera";
+import { orderedReservations } from "./roster";
+import { ScanReview } from "./scan-review";
 
 type ScannerView =
   | { kind: "work" | "options" | "people" | "code" | "idle" | "loading" }
@@ -58,7 +65,7 @@ type ScannerView =
   | { kind: "camera"; fault: CameraFault }
   | { kind: "switch"; code: string; guild: string; name: string }
   | { kind: "unassigned"; code: string; guild: string }
-  | { kind: "review"; context: ProfileContext };
+  | { kind: "review"; player: string };
 
 const SCAN_ERROR = "Use a Sharpen QR label.";
 const CODE_ERROR = "Enter a 12-character label code.";
@@ -89,6 +96,8 @@ export function ScannerExperience({
   directCode,
   target,
   roster,
+  error,
+  retry,
   header,
   cameraHeader,
   children,
@@ -101,6 +110,8 @@ export function ScannerExperience({
   directCode?: string;
   target: WorkTarget;
   roster?: EventRoster;
+  error: Error | null;
+  retry: () => void;
   header: ReactNode;
   cameraHeader: ReactNode;
   children: (
@@ -115,6 +126,24 @@ export function ScannerExperience({
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const eventName = roster?.description;
+  const router = useRouter();
+  const scanKey = [guild, target.kind === "event" ? target.id : ""].join(":");
+  const scanning = useLocation({
+    select: (l) => l.state.grindScan === scanKey,
+  });
+  const previous = useRef(scanning);
+  function startEntry() {
+    if (!directCode && !scanning)
+      void navigate({
+        to: ".",
+        search: true,
+        hash: true,
+        state: (current) => ({ ...current, grindScan: scanKey }),
+        resetScroll: false,
+        hashScrollIntoView: false,
+      });
+    onStart();
+  }
   const [view, setView] = useState<ScannerView>({
     kind: directCode ? "loading" : "work",
   });
@@ -128,16 +157,27 @@ export function ScannerExperience({
   const image = useRef<HTMLInputElement>(null);
   const camera = useCamera(
     armed,
-    armed && view.kind === "idle",
+    armed && !error && view.kind === "idle",
     (value) => void lookup(value),
   );
   useEffect(() => () => attempt.current?.abort(), []);
 
+  useLayoutEffect(() => {
+    // Back cancels every outstanding lookup and tears down the camera. Forward
+    // and reload never restart a permission prompt without a user action.
+    if (previous.current && !scanning) {
+      attempt.current?.abort();
+      setArmed(false);
+      setView({ kind: "work" });
+    }
+    previous.current = scanning;
+  }, [scanning]);
   function returnToWork() {
     attempt.current?.abort();
     setArmed(false);
     setView({ kind: "work" });
-    if (directCode) {
+    if (scanning && !directCode) router.history.back();
+    else if (directCode) {
       void navigate({
         to: target.kind === "event" ? "/apps/sharpening" : grindPaths.walkIn,
         search: scopedSearch(
@@ -161,6 +201,8 @@ export function ScannerExperience({
     }
   }, [view.kind]);
   function fail(error: unknown) {
+    if (error instanceof ApiError && [401, 403].includes(error.status))
+      setArmed(false);
     setView({
       kind: "invalid",
       message:
@@ -185,15 +227,13 @@ export function ScannerExperience({
       signal,
     });
     if (signal.aborted) return;
+    if (
+      data.guildId !== owner ||
+      data.label.code.toUpperCase() !== code.toUpperCase()
+    )
+      throw new ApiError("Label unavailable.", 403);
     if (!data.profile) setView({ kind: "unassigned", code, guild: owner });
-    else {
-      const context = await get<ProfileContext>("/api/profile", {
-        guild: owner,
-        values: { id: data.profile.discord_id },
-        signal,
-      });
-      if (!signal.aborted) setView({ kind: "review", context });
-    }
+    else setView({ kind: "review", player: data.profile.discord_id });
   }
   async function lookup(value: string, typed = false) {
     const { signal } = begin();
@@ -226,23 +266,15 @@ export function ScannerExperience({
       } else fail(error);
     }
   }
-  async function pick(profile: Profile) {
+  function pick(profile: Profile) {
     if (view.kind === "work") {
       if (document.activeElement instanceof HTMLElement)
         opener.current = document.activeElement;
-      onStart();
+      startEntry();
     }
-    const { signal } = begin();
-    try {
-      const context = await get<ProfileContext>("/api/profile", {
-        guild,
-        values: { id: profile.discord_id },
-        signal,
-      });
-      if (!signal.aborted) setView({ kind: "review", context });
-    } catch (error) {
-      if (!signal.aborted) fail(error);
-    }
+    attempt.current?.abort();
+    setReceipt("");
+    setView({ kind: "review", player: profile.discord_id });
   }
   function start() {
     camera.clearError();
@@ -253,9 +285,12 @@ export function ScannerExperience({
     if (document.activeElement instanceof HTMLElement)
       opener.current = document.activeElement;
     setReceipt("");
-    onStart();
+    if (entry === "image") {
+      image.current?.click();
+      return;
+    }
+    startEntry();
     if (entry === "camera") start();
-    else if (entry === "image") image.current?.click();
     else setView({ kind: entry });
   }
   useEffect(() => {
@@ -271,6 +306,7 @@ export function ScannerExperience({
       }
       if (
         !guild ||
+        error ||
         event.isComposing ||
         event.key !== "/" ||
         event.altKey ||
@@ -285,7 +321,11 @@ export function ScannerExperience({
         !document.querySelector('[role="dialog"],[role="menu"]')
       ) {
         event.preventDefault();
-        enter("people");
+        const find = document.querySelector<HTMLInputElement>(
+          '[data-tour="grind-find"] input[type=search]',
+        );
+        if (find) find.focus();
+        else enter("people");
       } else if (view.kind === "idle" || view.kind === "options") {
         event.preventDefault();
         setView({ kind: "people" });
@@ -314,6 +354,7 @@ export function ScannerExperience({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    if (view.kind === "work") startEntry();
     const { signal } = begin();
     try {
       if (file.size > 12 * 1024 * 1024)
@@ -392,6 +433,7 @@ export function ScannerExperience({
           <Link
             className="button"
             to={grindPaths.sessions}
+            replace={scanning}
             search={scopedSearch(search, guild, { session: target.id })}
           >
             <CalendarDays size={17} aria-hidden /> Session details
@@ -408,7 +450,13 @@ export function ScannerExperience({
           </Button>
         )}
       </div>
-      <Button variant="quiet" onClick={onExit}>
+      <Button
+        variant="quiet"
+        onClick={() => {
+          onExit();
+          returnToWork();
+        }}
+      >
         Exit scanner
       </Button>
     </>
@@ -563,6 +611,7 @@ export function ScannerExperience({
               onClick={() => {
                 void navigate({
                   to: "/s/$code",
+                  replace: scanning,
                   params: { code: view.code },
                   search: scopedSearch(search, view.guild),
                 });
@@ -583,6 +632,7 @@ export function ScannerExperience({
             <Link
               className="button button--primary"
               to={grindPaths.labels}
+              replace={scanning}
               search={scopedSearch(search, view.guild, { code: view.code })}
             >
               Assign label
@@ -597,22 +647,27 @@ export function ScannerExperience({
         </ScanResult>
       )}
       {view.kind === "review" && (
-        <PlayerWorkSheet
-          context={view.context}
+        <ScanReview
+          key={view.player}
+          player={view.player}
+          guild={guild}
           target={target}
-          eventName={eventName}
+          roster={roster}
+          error={error}
+          retry={retry}
+          onDenied={() => setArmed(false)}
           onClose={dismiss}
           onSaved={(message, name) => {
             const text = `${name} · ${message}`;
             setReceipt(text);
             if (!armed) {
-              toast(text);
+              toast(text, message === "Not sharpened." ? "neutral" : "success");
               returnToWork();
             } else setView({ kind: "idle" });
           }}
-          onNext={armed ? dismiss : start}
-          onFind={toPeople}
-          onOptions={toOptions}
+          onNext={armed ? dismiss : undefined}
+          onFind={armed ? toPeople : undefined}
+          onOptions={armed ? toOptions : undefined}
         />
       )}
     </AppShell>

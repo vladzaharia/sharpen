@@ -30,6 +30,22 @@ export async function fixtureMedia(page) {
   }
 }
 
+/** The shared sheets must establish the cascade before the first lazy route, including on a cold load. */
+export async function assertStyleOrder(page, route) {
+  const order = await page.evaluate(() =>
+    Array.from(
+      document.head.querySelectorAll('link[rel="stylesheet"]'),
+      (link) => link.dataset.precedence || "foundation",
+    ),
+  );
+  const foundation = order.lastIndexOf("foundation");
+  const first = order.findIndex((entry) => entry !== "foundation");
+  assert.ok(
+    foundation >= 0 && first > foundation && order.includes(route),
+    `Expected shared styles before ${route}. Got ${order.join(", ")}`,
+  );
+}
+
 /** A scrolled dialog still needs its whole outer box inside the usable viewport.
  * WebKit used to align a dialog before its query container had a height. */
 export async function assertLayerFits(dialog, label) {

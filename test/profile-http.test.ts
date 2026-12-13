@@ -1,7 +1,9 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { safeReturnPath, signCookie } from "../src/auth";
+import { PHONE_REFUSED } from "../src/copy";
 import { teamModule } from "../src/team/module";
+import { setPhone } from "../src/team/phone";
 import {
   admin,
   guildId,
@@ -468,6 +470,64 @@ describe("profile and label HTTP boundaries", () => {
     );
     expect(response.status).toBe(403);
   });
+  it("checks the reviewed label before sending a preview, print or revoke", async () => {
+    const code = await inventory();
+    const cookie = await login();
+    const details = async () => {
+      const response = await SELF.fetch(
+        `https://sharpen.example/api/label-details?guild=${guildId}&code=${code}`,
+        { headers: { Cookie: cookie } },
+      );
+      expect(response.status).toBe(200);
+      const { revision } = await response.json<{ revision: string }>();
+      expect(revision).toMatch(/^[0-9a-f]{64}$/);
+      return revision;
+    };
+    const image = (revision: string, theme: string) =>
+      SELF.fetch(
+        `https://sharpen.example/api/profile-label?guild=${guildId}&code=${code}&theme=${theme}`,
+        { headers: { Cookie: cookie, "If-Match": `"${revision}"` } },
+      );
+    const old = await details();
+    await workshop().profileMutation(admin, {
+      action: "label-assign",
+      code,
+      expectedProfileId: null,
+      label: "Other skates",
+      requestId: crypto.randomUUID(),
+    });
+    const fresh = await details();
+    expect(fresh).not.toBe(old);
+    for (const theme of ["light", "dark"]) {
+      const refused = await image(old, theme);
+      expect(refused.status).toBe(412);
+      expect(await refused.text()).not.toContain("Other skates");
+      const current = await image(fresh, theme);
+      expect(current.status).toBe(200);
+      expect(current.headers.get("content-type")).toContain("image/svg+xml");
+      expect(await current.text()).toContain(code);
+    }
+    const stale = await SELF.fetch(
+      `https://sharpen.example/api/profile-action?guild=${guildId}`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: "https://sharpen.example",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf,
+        },
+        body: JSON.stringify({
+          action: "label-revoke",
+          code,
+          expectedLabelRevision: old,
+          requestId: crypto.randomUUID(),
+        }),
+      },
+    );
+    expect(stale.status).toBe(412);
+    expect(await details()).toBe(fresh);
+  });
   it("prints unassigned square labels but requires a linked registered player for personalized labels", async () => {
     expectLogs("request_failed:input");
     const code = await inventory();
@@ -722,6 +782,7 @@ describe("who the manager phone reads and writes refuse", () => {
             method: "POST",
             headers: {
               Cookie: cookie,
+              Origin: "https://sharpen.example",
               "Content-Type": "application/json",
               "X-CSRF-Token": csrf,
             },
@@ -730,6 +791,86 @@ describe("who the manager phone reads and writes refuse", () => {
         : { headers: { Cookie: cookie } },
     );
   };
+
+  const phonePath = (id: string) => `/api/person-phone?person=${id}`;
+  const postPhone = (personId: string, fields: Record<string, unknown>) =>
+    call([manager], "/api/profile-action", {
+      action: "phone-save",
+      requestId: crypto.randomUUID(),
+      personId,
+      ...fields,
+    });
+
+  it("reads a refusal only in another person's manager editor while Teams is on", async () => {
+    await setup(true);
+    const personId = (await workshop().profile(admin, person)).person.id;
+    const path = phonePath(personId);
+    const refused = { phone: null, edit: false, refused: true };
+    const unavailable = { phone: null, edit: false };
+    expect(await (await call([manager], path)).json()).toEqual({
+      phone: null,
+      edit: true,
+    });
+    expect(await (await call([manager], phonePath("missing"))).json()).toEqual(
+      unavailable,
+    );
+    await runInDurableObject(workshop(), (_, state) =>
+      setPhone(state.storage.sql, personId, personId, "", 1, {
+        roles: { captainRoleId: captain, alternateRoleId: alternate },
+      }),
+    );
+    expect(await (await call([manager], path)).json()).toEqual(refused);
+    for (const roles of [[], [operator], [captain], [alternate]])
+      expect(await (await call(roles, path)).json()).toEqual(unavailable);
+    for (const roles of [[manager], [operator], [manager, operator]]) {
+      for (const other of [`/api/profile?id=${person}`, "/api/profiles"]) {
+        const response = await call(roles, other);
+        expect(response.status).toBe(200);
+        expect(await response.text()).not.toMatch(
+          /"refused"|"phoneSource"|"phone"/,
+        );
+      }
+    }
+    expectLogs("request_failed:input");
+    const denied = await postPhone(personId, { phone: "4155550132" });
+    expect(denied.status).toBe(400);
+    expect(await denied.json()).toMatchObject({ error: PHONE_REFUSED });
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: false, at: 0, by: "test" },
+      }),
+    );
+    expect(await (await call([manager], path)).json()).toEqual(unavailable);
+  });
+
+  it("keeps a saved number unless the manager explicitly clears it", async () => {
+    await setup(true);
+    const personId = (await workshop().profile(admin, person)).person.id;
+    const path = phonePath(personId);
+    expect((await postPhone(personId, { phone: "4155550132" })).status).toBe(
+      200,
+    );
+    expectLogs("request_failed:input");
+    for (const fields of [
+      {},
+      { phone: null },
+      { phone: "  " },
+      { phone: 4155550133 },
+      { phone: [] },
+      { phone: {} },
+    ]) {
+      expect((await postPhone(personId, fields)).status).toBe(400);
+      expect(await (await call([manager], path)).json()).toEqual({
+        phone: "+14155550132",
+        edit: true,
+      });
+    }
+    expect((await postPhone(personId, { phone: "" })).status).toBe(200);
+    expect(await (await call([manager], path)).json()).toEqual({
+      phone: null,
+      edit: true,
+    });
+  });
 
   it("a manager on a server with Teams off is refused the people list and a person", async () => {
     await setup(false);

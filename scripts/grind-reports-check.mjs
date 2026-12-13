@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { publicUrl } from "../src/hosts.ts";
+
+/** Both report entry points use the same grants, table and export. */
+export async function checkGrindReports({
+  page,
+  origin,
+  guild,
+  url,
+  by,
+  dashboard,
+  permissions,
+  reads,
+}) {
+  const office = (by) =>
+    publicUrl(
+      `/sessions?guild=${guild}&view=reports${by ? `&by=${by}` : ""}`,
+      origin,
+    );
+  const people = by("region", "Reservations by person");
+  const hollow = by("region", "Usage by hollow");
+  const exportButton = by("button", "Export CSV");
+  const person = dashboard.people[0];
+  person.name = '  =2+3,"test"';
+  const csv = async (filename) => {
+    const pending = page.waitForEvent("download");
+    await exportButton.click();
+    const download = await pending;
+    assert.equal(download.suggestedFilename(), filename);
+    return readFile(await download.path(), "utf8");
+  };
+  for (const link of [office("people"), url("reports", { by: "people" })]) {
+    await page.goto(link);
+    await people.waitFor();
+    assert.equal(await page.locator("table").count(), 1);
+    const player = new URL(
+      await people.getByRole("link").first().getAttribute("href"),
+      link,
+    );
+    assert.equal(player.searchParams.get("guild"), guild);
+    assert.equal(player.searchParams.get("id"), person.id);
+    const personal = await csv("sharpen-people.csv");
+    assert.ok(personal.startsWith('"Person","Discord ID"'));
+    assert.ok(personal.includes('"\u0027  =2+3,""test"""'));
+    await by("button", "By hollow").click();
+    await hollow.waitFor();
+    assert.equal(await page.locator("table").count(), 1);
+    assert.equal(new URL(page.url()).searchParams.get("by"), "hollow");
+    await page.reload();
+    await hollow.waitFor();
+    const aggregate = await csv("sharpen-hollows.csv");
+    assert.ok(
+      aggregate.startsWith(
+        '"Hollow","Reserved","Sharpened","Cycles left","Cycle capacity"',
+      ),
+    );
+    assert.ok(!aggregate.includes(person.id));
+    assert.ok(!aggregate.includes(person.name));
+  }
+  await page.goto(office());
+  await hollow.waitFor();
+  await page.goto(office("unknown"));
+  await hollow.waitFor();
+  dashboard.people = [];
+  await page.goto(office("people"));
+  await page.getByText("No reservations or sharpenings.").waitFor();
+  assert.ok(await exportButton.isDisabled());
+
+  // A scheduler has normal Sessions without any operator-only report read.
+  permissions({ operator: false, scheduler: true });
+  const before = reads();
+  await page.goto(office("people"));
+  await page.getByText("Sharpening access required.").waitFor();
+  assert.equal(await page.locator("table").count(), 0);
+  assert.equal(await exportButton.count(), 0);
+  assert.equal(reads(), before);
+  dashboard.schedulingOnly = true;
+  dashboard.sessions = [];
+  await by("link", "Sessions", page.locator("main")).click();
+  await by("heading", "Sessions").waitFor();
+  assert.equal(new URL(page.url()).searchParams.has("view"), false);
+  assert.equal(await exportButton.count(), 0);
+}
