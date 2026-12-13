@@ -7,7 +7,7 @@
     gap: 12px;
   }
   .gd-roll-head {
-    position: sticky;
+    position: relative;
     inset-block-start: 0;
     z-index: 1;
     background: var(--canvas);
@@ -104,8 +104,16 @@
     .gd-roll-head .gd-dock-text {
       text-align: start;
     }
-    .gd-roll-head[data-board] ~ * :is(button, a) {
-      scroll-margin-block-start: 4.75rem;
+  }
+  /* A pinned count must leave a full jersey and its focus ring visible. */
+  @container rally (block-size >= 9rem) {
+    .gd-roll-head {
+      position: sticky;
+    }
+    @container play (inline-size < 17rem) {
+      .gd-roll-head[data-board] ~ * :is(button, a) {
+        scroll-margin-block-start: 4.75rem;
+      }
     }
   }
   .gd-roll-tools {

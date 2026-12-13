@@ -1579,6 +1579,30 @@
     transform: var(--blade-cut);
     pointer-events: none;
   }
+  /* Keep the labels and the current-page marker when enlarged text
+     leaves too little height for two rows of icons and links. */
+  @media (orientation: landscape) and (max-height: 28rem) {
+    :root:has(.app > .app-page--flow) {
+      --app-header-y: clamp(4px, 20dvh - 2rem, 10px);
+      --identity-size: min(2rem, var(--control-height));
+    }
+    /* Centering a control must scroll the page, never the fixed frame. */
+    .app:has(> .app-page--flow) {
+      overflow: clip;
+    }
+    @container app-header (inline-size < 18rem) {
+      .app-nav > :is(a, button) {
+        flex-direction: row;
+        min-block-size: var(--control-height);
+        /* Keep the same three-link limit once text alone has to wrap. */
+        min-inline-size: clamp(44px, (14.75rem - 100%) * 100, 29%);
+        padding: 5px 2px;
+      }
+      .app-nav > :is(a, button) > svg {
+        display: none;
+      }
+    }
+  }
   @container app-header (min-width: 64rem) {
     .app-nav {
       position: static;
