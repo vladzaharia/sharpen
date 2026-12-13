@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import {
   counted,
   MODULE_OFF_EFFECT,
@@ -10,97 +11,91 @@ import {
   type ModuleId,
   moduleOn,
 } from "../../src/core/module-registry";
-import { useChangeMotion } from "../brand";
-import type { ManagerSettings } from "../client";
-import { Button, ConfirmDialog, Notice, Panel, toast } from "../ui";
+import { type ManagerSettings, workspaceKey } from "../client";
+import { ConfirmDialog, Notice, toast } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
+import { ModuleToggle } from "./controls";
 
-/** The switches as a page's panel; a broken Teams module is announced above the panel, not boxed inside it. */
+/** The switches always display the last confirmed state. */
 export function ModulesSection({ data }: { data: ManagerSettings }) {
-  return (
-    <>
-      {data.teamModule.broken && data.actor.canSwitchModules && (
-        <Notice tone="error">{TEAMS_UNAVAILABLE_NOTICE}</Notice>
-      )}
-      <Panel>
-        <ModuleSwitches data={data} />
-      </Panel>
-    </>
-  );
-}
-
-function ModuleLabel({ name, on }: { name: string; on: boolean }) {
-  const ref = useChangeMotion<HTMLElement>(Number(on), "receipt");
-  return <strong ref={ref}>{name}</strong>;
-}
-
-/** The module switches, in registry order: Turn on and Turn off, for server administrators (settings design 2.1). */
-export function ModuleSwitches({ data }: { data: ManagerSettings }) {
   const { guild } = useWorkspace();
+  const client = useQueryClient();
   const write = useWrite(guild, data.csrf, "settings");
-  const [open, setOpen] = useState<ModuleId | null>(null);
-  const status = data.teamModule;
-  const canSwitch = data.actor.canSwitchModules;
-  const { counts } = status;
-  const switching = MODULES.find((module) => module.id === open);
-  const on = switching ? moduleOn(data, switching.id) : false;
+  const [intent, setIntent] = useState<{ id: ModuleId; on: boolean }>();
+  const sending = useRef(false);
+  const { broken, counts } = data.teamModule;
+  const canSwitch = data.actor.canSwitchModules && data.access.administrator;
+  const canChange = (id: ModuleId) =>
+    canSwitch &&
+    !data.paused &&
+    !(id === "team" && broken && !moduleOn(data, id));
+  const switching =
+    intent && canChange(intent.id) && intent.on !== moduleOn(data, intent.id)
+      ? MODULES.find((item) => item.id === intent.id)
+      : undefined;
+  // If another administrator changed it, a lingering confirmation must never
+  // turn into consent for the opposite transition.
+  useEffect(() => {
+    if (intent && !switching) setIntent(undefined);
+  }, [intent, switching]);
   const change = () => {
-    if (!switching) return;
+    if (!intent || !switching || sending.current) return;
+    sending.current = true;
+    const { on } = intent;
     write.mutate(
-      { action: "module-state", module: switching.id, on: !on },
+      { action: "module-state", module: switching.id, on },
       {
         onSuccess: () => {
-          setOpen(null);
-          toast(`${switching.name} turned ${on ? "off" : "on"}.`);
+          setIntent(undefined);
+          toast(`${switching.name} turned ${on ? "on" : "off"}.`);
+        },
+        onError: () =>
+          void client.invalidateQueries({ queryKey: workspaceKey(guild) }),
+        onSettled: () => {
+          sending.current = false;
         },
       },
     );
   };
   return (
     <>
-      <div className="record-list settings-switches">
-        {MODULES.map((module) => {
-          const moduleIsOn = moduleOn(data, module.id);
-          const broken = module.id === "team" && status.broken;
-          return (
-            <div className="record" key={module.id}>
-              <div className="record-label">
-                <ModuleLabel name={module.name} on={moduleIsOn} />
-              </div>
-              <Button
-                variant={moduleIsOn ? "secondary" : "primary"}
-                aria-label={`Turn ${moduleIsOn ? "off" : "on"} ${module.name}`}
-                disabled={
-                  !canSwitch || (broken && !moduleIsOn) || write.isPending
-                }
-                onClick={() => {
-                  write.reset();
-                  setOpen(module.id);
-                }}
-              >
-                {moduleIsOn ? "Turn off" : "Turn on"}
-              </Button>
-            </div>
-          );
-        })}
+      {broken && canSwitch && (
+        <Notice tone="error">{TEAMS_UNAVAILABLE_NOTICE}</Notice>
+      )}
+      <div
+        className="setting-list settings-switches"
+        data-tour="settings-modules"
+      >
+        {MODULES.map(({ id }) => (
+          <ModuleToggle
+            key={id}
+            id={id}
+            on={moduleOn(data, id)}
+            disabled={!canChange(id) || write.isPending}
+            onChange={(on) => {
+              write.reset();
+              setIntent({ id, on });
+            }}
+          />
+        ))}
       </div>
-      {switching && (
+      {switching && intent && (
         <ConfirmDialog
-          title={`Turn ${on ? "off" : "on"} ${switching.name}?`}
-          tone={on ? "danger" : undefined}
-          confirm={on ? "Turn off" : "Turn on"}
+          title={`Turn ${intent.on ? "on" : "off"} ${switching.name}?`}
+          tone={intent.on ? undefined : "danger"}
+          confirm={intent.on ? "Turn on" : "Turn off"}
           busy={write.isPending}
           error={write.error}
-          onClose={() => setOpen(null)}
+          onClose={() => setIntent(undefined)}
           onConfirm={change}
         >
           <p>
-            {on
-              ? MODULE_OFF_EFFECT[switching.id]
-              : MODULE_ON_EFFECT[switching.id]}
+            {intent.on
+              ? MODULE_ON_EFFECT[switching.id]
+              : MODULE_OFF_EFFECT[switching.id]}
           </p>
-          {!on && switching.id === "team" && counts.posts > 0 && (
+          {intent.on && switching.id === "team" && counts.posts > 0 && (
             <>
               <p>
                 {counted(counts.posts, "post")} in{" "}

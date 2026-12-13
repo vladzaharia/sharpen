@@ -1,15 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import type { RulebookSettings } from "../../src/team/rules/books/settings";
-import {
-  Button,
-  ConfirmDialog,
-  Empty,
-  Failure,
-  Modal,
-  Panel,
-  toast,
-} from "../ui";
+import { Button, ConfirmDialog, Empty, Failure, Modal, toast } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 
@@ -19,10 +11,12 @@ export function RulebookControls({
   data,
   csrf,
   administrator,
+  paused,
 }: {
   data: RulebookSettings;
   csrf: string;
   administrator: boolean;
+  paused: boolean;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -58,7 +52,7 @@ export function RulebookControls({
     setEditing(team);
   };
   const save = () => {
-    if (!editing) return;
+    if (!editing || paused || write.isPending) return;
     write.mutate(
       {
         action: "team-rulebook-set",
@@ -77,9 +71,9 @@ export function RulebookControls({
     );
   };
   return (
-    <Panel title="Rulebooks">
+    <>
       {administrator && (
-        <div className="record-list">
+        <div className="record-list settings-books">
           {data.books.map((book) => {
             const used = data.teams.filter((team) =>
               team.selected.includes(book.id),
@@ -104,6 +98,7 @@ export function RulebookControls({
                 </div>
                 <Button
                   disabled={
+                    paused ||
                     write.isPending ||
                     used.length > 0 ||
                     current.selected.includes(book.id)
@@ -133,7 +128,7 @@ export function RulebookControls({
           })}
         </div>
       )}
-      <div className="record-list">
+      <div className="record-list settings-rulebook-choices">
         <div className="record">
           <div className="record-label">
             <strong>Server default</strong>
@@ -142,7 +137,7 @@ export function RulebookControls({
           {administrator && (
             <Button
               aria-label="Change default rulebook"
-              disabled={!enabled.length}
+              disabled={paused || !enabled.length}
               onClick={() => edit(server)}
             >
               Change
@@ -161,7 +156,7 @@ export function RulebookControls({
             <Button
               id={`team-rulebook-${team.id}`}
               aria-label={`Change rulebook for ${team.name}`}
-              disabled={!enabled.length && team.rulebook === "none"}
+              disabled={paused || (!enabled.length && team.rulebook === "none")}
               onClick={() => edit(team)}
             >
               Change
@@ -172,38 +167,52 @@ export function RulebookControls({
       {!data.teams.length && (
         <Empty
           action={
-            <Link
-              className="button"
-              to="/teams"
-              search={scopedSearch(search, guild, { action: "add-team" })}
-            >
-              Add team
-            </Link>
+            !paused && (
+              <Link
+                className="button"
+                to="/teams"
+                search={scopedSearch(search, guild, { action: "add-team" })}
+              >
+                Add team
+              </Link>
+            )
           }
         >
           No teams yet
         </Empty>
       )}
-      {editing && !confirming && (
+      {editing && !paused && (
         <Modal
           title={editing.name}
           busy={write.isPending}
           onClose={() => setEditing(null)}
           footer={
-            <Button
-              variant="primary"
-              disabled={
-                write.isPending || (!changed && inherit === !!editing.inherited)
-              }
-              onClick={() =>
-                editing.suspensions && changed ? setConfirming(true) : save()
-              }
-            >
-              Save
-            </Button>
+            <>
+              <Button
+                disabled={write.isPending}
+                onClick={() => setEditing(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={
+                  write.isPending ||
+                  (!changed && inherit === !!editing.inherited)
+                }
+                onClick={() =>
+                  editing.suspensions && changed ? setConfirming(true) : save()
+                }
+              >
+                Save
+              </Button>
+            </>
           }
         >
-          <div className="stack">
+          <fieldset
+            className="fieldset-plain setting-choices"
+            disabled={write.isPending}
+          >
             {editing.id && (
               <label className="check-row">
                 <input
@@ -248,32 +257,32 @@ export function RulebookControls({
               />
               None
             </label>
-          </div>
-          {write.error && <Failure error={write.error} />}
+          </fieldset>
+          {write.error && !confirming && <Failure error={write.error} />}
+          {confirming && (
+            <ConfirmDialog
+              title={
+                editing.id
+                  ? `Change rulebook for ${editing.name}?`
+                  : "Change the default rulebook?"
+              }
+              confirm="Change"
+              busy={write.isPending}
+              error={write.error}
+              onClose={() => setConfirming(false)}
+              onConfirm={save}
+            >
+              <p>
+                {!editing.id
+                  ? "Teams using the server default will recalculate open suspensions. A first rulebook applies to earlier games."
+                  : editing.version === 0
+                    ? "The first rulebook applies to earlier games. Open suspensions will be recalculated."
+                    : "Open suspensions will be recalculated using the rulebook for their game date."}
+              </p>
+            </ConfirmDialog>
+          )}
         </Modal>
       )}
-      {editing && confirming && (
-        <ConfirmDialog
-          title={
-            editing.id
-              ? `Change rulebook for ${editing.name}?`
-              : "Change the default rulebook?"
-          }
-          confirm="Change"
-          busy={write.isPending}
-          error={write.error}
-          onClose={() => setConfirming(false)}
-          onConfirm={save}
-        >
-          <p>
-            {!editing.id
-              ? "Teams using the server default will recalculate open suspensions. A first rulebook applies to earlier games."
-              : editing.version === 0
-                ? "The first rulebook applies to earlier games. Open suspensions will be recalculated."
-                : "Open suspensions will be recalculated using the rulebook for their game date."}
-          </p>
-        </ConfirmDialog>
-      )}
-    </Panel>
+    </>
   );
 }

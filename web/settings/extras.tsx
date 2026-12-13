@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { UNKNOWN_CHANNEL } from "../../src/copy";
 import type { SetupView } from "../../src/core/onboarding";
-import { type Choice, serversQuery } from "../client";
+import { serversQuery } from "../client";
 import { fetchLeague } from "../team/league";
 import {
   Button,
   Field,
   Form,
-  formData,
   InFlight,
   Modal,
   Notice,
@@ -21,63 +21,74 @@ import { useWorkspace } from "../workspace";
 import type { PageData } from "./data";
 
 /** The channel a service panel is posted to, and the panels already posted. */
-export function ServicePanel({
-  data,
-  channels,
-  channelId,
-  part,
-}: {
-  data: PageData;
-  channels: Choice[];
-  channelId: string;
-  /** The Post button goes in the panel's heading, the posted panels below its fields. */
-  part: "button" | "list";
-}) {
+export function ServicePanel({ data }: { data: PageData }) {
   const { guild } = useWorkspace();
   const panel = useWrite(guild, data.csrf);
-  const [posting, setPosting] = useState(false);
-  const name = (id: string) => channels.find((c) => c.id === id)?.name ?? id;
+  const [target, setTarget] = useState<string>();
+  const sending = useRef(false);
+  const close = () => setTarget(undefined);
+  const visible =
+    data.scope === "manager" && data.access.manager && data.access.sharpener;
+  const channels = data.channels.map((channel) => ({
+    ...channel,
+    name: `#${channel.name}`,
+  }));
+  const selected = channels.find((item) => item.id === target);
+  const busy = panel.isPending;
   return (
     <>
-      {part === "button" && (
-        <Button
-          onClick={() => {
-            panel.reset();
-            setPosting(true);
-          }}
-        >
-          Post service panel
-        </Button>
+      {visible && (
+        <div className="actions">
+          <Button
+            disabled={data.paused || !channels.length}
+            onClick={() => {
+              panel.reset();
+              setTarget(data.panelChannelId ?? "");
+            }}
+          >
+            Post service panel
+          </Button>
+        </div>
       )}
-      {part === "button" && posting && (
+      {visible && target !== undefined && !data.paused && (
         <Modal
           title="Post service panel"
-          onClose={() => setPosting(false)}
-          busy={panel.isPending}
+          onClose={close}
+          busy={busy}
           footer={
-            <Button
-              type="submit"
-              form="panel-form"
-              variant="primary"
-              disabled={panel.isPending}
-            >
-              Post and pin
-            </Button>
+            <>
+              <Button onClick={close} disabled={busy}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="panel-form"
+                variant="primary"
+                disabled={busy || !selected}
+              >
+                Post and pin
+              </Button>
+            </>
           }
         >
           <Form
             id="panel-form"
             className="stack"
             onSubmit={async (event) => {
-              const fields = formData(event);
+              event.preventDefault();
+              if (!selected || sending.current) return;
+              sending.current = true;
               try {
                 await panel.mutateAsync({
                   action: "panel",
-                  channelId: fields.get("channelId"),
+                  channelId: selected.id,
                 });
-                setPosting(false);
+                close();
                 toast("Posting service panel.");
-              } catch {}
+              } catch {
+              } finally {
+                sending.current = false;
+              }
             }}
           >
             <Field label="Channel">
@@ -85,7 +96,12 @@ export function ServicePanel({
                 options={channels}
                 name="channelId"
                 empty="Choose channel"
-                defaultValue={channelId}
+                value={selected?.id ?? ""}
+                onChange={(event) => {
+                  panel.reset();
+                  setTarget(event.target.value);
+                }}
+                disabled={busy}
                 required
               />
             </Field>
@@ -93,12 +109,16 @@ export function ServicePanel({
           </Form>
         </Modal>
       )}
-      {part === "list" && data.panels.length > 0 && (
+      {data.panels.length > 0 && (
         <div className="record-list">
           {data.panels.map((post) => (
             <div className="record" key={post.id}>
               <span className="record-label">
-                <strong>Service panel · #{name(post.channel_id)}</strong>
+                <strong>
+                  Service panel ·{" "}
+                  {channels.find((c) => c.id === post.channel_id)?.name ??
+                    UNKNOWN_CHANNEL}
+                </strong>
                 {post.last_error && <span>{post.last_error}</span>}
               </span>
               {post.last_error ? (
@@ -132,9 +152,14 @@ export function useEquipmentPool(
   );
   const source = sources.find((server) => members.includes(server.id));
   const current = source?.id ?? (members.length > 1 ? "" : "own");
-  const value = chosen ?? current;
+  const value =
+    chosen &&
+    (chosen === "own" || sources.some((server) => server.id === chosen))
+      ? chosen
+      : current;
   return {
     shown,
+    sourceName: source?.name,
     editable,
     sources,
     value,
@@ -144,6 +169,7 @@ export function useEquipmentPool(
     /** Leaving shared equipment cannot be undone, so it is confirmed first. */
     leaving: value === "own" && !!equipment?.shared,
     poolId: equipment?.id,
+    epoch: equipment && "epoch" in equipment ? equipment.epoch : undefined,
   };
 }
 export type EquipmentPool = ReturnType<typeof useEquipmentPool>;

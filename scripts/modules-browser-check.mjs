@@ -793,7 +793,7 @@ try {
           });
           await (await officeLink(page, "Settings")).click();
           await page
-            .getByRole("button", { name: "Turn on Sharpening" })
+            .getByRole("switch", { name: "Sharpening", checked: false })
             .waitFor();
           await menu.getByRole("link", { name: "Home", exact: true }).click();
           await page
@@ -864,14 +864,14 @@ try {
       await page.getByRole("link", { name: "Front Office" }).first().waitFor();
       await (await officeLink(page, "Settings")).click();
       await page.waitForURL((url) => url.pathname === "/settings");
-      await page.getByRole("button", { name: "Turn off Sharpening" }).waitFor();
+      await page
+        .getByRole("switch", { name: "Sharpening", checked: true })
+        .waitFor();
       assert.deepEqual(
-        await page.locator(".record-list .record strong").allTextContents(),
+        await page.locator(".settings-switches strong").allTextContents(),
         ["Teams", "Sharpening", "Ice times"],
       );
-      for (const button of await page
-        .getByRole("button", { name: /^Turn (on|off) / })
-        .all())
+      for (const button of await page.getByRole("switch").all())
         assert.equal(
           await button.isDisabled(),
           true,
@@ -883,13 +883,10 @@ try {
     await scenario("sharpener", "sharpener", ALL, async ({ page, shot }) => {
       await page.goto(`${origin}/settings/sharpening?guild=${guild}`);
       await page
-        .getByRole("heading", { name: "Sharpening", exact: true })
+        .getByRole("heading", { name: "Session posts", exact: true })
         .waitFor();
       assert.equal(await page.getByText("Teams", { exact: true }).count(), 0);
-      assert.equal(
-        await page.getByRole("button", { name: /^Turn (on|off) / }).count(),
-        0,
-      );
+      assert.equal(await page.getByRole("switch").count(), 0);
       assert.equal(
         await page.getByText("Ring defaults", { exact: true }).count(),
         0,
@@ -1173,8 +1170,9 @@ try {
         ]);
         await shot("overview");
         await page.getByRole("link", { name: "Settings", exact: true }).click();
-        const enable = page.getByRole("button", {
-          name: "Turn on Sharpening",
+        const enable = page.getByRole("switch", {
+          checked: false,
+          name: "Sharpening",
           exact: true,
         });
         await enable.waitFor();

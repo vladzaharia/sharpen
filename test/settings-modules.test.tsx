@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MODULE_ON_EFFECT, TEAMS_UNAVAILABLE_NOTICE } from "../src/copy";
@@ -25,6 +26,8 @@ const settings = (
 ) =>
   ({
     scope: "manager",
+    access: { administrator: canSwitchModules, manager: true },
+    paused: false,
     csrf: "c",
     enabledModules,
     actor: { canSwitchModules },
@@ -32,7 +35,11 @@ const settings = (
   }) as unknown as ManagerSettings;
 
 const html = (data: ManagerSettings) =>
-  renderToStaticMarkup(<ModulesSection data={data} />);
+  renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <ModulesSection data={data} />
+    </QueryClientProvider>,
+  );
 
 describe("module switches", () => {
   it("puts what a switch changes in the confirmation, not beside the row", () => {
@@ -46,8 +53,26 @@ describe("module switches", () => {
     const out = html(settings(["team", "sharpening"], true));
     const notice = out.indexOf(TEAMS_UNAVAILABLE_NOTICE);
     expect(notice).toBeGreaterThanOrEqual(0);
-    expect(notice).toBeLessThan(out.indexOf("panel"));
+    expect(notice).toBeLessThan(out.indexOf("settings-switches"));
     expect(out.match(/notice/g)?.length).toBeGreaterThan(0);
+  });
+
+  it("states the saved switch values and keeps manager and paused switches read only", () => {
+    const enabled = settings(["team", "stick-puck"]);
+    const out = html(enabled);
+    expect(out.match(/role="switch"/g)).toHaveLength(3);
+    expect(out.match(/aria-checked="true"/g)).toHaveLength(2);
+    expect(out.match(/aria-checked="false"/g)).toHaveLength(1);
+    expect(out).not.toContain("disabled");
+    for (const view of [
+      { ...enabled, paused: true },
+      settings(["team"], false, false),
+      { ...enabled, access: { ...enabled.access, administrator: false } },
+    ]) {
+      expect(html(view).match(/disabled=""/g)).toHaveLength(3);
+    }
+    expect(html(settings([], true)).match(/disabled=""/g)).toHaveLength(1);
+    expect(html(settings(["team"], true))).not.toContain("disabled");
   });
 
   it("shows no notice when Teams works or the person cannot switch modules", () => {

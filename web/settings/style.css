@@ -1,0 +1,320 @@
+@layer features {
+  .settings-groups .field:has(> .field-control) {
+    container: setting-unit / inline-size;
+  }
+  .settings-groups .field-suffix {
+    max-inline-size: 62%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  @container setting-unit (inline-size < 16rem) {
+    .field-control {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-xs);
+    }
+    .field-control:has(> .field-suffix) > :first-child {
+      border-radius: var(--radius-control);
+    }
+    .settings-groups .field-suffix {
+      max-inline-size: none;
+      padding: 0;
+      border: 0;
+      font-size: var(--text-sm);
+    }
+  }
+  .settings-layout,
+  .settings-columns,
+  .settings-main,
+  .settings-stack,
+  .settings-menu,
+  .settings-block,
+  .settings-groups,
+  .settings-group,
+  .settings-conflict {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    min-inline-size: 0;
+    gap: var(--settings-gap, 24px);
+  }
+  .settings-layout {
+    --settings-gap: clamp(20px, 2.5cqi, 28px);
+    inline-size: 100%;
+    max-inline-size: 68rem;
+    margin-inline: auto;
+    overflow-wrap: anywhere;
+  }
+  .settings-index {
+    max-inline-size: 78rem;
+  }
+  .settings-index:not(:has(.settings-columns > .settings-menu)),
+  .settings-layout:has(> .settings-main:only-child) {
+    max-inline-size: 42rem;
+  }
+  .settings-main {
+    container: settings-main / inline-size;
+  }
+  .settings-rail {
+    display: none;
+  }
+  .settings-block,
+  .settings-group,
+  .settings-conflict {
+    gap: 12px;
+  }
+  .settings-menu ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .settings-title,
+  .settings-pause {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: var(--control-height);
+    flex-wrap: wrap;
+  }
+  .settings-title > h1 {
+    flex: 1 1 min-content;
+    min-inline-size: 0;
+  }
+  .settings-title > .button {
+    max-inline-size: 100%;
+  }
+  .settings-title > .settings-back {
+    inline-size: var(--control-height);
+    padding-inline: 0;
+    margin-inline-start: -10px;
+    flex: none;
+  }
+  .settings-title > .button--primary {
+    position: relative;
+    padding-inline: 20px;
+    min-inline-size: min(4.5rem, 100%);
+  }
+  .settings-title > .button--primary .in-flight {
+    position: absolute;
+    inset-inline-start: 3px;
+  }
+  .settings-main .setting-list:has(> :only-child) {
+    background: transparent;
+  }
+  .settings-main .setting-value:disabled {
+    opacity: 1;
+  }
+  .settings-index .setting-value > span {
+    font-size: var(--text-sm);
+  }
+  .settings-receipts {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .settings-main > .record-list:has(> :nth-child(2)),
+  .settings-main .setting-choices {
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+    padding-inline: var(--space);
+  }
+  .settings-leagues .record-label > span,
+  .settings-books .record-label > span,
+  .settings-rulebook-choices .record-label > span {
+    color: var(--muted);
+  }
+  .settings-rinks .record-label {
+    flex-basis: 9rem;
+  }
+  .settings-main > .record-list .record-label {
+    flex-basis: 7rem;
+  }
+  .settings-main .record-label a {
+    color: var(--ink);
+  }
+  .settings-rinks {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space);
+  }
+  .settings-rinks .record:first-child {
+    padding-block-start: 0;
+  }
+  .settings-rinks .record + .record {
+    padding-inline-start: var(--space);
+  }
+  .settings-main .setting-list:has(> :only-child) .setting-value {
+    border-radius: var(--radius-control);
+  }
+  .settings-main .setting-value:disabled > span {
+    color: var(--ink);
+  }
+  .settings-group > .form-grid,
+  .settings-group fieldset.form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    gap: var(--space);
+    min-inline-size: 0;
+  }
+  .settings-wide,
+  .settings-group > .form-grid > :only-child {
+    grid-column: 1 / -1;
+  }
+  .settings-group .fieldset-plain > legend,
+  .settings-group .fieldset-plain > .message-group-heading {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    font-stretch: var(--display-width);
+    font-size: var(--text-xl);
+    line-height: var(--leading-tight);
+    letter-spacing: var(--display-tracking);
+    margin-block-end: 12px;
+  }
+  .settings-group .fieldset-plain > .message-group-heading:first-child {
+    position: absolute;
+    clip-path: inset(50%);
+    block-size: 1px;
+    inline-size: 1px;
+    overflow: hidden;
+  }
+  .settings-group .setting-choices .check-row {
+    padding-block: 8px;
+    min-block-size: calc(var(--control-height) + 4px);
+  }
+  @container settings-main (inline-size >= 21rem) {
+    .settings-group > .form-grid:is(.settings-time, .settings-schedule) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .settings-group > .settings-time > :first-child {
+      grid-column: 1 / -1;
+    }
+  }
+  @container settings-main (inline-size >= 32rem) {
+    .settings-group > .form-grid,
+    .settings-group fieldset.form-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .settings-group
+      > .form-grid:has(> :nth-child(3):last-child)
+      > :first-child:not(.settings-wide) {
+      grid-column: 1 / -1;
+    }
+  }
+  @container office-page (inline-size >= 45rem) {
+    .settings-columns:has(> .settings-menu) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .settings-layout:has(> .settings-rail) {
+      grid-template-columns: clamp(12rem, 24%, 16.5rem) minmax(0, 1fr);
+      gap: clamp(24px, 4cqi, 56px);
+    }
+    .settings-rail {
+      display: grid;
+      min-inline-size: 0;
+      gap: 4px;
+      position: sticky;
+      inset-block-start: calc(var(--app-header-height) + 16px);
+      max-block-size: calc(
+        100dvh -
+        var(--app-header-height) -
+        var(--app-nav-clearance, 0px) -
+        32px
+      );
+      overflow-y: auto;
+      scroll-padding-block: var(--space);
+      scrollbar-width: thin;
+    }
+    .settings-rail .settings-menu {
+      gap: 4px;
+    }
+    .settings-rail .nav-heading {
+      padding-block: 6px 2px;
+      line-height: 1.2;
+    }
+    .settings-rail .settings-block {
+      gap: 0;
+      border-block-start: 1px solid var(--line);
+    }
+    .settings-nav-link {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: var(--radius-control);
+      min-block-size: var(--control-height);
+      color: var(--ink);
+      font-size: var(--text-sm);
+      font-weight: var(--weight-strong);
+      text-decoration: none;
+      outline-offset: -2px;
+    }
+    .settings-nav-link:hover {
+      background: var(--raised);
+    }
+    .settings-nav-link[aria-current="page"] {
+      background: var(--selected);
+      color: var(--accent-ink);
+    }
+    .settings-return svg {
+      margin-inline-start: -5px;
+    }
+    .settings-back.button {
+      display: none;
+    }
+  }
+  @media (min-height: 32rem) {
+    @container office-page (inline-size >= 18rem) {
+      .settings-main > .settings-title:has(.button--primary) {
+        position: sticky;
+        inset-block-start: var(--app-header-height);
+        background: var(--canvas);
+        z-index: 2;
+        padding-block: 10px;
+        margin-block: -10px;
+      }
+      .settings-main
+        :where(
+          input,
+          select,
+          button,
+          .button,
+          .check-row,
+          a,
+          .select-trigger,
+          .failure,
+          .notice
+        ):not(.settings-title *) {
+        scroll-margin-block-start: calc(var(--text-display) * 2.3 + 24px);
+      }
+    }
+  }
+  @container office-page (inline-size < 21rem) {
+    .settings-sync span {
+      display: none;
+    }
+    .settings-sync.button {
+      inline-size: var(--control-height);
+      padding-inline: 0;
+    }
+  }
+  @container office-page (inline-size < 18rem) {
+    .settings-title h1 {
+      font-size: var(--text-xl);
+    }
+    .settings-title > .button--primary {
+      min-inline-size: 0;
+    }
+    .settings-title > .settings-back {
+      margin-inline-start: 0;
+    }
+    .settings-title > .settings-back + h1 {
+      flex-basis: calc(100% - var(--control-height) - var(--space-sm));
+    }
+    .settings-main > .record-list:has(> :nth-child(2)),
+    .settings-main .setting-choices {
+      padding-inline: 10px;
+    }
+    .settings-layout .module-toggle > svg {
+      display: none;
+    }
+  }
+}

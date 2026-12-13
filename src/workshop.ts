@@ -56,6 +56,7 @@ import {
   SERVER_PAUSED_OPEN,
   SESSION_IN_PROGRESS,
   SETTINGS_ON_DASHBOARD,
+  SETTINGS_STALE,
   SETTINGS_UNKNOWN,
   SETUP_PANEL_CHANGED,
   SETUP_RUNNING,
@@ -132,6 +133,7 @@ import {
   markStep,
   markTurnedOn,
   moduleChoices,
+  moduleOffered,
   readInit,
   readOnboarding,
   type SetupView,
@@ -7726,17 +7728,30 @@ export class Workshop extends DurableObject<Env> {
     const access = computeAccess(actor, settings, this.sharpeningOn());
     if (!access.manager && !access.sharpener)
       throw new InputError("Operator access required.");
-    if (access.manager)
+    if (access.manager) {
+      const storage = this.ctx.storage;
+      const setup = readOnboarding(storage);
+      const modules = modulesOf(storage);
       return {
         scope: "manager" as const,
         paused: this.suspended(),
         access,
+        panelChannelId: access.sharpener
+          ? channelOf(resolveChannel(this.slotCore(), "sharpening.panel")) ||
+            null
+          : null,
+        // Only an unfinished module enabled after initial setup has a next step here.
+        setupModules:
+          access.administrator && setup.finished_at
+            ? MODULE_IDS.filter((id) => moduleOffered(setup, id, modules, true))
+            : [],
         ...this.settingsFields(
           actor,
           settings,
           await this.assignableRoles(guildId),
         ),
       };
+    }
     // A sharpener who is not a manager sees what `viewableFields` gives that rank: Sharpening › Posts.
     return {
       scope: "posts" as const,
@@ -7745,7 +7760,12 @@ export class Workshop extends DurableObject<Env> {
       settings: Object.fromEntries(
         viewableFields(access).map(({ field }) => [
           field.id,
-          valueAt(settings, field.path ?? field.id),
+          // Only the effective channel is useful on this read-only row.
+          field.id === "announcementChannelId"
+            ? channelOf(
+                resolveChannel(this.slotCore(), "sharpening.sessions"),
+              ) || ""
+            : valueAt(settings, field.path ?? field.id),
         ]),
       ) as Pick<
         Settings,
@@ -8383,7 +8403,23 @@ export class Workshop extends DurableObject<Env> {
         base,
       );
       settings = result.settings;
-      if (result.messages) messages.push(result.messages);
+      if (result.messages) {
+        // A Messages form edits several independent defaults. Check only
+        // its changed columns, after authorization and before any write.
+        const opened = base?.messages;
+        if (opened && typeof opened === "object" && !Array.isArray(opened)) {
+          const current = gameSettings(this.ctx.storage.sql, "*");
+          for (const key of Object.keys(result.messages)) {
+            if (
+              Object.hasOwn(opened, key) &&
+              (opened as Record<string, unknown>)[key] !==
+                current[key as keyof typeof current]
+            )
+              throw new InputError(SETTINGS_STALE, "messages");
+          }
+        }
+        messages.push(result.messages);
+      }
       for (const [id, own] of Object.entries(result.own ?? {}))
         owned.push([id as SectionId, own]);
     }

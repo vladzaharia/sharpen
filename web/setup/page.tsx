@@ -12,6 +12,7 @@ import {
   type ControlProps,
   draftOf,
   fieldLabel,
+  fieldSummary,
   isChanged,
   rendererOf,
   valueOfDraft,
@@ -35,7 +36,7 @@ import {
   setupQuery,
   stepKey,
 } from "./data";
-import { fieldSummary, SetupEditor } from "./editor";
+import { SetupEditor } from "./editor";
 import { Finish, findings, finished } from "./finish";
 import { Steps } from "./steps";
 

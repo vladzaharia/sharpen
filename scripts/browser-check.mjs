@@ -1024,15 +1024,16 @@ try {
       .waitFor();
     // Both modules ship on: each switch says what stops before it turns off.
     // One row per registered module, in registry order, from the settings read.
-    const moduleRows = page.locator(".record-list .record strong");
+    const moduleRows = page.locator(".settings-switches strong");
     assert.deepEqual(await moduleRows.allTextContents(), [
       "Teams",
       "Sharpening",
       "Ice times",
     ]);
     const switchButton = (state, module) =>
-      page.getByRole("button", {
-        name: `Turn ${state} ${module}`,
+      page.getByRole("switch", {
+        checked: state === "off",
+        name: module,
         exact: true,
       });
     const teamsOff = switchButton("off", "Teams");
@@ -1042,7 +1043,8 @@ try {
     async function flip(state, module) {
       await switchButton(state, module).click();
       const dialog = page.getByRole("dialog", {
-        name: `Turn ${state} ${module.toLowerCase()}?`,
+        name: `Turn ${state} ${module}?`,
+        exact: true,
       });
       const payload = await written(() =>
         dialog
@@ -1134,7 +1136,8 @@ try {
     // Sharpening is refused while a session runs, then turns off and leaves the nav.
     await sharpeningOff.click();
     const sharpeningDialog = page.getByRole("dialog", {
-      name: "Turn off sharpening?",
+      name: "Turn off Sharpening?",
+      exact: true,
     });
     await sharpeningDialog
       .getByText("Session posts, requests and DMs stop. Bookings stay.")
@@ -1166,10 +1169,10 @@ try {
     );
     // The Sharpening pages of Settings follow the module: they leave the settings menu.
     const settingsLink = (title) =>
-      page.locator("nav.settings-menu a", {
-        hasText: new RegExp(`^${title}$`),
-      });
-    for (const title of ["Sharpening", "Offers"])
+      page
+        .locator("nav.settings-menu")
+        .getByRole("link", { name: title, exact: true });
+    for (const title of ["Bookings", "Equipment", "Session posts", "Offers"])
       assert.equal(
         await settingsLink(title).count(),
         0,
@@ -1184,15 +1187,16 @@ try {
     assert.equal((await flip("on", "Teams")).on, true);
     assert.equal((await flip("on", "Sharpening")).on, true);
     await sharpeningOff.waitFor();
-    for (const title of ["Sharpening", "Offers"])
+    for (const title of ["Bookings", "Equipment", "Session posts", "Offers"])
       assert.equal(
         await settingsLink(title).count(),
         1,
         `${name}: ${title} missing with Sharpening on`,
       );
     await page.goto(`${origin}/settings/sharpening`);
-    for (const title of ["Bookings", "Rings"])
-      await page.getByRole("heading", { name: title, exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Bookings", exact: true })
+      .waitFor();
     const save = page
       .locator("main")
       .getByRole("button", { name: "Save", exact: true });
@@ -1202,7 +1206,7 @@ try {
     const slotsSaved = await written(() => save.click());
     await page
       .getByRole("status")
-      .filter({ hasText: "Sharpening saved." })
+      .filter({ hasText: "Bookings saved." })
       .waitFor();
     await assertToastClear(page, `${name} settings toast`);
     await screenshot("settings-toast");
@@ -1210,7 +1214,7 @@ try {
     assert.equal(slotsSaved.values.slotMinutes, 6);
     await page.goto(`${origin}/settings/time`);
     await page
-      .getByLabel("Time zone", { exact: true })
+      .getByLabel("Club time", { exact: true })
       .selectOption("America/Toronto");
     await screenshot("booking-time-zone");
     const zoneSaved = await written(() => save.click());
@@ -1239,7 +1243,10 @@ try {
     assert.equal(leagueReads.length, 0, `${name}: League page was read`);
     page.off("request", noteLeague);
     await page.unroute(`${origin}/api/team/overview**`, noLeague);
-    await page.goto(`${origin}/settings/sharpening`);
+    await page.goto(`${origin}/settings/sharpening?part=equipment`);
+    await page
+      .getByRole("heading", { name: "Equipment", exact: true })
+      .waitFor();
     await page.getByRole("combobox", { name: "Source" }).click();
     await page
       .getByRole("option", { name: "North Shore", exact: true })
@@ -1247,7 +1254,7 @@ try {
     await save.click();
     await page
       .getByRole("status")
-      .filter({ hasText: "Sharpening saved." })
+      .filter({ hasText: "Equipment saved." })
       .waitFor();
     const poolSaved = writes.findLast((w) => w.action === "equipment-pool");
     assert.equal(poolSaved.sourceGuildId, "100000000000000002");
@@ -1276,7 +1283,7 @@ try {
     await leave.getByRole("button", { name: "Leave permanently" }).click();
     await page
       .getByRole("status")
-      .filter({ hasText: "Sharpening saved." })
+      .filter({ hasText: "Equipment saved." })
       .last()
       .waitFor();
     assert.equal(

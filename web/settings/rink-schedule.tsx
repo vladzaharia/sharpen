@@ -55,7 +55,9 @@ function RinkRows({
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "rink");
   const [found, setFound] = useState<Record<string, Looked>>({});
-  const [removing, setRemoving] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<
+    RinkSchedule["links"][number] | null
+  >(null);
   const named = data.companies.filter((company) => data.names[company]);
   const label = (company: string) => data.names[company] as string;
   const kept = (company: string): Looked | undefined => {
@@ -112,10 +114,14 @@ function RinkRows({
         },
       },
     );
-  const removed = data.links.find((item) => item.company === removing);
+  const removed = data.links.find(
+    (item) =>
+      item.company === removing?.company &&
+      item.rinkTeamId === removing.rinkTeamId,
+  );
   return (
-    <div className="stack">
-      <strong>{RINK_FIELD}</strong>
+    <section className="stack settings-rinks">
+      <h3>{RINK_FIELD}</h3>
       <div className={named.length > 1 ? "record-list" : undefined}>
         {named.map((company) => {
           const link = data.links.find((item) => item.company === company);
@@ -132,7 +138,7 @@ function RinkRows({
                     disabled={write.isPending}
                     onClick={() => {
                       write.reset();
-                      setRemoving(company);
+                      setRemoving(link);
                     }}
                   >
                     {RINK_REMOVE}
@@ -188,7 +194,7 @@ function RinkRows({
           <p>{RINK_REMOVE_EFFECT}</p>
         </ConfirmDialog>
       )}
-    </div>
+    </section>
   );
 }
 
