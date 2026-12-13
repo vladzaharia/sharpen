@@ -1,11 +1,9 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
-  .work-purpose {
-    flex-wrap: wrap;
-  }
-  .work-purpose > .work-option {
-    flex-basis: 8rem;
+  .work-choice.work-purpose {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   }
   .session-work {
     container: session-work / inline-size;
