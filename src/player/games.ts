@@ -2,7 +2,13 @@ import { Temporal } from "@js-temporal/polyfill";
 import { lockerRoomName, NO_SHOW } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
-import { type AnswerRow, isLate, leavesEarly } from "../team/availability";
+import {
+  type AnswerRow,
+  heldAnswersFor,
+  isLate,
+  leavesEarly,
+  seated,
+} from "../team/availability";
 import {
   type CardGame,
   GAME_SQL,
@@ -26,6 +32,7 @@ import {
   sheetOf,
 } from "../team/result";
 import {
+  type PublishedSlot,
   publishedSpots,
   readRoster,
   type Spot,
@@ -490,7 +497,10 @@ function heroOf(ctx: PlayerCtx, row: Row): Hero | null {
       : null,
     jersey: (row.jersey as "dark" | "light" | null) ?? null,
     until: found.until,
-    lineup: lineupFor(ctx, row, !!row.guest || notOnTeam(ctx, row.team_id)),
+    lineup:
+      row.guest || notOnTeam(ctx, row.team_id)
+        ? null
+        : lineupFor(ctx, row, playerSlots(ctx, row)),
   };
 }
 
@@ -603,12 +613,30 @@ const notOnTeam = (ctx: PlayerCtx, teamId: string) =>
     (m) => m.personId === ctx.personId && (m.discord || m.league || m.manual),
   );
 
-/** My line or pair and the goalie from the lineup the players were told; never a draft. */
-function lineupFor(ctx: PlayerCtx, row: Row, hidden: boolean): Hero["lineup"] {
-  if (hidden || !ctx.personId || row.status !== "scheduled") return null;
+/** Keep the published positions until the captain updates them. A current
+ * answer can withdraw a player, but never reveal a staged replacement. */
+function playerSlots(ctx: PlayerCtx, row: Row) {
   const roster = readRoster(ctx.sql, row.id);
   if (roster?.state !== "published" || !roster.publishedSlots) return null;
-  const filled = roster.publishedSlots;
+  if (row.status !== "scheduled") return roster.publishedSlots;
+  const playing = seated(ctx.sql, row.id);
+  const unavailable = new Set(
+    heldAnswersFor(ctx.sql, row.id)
+      .filter((answer) => !playing.has(answer.person_id))
+      .map((answer) => answer.person_id),
+  );
+  return roster.publishedSlots.filter(
+    (slot) => !unavailable.has(slot.personId),
+  );
+}
+
+/** My line or pair and the goalie from the lineup the players were told; never a draft. */
+function lineupFor(
+  ctx: PlayerCtx,
+  row: Row,
+  filled: PublishedSlot[] | null,
+): Hero["lineup"] {
+  if (!filled || !ctx.personId || row.status !== "scheduled") return null;
   const mine = filled.find((s) => s.personId === ctx.personId);
   if (!mine) return null;
   const kind = slotKind(mine.slot);
@@ -852,6 +880,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
   const names = people(ctx.sql);
   const viewer = ctx.personId ?? "";
   const who = whoIsIn(ctx.sql, id, viewer, row.guest ? "counts" : undefined);
+  const published = who.viewerIsSub ? null : playerSlots(ctx, row);
   // Someone only asked to sub does not see who holds the duties.
   const duties = (who.viewerIsSub ? [] : gameDuties(ctx.sql, id)).map((d) => {
     const mine = viewer !== "" && d.personId === viewer;
@@ -892,7 +921,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
         : null,
       jersey: (row.jersey as "dark" | "light" | null) ?? null,
       until: heroStage(row, ctx.now)?.until ?? null,
-      lineup: lineupFor(ctx, row, who.viewerIsSub),
+      lineup: lineupFor(ctx, row, published),
     },
     whoIsIn: who,
     duties,
@@ -916,7 +945,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
           goalRows: goalRowsOf(ctx, id),
         }
       : null,
-    lineup: who.viewerIsSub ? null : publishedLines(ctx, id),
+    lineup: published ? publishedLines(ctx, published) : null,
     rink: row.rink.trim(),
     opponent:
       who.viewerIsSub || ctx.rank(row.team_id) === null
@@ -936,9 +965,10 @@ const mvpPerson = (sql: Sql, gameId: string) =>
     .toArray()[0]?.person_id ?? null;
 
 /** The published lineup as the players were told it; never a draft or staged changes. */
-function publishedLines(ctx: PlayerCtx, gameId: string): PlayerGame["lineup"] {
-  const roster = readRoster(ctx.sql, gameId);
-  if (roster?.state !== "published" || !roster.publishedSlots) return null;
+function publishedLines(
+  ctx: PlayerCtx,
+  slots: PublishedSlot[],
+): PlayerGame["lineup"] {
   const names = people(ctx.sql);
   const placed = (slot: string, personId: string): LineupSlot => ({
     personId,
@@ -947,9 +977,7 @@ function publishedLines(ctx: PlayerCtx, gameId: string): PlayerGame["lineup"] {
     position: slotPosition(slot) === "X" ? null : slotPosition(slot),
     mine: personId === ctx.personId,
   });
-  const filled = [...roster.publishedSlots].sort((a, b) =>
-    slotOrder(a.slot, b.slot),
-  );
+  const filled = [...slots].sort((a, b) => slotOrder(a.slot, b.slot));
   const lines = new Map<string, LineupSlot[]>();
   for (const s of filled) {
     const kind = slotKind(s.slot);

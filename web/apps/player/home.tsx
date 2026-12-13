@@ -156,14 +156,15 @@ function LinePlayer({
   );
 }
 
-function LineupDetails({ hero }: { hero: Hero }) {
+function lineupDetails(hero: Hero, viewer: string | null | undefined) {
   const { game: row, lineup } = hero;
   const duties = dutyFact(row);
-  const me = usePlayerIdentity();
-  const goalie = lineup?.goalie;
+  const goalie = lineup?.goalie?.personId === viewer ? null : lineup?.goalie;
+  const hasLine = !!lineup?.mates.length || !!goalie;
+  if (!hasLine && !row.duties.length && !duties) return null;
   return (
     <section className="player-lineup">
-      <h2>{lineup ? "Your line" : "Duties"}</h2>
+      <h2>{hasLine ? "Your line" : "Duties"}</h2>
       <ul className="player-rows">
         {lineup?.mates.map((mate) => (
           <LinePlayer
@@ -172,9 +173,7 @@ function LineupDetails({ hero }: { hero: Hero }) {
             position={mate.position}
           />
         ))}
-        {goalie && goalie.personId !== me.data?.personId && (
-          <LinePlayer goalie player={goalie} position="In goal" />
-        )}
+        {goalie && <LinePlayer goalie player={goalie} position="In goal" />}
         {row.duties.map((duty) => (
           <li key={duty} className="player-lineup__row">
             <DutyLine duty={duty} />
@@ -279,11 +278,11 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
   const offers = data.sharpening;
   const last = hero?.stage === "final" ? null : data.lastGame;
   const hasStream = acts.length > 0 || offers.length > 0 || !!last;
+  const me = usePlayerIdentity();
   const line =
-    hero &&
-    hero.stage !== "final" &&
-    !hero.game.guest &&
-    (hero.lineup || hero.game.duties.length > 0 || dutyFact(hero.game));
+    hero && hero.stage !== "final" && !hero.game.guest
+      ? lineupDetails(hero, me.data?.personId)
+      : null;
   const rows = (items: StreamItem[]) =>
     items.map((item) => (
       <StreamRow
@@ -345,15 +344,13 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
             <ul className="player-rows player-home__side">
               {rows([featured])}
             </ul>
-          ) : line && hero ? (
-            <LineupDetails hero={hero} />
           ) : (
-            activity
+            (line ?? activity)
           )}
         </div>
         {hero && (featured || line) && (
           <div className="player-columns player-home__next">
-            {featured && line && <LineupDetails hero={hero} />}
+            {featured && line}
             {activity}
           </div>
         )}

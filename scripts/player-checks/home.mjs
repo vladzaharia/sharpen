@@ -8,6 +8,7 @@ import {
   homePayload,
   mockPlayer,
   PINNED_NOW,
+  person,
   playerUrl,
   settle,
   sharpeningPayload,
@@ -122,6 +123,57 @@ const noOverflow = async (page, label) =>
   );
 
 export default async function ({ browser, origin, output }) {
+  // A starter has no line mates. Only show the section when it has useful rows.
+  for (const width of widths) {
+    const { page, context } = await open(browser, origin, width);
+    const payload = homePayload("day", PINNED_NOW);
+    const { hero } = payload;
+    payload.stream = payload.stream.filter((item) => item.kind !== "ask");
+    hero.lineup = { slot: "G1", label: "G1", mates: [], goalie: person };
+    hero.counts.goalies.in = 1;
+    hero.game.spot = "You're the starting goalie";
+    hero.game.duties = [];
+    hero.game.dutyCount = null;
+    await page.route(
+      (url) => url.pathname === "/api/player",
+      (route) => route.fulfill({ json: { ...payload, csrf: "csrf", guildId } }),
+    );
+    const view = async (state) => {
+      await page.goto(playerUrl(origin));
+      await page.locator(".player-place").getByText(person.name).waitFor();
+      await settle(page);
+      await noOverflow(page, `goalie ${state} ${width}`);
+      await page.screenshot({
+        path: `${output}/home-goalie-${state}-${width}.png`,
+      });
+    };
+    await view("in");
+    const line = page.locator(".player-lineup");
+    assert.equal(
+      await line.count(),
+      0,
+      "no empty line for the starting goalie",
+    );
+    await page.getByText(hero.game.spot, { exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Activity" }).waitFor();
+
+    hero.game.duties = ["beer"];
+    await view("duty");
+    await line.getByRole("heading", { name: "Duties" }).waitFor();
+    await assertDuty(line, "beer", "beer");
+
+    hero.game.duties = [];
+    hero.game.mine.status = "out";
+    hero.game.spot = null;
+    hero.lineup = null;
+    hero.counts.goalies.in = 0;
+    await view("out");
+    assert.equal(await line.count(), 0);
+    assert.equal(await page.locator(".player-place .line-diagram").count(), 0);
+    await page.locator(".player-ice").getByText("No goalie").waitFor();
+    await context.close();
+  }
+
   // Every state at phone, tablet and desktop.
   const states = [
     ["far", {}],

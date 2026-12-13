@@ -467,6 +467,14 @@ it("keeps only the winning goalie informed through placement, publication, resta
     "result",
   );
   const vacancy = await rally(before.revision);
+  // A published slot remains on the captain’s copy until publication, but a
+  // withdrawn goalie must no longer appear as playing in Stride.
+  const homeFor = (who: Person) =>
+    workshop().player(actors[who], "home") as Promise<PlayerHome>;
+  expect((await homeFor("goalie")).hero?.lineup).toBeNull();
+  expect((await detail("goalie"))?.hero.lineup).toBeNull();
+  expect((await homeFor("center")).hero?.lineup?.goalie).toBeNull();
+  expect((await detail("center"))?.lineup?.goalies).toEqual([]);
   expect(vacancy.roster?.slots).toContainEqual(
     expect.objectContaining({
       slot: "G1",
@@ -555,6 +563,8 @@ it("keeps only the winning goalie informed through placement, publication, resta
     published.roster?.published?.slots,
   );
   expect((await detail(winner))?.game.spot).toBe(row.spot);
+  expect((await homeFor("center")).hero?.lineup?.goalie).toBeNull();
+  expect((await detail("center"))?.lineup?.goalies).toEqual([]);
   await roster("roster-update");
   const updated = await rally(placed.revision);
   expect(updated.roster?.staged).toBe(0);
@@ -562,6 +572,10 @@ it("keeps only the winning goalie informed through placement, publication, resta
     slot: "G1",
     personId: winner,
   });
+  expect((await homeFor("center")).hero?.lineup?.goalie?.personId).toBe(winner);
+  expect((await detail("center"))?.lineup?.goalies).toMatchObject([
+    { personId: winner },
+  ]);
   expect((await visit(winner)).game?.game.spot).toContain("starting goalie");
   vi.setSystemTime(start * 1000);
   const started = await visit(winner);
