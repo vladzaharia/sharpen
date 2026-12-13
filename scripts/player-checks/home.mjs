@@ -489,6 +489,13 @@ export default async function ({ browser, origin, output }) {
     await check("quiet-ice", 390, async (page) => {
       await page.getByRole("heading", { name: "Coming up" }).waitFor();
       await page.locator(".player-more-link").waitFor();
+      const trigger = page.getByRole("button", { name: /^Goalie · Drop-In/ });
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const sheet = page.getByRole("dialog", { name: "Drop-In" });
+      await sheet.getByRole("button", { name: "Remove pick" }).click();
+      await trigger.waitFor({ state: "detached" });
+      await page.locator("#app-content:focus").waitFor();
     });
     await check("day", 1440, async (page) => {
       await page.locator(".player-ice").waitFor();
@@ -640,14 +647,10 @@ export default async function ({ browser, origin, output }) {
       true,
       `${text} carries the bar`,
     );
-  for (const text of [
-    "Sharpen before puck drop?",
-    "Friday drop in",
-    "Last game",
-  ])
+  for (const text of ["Sharpen before puck drop?", "Drop-In", "Last game"])
     assert.equal(
       await page
-        .locator(".player-row", { hasText: text })
+        .locator(".player-row, .calendar-row", { hasText: text })
         .first()
         .evaluate((el) => el.matches(".player-row--rail")),
       false,
@@ -784,13 +787,37 @@ export default async function ({ browser, origin, output }) {
       ),
   );
   await clearToasts(page);
-  await page.getByRole("button", { name: "Going" }).click();
+  const drop = page.locator(".calendar-row", { hasText: "Drop-In" });
+  await drop.getByRole("button", { name: /^Goalie · Drop-In/ }).click();
+  const iceSheet = page.getByRole("dialog", { name: "Drop-In" });
+  assert.equal(
+    await iceSheet
+      .getByRole("button", { name: "Goalie" })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    await iceSheet
+      .getByRole("link", { name: /Rink site/ })
+      .getAttribute("href"),
+    "https://iceplex.example/drop",
+  );
   const picked = actionDone(page, (a) => a.action === "ice-pick");
-  await page.getByRole("button", { name: "Skater" }).click();
+  await iceSheet.getByRole("button", { name: "Skater" }).click();
   await picked;
   const ice = state.actions.find((a) => a.action === "ice-pick");
   assert.equal(ice.going, true);
   assert.equal(ice.as, "skater");
+  await drop.getByRole("button", { name: /^Skater · Drop-In/ }).waitFor();
+  await drop.getByRole("button", { name: /^Skater · Drop-In/ }).click();
+  const removed = actionDone(
+    page,
+    (action) => action.action === "ice-pick" && !action.going,
+  );
+  await iceSheet.getByRole("button", { name: "Remove pick" }).click();
+  await removed;
+  await drop.waitFor({ state: "detached" });
+  await page.locator(".player-more-link:focus").waitFor();
 
   await clearToasts(page);
   // Reserve opens the hollow modal and reserves nothing until it is submitted.
