@@ -191,6 +191,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           playwright: "true"
+          firefox: ${{ matrix.group == 'guides' }}
       - run: node scripts/build-client.mjs
       - name: Browser checks against the local preview
         run: |
@@ -205,6 +206,10 @@ jobs:
             sleep 1
           done
           node scripts/run-browser-checks.mjs "$BROWSER_GROUP"
+          if [ "$BROWSER_GROUP" = guides ]; then
+            SHARPEN_BROWSER=firefox SHARPEN_SCREENSHOTS="$SHARPEN_SCREENSHOTS/firefox" \
+              node scripts/sharpen-ui-browser-check.mjs
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
