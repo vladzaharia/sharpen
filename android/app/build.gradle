@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+def products = new Properties()
+rootProject.file('products.properties').withInputStream { products.load(it) }
+
 def buildNumber = providers.gradleProperty('versionCode').orElse('1').get().toInteger()
 def releaseName = providers.gradleProperty('versionName').orElse('1.0.0').get()
 if (buildNumber < 1 || buildNumber > 2100000000 || releaseName.length() > 64
@@ -25,6 +28,12 @@ android {
         targetSdk = 36
         versionCode = buildNumber
         versionName = releaseName
+        products.each { key, value ->
+            if (!(key ==~ /[A-Z_]+/ && value ==~ /[a-z0-9.\/-]+/)) {
+                throw new GradleException('Invalid product routing configuration')
+            }
+            buildConfigField 'String', key, '"' + value + '"'
+        }
         testInstrumentationRunner = 'here.sharpen.mobile.OfflineRunner'
     }
 
@@ -33,13 +42,13 @@ android {
         stride {
             dimension = 'product'
             applicationId = 'here.sharpen.stride'
-            manifestPlaceholders = [appHost: 'stride.sharpen.here']
+            manifestPlaceholders = [appHost: products.STRIDE_HOST]
             buildConfigField 'String', 'PRODUCT', '"stride"'
         }
         rally {
             dimension = 'product'
             applicationId = 'here.sharpen.rally'
-            manifestPlaceholders = [appHost: 'rally.sharpen.here']
+            manifestPlaceholders = [appHost: products.RALLY_HOST]
             buildConfigField 'String', 'PRODUCT', '"rally"'
         }
         direct {

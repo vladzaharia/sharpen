@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 
 /** Native counterpart of src/hosts.ts. Never accept a destination origin from a link. */
 final class Routes {
-    static final String AUTH = "auth.sharpen.here";
+    static final String AUTH = BuildConfig.AUTH_HOST;
     static final String CALLBACK = "/native/callback";
     static final String EXCHANGE = "/auth/native/exchange";
     static final String DISCORD = "/auth/discord";
@@ -28,12 +28,17 @@ final class Routes {
 
     Routes(String product) {
         this.product = product;
-        this.host = product + ".sharpen.here";
-        this.root = switch (product) {
-            case "stride" -> "/apps/player";
-            case "rally" -> "/apps/gameday";
+        switch (product) {
+            case "stride" -> {
+                host = BuildConfig.STRIDE_HOST;
+                root = BuildConfig.STRIDE_ROOT;
+            }
+            case "rally" -> {
+                host = BuildConfig.RALLY_HOST;
+                root = BuildConfig.RALLY_ROOT;
+            }
             default -> throw new IllegalArgumentException("Unknown app");
-        };
+        }
         this.pages = Pattern.compile(root + "(?:/[A-Za-z0-9_-]{1,100}){0,3}");
         this.home = publicUrl(host, "/");
     }

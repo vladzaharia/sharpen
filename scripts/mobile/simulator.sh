@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-node ios/scripts/products.mjs
+node scripts/mobile/products.mjs
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
   dir="$(mktemp -d "$RUNNER_TEMP/xcodegen.XXXXXX")"
   curl --fail --silent --show-error --location 'https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip' -o "$dir/xcodegen.zip"
@@ -10,7 +10,7 @@ if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
 fi
 xcodegen --version | grep -F '2.49.1'
 (cd ios && xcodegen generate)
-git diff --exit-code -- ios/
+git diff --exit-code -- ios/ android/products.properties
 test -z "$(git ls-files --other --exclude-standard ios)"
 udid="$(xcrun simctl list devices available -j | python3 -c '
 import json,sys
