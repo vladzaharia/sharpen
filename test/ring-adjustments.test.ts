@@ -79,6 +79,7 @@ describe("remaining ring life", () => {
         requestId: crypto.randomUUID(),
         hollow,
         generation: 1,
+        equipmentEpoch: (await peer.equipmentDescriptor(admin, other)).epoch,
       });
       await evictDurableObject(workshop());
       for (const request of [
@@ -161,6 +162,66 @@ describe("remaining ring life", () => {
       "error",
     );
     expect(await audit()).toHaveLength(1);
+  });
+
+  it("rejects old replacement forms and confirmations after switching pools and switching back", async () => {
+    const here = workshop();
+    const keeperId = nextId();
+    const keeper = namespace().getByName(keeperId);
+    const original = await here.equipmentDescriptor(admin, guildId);
+    await keeper.connectEquipment(admin, keeperId, original);
+    const other = nextId();
+    const away = await namespace()
+      .getByName(other)
+      .equipmentDescriptor(admin, other);
+    const replace = (equipmentEpoch: unknown) => ({
+      requestId: crypto.randomUUID(),
+      action: "replace-ring",
+      hollow,
+      generation: 1,
+      equipmentEpoch,
+    });
+    const click = async (id: string) => JSON.stringify(await control(id));
+    const button = `hollows:replace:${hollow}:1`;
+    const confirm = `hollows:replace-confirm:${hollow}:1`;
+    expect(await click(button)).toContain(confirm);
+    for (const target of [
+      away,
+      await keeper.equipmentDescriptor(admin, keeperId),
+    ]) {
+      await here.connectEquipment(admin, guildId, target);
+      await evictDurableObject(here);
+      for (const epoch of [original.epoch, undefined, null, true]) {
+        const request = replace(epoch);
+        const result = await here.submit(admin, guildId, request);
+        expect(result).toMatchObject({
+          error: expect.stringMatching(/equipment.*refresh/i),
+        });
+        expect(await here.submit(admin, guildId, request)).toEqual(result);
+      }
+      expect(await click(button)).toContain("equipment");
+      expect(await click(confirm)).toContain("equipment");
+      expect(await ring()).toMatchObject({ generation: 1, cycles_used: 0 });
+      expect(await ring(target.guildId)).toEqual(await ring());
+      expect((await here.dashboard(admin, guildId)).ringHistory).toEqual([]);
+    }
+    const { epoch, id } = await here.equipmentDescriptor(admin, guildId);
+    expect(id).toBe(original.id);
+    const fresh = replace(epoch);
+    await here.mutate(admin, guildId, fresh);
+    await evictDurableObject(here);
+    await here.mutate(admin, guildId, fresh);
+    expect(await ring()).toMatchObject({ generation: 2 });
+    const current = `hollows:replace:${hollow}:2:e${epoch}`;
+    const yes = `hollows:replace-confirm:${hollow}:2:e${epoch}`;
+    expect(await click(`hollows:ring:${hollow}`)).toContain(current);
+    expect(await click(current)).toContain(yes);
+    await control(yes);
+    expect(await click(yes)).toContain("replaced");
+    expect(await ring()).toMatchObject({ generation: 3, cycles_used: 0 });
+    expect(await ring(keeperId)).toEqual(await ring());
+    expect(await ring(other)).toMatchObject({ generation: 1, cycles_used: 0 });
+    expect((await here.dashboard(admin, guildId)).ringHistory).toHaveLength(2);
   });
 
   it("replays a committed adjustment after lost acknowledgement without resetting later usage", async () => {

@@ -81,6 +81,7 @@ describe("shared and separate equipment", () => {
     const original = await second.equipmentDescriptor(admin, secondId);
     const shared = await workshop().equipmentDescriptor(admin, guildId);
     await second.connectEquipment(admin, secondId, shared);
+    const { epoch } = await second.equipmentDescriptor(admin, secondId);
     await Promise.all([
       workshop().mutate(
         admin,
@@ -90,7 +91,11 @@ describe("shared and separate equipment", () => {
       second.mutate(
         admin,
         secondId,
-        change("usage", { hollow: "radius-1_2", uses: 2 }),
+        change("usage", {
+          hollow: "radius-1_2",
+          uses: 2,
+          equipmentEpoch: epoch,
+        }),
       ),
     ]);
     const first = await workshop().dashboard(admin);
@@ -437,7 +442,11 @@ describe("shared and separate equipment", () => {
         }),
       );
     });
-    const replace = change("replace-ring", { hollow, generation: 1 });
+    const replace = change("replace-ring", {
+      hollow,
+      generation: 1,
+      equipmentEpoch: (await stub.equipmentDescriptor(admin, guildId)).epoch,
+    });
     expect(await stub.mutate(admin, guildId, replace)).toMatchObject({
       saved: true,
     });
@@ -493,7 +502,12 @@ describe("shared and separate equipment", () => {
     await second.mutate(
       admin,
       secondId,
-      change("replace-ring", { hollow: "radius-1_2", generation: 1 }),
+      change("replace-ring", {
+        hollow: "radius-1_2",
+        generation: 1,
+        equipmentEpoch: (await second.equipmentDescriptor(admin, secondId))
+          .epoch,
+      }),
     );
     await runDurableObjectAlarm(pool(shared.id));
     const snapshot = await second.dashboard(admin, secondId);

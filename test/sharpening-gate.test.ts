@@ -240,6 +240,7 @@ describe("Sharpening off", () => {
     await second.mutate(admin, secondId, {
       requestId: crypto.randomUUID(),
       action: "usage",
+      equipmentEpoch: (await second.equipmentDescriptor(admin, secondId)).epoch,
       hollow: "radius-1_2",
       uses: 2,
     });
