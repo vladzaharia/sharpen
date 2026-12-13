@@ -4,6 +4,7 @@ import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { type Article, groups, hasRootBookmark, type Sources } from "./catalog";
 import { previews as actions } from "./groups/actions-previews";
 import { previews as display } from "./groups/display-previews";
+import { previews as fields } from "./groups/fields-previews";
 import { previews as hockey } from "./groups/hockey-previews";
 import { previews as inputs } from "./groups/inputs-previews";
 import { previews as navigation } from "./groups/navigation-previews";
@@ -26,6 +27,7 @@ const galleries = {
   setup,
   inputs,
   actions,
+  fields,
   navigation,
   overlays,
   display,
