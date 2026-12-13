@@ -502,6 +502,12 @@ function WorkSurface({
         const actions = {
           onScan: () => start("camera"),
           onFind: () => start("people"),
+          onImage: () => start("image"),
+          onCode: () => start("code"),
+          onSwitch: () => {
+            refresh();
+            setSessions(true);
+          },
           reviewing: view === "review",
           scanning: view !== "work",
         };

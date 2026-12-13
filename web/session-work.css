@@ -871,3 +871,84 @@
     }
   }
 }
+
+@layer features {
+  .work-sheet .scan-title {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    gap: var(--space-sm);
+    outline-offset: 4px;
+  }
+  .work-sheet .scan-title .work-player {
+    flex: 1;
+    gap: var(--space-sm);
+  }
+  .work-sheet .scan-title .work-player > div {
+    flex-basis: 6.5rem;
+  }
+  .work-sheet .scan-title .work-player strong {
+    font-size: clamp(1.25rem, 5.5dvw, 1.5rem);
+    line-height: 1.12;
+  }
+  .work-sheet .scan-title .work-player .muted {
+    padding-block-start: 3px;
+  }
+  .work-pane__heading {
+    gap: var(--space-sm);
+  }
+  .work-form .pass-input {
+    gap: 6px;
+    background: transparent;
+  }
+  .work-controls:has(.scan-ring[data-compact]) > .field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+  .scan-ring[data-compact] img {
+    inline-size: max(36px, 2.25rem);
+  }
+  .scan-ring[data-compact] > span,
+  .work-facts__actual {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px var(--space-sm);
+    min-inline-size: 0;
+  }
+  .work-form .scan-ring[data-compact] strong {
+    font-size: 1.625rem;
+  }
+  .work-facts__actual {
+    justify-content: end;
+  }
+  .work-controls .work-usage > :first-child {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .work-hollows[open] > .stack {
+    margin-block-start: var(--space-sm);
+  }
+  @container layer-screen (width < 18rem) {
+    .work-sheet .layer-heading {
+      align-items: start;
+    }
+    .work-sheet .scan-title:has(.work-player) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+    }
+    .work-sheet .scan-title .work-player {
+      display: contents;
+    }
+    .work-sheet .scan-title .jersey-disc {
+      --plate: min(3rem, 60px);
+      grid-area: 1 / 1;
+    }
+    .work-sheet .scan-title .icon-button {
+      grid-area: 1 / 2;
+    }
+    .work-sheet .scan-title .work-player > div {
+      grid-area: 2 / 1 / auto / -1;
+    }
+  }
+}

@@ -16,8 +16,10 @@ import {
   HOLLOW_CHANGE_PASSES,
   WALK_IN,
 } from "../src/copy";
+import { clock } from "../src/core/game-clock";
 import { hollowLabel, playerHollow } from "../src/hollows";
 import type { Profile } from "../src/profiles";
+import { reservationArrival } from "../src/session-state";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { bookedWork, bookingOutcome } from "../src/sharpening/work";
 import { JerseyDisc } from "./brand";
@@ -30,6 +32,7 @@ import {
 import { ListRow, RowList } from "./list";
 import { ScanFooter } from "./scan-result";
 import { type ServerClock, serverNowMs } from "./server-clock";
+import { sessionZone } from "./session-clock";
 import {
   HollowConfirmation,
   WorkChoice,
@@ -51,6 +54,7 @@ import {
   IconButton,
   Notice,
   Pending,
+  StatusBadge,
   toast,
   when,
 } from "./ui";
@@ -290,6 +294,8 @@ type WorkMode = "receipt" | "edit" | "correct";
 type SessionEditor = {
   inline: boolean;
   qualifier?: string;
+  filtered?: boolean;
+  arrival?: number;
   next?: () => void;
   close: () => void;
   error?: Error | null;
@@ -363,12 +369,16 @@ export function SharpenForm({
   layout,
   session,
   onNext,
+  detail,
+  onDone,
   receipt,
   mode,
   onMode,
 }: {
   context: ProfileContext;
   scanTarget?: WorkTarget;
+  onDone?: () => void;
+  detail?: string;
   receipt?: Receipt;
   mode?: WorkMode;
   onMode?: (mode: WorkMode) => void;
@@ -593,18 +603,21 @@ export function SharpenForm({
       >
         {session.next ? (
           <>
-            Next player <ArrowRight size={18} aria-hidden />
+            {session.filtered ? "Next in results" : "Next player"}{" "}
+            <ArrowRight size={18} aria-hidden />
           </>
         ) : (
           "Done"
         )}
       </Button>
+    ) : onNext ? (
+      <Button variant="primary" onClick={onNext}>
+        <ScanLine size={18} aria-hidden /> Scan next
+      </Button>
     ) : (
-      onNext && (
-        <Button variant="primary" onClick={onNext}>
-          <ScanLine size={18} aria-hidden /> Scan next
-        </Button>
-      )
+      <Button variant="primary" onClick={onDone}>
+        Done
+      </Button>
     )
   ) : reversing ? (
     notSharpened
@@ -705,7 +718,7 @@ export function SharpenForm({
         </div>
       )}
       <fieldset disabled={locked} className="stack">
-        {session && booking && !reversing ? (
+        {scan && booking && !reversing && (
           <dl className="work-hollow-pair">
             <div>
               <dt>Booked</dt>
@@ -718,30 +731,27 @@ export function SharpenForm({
               </dd>
             </div>
           </dl>
-        ) : (
-          scan &&
-          booking && (
-            <div className="work-context">
-              <strong>{booking.description}</strong>
-              <span>{when(booking.starts_at, context.timeZone)}</span>
-            </div>
-          )
         )}
         {latest ? (
           <>
+            <div className="work-context" role="status">
+              <StatusBadge status={latest.outcome} />
+              <span>{`Already recorded at ${recordedAt}`}</span>
+            </div>
             <WorkFacts {...latest} />
-            <span className="muted">
-              {latest.outcome === "not-sharpened"
-                ? `Not sharpened at ${recordedAt}`
-                : `Already recorded at ${recordedAt}`}
-            </span>
             {target.kind === "adhoc" && (
               <Button onClick={() => onMode?.("edit")}>Sharpen again</Button>
             )}
             {!session && correct}
           </>
         ) : reversing ? (
-          <WorkFacts usage={0} />
+          <>
+            <WorkFacts {...receipt} usage={receipt?.usage ?? null} />
+            <div className="work-context">
+              <strong>After correction</strong>
+              <span>0 cycles</span>
+            </div>
+          </>
         ) : (
           <>
             {!scan && (
@@ -758,7 +768,7 @@ export function SharpenForm({
             )}
             {(!booking || !scan) && playerHollows}
             <WorkControls
-              identify={Boolean(onNext)}
+              identify={session ? "compact" : scan}
               ring={conflict ? undefined : latestRing}
               ready={canComplete || !scan}
               catalog={hollows}
@@ -781,8 +791,12 @@ export function SharpenForm({
                 write.reset();
               }}
             />
-            {needsPasses && !validPasses && passes < minimumPasses && (
-              <Notice tone="warning">{HOLLOW_CHANGE_NEEDS}</Notice>
+            {canComplete && !validPasses && (
+              <Notice tone="warning">
+                {needsPasses && passes < minimumPasses
+                  ? HOLLOW_CHANGE_NEEDS
+                  : `Enter ${minimumPasses}–20 passes per blade.`}
+              </Notice>
             )}
           </>
         )}
@@ -812,7 +826,7 @@ export function SharpenForm({
       {confirming && !conflict && (
         <HollowConfirmation
           {...player}
-          detail={session?.qualifier}
+          detail={detail ?? session?.qualifier}
           booked={booking?.hollow_id}
           actual={hollow}
           passes={passes}
@@ -881,19 +895,29 @@ export function PlayerWorkSheet({
           (r) => r.session_id === target.id && !r.cancelled,
         )
       : undefined;
-  const detail = session
-    ? [profile.team_name, session.qualifier].filter(Boolean).join(" · ")
-    : mode === "receipt"
-      ? receipt?.description
-      : booking?.hollow_id
-        ? `${hollowLabel(booking.hollow_id)} booked`
-        : target.kind === "adhoc"
-          ? WALK_IN
-          : eventName;
+  const zone = context.timeZone ?? DEFAULT_SETTINGS.timeZone;
+  const arrival =
+    booking &&
+    (session?.arrival ??
+      reservationArrival(
+        booking.session_starts_at ?? booking.starts_at,
+        booking,
+      ));
+  const detail = [
+    booking && arrival !== undefined
+      ? `Slot ${booking.slot + 1} · ${clock(arrival, zone)} ${sessionZone(arrival, zone)}`
+      : `${WALK_IN} · ${target.kind === "adhoc" ? "No session" : (eventName ?? receipt?.description ?? "Session")}`,
+    !session && booking && booking.description,
+    profile.team_name,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <SharpenForm
       context={context}
       scanTarget={target}
+      detail={detail}
+      onDone={onClose}
       mode={mode}
       receipt={receipt}
       onMode={setMode}
@@ -933,8 +957,7 @@ export function PlayerWorkSheet({
               name={name}
               number={profile.person.number}
               detail={detail}
-              prominent={Boolean(session)}
-              outcome={mode === "receipt" ? receipt?.outcome : undefined}
+              prominent
             />
           }
           footer={

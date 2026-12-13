@@ -33,7 +33,6 @@ import {
   type ProfileContext,
   type Server,
 } from "../../client";
-import { orderedReservations } from "../../event-reservations";
 import { PlayerPicker, PlayerWorkSheet } from "../../player";
 import { grindPaths } from "../../routes";
 import { labelFailure, ScanResult } from "../../scan-result";
@@ -51,6 +50,7 @@ import {
 import { SignIn, scopedSearch } from "../../workspace";
 import { AppPage, AppShell } from "../shell";
 import { type CameraFault, decodeQr, useCamera } from "./camera";
+import { orderedReservations } from "./roster";
 
 type ScannerView =
   | { kind: "work" | "options" | "people" | "code" | "idle" | "loading" }

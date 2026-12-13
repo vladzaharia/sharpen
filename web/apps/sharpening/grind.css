@@ -91,3 +91,239 @@
     }
   }
 }
+
+@layer features {
+  .grind-bench {
+    background: var(--surface);
+    border-block-end: 1px solid var(--line);
+  }
+  .grind-bench .sport-session {
+    padding-block: clamp(18px, 2.2dvw, 24px);
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .grind-bench .session-title {
+    display: contents;
+  }
+  .grind-bench .sport-session__actions {
+    grid-area: 1 / 2 / 3;
+    justify-content: end;
+  }
+  .grind-bench .session-when {
+    grid-area: 2 / 1;
+  }
+  :where(.grind-bench) .session-when > span {
+    flex: 1;
+  }
+  .grind-time {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    font-size: var(--text-sm);
+    line-height: 1.35;
+  }
+  .grind-time > :first-child {
+    color: var(--ink);
+  }
+  .grind-time > span + span {
+    padding-inline-start: 16px;
+    border-inline-start: 1px solid var(--line);
+  }
+  .grind-bench .grind-meter {
+    display: none;
+  }
+  @media (width >= 46rem) {
+    .grind-code-option {
+      display: none;
+    }
+  }
+  @media (width < 64rem) {
+    .grind-bench .sport-session {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
+    .grind-bench .sport-session__actions {
+      grid-area: 3 / 1;
+      margin-block-start: 4px;
+    }
+    .grind-bench .grind-meter {
+      display: inline-flex;
+      margin-inline-end: auto;
+      gap: 6px;
+      color: var(--accent-ink);
+      font-size: var(--text-sm);
+      padding-inline: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .grind-bench .grind-meter > span {
+      color: var(--ink);
+    }
+  }
+  @media (width < 46rem) {
+    .grind-bench .grind-code,
+    .grind-bench .grind-slot {
+      display: none;
+    }
+    .grind-bench .grind-time {
+      justify-content: space-between;
+      flex: 1;
+      gap: 6px 12px;
+    }
+    .grind-time > span + span {
+      padding: 0;
+      border: 0;
+    }
+    .grind-bench .sport-session__actions > .button {
+      padding-inline: 10px;
+    }
+    .grind-bench .sport-session__actions > .grind-meter {
+      padding-inline: 0;
+    }
+  }
+  @media (width < 23rem) {
+    .grind-bench .grind-meter > span {
+      display: none;
+    }
+    .grind-bench .sport-session__actions > .button--primary {
+      flex: 1 1 auto;
+    }
+  }
+  @media (width < 18rem) {
+    .grind-bench .sport-session__actions > .grind-meter {
+      flex-basis: 100%;
+      justify-content: start;
+    }
+    .grind-bench .grind-meter > span {
+      display: inline;
+    }
+    .grind-bench .sport-session__actions > .button--primary {
+      flex-basis: 5rem;
+    }
+  }
+  @media (height < 38rem) {
+    .grind-bench .sport-session {
+      padding-block: 12px;
+      gap: 8px;
+    }
+    .grind-bench .sport-session__actions {
+      margin-block-start: 0;
+    }
+    .app[data-app="sharpening"] .app-page > .session-work {
+      padding-block-start: 12px;
+    }
+  }
+  @media (orientation: landscape) and (height < 28rem) and (width >= 36rem) {
+    .grind-bench .sport-session {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .grind-bench .sport-session__actions {
+      grid-area: 1 / 2 / 3;
+      max-inline-size: 20rem;
+    }
+    .grind-bench .grind-meter > span,
+    .grind-bench .grind-slot,
+    .grind-bench .grind-code {
+      display: none;
+    }
+    .grind-code-option {
+      display: flex;
+    }
+  }
+  .grind-progress {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--label-weight);
+    font-variant-numeric: tabular-nums;
+  }
+  .grind-progress .nr-capacity__ticks {
+    flex-wrap: nowrap;
+    max-inline-size: min(30vw, 7rem);
+  }
+  .grind-progress .nr-capacity__ticks i.on {
+    background: var(--primary);
+  }
+  .grind-next-row .list-row__name {
+    font:
+      var(--display-weight) clamp(1.125rem, 5.2cqi, 1.875rem) / 1.12
+      var(--font-display);
+    font-stretch: var(--display-width);
+    letter-spacing: var(--display-tracking);
+  }
+  .roster-skates .list-rows .grind-next-row {
+    background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+    min-block-size: max(76px, var(--control-height));
+    padding-block: 10px;
+  }
+  .roster-skates .grind-next-row .jersey-disc:not(.jersey-disc--blank) {
+    color: var(--primary-ink);
+    background: var(--primary);
+    border: 1px solid var(--primary-edge);
+  }
+  .roster-skates .grind-next-row .list-row__badge {
+    flex-direction: column;
+    align-items: end;
+    gap: 4px;
+  }
+  .grind-next-row .nr-seg {
+    --reading: clamp(1.5625rem, 7.6cqi, 2.375rem);
+  }
+  @container list-rows (21rem <= width <= 34rem) {
+    .roster-skates .list-rows .grind-next-row {
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      column-gap: 10px;
+    }
+    .roster-skates .grind-next-row .list-row__badge {
+      grid-area: 1 / 3 / 3;
+      margin-block-start: 0;
+    }
+    .roster-skates .grind-next-row .list-row__text {
+      grid-row: 1 / 3;
+    }
+  }
+  @container list-rows (width < 21rem) {
+    .grind-next-row .nr-seg {
+      --reading: 1.5rem;
+    }
+    .roster-skates .grind-next-row .list-row__badge {
+      align-items: start;
+    }
+    .roster-skates .grind-next-row .list-row__action,
+    .roster-skates .grind-next-row .list-row__lead {
+      grid-row: 1;
+    }
+  }
+  .app[data-app="sharpening"] .ring-usage__group h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    overflow-wrap: anywhere;
+  }
+  .app[data-app="sharpening"] .ring-usage__group dl div {
+    min-block-size: 36px;
+    font-size: var(--text-sm);
+  }
+  .app[data-app="sharpening"] .ring-usage__group:has(img) dl {
+    padding-inline-start: 42px;
+  }
+  .app[data-app="sharpening"] .ring-usage footer .button {
+    margin-inline-end: 0;
+  }
+  @container session-work (width < 24rem) {
+    .grind-progress {
+      font-size: var(--text-xs);
+    }
+    .app[data-app="sharpening"] .ring-usage__group:has(img) dl {
+      padding-inline-start: 0;
+    }
+  }
+  @media (forced-colors: active) {
+    .grind-progress .nr-capacity__ticks i.on {
+      background: Highlight;
+    }
+  }
+}
