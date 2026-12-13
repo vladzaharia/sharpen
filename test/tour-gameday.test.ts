@@ -120,7 +120,14 @@ describe("the Game Day Captain tour", () => {
     const read = (who: typeof captain) =>
       workshop().tours(who, undefined, view);
     const expected = [TOUR, ...RALLY_TOURS.map(({ id }) => id)].sort();
-    expect(expected).toContain("rallyReplies");
+    expect(expected).toEqual([
+      "gameday-captain",
+      "rallyGoalie",
+      "rallyLine",
+      "rallyReplies",
+      "rallyRoll",
+      "rallyScore",
+    ]);
     for (const actor of [captain, alternate]) {
       const offer = await read(actor);
       expect([...offer.available].sort(), actor.name).toEqual(expected);
