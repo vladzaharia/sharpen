@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { examples as display } from "./groups/display.ts";
+import { examples as fields } from "./groups/fields.ts";
 import { examples as hockey } from "./groups/hockey.ts";
 import { examples as inputs } from "./groups/inputs.ts";
 import { examples as navigation } from "./groups/navigation.ts";
@@ -41,6 +42,7 @@ export const hasRootBookmark = ({ id }: Example) => original.has(id);
 
 export const groups = [
   { key: "inputs", title: "Actions and inputs", examples: inputs },
+  { key: "fields", title: "Specialized fields", examples: fields },
   { key: "navigation", title: "Navigation and overlays", examples: navigation },
   { key: "display", title: "Layout and feedback", examples: display },
   { key: "hockey", title: "Hockey", examples: hockey },

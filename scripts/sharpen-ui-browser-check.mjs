@@ -7,12 +7,13 @@ import { articlePath, resources } from "../packages/ui/llms.mjs";
 import { publicUrl } from "../src/hosts.ts";
 import { articles, names } from "../web/docs/development/catalog.ts";
 import { check as display } from "./sharpen-ui/display.mjs";
+import { check as fields } from "./sharpen-ui/fields.mjs";
 import { check as hockey } from "./sharpen-ui/hockey.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
 import { check as navigation } from "./sharpen-ui/navigation.mjs";
 import { button, checkLayout, focused } from "./sharpen-ui/shared.mjs";
 
-const checks = { inputs, display, navigation, hockey };
+const checks = { inputs, fields, navigation, display, hockey };
 const requested = new Set(process.argv.slice(2));
 for (const key of requested)
   assert(

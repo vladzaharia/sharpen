@@ -3,6 +3,7 @@ import { ChevronRight, Download, Search } from "lucide-react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { type Article, groups, hasRootBookmark, type Sources } from "./catalog";
 import { previews as display } from "./groups/display-previews";
+import { previews as fields } from "./groups/fields-previews";
 import { previews as hockey } from "./groups/hockey-previews";
 import { previews as inputs } from "./groups/inputs-previews";
 import { previews as navigation } from "./groups/navigation-previews";
@@ -19,7 +20,7 @@ type DirectoryLinks = Record<
   { name: string; path: string }[]
 >;
 
-const galleries = { setup, inputs, navigation, display, hockey };
+const galleries = { setup, inputs, fields, navigation, display, hockey };
 export const publicNames = Object.keys(ui);
 
 function Directory({
