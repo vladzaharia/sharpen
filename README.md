@@ -40,7 +40,15 @@ In Grind, select the session and choose a reservation or **Scan label**. For an 
 
 ## Scheduling
 
-In Front Office, open **Sessions** to schedule one session, repeat it or import dates. In Discord, `/sharpen` opens the private scheduling form. Pick the announcement channel when opening the form. Set how many days before the session to post. Zero posts immediately.
+In Front Office, open **Sessions** to schedule one session, repeat it or import dates. Choose **Repeat** for a daily, weekly, monthly or yearly series. Set **Ends** to a date, a session count or **Never**.
+
+In Discord, `/sharpen` opens the private scheduling form. Use `/sharpen channel:#ice-time` to preselect a channel. You can also enter the details in one command. This example opens five slots and posts the announcement three days before the session.
+
+```text
+/sharpen date:2027-01-08 time:18:00 description:Friday game slots:5 post_days_before:3
+```
+
+With the full command, leaving out `post_days_before` or setting it to zero posts immediately.
 
 Administrators set the server’s time zone in **Settings** under **Time**. It starts at America/Los_Angeles. Existing series keep their original zone. A repeat skips dates that don’t exist and local times that occur twice or never occur.
 
