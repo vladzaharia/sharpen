@@ -1,127 +1,109 @@
 <!--
 title: Set up your server
-description: Add Sharpen to your Discord server, sign in and walk the setup pages.
+description: Add Sharpen to Discord, choose what your club uses and finish setup in Front Office.
 group: start
 order: 0
 scene: locker
 -->
-<p>You need <strong>Manage Server</strong> in the Discord server you add Sharpen to. That is Discord's rule for adding any bot. Setup takes a few minutes and you can skip any page except Modules and Final steps, then come back later.</p>
-
 <h2>Add Sharpen to your server</h2>
+<p>Use a Discord account with <strong>Manage Server</strong> or <strong>Administrator</strong>. Create any new roles and channels in Discord first. Setup lists the ones that already exist.</p>
 <ol class="steps">
-<li><h3>Open the install link</h3><p>Use <strong>Add to Discord</strong> at the top of this page.</p></li>
-<li><h3>Pick your server</h3><p>Discord lists the permissions Sharpen asks for. Choose your server and authorize.</p></li>
+<li><h3>Choose <a href="{{install}}">Add to Discord</a></h3><p>Select your club’s server in Discord.</p></li>
+<li><h3>Review the permissions</h3><p>Authorize Sharpen to post game cards, pin the booking panel and open private threads for Captains.</p></li>
 </ol>
-<p>Sharpen asks for six permissions: View Channels, Send Messages, Embed Links, Pin Messages, Create Private Threads and Send Messages in Threads. They cover the game posts, the pinned booking panel and the private Captains thread for each team.</p>
-<div class="note"><p>Sharpen never creates roles or channels. You pick the ones you already have, so make any new role or channel in Discord first.</p></div>
+<p>The six permissions are View Channels, Send Messages, Embed Links, Pin Messages, Create Private Threads and Send Messages in Threads.</p>
 
 <h2>Sign in</h2>
-<p><a href="{{signin}}">Sign in</a> and choose <strong>Continue with Discord</strong>. Your roles in the server decide what you can open. Only who you are is shared.</p>
+<p><a href="{{signin}}">Sign in</a> with <strong>Continue with Discord</strong>. If you opened Front Office directly, the heading names it. Otherwise, choose your server and <strong>Front Office</strong> in <a href="/docs/start/apps#sign-in">My apps</a>.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/start-sign-in-desktop.webp" alt="The sign-in page with a Continue with Discord button"></figure>
-<figure class="shot phone"><img src="/docs/img/start-sign-in-phone.webp" alt="The sign-in page on a phone with a Continue with Discord button"></figure>
+<figure class="shot"><img src="/docs/img/start-sign-in-desktop.webp" alt="Sign in to Front Office shows the club records mark on a jersey and Continue with Discord beside it."></figure>
+<figure class="shot phone"><img src="/docs/img/start-sign-in-phone.webp" alt="On a phone, Continue with Discord sits below Sign in to Front Office."></figure>
 </div>
-<p>After you sign in, choose Front Office if asked. A server that has not finished setup opens the setup pages first. If your account has no Sharpen server yet, the dashboard shows <strong>No Sharpen servers</strong> and an <strong>Add Sharpen</strong> button.</p>
-<div class="warn"><p>Some setup fields can only be saved by an administrator, meaning someone with the Discord Administrator or Manage Server permission. A manager who tries gets "Only an administrator can change this." That covers every field on Basics, Sharpening and Ice times, and the League select on Teams. See <a href="/docs/start/roles">Who does what</a>.</p></div>
+<p>If Front Office shows <strong>No Sharpen servers</strong>, check the account and choose <strong>Add Sharpen</strong> if available. Already added it? Choose <strong>Retry</strong>. If My apps can’t find the club, <a href="/docs/start/apps#if-you-cant-get-in">check your server access</a>.</p>
 
-<h2>Walk the setup pages</h2>
-<p>A bar across the top shows where you are. Each page has <strong>Continue</strong>, and every page after <strong>Modules</strong> has <strong>Back</strong>. The pages between Modules and the last also have <strong>Skip</strong>. The last page has <strong>Set up</strong>. If you reload, setup resumes at the first page with something left to do.</p>
+<h2 id="walk-the-setup-pages">Choose what to set up</h2>
+<p>Front Office opens setup for a new server. Choose <strong>Continue</strong> to save each page or <strong>Back</strong> to review it. Between Modules and Final steps, <strong>Skip</strong> leaves a page for later. Reloading takes you to the first unfinished page.</p>
+<div class="note"><p>Managers can help with team roles, channels and league choices. An administrator must change modules, Basics, league sync scope, Sharpening and Ice times. See <a href="/docs/start/roles">Who does what</a>.</p></div>
 
 <h3>Modules</h3>
-<p>One checkbox for each part of Sharpen: <strong>Teams</strong>, <strong>Sharpening</strong> and <strong>Ice times</strong>. All three start ticked. Untick what your group will not use; its setup page then disappears. You can change this later in Settings.</p>
+<p>All three start selected. Keep <strong>Teams</strong> for rosters and games, <strong>Sharpening</strong> for skate work and <strong>Ice times</strong> for public skates. Clear any you won’t use. Its setup page disappears.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/start-setup-modules-desktop.webp" alt="The Modules setup page with Teams, Sharpening and Ice times ticked and a Continue button"></figure>
-<figure class="shot phone"><img src="/docs/img/start-setup-modules-phone.webp" alt="The Modules setup page on a phone"></figure>
+<figure class="shot"><img src="/docs/img/start-setup-modules-desktop.webp" alt="The setup list starts at Modules. Teams, Sharpening and Ice times are checked above Continue."></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-modules-phone.webp" alt="All three modules are selected. Continue opens Basics."></figure>
 </div>
 
 <h3>Basics</h3>
 <dl class="defs">
-<div><dt>Time zone</dt><dd>Times in Sharpen are shown in this zone. The default is America/Los_Angeles. Pick your rink's zone.</dd></div>
-<div><dt>Managers</dt><dd>Up to five roles. Anyone holding one can change settings and teams.</dd></div>
-<div><dt>Announcements</dt><dd>The channel for posts that have no channel of their own.</dd></div>
+<div><dt>Time zone</dt><dd>Choose your rink’s zone. The default is Los Angeles, Pacific Time.</dd></div>
+<div><dt>Managers</dt><dd>Choose up to five Discord roles. Holders can manage teams and some settings in Front Office.</dd></div>
+<div><dt>Announcements</dt><dd>Choose a channel for posts that have no channel of their own.</dd></div>
 </dl>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/start-setup-basics-desktop.webp" alt="The Basics setup page with Time zone, Managers and Announcements, and Back, Skip and Continue"></figure>
-<figure class="shot phone"><img src="/docs/img/start-setup-basics-phone.webp" alt="The Basics setup page on a phone"></figure>
+<figure class="shot"><img src="/docs/img/start-setup-basics-desktop.webp" alt="Basics uses Pacific Time, the Managers role and the rink-alerts channel."></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-basics-phone.webp" alt="Time zone, Managers and Announcements are set. Continue, Skip and Back follow the fields."></figure>
 </div>
-<p>If the server has no role or no channel Sharpen can post in, the page says so: "No roles yet. Make one in Discord's server settings." or "No channel Sharpen can post in. Add Sharpen to one in Discord."</p>
+<p>If there are no roles to choose from, create one in Discord’s server settings. If there’s no channel Sharpen can post in, give it access in Discord.</p>
 
-<h3>Teams</h3>
-<p>Shown while Teams is on. It has four groups: Roles, Teams, Channels and League.</p>
+<h2 id="teams">Set up teams</h2>
+<ol class="steps">
+<li><h3>Choose who leads</h3><p>For <strong>Captains</strong> and <strong>Alternates</strong>, choose different Discord roles or leave <strong>Set per player</strong>. A server-wide rank applies where the person also holds the team role.</p></li>
+<li><h3>Open the team list</h3><p>Choose <strong>Add teams</strong> or <strong>Open teams</strong>. A new tab opens. Link each team’s Discord role to use it for membership and mentions. Return to setup when done.</p></li>
+<li><h3>Choose the channels</h3><p><strong>Captains</strong> gets a private thread per team. <strong>Game posts</strong> receives cards for teams without a channel. <strong>League alerts</strong> gets season and schedule problems.</p></li>
+</ol>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/start-setup-teams-desktop.webp" alt="Two teams have roles. The Teams page lists channels, the server default league and Edit beside each team."></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-teams-phone.webp" alt="Captains uses a Discord role and Alternates is set per player. Open teams sits next to 2 of 2 with a role."></figure>
+</div>
+<p>Players added by hand or linked to a current league roster can also <a href="/docs/start/roles#who-can-answer-for-a-team">belong to a team</a>.</p>
+
+<h3>Choose a league</h3>
+<ol class="steps">
+<li><h3>Set the default</h3><p>Beside <strong>Server default</strong>, choose <strong>Change</strong>. Pick a league or <strong>None</strong> and choose <strong>Save</strong>.</p></li>
+<li><h3>Check each team</h3><p>Choose <strong>Edit</strong> beside the team. Keep <strong>Server default</strong>, choose a league for this team or pick <strong>None</strong> to add games and players by hand.</p></li>
+<li><h3>Link the team</h3><p>If you chose a league directly and the team has no link, paste its league page into <strong>Team link</strong>. Leave an existing link blank to keep it. Choose <strong>Save</strong>.</p></li>
+</ol>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/start-setup-league-desktop.webp" alt="Ice Owls uses the server default. Team link shows Ice Owls. Look up appears beside Lakeside Ice Arena."></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-league-phone.webp" alt="Ice Owls has League, Team link and Rink schedule above Save."></figure>
+</div>
+<p>To stop a team’s sync, choose <strong>None</strong> and <strong>Save</strong>. Check the team in <strong>Stop syncing Ice Owls?</strong> and confirm with <strong>Stop syncing</strong>. Existing games and players stay.</p>
+<p>When a team follows a league that supports both scopes, an administrator can set <strong>League</strong> to <strong>Off</strong>, <strong>Schedule only</strong> or <strong>Schedule, rosters and results</strong>.</p>
+<p>When <strong>Calendar</strong> is offered as a league, only administrators can set its private <strong>Calendar link</strong> and <strong>Time zone</strong>. Keep the link private. To look up rink times, see <a href="/docs/admin/settings#rink-schedule">Rink schedule</a>.</p>
+
+<h2 id="sharpening">Set up sharpening</h2>
 <dl class="defs">
-<div><dt>Roles: Captains and Alternates</dt><dd>The roles whose holders are Captain or Alternate on their teams. Leave both on <strong>Set per player</strong> to give the ranks one player at a time instead. They need two different roles.</dd></div>
-<div><dt>Teams</dt><dd>A line such as "2 of 2 with a role" and an <strong>Open teams</strong> button (<strong>Add teams</strong> when there are none). Each team needs a Discord role: that role is who belongs to the team and who the game card pings.</dd></div>
-<div><dt>Channels: Captains</dt><dd>Captain alerts, with a private thread for each team.</dd></div>
-<div><dt>Channels: Game posts</dt><dd>Cards for teams that have no channel of their own.</dd></div>
-<div><dt>Channels: League alerts</dt><dd>Season and schedule problems.</dd></div>
-<div><dt>League</dt><dd>A list with one row per team: its name, its league ("None" until chosen) and the league team it is linked to, with an <strong>Edit</strong> button. With no teams it says "No teams".</dd></div>
-<div><dt>League (select)</dt><dd>Shown only once a team follows a league. How much of the league's site Sharpen reads: <strong>Off</strong>, <strong>Schedule only</strong> or <strong>Schedule, rosters and results</strong>.</dd></div>
-</dl>
-<p><strong>Edit</strong> opens a window titled with the team's name. Pick a <strong>League</strong> (<strong>None</strong>, or a league from the list). Under it a line says what the team receives: "Games and players are added by hand" with None, "Games, scores and players come from the league" otherwise. Once a league is chosen, paste the team's page from the league's site into <strong>Team link</strong>; it is required the first time, and left empty it keeps the current link. Then press <strong>Save</strong>. You get "League saved."</p>
-<p>Choosing <strong>None</strong> and saving asks "Stop syncing the team?" and says "New league games and results stop arriving. Games and players already here stay." Press <strong>Stop syncing</strong> to confirm. You get "Syncing stopped." Managers and administrators can do this; anyone else gets "Only a manager can change this." The same list sits under <strong>Leagues</strong> in Settings.</p>
-<p>Below the league fields the same window has a <strong>Rink schedule</strong> row for each rink whose team schedule Sharpen can read. See <a href="/docs/admin/settings#rink-schedule">Settings and modules</a>.</p>
-<div class="pair">
-<figure class="shot"><img src="/docs/img/start-setup-league-desktop.webp" alt="The league sheet for Ice Owls with a league chosen in the League select, a Team link field, a Rink schedule row with Look up, and Save"><figcaption>The league sheet</figcaption></figure>
-<figure class="shot phone"><img src="/docs/img/start-setup-league-phone.webp" alt="The league sheet for Ice Owls on a phone with a league chosen, a Team link field, a Rink schedule row with Look up, and Save"></figure>
-</div>
-<div class="pair">
-<figure class="shot"><img src="/docs/img/start-setup-teams-desktop.webp" alt="The Teams setup page with Roles, Channels, the list of teams with Edit buttons and the League select"></figure>
-<figure class="shot phone"><img src="/docs/img/start-setup-teams-phone.webp" alt="The Teams setup page on a phone"></figure>
-</div>
-
-<h3>Sharpening</h3>
-<p>Shown while Sharpening is on.</p>
-<dl class="defs">
-<div><dt>Sharpeners</dt><dd>Run sessions.</dd></div>
-<div><dt>Organizers</dt><dd>Schedule sessions.</dd></div>
-<div><dt>Can reserve</dt><dd>Book a slot. Left open, everyone can.</dd></div>
-<div><dt>Priority</dt><dd>Book early.</dd></div>
-<div><dt>Sessions</dt><dd>The channel for session posts.</dd></div>
-<div><dt>Service panel</dt><dd>The channel for the booking panel.</dd></div>
-<div><dt>Passes</dt><dd>The usual number of <a class="term" href="/docs/reference/words#passes">passes</a> for each blade (4 to start). It is the starting value when work is recorded.</dd></div>
-<div><dt>Low at or below</dt><dd>The percent of ring life left at which a ring is flagged Low.</dd></div>
-<div><dt>Source</dt><dd>Under Equipment: <strong>Own equipment</strong>, or the equipment of another server you manage.</dd></div>
+<div><dt>Roles</dt><dd><strong>Sharpeners</strong> run sessions. <strong>Organizers</strong> schedule them. <strong>Can reserve</strong> limits booking to a role. Leave it at <strong>Everyone</strong> for open booking. <strong>Priority</strong> allows early booking.</dd></div>
+<div><dt>Channels</dt><dd>Choose <strong>Sessions</strong> for session posts. Choose <strong>Service panel</strong> for the booking panel or leave it unset to use Sessions.</dd></div>
+<div><dt>Rings</dt><dd>Set the usual <a class="term" href="/docs/reference/words#passes">passes</a> per blade, initially 4. <strong>Low at or below</strong> sets the warning percentage for the ring life remaining.</dd></div>
+<div><dt>Equipment</dt><dd>Under <strong>Source</strong>, keep <strong>Own equipment</strong> or select another eligible server’s equipment if you share it.</dd></div>
 </dl>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/start-setup-sharpening-desktop.webp" alt="The Sharpening setup page with Roles, Channels, Rings and the start of Equipment"></figure>
-<figure class="shot phone"><img src="/docs/img/start-setup-sharpening-phone.webp" alt="The Sharpening setup page on a phone"></figure>
+<figure class="shot"><img src="/docs/img/start-setup-sharpening-desktop.webp" alt="Session posts go to sharpening. The ring settings show 4 passes per blade, a 20 percent warning and Own equipment."></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-sharpening-phone.webp" alt="Sharpeners is assigned. Everyone can reserve and no one can book early."></figure>
 </div>
 
-<h3>Ice times</h3>
-<p>Shown while Ice times is on. Pick the <strong>Stick and Puck channel</strong> and the <strong>Drop in channel</strong> for the weekly posts, then <strong>Also post</strong>, <strong>Post day</strong> and <strong>Post time</strong>.</p>
+<h2 id="ice-times">Set up ice times</h2>
+<p>Choose the <strong>Stick and Puck channel</strong> and <strong>Drop in channel</strong> for weekly posts. Review any <strong>Also post</strong> choices. Set <strong>Post day</strong> and <strong>Post time</strong> in the server’s zone.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/start-setup-ice-times-desktop.webp" alt="The Ice times setup page with the Stick and Puck and Drop in channels, and Also post with a Post day and Post time"></figure>
-<figure class="shot phone"><img src="/docs/img/start-setup-ice-times-phone.webp" alt="The Ice times setup page on a phone"></figure>
+<figure class="shot"><img src="/docs/img/start-setup-ice-times-desktop.webp" alt="Both weekly posts go to ice-times on Sundays at 6 PM."></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-ice-times-phone.webp" alt="Both channel choices are set to ice-times. Post day is Sunday and Post time is 6 PM."></figure>
 </div>
+<p>Set your area and rinks in <a href="/docs/admin/ice-times">Ice times</a>. Members can find public sessions in <a href="/docs/player/app#schedule">Calendar</a>.</p>
 
-<h3>Final steps</h3>
-<p>The last page lists what <strong>Set up</strong> will do. Each row shows <strong>Working</strong> while it runs, and <strong>Failed</strong> with a <strong>Retry</strong> button if it does not finish.</p>
-<ul>
-<li><strong>Load members</strong> makes a profile for each server member.</li>
-<li><strong>Fetch the league</strong> appears when Teams is on, a team follows a league and League is not Off.</li>
-<li><strong>Post the service panel</strong> in your panel channel, a box ticked by default, appears when Sharpening is on and a channel is set.</li>
-<li><strong>Check channels</strong> lists any channel badged <strong>Missing</strong> or <strong>Can't post</strong>.</li>
-</ul>
+<h2 id="final-steps">Finish setup</h2>
+<ol class="steps">
+<li><h3>Review Final steps</h3><p><strong>Load members</strong> creates profiles. <strong>Fetch the league</strong> appears for a team with league sync on. When a channel is available, clear <strong>Post the service panel</strong> if you don’t want the booking panel posted.</p></li>
+<li><h3>Choose Set up</h3><p>Wait for <strong>Check channels and roles</strong>. Fix any missing roles or channels and posting permissions. If a row shows <strong>Failed</strong>, correct the problem and choose <strong>Retry</strong>.</p></li>
+<li><h3>Choose Finish</h3><p>Once the checks finish, choose <strong>Finish</strong>, then <strong>Open dashboard</strong>.</p></li>
+</ol>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/start-setup-final-steps-desktop.webp" alt="The Final steps page listing Load members, Fetch the league, Post the service panel and Check channels, with Back and Set up"></figure>
-<figure class="shot phone"><img src="/docs/img/start-setup-final-steps-phone.webp" alt="The Final steps page on a phone"></figure>
+<figure class="shot"><img src="/docs/img/start-setup-final-steps-desktop.webp" alt="Final steps lists Load members, Fetch the league, Post the service panel and Check channels and roles above Set up."></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-final-steps-phone.webp" alt="Post the service panel in #sharpening is checked. Set up starts the work."></figure>
 </div>
-<p>When every row is done the button becomes <strong>Finish</strong>. If you left a step open you get "Finish or skip every step first." If a row is waiting or failed you get "Setup has a step waiting or failed." Fix it, then press the button again.</p>
+<p id="what-happens-when-setup-finishes">Review skipped choices in <a href="/docs/admin/settings">Settings</a>. If you enable a new module later, setup offers its pages.</p>
 
-<h2>What happens when setup finishes</h2>
-<p>When setup is complete, choose <strong>Open dashboard</strong>. Skipped steps stay skipped. Turn a module on later and only its own pages are offered again.</p>
-
-<h2>Take a tour of the dashboard</h2>
-<p>After setup, the first time you open <strong>Teams</strong> or <strong>Sessions</strong> on the dashboard, a card at the bottom of the page asks <strong>Take the Teams tour?</strong> or <strong>Take the Sharpening tour?</strong> Choose <strong>Start</strong> to be walked through that module's pages, or <strong>Not now</strong>. Managers and administrators are offered the Teams tour, Sharpeners and administrators the Sharpening one, and only while the module is on.</p>
-<p>To take it again, choose <strong>Tour</strong> in the heading of Teams or Sessions. The steps, and how to leave a tour, are in <a href="/docs/admin#guided-tours">Run your server</a>.</p>
+<h2 id="take-a-tour-of-the-dashboard">Take a dashboard tour</h2>
+<p>On <strong>Teams</strong> or <strong>Sessions</strong>, choose <strong>Start</strong> when offered a tour or <strong>Not now</strong> to skip it. Managers and administrators can tour Teams. Sharpeners and administrators can tour Sharpening. Choose <strong>Tour</strong> to <a href="/docs/admin#guided-tours">start again</a>.</p>
 
 <h2>What the team sees first</h2>
-<p>Once a team has a game, its Who's in card goes up in the team's channel, or in Game posts, and pings the team's role. By default that is seven days before the game, and a team can change it. The card shows the game, the place and three buttons, <strong>In</strong>, <strong>Maybe</strong> and <strong>Out</strong>, plus <strong>Note</strong>.</p>
-
-<h2>Where to go next</h2>
-<ul>
-<li>Running the dashboard: <a href="/docs/admin">Administration</a>.</li>
-<li>Captains and Alternates: <a href="/docs/captain">Captains and Alternates</a>.</li>
-<li>Players and anyone getting skates sharpened: <a href="/docs/player">Players</a>.</li>
-<li>Who can do what, and how the apps open: <a href="/docs/start/roles">Who does what</a> and <a href="/docs/start/apps">The apps</a>.</li>
-</ul>
+<p>The <a href="/docs/player/games">game card</a> normally appears seven days before puck drop, in the team’s channel or Game posts. It mentions the team role only when mentions are enabled. Players can answer <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> and add a <strong>Note</strong>.</p>

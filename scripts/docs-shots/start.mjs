@@ -1,13 +1,16 @@
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { APP_NAMES } from "../../src/core/app-names.ts";
+import { signedInPage } from "../../src/web-routes.ts";
 import { fixtureMedia } from "../browser-media.mjs";
+import { administrator } from "../staff-fixture.mjs";
 import {
   capture,
   contextOptions,
   guildId,
   origin,
   pinnedMs,
+  wanted,
 } from "./common.mjs";
 
 // The app's own imports leave off ".ts"; plain node needs it.
@@ -24,6 +27,12 @@ registerHooks({
 });
 const { ONBOARDING } = await import("../../src/core/module-registry.ts");
 
+const { LEAGUE_SOURCES } = await import("../../src/team/league/sources.ts");
+const sources = Object.values(LEAGUE_SOURCES).filter(
+  (source) => source.link === "team-url",
+);
+const league = sources.find(({ scopes }) => scopes.full && scopes.schedule);
+
 const dashboard = JSON.parse(
   await fs.readFile(
     new URL("../../test/fixtures/dashboard.json", import.meta.url),
@@ -35,6 +44,8 @@ const CHANNELS = [
   { id: "100000000000000003", name: "team-games" },
   { id: "100000000000000004", name: "rink-alerts" },
   { id: "100000000000000005", name: "captains" },
+  { id: "100000000000000006", name: "sharpening" },
+  { id: "100000000000000007", name: "ice-times" },
 ];
 const ROLES = [
   { id: "100000000000000501", name: "Managers" },
@@ -53,71 +64,48 @@ const FILLED = {
   postDay: 7,
   postHour: 18,
   groups: [],
-  panelChannelId: CHANNELS[0].id,
+  timeZone: "America/Los_Angeles",
+  managerRoleIds: [ROLES[0].id],
+  announcementsChannelId: CHANNELS[1].id,
+  gamesChannelId: CHANNELS[0].id,
+  captainsChannelId: CHANNELS[2].id,
+  captainRoleId: ROLES[1].id,
+  operatorRoleId: ROLES[2].id,
+  announcementChannelId: CHANNELS[3].id,
+  channelId: CHANNELS[4].id,
+  dropInChannelId: CHANNELS[4].id,
 };
-const apps = [
-  {
-    id: "player",
-    name: APP_NAMES.player,
-    route: "/apps/player",
-    embedded: "browser",
-    servers: [
-      {
-        guildId,
-        name: "Owls Hockey",
-        icon: null,
-        identity: { name: "Morgan Lee", number: "17" },
-        context: "Ice Owls vs Northshore · Tonight 9:30 PM",
-        today: true,
-      },
-    ],
-  },
-  {
-    id: "gameday",
-    name: APP_NAMES.gameday,
-    route: "/apps/gameday",
-    embedded: "frame",
-    servers: [
-      {
-        guildId,
-        name: "Owls Hockey",
-        icon: null,
-        context: "Ice Owls vs Northshore · Tonight 9:30 PM",
-        today: true,
-      },
-    ],
-  },
-  {
-    id: "sharpening",
-    name: APP_NAMES.sharpening,
-    route: "/apps/sharpening",
-    embedded: "browser",
-    servers: [
-      {
-        guildId,
-        name: "Owls Hockey",
-        icon: null,
-        context: "Walk-in",
-        today: false,
-      },
-    ],
-  },
-  {
-    id: "dashboard",
-    name: APP_NAMES.dashboard,
-    route: "/dashboard",
-    embedded: "browser",
-    servers: [
-      {
-        guildId,
-        name: "Owls Hockey",
-        icon: null,
-        context: "Manager",
-        today: false,
-      },
-    ],
-  },
-];
+const identity = { name: "Kim", number: "19" };
+const otherClub = {
+  guildId: "100000000000000003",
+  name: "Harbor Hockey",
+  icon: null,
+  identity: { name: "Kim", number: "00" },
+  context: "",
+  today: false,
+};
+
+// A Captain who also administers the club. Her other server only grants Stride.
+const club = { guildId, name: server.name, icon: null };
+const teams = [{ id: "t1", name: "Ice Owls", logo: null, color: "#2f6fed" }];
+const game = {
+  context: "Ice Owls vs Northshore · Tonight 9:30 PM",
+  today: true,
+};
+const grants = {
+  player: { ...game, identity },
+  gameday: { ...game, teams },
+  sharpening: { context: "Walk-in", today: false, teams },
+  dashboard: { context: "Administrator", today: false, teams },
+};
+const apps = Object.entries(grants).map(([id, grant]) => ({
+  id,
+  name: APP_NAMES[id],
+  route: id === "dashboard" ? "/dashboard" : `/apps/${id}`,
+  embedded: id === "gameday" ? "frame" : "browser",
+  ...(id === "player" ? { fallback: true } : {}),
+  servers: [{ ...club, ...grant }, ...(id === "player" ? [otherClub] : [])],
+}));
 
 export async function run(kinds) {
   const { chromium } = await import("playwright");
@@ -128,36 +116,30 @@ export async function run(kinds) {
       await context.clock.install({ time: pinnedMs });
       const page = await context.newPage();
       await fixtureMedia(page);
-      return { context, page };
-    };
-    // Sign-in
-    {
-      const { context, page } = await fresh();
-      await page.goto(`${origin}/signin`, { waitUntil: "domcontentloaded" });
-      await page.waitForTimeout(2000);
-      await capture(page, `start-sign-in-${kind}`, {
-        selector: ".access-surface",
-        pad: kind === "desktop" ? 48 : 24,
-      });
-      await context.close();
-    }
-    // Launcher
-    {
-      const { context, page } = await fresh();
+      await page.route(`${origin}/api/**`, (route) =>
+        route.fulfill({ status: 503, json: { error: "Offline." } }),
+      );
       await page.route(`${origin}/api/apps`, (route) =>
         route.fulfill({ json: { apps } }),
       );
-      await page.route(`${origin}/api/**`, (route) =>
-        route.request().url().endsWith("/api/apps")
-          ? route.fallback()
-          : route.fulfill({ status: 503, json: { error: "Offline." } }),
-      );
-      await page.route(`${origin}/apps`, async (route) =>
-        route.fulfill({
-          response: await route.fetch({ url: `${origin}/apps?from=app` }),
-        }),
-      );
-      await page.goto(`${origin}/apps`);
+      return { context, page };
+    };
+    if (wanted(`start-sign-in-${kind}`)) {
+      const { context, page } = await fresh();
+      await page.goto(`${origin}/signin?next=%2Fdashboard`);
+      await page
+        .getByRole("heading", { name: "Sign in to Front Office" })
+        .waitFor();
+      await capture(page, `start-sign-in-${kind}`);
+      await context.close();
+    }
+    if (
+      wanted(`start-launcher-${kind}`) ||
+      (kind === "phone" &&
+        ["server", "account"].some((name) => wanted(`start-${name}-phone`)))
+    ) {
+      const { context, page } = await fresh();
+      await page.goto(`${origin}/apps?from=app`);
       await page
         .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
@@ -165,9 +147,51 @@ export async function run(kinds) {
         .locator(".app-row")
         .nth(apps.length - 1)
         .waitFor();
-      await capture(page, `start-launcher-${kind}`, { fit: true });
+      await capture(page, `start-launcher-${kind}`);
+      if (kind === "phone") {
+        await page.getByRole("button", { name: /Switch server/ }).click();
+        await page.getByRole("dialog", { name: "Switch server" }).waitFor();
+        await capture(page, "start-server-phone", {
+          selector: "dialog[open]",
+          pad: 0,
+        });
+        await page.keyboard.press("Escape");
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+
+        // Keep the preview's account policy. Supply the signed-in body from the same renderer.
+        await page.route(`${origin}/signin?guild=${guildId}`, async (route) => {
+          const account = signedInPage(
+            { id: "100000000000000010", name: "Kim", csrf: "fixture-csrf" },
+            origin,
+            { guild: guildId, identity, server: club },
+          );
+          await route.fulfill({
+            response: await route.fetch(),
+            body: await account.text(),
+          });
+        });
+        await page.getByRole("link", { name: "Account" }).click();
+        await page.getByRole("button", { name: "Sign out" }).waitFor();
+        await capture(page, "start-account-phone");
+      }
       await context.close();
     }
+    if (
+      !(
+        kind === "phone" &&
+        ["switch", "theme"].some((key) => wanted(`start-${key}-phone`))
+      ) &&
+      ![
+        "modules",
+        "basics",
+        "teams",
+        "league",
+        "sharpening",
+        "ice-times",
+        "final-steps",
+      ].some((slug) => wanted(`start-setup-${slug}-${kind}`))
+    )
+      continue;
     // Setup
     const kept = {
       marks: new Map(),
@@ -202,7 +226,7 @@ export async function run(kinds) {
     await page.route(`${origin}/api/servers`, (r) =>
       r.fulfill({
         json: {
-          servers: [{ ...server, member: true, manager: true }],
+          servers: [{ ...server, ...administrator }],
           installUrl: "https://discord.com/oauth2/authorize?client_id=1",
         },
       }),
@@ -215,7 +239,9 @@ export async function run(kinds) {
         json: {
           enabledModules: MODULES.map((item) => item.id),
           settings: true,
-          operator: true,
+          ...administrator,
+          player: true,
+          gameday: true,
           guildId,
           server,
           csrf: "fixture-csrf",
@@ -233,7 +259,7 @@ export async function run(kinds) {
               team_id: null,
               team_override: "",
             },
-            registered_at: 1893499200000,
+            registered_at: pinnedMs - 86_400_000,
             codes: [],
             reservations: [],
             history: [],
@@ -262,18 +288,23 @@ export async function run(kinds) {
       r.fulfill({
         json: {
           csrf: "fixture-csrf",
-          sources: [{ id: "khl", name: "Kraken Hockey League" }],
+          sources: sources.map(({ id, name }) => ({ id, name })),
+          serverDefault: { choice: league.id, version: 1 },
+          linkSource: null,
+          links: null,
           teams: [
             {
               id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
               name: "Barn Owls",
               source: "none",
+              inherited: false,
               linked: null,
             },
             {
               id: "5c4533ae-612f-4a56-9e89-249a55dac16d",
               name: "Ice Owls",
-              source: "khl",
+              source: league.id,
+              inherited: true,
               linked: "Ice Owls",
             },
           ],
@@ -322,6 +353,10 @@ export async function run(kinds) {
           payload.skip ? "skipped" : "done",
         );
       }
+      if (payload.action === "setup-init")
+        for (const step of ["members", "league", "panel", "check"])
+          kept.init.set(step, { status: "done" });
+      if (payload.action === "setup-finish") kept.finishedAt = pinnedMs;
       return route.fulfill({ json: { saved: true, setup: view() } });
     });
     const heading = (name) =>
@@ -330,38 +365,70 @@ export async function run(kinds) {
       page.locator("main").getByRole("button", { name, exact: true });
     const step = async (name, slug) => {
       await heading(name);
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.waitForTimeout(800);
-      // The fixed bottom bar would pad a phone shot out to the full screen.
-      await page.evaluate(() => {
-        for (const el of document.querySelectorAll("body *"))
-          if (getComputedStyle(el).position === "fixed" && el.matches("nav"))
-            el.style.display = "none";
-      });
-      await capture(
-        page,
-        `start-setup-${slug}-${kind}`,
-        slug === "teams" ? { full: true } : { fit: true },
-      );
+      if (slug === "teams")
+        await page
+          .getByRole("button", { name: "League for Ice Owls" })
+          .waitFor();
+      // Crop long phone forms after the last complete group above the dock.
+      const groups = { teams: 2, sharpening: 1, "ice-times": 2 };
+      const boundary = groups[slug];
+      let options = { selector: ".setup", pad: kind === "desktop" ? 24 : 18 };
+      if (kind === "phone" && boundary) {
+        const top = await page.locator(".setup").boundingBox();
+        const last = await page
+          .locator(".setup .settings-group")
+          .nth(boundary - 1)
+          .boundingBox();
+        const y = Math.floor(top.y) - 16;
+        options = {
+          clip: {
+            x: 0,
+            y,
+            width: page.viewportSize().width,
+            height: Math.ceil(last.y + last.height) + 12 - y,
+          },
+        };
+      }
+      await capture(page, `start-setup-${slug}-${kind}`, options);
     };
+    if (kind === "desktop")
+      await page.setViewportSize({ width: 1440, height: 1220 });
     await page.goto(`${origin}/setup?guild=${guildId}`);
     await step("Modules", "modules");
+    if (
+      kind === "phone" &&
+      (wanted("start-switch-phone") || wanted("start-theme-phone"))
+    ) {
+      await page
+        .getByRole("link", { name: "Front Office, Switch apps" })
+        .click();
+      const chooser = page.getByRole("dialog", { name: "Switch apps" });
+      await chooser.getByText("Stride", { exact: true }).waitFor();
+      await capture(page, "start-switch-phone", {
+        selector: "dialog[open]",
+        pad: 0,
+      });
+      await chooser.getByRole("button", { name: "Theme picker" }).click();
+      const picker = page.getByRole("dialog", { name: "Theme picker" });
+      await picker.getByText("Teal", { exact: true }).click();
+      await capture(page, "start-theme-phone", {
+        selector: "dialog[aria-label='Theme picker']",
+        pad: 0,
+      });
+      await picker.getByRole("button", { name: "Cancel" }).click();
+      await chooser.getByRole("button", { name: "Close" }).click();
+      await chooser.waitFor({ state: "hidden" });
+    }
     await next("Continue").click();
     await step("Basics", "basics");
     await next("Continue").click();
     await step("Teams", "teams");
     await page.getByRole("button", { name: "League for Ice Owls" }).click();
     await page.getByRole("dialog").waitFor();
-    await page.waitForTimeout(500);
-    // The phone sheet fills the screen; shrink it to its content for the shot.
-    if (kind === "phone")
-      await page.evaluate(() => {
-        const el = document.querySelector("[role=dialog]");
-        el.style.height = "auto";
-        el.style.minHeight = "0";
-        el.style.maxHeight = "none";
-        el.style.bottom = "auto";
-      });
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /Look up/ })
+      .waitFor();
     await capture(page, `start-setup-league-${kind}`, {
       selector: "[role=dialog]",
       pad: kind === "phone" ? 0 : 12,
@@ -374,6 +441,9 @@ export async function run(kinds) {
     await step("Ice times", "ice-times");
     await next("Continue").click();
     await step("Final steps", "final-steps");
+    await next("Set up").click();
+    await next("Finish").click();
+    await page.getByRole("link", { name: "Open dashboard" }).waitFor();
     await context.close();
   }
   await browser.close();
