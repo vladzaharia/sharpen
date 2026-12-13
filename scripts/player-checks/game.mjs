@@ -302,6 +302,10 @@ export function payload(name, now) {
         },
       });
     }
+    case "scoreOnly": {
+      const data = payload("final", now);
+      return { ...data, played: { skaters: [], goalies: [], goals: [] } };
+    }
     case "final": {
       const g = game("g1", now, {
         startsAt: now - 20 * HOUR,
@@ -864,6 +868,12 @@ export default async function ({ browser, origin, output }) {
   ]);
   assert.equal(await timeline.locator("li").count(), 5);
   assert.ok(await fin.page.getByText("MVP").isVisible());
+  fin.state.game = "scoreOnly";
+  await fin.page.reload({ waitUntil: "domcontentloaded" });
+  await fin.page.getByText("MVP").waitFor();
+  assert.ok(await fin.page.getByRole("img", { name: "5 to 3" }).isVisible());
+  assert.ok(await fin.page.getByText("Sam Ortiz", { exact: true }).isVisible());
+  assert.equal(await fin.page.getByText("Who played").count(), 0);
   await fin.context.close();
 
   // Lineup: lines from the published copy, my place marked, rink as plain text.

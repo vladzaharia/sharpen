@@ -234,6 +234,43 @@ try {
   await by("button", "Open session").waitFor();
   await heading(current);
   await page.getByText(/^Tomorrow ·/).waitFor();
+  // The first session's action fits above the pinned navigation on a short phone.
+  for (const [width, height] of [
+    [667, 375],
+    [568, 320],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const scale of [100, 200]) {
+      await page.evaluate(async (size) => {
+        document.documentElement.style.fontSize = `${size}%`;
+        await document.fonts.ready;
+        await new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        );
+      }, scale);
+      assert.ok(
+        await by("button", "Open session").evaluate((action) => {
+          const box = action.getBoundingClientRect();
+          const page = action.closest(".app-page").getBoundingClientRect();
+          return (
+            box.top >= page.top &&
+            box.bottom <= page.bottom &&
+            action.contains(
+              document.elementFromPoint(
+                box.left + box.width / 2,
+                box.top + box.height / 2,
+              ),
+            )
+          );
+        }),
+        `Open session at ${width} × ${height}, ${scale}% text`,
+      );
+    }
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty("font-size");
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.fastForward(90_000);
   await by("button", "Scan label").waitFor();
   await page.getByText(/^Today ·/).waitFor();

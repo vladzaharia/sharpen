@@ -1132,18 +1132,18 @@ export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
   };
 }
 
-/** `/api/team/overview` (design 15.6): the teams the caller is on, with their rank and the next game. */
+/** Active teams on the Overview. Managers see the same teams as the game list, including teams they do not play for. */
 export function overview(sql: Sql, who: Who, now: number) {
   const teams = sql
     .exec<{ id: string; name: string }>(
-      "SELECT id, name FROM teams ORDER BY name",
+      "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name",
     )
     .toArray();
   return {
     manager: who.access.manager,
     teams: teams.flatMap((team) => {
       const rank = who.rank(team.id);
-      if (!rank) return [];
+      if (!rank && !who.access.manager) return [];
       const next =
         sql
           .exec(

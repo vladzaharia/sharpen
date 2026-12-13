@@ -144,6 +144,12 @@
   .gd-need > .gd-cells {
     grid-column: 1;
   }
+  @container play (inline-size < 16rem) {
+    .gd-need {
+      grid-template-columns: minmax(0, 1fr);
+      padding-inline-start: 0.35rem;
+    }
+  }
 
   /* Games: date, game, then the row's own actions. */
   .gd-game {

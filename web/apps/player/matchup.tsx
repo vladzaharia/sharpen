@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Timer } from "lucide-react";
 import { type ReactNode, useContext } from "react";
 import {
@@ -10,8 +9,9 @@ import {
   rinkPositionForSlot,
   useChangeMotion,
 } from "../../brand";
-import { useWorkspace } from "../../workspace";
-import { type Hero, meQuery, type PlayerGameRow } from "./api";
+import { Pending } from "../../ui";
+import type { Hero, PlayerGameRow } from "./api";
+import { usePlayerIdentity } from "./app";
 import {
   countdown,
   GameClock,
@@ -92,6 +92,26 @@ const positionName: Record<RinkPosition, string> = {
   G: "Goalie",
 };
 
+/** Show the matchup straight away. When this game has a personal spot,
+ * resolve the name and number before putting controls underneath them.
+ * A refresh or a failed identity read never hides the actions. */
+export function MatchContent({
+  personal,
+  className = "",
+  children,
+}: {
+  personal: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const me = usePlayerIdentity();
+  return (
+    <div className={`app-content ${className}`}>
+      {personal && me.isLoading ? <Pending page /> : children}
+    </div>
+  );
+}
+
 /** Never turn a position preference, draft or other team's number into a placement. */
 export function PlayerPlace({
   row,
@@ -102,8 +122,7 @@ export function PlayerPlace({
   lineup: Hero["lineup"];
   children?: ReactNode;
 }) {
-  const { guild } = useWorkspace();
-  const { data: me } = useQuery({ ...meQuery(guild), retry: false });
+  const { data: me } = usePlayerIdentity();
   const team = me && profileTeams(me).find((team) => team.id === row.teamId);
   const number = team?.numeral || me?.numeral;
   const position = lineup?.slot ? rinkPositionForSlot(lineup.slot) : null;

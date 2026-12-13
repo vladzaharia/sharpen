@@ -31,7 +31,13 @@ const CALLED_OFF = ["cancelled", "postponed"];
 
 import { leagueLinked } from "./league/active";
 import type { Rank } from "./ranks";
-import { readRoster, slotKind, stagedChanges } from "./roster";
+import {
+  type LateChange,
+  lateOccurrences,
+  readRoster,
+  slotKind,
+  stagedChanges,
+} from "./roster";
 import { gameSettings } from "./settings";
 import { methodOf, wireOf } from "./smartmatch/method";
 import { markGameDirty } from "./smartmatch/store";
@@ -1055,63 +1061,84 @@ type AlertViewRow = {
   claimed_at: number | null;
 };
 
-const ALERT_COLUMNS = "id, kind, game_id, detail, claimed_by, claimed_at";
+const OPEN_ALERTS = `SELECT a.id, a.kind, a.game_id, a.detail, a.claimed_by, a.claimed_at
+  FROM ca_alerts a LEFT JOIN games g ON g.id = a.game_id
+  WHERE a.resolved_at IS NULL AND
+    (a.kind NOT IN ('late-out', 'late-in') OR (g.status = 'scheduled' AND g.starts_at > ?1))`;
 
-/** One open alert as Game Day shows it; a late alert names its place, the player and the offer Move In would make. */
-const alertView = (
+/** Match the current answer, never a replacement in the old slot. Only detection may issue a new offer. */
+function openAlertViews(
   sql: Sql,
-  row: AlertViewRow,
-  roster: ReturnType<typeof readRoster>,
-) => {
-  const detail = JSON.parse(row.detail) as {
-    slot?: string;
-    suggest?: { slot: string; personId: string; revision: number };
-  };
-  const seat = roster?.slots.find((s) => s.slot === detail.slot);
-  return {
-    id: row.id,
-    kind: row.kind,
-    claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
-    claimedById: row.claimed_by,
-    claimedAt: row.claimed_at,
-    slot: detail.slot ?? null,
-    personId:
-      (row.kind === "late-out" ? seat?.vacatedBy : seat?.personId) ?? null,
-    suggest: detail.suggest ?? null,
-  };
-};
+  rows: AlertViewRow[],
+  roster?: ReturnType<typeof readRoster>,
+) {
+  const games = new Map<string, ReturnType<typeof lateOccurrences>>();
+  return rows.flatMap((row) => {
+    const detail = JSON.parse(row.detail) as {
+      key?: string;
+      suggest?: { slot: string; personId: string; revision: number };
+    };
+    let late: LateChange | undefined;
+    let suggest = null;
+    if (row.kind === "late-out" || row.kind === "late-in") {
+      if (!row.game_id) return [];
+      let game = games.get(row.game_id);
+      if (!game) {
+        const current =
+          roster === undefined ? readRoster(sql, row.game_id) : roster;
+        if (!current) return [];
+        game = lateOccurrences(sql, current);
+        games.set(row.game_id, game);
+      }
+      late = game.find(row.kind, detail.key);
+      if (!late) return [];
+      if (detail.suggest?.revision === game.revision) suggest = detail.suggest;
+    }
+    return [
+      {
+        id: row.id,
+        kind: row.kind,
+        gameId: row.game_id,
+        claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
+        claimedById: row.claimed_by,
+        claimedAt: row.claimed_at,
+        slot: late?.slot ?? null,
+        personId: late?.personId ?? null,
+        suggest,
+      },
+    ];
+  });
+}
 
 /** The open alerts of a game. */
 function alertViews(
   sql: Sql,
   gameId: string,
   roster: ReturnType<typeof readRoster>,
+  now: number,
 ) {
-  return sql
+  const rows = sql
     .exec<AlertViewRow>(
-      `SELECT ${ALERT_COLUMNS} FROM ca_alerts WHERE game_id = ? AND resolved_at IS NULL ORDER BY created_at, id`,
+      `${OPEN_ALERTS} AND a.game_id = ?2 ORDER BY a.created_at, a.id`,
+      now,
       gameId,
     )
-    .toArray()
-    .map((row) => alertView(sql, row, roster));
+    .toArray();
+  return openAlertViews(sql, rows, roster).map(({ gameId, ...alert }) => alert);
 }
 
-/** A team's open alerts, those of its games that are not over included: the same rows Discord's alerts are made from. */
+/** A team's open alerts, including games that are not over. */
 export function teamAlertViews(sql: Sql, teamId: string, now: number) {
-  return sql
+  const rows = sql
     .exec<AlertViewRow>(
-      `SELECT a.id, a.kind, a.game_id, a.detail, a.claimed_by, a.claimed_at FROM ca_alerts a LEFT JOIN games g ON g.id = a.game_id
-       WHERE a.team_id = ? AND a.resolved_at IS NULL
-         AND (a.game_id IS NULL OR (g.archived_at IS NULL AND g.ends_at > ?))
+      `${OPEN_ALERTS} AND a.team_id = ?2
+         AND (a.game_id IS NULL OR (g.archived_at IS NULL AND g.ends_at > ?1))
        ORDER BY a.created_at, a.id`,
-      teamId,
       now,
+      teamId,
     )
-    .toArray()
-    .map((row) => ({
-      gameId: row.game_id,
-      ...alertView(sql, row, row.game_id ? readRoster(sql, row.game_id) : null),
-    }));
+    .toArray();
+  return openAlertViews(sql, rows);
 }
 
 type AnswerViewRow = {
@@ -1338,7 +1365,7 @@ export function gamedaySnapshot(
       .toArray()
       .map((row) => attendanceView(sql, row)),
     mvp: award && awardView(sql, award),
-    alerts: alertViews(sql, gameId, roster),
+    alerts: alertViews(sql, gameId, roster, now),
     penalties: penaltyView(sql, gameId),
     post: (({ failed, reason, retryable }) => ({
       failed,

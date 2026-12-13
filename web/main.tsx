@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
+import { AppPending } from "./apps/shell";
 import { queryClient } from "./query-client";
 import { router } from "./router";
 import { ComponentProvider, ErrorBoundary, Pending } from "./ui";
@@ -18,7 +19,11 @@ if (root)
     <ComponentProvider>
       <QueryClientProvider client={queryClient}>
         <ErrorBoundary>
-          <Suspense fallback={<Pending page />}>
+          <Suspense
+            fallback={
+              platform ? <AppPending app="dashboard" /> : <Pending page />
+            }
+          >
             {platform ? <PlatformApp /> : <RouterProvider router={router} />}
           </Suspense>
         </ErrorBoundary>

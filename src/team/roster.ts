@@ -1186,6 +1186,55 @@ export function lateChanges(roster: Roster): LateChange[] {
 }
 
 /**
+ * The first log entry of each player's current answer identifies a late change, even when
+ * the same player leaves the same place twice. Read the game's log once for all changes.
+ */
+export function lateOccurrences(sql: Sql, roster: Roster) {
+  const changes = lateChanges(roster);
+  const kinds = new Map(changes.map((late) => [late.personId, late.kind]));
+  const starts = new Map<string, { id: number; at: number }>();
+  if (changes.length)
+    for (const row of sql.exec<{
+      person_id: string;
+      id: number;
+      status: string;
+      at: number;
+    }>(
+      "SELECT person_id, id, status, at FROM availability_log WHERE game_id = ? ORDER BY id",
+      roster.gameId,
+    )) {
+      const kind = kinds.get(row.person_id);
+      if (!kind) continue;
+      if ((row.status === "in") !== (kind === "late-in"))
+        starts.delete(row.person_id);
+      else if (!starts.has(row.person_id)) starts.set(row.person_id, row);
+    }
+  // Older answers and some guest seats have no corresponding log entry.
+  const times = new Map<string, number>();
+  if (starts.size < kinds.size)
+    for (const row of sql.exec<{ person_id: string; set_at: number }>(
+      "SELECT person_id, set_at FROM availability WHERE game_id = ?",
+      roster.gameId,
+    ))
+      times.set(row.person_id, row.set_at);
+  const occurrences = changes.map((late) => {
+    const start = starts.get(late.personId);
+    const at = start?.at ?? times.get(late.personId);
+    const key = `${late.personId}:${start?.id ?? `a${at ?? 0}`}`;
+    return { late, key, at };
+  });
+  const byKey = new Map(occurrences.map(({ late, key }) => [key, late]));
+  return {
+    revision: roster.revision,
+    occurrences,
+    find(kind: string, key: string | undefined) {
+      const late = key ? byKey.get(key) : undefined;
+      return late?.kind === kind ? late : undefined;
+    },
+  };
+}
+
+/**
  * The players free to fill an open place, best first: spares, then players not placed, each the one who
  * ranked the place's position highest. A goal is filled only by someone who ranked Goalie.
  */

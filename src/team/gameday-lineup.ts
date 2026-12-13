@@ -1,6 +1,12 @@
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
-import { alertById, claimAlert, lateAction, offerToken } from "./alerts";
+import {
+  alertById,
+  claimAlert,
+  lateAction,
+  lateOf,
+  offerToken,
+} from "./alerts";
 import { answerForPlayer } from "./answer-for";
 import {
   ANSWERS,
@@ -97,8 +103,8 @@ const revisionField = (value: unknown, nullable = false): number | null => {
     return value;
   throw bad();
 };
-const text = (value: unknown) => {
-  if (typeof value !== "string" || !value || value.length > 40) throw bad();
+const text = (value: unknown, max = 40) => {
+  if (typeof value !== "string" || !value || value.length > max) throw bad();
   return value;
 };
 
@@ -351,14 +357,15 @@ function alertOp(
   const core = caller.core;
   const sql = core.storage.sql;
   const game = openGame(caller, now, payload);
-  const alertId = text(payload.alertId);
+  // An alert id wraps a game id (up to 200 characters) with its kind and occurrence.
+  const alertId = text(payload.alertId, 256);
   const alert = alertById(core, alertId);
   if (!alert || alert.game_id !== game.id) throw bad("Alert not found");
   const taken = (): OpResult => ({
     conflict: {
       current: {
         alertId,
-        resolved: alert.resolved_at !== null,
+        resolved: true,
         ...claimView(sql, alert),
       },
       by: alert.claimed_by ? personNameOf(sql, alert.claimed_by) : null,
@@ -369,7 +376,9 @@ function alertOp(
   // Already dealt with: the device shows who, and does nothing.
   if (alert.resolved_at !== null) return taken();
   const action = payload.action;
+  const placement = alert.kind === "late-in" || alert.kind === "late-out";
   if (action === "alert-claim") {
+    if (placement && !lateOf(core, alert)) return taken();
     const claim = claimAlert(core, alertId, caller.personId, now);
     const after = alertById(core, alertId) ?? alert;
     return {
@@ -379,6 +388,7 @@ function alertOp(
       revision: revisionOf(sql, game.id),
     };
   }
+  if (!placement) throw bad("Alert not found");
   let token: string | undefined;
   if (action === "alert-apply") {
     const slot = text(payload.slot);

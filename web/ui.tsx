@@ -1148,7 +1148,7 @@ export function Modal({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="scrim" />
+        <Dialog.Backdrop forceRender className="scrim" />
         <Dialog.Viewport className="modal-viewport">
           <Dialog.Popup
             className={`modal ${wide ? "modal--wide" : ""} ${className}`}
@@ -1254,7 +1254,7 @@ export function Sheet({
       }}
     >
       <Drawer.Portal>
-        <Drawer.Backdrop className="scrim" />
+        <Drawer.Backdrop forceRender className="scrim" />
         <Drawer.Viewport className="sheet-viewport">
           <Drawer.Popup
             className={`sheet ${className}`}

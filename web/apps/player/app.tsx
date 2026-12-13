@@ -13,7 +13,7 @@ import {
   Goal,
   House,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { RULES } from "../../../src/copy";
 import { APP_NAMES, interfaceMarkPath } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
@@ -30,9 +30,17 @@ import {
   type HeaderTeam,
   HeaderTeamLabel,
 } from "../shell";
-import { meQuery } from "./api";
+import { meQuery, type PlayerMe } from "./api";
 import styles from "./player.css?url";
 import { profileTeams } from "./shared";
+
+// The header and the player’s spot belong to the same registration. A row
+// mounting after a failed read must not start that read again.
+const PlayerIdentity = createContext<{
+  data: PlayerMe | undefined;
+  isLoading: boolean;
+}>({ data: undefined, isLoading: false });
+export const usePlayerIdentity = () => useContext(PlayerIdentity);
 
 const TABS = [
   { to: playerPaths.home, label: "Home", icon: House },
@@ -71,7 +79,9 @@ export function PlayerApp({
     (teams.length === 1 ? teams[0] : undefined) ??
     (server && { name: server.name, logo: server.icon });
   const clubs = data?.apps.find((app) => app.id === "player")?.servers;
-  const canSwitch = !embedded && clubs && clubs.length > 1;
+  // The team and the Rally shortcut share this read. A server button must
+  // never be replaced under the pointer by a new shortcut.
+  const canSwitch = !embedded && !me.isLoading && clubs && clubs.length > 1;
   const onProfile = useRouterState({
     select: ({ matches }) =>
       matches.some(
@@ -187,7 +197,7 @@ export function PlayerApp({
           ) : (
             <h1>{title}</h1>
           ))}
-        {children}
+        <PlayerIdentity.Provider value={me}>{children}</PlayerIdentity.Provider>
       </AppPage>
     </AppShell>
   );

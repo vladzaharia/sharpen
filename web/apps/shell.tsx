@@ -20,7 +20,7 @@ import {
 import { Crest, JerseyDisc } from "../brand";
 import { appHref, appsQuery, embedded, type Server } from "../client";
 import { useOwnProfilePath } from "../own-profile";
-import { Sheet } from "../ui";
+import { Pending, Sheet } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { ServerChoice } from "./server-choice";
 
@@ -201,6 +201,22 @@ export function AppMark({ app }: { app: Interface }) {
   );
 }
 
+/** Until the workspace is known, only the requested app is safe to show. */
+export function AppPending({ app }: { app: AppId }) {
+  return (
+    <main aria-label={appName(app)}>
+      <header className="app-header" aria-hidden>
+        <span className="app-wordmark">
+          <AppMark app={app} />
+        </span>
+      </header>
+      <div className="app-content">
+        <Pending page />
+      </div>
+    </main>
+  );
+}
+
 function AppSwitcher({
   app,
   home,
@@ -357,7 +373,14 @@ export function AppHeader({
 
 /** The page scrolls between the header and navigation. Use .app-content inside for inset sections. */
 export function AppPage({ className = "", ...props }: ComponentProps<"div">) {
-  return <div {...props} className={`app-page app-page--flow ${className}`} />;
+  return (
+    <div
+      id="app-content"
+      tabIndex={-1}
+      {...props}
+      className={`app-page app-page--flow ${className}`}
+    />
+  );
 }
 
 export function AppSheetTitle({ app, title }: { app: AppId; title: string }) {
@@ -408,6 +431,11 @@ export function AppShell({
 }) {
   return (
     <main className="app" id="main" data-app={app} aria-label={label}>
+      {app !== "launcher" && (
+        <a className="skip-link" href="#app-content">
+          Skip to content
+        </a>
+      )}
       {header ?? (app !== "launcher" && <AppHeader app={app} title={title} />)}
       {children}
       {dock && (

@@ -117,6 +117,8 @@ export function Launcher() {
   const identity = player?.server.identity;
 
   const selected = guild ? servers.get(guild) : undefined;
+  // Account needs the same server as the apps, even on a fresh unscoped visit.
+  const accountReady = !target && Boolean(list || apps.error);
   const requested = guild ?? search.guild;
   const account = requested
     ? `/signin?guild=${encodeURIComponent(requested)}`
@@ -154,7 +156,11 @@ export function Launcher() {
             <div className="launcher-title">
               <h1>{MY_APPS}</h1>
               {!embedded && (
-                <a className="launcher-account" href={appHref(account)}>
+                <a
+                  className="launcher-account"
+                  href={accountReady ? appHref(account) : undefined}
+                  aria-disabled={!accountReady || undefined}
+                >
                   <CircleUserRound size={18} aria-hidden />
                   Account
                 </a>

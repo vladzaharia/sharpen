@@ -575,6 +575,17 @@ describe("reading games", () => {
       });
     }));
 
+  it("scopes a manager's overview to every active team even without a playing rank", () =>
+    inServer(({ sql, blue, red }) => {
+      addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      expect(overview(sql, manager, NOW).teams).toMatchObject([
+        { id: blue, rank: null, next: { opponent: "Wolves" } },
+        { id: red, rank: null, next: null },
+      ]);
+      sql.exec("UPDATE teams SET archived_at = ? WHERE id = ?", NOW, red);
+      expect(overview(sql, manager, NOW).teams).toMatchObject([{ id: blue }]);
+    }));
+
   it("gives a member their teams with the next game", () =>
     inServer(({ sql, blue }) => {
       addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });

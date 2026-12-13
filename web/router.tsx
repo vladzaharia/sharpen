@@ -11,7 +11,7 @@ import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated } from "./sharpening-gate";
 import { Crashed } from "./ui";
-import { NotFound, Workspace } from "./workspace";
+import { NotFound, Workspace, WorkspacePending } from "./workspace";
 
 export type Search = Record<string, string | undefined>;
 const root = createRootRoute({
@@ -300,6 +300,7 @@ export const router = createRouter({
     return query.size ? `?${query}` : "";
   },
   defaultErrorComponent: Crashed,
+  defaultPendingComponent: WorkspacePending,
   defaultPreload: "intent",
   scrollRestoration: true,
   rewrite: hostRewrite(new URL(location.href), embedded, installedWindow()),
