@@ -4,6 +4,7 @@ import {
   Navigate,
   useLocation,
   useNavigate,
+  useRouter,
   useSearch,
 } from "@tanstack/react-router";
 import {
@@ -62,6 +63,13 @@ import { rememberRun, runKey, storedRun } from "../run";
 import { AppPage, AppShell } from "../shell";
 import { GrindHeader, GrindPage } from "./frame";
 import { ScannerExperience } from "./scanner";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    grindSessions?: string;
+    grindScan?: string;
+  }
+}
 
 type Sessions = SharpeningEvents["events"];
 
@@ -267,7 +275,27 @@ function WorkSurface({
     .filter((item) => item.endsAt > now)
     .sort((a, b) => a.startsAt - b.startsAt);
   const today = upcoming.find((item) => item.startsAt < tomorrow)?.id;
-  const [sessions, setSessions] = useState(false);
+  const router = useRouter();
+  const sessions = useLocation({
+    select: (l) => l.state.grindSessions === guild,
+  });
+  function chooseSessions(replace = false) {
+    refresh();
+    void navigate({
+      to: ".",
+      search: true,
+      hash: true,
+      replace,
+      state: (previous) => ({
+        ...previous,
+        grindSessions: guild,
+        grindScan: undefined,
+      }),
+      resetScroll: false,
+      hashScrollIntoView: false,
+    });
+  }
+  const closeSessions = () => router.history.back();
   const [initial, setTarget] = useState<WorkTarget | undefined>(() => {
     if (directCode)
       return storedRun(storeKey, savedTarget, data.timeZone, serverClock);
@@ -326,10 +354,14 @@ function WorkSurface({
     />
   );
   function chooseWalkIn(id: string) {
-    if (id === event?.id) return;
+    if (id === event?.id) {
+      if (sessions) closeSessions();
+      return;
+    }
     rememberRun(storeKey);
     void navigate({
       to: grindPaths.walkIn,
+      replace: sessions,
       search: scopedSearch(search, guild, { event: id || undefined }),
     });
   }
@@ -351,12 +383,13 @@ function WorkSurface({
     </div>
   );
   function choose(id: string) {
-    setSessions(false);
     if (walkIn) return chooseWalkIn(id);
+    if (id === event?.id && sessions) return closeSessions();
     if (id !== event?.id) {
       rememberRun(storeKey);
       void navigate({
         to: "/apps/sharpening",
+        replace: sessions,
         search: scopedSearch(search, guild, { event: id }),
       });
     }
@@ -364,13 +397,12 @@ function WorkSurface({
   const list = (
     <SessionList events={available} zone={data.timeZone} onChoose={choose} />
   );
-  const chooser = sessions && (
-    <Sheet title="Sessions" onClose={() => setSessions(false)}>
+  const chooser = sessions && !unavailable && (
+    <Sheet title="Sessions" onClose={closeSessions}>
       {walkIn && (
         <Button
           disabled={!event}
           onClick={() => {
-            setSessions(false);
             chooseWalkIn("");
           }}
         >
@@ -382,6 +414,7 @@ function WorkSurface({
         <Link
           className="button"
           to={grindPaths.sessions}
+          replace
           search={scopedSearch(search, guild, { session: event.id })}
         >
           <CalendarDays size={18} aria-hidden /> Session details
@@ -461,20 +494,6 @@ function WorkSurface({
         {chooser}
       </GrindPage>
     );
-  function exit() {
-    rememberRun(storeKey);
-    if (event) {
-      void navigate({
-        to: routePaths.scan,
-        search: scopedSearch(search, guild, { event: event.id }),
-      });
-    } else {
-      void navigate({
-        to: "/apps/sharpening",
-        search: scopedSearch(search, guild),
-      });
-    }
-  }
   return (
     <ScannerExperience
       key={event?.id ?? "walkin"}
@@ -483,6 +502,11 @@ function WorkSurface({
       target={target}
       directCode={directCode}
       roster={roster.data}
+      error={workError}
+      retry={() => {
+        refresh();
+        if (event) void roster.refetch();
+      }}
       header={header}
       cameraHeader={<GrindHeader direct={Boolean(directCode)} camera />}
       onStart={() => rememberRun(storeKey, target, data.timeZone, serverClock)}
@@ -492,11 +516,10 @@ function WorkSurface({
           setChoice(target);
           setTarget(undefined);
         } else {
-          refresh();
-          setSessions(true);
+          chooseSessions(true);
         }
       }}
-      onExit={exit}
+      onExit={() => rememberRun(storeKey)}
     >
       {(start, pick, view) => {
         const actions = {
@@ -504,10 +527,7 @@ function WorkSurface({
           onFind: () => start("people"),
           onImage: () => start("image"),
           onCode: () => start("code"),
-          onSwitch: () => {
-            refresh();
-            setSessions(true);
-          },
+          onSwitch: () => chooseSessions(),
           reviewing: view === "review",
           scanning: view !== "work",
         };

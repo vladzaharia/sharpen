@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   Link,
   useLocation,
@@ -8,7 +7,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { ArrowUpRight, CalendarDays, Clock3, ScanLine } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { cycles, pairs, passes } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { HOLLOW_CATALOG, hollowLabel } from "../src/hollows";
@@ -19,14 +18,9 @@ import {
   type GrindActions,
   RosterHeading,
 } from "./apps/sharpening/bench";
+import { useWorkProfile } from "./apps/sharpening/player-query";
 import { FactsRow, SessionHero, useChangeMotion } from "./brand";
-import {
-  ApiError,
-  appHref,
-  type EventRoster,
-  embedded,
-  profileQuery,
-} from "./client";
+import { ApiError, appHref, type EventRoster, embedded } from "./client";
 import {
   canRetainWork,
   ReservationRows,
@@ -475,38 +469,16 @@ function SessionPlayer({
   next?: () => void;
 }) {
   const { guild } = useWorkspace();
-  const selected = event.reservations.find((r) => r.user_id === id);
-  const walkIn = event.walkups.find((r) => r.user_id === id);
-  const lookup = profileQuery(guild, id);
-  const revision = [
-    selected?.slot,
-    selected?.completed_at,
-    selected?.outcome,
-    selected?.actual_hollow_id,
-    selected?.actual_cycles_per_blade,
-    selected?.actual_pairs,
-  ].join(":");
-  const active = !!selected && !walkIn && event.status !== "cancelled";
-  const profile = useQuery({
-    ...lookup,
-    queryKey: [...lookup.queryKey, "reservation", event.id, revision],
-    enabled: active,
-    gcTime: 0,
-    staleTime: 0,
-  });
-  // A live roster change can affect the skater or consume cycles on their
-  // ring. Unchanged polls keep the same object and need no extra profile read.
-  const before = useRef({ event, revision });
-  const refreshProfile = profile.refetch;
-  useEffect(() => {
-    if (
-      active &&
-      before.current.event !== event &&
-      before.current.revision === revision
-    )
-      void refreshProfile({ cancelRefetch: false });
-    before.current = { event, revision };
-  }, [event, revision, active, refreshProfile]);
+  const {
+    selected,
+    walkIn,
+    revision,
+    profile,
+    booking,
+    authorized,
+    confirmed,
+    changed,
+  } = useWorkProfile(guild, id, event, true);
   if (walkIn)
     return (
       <WalkInReceipt
@@ -517,28 +489,19 @@ function SessionPlayer({
       />
     );
   const context = profile.data;
-  const booking = context?.profile.reservations.find(
-    (r) =>
-      r.session_id === event.id && r.slot === selected?.slot && !r.cancelled,
-  );
-  const authorized =
-    selected &&
-    booking &&
-    context?.operator &&
-    context.guildId === guild &&
-    context.profile.discord_id === id;
-  const confirmed =
-    authorized &&
-    booking.completed_at === selected.completed_at &&
-    booking.outcome === selected.outcome &&
-    booking.actual_hollow_id === selected.actual_hollow_id &&
-    booking.actual_cycles_per_blade === selected.actual_cycles_per_blade &&
-    booking.actual_pairs === selected.actual_pairs;
   function refresh() {
     retry();
-    void refreshProfile();
+    void profile.refetch();
   }
-  if (confirmed && canRetainWork(profile.error) && event.status !== "cancelled")
+  if (
+    context &&
+    selected &&
+    booking &&
+    authorized &&
+    confirmed &&
+    canRetainWork(profile.error) &&
+    event.status !== "cancelled"
+  )
     return (
       <PlayerWorkSheet
         key={revision}
@@ -561,12 +524,7 @@ function SessionPlayer({
           close,
           setBusy,
           qualifier: skateQualifier(event, selected),
-          error:
-            error ||
-            profile.error ||
-            (booking.hollow_id !== selected.hollow_id
-              ? new Error("This reservation changed.")
-              : null),
+          error: error || profile.error || changed,
           retry: refresh,
         }}
       />
