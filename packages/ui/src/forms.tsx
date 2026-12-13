@@ -239,7 +239,10 @@ export function SelectField({
             <ChevronDown size={16} aria-hidden />
           </BaseSelect.Icon>
         </BaseSelect.Trigger>
-        <BaseSelect.Portal>
+        <BaseSelect.Portal
+          role={open ? "region" : undefined}
+          aria-label={open ? `${label} choices` : undefined}
+        >
           <BaseSelect.Positioner
             className="select-positioner"
             side="bottom"
