@@ -23,24 +23,24 @@ scene: locker
 <p>If Front Office shows <strong>No Sharpen servers</strong>, check the account and choose <strong>Add Sharpen</strong> if available. Already added it? Choose <strong>Retry</strong>. If My apps can’t find the club, <a href="/docs/start/apps#if-you-cant-get-in">check your server access</a>.</p>
 
 <h2 id="walk-the-setup-pages">Choose what to set up</h2>
-<p>Front Office opens setup for a new server. Choose <strong>Continue</strong> to save each page or <strong>Back</strong> to review it. Between Modules and Final steps, <strong>Skip</strong> leaves a page for later. Reloading takes you to the first unfinished page.</p>
-<div class="note"><p>Managers can help with team roles, channels and league choices. An administrator must change modules, Basics, league sync scope, Sharpening and Ice times. See <a href="/docs/start/roles">Who does what</a>.</p></div>
+<p>Front Office opens setup for a new server. Choose <strong>Continue</strong> to save each page or <strong>Back</strong> to review it. Between Choose modules and Final checks, <strong>Skip</strong> leaves a page for later. Reloading takes you to the first unfinished page.</p>
+<div class="note"><p>Managers can help with team roles, channels and league choices. An administrator must change modules, Server basics, league sync scope, Sharpening and Ice times. See <a href="/docs/start/roles">Who does what</a>.</p></div>
 
-<h3>Modules</h3>
-<p>All three start selected. Keep <strong>Teams</strong> for rosters and games, <strong>Sharpening</strong> for skate work and <strong>Ice times</strong> for public skates. Clear any you won’t use. Its setup page disappears.</p>
+<h3>Choose modules</h3>
+<p>All three start on. Keep <strong>Teams</strong> for rosters and games, <strong>Sharpening</strong> for skate work and <strong>Ice times</strong> for public skates. Switch off anything you won’t use. Setup skips those pages.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/start-setup-modules-desktop.webp" alt="The setup list starts at Modules. Teams, Sharpening and Ice times are checked above Continue."></figure>
-<figure class="shot phone"><img src="/docs/img/start-setup-modules-phone.webp" alt="All three modules are selected. Continue opens Basics."></figure>
+<figure class="shot"><img src="/docs/img/start-setup-modules-desktop.webp" alt="Choose modules in Front Office with Teams, Sharpening and Ice times switched on."></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-modules-phone.webp" alt="All three modules are on. Continue opens Server basics."></figure>
 </div>
 
-<h3>Basics</h3>
+<h3>Server basics</h3>
 <dl class="defs">
 <div><dt>Time zone</dt><dd>Choose your rink’s zone. The default is Los Angeles, Pacific Time.</dd></div>
 <div><dt>Managers</dt><dd>Choose up to five Discord roles. Holders can manage teams and some settings in Front Office.</dd></div>
 <div><dt>Announcements</dt><dd>Choose a channel for posts that have no channel of their own.</dd></div>
 </dl>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/start-setup-basics-desktop.webp" alt="Basics uses Pacific Time, the Managers role and the rink-alerts channel."></figure>
+<figure class="shot"><img src="/docs/img/start-setup-basics-desktop.webp" alt="Server basics shows Pacific time, the Managers role and the rink-alerts channel."></figure>
 <figure class="shot phone"><img src="/docs/img/start-setup-basics-phone.webp" alt="Time zone, Managers and Announcements are set. Continue, Skip and Back follow the fields."></figure>
 </div>
 <p>If there are no roles to choose from, create one in Discord’s server settings. If there’s no channel Sharpen can post in, give it access in Discord.</p>
@@ -74,7 +74,7 @@ scene: locker
 <h2 id="sharpening">Set up sharpening</h2>
 <dl class="defs">
 <div><dt>Roles</dt><dd><strong>Sharpeners</strong> run sessions. <strong>Organizers</strong> schedule them. <strong>Can reserve</strong> limits booking to a role. Leave it at <strong>Everyone</strong> for open booking. <strong>Priority</strong> allows early booking.</dd></div>
-<div><dt>Channels</dt><dd>Choose <strong>Sessions</strong> for session posts. Choose <strong>Service panel</strong> for the booking panel or leave it unset to use Sessions.</dd></div>
+<div><dt>Channels</dt><dd>Choose <strong>Sessions</strong> for session posts. Choose <strong>Service panel</strong> for the booking panel. If you leave it empty, Sharpen uses Sessions, then Announcements. Confirm the channel on Final checks.</dd></div>
 <div><dt>Rings</dt><dd>Set the usual passes per blade, initially 4. <strong>Low at or below</strong> sets the warning percentage for the ring life remaining.</dd></div>
 <div><dt>Equipment</dt><dd>Under <strong>Source</strong>, keep <strong>Own equipment</strong> or select another eligible server’s equipment if you share it.</dd></div>
 </dl>
@@ -89,22 +89,33 @@ scene: locker
 <figure class="shot"><img src="/docs/img/start-setup-ice-times-desktop.webp" alt="Both weekly posts go to ice-times on Sundays at 6 PM."></figure>
 <figure class="shot phone"><img src="/docs/img/start-setup-ice-times-phone.webp" alt="Both channel choices are set to ice-times. Post day is Sunday and Post time is 6 PM."></figure>
 </div>
-<p>Set your area and rinks in <a href="/docs/admin/ice-times">Ice times</a>. Members can find public sessions in <a href="/docs/player/app#schedule">Calendar</a>.</p>
+<p>Open <strong>Choose rinks</strong> to set your area and rinks for <a href="/docs/admin/ice-times">Ice times</a>. Members can find public sessions in <a href="/docs/player/app#schedule">Calendar</a>.</p>
 
 <h2 id="final-steps">Finish setup</h2>
-<ol class="steps">
-<li><h3>Review Final steps</h3><p><strong>Load members</strong> creates profiles. <strong>Fetch the league</strong> appears for a team with league sync on. When a channel is available, clear <strong>Post the service panel</strong> if you don’t want the booking panel posted.</p></li>
-<li><h3>Choose Set up</h3><p>Wait for <strong>Check channels and roles</strong>. Fix any missing roles or channels and posting permissions. If a row shows <strong>Failed</strong>, correct the problem and choose <strong>Retry</strong>.</p></li>
-<li><h3>Choose Finish</h3><p>Once the checks finish, choose <strong>Finish</strong>, then <strong>Open dashboard</strong>.</p></li>
-</ol>
+<p>Under <strong>Final checks</strong>, review the server and channel. <strong>Load members</strong> creates profiles. If a team follows a league, <strong>Request league update</strong> asks for its latest schedule.</p>
+<p>To post a booking panel in Discord, check <strong>Post the service panel</strong> beside the channel name. Leave it off to set up without posting. If the channel changes, review the new destination and choose again.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/start-setup-final-steps-desktop.webp" alt="Final steps lists Load members, Fetch the league, Post the service panel and Check channels and roles above Set up."></figure>
-<figure class="shot phone"><img src="/docs/img/start-setup-final-steps-phone.webp" alt="Post the service panel in #sharpening is checked. Set up starts the work."></figure>
+<figure class="shot"><img src="/docs/img/start-setup-final-steps-desktop.webp" alt="Final checks for Owls Hockey. The service panel in #sharpening is optional."></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-final-steps-phone.webp" alt="Post the service panel in #sharpening is off. Set up is below the checks."></figure>
+</div>
+<h3>Check access</h3>
+<p>Choose <strong>Set up</strong>. If setup stops, fix the failed step and choose <strong>Retry</strong>. You can clear the panel choice to continue without posting.</p>
+<p>Under <strong>Needs attention</strong>, choose a replacement for a missing role or channel and save. If Sharpen can’t post, you can also fix the channel permissions in Discord. Choose <strong>Recheck</strong> before you finish. This won’t post another booking panel.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/start-setup-results-desktop.webp" alt="Check results. Members loaded, the league update was requested and the booking panel was skipped."></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-results-phone.webp" alt="The Captains channel needs attention because Sharpen can’t post in #captains."></figure>
+</div>
+<h3>Open your server</h3>
+<p>Choose <strong>Finish</strong>. If you see <strong>Setup saved</strong>, open the remaining issues to fix them in Settings. <strong>Setup complete</strong> means the checks found no outstanding issues.</p>
+<p>Open <strong>Teams</strong> to check your roster, <strong>Sessions</strong> to schedule sharpening or <strong>Choose rinks</strong> to set up public ice. Choose <strong>Open Home</strong> to review activity across the server.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/start-setup-complete-desktop.webp" alt="Setup complete with direct links to Teams, Sessions and Choose rinks."></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-complete-phone.webp" alt="Open Home takes the administrator to the server overview."></figure>
 </div>
 <p id="what-happens-when-setup-finishes">Review skipped choices in <a href="/docs/admin/settings">Settings</a>. If you enable a new module later, setup offers its pages.</p>
 
-<h2 id="take-a-tour-of-the-dashboard">Take a dashboard tour</h2>
-<p>On <strong>Teams</strong> or <strong>Sessions</strong>, choose <strong>Start</strong> when offered a tour or <strong>Not now</strong> to skip it. Managers and administrators can tour Teams. Sharpeners and administrators can tour Sharpening. Choose <strong>Tour</strong> to <a href="/docs/admin#guided-tours">start again</a>.</p>
+<h2 id="take-a-tour-of-the-dashboard">Take a tour</h2>
+<p>From Settings, choose <strong>Front Office</strong>, then <a href="/docs/start/apps#tours">Tours</a>. Use <a href="/docs/admin#guided-tours">Check server access</a> to review modules, roles and posting channels.</p>
 
 <h2>What the team sees first</h2>
 <p>The <a href="/docs/player/games">game card</a> normally appears seven days before puck drop, in the team’s channel or Game posts. It mentions the team role only when mentions are enabled. Players can answer <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> and add a <strong>Note</strong>.</p>

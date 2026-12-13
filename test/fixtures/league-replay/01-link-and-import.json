@@ -296,7 +296,11 @@
         "archived_at": null,
         "season_type": null,
         "regular_ref": null,
-        "roster_locked_on": null
+        "roster_locked_on": null,
+        "source_name": "Kraken Hockey League Fall/Winter 25/26",
+        "removed_at": null,
+        "restored_at": null,
+        "removal_version": 0
       }
     ],
     "league_teams": [

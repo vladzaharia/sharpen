@@ -3,7 +3,12 @@ import { createHash } from "node:crypto";
 import { publicUrl } from "../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
 import { avatarHash, fixtureMedia, serverIcon } from "./browser-media.mjs";
-import { officeLink, openMore } from "./office-navigation.mjs";
+import { officeRead } from "./office-home-fixture.mjs";
+import {
+  officeDestinations,
+  officeLink,
+  openStaffActions,
+} from "./office-navigation.mjs";
 
 // The scanner's address outside Discord: its own host.
 const SCANNER_URL = publicUrl("/apps/sharpening", CANONICAL_ORIGIN);
@@ -218,7 +223,12 @@ async function checkActivityAt(
       if (url.pathname === "/api/dashboard")
         return route.fulfill({ json: fixture });
       if (url.pathname === "/api/settings")
-        return route.fulfill({ json: { ...fixture, scope: "manager" } });
+        return route.fulfill({
+          json: officeRead(url.searchParams, fixture) ?? {
+            ...fixture,
+            scope: "manager",
+          },
+        });
       if (url.pathname === "/api/action") {
         assert.equal(request.headers()["x-csrf-token"], "activity-csrf");
         const payload = request.postDataJSON();
@@ -289,9 +299,9 @@ window.addEventListener('message', (event) => {
       .getByRole("region", { name: "My profile", exact: true })
       .getByRole("heading", { name: own.person.name, exact: true })
       .waitFor();
-    await go("Overview");
+    await go("Home");
     await frame
-      .getByRole("heading", { name: "Overview", exact: true })
+      .getByRole("heading", { name: "Server overview", exact: true })
       .waitFor();
     const apps = frame.getByRole("link", {
       name: "Front Office, Switch apps",
@@ -317,9 +327,9 @@ window.addEventListener('message', (event) => {
       .getByRole("region", { name: "My profile", exact: true })
       .getByRole("heading", { name: own.person.name, exact: true })
       .waitFor();
-    await go("Overview");
+    await go("Home");
     await apps.waitFor();
-    const sheet = await openMore(frame);
+    const sheet = await openStaffActions(frame);
     assert.equal(
       await sheet
         .getByRole("button", { name: "Sign out", exact: true })
@@ -330,9 +340,9 @@ window.addEventListener('message', (event) => {
     await sheet.waitFor({ state: "hidden" });
     await go("Sessions");
     await frame
-      .locator(".session")
+      .locator(".session-row")
       .filter({ has: frame.getByText(game.description, { exact: true }) })
-      .locator("summary")
+      .getByRole("button")
       .click();
     await frame
       .getByRole("button", { name: "Complete", exact: true })
@@ -439,20 +449,18 @@ window.addEventListener('message', (event) => {
       window.failExternal = false;
       window.externalUrl = null;
     });
-    await go("Scan");
-    await page.waitForFunction(
-      ([scanner, eventId]) =>
-        window.externalUrl ===
-        `${scanner}?guild=100000000000000009&event=${eventId}`,
-      [SCANNER_URL, game.id],
-    );
+    // A session may hand off to Grind. No administrative group opens a scanner.
+    const staff = await officeDestinations(frame);
+    assert.ok(staff.includes("Sessions"));
+    assert.ok(!staff.includes("Scan"));
+    assert.equal(await page.evaluate(() => window.externalUrl), null);
     await go("Emojis");
     await frame.locator("#emoji-grid li").first().waitFor();
     await frame
       .getByRole("link", { name: "Front Office", exact: true })
       .click();
     await frame
-      .getByRole("heading", { name: "Overview", exact: true })
+      .getByRole("heading", { name: "Server overview", exact: true })
       .waitFor();
     await frame.getByRole("link", { name: "My profile", exact: true }).click();
     await frame

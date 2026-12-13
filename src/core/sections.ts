@@ -448,6 +448,29 @@ export function viewableFields(
   );
 }
 
+/** Count explicit server assignments once. A fallback or a team's own
+ * channel is not another server setting. Ice times has a separate store. */
+export function assignments(
+  settings: Settings,
+  access: Access,
+  available: ModuleSource,
+  ice?: unknown,
+) {
+  const roles = new Set<string>();
+  const channels = new Set<string>();
+  for (const { field } of viewableFields(access, available)) {
+    if (!field.slot) continue;
+    const value = field.path
+      ? valueAt(settings, field.path)
+      : valueAt(ice, field.id);
+    const ids = field.kind === "channel" ? channels : roles;
+    for (const id of Array.isArray(value) ? value : [value]) {
+      if (typeof id === "string" && id) ids.add(id);
+    }
+  }
+  return { roles: roles.size, channels: channels.size };
+}
+
 /** A stored value at a dotted path. */
 export const valueAt = (root: unknown, path: string): unknown =>
   path

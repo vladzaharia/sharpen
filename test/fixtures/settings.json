@@ -1,5 +1,8 @@
 {
   "scope": "manager",
+  "paused": false,
+  "panelChannelId": null,
+  "setupModules": [],
   "access": {
     "tier": "administrator",
     "administrator": true,

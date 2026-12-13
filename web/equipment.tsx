@@ -2,6 +2,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { CYCLES_LEFT, cycles, cyclesLeft } from "../src/copy";
+import { moduleOn } from "../src/core/module-registry";
 import { useDashboardRefresh, useWorkDialog } from "./apps/sharpening/dialog";
 import { RequestList } from "./apps/sharpening/requests";
 import {
@@ -20,6 +21,7 @@ import { hollows as hollowsPage } from "./navigation";
 import { grindPaths } from "./routes";
 import { WorkControls, WorkStyles } from "./sharpening";
 import { plural } from "./team-badges";
+import { useTourPlan } from "./tour/context";
 import {
   Button,
   ConfirmDialog,
@@ -32,6 +34,7 @@ import {
   Notice,
   PageHeading,
   Sheet,
+  StatusBadge,
   toast,
 } from "./ui";
 import { useWrite } from "./use-write";
@@ -43,12 +46,16 @@ type ReviewedRing = RingAction & { equipmentEpoch: number; catalog: Ring[] };
 function ringChanged(action: ReviewedRing, data: Dashboard, selected?: Ring) {
   if (action.equipmentEpoch !== data.equipment.epoch)
     return { message: "The equipment pool changed." };
-  if (
-    selected &&
-    data.hollows.find((ring) => ring.id === selected.id)?.generation !==
-      selected.generation
-  )
-    return { message: "This ring was replaced." };
+  if (selected) {
+    const current = data.hollows.find((ring) => ring.id === selected.id);
+    if (!current || current.generation !== selected.generation)
+      return { message: "This ring was replaced." };
+    if (
+      (action.kind === "replace" || action.kind === "remaining") &&
+      remaining(current) !== remaining(selected)
+    )
+      return { message: "The cycle count changed." };
+  }
   if (
     action.kind === "availability" &&
     action.catalog.some(
@@ -66,12 +73,14 @@ function UsageFields({
   hollow,
   onHollow,
   defaults,
+  ring,
   busy,
 }: {
   catalog: Ring[];
   hollow: string;
   onHollow: (id: string) => void;
   defaults: number;
+  ring?: Ring;
   busy: boolean;
 }) {
   const [passes, setPasses] = useState(String(defaults));
@@ -79,6 +88,7 @@ function UsageFields({
   return (
     <WorkControls
       identify="compact"
+      ring={ring && { remaining: remaining(ring) }}
       label="Hollow"
       catalog={catalog}
       hollow={hollow}
@@ -106,7 +116,7 @@ export function Hollows() {
   return (
     <DashboardContent>
       {(data) =>
-        data.schedulingOnly ? (
+        data.schedulingOnly || !moduleOn(data, "sharpening") ? (
           <Empty>Sharpening access required.</Empty>
         ) : (
           <HollowInventory key={guild} data={data} />
@@ -141,6 +151,26 @@ function HollowInventory({ data }: { data: Dashboard }) {
       : action && ringChanged(action, data, selected);
   const refresh = useDashboardRefresh(() => choose());
   const owned = data.hollows.filter((item) => item.enabled);
+  useTourPlan(
+    "officeRing",
+    grind
+      ? undefined
+      : stale || !data.hollows.length
+        ? { steps: [] }
+        : {
+            subject: [
+              data.equipment.epoch,
+              ...owned.map(
+                (ring) => `${ring.id}:${ring.generation}:${remaining(ring)}`,
+              ),
+            ].join("/"),
+            steps: [
+              ...(owned.length ? ["office-ring-cycles"] : []),
+              "hollows-availability",
+              "office-common-hollows",
+            ],
+          },
+  );
   function choose(next?: RingAction) {
     write.reset();
     setAction(
@@ -212,11 +242,20 @@ function HollowInventory({ data }: { data: Dashboard }) {
     </Button>
   );
   const catalog = action?.catalog ?? data.hollows;
+  const history = data.ringHistory.length > 0 && (
+    <Button
+      variant="quiet"
+      data-tour={grind ? "grind-ring-history" : "office-ring-history"}
+      aria-haspopup="dialog"
+      onClick={() => choose({ kind: "history" })}
+    >
+      Ring history <ChevronRight size={17} aria-hidden />
+    </Button>
+  );
   return (
     <>
       <WorkStyles />
       <PageHeading title={hollowsPage.label}>
-        {!grind && availability}
         <Button
           variant="primary"
           data-tour="hollows-record"
@@ -229,12 +268,21 @@ function HollowInventory({ data }: { data: Dashboard }) {
       </PageHeading>
       {!owned.length && (
         <div data-tour="hollows-start">
-          <Empty action={grind && availability}>No active rings.</Empty>
+          <Empty
+            action={
+              <>
+                {availability}
+                {!grind && history}
+              </>
+            }
+          >
+            No active rings.
+          </Empty>
         </div>
       )}
       {owned.length > 0 && (
         <>
-          {grind && (
+          {grind ? (
             <div className="grind-section-line">
               <h2>Ring life</h2>
               {data.requests.length > 0 && (
@@ -248,6 +296,14 @@ function HollowInventory({ data }: { data: Dashboard }) {
                 </Link>
               )}
             </div>
+          ) : (
+            <div className="stock-heading">
+              <h2>Ring life</h2>
+              <div className="actions">
+                {history}
+                {availability}
+              </div>
+            </div>
           )}
           <RingList
             rings={owned}
@@ -257,34 +313,17 @@ function HollowInventory({ data }: { data: Dashboard }) {
           />
         </>
       )}
-      {grind && (owned.length > 0 || data.ringHistory.length > 0) && (
+      {grind && (owned.length > 0 || history) && (
         <div className="grind-stock-actions">
           {owned.length > 0 && availability}
-          {data.ringHistory.length > 0 && (
-            <Button
-              variant="quiet"
-              data-tour="grind-ring-history"
-              aria-haspopup="dialog"
-              onClick={() => choose({ kind: "history" })}
-            >
-              Ring history <ChevronRight size={17} aria-hidden />
-            </Button>
-          )}
+          {history}
         </div>
-      )}
-      {!grind && data.ringHistory.length > 0 && (
-        <details className="panel disclosure">
-          <summary>
-            Ring history
-            <ChevronRight size={17} className="disclosure-icon" aria-hidden />
-          </summary>
-          <div className="disclosure-body">
-            <RingHistory data={data} />
-          </div>
-        </details>
       )}
       {!stale && action?.kind === "history" && (
         <Sheet title="Ring history" onClose={() => choose()}>
+          {data.ringHistory.length === 100 && (
+            <strong>Latest 100 replacements</strong>
+          )}
           <RingHistory data={data} />
         </Sheet>
       )}
@@ -314,8 +353,9 @@ function HollowInventory({ data }: { data: Dashboard }) {
       )}
       {!stale && action?.kind === "replace" && (
         <ConfirmDialog
-          title={grind ? "Replace this ring?" : ACTION_TITLES.replace}
+          title="Replace this ring?"
           confirm="Replace ring"
+          cancel="Keep ring"
           onConfirm={() => void replace(action.ring, action.equipmentEpoch)}
           onClose={() => choose()}
           busy={write.isPending}
@@ -324,7 +364,9 @@ function HollowInventory({ data }: { data: Dashboard }) {
           <HollowValue id={action.ring.id} catalog={catalog} />
           <dl className="work-facts">
             <div>
-              <dt>{CYCLES_LEFT}</dt>
+              <dt>
+                {remaining(action.ring) ? "Cycles discarded" : CYCLES_LEFT}
+              </dt>
               <dd>{remaining(action.ring)}</dd>
             </div>
             <div>
@@ -349,21 +391,32 @@ function HollowInventory({ data }: { data: Dashboard }) {
             busy={write.isPending}
             wide={action.kind === "availability"}
             footer={
-              <Button
-                type="submit"
-                form="ring-form"
-                variant="primary"
-                disabled={write.isPending}
-                data-tour={
-                  action.kind === "availability"
-                    ? "availability-save"
-                    : undefined
-                }
-              >
-                {action.kind === "availability"
-                  ? "Save"
-                  : ACTION_TITLES[action.kind]}
-              </Button>
+              <>
+                {!grind && (
+                  <Button
+                    variant="quiet"
+                    disabled={write.isPending}
+                    onClick={() => choose()}
+                  >
+                    Cancel
+                  </Button>
+                )}
+                <Button
+                  type="submit"
+                  form="ring-form"
+                  variant="primary"
+                  disabled={write.isPending}
+                  data-tour={
+                    action.kind === "availability"
+                      ? "availability-save"
+                      : undefined
+                  }
+                >
+                  {action.kind === "availability"
+                    ? "Save"
+                    : ACTION_TITLES[action.kind]}
+                </Button>
+              </>
             }
           >
             <Form
@@ -374,7 +427,11 @@ function HollowInventory({ data }: { data: Dashboard }) {
               {action.kind === "availability" && (
                 <>
                   <fieldset className="stack">
-                    <legend>Common hollows</legend>
+                    <legend
+                      data-tour={grind ? undefined : "office-common-hollows"}
+                    >
+                      Common hollows
+                    </legend>
                     <RingChoices
                       rings={catalog.filter((ring) => ring.common)}
                       catalog={catalog}
@@ -423,6 +480,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
                   hollow={hollow}
                   onHollow={setHollow}
                   defaults={data.settings.cyclesPerBlade}
+                  ring={data.hollows.find((ring) => ring.id === hollow)}
                   busy={write.isPending}
                 />
               )}
@@ -467,6 +525,9 @@ function RingChoices({ rings, catalog }: { rings: Ring[]; catalog: Ring[] }) {
               defaultChecked={Boolean(ring.enabled)}
             />
             <HollowValue id={ring.id} catalog={catalog} />
+            {ring.enabled && !remaining(ring) ? (
+              <StatusBadge status="empty" />
+            ) : null}
           </span>
           <Guide ring={ring} />
         </label>
@@ -494,7 +555,7 @@ export function Requests() {
   return (
     <DashboardContent>
       {(data) =>
-        data.schedulingOnly ? (
+        data.schedulingOnly || !moduleOn(data, "sharpening") ? (
           <Empty>Sharpening access required.</Empty>
         ) : (
           <RequestList key={guild} data={data} />

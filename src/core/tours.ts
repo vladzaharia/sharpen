@@ -1,11 +1,16 @@
 /**
  * Guided tours as data, shared by the Worker and the web app (settings design 7). No Worker
- * imports here. A tour belongs to one module and to the ranks it is written for; each step names
+ * imports here. Server and module tours name the ranks they serve. Each step names
  * the page it lives on and points at a `data-tour` anchor in that page's source, which
  * `scripts/check-tours.mjs` checks.
  */
-import { GAME_DAY, TOUR_STEP_COPY } from "../copy";
+import { TOUR_STEP_COPY } from "../copy";
 import { MODULE_IDS, type ModuleId } from "./module-registry";
+
+import { GRIND_PAGES, GRIND_TOURS } from "./tours/grind";
+import { OFFICE_PAGES, OFFICE_TOURS } from "./tours/office";
+import { RALLY_PAGES, RALLY_TOURS } from "./tours/rally";
+import { STRIDE_PAGES, STRIDE_TOURS } from "./tours/stride";
 
 export const TOUR_MODULES = MODULE_IDS;
 export type TourModule = ModuleId;
@@ -17,6 +22,8 @@ export const TOUR_RANKS = [
   "sharpener",
   "captain",
   "alternate",
+  "scheduler",
+  "member",
 ] as const;
 export type TourRank = (typeof TOUR_RANKS)[number];
 
@@ -27,29 +34,10 @@ export type TourRank = (typeof TOUR_RANKS)[number];
  * person reaches it through a do step.
  */
 export const TOUR_PAGES = {
-  "/sessions": ["operations.tsx"],
-  "/events/$eventId": ["event-view.tsx"],
-  "/hollows": ["equipment.tsx", "apps/sharpening/rings.tsx"],
-  "/requests": ["apps/sharpening/requests.tsx"],
-  "/settings": ["settings/page.tsx", "settings/panel.tsx"],
-  "/teams": ["teams.tsx"],
-  "/teams/$teamId": ["team/team.tsx"],
-  "/games": ["team/games.tsx"],
-  "/games/$gameId": ["team/game.tsx"],
-  "/players": ["team/players.tsx"],
-  "/league": ["team/league.tsx"],
-  "/apps/gameday": [
-    "apps/gameday/home.tsx",
-    "apps/gameday/home-game.tsx",
-    "apps/gameday/steps.tsx",
-  ],
-  "/apps/gameday/$gameId": [
-    "apps/gameday/steps.tsx",
-    "apps/gameday/frame.tsx",
-    "apps/gameday/alerts.tsx",
-    "apps/gameday/roll-call.tsx",
-    "apps/gameday/result.tsx",
-  ],
+  ...OFFICE_PAGES,
+  ...RALLY_PAGES,
+  ...GRIND_PAGES,
+  ...STRIDE_PAGES,
 } as const satisfies Record<string, readonly string[]>;
 export type TourPage = keyof typeof TOUR_PAGES;
 /** Drawn on every page: the navigation and the page frame. */
@@ -71,13 +59,15 @@ export function onPage(page: string, pathname: string) {
 export type TourStep = {
   /** The page the anchor lives on. */
   route: TourPage;
+  /** Explicit view on a fixed page. Never a player, game or team identifier. */
+  search?: Readonly<Record<string, string>>;
   /** The `data-tour` value of the element the step points at. */
   anchor: string;
   /** Used instead of `anchor` at phone widths, where the anchor is hidden (a sidebar link). */
   narrowAnchor?: string;
-  /** The anchor sits inside a Modal or Sheet; the card shows in that dialog. */
-  within?: "dialog";
-  /** `point` shows the anchor; `do` asks the person to use it, so the card offers Skip only. */
+  /** A responsive pane can switch between inline and dialog without changing the task. */
+  within?: "dialog" | "pane";
+  /** `point` shows the anchor; `do` waits for the person to use it. */
   kind: "point" | "do";
   /** Up to `TITLE_WORDS` words. */
   title: string;
@@ -87,9 +77,14 @@ export type TourStep = {
 
 export type TourDescriptor = {
   id: string;
-  module: TourModule;
+  /** Server settings remain available to administrators with all modules off. */
+  module: TourModule | "server";
   /** The app the tour runs in, when it is not the dashboard. Its pages are that app's own. */
-  surface?: "gameday";
+  surface?: "gameday" | "player" | "sharpening";
+  /** A personal game guide requires a visible game and keeps progress by team. */
+  gameTeam?: true;
+  /** Continue to offer the original module overviews for replay. */
+  overview?: boolean;
   /** What the offer calls the tour, when the module's name is not it. */
   label?: string;
   /** Other modules the tour also needs on (a tour about Offers needs both). */
@@ -117,12 +112,18 @@ const PROPER = new Set([
 ]);
 
 /**
- * The tours people are offered, Teams before Sharpening. Captains and Alternates work in Discord
- * and Game Day, not on the dashboard pages, so their tour runs in Game Day.
+ * Task tours take priority over the original cross-page overviews. IDs and step order
+ * on those overviews stay stable for returning members.
  */
 export const TOURS: readonly TourDescriptor[] = [
+  ...STRIDE_TOURS,
+  ...RALLY_TOURS,
+  ...GRIND_TOURS,
+  ...OFFICE_TOURS,
   {
     id: "teams-manage",
+    overview: true,
+    label: "Manage teams",
     module: "team",
     ranks: ["administrator", "manager"],
     version: 1,
@@ -168,9 +169,10 @@ export const TOURS: readonly TourDescriptor[] = [
   },
   {
     id: "gameday-captain",
+    overview: true,
+    label: "Run a game",
     module: "team",
     surface: "gameday",
-    label: GAME_DAY,
     ranks: ["captain", "alternate", "manager"],
     version: 1,
     where: "/apps/gameday",
@@ -221,6 +223,8 @@ export const TOURS: readonly TourDescriptor[] = [
   },
   {
     id: "sharpening-manage",
+    overview: true,
+    label: "Manage sharpening",
     module: "sharpening",
     ranks: ["administrator", "sharpener"],
     version: 1,
@@ -273,11 +277,13 @@ export const TOURS: readonly TourDescriptor[] = [
 ];
 
 /**
- * An internal tour that exercises the engine in the browser check. Never offered: it starts
- * only behind the test-only flag `TOUR_DEMO_FLAG`. It crosses from Hollows to Requests.
+ * An internal tour that exercises the engine in the browser check. Only offered
+ * behind the test-only flag `TOUR_DEMO_FLAG`. It crosses from Hollows to Requests.
  */
 export const DEMO_TOUR: TourDescriptor = {
+  overview: true,
   id: "demo",
+  label: "Review equipment",
   module: "sharpening",
   ranks: ["administrator", "sharpener"],
   version: 1,
@@ -310,6 +316,7 @@ export const DEMO_TOUR: TourDescriptor = {
       within: "dialog",
       kind: "do",
       title: "Save your choice",
+      body: "Check which hollows players can reserve.",
     },
     {
       route: "/hollows",
@@ -327,7 +334,7 @@ export const DEMO_TOUR: TourDescriptor = {
     },
   ],
 };
-/** localStorage key the browser check sets to start the demo tour. */
+/** localStorage key the browser check sets to offer the demo tour. */
 export const TOUR_DEMO_FLAG = "sharpen-tour-demo";
 
 /** Every tour whose progress may be stored. */
@@ -337,16 +344,27 @@ export const tourById = (
   tours: readonly TourDescriptor[] = KNOWN_TOURS,
 ) => tours.find((tour) => tour.id === id);
 
-/** The tours this person may take: its modules are on and they hold one of its ranks. */
+function serverSettings(tour: TourDescriptor) {
+  return (
+    tour.surface === undefined &&
+    !tour.requires?.length &&
+    tour.ranks.length === 1 &&
+    tour.ranks[0] === "administrator"
+  );
+}
+
+/** Recheck rank and module requirements on the client and at every read and write. */
 export function toursFor(
   tours: readonly TourDescriptor[],
   who: { modules: ReadonlySet<string>; ranks: ReadonlySet<TourRank> },
 ) {
   return tours.filter(
     (tour) =>
-      [tour.module, ...(tour.requires ?? [])].every((id) =>
-        who.modules.has(id),
-      ) && tour.ranks.some((rank) => who.ranks.has(rank)),
+      (tour.module === "server"
+        ? serverSettings(tour)
+        : who.modules.has(tour.module) &&
+          (tour.requires ?? []).every((id) => who.modules.has(id))) &&
+      tour.ranks.some((rank) => who.ranks.has(rank)),
   );
 }
 
@@ -444,7 +462,14 @@ export function tourProblems(
     const name = `tour ${tour.id}`;
     if (ids.has(tour.id)) problems.push(`${name}: id used twice`);
     ids.add(tour.id);
-    for (const id of [tour.module, ...(tour.requires ?? [])])
+    const modules = [...(tour.requires ?? [])];
+    if (tour.module === "server") {
+      if (!serverSettings(tour))
+        problems.push(
+          `${name}: server tours require Front Office administrator access only`,
+        );
+    } else modules.unshift(tour.module);
+    for (const id of modules)
       if (!(TOUR_MODULES as readonly string[]).includes(id))
         problems.push(`${name}: unknown module ${id}`);
     if (!tour.ranks.length) problems.push(`${name}: no ranks`);

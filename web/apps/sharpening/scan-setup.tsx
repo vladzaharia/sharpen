@@ -63,6 +63,7 @@ import { rememberRun, runKey, storedRun } from "../run";
 import { AppPage, AppShell } from "../shell";
 import { GrindHeader, GrindPage } from "./frame";
 import { ScannerExperience } from "./scanner";
+import { BehindScanner, GrindPlans, walkSteps } from "./work-tours";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -220,6 +221,17 @@ function UpcomingSessions({
       header={header}
     >
       <AppPage>
+        <GrindPlans
+          pair={{
+            subject: "unattached",
+            steps: [
+              ...(first ? ["grind-upcoming"] : []),
+              "grind-walk",
+              ...walkSteps,
+            ],
+            offer: !warning,
+          }}
+        />
         {first ? (
           <SessionHero
             title={first.description}
@@ -228,6 +240,7 @@ function UpcomingSessions({
               <Button
                 variant="primary"
                 className="grind-next"
+                data-tour="grind-upcoming"
                 onClick={() => onChoose(first.id)}
               >
                 Open session
@@ -459,6 +472,7 @@ function WorkSurface({
   if (walkIn && unavailable)
     return (
       <GrindPage header={header}>
+        <GrindPlans />
         <PageHeading title={WALK_IN} />
         {warning}
         {attachment}
@@ -558,16 +572,31 @@ function WorkSurface({
         };
         return (
           <>
+            {!directCode &&
+              view !== "review" &&
+              (view !== "work" ? (
+                <GrindPlans />
+              ) : walkIn ? (
+                <GrindPlans
+                  pair={
+                    workError
+                      ? undefined
+                      : { subject: event?.id ?? "unattached", steps: walkSteps }
+                  }
+                />
+              ) : null)}
             {!walkIn && event && roster.data ? (
-              <SessionWork
-                event={roster.data}
-                error={workError}
-                retry={() => {
-                  if (error) refresh();
-                  void roster.refetch();
-                }}
-                grind={actions}
-              />
+              <BehindScanner value={actions.scanning}>
+                <SessionWork
+                  event={roster.data}
+                  error={workError}
+                  retry={() => {
+                    if (error) refresh();
+                    void roster.refetch();
+                  }}
+                  grind={actions}
+                />
+              </BehindScanner>
             ) : (
               <div className="app-content grind-start grind-walk">
                 <header className="session-work__heading">
@@ -592,7 +621,10 @@ function WorkSurface({
                   />
                 ) : (
                   <div className="grind-walk__entries">
-                    <section data-tour="grind-find">
+                    <section
+                      data-tour="grind-find"
+                      data-tour-control="input[type=search]"
+                    >
                       <h2>Find player</h2>
                       <PlayerPicker
                         guild={guild}
@@ -600,7 +632,10 @@ function WorkSurface({
                         title="Find player"
                       />
                     </section>
-                    <section data-tour="grind-label-options">
+                    <section
+                      data-tour="grind-label-options"
+                      data-tour-control=".grind-label-actions button:first-child"
+                    >
                       <h2>Skate label</h2>
                       <Button variant="primary" onClick={actions.onScan}>
                         <ScanLine size={18} aria-hidden /> Scan label

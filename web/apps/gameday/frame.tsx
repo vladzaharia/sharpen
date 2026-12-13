@@ -3,16 +3,15 @@ import {
   ArrowUpRight,
   BookOpen,
   CalendarDays,
-  Compass,
   Goal,
   UserRoundPlus,
   UsersRound,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { RULES_TITLE, SUBS, TOUR_COPY } from "../../../src/copy";
+import { RULES_TITLE, SUBS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
-import { useTourHere } from "../../tour/context";
-import { IconButton, Sheet } from "../../ui";
+import { useTourTeam } from "../../tour/context";
+import { Sheet } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import type { Op } from "../queue-store";
 import {
@@ -96,7 +95,7 @@ export function GameHeader({
   back?: GameBack;
   children?: ReactNode;
 }) {
-  const tour = useTourHere();
+  useTourTeam(team?.id);
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const { view, gameId } = useParams({ strict: false });
@@ -164,16 +163,6 @@ export function GameHeader({
       }
       identity={<StaffIdentity />}
     >
-      {tour && (
-        <IconButton
-          label={TOUR_COPY.button}
-          variant="quiet"
-          disabled={tour.running}
-          onClick={tour.start}
-        >
-          <Compass size={18} aria-hidden />
-        </IconButton>
-      )}
       {children}
     </AppHeader>
   );

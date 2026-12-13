@@ -440,6 +440,81 @@ describe("origin team", () => {
       expect(openReviews(sql)).toEqual([]);
     }));
 
+  it("names only exact held identities for managers and never changes the choices", () =>
+    inServer(({ sql, blue, red }) => {
+      linkPlayer(sql, "p2", "900099", "managed");
+      linkTeam(sql, red, "13346", "2143", "managed");
+      apply(
+        sql,
+        page([
+          record({ playerRef: "900099" }),
+          record({ leagueKey: "9903", leagueTeamRef: "13346" }),
+        ]),
+      );
+      const read = (who: Who, id: string, field: string) =>
+        disciplineView(sql, who, id)?.reviews.find(
+          (row) => row.field === field,
+        );
+      const insertPlayer = (provider: string, ref: string, name: string) =>
+        sql.exec(
+          "INSERT INTO league_players (provider,league_ref,player_ref,name,seen_at) VALUES (?,?,'900099',?,?)",
+          provider,
+          ref,
+          name,
+          NOW,
+        );
+      const insertTeam = (ref: string, season: string, name: string) =>
+        sql.exec(
+          "INSERT INTO league_teams (provider,league_ref,season_ref,league_team_ref,name,seen_at) VALUES (?,?,?,'13346',?,?)",
+          LEAGUE.provider,
+          ref,
+          season,
+          name,
+          NOW,
+        );
+      insertPlayer(LEAGUE.provider, "unrelated", "Other player");
+      insertPlayer("unrelated", LEAGUE.leagueRef, "Other provider");
+      insertTeam("unrelated", "2143", "Other team");
+      insertTeam(LEAGUE.leagueRef, "2142", "Old team");
+      const person = read(manager, blue, "person");
+      const origin = read(manager, red, "origin");
+      expect(person).toMatchObject({
+        league: "900099",
+        options: [{ value: "p2", label: "Skater 2" }],
+      });
+      expect(origin).toMatchObject({
+        league: "13346",
+        options: [{ value: red, label: "Red Team" }],
+      });
+      expect(person).not.toHaveProperty("leagueLabel");
+      expect(origin).not.toHaveProperty("leagueLabel");
+      insertPlayer(LEAGUE.provider, LEAGUE.leagueRef, "  Skater A  ");
+      insertTeam(LEAGUE.leagueRef, "2143", "New team");
+      expect(read(manager, blue, "person")).toEqual({
+        ...person,
+        leagueLabel: "Skater A",
+      });
+      expect(read(manager, red, "origin")).toEqual({
+        ...origin,
+        leagueLabel: "New team",
+      });
+      expect(read(lead(blue), blue, "person")).not.toHaveProperty(
+        "leagueLabel",
+      );
+      expect(read(lead(red), red, "origin")).not.toHaveProperty("leagueLabel");
+      expect(disciplineView(sql, member, blue)).toBeNull();
+      sql.exec(
+        "INSERT INTO forgotten_league_players VALUES (?, ?, '900099')",
+        LEAGUE.provider,
+        LEAGUE.leagueRef,
+      );
+      expect(read(manager, blue, "person")).toEqual(person);
+      sql.exec(
+        "UPDATE league_suspension_rows SET league_team_ref='changed' WHERE league_key='9903'",
+      );
+      expect(read(manager, red, "origin")).toEqual(origin);
+    }));
+
   it("holds a player whose link is in conflict", () =>
     inServer(({ sql, blue }) => {
       linkPlayer(sql, "p2", "900099", "managed");

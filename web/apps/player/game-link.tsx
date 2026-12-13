@@ -38,11 +38,13 @@ export function GameDetailsLink({
   gameId,
   children,
   className,
+  guide,
 }: {
   origin: GameOrigin;
   gameId: string;
   children: ReactNode;
   className?: string;
+  guide?: boolean;
 }) {
   const { guild } = useWorkspace();
   const { personId } = useParams({ strict: false });
@@ -64,6 +66,7 @@ export function GameDetailsLink({
   return (
     <Link
       ref={link}
+      data-tour={guide ? "player-game-details" : undefined}
       className={className}
       to={playerPaths.game}
       params={{ gameId }}

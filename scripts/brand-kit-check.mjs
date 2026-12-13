@@ -375,28 +375,16 @@ function Section() {
     },
   },
   {
-    name: "Overview next game",
-    imports: `
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { OverviewDay } from "./web/overview";`,
+    name: "Game travel details",
+    imports: "",
     source: `
-const overview = {
-  today: "2030-01-01",
-  teams: [{id:"t1",name:"Ice Owls",logo:null}],
-  games: [{
-    id:"g1",teamId:"t1",date:"2030-01-07",time:"21:30",opponent:"Northshore",
-    startsAt:Date.UTC(2030,0,8,5,30)/1000, rink:"Kirkland Community Ice Arena · Rink 2",lockerRoom:"3",jersey:"dark",
-    kind:"game",counts:{in:12,maybe:1,out:3,noReply:4},lineup:"published",postFailed:false,
-  }],
-};
-const router = createRouter({
-  history:createMemoryHistory({initialEntries:["/"]}),
-  routeTree:createRootRoute({component:()=>(
-    <OverviewDay data={overview} team="all" now={Date.UTC(2030,0,1,20)/1000} link={()=>({})} extra={{lowRings:0,requests:0,likely:0}} />
-  )}),
-});
 function Section() {
-  return <section className="kit-content" data-section="overview"><RouterProvider router={router} /></section>;
+  return <section className="kit-content" data-section="travel">
+    <GameHero heading="h2" left={{name:"Ice Owls"}} right={{name:"Northshore"}}
+      startsAt={Date.UTC(2030,0,8,5,30)/1000} now={Date.UTC(2030,0,1,20)/1000}
+      timeZone="America/Los_Angeles" rink="Kirkland Community Ice Arena · Rink 2"
+      lockerRoom="3" jersey="dark" />
+  </section>;
 }`,
   },
 ];
@@ -562,7 +550,7 @@ try {
     );
     await fixtureMedia(tab);
     await tab.goto(origin);
-    await tab.waitForSelector("[data-section=overview] .facts-row__item");
+    await tab.waitForSelector("[data-section=travel] .facts-row__item");
     await tab.evaluate(() => document.fonts.ready);
     assert.deepEqual(
       await tab
@@ -611,9 +599,9 @@ try {
       await checkLayout(tab, name, scale);
       if (width === 320 && scale === "200%") {
         const next = tab
-          .locator("[data-section=overview] .facts-row__item")
+          .locator("[data-section=travel] .facts-row__item")
           .first();
-        const header = tab.locator("[data-section=overview] .game-hero");
+        const header = tab.locator("[data-section=travel] .game-hero");
         assert.equal(
           await header.locator(".game-hero__top").textContent(),
           "Mon Jan 7 · PT",
@@ -624,13 +612,13 @@ try {
             .getAttribute("aria-label"),
           "9:30 PM",
         );
-        assert.equal(
-          await header.getByText("In 6 days", { exact: true }).count(),
-          1,
-        );
-        assert.equal(
-          await next.textContent(),
-          "Kirkland Community Ice Arena · Rink 2",
+        assert.deepEqual(
+          await header.locator(".facts-row__item").allTextContents(),
+          [
+            "Kirkland Community Ice Arena · Rink 2",
+            "Locker room 3",
+            "Dark jersey",
+          ],
         );
         assert.ok(
           await next.evaluate((el) => {
@@ -642,11 +630,11 @@ try {
               height > Number.parseFloat(getComputedStyle(el).lineHeight)
             );
           }),
-          "the full Overview venue wraps within the panel",
+          "the full venue wraps within the panel",
         );
         await tab
-          .locator("[data-section=overview]")
-          .screenshot({ path: path.join(output, "overview-320-200.png") });
+          .locator("[data-section=travel]")
+          .screenshot({ path: path.join(output, "travel-320-200.png") });
       }
       if (width === 320 || width === 820)
         await tab.locator("[data-section=sport]").screenshot({

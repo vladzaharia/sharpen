@@ -150,23 +150,29 @@ export function RegisterDialog({
             />
           </Field>
           {needsNumber && (
-            <Field label="Jersey number">
-              <input
-                name="number"
-                inputMode="numeric"
-                maxLength={2}
-                pattern="\d{1,2}"
-                data-invalid="Enter 0–99 or 00."
-                required
-                disabled={working}
-                value={number}
-                onChange={(event) => setNumber(event.target.value)}
-              />
-            </Field>
+            <div data-tour="player-jersey">
+              <Field label="Jersey number">
+                <input
+                  name="number"
+                  inputMode="numeric"
+                  maxLength={2}
+                  pattern="\d{1,2}"
+                  data-invalid="Enter 0–99 or 00."
+                  required
+                  disabled={working}
+                  value={number}
+                  onChange={(event) => setNumber(event.target.value)}
+                />
+              </Field>
+            </div>
           )}
         </div>
         {!!memberships.length && (
-          <ul className="player-register__teams" aria-label="My teams">
+          <ul
+            data-tour="player-memberships"
+            className="player-register__teams"
+            aria-label="My teams"
+          >
             {memberships.map((team) => (
               <li key={team.id}>
                 <Crest
@@ -183,20 +189,22 @@ export function RegisterDialog({
           </ul>
         )}
         {needsTeam && (
-          <SelectField
-            label="Team"
-            options={[
-              ...saved.teams.map((entry) => ({
-                value: entry.id,
-                label: entry.name,
-              })),
-              { value: CUSTOM, label: "Other / Independent" },
-            ]}
-            value={selected}
-            disabled={working}
-            onValueChange={setTeam}
-            required
-          />
+          <div data-tour="player-team">
+            <SelectField
+              label="Team"
+              options={[
+                ...saved.teams.map((entry) => ({
+                  value: entry.id,
+                  label: entry.name,
+                })),
+                { value: CUSTOM, label: "Other / Independent" },
+              ]}
+              value={selected}
+              disabled={working}
+              onValueChange={setTeam}
+              required
+            />
+          </div>
         )}
         {needsTeam && selected === CUSTOM && (
           <Field label="Custom team">

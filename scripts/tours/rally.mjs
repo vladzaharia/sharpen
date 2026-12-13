@@ -1,0 +1,649 @@
+import assert from "node:assert/strict";
+import { fixtureMedia } from "../browser-media.mjs";
+import { server as subServer } from "../gameday-check/subs.mjs";
+import { game, now, people, slots } from "../gameday-fixture.mjs";
+import {
+  guildId,
+  mockPlayer,
+  setTextScale,
+} from "../player-checks/fixture.mjs";
+import {
+  button,
+  checkCue,
+  chooseTour,
+  coach,
+  mockTours,
+  offer,
+  target,
+} from "./harness.mjs";
+
+const before = () =>
+  game("g1", {
+    startsAt: now + 3 * 3600,
+    answers: people
+      .slice(0, 4)
+      .map(({ id }) => ({ personId: id, status: "in", at: now, version: 0 })),
+    nudgeable: ["p5", "p6"],
+  });
+const draft = (gap = "L1W2") =>
+  game("g1", {
+    ...before(),
+    method: "smart",
+    roster: {
+      state: "draft",
+      revision: 1,
+      slots: slots.map((row) =>
+        row.slot === gap ? { ...row, personId: null } : row,
+      ),
+    },
+  });
+const final = () => game("g1", { startsAt: now - 7200, status: "final" });
+
+/** A read-only captain's view. No Save, Nudge, attendance or bench action is allowed. */
+async function mockRally(page, origin) {
+  const club = { guildId, name: "Ice Owls", icon: null, context: "" };
+  await mockPlayer(page, origin, {
+    apps: [{ id: "gameday", route: "/apps/gameday", servers: [club] }],
+    enabledModules: ["team"],
+  });
+  const bench = subServer({ origin, guildId, now });
+  const state = { current: before(), writes: [], denied: false, bench };
+  await bench.install({
+    page,
+    server: {
+      now,
+      get games() {
+        return state.current ? [state.current] : [];
+      },
+    },
+  });
+  const base = {
+    now,
+    guildId,
+    csrf: "csrf",
+    timeZone: "America/Los_Angeles",
+    viewer: { discordId: "200000000000000001", personId: "p1" },
+  };
+  await page.route(`${origin}/api/**`, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() !== "GET") {
+      state.writes.push(url.pathname);
+      return route.abort();
+    }
+    if (!url.pathname.startsWith("/api/gameday/")) return route.fallback();
+    if (state.denied)
+      return route.fulfill({
+        status: 403,
+        json: { code: "not-captain", error: "Captains and Alternates only" },
+      });
+    const match = state.current;
+    const team =
+      match?.teamId === "t2"
+        ? { id: "t2", name: "Red Team", logo: null }
+        : { id: "t1", name: "Blue Team", logo: null };
+    const reply = (json) => route.fulfill({ json: { ...base, ...json } });
+    switch (url.pathname.slice("/api/gameday/".length)) {
+      case "today":
+        return reply({
+          teams: [team],
+          games: match ? [match] : [],
+          calledOff: [],
+        });
+      case "home": {
+        const missing = match?.nudgeable ?? [];
+        const next = match && {
+          ...match,
+          team,
+          opponentLogo: null,
+          standing: {
+            in: match.answers.filter((a) => a.status === "in").length,
+            noReply: missing.length,
+            lineup: match.roster?.state ?? null,
+            duties: 0,
+            hasGoalie: match.roster?.slots.some(
+              (row) => row.slot.startsWith("G") && row.personId,
+            ),
+            nudge: {
+              count: missing.length,
+              people: people.filter(({ id }) => missing.includes(id)),
+            },
+          },
+        };
+        const later = next && next.startsAt > now + 86400;
+        return reply({
+          team,
+          teams: [team],
+          today: later ? null : next,
+          upcoming: later ? [next] : [],
+          played: [],
+          calledOff: [],
+          players: people.length,
+          subs: 0,
+          attention: [],
+        });
+      }
+      case "game":
+        assert.equal(url.searchParams.get("id"), match.id);
+        return reply({ ...match, team, opponentLogo: null });
+      case "bench/subs":
+        assert.equal(url.searchParams.get("team"), team.id);
+        assert.equal(url.searchParams.get("game"), match.id);
+        return route.fallback();
+      case "bench/duties":
+        return reply({ game: match.id, duties: [], eligible: [] });
+      case "bench/events":
+        return reply({ events: [], mayManage: true });
+      case "bench/waitlist":
+        return reply({ game: match.id, whoIsIn: { groups: [] } });
+      default:
+        return route.fulfill({ status: 404, json: { error: "Not found." } });
+    }
+  });
+  return state;
+}
+
+export async function rally({
+  browser,
+  origin,
+  output,
+  width,
+  height,
+  scale = 100,
+}) {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === origin
+      ? route.continue()
+      : route.abort(),
+  );
+  await fixtureMedia(page);
+  const server = await mockRally(page, origin);
+  const state = await mockTours(page, origin, [
+    "rallyReplies",
+    "rallyScore",
+    "rallyRoll",
+    "rallyGoalie",
+    "rallyLine",
+    "gameday-captain",
+  ]);
+  const shot = (id) =>
+    page.screenshot({ path: `${output}/rally-${width}-${scale}-${id}.png` });
+  const show = async (tab = "") => {
+    const path = tab ? `/${server.current.id}` : "";
+    await page.goto(
+      `${origin}/apps/gameday${path}?guild=${guildId}&team=${server.current?.teamId ?? "t1"}${tab ? `&tab=${tab}` : ""}`,
+    );
+    await setTextScale(page, scale);
+  };
+  const start = async (label) => {
+    await offer(page)
+      .getByRole("heading", { name: label, exact: true })
+      .waitFor();
+    assert.equal(await coach(page).count(), 0);
+    assert.equal(
+      await offer(page).evaluate((el) => el.contains(document.activeElement)),
+      false,
+    );
+    await button(offer(page), "Start tour").click();
+  };
+  const uncovered = async (name) => {
+    const node = target(page, name);
+    assert.equal(
+      await node.evaluate((el) => {
+        const node = el.dataset.tourControl
+          ? el.querySelector(el.dataset.tourControl)
+          : el;
+        const box = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+        return el.contains(hit);
+      }),
+      true,
+      name,
+    );
+  };
+  const cue = async (name, position) => {
+    await checkCue(page, name, position);
+    await shot(name);
+  };
+  const next = () => button(coach(page), "Next").click();
+  const done = async () => {
+    const saved = page.waitForRequest(
+      (req) => req.method() === "POST" && req.postDataJSON().status === "done",
+    );
+    await button(coach(page), "Done").click();
+    await saved;
+    await coach(page).waitFor({ state: "detached" });
+  };
+  try {
+    await show();
+    await offer(page).waitFor();
+    assert.deepEqual(state.writes, []);
+    await shot("invite");
+    await start("Check replies");
+    await cue("gd-game-time", "1 of 3");
+    await next();
+    await cue("gd-reply-counts", "2 of 3");
+    await next();
+    await cue("gd-no-reply", "3 of 3");
+    await done();
+    assert.equal(state.progress.rallyReplies.status, "done");
+    assert.equal(await target(page, "gd-no-reply").textContent(), "Nudge 2");
+
+    server.current = draft();
+    await show("lineup");
+    await start("Build a lineup");
+    await cue("gd-line-method", "1 of 3");
+    await uncovered("gd-line-method");
+    await next();
+    await cue("gd-line-short", "2 of 3");
+    await next();
+    await cue("gd-line-preview", "3 of 3");
+    await done();
+    assert.equal(
+      await target(page, "gd-line-method").getAttribute("aria-checked"),
+      "true",
+    );
+    assert.equal(
+      await target(page, "gd-line-short").getAttribute("aria-pressed"),
+      "false",
+    );
+
+    server.current = draft("G1");
+    await show("lineup");
+    await start("Find a goalie");
+    await cue("gd-goalie-gap", "1 of 3");
+    await next();
+    await cue("gd-goalie-options", "2 of 3");
+    await next();
+    await cue("gd-goalie-mode", "3 of 3");
+    await uncovered("gd-goalie-mode");
+    await done();
+    assert.equal(
+      await button(page, "Ask all").getAttribute("aria-pressed"),
+      "true",
+    );
+    assert.deepEqual(server.bench.state.posts, []);
+
+    // Neither the live board nor the dedicated list may interrupt roll call.
+    server.current = game("g1", {
+      attendance: [
+        { personId: "p6", status: "here", version: 1, byId: "someone" },
+      ],
+    });
+    for (const tab of ["roll", ""]) {
+      const progress = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/tours" &&
+          response.request().method() === "GET",
+      );
+      await show(tab);
+      await target(page, "gd-roll-total").waitFor();
+      await progress;
+      assert.equal(await offer(page).count(), 0);
+      const picker = await chooseTour(page);
+      await button(picker, "Mark arrivals").click();
+      await cue("gd-roll-total", "1 of 3");
+      if (tab) await shot("roll-tab");
+      await next();
+      await cue("gd-roll-filter", "2 of 3");
+      await uncovered("gd-roll-filter");
+      await next();
+      await cue("gd-roll-status", "3 of 3");
+      await uncovered("gd-roll-status");
+      const clearance = await target(page, "gd-roll-status").evaluate((el) => {
+        const name = el.closest(".roll-row").querySelector(".roll-name");
+        const ring = document.querySelector(".tour-spot");
+        return (
+          name.getBoundingClientRect().left -
+          ring.getBoundingClientRect().right -
+          Number.parseFloat(getComputedStyle(ring).outlineWidth)
+        );
+      });
+      assert.ok(
+        clearance >= 4,
+        "The jersey highlight crowds the player’s name.",
+      );
+      if (tab) await shot("mark-tab");
+      assert.equal(
+        await target(page, "gd-roll-status").getAttribute("aria-label"),
+        "#7 Sam Ortiz: not marked. Mark here",
+      );
+      await done();
+      await uncovered("gd-roll-status");
+      assert.equal(
+        await target(page, "gd-roll-filter").getAttribute("aria-pressed"),
+        "false",
+      );
+      assert.equal(
+        await target(page, "gd-roll-total").textContent(),
+        "1 of 6 here",
+      );
+    }
+    assert.equal(state.progress.rallyRoll.status, "done");
+    assert.deepEqual(
+      state.writes
+        .filter((w) => w.tour === "rallyRoll" && w.status === "done")
+        .map((w) => w.step),
+      [2, 5],
+    );
+
+    server.current = final();
+    await show("after");
+    await start("Enter the result");
+    await cue("gd-enter-score", "1 of 3");
+    await button(coach(page), "Focus").click();
+    const enter = target(page, "gd-enter-score");
+    assert.equal(
+      await enter.evaluate((el) => el === document.activeElement),
+      true,
+    );
+    const sheet = page.getByRole("dialog", {
+      name: "Enter result",
+      exact: true,
+    });
+    assert.equal(await sheet.count(), 0);
+    await page.keyboard.press("Enter");
+    await cue("gd-score-fields", "2 of 3");
+    assert.equal(await sheet.locator(".coach").count(), 1);
+    const ours = sheet.getByLabel("Blue Team", { exact: true });
+    await ours.fill("3");
+    await next();
+    await cue("gd-score-decision", "3 of 3");
+    await button(coach(page), "Back").click();
+    await checkCue(page, "gd-score-fields", "2 of 3");
+    await next();
+    await checkCue(page, "gd-score-decision", "3 of 3");
+    await done();
+    assert.equal(await ours.inputValue(), "3");
+    assert.equal(
+      await sheet.getByLabel("Wolves", { exact: true }).inputValue(),
+      "",
+    );
+    assert.equal(await sheet.getByLabel("Ended in").inputValue(), "REG");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    assert.equal(state.progress.rallyScore.status, "done");
+
+    if (width === 390) {
+      server.current = draft("G1");
+      await show("lineup");
+      await button(page, "Ask in order").click();
+      await chooseTour(page, "Find a goalie");
+      await checkCue(page, "gd-goalie-gap", "1 of 3");
+      await next();
+      await checkCue(page, "gd-goalie-options", "2 of 3");
+      await next();
+      await cue("gd-goalie-order", "3 of 3");
+      await done();
+
+      const { state: subs, who } = server.bench;
+      const acceptedBy = who("s1");
+      subs.asks = [
+        {
+          askId: "first",
+          kind: "goalie",
+          state: "filled",
+          current: null,
+          acceptedBy,
+          askedPeople: [{ ...acceptedBy, state: "yes", at: now }],
+          next: [],
+          skipped: [],
+        },
+      ];
+      await show("lineup");
+      await target(page, "gd-goalie-filled").waitFor();
+      await chooseTour(page, "Find a goalie");
+      await cue("gd-goalie-filled");
+      assert.equal(await button(page, "Start asking").count(), 0);
+      await done();
+      subs.asks = [];
+
+      server.current = before();
+      await show("lineup");
+      await chooseTour(page, "Build a lineup");
+      await cue("gd-line-published");
+      await done();
+      server.current = { ...before(), roster: null };
+      await show("lineup");
+      await chooseTour(page, "Build a lineup");
+      await checkCue(page, "gd-line-in", "1 of 2");
+      await next();
+      await cue("gd-line-build", "2 of 2");
+      await done();
+    }
+
+    if (width === 390 || scale === 200) {
+      server.current = game("g2", { startsAt: now + 172800, nudgeable: [] });
+      await show();
+      await chooseTour(page, "Check replies");
+      await checkCue(page, "gd-game-time", "1 of 2");
+      await next();
+      await checkCue(page, "gd-reply-counts", "2 of 2");
+      assert.equal(await target(page, "gd-reply-counts").textContent(), "1 in");
+      await shot("next-game");
+      await page.keyboard.press("Escape");
+      await coach(page).waitFor({ state: "detached" });
+
+      if (width === 320 && scale === 200) {
+        // The off-day board retains all five destinations below the tour.
+        for (const size of [
+          { width, height },
+          { width: 360, height: 320 },
+        ]) {
+          await page.setViewportSize(size);
+          await page.evaluate(() => document.fonts.ready);
+          const links = await page
+            .locator(".app-nav > a")
+            .evaluateAll((nodes) =>
+              nodes.map((a) => {
+                const rect = a.getBoundingClientRect();
+                const label = a.querySelector("span").getBoundingClientRect();
+                return {
+                  top: rect.top,
+                  left: label.left,
+                  right: label.right,
+                  reachable: a.contains(
+                    document.elementFromPoint(
+                      rect.x + rect.width / 2,
+                      rect.y + rect.height / 2,
+                    ),
+                  ),
+                };
+              }),
+            );
+          assert.equal(links.length, 5);
+          assert.equal(new Set(links.map((link) => link.top)).size, 2);
+          for (const [i, link] of links.entries()) {
+            assert.ok(link.reachable);
+            const previous = links[i - 1];
+            if (previous?.top === link.top)
+              assert.ok(link.left - previous.right >= 8);
+          }
+        }
+        await page.setViewportSize({ width, height });
+      }
+
+      server.current = {
+        ...final(),
+        result: {
+          source: "league",
+          goalsFor: 3,
+          goalsAgainst: 2,
+          words: "3–2",
+          decidedIn: "REG",
+        },
+      };
+      await show("after");
+      await chooseTour(page, "Enter the result");
+      await cue("gd-saved-score");
+      assert.equal(await target(page, "gd-enter-score").count(), 0);
+      await done();
+    }
+
+    // Eligibility changes must remove unavailable tasks without writing progress.
+    if (width === 390) {
+      const unavailable = async (...labels) => {
+        const picker = await chooseTour(page);
+        await button(picker, "Run a game").waitFor();
+        for (const label of labels)
+          assert.equal(await button(picker, label).count(), 0, label);
+        await page.goBack();
+        await picker.waitFor({ state: "detached" });
+        await page.keyboard.press("Escape");
+        await page
+          .getByRole("dialog", { name: "Switch apps" })
+          .waitFor({ state: "detached" });
+      };
+      const sub = server.bench.state;
+
+      // A captain who chooses Traditional sees advice about the selected method.
+      server.current = { ...draft(), method: "traditional" };
+      await show("lineup");
+      await target(page, "gd-line-traditional").waitFor();
+      await chooseTour(page, "Build a lineup");
+      await cue("gd-line-traditional", "1 of 3");
+      await uncovered("gd-line-traditional");
+      await page.keyboard.press("Escape");
+      await coach(page).waitFor({ state: "detached" });
+
+      const saved = state.writes.length;
+      server.current = { ...draft("G1"), startsAt: now + 15 * 60 };
+      await show("lineup");
+      await page.getByText("Too close to the game to ask.").waitFor();
+      assert.ok(await button(page, "Start asking").isDisabled());
+      await unavailable("Find a goalie");
+
+      server.current = draft("G1");
+      const goalies = sub.candidates.goalie;
+      sub.candidates.goalie = goalies.map((row) => ({ ...row, off: true }));
+      await show("lineup");
+      await page.getByText("Requests off").first().waitFor();
+      assert.ok(await button(page, "Start asking").isDisabled());
+      await unavailable("Find a goalie");
+      sub.candidates.goalie = goalies;
+
+      sub.asks = [
+        {
+          askId: "pending",
+          kind: "goalie",
+          state: "asking",
+          asked: 1,
+          of: 1,
+          current: null,
+          acceptedBy: null,
+          askedPeople: [],
+          next: [],
+          skipped: [],
+        },
+      ];
+      await show("lineup");
+      await button(page, "Stop asking").waitFor();
+      await unavailable("Find a goalie");
+      sub.asks = [];
+
+      server.current = { ...draft(), startsAt: now + 2 * 86400 };
+      await show("lineup");
+      await page.getByText(/Lineup edits open/).waitFor();
+      await unavailable("Build a lineup", "Find a goalie");
+
+      server.current = game("g1", { rollCall: { by: "Kim", at: now } });
+      await show("roll");
+      await page.locator(".gd-roll").waitFor();
+      await unavailable("Mark arrivals");
+
+      server.current = { ...final(), kind: "practice" };
+      await show("after");
+      await target(page, "gd-step-after").waitFor();
+      await unavailable("Enter the result");
+      assert.equal(state.writes.length, saved);
+
+      // A new game replacing the current one has the same targets, but the
+      // coach must not continue to the replacement or mark its tour done.
+      server.current = before();
+      await show();
+      await chooseTour(page, "Check replies");
+      await checkCue(page, "gd-game-time", "1 of 3");
+      server.current = { ...before(), id: "g2", opponent: "Hawks" };
+      await page.evaluate(() =>
+        document.dispatchEvent(
+          new Event("visibilitychange", { bubbles: true }),
+        ),
+      );
+      await page.getByText("Hawks", { exact: true }).first().waitFor();
+      await coach(page).waitFor({ state: "detached" });
+      assert.ok(state.writes.slice(saved).every((w) => w.status !== "done"));
+
+      server.current = null;
+      await show();
+      await page.getByRole("heading", { name: "No upcoming games" }).waitFor();
+      assert.equal(await offer(page).count(), 0);
+      assert.equal(await target(page, "gd-game-time").count(), 0);
+
+      // The legacy manager walkthrough does not imply captain permissions.
+      const available = state.available;
+      state.available = ["gameday-captain"];
+      server.current = draft("G1");
+      await show("lineup");
+      await target(page, "gd-goalie-gap").waitFor();
+      await unavailable(
+        "Build a lineup",
+        "Find a goalie",
+        "Check replies",
+        "Mark arrivals",
+        "Enter the result",
+      );
+      state.available = available;
+      const reads = state.reads.length;
+      server.denied = true;
+      await show("lineup");
+      await page
+        .getByText("Captains and Alternates only", { exact: true })
+        .first()
+        .waitFor();
+      assert.equal(state.reads.length, reads);
+      assert.equal(await page.locator(".coach").count(), 0);
+    }
+    assert.ok(
+      [...state.reads, ...state.writes].every(
+        (r) => r.surface === "gameday" && r.team === "t1",
+      ),
+    );
+    if (width === 390) {
+      // Same account, same server, another team. Its dismissal stays local.
+      const previous = structuredClone(state.progress.rallyReplies);
+      server.denied = false;
+      server.current = { ...before(), id: "g3", teamId: "t2" };
+      await show();
+      await offer(page)
+        .getByRole("heading", { name: "Check replies" })
+        .waitFor();
+      assert.equal(state.reads.at(-1).team, "t2");
+      const dismissed = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/tours" &&
+          response.request().method() === "POST" &&
+          response.request().postDataJSON().status === "dismissed",
+      );
+      await button(offer(page), "Not now").click();
+      await dismissed;
+      await offer(page).waitFor({ state: "detached" });
+      assert.equal(state.writes.at(-1).team, "t2");
+      assert.deepEqual(state.progress.rallyReplies, previous);
+    }
+    assert.deepEqual(server.writes, []);
+    assert.deepEqual(server.bench.state.posts, []);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}

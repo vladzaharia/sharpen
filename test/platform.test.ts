@@ -562,6 +562,7 @@ describe("a paused server", () => {
     profile: "read; creates only the asker's own empty profile",
     profilePositions: "read",
     profileDirectory: "read",
+    registeredDirectory: "read of registered profiles",
     teams: "read",
     profileTeams: "read",
     teamLogos: "read",
@@ -615,6 +616,7 @@ describe("a paused server", () => {
     tours: "read",
     apps: "read",
     schedulingView: "read",
+    officeHome: "read without equipment sync while paused",
     syncHistory: "read",
     settingsRead: "read",
     setupRead: "read",
@@ -741,6 +743,9 @@ describe("a paused server", () => {
       async (instance, state) => {
         const before = snapshot(state);
         instance.signInIdentity(admin);
+        await instance.registeredDirectory(admin);
+        await instance.officeHome(admin);
+        await instance.settingsRead(admin, guildId);
         await instance.dashboard(admin, guildId);
         await instance.equipmentDescriptor(admin, guildId);
         return snapshot(state) === before;

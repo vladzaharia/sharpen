@@ -1,3 +1,4 @@
+import { mockTours } from "../tours/harness.mjs";
 import { button, capturePages, dialog, openMenu, text } from "./admin.mjs";
 import { linkedRink, season, team } from "./admin-mock.mjs";
 import { origin } from "./common.mjs";
@@ -42,22 +43,11 @@ const playoffSeason = {
   },
 };
 
-const tours = (page, progress = {}) =>
-  page.route(`${origin}/api/tours**`, (route) =>
-    route.request().method() === "GET"
-      ? route.fulfill({
-          json: { progress, available: ["teams-manage"], csrf: "csrf" },
-        })
-      : route.fulfill({
-          json: { tour: "teams-manage", progress: {} },
-        }),
-  );
-
 const tour = {
   path: "/teams",
   role: "manager",
-  setup: (p) => tours(p),
-  ready: (p) => dialog(p, "Take the Teams tour?").waitFor(),
+  setup: (p) => mockTours(p, origin, ["teams-manage"]),
+  ready: (p) => dialog(p, "Manage teams").waitFor(),
 };
 const screens = [
   { ...tour, name: "tour-offer", photo: { fit: true } },
@@ -65,7 +55,7 @@ const screens = [
     ...tour,
     name: "tour-step",
     act: async (p) => {
-      await button(p, "Start").click();
+      await button(p, "Start tour").click();
       await button(p, "Next").waitFor();
     },
     photo: { fit: true },

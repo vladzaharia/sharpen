@@ -295,13 +295,20 @@ export const waitlistWords = (row: Pick<PlayerGameRow, "waitlist">) =>
 /** The answer stays In while this player is waiting for a seat. */
 export function WaitlistLine({
   row,
+  guide,
 }: {
+  guide?: boolean;
   row: Pick<PlayerGameRow, "waitlist">;
 }) {
   const words = waitlistWords(row);
   const ref = useChangeMotion<HTMLElement>(words ?? undefined, "receipt");
   return words ? (
-    <strong className="player-waitlist" ref={ref} aria-live="polite">
+    <strong
+      data-tour={guide ? "player-waiting" : undefined}
+      className="player-waitlist"
+      ref={ref}
+      aria-live="polite"
+    >
       {words}
     </strong>
   ) : null;
@@ -783,6 +790,7 @@ export function LateControl({
     <>
       <Button
         className="player-late"
+        data-tour="player-late"
         variant="secondary"
         data-late={set || undefined}
         disabled={busy}
@@ -840,17 +848,33 @@ export function LateControl({
 /** Keep the selected radio focused through a save. Native disabled fieldsets
  * discard focus on the first arrow press. */
 export function GameAnswer({
+  guide,
   label = "Your answer",
   value,
   busy,
   answer,
 }: Pick<ReturnType<typeof useAnswerer>, "value" | "busy" | "answer"> & {
   label?: string;
+  guide?: "open" | "full";
 }) {
   const pending = busy !== null;
   return (
     <fieldset
       className="player-answer"
+      data-tour-control={
+        guide === "open"
+          ? "label:has(input[value=maybe])"
+          : guide === "full"
+            ? "label:has(input[value=in])"
+            : undefined
+      }
+      data-tour={
+        guide === "open"
+          ? "player-answer"
+          : guide === "full"
+            ? "player-full"
+            : undefined
+      }
       aria-disabled={pending}
       aria-busy={pending}
       onClickCapture={(event) => {
@@ -1254,12 +1278,22 @@ export function GameFacts({
 }
 
 /** A Maybe remains a Maybe when confirmed, just as on the reminder. */
-export function Reconfirm({ row }: { row: PlayerGameRow }) {
+export function Reconfirm({
+  row,
+  guide,
+}: {
+  row: PlayerGameRow;
+  guide?: boolean;
+}) {
   const { busy, stillIn, answer, dialog } = useAnswerer(row);
   const previous = row.mine?.status;
   if (useGameStarted(row) || row.state !== "scheduled") return null;
   return (
-    <div className="player-pair">
+    <div
+      className="player-pair"
+      data-tour-control={guide ? "button" : undefined}
+      data-tour={guide ? "player-reconfirm" : undefined}
+    >
       <Button
         disabled={busy !== null}
         onClick={() => void (previous === "in" ? stillIn() : answer("in"))}
@@ -1537,7 +1571,12 @@ export function SubReply({
     <div className="player-ask">
       <div className="player-ask__heading">
         <h2>Can you sub?</h2>
-        <span ref={deadlineMotion}>
+        <span
+          ref={deadlineMotion}
+          data-tour={
+            showGame ? undefined : turn ? "player-turn" : "player-deadline"
+          }
+        >
           {turn ? "Your turn until" : "Answer by"}{" "}
           {showDay && `${weekday(ask.until, row.timeZone)} `}
           {until.local}
@@ -1564,7 +1603,7 @@ export function SubReply({
           </span>
         </GameDetailsLink>
       ) : (
-        <div className="player-ask__position">
+        <div className="player-ask__position" data-tour="player-position">
           <LineDiagram position={position} />
           {subSeat(ask)}
         </div>
@@ -1572,7 +1611,10 @@ export function SubReply({
       {ask.turnEnded && (
         <p className="player-note">Turn ended · Spot still open</p>
       )}
-      <div className="player-pair">
+      <div
+        className="player-pair"
+        data-tour={showGame ? undefined : "player-invite"}
+      >
         <Button variant="ink" disabled={busy} onClick={() => respond("accept")}>
           I'm in
         </Button>
@@ -1744,20 +1786,25 @@ export function ReserveLayer({
         onClose();
       }}
     >
-      <p className="player-sharp__session">
+      <p
+        className="player-sharp__session"
+        data-tour={!editing ? "player-slot-time" : undefined}
+      >
         <CalendarTime
           startsAt={change ? target.startsAt : (target.at ?? target.startsAt)}
           timeZone={timeZone}
           showDate
         />
       </p>
-      <HollowSelect
-        label="Hollow"
-        catalog={available}
-        value={hollow}
-        onChange={setHollow}
-        required
-      />
+      <div data-tour={!editing ? "player-slot-hollow" : undefined}>
+        <HollowSelect
+          label="Hollow"
+          catalog={available}
+          value={hollow}
+          onChange={setHollow}
+          required
+        />
+      </div>
       <HollowSelect
         label="Hollow on skates"
         catalog={HOLLOW_CATALOG}

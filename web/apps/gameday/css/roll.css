@@ -116,6 +116,12 @@
       }
     }
   }
+  /* The cue brings each control to the top on short screens. Keep the
+     count in flow through the final return of focus to the jersey. */
+  body:has(.coach[data-anchor^="gd-roll-"]) .gd-roll-head,
+  .gd-roll:has([data-tour="gd-roll-status"]:focus) .gd-roll-head {
+    position: relative;
+  }
   .gd-roll-tools {
     display: flex;
     align-items: center;
@@ -184,8 +190,10 @@
     padding: 0.45rem 0;
     scroll-margin-block-start: calc(var(--control-height) + var(--space-sm));
   }
+  /* Leave room beside the jersey for its focus ring and the tour highlight. */
   .gd-roll .roll-name {
     grid-column: 2;
+    margin-inline-start: 4px;
   }
   .gd-late {
     justify-self: start;
@@ -251,6 +259,7 @@
     }
     .roll-row .roll-name {
       grid-row: 1 / span 2;
+      margin-inline-start: var(--space-sm);
     }
     .roll-row .button {
       font-size: var(--text-sm);

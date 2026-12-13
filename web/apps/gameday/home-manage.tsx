@@ -186,7 +186,16 @@ function GamesSection({
                       </small>
                       {standing && (
                         <small>
-                          {standing.in} in · {standing.noReply} no reply ·{" "}
+                          <span
+                            data-tour={
+                              game.id === home.upcoming[0]?.id
+                                ? "gd-reply-counts"
+                                : undefined
+                            }
+                          >
+                            {standing.in} in
+                          </span>{" "}
+                          · {standing.noReply} no reply ·{" "}
                           {lineupWords(standing.lineup)}
                         </small>
                       )}
@@ -323,6 +332,7 @@ function NoReplyPanel({
               </span>
               <span className="gd-game-end">
                 <ListNudge
+                  replies={game.id === home.upcoming[0]?.id}
                   gameId={game.id}
                   count={nudge.count}
                   guild={guild}
@@ -353,6 +363,9 @@ export function HomeManage({
     <AppPage className="gd-page">
       {next ? (
         <Hero
+          replies={
+            online && (home.players || home.subs) ? next.standing : undefined
+          }
           game={{
             ...next,
             team: home.team,

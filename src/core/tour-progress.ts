@@ -11,11 +11,24 @@ import {
 
 type Sql = Pick<SqlStorage, "exec">;
 
+/** Retain original IDs for unscoped progress. A team or player belongs to the
+ * authenticated Workshop, never to a client-supplied row identifier. */
+const storedId = (id: string, scope?: string) =>
+  scope ? JSON.stringify([id, scope]) : id;
+
 /** One person's stored progress, by tour id. */
 export function readTourProgress(
   sql: Sql,
   discordId: string,
+  available: readonly TourDescriptor[] = KNOWN_TOURS,
+  scope?: string | ((tour: TourDescriptor) => string | undefined),
 ): Record<string, TourProgress> {
+  const ids = new Map(
+    available.map((tour) => [
+      storedId(tour.id, typeof scope === "function" ? scope(tour) : scope),
+      tour.id,
+    ]),
+  );
   return Object.fromEntries(
     sql
       .exec<{
@@ -29,8 +42,9 @@ export function readTourProgress(
         discordId,
       )
       .toArray()
+      .filter((row) => ids.has(row.tour_id))
       .map((row) => [
-        row.tour_id,
+        ids.get(row.tour_id) as string,
         {
           status: row.status,
           step: row.step,
@@ -58,6 +72,7 @@ export function writeTourProgress(
   payload: Record<string, unknown>,
   now: number,
   tours: readonly TourDescriptor[] = KNOWN_TOURS,
+  scope?: string,
 ): { tour: string; progress: TourProgress } {
   const tour = tourById(payload.tour, tours);
   if (!tour) throw new InputError("That tour isn’t available.");
@@ -73,7 +88,7 @@ export function writeTourProgress(
     (payload.step as number) >= tour.steps.length
   )
     throw new InputError("Couldn’t save that. Try again.");
-  const stored = readTourProgress(sql, discordId)[tour.id];
+  const stored = readTourProgress(sql, discordId, [tour], scope)[tour.id];
   const progress = mergeProgress(stored, {
     status: payload.status as TourStatus,
     step: Math.min(payload.step as number, tour.steps.length - 1),
@@ -85,7 +100,7 @@ export function writeTourProgress(
       `INSERT INTO tour_progress (discord_id, tour_id, status, step, version, updated_at) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (discord_id, tour_id) DO UPDATE SET status = excluded.status, step = excluded.step, version = excluded.version, updated_at = excluded.updated_at`,
       discordId,
-      tour.id,
+      storedId(tour.id, scope),
       progress.status,
       progress.step,
       progress.version,

@@ -3,6 +3,7 @@ import { ArrowUpRight, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { rinkPositionForSlot, useChangeMotion } from "../../brand";
 import { plural } from "../../team/format";
+import { useTourPlan } from "../../tour/context";
 import {
   Badge,
   Button,
@@ -36,6 +37,7 @@ import {
   shortBy,
 } from "./roll-bar";
 import { RollDisc } from "./roll-disc";
+import { stepStarts } from "./steps";
 import { RinkPanel } from "./tactics";
 
 type Filter = "all" | "missing" | "here" | "late";
@@ -149,7 +151,34 @@ export function RollCall(props: ScreenProps) {
     }))
     .filter((group) => group.rows.length);
 
+  const arrival =
+    !closed &&
+    !confirmed &&
+    online &&
+    game.status === "scheduled" &&
+    game.kind !== "practice" &&
+    !game.result &&
+    now < stepStarts(game).after * 1000 &&
+    !props.held &&
+    !props.conflicts.length &&
+    !props.ops.length &&
+    first &&
+    visible(first)
+      ? first.person.id
+      : undefined;
+  useTourPlan(
+    "rallyRoll",
+    arrival
+      ? {
+          subject: `${game.id}:${arrival}`,
+          offer: false,
+          steps: ["gd-roll-total", "gd-roll-filter", "gd-roll-status"],
+        }
+      : { steps: [] },
+  );
+
   const rowProps: RowProps = {
+    arrival,
     marks,
     game,
     online,
@@ -268,7 +297,7 @@ export function RollCall(props: ScreenProps) {
             "Attendance"
           )}
         </h2>
-        <span ref={countRef}>
+        <span ref={countRef} data-tour={arrival ? "gd-roll-total" : undefined}>
           {present} of {ids.length} here
         </span>
         {props.home && (
@@ -291,6 +320,11 @@ export function RollCall(props: ScreenProps) {
                 <Button
                   key={value}
                   variant="secondary"
+                  data-tour={
+                    arrival && value === "missing"
+                      ? "gd-roll-filter"
+                      : undefined
+                  }
                   aria-pressed={filter === value}
                   onClick={() => setFilter(value)}
                 >
@@ -405,6 +439,7 @@ export function RollCall(props: ScreenProps) {
 }
 
 type RowProps = {
+  arrival?: string;
   marks: Map<string, RowState>;
   game: Game;
   online: boolean;
@@ -419,6 +454,7 @@ export const samePosition = (rows: { position: string | null }[]) =>
   rows.every((row) => row.position === rows[0]?.position);
 
 function Rows({
+  arrival,
   rows,
   group,
   marks,
@@ -476,6 +512,7 @@ function Rows({
             className={`player-row roll-row player-row--${status ?? (row.runningLateAt ? "running" : "none")}${waiting ? " is-queued" : ""}${exception ? " is-exception" : ""}`}
           >
             <RollDisc
+              arrival={arrival === person.id}
               name={person.name}
               number={person.number}
               status={status}

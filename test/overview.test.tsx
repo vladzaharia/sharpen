@@ -1,89 +1,264 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { clock } from "../src/core/game-clock";
-import {
-  dayState,
-  OverviewDay,
-  type OverviewGame,
-  type OverviewGames,
-  todoRows,
-} from "../web/overview";
+import type { ModuleId } from "../src/core/module-registry";
+import type { Attempt, SyncSource } from "../src/sync-history";
+import type { OfficeHome } from "../web/client";
+import { syncOverview } from "../web/office-home";
+import { HomeSummary } from "../web/overview";
 
+const viewer = vi.hoisted(() => ({
+  guild: "club",
+  manager: true,
+  administrator: true,
+  operator: true,
+  scheduler: true,
+  enabledModules: ["sharpening", "team", "stick-puck"] as ModuleId[],
+}));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
     to,
     params,
+    search,
     children,
-    className,
   }: {
     to: string;
     params?: Record<string, string>;
+    search: Record<string, string | undefined>;
     children: React.ReactNode;
-    className?: string;
-  }) => (
-    <a
-      className={className}
-      href={Object.entries(params ?? {}).reduce(
-        (path, [key, value]) => path.replace(`$${key}`, value),
-        to,
-      )}
-    >
-      {children}
-    </a>
-  ),
-  useSearch: () => ({}),
+  }) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(search))
+      if (value !== undefined) query.set(key, value);
+    return (
+      <a href={`${to.replace("$section", params?.section ?? "")}?${query}`}>
+        {children}
+      </a>
+    );
+  },
+  useSearch: () => ({ team: "old-team" }),
 }));
 vi.mock("../web/client", () => ({
   ApiError: class extends Error {},
-  get: vi.fn(),
   workspaceKey: () => [],
 }));
 vi.mock("../web/workspace", () => ({
-  linkSearch: () => ({}),
-  useTeamOverview: () => ({}),
-  useTeamScope: () => ({ ready: true, team: "all" }),
-  useWorkspace: () => ({ guild: "g" }),
+  scopedSearch: (
+    _: unknown,
+    guild: string,
+    values: Record<string, string>,
+  ) => ({ guild, ...values }),
+  useWorkspace: () => viewer,
 }));
 
-const game = (id: string, extra: Partial<OverviewGame> = {}): OverviewGame => ({
+const server = {
+  modulesOn: 3,
+  roles: 4,
+  channels: 2,
+  unavailable: [],
+  teams: { count: 1, held: 2 },
+  ice: { rinks: null },
+};
+const sharpening = {
+  completed: 10,
+  served: 8,
+  requests: 1,
+  lowRings: 3,
+  failedPanels: 2,
+};
+const home = {
+  timeZone: "America/New_York",
+  server,
+  registered: 9,
+  sharpening,
+};
+const source = (id: string, ...attempts: Attempt["outcome"][]): SyncSource => ({
   id,
-  teamId: "t1",
-  startsAt:
-    Date.parse(
-      `${extra.date ?? "2030-01-01"}T${extra.time ?? "21:30"}:00-08:00`,
-    ) / 1000,
-  date: "2030-01-01",
-  time: "21:30",
-  opponent: "Northshore",
-  rink: "Kirkland · Rink 2",
-  lockerRoom: "3",
-  jersey: "dark",
-  kind: "game",
-  counts: { in: 12, maybe: 1, out: 3, noReply: 4 },
-  lineup: "published",
-  postFailed: false,
-  ...extra,
+  name: "North Shore",
+  task: id === "members" ? "Members" : "Results",
+  attempts: attempts.map((outcome, index) => ({
+    id: String(index),
+    outcome,
+    at: Date.parse("2030-01-01T12:00:00Z") - index * 60_000,
+  })),
 });
-const base = (games: OverviewGame[]): OverviewGames => ({
-  today: "2030-01-01",
-  teams: [
-    { id: "t1", name: "Ice Owls", logo: null },
-    { id: "t2", name: "Night Owls", logo: null },
-  ],
-  games,
-});
-const none = { lowRings: 0, requests: 0, likely: 0 };
-const render = (data: OverviewGames, team = "all", extra = none) =>
-  renderToStaticMarkup(
-    <OverviewDay
-      data={data}
-      team={team}
-      link={() => ({})}
-      extra={extra}
-      now={Date.parse("2030-01-01T20:45:00-08:00") / 1000}
-    />,
-  );
+const failing = source('["team","results"]', "Failed", "Failed");
+const render = (
+  data: OfficeHome = home,
+  history: SyncSource[] = [failing],
+  grants: Partial<typeof viewer> = {},
+) => {
+  const before = { ...viewer };
+  Object.assign(viewer, grants);
+  try {
+    return renderToStaticMarkup(
+      <HomeSummary
+        data={data}
+        syncs={syncOverview(history)}
+        retry={vi.fn()}
+        fetching={false}
+      />,
+    );
+  } finally {
+    Object.assign(viewer, before);
+  }
+};
 
+describe("Front Office totals", () => {
+  it("links completed work, registrations and actionable exceptions to the right server", () => {
+    const html = render();
+    for (const path of [
+      "/settings?guild=club",
+      "/profiles?guild=club&amp;registered=1",
+      "/sessions?guild=club&amp;view=reports&amp;by=hollow",
+      "/sessions?guild=club&amp;view=reports&amp;by=people",
+      "/settings/sharpening?guild=club&amp;part=posts",
+      "/league?guild=club&amp;part=review",
+      "/hollows?guild=club",
+      "/requests?guild=club",
+      "/settings/ice-times?guild=club&amp;part=rinks",
+      "/settings/time?guild=club",
+      "/sync-history?guild=club&amp;status=failed",
+      `/sync-history?guild=club&amp;source=${encodeURIComponent(failing.id)}`,
+    ])
+      expect(html).toContain(path);
+    for (const text of [
+      "2 league changes",
+      "1 hollow request",
+      "2 posts failed",
+      "3 low rings",
+      "8 people served",
+      "Eastern time",
+      "Choose area",
+      "1 team",
+      "Failed sync",
+    ])
+      expect(html).toContain(text);
+    expect(html).not.toMatch(/old-team|reservation|next game|Scan/i);
+  });
+
+  it("keeps manager settings and private operator work behind their own grants", () => {
+    const operator = render(home, [failing], {
+      manager: false,
+      administrator: false,
+    });
+    expect(operator).toContain("/labels");
+    expect(operator).toContain("People served");
+    expect(operator).not.toMatch(
+      /Server settings|Modules on|Failed sync|Recent syncs|league|rinks|North Shore/,
+    );
+    const manager = render(home, [failing], {
+      administrator: false,
+      operator: false,
+    });
+    expect(manager).toContain("Registered profiles");
+    expect(manager).toContain("Server settings");
+    expect(manager).not.toMatch(
+      /view=reports|hollow request|people served|posts failed|Ice times/,
+    );
+  });
+
+  it("retains actions when modules are off and distinguishes zero from missing", () => {
+    const off = render(
+      {
+        timeZone: home.timeZone,
+        server: { modulesOn: 0, roles: 1, channels: 0, unavailable: [] },
+      },
+      [],
+      { enabledModules: [] },
+    );
+    expect(off).toContain("Server settings");
+    expect(off).toContain("No sync history.");
+    expect(off).not.toMatch(
+      /Enabled modules|Needs attention|Registered profiles|Failed sync/,
+    );
+    const empty = render({
+      ...home,
+      registered: 0,
+      server: { ...server, teams: { count: 0 }, ice: { rinks: 0 } },
+      sharpening: {
+        completed: 0,
+        served: 0,
+        requests: 0,
+        lowRings: 0,
+        failedPanels: 0,
+      },
+    });
+    expect(empty).toContain("Registered profiles");
+    expect(empty).toContain("0 rinks");
+    expect(empty).toContain("0 people served");
+    expect(empty).not.toMatch(/Choose area|Needs attention|Retry/);
+  });
+
+  it("keeps unavailable modules and incomplete ring counts out of the totals", () => {
+    const html = render(
+      {
+        ...home,
+        server: {
+          ...server,
+          teams: undefined,
+          ice: undefined,
+          unavailable: ["team", "stick-puck"],
+        },
+        sharpening: { ...sharpening, lowRings: null },
+      },
+      [],
+      { enabledModules: ["sharpening"] },
+    );
+    expect(html).toContain("Unavailable");
+    expect(html).toContain("Retry");
+    expect(html).toContain("8 people served");
+    expect(html).not.toMatch(/low ring|\/teams\\?|\/league|\/ice-times/);
+  });
+});
+
+describe("Sync summaries", () => {
+  it("distinguishes skipped, recovered, retrying, missing and unavailable histories", () => {
+    const rows = [
+      failing,
+      source("past", "Updated", "Skipped", "Retrying"),
+      source("retry", "Retrying", "Failed"),
+      source("skipped", "Skipped", "Failed"),
+      source("empty"),
+      { ...source("private", "Failed"), unavailable: true },
+    ];
+    const summary = syncOverview(rows);
+    expect(summary.failed).toBe(1);
+    expect(summary.unavailable).toBe(1);
+    expect(summary.sources.map((row) => row.status)).toEqual([
+      "Failed",
+      "Recovered",
+      "Retrying",
+      "Skipped",
+      "No sync yet",
+      "Unavailable",
+    ]);
+    expect(summary.sources.at(-1)?.attempts).toEqual([]);
+    expect(render(home, rows)).not.toContain("Failed sync");
+  });
+  it("reads a trace oldest first without truncating or reordering the full log", () => {
+    const row = source("members", ...Array<"Updated">(12).fill("Updated"));
+    const summary = syncOverview([row]);
+    expect(summary.sources[0]?.attempts.map((a) => a.id)).toEqual([
+      "9",
+      "8",
+      "7",
+      "6",
+      "5",
+      "4",
+      "3",
+      "2",
+      "1",
+      "0",
+    ]);
+    expect(row.attempts).toHaveLength(12);
+    expect(row.attempts[0]?.id).toBe("0");
+    const html = render(home, [row]);
+    expect(html.match(/data-outcome=/g)).toHaveLength(10);
+    expect(html).toContain("6:51 AM EST Updated");
+    expect(html).toContain("7:00 AM EST Updated");
+  });
+});
 describe("club clock", () => {
   it("keeps the correct period across midnight and noon", () => {
     const at = (local: string) =>
@@ -91,121 +266,5 @@ describe("club clock", () => {
     expect(at("21:30")).toEqual("9:30\u00a0PM");
     expect(at("00:05")).toEqual("12:05\u00a0AM");
     expect(at("12:00")).toEqual("12:00\u00a0PM");
-  });
-});
-
-describe("Overview follows the date", () => {
-  it("shows a game today with segment time, facts and the headcount in words", () => {
-    const out = render(base([game("g1")]));
-    expect(out).toContain('aria-label="9:30 PM"');
-    expect(out).toContain("Tue Jan 1 · PT");
-    expect(out).toContain("In 45 min");
-    expect(out).not.toContain("data-lit");
-    expect(out).toContain("Kirkland · Rink 2");
-    expect(out).toContain("Locker room 3");
-    expect(out).toContain("Dark jersey");
-    for (const word of ["In", "Maybe", "Out", "No reply"])
-      expect(out).toContain(`${word} <b>`);
-    expect(out).toContain('href="/games/g1"');
-  });
-
-  it("carries both fallback crests, preferred logos and solo practices into Overview", () => {
-    const data = base([game("g1", { opponentColor: "#16192D" })]);
-    data.teams = [{ id: "t1", name: "Ice Owls", color: "#C3E8DE", logo: null }];
-    const html = render(data);
-    for (const colour of ["#C3E8DE", "#16192D"])
-      expect(html).toContain(`fill="${colour}"`);
-    const logo = "/team-logos/123456789012345678.png";
-    expect(
-      render({ ...data, games: [game("g2", { opponentLogo: logo })] }),
-    ).toContain(`src="${logo}"`);
-    const practice = render({
-      ...data,
-      games: [game("g3", { kind: "practice", opponent: "" })],
-    });
-    expect(practice).toContain("Ice Owls practice");
-    expect(practice).not.toContain(" vs ");
-  });
-
-  it("leads with the first game and lists the rest of tonight together", () => {
-    const data = base([
-      game("g1"),
-      game("g2", { teamId: "t2", opponent: "Wolves", time: "20:15" }),
-    ]);
-    const out = render(data);
-    expect(out.match(/class="game-hero"/g)).toHaveLength(1);
-    expect(out).toContain("Also today");
-    expect(out).toContain("4 players with no reply · Ice Owls vs Northshore");
-    expect(out).toContain("4 players with no reply · Night Owls vs Wolves");
-    expect(out).toContain("Ice Owls vs Northshore");
-    expect(out).toContain("Night Owls vs Wolves");
-  });
-
-  it("limits tonight to the team in view", () => {
-    const data = base([
-      game("g1"),
-      game("g2", { teamId: "t2", opponent: "Wolves" }),
-    ]);
-    expect(render(data, "t2")).not.toContain("Northshore");
-  });
-
-  it("shows the next game with a date and the days to go", () => {
-    const out = render(base([game("g1", { date: "2030-01-07" })]));
-    expect(out).toContain("Ice Owls vs Northshore");
-    expect(out).toContain("Mon Jan 7");
-    expect(out).toContain("In 6 days");
-    expect(out).toContain('aria-label="9:30 PM"');
-    expect(out).not.toContain("sport-dial");
-  });
-
-  it("says plainly when no game is scheduled", () => {
-    const out = render(base([]));
-    expect(out).toContain("No game scheduled.");
-    expect(out).not.toContain("To do");
-  });
-
-  it("leaves out facts the game does not have", () => {
-    const out = render(
-      base([game("g1", { rink: "", lockerRoom: "", jersey: null })]),
-    );
-    expect(out).not.toContain("Locker room");
-    expect(out).not.toContain("jersey");
-  });
-});
-
-describe("To do", () => {
-  it("has a row for each game and each other fixable thing, one way into a game each", () => {
-    const data = base([
-      game("g1", { lineup: null, postFailed: true }),
-      game("g2", { date: "2030-01-09", postFailed: true }),
-    ]);
-    const rows = todoRows(dayState(data, "all"), data, {
-      lowRings: 2,
-      requests: 1,
-      likely: 3,
-    });
-    expect(rows.map((row) => row.text)).toEqual([
-      "4 players with no reply · No lineup published · Post failed",
-      "Post failed · Ice Owls vs Northshore",
-      "2 rings running low",
-      "1 hollow request",
-      "3 likely suspensions",
-    ]);
-    const out = render(data, "all", { lowRings: 2, requests: 1, likely: 3 });
-    expect(out).toContain("To do");
-    expect(out).toContain('href="/hollows"');
-    // Every row has its way in: tonight's game in the hero and its row, a later game in its row.
-    expect(rows.every((row) => row.action.to)).toBe(true);
-    expect(out.match(/href="\/games\/g1"/g)).toHaveLength(2);
-    expect(out.match(/href="\/games\/g2"/g)).toHaveLength(1);
-    // Only the Today hero keeps the button; the rows are links.
-    expect(out.match(/Open game/g)).toHaveLength(1);
-  });
-
-  it("has no panel when nothing needs doing", () => {
-    const data = base([
-      game("g1", { counts: { in: 12, maybe: 0, out: 0, noReply: 0 } }),
-    ]);
-    expect(render(data)).not.toContain("To do");
   });
 });

@@ -283,7 +283,11 @@ export async function profileRoute(
     // Any member reads their own tour progress.
     if (url.pathname === "/api/tours")
       return Response.json({
-        ...(await workshop.tours(auth.actor)),
+        ...(await workshop.tours(auth.actor, undefined, {
+          surface: url.searchParams.get("surface") ?? undefined,
+          team: url.searchParams.get("team") ?? undefined,
+          game: url.searchParams.get("game") ?? undefined,
+        })),
         csrf: auth.csrf,
       });
     // Any member reads the rules while Teams is on.
@@ -425,6 +429,13 @@ export async function profileRoute(
           team,
           season: season ?? undefined,
           when: when === "upcoming" || when === "past" ? when : undefined,
+          calendar:
+            url.searchParams.get("calendar") === "1"
+              ? {
+                  page: Number(url.searchParams.get("page")),
+                  q: url.searchParams.get("q") ?? "",
+                }
+              : undefined,
         })),
         ...meta,
       });
@@ -624,18 +635,22 @@ export async function profileRoute(
         csrf: auth.csrf,
         guildId,
       });
-    if (url.pathname === "/api/profiles")
+    if (url.pathname === "/api/profiles") {
+      const query = url.searchParams.get("q") ?? "";
+      const offset = Number(url.searchParams.get("offset") || 0);
+      const page =
+        url.searchParams.get("registered") === "1"
+          ? await workshop.registeredDirectory(auth.actor, query, offset)
+          : await workshop.profileDirectory(auth.actor, query, offset);
+      if (!page) return jsonError("Operator access required.", 403);
       return Response.json({
         timeZone: await workshop.timeZone(),
-        ...(await workshop.profileDirectory(
-          auth.actor,
-          url.searchParams.get("q") ?? "",
-          Number(url.searchParams.get("offset") || 0),
-        )),
+        ...page,
         hollows: HOLLOW_CATALOG,
         csrf: auth.csrf,
         guildId,
       });
+    }
     if (url.pathname === "/api/teams") {
       // A pending logo needs no Discord role, channel or emoji list refresh.
       if (url.searchParams.get("logos") === "1") {

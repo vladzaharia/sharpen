@@ -5,12 +5,24 @@ import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
 import { providerHost } from "./alerts";
 import type { FeedStatus } from "./feed";
 import { effectiveScope, syncOpensAt } from "./jobs";
-import { leagueFeatures, sourceCapabilities } from "./offer";
+import { featuresOf, offers, sourceCapabilities, teamOffers } from "./offer";
 
 const DAY = 24 * 60 * 60;
 const RUNS = 50;
+const REVIEWS = 200;
 /** The kinds a manager decides on the League page; the others belong to their own pages. */
 const HELD_KINDS = ["edited", "result", "missing", "adopt", "roster_removed"];
+const heldWhere = `r.decision IS NULL AND r.kind IN (${HELD_KINDS.map(() => "?").join(",")})`;
+
+/** Count all pending decisions, including any beyond the first page. */
+export function heldCount(sql: Pick<SqlStorage, "exec">) {
+  return sql
+    .exec<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM league_review r WHERE ${heldWhere}`,
+      ...HELD_KINDS,
+    )
+    .one().total;
+}
 
 type Held = string | string[] | Record<string, string | number | null>;
 export type LeagueNotice = { tone: "warning" | "error"; text: string };
@@ -49,7 +61,7 @@ export function leagueView(
     .exec<TeamRow>(
       `SELECT t.id, t.name, t.logo_emoji_id, l.provider, l.season_ref, l.sync,
          (SELECT name FROM league_teams x WHERE x.provider = l.provider AND x.league_ref = l.league_ref AND x.season_ref = l.season_ref AND x.league_team_ref = l.league_team_ref) AS league_team,
-         (SELECT name FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref) AS season,
+         (SELECT COALESCE(NULLIF(TRIM(name), ''), source_name) FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref) AS season,
          (SELECT first_game_at FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref) AS season_first,
          (SELECT MAX(at) FROM league_sync_log g WHERE g.team_id = t.id AND g.outcome = 'applied') AS last_sync,
          EXISTS (SELECT 1 FROM league_jobs j WHERE j.team_id = t.id AND j.state = 'failed' AND j.kind != 'season-probe') AS failed,
@@ -57,7 +69,7 @@ export function leagueView(
          EXISTS (SELECT 1 FROM games g WHERE g.team_id = t.id AND g.status = 'scheduled' AND g.starts_at BETWEEN ? AND ?) AS upcoming
        FROM ${ACTIVE_FROM} JOIN teams t ON t.id = l.team_id
        WHERE t.archived_at IS NULL AND ${activeWhere(core.env)}
-         AND l.confirmed_at = (SELECT MAX(confirmed_at) FROM team_league_links m WHERE m.team_id = t.id AND m.provider = l.provider AND m.conflict IS NULL)
+         AND l.confirmed_at = (SELECT MAX(confirmed_at) FROM available_league_links m WHERE m.team_id = t.id AND m.provider = l.provider AND m.conflict IS NULL)
        ORDER BY t.name COLLATE NOCASE`,
       now,
       now + 14 * DAY,
@@ -73,6 +85,7 @@ export function leagueView(
       row.season === null
         ? null
         : seasonName({
+            provider: row.provider,
             name: row.season,
             first_game_at: row.season_first,
             season_ref: row.season_ref,
@@ -110,8 +123,8 @@ export function leagueView(
       `SELECT r.id, r.kind, r.team_id, r.field, r.detail, r.created_at, g.opponent, g.starts_at, g.provider,
          (SELECT name FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
        FROM league_review r LEFT JOIN games g ON g.id = r.game_id
-       WHERE r.decision IS NULL AND r.kind IN (${HELD_KINDS.map(() => "?").join(",")})
-       ORDER BY r.created_at, r.id LIMIT 200`,
+       WHERE ${heldWhere}
+       ORDER BY r.created_at, r.id LIMIT ${REVIEWS}`,
       ...HELD_KINDS,
     )
     .toArray()
@@ -213,12 +226,21 @@ export function leagueView(
     status?.paused
   )
     notices.push({ tone: "error", text: LEAGUE_UNREADABLE });
+  const sources = teamOffers(core);
   const uploadTeams = sql
     .exec<{ id: string; name: string }>(
       "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
     )
-    .toArray();
-  const { seasons, newSeason } = leagueSeasons(sql);
+    .toArray()
+    .flatMap((team) => {
+      const source = sources.get(team.id);
+      // Teams without a source can upload either kind. A linked source
+      // accepts only the file types allowed by the import transaction.
+      const schedule = !source || offers(source, "schedule");
+      const roster = !source || offers(source, "roster");
+      return schedule || roster ? [{ ...team, schedule, roster }] : [];
+    });
+  const { seasons, newSeason, deletedSeasons } = leagueSeasons(sql, admin);
   const provider = rows[0]?.provider ?? null;
   return {
     now,
@@ -236,13 +258,15 @@ export function leagueView(
         }
       : null,
     notices,
-    features: leagueFeatures(core),
+    features: featuresOf(sources.values()),
     paused: Boolean(status?.paused),
     teams,
     uploadTeams,
     held,
+    heldTotal: held.length < REVIEWS ? held.length : heldCount(sql),
     runs,
     seasons,
+    deletedSeasons,
     newSeason,
   };
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { button, chooseTour, offer } from "../tours/harness.mjs";
 
-/** The Captain tour: opens once by itself, every anchor on screen, the card clear of its anchor. */
+/** The Captain tour opens only on request and keeps every anchor reachable. */
 const expectSaved = async (t, match) => {
   for (let i = 0; i < 50 && !t.server.tours.saved.some(match); i++)
     await new Promise((done) => setTimeout(done, 100));
@@ -12,6 +13,9 @@ export async function run(h, size) {
   const t = await open(size, (s) => {
     s.games = [
       lineupGame({
+        // This invitation belongs to planning time. The same game can then
+        // be opened in Roll call without receiving another prompt.
+        startsAt: s.now + 2 * 60 * 60,
         post: {
           failed: true,
           reason: "Discord denied access to the channel.",
@@ -77,22 +81,25 @@ export async function run(h, size) {
   }
 
   await page.goto(url());
-  // It opens by itself at step 1; there is no offer card.
+  await offer(page).waitFor();
+  assert.equal(await offer(page).getAttribute("data-anchor"), "gd-who");
+  assert.deepEqual(t.server.tours.saved, []);
+  await button(offer(page), "Start tour").click();
   await card("Who’s in").waitFor();
   await coach.getByText("1 of 7", { exact: true }).waitFor();
+  const first = "Check replies first, then arrivals at roll call.";
+  await card("Who’s in").getByText(first, { exact: true }).waitFor();
   await placed("who", "gd-who");
-  // Opened once: leaving at step 1 and coming back does not open it by itself again.
-  await page.waitForFunction(() => true);
+  // Starting or resuming always needs a choice.
   await expectSaved(t, (x) => x.status === "started");
   await page.reload();
-  const restart = page.getByRole("button", { name: "Tour", exact: true });
+  const restart = button(offer(page), "Resume");
   await restart.waitFor();
   assert.equal(
     await restart.evaluate((n) => getComputedStyle(n).cursor),
     "pointer",
   );
-  await page.waitForTimeout(1500);
-  assert.equal(await coach.count(), 0, "it opened by itself a second time");
+  assert.equal(await page.locator(".tour-spot").count(), 0);
   await restart.click();
   await card("Who’s in").waitFor();
   await next();
@@ -105,9 +112,13 @@ export async function run(h, size) {
   await placed("roll", "gd-step-roll");
   await page.locator('[data-tour="gd-step-roll"]').click();
   await card("Player sheet").waitFor();
-  // A reload on the game page resumes the tour at its step.
-  await page.waitForFunction(() => true);
+  // No prompt over roll call. A deliberate replay resumes the current step.
+  await expectSaved(t, (x) => x.status === "started" && x.step === 3);
   await page.reload();
+  await page.locator('[data-tour="gd-player"]:visible').first().waitFor();
+  const picker = await chooseTour(page);
+  assert.equal(await coach.count(), 0);
+  await button(picker, "Run a game").click();
   await card("Player sheet").waitFor();
   await coach.getByText("4 of 7", { exact: true }).waitFor();
   await placed("player", "gd-player");
@@ -129,14 +140,28 @@ export async function run(h, size) {
     "finishing is saved",
   );
 
-  // It starts again from the one control in the header, and can be left at any step.
+  // A completed tour stays available in the switcher, without another offer.
   await page.goto(url());
-  await page.getByRole("button", { name: "Tour", exact: true }).waitFor();
-  await page.waitForTimeout(1500);
-  assert.equal(await coach.count(), 0, "a finished tour opens again");
-  await page.getByRole("button", { name: "Tour", exact: true }).click();
+  await page.locator('[data-tour="gd-who"]').waitFor();
+  const choices = await chooseTour(page);
+  assert.equal(await coach.count(), 0);
+  await button(choices, "Run a game").click();
   await card("Who’s in").waitFor();
   await coach.getByRole("button", { name: "Close tour" }).click();
+  await coach.waitFor({ state: "detached" });
+
+  // During roll call the same overview points at the arrivals count.
+  t.server.games[0] = lineupGame({
+    startsAt: t.server.now + 30 * 60,
+    rollCall: { by: null, at: null },
+  });
+  await page.reload();
+  await page.locator('.gd-roll-head[data-tour="gd-who"]').waitFor();
+  await chooseTour(page, "Run a game");
+  await card("Who’s in").getByText(first, { exact: true }).waitFor();
+  await coach.getByText("1 of 7", { exact: true }).waitFor();
+  await placed("arrivals", "gd-who");
+  await button(coach, "Close tour").click();
   await coach.waitFor({ state: "detached" });
   await t.context.close();
 }

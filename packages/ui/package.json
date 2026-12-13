@@ -1,6 +1,6 @@
 {
   "name": "@sharpen/ui",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "React controls, forms, overlays and layout for Sharpen",
   "type": "module",
   "main": "./dist/index.js",

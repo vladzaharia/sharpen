@@ -40,6 +40,7 @@ import { brokenMode } from "./team-stub";
 
 const tour: TourDescriptor = {
   id: "test",
+  overview: true,
   module: "sharpening",
   ranks: ["administrator"],
   version: 1,
@@ -148,14 +149,14 @@ describe("tour reducer", () => {
     );
     expect(s).toMatchObject({ index: 1, dir: 1, skipped: [0] });
   });
-  it("a missing last step ends the tour as done", () => {
+  it("a missing last step never records a completion", () => {
     const s = run(
       { type: "start", tour, at: 2 },
       { type: "found" },
       { type: "next" },
       { type: "missing" },
     );
-    expect(s).toMatchObject({ phase: "idle", outcome: "done" });
+    expect(s).toMatchObject({ phase: "idle", outcome: "quiet" });
   });
   it("ends quietly when fewer than two steps could be shown", () => {
     const s = run(
@@ -424,6 +425,29 @@ describe("tour checks", () => {
       'tour demo step 6: no data-tour="requests-list" on /hollows in the web source',
     ]);
   });
+  it("keeps server settings in Front Office and limited to administrators", () => {
+    const server = {
+      ...DEMO_TOUR,
+      module: "server",
+      ranks: ["administrator"],
+    } as const;
+    const viewer = {
+      modules: new Set<string>(),
+      ranks: new Set(["administrator", "manager"] as const),
+    };
+    expect(tourProblems([server], anchors, pages)).toEqual([]);
+    expect(toursFor([server], viewer)).toEqual([server]);
+    for (const invalid of [
+      { ...server, surface: "player" },
+      { ...server, ranks: ["administrator", "manager"] },
+      { ...server, requires: ["team"] },
+    ] satisfies TourDescriptor[]) {
+      expect(tourProblems([invalid], anchors, pages)).toContain(
+        "tour demo: server tours require Front Office administrator access only",
+      );
+      expect(toursFor([invalid], viewer)).toEqual([]);
+    }
+  });
   it("fails an unknown module, rank or page, bad copy and a duplicate id", () => {
     const bad = {
       ...DEMO_TOUR,
@@ -504,7 +528,52 @@ describe("coach card placement", () => {
       );
     }
   });
-  it("docks full width on a phone and points at the anchor on a desktop", () => {
+  it("fits beside a landscape action above its fixed footer", () => {
+    for (const width of [568, 667]) {
+      const frame = { left: 0, top: 69, width, height: 133 };
+      const control = { left: width - 155, top: 80, width: 130, height: 58 };
+      const cue = placeCard(frame, control, 95, 462, { across: true });
+      expect(cue.side).toBe("left");
+      expect(cue.maxHeight).toBeUndefined();
+      expect(cue.left).toBeGreaterThanOrEqual(12);
+      expect(cue.left + cue.width + 14).toBeLessThanOrEqual(control.left);
+      expect(cue.top + 95).toBeLessThanOrEqual(frame.top + frame.height - 12);
+    }
+  });
+  it("stacks a card beside a wide search field between fixed bars", () => {
+    for (const left of [26, 338]) {
+      const frame = { left: 0, top: 69, width: 667, height: 202 };
+      const field = { left, top: 128, width: 303, height: 58 };
+      const cue = placeCard(frame, field, 177, 462, { across: true });
+      expect(cue.side).toBe(left === 26 ? "right" : "left");
+      expect(cue.maxHeight).toBeUndefined();
+      expect(cue.top).toBeGreaterThanOrEqual(frame.top + 12);
+      expect(cue.top + 177).toBeLessThanOrEqual(frame.top + frame.height - 12);
+      expect(cue.width).toBeGreaterThanOrEqual(300);
+      expect(cue.width).toBeLessThan(380);
+    }
+  });
+  it("leaves fields and Save visible beside a desktop form and above a phone sheet", () => {
+    const desktop = placeCard(
+      { left: 0, top: 0, width: 1440, height: 900 },
+      { left: 966, top: 404, width: 226, height: 58 },
+      160,
+      384,
+      { dialog: { left: 944, top: 312, width: 480, height: 330 } },
+    );
+    expect(desktop.side).toBe("left");
+    expect(desktop.left + desktop.width + 14).toBeLessThanOrEqual(944);
+    const phone = placeCard(
+      { left: 0, top: 0, width: 390, height: 844 },
+      { left: 16, top: 530, width: 358, height: 58 },
+      160,
+      328,
+      { dialog: { left: 0, top: 412, width: 390, height: 432 } },
+    );
+    expect(phone.side).toBe("above");
+    expect(phone.top + 160 + 14).toBeLessThanOrEqual(412);
+  });
+  it("points at the control on both a full-width phone and a desktop", () => {
     const phone = placeCard(
       { left: 0, top: 0, width: 390, height: 772 },
       {
@@ -515,7 +584,12 @@ describe("coach card placement", () => {
       },
       160,
     );
-    expect(phone).toMatchObject({ side: "dock", left: 12, width: 366 });
+    expect(phone).toMatchObject({
+      side: "below",
+      top: 154,
+      left: 12,
+      width: 366,
+    });
     const desktop = placeCard(
       { left: 0, top: 0, width: 1440, height: 828 },
       {
@@ -586,7 +660,7 @@ const rows = () =>
 
 describe("/api/tours", () => {
   it("reads only the caller's own progress, with the CSRF token", async () => {
-    discord();
+    discord(true);
     await runInDurableObject(workshop(), (_, state) =>
       state.storage.sql.exec(
         "INSERT INTO tour_progress (discord_id, tour_id, status, step, version, updated_at) VALUES (?, 'demo', 'done', 3, 1, 1)",
@@ -599,7 +673,7 @@ describe("/api/tours", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       progress: {},
-      available: [],
+      available: expect.arrayContaining(["sharpening-manage"]),
       csrf: "csrf",
     });
     expect((await save({})).status).toBe(200);
@@ -611,7 +685,7 @@ describe("/api/tours", () => {
     });
   });
   it("refuses a request without a session or CSRF token, or for another person", async () => {
-    discord();
+    discord(true);
     expect((await SELF.fetch(url)).status).toBe(401);
     expect((await save({}, { "X-CSRF-Token": "wrong" })).status).toBe(403);
     const other = await save({ discordId: nextId() });
@@ -651,6 +725,25 @@ describe("/api/tours", () => {
     expect(posted.ok).toBe(false);
     expect(await rows()).toEqual([]);
   });
+  it("does not expose staff data or accept a staff tour on a member surface", async () => {
+    expectLogs("request_failed:input");
+    discord();
+    const response = await SELF.fetch(`${url}&surface=dashboard`, {
+      headers: { Cookie: sessionCookie(await session()) },
+    });
+    expect(await response.json()).toEqual({
+      progress: {},
+      available: [],
+      csrf: "csrf",
+    });
+    for (const surface of [undefined, "dashboard", "player", "sharpening"]) {
+      expect((await save({ tour: "sharpening-manage", surface })).status).toBe(
+        400,
+      );
+      expect((await save({ surface })).status).toBe(400);
+    }
+    expect(await rows()).toEqual([]);
+  });
   it("refuses an unknown tour or a step out of range", async () => {
     expectLogs("request_failed:input");
     discord(true);
@@ -663,7 +756,7 @@ describe("/api/tours", () => {
     expect(await rows()).toEqual([]);
   });
   it("is idempotent under duplicate and concurrent delivery", async () => {
-    discord();
+    discord(true);
     const requestId = crypto.randomUUID();
     const first = await save({ requestId, status: "done", step: 3 });
     const replays = await Promise.all(
@@ -676,7 +769,7 @@ describe("/api/tours", () => {
     ]);
   });
   it("never downgrades, and a version bump starts afresh", async () => {
-    discord();
+    discord(true);
     await save({ status: "done", step: 3 });
     const stale = await save({ status: "started", step: 0 });
     expect(await stale.json()).toMatchObject({
@@ -723,7 +816,7 @@ describe("/api/tours", () => {
     });
   });
   it("a late repeat never moves a started tour back a step", async () => {
-    discord();
+    discord(true);
     await save({ status: "started", step: 3 });
     const late = await save({ status: "started", step: 1 });
     expect(await late.json()).toMatchObject({
@@ -731,7 +824,7 @@ describe("/api/tours", () => {
     });
   });
   it("a replayed request never moves progress back", async () => {
-    discord();
+    discord(true);
     const requestId = crypto.randomUUID();
     await save({ requestId, status: "started", step: 1 });
     await save({ status: "done", step: 5 });
@@ -805,5 +898,17 @@ describe("/api/tours", () => {
       "manage",
       "sharpen",
     ]);
+    const off = { on: false, at: 0, by: "test" };
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("modules", {
+        team: off,
+        sharpening: off,
+        "stick-puck": off,
+      }),
+    );
+    fixtures.push(fixture("access", "server", ["administrator"]));
+    expect(await offered(person([], "32"))).toEqual(["access"]);
+    expect(await offered(person([managerRole]))).toEqual([]);
+    expect(await offered(person([]))).toEqual([]);
   });
 });

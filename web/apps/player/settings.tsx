@@ -187,7 +187,17 @@ function Choice<T extends string>({
               }}
             />
             <span className="settings-grow">
-              <b>{option.label}</b>
+              <b
+                data-tour={
+                  name === "reminders" && option.value === "essentials"
+                    ? "player-reminders"
+                    : name === "sub-requests" && value === option.value
+                      ? "player-sub-requests"
+                      : undefined
+                }
+              >
+                {option.label}
+              </b>
               <span>{option.words}</span>
             </span>
           </label>
@@ -465,7 +475,11 @@ function Body({ data }: { data: Read<PlayerMe> }) {
             <Button aria-pressed={!messages} onClick={() => setMessages(false)}>
               Player
             </Button>
-            <Button aria-pressed={messages} onClick={() => setMessages(true)}>
+            <Button
+              data-tour="player-messages"
+              aria-pressed={messages}
+              onClick={() => setMessages(true)}
+            >
               Messages
             </Button>
           </Segmented>

@@ -1,4 +1,8 @@
 @layer tokens, base, components, layout, features, print;
+@import "./office-shell.css";
+@import "./settings/controls.css";
+@import "./settings/style.css";
+@import "./setup/style.css";
 
 @font-face {
   font-family: "Jersey 93";
@@ -395,15 +399,6 @@
     font-size: calc(var(--text-lg) * var(--display-scale));
     font-weight: 700;
   }
-  .menu-links {
-    display: grid;
-    min-inline-size: 0;
-  }
-  .menu-links ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
   .nav-group {
     border-block-start: 1px solid var(--line);
   }
@@ -443,168 +438,6 @@
   .nav-link[aria-current="page"] svg {
     color: var(--accent-ink);
   }
-  /* The form comes first. Its section list moves into a sheet on small screens. */
-  .settings-layout,
-  .settings-main,
-  .settings-stack,
-  .settings-menu,
-  .settings-groups,
-  .settings-group {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    align-items: start;
-    min-inline-size: 0;
-    gap: var(--space);
-  }
-  .settings-main,
-  .settings-layout {
-    gap: clamp(16px, 2.2dvw, 24px);
-  }
-  .settings-main {
-    container: settings-main / inline-size;
-  }
-  .settings-menu {
-    gap: var(--space-sm);
-  }
-  .settings-menu ul {
-    display: grid;
-    gap: 2px;
-    min-inline-size: 0;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .settings-menu .nav-group {
-    min-inline-size: 0;
-  }
-  .settings-menu .nav-group:first-child {
-    border-block-start: none;
-  }
-  .settings-menu .nav-link {
-    color: var(--ink);
-  }
-  .settings-menu .nav-heading {
-    padding: var(--space) 10px var(--space-xs);
-  }
-  .settings-layout--section > .settings-menu {
-    display: none;
-  }
-  .settings-picker .layer-body {
-    padding-block-start: 0;
-  }
-  @container office-page (inline-size >= 53rem) {
-    .settings-layout {
-      grid-template-columns: minmax(0, 1fr) minmax(13rem, 21%);
-      column-gap: var(--pad);
-    }
-    .settings-layout > .settings-menu {
-      position: sticky;
-      inset-block-start: calc(var(--app-header-height) + 16px);
-      max-block-size: calc(
-        100dvh -
-        var(--app-header-height) -
-        var(--app-nav-clearance, 0px) -
-        32px
-      );
-      scrollbar-width: thin;
-      overflow-y: auto;
-      padding-inline-start: var(--space);
-      border-inline-start: 1px solid var(--line);
-      display: grid;
-      scroll-padding-block: var(--space);
-    }
-    .settings-main .settings-sections {
-      display: none;
-    }
-  }
-  @container office-page (inline-size < 53rem) {
-    .settings-layout:not(.settings-layout--section) .settings-menu {
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-      gap: var(--space);
-    }
-    .settings-menu .nav-group {
-      border-block-start: 1px solid var(--line);
-    }
-    .settings-menu .nav-link[aria-current] {
-      display: none;
-    }
-  }
-  .settings-group + .settings-group {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space);
-  }
-  .settings-wide {
-    grid-column: 1 / -1;
-  }
-  .settings-group .form-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-    align-items: start;
-    gap: var(--space);
-  }
-  .settings-groups .field:has(> .field-control) {
-    container: setting-unit / inline-size;
-  }
-  .settings-groups .field-suffix {
-    max-inline-size: 62%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  @container setting-unit (inline-size < 16rem) {
-    .field-control {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-xs);
-    }
-    .field-control:has(> .field-suffix) > :first-child {
-      border-radius: var(--radius-control);
-    }
-    .settings-groups .field-suffix {
-      max-inline-size: none;
-      padding: 0;
-      border: 0;
-      font-size: var(--text-sm);
-    }
-  }
-  @container settings-main (inline-size < 12rem) {
-    .office .page-heading > h1 {
-      font-size: var(--text-xl);
-    }
-  }
-  .settings-main .settings-groups {
-    gap: clamp(16px, 2.4cqi, 24px);
-  }
-  .settings-main .settings-save {
-    justify-content: flex-end;
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space);
-    gap: var(--space);
-  }
-  .settings-save .button {
-    min-inline-size: min(100%, 7rem);
-  }
-  .settings-switches .record {
-    justify-content: space-between;
-    min-block-size: calc(var(--control-height) + 1.5rem);
-    padding-block: var(--space);
-  }
-  .settings-switches .record-label {
-    flex: 1 1 auto;
-    font-size: var(--text-lg);
-  }
-  .settings-switches .record > .button {
-    min-inline-size: min(100%, 7rem);
-  }
-  @container settings-main (inline-size < 28rem) {
-    .settings-save .button {
-      flex: 1 1 8rem;
-    }
-  }
-  @container settings-main (inline-size < 18rem) {
-    .settings-switches .record > .button {
-      flex: 1 1 100%;
-    }
-  }
   .utility {
     grid-area: utility;
     display: flex;
@@ -642,10 +475,6 @@
     gap: var(--space);
     min-inline-size: 0;
   }
-  .menu-account {
-    border-top: 1px solid var(--line);
-    padding-top: 0.75rem;
-  }
   .legal {
     display: flex;
     align-items: center;
@@ -676,138 +505,6 @@
   }
 }
 @layer features {
-  .platform > main {
-    container: platform-page / inline-size;
-  }
-  .platform .list-row__last {
-    justify-content: flex-end;
-  }
-  .platform .list-row__badge {
-    pointer-events: none;
-  }
-  .platform-more {
-    justify-self: center;
-    min-inline-size: min(100%, 12rem);
-  }
-  .platform-server,
-  .platform-panels {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space);
-  }
-  .platform-server {
-    gap: var(--space-sm);
-  }
-  .platform-server .page-heading {
-    margin: 0;
-  }
-  .platform-status,
-  .platform-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-  }
-  .platform-status {
-    min-block-size: 1.4rem;
-  }
-  .platform-actions > button {
-    flex: 1 1 8rem;
-  }
-  .platform-panels .record--pair {
-    min-block-size: var(--control-height);
-  }
-  .platform-panels .record-value {
-    font-weight: var(--weight-strong);
-  }
-  @container platform-page (inline-size < 17rem) {
-    .platform-panels .record--pair {
-      flex-direction: column;
-      align-items: start;
-      gap: var(--space-xs);
-    }
-    .platform-panels .record-value {
-      max-inline-size: 100%;
-      text-align: start;
-    }
-    .platform-panels .record-value > .actions {
-      justify-content: flex-start;
-    }
-    .platform-server h1 {
-      font-size: var(--text-xl);
-    }
-  }
-  @container platform-page (inline-size < 12rem) {
-    .platform-server h1.logo-name {
-      flex-direction: column;
-      align-items: start;
-      gap: var(--space-xs);
-    }
-  }
-  @container platform-page (inline-size >= 45rem) {
-    .platform-server {
-      grid-template-columns: minmax(0, 1fr) auto;
-      column-gap: var(--space);
-    }
-    .platform-status {
-      grid-column: 1;
-    }
-    .platform-actions {
-      grid-row: 1 / 3;
-      grid-column: 2;
-      align-self: center;
-    }
-    .platform-actions > button {
-      flex: none;
-      min-inline-size: 8rem;
-    }
-  }
-  @container platform-page (inline-size >= 56rem) {
-    .platform-panels:has(> .panel:nth-child(2)) {
-      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    }
-  }
-  .sync-records > .record {
-    min-block-size: calc(var(--control-height) + var(--space));
-    padding-block: var(--space);
-  }
-  .sync-records .record-label {
-    gap: var(--space-sm);
-    font-size: var(--text-lg);
-  }
-  .sync-log {
-    inline-size: 100%;
-    min-inline-size: 0;
-  }
-  .sync-log summary {
-    min-block-size: var(--control-height);
-  }
-  .sync-log .record {
-    margin-block-start: var(--space-sm);
-    color: var(--muted);
-    border-block-start: 1px solid var(--line);
-    border-block-end: 0;
-  }
-  .session + .session {
-    border-block-start: 1px solid var(--line);
-  }
-  .session-body {
-    padding-block: 0.4rem 0.65rem;
-  }
-  .session-body .record {
-    padding-block: 0.35rem;
-  }
-  .session summary::-webkit-details-marker {
-    display: none;
-  }
-  .session[open] summary {
-    border-block-end: 1px solid var(--line);
-  }
-  .session[open] .disclosure-icon {
-    rotate: 90deg;
-  }
   .slot-number {
     font-variant-numeric: tabular-nums;
     color: var(--muted);
@@ -2377,9 +2074,6 @@
   .utility-context .select-trigger {
     min-width: 12rem;
   }
-  .menu-account .select-trigger {
-    flex: 1 1 100%;
-  }
   .app-sheet-title {
     display: flex;
     align-items: center;
@@ -2451,61 +2145,6 @@
   }
   .field > .field-label {
     color: var(--ink);
-  }
-  .logo-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space);
-  }
-  .logo-tiles {
-    display: grid;
-    border-block: 1px solid var(--line);
-  }
-  .logo-tile {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
-    padding-block: 0.5rem;
-  }
-  .logo-tile + .logo-tile {
-    border-block-start: 1px solid var(--line);
-  }
-  .logo-tile.is-disabled > :not(.button) {
-    opacity: 0.55;
-  }
-  .logo-tile-head {
-    display: flex;
-    flex-wrap: wrap;
-    min-inline-size: 0;
-    min-block-size: var(--control-height);
-    flex: 1 1 10rem;
-    align-items: center;
-    gap: 0.5rem;
-    font-weight: var(--weight-strong);
-    cursor: pointer;
-  }
-  .logo-tile-head:has(:disabled) {
-    cursor: not-allowed;
-  }
-  .logo-tile-head .badge {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .logo-tile input[type="radio"]:not(:disabled) {
-    cursor: pointer;
-  }
-  .logo-tile .actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  .logo-swap {
-    display: flex;
-    align-items: center;
-    gap: var(--space);
   }
   .label-code {
     font:
@@ -2661,9 +2300,6 @@
   .entry-body .failure .button {
     inline-size: 100%;
   }
-  .menu-account .server-name {
-    padding-inline: 0.2rem;
-  }
   .write-expired {
     display: flex;
     align-items: center;
@@ -2707,10 +2343,6 @@
   .server-picker {
     min-inline-size: 0;
   }
-  .menu-account {
-    display: grid;
-    gap: var(--space-sm);
-  }
   .menu-action {
     inline-size: 100%;
     justify-content: flex-start;
@@ -2752,10 +2384,6 @@
 
 /* sessions: Overview, Sessions, schedule dialogs, event view */
 @layer features {
-  .report-total {
-    margin-inline-start: auto;
-    overflow-wrap: anywhere;
-  }
   @container (max-width: 24rem) {
     .report-controls > * {
       inline-size: 100%;
@@ -2766,7 +2394,6 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .session .disclosure-icon,
     .priority .disclosure-icon {
       transition: rotate 0.15s;
     }
@@ -2782,9 +2409,6 @@
   }
   .priority[open] > summary .disclosure-icon {
     rotate: 90deg;
-  }
-  .session-actions {
-    padding-block-start: 0.35rem;
   }
   .sched-grid {
     display: grid;
@@ -2810,85 +2434,20 @@
   }
 }
 
-/* teams: link cells, link dialog option lists */
+/* shared action text */
 @layer features {
   .note {
     color: var(--muted);
     font-size: var(--text-sm);
   }
 
-  .link-options {
-    display: grid;
-    min-inline-size: 0;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .link-options .list-row {
-    border-inline-start: 2px solid transparent;
-  }
-  .link-options .list-row:has(:checked) {
-    background: var(--raised);
-    border-inline-start-color: var(--accent);
-  }
-  .link-options .list-row__name label {
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-  }
-  .link-options .list-row__name label::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-  .link-options .list-row:has(input:disabled) label {
-    cursor: not-allowed;
-  }
-  .role-dot {
-    inline-size: 0.7rem;
-    block-size: 0.7rem;
-    border-radius: 50%;
-    flex: none;
-    background: var(--line-strong);
-  }
   .button--quiet.is-danger {
     color: var(--danger);
   }
 }
 
-/* team page: members and rank cells */
+/* team messages */
 @layer features {
-  .team-desk {
-    container: team-desk / inline-size;
-  }
-  .team-columns,
-  .team-column {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-inline-size: 0;
-    align-items: start;
-    gap: var(--space);
-  }
-  @container team-desk (width >= 59rem) {
-    .team-columns:has(> :nth-child(2)) {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-      column-gap: clamp(var(--space), 3cqi, 42px);
-    }
-  }
-  .team-desk .rank-select {
-    inline-size: min(100%, 18rem);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-    max-inline-size: 100%;
-  }
-  .rank-select .select-trigger {
-    inline-size: min(100%, 10rem);
-  }
-  .team-desk .panel-heading {
-    min-block-size: var(--control-height);
-  }
   .team-messages .message-group-heading {
     margin: 0;
     overflow-wrap: anywhere;
@@ -2907,10 +2466,6 @@
     overflow-wrap: anywhere;
   }
   @container (width < 22rem) {
-    .team-desk .rank-select,
-    .rank-select .select-trigger {
-      inline-size: 100%;
-    }
     .team-messages .record-value {
       flex-basis: 100%;
       justify-items: start;
@@ -2999,68 +2554,139 @@
   }
 }
 
-/* players: selection bar */
 @layer features {
-  .players {
-    gap: 0;
-  }
-  .selection-bar,
-  .selection-label,
-  .player-identity {
+  .tour-app-row {
     display: flex;
+    gap: 12px;
     align-items: center;
-    min-inline-size: 0;
-    gap: var(--space-sm);
+    padding-inline-end: 10px;
+    border-radius: var(--radius);
+    background: var(--raised);
+    flex-wrap: wrap;
   }
-  .selection-bar {
-    min-block-size: calc(var(--control-height) + 0.5rem);
-    border-block-end: 1px solid var(--line);
-    padding-block: 0.25rem;
+  .choice-dialog .tour-app-row .app-row[aria-current] {
+    flex: 1 1 auto;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    min-width: 0;
+    width: auto;
+    max-width: 100%;
+    padding-inline-end: 0;
+    background: transparent;
   }
-  .selection-label {
-    gap: 0;
-    margin-inline-end: auto;
+  :where(.tour-app-row) .app-row > svg {
+    display: none;
+  }
+  .tour-app-row .tour-entry.button {
+    flex: none;
+    background: transparent;
+    color: var(--accent);
+    padding-inline: 8px;
+    max-width: 100%;
+    margin-inline-start: auto;
+  }
+  .tour-app-row .tour-entry.button:is(:hover, :focus-visible) {
+    background: var(--well);
+  }
+  .tour-app-row :is(svg, img),
+  .tour-product img {
+    flex: none;
+  }
+  @container chooser (width < 18rem) {
+    .tour-app-row {
+      gap: 6px;
+    }
+    .tour-app-row .tour-entry.button svg {
+      display: none;
+    }
+    .choice-dialog .tour-app-row .app-row[aria-current] {
+      gap: 10px;
+      padding-inline-start: 10px;
+    }
+  }
+  @container chooser (width < 14rem) {
+    .tour-app-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+      padding: 2px 8px 8px;
+    }
+    .choice-dialog .tour-app-row .app-row[aria-current] {
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
+      overflow-wrap: anywhere;
+    }
+    .tour-app-row .tour-entry.button {
+      width: 100%;
+      justify-content: center;
+    }
+    .tour-app-row .tour-entry.button svg {
+      display: block;
+    }
+  }
+  .tour-product {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .choice-dialog:has(.tour-product) {
+    --size: min(24rem, calc(100% - 24px));
+  }
+  .choice-dialog:has(.tour-product) > .choice-heading {
+    margin-block-end: 6px;
+    padding-inline-start: 10px;
+  }
+  .tour-product h1 {
+    font-size: var(--text-xl);
+    margin: 0;
+  }
+  .tour-list {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+  .tour-list li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .tour-list button {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-block-size: max(var(--control-height), 58px);
+    inline-size: 100%;
+    padding: 10px 12px;
+    font: inherit;
+    text-align: start;
+    background: transparent;
+    color: var(--ink);
+    border: none;
     cursor: pointer;
+    overflow-wrap: anywhere;
   }
-  .selection-label:has(:disabled) {
-    cursor: not-allowed;
+  .tour-list svg {
     color: var(--muted);
+    flex: none;
   }
-  .selection-label > strong {
-    overflow-wrap: anywhere;
+  .tour-list button:is(:hover, :focus-visible) :is(strong, svg) {
+    color: var(--accent);
   }
-  .player-identity > .record-label {
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
+  .tour-list button:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--radius-control);
   }
-  .player-identity .player-badges {
-    flex-wrap: wrap;
+  @container chooser (width < 15rem) {
+    .tour-list button {
+      gap: 8px;
+      padding: 14px 8px;
+    }
   }
-  .player-pick {
-    grid-template-columns: minmax(0, 1fr);
-    padding-block: 0.5rem;
-  }
-  .player-pick > .actions {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-  }
-  .table-more {
-    justify-content: center;
-    padding: var(--space-sm);
-  }
-}
-
-@layer features {
-  /* Tour: spotlight on the step's anchor and the coach card beside it. Both sit under the
-     scrim of a Modal or Sheet (z-index 20) and the toast lane, which the layer leaves free; a
-     step inside a dialog renders them in the dialog itself. The spot's spread shadow is the
-     tour's scrim, not a decoration. */
+  /* The spotlight never captures a pointer or hides the user's work. */
   .tour-spot {
     position: fixed;
     z-index: 18;
     border-radius: 0.65rem;
     outline: 2px solid var(--focus);
-    box-shadow: 0 0 0 100vmax var(--scrim);
     pointer-events: none;
   }
   .tour-layer {
@@ -3077,6 +2703,14 @@
     html:not([data-toast]) .tour-layer {
       inset-block-end: var(--app-nav-clearance, env(safe-area-inset-bottom));
     }
+  }
+  /* The header and dock behind a modal are inert. A cue inside that
+     modal can use the full visible viewport, clear of any receipt. */
+  html .tour-layer[data-in-dialog] {
+    inset-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  }
+  html[data-toast] .tour-layer[data-in-dialog] {
+    inset-block-start: var(--toast-size);
   }
   .coach {
     --focus: var(--accent);
@@ -3097,13 +2731,37 @@
   .coach[data-side] {
     container: tour-card / inline-size;
   }
-  @container tour-card (inline-size < 14rem) {
-    .coach .coach-heading h2 {
-      font-size: var(--text-lg);
-    }
+  .coach-copy {
+    display: grid;
+    align-content: start;
+    gap: inherit;
+  }
+  .coach[data-limited] {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .coach[data-limited] .coach-copy {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: 8px 8px 0;
+    margin: -8px -8px 0;
+  }
+  .coach-scroll {
+    position: absolute;
+    inset-inline-end: 4px;
+    inline-size: 3px;
+    border-radius: 2px;
+    background: var(--line);
+    pointer-events: none;
+  }
+  .coach-scroll > i {
+    position: absolute;
+    inline-size: 100%;
+    border-radius: inherit;
+    background: var(--muted);
   }
   .coach .button--quiet {
-    color: var(--snow);
+    color: var(--ink);
   }
   .coach .button--quiet:hover {
     background: var(--well);
@@ -3135,6 +2793,7 @@
     overflow-wrap: anywhere;
   }
   .coach-footer {
+    margin-top: 6px;
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
@@ -3145,7 +2804,7 @@
     display: grid;
     gap: var(--space-xs);
     margin-inline-end: auto;
-    color: var(--silver);
+    color: var(--muted);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -3168,31 +2827,119 @@
     }
   }
   .coach--offer {
-    position: static;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    box-shadow: none;
-    border: 0;
-    padding-inline: var(--space);
+    gap: 16px;
   }
   .coach--offer .coach-footer {
-    margin-inline-start: auto;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 0;
+  }
+  .coach p {
+    font-size: var(--text-action);
+    line-height: 1.35;
+  }
+  .coach .button--primary {
+    min-inline-size: min(6rem, 100%);
+  }
+  @container tour-card (width < 17rem) {
+    .coach .coach-heading h2 {
+      font-size: var(--text-lg);
+    }
+    .coach .coach-footer .button {
+      padding-inline: 10px;
+      min-inline-size: 0;
+    }
+    .coach p {
+      font-size: var(--text-sm);
+    }
+  }
+  @container tour-card (width < 13rem) {
+    .coach .coach-copy {
+      gap: 4px;
+    }
+    .coach p {
+      line-height: 1.15;
+    }
+    .coach .coach-footer .button {
+      flex: 1 1 auto;
+      font-size: var(--text-sm);
+    }
+    .coach .coach-heading h2 {
+      font-size: var(--text-md);
+    }
+    .coach .coach-position {
+      font-size: var(--text-xs);
+    }
+    .coach .coach-position > span {
+      min-inline-size: 0;
+    }
+    .coach .coach-footer {
+      margin-top: 0;
+      gap: 8px;
+    }
+    .coach:not(.coach--offer) .coach-footer .button {
+      flex: none;
+      padding-inline: 6px;
+    }
+  }
+  @media (max-width: 23rem), (max-height: 27rem) {
+    .coach:not(.coach--offer) {
+      padding: 12px;
+      gap: 8px;
+    }
+  }
+  /* On short landscape screens the action stays beside the sentence.
+     The engine reserves a wider card and uses the nearest open side. */
+  .coach[data-across] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+  }
+  .coach[data-across] .coach-copy {
+    gap: 4px;
+  }
+  .coach[data-across] .coach-footer {
+    margin: 0;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .coach[data-across] .coach-footer .button {
+    min-inline-size: 54px;
+    padding-inline: 10px;
+  }
+  .coach[data-across] .coach-position {
+    margin-inline-end: 8px;
+  }
+  .coach[data-across] .coach-heading > .icon-button {
+    margin-inline-end: 0;
+  }
+  .coach[data-across] .coach-heading h2 {
+    font-size: var(--text-lg);
+  }
+  .coach[data-across] p {
+    font-size: var(--text-sm);
+  }
+  @media print {
+    .coach,
+    .tour-spot,
+    .tour-layer {
+      display: none;
+    }
   }
   .coach-arrow {
     position: absolute;
-    inline-size: 0.9rem;
-    block-size: 0.9rem;
-    margin-inline-start: -0.45rem;
+    inline-size: 14px;
+    block-size: 14px;
+    margin-inline-start: -7px;
     background: var(--overlay);
     transform: rotate(45deg);
   }
   .coach[data-side="below"] > .coach-arrow {
-    top: -0.5rem;
+    top: -7px;
   }
   .coach[data-side="above"] > .coach-arrow {
-    bottom: -0.5rem;
+    bottom: -7px;
     transform: rotate(225deg);
   }
 }
@@ -3215,72 +2962,6 @@
   .appeal-deadline::after {
     content: attr(data-longest);
     visibility: hidden;
-  }
-  .discipline-block,
-  .discipline-games,
-  .discipline-list,
-  .discipline-held {
-    min-inline-size: 0;
-    grid-template-columns: minmax(0, 1fr);
-    overflow-wrap: anywhere;
-  }
-  .discipline-block {
-    display: grid;
-    gap: 0.5rem;
-    padding-block: 0.75rem;
-    border-block-start: 1px solid var(--line);
-  }
-  .discipline-block:first-child {
-    border-block-start: 0;
-    padding-block-start: 0;
-  }
-  .discipline-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-  .discipline-block h3,
-  .discipline-block h4 {
-    margin: 0;
-    font-size: var(--text-md);
-  }
-  .discipline-meta {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .discipline-games {
-    display: grid;
-    gap: 0.25rem;
-    margin-block-start: 0.5rem;
-  }
-  .discipline-list {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .discipline-list > li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    min-block-size: var(--control-height);
-    padding-block: 0.35rem;
-  }
-  .discipline-held {
-    margin-block-start: 0.5rem;
-    padding-block-start: 0.5rem;
-    border-block-start: 1px solid var(--line);
-  }
-  .discipline-list > li + li {
-    border-block-start: 1px solid var(--line);
-  }
-  .discipline-list .field {
-    inline-size: min(100%, 10.5rem);
   }
 }
 
@@ -3537,162 +3218,7 @@
   }
 }
 
-/* Front Office uses document scrolling, including for browser Back and print. */
 @layer features {
-  .office {
-    min-inline-size: 0;
-    min-block-size: 100dvh;
-    padding-block-end: var(--app-nav-clearance, env(safe-area-inset-bottom));
-  }
-  .office > .app-header {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 4;
-  }
-  .office > main {
-    min-inline-size: 0;
-    padding-block-end: var(--toast-size);
-  }
-  .office :is(.app-content, .overview-agenda) > .empty,
-  .office .setup .empty {
-    justify-content: flex-start;
-    gap: var(--space);
-  }
-  .office .empty > .actions {
-    max-inline-size: 100%;
-  }
-  .office .page-heading > h1 {
-    flex-basis: auto;
-    text-wrap: balance;
-  }
-  .office .page-heading > :where(.actions:empty) {
-    display: none;
-  }
-  .office .app-nav > :is(a, button) {
-    white-space: nowrap;
-  }
-  @container app-header (min-width: 64rem) {
-    .office .app-nav {
-      gap: 0;
-      margin-inline-start: clamp(0px, 8cqi - 5rem, 1.5rem);
-    }
-    .office .app-nav > :is(a, button) {
-      padding-inline: clamp(6px, 4cqi - 2.5rem, 12px);
-      gap: 6px;
-    }
-  }
-  @container app-header (64rem <= inline-size < 73rem) {
-    .office .app-nav:has(> :nth-child(7)) > :is(a, button) {
-      padding-inline: 0.8rem;
-    }
-    .office .app-nav:has(> :nth-child(7)) > :is(a, button) > svg {
-      display: none;
-    }
-  }
-  .office .header-team {
-    max-inline-size: min(17rem, 100%);
-  }
-  .office .header-team > span {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: clip;
-    overflow-wrap: normal;
-    text-overflow: ellipsis;
-  }
-  @container app-header (inline-size < 22rem) {
-    .office
-      .app-header:has(> .app-context > .header-team)
-      .app-wordmark
-      > strong {
-      display: none;
-    }
-  }
-  @container app-header (inline-size < 25rem) {
-    .office .server-switch .header-team > span:not(.crest) {
-      position: absolute;
-      clip-path: inset(50%);
-      inline-size: 1px;
-      block-size: 1px;
-    }
-    .office .header-team > .crest {
-      display: block;
-    }
-  }
-  @container app-header (inline-size < 19rem) {
-    .office:not(.office-member)
-      .app-header:has(.server-switch)
-      .app-wordmark
-      > strong {
-      position: static;
-      clip-path: none;
-      inline-size: auto;
-      block-size: auto;
-      font-size: var(--text-lg);
-    }
-  }
-  @container app-header (inline-size < 17rem) {
-    .office .app-wordmark > strong {
-      display: none;
-    }
-    .office .header-team > .crest {
-      display: none;
-    }
-    .office .server-switch .header-team > span:not(.crest) {
-      position: static;
-      clip-path: none;
-      inline-size: auto;
-      block-size: auto;
-    }
-  }
-  .office-menu {
-    container: office-menu / inline-size;
-  }
-  .office-menu .layer-body {
-    padding-block: var(--space-sm);
-    gap: var(--space-sm);
-  }
-  .menu-links > .nav-group {
-    border: 0;
-  }
-  .menu-links > ul {
-    border-block-start: 1px solid var(--line);
-    margin-block-start: var(--space-sm);
-    padding-block-start: var(--space-sm);
-  }
-  .menu-links > ul:first-child {
-    border: none;
-    margin-block-start: 0;
-  }
-  .office-menu .menu-account {
-    padding-block-start: var(--space-sm);
-  }
-  .menu-account .button,
-  .office-menu .nav-link {
-    color: var(--ink);
-    font-size: var(--text-action);
-    justify-content: flex-start;
-    padding-inline: 10px;
-  }
-  .office-menu :where(.button, .nav-link) > svg {
-    color: var(--muted);
-  }
-  .office-menu .legal {
-    padding-inline: 10px;
-  }
-  @container office-menu (min-width: 20rem) {
-    .menu-links ul,
-    .menu-account {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .menu-account .nav-link {
-      grid-column: 1 / -1;
-    }
-    .office-menu .legal {
-      justify-content: space-between;
-    }
-  }
   .nav-link:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
@@ -3727,492 +3253,6 @@
   }
   .crest-stack > .crest + .crest {
     margin-inline-start: -0.35rem;
-  }
-}
-
-/* The game and session share a full-width clock with the staff work page. */
-@layer features {
-  .overview {
-    container: overview / inline-size;
-  }
-  .overview-lead {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space) clamp(12px, 3cqi, 36px);
-    padding-block-end: clamp(16px, 2cqi, 24px);
-    border-block-end: 1px solid var(--line);
-  }
-  .overview-lead .team-control {
-    flex: 0 1 auto;
-    max-inline-size: min(100%, 17rem);
-  }
-  .overview-lead .nr-headcount {
-    flex: 1 1 19rem;
-    justify-content: center;
-    column-gap: clamp(18px, 4.5cqi, 62px);
-    font-size: var(--text-action);
-  }
-  .overview-lead :where(.nr-headcount) > li {
-    gap: 0.625rem;
-  }
-  .overview-lead .nr-headcount b {
-    font-size: 1.6rem;
-  }
-  .overview-columns,
-  .overview-agenda,
-  .overview-summary,
-  .overview-list {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: clamp(16px, 2cqi, 24px);
-    min-inline-size: 0;
-  }
-  .overview-columns > :only-child {
-    grid-column: 1 / -1;
-  }
-  .overview-agenda > section > h2 {
-    margin-block-end: var(--space-sm);
-  }
-  .overview-agenda .list-row__open {
-    min-block-size: var(--control-height);
-    display: inline-flex;
-    align-items: center;
-  }
-  .overview-reports {
-    border-block: 1px solid var(--line);
-  }
-  .overview-reports > summary {
-    min-block-size: var(--control-height);
-    padding-block: var(--space-sm);
-  }
-  .overview-reports[open] > .stack {
-    margin-block: var(--space);
-  }
-  .overview-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .overview-list > li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    padding-block: var(--space);
-    border-block-start: 1px solid var(--line);
-  }
-  .overview-list header {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-    font-size: var(--text-lg);
-  }
-  .overview-list header span:last-child {
-    margin-inline-start: auto;
-  }
-  .overview-list .button {
-    justify-self: start;
-  }
-  .overview-summary {
-    container: summary / inline-size;
-    gap: 0;
-    padding: clamp(16px, 2cqi, 24px);
-    background: var(--surface);
-    border-radius: var(--radius-panel);
-    align-self: start;
-  }
-  .overview-summary:has(.metrics > :only-child):not(:has(.next-session)) {
-    background: transparent;
-    padding: 0;
-  }
-  .next-session {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space) var(--space-sm);
-    padding-block-end: var(--space);
-    margin-block-end: var(--space-xs);
-    border-block-end: 1px solid var(--line);
-  }
-  .next-session > div:first-child {
-    display: grid;
-    gap: var(--space-xs);
-    flex: 1 1 14rem;
-    min-inline-size: 0;
-  }
-  .next-session > div:first-child > span {
-    color: var(--muted);
-    font-size: var(--text-action);
-    font-weight: var(--weight-strong);
-  }
-  .next-session .nr-capacity {
-    flex: 1 1 100%;
-    font-size: var(--text-action);
-  }
-  .metrics {
-    min-inline-size: 0;
-  }
-  .metric {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    position: relative;
-    gap: 0 var(--space);
-  }
-  .metric + .metric {
-    border-block-start: 1px solid var(--line);
-  }
-  .metric:hover {
-    background: var(--raised);
-  }
-  .metric a {
-    display: flex;
-    align-items: center;
-    min-block-size: var(--control-height);
-    text-decoration: none;
-    font-weight: var(--weight-strong);
-  }
-  .metric a::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-  .metric:has(a:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .metric a:focus-visible {
-    outline: 0;
-  }
-  .metric dd {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-sm);
-    font-size: var(--text-action);
-    text-align: end;
-    color: var(--muted);
-    overflow-wrap: anywhere;
-  }
-  .metric dd svg {
-    flex: none;
-  }
-  @container summary (inline-size < 16rem) {
-    .metric {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .metric dd {
-      text-align: start;
-      justify-content: space-between;
-      padding-block-end: var(--space-sm);
-    }
-  }
-  @container overview (inline-size >= 48rem) {
-    .overview-columns {
-      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-      column-gap: clamp(24px, 3.5cqi, 44px);
-    }
-    .overview-summary:only-child:has(.next-session) {
-      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-      gap: var(--pad);
-    }
-    .overview-summary:only-child:has(.next-session) .next-session {
-      border-block-end: none;
-      padding: 0;
-      margin: 0;
-    }
-    .overview-summary:only-child:not(:has(.next-session)) .metrics {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space);
-    }
-    .overview-summary:only-child:not(:has(.next-session)) .metric {
-      border-block: 0;
-      flex: 1 1 13rem;
-    }
-  }
-  @container overview (inline-size < 44rem) {
-    .overview-lead {
-      justify-content: space-between;
-    }
-    .overview-lead .nr-headcount {
-      flex: 1 1 100%;
-      order: -1;
-      font-size: var(--text-sm);
-      justify-content: space-between;
-      gap: var(--space-sm);
-    }
-    .overview-lead .nr-headcount li {
-      gap: 0.375rem;
-    }
-    .overview-lead .nr-headcount b {
-      font-size: 1.35rem;
-    }
-  }
-  @container overview (17rem <= inline-size < 21rem) {
-    .overview-lead .team-control {
-      flex: 1 1 7rem;
-    }
-    .overview-lead .team-control .select-trigger {
-      min-inline-size: 0;
-    }
-    .overview-lead .crest-stack {
-      display: none;
-    }
-  }
-  @container overview (inline-size < 17rem) {
-    .overview-lead > .button,
-    .overview-lead > .team-control {
-      flex: 1 1 100%;
-      max-inline-size: 100%;
-    }
-    .overview-lead .nr-headcount {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
-    }
-  }
-}
-/* Server setup. Keep the pending choice and the step it belongs to together. */
-@layer features {
-  .office > .app-content:has(> .setup, > .settings-layout) {
-    container: office-page / inline-size;
-  }
-  .setup {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    align-items: start;
-    min-inline-size: 0;
-  }
-  .setup-start {
-    display: grid;
-    gap: var(--space);
-    min-inline-size: 0;
-  }
-  .setup-start h1 {
-    outline: none;
-  }
-  .setup-steps {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: var(--step-gap);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .setup-step {
-    display: grid;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-  }
-  .setup-step__bar {
-    position: relative;
-    overflow: clip;
-    block-size: var(--step-track-height);
-    background: var(--rule);
-    border-radius: var(--step-track-radius);
-  }
-  .setup-step__bar::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--ink);
-    transform: scaleX(0);
-    transform-origin: left;
-  }
-  .setup-step:is([data-state="done"], [data-state="current"])
-    .setup-step__bar::after {
-    transform: scaleX(1);
-  }
-  .setup-step[data-state="current"] .setup-step__bar::after {
-    background: var(--step-track-on);
-  }
-  .setup-step[aria-current] {
-    color: var(--ink);
-    font-weight: var(--weight-strong);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .setup-step__bar::after {
-      transition: transform var(--step-track-fill-ms) var(--step-track-ease);
-    }
-  }
-  @media (forced-colors: active) {
-    .setup-step__bar {
-      border: 1px solid CanvasText;
-    }
-    .setup-step__bar::after {
-      background: CanvasText;
-    }
-    .setup-step[aria-current] .setup-step__bar {
-      border-color: Highlight;
-    }
-  }
-  @container office-page (inline-size < 42rem) {
-    .setup-step__label {
-      position: absolute;
-      inline-size: 1px;
-      block-size: 1px;
-      clip-path: inset(50%);
-      overflow: hidden;
-    }
-  }
-  @container office-page (inline-size < 14rem) {
-    .setup-start h1 {
-      font-size: var(--text-xl);
-    }
-    .setup,
-    .setup-start,
-    .setup .settings-group {
-      gap: var(--space-sm);
-    }
-    .setup .panel-heading {
-      min-block-size: auto;
-    }
-    .setup .panel-heading h2 {
-      font-size: var(--text-lg);
-    }
-    .setup .select-trigger {
-      font-size: var(--text-action);
-      padding-inline: 10px;
-    }
-  }
-  @media (max-height: 28rem) and (orientation: landscape) {
-    @container office-page (18rem <= inline-size < 42rem) {
-      .setup {
-        grid-template-columns: minmax(0, 0.75fr) minmax(0, 1fr);
-      }
-      .setup-start {
-        position: sticky;
-        inset-block-start: calc(var(--app-header-height) + var(--space-sm));
-        gap: var(--space-sm);
-      }
-      .setup-start h1 {
-        font-size: var(--text-xl);
-      }
-    }
-  }
-  @container office-page (inline-size >= 55rem) {
-    .setup {
-      grid-template-columns: minmax(0, 0.44fr) minmax(0, 1fr);
-      column-gap: var(--pad);
-    }
-    .setup-start {
-      position: sticky;
-      inset-block-start: calc(var(--app-header-height) + var(--pad));
-      gap: var(--pad);
-    }
-    .setup-steps {
-      grid-auto-flow: row;
-      gap: var(--space);
-    }
-    .setup-step {
-      grid-template-columns: 2rem minmax(0, 1fr);
-      align-items: center;
-      gap: var(--space);
-      font-size: var(--text-lg);
-    }
-  }
-  .setup .form-grid {
-    align-items: start;
-  }
-  .setup-note {
-    margin: 0.25rem 0 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .setup-checks .record {
-    padding-inline-start: var(--space);
-  }
-  .setup-modules .record {
-    justify-content: space-between;
-    flex-wrap: nowrap;
-    gap: var(--space);
-    min-block-size: calc(var(--control-height) + 1rem);
-    font-weight: var(--weight-strong);
-    cursor: pointer;
-  }
-  .setup-modules .record:has(input:disabled) {
-    cursor: not-allowed;
-  }
-  .setup-modules input {
-    flex: none;
-    inline-size: min(1.45rem, 32px);
-    block-size: min(1.45rem, 32px);
-  }
-  .setup-actions {
-    justify-content: space-between;
-    padding-block-start: var(--space);
-    border-block-start: 1px solid var(--line);
-  }
-  .setup-actions__end {
-    display: flex;
-    gap: var(--space-sm);
-    margin-inline-start: auto;
-  }
-  .setup-actions__end > .button {
-    flex: none;
-  }
-  @container office-page (inline-size < 27rem) {
-    .setup-actions {
-      flex-direction: column-reverse;
-      align-items: stretch;
-    }
-    .setup-actions__end {
-      flex-direction: column-reverse;
-      margin-inline-start: 0;
-    }
-    .setup-actions .button {
-      inline-size: 100%;
-    }
-  }
-}
-/* people: the directory and the person's header (DB8) */
-@layer features {
-  .directory-search {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-sm) var(--space);
-    min-inline-size: 0;
-  }
-  .directory-search .filter-bar {
-    flex: 1 1 12rem;
-    margin: 0;
-    min-inline-size: 0;
-  }
-  .directory-count {
-    min-inline-size: min(100%, 4.8rem);
-    font-variant-numeric: tabular-nums;
-    color: var(--muted);
-    font-weight: var(--label-weight);
-    font-size: var(--text-sm);
-  }
-  .people {
-    display: grid;
-    align-content: start;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-  }
-  .people-line .list-row__badge {
-    pointer-events: none;
-  }
-  .people > .empty {
-    justify-content: start;
-    gap: var(--space);
-  }
-}
-
-/* sessions and labels: rows follow the people row (DB11) */
-@layer features {
-  .session-actions {
-    justify-content: flex-end;
-    align-items: center;
   }
 }
 
@@ -4545,10 +3585,7 @@
   }
 
   /* Sheet rows keep their own height; a tall sheet scrolls instead of squeezing rows into each other. */
-  .history-row.player-pick {
-    align-items: start;
-  }
-  .sheet .history-row:not(.player-pick) {
+  .sheet .history-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.1rem;
     padding-block: 0.5rem;
@@ -4577,7 +3614,7 @@
   }
 }
 
-/* list standard: sharpening lists (DB23): Hollows, Requests, Labels, Sessions, Overview To do */
+/* list standard: sharpening lists (DB23): Hollows, Requests, Labels, Sessions */
 @layer features {
   /* A row whose dim line carries facts wraps instead of cutting them. */
   .list-rows .list-row--wrap .list-row__name,
@@ -4591,116 +3628,13 @@
   .labels {
     gap: var(--space);
   }
-
-  /* Sessions: an accordion whose closed row is the standard row. */
-  .session-list {
-    gap: 0;
-    padding-block: var(--space-sm);
-  }
-  .session-list > .session-group {
-    margin-block: var(--space) var(--space-sm);
-    padding-block-start: var(--space);
-    border-block-start: 1px solid var(--line);
-    color: var(--muted);
-    font-size: var(--text-md);
-  }
-  .session summary.session-row {
-    display: grid;
-    list-style: none;
-    min-inline-size: 0;
-    grid-template-columns: 3.5rem minmax(0, 1fr) 8.5rem 7rem var(
-        --control-height
-      );
-    align-items: center;
-    column-gap: var(--space-sm);
-    min-block-size: calc(var(--control-height) + var(--space-sm) * 2);
-    padding: var(--space-sm);
-    cursor: pointer;
-  }
-  .session summary.session-row:hover {
-    background: color-mix(in srgb, var(--raised) 50%, transparent);
-  }
-  .session summary.session-row:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-  .session-line {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-inline-size: 0;
-  }
-  .session-line > strong {
-    font-weight: var(--weight-strong);
-    overflow-wrap: anywhere;
-  }
-  .session-meta {
-    color: var(--dim);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-regular);
-  }
-  .session-meta > span {
-    overflow-wrap: anywhere;
-  }
-  .session-count {
-    color: var(--dim);
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
-    text-align: end;
-    overflow-wrap: anywhere;
-  }
-  .session-badge,
-  .session-last {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    min-inline-size: 0;
-  }
-  .session-last {
-    justify-content: center;
-    color: var(--dim);
-  }
-  @container (max-width: 36rem) {
-    .session summary.session-row {
-      grid-template-columns: 3.5rem minmax(0, 1fr) auto;
-      row-gap: 4px;
-      padding-inline: 0;
-    }
-    .session-row > .nr-day {
-      grid-column: 1;
-      grid-row: 1 / span 2;
-      align-self: start;
-    }
-    .session-line {
-      grid-column: 2;
-      grid-row: 1;
-    }
-    .session-last {
-      grid-column: 3;
-      grid-row: 1;
-    }
-    .session-count,
-    .session-badge {
-      grid-column: 2 / -1;
-      justify-content: flex-start;
-      text-align: start;
-    }
-    .session-count:empty,
-    .session-badge:empty {
-      display: none;
-    }
-  }
 }
 
 /* list standard: teams, people, team (DB21) */
 @layer features {
-  .team-line .list-row__name,
-  .people-line .list-row__name {
+  .team-line .list-row__name {
     overflow: visible;
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-  .people-line .list-row__badge {
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
 }

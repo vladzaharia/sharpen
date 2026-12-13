@@ -1,357 +1,410 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
   useNavigate,
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { ChevronDown, History } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import {
-  LEAGUE_PANEL,
-  MODULE_NAMES,
-  SECTION_NAMES,
+  SERVER_PAUSED,
   SETTING_GROUP_NAMES,
-  SETTINGS_SERVER,
   UNKNOWN_CHANNEL,
 } from "../../src/copy";
-import { OFFERS_LIVE } from "../../src/core/offers";
+import { moduleOn } from "../../src/core/module-registry";
 import {
-  type GroupId,
-  isSectionId,
   SECTION_REGISTRY,
-  SECTIONS,
-  type SectionDescriptor,
+  type SectionField,
   type SectionId,
-  valueAt,
   viewableFields,
 } from "../../src/core/sections";
-import type { ManagerSettings } from "../client";
-import { SettingsReadContent } from "../dashboard";
-import { Button, Empty, PageHeading, Panel, Sheet } from "../ui";
+import { workspaceKey } from "../client";
+import { QueryContent, SettingsReadContent } from "../dashboard";
+import { useTourPlan } from "../tour/context";
+import { Button, Empty, Notice } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { ownOf, type PageData } from "./data";
 import { LeagueOffNotice, ServicePanel } from "./extras";
-import { LeagueSourceRead, leagueSourcesQuery } from "./league-source";
-import { ModulesSection } from "./modules";
-import { SettingsForm } from "./panel";
+import { LeagueSourceList, leagueSourcesQuery } from "./league-source";
+import {
+  type Entry,
+  SettingsIndex,
+  SettingsRail,
+  settingsMenu,
+  Title,
+} from "./navigation";
+import { type GroupView, SettingsForm } from "./panel";
 import { RulebookControls } from "./rulebooks";
 
-/** The sections this person may open, in menu order: those with a field they may see while its module is on. Offers is held back until it ships. */
-const openSections = (data: PageData) => {
-  const viewable = new Set(
-    viewableFields(data.access, data).map((v) => v.section),
-  );
-  return SECTIONS.filter(
-    (section) =>
-      viewable.has(section.id) && (section.id !== "offers" || OFFERS_LIVE),
-  );
-};
-/** The menu group that names a section's owner: the server, or the module it belongs to. */
-const groupName = (owner: SectionDescriptor["owner"]) =>
-  owner === "core"
-    ? SETTINGS_SERVER
-    : MODULE_NAMES[owner === "offers" ? "sharpening" : owner];
-
-type Entry = {
-  to: "/settings" | "/settings/$section";
-  id?: SectionId;
-  label: string;
-};
-type Menu = { heading: string; entries: Entry[] }[];
-/** Cross-module settings first, then one group per module, Teams before Sharpening. */
-function menuOf(data: PageData): Menu {
-  const menu: Menu = [];
-  const group = (heading: string) => {
-    const found = menu.find((item) => item.heading === heading);
-    if (found) return found;
-    const created = { heading, entries: [] };
-    menu.push(created);
-    return created;
-  };
-  if (data.scope === "manager")
-    group(SETTINGS_SERVER).entries.push({
-      to: "/settings",
-      label: SECTION_NAMES.switches,
-    });
-  for (const section of openSections(data))
-    group(groupName(section.owner)).entries.push({
-      to: "/settings/$section",
-      id: section.id,
-      label: SECTION_NAMES[section.id],
-    });
-  return menu;
-}
-
-function Menu({
-  data,
-  active,
-  onChoose,
-}: {
-  data: PageData;
-  active?: SectionId;
-  onChoose?: () => void;
-}) {
+/** Keep old posting channel and time links useful for a sharpener without
+ * manager access. Their only editable setting belongs to Session posts. */
+function OpenPosts() {
   const { guild } = useWorkspace();
-  const search = scopedSearch(useSearch({ strict: false }), guild);
-  return (
-    <nav className="settings-menu" aria-label="Settings">
-      {menuOf(data).map(({ heading, entries }) => (
-        <div className="nav-group" key={heading}>
-          {!entries.some((entry) => entry.label === heading) && (
-            <p className="nav-heading" aria-hidden>
-              {heading}
-            </p>
-          )}
-          <ul aria-label={heading}>
-            {entries.map((entry) => (
-              <li key={entry.label}>
-                <Link
-                  className="nav-link"
-                  data-tour={
-                    entry.id === "sharpening"
-                      ? "settings-sharpening"
-                      : entry.id === "teams"
-                        ? "settings-teams"
-                        : undefined
-                  }
-                  onClick={onChoose}
-                  to={entry.to}
-                  params={entry.id ? { section: entry.id } : undefined}
-                  search={search}
-                  activeOptions={{ exact: true }}
-                  aria-current={
-                    entry.id
-                      ? entry.id === active
-                        ? "page"
-                        : undefined
-                      : active === undefined
-                        ? "page"
-                        : undefined
-                  }
-                >
-                  {entry.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </nav>
-  );
-}
-
-/** A person who cannot open Modules goes to the first section they can open. */
-function FirstSection({ data }: { data: PageData }) {
-  const { guild } = useWorkspace();
-  const search = scopedSearch(useSearch({ strict: false }), guild);
+  const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const first = openSections(data)[0]?.id;
-  const sent = useRef(false);
   useEffect(() => {
-    if (!first || sent.current) return;
-    sent.current = true;
     void navigate({
       to: "/settings/$section",
-      params: { section: first },
-      search,
+      params: { section: "sharpening" },
+      search: scopedSearch(search, guild, { part: "posts" }),
       replace: true,
     });
-  }, [first, navigate, search]);
-  return first ? null : (
-    <Shell data={data} title={SECTION_NAMES.switches}>
-      <Empty>Nothing to change here</Empty>
-    </Shell>
-  );
+  }, [guild, search, navigate]);
+  return null;
 }
 
-function Shell({
-  data,
-  active,
-  title,
-  children,
-}: {
-  data: PageData;
-  active?: SectionId;
-  title: string;
-  children: ReactNode;
-}) {
-  const { guild } = useWorkspace();
-  const search = scopedSearch(useSearch({ strict: false }), guild);
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
-  const menu = (
-    <Menu data={data} active={active} onChoose={open ? close : undefined} />
-  );
-  return (
-    <div
-      className={`settings-layout${active ? " settings-layout--section" : ""}`}
-    >
-      <div className="settings-main">
-        <PageHeading title={title}>
-          {active && (
-            <Button
-              className="settings-sections"
-              aria-haspopup="dialog"
-              aria-expanded={open}
-              onClick={() => setOpen(true)}
-            >
-              Sections <ChevronDown size={16} aria-hidden />
-            </Button>
-          )}
-          {data.scope === "manager" &&
-            (active === "teams" || active === "ice-times") && (
-              <Link
-                to="/sync-history"
-                search={search}
-                className="button button--quiet"
-              >
-                <History size={16} aria-hidden /> Sync history
-              </Link>
-            )}
-        </PageHeading>
-        {children}
-      </div>
-      {open ? (
-        <Sheet title="Settings" onClose={close} className="settings-picker">
-          {menu}
-        </Sheet>
-      ) : (
-        menu
-      )}
-    </div>
-  );
-}
-
-/** `/settings`: the module switches, and on a phone the list of sections. */
 export function SettingsOverview() {
   return (
     <SettingsReadContent>
-      {(data) =>
-        data.scope === "manager" ? (
-          <Shell data={data} title={SECTION_NAMES.switches}>
-            <ModulesSection data={data as ManagerSettings} />
-          </Shell>
-        ) : (
-          <FirstSection data={data} />
-        )
-      }
+      {(data) => <SettingsPage read={data} />}
     </SettingsReadContent>
   );
 }
 
-/** `/settings/$section`: every group of the section as one panel, drawn from the declared fields. */
 export function SettingsSection() {
   const { section } = useParams({ strict: false }) as { section?: string };
   return (
     <SettingsReadContent>
-      {(data) => <SectionPage data={data} id={section} />}
+      {(data) => <SettingsPage read={data} id={section} />}
     </SettingsReadContent>
   );
 }
 
-/** What a section's store says people receive, one line each, with Discord's channel mentions as names. */
-function Receives({ data, id }: { data: PageData; id: SectionId }) {
-  const lines = ownOf(data)[id]?.receives;
-  if (!Array.isArray(lines) || !lines.length) return null;
-  const named = (line: string) =>
-    line.replace(
-      /<#(\d+)>/g,
-      (_, channel: string) =>
-        `#${data.channels.find((item) => item.id === channel)?.name ?? UNKNOWN_CHANNEL}`,
+function useSettingsTours(data: PageData, section?: string, part?: string) {
+  const admin =
+    data.scope === "manager" &&
+    data.access.administrator &&
+    data.access.manager &&
+    !data.paused;
+  useTourPlan(
+    "officeAccess",
+    !admin
+      ? { steps: [] }
+      : {
+          subject: data.enabledModules.join("/") || "none",
+          steps: [
+            ...(data.actor.canSwitchModules ? ["settings-modules"] : []),
+            "office-server-roles",
+            "office-server-channels",
+          ],
+        },
+  );
+
+  const ice = ownOf(data)["ice-times"];
+  const area = typeof ice?.area === "string" && ice.area;
+  const choices =
+    Array.isArray(ice?.followChoices) && ice.followChoices.length > 0;
+  const following = Array.isArray(ice?.follow) && ice.follow.length > 0;
+  const rinks = [
+    "office-ice-area",
+    ...(area && choices ? ["office-ice-follow"] : []),
+  ];
+  const weekly = ["office-ice-schedule", "office-ice-destinations"];
+  const index =
+    area && following
+      ? ["office-ice-posts", ...weekly]
+      : ["office-ice-rinks", ...rinks];
+  const steps =
+    section !== "ice-times"
+      ? index
+      : part === "posts"
+        ? area
+          ? weekly
+          : ["office-choose-area", "office-ice-area"]
+        : [
+            ...rinks,
+            ...(area && following ? ["office-week-link", ...weekly] : []),
+          ];
+  useTourPlan(
+    "officeIce",
+    admin && moduleOn(data, "stick-puck")
+      ? { steps, subject: `${area || "none"}:${following}` }
+      : { steps: [] },
+  );
+}
+
+function SettingsPage({ read, id }: { read: PageData; id?: string }) {
+  const who = useWorkspace();
+  const search = useSearch({ strict: false });
+  const client = useQueryClient();
+  const refresh = () =>
+    void client.invalidateQueries({ queryKey: workspaceKey(who.guild) });
+  const access = {
+    ...read.access,
+    administrator:
+      who.administrator && who.manager && read.access.administrator,
+    sharpener: who.operator && read.access.sharpener,
+    organizer: who.scheduler && read.access.organizer,
+  };
+  // A saved-on but unavailable module keeps its switch. Its pages stay out of
+  // both menus and its controls cannot submit drafts from an earlier read.
+  const data = {
+    ...read,
+    access,
+    enabledModules: read.enabledModules.filter((module) =>
+      who.enabledModules.includes(module),
+    ),
+  };
+  useSettingsTours(data, id, search.part);
+  if (
+    read.scope === "manager"
+      ? !who.manager || !read.access.manager
+      : !who.operator || !read.access.sharpener
+  ) {
+    return (
+      <Empty action={<Button onClick={refresh}>Refresh</Button>}>
+        Settings access changed
+      </Empty>
+    );
+  }
+  const manager =
+    read.scope === "manager"
+      ? { ...read, access, roles: read.roles ?? [] }
+      : undefined;
+  const groups = settingsMenu(data);
+  const notice = data.paused && (
+    <div className="settings-pause">
+      <Notice tone="warning">{SERVER_PAUSED}</Notice>
+      <Button onClick={refresh}>Refresh</Button>
+    </div>
+  );
+  if (!id && manager)
+    return <SettingsIndex data={manager} groups={groups} notice={notice} />;
+  if (
+    data.scope === "posts" &&
+    moduleOn(data, "sharpening") &&
+    (!id ||
+      id === "time" ||
+      id === "channels" ||
+      (id === "sharpening" && search.part !== "posts"))
+  )
+    return <OpenPosts />;
+  const entries = groups
+    .flatMap((group) => group.entries)
+    .filter((item) => item.section === id);
+  const active =
+    entries.find((entry) => entry.part === search.part) ?? entries[0];
+  if (!active)
+    return (
+      <Empty
+        action={
+          manager && (
+            <Link
+              to="/settings"
+              search={scopedSearch(search, who.guild)}
+              className="button"
+            >
+              Settings
+            </Link>
+          )
+        }
+      >
+        This settings page is unavailable
+      </Empty>
     );
   return (
-    <div className="stack muted">
-      {lines.map((line) => (
-        <p key={String(line)}>{named(String(line))}</p>
-      ))}
+    <div className="settings-layout">
+      {manager && (
+        <SettingsRail groups={groups} active={active} data={manager} />
+      )}
+      <div className="settings-main">
+        {notice}
+        <SectionContent
+          key={[
+            who.guild,
+            data.scope,
+            active.section,
+            active.part,
+            data.enabledModules.join(","),
+            access.administrator,
+            access.sharpener,
+          ].join("/")}
+          data={data}
+          active={active}
+        />
+      </div>
     </div>
   );
 }
 
-function SectionPage({ data, id }: { data: PageData; id?: string }) {
+function SectionContent({ data, active }: { data: PageData; active: Entry }) {
   const { guild } = useWorkspace();
-  // The Fetch row has a choice to make only while a team follows a league that can be read in two scopes.
-  const leagues = useQuery({
+  const search = useSearch({ strict: false });
+  const { section, part, label } = active;
+  const ice = section === "ice-times";
+  const league = section === "teams" && part === "league";
+  const books = section === "teams" && part === "rulebooks";
+  const sources = useQuery({
     ...leagueSourcesQuery(guild),
-    enabled: id === "teams" && data.access.manager,
+    enabled: league || books,
   });
-  const section =
-    isSectionId(id) && openSections(data).find((item) => item.id === id);
-  if (!section)
+  if (books)
     return (
-      <Shell data={data} title="Page not found">
-        <Empty>This settings page does not exist.</Empty>
-      </Shell>
+      <>
+        <Title title={label} />
+        <QueryContent query={sources}>
+          {(items) =>
+            items.rulebooks ? (
+              <RulebookControls
+                key={String(data.paused)}
+                data={items.rulebooks}
+                csrf={items.csrf}
+                administrator={data.access.administrator}
+                paused={data.paused}
+              />
+            ) : (
+              <Empty>No rulebooks available</Empty>
+            )
+          }
+        </QueryContent>
+      </>
     );
   const visible = viewableFields(data.access, data)
-    .filter((item) => item.section === section.id)
-    .map((item) => item.field)
-    .filter((field) => field.id !== "fetchScope" || leagues.data?.scoped);
-  const groups = [...new Set(visible.map((field) => field.group))] as GroupId[];
-  const channels = data.channels;
-  // The service panel goes where the panel channel says, else where Announcements go.
-  const panelChannel = [
-    valueAt(data.settings, "sharpening.panelChannelId"),
-    valueAt(data.settings, "announcementChannelId"),
-  ].find((id) => typeof id === "string" && id) as string | undefined;
-  const pool =
-    section.id === "sharpening" &&
-    data.scope === "manager" &&
-    !data.equipment.exclusive;
+    .filter((item) => item.section === section || data.scope === "posts")
+    .map(({ field }) => field);
+  const group = (
+    fields: SectionField[],
+    title?: string,
+    part?: GroupView["part"],
+  ): GroupView => ({ fields, title, part });
+  const byId = (...ids: string[]) =>
+    ids.flatMap((id) => visible.filter((field) => field.id === id));
+  const groups = (): GroupView[] => {
+    switch (section) {
+      case "roles":
+      case "channels":
+        return [...new Set(visible.map((field) => field.group))].map((id) =>
+          group(
+            visible.filter((field) => field.group === id),
+            id === "channels"
+              ? "Server"
+              : id === "team-channels"
+                ? "Teams"
+                : SETTING_GROUP_NAMES[id],
+            id === "channels" && !data.access.administrator
+              ? "restricted"
+              : undefined,
+          ),
+        );
+      case "teams":
+        if (league)
+          return sources.data?.scoped && !sources.isError
+            ? [group(byId("fetchScope"))]
+            : [];
+        if (part === "messages") return [group(byId("messages"))];
+        return [
+          group(byId("maxSkaters", "maxGoalies", "autoRollover", "dutiesOn")),
+        ];
+      case "sharpening":
+        if (part === "posts")
+          return [
+            group(byId("announcementDaysBefore")),
+            group(byId("announcementChannelId", "timeZone")),
+          ];
+        return [group(visible.filter((field) => field.group === part))];
+      case "ice-times":
+        if (part === "rinks")
+          return [
+            group(byId("area"), undefined, "area"),
+            group(byId("follow"), undefined, "rinks"),
+          ];
+        return [
+          group(byId("postDay", "postHour"), undefined, "schedule"),
+          group(
+            byId("channelId", "dropInChannelId"),
+            "Channels",
+            "destinations",
+          ),
+          group(byId("groups")),
+        ];
+      default:
+        return [group(visible)];
+    }
+  };
+  const iceLink = (to: "posts" | "rinks") => (
+    <div className="actions">
+      <Link
+        to="/settings/$section"
+        params={{ section: "ice-times" }}
+        search={scopedSearch(search, guild, { part: to })}
+        className="button"
+        data-tour={
+          to === "rinks"
+            ? "office-choose-area"
+            : ice
+              ? "office-week-link"
+              : undefined
+        }
+      >
+        {to === "rinks" ? "Choose area" : "Weekly posts"}
+      </Link>
+    </div>
+  );
   return (
-    <Shell data={data} active={section.id} title={SECTION_NAMES[section.id]}>
-      {section.id === "teams" && data.access.manager && (
-        <Panel title={LEAGUE_PANEL}>
-          <LeagueSourceRead />
-        </Panel>
+    <>
+      <SettingsForm
+        data={data}
+        section={SECTION_REGISTRY[section]}
+        title={label}
+        withPool={
+          part === "equipment" &&
+          data.scope === "manager" &&
+          !data.equipment.exclusive
+        }
+        groups={groups()}
+        before={
+          ice &&
+          part === "posts" &&
+          !ownOf(data)[section]?.area &&
+          iceLink("rinks")
+        }
+      />
+      {league && (
+        <>
+          <LeagueOffNotice />
+          <QueryContent query={sources}>
+            {(items) => (
+              <LeagueSourceList
+                key={String(data.paused)}
+                data={items}
+                paused={data.paused}
+              />
+            )}
+          </QueryContent>
+        </>
       )}
-      {section.id === "teams" &&
-        data.access.manager &&
-        leagues.data?.rulebooks && (
-          <RulebookControls
-            data={leagues.data.rulebooks}
-            csrf={leagues.data.csrf}
-            administrator={data.access.administrator}
-          />
+      {part === "messages" &&
+        data.scope === "manager" &&
+        !data.messageDefaults && (
+          <Empty>Message defaults are unavailable</Empty>
         )}
-      <Panel title={section.id === "teams" ? "Team defaults" : undefined}>
-        <SettingsForm
-          data={data}
-          section={SECTION_REGISTRY[section.id]}
-          title={SECTION_NAMES[section.id]}
-          withPool={pool}
-          groups={groups.map((group) => ({
-            id: group,
-            title: SETTING_GROUP_NAMES[group],
-            fields: visible.filter((field) => field.group === group),
-            actions:
-              group === "announcements" &&
-              data.access.manager &&
-              data.access.sharpener ? (
-                <ServicePanel
-                  data={data}
-                  channels={channels}
-                  channelId={panelChannel ?? ""}
-                  part="button"
-                />
-              ) : undefined,
-            below:
-              group === "announcements" ? (
-                <ServicePanel
-                  data={data}
-                  channels={channels}
-                  channelId={panelChannel ?? ""}
-                  part="list"
-                />
-              ) : group === "teams" ? (
-                <LeagueOffNotice />
-              ) : group === groups.at(-1) ? (
-                <Receives data={data} id={section.id} />
-              ) : undefined,
-          }))}
-        />
-      </Panel>
-    </Shell>
+      {section === "sharpening" && part === "posts" && (
+        <ServicePanel key={String(data.paused)} data={data} />
+      )}
+      {section === "channels" &&
+        data.access.administrator &&
+        moduleOn(data, "stick-puck") &&
+        iceLink("posts")}
+      {ice && part === "rinks" && iceLink("posts")}
+      {ice && part === "posts" && <Receives data={data} id={section} />}
+    </>
+  );
+}
+
+/** What a section's store says people receive, with Discord mentions as names. */
+function Receives({ data, id }: { data: PageData; id: SectionId }) {
+  const lines = ownOf(data)[id]?.receives;
+  if (!Array.isArray(lines) || !lines.length) return null;
+  const named = (line: string) =>
+    line.replace(/<#(\d+)>/g, (_, channel: string) => {
+      const found = data.channels.find((item) => item.id === channel);
+      return found ? `#${found.name}` : UNKNOWN_CHANNEL;
+    });
+  return (
+    <div className="settings-receipts">
+      {lines.map((line) => (
+        <p key={String(line)}>{named(String(line))}</p>
+      ))}
+    </div>
   );
 }

@@ -317,12 +317,17 @@ export function ProfileIdentity({
                     Edit
                   </Button>
                 ) : (
-                  <Button variant="primary" onClick={onEdit}>
+                  <Button
+                    data-tour="player-register"
+                    variant="primary"
+                    onClick={onEdit}
+                  >
                     Register
                   </Button>
                 )}
                 {self.personId && (
                   <Link
+                    data-tour={self.prefs ? "player-settings-link" : undefined}
                     to={playerPaths.settings}
                     search={playerSearch(guild)}
                     className="button button--secondary profile-settings"

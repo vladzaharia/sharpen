@@ -67,7 +67,7 @@ describe("client routes", () => {
       scheduler: false,
       manager: false,
       administrator: false,
-      enabledModules: [],
+      enabledModules: ["sharpening"] as const,
     };
     for (const path of [routePaths.scan, ...Object.values(grindPaths)]) {
       expect(dashboardOpens(path, scope), path).toBe(false);
@@ -82,5 +82,12 @@ describe("client routes", () => {
     expect(dashboardOpens("/sessions", { ...scope, scheduler: true })).toBe(
       true,
     );
+    expect(
+      dashboardOpens("/sessions", {
+        ...scope,
+        scheduler: true,
+        enabledModules: [],
+      }),
+    ).toBe(false);
   });
 });

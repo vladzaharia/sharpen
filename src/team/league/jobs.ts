@@ -9,6 +9,7 @@ import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { applySuspensions } from "../discipline";
 import type { Who } from "../games";
+import type { SeasonRow } from "../season";
 import { markSeasonDirty } from "../smartmatch/store";
 import {
   ACTIVE_FROM,
@@ -16,10 +17,15 @@ import {
   activeSources,
   activeWhere,
   fetchChoiceOpen,
+  seasonRemoved,
   teamSource,
   teamZone,
 } from "./active";
-import { raiseSyncFailed, syncStoppedAlerts } from "./alerts";
+import {
+  raiseSyncFailed,
+  resolveSyncAlerts,
+  syncStoppedAlerts,
+} from "./alerts";
 import {
   applyDirectoryLogos,
   directoryData,
@@ -59,7 +65,13 @@ import {
   stageKey,
 } from "./source";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./sources";
-import { forgetDue, KEPT_DONE, settleFeed } from "./stop";
+import {
+  forgetDue,
+  KEPT_DONE,
+  LEAGUE_WIDE,
+  queueForget,
+  settleFeed,
+} from "./stop";
 import { readStoredLink } from "./stored-link";
 import {
   type ApplyResult,
@@ -70,6 +82,7 @@ import {
   type PlanGate,
   planJobs,
   syncNowKey as syncKey,
+  triedKey,
 } from "./sync";
 import { uploadProvider } from "./upload";
 import {
@@ -220,6 +233,95 @@ const streakKey = (row: JobRow) => {
 };
 const streakOf = (core: Core, row: JobRow) =>
   core.storage.kv.get<number>(streakKey(row)) ?? 0;
+
+/** After marking the season deleted, leave shared requests with their remaining owners. */
+export function stopSeasonJobs(
+  core: Core,
+  season: SeasonRow,
+  games: { id: string; game_ref: string | null }[],
+  teams: { id: string }[],
+) {
+  const { sql, kv } = core.storage;
+  const { provider, league_ref: league, season_ref: ref } = season;
+  const remaining = activeLinks(core).filter(
+    (link) => link.provider === provider,
+  );
+  const heir = remaining.find(
+    (link) => link.league_ref === league && link.sync === "auto",
+  );
+  const idle = !remaining.length && Boolean(sourceOf(provider));
+  const ids = new Set(games.map((game) => game.id));
+  const sent = new Set<string>();
+  for (const job of sql
+    .exec<JobRow>(
+      "SELECT * FROM league_jobs WHERE state <> 'done' AND json_extract(payload,'$.provider')=? AND json_extract(payload,'$.leagueRef')=?",
+      provider,
+      league,
+    )
+    .toArray()) {
+    const p = payloadOf(job);
+    const probe =
+      job.kind === "season-probe" &&
+      leagueSource(provider)?.seasons?.target?.(p.seasonRef, p.probe ?? 1) ===
+        ref;
+    if (p.seasonRef !== ref && !ids.has(p.gameId ?? "") && !probe) continue;
+    if (heir && LEAGUE_WIDE.includes(job.kind)) {
+      sql.exec(
+        "UPDATE league_jobs SET team_id=?, payload=? WHERE id=?",
+        heir.team_id,
+        JSON.stringify({ ...p, seasonRef: heir.season_ref }),
+        job.id,
+      );
+      continue;
+    }
+    sql.exec("DELETE FROM league_jobs WHERE id=?", job.id);
+    kv.delete(streakKey(job));
+    kv.delete(triedKey(job.id));
+    if (job.kind === "suspensions") kv.delete(listedKey(p));
+    if (job.request_key && job.state === "waiting") sent.add(job.request_key);
+  }
+  for (const game of games) {
+    if (!game.game_ref) continue;
+    const key = stageKey(provider, league, game.game_ref);
+    if (
+      key &&
+      !sql
+        .exec(
+          "SELECT 1 FROM games WHERE provider=? AND league_ref=? AND game_ref=? AND season_ref IS NOT ? LIMIT 1",
+          provider,
+          league,
+          game.game_ref,
+          ref,
+        )
+        .toArray().length
+    )
+      kv.delete(key);
+  }
+  for (const { id } of teams)
+    if (
+      !sql
+        .exec(
+          "SELECT 1 FROM league_jobs WHERE team_id=? AND state='failed' LIMIT 1",
+          id,
+        )
+        .toArray().length
+    )
+      resolveSyncAlerts(core, id, idle ? [provider] : []);
+  queueForget(
+    kv,
+    provider,
+    [...sent].filter(
+      (key) =>
+        !sql
+          .exec(
+            "SELECT 1 FROM league_jobs WHERE state='waiting' AND request_key=? LIMIT 1",
+            key,
+          )
+          .toArray().length,
+    ),
+    idle,
+  );
+}
 
 /** Keeps why the last read of a team's calendar link failed with the link, or forgets it (null); never the link itself. */
 export function setLinkFailure(
@@ -445,6 +547,32 @@ function parsed(
   });
 }
 
+/** A menu can list hundreds of other seasons. Only label known seasons in this league. */
+function rememberSeasonNames(
+  sql: Pick<SqlStorage, "exec">,
+  { provider, leagueRef }: JobPayload,
+  names?: Record<string, string>,
+) {
+  if (!names || !Object.keys(names).length) return;
+  for (const row of sql
+    .exec<{ season_ref: string; source_name: string }>(
+      "SELECT season_ref, source_name FROM league_seasons WHERE provider = ? AND league_ref = ? AND removed_at IS NULL",
+      provider,
+      leagueRef,
+    )
+    .toArray()) {
+    const name = names[row.season_ref];
+    if (typeof name === "string" && name && name !== row.source_name)
+      sql.exec(
+        "UPDATE league_seasons SET source_name = ? WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+        name,
+        provider,
+        leagueRef,
+        row.season_ref,
+      );
+  }
+}
+
 /**
  * The league hook: one response for every job of this server waiting on that
  * page. A job applies it only while it is `waiting` with that request key, so
@@ -554,15 +682,23 @@ export function leagueJobResponse(
     }
     if (row.kind === "suspensions" && response.status === 200) {
       try {
-        const { batch, next, link } = parsed(core, source, row, response);
+        const { batch, next, link, seasonNames } = parsed(
+          core,
+          source,
+          row,
+          response,
+        );
         if (next?.length) queueNext(core, row, next, now);
         if (!batch) {
           settle(core, row, link ? { link } : {}, now);
           continue;
         }
-        const error = core.storage.transactionSync(() =>
-          suspensionsResponse(core, row, batch, now),
-        );
+        const error = core.storage.transactionSync(() => {
+          const failure = suspensionsResponse(core, row, batch, now);
+          if (!failure && batch.coverage.complete)
+            rememberSeasonNames(sql, payloadOf(row), seasonNames);
+          return failure;
+        });
         if (error) {
           fail(core, row, error, now);
           continue;
@@ -607,7 +743,12 @@ export function leagueJobResponse(
     }
     if (row.kind === "division-stats" && response.status === 200) {
       try {
-        const { batch, next } = parsed(core, source, row, response);
+        const { batch, next, seasonNames } = parsed(
+          core,
+          source,
+          row,
+          response,
+        );
         // A page that did not parse whole stores nothing and is tried once more a day later.
         const error = core.storage.transactionSync(() => {
           if (!seasonOpen(sql, payloadOf(row))) return GONE;
@@ -622,6 +763,7 @@ export function leagueJobResponse(
             now,
           );
           if (stored) return stored;
+          rememberSeasonNames(sql, payloadOf(row), seasonNames);
           if (next?.length) queueNext(core, row, next, now);
           settle(core, row, {}, now);
           if (finishDivisionRead(sql, payloadOf(row), now))
@@ -859,7 +1001,7 @@ function nextRounds(core: Core, nowMs: number): number[] {
     for (const hours of leagueSource(provider)?.cadence.postGame?.after ?? []) {
       const { ends } = sql
         .exec<{ ends: number | null }>(
-          "SELECT MIN(ends_at) AS ends FROM games WHERE provider = ? AND archived_at IS NULL AND status IN ('scheduled', 'final') AND ends_at > ?",
+          "SELECT MIN(ends_at) AS ends FROM games g WHERE provider = ? AND archived_at IS NULL AND status IN ('scheduled', 'final') AND ends_at > ? AND NOT EXISTS (SELECT 1 FROM league_seasons s WHERE s.provider=g.provider AND s.league_ref=g.league_ref AND s.season_ref=g.season_ref AND s.removed_at IS NOT NULL)",
           provider,
           now - hours * HOUR,
         )
@@ -1372,14 +1514,23 @@ export function checkAgain(
       team_id: string;
       game_ref: string | null;
       provider: string | null;
+      league_ref: string | null;
+      season_ref: string | null;
       status: string;
     }>(
-      "SELECT team_id, game_ref, provider, status FROM games WHERE id = ?",
+      "SELECT team_id, game_ref, provider, league_ref, season_ref, status FROM games WHERE id = ?",
       gameId,
     )
     .toArray()[0];
   if (!game) throw new InputError("Game not found.");
-  const link = linkOf(core, game.team_id);
+  if (
+    game.provider &&
+    game.league_ref &&
+    game.season_ref &&
+    seasonRemoved(sql, game.provider, game.league_ref, game.season_ref)
+  )
+    throw new InputError("Restore the season first.");
+  const link = linkOf(core, game.team_id, game.season_ref ?? undefined);
   const source =
     link && link.provider === game.provider
       ? leagueSource(link.provider)
@@ -1520,6 +1671,7 @@ export function uploadFile(
       ? payload.season
       : undefined;
   const link = linkOf(core, teamId, season);
+  if (season && !link) throw new InputError("Choose a linked season.");
   // A link that needs attention, of a team that still has a source. A team that stopped keeps its links and uploads as one with none.
   const source = teamSource(core.storage.sql, teamId);
   const linked =
@@ -1527,7 +1679,7 @@ export function uploadFile(
     activeSources(core.env).includes(source) &&
     core.storage.sql
       .exec(
-        "SELECT 1 FROM team_league_links WHERE team_id = ? AND provider = ? LIMIT 1",
+        "SELECT 1 FROM available_league_links WHERE team_id = ? AND provider = ? LIMIT 1",
         teamId,
         source,
       )

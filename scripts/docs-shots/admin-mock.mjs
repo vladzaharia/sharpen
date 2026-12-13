@@ -4,9 +4,11 @@ import { Temporal } from "@js-temporal/polyfill";
 import { LEAGUE_SOURCE_NAMES, RULEBOOK_NAMES } from "../../src/copy.ts";
 import { sessionStatus, workEndsAt } from "../../src/session-state.ts";
 import { fixtureMedia, serverIcon } from "../browser-media.mjs";
+import { officeRead } from "../office-home-fixture.mjs";
 import { administrator } from "../staff-fixture.mjs";
 import { server as club, roster, slots } from "./cast.mjs";
 import { guildId, pinned, pinnedMs } from "./common.mjs";
+import { assignments } from "./office-data.mjs";
 
 const fixture = async (file) =>
   JSON.parse(await fs.readFile(new URL(file, import.meta.url), "utf8"));
@@ -93,6 +95,8 @@ export const leagueBase = {
   seasons: [
     {
       id: "78",
+      key: `${leagueId}:9941:78`,
+      source: league.name,
       name: "Spring 2027",
       status: "not-started",
       first: 1804224600,
@@ -100,6 +104,8 @@ export const leagueBase = {
     },
     {
       id: "77",
+      key: `${leagueId}:9941:77`,
+      source: league.name,
       name: "Winter 2026",
       status: "running",
       first: 1793943000,
@@ -128,8 +134,8 @@ export const leagueBase = {
   },
   paused: false,
   uploadTeams: [
-    { id: team.id, name: team.name },
-    { id: team2.id, name: team2.name },
+    { id: team.id, name: team.name, schedule: true, roster: true },
+    { id: team2.id, name: team2.name, schedule: true, roster: true },
   ],
   teams: [
     {
@@ -195,6 +201,7 @@ export const heldRow = (id, kind, extra) => ({
 export const season = {
   id: "77",
   key: `${leagueId}:9941:77`,
+  source: league.name,
   name: "Winter 2026",
   status: "running",
   startedAt: 1793638800,
@@ -347,6 +354,74 @@ const startedGame = gameRow("g-started", -1, {
   opponent: "Northshore",
   rink: "Kirkland, Rink 2",
 });
+export function disciplineExample() {
+  const { personId, name } = teamMembers.find(
+    (player) => player.name === "Nik",
+  );
+  const next = gamesFixture.find((game) => game.id === "g-next");
+  const ruling = {
+    id: "s1",
+    personId,
+    name,
+    teamId: team.id,
+    leagueTeam: null,
+    source: "league",
+    state: "active",
+    onDate: startedGame.local_date,
+    games: 3,
+    openEnded: false,
+    edited: [],
+    note: "",
+    appealSentOn: null,
+    appealDeadline: gameDay(1, "09:00").date,
+    appealable: true,
+    liftReason: null,
+    version: 2,
+    served: [
+      { gameId: startedGame.id, state: "served", source: "system", version: 1 },
+    ],
+  };
+  return {
+    ...discipline,
+    now: pinned,
+    timeZone,
+    suspensions: [ruling],
+    reviews: [
+      {
+        id: "r1",
+        field: "games",
+        personId,
+        suspensionId: ruling.id,
+        league: 2,
+        yours: ruling.games,
+        teams: null,
+        version: "2026-12-17 08:00:00",
+        options: null,
+      },
+    ],
+    standing: {
+      [personId]: {
+        owed: ruling.games,
+        served: 1,
+        remaining: 2,
+        openEnded: false,
+        covered: [next.id],
+        warnings: [],
+      },
+    },
+    games: Object.fromEntries(
+      [startedGame, next].map((game) => [
+        game.id,
+        {
+          opponent: game.opponent,
+          startsAt: game.starts_at,
+          localDate: game.local_date,
+          teamId: team.id,
+        },
+      ]),
+    ),
+  };
+}
 const people = members.map(([personId, name, number, [position], rank]) => ({
   personId,
   name,
@@ -422,7 +497,7 @@ const rosterFor = (id) => {
   if (id === "g-channel") return [];
   return people;
 };
-const gameDetail = (id) => {
+export const gameDetail = (id) => {
   const row = [...gamesFixture, startedGame].find((item) => item.id === id);
   const at = row.starts_at;
   const roster = rosterFor(id);
@@ -976,7 +1051,28 @@ const players = ["Tay", "Gus", "Bo", "Bo", "Rae", "Ola", "Jo", "Lu"].map(
     return player;
   },
 );
+const matched = players.find((row) => row.name === "Tay");
+const target = matched.suggestions[0];
 const playerDirectory = {
+  matchReview: {
+    revision: "owls-review",
+    matches: [
+      {
+        name: matched.name,
+        personId: matched.personId,
+        number: matched.number,
+        account: matched.discord?.id ?? null,
+        targetRef: target.ref,
+        targetName: target.name,
+        targetNumber: target.number,
+        teamId: target.teamId,
+        teamName: team.name,
+        leagueTeam: target.leagueTeam,
+        evidence: target.evidence,
+        claim: target.claim,
+      },
+    ],
+  },
   players,
   teams: teamLabels,
   manager: true,
@@ -1178,6 +1274,39 @@ export async function installAdmin(page, origin, role = "administrator") {
     },
     equipment: { epoch: 0 },
   };
+  const home = officeRead(
+    new URLSearchParams({ home: "1" }),
+    { ...work, settings },
+    enabledModules,
+    grants,
+  );
+  if (home?.server) {
+    const ice = settingsOwn["ice-times"];
+    Object.assign(
+      home.server,
+      assignments(settings, access, { enabledModules }, ice),
+    );
+    if (home.server.teams)
+      home.server.teams = { count: teams.length, held: leagueBase.held.length };
+    if (home.server.ice) home.server.ice.rinks = seattleRinks.length;
+  }
+  if (home?.registered !== undefined)
+    home.registered = profiles.filter((p) => p.registered_at).length;
+  if (home?.sharpening) home.sharpening.failedPanels = 0;
+  const sync = [team, team2].map(({ id, name }, index) => ({
+    id: JSON.stringify([id, "games"]),
+    name,
+    task: "Schedule",
+    attempts: Array.from({ length: 10 }, (_, i) => {
+      const failed = index ? i === 0 : i === 2;
+      return {
+        id: String(i + 1),
+        at: pinnedMs - (index + 1 + i * 2) * 3600000,
+        outcome: failed ? "Failed" : "Updated",
+        ...(failed ? { reason: "Incomplete league data" } : {}),
+      };
+    }),
+  }));
   const appIds = [
     "player",
     "dashboard",
@@ -1302,6 +1431,10 @@ export async function installAdmin(page, origin, role = "administrator") {
     const send = (json) => route.fulfill({ json });
     const id = searchParams.get("id");
     if (route.request().method() === "GET") {
+      if (pathname === "/api/settings") {
+        if (home && searchParams.get("home") === "1") return send(home);
+        if (manager && searchParams.get("sync") === "1") return send(sync);
+      }
       if (pathname === "/api/profile" && (!id || operator)) {
         const profile = id ? profiles.find((p) => p.discord_id === id) : viewer;
         if (profile)

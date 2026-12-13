@@ -4,12 +4,10 @@ import {
   Outlet,
   useLocation,
   useNavigate,
-  useParams,
-  useRouter,
   useRouterState,
   useSearch,
 } from "@tanstack/react-router";
-import { CircleUser, Ellipsis, LogOut, RotateCw, ScanLine } from "lucide-react";
+import { LogOut, RotateCw } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
@@ -19,7 +17,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -29,13 +26,11 @@ import type { StaffGrants } from "../src/core/access";
 import type { AppTeam } from "../src/core/apps";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { entryApp } from "../src/core/sweater";
-import { publicUrl } from "../src/hosts";
 import { isSnowflake } from "../src/protocol";
 import { AccessCard } from "./access-card";
 import { clearQueues } from "./apps/queue";
 import {
   AppHeader,
-  AppNav,
   AppPending,
   StaffIdentity,
   StaffServer,
@@ -45,7 +40,6 @@ import { type ActiveRules, RuleHistory } from "./brand/motion";
 import {
   ApiError,
   activityStage,
-  appHref,
   embedded,
   get,
   hostSession,
@@ -65,26 +59,20 @@ import { signedOutHref, signInHref } from "./hosts";
 import { LegacyHostNotice } from "./legacy-host";
 import {
   dashboardOpens,
-  dashboardTabs,
   hasDashboardShell,
   isCurrent,
   managerLands,
-  type NavGroup,
-  type NavItem,
-  operatorGroups,
   resolveTeamScope,
-  scan,
-  settings,
   teamPage,
   teamScoped,
 } from "./navigation";
+import { OfficeHeader } from "./office-navigation";
 import { ownProfilePath } from "./own-profile";
 import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { TourProvider } from "./tour/launch";
 import {
-  Avatar,
   Button,
   Empty,
   Failure,
@@ -93,7 +81,6 @@ import {
   PageHeading,
   Pending,
   SelectField,
-  Sheet,
   toast,
 } from "./ui";
 
@@ -877,8 +864,6 @@ function WorkspaceScope() {
     operator,
     manager,
     embedded,
-    teamOn: moduleOn(own.data, "team"),
-    iceOn: moduleOn(own.data, "stick-puck"),
   });
   // Scheduling alone grants only the limited Front Office form, even via a Grind link.
   if (
@@ -895,17 +880,9 @@ function WorkspaceScope() {
     scheduler &&
     !embedded &&
     (pathname === "/dashboard" || pathname === "/") &&
-    (!manager || (!moduleOn(scope, "team") && !moduleOn(scope, "stick-puck")))
+    !manager
   )
     return <WorkspaceRedirect guild={guild} to="/sessions" />;
-  if (
-    pathname === "/" &&
-    !operator &&
-    !managerHome &&
-    settingsOpen &&
-    !embedded
-  )
-    return <WorkspaceRedirect guild={guild} to="/settings" />;
   const disabledTeam =
     manager && !moduleOn(scope, "team") && teamPage(pathname);
   if (
@@ -920,18 +897,26 @@ function WorkspaceScope() {
   if (scanner)
     return (
       <WorkspaceContext.Provider key={key} value={scope}>
-        {/^\/apps\/gameday(\/|$)/.test(pathname) ? (
-          <GamedayTours guild={guild}>
-            <Outlet />
-          </GamedayTours>
-        ) : (
+        <Tours
+          viewer={JSON.stringify([
+            own.data.profile.discord_id,
+            own.data.profile.person?.id,
+          ])}
+          surface={
+            pathname.startsWith("/apps/player")
+              ? "player"
+              : pathname.startsWith("/apps/gameday")
+                ? "gameday"
+                : "sharpening"
+          }
+        >
           <Outlet />
-        )}
+        </Tours>
       </WorkspaceContext.Provider>
     );
   return (
     <WorkspaceContext.Provider key={key} value={scope}>
-      <Tours>
+      <Tours viewer={own.data.profile.discord_id}>
         <DashboardShell servers={available} viewer={own.data}>
           {disabledTeam ? (
             <>
@@ -964,151 +949,50 @@ function WorkspaceScope() {
 }
 
 /** A running tour stays mounted across the pages it visits. */
-function Tours({ children }: { children: ReactNode }) {
+function Tours({
+  children,
+  viewer,
+  surface,
+}: {
+  children: ReactNode;
+  viewer: string;
+  surface?: "player" | "gameday" | "sharpening";
+}) {
   const scope = useWorkspace();
   const { guild, administrator, operator, scheduler, manager } = scope;
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Search;
-  const { team } = useTeamScope();
-  if (!operator && !manager) return <>{children}</>;
+  if (!surface && !operator && !manager && !scheduler) return <>{children}</>;
+  const reach = (path: string) => {
+    if (surface === "gameday") return path.startsWith("/apps/gameday");
+    if (surface === "player") return path.startsWith("/apps/player");
+    if (surface === "sharpening") return operator && isGrindPath(path);
+    return dashboardOpens(path, scope);
+  };
   return (
     <TourProvider
+      key={JSON.stringify([surface, guild, viewer])}
       guild={guild}
+      viewer={viewer}
+      surface={surface}
+      enabledModules={scope.enabledModules}
       administrator={administrator}
       operator={operator}
       manager={manager}
       scheduler={scheduler}
-      reach={(path) => dashboardOpens(path, scope)}
-      open={(to) =>
-        navigate({ to, search: linkSearch(search, guild, to, team) })
+      reach={reach}
+      open={(to, values) =>
+        navigate({
+          to,
+          search: scopedSearch(search, guild, {
+            ...(surface === "gameday" && { team: search.team }),
+            ...values,
+          }),
+        })
       }
     >
       {children}
     </TourProvider>
-  );
-}
-
-/** Game Day's own tour, kept running across its game pages. */
-function GamedayTours({
-  guild,
-  children,
-}: {
-  guild: string;
-  children: ReactNode;
-}) {
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as Search;
-  return (
-    <TourProvider
-      guild={guild}
-      surface="gameday"
-      operator={false}
-      manager={false}
-      reach={() => true}
-      open={() =>
-        navigate({ to: "/apps/gameday", search: scopedSearch(search, guild) })
-      }
-    >
-      {children}
-    </TourProvider>
-  );
-}
-
-type Destination = NavItem | typeof profile;
-const profile = {
-  to: "/profile" as "/profile" | typeof playerPaths.profile,
-  label: MY_PROFILE,
-  icon: CircleUser,
-} as const;
-
-/** One module's links under its heading; the heading names the group and is neither a link nor focusable. */
-function NavigationGroup({
-  group,
-  children,
-}: {
-  group: NavGroup;
-  children: (item: NavItem) => ReactNode;
-}) {
-  const id = useId();
-  const list = (
-    <ul>
-      {group.items.map((item) => (
-        <li key={item.to}>{children(item)}</li>
-      ))}
-    </ul>
-  );
-  if (!group.heading) return list;
-  return (
-    // A fieldset would be a form control group; this is a labelled group of links.
-    // biome-ignore lint/a11y/useSemanticElements: no semantic element names a group of links
-    <div role="group" aria-labelledby={id} className="nav-group">
-      <p id={id} className="nav-heading">
-        {group.heading}
-      </p>
-      {list}
-    </div>
-  );
-}
-
-function NavigationLink({
-  item,
-  primary,
-  photo,
-  profileId,
-}: {
-  item: Destination;
-  primary?: boolean;
-  photo?: { name: string; id: string; avatar?: string | null };
-  profileId?: string;
-}) {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const { pathname, hash } = useLocation();
-  // The team in view travels only to the pages that use it.
-  const { team } = useTeamScope();
-  const { eventId } = useParams({ strict: false });
-  const className = primary ? undefined : "nav-link";
-  if (embedded && item === scan)
-    return (
-      <ExternalLink
-        className={className}
-        href={appHref(
-          `/apps/sharpening?guild=${guild}${eventId ? `&event=${encodeURIComponent(eventId)}` : ""}`,
-        )}
-      >
-        <ScanLine size={18} aria-hidden />
-        <span>Scan</span>
-      </ExternalLink>
-    );
-  return (
-    <Link
-      to={item.to}
-      replace={hash === "menu"}
-      search={linkSearch(
-        search,
-        guild,
-        item.to,
-        team,
-        item === scan
-          ? { event: eventId }
-          : item.to === "/labels" && profileId
-            ? { id: profileId }
-            : {},
-      )}
-      activeOptions={{ exact: item !== settings, includeSearch: false }}
-      className={className}
-      aria-current={isCurrent(item.to, pathname) ? "page" : undefined}
-    >
-      {photo?.avatar ? (
-        <Avatar
-          name={photo.name}
-          src={`/avatars/${photo.id}/${photo.avatar}.png`}
-        />
-      ) : (
-        <item.icon size={18} aria-hidden />
-      )}
-      <span>{item.label}</span>
-    </Link>
   );
 }
 
@@ -1143,7 +1027,7 @@ export function useTeamOverview(guild: string, enabled = true) {
  * The team a manager or administrator is looking at. Returns `{ ready, team }`: `team` is 'all' or the id
  * of a team of this server (an unknown id reads as 'all'), never the raw `team` parameter; `ready` is
  * false until the team list has loaded, and true at once for anyone with no team control. A page adopts
- * the scope by listing itself in `TEAM_SCOPED` (navigation.ts), gating its query with `enabled: ready`,
+ * the scope by listing itself in `teamScoped` (navigation.ts), gating its query with `enabled: ready`,
  * and building every in-dashboard link with `linkSearch`.
  */
 export function useTeamScope(): { ready: boolean; team: "all" | string } {
@@ -1214,42 +1098,6 @@ export function TeamControl({ teams }: { teams: AppTeam[] }) {
   );
 }
 
-/** One navigation tree moves between the header and the bottom edge. */
-function DashboardNav({
-  tabs,
-  rest,
-  onMore,
-  open,
-}: {
-  tabs: readonly NavItem[];
-  rest: readonly NavGroup[];
-  onMore: () => void;
-  open: boolean;
-}) {
-  const { pathname } = useLocation();
-  const moreCurrent =
-    rest.some((group) =>
-      group.items.some((item) => isCurrent(item.to, pathname)),
-    ) || pathname === "/profile";
-  return (
-    <AppNav label="Dashboard">
-      {tabs.map((item) => (
-        <NavigationLink key={item.to} item={item} primary />
-      ))}
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        data-active={moreCurrent || undefined}
-        onClick={onMore}
-      >
-        <Ellipsis size={18} aria-hidden />
-        <span>More</span>
-      </button>
-    </AppNav>
-  );
-}
-
 function DashboardShell({
   servers,
   children,
@@ -1260,159 +1108,51 @@ function DashboardShell({
   viewer: ProfileContext;
 }) {
   const scope = useWorkspace();
-  const { guild, operator, manager, scheduler } = scope;
   const shell = hasDashboardShell(scope);
-  const teamsOn = useTeamOverview(guild);
-  const on = (id: ModuleId) => moduleOn(scope, id);
-  const navigation = operatorGroups({
-    scheduler,
-    manager,
-    operator,
-    sharpening: on("sharpening"),
-    ice: on("stick-puck"),
-    teams: {
-      on: on("team"),
-      // A confirmed manager can always open Players, even as the team list loads.
-      players: teamsOn.data?.players ?? manager,
-      manager: !!teamsOn.data?.manager,
-      league: !!teamsOn.data?.league,
-    },
-  });
-  const queryClient = useQueryClient();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const { pathname, hash } = useLocation();
-  const router = useRouter();
-  const menu = hash === "menu";
-  function setMenu(open: boolean) {
-    if (open === menu) return;
-    if (!open && router.history.canGoBack()) {
-      router.history.back();
-      return;
-    }
-    void navigate({
-      to: pathname,
-      search,
-      hash: open ? "menu" : "",
-      replace: !open,
-      resetScroll: false,
-    });
-  }
-  const [refreshing, setRefreshing] = useState(false);
-  // Read the actual location of the shared bar so text scaling and insets change
-  // the link count at precisely the same point as the container query.
-  const [wide, setWide] = useState(false);
-  const observeBar = useCallback((office: HTMLDivElement | null) => {
-    const bar = office?.querySelector(".app-nav");
-    if (!bar) return;
-    const measure = () => setWide(getComputedStyle(bar).position === "static");
-    const observer = new ResizeObserver(measure);
-    observer.observe(bar);
-    measure();
-    return () => observer.disconnect();
-  }, []);
-  const { tabs, rest } = dashboardTabs(navigation, wide);
-  // The sheet opens on its list, not on a destination, so no page looks selected.
-  const moreNav = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
   const { pending: signingOut, signOut } = useSignOut();
-  const user = viewer.profile;
-  const mine = { ...profile, to: ownProfilePath(viewer.player) };
-  const photo = user && {
-    name: user.discord_name,
-    id: user.discord_id,
-    avatar: user.avatar,
-  };
-  async function refresh() {
-    // A changed grant can replace this entire menu. Return to the refreshed page.
-    setMenu(false);
-    setRefreshing(true);
-    try {
-      // Check access first. Refreshing all queries in parallel could replay a now-private read.
-      const own = profileQuery(guild);
-      const current = await queryClient.fetchQuery({ ...own, staleTime: 0 });
-      if (profileAccessKey(current) !== profileAccessKey(viewer)) return;
-      await queryClient.invalidateQueries({
-        queryKey: workspaceKey(guild),
-        predicate: ({ queryKey }) =>
-          queryKey[2] !== "profile" || queryKey[3] !== "self",
-      });
-      toast("Updated.");
-    } catch {
-      // The active profile observer renders the failure and retry.
-    } finally {
-      setRefreshing(false);
-    }
-  }
-  const app = shell ? "dashboard" : "player";
-  const scopedTeams =
-    teamScoped(pathname) && manager && on("team")
-      ? teamsOn.isSuccess
-        ? teamsOn.data.teams
-        : []
-      : undefined;
-  const scopedTeam = resolveTeamScope(search.team, scopedTeams);
   const selectServer = (id: string) => {
     rememberServer(id);
     void navigate({
       to: switchedPage(pathname, search),
       search: scopedSearch(search, id),
-      replace: menu,
     });
   };
   const fullWidth =
     shell &&
-    (teamScoped(pathname) ||
-      (pathname.startsWith("/games/") && on("team")) ||
-      (pathname.startsWith("/events/") && on("sharpening")));
+    (isCurrent("/dashboard", pathname) ||
+      (pathname.startsWith("/games/") && moduleOn(scope, "team")) ||
+      (pathname.startsWith("/events/") && moduleOn(scope, "sharpening")));
   const serverPicker = (
     <StaffServer servers={servers} onSelect={selectServer} />
   );
-  const galleryParams = new URLSearchParams();
-  for (const [key, value] of Object.entries(scopedSearch(search, guild)))
-    if (value) galleryParams.set(key, value);
-  const gallery = `/emojis?${galleryParams}`;
   return (
-    <div
-      className={shell ? "office" : "office office-member"}
-      ref={shell ? observeBar : undefined}
-    >
+    <div className={shell ? "office" : "office office-member"}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <AppHeader
-        app={app}
-        themeTeams={scopedTeams}
-        themeTeamId={
-          scopedTeam !== "all"
-            ? scopedTeam
-            : scopedTeams && (scopedTeams.length > 1 || search.team)
-              ? null
-              : undefined
-        }
-        nav={
-          shell && (
-            <DashboardNav
-              tabs={tabs}
-              rest={rest}
-              open={menu}
-              onMore={() => setMenu(true)}
-            />
-          )
-        }
-        context={serverPicker}
-        identity={<StaffIdentity />}
-      >
-        {!embedded && !shell && (
-          <IconButton
-            label="Sign out"
-            variant="quiet"
-            disabled={signingOut}
-            onClick={signOut}
-          >
-            <LogOut size={18} aria-hidden />
-          </IconButton>
-        )}
-      </AppHeader>
+      {shell ? (
+        <OfficeHeader context={serverPicker} viewer={viewer} />
+      ) : (
+        <AppHeader
+          app="player"
+          context={serverPicker}
+          identity={<StaffIdentity />}
+        >
+          {!embedded && (
+            <IconButton
+              label="Sign out"
+              variant="quiet"
+              disabled={signingOut}
+              onClick={signOut}
+            >
+              <LogOut size={18} aria-hidden />
+            </IconButton>
+          )}
+        </AppHeader>
+      )}
       <main
         id="main"
         className={fullWidth ? undefined : "app-content"}
@@ -1420,60 +1160,6 @@ function DashboardShell({
       >
         {children}
       </main>
-      {shell && menu && (
-        <Sheet
-          title="More"
-          onClose={() => setMenu(false)}
-          initialFocus={moreNav}
-          className="office-menu"
-        >
-          <nav
-            aria-label="More"
-            className="menu-links"
-            ref={moreNav}
-            tabIndex={-1}
-          >
-            {rest.map((group) => (
-              <NavigationGroup
-                key={`${group.module}-${group.items[0]?.to}`}
-                group={group}
-              >
-                {(item) => (
-                  <NavigationLink
-                    item={item}
-                    profileId={
-                      pathname === "/profile"
-                        ? search.id || user?.discord_id
-                        : undefined
-                    }
-                  />
-                )}
-              </NavigationGroup>
-            ))}
-          </nav>
-          <div className="menu-account">
-            {!embedded && <NavigationLink item={mine} photo={photo} />}
-            <Button
-              variant="quiet"
-              disabled={refreshing}
-              onClick={() => void refresh()}
-            >
-              <RotateCw size={18} aria-hidden /> Refresh
-            </Button>
-            {!embedded && (
-              <Button variant="quiet" onClick={signOut} disabled={signingOut}>
-                <LogOut size={18} aria-hidden /> Sign out
-              </Button>
-            )}
-          </div>
-          <nav className="legal" aria-label="Resources">
-            <a href={publicUrl(gallery, location.origin)}>Emojis</a>
-            <ExternalLink href={appHref("/docs/admin")}>Guides</ExternalLink>
-            <ExternalLink href={appHref("/terms")}>Terms</ExternalLink>
-            <ExternalLink href={appHref("/privacy")}>Privacy</ExternalLink>
-          </nav>
-        </Sheet>
-      )}
     </div>
   );
 }

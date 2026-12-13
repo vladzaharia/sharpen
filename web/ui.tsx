@@ -1,16 +1,13 @@
 import { Link, type LinkComponentProps } from "@tanstack/react-router";
-import { Compass, RotateCw } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import {
   Component,
   type ComponentProps,
   cloneElement,
-  createContext,
   type FormEvent,
   type ReactElement,
   type ReactNode,
-  useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -21,7 +18,7 @@ import {
   type Tone,
   Failure as UiFailure,
 } from "../packages/ui/src";
-import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, TOUR_COPY } from "../src/copy";
+import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL } from "../src/copy";
 import {
   APP_NAMES,
   type AppId,
@@ -29,7 +26,6 @@ import {
 } from "../src/core/app-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
-import { useTourHere } from "./tour/context";
 
 export {
   Badge,
@@ -45,6 +41,7 @@ export {
   Modal,
   Notice,
   Options,
+  Pagination,
   Panel,
   Pending,
   SelectField,
@@ -54,17 +51,6 @@ export {
   type Tone,
   toast,
 } from "../packages/ui/src";
-
-/** Set by `PageHeading`: a page menu that carries the Tour item calls it, and the heading drops its own Tour button. */
-export const PageMenuTour = createContext<(carried: boolean) => void>(() => {});
-
-export function usePageMenuTour(carried: boolean) {
-  const claim = useContext(PageMenuTour);
-  useLayoutEffect(() => {
-    claim(carried);
-    return () => claim(false);
-  }, [claim, carried]);
-}
 
 export function PageHeading({
   title,
@@ -76,30 +62,13 @@ export function PageHeading({
   leading?: ReactNode;
   children?: ReactNode;
 }) {
-  const tour = useTourHere();
-  const [inMenu, setInMenu] = useState(false);
   return (
     <header className="page-heading">
       <h1 className={leading ? "logo-name" : undefined}>
         {leading}
         {title}
       </h1>
-      {(children || tour) && (
-        <div className="actions">
-          {tour && !inMenu && (
-            <Button
-              variant="quiet"
-              disabled={tour.running}
-              onClick={tour.start}
-            >
-              <Compass size={16} aria-hidden /> {TOUR_COPY.button}
-            </Button>
-          )}
-          <PageMenuTour.Provider value={setInMenu}>
-            {children}
-          </PageMenuTour.Provider>
-        </div>
-      )}
+      {children && <div className="actions">{children}</div>}
     </header>
   );
 }

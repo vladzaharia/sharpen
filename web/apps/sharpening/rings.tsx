@@ -58,16 +58,22 @@ function RingLife({
   passes,
   lowPercent,
   compact,
+  first,
 }: {
   ring: Ring;
   passes: number;
   lowPercent: number;
   compact: boolean;
+  first: boolean;
 }) {
   const left = remaining(ring);
   const change = useChangeMotion<HTMLSpanElement>(left, "count");
   return (
-    <span className="stock-life" data-state={lifeStatus(ring, lowPercent)}>
+    <span
+      className="stock-life"
+      data-state={lifeStatus(ring, lowPercent)}
+      data-tour={first && !compact ? "office-ring-cycles" : undefined}
+    >
       <span ref={change}>
         {compact ? cycles(left) : `${left} / ${capacity(ring)} ${CYCLES} left`}
       </span>
@@ -101,10 +107,7 @@ export function RingList({
       Number(a.kind === "FIRE") - Number(b.kind === "FIRE"),
   );
   const rows = (
-    <RowList
-      label="Rings"
-      cells={{ lead: true, badge: !grind, action: !grind, last: true }}
-    >
+    <RowList label="Rings" cells={{ lead: true, last: true }}>
       {ordered.map((ring, index) => {
         const status = lifeStatus(ring, low);
         const badge = status && <StatusBadge status={status} />;
@@ -115,27 +118,18 @@ export function RingList({
             className="list-row--wrap"
             lead={<RingImage ring={ring} size={48} />}
             open={
-              grind ? (
-                <button
-                  type="button"
-                  aria-label={`${ring.label} ring details${status ? `, ${STATUS[status].label}` : ""}`}
-                  aria-haspopup="dialog"
-                  onClick={() => choose({ kind: "details", ring })}
-                />
-              ) : undefined
+              <button
+                type="button"
+                aria-label={`${ring.label} ring details${status ? `, ${STATUS[status].label}` : ""}`}
+                aria-haspopup="dialog"
+                onClick={() => choose({ kind: "details", ring })}
+              />
             }
             name={
-              grind ? (
-                <span className="grind-stock__name">
-                  {ring.label}
-                  {badge}
-                </span>
-              ) : (
-                <>
-                  {ring.label}
-                  <span className="stock-guide">{guideText(ring)}</span>
-                </>
-              )
+              <span className="stock-name">
+                {ring.label}
+                {badge}
+              </span>
             }
             meta={
               <RingLife
@@ -143,35 +137,17 @@ export function RingList({
                 lowPercent={low}
                 passes={settings.cyclesPerBlade}
                 compact={grind}
+                first={index === 0}
               />
-            }
-            badge={badge}
-            action={
-              status === "empty" ? (
-                <Button
-                  variant="primary"
-                  onClick={() => choose({ kind: "replace", ring })}
-                >
-                  Replace ring
-                </Button>
-              ) : undefined
             }
             menu={
               <RowMenu label={`${ring.label} actions`}>
-                {grind && (
-                  <RowMenuItem
-                    onClick={() => choose({ kind: "details", ring })}
-                  >
-                    Ring details
-                  </RowMenuItem>
-                )}
-                {(grind || status !== "empty") && (
-                  <RowMenuItem
-                    onClick={() => choose({ kind: "replace", ring })}
-                  >
-                    Replace ring
-                  </RowMenuItem>
-                )}
+                <RowMenuItem onClick={() => choose({ kind: "details", ring })}>
+                  Ring details
+                </RowMenuItem>
+                <RowMenuItem onClick={() => choose({ kind: "replace", ring })}>
+                  Replace ring
+                </RowMenuItem>
                 <RowMenuItem
                   onClick={() => choose({ kind: "remaining", ring })}
                 >
@@ -184,15 +160,14 @@ export function RingList({
       })}
     </RowList>
   );
-  const className = grind ? "ring-inventory grind-stock" : "ring-inventory";
-  return rings.length === 1 ? (
-    <div className={className} data-tour={grind ? "grind-stock" : undefined}>
+  const List = rings.length > 1 ? Panel : "div";
+  return (
+    <List
+      className="ring-inventory"
+      data-tour={grind ? "grind-stock" : undefined}
+    >
       {rows}
-    </div>
-  ) : (
-    <Panel className={className} data-tour={grind ? "grind-stock" : undefined}>
-      {rows}
-    </Panel>
+    </List>
   );
 }
 
@@ -226,13 +201,14 @@ export function RingDetails({
         </>
       }
     >
-      <div className="grind-section-line grind-ring">
+      <div className="spread ring-detail">
         <HollowValue id={ring.id} catalog={[ring]} />
         {status && <StatusBadge status={status} />}
       </div>
+      <span className="muted">{guideText(ring)}</span>
       <dl className="work-facts">
         <div>
-          <dt>{guideText(ring)}</dt>
+          <dt>Ring life</dt>
           <dd>{ringPercent(remaining(ring), capacity(ring))}% left</dd>
         </div>
         <div>

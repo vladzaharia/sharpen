@@ -15,6 +15,7 @@ export const CalendarEntry = createContext<{
   key: string;
   day: string;
   today: string;
+  publicIceGuide?: boolean;
 } | null>(null);
 
 export function CalendarTime({

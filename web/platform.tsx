@@ -1,11 +1,13 @@
 import {
+  type UseQueryResult,
   useInfiniteQuery,
+  useIsFetching,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { History, LogOut, Pause, Play, RotateCw, Server } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { ChevronLeft, History, LogOut, Server } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { counted, MODULE_NAMES, SLOT_BADGE } from "../src/copy";
 import { APP_NAMES } from "../src/core/app-names";
 import type {
@@ -16,20 +18,23 @@ import type {
 import { AppMark, AppNav } from "./apps/shell";
 import { Crest, useChangeMotion } from "./brand";
 import { ApiError, appHref, get, post } from "./client";
-import { QueryContent } from "./dashboard";
-import { ListRow, RowList } from "./list";
+import { QueryFailure } from "./dashboard";
+import { FilterBar, ListRow, RowList } from "./list";
+import styles from "./platform.css?url";
 import { accessLost } from "./query-client";
+import { RowMenu, RowMenuItem } from "./row-menu";
 import {
   Badge,
   Button,
   ConfirmDialog,
+  clearToasts,
   Empty,
   Field,
   IconButton,
+  Notice,
   PageHeading,
-  Panel,
+  Pending,
   STATUS,
-  StatusBadge,
   toast,
   when,
 } from "./ui";
@@ -55,11 +60,18 @@ type Detail = {
 const serversQuery = () => ({
   refetchOnWindowFocus: "always" as const,
   queryKey: ["platform", "servers"],
-  queryFn: ({ pageParam }: { pageParam: string | null }) =>
+  queryFn: ({
+    pageParam,
+    signal,
+  }: {
+    pageParam: string | null;
+    signal: AbortSignal;
+  }) =>
     get<Servers>(
       pageParam
         ? `/api/platform/servers?after=${encodeURIComponent(pageParam)}`
         : "/api/platform/servers",
+      { signal },
     ),
   initialPageParam: null as string | null,
   getNextPageParam: (last: Servers) => last.next,
@@ -67,12 +79,14 @@ const serversQuery = () => ({
 const auditQuery = () => ({
   refetchOnWindowFocus: "always" as const,
   queryKey: ["platform", "audit"],
-  queryFn: () => get<Audit>("/api/platform/audit"),
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    get<Audit>("/api/platform/audit", { signal }),
 });
 const detailQuery = (id: string) => ({
   refetchOnWindowFocus: "always" as const,
   queryKey: ["platform", "server", id],
-  queryFn: () => get<Detail>(`/api/platform/servers/${id}`),
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    get<Detail>(`/api/platform/servers/${id}`, { signal }),
 });
 
 const nameOf = (server: Pick<PlatformServer, "id" | "name">) =>
@@ -99,6 +113,46 @@ function accessAction(error: Error | null) {
     );
 }
 
+/** Directory data and typed searches are retired on any failed read. */
+function PrivateRead<T>({
+  query,
+  children,
+}: {
+  query: UseQueryResult<T, Error>;
+  children: (data: T) => ReactNode;
+}) {
+  if (query.isPending) return <Pending page />;
+  if (query.isError)
+    return (
+      <QueryFailure
+        error={query.error}
+        retry={() => void query.refetch()}
+        accessAction={accessAction(query.error)}
+      />
+    );
+  return children(query.data);
+}
+
+function EmptyReport({ children }: { children: string }) {
+  const client = useQueryClient();
+  const current = { queryKey: ["platform"] };
+  const fetching = useIsFetching(current);
+  return (
+    <Empty
+      action={
+        <Button
+          disabled={fetching > 0}
+          onClick={() => void client.invalidateQueries(current)}
+        >
+          Refresh
+        </Button>
+      }
+    >
+      {children}
+    </Empty>
+  );
+}
+
 function serverState(
   server: PlatformServer,
   paused = server.suspendedAt !== null,
@@ -110,10 +164,9 @@ function serverState(
   return flags;
 }
 
-/** The row keeps secondary issues in its description. Details have a dedicated Problems panel. */
-function serverFlags(server: PlatformServer) {
-  const flags = serverState(server);
-  const summary = server.summary;
+/** The same exceptions drive the directory filter and each server's Problems. */
+function problems(summary: PlatformSummary | null) {
+  const flags = [];
   if (summary?.modulesBroken.length) flags.push(STATUS["module-broken"]);
   if (summary?.failedPosts)
     flags.push({
@@ -121,17 +174,33 @@ function serverFlags(server: PlatformServer) {
       tone: STATUS["post-failed"].tone,
     });
   if (summary?.cantPost) flags.push(STATUS["cant-post"]);
+  if (summary?.missingSlots)
+    flags.push({
+      label: "Missing channels or roles",
+      tone: STATUS.missing.tone,
+    });
+  if (summary?.noticesRetrying)
+    flags.push({
+      label: `${counted(summary.noticesRetrying, "notice")} retrying`,
+      tone: STATUS.retrying.tone,
+    });
   return flags;
 }
 
 function ServerRow({ server }: { server: PlatformServer }) {
-  const [flag, ...other] = serverFlags(server);
+  const [state, ...states] = serverState(server);
+  const issues = problems(server.summary);
+  const flag = state ?? issues.shift();
   const name = nameOf(server);
+  const status = useId();
   const meta = [
     server.summary &&
       `${counted(server.summary.modulesOn.length, "module")} on`,
     server.lastActivityAt && `Active ${when(server.lastActivityAt / 1000)}`,
-    ...other.map((item) => item.label),
+    ...states.map((item) => item.label),
+    issues.length > 1
+      ? counted(issues.length, state ? "issue" : "more issue")
+      : issues[0]?.label,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -143,72 +212,153 @@ function ServerRow({ server }: { server: PlatformServer }) {
       lead={
         <Crest team={{ name, logoUrl: server.icon }} size={32} decorative />
       }
-      badge={flag && <Badge tone={flag.tone}>{flag.label}</Badge>}
-      open={<a href={serverHref(server.id)}>{null}</a>}
+      badge={
+        flag && (
+          <span id={status}>
+            <Badge tone={flag.tone}>{flag.label}</Badge>
+          </span>
+        )
+      }
+      open={
+        <a href={serverHref(server.id)} aria-describedby={flag && status}>
+          {null}
+        </a>
+      }
     />
+  );
+}
+
+const normalize = (text: string) => text.trim().normalize("NFKC").toLowerCase();
+
+function matchesStatus(server: PlatformServer, status: string) {
+  switch (status) {
+    case "issues":
+      return problems(server.summary).length > 0;
+    case "paused":
+      return server.suspendedAt !== null;
+    case "removed":
+      return server.removedAt !== null;
+    default:
+      return true;
+  }
+}
+
+function Directory({ pages, more }: { pages: Servers[]; more: boolean }) {
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const term = normalize(search);
+  // A rename between pages can move the same server past the cursor.
+  const records = new Map(
+    pages.flatMap((page) =>
+      page.servers.map((server) => [server.id, server] as const),
+    ),
+  );
+  const filtered = Array.from(records.values()).filter(
+    (server) =>
+      matchesStatus(server, status) &&
+      (normalize(nameOf(server)).includes(term) || server.id.includes(term)),
+  );
+  if (!records.size) return <EmptyReport>No servers yet.</EmptyReport>;
+  return (
+    <>
+      <FilterBar
+        tour="platform-filter"
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: "Name or ID",
+        }}
+        selects={[
+          {
+            label: "Status",
+            value: status,
+            onChange: setStatus,
+            options: [
+              { value: "issues", label: "Problems" },
+              { value: "paused", label: "Paused" },
+              { value: "removed", label: "Removed" },
+            ],
+            empty: "All",
+          },
+        ]}
+      />
+      {filtered.length ? (
+        <RowList
+          label="Servers"
+          cells={{ lead: true, badge: true, last: true }}
+        >
+          {filtered.map((server) => (
+            <ServerRow key={server.id} server={server} />
+          ))}
+        </RowList>
+      ) : (
+        <Empty
+          action={
+            <Button
+              onClick={() => {
+                setSearch("");
+                setStatus("");
+              }}
+            >
+              Clear filters
+            </Button>
+          }
+        >
+          {more
+            ? `No matches in the first ${counted(records.size, "server")}.`
+            : "No matching servers."}
+        </Empty>
+      )}
+    </>
   );
 }
 
 function ServerList() {
   const query = useInfiniteQuery(serversQuery());
-  const servers = query.data?.pages.flatMap((page) => page.servers) ?? [];
   return (
     <>
       <PageHeading title="Servers" />
-      <QueryContent query={query} accessAction={accessAction(query.error)}>
-        {() =>
-          servers.length === 0 ? (
-            <Empty>No servers yet.</Empty>
-          ) : (
-            <>
-              <RowList
-                label="Servers"
-                cells={{ lead: true, badge: true, last: true }}
-              >
-                {servers.map((server) => (
-                  <ServerRow key={server.id} server={server} />
-                ))}
-              </RowList>
-              {query.hasNextPage && (
+      <PrivateRead query={query}>
+        {({ pages }) => (
+          <>
+            <Directory pages={pages} more={query.hasNextPage} />
+            {query.hasNextPage && (
+              <div className="platform-more">
                 <Button
-                  className="platform-more"
-                  disabled={query.isFetchingNextPage}
-                  onClick={() => void query.fetchNextPage()}
+                  disabled={query.isFetching}
+                  onClick={() =>
+                    void query.fetchNextPage({ cancelRefetch: false })
+                  }
                 >
                   Load more
                 </Button>
-              )}
-            </>
-          )
-        }
-      </QueryContent>
+                {query.isFetchingNextPage && <Pending />}
+              </div>
+            )}
+          </>
+        )}
+      </PrivateRead>
     </>
   );
 }
 
 type Step = "suspend" | "resume" | "remove";
 
-const COPY: Record<
-  Step,
-  { title: string; body: string; confirm: string; done: string }
-> = {
+const COPY: Record<Step, { title: string; body: string; confirm: string }> = {
   suspend: {
     title: "Pause",
     body: "Sharpen stops answering and posting here until you resume.",
     confirm: "Pause",
-    done: "Paused.",
   },
   resume: {
     title: "Resume",
     body: "Sharpen answers and posts here again.",
     confirm: "Resume",
-    done: "Resumed.",
   },
   remove: {
     title: "Remove Sharpen from",
     body: "The server is paused and Sharpen leaves. Its data is kept. Add Sharpen again, then resume.",
     confirm: "Remove",
-    done: "Removed.",
   },
 };
 
@@ -225,220 +375,352 @@ function ServerDetail({ id }: { id: string }) {
   const query = useQuery(detailQuery(id));
   return (
     <>
-      {!query.data && <PageHeading title="Server" />}
-      <QueryContent query={query} accessAction={accessAction(query.error)}>
-        {(detail) => <DetailView detail={detail} />}
-      </QueryContent>
+      {!query.isSuccess && <PageHeading title="Server" />}
+      <PrivateRead query={query}>
+        {(detail) => (
+          <DetailView
+            key={JSON.stringify([
+              detail.server.id,
+              detail.server.name,
+              detail.server.removedAt,
+              detail.csrf,
+            ])}
+            detail={detail}
+          />
+        )}
+      </PrivateRead>
     </>
   );
 }
 
-function DetailView({ detail }: { detail: Detail }) {
-  const { server, live, league, csrf } = detail;
-  const queryClient = useQueryClient();
-  const [step, setStep] = useState<Step | null>(null);
+type Retry = "retry/posts" | "retry/notices";
+type Action = Step | Retry;
+
+function ServerConfirmation({
+  server,
+  action,
+  busy,
+  error,
+  submit,
+  close,
+}: {
+  server: PlatformServer;
+  action: Step;
+  busy: boolean;
+  error: Error | null;
+  submit: (value: string) => void;
+  close: () => void;
+}) {
   const [typed, setTyped] = useState("");
-  const [mismatch, setMismatch] = useState<Error | null>(null);
+  const [blurred, setBlurred] = useState(false);
   const name = nameOf(server);
-  const summary = live ?? server.summary;
-  const paused = live ? live.suspended : server.suspendedAt !== null;
+  const text = COPY[action];
+  const value = typed.trim();
+  const matches = action === "resume" || value === name;
+  const invalid = !matches && (blurred || !name.startsWith(value));
+  return (
+    <ConfirmDialog
+      title={`${text.title} ${server.name ?? "this server"}?`}
+      confirm={text.confirm}
+      tone={action === "remove" ? "danger" : "primary"}
+      busy={busy}
+      disabled={!matches}
+      error={error}
+      onConfirm={() => {
+        if (matches) submit(value);
+      }}
+      onClose={close}
+    >
+      {!server.name && <strong>{server.id}</strong>}
+      <p>{text.body}</p>
+      {action !== "resume" && (
+        <Field
+          label={server.name ? "Server name" : "Server ID"}
+          error={
+            invalid
+              ? server.name
+                ? "Type the server name."
+                : "Type the server ID."
+              : null
+          }
+        >
+          <input
+            value={typed}
+            autoComplete="off"
+            spellCheck={false}
+            disabled={busy}
+            onBlur={() => setBlurred(true)}
+            onChange={(event) => {
+              setTyped(event.target.value);
+              setBlurred(false);
+            }}
+          />
+        </Field>
+      )}
+      {busy && <Pending />}
+    </ConfirmDialog>
+  );
+}
+
+function ServerHeader({
+  server,
+  paused,
+  resumed,
+  busy,
+  choose,
+}: {
+  server: PlatformServer;
+  paused: boolean;
+  resumed: boolean;
+  busy: boolean;
+  choose: (step: Step) => void;
+}) {
+  const name = nameOf(server);
   const status = useChangeMotion<HTMLDivElement>(Number(paused), "receipt");
   const flags = serverState(server, paused);
-  const write = useMutation({
-    mutationFn: (action: string) =>
-      post<unknown>(
-        `/api/platform/servers/${server.id}/${action}`,
-        "",
-        csrf,
-        action === "suspend" || action === "remove"
-          ? { name: typed.trim() }
-          : {},
-      ),
-    onSuccess: (_, action) => {
-      void queryClient.invalidateQueries({ queryKey: ["platform"] });
-      if (action.startsWith("retry")) toast("Retry requested.");
-      else {
-        toast(COPY[action as Step].done);
-        close();
-      }
-    },
-    onError: (error) => {
-      if (accessLost(error)) {
-        // Retire the open action and its values before checking current access.
-        const queryKey = detailQuery(server.id).queryKey;
-        void queryClient.resetQueries({ queryKey }).then(() => {
-          // A stale form can be refused even when the fresh read succeeds.
-          if (queryClient.getQueryData(queryKey)) toast(error.message, "error");
-        });
-        return;
-      }
-      if (!step) toast(error.message, "error");
-    },
-  });
-  function close() {
-    setStep(null);
-    setTyped("");
-    setMismatch(null);
-    write.reset();
-  }
-  function confirm() {
-    if (!step) return;
-    if (step !== "resume" && typed.trim() !== name) {
-      setMismatch(new Error("Type the server name."));
-      return;
-    }
-    write.mutate(step);
-  }
-  const text = step && COPY[step];
   return (
-    <>
-      <div className="platform-server">
-        <PageHeading
-          title={name}
-          leading={
-            <Crest team={{ name, logoUrl: server.icon }} size={48} decorative />
-          }
-        />
+    <div className="platform-server">
+      <a
+        className="button button--quiet platform-back"
+        href={appHref("/platform")}
+        aria-label="Back to servers"
+      >
+        <ChevronLeft size={18} aria-hidden /> <span>Servers</span>
+      </a>
+      <PageHeading
+        title={name}
+        leading={
+          <Crest team={{ name, logoUrl: server.icon }} size={48} decorative />
+        }
+      />
+      <div className="platform-tools" data-tour="platform-actions">
         <div ref={status} className="platform-status" aria-live="polite">
+          {resumed && !paused && <span className="muted">Resumed</span>}
           {flags.map((flag) => (
             <Badge key={flag.label} tone={flag.tone}>
               {flag.label}
             </Badge>
           ))}
         </div>
-        <div className="platform-actions">
+        {paused && (
           <Button
-            disabled={write.isPending}
-            onClick={() => {
-              write.reset();
-              setStep(paused ? "resume" : "suspend");
-            }}
+            className="platform-resume"
+            disabled={busy}
+            onClick={() => choose("resume")}
           >
-            {paused ? (
-              <>
-                <Play size={16} aria-hidden /> Resume
-              </>
-            ) : (
-              <>
-                <Pause size={16} aria-hidden /> Pause
-              </>
-            )}
+            Resume
           </Button>
-          {!server.removedAt && (
+        )}
+        {server.removedAt === null && (
+          <RowMenu label="Server actions" disabled={busy}>
+            {!paused && (
+              <RowMenuItem onClick={() => choose("suspend")}>Pause</RowMenuItem>
+            )}
+            <RowMenuItem destructive onClick={() => choose("remove")}>
+              Remove Sharpen
+            </RowMenuItem>
+          </RowMenu>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Problems({
+  summary,
+  busy,
+  retry,
+  receipt,
+}: {
+  summary: PlatformSummary;
+  busy: boolean;
+  receipt: ReactNode;
+  retry: (action: Retry) => void;
+}) {
+  const {
+    failedPosts,
+    noticesRetrying,
+    cantPost,
+    missingSlots,
+    modulesBroken,
+  } = summary;
+  return (
+    <section data-tour="platform-problems">
+      <h2>Problems</h2>
+      <div className="record-list">
+        {failedPosts > 0 && <Row label="Failed posts">{failedPosts}</Row>}
+        {noticesRetrying > 0 && (
+          <Row label="Notices retrying">{noticesRetrying}</Row>
+        )}
+        {cantPost > 0 && <Row label={SLOT_BADGE["cant-post"]}>{cantPost}</Row>}
+        {missingSlots > 0 && (
+          <Row label="Missing channels and roles">{missingSlots}</Row>
+        )}
+        {modulesBroken.length > 0 && (
+          <Row label="Broken modules">
+            {modulesBroken.map(moduleName).join(", ")}
+          </Row>
+        )}
+      </div>
+      {(failedPosts > 0 || noticesRetrying > 0) && (
+        <div className="platform-retry">
+          {noticesRetrying > 0 && (
             <Button
-              variant="danger"
-              disabled={write.isPending}
-              onClick={() => {
-                write.reset();
-                setStep("remove");
-              }}
+              variant={failedPosts > 0 ? "secondary" : "primary"}
+              disabled={busy}
+              onClick={() => retry("retry/notices")}
             >
-              <LogOut size={16} aria-hidden /> Remove
+              Retry notices
+            </Button>
+          )}
+          {failedPosts > 0 && (
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => retry("retry/posts")}
+            >
+              Retry posts
             </Button>
           )}
         </div>
+      )}
+      {receipt}
+    </section>
+  );
+}
+
+function Summary({
+  summary,
+  league,
+  lastReport,
+}: {
+  summary: PlatformSummary;
+  league: Detail["league"];
+  lastReport: boolean;
+}) {
+  return (
+    <section data-tour="platform-summary">
+      <h2>{lastReport ? "Last report" : "Summary"}</h2>
+      <div className="record-list">
+        <Row label="Teams">{summary.teams}</Row>
+        <Row label="Sessions">{summary.sessions}</Row>
+        <Row label="Last activity">
+          {summary.lastInteractionAt
+            ? when(summary.lastInteractionAt / 1000)
+            : "—"}
+        </Row>
+        {league.map((source) => (
+          <Row key={source.id} label={`${source.name} requests today`}>
+            {source.sent} of {source.budget}
+          </Row>
+        ))}
+        <Row label="Modules on">
+          {summary.modulesOn.map(moduleName).join(", ") || "None"}
+        </Row>
       </div>
+    </section>
+  );
+}
+
+function DetailView({ detail }: { detail: Detail }) {
+  const { server, live, league, csrf } = detail;
+  const client = useQueryClient();
+  const [step, setStep] = useState<Step | null>(null);
+  const writing = useRef(false);
+  const summary = live ?? server.summary;
+  const paused = live ? live.suspended : server.suspendedAt !== null;
+  const queryKey = detailQuery(server.id).queryKey;
+  const receiptScope = `platform:${server.id}`;
+  const write = useMutation({
+    mutationFn: ({ action, value }: { action: Action; value?: string }) =>
+      post<unknown>(
+        `/api/platform/servers/${server.id}/${action}`,
+        "",
+        csrf,
+        action === "suspend" || action === "remove" ? { name: value } : {},
+      ),
+    onSuccess: async () => {
+      setStep(null);
+      await client.invalidateQueries({ queryKey: ["platform"] });
+    },
+    onError: async (error, { action }) => {
+      if (accessLost(error)) {
+        // Retire the open action and its values before checking current access.
+        await client.resetQueries({ queryKey });
+        // A stale form can be refused even when the fresh read succeeds.
+        if (client.getQueryData(queryKey))
+          toast(error.message, "error", receiptScope);
+      } else if (action === "remove" || action === "suspend") {
+        // The server may have been renamed. A failed departure can also
+        // pause it. Keep the typed value for the same server and grant.
+        await client.invalidateQueries({ queryKey });
+      }
+    },
+    onSettled: () => {
+      writing.current = false;
+    },
+  });
+  const retry = write.variables?.action.startsWith("retry/");
+  const receipt =
+    retry &&
+    (write.isPending ? (
+      <Pending />
+    ) : write.error ? (
+      <Notice tone="error">{write.error.message}</Notice>
+    ) : (
+      <Notice>Retry requested.</Notice>
+    ));
+  const stale =
+    (step === "resume" && !paused) || (step === "suspend" && paused);
+  useEffect(() => {
+    if (stale) setStep(null);
+  }, [stale]);
+  function choose(next: Step | null) {
+    clearToasts(receiptScope);
+    write.reset();
+    setStep(next);
+  }
+  function submit(action: Action, value?: string) {
+    if (writing.current) return;
+    writing.current = true;
+    clearToasts(receiptScope);
+    write.mutate({ action, value });
+  }
+  return (
+    <>
+      <ServerHeader
+        server={server}
+        paused={paused}
+        resumed={write.isSuccess && write.variables.action === "resume"}
+        busy={write.isPending}
+        choose={choose}
+      />
       {summary ? (
-        <div className="platform-panels">
-          {(summary.failedPosts > 0 ||
-            summary.noticesRetrying > 0 ||
-            summary.cantPost > 0 ||
-            summary.missingSlots > 0) && (
-            <Panel title="Problems">
-              <div className="record-list">
-                {summary.failedPosts > 0 && (
-                  <Row label="Failed posts">
-                    <span className="actions">
-                      {summary.failedPosts}
-                      <Button
-                        disabled={write.isPending}
-                        aria-label="Retry failed posts"
-                        onClick={() => write.mutate("retry/posts")}
-                      >
-                        <RotateCw size={16} aria-hidden /> Retry
-                      </Button>
-                    </span>
-                  </Row>
-                )}
-                {summary.noticesRetrying > 0 && (
-                  <Row label="Notices retrying">
-                    <span className="actions">
-                      {summary.noticesRetrying}
-                      <Button
-                        disabled={write.isPending}
-                        aria-label="Retry notices"
-                        onClick={() => write.mutate("retry/notices")}
-                      >
-                        <RotateCw size={16} aria-hidden /> Retry
-                      </Button>
-                    </span>
-                  </Row>
-                )}
-                {summary.cantPost > 0 && (
-                  <Row label={SLOT_BADGE["cant-post"]}>{summary.cantPost}</Row>
-                )}
-                {summary.missingSlots > 0 && (
-                  <Row label="Missing channels and roles">
-                    {summary.missingSlots}
-                  </Row>
-                )}
-              </div>
-            </Panel>
+        <div className="platform-reports">
+          {problems(summary).length > 0 ? (
+            <Problems
+              summary={summary}
+              busy={write.isPending}
+              retry={submit}
+              receipt={receipt}
+            />
+          ) : (
+            receipt
           )}
-          <Panel title="Summary">
-            <div className="record-list">
-              <Row label="Teams">{summary.teams}</Row>
-              <Row label="Sessions">{summary.sessions}</Row>
-              <Row label="Last activity">
-                {summary.lastInteractionAt
-                  ? when(summary.lastInteractionAt / 1000)
-                  : "—"}
-              </Row>
-              {league.map((source) => (
-                <Row key={source.id} label={`${source.name} requests today`}>
-                  {source.sent} of {source.budget}
-                </Row>
-              ))}
-              <Row label="Modules on">
-                <span className="actions">
-                  {summary.modulesOn.map(moduleName).join(", ") || "None"}
-                  {summary.modulesBroken.map((id) => (
-                    <StatusBadge key={id} status="module-broken">
-                      {moduleName(id)} broken
-                    </StatusBadge>
-                  ))}
-                </span>
-              </Row>
-            </div>
-          </Panel>
+          <Summary summary={summary} league={league} lastReport={!live} />
         </div>
       ) : (
-        <Empty>Nothing reported yet.</Empty>
+        <EmptyReport>Nothing reported yet.</EmptyReport>
       )}
-      {text && step && (
-        <ConfirmDialog
-          title={`${text.title} ${name}?`}
-          confirm={text.confirm}
-          tone={step === "remove" ? "danger" : "primary"}
+      {step && !stale && (
+        <ServerConfirmation
+          server={server}
+          action={step}
           busy={write.isPending}
-          error={mismatch ?? write.error}
-          onConfirm={confirm}
-          onClose={close}
-        >
-          <p>{text.body}</p>
-          {step !== "resume" && (
-            <Field label="Server name">
-              <input
-                value={typed}
-                autoComplete="off"
-                onChange={(event) => {
-                  setTyped(event.target.value);
-                  setMismatch(null);
-                }}
-              />
-            </Field>
-          )}
-        </ConfirmDialog>
+          error={write.error}
+          submit={(value) => submit(step, value)}
+          close={() => choose(null)}
+        />
       )}
     </>
   );
@@ -446,6 +728,7 @@ function DetailView({ detail }: { detail: Detail }) {
 
 const ACTIONS: Record<string, string> = {
   suspend: "Paused",
+  forget: "Cleared lineup data",
   resume: "Resumed",
   remove: "Removed",
   "remove-failed": "Remove failed",
@@ -453,35 +736,78 @@ const ACTIONS: Record<string, string> = {
   "retry-notices": "Retried notices",
 };
 
+const actionLabel = (action: string) => ACTIONS[action] ?? "Unknown action";
+
+function AuditRows({ audit }: { audit: PlatformAudit[] }) {
+  const [search, setSearch] = useState("");
+  if (!audit.length) return <EmptyReport>No actions yet.</EmptyReport>;
+  const term = normalize(search);
+  const matches = audit.filter((entry) =>
+    [
+      entry.name,
+      entry.guildId,
+      entry.operatorId,
+      actionLabel(entry.action),
+    ].some((field) => field && normalize(field).includes(term)),
+  );
+  return (
+    <>
+      <FilterBar
+        tour="platform-audit"
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: "Search audit",
+        }}
+      />
+      {matches.length ? (
+        <RowList label="Audit" cells={{ last: true }}>
+          {matches.map((entry) => {
+            const action = actionLabel(entry.action);
+            return (
+              <ListRow
+                key={entry.id}
+                className="list-row--wrap platform-event"
+                name={
+                  <>
+                    <span>{entry.name ?? entry.guildId}</span>
+                    {entry.action === "remove-failed" ? (
+                      <Badge tone="error">{action}</Badge>
+                    ) : (
+                      <span>{action}</span>
+                    )}
+                  </>
+                }
+                meta={
+                  <>
+                    <span>{when(entry.at / 1000)}</span>
+                    <span>Operator {entry.operatorId}</span>
+                  </>
+                }
+                open={<a href={serverHref(entry.guildId)}>{null}</a>}
+              />
+            );
+          })}
+        </RowList>
+      ) : (
+        <Empty
+          action={<Button onClick={() => setSearch("")}>Clear search</Button>}
+        >
+          No matches in the latest {counted(audit.length, "action")}.
+        </Empty>
+      )}
+    </>
+  );
+}
+
 function AuditList() {
   const query = useQuery(auditQuery());
   return (
     <>
       <PageHeading title="Audit" />
-      <QueryContent query={query} accessAction={accessAction(query.error)}>
-        {({ audit }) =>
-          audit.length === 0 ? (
-            <Empty>No actions yet.</Empty>
-          ) : (
-            <RowList label="Audit" cells={{ last: true }}>
-              {audit.map((entry) => (
-                <ListRow
-                  key={entry.id}
-                  className="list-row--wrap"
-                  name={
-                    <>
-                      {entry.name ?? entry.guildId} ·{" "}
-                      <span>{ACTIONS[entry.action] ?? "Unknown action"}</span>
-                    </>
-                  }
-                  meta={`${when(entry.at / 1000)} · Operator ${entry.operatorId}`}
-                  open={<a href={serverHref(entry.guildId)}>{null}</a>}
-                />
-              ))}
-            </RowList>
-          )
-        }
-      </QueryContent>
+      <PrivateRead query={query}>
+        {({ audit }) => <AuditRows audit={audit} />}
+      </PrivateRead>
     </>
   );
 }
@@ -491,8 +817,17 @@ export function PlatformApp() {
   const detail = /^\/platform\/servers\/(\d{17,20})$/.exec(path)?.[1];
   const audit = path === "/platform/audit";
   const { pending: leaving, signOut } = useSignOut();
+  const client = useQueryClient();
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) void client.resetQueries({ queryKey: ["platform"] });
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, [client]);
   return (
     <div className="office platform">
+      <link rel="stylesheet" href={styles} precedence="office-platform" />
       <a className="skip-link" href="#main">
         Skip to content
       </a>

@@ -1,6 +1,11 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
+  .work-pane-tools {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+  }
   .grind-more {
     display: grid;
     gap: 8px;
@@ -336,51 +341,6 @@
 }
 
 @layer features {
-  .grind-preview > summary,
-  .grind-timing__start,
-  .grind-preview__facts > div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 12px;
-    justify-content: space-between;
-    align-items: center;
-    overflow-wrap: anywhere;
-  }
-  .grind-timing,
-  .grind-dates {
-    padding-inline: var(--space);
-    background: var(--surface);
-    border-radius: var(--radius-panel);
-    container-type: inline-size;
-  }
-  .grind-timing__start {
-    padding-block: 16px;
-    font-size: var(--text-lg);
-  }
-  .grind-timing__start .nr-seg {
-    --reading: min(3rem, 20cqi);
-  }
-  .grind-preview__facts > div {
-    border-block-start: 1px solid var(--line);
-    padding-block: 12px;
-    font-size: var(--text-sm);
-  }
-  .grind-preview__facts dt {
-    color: var(--muted);
-  }
-  .grind-preview__facts dd {
-    font-weight: var(--weight-strong);
-    margin-inline-start: auto;
-  }
-}
-
-@layer features {
-  .grind-tools:has(.grind-calendar) {
-    container: grind-directory / inline-size;
-  }
-  .grind-calendar,
-  .grind-calendar__rows,
-  .grind-calendar__detail,
   .grind-session,
   .grind-post {
     display: grid;
@@ -389,29 +349,6 @@
     grid-template-columns: minmax(0, 1fr);
     min-inline-size: 0;
     overflow-wrap: anywhere;
-  }
-  .grind-calendar {
-    align-items: start;
-  }
-  .grind-calendar .list-row:has([aria-current="true"]) {
-    background: var(--selected);
-    border-radius: var(--radius-control);
-  }
-  .grind-calendar .list-row:has([aria-current="true"]) .list-row__name {
-    color: var(--accent-ink);
-  }
-  .grind-calendar .list-rows:has(li + li) {
-    background: var(--surface);
-    border-radius: var(--radius-panel);
-  }
-  .grind-calendar .list-row__badge {
-    pointer-events: none;
-  }
-  @container list-rows (width <= 14rem) {
-    .grind-calendar .list-rows .list-row {
-      padding-inline: var(--space-sm);
-      row-gap: 6px;
-    }
   }
   .grind-section-line,
   .grind-post__actions,
@@ -446,22 +383,6 @@
   .grind-session__actions .button--quiet {
     background: var(--surface);
   }
-  .grind-calendar__detail {
-    scroll-margin-block-start: 12px;
-    border-radius: var(--radius-control);
-  }
-  @container grind-directory (width >= 52rem) {
-    .grind-calendar {
-      --sessions-inline: 1;
-    }
-    .grind-calendar[data-detail] {
-      grid-template-columns: minmax(0, 1.46fr) minmax(0, 1fr);
-      column-gap: clamp(24px, 3.6cqi, 48px);
-    }
-    .grind-calendar__detail .grind-section-line:first-child {
-      min-block-size: var(--control-height);
-    }
-  }
 }
 
 @layer features {
@@ -482,74 +403,6 @@
       flex: 0 1 auto;
     }
   }
-  .grind-stock.ring-inventory {
-    --ring-size: clamp(36px, 11vw, 48px);
-    padding-block: 6px;
-  }
-  .grind-stock.ring-inventory .list-rows > ul {
-    grid-template-columns: var(--ring-size) minmax(0, 1fr) var(--control-height);
-  }
-  .grind-stock.ring-inventory .list-row {
-    padding-block: 14px;
-  }
-  .grind-stock .list-row__lead img {
-    inline-size: var(--ring-size);
-    block-size: auto;
-  }
-  .grind-stock .list-row__text {
-    gap: 9px;
-  }
-  .grind-stock .list-row__open {
-    inline-size: 100%;
-  }
-  .grind-stock__name,
-  .grind-stock .stock-life {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .grind-stock__name {
-    font: var(--display-weight) 1.2rem / 1.2 var(--font-display);
-    font-stretch: var(--display-width);
-  }
-  .grind-stock .stock-life {
-    --life: var(--accent-ink);
-  }
-  .grind-stock .stock-life[data-state="low"] {
-    --life: var(--warning-on-ice);
-  }
-  .grind-stock .stock-life meter {
-    flex: 1 0 100%;
-    order: 1;
-  }
-  .grind-stock .stock-life meter::-webkit-meter-optimum-value {
-    background: var(--life);
-  }
-  .grind-stock .stock-life meter::-moz-meter-bar {
-    background: var(--life);
-  }
-  .grind-ring .hollow-value {
-    font: var(--display-weight) var(--text-xl) / 1.2 var(--font-display);
-    font-stretch: var(--display-width);
-  }
-  .grind-ring .hollow-value img {
-    width: 46px;
-    height: 46px;
-  }
-  @container list-rows (width >= 37rem) {
-    .grind-stock.ring-inventory .list-row__text {
-      grid-template-columns: minmax(0, 1fr) minmax(12rem, 52%);
-      gap: 24px;
-      align-items: center;
-    }
-  }
-  @container list-rows (width < 18rem) {
-    .grind-stock .list-rows > ul {
-      column-gap: 8px;
-    }
-  }
 }
 
 @layer features {
@@ -562,9 +415,6 @@
     gap: 24px;
     align-items: start;
   }
-  .grind-requests .filter-bar {
-    margin-block-end: 0;
-  }
   .grind-requests .list-row__meta {
     display: grid;
     gap: 4px;
@@ -575,9 +425,6 @@
   .grind-request-hollow {
     color: var(--ink);
     font-size: var(--text-md);
-  }
-  .grind-request-count {
-    font-size: var(--text-sm);
   }
   .grind-by-hollow .work-facts {
     padding: 4px var(--space);

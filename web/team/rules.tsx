@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   GAME_LEAGUE_DECIDES,
@@ -31,8 +32,9 @@ import type { rulesView } from "../../src/team/rules/api";
 import { searchRules } from "../../src/team/rules/search";
 import type { RuleView } from "../../src/team/rules/store";
 import { ApiError, get, workspaceKey } from "../client";
-import { QueryContent } from "../dashboard";
+import { QueryContent, QueryFailure } from "../dashboard";
 import {
+  Badge,
   Button,
   ConfirmDialog,
   Empty,
@@ -44,11 +46,11 @@ import {
   SelectField,
   toast,
 } from "../ui";
-import { useWrite } from "../use-write";
-import { useWorkspace } from "../workspace";
+import { scopedSearch, useWorkspace } from "../workspace";
 import { RuleLibrary, RuleLookup } from "./rule-library";
+import { useScheduleWrite } from "./schedule";
 
-type View = ReturnType<typeof rulesView> & { csrf: string };
+type View = ReturnType<typeof rulesView> & { csrf: string; guildId: string };
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : RULES_FAILED;
@@ -56,11 +58,13 @@ const message = (error: unknown) =>
 type Selection = { set: string; opening?: string; text: string; topic: string };
 
 export function RulesPage() {
-  const { guild } = useWorkspace();
-  return <RulesDirectory key={guild} guild={guild} />;
+  const { guild, manager, administrator } = useWorkspace();
+  if (!manager) return <Empty>Rules unavailable.</Empty>;
+  return <RulesDirectory key={`${guild}:${administrator}`} guild={guild} />;
 }
 
 function RulesDirectory({ guild }: { guild: string }) {
+  const { administrator } = useWorkspace();
   // Retain the lookup and copied rule across a revision's initial load.
   const [selection, setSelection] = useState<Selection>({
     set: "",
@@ -72,7 +76,7 @@ function RulesDirectory({ guild }: { guild: string }) {
   }, []);
   const { set } = selection;
   const query = useQuery({
-    queryKey: [...workspaceKey(guild), "team-rules", set],
+    queryKey: [...workspaceKey(guild), "team-rules", set, administrator],
     queryFn: ({ signal }) =>
       get<View>("/api/team/rules", {
         guild,
@@ -83,10 +87,33 @@ function RulesDirectory({ guild }: { guild: string }) {
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
   return (
-    <QueryContent query={query}>
-      {(data) => (
-        <Rules key={set} data={data} selection={selection} select={select} />
-      )}
+    <QueryContent
+      query={query}
+      accessAction={
+        set && query.error instanceof ApiError && query.error.status === 404 ? (
+          <Button onClick={() => select({ set: "", opening: undefined })}>
+            Current rules
+          </Button>
+        ) : undefined
+      }
+    >
+      {(data) => {
+        if (
+          data.guildId !== guild ||
+          (set && data.league?.id !== set) ||
+          (!administrator && data.canEdit) ||
+          (!data.canEdit && data.league?.state === "draft")
+        )
+          return (
+            <QueryFailure
+              error={new Error("Rules unavailable.")}
+              retry={() => void query.refetch()}
+            />
+          );
+        return (
+          <Rules key={set} data={data} selection={selection} select={select} />
+        );
+      }}
     </QueryContent>
   );
 }
@@ -101,7 +128,8 @@ function Rules({
   select: (update: Partial<Selection>) => void;
 }) {
   const { guild } = useWorkspace();
-  const write = useWrite(guild, data.csrf, "team");
+  const search = useSearch({ strict: false });
+  const write = useScheduleWrite(guild, data.csrf, "team-rules");
   const { set, text, topic, opening } = selection;
   const [editing, setEditing] = useState<RuleView | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -127,6 +155,8 @@ function Rules({
     if (rule) setEditing(rule);
   }, [opening, draft, data.entries, select, set]);
   const leagueSets = data.sets.filter((one) => one.authority === "league");
+  const chooseVersion =
+    leagueSets.length > 1 || (!data.league && leagueSets.length > 0);
   const send = (
     payload: object,
     done: string,
@@ -170,7 +200,7 @@ function Rules({
     );
   };
   return (
-    <>
+    <div className="office-rules">
       <PageHeading title={RULES_TITLE}>
         {published && (
           <Button
@@ -205,71 +235,100 @@ function Rules({
             )}
           </Notice>
         )}
-        <RuleLookup
-          search={text}
-          onSearch={(text) => select({ text })}
-          topics={data.topics}
-          topic={topic}
-          onTopic={(topic) => select({ topic })}
-          version={
-            leagueSets.length > 1 && (
-              <SelectField
-                label={RULES_VERSION}
-                value={set || data.league?.id || ""}
-                options={leagueSets.map((one) => ({
-                  value: one.id,
-                  label: rulesVersionLabel(
-                    one.title,
-                    one.revision_label,
-                    one.state === "draft",
-                  ),
-                }))}
-                disabled={write.isPending}
-                onValueChange={(set) => select({ set, opening: undefined })}
-              />
-            )
-          }
-        >
-          {data.groups.length === 0 ? (
-            <Empty>{RULES_NONE}</Empty>
-          ) : found.length === 0 ? (
-            <Empty
-              action={
-                <Button
-                  onClick={() => {
-                    select({ text: "", topic: "" });
-                  }}
+        {data.groups.length === 0 && !chooseVersion ? (
+          <Empty
+            action={
+              data.canEdit && (
+                <Link
+                  className="button"
+                  to="/settings/$section"
+                  params={{ section: "teams" }}
+                  search={scopedSearch(search, guild, { part: "rulebooks" })}
                 >
-                  {RULES_CLEAR}
-                </Button>
-              }
-            >
-              {RULES_NONE_FOUND}
-            </Empty>
-          ) : (
-            <RuleLibrary
-              groups={data.groups}
-              entries={found}
-              expanded={!!(text.trim() || topic)}
-              renderAction={(rule) =>
-                (draft || published) &&
-                rule.rule_set_id === data.league?.id && (
+                  Rulebooks
+                </Link>
+              )
+            }
+          >
+            {RULES_NONE}
+          </Empty>
+        ) : (
+          <RuleLookup
+            search={text}
+            onSearch={(text) => select({ text })}
+            topics={data.topics}
+            topic={topic}
+            onTopic={(topic) => select({ topic })}
+            version={
+              chooseVersion && (
+                <SelectField
+                  label={RULES_VERSION}
+                  empty="Choose a version"
+                  value={set || data.league?.id || ""}
+                  options={leagueSets.map((one) => ({
+                    value: one.id,
+                    label: rulesVersionLabel(
+                      one.title,
+                      one.revision_label,
+                      one.state === "draft",
+                    ),
+                  }))}
+                  disabled={write.isPending}
+                  onValueChange={(set) => select({ set, opening: undefined })}
+                />
+              )
+            }
+          >
+            {data.groups.length === 0 ? (
+              <Empty>{RULES_NONE}</Empty>
+            ) : found.length === 0 ? (
+              <Empty
+                action={
                   <Button
-                    aria-label={`${RULES_EDIT} ${rule.title}`}
-                    disabled={write.isPending}
                     onClick={() => {
-                      write.reset();
-                      if (draft) setEditing(rule);
-                      else startVersion(rule.key);
+                      select({ text: "", topic: "" });
                     }}
                   >
-                    {RULES_EDIT}
+                    {RULES_CLEAR}
                   </Button>
-                )
-              }
-            />
-          )}
-        </RuleLookup>
+                }
+              >
+                {RULES_NONE_FOUND}
+              </Empty>
+            ) : (
+              <RuleLibrary
+                groups={data.groups}
+                entries={found}
+                bookNote={(book) =>
+                  !chooseVersion &&
+                  data.league?.id === book.id && (
+                    <span className="rule-revision">
+                      {data.league.revision_label}
+                      {draft && <Badge>Draft</Badge>}
+                    </span>
+                  )
+                }
+                expanded={!!(text.trim() || topic)}
+                renderAction={(rule) =>
+                  (draft || published) &&
+                  rule.rule_set_id === data.league?.id && (
+                    <Button
+                      aria-label={`${RULES_EDIT} ${rule.title}`}
+                      disabled={write.isPending}
+                      onClick={() => {
+                        write.reset();
+                        if (draft) setEditing(rule);
+                        else startVersion(rule.key);
+                      }}
+                    >
+                      {RULES_EDIT}
+                    </Button>
+                  )
+                }
+              />
+            )}
+          </RuleLookup>
+        )}
       </div>
       {editing && draft?.id === editing.rule_set_id && (
         <Modal
@@ -279,18 +338,24 @@ function Rules({
           footer={
             <>
               {editing.edited &&
-                editing.seed_title !== null &&
-                editing.seed_body !== null && (
-                  <Button
-                    disabled={write.isPending}
-                    onClick={() => {
-                      write.reset();
-                      setRestoring(true);
-                    }}
-                  >
-                    {RULES_RESTORE}
-                  </Button>
-                )}
+              editing.seed_title !== null &&
+              editing.seed_body !== null ? (
+                <Button
+                  variant="quiet"
+                  className="is-danger"
+                  disabled={write.isPending}
+                  onClick={() => {
+                    write.reset();
+                    setRestoring(true);
+                  }}
+                >
+                  {RULES_RESTORE}
+                </Button>
+              ) : (
+                <Button onClick={finishEditing} disabled={write.isPending}>
+                  Cancel
+                </Button>
+              )}
               <Button
                 type="submit"
                 form="edit-rule"
@@ -349,7 +414,7 @@ function Rules({
                 defaultValue={editing.body}
               />
             </Field>
-            <div className="form-grid form-grid--top">
+            <div className="rule-citation">
               <Field
                 label={RULES_FIELD_CITATION}
                 error={fieldError("citation")}
@@ -380,7 +445,7 @@ function Rules({
                 type="checkbox"
                 defaultChecked={editing.league_decides === 1}
               />
-              {GAME_LEAGUE_DECIDES}
+              <span>{GAME_LEAGUE_DECIDES}</span>
             </label>
             {write.error &&
               !restoring &&
@@ -442,6 +507,6 @@ function Rules({
           <p>{publishing.title}</p>
         </ConfirmDialog>
       )}
-    </>
+    </div>
   );
 }

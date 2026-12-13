@@ -106,6 +106,10 @@ export function RequestList({ data }: { data: Dashboard }) {
     } catch {}
   }
   const List = shown.length > 1 ? Panel : "div";
+  const reset = () => {
+    setHollow("");
+    setQuery("");
+  };
   const counted = grind && groups.length > 1;
   const title = dismiss ? "Dismiss request?" : "Mark fulfilled?";
   return (
@@ -124,7 +128,7 @@ export function RequestList({ data }: { data: Dashboard }) {
         className={grind ? "grind-requests" : "stack"}
         data-groups={(grind && asked.length > 1) || undefined}
       >
-        <section className="stack" aria-label="Hollow requests">
+        <section className="stack hollow-requests" aria-label="Hollow requests">
           {(data.requests.length > 0 || query) && (
             <FilterBar
               search={{
@@ -159,8 +163,8 @@ export function RequestList({ data }: { data: Dashboard }) {
               }
             />
           )}
-          {grind && shown.length > 0 && (
-            <div className="grind-section-line grind-request-count">
+          {shown.length > 0 && (
+            <div className="spread request-count">
               <strong aria-live="polite">
                 {data.requests.length === 200 && !hollow && !term
                   ? `Latest ${plural(shown.length, "request")}`
@@ -169,6 +173,11 @@ export function RequestList({ data }: { data: Dashboard }) {
               {data.requests.length === 200 && (hollow || term) && (
                 <span>Of the latest {data.requests.length}</span>
               )}
+              {!grind && (term || hollow) && (
+                <Button variant="quiet" onClick={reset}>
+                  Clear filter
+                </Button>
+              )}
             </div>
           )}
           <List data-tour="requests-list">
@@ -176,14 +185,7 @@ export function RequestList({ data }: { data: Dashboard }) {
               <Empty
                 action={
                   Boolean(term || hollow) && (
-                    <Button
-                      onClick={() => {
-                        setHollow("");
-                        setQuery("");
-                      }}
-                    >
-                      Clear filter
-                    </Button>
+                    <Button onClick={reset}>Clear filter</Button>
                   )
                 }
               >
@@ -236,11 +238,11 @@ export function RequestList({ data }: { data: Dashboard }) {
                       }
                       action={
                         <Button
-                          variant="primary"
+                          variant="quiet"
                           aria-haspopup="dialog"
                           onClick={fulfill}
                         >
-                          Mark fulfilled
+                          Fulfill
                         </Button>
                       }
                       menu={
@@ -324,6 +326,9 @@ export function RequestList({ data }: { data: Dashboard }) {
                 )}
               </div>
               {selected.note && <p>{selected.note}</p>}
+              <span className="muted">
+                {when(selected.created_at / 1000, data.settings.timeZone)}
+              </span>
             </div>
           </ConfirmDialog>
         ))}

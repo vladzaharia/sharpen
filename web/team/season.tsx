@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { CalendarDays, ChevronLeft, ClipboardList, Trophy } from "lucide-react";
 import { useState } from "react";
 import {
   acceptMatches,
@@ -13,9 +14,9 @@ import {
   SHORT_FOR_PLAYOFFS,
 } from "../../src/copy";
 import type { SeasonView } from "../../src/team/season";
-import { Crest, JerseyDisc } from "../brand";
+import { Crest, FactsRow, JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
-import { QueryContent } from "../dashboard";
+import { QueryFailure } from "../dashboard";
 import { ListRow, PageActions, RowList } from "../list";
 import { RowMenuItem } from "../row-menu";
 import {
@@ -26,424 +27,593 @@ import {
   Field,
   Form,
   Modal,
-  Notice,
   PageHeading,
   Panel,
+  Pending,
   SelectField,
   StatusBadge,
   toast,
 } from "../ui";
-import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
-import { dayLabel, plural } from "./format";
+import { plural } from "./format";
+import { useScheduleWrite } from "./schedule";
+import { SeasonDecision, SeasonImpact } from "./season-decision";
+import { LeagueStyles, seasonDates } from "./season-list";
 
 type View = SeasonView & { timeZone: string; csrf: string; guildId: string };
-
-const message = (error: unknown) =>
-  error instanceof Error ? error.message : "Couldn’t do that. Try again.";
+type Dialog =
+  | "rename"
+  | "start"
+  | "removal"
+  | { type: string }
+  | {
+      teamId: string;
+      personId: string;
+      name: string;
+      team: string;
+      games: string;
+    };
 
 export function SeasonPage() {
-  const { guild } = useWorkspace();
+  const { guild, administrator, manager, enabledModules } = useWorkspace();
   const { seasonId } = useParams({ from: "/league/seasons/$seasonId" });
+  const search = useSearch({ strict: false });
+  const id = search.season ?? seasonId;
+  const allowed = manager && enabledModules.includes("team");
   const query = useQuery({
-    queryKey: [...workspaceKey(guild), "team-season", seasonId],
+    queryKey: [...workspaceKey(guild), "team-season", id, administrator],
+    enabled: allowed,
     queryFn: ({ signal }) =>
-      get<View>("/api/team/season", {
-        guild,
-        values: { id: seasonId },
-        signal,
-      }),
+      get<View>("/api/team/season", { guild, values: { id }, signal }),
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
+  const back = (
+    <Link
+      className="button"
+      to="/league"
+      search={scopedSearch(search, guild, { part: "seasons", q: search.q })}
+    >
+      All seasons
+    </Link>
+  );
+  if (!allowed) return <Empty>Season unavailable.</Empty>;
+  if (query.isPending) return <Pending page />;
+  if (query.isError)
+    return (
+      <QueryFailure
+        error={query.error}
+        retry={() => void query.refetch()}
+        action={
+          query.error instanceof ApiError && query.error.status < 500
+            ? back
+            : undefined
+        }
+      />
+    );
+  const data = query.data;
+  if (
+    data.guildId !== guild ||
+    data.id !== seasonId ||
+    (search.season && data.key !== id) ||
+    (!administrator && data.removal?.deletedAt != null)
+  )
+    return <Empty action={back}>Season unavailable.</Empty>;
   return (
-    <QueryContent query={query}>
-      {(data) => <Season key={data.key} data={data} />}
-    </QueryContent>
+    <Season
+      key={`${guild}:${data.key}:${administrator}:${data.version}`}
+      data={data}
+      onRefresh={() => void query.refetch()}
+    />
   );
 }
 
-/** "Jan 31": a date without its weekday. */
-function scheduleDates(first: number, last: number, zone: string) {
-  const start = dayLabel(first, zone).slice(4);
-  const end = dayLabel(last, zone).slice(4);
-  return start === end ? start : `${start} – ${end}`;
-}
-
-function Season({ data }: { data: View }) {
-  const { guild } = useWorkspace();
-  const write = useWrite(guild, data.csrf, "team");
-  const [confirming, setConfirming] = useState(false);
-  const [renaming, setRenaming] = useState(false);
-  const [typing, setTyping] = useState<string | null>(null);
-  const [exempting, setExempting] = useState<{
-    teamId: string;
-    personId: string;
-    name: string;
-  } | null>(null);
+function Season({ data, onRefresh }: { data: View; onRefresh: () => void }) {
+  const { guild, administrator } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const write = useScheduleWrite(guild, data.csrf, "team-season");
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const show = (next: Dialog | null) => {
+    write.reset();
+    setDialog(next);
+  };
+  const close = () => show(null);
+  const removal = administrator ? data.removal : undefined;
+  const deleted = removal?.deletedAt != null;
   const open = data.status === "not-started";
   const archived = data.status === "archived";
-  const rename = () => {
-    write.reset();
-    setRenaming(true);
-  };
-  const showStart = () => {
-    write.reset();
-    setConfirming(true);
-  };
   const suggestions = data.teams.filter((team) => team.suggestion).length;
   const send = (
     payload: object,
     done: string | ((saved: { started?: boolean }) => string),
-    after?: () => void,
-  ) =>
-    write.mutate(payload, {
-      onSuccess: (saved) => {
-        toast(typeof done === "string" ? done : done(saved));
-        after?.();
+  ) => {
+    if (write.isPending || deleted) return;
+    write.mutate(
+      { ...payload, season: data.key, version: data.version },
+      {
+        onSuccess: (saved) => {
+          toast(typeof done === "string" ? done : done(saved));
+          setDialog(null);
+        },
+        onError: (error) => {
+          if (!dialog) toast(error.message, "error");
+        },
       },
-      onError: (error) => {
-        if (!confirming && !renaming && !exempting && typing === null)
-          toast(message(error), "error");
-      },
-    });
+    );
+  };
   const before = data.previous?.name ?? null;
   const logoOf = (id: string) =>
     data.teams.find((team) => team.id === id)?.logo ?? null;
-  const listed = (data.playoff?.teams ?? []).flatMap((team) => {
-    const minimum = team.minimumGames;
-    return minimum === null
-      ? []
-      : team.players
-          .filter((player) => player.short || player.exempt !== null)
-          .map((player) => ({ ...player, team, minimum }));
-  });
-  const short = [
-    ...listed.filter((player) => player.exempt === null),
-    ...listed.filter((player) => player.exempt !== null),
-  ];
+  const short = (data.playoff?.teams ?? [])
+    .flatMap((team) => {
+      const minimum = team.minimumGames;
+      return minimum === null
+        ? []
+        : team.players
+            .filter((player) => player.short || player.exempt !== null)
+            .map((player) => ({ ...player, team, minimum }));
+    })
+    .sort((a, b) => Number(a.exempt !== null) - Number(b.exempt !== null));
+  const games = data.schedule.reduce((count, team) => count + team.games, 0);
+  const dates = seasonDates(data.firstGameAt, data.lastGameAt, data.timeZone);
+  const startDisabled = write.isPending || !data.start.games;
+  const primary = deleted ? (
+    <Button variant="primary" onClick={() => show("removal")}>
+      Restore season
+    </Button>
+  ) : open ? (
+    <Button
+      variant="primary"
+      disabled={startDisabled}
+      onClick={() => show("start")}
+    >
+      Start season
+    </Button>
+  ) : undefined;
+  const dialogProps = {
+    busy: write.isPending,
+    error: write.error,
+    onClose: close,
+  };
+  const choice = dialog && typeof dialog === "object" ? dialog : null;
   return (
-    <>
-      <PageHeading title={data.name}>
-        {!archived && (
-          <PageActions
-            primary={
-              open ? (
-                <Button
-                  variant="primary"
-                  disabled={write.isPending || data.start.games === 0}
-                  onClick={showStart}
-                >
-                  Start season
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  disabled={write.isPending}
-                  onClick={rename}
-                >
-                  Rename
-                </Button>
-              )
-            }
-          >
-            {open && (
-              <RowMenuItem disabled={write.isPending} onClick={rename}>
+    <div className="office-season">
+      <LeagueStyles />
+      <div className="season-heading">
+        <Link
+          className="button button--quiet"
+          to="/league"
+          search={scopedSearch(search, guild, { part: "seasons", q: search.q })}
+          aria-label="All seasons"
+        >
+          <ChevronLeft size={22} aria-hidden />
+        </Link>
+        <PageHeading title={data.name}>
+          <PageActions primary={primary}>
+            {!deleted && (
+              <RowMenuItem
+                disabled={write.isPending}
+                onClick={() => show("rename")}
+              >
                 Rename
               </RowMenuItem>
             )}
-          </PageActions>
-        )}
-      </PageHeading>
-      <div className="stack league-desk">
-        {archived && <Notice>This season is over.</Notice>}
-        <div className="league-columns">
-          <Panel
-            title="Teams"
-            actions={
-              open && suggestions > 0 ? (
-                <Button
-                  disabled={write.isPending}
-                  onClick={() =>
-                    send(
-                      { action: "season-link", season: data.id },
-                      `${plural(suggestions, "team")} linked.`,
-                    )
-                  }
-                >
-                  {acceptMatches(suggestions)}
-                </Button>
-              ) : undefined
-            }
-          >
-            {data.teams.length === 0 ? (
-              <Empty>No teams linked to this season.</Empty>
-            ) : (
-              <RowList
-                label="Teams"
-                cells={{ lead: true, badge: true, action: true, last: true }}
+            {removal && !deleted && (
+              <RowMenuItem
+                destructive
+                disabled={write.isPending}
+                onClick={() => show("removal")}
               >
-                {data.teams.map((team) => (
-                  <ListRow
-                    key={team.id}
-                    lead={
-                      <Crest
-                        team={{ name: team.name, logoUrl: team.logo }}
-                        size={32}
-                        decorative
-                      />
-                    }
-                    name={team.name}
-                    open={
-                      !team.missing ? (
+                Delete season
+              </RowMenuItem>
+            )}
+          </PageActions>
+        </PageHeading>
+      </div>
+      <div className="stack league-desk">
+        <FactsRow
+          leading={
+            deleted ? (
+              <Badge>Deleted</Badge>
+            ) : archived ? (
+              <Badge>Ended</Badge>
+            ) : undefined
+          }
+          items={[
+            { icon: Trophy, text: data.source ?? "" },
+            {
+              icon: CalendarDays,
+              text: data.schedule.length === 1 && !deleted ? "" : dates,
+            },
+            {
+              icon: ClipboardList,
+              text:
+                data.schedule.length > 1 && !deleted
+                  ? plural(games, "game")
+                  : "",
+            },
+          ]}
+        />
+        {deleted && removal ? (
+          <section className="season-record">
+            <SeasonImpact preview={removal} />
+            <p>
+              {removal.connected
+                ? plural(removal.connected, "current team link")
+                : "No current team links"}
+            </p>
+          </section>
+        ) : (
+          <>
+            <div className="league-columns">
+              <Panel
+                title="Teams"
+                className="season-teams"
+                actions={
+                  open && suggestions > 0 ? (
+                    <Button
+                      disabled={write.isPending}
+                      onClick={() =>
+                        send(
+                          { action: "season-link" },
+                          (saved) =>
+                            `${plural("linked" in saved ? Number(saved.linked) : suggestions, "team")} linked.`,
+                        )
+                      }
+                    >
+                      {acceptMatches(suggestions)}
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {!data.teams.length ? (
+                  <Empty
+                    action={
+                      open ? (
                         <Link
-                          to="/teams/$teamId"
-                          params={{ teamId: team.id }}
-                          search={scopedSearch({}, guild)}
-                        />
+                          className="button"
+                          to="/settings/$section"
+                          params={{ section: "teams" }}
+                          search={scopedSearch(search, guild, {
+                            part: "league",
+                          })}
+                        >
+                          Link a team
+                        </Link>
                       ) : undefined
                     }
-                    meta={
-                      team.current
-                        ? team.current === team.name
-                          ? null
-                          : team.current
-                        : team.suggestion
-                          ? `${team.suggestion} suggested`
-                          : team.previous
-                            ? before
-                              ? `${team.previous} in ${before}`
-                              : team.previous
-                            : null
-                    }
-                    badge={
-                      team.suggestion ? (
-                        <StatusBadge status="not-linked" />
-                      ) : team.missing ? (
-                        <StatusBadge status="not-in-season">
-                          Not in {data.name}
-                        </StatusBadge>
-                      ) : null
-                    }
-                    action={
-                      !team.suggestion && team.missing ? (
-                        <Link
-                          className="button button--secondary"
-                          to="/teams/$teamId"
-                          params={{ teamId: team.id }}
-                          search={scopedSearch({}, guild)}
-                        >
-                          Link
-                        </Link>
-                      ) : null
-                    }
-                  />
-                ))}
-              </RowList>
-            )}
-          </Panel>
-          <Panel
-            title="Schedule"
-            actions={
-              data.playoff || data.rules.options.length > 0 ? (
-                <div className="season-controls">
-                  {data.playoff && (
-                    <SelectField
-                      label={SEASON_TYPE}
-                      hideLabel
-                      empty={SEASON_TYPE}
-                      value={data.playoff.seasonType ?? ""}
-                      disabled={write.isPending || archived}
-                      options={SEASON_TYPES.map((type) => ({
-                        value: type.value,
-                        label: type.label,
-                      }))}
-                      onValueChange={(value) => {
-                        if (value === (data.playoff?.seasonType ?? "")) return;
-                        write.reset();
-                        if (data.schedule.length > 0) setTyping(value);
-                        else
-                          send(
-                            {
-                              action: "season-type",
-                              season: data.id,
-                              type: value,
-                            },
-                            "Season type saved.",
-                          );
-                      }}
-                    />
-                  )}
-                  {data.rules.options.length > 0 ? (
-                    <SelectField
-                      label="Rules"
-                      hideLabel
-                      empty="No rules"
-                      value={data.rules.value ?? ""}
-                      disabled={write.isPending || archived}
-                      options={data.rules.options.map((set) => ({
-                        value: set.id,
-                        label: set.name,
-                      }))}
-                      onValueChange={(value) =>
-                        send(
-                          {
-                            action: "season-rules",
-                            season: data.key,
-                            setId: value || null,
-                          },
-                          "Rules saved.",
+                  >
+                    No teams linked to this season.
+                  </Empty>
+                ) : (
+                  <RowList
+                    label="Teams"
+                    cells={{
+                      lead: true,
+                      badge: true,
+                      action: true,
+                      last: true,
+                    }}
+                  >
+                    {data.teams.map((team) => {
+                      const link = {
+                        to: "/teams/$teamId" as const,
+                        params: { teamId: team.id },
+                        search: scopedSearch(search, guild),
+                      };
+                      return (
+                        <ListRow
+                          key={team.id}
+                          className="list-row--wrap"
+                          lead={
+                            <Crest
+                              team={{ name: team.name, logoUrl: team.logo }}
+                              size={32}
+                              decorative
+                            />
+                          }
+                          name={team.name}
+                          open={
+                            !team.missing || archived ? (
+                              <Link {...link} />
+                            ) : undefined
+                          }
+                          meta={
+                            team.current
+                              ? team.current === team.name
+                                ? null
+                                : team.current
+                              : team.suggestion
+                                ? `${team.suggestion} suggested`
+                                : team.previous && before
+                                  ? `${team.previous} in ${before}`
+                                  : team.previous
+                          }
+                          badge={
+                            team.suggestion ? (
+                              <StatusBadge status="not-linked" />
+                            ) : team.missing ? (
+                              <StatusBadge status="not-in-season" />
+                            ) : null
+                          }
+                          action={
+                            team.missing && !archived ? (
+                              <Link
+                                className="button button--secondary"
+                                {...link}
+                              >
+                                Link
+                              </Link>
+                            ) : null
+                          }
+                        />
+                      );
+                    })}
+                  </RowList>
+                )}
+              </Panel>
+              <Panel title="Schedule" className="season-schedule">
+                {archived ? (
+                  <dl className="season-summary">
+                    {data.playoff?.seasonType && (
+                      <div>
+                        <dt>{SEASON_TYPE}</dt>
+                        <dd>
+                          {SEASON_TYPES.find(
+                            (item) => item.value === data.playoff?.seasonType,
+                          )?.label ?? "Not set"}
+                        </dd>
+                      </div>
+                    )}
+                    {data.rules.options.length > 0 && (
+                      <div>
+                        <dt>Rules</dt>
+                        <dd>
+                          {data.rules.options.find(
+                            (item) => item.id === data.rules.value,
+                          )?.name ?? "No rules"}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                ) : (
+                  (data.playoff || data.rules.options.length > 0) && (
+                    <div className="season-settings">
+                      {data.playoff && (
+                        <SelectField
+                          label={SEASON_TYPE}
+                          empty="Not set"
+                          value={data.playoff.seasonType ?? ""}
+                          disabled={write.isPending}
+                          options={SEASON_TYPES.map((type) => ({
+                            value: type.value,
+                            label: type.label,
+                          }))}
+                          onValueChange={(value) => {
+                            if (value === (data.playoff?.seasonType ?? ""))
+                              return;
+                            if (games) show({ type: value });
+                            else
+                              send(
+                                { action: "season-type", type: value },
+                                "Season type saved.",
+                              );
+                          }}
+                        />
+                      )}
+                      {data.rules.options.length > 0 && (
+                        <SelectField
+                          label="Rules"
+                          empty="No rules"
+                          value={data.rules.value ?? ""}
+                          disabled={write.isPending}
+                          options={data.rules.options.map((set) => ({
+                            value: set.id,
+                            label: set.name,
+                          }))}
+                          onValueChange={(value) =>
+                            send(
+                              { action: "season-rules", setId: value || null },
+                              "Rules saved.",
+                            )
+                          }
+                        />
+                      )}
+                    </div>
+                  )
+                )}
+                {!data.schedule.length ? (
+                  <Empty>No games yet.</Empty>
+                ) : (
+                  <RowList
+                    label="Schedule"
+                    cells={{ lead: data.schedule.length > 1, badge: true }}
+                  >
+                    {data.schedule.map((team) => (
+                      <ListRow
+                        key={team.teamId}
+                        className="list-row--wrap"
+                        lead={
+                          <Crest
+                            team={{
+                              name: team.name,
+                              logoUrl: logoOf(team.teamId),
+                            }}
+                            size={32}
+                            decorative
+                          />
+                        }
+                        name={
+                          data.schedule.length > 1
+                            ? team.name
+                            : plural(team.games, "game")
+                        }
+                        meta={[
+                          data.schedule.length > 1
+                            ? plural(team.games, "game")
+                            : null,
+                          seasonDates(team.first, team.last, data.timeZone),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        badge={
+                          team.overlaps > 0 ? (
+                            <Badge tone="warning">
+                              {plural(team.overlaps, "overlap")}
+                            </Badge>
+                          ) : null
+                        }
+                      />
+                    ))}
+                  </RowList>
+                )}
+              </Panel>
+            </div>
+            {short.length > 0 && (
+              <Panel title={SHORT_FOR_PLAYOFFS} className="season-playoffs">
+                <RowList
+                  label={SHORT_FOR_PLAYOFFS}
+                  cells={{ lead: true, badge: true, action: !archived }}
+                >
+                  {short.map((player) => (
+                    <ListRow
+                      key={`${player.team.teamId}:${player.personId}`}
+                      className="list-row--wrap"
+                      lead={<JerseyDisc number={player.number} size={32} />}
+                      name={player.name}
+                      meta={
+                        <>
+                          {data.playoff && data.playoff.teams.length > 1 && (
+                            <span>{player.team.name}</span>
+                          )}
+                          <span>
+                            {gamesOfMinimum(player.skaterGames, player.minimum)}
+                          </span>
+                        </>
+                      }
+                      badge={
+                        player.exempt !== null ? <Badge>{EXEMPT}</Badge> : null
+                      }
+                      action={
+                        player.exempt !== null ? (
+                          <Button
+                            disabled={write.isPending}
+                            onClick={() =>
+                              send(
+                                {
+                                  action: "season-unexempt",
+                                  teamId: player.team.teamId,
+                                  personId: player.personId,
+                                },
+                                `${player.name} is no longer exempt.`,
+                              )
+                            }
+                          >
+                            {REMOVE_EXEMPTION}
+                          </Button>
+                        ) : (
+                          <Button
+                            disabled={write.isPending}
+                            onClick={() =>
+                              show({
+                                teamId: player.team.teamId,
+                                personId: player.personId,
+                                name: player.name,
+                                team: player.team.name,
+                                games: gamesOfMinimum(
+                                  player.skaterGames,
+                                  player.minimum,
+                                ),
+                              })
+                            }
+                          >
+                            {MARK_EXEMPT}
+                          </Button>
                         )
                       }
                     />
-                  ) : null}
-                </div>
-              ) : undefined
-            }
-          >
-            {data.schedule.length === 0 ? (
-              <Empty>No games yet.</Empty>
-            ) : (
-              <RowList label="Schedule" cells={{ lead: true, badge: true }}>
-                {data.schedule.map((team) => (
-                  <ListRow
-                    key={team.teamId}
-                    lead={
-                      <Crest
-                        team={{ name: team.name, logoUrl: logoOf(team.teamId) }}
-                        size={32}
-                        decorative
-                      />
-                    }
-                    name={team.name}
-                    meta={`${plural(team.games, "game")} · ${scheduleDates(team.first, team.last, data.timeZone)}`}
-                    badge={
-                      team.overlaps > 0 ? (
-                        <Badge>{plural(team.overlaps, "overlap")}</Badge>
-                      ) : null
-                    }
-                  />
-                ))}
-              </RowList>
+                  ))}
+                </RowList>
+              </Panel>
             )}
-          </Panel>
-        </div>
-        {short.length > 0 && (
-          <Panel title={SHORT_FOR_PLAYOFFS}>
-            <RowList
-              label={SHORT_FOR_PLAYOFFS}
-              cells={{ lead: true, badge: true, action: true }}
-            >
-              {short.map((player) => (
-                <ListRow
-                  key={`${player.team.teamId}:${player.personId}`}
-                  lead={<JerseyDisc number={player.number} size={32} />}
-                  name={player.name}
-                  meta={`${
-                    data.playoff && data.playoff.teams.length > 1
-                      ? `${player.team.name} · `
-                      : ""
-                  }${gamesOfMinimum(player.skaterGames, player.minimum)}`}
-                  badge={
-                    player.exempt !== null ? <Badge>{EXEMPT}</Badge> : null
-                  }
-                  action={
-                    player.exempt !== null ? (
-                      <Button
-                        disabled={write.isPending || archived}
-                        onClick={() =>
-                          send(
-                            {
-                              action: "season-unexempt",
-                              season: data.id,
-                              teamId: player.team.teamId,
-                              personId: player.personId,
-                            },
-                            `${player.name} is no longer exempt.`,
-                          )
-                        }
-                      >
-                        {REMOVE_EXEMPTION}
-                      </Button>
-                    ) : (
-                      <Button
-                        disabled={write.isPending || archived}
-                        onClick={() => {
-                          write.reset();
-                          setExempting({
-                            teamId: player.team.teamId,
-                            personId: player.personId,
-                            name: player.name,
-                          });
-                        }}
-                      >
-                        {MARK_EXEMPT}
-                      </Button>
-                    )
-                  }
-                />
-              ))}
-            </RowList>
-          </Panel>
+          </>
         )}
       </div>
-      {typing !== null && !archived && (
+      {dialog === "removal" && removal && (
+        <SeasonDecision
+          key={removal.token}
+          data={data}
+          preview={removal}
+          onClose={close}
+          onRefresh={onRefresh}
+        />
+      )}
+      {choice && "type" in choice && !archived && !deleted && (
         <ConfirmDialog
+          {...dialogProps}
           title={
-            typing
-              ? `Change to ${SEASON_TYPES.find((type) => type.value === typing)?.label ?? ""}?`
+            choice.type
+              ? `Change to ${SEASON_TYPES.find((type) => type.value === choice.type)?.label ?? ""}?`
               : "Clear season type?"
           }
           confirm="Change"
-          busy={write.isPending}
-          error={write.error}
-          onClose={() => setTyping(null)}
           onConfirm={() =>
             send(
-              { action: "season-type", season: data.id, type: typing },
+              { action: "season-type", type: choice.type },
               "Season type saved.",
-              () => setTyping(null),
             )
           }
         >
           <p>{SEASON_TYPE_CHANGE}</p>
         </ConfirmDialog>
       )}
-      {exempting && !archived && (
+      {choice && "personId" in choice && !archived && !deleted && (
         <ConfirmDialog
-          title={`Mark ${exempting.name} exempt?`}
+          {...dialogProps}
+          title={`Mark ${choice.name} exempt?`}
           confirm={MARK_EXEMPT}
-          busy={write.isPending}
-          error={write.error}
-          onClose={() => setExempting(null)}
           onConfirm={() =>
             send(
               {
                 action: "season-exempt",
-                season: data.id,
-                teamId: exempting.teamId,
-                personId: exempting.personId,
+                teamId: choice.teamId,
+                personId: choice.personId,
               },
-              `${exempting.name} marked exempt.`,
-              () => setExempting(null),
+              `${choice.name} marked exempt.`,
             )
           }
-        />
+        >
+          <dl className="season-summary">
+            <div>
+              <dt>{data.name}</dt>
+              <dd>{choice.team}</dd>
+            </div>
+            <div>
+              <dt>{SHORT_FOR_PLAYOFFS}</dt>
+              <dd>{choice.games}</dd>
+            </div>
+          </dl>
+        </ConfirmDialog>
       )}
-      {renaming && !archived && (
+      {!deleted && dialog === "rename" && (
         <Modal
           title="Rename season"
-          onClose={() => setRenaming(false)}
+          onClose={close}
           busy={write.isPending}
           footer={
-            <Button
-              type="submit"
-              form="rename-season"
-              variant="primary"
-              disabled={write.isPending}
-            >
-              Save
-            </Button>
+            <>
+              <Button onClick={close} disabled={write.isPending}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="rename-season"
+                variant="primary"
+                disabled={write.isPending}
+              >
+                Save
+              </Button>
+            </>
           }
         >
           <Form
@@ -454,16 +624,12 @@ function Season({ data }: { data: View }) {
               const name = String(
                 new FormData(event.currentTarget).get("name") ?? "",
               ).trim();
-              send(
-                { action: "season-name", season: data.id, name },
-                "Season renamed.",
-                () => setRenaming(false),
-              );
+              send({ action: "season-name", name }, "Season renamed.");
             }}
           >
             <Field
-              label="Name"
-              error={write.error instanceof Error ? write.error.message : null}
+              label="Name for players and staff"
+              error={write.error?.message}
             >
               <input
                 name="name"
@@ -473,47 +639,51 @@ function Season({ data }: { data: View }) {
                 onChange={() => {
                   if (write.error) write.reset();
                 }}
-                defaultValue={data.name}
+                defaultValue={data.name.length <= 40 ? data.name : ""}
+                placeholder={data.name.length > 40 ? data.name : undefined}
               />
             </Field>
           </Form>
         </Modal>
       )}
-      {open && confirming && (
+      {!deleted && open && dialog === "start" && (
         <ConfirmDialog
+          {...dialogProps}
           title={`Start ${data.name}?`}
           confirm="Start season"
-          disabled={data.start.games === 0}
-          busy={write.isPending}
-          error={write.error}
-          onClose={() => setConfirming(false)}
+          disabled={startDisabled}
           onConfirm={() =>
-            send(
-              { action: "season-start", season: data.id },
-              (saved) =>
-                saved.started === false
-                  ? "Already started."
-                  : `${data.name} started.`,
-              () => setConfirming(false),
+            send({ action: "season-start" }, (saved) =>
+              saved.started === false
+                ? "Already started."
+                : `${data.name} started.`,
             )
           }
         >
-          <p>
-            {plural(data.start.games, "game")} ·{" "}
-            {plural(data.start.teams, "team")}
-          </p>
-          <p>
-            {plural(data.start.posts, "post")} in{" "}
-            {plural(data.start.channels, "channel")}
-          </p>
-          {data.start.previousLeft && (
-            <p>
-              {data.start.previousLeft.name}:{" "}
-              {plural(data.start.previousLeft.games, "game")} left
-            </p>
-          )}
+          <dl className="season-summary">
+            <div>
+              <dt>Schedule</dt>
+              <dd>
+                {plural(data.start.games, "game")} ·{" "}
+                {plural(data.start.teams, "team")}
+              </dd>
+            </div>
+            <div>
+              <dt>Discord</dt>
+              <dd>
+                {plural(data.start.posts, "post")} in{" "}
+                {plural(data.start.channels, "channel")}
+              </dd>
+            </div>
+            {data.start.previousLeft && (
+              <div>
+                <dt>{data.start.previousLeft.name}</dt>
+                <dd>{plural(data.start.previousLeft.games, "game")} left</dd>
+              </div>
+            )}
+          </dl>
         </ConfirmDialog>
       )}
-    </>
+    </div>
   );
 }
