@@ -7,4 +7,5 @@ export * from "./inputs.js";
 export * from "./navigation.js";
 export * from "./overlays.js";
 export * from "./selection.js";
+export * from "./structure.js";
 export * from "./typography.js";

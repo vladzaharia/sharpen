@@ -8,6 +8,7 @@ import { examples as inputs } from "./groups/inputs.ts";
 import { examples as navigation } from "./groups/navigation.ts";
 import { examples as overlays } from "./groups/overlays.ts";
 import { examples as selection } from "./groups/selection.ts";
+import { examples as structure } from "./groups/structure.ts";
 import { examples as typography } from "./groups/typography.ts";
 import { examples as setup } from "./setup.ts";
 
@@ -55,6 +56,7 @@ export const groups = [
   { key: "overlays", title: "Menus and panels", examples: overlays },
   { key: "display", title: "Layout and lists", examples: display },
   { key: "typography", title: "Typography", examples: typography },
+  { key: "structure", title: "Trees and boards", examples: structure },
   { key: "hockey", title: "Hockey", examples: hockey },
 ] as const;
 export const articles = [
