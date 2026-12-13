@@ -381,7 +381,11 @@ try {
           kept.init.set("check", {
             status: "done",
             slots: lone
-              ? { "core.managers": "missing", "team.alternates": "missing" }
+              ? {
+                  "core.managers": "missing",
+                  "team.alternates": "missing",
+                  "team.captains": "missing",
+                }
               : {
                   "sharpening.panel": "cant-post",
                   "team.captains": "cant-post",
@@ -401,6 +405,11 @@ try {
                   },
                 }),
           });
+      }
+      if (kept.discordRepaired && payload.action === "setup-init") {
+        const check = kept.init.get("check");
+        check.slots = { "sharpening.panel": "ok", "team.captains": "ok" };
+        check.destinations = {};
       }
       if (kept.clearFindings && payload.action === "setup-init")
         kept.init.set("check", { status: "done", slots: {} });
@@ -668,10 +677,10 @@ try {
       for (const label of [
         "Managers",
         "Alternates",
+        "Captains role",
         ...(lone
           ? []
           : [
-              "Captains role",
               "Captains channel · Unknown channel",
               "Service panel · #team-games",
             ]),
@@ -682,6 +691,27 @@ try {
         /\b(?:core|team|sharpening|removed)\.|\d{17,20}/,
       );
       await shot("7-initialised");
+      if (lone) {
+        // A legacy check stored both values in slots. Its second, role
+        // pass overwrote the Captains channel with the role result.
+        assert.equal(await checks.getByText(/Captains channel/).count(), 0);
+        assert.equal(await next("Recheck").count(), 0);
+      } else {
+        kept.discordRepaired = true;
+        await next("Recheck").click();
+        await checks
+          .getByText(/Can't post/)
+          .first()
+          .waitFor({ state: "hidden" });
+        await next("Recheck").waitFor({ state: "hidden" });
+        const repeated = kept.writes.at(-1);
+        assert.equal(repeated.action, "setup-init");
+        assert.equal(Object.hasOwn(repeated, "panel"), false);
+        assert.equal(Object.hasOwn(repeated, "panelChannelId"), false);
+        await checks.getByText("Captains role", { exact: true }).waitFor();
+        await shot("7-rechecked");
+        kept.discordRepaired = false;
+      }
       await next("Finish").click();
       const finish = page.getByRole("link", { name: "Open Home" });
       await finish.waitFor();
@@ -693,7 +723,7 @@ try {
       await layout("done");
       assert.equal(
         kept.writes.filter((item) => item.action === "setup-init").length,
-        lone ? 1 : landscape ? 3 : 2,
+        lone ? 1 : landscape ? 4 : 3,
       );
       assert.equal(kept.writes.at(-1).action, "setup-finish");
       // The lists are read with the first look at a load and never while polling.

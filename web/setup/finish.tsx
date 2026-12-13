@@ -265,7 +265,19 @@ export function Finish({
         )}
         {problems.length > 0 && (
           <section className="setup-section">
-            <h2>Needs attention</h2>
+            <header className="panel-heading">
+              <h2>Needs attention</h2>
+              {checked &&
+                !complete &&
+                problems.some((item) => item.health === "cant-post") && (
+                  <Button
+                    disabled={running}
+                    onClick={() => send({ action: "setup-init" })}
+                  >
+                    Recheck
+                  </Button>
+                )}
+            </header>
             <div className="setting-list">
               {problems.map(({ key, label, health, field, section }) => {
                 const content = (
