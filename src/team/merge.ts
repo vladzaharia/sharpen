@@ -1148,14 +1148,13 @@ export function applyMergeAction(
   payload: Record<string, unknown>,
 ): Record<string, unknown> {
   if (!who.access.manager) throw new InputError("Only a manager can do this.");
-  if (payload.action === "player-join")
-    return joinPlayers(
-      sql,
-      String(payload.keepId ?? ""),
-      String(payload.dropId ?? ""),
-      who.actorId,
-      now,
-    );
+  if (payload.action === "player-join") {
+    const keepId = String(payload.keepId ?? "");
+    const dropId = String(payload.dropId ?? "");
+    if (payload.expectedJoin !== undefined)
+      checkJoinReview(sql, keepId, dropId, payload.expectedJoin);
+    return joinPlayers(sql, keepId, dropId, who.actorId, now);
+  }
   const discordId = String(payload.discordId ?? "");
   if (!/^\d{17,20}$/.test(discordId))
     throw new InputError("Choose an account.");
@@ -1294,7 +1293,7 @@ export function joinPreview(sql: Sql, keepId: string, dropId: string) {
 }
 
 /** Every record a manager may join: tell-apart facts only (name, number, whether it has an account, games answered). */
-export function joinCandidates(sql: Sql) {
+export function joinCandidates(sql: Sql, pair?: [string, string]) {
   return sql
     .exec<{
       id: string;
@@ -1306,7 +1305,8 @@ export function joinCandidates(sql: Sql) {
       `SELECT p.id, p.name, p.number,
          EXISTS (SELECT 1 FROM profiles f WHERE f.person_id = p.id) AS account,
          ${exists(sql, "availability") ? "(SELECT COUNT(*) FROM availability a WHERE a.person_id = p.id)" : "0"} AS games
-       FROM people p WHERE p.merged_into IS NULL ORDER BY p.name, p.id`,
+       FROM people p WHERE p.merged_into IS NULL ${pair ? "AND p.id IN (?,?)" : ""} ORDER BY p.name, p.id`,
+      ...(pair ?? []),
     )
     .toArray()
     .map((row) => ({
@@ -1316,6 +1316,45 @@ export function joinCandidates(sql: Sql) {
       account: !!row.account,
       games: Number(row.games),
     }));
+}
+
+/** Recheck both identities and every consequence shown in an irreversible join.
+ * Only the presence of a phone number enters the preview. */
+function checkJoinReview(
+  sql: Sql,
+  keepId: string,
+  dropId: string,
+  expected: unknown,
+) {
+  const moved = joinPreview(sql, keepId, dropId);
+  const pair = joinCandidates(sql, [keepId, dropId]);
+  const same = (a: object | undefined, b: unknown) =>
+    !!a &&
+    !!b &&
+    typeof b === "object" &&
+    Object.entries(a).every(
+      ([key, value]) => (b as Record<string, unknown>)[key] === value,
+    );
+  const review = expected as {
+    keep?: unknown;
+    drop?: unknown;
+    moved?: unknown;
+  } | null;
+  if (
+    !same(moved, review?.moved) ||
+    !same(
+      pair.find((row) => row.personId === keepId),
+      review?.keep,
+    ) ||
+    !same(
+      pair.find((row) => row.personId === dropId),
+      review?.drop,
+    )
+  )
+    throw new InputError(
+      "These records changed. Review them again.",
+      "expectedJoin",
+    );
 }
 
 /**
