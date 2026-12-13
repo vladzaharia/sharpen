@@ -58,6 +58,7 @@ export function HomeFrame({
   title,
   counts,
   team,
+  teamLoading,
   today,
   back,
   children,
@@ -65,6 +66,7 @@ export function HomeFrame({
   title: string;
   counts?: Pick<TeamHome, "players" | "subs">;
   team?: Today["teams"][number];
+  teamLoading?: boolean;
   today?: Today;
   back?: GameBack;
   children: ReactNode;
@@ -75,7 +77,13 @@ export function HomeFrame({
       title={title}
       label={APP_NAMES.gameday}
       header={
-        <GameHeader team={team} counts={counts} today={today} back={back} />
+        <GameHeader
+          team={team}
+          teamLoading={teamLoading}
+          counts={counts}
+          today={today}
+          back={back}
+        />
       }
     >
       {children}
@@ -107,7 +115,12 @@ export function Home() {
   const home = useHome(guild, list.error ? undefined : team?.id, online);
   const today = home.data?.today ?? null;
   const frame = (children: ReactNode) => (
-    <HomeFrame title={APP_NAMES.gameday} team={team} today={list.data}>
+    <HomeFrame
+      title={APP_NAMES.gameday}
+      team={team}
+      teamLoading={list.isLoading}
+      today={list.data}
+    >
       <Page>{children}</Page>
     </HomeFrame>
   );

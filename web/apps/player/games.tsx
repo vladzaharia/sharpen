@@ -664,6 +664,7 @@ export function GamesPage() {
     <PlayerApp
       title="Games"
       team={selected}
+      teamLoading={games.isLoading && !known.current}
       actions={
         segment === "upcoming" &&
         known.current?.segment === segment &&

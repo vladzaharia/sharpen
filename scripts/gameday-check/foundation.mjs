@@ -219,6 +219,7 @@ export async function run(h, size) {
     await t.context.close();
   }
   {
+    const membership = Promise.withResolvers();
     const red = { id: "t2", name: "Red Team", logo: logo("#dc2626") };
     const t = await open(size, (s) => {
       s.teams = [{ id: "t1", name: "Blue Team", logo: logo("#2f6fed") }, red];
@@ -231,11 +232,34 @@ export async function run(h, size) {
         }),
       ];
     });
-    await t.page.goto(url());
+    await t.page.route(
+      (url) => url.pathname === "/api/gameday/today",
+      async (route) => {
+        await membership.promise;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    const apps = t.page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/apps",
+    );
+    await t.page.goto(url(), { waitUntil: "domcontentloaded" });
+    await apps;
+    const account = t.page.locator(".app-header .app-identity a");
+    await account.waitFor();
+    await t.page.evaluate(() => document.fonts.ready);
+    const box = await account.boundingBox();
+    assert.equal(
+      await t.page.locator(".header-team, .server-switch").count(),
+      0,
+      "No provisional club in the team selector",
+    );
+    membership.resolve();
     const choice = (name) =>
       t.page.getByRole("button", { name: `Team: ${name}` });
     await choice("Blue Team").waitFor();
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
+    assert.deepEqual(await account.boundingBox(), box);
     await noOverflow(t, "team switch");
     await shot(t, "team-blue");
     await choice("Blue Team").click();
