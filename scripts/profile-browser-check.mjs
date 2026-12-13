@@ -3658,6 +3658,37 @@ try {
       .getByText("2 overlaps", { exact: true })
       .waitFor();
     await screenshot("season-not-started");
+    await page
+      .getByRole("button", { name: "More actions", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    await page.getByRole("dialog", { name: "Rename season" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("dialog", { name: "Rename season" })
+      .waitFor({ state: "hidden" });
+    const seasonRules = page.getByRole("combobox", {
+      name: "Rules",
+      exact: true,
+    });
+    await seasonRules.click();
+    await page.getByRole("option", { name: "No rules", exact: true }).waitFor();
+    assert.equal(
+      await page.getByRole("option", { name: "No rules", exact: true }).count(),
+      1,
+    );
+    const chosenRules = await written(() =>
+      page
+        .getByRole("option", {
+          name: seasonState.rules.options[0].name,
+          exact: true,
+        })
+        .click(),
+    );
+    assert.deepEqual(
+      [chosenRules.action, chosenRules.season, chosenRules.setId],
+      ["season-rules", seasonState.key, seasonState.rules.options[0].id],
+    );
     const seasonLinked = await written(() =>
       page.getByRole("button", { name: "Accept 1 match" }).click(),
     );
