@@ -2271,7 +2271,13 @@ try {
         assert.equal(accepted.action, "team-suggestions-accept");
         assert.equal(accepted.items.length, 1);
         assert.equal(accepted.items[0].teamId, team2.id);
-        await page.getByRole("button", { name: "Roles of Ice Owls" }).click();
+        const teamAction = async (name) => {
+          await page
+            .getByRole("button", { name: "Actions for Ice Owls", exact: true })
+            .click();
+          await page.getByRole("menuitem", { name, exact: true }).click();
+        };
+        await teamAction("Edit roles");
         const rolesDialog = page.getByRole("dialog", {
           name: "Ice Owls roles",
           exact: true,
@@ -2285,7 +2291,7 @@ try {
         await rolesDialog.waitFor({ state: "hidden" });
         assert.equal(rolesSaved.action, "team-link-roles");
         assert.equal(rolesSaved.expected, "s1");
-        await page.getByRole("button", { name: "Channel of Ice Owls" }).click();
+        await teamAction("Edit channel");
         const channelDialog = page.getByRole("dialog", {
           name: "Ice Owls channel",
           exact: true,
@@ -2329,7 +2335,7 @@ try {
         // Logo tiles: only an upload and no league link.
         tilesOn = true;
         await page.reload();
-        await page.getByRole("button", { name: "Edit Ice Owls" }).click();
+        await teamAction("Edit team");
         const tileDialog = page.getByRole("dialog", {
           name: "Edit team",
           exact: true,
@@ -2350,10 +2356,32 @@ try {
           ].every((image) => image.complete),
         );
         await screenshot("team-logo-tiles-no-link");
+        const [replacement] = await Promise.all([
+          page.waitForEvent("filechooser"),
+          tileDialog.getByText("Replace", { exact: true }).click(),
+        ]);
+        await replacement.setFiles([]);
+        assert.equal(
+          await tileDialog.getByRole("radio", { name: "Uploaded" }).isChecked(),
+          true,
+        );
+        const [invalid] = await Promise.all([
+          page.waitForEvent("filechooser"),
+          tileDialog.getByText("Replace", { exact: true }).click(),
+        ]);
+        await invalid.setFiles({
+          name: "sample.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("not an image"),
+        });
+        await tileDialog
+          .getByRole("alert")
+          .filter({ hasText: "Choose a PNG" })
+          .waitFor();
         await page.keyboard.press("Escape");
         logoLeagueState = "fetch";
         await page.reload();
-        await page.getByRole("button", { name: "Edit Ice Owls" }).click();
+        await teamAction("Edit team");
         const draft = tileDialog.locator('input[name="name"]');
         await draft.fill("Draft name");
         await screenshot("team-logo-fetch");
@@ -2371,7 +2399,7 @@ try {
           upload: "b".repeat(64),
         };
         await page.reload();
-        await page.getByRole("button", { name: "Edit Ice Owls" }).click();
+        await teamAction("Edit team");
         await tileDialog.locator(".logo-tiles").waitFor();
         await page.waitForFunction(() =>
           [
@@ -2391,7 +2419,7 @@ try {
           await page.keyboard.press("Escape");
           logoLeagueState = state;
           await page.reload();
-          await page.getByRole("button", { name: "Edit Ice Owls" }).click();
+          await teamAction("Edit team");
           await tileDialog.locator(".logo-tiles").waitFor();
           assert.equal(
             await tileDialog.locator(".logo-tile .badge").count(),
@@ -2561,8 +2589,8 @@ try {
         unadded2 = [];
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page
-          .getByRole("link", { name: "Open", exact: true })
-          .first()
+          .getByRole("list", { name: "Teams", exact: true })
+          .getByRole("link", { name: team.name, exact: true })
           .click();
         await page
           .getByRole("heading", { name: "Ice Owls", exact: true })
