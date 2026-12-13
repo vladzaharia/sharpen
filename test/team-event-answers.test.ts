@@ -206,6 +206,27 @@ describe("event answers", () => {
     ]);
   });
 
+  it("cannot replay a reply and its old totals after cancellation clears it", async () => {
+    const id = await event();
+    const body = { action: "event-answer", eventId: id, answer: "in" };
+    const key = crypto.randomUUID();
+    expect(await act("player", body, key)).toHaveProperty(
+      "result.counts.in",
+      1,
+    );
+    await inServer((sql) => {
+      cancelEvent(
+        sql,
+        { personId: "captain", teamId: "t1", mayManage: true },
+        id,
+        1,
+        NOW,
+      );
+    });
+    expect(await act("player", body, key)).toEqual({ error: EVENT_CANCELLED });
+    expect(await answersOf(id)).toEqual([]);
+  });
+
   it("the player action refuses a stranger, a bad answer and a missing event", async () => {
     const id = await event();
     expect(
