@@ -45,7 +45,7 @@ export function ToHome({ team }: { team?: string }) {
       to="/apps/gameday"
       search={scopedSearch(search, guild, { team })}
     >
-      Back to Home
+      Back to Game day
     </Link>
   );
 }

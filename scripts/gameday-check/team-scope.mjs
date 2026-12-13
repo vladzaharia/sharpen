@@ -94,7 +94,7 @@ export async function run(h, size) {
     await page.goto(home("missing"));
     await page.getByText("Team not found.").waitFor();
     assert.deepEqual(reads, []);
-    await page.getByRole("link", { name: "Back to Home" }).click();
+    await page.getByRole("link", { name: "Back to Game day" }).click();
     await page.getByText("Wolves", { exact: true }).waitFor();
     await t.context.close();
   }
@@ -136,7 +136,7 @@ export async function run(h, size) {
     await page.goto(find("g2"));
     await page.getByText("Game not found.").waitFor();
     assert.ok(!seats.some(([, id]) => id === "g2"));
-    await page.getByRole("link", { name: "Back to Home" }).click();
+    await page.getByRole("link", { name: "Back to Game day" }).click();
     await page.waitForURL(home("t1"));
     await t.context.close();
   }
