@@ -3500,6 +3500,15 @@ export class Workshop extends DurableObject<Env> {
           throw new InputError(
             "The equipment pool changed. Reopen the profile.",
           );
+        // A retry of accepted work returned its original reply above. Only
+        // check the ring for new usage, never for a reversal of old usage.
+        if (
+          payload.ringGeneration !== undefined &&
+          payload.pairs !== 0 &&
+          this.stock().find((ring) => ring.id === payload.hollow)
+            ?.generation !== payload.ringGeneration
+        )
+          throw new InputError("This ring was replaced. Reopen the profile.");
         this.withEquipmentReply(key, () => {
           const cycles = Number(
             payload.cyclesPerBlade ?? this.settings().cyclesPerBlade,
@@ -3513,6 +3522,13 @@ export class Workshop extends DurableObject<Env> {
               );
             if (!config || !booking)
               throw new InputError("Reservation not found.");
+            if (
+              (payload.expectedBookedHollow !== undefined &&
+                payload.expectedBookedHollow !== booking.hollow_id) ||
+              (payload.expectedCompletedAt !== undefined &&
+                payload.expectedCompletedAt !== (booking.completed_at ?? null))
+            )
+              throw new InputError("This reservation changed. Reopen it.");
             this.reopenForCorrection(
               config,
               booking,
@@ -4314,7 +4330,11 @@ export class Workshop extends DurableObject<Env> {
       shared: members.length > 1 || Boolean(own && own !== this.equipmentId()),
     };
   }
-  async equipmentDescriptor(actor: Actor, guildId: string) {
+  async equipmentDescriptor(
+    actor: Actor,
+    guildId: string,
+    includeRings = false,
+  ) {
     this.operator(actor);
     await this.syncEquipment(guildId);
     return {
@@ -4322,6 +4342,15 @@ export class Workshop extends DurableObject<Env> {
       id: this.equipmentId(),
       guildId,
       cyclesPerBlade: this.settings().cyclesPerBlade,
+      // Only the current ring measurements belong on a work form. The
+      // booking catalog remains independent of the stock in this pool.
+      ...(includeRings && {
+        rings: this.stock().map((ring) => ({
+          id: ring.id,
+          generation: ring.generation,
+          remaining: Math.max(0, ring.cycle_capacity - ring.cycles_used),
+        })),
+      }),
       members: this.ctx.storage.kv.get<string[]>("equipment-members") ?? [
         guildId,
       ],
