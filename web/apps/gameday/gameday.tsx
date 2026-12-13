@@ -12,7 +12,6 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Navigate,
   useLocation,
   useNavigate,
   useParams,
@@ -115,9 +114,23 @@ export const gameTitle = (game: {
   return sides.filter(Boolean).join(" vs ") || "Game";
 };
 
-export function GameDay() {
+/** Snapshot a legacy entry once. A changing destination object would restart
+ * the replace on every router render, before the Calendar route can open. */
+function LegacyCalendar() {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const [destination] = useState(() =>
+    calendarLink(search, guild, search.team),
+  );
+  useEffect(() => {
+    void navigate({ ...destination, replace: true });
+  }, [destination, navigate]);
+  return <Pending page />;
+}
+
+export function GameDay() {
+  const { guild } = useWorkspace();
   const { gameId, view } = useParams({ strict: false }) as {
     gameId?: string;
     view?: string;
@@ -130,7 +143,7 @@ export function GameDay() {
       {gameId ? (
         <GameScreen key={`${guild}:${gameId}`} id={gameId} />
       ) : view === "games" ? (
-        <Navigate {...calendarLink(search, guild, search.team)} replace />
+        <LegacyCalendar />
       ) : view ? (
         <TeamView key={`${guild}:${view}`} view={view} />
       ) : (
