@@ -101,6 +101,7 @@ const MemberProfile = lazy(async () => ({
 }));
 type Scope = StaffGrants & {
   guild: string;
+  serverClock?: ProfileContext["serverClock"];
   enabledModules: ModuleId[];
   server?: Server;
   servers?: Server[];
@@ -807,6 +808,7 @@ function WorkspaceScope() {
   const gamedayOnly = !settingsOpen && !scheduler && own.data.gameday;
   const scope: Scope = {
     guild,
+    serverClock: own.data.serverClock,
     administrator,
     manager,
     operator,

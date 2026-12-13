@@ -8,7 +8,7 @@ import { cookieDomain, publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Profile, Team } from "../src/profiles";
 import type { Workshop } from "../src/workshop";
-import { type ServerClock, withServerClock } from "./server-clock";
+import { type ServerClock, workspaceClock } from "./server-clock";
 
 export type Hollow = (typeof HOLLOW_CATALOG)[number];
 export type Choice = { id: string; name: string };
@@ -489,11 +489,13 @@ export const profileQuery = (guild: string, id?: string) =>
   queryOptions({
     queryKey: [...workspaceKey(guild), "profile", id || "self"],
     queryFn: async ({ signal, client, queryKey }) => {
+      const sentAtMs = performance.now();
       const viewer = await get<ProfileContext>("/api/profile", {
         guild,
         values: { id },
         signal,
       });
+      let previousClock: ServerClock | undefined;
       if (!id) {
         const previous = client.getQueryData<ProfileContext>(queryKey);
         if (
@@ -507,9 +509,12 @@ export const profileQuery = (guild: string, id?: string) =>
               ? "grants"
               : "account",
           );
-        }
+        } else previousClock = previous?.serverClock;
       }
-      return withServerClock(viewer);
+      return {
+        ...viewer,
+        serverClock: workspaceClock(viewer.now, sentAtMs, previousClock),
+      };
     },
   });
 /** A manager or administrator's view of a person's phone number; `edit` is false for anyone else. */

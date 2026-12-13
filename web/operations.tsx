@@ -71,7 +71,7 @@ import {
 } from "./workspace";
 
 export function Overview() {
-  const { guild, operator } = useWorkspace();
+  const { guild, operator, serverClock } = useWorkspace();
   const search = useSearch({ strict: false });
   const settings = useQuery(settingsQuery(guild));
   const data = settings.data;
@@ -91,18 +91,14 @@ export function Overview() {
   const link = scopedSearch(search, guild);
   const zone = data?.settings.timeZone ?? DEFAULT_TIMEZONE;
   const now = useSessionClock(
-    [
-      // Keep the game countdown on the current minute, even on a screen left open.
-      ...(gamesAllowed && games.data?.games.length
-        ? [{ startsAt: (Math.floor(Date.now() / 60_000) + 1) * 60 }]
-        : []),
-      ...(work?.sessions.map((session) => ({
-        startsAt: session.startsAt,
-        endsAt: workEndsAt(session),
-        cancelled: session.cancelled,
-      })) ?? []),
-    ],
+    work?.sessions.map((session) => ({
+      startsAt: session.startsAt,
+      endsAt: workEndsAt(session),
+      cancelled: session.cancelled,
+    })) ?? [],
     zone,
+    serverClock,
+    Boolean(gamesAllowed && games.data?.games.length),
   );
   const next = work?.sessions
     .filter((session) => !session.cancelled && workEndsAt(session) > now)
@@ -424,6 +420,7 @@ function SessionState({ session, now }: { session: Session; now: number }) {
 }
 
 function SessionsContent({ data }: { data: Dashboard }) {
+  const { guild, operator, scheduler, serverClock } = useWorkspace();
   const search = useSearch({ strict: false });
   const [action, setAction] = useState<SessionAction>();
   const [term, setTerm] = useState("");
@@ -441,8 +438,8 @@ function SessionsContent({ data }: { data: Dashboard }) {
       cancelled: session.cancelled,
     })),
     data.settings.timeZone,
+    serverClock,
   );
-  const { guild, operator, scheduler } = useWorkspace();
   const privateSessions = operator && !data.schedulingOnly;
   const [receipt, setReceipt] = useState<{
     created: number;
