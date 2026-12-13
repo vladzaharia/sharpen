@@ -9,24 +9,25 @@ import {
   Modal,
   Stack,
 } from "@sharpen/ui";
+import { finish, opening, pass } from "@sharpen/ui/example-media";
 import { useState } from "react";
 
 const frames = [
   {
     name: "Opening",
-    file: "breakout",
+    src: opening,
     alt: "12 has the puck near the left goal.",
   },
   {
     name: "First pass",
-    file: "pass",
+    src: pass,
     alt: "8 receives the pass at center ice.",
   },
-  { name: "Finish", file: "finish", alt: "27 scores at the right goal." },
-].map(({ name, file, alt }) => ({
+  { name: "Finish", src: finish, alt: "27 scores at the right goal." },
+].map(({ name, src, alt }) => ({
   name,
   image: {
-    src: `/sharpen-ui-media/${file}.webp`,
+    src,
     alt,
     width: 960,
     height: 540,

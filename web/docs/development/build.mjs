@@ -138,7 +138,7 @@ async function client(options, ui, key) {
         import {previews} from "${previews}";
         hydrate({examples, previews});`,
     },
-    alias: { "@sharpen/ui": ui.directory },
+    alias: { ...options.alias, "@sharpen/ui": ui.directory },
     write: false,
     metafile: true,
     minify: true,
@@ -257,6 +257,8 @@ export async function buildDevelopment(ui) {
 
     const options = {
       absWorkingDir: here,
+      // Use the public files with normal caching and range requests here.
+      alias: { "@sharpen/ui/example-media": join(here, "example-media.ts") },
       bundle: true,
       target: "es2022",
       tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },

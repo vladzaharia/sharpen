@@ -178,6 +178,61 @@ async function checkHeaderClearance(page) {
   );
 }
 
+async function checkGuideRails(page, scripts) {
+  // The directory has enough links for both rails to scroll. Firefox tabs
+  // to the scroll container itself, so its whole outline needs to fit.
+  await page.goto(guide.href);
+  await checkLayout(page, scripts);
+  for (const [width, height, scale] of [
+    [1440, 900, 100],
+    [1440, 320, 100],
+    [2560, 900, 200],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate((scale) => {
+      document.documentElement.style.fontSize = `${scale}%`;
+      scrollTo({ top: 0, behavior: "instant" });
+    }, scale);
+    await page.locator(".top .add").press(tab);
+    await page.locator(".side:focus-within").waitFor();
+    for (const top of [0, 500]) {
+      const rails = await page.evaluate((top) => {
+        scrollTo({ top, behavior: "instant" });
+        const header = document.querySelector(".top").getBoundingClientRect();
+        return Array.from(document.querySelectorAll(".side, .toc"), (nav) => {
+          const box = nav.getBoundingClientRect();
+          return {
+            name: nav.getAttribute("aria-label"),
+            above: box.top - Math.max(0, header.bottom),
+            below: innerHeight - box.bottom,
+          };
+        });
+      }, top);
+      assert.equal(rails.length, 2);
+      for (const { name, above, below } of rails)
+        assert(
+          Math.min(above, below) >= 4,
+          `${width}×${height} at ${scale}%, scroll ${top}: ${name} has ${above}px above and ${below}px below`,
+        );
+    }
+    await page.locator(".top .add").focus();
+    await page.evaluate(() =>
+      scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+    );
+    await page.keyboard.press(tab);
+    await page.locator(".side:focus-within").waitFor();
+    if (scripts) await page.evaluate(() => new Promise(requestAnimationFrame));
+    const room = await page.evaluate(() => {
+      const header = document.querySelector(".top").getBoundingClientRect();
+      return (
+        document.activeElement.getBoundingClientRect().top -
+        Math.max(0, header.bottom)
+      );
+    });
+    assert(room >= 4, `Footer left ${room}px for navigation focus`);
+  }
+}
+
 async function checkFields(page) {
   const invalid = await page
     .locator("#ui-examples label")
@@ -259,10 +314,14 @@ async function checkDirectory(page) {
     ["speed dial", ["FloatingActions"]],
     ["file picker", ["FileInput"]],
     ["bar chart", ["Chart"]],
+    ["Team colors", ["palette"]],
+    ["TeamColor.tsx", ["palette"]],
   ]) {
     await input.fill(term);
     assert.deepEqual(await links.allTextContents(), expected, term);
   }
+  await input.fill("Game reply");
+  assert((await links.allTextContents()).includes("AnswerControl"));
   await input.fill("shot clock");
   await input.press("Enter");
   await focused(page, input);
@@ -292,6 +351,15 @@ async function checkDirectory(page) {
   await button(page, "Copy package.json").waitFor();
 }
 
+// The inline bookmark redirect can interrupt the first navigation in
+// Firefox. Observe the destination before asking the browser to navigate.
+async function followOldBookmark(page, source, destination) {
+  await Promise.all([
+    page.waitForURL(destination),
+    page.evaluate((href) => location.assign(href), source),
+  ]);
+}
+
 async function checkSourceLinks(page, scripts) {
   const first = page.locator("details.kit-source").first();
   await first.locator("summary").click();
@@ -301,36 +369,21 @@ async function checkSourceLinks(page, scripts) {
   await page.getByRole("link", { name: "GameReply.tsx", exact: true }).click();
   await page.waitForURL(url(`${articlePath("hockey")}#source-game-reply`).href);
   await page.locator("#source-game-reply").waitFor();
-  // The directory resolves legacy fragments before its load event. Wait
-  // for that response to commit, then check the actual destination below.
-  await page.goto(`${guide.href}#SelectField`, { waitUntil: "commit" });
-  if (!scripts) await page.locator(".kit-directory #SelectField").click();
-  await page.waitForURL(url(`${articlePath("inputs")}#SelectField`).href);
-  await page.locator("#SelectField").waitFor();
+  const source = `${guide.href}#SelectField`;
+  const destination = url(`${articlePath("inputs")}#SelectField`).href;
+  if (scripts) await followOldBookmark(page, source, destination);
+  else {
+    await page.goto(source);
+    await page.locator(".kit-directory #SelectField").click();
+    await page.waitForURL(destination);
+  }
+  await page.locator("#SelectField:target").waitFor();
 }
 // Let the reader reach the static article before React can measure its grids.
 async function checkBookmark(page) {
   const bundle = /\/assets\/sharpen-ui-[a-f0-9]+\.js$/;
-  const held = Promise.withResolvers();
-  await page.route(bundle, async (route) => {
-    await held.promise;
-    await route.fallback();
-  });
   const heading = page.locator("#sharpen-queue");
-  try {
-    await page.goto(url(`${articlePath("structure")}#sharpen-queue`).href, {
-      waitUntil: "commit",
-    });
-    await heading.evaluate((node) => {
-      document.documentElement.style.overflowAnchor = "none";
-      node.scrollIntoView();
-    });
-  } finally {
-    held.resolve();
-  }
-  await page.waitForLoadState("load");
-  await page.unroute(bundle);
-  await page.locator("#ui-examples fieldset:enabled").first().waitFor();
+  const grid = page.locator("#bench-picks + nav + fieldset");
   const visible = () =>
     heading.evaluate(async (node) => {
       await document.fonts.ready;
@@ -343,19 +396,56 @@ async function checkBookmark(page) {
       const { top } = node.getBoundingClientRect();
       return top >= edge && top < innerHeight;
     });
-  assert(await visible(), "The grid above the bookmark changed height");
-  // A second reflow can arrive independently of hydration, as with web fonts.
-  const grid = page.locator("#bench-picks + nav + fieldset");
-  await grid.evaluate((node) => {
-    node.hidden = true;
-  });
-  assert(await visible(), "The bookmark moved behind the header");
-  await page.keyboard.press("Home");
-  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-  await grid.evaluate((node) => {
-    node.hidden = false;
-  });
-  assert(!(await visible()), "Resizing pulled the reader back to the bookmark");
+  for (const late of [false, true]) {
+    const held = Promise.withResolvers();
+    await page.route(bundle, async (route) => {
+      await held.promise;
+      await route.fallback();
+    });
+    try {
+      if (late) await page.reload({ waitUntil: "commit" });
+      else
+        await page.goto(url(`${articlePath("structure")}#sharpen-queue`).href, {
+          waitUntil: "commit",
+        });
+      await heading.evaluate((node, late) => {
+        document.documentElement.style.overflowAnchor = "none";
+        node.scrollIntoView();
+        // WebKit can fire pageshow with the heading above the viewport and
+        // finish its native fragment scroll only after hydration.
+        if (late)
+          addEventListener(
+            "pageshow",
+            () => scrollBy({ top: innerHeight, behavior: "instant" }),
+            { once: true },
+          );
+      }, late);
+    } finally {
+      held.resolve();
+    }
+    await page.waitForLoadState("load");
+    await page.unroute(bundle);
+    await page.locator("#ui-examples fieldset:enabled").first().waitFor();
+    if (late)
+      await heading.evaluate((node) =>
+        node.scrollIntoView({ behavior: "instant" }),
+      );
+    assert(await visible(), "The grid above the bookmark changed height");
+    // A second reflow can arrive independently of hydration, as with web fonts.
+    await grid.evaluate((node) => {
+      node.hidden = true;
+    });
+    assert(await visible(), "The bookmark moved behind the header");
+    if (!late) await page.keyboard.press("Home");
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await grid.evaluate((node) => {
+      node.hidden = false;
+    });
+    assert(
+      !(await visible()),
+      "Resizing pulled the reader back to the bookmark",
+    );
+  }
 }
 
 const browser = await engine.launch();
@@ -489,10 +579,9 @@ try {
         .waitFor({ state: "attached" });
       // Old bookmarks should resolve before the directory hydrates. Keep
       // the query and do not interpret inherited object keys as routes.
-      await page.goto(`${guide.href}?view=api#source-game-reply`, {
-        waitUntil: "commit",
-      });
-      await page.waitForURL(
+      await followOldBookmark(
+        page,
+        `${guide.href}?view=api#source-game-reply`,
         url(`${articlePath("hockey")}?view=api#source-game-reply`).href,
       );
       await page.locator("#source-game-reply:target").waitFor();
@@ -524,6 +613,13 @@ try {
           `#${id}`,
         );
       }
+      assert.deepEqual(problems, []);
+    }
+    if (
+      (!scripts || width === 1440) &&
+      selected.some(({ key }) => key === "setup")
+    ) {
+      await checkGuideRails(page, scripts);
       assert.deepEqual(problems, []);
     }
     await context.close();

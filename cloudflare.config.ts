@@ -31,6 +31,10 @@ export default defineConfig({
         "/apple-touch-icon-precomposed.png",
         "/robots.txt",
         "/sitemap.xml",
+        // Vite denies requests for modules imported by this config.
+        "/sharpen-ui-media/breakout.mp4",
+        "/sharpen-ui-media/breakout.webm",
+        "/sharpen-ui-media/cues.mp3",
       ],
     },
     exports: {

@@ -8,6 +8,11 @@ import {
   PreviewFrame,
   Stack,
 } from "@sharpen/ui";
+import {
+  rallyDesktop,
+  rallyLineup,
+  rallyPhone,
+} from "@sharpen/ui/example-media";
 import { ZoomIn } from "lucide-react";
 import { useState } from "react";
 
@@ -15,21 +20,21 @@ const screens = [
   {
     value: "phone",
     label: "Phone",
-    file: "captain-home-phone",
+    src: rallyPhone,
     title: "Game day",
     alt: "Next game and attendance on a phone",
   },
   {
     value: "browser",
     label: "Browser",
-    file: "captain-home-desktop",
+    src: rallyDesktop,
     title: "Game day",
     alt: "Next game and attendance on a wide screen",
   },
   {
     value: "window",
     label: "Window",
-    file: "captain-lineup-desktop",
+    src: rallyLineup,
     title: "Lineup",
     alt: "Rink positions beside the player list",
   },
@@ -42,7 +47,7 @@ export default function RallyPreview() {
   if (!screen) return null;
   const phone = screen.value === "phone";
   const image = {
-    src: `/docs/img/${screen.file}.webp`,
+    src: screen.src,
     alt: screen.alt,
     width: phone ? 780 : 2880,
     height: phone ? 1688 : 1800,

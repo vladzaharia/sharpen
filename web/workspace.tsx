@@ -3,6 +3,7 @@ import {
   Link,
   Outlet,
   useLocation,
+  useMatch,
   useNavigate,
   useRouterState,
   useSearch,
@@ -640,7 +641,14 @@ export function useActivityGuild() {
 function WorkspaceScope() {
   const { pathname, searchStr } = useLocation();
   const search = useSearch({ strict: false });
-  const self = pathname === "/profile" && !search.id;
+  // The URL can already point to /profile while the directory is still
+  // mounted. Read the route and its validated id from the same committed match.
+  const self =
+    useMatch({
+      from: "/profile",
+      shouldThrow: false,
+      select: (match) => !match.search.id,
+    }) ?? false;
   // Game Day and the Player app run bare, outside the dashboard.
   const gameday = /^\/apps\/(gameday|player)(\/|$)/.test(pathname);
   const scanner = isGrindPath(pathname) || /^\/s\//i.test(pathname) || gameday;

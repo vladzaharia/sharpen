@@ -227,10 +227,12 @@
         if (
           event.defaultPrevented ||
           active === previous ||
-          !active?.matches(".guide-main :focus-visible, .foot :focus-visible")
+          !active?.matches(":focus-visible")
         )
           return;
-        const target = active.closest("label, .ui-binary") || active;
+        const rail = active.closest(":is(.side,.toc):not([popover],:target)");
+        if (!rail && !active.closest(".guide-main, .foot")) return;
+        const target = rail || active.closest("label, .ui-binary") || active;
         const { top, bottom, height } = target.getBoundingClientRect();
         const style = getComputedStyle(target);
         const ring = Math.max(
@@ -243,6 +245,12 @@
             ? Math.max(0, header.getBoundingClientRect().bottom)
             : 0;
         if (top >= edge + ring && bottom <= innerHeight - ring) return;
+        // At the footer the grid stops the sticky rail, leaving its top
+        // behind the header. Reveal only the portion the header covers.
+        if (rail && top < edge + ring) {
+          scrollBy({ top: Math.floor(top - edge - ring), behavior: "instant" });
+          return;
+        }
         // Keep the reader's place on a picture taller than the reading area.
         const room = innerHeight - edge;
         const visible = Math.min(innerHeight, bottom) - Math.max(edge, top);

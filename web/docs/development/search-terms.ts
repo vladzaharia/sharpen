@@ -1,3 +1,5 @@
+import { articles, names } from "./catalog.ts";
+
 // Common names help readers find the equivalent control without duplicate exports.
 export const searchTerms = new Map<string, string>(
   Object.entries({
@@ -161,3 +163,16 @@ export const searchTerms = new Map<string, string>(
     useShortcut: "hotkey",
   } satisfies Partial<Record<keyof typeof import("@sharpen/ui"), string>>),
 );
+
+// Search example names and filenames within SharpenUI. In the general Guide,
+// "goalie" should find player tasks without surfacing VisuallyHidden.
+export const directoryTerms = new Map(searchTerms);
+for (const { examples } of articles) {
+  for (const example of examples) {
+    // Link to one primary control so Enter takes the reader straight to it.
+    const [name] = names(example);
+    if (!name) continue;
+    const terms = [searchTerms.get(name), example.title, example.file];
+    directoryTerms.set(name, terms.filter(Boolean).join(",").toLowerCase());
+  }
+}

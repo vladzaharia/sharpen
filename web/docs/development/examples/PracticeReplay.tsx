@@ -4,13 +4,20 @@ import {
   type PlaybackSource,
   Stack,
 } from "@sharpen/ui";
+import {
+  cues,
+  english,
+  opening,
+  videoMp4,
+  videoWebm,
+} from "@sharpen/ui/example-media";
 
 const clip: [PlaybackSource, PlaybackSource] = [
-  { src: "/sharpen-ui-media/breakout.mp4", type: "video/mp4" },
-  { src: "/sharpen-ui-media/breakout.webm", type: "video/webm" },
+  { src: videoMp4, type: "video/mp4" },
+  { src: videoWebm, type: "video/webm" },
 ];
 const captions: [CaptionTrack] = [
-  { src: "/sharpen-ui-media/breakout.vtt", language: "en", label: "English" },
+  { src: english, language: "en", label: "English" },
 ];
 const peaks = [
   0, 87, 77, 50, 32, 21, 13, 9, 6, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 87, 60, 39, 25,
@@ -26,7 +33,7 @@ export default function PracticeReplay() {
         kind="video"
         sources={clip}
         captions={captions}
-        poster="/sharpen-ui-media/breakout.webp"
+        poster={opening}
         transcript="Four rising tones mark the passes from 12 to 8 and on to 27, the shot and the goal."
       />
       <h3>Timing cues</h3>
@@ -34,7 +41,7 @@ export default function PracticeReplay() {
         label="Timing cues"
         kind="audio"
         peaks={peaks}
-        sources={[{ src: "/sharpen-ui-media/cues.mp3", type: "audio/mpeg" }]}
+        sources={[{ src: cues, type: "audio/mpeg" }]}
         transcript="Four short tones rise in pitch, about one second apart."
       />
     </Stack>
