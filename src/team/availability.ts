@@ -3,8 +3,9 @@ import { InputError } from "../errors";
 import { afterAnswer } from "./answer-effects";
 import { checkAnswerIn, suspendedAmong } from "./eligibility";
 import { onGameMerged } from "./league/game-merged";
+import { teamPlayerKinds } from "./positions";
 import type { Rank } from "./ranks";
-import { waitlistPlace } from "./waitlist";
+import { seatIn, waitlistPlace } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -337,6 +338,45 @@ export function heldAnswersFor(sql: Sql, gameId: string): AnswerRow[] {
       gameId,
     )
     .toArray();
+}
+
+/** The most recent goalie to withdraw after answering In, only while no goalie is In. */
+export function lastGoalieOut(sql: Sql, game: Pick<Game, "id" | "team_id">) {
+  const kinds = teamPlayerKinds(sql, game.team_id);
+  const goalies = sql
+    .exec<
+      Pick<AnswerRow, "person_id" | "status" | "guest" | "set_at"> & {
+        position: string | null;
+      }
+    >(
+      `SELECT a.person_id, a.status, a.guest, a.set_at, s.position
+         FROM availability a LEFT JOIN roster_slots s
+           ON s.game_id = a.game_id AND s.position = 'G'
+          AND ((a.status = 'in' AND s.person_id = a.person_id)
+            OR (a.status = 'out' AND s.person_id IS NULL AND s.vacated_by = a.person_id))
+        WHERE a.game_id = ? AND a.status IN ('in', 'out')
+        ORDER BY a.set_at DESC, s.position DESC`,
+      game.id,
+    )
+    .toArray()
+    .filter((row) => {
+      // Honor the player assigned to goal or the one who just vacated it.
+      if (row.position === "G") return true;
+      if (row.guest && row.status === "in")
+        return seatIn(sql, game, row.person_id, true) === "goalie";
+      return kinds.get(row.person_id) === "goalie";
+    });
+  if (!goalies.length || goalies.some((row) => row.status === "in")) return;
+  const previouslyIn = new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT DISTINCT person_id FROM availability_log WHERE game_id = ? AND status = 'in'",
+        game.id,
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
+  return goalies.find((row) => previouslyIn.has(row.person_id));
 }
 
 /** The answers as the card shows them: an In from a player suspended for the game counts Out, with no mark (18.7). */

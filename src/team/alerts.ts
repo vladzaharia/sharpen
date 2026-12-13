@@ -45,7 +45,7 @@ import type {
   MessageRows,
 } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
-import { answerCounts } from "./availability";
+import { answerCounts, lastGoalieOut } from "./availability";
 import {
   type CardGame,
   calledOffStatus,
@@ -83,7 +83,6 @@ import {
 } from "./manage-discord";
 import { placeLine } from "./place";
 import { noAccessTeams } from "./players-card";
-import { playerKind } from "./positions";
 import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
 import {
@@ -1438,28 +1437,7 @@ function goalieOut(
   game: CardGame,
   names: Map<string, { name: string; number: string }>,
 ): { name: string; number: string; at: number } | undefined {
-  const sql = core.storage.sql;
-  const answers = sql
-    .exec<{ person_id: string; status: string; set_at: number }>(
-      "SELECT person_id, status, set_at FROM availability WHERE game_id = ?",
-      game.id,
-    )
-    .toArray()
-    .filter((row) => playerKind(sql, row.person_id, game.team_id) === "goalie");
-  if (answers.some((row) => row.status === "in")) return undefined;
-  const dropped = answers
-    .filter(
-      (row) =>
-        row.status === "out" &&
-        sql
-          .exec(
-            "SELECT 1 FROM availability_log WHERE game_id = ? AND person_id = ? AND status = 'in' LIMIT 1",
-            game.id,
-            row.person_id,
-          )
-          .toArray().length,
-    )
-    .sort((a, b) => b.set_at - a.set_at)[0];
+  const dropped = lastGoalieOut(core.storage.sql, game);
   if (!dropped) return undefined;
   const person = names.get(dropped.person_id);
   return {

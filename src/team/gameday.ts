@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
-import { seated, shownAnswers } from "./availability";
+import { lastGoalieOut, seated, shownAnswers } from "./availability";
 import { recountGame, todayIn } from "./discipline";
 import { openWarningRows } from "./discipline-record";
 import {
@@ -1054,6 +1054,7 @@ export function gamedayTeams(
 
 type AlertViewRow = {
   id: string;
+  team_id: string;
   kind: string;
   game_id: string | null;
   detail: string;
@@ -1061,10 +1062,10 @@ type AlertViewRow = {
   claimed_at: number | null;
 };
 
-const OPEN_ALERTS = `SELECT a.id, a.kind, a.game_id, a.detail, a.claimed_by, a.claimed_at
+const OPEN_ALERTS = `SELECT a.id, a.kind, a.team_id, a.game_id, a.detail, a.claimed_by, a.claimed_at
   FROM ca_alerts a LEFT JOIN games g ON g.id = a.game_id
   WHERE a.resolved_at IS NULL AND
-    (a.kind NOT IN ('late-out', 'late-in') OR (g.status = 'scheduled' AND g.starts_at > ?1))`;
+    (a.kind NOT IN ('late-out', 'late-in', 'goalie-out') OR (g.status = 'scheduled' AND g.starts_at > ?1))`;
 
 /** Match the current answer, never a replacement in the old slot. Only detection may issue a new offer. */
 function openAlertViews(
@@ -1078,6 +1079,12 @@ function openAlertViews(
       key?: string;
       suggest?: { slot: string; personId: string; revision: number };
     };
+    if (
+      row.kind === "goalie-out" &&
+      (!row.game_id ||
+        !lastGoalieOut(sql, { id: row.game_id, team_id: row.team_id }))
+    )
+      return [];
     let late: LateChange | undefined;
     let suggest = null;
     if (row.kind === "late-out" || row.kind === "late-in") {

@@ -2,7 +2,12 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { alertRef, detectAlerts } from "../src/team/alerts";
-import { answer, answerOf, requestReconfirm } from "../src/team/availability";
+import {
+  answer,
+  answerOf,
+  lastGoalieOut,
+  requestReconfirm,
+} from "../src/team/availability";
 import { applyDisciplineAction } from "../src/team/discipline";
 import type { Who as GamesWho } from "../src/team/games";
 import { teamModule } from "../src/team/module";
@@ -814,6 +819,71 @@ describe("alerts", () => {
         expectedRevision: await rosterRevision(g),
       }),
     );
+
+  const openGoal = async () => {
+    await seed();
+    const g = await game();
+    const [goalie, center] = await players(g, G, C, W, W, D, D);
+    await build(g);
+    // Record an In in the answer history before this goalie withdraws.
+    await reply(g, goalie as string, "out");
+    await reply(g, goalie as string, "in");
+    await reply(g, center as string, "out");
+    await reply(g, center as string, "in");
+    await publish(g);
+    await reply(g, goalie as string, "out");
+    await detect();
+    const live = await bothReads(g);
+    expect(live).toMatchObject([{ kind: "below-min" }, { kind: "goalie-out" }]);
+    return { g, live, goalie, center: center as string };
+  };
+
+  it("honors a manual goalie assignment until that player withdraws", async () => {
+    const { g, live, center } = await openGoal();
+    await move(g, center, "G1");
+    expect(await bothReads(g)).toEqual([live[0]]);
+    await publish(g, "roster-update");
+    await detect();
+    expect(await bothReads(g)).toEqual([live[0]]);
+    await reply(g, center, "out");
+    expect(
+      (await snapshot(g)).roster?.slots.find((s) => s.slot === "G1"),
+    ).toMatchObject({ personId: null, vacatedBy: center });
+    await detect();
+    const reopened = await bothReads(g);
+    expect(reopened).toMatchObject([live[0], { kind: "goalie-out" }]);
+    expect(reopened[1]?.id).not.toBe(live[1]?.id);
+    expect(
+      await inServer(
+        (sql) => lastGoalieOut(sql, { id: g, team_id: "t1" })?.person_id,
+      ),
+    ).toBe(center);
+  });
+
+  it("keeps an open goal actionable but drops the goalie warning when a replacement is In before detection", async () => {
+    const { g, live, goalie } = await openGoal();
+    const claim = { action: "alert-claim", gameId: g, alertId: live[1]?.id };
+    expect((await result(op(skater, claim))).changed).toBe(true);
+    expect((await bothReads(g))[1]?.claimedBy).toBe("Skater");
+
+    const [sub] = await players(g, G);
+    await reply(g, sub as string, "out");
+    await reply(g, sub as string, "in");
+    expect(
+      (await snapshot(g)).roster?.slots.find((s) => s.slot === "G1"),
+    ).toMatchObject({ personId: null, vacatedBy: goalie });
+    expect(await bothReads(g)).toEqual([live[0]]);
+    const before = await revisionOf(g);
+    expect((await result(op(alt, claim))).conflict).toMatchObject({
+      current: { resolved: true, claimedBy: "Skater" },
+    });
+    expect(await revisionOf(g)).toBe(before);
+    await move(g, sub as string, "G1");
+    await publish(g, "roster-update", alt);
+    expect(await bothReads(g)).toEqual([live[0]]);
+    await detect();
+    expect(await bothReads(g)).toEqual([live[0]]);
+  });
 
   it("hides both placement alerts after a manual fill, keeping the minimum warning through restart and detection", async () => {
     await seed();
