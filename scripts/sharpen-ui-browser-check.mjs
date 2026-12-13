@@ -132,6 +132,38 @@ async function checkHeaderClearance(page) {
   );
 }
 
+async function checkTabClearance(page) {
+  const summary = page
+    .locator("details.kit-source summary")
+    .filter({ hasText: "for Forms" });
+  for (const [start, key] of [
+    ["Save player", "Tab"],
+    ["Edit note", "Shift+Tab"],
+  ]) {
+    await button(page, start).focus();
+    // Leave the next control partly below the viewport or behind the header.
+    await summary.evaluate((el, key) => {
+      const { top, bottom } = el.getBoundingClientRect();
+      const bar = document.querySelector("header.top").getBoundingClientRect();
+      scrollBy(
+        0,
+        key === "Tab"
+          ? bottom - innerHeight - 15
+          : top - Math.max(0, bar.bottom) + 15,
+      );
+    }, key);
+    await page.keyboard.press(key);
+    await focused(page, summary);
+    const room = await summary.evaluate(async (el) => {
+      await new Promise(requestAnimationFrame);
+      const { top, bottom } = el.getBoundingClientRect();
+      const bar = document.querySelector("header.top").getBoundingClientRect();
+      return Math.min(top - Math.max(0, bar.bottom), innerHeight - bottom);
+    });
+    assert(room >= 4, `${key} left ${room}px for the Forms focus ring`);
+  }
+}
+
 async function checkFields(page) {
   const invalid = await page
     .locator("#ui-examples label")
@@ -460,6 +492,7 @@ try {
           fullPage: true,
         });
       }
+      await checkTabClearance(page);
       await checkSource(page);
       await checkActions(page, reduced);
       await checkForms(page);
