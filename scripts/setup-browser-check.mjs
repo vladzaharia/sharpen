@@ -253,6 +253,16 @@ try {
         },
       }),
     );
+    const landscape = size === "phone" && !lone;
+    const rotate = async (short) => {
+      await page.setViewportSize(
+        short ? { width: 667, height: 375 } : { width, height },
+      );
+      await page.evaluate((short) => {
+        document.documentElement.style.fontSize = short ? "200%" : "";
+      }, short);
+    };
+    let refuseInit = landscape;
     let unavailable = !lone;
     const accessError =
       "We couldn’t check your Discord access. Try again in a moment.";
@@ -278,6 +288,13 @@ try {
       }
       const payload = route.request().postDataJSON();
       kept.writes.push(payload);
+      if (payload.action === "setup-init" && refuseInit) {
+        refuseInit = false;
+        return route.fulfill({
+          status: 400,
+          json: { error: "Couldn’t save that." },
+        });
+      }
       if (payload.action === "setup-step") {
         if (payload.module === "core" && payload.step === "modules")
           Object.assign(kept.on, payload.values);
@@ -449,12 +466,9 @@ try {
       await page.getByRole("dialog").waitFor({ state: "hidden" });
       await next("Continue").click();
       await step("Sharpening", "4-sharpening");
-      if (size === "phone" && !lone) {
+      if (landscape) {
         // At double text size, keep the first field clear of the dock on a short screen.
-        await page.setViewportSize({ width: 667, height: 375 });
-        await page.evaluate(() => {
-          document.documentElement.style.fontSize = "200%";
-        });
+        await rotate(true);
         await next("Back").click();
         await heading("Teams");
         await next("Continue").click();
@@ -471,10 +485,7 @@ try {
           rect.y >= header.y + header.height && rect.y + rect.height <= bar.y,
         );
         await shot("4-landscape");
-        await page.evaluate(() => {
-          document.documentElement.style.fontSize = "";
-        });
-        await page.setViewportSize({ width, height });
+        await rotate(false);
       }
       // The equipment step is always there; it lists the other servers only when there are some.
       await page.getByRole("combobox", { name: "Source" }).click();
@@ -506,6 +517,26 @@ try {
       await step("Ice times", "5-ice-times");
       await next("Continue").click();
       await step("Final steps", "6-finish");
+      if (landscape) {
+        await rotate(true);
+        await next("Set up").click();
+        const refusal = page.locator('.setup-panel [role="alert"]:focus');
+        await refusal.waitFor();
+        assert.equal(
+          await refusal.evaluate((node) => {
+            const { top, bottom, left, width } = node.getBoundingClientRect();
+            return (
+              window.scrollY > 0 &&
+              [top + 3, bottom - 3].every((y) =>
+                node.contains(document.elementFromPoint(left + width / 2, y)),
+              )
+            );
+          }),
+          true,
+        );
+        await page.screenshot({ path: `${output}/6-refused-landscape.png` });
+        await rotate(false);
+      }
       await next("Set up").click();
       if (!lone) {
         await page.getByText("Failed", { exact: true }).waitFor();
@@ -542,7 +573,7 @@ try {
       await layout("done");
       assert.equal(
         kept.writes.filter((item) => item.action === "setup-init").length,
-        lone ? 1 : 2,
+        lone ? 1 : landscape ? 3 : 2,
       );
       assert.equal(kept.writes.at(-1).action, "setup-finish");
       // The lists are read with the first look at a load and never while polling.
