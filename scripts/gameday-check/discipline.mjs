@@ -1,4 +1,12 @@
 import assert from "node:assert/strict";
+import { Temporal } from "@js-temporal/polyfill";
+
+const timeZone = "America/Los_Angeles";
+const appealDeadline = "2026-12-12";
+const midnight =
+  Temporal.PlainDate.from(appealDeadline)
+    .add({ days: 1 })
+    .toZonedDateTime(timeZone).epochMilliseconds / 1000;
 
 const match = (id, date, opponent, state = null, version = 0) => ({
   gameId: id,
@@ -17,7 +25,7 @@ const row = (id, personId, name, over = {}) => ({
   served: 1,
   remaining: 2,
   appealSentOn: null,
-  appealDeadline: "2026-12-12",
+  appealDeadline,
   version: 1,
   canAppeal: true,
   canMark: true,
@@ -72,6 +80,8 @@ export async function run(h, size) {
     assert.ok(style.width > 0, "the outline has width");
   };
   const serve = async (t, state) => {
+    // Keep the device at midnight while the server reports the last second of Dec 12.
+    await t.page.clock.setFixedTime(midnight * 1000);
     t.reads = 0;
     await t.page.route(`${origin}/api/gameday/discipline**`, (route) => {
       t.reads += 1;
@@ -89,7 +99,8 @@ export async function run(h, size) {
               open: state.open,
               csrf: "csrf",
               viewer: { discordId: "200000000000000001", personId: "p1" },
-              timeZone: "America/Los_Angeles",
+              timeZone,
+              now: state.now ?? midnight - 1,
             },
           });
     });
@@ -323,18 +334,15 @@ export async function run(h, size) {
     await t.context.close();
   }
 
-  // A deadline before today reads as passed, muted; the button stays with the server's say.
+  // At club midnight the same appeal is overdue. The server still allows recording it.
   {
-    const rows = fresh();
-    rows[0].appealDeadline = "2026-12-01";
     const t = await open(size);
-    await serve(t, { open: rows });
+    await serve(t, { open: fresh(), now: midnight });
     await t.page.goto(url("/team/discipline"));
-    await t.page.getByText("Appeal deadline passed Dec 1").waitFor();
+    await t.page.getByText("Appeal deadline passed Dec 12").waitFor();
     assert.equal(await t.page.getByText("Appeal by").count(), 0);
-    assert.equal(
-      await t.page.getByRole("button", { name: "Record appeal" }).count(),
-      1,
+    assert.ok(
+      await t.page.getByRole("button", { name: "Record appeal" }).isEnabled(),
     );
     await noOverflow(t, "appeal passed");
     await shot(t, "discipline-appeal-passed");
