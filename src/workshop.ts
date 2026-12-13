@@ -267,6 +267,7 @@ import {
   runPlayerAction,
   SHARPENING_ACTIONS,
 } from "./player/actions";
+import { gamesOf, playerTeams } from "./player/games";
 import { playerRead } from "./player/home";
 import {
   ownPlayerIdentity,
@@ -7483,7 +7484,11 @@ export class Workshop extends DurableObject<Env> {
   private tourAccess(
     actor: Actor,
     list: readonly TourDescriptor[],
-    { surface, team }: { surface?: unknown; team?: unknown },
+    {
+      surface,
+      team,
+      game,
+    }: { surface?: unknown; team?: unknown; game?: unknown },
   ) {
     const settings = this.settings();
     const modules = this.enabledModules();
@@ -7496,11 +7501,44 @@ export class Workshop extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     let rally = false;
     let scope: string | undefined;
-    if (surface === "player")
-      scope = JSON.stringify([
-        "player",
-        savedRegistration(sql, actor.id)?.person_id ?? null,
-      ]);
+    let gameScope: string | undefined;
+    if (surface === "player") {
+      const personId = savedRegistration(sql, actor.id)?.person_id;
+      scope = JSON.stringify(["player", personId ?? null]);
+      if (
+        personId &&
+        modules.has("team") &&
+        typeof game === "string" &&
+        list.some((tour) => tour.gameTeam)
+      ) {
+        // Apply the same roster and guest rules as the player's game view.
+        // An invitation is valid only during its current reply window.
+        const ctx = {
+          core: this.leagueCore(),
+          sql,
+          actorId: actor.id,
+          actorName: actor.name,
+          personId,
+          rank: this.teamGamesWho(actor).rank,
+          now: Math.floor(Date.now() / 1000),
+          zone: settings.timeZone,
+        };
+        const selected = gamesOf(
+          ctx,
+          { teams: playerTeams(ctx), includeSubAsks: true },
+          "games.id = ? AND games.status = 'scheduled' AND games.starts_at > ?",
+          game,
+          ctx.now,
+        )[0];
+        if (
+          selected &&
+          (!selected.guest ||
+            (selected.guest.state === "asked" &&
+              selected.guest.until > ctx.now))
+        )
+          gameScope = JSON.stringify(["player", personId, selected.team_id]);
+      }
+    }
     if (
       (surface === "gameday" || surface === undefined) &&
       modules.has("team")
@@ -7531,32 +7569,40 @@ export class Workshop extends DurableObject<Env> {
       }
     }
     const eligible = toursFor(list, { modules, ranks }).filter((tour) => {
+      if (tour.gameTeam && !gameScope) return false;
       if (tour.surface === "gameday" && !rally) return false;
       if (tour.surface === "sharpening" && !access.sharpener) return false;
       if (surface === undefined)
         return !tour.surface || (tour.surface === "gameday" && tour.overview);
       return (tour.surface ?? "dashboard") === surface;
     });
-    return { eligible, scope };
+    return { eligible, scope, gameScope };
   }
   /** The caller's progress on just the tours they can still open. */
   async tours(
     actor: Actor,
     list: readonly TourDescriptor[] = KNOWN_TOURS,
-    context: { surface?: string; team?: string } = {},
+    context: { surface?: string; team?: string; game?: string } = {},
   ) {
-    const { eligible, scope } = this.tourAccess(actor, list, context);
+    const { eligible, scope, gameScope } = this.tourAccess(
+      actor,
+      list,
+      context,
+    );
     return {
       progress: readTourProgress(
         this.ctx.storage.sql,
         actor.id,
         eligible,
-        scope,
+        (tour) => (tour.gameTeam ? gameScope : scope),
       ),
       available: eligible
         .filter((tour) => tour.id !== DEMO_TOUR.id)
         .map((tour) => tour.id),
       ...(scope && eligible.length ? { scope } : {}),
+      ...(gameScope && eligible.some((tour) => tour.gameTeam)
+        ? { gameScope }
+        : {}),
     };
   }
   /** A repeat changes nothing. Check the current grant inside the transaction before saving. */
@@ -7570,7 +7616,9 @@ export class Workshop extends DurableObject<Env> {
         result: this.ctx.storage.transactionSync(() => {
           const tour = tourById(payload.tour);
           if (!tour) throw new InputError("That tour isn’t available.");
-          const { eligible, scope } = this.tourAccess(actor, [tour], payload);
+          const access = this.tourAccess(actor, [tour], payload);
+          const { eligible } = access;
+          const scope = tour.gameTeam ? access.gameScope : access.scope;
           if (!eligible.length && tour.surface === "gameday")
             throw new InputError(`${CA_ONLY}.`);
           if (scope !== payload.scope || !eligible.length)

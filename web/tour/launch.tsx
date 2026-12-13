@@ -26,7 +26,7 @@ import {
   type TourStatus,
   toursFor,
 } from "../../src/core/tours";
-import { get, post, workspaceKey } from "../client";
+import { ApiError, get, post, workspaceKey } from "../client";
 import type { Search } from "../router";
 import { interrupted, shown } from "./anchors";
 import { TourBindings, TourContext, type TourPlan } from "./context";
@@ -37,11 +37,15 @@ type Tours = {
   available: string[];
   csrf: string;
   scope?: string;
+  gameScope?: string;
 };
+const scopeOf = (tour: TourDescriptor, data?: Tours) =>
+  tour.gameTeam ? data?.gameScope : data?.scope;
 type Running = {
   tour: TourDescriptor;
   at: number;
   subject?: string;
+  game?: string;
   team?: string;
   scope?: string;
 };
@@ -199,8 +203,15 @@ export function TourProvider({
   const registry = demo
     ? [DEMO_TOUR]
     : TOURS.filter((t) => t.surface === surface);
+  const game =
+    surface === "player"
+      ? (plans.strideAnswer?.game ?? running?.game)
+      : undefined;
   const local = toursFor(registry, { modules: new Set(enabledModules), ranks })
-    .map((tour) => planTour(tour, plans[tour.id], reach, scheduler))
+    .filter((tour) => !tour.gameTeam || !!game)
+    .map((tour) =>
+      planTour(tour, plans[tour.id], reach, scheduler, location.pathname),
+    )
     .filter((tour) => tour.steps.length);
   const current = local.flatMap((tour) =>
     tour.steps.filter((step) => matches(step, location)),
@@ -214,7 +225,8 @@ export function TourProvider({
     team,
     location.pathname,
   ]);
-  const key = [...workspaceKey(guild), "tours", viewer, product, team];
+  const prefix = [...workspaceKey(guild), "tours", viewer, product, team];
+  const key = [...prefix, game];
   const enabled =
     local.length > 0 &&
     (product !== "gameday" || !!team) &&
@@ -225,7 +237,7 @@ export function TourProvider({
       get<Tours>("/api/tours", {
         guild,
         signal,
-        values: { surface: product, team },
+        values: { surface: product, team, game },
       }),
     enabled,
     staleTime: 60_000,
@@ -248,7 +260,11 @@ export function TourProvider({
   });
   const data = query.isSuccess ? query.data : undefined;
   const jobs = data
-    ? local.filter((t) => demo || data.available.includes(t.id))
+    ? local.filter(
+        (t) =>
+          demo ||
+          (data.available.includes(t.id) && (!t.gameTeam || !!data.gameScope)),
+      )
     : [];
   const items = jobs.filter((tour) => canEnter(tour, location, visible));
   const due =
@@ -263,7 +279,7 @@ export function TourProvider({
         running.subject &&
         activePlan.subject !== running.subject) ||
       (!!data &&
-        (data.scope !== running.scope ||
+        (scopeOf(running.tour, data) !== running.scope ||
           !jobs.some((tour) => tour.id === running.tour.id))) ||
       query.isError);
 
@@ -287,7 +303,8 @@ export function TourProvider({
       at: Math.max(0, resume),
       team,
       subject: plans[tour.id]?.subject,
-      scope: data?.scope,
+      scope: scopeOf(tour, data),
+      game: tour.gameTeam ? game : undefined,
     });
   }
   function begin(tour: TourDescriptor, at: number) {
@@ -297,7 +314,8 @@ export function TourProvider({
       at,
       team,
       subject: plans[tour.id]?.subject,
-      scope: data?.scope,
+      scope: scopeOf(tour, data),
+      game: tour.gameTeam ? game : undefined,
     });
   }
 
@@ -312,7 +330,9 @@ export function TourProvider({
       query.isError ||
       !matches(first, location) ||
       (team && choice.team !== team) ||
-      (data && (choice.scope !== data.scope || (!job && plans[choice.tour.id])))
+      (data &&
+        (choice.scope !== scopeOf(choice.tour, data) ||
+          (!job && plans[choice.tour.id])))
     )
       return true;
     if (!job || !data) return false;
@@ -368,8 +388,8 @@ export function TourProvider({
     if (!data || step === undefined || step < 0) return;
     const progress = { status, step, version: tour.version };
     const remember = (incoming: TourProgress) =>
-      client.setQueryData<Tours>(key, (old) =>
-        old && old.scope === data.scope
+      client.setQueriesData<Tours>({ queryKey: prefix }, (old) =>
+        old && scopeOf(tour, old) === scopeOf(tour, data)
           ? {
               ...old,
               progress: {
@@ -386,15 +406,34 @@ export function TourProvider({
       ...progress,
       surface: product,
       team,
-      scope: data.scope,
+      game: tour.gameTeam ? game : undefined,
+      scope: scopeOf(tour, data),
     })
       .then((reply) => {
         if (reply?.progress) remember(reply.progress);
       })
-      .catch(() => {
-        // Keep the user's explicit choice in this session. Refresh the grant and
-        // token on the next intentional entry, without interrupting their task.
-        void client.invalidateQueries({ queryKey: key, refetchType: "none" });
+      .catch((error) => {
+        // A server refusal can follow a cancellation, a team change, or a
+        // revoked role. Retire that job in all views of the same scope. A
+        // transport failure keeps this session's explicit dismissal instead.
+        if (
+          error instanceof ApiError &&
+          [400, 401, 403, 404].includes(error.status)
+        ) {
+          client.setQueriesData<Tours>({ queryKey: prefix }, (old) => {
+            if (!old || scopeOf(tour, old) !== scopeOf(tour, data)) return old;
+            const { [tour.id]: _removed, ...progress } = old.progress;
+            return {
+              ...old,
+              progress,
+              available: old.available.filter((id) => id !== tour.id),
+            };
+          });
+        }
+        void client.invalidateQueries({
+          queryKey: prefix,
+          refetchType: "none",
+        });
       });
   }
 

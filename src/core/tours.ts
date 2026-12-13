@@ -80,6 +80,8 @@ export type TourDescriptor = {
   module: TourModule;
   /** The app the tour runs in, when it is not the dashboard. Its pages are that app's own. */
   surface?: "gameday" | "player" | "sharpening";
+  /** A personal game guide requires a visible game and keeps progress by team. */
+  gameTeam?: true;
   /** Continue to offer the original module overviews for replay. */
   overview?: boolean;
   /** What the offer calls the tour, when the module's name is not it. */

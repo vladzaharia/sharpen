@@ -21,9 +21,14 @@ export function readTourProgress(
   sql: Sql,
   discordId: string,
   available: readonly TourDescriptor[] = KNOWN_TOURS,
-  scope?: string,
+  scope?: string | ((tour: TourDescriptor) => string | undefined),
 ): Record<string, TourProgress> {
-  const ids = new Map(available.map(({ id }) => [storedId(id, scope), id]));
+  const ids = new Map(
+    available.map((tour) => [
+      storedId(tour.id, typeof scope === "function" ? scope(tour) : scope),
+      tour.id,
+    ]),
+  );
   return Object.fromEntries(
     sql
       .exec<{

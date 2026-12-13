@@ -27,6 +27,7 @@ import { GameExtras } from "./game-extras";
 import { useGameBack } from "./game-link";
 import { GameReply } from "./game-reply";
 import { gameReport, OpponentLines } from "./game-report";
+import { useGameTour } from "./game-tour";
 import { MatchContent, Matchup, PlayerPlace, useMatchup } from "./matchup";
 import {
   answerScope,
@@ -66,7 +67,7 @@ const rowsOf = (who: WhosIn, ...keys: string[]) =>
 
 /* My answer, note and running late */
 
-function MyBar({ data }: { data: PlayerGame }) {
+function MyBar({ data, full }: { data: PlayerGame; full: boolean }) {
   const row = data.game;
   const { value, busy, receipt, answer, runningLate, onTime, dialog } =
     useAnswerer(row, "inline");
@@ -86,7 +87,13 @@ function MyBar({ data }: { data: PlayerGame }) {
           open &&
           !started &&
           !row.reconfirm && (
-            <GameReply row={row} value={value} busy={busy} answer={answer} />
+            <GameReply
+              full={full}
+              row={row}
+              value={value}
+              busy={busy}
+              answer={answer}
+            />
           )
         }
       >
@@ -99,8 +106,8 @@ function MyBar({ data }: { data: PlayerGame }) {
           />
         )}
       </PlayerPlace>
-      {open && !started && <WaitlistLine row={row} />}
-      {open && !started && row.reconfirm && <Reconfirm row={row} />}
+      {open && !started && <WaitlistLine guide row={row} />}
+      {open && !started && row.reconfirm && <Reconfirm guide row={row} />}
       {open && !started ? <ClashLine row={row} /> : null}
       {row.mine?.note && <p className="pgame-line">{row.mine.note}</p>}
       {open && !started && receipt ? (
@@ -423,7 +430,11 @@ function Replies({
     data.lineup?.lines.some((line) => line.slots.some((row) => row.slot));
   return (
     <section className="pgame-replies">
-      <div className="pgame-head">
+      <div
+        className="pgame-head"
+        data-tour={team ? "player-game-replies" : undefined}
+        data-tour-control={team ? (names ? "button" : "h2") : undefined}
+      >
         <h2>Who's in</h2>
         {names && (
           <Button
@@ -594,6 +605,15 @@ function GameBody({
   const active = state === "scheduled" || state === "started";
   const who = data.whoIsIn;
   const team = !row.guest && !who.viewerIsSub && !data.ask;
+  const full = useGameTour({
+    row,
+    hero: data.hero,
+    me: me.data,
+    now,
+    ask: data.ask,
+    roster: team,
+    late: data.runningLate,
+  });
   const lineup =
     team &&
     data.lineup &&
@@ -674,7 +694,7 @@ function GameBody({
                 ) : row.guest ? (
                   <GuestGame row={row} />
                 ) : (
-                  team && <MyBar data={data} />
+                  team && <MyBar data={data} full={full} />
                 ))}
               {extras && <GameExtras read={data} hero={data.hero} now={now} />}
               {lineupFirst && published}

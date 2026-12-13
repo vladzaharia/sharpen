@@ -6,7 +6,7 @@ export const DIALOG =
 export const POPUP = '[role="listbox"], [role="menu"], [role="tree"]';
 
 export function target(name: string) {
-  return [
+  const marker = [
     ...document.querySelectorAll<HTMLElement>(
       `[data-tour="${CSS.escape(name)}"]`,
     ),
@@ -18,6 +18,15 @@ export function target(name: string) {
       node.getClientRects().length &&
       getComputedStyle(node).visibility !== "hidden",
   );
+  // Composite controls may name one precise part. Keep that choice in
+  // feature markup so the shared engine never guesses a list position.
+  const selector = marker?.dataset.tourControl;
+  if (!selector) return marker;
+  const control = marker.querySelector<HTMLElement>(selector);
+  return control?.getClientRects().length &&
+    !control.matches(":disabled, [aria-disabled=true]")
+    ? control
+    : undefined;
 }
 
 export const shown = (step: TourStep) =>

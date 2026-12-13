@@ -9,6 +9,7 @@ import {
   setTextScale,
   sharpeningPayload,
 } from "../player-checks/fixture.mjs";
+import { payload as gamePayload } from "../player-checks/game.mjs";
 import {
   button,
   checkCue,
@@ -51,7 +52,13 @@ export async function stride({
       },
     ],
   });
-  const state = await mockTours(page, origin, ["strideMessages"]);
+  const state = await mockTours(page, origin, [
+    "strideMessages",
+    "strideAnswer",
+    "strideIce",
+    "strideSlot",
+    "strideJoin",
+  ]);
   const shot = (id) =>
     page.screenshot({ path: `${output}/stride-${width}-${scale}-${id}.png` });
   try {
@@ -79,6 +86,14 @@ export async function stride({
     await button(page, "Tours").click();
     const picker = page.getByRole("dialog", { name: "Tours", exact: true });
     await picker.waitFor();
+    for (const label of [
+      "Set reminders",
+      "Reserve sharpening",
+      "Find public ice",
+    ])
+      assert.equal(await button(picker, label).count(), 1);
+    for (const label of ["Join your team", "Answer a game"])
+      assert.equal(await button(picker, label).count(), 0);
     await shot("picker");
     await page.goBack();
     await picker.waitFor({ state: "detached" });
@@ -105,6 +120,12 @@ export async function stride({
     await button(cue, "Next").click();
     await checkCue(page, "player-sub-requests", "4 of 4");
     await shot("subs");
+    if (width === 390) {
+      await page.setViewportSize({ width: 812, height: 375 });
+      await checkCue(page, "player-sub-requests", "4 of 4");
+      await page.setViewportSize({ width, height });
+      await checkCue(page, "player-sub-requests", "4 of 4");
+    }
     await button(cue, "Back").click();
     await checkCue(page, "player-reminders", "3 of 4");
     await button(cue, "Next").click();
@@ -186,9 +207,10 @@ export async function stride({
       await page.goto(playerUrl(origin, route) + (query ? `&${query}` : ""));
       await setTextScale(page, scale);
     };
-    const visit = { page, player, state, open, shot, width };
+    const visit = { page, player, state, open, shot, width, origin };
     await joinAndReserve(visit);
     await publicIce(visit);
+    await gameReply(visit);
     assert.deepEqual(errors, []);
     assert.deepEqual(player.actions, []);
   } catch (error) {
@@ -379,4 +401,125 @@ async function publicIce({ page, player, open, shot, width }) {
     assert.equal(await offer(page).count(), 0);
     player.empty = false;
   }
+}
+
+async function gameReply({ page, player, state, open, shot, width, origin }) {
+  player.scenario = "day";
+  player.meFields = { gameDay: false };
+  let game = gamePayload("day", PINNED_NOW);
+  function select(id, team) {
+    state.gameTeams.set(id, team);
+    game.game = { ...game.game, id, teamId: team };
+    game.hero = { ...game.hero, game: game.game };
+  }
+  await page.route(`${origin}/api/player/games/*`, (route) => {
+    assert.equal(route.request().method(), "GET");
+    assert.ok(route.request().url().includes(game.game.id));
+    return route.fulfill({ json: { csrf: "csrf", guildId, ...game } });
+  });
+  select("g-hero", "t1");
+  await open("", "strideAnswer");
+  await start(page, "Answer a game");
+  const cue = await checkCue(page, "player-game-time", "1 of 5");
+  const next = async (anchor, count) => {
+    await button(cue, "Next").click();
+    await checkCue(page, anchor, count);
+  };
+  await shot("game");
+  await next("player-answer", "2 of 5");
+  await shot("answer");
+  await next("player-late", "3 of 5");
+  await shot("late");
+  await next("player-game-details", "4 of 5");
+  await target(page, "player-game-details").click();
+  await checkCue(page, "player-game-replies", "5 of 5");
+  assert.equal(new URL(page.url()).pathname, "/apps/player/games/g-hero");
+  await shot("replies");
+  if (width === 390) {
+    await button(cue, "Back").click();
+    await checkCue(page, "player-game-details", "4 of 5");
+    assert.equal(new URL(page.url()).pathname, "/apps/player");
+    await target(page, "player-game-details").click();
+    await checkCue(page, "player-game-replies", "5 of 5");
+    assert.equal(new URL(page.url()).pathname, "/apps/player/games/g-hero");
+  }
+  await finish(page);
+  assert.equal(state.writes.at(-1).game, "g-hero");
+
+  if (width !== 390) return;
+  // A limited sub sees their own deadline and position without roster steps.
+  player.scenario = "quiet";
+  state.gameTeams.set("g-ask", "t2");
+  await open("", "strideAnswer");
+  await start(page, "Answer a game");
+  await checkCue(page, "player-game-time", "1 of 4");
+  await next("player-turn", "2 of 4");
+  await next("player-position", "3 of 4");
+  await shot("position");
+  await next("player-invite", "4 of 4");
+  await shot("invitation");
+  await finish(page);
+
+  // A directly selected game retains the calendar return context and its
+  // actual reply state. Never substitute the next game from Home.
+  for (const [view, second, third] of [
+    ["moved", "player-reconfirm"],
+    ["full", "player-full"],
+    ["waitlist", "player-answer", "player-waiting"],
+    ["sub", "player-deadline", "player-position"],
+  ]) {
+    game = gamePayload(view, PINNED_NOW);
+    if (view === "full") game.game.mine = null;
+    select(`g-${view}`, `team-${view}`);
+    const search =
+      "origin=schedule&day=2026-12-11&mode=all&view=agenda&types=team&teams=t1";
+    await open(`/games/g-${view}?${search}`, "strideAnswer");
+    await start(page, "Answer a game");
+    const count = third ? 4 : 3;
+    await checkCue(page, "player-game-time", `1 of ${count}`);
+    await next(second, `2 of ${count}`);
+    if (third) await next(third, `3 of ${count}`);
+    await shot(view);
+    await next(
+      view === "sub" ? "player-invite" : "player-game-replies",
+      `${count} of ${count}`,
+    );
+    await finish(page);
+    for (const [key, value] of new URLSearchParams(search))
+      assert.equal(new URL(page.url()).searchParams.get(key), value);
+    assert.equal(state.writes.at(-1).game, `g-${view}`);
+  }
+  // Real access can end between a start and a reply. The active guide
+  // must disappear as soon as a progress write is refused.
+  game = gamePayload("sub", PINNED_NOW);
+  select("g-revoked", "lost");
+  await open("/games/g-revoked", "strideAnswer");
+  const started = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url().includes("/api/tours") &&
+      response.request().postDataJSON().game === "g-revoked" &&
+      response.status() === 200,
+  );
+  await start(page, "Answer a game");
+  await started;
+  await checkCue(page, "player-game-time", "1 of 4");
+  state.refuse = true;
+  const denied = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url().includes("/api/tours") &&
+      response.status() === 403,
+  );
+  await button(cue, "Next").click();
+  await denied;
+  await cue.waitFor({ state: "detached" });
+  state.refuse = false;
+  const before = state.writes.length;
+  game = gamePayload("cancelled", PINNED_NOW);
+  select("g-cancelled", "cancelled");
+  await open("/games/g-cancelled", "strideAnswer");
+  await page.getByText("Cancelled", { exact: true }).first().waitFor();
+  assert.equal(await offer(page).count(), 0);
+  assert.equal(state.writes.length, before);
 }
