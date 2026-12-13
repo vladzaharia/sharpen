@@ -65,8 +65,8 @@ export type TourStep = {
   anchor: string;
   /** Used instead of `anchor` at phone widths, where the anchor is hidden (a sidebar link). */
   narrowAnchor?: string;
-  /** The anchor sits inside a Modal or Sheet; the card shows in that dialog. */
-  within?: "dialog";
+  /** A responsive pane can switch between inline and dialog without changing the task. */
+  within?: "dialog" | "pane";
   /** `point` shows the anchor; `do` waits for the person to use it. */
   kind: "point" | "do";
   /** Up to `TITLE_WORDS` words. */
