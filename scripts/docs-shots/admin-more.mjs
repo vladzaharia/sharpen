@@ -211,7 +211,8 @@ const screens = [
     act: async (p) => {
       await button(p, "Enter result").click();
       const sheet = dialog(p, "Enter result");
-      await sheet.locator("input[name=goalsFor]").fill("3");
+      // Wait for the dialog’s initial focus so it cannot return after blur.
+      await sheet.locator("input[name=goalsFor]:focus").fill("3");
       await sheet.locator("input[name=goalsAgainst]").fill("2");
       await sheet.locator("input[name=goalsAgainst]").blur();
       const ended = sheet.locator("select[name=decidedIn]");
