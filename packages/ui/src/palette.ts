@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 export function isColor(value: unknown): value is string {
   return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
 }
@@ -73,7 +75,7 @@ export function palette(primary: string) {
     contrast(primary, hover) < 1.09 && contrastingInk(other) === ink
       ? other
       : hover;
-  return {
+  const tokens = {
     "--primary": primary,
     "--primary-ink": ink,
     "--primary-edge": deep ? lift(primary, 3.65) : primary,
@@ -82,4 +84,6 @@ export function palette(primary: string) {
     "--selected": mix("#181b1e", accent, 0.11),
     "--selected-hover": mix("#181b1e", accent, 0.16),
   };
+  // React's CSSProperties does not declare CSS custom properties.
+  return tokens as typeof tokens & CSSProperties;
 }

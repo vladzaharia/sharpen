@@ -46,7 +46,6 @@
       --accent: var(--palette-accent);
       --selected: var(--palette-selected);
       --selected-hover: var(--palette-selected-hover);
-      --secondary-hover: var(--segment-active);
     }
     @supports (color: contrast-color(black)) {
       :root[data-product] {
