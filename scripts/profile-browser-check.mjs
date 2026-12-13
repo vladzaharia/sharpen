@@ -5373,6 +5373,9 @@ try {
       const expectFocus = (locator) =>
         locator.and(page.locator(":focus")).waitFor();
       await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
+      await findJersey.fill("No matching jersey");
+      await action(page, "Clear filters").click();
+      assert.equal(await findJersey.inputValue(), "");
       await findJersey.fill("#0");
       assert.equal(await roster.getByRole("button").count(), 2);
       await roster.getByText(/Slot 1$/).waitFor();
@@ -6222,7 +6225,7 @@ try {
         assert.equal(await page.locator(".game-hero").count(), 0);
         if (skew < 0) {
           await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
-          await page.locator(".session summary").first().waitFor();
+          await page.locator(".session-row button").first().waitFor();
           assert.ok(
             await active.isVisible(),
             "Slow device hid the active shift",
@@ -6230,7 +6233,7 @@ try {
         }
       }
       await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
-      await page.locator(".session summary").first().waitFor();
+      await page.locator(".session-row button").first().waitFor();
       assert.ok(await active.isVisible(), "The active shift left Upcoming");
       await page.goto(`${origin}/events/${shift.id}?guild=${guildId}`);
       await page.getByRole("heading", { name: shift.description }).waitFor();

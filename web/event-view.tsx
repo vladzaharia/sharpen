@@ -6,7 +6,7 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { ArrowUpRight, CalendarDays, Clock3, ScanLine } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Clock3 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { cycles, pairs, passes, WALK_IN } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
@@ -16,7 +16,11 @@ import {
   WORK_GRACE_SECONDS,
   workEndsAt,
 } from "../src/session-state";
-import { sessionReview } from "../src/sharpening/work";
+import {
+  bookedWork,
+  bookingOutcome,
+  sessionReview,
+} from "../src/sharpening/work";
 import {
   BenchHeader,
   type GrindActions,
@@ -101,7 +105,7 @@ export function Session({ eventId }: { eventId: string }) {
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    grindPlayer?: string;
+    workPlayer?: string;
   }
 }
 
@@ -146,7 +150,7 @@ export function SessionWork({
   const search = useSearch({ strict: false });
   const router = useRouter();
   const ownEntry = useLocation({
-    select: (l) => l.state.grindPlayer === event.id,
+    select: (l) => l.state.workPlayer === event.id,
   });
   const usage = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -154,20 +158,8 @@ export function SessionWork({
   const { roster, inline } = useWorkColumns();
   const filter = useReservationFilter(event);
   const navigate = useNavigate();
-  // Pick a starting row once. Never retarget edits on a poll, reorder or filter.
-  const [first, setFirst] = useState(() =>
-    grind || history || search.reservation || event.status === "cancelled"
-      ? undefined
-      : (filter.reservations[0]?.user_id ?? filter.walkIns[0]?.user_id),
-  );
-  const [pinned, setPinned] = useState(false);
-  const visible =
-    first &&
-    (filter.reservations.some((r) => r.user_id === first) ||
-      filter.walkIns.some((w) => w.user_id === first));
-  const player =
-    search.reservation ??
-    (pinned || (inline && visible && !grind?.scanning) ? first : undefined);
+  // A selection is explicit. Filtering or a poll must not open another person's work.
+  const player = search.reservation;
   const pending = filter.reservations.find(
     (r) => !r.completed_at && r.user_id !== player,
   );
@@ -185,8 +177,7 @@ export function SessionWork({
       : undefined;
   const previous = useRef<{ player?: string; identity?: string }>({});
   const removed = Boolean(
-    grind &&
-      player &&
+    player &&
       previous.current.player === player &&
       previous.current.identity &&
       previous.current.identity !== identity,
@@ -200,19 +191,18 @@ export function SessionWork({
       if (ownEntry) router.history.back();
       else
         void navigate({
-          to: "/apps/sharpening",
-          search: scopedSearch(search, guild, { event: event.id }),
+          to: ".",
+          search: scopedSearch(
+            search,
+            guild,
+            grind || history ? { event: event.id } : { range: search.range },
+          ),
           replace: true,
           resetScroll: false,
         });
       return;
     }
-    if (
-      (grind || history) &&
-      !player &&
-      previous.current.player &&
-      !focus.current
-    ) {
+    if (!player && previous.current.player && !focus.current) {
       focus.current = "roster";
       returnTo.current = previous.current.player;
     }
@@ -240,30 +230,19 @@ export function SessionWork({
     focus.current = id ? "editor" : "roster";
     if (!id) {
       returnTo.current = player;
-      setFirst(undefined);
-    }
-    if (grind || history) {
-      if (!id && ownEntry) {
+      if (ownEntry) {
         router.history.back();
         return;
       }
-      void navigate({
-        to: history ? grindPaths.history : "/apps/sharpening",
-        search: scopedSearch(search, guild, {
-          event: event.id,
-          reservation: id,
-        }),
-        state: id && (!player || ownEntry) ? { grindPlayer: event.id } : {},
-        replace: !!player || !id,
-        resetScroll: false,
-      });
-      return;
     }
     void navigate({
-      to: "/events/$eventId",
-      params: { eventId: event.id },
-      search: scopedSearch(search, guild, { reservation: id }),
-      replace: true,
+      to: ".",
+      search: scopedSearch(search, guild, {
+        ...(grind || history ? { event: event.id } : { range: search.range }),
+        reservation: id,
+      }),
+      state: id && (!player || ownEntry) ? { workPlayer: event.id } : {},
+      replace: !!player || !id,
       resetScroll: false,
     });
   }
@@ -308,7 +287,7 @@ export function SessionWork({
     (!event.capacity || now < workEndsAt(event));
   const scanButton = (
     <>
-      <ScanLine size={18} aria-hidden /> Open in Grind
+      Open in Grind <ArrowUpRight size={18} aria-hidden />
     </>
   );
   const facts = [];
@@ -358,6 +337,7 @@ export function SessionWork({
                       to={history ? grindPaths.history : "/sessions"}
                       search={scopedSearch(search, guild, {
                         session: event.id,
+                        range: search.range,
                       })}
                     />
                   }
@@ -366,9 +346,10 @@ export function SessionWork({
                 </RowMenuItem>
               </PageActions>
               {canScan &&
+                !error &&
                 (embedded ? (
                   <ExternalLink
-                    className="button button--primary session-scan"
+                    className="button session-grind"
                     href={appHref(
                       `/apps/sharpening?guild=${encodeURIComponent(guild)}&event=${encodeURIComponent(event.id)}`,
                     )}
@@ -377,7 +358,7 @@ export function SessionWork({
                   </ExternalLink>
                 ) : (
                   <Link
-                    className="button button--primary session-scan"
+                    className="button session-grind"
                     to="/apps/sharpening"
                     disabled={busy || !!error}
                     search={scopedSearch(search, guild, { event: event.id })}
@@ -443,8 +424,6 @@ export function SessionWork({
                   ref={editor}
                   className="session-work__editor"
                   tabIndex={inline ? -1 : undefined}
-                  onFocusCapture={() => setPinned(true)}
-                  onPointerDownCapture={() => setPinned(true)}
                 >
                   <SessionPlayer
                     key={player}
@@ -552,6 +531,40 @@ function SessionPlayer({
       />
     );
   const title = selected?.name || "Reservation";
+  const outcome = selected && bookingOutcome(selected);
+  if (event.status === "cancelled" && selected && outcome) {
+    const recorded = bookedWork(selected);
+    return (
+      <WorkPane
+        inline={inline}
+        title={title}
+        heading="Work receipt"
+        onClose={close}
+        footer={<Button onClick={close}>Done</Button>}
+        player={
+          <WorkPlayer
+            name={selected.name}
+            number={selected.number}
+            detail={`Slot ${selected.slot + 1}`}
+            outcome={outcome}
+            prominent
+          />
+        }
+      >
+        <div className="work-context">
+          <strong>{event.description}</strong>
+          <StatusBadge status="cancelled" />
+        </div>
+        <WorkFacts
+          booked={selected.hollow_id}
+          actual={selected.actual_hollow_id}
+          passes={outcome === "sharpened" ? recorded.passes : undefined}
+          pairs={recorded.pairs}
+          usage={outcome === "sharpened" ? recorded.cycles : 0}
+        />
+      </WorkPane>
+    );
+  }
   return (
     <WorkPane inline={inline} title={title} heading={title} onClose={close}>
       {event.status === "cancelled" ? (

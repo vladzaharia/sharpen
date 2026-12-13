@@ -340,9 +340,9 @@ window.addEventListener('message', (event) => {
     await sheet.waitFor({ state: "hidden" });
     await go("Sessions");
     await frame
-      .locator(".session")
+      .locator(".session-row")
       .filter({ has: frame.getByText(game.description, { exact: true }) })
-      .locator("summary")
+      .getByRole("button")
       .click();
     await frame
       .getByRole("button", { name: "Complete", exact: true })
