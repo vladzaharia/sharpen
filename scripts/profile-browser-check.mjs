@@ -12,6 +12,7 @@ import {
   assertReadable,
   assertToastClear,
   assertToastStable,
+  assertTouchLink,
   avatarHash,
   fixtureMedia,
   headerTeam,
@@ -4505,6 +4506,9 @@ try {
       .getByRole("heading", { name: "Messages", exact: true })
       .waitFor();
     await page.getByText("Default 7 days before").waitFor();
+    await assertTouchLink(
+      messagesPanel.getByRole("link", { name: /vs Fog Hawks/ }),
+    );
     await screenshot("team-messages");
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const messages = page.getByRole("dialog", { name: "Messages · Ice Owls" });

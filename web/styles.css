@@ -106,7 +106,7 @@
     --rail-alert: var(--warning);
     --rail-width: 4px;
     --divider-bench: var(--rule);
-    --glyph-chip: 16px;
+    --glyph-chip: 1rem;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235b6267' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
     --heading: Archivo, system-ui, sans-serif;
@@ -3984,6 +3984,12 @@
   .team-messages .message-group-heading {
     margin: 0;
     overflow-wrap: anywhere;
+  }
+  .team-messages .message-group-heading > a {
+    display: inline-flex;
+    align-items: center;
+    max-inline-size: 100%;
+    min-block-size: var(--control-height);
   }
   .team-messages .record {
     flex-wrap: wrap;

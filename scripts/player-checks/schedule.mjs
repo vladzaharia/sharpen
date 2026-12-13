@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fixtureMedia } from "../browser-media.mjs";
+import { assertTouchLink, fixtureMedia } from "../browser-media.mjs";
 import { mockPlayer, playerUrl, setTextScale } from "./fixture.mjs";
 
 const widths = [390, 820, 1440];
@@ -144,6 +144,8 @@ export default async function ({ browser, origin, output }) {
     const row = page.locator(".sched-row", { hasText: "Sharpening" }).first();
     await row.waitFor();
     await row.getByText(/Slot 2/).waitFor();
+    await assertTouchLink(row.getByRole("link", { name: "Sharpening" }));
+    await assertTouchLink(page.locator(".sched-body a.player-teams").first());
     await row.getByText(/1\/2 inch/).waitFor();
     await shot(page, output, "sharpening", width);
     assert.deepEqual(errors, []);

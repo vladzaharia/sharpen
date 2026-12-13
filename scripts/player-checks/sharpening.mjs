@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fixtureMedia } from "../browser-media.mjs";
+import { assertTouchLink, fixtureMedia } from "../browser-media.mjs";
 import {
   mockPlayer,
   PINNED_NOW,
@@ -126,6 +126,9 @@ export default async function ({ browser, origin, output }) {
         await page.locator(".player-sharp__when").first().waitFor();
         // Every open session shows; the one I hold is the card above, not a row.
         assert.equal(await page.getByText("Blue Team vs Wolves").count(), 1);
+        await assertTouchLink(
+          page.locator(".player-sharp__opening a.player-teams").first(),
+        );
         assert.equal(await page.getByText("Open skate").count(), 1);
         assert.equal(await page.getByText("1 slot left").count(), 1);
         assert.equal(await page.getByText("3 slots left").count(), 1);

@@ -76,13 +76,13 @@
   }
   .jersey-disc__glyph {
     position: absolute;
-    inset-inline-end: -4px;
-    inset-block-end: -4px;
+    inset-inline-end: -0.25rem;
+    inset-block-end: -0.25rem;
     display: grid;
     place-items: center;
     inline-size: var(--glyph-chip);
     block-size: var(--glyph-chip);
-    border: 2px solid var(--surface);
+    border: 0.125rem solid var(--surface);
     border-radius: 50%;
     background: var(--ink);
     color: var(--snow);
