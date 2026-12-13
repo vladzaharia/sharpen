@@ -30,6 +30,7 @@
   ],
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@js-temporal/polyfill": "^0.5.1",
     "lucide-react": "^1.89.0"
   },
   "peerDependencies": {
