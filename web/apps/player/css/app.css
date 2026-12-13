@@ -69,6 +69,11 @@
     [data-app="player"] .app-header:has(.player-header__rules) {
       gap: 4px;
     }
+    [data-app="player"] .app-header:has(> .icon-button:first-child) {
+      padding-inline: max(7px, env(safe-area-inset-left))
+        max(7px, env(safe-area-inset-right));
+      gap: 2px;
+    }
   }
   @container app-header (max-width: 26rem) {
     [data-app="player"] :is(.app-wordmark, .header-team) {
