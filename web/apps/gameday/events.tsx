@@ -1,5 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import {
   EVENT_ADD,
@@ -32,7 +36,7 @@ import {
 } from "../../../src/copy";
 import type { TeamEvent } from "../../../src/team/events";
 import { DayBlock } from "../../brand";
-import { ApiError, get } from "../../client";
+import { ApiError, get, workspaceKey } from "../../client";
 import {
   type ServerClock,
   serverNowMs,
@@ -53,6 +57,13 @@ import {
 import { useOfflineQueue } from "../queue";
 import type { Op } from "../queue-store";
 import { retryRead } from "./data";
+import {
+  type EventRange,
+  type EventWindow,
+  eventWindow,
+  overlaps,
+  saveInWindow,
+} from "./event-range";
 import { todayKey } from "./game-actions";
 import { classifyGameday } from "./ops";
 import { useReviews } from "./queue-reviews";
@@ -61,6 +72,7 @@ import { type QueueSession, useRallyQueues } from "./queues";
 export type { TeamEvent };
 
 type Read = {
+  window: EventWindow;
   events: TeamEvent[];
   timeZone: string;
   csrf: string;
@@ -245,15 +257,6 @@ export function withQueued(
   }
   return [...rows.values()].sort((a, b) => a.event.startsAt - b.event.startsAt);
 }
-
-const put = (before: Read | undefined, event: TeamEvent) =>
-  before && {
-    ...before,
-    events: [
-      ...before.events.filter((item) => item.id !== event.id),
-      event,
-    ].sort((a, b) => a.startsAt - b.startsAt || (a.id < b.id ? -1 : 1)),
-  };
 
 /** The wire field a refusal names, as the form's field. */
 const fieldOf = (field?: string) =>
@@ -497,6 +500,23 @@ const eventKey = (guild: string, team: string) => [
   "events",
   team,
 ];
+/** A link change affects both games, even if the former game is absent from the reply. */
+export function refreshEvents(
+  client: QueryClient,
+  guild: string,
+  team: string,
+) {
+  void client.invalidateQueries({ queryKey: eventKey(guild, team) });
+  void client.invalidateQueries({
+    queryKey: [...todayKey(guild), "home", team],
+  });
+  void client.invalidateQueries({
+    queryKey: [...workspaceKey(guild), "gameday-game"],
+    predicate: ({ state }) =>
+      (state.data as { teamId?: string } | undefined)?.teamId === team,
+  });
+}
+
 type EventDraft = Extract<Layer, { kind: "edit" }> & { team: string };
 
 export function useEventQueue(session: QueueSession) {
@@ -524,7 +544,15 @@ export function useEventQueue(session: QueueSession) {
         const current =
           "conflict" in result ? result.conflict.current : result.current;
         if (current && current.teamId === payload.team)
-          client.setQueryData<Read>(key, (before) => put(before, current));
+          client.setQueriesData<Read>(
+            { queryKey: key },
+            (before) =>
+              before && {
+                ...before,
+                events: saveInWindow(before.events, current, before.window),
+              },
+          );
+        refreshEvents(client, guild, payload.team);
         if ("conflict" in result) {
           // A waiting form owns its draft. A replayed draft waits for its own team's list.
           if (awaiting && team === payload.team) return;
@@ -562,7 +590,6 @@ export function useEventQueue(session: QueueSession) {
                 ? EVENT_CANCEL_DONE
                 : EVENT_SAVED,
           );
-        void client.invalidateQueries({ queryKey: key });
       },
       onDrop(op, error) {
         toast((error as Error).message, "error");
@@ -580,7 +607,7 @@ export function useEventQueue(session: QueueSession) {
 }
 
 /**
- * A team's events for Home's list: the read, the queue their changes go through, and the sheets.
+ * A team's events for Calendar or Home: the read, the queue their changes go through, and the sheets.
  * A change made online waits for the answer; offline it is kept, shown as waiting, and sent when the network is back.
  */
 export function useTeamEvents({
@@ -588,27 +615,40 @@ export function useTeamEvents({
   team,
   timeZone,
   serverClock,
+  range,
+  onSaved,
 }: {
   guild: string;
   team: string;
   timeZone: string;
   serverClock?: ServerClock;
+  range?: EventRange;
+  onSaved?: (day: string) => void;
 }) {
-  const key = eventKey(guild, team);
   const read = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) => {
-      const from = Math.floor(
+    queryKey: [
+      ...eventKey(guild, team),
+      ...(range ? [range.from, range.to, timeZone] : []),
+    ],
+    queryFn: async ({ signal }) => {
+      const from =
         zoned(serverNowMs(serverClock) / 1000, timeZone).startOfDay()
-          .epochMilliseconds / 1000,
+          .epochMilliseconds / 1000;
+      const window = range
+        ? eventWindow(range, timeZone)
+        : { from, to: from + HORIZON_DAYS * 86400 };
+      const data = await get<Omit<Read, "window">>(
+        "/api/gameday/bench/events",
+        {
+          guild,
+          values: { team, ...window },
+          signal,
+        },
       );
-      return get<Read>("/api/gameday/bench/events", {
-        guild,
-        values: { team, from, to: from + HORIZON_DAYS * 86400 },
-        signal,
-      });
+      return { ...data, window };
     },
     refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
     retry: retryRead,
   });
   const {
@@ -626,6 +666,7 @@ export function useTeamEvents({
             current: answer.conflict.current,
             by: answer.conflict.by,
           };
+        if (payload.action !== "event-cancel") onSaved?.(payload.date);
         return { kind: "saved" };
       } catch (error) {
         return {
@@ -635,23 +676,27 @@ export function useTeamEvents({
         };
       }
     },
-    [offline.queue],
+    [offline.queue, onSaved],
   );
 
   const denied =
-    read.error instanceof ApiError && read.error.status === 403
+    read.error instanceof ApiError &&
+    [401, 403, 404].includes(read.error.status)
       ? read.error
       : null;
   const now = useSessionClock([], timeZone, serverClock, true);
   const rows = useMemo(() => {
     if (denied) return [];
+    const bounds = range && (read.data?.window ?? eventWindow(range, timeZone));
     return withQueued(
       read.data?.events ?? [],
       offline.ops,
       timeZone,
       team,
-    ).filter((row) => row.event.endsAt >= now);
-  }, [denied, read.data, offline.ops, timeZone, team, now]);
+    ).filter(({ event }) =>
+      bounds ? overlaps(event, bounds) : event.endsAt >= now,
+    );
+  }, [denied, read.data, offline.ops, timeZone, team, now, range]);
 
   const target = (id: string) => rows.find((row) => row.event.id === id)?.event;
   const review = drafts.records.find(
@@ -672,7 +717,13 @@ export function useTeamEvents({
       <EventSheet
         mode="add"
         zone={timeZone}
-        start={{ title: "", place: "", date: "", start: "", end: "" }}
+        start={{
+          title: "",
+          place: "",
+          date: range?.day ?? "",
+          start: "",
+          end: "",
+        }}
         version={0}
         save={(fields) => send({ action: "event-add", team, ...fields })}
         onClose={() => setLayer(null)}
@@ -721,6 +772,7 @@ export function useTeamEvents({
     );
   return {
     rows,
+    busy: read.isLoading,
     denied: Boolean(denied),
     failure:
       read.error || (!read.data && read.isPaused) ? (
