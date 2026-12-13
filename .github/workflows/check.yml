@@ -115,10 +115,13 @@ jobs:
           MODE: ${{ matrix.mode }}
           SHARD: ${{ matrix.shard }}
         run: |
+          # Keep the Workers pool's temporary SQLite files off the runner disk when possible.
+          test_tmp=$(mktemp -d /dev/shm/sharpen-vitest.XXXXXX 2>/dev/null || mktemp -d)
+          export TMPDIR="$test_tmp"
           # Runner load every 5 s, so a stalled shard can be explained; stopped when the step ends.
           bash scripts/ci/sample-load.sh load/load.log &
           sampler=$!
-          trap 'kill $sampler 2>/dev/null || true' EXIT
+          trap 'kill "$sampler" 2>/dev/null || true; rm -rf -- "$test_tmp"' EXIT
           if [ "$MODE" = broken ]; then
             npx vitest run --mode broken
           else
