@@ -123,42 +123,65 @@ function searchDirectory(directory: HTMLElement) {
 function keepBookmark(root: HTMLElement) {
   let target: Element | null = null;
   let position = 0;
+  let pageTop = 0;
   const events = new AbortController();
   const stop = () => {
     observer.disconnect();
     events.abort();
   };
+  const moved = (heading: Element, top: number) => {
+    if (scrollY === position) return false;
+    if (scrollY === 0 && document.documentElement.scrollHeight > innerHeight)
+      return true;
+    // A reader can scroll in the same frame as a reflow. Only attribute
+    // movement to the layout up to the distance the bookmark itself moved.
+    const shift = Math.abs(scrollY + top - pageTop);
+    if (shift > 1 && Math.abs(scrollY - position) <= shift + 1) return false;
+    // WebKit can finish native fragment alignment after pageshow.
+    const padding = getComputedStyle(document.documentElement).scrollPaddingTop;
+    const margin = getComputedStyle(heading).scrollMarginTop;
+    const aligned =
+      (Number.parseFloat(padding) || 0) + Number.parseFloat(margin);
+    return Math.abs(top - aligned) > 1;
+  };
   const observer = new ResizeObserver(() => {
     if (!target?.matches(":target")) return stop();
     const next = target.getBoundingClientRect().top;
+    const offset = scrollY + next;
     // Font loading can also trigger a native adjustment. Leave it alone if
     // the heading is still visible below the sticky header.
     const edge =
       document.querySelector(".top")?.getBoundingClientRect().bottom ?? 0;
     if (next < edge || next >= innerHeight) {
-      // The reader can also leave via a scrollbar or assistive technology.
-      if (scrollY !== position) return stop();
+      if (moved(target, next)) return stop();
       target.scrollIntoView({ behavior: "instant" });
     }
     position = scrollY;
+    pageTop = offset;
   });
   // In WebKit, pageshow can run between the grid reflow and the browser's
   // final fragment scroll. Wait for the heading to arrive before tracking it.
-  const arrive = () => {
+  const track = () => {
+    if (target) {
+      // A scrollbar or assistive technology can reach the old end before
+      // a later reflow makes it indistinguishable from clamping.
+      if (moved(target, target.getBoundingClientRect().top)) stop();
+      return;
+    }
     const heading = root.querySelector(":target");
     if (!heading) return;
     const top = heading.getBoundingClientRect().top;
     if (top < 0 || top >= innerHeight) return;
-    removeEventListener("scroll", arrive);
     target = heading;
     position = scrollY;
+    pageTop = scrollY + top;
     observer.observe(root);
   };
   addEventListener(
     "pageshow",
     () => {
-      addEventListener("scroll", arrive, { signal: events.signal });
-      arrive();
+      addEventListener("scroll", track, { signal: events.signal });
+      track();
     },
     { once: true, signal: events.signal },
   );

@@ -468,9 +468,7 @@ const compact = (code, loader) =>
 const hash = (body) =>
   `'sha256-${createHash("sha256").update(body).digest("base64")}'`;
 
-function exampleScript(page) {
-  if (!page.script) return "";
-  const { src, integrity } = page.script;
+function exampleScript(page, { src, integrity }) {
   if (
     page.group !== "development" ||
     !/^\/assets\/[a-z0-9-]+-[a-f0-9]{8}\.js$/.test(src) ||
@@ -492,6 +490,9 @@ const csp = {};
 for (const page of pages) {
   const dev = page.group === "development",
     home = page.group === "home";
+  const scripts = page.scripts ?? [];
+  if (scripts.length !== (dev ? 2 : 0))
+    fail(page.file, "unexpected example scripts");
   const shown = new Set();
   const { html: withEmoji, used } = dev
     ? { html: page.body, used: new Set() }
@@ -566,7 +567,7 @@ for (const page of pages) {
     ),
     symbols: symbols(body + pagerHtml),
     frame: shell,
-    examples: exampleScript(page),
+    examples: scripts.map((script) => exampleScript(page, script)).join(""),
     emoji: emojiDefs(used, emojiSource),
   };
   const html = template.replace(/\{\{slot:(\w+)\}\}/g, (_, key) => {
@@ -591,7 +592,7 @@ for (const page of pages) {
       page.file,
       `the built page is ${Buffer.byteLength(html)} bytes; the limit is ${limit}`,
     );
-  // An interactive page may add precisely the bundle verified above, by hash.
+  // An interactive page admits only its verified runtime and article by hash.
   for (const tag of ["script", "style"]) {
     const bodies = [
       ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
@@ -599,7 +600,7 @@ for (const page of pages) {
     const count = (html.match(new RegExp(`<${tag}[\\s>]`, "g")) ?? []).length;
     if (
       bodies.length !== 1 ||
-      count !== (tag === "script" && page.script ? 2 : 1) ||
+      count !== (tag === "script" ? 1 + scripts.length : 1) ||
       bodies[0][1] !== fill[tag]
     )
       fail(page.file, `unexpected ${tag} block`);
@@ -607,7 +608,9 @@ for (const page of pages) {
   csp[page.path] = {
     style: hash(fill.style),
     script: hash(fill.script),
-    ...(page.script ? { bundle: `'${page.script.integrity}'` } : {}),
+    ...(scripts.length
+      ? { bundle: scripts.map(({ integrity }) => `'${integrity}'`).join(" ") }
+      : {}),
   };
   built[page.path] = html;
   if (page.group !== "none") index.push(page.path);

@@ -88,8 +88,7 @@ async function examplesMarkdown(page) {
   return reference;
 }
 
-async function checkReference(page, response, { key, examples }) {
-  const script = page.locator("script[src][integrity]");
+async function checkScript(page, response, script) {
   const src = await script.getAttribute("src");
   const integrity = await script.getAttribute("integrity");
   assert.match(src, /^\/assets\/sharpen-ui-[\da-f]{8}\.js$/);
@@ -104,7 +103,12 @@ async function checkReference(page, response, { key, examples }) {
       .update(await assets.body())
       .digest("base64")}`,
   );
+}
 
+async function checkReference(page, response, { key, examples }) {
+  const scripts = await page.locator("script[defer][src][integrity]").all();
+  assert.equal(scripts.length, 2);
+  for (const script of scripts) await checkScript(page, response, script);
   if (key === "setup") await checkPackage(page);
   const markdown = await examplesMarkdown(page);
   for (const example of examples) {
@@ -252,6 +256,53 @@ async function checkFields(page) {
   assert.deepEqual(invalid, [], "Missing or undersized label targets");
 }
 
+// A failed download reports a network error in the console. Isolate it
+// from the healthy article's checks, but still catch script exceptions.
+async function checkMissingScripts(page) {
+  const scripts = await page
+    .locator("script[defer][src][integrity]")
+    .evaluateAll((tags) => tags.map((tag) => tag.src));
+  assert.equal(scripts.length, 2);
+  const [runtime, article] = scripts;
+  assert.notEqual(runtime, article);
+  const reader = await page.context().newPage();
+  const errors = [];
+  reader.on("pageerror", (error) => errors.push(error.message));
+  const example = reader.locator(".kit-example:has(#game-reply)");
+  const enabled = reader.locator("#ui-examples fieldset:enabled");
+  const reply = example.getByRole("radio", { name: "In", exact: true });
+  try {
+    for (const [missing, available] of [
+      [runtime, article],
+      [article, runtime],
+    ]) {
+      await reader.route(missing, (route) => route.abort(), { times: 1 });
+      const [loaded] = await Promise.all([
+        reader.waitForResponse(available),
+        reader.goto(page.url()),
+      ]);
+      assert(loaded.ok(), available);
+      assert.equal(await enabled.count(), 0);
+      assert(await reply.isDisabled());
+      await example.locator("summary").press("Enter");
+      const source = example.locator("#code-game-reply");
+      assert(await source.isVisible());
+      assert.match(await source.textContent(), /<AnswerControl/);
+      await example.locator('.kit-names a[href="#AnswerControl"]').click();
+      await example.locator("dt:has(#AnswerControl:target) + dd").waitFor();
+      assert.deepEqual(errors, [], missing);
+
+      await reader.reload();
+      await example.locator("fieldset:enabled").waitFor();
+      await reply.press("ArrowRight");
+      await example.getByText("Maybe 1", { exact: true }).waitFor();
+      assert.deepEqual(errors, []);
+    }
+  } finally {
+    await reader.close();
+  }
+}
+
 async function checkSource(page) {
   const first = page.locator("details.kit-source").first();
   await first.locator("summary").press("Enter");
@@ -379,72 +430,129 @@ async function checkSourceLinks(page, scripts) {
   }
   await page.locator("#SelectField:target").waitFor();
 }
+
+function bookmarkVisible(heading) {
+  return heading.evaluate(async (node) => {
+    await document.fonts.ready;
+    await new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    );
+    const edge = document.querySelector(".top").getBoundingClientRect().bottom;
+    const { top } = node.getBoundingClientRect();
+    return top >= edge && top < innerHeight;
+  });
+}
+
+// A shorter article can clamp the scroll position to its new maximum
+// and put an API bookmark behind the header. The reader hasn't scrolled.
+async function checkApiBookmark(page, width) {
+  const anchor = width === 820 ? "EnvironmentProvider" : "useContainerQuery";
+  await page.goto(url(`${articlePath("utilities")}#${anchor}`).href);
+  const target = page.locator(`#${anchor}:target`);
+  const checklist = page.locator("#bag-check + nav + fieldset:enabled");
+  await checklist.waitFor();
+  assert(await bookmarkVisible(target), `${anchor} hidden on load`);
+  await checklist.evaluate((node) => {
+    document.documentElement.style.overflowAnchor = "none";
+    node.hidden = true;
+  });
+  assert(await bookmarkVisible(target), `${anchor} hidden after resize`);
+  assert.equal(
+    await page.locator(".toc a[aria-current]").getAttribute("href"),
+    "#bag-check",
+  );
+
+  // A scrollbar or assistive technology can also move to the end without
+  // a wheel, key or touch event. A later resize must leave the reader there.
+  await checklist.evaluate((node) => {
+    node.hidden = false;
+  });
+  assert(await bookmarkVisible(target), anchor);
+  const atEnd = await checklist.evaluate(async (node) => {
+    const root = document.documentElement;
+    const settle = () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+    scrollTo({ top: root.scrollHeight, behavior: "instant" });
+    await settle();
+    node.hidden = true;
+    await settle();
+    return Math.abs(root.scrollHeight - innerHeight - scrollY) <= 1;
+  });
+  assert(atEnd, "The bookmark moved a reader away from the end");
+}
+
 // Let the reader reach the static article before React can measure its grids.
 async function checkBookmark(page) {
   const bundle = /\/assets\/sharpen-ui-[a-f0-9]+\.js$/;
   const heading = page.locator("#sharpen-queue");
   const grid = page.locator("#bench-picks + nav + fieldset");
-  const visible = () =>
-    heading.evaluate(async (node) => {
-      await document.fonts.ready;
-      await new Promise((done) =>
-        requestAnimationFrame(() => requestAnimationFrame(done)),
-      );
-      const edge = document
-        .querySelector(".top")
-        .getBoundingClientRect().bottom;
-      const { top } = node.getBoundingClientRect();
-      return top >= edge && top < innerHeight;
-    });
-  for (const late of [false, true]) {
+  for (const arrival of ["native", "late", "partial"]) {
     const held = Promise.withResolvers();
     await page.route(bundle, async (route) => {
       await held.promise;
       await route.fallback();
     });
     try {
-      if (late) await page.reload({ waitUntil: "commit" });
+      // A cold link mustn't restore the previous reader's scroll position.
+      if (arrival === "partial") await page.goto("about:blank");
+      if (arrival === "late") await page.reload({ waitUntil: "commit" });
       else
         await page.goto(url(`${articlePath("structure")}#sharpen-queue`).href, {
           waitUntil: "commit",
         });
-      await heading.evaluate((node, late) => {
+      await heading.evaluate((node, arrival) => {
         document.documentElement.style.overflowAnchor = "none";
         node.scrollIntoView();
-        // WebKit can fire pageshow with the heading above the viewport and
-        // finish its native fragment scroll only after hydration.
-        if (late)
+        // WebKit can fire pageshow with the heading outside the viewport
+        // or already visible, a line short of its final fragment alignment.
+        if (arrival !== "native")
           addEventListener(
             "pageshow",
-            () => scrollBy({ top: innerHeight, behavior: "instant" }),
+            () => {
+              const top = arrival === "late" ? innerHeight : -22;
+              scrollBy({ top, behavior: "instant" });
+            },
             { once: true },
           );
-      }, late);
+      }, arrival);
     } finally {
       held.resolve();
     }
     await page.waitForLoadState("load");
     await page.unroute(bundle);
     await page.locator("#ui-examples fieldset:enabled").first().waitFor();
-    if (late)
+    if (arrival !== "native")
       await heading.evaluate((node) =>
         node.scrollIntoView({ behavior: "instant" }),
       );
-    assert(await visible(), "The grid above the bookmark changed height");
-    // A second reflow can arrive independently of hydration, as with web fonts.
-    await grid.evaluate((node) => {
-      node.hidden = true;
-    });
-    assert(await visible(), "The bookmark moved behind the header");
-    if (!late) await page.keyboard.press("Home");
-    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-    await grid.evaluate((node) => {
-      node.hidden = false;
-    });
     assert(
-      !(await visible()),
+      await bookmarkVisible(heading),
+      "The grid above the bookmark changed height",
+    );
+    // A second reflow can arrive independently of hydration, as with web fonts.
+    await grid.evaluate((node, adjust) => {
+      node.hidden = true;
+      // WebKit can also adjust the scroll partway as the grid shrinks.
+      if (adjust) scrollBy({ top: -39, behavior: "instant" });
+    }, arrival === "late");
+    assert(
+      await bookmarkVisible(heading),
+      "The bookmark moved behind the header",
+    );
+    if (arrival === "native") await page.keyboard.press("Home");
+    // A reader can scroll up in the same frame as an article reflow.
+    const destination = arrival === "partial" ? 200 : 0;
+    await grid.evaluate((node, top) => {
+      scrollTo({ top, behavior: "instant" });
+      node.hidden = false;
+    }, destination);
+    assert(
+      !(await bookmarkVisible(heading)),
       "Resizing pulled the reader back to the bookmark",
     );
+    assert.equal(await page.evaluate(() => Math.round(scrollY)), destination);
   }
 }
 
@@ -468,7 +576,7 @@ try {
     page.on("console", (message) => {
       if (message.type() === "error") problems.push(message.text());
     });
-    await page.route("**/*", (route) => {
+    await context.route("**/*", (route) => {
       const requested = new URL(route.request().url());
       if (requested.origin === guide.origin) return route.continue();
       problems.push(requested.href);
@@ -497,6 +605,12 @@ try {
       selected.some(({ key }) => key === "structure")
     )
       await checkBookmark(page);
+    if (
+      scripts &&
+      (width === 820 || width === 1440) &&
+      selected.some(({ key }) => key === "utilities")
+    )
+      await checkApiBookmark(page, width);
     for (const article of selected) {
       const { key } = article;
       const response = await page.goto(url(articlePath(key)).href);
@@ -511,6 +625,8 @@ try {
       }
       await checkLayout(page, scripts);
       await checkFields(page);
+      if (scripts && width === 390 && key === "hockey")
+        await checkMissingScripts(page);
       assert.equal(
         await page.locator(".kit-names:not(:has(a))").count(),
         0,
