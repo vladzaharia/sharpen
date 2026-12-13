@@ -4,7 +4,6 @@ import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import {
   type AnswerRow,
-  heldAnswersFor,
   isLate,
   leavesEarly,
   seated,
@@ -39,6 +38,7 @@ import {
   slotOrder,
   slotPosition,
 } from "../team/roster";
+import { standing } from "../team/standing";
 import {
   currentSeason,
   type GameLine,
@@ -215,32 +215,38 @@ type RowFacts = {
 export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
   const { sql, personId, now } = ctx;
   const ids = rows.map((row) => row.id);
-  const finals = rows.filter((row) => stateOf(row, now) === "final");
+  const finalIds = rows
+    .filter((row) => !row.guest && stateOf(row, now) === "final")
+    .map((row) => row.id);
   const none = {
     answers: new Map(),
     duties: new Map(),
     spots: new Map(),
-    mvps: mvpNames(
-      sql,
-      finals.map((row) => row.id),
-    ),
+    mvps: mvpNames(sql, finalIds),
     noShows: new Set<string>(),
     clashes: new Map<string, CardGame>(),
-    app: appFacts(ctx, rows),
+    app: appFacts(ctx, rows, finalIds),
   };
   if (!personId || rows.length === 0) return none;
   const answers = answersOf(sql, personId, rows);
   const marks = (list: readonly string[]) => list.map(() => "?").join(",");
-  const finalIds = finals.map((row) => row.id);
+  const spots = publishedSpots(
+    sql,
+    ids.filter((id) => {
+      const answer = answers.get(id);
+      return (
+        answer?.status === "in" && !answer.reconfirm && answer.wait_seq === null
+      );
+    }),
+    personId,
+  );
+  if (spots.size)
+    for (const id of standing(sql, personId).covered) spots.delete(id);
   return {
     ...none,
     answers,
     duties: dutiesHeldBy(sql, rows, personId),
-    spots: publishedSpots(
-      sql,
-      ids.filter((id) => answers.get(id)?.status === "in"),
-      personId,
-    ),
+    spots,
     noShows: new Set(
       finalIds.length === 0
         ? []
@@ -278,8 +284,7 @@ export function gameRow(
   const place =
     mine?.wait_seq != null ? waitlistFor(sql, row.id, personId) : null;
   const duties = guest ? [] : (facts.duties.get(row.id) ?? []);
-  const spot =
-    mine?.status === "in" && !reconfirm ? facts.spots.get(row.id) : undefined;
+  const spot = facts.spots.get(row.id);
   const state = stateOf(row, now);
   const words = scoreWords(row);
   const clashing =
@@ -541,7 +546,11 @@ type AppFacts = {
 };
 
 /** What the extra row fields need, one query per kind over every game listed. */
-function appFacts(ctx: PlayerCtx, rows: readonly Row[]): AppFacts {
+function appFacts(
+  ctx: PlayerCtx,
+  rows: readonly Row[],
+  finalIds: readonly string[],
+): AppFacts {
   const { sql, personId, now } = ctx;
   const marks = (list: readonly string[]) => list.map(() => "?").join(",");
   const out: AppFacts = {
@@ -581,13 +590,8 @@ function appFacts(ctx: PlayerCtx, rows: readonly Row[]): AppFacts {
         });
     }
   }
-  const finals = rows.filter((r) => stateOf(r, now) === "final");
-  if (personId && finals.length)
-    out.lines = gameLines(
-      sql,
-      personId,
-      finals.map((r) => r.id),
-    );
+  if (personId && finalIds.length)
+    out.lines = gameLines(sql, personId, finalIds);
   return out;
 }
 
@@ -621,14 +625,7 @@ function playerSlots(ctx: PlayerCtx, row: Row) {
   if (roster?.state !== "published" || !roster.publishedSlots) return null;
   if (row.status !== "scheduled") return roster.publishedSlots;
   const playing = seated(ctx.sql, row.id);
-  const unavailable = new Set(
-    heldAnswersFor(ctx.sql, row.id)
-      .filter((answer) => !playing.has(answer.person_id))
-      .map((answer) => answer.person_id),
-  );
-  return roster.publishedSlots.filter(
-    (slot) => !unavailable.has(slot.personId),
-  );
+  return roster.publishedSlots.filter((slot) => playing.has(slot.personId));
 }
 
 /** My line or pair and the goalie from the lineup the players were told; never a draft. */
@@ -656,6 +653,7 @@ function lineupFor(
           )
           .sort((a, b) => slotOrder(a.slot, b.slot))
           .map((s) => ({
+            slot: s.slot,
             personId: s.personId,
             name: names.get(s.personId)?.name ?? "Player",
             numeral: names.get(s.personId)?.number ?? "",
@@ -689,9 +687,9 @@ function leadersWithPeople(ctx: PlayerCtx, found: ReturnType<typeof leaders>) {
   };
 }
 
-/** The seasons stats are kept for on these teams, newest first, and the one being read. */
-function seasonsFor(ctx: PlayerCtx, teamIds: string[], season: string | null) {
-  if (teamIds.length === 0) return { seasons: [], season };
+/** The seasons stats are kept for on these teams, newest first. */
+function seasonsFor(ctx: PlayerCtx, teamIds: string[]) {
+  if (teamIds.length === 0) return [];
   const seen = new Set<string>();
   const seasons = ctx.sql
     .exec<{
@@ -713,7 +711,7 @@ function seasonsFor(ctx: PlayerCtx, teamIds: string[], season: string | null) {
       seen.add(id);
       return [{ id, name: r.name || r.season_ref }];
     });
-  return { seasons, season };
+  return seasons;
 }
 
 export function playerTeams(
@@ -817,11 +815,15 @@ export function gamesView(
   if (segment === "leaders") {
     const teamId = team?.id ?? teams[0]?.id;
     if (!teamId) return base;
-    const season = params.season ?? currentSeason(ctx.sql, teamId);
-    const found = leaders(ctx.sql, teamId, season);
+    const seasons = seasonsFor(ctx, [teamId]);
+    const selected = params.season || currentSeason(ctx.sql, teamId);
+    const season =
+      seasons.find((s) => s.id === selected)?.id ?? seasons[0]?.id ?? null;
+    const found = leaders(ctx.sql, teamId, season ?? "");
     return {
       ...base,
-      ...seasonsFor(ctx, [teamId], season),
+      seasons,
+      season,
       leaders: { teamId, ...leadersWithPeople(ctx, found) },
     };
   }
@@ -830,10 +832,14 @@ export function gamesView(
       ctx,
       { teams, includeSubAsks: true },
       `((games.starts_at > ? AND games.status IN ('scheduled','postponed','cancelled'))
+        OR (games.status = 'scheduled' AND games.ends_at > ?
+          AND games.team_id IN (SELECT value FROM json_each(?)))
         OR (games.status = 'scheduled' AND MAX(games.starts_at, games.ends_at) + ? > ?
           AND games.id IN (SELECT a.game_id ${invited} AND p.state = 'accepted')))
         ${only} ORDER BY games.starts_at, games.id LIMIT ?`,
       ctx.now,
+      ctx.now,
+      JSON.stringify(teams.map((t) => t.id)),
       RESULT_WAIT,
       ctx.now,
       ctx.personId ?? "",
@@ -847,21 +853,20 @@ export function gamesView(
       skip: skipChoices(ctx, team ? [team] : teams),
     };
   }
+  const seasons = seasonsFor(ctx, team ? [team.id] : teams.map((t) => t.id));
+  const season = seasons.find((s) => s.id === params.season)?.id ?? null;
   const rows = gamesOf(
     ctx,
     { teams, includeSubAsks: true },
-    `games.status IN ('final','forfeit')${only}${params.season ? SEASON_OF : ""} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
+    `games.status IN ('final','forfeit')${only}${season ? SEASON_OF : ""} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
     ...args,
-    ...(params.season ? [params.season] : []),
+    ...(season ? [season] : []),
     LIMIT,
   );
   return {
     ...base,
-    ...seasonsFor(
-      ctx,
-      team ? [team.id] : teams.map((t) => t.id),
-      params.season ?? null,
-    ),
+    seasons,
+    season,
     games: gameRows(ctx, rows),
   };
 }
@@ -973,6 +978,7 @@ function publishedLines(
 ): PlayerGame["lineup"] {
   const names = people(ctx.sql);
   const placed = (slot: string, personId: string): LineupSlot => ({
+    slot,
     personId,
     name: names.get(personId)?.name ?? "Player",
     numeral: names.get(personId)?.number || null,
