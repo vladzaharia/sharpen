@@ -9,7 +9,11 @@ import { Crest, DayBlock, SegmentScore } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
 import { FilterBar, ListRow, PageActions, RowList } from "../list";
-
+import {
+  type ServerClock,
+  useSessionClock,
+  withServerClock,
+} from "../session-clock";
 import {
   Button,
   Empty,
@@ -49,7 +53,8 @@ export function GamesPage() {
   const { guild } = useWorkspace();
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team-games"],
-    queryFn: ({ signal }) => get<View>("/api/team/games", { guild, signal }),
+    queryFn: ({ signal }) =>
+      get<View>("/api/team/games", { guild, signal }).then(withServerClock),
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
@@ -73,7 +78,15 @@ export function GamesPage() {
   );
 }
 
-function Games({ data }: { data: View }) {
+function Games({ data }: { data: View & { serverClock: ServerClock } }) {
+  // The Worker uses whole seconds and counts the end second as upcoming.
+  const now = Math.floor(
+    useSessionClock(
+      data.games.map((game) => ({ startsAt: game.ends_at + 1 })),
+      data.timeZone,
+      data.serverClock,
+    ),
+  );
   const { guild } = useWorkspace();
   const [teamFilter, setTeam] = useState("");
   const [seasonFilter, setSeason] = useState(data.season ?? "");
@@ -103,7 +116,7 @@ function Games({ data }: { data: View }) {
     const rows = data.games.filter((game) => {
       if (team && game.team_id !== team) return false;
       if (season && game.season_ref && game.season_ref !== season) return false;
-      const over = game.ends_at < data.now;
+      const over = game.ends_at < now;
       if (over === upcoming) return false;
       return (
         !needle ||
@@ -112,9 +125,9 @@ function Games({ data }: { data: View }) {
       );
     });
     return upcoming ? rows : [...rows].reverse();
-  }, [data.games, data.now, team, season, upcoming, needle]);
+  }, [data.games, now, team, season, upcoming, needle]);
   const nextId = shown.find(
-    (game) => game.ends_at >= data.now && game.status === "scheduled",
+    (game) => game.ends_at >= now && game.status === "scheduled",
   )?.id;
   const months = useMemo(() => {
     const groups = new Map<string, Game[]>();
@@ -125,7 +138,7 @@ function Games({ data }: { data: View }) {
     return [...groups];
   }, [shown, data.timeZone]);
   // Name the team on a row only when several teams are in view.
-  const today = gameDateTime(data.now, data.timeZone).toPlainDate().toString();
+  const today = gameDateTime(now, data.timeZone).toPlainDate().toString();
   const oneTeam = Boolean(team) || data.teams.length === 1;
   if (data.teams.length === 0)
     return (
