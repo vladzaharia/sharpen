@@ -761,6 +761,33 @@ try {
       0,
     );
     await screenshot("repost-refused");
+    // Re-read the same open row as the post fails again, then succeeds.
+    const refreshPost = async () => {
+      await openMore(page);
+      await sheet.getByRole("button", { name: "Refresh", exact: true }).click();
+      await sheet.waitFor({ state: "hidden" });
+    };
+    Object.assign(failedPost, { deliveryActive: 0, deliveryAttempts: 3 });
+    await refreshPost();
+    await failedRow.getByRole("button", { name: "Repost" }).waitFor();
+    await failedRow.getByText("Post failed", { exact: true }).waitFor();
+    assert.equal(await failedRow.getByText(/still retrying/).count(), 0);
+    Object.assign(failedPost, {
+      messageId: "100000000000000019",
+      deliveryActive: 1,
+      deliveryAttempts: 0,
+      deliveryError: null,
+    });
+    await refreshPost();
+    await failedRow
+      .getByRole("button", { name: "Repost" })
+      .waitFor({ state: "hidden" });
+    assert.equal(
+      await failedRow
+        .getByText(/still retrying|Post failed|Retrying the post/)
+        .count(),
+      0,
+    );
     await failedRow.locator("summary").click();
     const closed = page
       .locator(".session")

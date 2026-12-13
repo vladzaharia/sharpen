@@ -449,6 +449,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
     imported: boolean;
   }>();
   const write = useWrite(guild, data.csrf);
+  const [repost, setRepost] = useState<{ session?: Session; error: unknown }>();
   const zone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
   const show = (next?: SessionAction) => {
     write.reset();
@@ -480,11 +481,21 @@ function SessionsContent({ data }: { data: Dashboard }) {
         }));
       } else toast(message);
       show();
-    } catch {
-      if ("action" in payload && payload.action === "post-repost")
-        void client.invalidateQueries({
-          queryKey: dashboardQuery(guild).queryKey,
-        });
+    } catch (error) {
+      if (
+        "action" in payload &&
+        payload.action === "post-repost" &&
+        "sessionId" in payload
+      ) {
+        const { queryKey } = dashboardQuery(guild);
+        await client.invalidateQueries({ queryKey });
+        // A refusal describes this delivery attempt only. A later authoritative read
+        // replaces the row when its delivery state changes.
+        const session = client
+          .getQueryData(queryKey)
+          ?.sessions.find((row) => row.id === payload.sessionId);
+        setRepost({ session, error });
+      }
     }
   };
   const scheduledReceipt = receipt && (
@@ -494,6 +505,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
   );
   const refused =
     write.isError &&
+    write.error === repost?.error &&
     "action" in write.variables &&
     write.variables.action === "post-repost" &&
     "sessionId" in write.variables
@@ -611,8 +623,12 @@ function SessionsContent({ data }: { data: Dashboard }) {
               ))}
             </SkateList>
           )}
-          {refused?.session === session.id ? (
-            <Notice tone="error">{refused.message}</Notice>
+          {refused &&
+          repost?.session === session &&
+          (failed || delivery === "retrying") ? (
+            <Notice tone={failed ? "error" : "warning"}>
+              {refused.message}
+            </Notice>
           ) : (
             (delivery === "failed" || delivery === "retrying") && (
               <Notice tone={delivery === "retrying" ? "warning" : "error"}>
