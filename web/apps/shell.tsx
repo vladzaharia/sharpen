@@ -25,6 +25,7 @@ import { Crest, clubCrest, JerseyDisc } from "../brand";
 import { appHref, appsQuery, embedded, type Server } from "../client";
 import { useOwnProfilePath } from "../own-profile";
 import { accessLost } from "../query-client";
+import type { playerPaths } from "../routes";
 import { Empty, Failure, Pending, Sheet } from "../ui";
 import {
   MembershipActions,
@@ -37,9 +38,24 @@ import { AppLinks, MyAppsLink, plainClick, useAppDirectory } from "./directory";
 import { ServerChoice, ServerLabel } from "./server-choice";
 
 export type GameBack = {
-  to: "/apps/gameday";
+  label?: string;
+  replace?: boolean;
   search: Record<string, string | undefined>;
-};
+} & (
+  | {
+      to:
+        | "/apps/gameday"
+        | (typeof playerPaths)[
+            | "home"
+            | "games"
+            | "schedule"
+            | "profile"
+            | "sharpening"];
+      params?: never;
+    }
+  | { to: "/apps/gameday/team/$view"; params: { view: "games" } }
+  | { to: typeof playerPaths.person; params: { personId: string } }
+);
 export type HeaderTeam = {
   name: string;
   logo?: string | null;
@@ -406,9 +422,12 @@ export function AppHeader({
       {back && (
         <Link
           className="button button--quiet icon-button"
-          aria-label="Back"
-          title="Back"
-          {...back}
+          aria-label={back.label ? `Back to ${back.label}` : "Back"}
+          title={back.label ? `Back to ${back.label}` : "Back"}
+          to={back.to}
+          params={back.params}
+          search={back.search}
+          replace={back.replace}
         >
           <ChevronLeft size={20} aria-hidden />
         </Link>
