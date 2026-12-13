@@ -17,6 +17,7 @@ import {
   origin,
   pinned,
   wanted,
+  westEntrance,
 } from "./common.mjs";
 
 const at = (day, time = "21:30") =>
@@ -171,16 +172,7 @@ const drinks = {
   canAnswer: true,
   counts: { in: 5, maybe: 1, out: 1 },
 };
-const notice = {
-  id: "west",
-  gameId: gameNight.id,
-  by: "Nik",
-  audience: "team",
-  text: "Use the west entrance. The lobby doors are locked.",
-  createdAt: at("2026-12-17", "19:45"),
-  updatedAt: at("2026-12-17", "19:45"),
-  version: 0,
-};
+export const notice = westEntrance(gameNight.id);
 const hero = {
   game: gameNight,
   stage: "day",
@@ -570,6 +562,7 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
     travel = false,
     sub = false,
     finished = false,
+    unread = false,
     me = {},
     rules,
   } = scenario;
@@ -632,6 +625,9 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
       sharpening: data,
     });
     const base = { csrf: "csrf", guildId, now, timeZone: zone };
+    const currentGame = unread
+      ? { ...hero, announcements: [{ ...notice, dismissed: false }] }
+      : hero;
     await page.route(`${origin}/api/**`, async (route) => {
       const request = route.request();
       const { pathname, searchParams: query } = new URL(request.url());
@@ -674,7 +670,7 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
             },
           });
         case "/api/player":
-          return send(home);
+          return send({ ...home, hero: currentGame });
         case "/api/player/games":
           return send(list);
         case "/api/player/games/o3":
@@ -682,7 +678,7 @@ export async function scene(browser, kind, names, path, scenario = {}, visit) {
             return send(
               subGame(state.actions.some((a) => a.reply === "accept")),
             );
-          return send(finished ? after : details);
+          return send(finished ? after : { ...details, hero: currentGame });
         case "/api/player/ice":
           return send({ ...ice, ...range });
         case "/api/player/schedule":

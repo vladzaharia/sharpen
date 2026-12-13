@@ -14,6 +14,18 @@ export const outDir = fileURLToPath(
 /** Thursday, December 17, 2026, 8:48 PM in Los Angeles: forty-two minutes before the Northshore game. */
 export const pinnedMs = Date.UTC(2026, 11, 18, 4, 48, 0);
 export const pinned = Math.floor(pinnedMs / 1000);
+// The same post appears in Stride and Rally. Other examples start after Dismiss.
+export const westEntrance = (gameId) => ({
+  id: "west",
+  gameId,
+  text: "Use the west entrance. The lobby doors are locked.",
+  by: "Nik",
+  audience: "team",
+  createdAt: pinned - 600,
+  updatedAt: pinned - 600,
+  version: 1,
+  dismissed: true,
+});
 export const sizes = {
   desktop: { width: 1440, height: 900 },
   phone: { width: 390, height: 844 },
@@ -115,6 +127,11 @@ export async function capture(page, name, options = {}) {
   if (homepage.includes(`/docs/img/${name}.webp`))
     throw new Error(`${name}: choose a separate filename for the guide`);
   await settle(page);
+  if (
+    name !== "player-announcement-phone" &&
+    (await page.locator(".game-notice").isVisible())
+  )
+    throw new Error(`${name}: a game announcement covers the page`);
   // A shot of the app's error screen is never a shot to keep.
   if (await page.getByText("Something went wrong").count())
     throw new Error(`${name}: the page shows "Something went wrong"`);

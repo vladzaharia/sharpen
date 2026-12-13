@@ -62,6 +62,47 @@ const pages = Object.fromEntries(
 );
 const scenes = ["bench", "board", "locker", "phone", "sharpener"];
 
+async function checkGuideSearch(drawer) {
+  const search = drawer.getByRole("searchbox");
+  const results = drawer.locator("a:visible:not(.all-guides)");
+  for (const [query, ...paths] of [
+    ["Grind", "/docs/player/sharpeners"],
+    ["For Sharpeners", "/docs/player/sharpeners"],
+    ["  front   OFFICE ", "/docs/admin"],
+    ["Managers and administrators", "/docs/admin"],
+    ["setup", "/docs/start"],
+    ["sign in", "/docs/start/apps"],
+    ["sign-in", "/docs/start/apps"],
+    ["Sign‑in", "/docs/start/apps"],
+    ["signin", "/docs/start/apps"],
+    ["goalie", "/docs/captain/subs", "/docs/player/team"],
+    ["invitation", "/docs/player/team"],
+    ["Answer a sub request", "/docs/player/team"],
+    ["Find a sub", "/docs/captain/subs"],
+    ["walk in", "/docs/admin/sharpening", "/docs/player/sharpeners"],
+    [
+      "announcements",
+      "/docs/captain/game-day",
+      "/docs/captain/discord",
+      "/docs/player/games",
+      "/docs/player/app",
+    ],
+    ["unlisted guide"],
+  ]) {
+    await search.fill(query);
+    assert.deepEqual(
+      await results.evaluateAll((links) => links.map((link) => link.href)),
+      paths.map(guideUrl),
+      query,
+    );
+    assert.equal(
+      await drawer.getByRole("status").textContent(),
+      `${paths.length} ${paths.length === 1 ? "guide" : "guides"}`,
+      query,
+    );
+  }
+}
+
 // History can restore the field after startup without firing an input event.
 async function checkSearchHistory(page) {
   const drawer = page.locator("#drawer");
@@ -75,7 +116,7 @@ async function checkSearchHistory(page) {
     const url = page.url();
     const defaults = await visibleGuides();
     await search.fill(query);
-    await drawer.getByRole("link", { name: title, exact: true }).click();
+    await drawer.getByRole("link", { name: title, exact: true }).press("Enter");
     await page.waitForURL(guideUrl(path));
     return { url, query, title, defaults };
   };
@@ -100,7 +141,7 @@ async function checkSearchHistory(page) {
     "/docs/development/sharpen-ui",
   );
   const development = await follow(
-    "Answering",
+    "running late",
     "Answering for games",
     "/docs/player/games",
   );
@@ -368,7 +409,7 @@ try {
         await search.evaluate((el) => el.matches(":focus")),
         `${label}: search clickable`,
       );
-      await search.fill("unlisted guide");
+      await checkGuideSearch(drawer);
       await drawer.getByRole("button", { name: "Clear search" }).click();
       assert.equal(await search.inputValue(), "");
       await search.fill("sharpenui");
@@ -487,6 +528,20 @@ try {
           homepage[scene],
           `guide artwork matches the homepage: ${scene}`,
         );
+    }
+    for (const [path, name, destination] of [
+      ["/docs/player", "Answer a sub request", "/docs/player/team#sub"],
+      ["/docs/captain", "Find a sub", "/docs/captain/subs#find-sub"],
+      [
+        "/docs/player/games",
+        "dismiss a message",
+        "/docs/player/app#announcements",
+      ],
+    ]) {
+      await page.goto(guideUrl(path));
+      await page.getByRole("link", { name, exact: true }).click();
+      await page.waitForURL(guideUrl(destination));
+      await page.locator(new URL(page.url()).hash).waitFor();
     }
     await context.close();
   }
