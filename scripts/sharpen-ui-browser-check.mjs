@@ -252,6 +252,53 @@ async function checkFields(page) {
   assert.deepEqual(invalid, [], "Missing or undersized label targets");
 }
 
+// A failed download reports a network error in the console. Isolate it
+// from the healthy article's checks, but still catch script exceptions.
+async function checkMissingScripts(page) {
+  const scripts = await page
+    .locator("script[defer][src][integrity]")
+    .evaluateAll((tags) => tags.map((tag) => tag.src));
+  assert.equal(scripts.length, 2);
+  const [runtime, article] = scripts;
+  assert.notEqual(runtime, article);
+  const reader = await page.context().newPage();
+  const errors = [];
+  reader.on("pageerror", (error) => errors.push(error.message));
+  const example = reader.locator(".kit-example:has(#game-reply)");
+  const enabled = reader.locator("#ui-examples fieldset:enabled");
+  const reply = example.getByRole("radio", { name: "In", exact: true });
+  try {
+    for (const [missing, available] of [
+      [runtime, article],
+      [article, runtime],
+    ]) {
+      await reader.route(missing, (route) => route.abort(), { times: 1 });
+      const [loaded] = await Promise.all([
+        reader.waitForResponse(available),
+        reader.goto(page.url()),
+      ]);
+      assert(loaded.ok(), available);
+      assert.equal(await enabled.count(), 0);
+      assert(await reply.isDisabled());
+      await example.locator("summary").press("Enter");
+      const source = example.locator("#code-game-reply");
+      assert(await source.isVisible());
+      assert.match(await source.textContent(), /<AnswerControl/);
+      await example.locator('.kit-names a[href="#AnswerControl"]').click();
+      await example.locator("dt:has(#AnswerControl:target) + dd").waitFor();
+      assert.deepEqual(errors, [], missing);
+
+      await reader.reload();
+      await example.locator("fieldset:enabled").waitFor();
+      await reply.press("ArrowRight");
+      await example.getByText("Maybe 1", { exact: true }).waitFor();
+      assert.deepEqual(errors, []);
+    }
+  } finally {
+    await reader.close();
+  }
+}
+
 async function checkSource(page) {
   const first = page.locator("details.kit-source").first();
   await first.locator("summary").press("Enter");
@@ -468,7 +515,7 @@ try {
     page.on("console", (message) => {
       if (message.type() === "error") problems.push(message.text());
     });
-    await page.route("**/*", (route) => {
+    await context.route("**/*", (route) => {
       const requested = new URL(route.request().url());
       if (requested.origin === guide.origin) return route.continue();
       problems.push(requested.href);
@@ -511,6 +558,8 @@ try {
       }
       await checkLayout(page, scripts);
       await checkFields(page);
+      if (scripts && width === 390 && key === "hockey")
+        await checkMissingScripts(page);
       assert.equal(
         await page.locator(".kit-names:not(:has(a))").count(),
         0,
