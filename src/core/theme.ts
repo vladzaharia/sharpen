@@ -1,4 +1,4 @@
-import { APP_ACCENT, APP_MARK_ACCENTS, type AppId } from "./app-names.ts";
+import { APP_ACCENT, APP_DEFAULT_ACCENTS, type AppId } from "./app-names.ts";
 
 export const THEMES = {
   app: "App color",
@@ -37,7 +37,7 @@ export function themeColor(app: Product, choice: Theme, team?: string) {
   if (choice === "teal") return TEAL;
   if (choice === "lime") return APP_ACCENT;
   if (choice === "team" && isColor(team)) return team.toLowerCase();
-  return APP_MARK_ACCENTS[app].snow;
+  return APP_DEFAULT_ACCENTS[app];
 }
 
 const rgb = (color: string) =>
@@ -100,12 +100,7 @@ function lift(color: string, minimum: number) {
 export function palette(primary: string) {
   const ink = contrastingInk(primary);
   const deep = contrast(primary, base) < 3;
-  const accent =
-    primary === TEAL
-      ? "#7fd3c2"
-      : primary === APP_MARK_ACCENTS.gameday.snow
-        ? "#ff8797"
-        : lift(primary, 5);
+  const accent = primary === TEAL ? "#7fd3c2" : lift(primary, 5);
   const toward = ink === "#fff" ? "#000000" : "#ffffff";
   const hover = mix(primary, toward, 0.18);
   const other = mix(primary, ink === "#fff" ? "#ffffff" : "#000000", 0.12);

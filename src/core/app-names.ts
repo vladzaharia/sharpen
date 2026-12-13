@@ -15,8 +15,7 @@ export const APP_BACKGROUND = APP_THEME;
 export const APP_SNOW = "#f3f7f8";
 export const APP_ACCENT = "#c9fa3d";
 
-/** Marks keep their colors. On dark surfaces the snow variant also
- * supplies the product’s default control fill. */
+/** Each app keeps its own mark, independent of control colors. */
 export const APP_MARK_ACCENTS = {
   launcher: { ink: "#638000", snow: APP_ACCENT },
   player: { ink: "#007bca", snow: "#55c8ff" },
@@ -24,6 +23,15 @@ export const APP_MARK_ACCENTS = {
   sharpening: { ink: "#00885c", snow: "#36e496" },
   dashboard: { ink: "#ad7700", snow: "#ffd335" },
 } as const satisfies Record<AppId | "launcher", { ink: string; snow: string }>;
+
+/** Rally's pennant stays vivid. Give its controls a quieter shade. */
+export const APP_DEFAULT_ACCENTS = {
+  launcher: APP_MARK_ACCENTS.launcher.snow,
+  player: APP_MARK_ACCENTS.player.snow,
+  gameday: "#ed6771",
+  sharpening: APP_MARK_ACCENTS.sharpening.snow,
+  dashboard: APP_MARK_ACCENTS.dashboard.snow,
+} as const satisfies Record<AppId | "launcher", string>;
 
 /** The original mark above stays on the public site and in the guides. */
 export const interfaceMarkPath = (

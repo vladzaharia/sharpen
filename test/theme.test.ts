@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { APP_MARK_ACCENTS } from "../src/core/app-names";
 import {
   activeTeamColor,
   contrast,
@@ -12,7 +13,7 @@ describe("product colors", () => {
     for (const [app, color] of [
       ["launcher", "#c9fa3d"],
       ["player", "#55c8ff"],
-      ["gameday", "#ff3b51"],
+      ["gameday", "#ed6771"],
       ["sharpening", "#36e496"],
       ["dashboard", "#ffd335"],
     ] as const) {
@@ -22,6 +23,11 @@ describe("product colors", () => {
       expect(themeColor(app, "teal")).toBe("#169b88");
       expect(themeColor(app, "team", "#FFBC64")).toBe("#ffbc64");
     }
+    expect(APP_MARK_ACCENTS.gameday).toEqual({
+      ink: "#e5233f",
+      snow: "#ff3b51",
+    });
+    expect(palette(themeColor("gameday", "app"))["--accent"]).toBe("#ff929a");
     expect(palette("#169b88")["--accent"]).toBe("#7fd3c2");
   });
   it("accepts only named preferences and complete opaque hex colors", () => {
@@ -76,6 +82,7 @@ describe("product colors", () => {
       "#0000ff",
       "#ff0000",
       "#ff3b51",
+      "#ed6771",
       "#169b88",
       "#36e496",
       "#ffd335",
