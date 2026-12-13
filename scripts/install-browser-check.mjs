@@ -30,6 +30,20 @@ async function checkIcons(request, id) {
     (await load("favicon.ico")).subarray(22),
     await load("32.png"),
   );
+  for (const [w, h] of [
+    [1398, 2034],
+    [2034, 1398],
+    [1640, 2360],
+    [1125, 2436],
+  ]) {
+    const png = await load(`startup/${w}x${h}.png`);
+    const { width, height, hasAlpha } = await sharp(png).metadata();
+    assert.deepEqual(
+      [width, height, hasAlpha],
+      [w, h, false],
+      `${id}: launch image`,
+    );
+  }
   for (const file of ["180", "192", "512", "512-maskable"]) {
     const icon = sharp(await load(`${file}.png`));
     const { width, height, hasAlpha } = await icon.metadata();
@@ -86,6 +100,14 @@ async function checkPinnedHome(browser) {
       .locator(`link[rel="manifest"][href="/apps/${id}/manifest.webmanifest"]`)
       .waitFor({ state: "attached" });
     assert.equal(await page.locator('link[rel="manifest"]').count(), 1);
+    const startup = await page
+      .locator('link[rel="apple-touch-startup-image"]')
+      .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+    assert.ok(
+      startup.length &&
+        startup.every((file) => file.startsWith(`/app-icons/${id}/startup/`)),
+      `${id}: launch images follow chooser navigation`,
+    );
     assert.equal(
       await page.locator('link[rel="apple-touch-icon"]').getAttribute("href"),
       `/app-icons/${id}/180.png`,

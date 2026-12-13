@@ -16,6 +16,8 @@ const contents = result.outputFiles[0].contents;
 const previous = await readFile(destination).catch(() => null);
 if (!previous?.equals(contents)) await writeFile(destination, contents);
 
+await import("./build-startup.mjs");
+
 // The marketing page served at / to signed-out visitors.
 await import("../web/site/build.mjs");
 // Guides import the same checked tarball through the memoized builder.

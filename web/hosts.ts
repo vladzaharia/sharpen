@@ -138,6 +138,11 @@ export function syncProductHead(path: string) {
   )) {
     link.href = `${icons}/${link.href.split("/").at(-1)}`;
   }
+  for (const link of document.head.querySelectorAll<HTMLLinkElement>(
+    'link[rel="apple-touch-startup-image"]',
+  )) {
+    link.href = `${icons}/startup/${link.href.split("/").at(-1)}`;
+  }
   manifest.setAttribute("href", manifestPath(id, false));
 }
 

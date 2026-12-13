@@ -280,6 +280,7 @@ describe("host-rooted manifests", () => {
       for (const [path, file] of [
         ["favicon.ico", "favicon.ico"],
         ["apple-touch-icon.png", "180.png"],
+        ["apple-touch-icon-precomposed.png", "180.png"],
       ]) {
         const page = new Request(`${origin}/${path}?guild=12`, {
           headers: { Cookie: "choice=12" },
@@ -337,6 +338,14 @@ describe("host-rooted manifests", () => {
       );
       expect(html).not.toContain(`/apps/${id}/manifest.webmanifest`);
       expect(html).toContain('rel="apple-touch-icon"');
+      for (const [orientation, dimensions] of [
+        ["portrait", "1170x2532"],
+        ["landscape", "2532x1170"],
+      ]) {
+        expect(html).toContain(
+          `<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: ${orientation})" href="/app-icons/${id}/startup/${dimensions}.png">`,
+        );
+      }
     },
   );
 

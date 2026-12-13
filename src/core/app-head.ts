@@ -5,6 +5,7 @@ import {
   APP_THEME,
   type Product,
 } from "./app-names.ts";
+import { startupImages } from "./app-startup.ts";
 
 // The shared /apps prefix is also home to Stride, Rally and Grind. A manifest
 // scope matches by prefix, so the pinned chooser needs a path of its own.
@@ -59,6 +60,10 @@ export function productHead(id: Product, hosted?: boolean) {
       '<meta name="mobile-web-app-capable" content="yes">',
       '<meta name="apple-mobile-web-app-capable" content="yes">',
       '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
+      ...startupImages.map(
+        ({ file, media }) =>
+          `<link rel="apple-touch-startup-image" media="${media}" href="${icons}/startup/${file}">`,
+      ),
     ].join("")
   );
 }

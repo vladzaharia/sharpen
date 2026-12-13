@@ -73,7 +73,8 @@ export async function appInstallRoute(
   // Some clients ask for a conventional root icon without reading the page.
   if (
     url.pathname === "/favicon.ico" ||
-    url.pathname === "/apple-touch-icon.png"
+    url.pathname === "/apple-touch-icon.png" ||
+    url.pathname === "/apple-touch-icon-precomposed.png"
   ) {
     const file = url.pathname === "/favicon.ico" ? "favicon.ico" : "180.png";
     const source = new URL(`/app-icons/${product ?? "launcher"}/${file}`, url);
