@@ -3673,6 +3673,12 @@ try {
         0,
       true,
     );
+    assert.equal(await page.locator(".games-schedule").count(), 1);
+    assert.equal(
+      await page.locator(".games-schedule .nr-day").count(),
+      await page.locator(".games-schedule .list-row").count(),
+    );
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
     await screenshot("games");
     await page.getByRole("combobox", { name: "Team", exact: true }).click();
     await page.getByRole("option", { name: team.name }).click();
@@ -3705,8 +3711,18 @@ try {
     await screenshot("games-filtered");
     await page.getByRole("searchbox", { name: "Search" }).fill("zzz");
     await page.getByText("No games.").waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Add game", exact: true }).count(),
+      1,
+    );
     await screenshot("games-empty");
-    await page.getByRole("searchbox", { name: "Search" }).fill("");
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    assert.equal(
+      await page.getByRole("searchbox", { name: "Search" }).inputValue(),
+      "",
+    );
+    await page.getByRole("combobox", { name: "Team", exact: true }).click();
+    await page.getByRole("option", { name: team.name }).click();
     await page
       .getByRole("button", { name: "Add game", exact: true })
       .first()
@@ -3715,8 +3731,24 @@ try {
     await adding.waitFor();
     await adding.getByRole("button", { name: "Game", exact: true }).click();
     await adding.getByLabel("Team name").fill("Wolves");
+    await adding.getByRole("button", { name: "Practice", exact: true }).click();
+    assert.equal(await adding.getByLabel("Team name").count(), 0);
+    await adding.getByRole("button", { name: "Game", exact: true }).click();
+    assert.equal(await adding.getByLabel("Team name").inputValue(), "Wolves");
     await adding.getByLabel("Date").fill("2031-03-09");
     await adding.getByLabel("Time").fill("02:30");
+    writeError = {
+      error: "2:30 AM does not exist on that day.",
+      field: "time",
+    };
+    await adding.getByRole("button", { name: "Add game", exact: true }).click();
+    await adding.getByText("2:30 AM does not exist on that day.").waitFor();
+    await adding.getByLabel("Date").fill("2031-11-02");
+    await adding.getByLabel("Time", { exact: true }).fill("01:30");
+    assert.equal(
+      await adding.getByText("2:30 AM does not exist on that day.").count(),
+      0,
+    );
     writeError = {
       error: "That time happens twice on Nov 2. Pick PDT or PST.",
       field: "pick",
@@ -3726,9 +3758,24 @@ try {
     await screenshot("game-add");
     await adding.getByRole("combobox", { name: "Time zone" }).click();
     await page.getByRole("option", { name: /PST \(second\)/ }).click();
-    const gameAdded = await written(() =>
+    writeError = { error: "A league game is within 3 hours.", field: "force" };
+    const nearby = await written(() =>
       adding.getByRole("button", { name: "Add game", exact: true }).click(),
     );
+    assert.equal(nearby.pick, "PST");
+    assert.equal("force" in nearby, false);
+    await adding
+      .getByRole("button", { name: "Add anyway", exact: true })
+      .waitFor();
+    writeError = { error: "A league game is within 3 hours.", field: "force" };
+    const implicit = await written(() =>
+      adding.getByLabel("Rink").press("Enter"),
+    );
+    assert.equal("force" in implicit, false);
+    const gameAdded = await written(() =>
+      adding.getByRole("button", { name: "Add anyway", exact: true }).click(),
+    );
+    assert.equal(gameAdded.force, true);
     await adding.waitFor({ state: "hidden" });
     assert.equal(gameAdded.action, "game-add");
     assert.equal(gameAdded.pick, "PST");
