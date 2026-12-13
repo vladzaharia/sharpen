@@ -22,8 +22,9 @@ import { SUSPENSION_NOTE_MAX } from "../../src/team/limits";
 import { AppealDeadline } from "../appeal-deadline";
 import { JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
-import { QueryContent } from "../dashboard";
+import { QueryContent, QueryFailure } from "../dashboard";
 import { ListRow, RowList } from "../list";
+import { useRosterDenial } from "../office-roster";
 import {
   type ServerClock,
   useRinkDay,
@@ -51,6 +52,7 @@ import { dateLabel as day } from "./format";
 
 type View = NonNullable<ReturnType<typeof disciplineView>> & {
   csrf: string;
+  guildId?: string;
 };
 type Suspension = View["suspensions"][number];
 type Member = { personId: string; name: string; number: string };
@@ -72,32 +74,96 @@ const owedOf = (standing: View["standing"][string] | undefined) =>
     ? gamesLeft(standing.openEnded ? null : standing.remaining)
     : "";
 
-export function DisciplinePanel({
-  teamId,
-  members,
-}: {
-  teamId: string;
-  members: Member[];
-}) {
+function useDiscipline(teamId: string) {
   const { guild } = useWorkspace();
-  const query = useQuery({
+  return useQuery({
     queryKey: [...workspaceKey(guild), "team-discipline", teamId],
-    queryFn: ({ signal }) =>
-      get<View>("/api/team/discipline", {
+    queryFn: async ({ signal }) => {
+      const data = await get<View>("/api/team/discipline", {
         guild,
         values: { team: teamId },
         signal,
-      }).then(withServerClock),
+      });
+      if (data.teamId !== teamId || (data.guildId && data.guildId !== guild))
+        throw new Error("Discipline unavailable.");
+      return withServerClock(data);
+    },
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
+}
+
+export function DisciplineSummary({
+  teamId,
+  members,
+  review,
+}: {
+  teamId: string;
+  members: Member[];
+  review: () => void;
+}) {
+  const query = useDiscipline(teamId);
+  const data = query.data;
+  const today = useRinkDay(data?.timeZone, data?.serverClock);
+  if (!query.isSuccess || !data?.manager || !data.reviews.length) return null;
+  const first = data.reviews[0];
+  if (!first) return null;
+  const player = members.find((member) => member.personId === first.personId);
+  const ruling = data.suspensions.find((row) => row.id === first.suspensionId);
+  const date =
+    ruling?.appealable && !ruling.appealSentOn && ruling.state === "active"
+      ? ruling.appealDeadline
+      : null;
+  return (
+    <div className="team-review" data-tour="office-discipline-review">
+      <div className="team-person">
+        {player?.number && <JerseyDisc number={player.number} size={32} />}
+        <div>
+          <strong>
+            {player?.name ??
+              ruling?.name ??
+              (first.field === "person" ? String(first.league) : "Discipline")}
+          </strong>
+          <span>
+            {date ? (
+              <AppealDeadline deadline={date} today={today} />
+            ) : (
+              counted(data.reviews.length, "league change")
+            )}
+          </span>
+        </div>
+      </div>
+      <Button variant="primary" onClick={review}>
+        Review
+      </Button>
+    </div>
+  );
+}
+
+export function DisciplinePanel({
+  teamId,
+  teamName,
+  members,
+  manager,
+}: {
+  teamId: string;
+  teamName: string;
+  members: Member[];
+  manager: boolean;
+}) {
+  const query = useDiscipline(teamId);
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null | false>(false);
+  if (query.isError)
+    return (
+      <QueryFailure error={query.error} retry={() => void query.refetch()} />
+    );
   return (
     <QueryContent query={query}>
       {(data) => (
         <DisciplineContent
-          data={data}
+          data={{ ...data, manager: manager && data.manager }}
+          teamName={teamName}
           teamId={teamId}
           members={members}
           open={open}
@@ -223,6 +289,7 @@ function LeagueChanges({
 
 function DisciplineContent({
   data,
+  teamName,
   teamId,
   members,
   open,
@@ -231,6 +298,7 @@ function DisciplineContent({
   setAdding,
 }: {
   data: View & { serverClock: ServerClock };
+  teamName: string;
   teamId: string;
   members: Member[];
   open: string | null;
@@ -241,7 +309,9 @@ function DisciplineContent({
   const { guild } = useWorkspace();
   const today = useRinkDay(data.timeZone, data.serverClock);
   const write = useWrite(guild, data.csrf, "team");
+  const denied = useRosterDenial(guild, "team-discipline");
   const run = (payload: object, done?: () => void) => {
+    if (!data.manager || write.isPending) return;
     write
       .mutateAsync(
         (payload as { action: string }).action === "susp-add"
@@ -249,12 +319,13 @@ function DisciplineContent({
           : payload,
       )
       .then(() => done?.())
-      .catch((error: unknown) =>
+      .catch((error: unknown) => {
+        if (denied(error)) return;
         toast(
           error instanceof Error ? error.message : "Unable to save.",
           "error",
-        ),
-      );
+        );
+      });
   };
   const people = new Map<
     string,
@@ -315,7 +386,7 @@ function DisciplineContent({
   const person = open ? people.get(open) : undefined;
   return (
     <Panel
-      title="Discipline"
+      title={`Discipline · ${teamName}`}
       actions={
         data.manager && (
           <Button

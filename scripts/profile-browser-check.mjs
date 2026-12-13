@@ -31,6 +31,7 @@ import {
   openOfficeGroup,
 } from "./office-navigation.mjs";
 import { checkOfficePeople } from "./office-people-check.mjs";
+import { checkTeamEditors } from "./office-teams-check.mjs";
 import { checkProfileEditors } from "./profile-editor-check.mjs";
 
 import { checkSeasonChanges } from "./season-browser-check.mjs";
@@ -460,7 +461,7 @@ const member = (id, name, number, rank, extra = {}) => ({
   personId: id,
   name,
   number,
-  discordId: id,
+  discordId: `10000000000000008${id.slice(1)}`,
   avatar: null,
   rank,
   fromRoles: rank,
@@ -471,7 +472,9 @@ const member = (id, name, number, rank, extra = {}) => ({
   ...extra,
 });
 const teamMembers = [
-  member("p1", "Marco Ruiz", "17", "captain"),
+  member("p1", "Jordan Reed", "12", "captain", {
+    discordId: "100000000000000099",
+  }),
   member("p2", "Priya Shah", "4", "alternate"),
   member("p3", "Nadia Okafor", "9", "alternate", {
     override: "alternate",
@@ -1884,7 +1887,12 @@ try {
       if (u.pathname === "/api/team/discipline") {
         assert.equal(u.searchParams.get("team"), team.id);
         return route.fulfill({
-          json: { ...disciplineFixture, ...clubClock, guildId },
+          json: {
+            ...disciplineFixture,
+            teamId: team.id,
+            ...clubClock,
+            guildId,
+          },
         });
       }
       if (u.pathname === "/api/team/team") {
@@ -2401,8 +2409,16 @@ try {
       if (path === "teams") {
         await page.getByRole("list", { name: "Teams" }).waitFor();
         await screenshot("teams-table");
+        await page
+          .getByRole("button", { name: "Review 2 for Fog Hawks" })
+          .click();
+        const review = page.getByRole("dialog", { name: "Link Fog Hawks?" });
+        await review.getByText("@Fog Hawks", { exact: true }).waitFor();
+        await review.getByText("#fog-hawks", { exact: true }).waitFor();
+        await review.getByText("No access", { exact: true }).waitFor();
+        await screenshot("team-review");
         const accepted = await written(() =>
-          page.getByRole("button", { name: /^Accept @Fog Hawks/ }).click(),
+          review.getByRole("button", { name: "Accept", exact: true }).click(),
         );
         await page
           .getByRole("status")
@@ -2727,6 +2743,15 @@ try {
         assert.equal(bothCheck.action, "thread-check");
         assert.equal(bothCheck.teamId, team2.id);
         unadded2 = [];
+        if (device === "phone")
+          await checkTeamEditors({
+            page,
+            origin,
+            guildId,
+            team,
+            team2,
+            screenshot,
+          });
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page
           .getByRole("list", { name: "Teams", exact: true })
@@ -2795,10 +2820,43 @@ try {
         await page.getByRole("list", { name: "Members" }).waitFor();
         await method.waitFor();
         assert.equal(await page.getByRole("combobox").count(), 1);
+        assert.equal(
+          await page.getByRole("button", { name: /Change rank/ }).count(),
+          0,
+        );
+        await page
+          .getByRole("list", { name: "Members" })
+          .getByRole("link", { name: "Jordan Reed" })
+          .click();
+        await page.waitForURL(
+          (url) =>
+            url.pathname === "/profile" &&
+            url.searchParams.get("id") === jordanId &&
+            url.searchParams.get("guild") === guildId,
+        );
+        await page
+          .getByRole("heading", { name: "Jordan Reed", exact: true })
+          .first()
+          .waitFor();
+        await page.goBack();
+        await method.waitFor();
         teamAccess = { administrator: false, manager: false };
         await page.reload();
         await page.getByRole("list", { name: "Members" }).waitFor();
         assert.equal(await method.count(), 0);
+        assert.equal(
+          await page
+            .getByRole("list", { name: "Members" })
+            .getByRole("link")
+            .count(),
+          0,
+        );
+        assert.equal(
+          await page
+            .getByRole("button", { name: "Review", exact: true })
+            .count(),
+          0,
+        );
         teamAccess = null;
         await page.reload();
         await page.getByRole("list", { name: "Members" }).waitFor();
@@ -2806,14 +2864,48 @@ try {
         const teamTitle = page.locator(".page-heading h1");
         assert.equal(await teamTitle.locator(".crest").count(), 1);
         if (width >= 1024) {
-          const [members, messages] = await Promise.all(
-            ["Members", "Messages"].map((name) =>
-              page.getByRole("heading", { name, exact: true }).boundingBox(),
-            ),
+          const [members, lineup] = await Promise.all([
+            page.getByRole("list", { name: "Members" }).boundingBox(),
+            page
+              .getByRole("heading", { name: "Lineup", exact: true })
+              .boundingBox(),
+          ]);
+          assert.ok(Math.abs(members.y - lineup.y) < 1 && members.x < lineup.x);
+        }
+        if (device === "phone") {
+          const menu = page.getByRole("button", { name: "Team actions" });
+          for (const [label, title] of [
+            ["Edit team", "Edit team"],
+            ["Edit roles", "Ice Owls roles"],
+            ["Edit channel", "Ice Owls channel"],
+            ["Upload", "Upload"],
+          ]) {
+            await menu.click();
+            await page
+              .getByRole("menuitem", { name: label, exact: true })
+              .click();
+            const modal = page.getByRole("dialog", {
+              name: title,
+              exact: true,
+            });
+            await modal.waitFor();
+            await page.keyboard.press("Escape");
+            await modal.waitFor({ state: "hidden" });
+            await menu.and(page.locator(":focus")).waitFor();
+          }
+          await page
+            .getByRole("button", { name: "Messages", exact: true })
+            .click();
+          await page.waitForURL(
+            (url) => url.searchParams.get("part") === "messages",
           );
-          assert.ok(
-            Math.abs(members.y - messages.y) < 1 && members.x < messages.x,
-          );
+          await page.getByText("Default 7 days before").waitFor();
+          await page.goBack();
+          await method.waitFor();
+          await page.goForward();
+          await page.getByText("Default 7 days before").waitFor();
+          await page.goBack();
+          await method.waitFor();
         }
         // The rank menu, then the page with no members, while loading and when the read fails.
         const rank = page.getByRole("button", {
@@ -2858,8 +2950,11 @@ try {
         await page.getByText("No members.").waitFor();
         await screenshot("team-state-empty");
         teamState = "loading";
-        await page.reload();
-        await page.waitForTimeout(400);
+        await Promise.all([
+          page.waitForRequest(/\/api\/team\/team\?/),
+          page.reload(),
+        ]);
+        await page.getByRole("main").locator(".pending--page").waitFor();
         await screenshot("team-state-loading");
         teamRelease?.();
         teamState = "error";
@@ -2870,8 +2965,12 @@ try {
         await page.reload();
         await page.getByRole("list", { name: "Members" }).waitFor();
         // Discipline: the record, then one person's sheet with its actions.
+        await page.getByRole("button", { name: "Review", exact: true }).click();
+        await page.waitForURL(
+          (url) => url.searchParams.get("part") === "discipline",
+        );
         const record = page.locator("section.panel", {
-          has: page.getByRole("heading", { name: "Discipline", exact: true }),
+          has: page.getByRole("heading", { name: /Discipline/ }),
         });
         await record.waitFor();
         assert.equal(
@@ -2942,6 +3041,8 @@ try {
           .waitFor({ state: "hidden" });
         await sheet.getByRole("button", { name: "Close" }).click();
         await sheet.waitFor({ state: "hidden" });
+        await page.getByRole("button", { name: /^Members/ }).click();
+        await page.waitForURL((url) => !url.searchParams.has("part"));
         // A member with no rank can be set to any of the three, Player included.
         await page
           .getByRole("button", { name: "Change rank: Tess Wu" })
@@ -2976,8 +3077,16 @@ try {
           page.getByRole("menuitem", { name: "Clear rank" }).click(),
         );
         assert.equal(rankClear.personId, "p7");
+        await page.getByRole("button", { name: "Team actions" }).click();
+        await screenshot("team-actions");
+        await page.getByRole("menuitem", { name: "History" }).click();
         await page.getByRole("list", { name: "History" }).waitFor();
         await screenshot("team-history");
+        await page.keyboard.press("Escape");
+        await page
+          .getByRole("button", { name: "Team actions" })
+          .and(page.locator(":focus"))
+          .waitFor();
         teamsOn = false;
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page.getByRole("list", { name: "Teams" }).waitFor();
@@ -4651,7 +4760,9 @@ try {
     );
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
     assert.equal(gameDeleted.action, "game-delete");
-    await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
+    await page.goto(
+      `${origin}/teams/${team.id}?guild=${guildId}&part=messages`,
+    );
     const messagesPanel = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Messages", exact: true }),
     });
@@ -6246,7 +6357,9 @@ try {
       clubClock.now = midnight / 1000 - 60;
       await page.clock.setFixedTime(midnight);
       const path = self ? "/profiles" : `/teams/${team.id}`;
-      await page.goto(`${origin}${path}?guild=${guildId}`);
+      await page.goto(
+        `${origin}${path}?guild=${guildId}${self ? "" : "&part=discipline"}`,
+      );
       if (self) await (await officeLink(page, "My profile")).click();
       const list = self
         ? page.locator(".profile-discipline")

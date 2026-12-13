@@ -2146,61 +2146,6 @@
   .field > .field-label {
     color: var(--ink);
   }
-  .logo-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space);
-  }
-  .logo-tiles {
-    display: grid;
-    border-block: 1px solid var(--line);
-  }
-  .logo-tile {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
-    padding-block: 0.5rem;
-  }
-  .logo-tile + .logo-tile {
-    border-block-start: 1px solid var(--line);
-  }
-  .logo-tile.is-disabled > :not(.button) {
-    opacity: 0.55;
-  }
-  .logo-tile-head {
-    display: flex;
-    flex-wrap: wrap;
-    min-inline-size: 0;
-    min-block-size: var(--control-height);
-    flex: 1 1 10rem;
-    align-items: center;
-    gap: 0.5rem;
-    font-weight: var(--weight-strong);
-    cursor: pointer;
-  }
-  .logo-tile-head:has(:disabled) {
-    cursor: not-allowed;
-  }
-  .logo-tile-head .badge {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .logo-tile input[type="radio"]:not(:disabled) {
-    cursor: pointer;
-  }
-  .logo-tile .actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  .logo-swap {
-    display: flex;
-    align-items: center;
-    gap: var(--space);
-  }
   .label-code {
     font:
       var(--weight-strong) var(--text-md) ui-monospace,
@@ -2489,85 +2434,20 @@
   }
 }
 
-/* teams: link cells, link dialog option lists */
+/* shared action text */
 @layer features {
   .note {
     color: var(--muted);
     font-size: var(--text-sm);
   }
 
-  .link-options {
-    display: grid;
-    min-inline-size: 0;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .link-options .list-row {
-    border-inline-start: 2px solid transparent;
-  }
-  .link-options .list-row:has(:checked) {
-    background: var(--raised);
-    border-inline-start-color: var(--accent);
-  }
-  .link-options .list-row__name label {
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-  }
-  .link-options .list-row__name label::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-  .link-options .list-row:has(input:disabled) label {
-    cursor: not-allowed;
-  }
-  .role-dot {
-    inline-size: 0.7rem;
-    block-size: 0.7rem;
-    border-radius: 50%;
-    flex: none;
-    background: var(--line-strong);
-  }
   .button--quiet.is-danger {
     color: var(--danger);
   }
 }
 
-/* team page: members and rank cells */
+/* team messages */
 @layer features {
-  .team-desk {
-    container: team-desk / inline-size;
-  }
-  .team-columns,
-  .team-column {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-inline-size: 0;
-    align-items: start;
-    gap: var(--space);
-  }
-  @container team-desk (width >= 59rem) {
-    .team-columns:has(> :nth-child(2)) {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-      column-gap: clamp(var(--space), 3cqi, 42px);
-    }
-  }
-  .team-desk .rank-select {
-    inline-size: min(100%, 18rem);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-    max-inline-size: 100%;
-  }
-  .rank-select .select-trigger {
-    inline-size: min(100%, 10rem);
-  }
-  .team-desk .panel-heading {
-    min-block-size: var(--control-height);
-  }
   .team-messages .message-group-heading {
     margin: 0;
     overflow-wrap: anywhere;
@@ -2586,10 +2466,6 @@
     overflow-wrap: anywhere;
   }
   @container (width < 22rem) {
-    .team-desk .rank-select,
-    .rank-select .select-trigger {
-      inline-size: 100%;
-    }
     .team-messages .record-value {
       flex-basis: 100%;
       justify-items: start;
