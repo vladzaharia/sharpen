@@ -11,6 +11,7 @@ import { DutiesPanel } from "./duties";
 import type { ScreenProps } from "./frame";
 import { ListNudge, useGameActions } from "./game-actions";
 import { GameChanges } from "./game-changes";
+import { GameExtras } from "./game-extras";
 import { GameLinks, gameLink } from "./game-links";
 import { OpenGame } from "./gameday";
 import { Hero } from "./hero";
@@ -262,6 +263,7 @@ function Day({
       <div className="app-content gd-work">
         <GameLinks props={screen} onOptions={() => setOptions(true)} />
         <GameChanges props={screen} />
+        <GameExtras props={screen} />
         <div className="gd-frame" data-aside="" data-board="">
           <div className="gd-main">
             <RinkPanel props={screen} />

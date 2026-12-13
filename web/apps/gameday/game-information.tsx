@@ -10,10 +10,12 @@ import {
 import { rinkPositionName } from "../../brand/rink";
 import { plural } from "../../team/format";
 import { Badge } from "../../ui";
+import { CalendarTime } from "../calendar/row";
 import { useRollRows } from "./attendance";
 import { DutiesPanel } from "./duties";
 import { GameFrame, type ScreenProps } from "./frame";
 import { GameChanges } from "./game-changes";
+import { GameExtras } from "./game-extras";
 import { heroMatchup } from "./hero";
 import { effectiveLineup } from "./lineup-model";
 import { effectiveMvp, type Game, MARK_BADGE, type Mark } from "./ops";
@@ -359,7 +361,19 @@ export function GameInformation(props: ScreenProps) {
     <GameFrame
       props={props}
       information
-      priority={<GameChanges props={props} />}
+      priority={
+        <>
+          <CalendarTime
+            startsAt={game.startsAt}
+            endsAt={game.endsAt}
+            timeZone={game.timeZone}
+            visitorOnly
+            className="gd-visit-clock"
+          />
+          <GameChanges props={props} />
+          <GameExtras props={props} />
+        </>
+      }
     >
       <div className="gd-frame gd-information" data-aside="">
         <div className="gd-main">

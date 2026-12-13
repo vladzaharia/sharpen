@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext } from "react";
 import { ApiError, post } from "../../client";
+import { useAnnouncementQueue } from "./announcement-queue";
 import { useDutyQueue } from "./duties";
 import { useEventQueue } from "./events";
 import { useGameQueue } from "./game-queue";
@@ -21,7 +22,16 @@ function useQueues(session: QueueSession) {
   const subs = useSubQueue(session);
   const duties = useDutyQueue(session);
   const events = useEventQueue(session);
-  return { game, subs, duties, events };
+  const announcements = useAnnouncementQueue(session);
+  return {
+    game,
+    subs,
+    duties,
+    events,
+    announcements,
+    viewer: session.viewer,
+    team: session.team,
+  };
 }
 
 const Queues = createContext<ReturnType<typeof useQueues> | null>(null);
