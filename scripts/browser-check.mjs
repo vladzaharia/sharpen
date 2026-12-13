@@ -811,7 +811,7 @@ try {
     await openAdjustment();
     const first = await written(adjust);
     await remaining.getByText(/still saving/).waitFor();
-    await assertSubmittedError(remaining, name !== "phone");
+    await assertSubmittedError(remaining, true);
     assert.equal(await page.getByText("Ring life updated.").count(), 0);
     assert.equal(first.generation, ring.generation);
     assert.equal(first.equipmentEpoch, equipment.epoch);
@@ -833,6 +833,14 @@ try {
       name: "Manage availability",
     });
     assert.equal(await availability.locator("input:checked").count(), 4);
+    await availability
+      .locator('input[type="checkbox"]:checked:focus')
+      .waitFor();
+    assert.equal(
+      await availability.evaluate((layer) => layer.scrollTop),
+      0,
+      "Opening a checkbox group keeps the title in view",
+    );
     await assertTapTargets(availability.getByRole("checkbox"));
     await screenshot("availability");
     const inventorySaved = await written(() =>

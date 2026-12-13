@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Button, IconButton } from "./buttons.js";
+import { trackLayerOpener } from "./focus-guards.js";
 
 export type Tone = "neutral" | "warning" | "success" | "error";
 
@@ -220,6 +221,7 @@ function useLayerViewport() {
 
 export function ComponentProvider({ children }: { children: ReactNode }) {
   useLayerViewport();
+  useLayoutEffect(trackLayerOpener, []);
   return (
     <CSPProvider disableStyleElements>
       <Toast.Provider
