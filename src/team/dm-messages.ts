@@ -140,20 +140,28 @@ const myGamesButton = (guildId: string) =>
 
 const TEST_DM_EVERY = 60_000;
 
+const testDmMarker = (userId: string) => `test-dm:${userId}`;
+
+/** Shared by the refusal and the member's own settings. No test requested means no wait. */
+export function testDmAvailableAtMs(
+  storage: DurableObjectStorage,
+  userId: string,
+) {
+  const last = storage.kv.get<number>(testDmMarker(userId));
+  return last === undefined ? 0 : last + TEST_DM_EVERY;
+}
+
 /** Queues the Test DM for a person: a second press within a minute is refused, one after replaces the one waiting, and the blocked mark clears only when Discord accepts it. */
 export function queueTestDm(
   storage: DurableObjectStorage,
   userId: string,
   guildId: string,
 ) {
-  const marker = `test-dm:${userId}`;
-  const last = storage.kv.get<number>(marker);
+  const next = testDmAvailableAtMs(storage, userId);
   const now = Date.now();
-  if (last !== undefined && now - last < TEST_DM_EVERY)
-    throw new InputError(
-      testDmWait(Math.ceil((TEST_DM_EVERY - (now - last)) / 1000)),
-    );
-  storage.kv.put(marker, now);
+  if (now < next)
+    throw new InputError(testDmWait(Math.ceil((next - now) / 1000)));
+  storage.kv.put(testDmMarker(userId), now);
   enqueueNotice(storage, {
     id: `test:${userId}`,
     userId,

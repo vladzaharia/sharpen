@@ -14,6 +14,7 @@ import {
   failure,
   guildId,
   interaction,
+  namespace,
   registerPlayer,
   workshop,
 } from "./helpers";
@@ -554,6 +555,42 @@ describe("a person's say over the number Captains hold", () => {
         roles: { captainRoleId: "c", alternateRoleId: "a" },
       }),
     );
+    expect(await workshop().personPhone(manager, "p1")).toEqual({
+      phone: null,
+      refused: true,
+    });
+    await profile(owner, "p1");
+    expect(
+      await workshop().personPhone({ ...manager, id: owner }, "p1"),
+    ).toEqual({ phone: null });
+    expect(await workshop().personPhone(player, "p1")).toBeNull();
+    expect(await workshop().personPhone(captain, "p1")).toBeNull();
+    const otherGuild = "100000000000000078";
+    const other = namespace().getByName(otherGuild);
+    await other.bootstrap(otherGuild);
+    await runInDurableObject(other, (_, state) => {
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+      });
+      state.storage.sql.exec(
+        "INSERT INTO people (id, name, number) VALUES ('p1', 'Other', '1')",
+      );
+    });
+    expect(await other.personPhone(admin, "p1")).toEqual({ phone: null });
+    expect(
+      await other.savePlayerPhone(admin, {
+        requestId: crypto.randomUUID(),
+        personId: "p1",
+        phone: "4155550110",
+      }),
+    ).toEqual({ result: { saved: true } });
+    expect(await other.personPhone(admin, "p1")).toEqual({
+      phone: "+14155550110",
+    });
+    expect(await workshop().personPhone(admin, "p1")).toEqual({
+      phone: null,
+      refused: true,
+    });
     expect(await save(manager, "415 555 0132")).toEqual({
       error: PHONE_REFUSED,
     });
@@ -563,6 +600,9 @@ describe("a person's say over the number Captains hold", () => {
         roles: { captainRoleId: "c", alternateRoleId: "a" },
       }),
     );
+    expect(await workshop().personPhone(manager, "p1")).toEqual({
+      phone: "+14155550100",
+    });
     expect(await save(manager, "415 555 0132")).toEqual({
       result: { saved: true },
     });

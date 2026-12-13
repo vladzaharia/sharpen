@@ -2,7 +2,7 @@ import type { IceListing } from "../stick-puck/ice-times";
 import type { GameAnnouncement } from "../team/announcements";
 import type { OwnDiscipline } from "../team/discipline-own";
 import type { EventGame } from "../team/events";
-import type { PlayerKind, SkaterPosition } from "../team/positions";
+import type { PlayerKind, Ranking, SkaterPosition } from "../team/positions";
 import type { RuleGroup, RuleLink } from "../team/rules/catalogue";
 import type { RuleTopic } from "../team/rules/seed/types";
 import type { GoalRow } from "../team/scoring";
@@ -531,6 +531,10 @@ export type PlayerMe = GameDayFlag & {
   numeral: string;
   kind: PlayerKind | null;
   positions: SkaterPosition[];
+  /** My precise preferences. The public ordered list cannot distinguish skipped ranks. */
+  ranking?: Ranking | null;
+  /** Earliest next test, in epoch seconds. Omitted when no cooldown applies. */
+  testDmAvailableAt?: number;
   teams: MyTeam[];
   /** My open league suggestions; empty once a league player is linked to me, as in Discord. */
   leagueSuggestions: LeagueSuggestion[];

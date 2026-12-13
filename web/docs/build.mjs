@@ -538,7 +538,9 @@ for (const page of pages) {
     script: compact(
       shown.size
         ? `${script}\n${icePlayback}\ndocument.addEventListener("DOMContentLoaded", () => window.sharpenIce.mount());`
-        : script,
+        : page.bookmarks
+          ? `if (!${page.bookmarks}) { ${script} }`
+          : script,
       "js",
     ),
     symbols: symbols(body + pagerHtml),

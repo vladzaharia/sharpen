@@ -272,7 +272,11 @@ export default async function ({ browser, origin, output }) {
     assert.equal(state.sharpening.reservations.length, 1);
     await next.getByText("Sat 2:58 AM EST").waitFor();
     await page.getByRole("link", { name: "Profile", exact: true }).click();
-    const booking = page.locator(".reservation-row", { hasText: "Late skate" });
+    const booking = page
+      .getByRole("list", { name: "Reservations", exact: true })
+      .getByRole("listitem")
+      .filter({ hasText: "Late skate" });
+    await booking.getByText("Slot 3", { exact: true }).waitFor();
     await booking.getByText("Fri Dec 11 · 11:58 PM PT").waitFor();
     await booking.getByText("Sat 2:58 AM EST").waitFor();
   } finally {

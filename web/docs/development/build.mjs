@@ -174,6 +174,37 @@ async function directoryLinks(ui) {
   return links;
 }
 
+// Resolve old single-page bookmarks before the directory starts laying out
+// or downloading its component bundle. Only the initial fragment needs this
+// shortcut. Links in the page still work without scripting.
+function movedBookmarks() {
+  const prefix = url(paths.setup);
+  const destinations = {};
+  for (const { key, examples } of groups) {
+    const href = url(paths[key]);
+    assert(href.startsWith(`${prefix}/`));
+    for (const example of examples) {
+      const { id } = example;
+      for (const anchor of [
+        id,
+        `source-${id}`,
+        `code-${id}`,
+        ...names(example),
+      ])
+        destinations[anchor] = href.slice(prefix.length);
+    }
+  }
+  return `(() => {
+    const routes = ${JSON.stringify(destinations)};
+    const anchor = location.hash.slice(1);
+    if (!Object.hasOwn(routes, anchor)) return false;
+    const next = new URL(location.href);
+    next.pathname = next.pathname.replace(/\\/$/, "") + routes[anchor];
+    location.replace(next.href);
+    return true;
+  })()`;
+}
+
 export async function buildDevelopment(ui) {
   const directory = mkdtempSync(join(dirname(ui.archive), ".examples-"));
   try {
@@ -246,6 +277,7 @@ export async function buildDevelopment(ui) {
               ? "Install SharpenUI and browse the React examples and API reference."
               : examples.map((item) => item.title).join(", "),
           order: i + 1,
+          bookmarks: key === "setup" ? movedBookmarks() : "",
           body: render(article, ui.version, resources, paths, sources, links),
           css,
           script: publish(directory, scripts[i]),

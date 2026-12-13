@@ -127,7 +127,16 @@ export function PlayerApp({
     retry: false,
   });
   const me =
-    teamOn && identity.data?.guildId === guild ? identity.data : undefined;
+    teamOn && identity.isSuccess && identity.data.guildId === guild
+      ? identity.data
+      : undefined;
+  const number =
+    me?.numeral &&
+    !profileTeams(me).some(
+      (team) => team.numeral && team.numeral !== me.numeral,
+    )
+      ? me.numeral
+      : undefined;
   const current = useSearch({ strict: false });
   const search = scopedSearch(current, guild);
   const page = useRouterState({
@@ -185,7 +194,7 @@ export function PlayerApp({
             />
           }
           identity={
-            <AccountLink profile={playerPaths.profile} number={me?.numeral} />
+            <AccountLink profile={playerPaths.profile} number={number} />
           }
         >
           {teamOn && me?.gameDay && (

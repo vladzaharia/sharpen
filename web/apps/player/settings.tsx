@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronUp } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   DUTY_NAMES,
   DUTY_ON_WORDS,
   PHONE,
   PHONE_CLEARED_LINE,
+  PHONE_NONE,
   PHONE_SAVED_BY,
   PHONE_WHO,
   POSITION_NAMES,
@@ -17,221 +17,128 @@ import {
   subAt,
   TEST_DM,
   TEST_DM_SENT,
+  testDmWait,
 } from "../../../src/copy";
-import { Crest, clubCrest, LineDiagram, useChangeMotion } from "../../brand";
+import { type Ranking, SKATER_POSITIONS } from "../../../src/team/positions";
+import { Crest, clubCrest } from "../../brand";
+import { ApiError } from "../../client";
+import { PositionPreference } from "../../positions";
+import { PhoneEditor } from "../../profile-phone";
 import { playerPaths } from "../../routes";
+import { serverNowMs, useSessionClock } from "../../session-clock";
 import { Segmented } from "../../team/segmented";
-import { Button, Failure, Field, Form, IconButton, Panel } from "../../ui";
+import { Button, Failure, Panel, SelectField } from "../../ui";
 import { useWorkspace } from "../../workspace";
-import { meQuery, type PlayerMe } from "./api";
+import { meQuery, type PlayerMe, type Read } from "./api";
 import { PlayerApp } from "./app";
-import { PlayerEmpty, PlayerLoading, playerSearch, useWrite } from "./shared";
+import {
+  PlayerEmpty,
+  PlayerLoading,
+  playerSearch,
+  useProfileWrite,
+  useTabletUp,
+} from "./shared";
 
-type Position = "C" | "W" | "D";
-const SKATING: readonly Position[] = ["C", "W", "D"];
-type Kind = "skater" | "goalie";
-
-/* Phone: US numbers format as they are typed; a plus keeps what was typed for the server to read. */
-
-function formatPhone(input: string): string {
-  const digits = input.replace(/\D/g, "");
-  if (input.trim().startsWith("+")) return `+${digits.slice(0, 15)}`;
-  const own =
-    digits.length > 10 && digits.startsWith("1") ? digits.slice(1) : digits;
-  const ten = own.slice(0, 10);
-  if (!ten) return "";
-  if (ten.length < 4) return `(${ten}`;
-  if (ten.length < 7) return `(${ten.slice(0, 3)}) ${ten.slice(3)}`;
-  return `(${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6)}`;
-}
-/** The stored number (E.164) as it is typed: US numbers without the country code. */
-const showPhone = (stored: string | null) => {
-  if (!stored) return "";
-  const digits = stored.replace(/\D/g, "");
-  return stored.startsWith("+1") && digits.length === 11
-    ? formatPhone(digits.slice(1))
-    : formatPhone(stored);
-};
-const phoneValid = (value: string) =>
-  value.startsWith("+")
-    ? /^\+[1-9]\d{7,14}$/.test(value)
-    : /^\(\d{3}\) \d{3}-\d{4}$/.test(value);
-
-function PhoneSection({
-  phone,
-  source,
-}: {
-  phone: string | null;
-  source: PlayerMe["phoneSource"];
-}) {
-  const { busy, write } = useWrite();
-  const [value, setValue] = useState(showPhone(phone));
-  const [saved, setSaved] = useState(showPhone(phone));
-  const [error, setError] = useState<string | null>(null);
-  const [written, setWritten] = useState(false);
-  const dirty = value !== saved;
-  const by =
-    source?.by && source.by !== "self" ? PHONE_SAVED_BY[source.by] : null;
-  const note = written
-    ? null
-    : phone !== null
-      ? by
-      : source?.refused
-        ? PHONE_CLEARED_LINE
-        : null;
-  const send = async (next: string) => {
-    setError(null);
-    const outcome = await write("phone", "phone-save", { phone: next });
-    if (outcome.ok) {
-      setValue(next);
-      setSaved(next);
-      setWritten(true);
-      outcome.notify(next ? "Phone saved." : "Phone cleared.");
-    } else if (outcome.kind === "failed" && outcome.field === "phone")
-      setError(outcome.message);
-  };
-  const working = busy === "phone";
+function PhoneSection({ data }: { data: PlayerMe }) {
+  const { guild } = useWorkspace();
+  const { write } = useProfileWrite();
+  const sheet = !useTabletUp();
+  const [editing, setEditing] = useState(false);
+  const { phone, phoneSource } = data;
+  const by = phoneSource?.by;
+  const label = !phone
+    ? PHONE_NONE
+    : by === "self"
+      ? "You saved it"
+      : by
+        ? PHONE_SAVED_BY[by]
+        : "Number saved";
   return (
-    <Form
-      className="settings-phone"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!working && dirty && phoneValid(value)) void send(value);
-      }}
-    >
-      <div className="settings-phone__field">
-        <Field label={PHONE} error={error}>
-          <input
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            aria-describedby="player-phone-privacy"
-            value={value}
-            disabled={working}
-            onChange={(event) => {
-              setError(null);
-              setValue(formatPhone(event.target.value));
-            }}
-          />
-        </Field>
-        <div id="player-phone-privacy">
-          {note && <p>{note}</p>}
-          <p>{PHONE_WHO}</p>
-        </div>
-      </div>
-      <div className="player-actions">
+    <section className="member-preference">
+      <div className="preference-heading">
+        <h2>{PHONE}</h2>
         <Button
-          type="submit"
-          variant="primary"
-          disabled={working || !dirty || !phoneValid(value)}
+          aria-label={phone ? "Edit phone" : "Add phone"}
+          onClick={() => setEditing(true)}
         >
-          Save
-        </Button>
-        <Button
-          disabled={working || (!value && !saved)}
-          onClick={() => void send("")}
-        >
-          Clear
+          {phone ? "Edit" : "Add"}
         </Button>
       </div>
-    </Form>
+      <div className="phone-summary">
+        <b>{label}</b>
+        {phoneSource?.refused && <p>{PHONE_CLEARED_LINE}</p>}
+        <p>{PHONE_WHO}</p>
+      </div>
+      {editing && (
+        <PhoneEditor
+          guild={guild}
+          phone={phone ?? null}
+          mine
+          title="My phone"
+          sheet={sheet}
+          onClose={() => setEditing(false)}
+          save={async (next) => {
+            const result = await write(
+              "phone",
+              "phone-save",
+              { phone: next },
+              { waitForRead: true, inlineFailure: true },
+            );
+            if (!result.ok)
+              throw new ApiError(
+                result.message,
+                result.kind === "failed" ? (result.status ?? 400) : 400,
+              );
+            result.notify(next ? "Phone saved." : "Phone cleared.");
+          }}
+        />
+      )}
+    </section>
   );
 }
 
-/* Positions: skater or goalie, and a skater's ranked choices. */
-
-function ranking(data: PlayerMe): Position[] {
-  const first = data.positions.filter((p): p is Position =>
-    SKATING.includes(p as Position),
-  );
-  return [...first, ...SKATING.filter((p) => !first.includes(p))];
+/** Older reads have only the ordered choices. Never append an excluded position. */
+function ranking(data: PlayerMe): Ranking | null {
+  if (data.ranking !== undefined) return data.ranking;
+  if (data.kind === "goalie" || !data.positions.length) return null;
+  const choices: Ranking = { C: null, W: null, D: null };
+  data.positions.forEach((position, i) => {
+    choices[position] = i + 1;
+  });
+  return choices;
 }
 
 function PositionsSection({ data }: { data: PlayerMe }) {
-  const { busy, write } = useWrite();
-  const [pending, setPending] = useState<{
-    kind: Kind;
-    order: Position[];
-  } | null>(null);
-  // The server's answer replaces the guess once it has been read back.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh read is the trigger
-  useEffect(() => setPending(null), [data]);
-  const kind: Kind =
-    pending?.kind ?? (data.kind === "goalie" ? "goalie" : "skater");
-  const order = pending?.order ?? ranking(data);
-  const save = async (next: { kind: Kind; order: Position[] }) => {
-    setPending(next);
-    const outcome = await write("positions", "settings-save", {
-      positions:
-        next.kind === "goalie"
-          ? { kind: "goalie" }
-          : {
-              kind: "skater",
-              C: next.order.indexOf("C") + 1,
-              W: next.order.indexOf("W") + 1,
-              D: next.order.indexOf("D") + 1,
-            },
-    });
-    if (!outcome.ok) setPending(null);
-    else
-      outcome.notify(
-        next.kind === "goalie"
-          ? "Goalie first."
-          : `${POSITION_NAMES[next.order[0] ?? "C"]} first.`,
-      );
-  };
-  const working = busy === "positions";
-  const first = kind === "goalie" ? "G" : order[0];
-  const diagram = useChangeMotion<HTMLSpanElement>(first, "pop");
+  const { guild } = useWorkspace();
+  const { write } = useProfileWrite();
+  const sheet = !useTabletUp();
   return (
-    <Panel
-      title="Positions"
-      className="settings-panel"
-      actions={
-        <span ref={diagram}>
-          <LineDiagram position={first} />
-        </span>
-      }
-    >
-      <div className="settings-segments">
-        <Segmented label="Plays first" hideLabel>
-          {(["skater", "goalie"] as const).map((value) => (
-            <Button
-              key={value}
-              aria-pressed={kind === value}
-              disabled={working}
-              onClick={() => void save({ kind: value, order })}
-            >
-              {value === "skater" ? "Skater" : POSITION_NAMES.G}
-            </Button>
-          ))}
-        </Segmented>
-      </div>
-      {kind === "skater" ? (
-        <ol className="settings-list settings-ranks">
-          {order.map((position, at) => (
-            <li key={position} className="settings-row">
-              <span className="settings-ord">{at + 1}</span>
-              <span className="settings-grow">{POSITION_NAMES[position]}</span>
-              {at > 0 ? (
-                <IconButton
-                  variant="quiet"
-                  label={`Move ${POSITION_NAMES[position]} up`}
-                  disabled={working}
-                  onClick={() => {
-                    const next = [...order];
-                    next.splice(at - 1, 0, ...next.splice(at, 1));
-                    void save({ kind: "skater", order: next });
-                  }}
-                >
-                  <ChevronUp aria-hidden size={18} />
-                </IconButton>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      ) : null}
-    </Panel>
+    <PositionPreference
+      guild={guild}
+      sheet={sheet}
+      kind={data.kind}
+      ranking={ranking(data)}
+      save={async (positions) => {
+        const result = await write(
+          "positions",
+          "settings-save",
+          { positions },
+          { waitForRead: true, inlineFailure: true },
+        );
+        if (!result.ok)
+          throw new ApiError(
+            result.message,
+            result.kind === "failed" ? (result.status ?? 400) : 400,
+          );
+        const first =
+          positions.kind === "goalie"
+            ? "G"
+            : SKATER_POSITIONS.find((p) => positions[p] === 1);
+        result.notify(
+          first ? `${POSITION_NAMES[first]} first.` : "Positions saved.",
+        );
+      }}
+    />
   );
 }
 
@@ -244,6 +151,7 @@ function Choice<T extends string>({
   value,
   save,
   actions,
+  notice,
 }: {
   name: string;
   title: string;
@@ -251,6 +159,7 @@ function Choice<T extends string>({
   value: T;
   save: (value: T) => Promise<boolean>;
   actions?: ReactNode;
+  notice?: ReactNode;
 }) {
   const [picked, setPicked] = useState<T>(value);
   // The server's answer replaces the pick once it has been read back.
@@ -258,6 +167,7 @@ function Choice<T extends string>({
   const [working, setWorking] = useState(false);
   return (
     <Panel title={title} actions={actions} className="settings-panel">
+      {notice}
       <fieldset className="settings-list settings-choice" aria-busy={working}>
         <legend className="sr-only">{title}</legend>
         {options.map((option) => (
@@ -318,7 +228,7 @@ function SettingSwitch({
 const SUB_AT = ["C", "W", "D", "G"] as const;
 
 function SubPositionsSection({ held }: { held: string[] }) {
-  const { busy, write } = useWrite();
+  const { busy, write } = useProfileWrite();
   const [pending, setPending] = useState<string[] | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh read is the trigger
   useEffect(() => setPending(null), [held.join()]);
@@ -358,68 +268,99 @@ function SubPositionsSection({ held }: { held: string[] }) {
   );
 }
 
-function PreferenceSections({ data }: { data: PlayerMe }) {
-  const { isBusy, write } = useWrite();
+function Reminders({ data }: { data: Read<PlayerMe> }) {
+  const { isBusy, write } = useProfileWrite();
+  const available = data.testDmAvailableAt ?? 0;
+  const now = useSessionClock(
+    [],
+    data.timeZone,
+    data.serverClock,
+    available * 1000 > serverNowMs(data.serverClock) ? 1 : false,
+  );
+  const wait = Math.ceil(available - now);
+  if (!data.prefs) return null;
+  return (
+    <Choice
+      name="reminders"
+      value={data.prefs.reminders}
+      title="Reminders"
+      actions={
+        <Button
+          disabled={isBusy("test-dm") || wait > 0}
+          onClick={async () => {
+            const outcome = await write(
+              "test-dm",
+              "test-dm",
+              {},
+              { waitForRead: true, recheck: true },
+            );
+            if (outcome.ok) outcome.notify(TEST_DM_SENT);
+          }}
+        >
+          {TEST_DM}
+        </Button>
+      }
+      notice={wait > 0 && <p className="settings-any">{testDmWait(wait)}</p>}
+      options={REMINDER_LEVELS.map((level) => ({
+        value: level.value,
+        label: level.label,
+        words: level.description,
+      }))}
+      save={async (reminders) => {
+        const outcome = await write(
+          "reminders",
+          "settings-save",
+          { reminders },
+          { waitForRead: true },
+        );
+        if (outcome.ok)
+          outcome.notify(
+            `Reminders: ${REMINDER_LEVELS.find((level) => level.value === reminders)?.label.toLowerCase()}.`,
+          );
+        return outcome.ok;
+      }}
+    />
+  );
+}
+
+function Messages({ data }: { data: Read<PlayerMe> }) {
+  const { write } = useProfileWrite();
   const prefs = data.prefs;
   if (!prefs) return null;
   return (
-    <>
-      <Choice
-        name="reminders"
-        value={prefs.reminders as (typeof REMINDER_LEVELS)[number]["value"]}
-        title="Reminders"
-        actions={
-          <Button
-            variant="secondary"
-            disabled={isBusy("test-dm")}
-            onClick={async () => {
-              const outcome = await write("test-dm", "test-dm", {});
-              if (outcome.ok) outcome.notify(TEST_DM_SENT);
-            }}
-          >
-            {TEST_DM}
-          </Button>
-        }
-        options={REMINDER_LEVELS.map((level) => ({
-          value: level.value,
-          label: level.label,
-          words: level.description,
-        }))}
-        save={async (reminders) => {
-          const outcome = await write("reminders", "settings-save", {
-            reminders,
-          });
-          if (outcome.ok)
-            outcome.notify(
-              `Reminders: ${REMINDER_LEVELS.find((l) => l.value === reminders)?.label.toLowerCase()}.`,
+    <div className="settings-columns">
+      <Reminders data={data} />
+      <div className="settings__col">
+        <Choice
+          name="sub-requests"
+          value={prefs.subRequests}
+          title="Sub requests"
+          options={(
+            Object.keys(SUB_REQUESTS) as (keyof typeof SUB_REQUESTS)[]
+          ).map((value) => ({
+            value,
+            label: SUB_REQUESTS[value],
+            words: SUB_REQUEST_WORDS[value],
+          }))}
+          save={async (subRequests) => {
+            const outcome = await write(
+              "sub-requests",
+              "settings-save",
+              { subRequests },
+              { waitForRead: true },
             );
-          return outcome.ok;
-        }}
-      />
-      <Choice
-        name="sub-requests"
-        value={prefs.subRequests}
-        title="Sub requests"
-        options={(
-          Object.keys(SUB_REQUESTS) as (keyof typeof SUB_REQUESTS)[]
-        ).map((value) => ({
-          value,
-          label: SUB_REQUESTS[value],
-          words: SUB_REQUEST_WORDS[value],
-        }))}
-        save={async (subRequests) => {
-          const outcome = await write("sub-requests", "settings-save", {
-            subRequests,
-          });
-          if (outcome.ok)
-            outcome.notify(
-              `Sub requests: ${SUB_REQUESTS[subRequests].toLowerCase()}.`,
-            );
-          return outcome.ok;
-        }}
-      />
-      <SubPositionsSection held={prefs.subPositions} />
-    </>
+            if (outcome.ok)
+              outcome.notify(
+                `Sub requests: ${SUB_REQUESTS[subRequests].toLowerCase()}.`,
+              );
+            return outcome.ok;
+          }}
+        />
+        {prefs.subRequests !== "off" && (
+          <SubPositionsSection held={prefs.subPositions} />
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -428,79 +369,120 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
 const DUTIES = Object.keys(DUTY_NAMES) as (keyof typeof DUTY_NAMES)[];
 
 function DutiesSection({ data }: { data: PlayerMe }) {
-  const { isBusy, write } = useWrite();
+  const { isBusy, write } = useProfileWrite();
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const held = (teamId: string) =>
     data.dutyOptIns.find((row) => row.teamId === teamId)?.duties ?? [];
-  if (!data.teams.length) return null;
+  const [selected, select] = useState<string>();
+  const team = data.teams.find((row) => row.id === selected) ?? data.teams[0];
+  if (!team) return null;
+  const on = (duty: string) =>
+    pending[`${team.id}:${duty}`] ?? held(team.id).includes(duty);
+  const toggle = async (duty: keyof typeof DUTY_NAMES, next: boolean) => {
+    const key = `${team.id}:${duty}`;
+    setPending((was) => ({ ...was, [key]: next }));
+    const outcome = await write(
+      key,
+      "duty-opt-in",
+      { teamId: team.id, duty, on: next },
+      { waitForRead: true },
+    );
+    if (outcome.ok) {
+      const label = DUTY_NAMES[duty];
+      outcome.notify(next ? `${label} on. ${DUTY_ON_WORDS}` : `${label} off.`);
+    }
+    setPending(({ [key]: _gone, ...rest }) => rest);
+  };
+  const multiple = data.teams.length > 1;
   return (
-    <section className="settings-duties">
-      <h2>Duties</h2>
-      {data.teams.map((team) => {
-        const on = (duty: string) =>
-          pending[`${team.id}:${duty}`] ?? held(team.id).includes(duty);
-        const toggle = async (duty: keyof typeof DUTY_NAMES, next: boolean) => {
+    <section className="member-preference settings-duties">
+      <div className="preference-heading">
+        <h2>Duties</h2>
+        {!multiple && <span className="settings-any">{DUTY_ON_WORDS}</span>}
+      </div>
+      {multiple && (
+        <>
+          {data.teams.length === 2 ? (
+            <Segmented label="Duty team" hideLabel fill>
+              {data.teams.map((club) => (
+                <Button
+                  key={club.id}
+                  aria-pressed={team.id === club.id}
+                  onClick={() => select(club.id)}
+                >
+                  <Crest team={clubCrest(club)} size={22} decorative />
+                  {club.name}
+                </Button>
+              ))}
+            </Segmented>
+          ) : (
+            <SelectField
+              label="Duty team"
+              hideLabel
+              value={team.id}
+              onValueChange={select}
+              options={data.teams.map((club) => ({
+                value: club.id,
+                label: club.name,
+                content: (
+                  <span className="settings-team">
+                    <Crest team={clubCrest(club)} size={22} decorative />
+                    {club.name}
+                  </span>
+                ),
+              }))}
+            />
+          )}
+          <p className="settings-any">{DUTY_ON_WORDS}</p>
+        </>
+      )}
+      <ul className="settings-list">
+        {DUTIES.map((duty) => {
           const key = `${team.id}:${duty}`;
-          setPending((was) => ({ ...was, [key]: next }));
-          const outcome = await write(
-            key,
-            "duty-opt-in",
-            { teamId: team.id, duty, on: next },
-            { waitForRead: true },
+          const label = DUTY_NAMES[duty];
+          return (
+            <SettingSwitch
+              key={key}
+              label={label}
+              checked={on(duty)}
+              disabled={isBusy(key)}
+              onChange={(enabled) => void toggle(duty, enabled)}
+            />
           );
-          if (outcome.ok) {
-            const label = DUTY_NAMES[duty];
-            outcome.notify(
-              next ? `${label} on. ${DUTY_ON_WORDS}` : `${label} off.`,
-            );
-          }
-          setPending(({ [key]: _gone, ...rest }) => rest);
-        };
-        return (
-          <div className="settings-duty-team" key={team.id}>
-            {data.teams.length > 1 && (
-              <h3>
-                <Crest team={clubCrest(team)} size={22} decorative />
-                {team.name}
-              </h3>
-            )}
-            <ul className="settings-list">
-              {DUTIES.map((duty) => {
-                const key = `${team.id}:${duty}`;
-                const label = DUTY_NAMES[duty];
-                return (
-                  <SettingSwitch
-                    key={key}
-                    label={label}
-                    checked={on(duty)}
-                    disabled={isBusy(key)}
-                    onChange={(enabled) => void toggle(duty, enabled)}
-                  />
-                );
-              })}
-            </ul>
-          </div>
-        );
-      })}
+        })}
+      </ul>
     </section>
   );
 }
 
-function Body({ data }: { data: PlayerMe }) {
+function Body({ data }: { data: Read<PlayerMe> }) {
+  const [messages, setMessages] = useState(false);
   return (
-    <div className="settings player-columns">
-      <div className="settings__col">
-        <PositionsSection data={data} />
-        <PhoneSection
-          phone={data.phone ?? null}
-          source={data.phoneSource ?? null}
-        />
-      </div>
-      <div className="settings__col">
-        <PreferenceSections data={data} />
-      </div>
-      <DutiesSection data={data} />
-    </div>
+    <>
+      {data.prefs && (
+        <div className="settings-areas">
+          <Segmented label="Settings" hideLabel fill>
+            <Button aria-pressed={!messages} onClick={() => setMessages(false)}>
+              Player
+            </Button>
+            <Button aria-pressed={messages} onClick={() => setMessages(true)}>
+              Messages
+            </Button>
+          </Segmented>
+        </div>
+      )}
+      {messages && data.prefs ? (
+        <Messages data={data} />
+      ) : (
+        <div className="settings-columns">
+          <div className="settings__col">
+            <PositionsSection data={data} />
+            <PhoneSection data={data} />
+          </div>
+          <DutiesSection data={data} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -508,28 +490,31 @@ export function SettingsPage() {
   const { guild } = useWorkspace();
   const me = useQuery(meQuery(guild));
   return (
-    <PlayerApp title="Settings">
-      {me.isPending ? (
-        <PlayerLoading rows={3} />
-      ) : me.isError ? (
-        <Failure error={me.error} retry={() => void me.refetch()} />
-      ) : me.data.personId ? (
-        <Body data={me.data} />
-      ) : (
-        <PlayerEmpty
-          action={
-            <Link
-              to={playerPaths.profile}
-              search={playerSearch(guild)}
-              className="button button--primary"
-            >
-              Open my profile
-            </Link>
-          }
-        >
-          No profile yet.
-        </PlayerEmpty>
-      )}
+    <PlayerApp title="Settings" fullBleed customHeading>
+      <div className="settings">
+        <h1>Settings</h1>
+        {me.isPending ? (
+          <PlayerLoading rows={3} />
+        ) : me.isError ? (
+          <Failure error={me.error} retry={() => void me.refetch()} />
+        ) : me.data.personId ? (
+          <Body key={me.data.personId} data={me.data} />
+        ) : (
+          <PlayerEmpty
+            action={
+              <Link
+                to={playerPaths.profile}
+                search={playerSearch(guild)}
+                className="button button--primary"
+              >
+                Open my profile
+              </Link>
+            }
+          >
+            No profile yet.
+          </PlayerEmpty>
+        )}
+      </div>
     </PlayerApp>
   );
 }

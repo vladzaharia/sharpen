@@ -23,6 +23,12 @@ if (root) {
     clockFeature(Math.random()),
   );
   if (!platform) resetTheme();
+  // React inserts the first route sheet at the start of <head> unless it finds a precedence group.
+  // Mark the boot links here because the production build combines them into a new link.
+  for (const sheet of document.head.querySelectorAll<HTMLLinkElement>(
+    'link[rel="stylesheet"]:not([data-precedence])',
+  ))
+    sheet.dataset.precedence = "foundation";
   createRoot(root).render(
     <ComponentProvider>
       <QueryClientProvider client={queryClient}>

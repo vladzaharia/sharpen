@@ -263,9 +263,9 @@ export type Actions = {
     body: {
       positions?: {
         kind: "skater" | "goalie";
-        C?: number;
-        W?: number;
-        D?: number;
+        C?: number | null;
+        W?: number | null;
+        D?: number | null;
       };
       subRequests?: string;
       subPositions?: string[];
@@ -291,7 +291,8 @@ export type Actions = {
       /** A team's id, or "custom" for Other / Independent. */
       teamId?: string;
       customTeam?: string;
-      hollow: string | null;
+      expectedMemberships: { id: string; numeral: string }[];
+      hollow?: string | null;
     };
     result: { saved: true };
   };

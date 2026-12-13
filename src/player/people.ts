@@ -2,6 +2,7 @@ import { hollowSize } from "../emojis";
 import { HOLLOW_CATALOG } from "../hollows";
 import { opponentLogoPath } from "../team/card";
 import { ownDiscipline } from "../team/discipline-own";
+import { testDmAvailableAtMs } from "../team/dm-messages";
 import { dutyOptIns } from "../team/duties";
 import { teamMembership } from "../team/league/matching";
 import { phoneFor, phoneSource } from "../team/phone";
@@ -14,7 +15,7 @@ import {
   openSuggestions,
   rosterRow,
 } from "../team/players-card";
-import { playerKind, skaterPositions } from "../team/positions";
+import { playerKind, readPositions, skaterPositions } from "../team/positions";
 import { reminderLevel } from "../team/reminders";
 import { scoreWords } from "../team/result";
 import { lastGames, playerStats } from "../team/stats";
@@ -349,6 +350,11 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       lastGames: [],
       dutyOptIns: [],
     };
+  const choice = readPositions(ctx.sql, me);
+  const testDmAvailableAt =
+    ctx.teamOn === false
+      ? 0
+      : Math.ceil(testDmAvailableAtMs(ctx.core.storage, ctx.actorId) / 1000);
   const known = namesOf(ctx.sql).get(me);
   const memberships = form.registration.memberships;
   const fallback = known?.number ?? "";
@@ -365,7 +371,9 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
     personId: me,
     name: known?.name ?? ctx.actorName,
     numeral,
-    kind: playerKind(ctx.sql, me, null),
+    kind: choice?.kind ?? null,
+    ranking: choice?.ranking ?? null,
+    ...(testDmAvailableAt > ctx.now ? { testDmAvailableAt } : {}),
     positions: skaterPositions(ctx.sql, me, null),
     ...claimsOf(ctx, me),
     teams: teams.map((t) => ({

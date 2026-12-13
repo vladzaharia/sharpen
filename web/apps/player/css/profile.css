@@ -1,293 +1,604 @@
 @layer features {
-  .profile,
-  .profile-summary,
-  .profile__activity,
-  .profile-details,
-  .player-quiet {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: clamp(20px, 2.4dvw, 30px);
-    align-content: start;
-    min-inline-size: 0;
+  .profile {
+    --section-gap: clamp(18px, 2.35dvw, 28px);
+    --split-gap: clamp(26px, 4.3dvw, 66px);
   }
-  .profile-head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    padding-block-end: clamp(16px, 2dvw, 24px);
+  .profile-band {
+    background: var(--surface);
     border-block-end: 1px solid var(--line);
   }
-  .profile-who,
-  .player-quiet__identity,
-  .profile-team,
-  .profile-nx,
-  .profile-last,
-  .profile-skate,
-  .profile-line {
+  .profile-width {
+    inline-size: 100%;
+    max-inline-size: calc(65rem + 2 * var(--pad));
+    padding-inline: max(var(--pad), env(safe-area-inset-left))
+      max(var(--pad), env(safe-area-inset-right));
+    margin-inline: auto;
+    container: profile / inline-size;
+  }
+  .profile-lead,
+  .profile-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--section-gap) var(--split-gap);
+    padding-block: var(--section-gap);
+  }
+  .profile-lead {
+    align-items: center;
+    padding-block: 18px;
+  }
+  .profile-head {
+    display: grid;
+    align-items: center;
+    grid-template-columns: min(32%, 10.25rem) minmax(0, 1fr);
+    gap: 12px var(--space);
+    container: profile-name / inline-size;
+  }
+  .profile-head:has(.profile-pair) {
+    grid-template-columns: min(43%, 16rem) minmax(0, 1fr);
+  }
+  .profile-name {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .profile-club,
+  .profile-position,
+  .profile-actions,
+  .profile-jersey figcaption:not(.sr-only) {
     display: flex;
     align-items: center;
-    gap: 8px 12px;
+    gap: 4px 8px;
+    flex-wrap: wrap;
     min-inline-size: 0;
   }
-  @container player (width < 16rem) {
-    .profile-who,
-    .player-quiet__identity {
-      flex-wrap: wrap;
-    }
-  }
-  .profile-name,
-  .player-quiet__identity > div {
-    display: grid;
-    gap: 4px;
+  .profile-club b,
+  .profile-position span {
     min-inline-size: 0;
+    flex: 1 1 4rem;
   }
+  .profile-position .line-diagram {
+    inline-size: 2.5rem;
+    flex: none;
+  }
+  .profile-position,
   .profile-name p,
-  .player-quiet__identity p,
-  .profile-line span,
-  .profile-last time,
-  .profile-last__score,
-  .profile-stat span,
-  .profile-record dt,
-  .profile-teams__role,
-  .profile-team__state,
-  .profile-skate dt,
-  .profile-nx__when > span,
-  .claim-row__who span,
-  .claim-row__state {
+  .profile-club > span,
+  .profile-choice-text > span:where(:last-child) {
     color: var(--muted);
-    font-size: var(--text-action);
+    font-size: var(--text-sm);
+    font-weight: var(--body-weight);
   }
-  .profile-head .player-actions {
-    flex: 0 1 16rem;
-  }
-  @container player (width < 33rem) {
-    .profile-head .player-actions {
-      flex: 1 0 100%;
-    }
-  }
-
-  /* Player details and personal records share one column. */
-  @container player (width < 46rem) {
-    .profile-summary:not(:empty),
-    .profile__activity {
-      display: contents;
-    }
-    .profile-panel:has(.profile-record) {
-      order: 1;
-    }
-  }
-  .profile-summary:empty {
-    display: none;
-  }
-  .profile-columns:has(.profile-summary:empty) > .profile__activity {
+  .profile-actions {
     grid-column: 1 / -1;
+    gap: 10px 12px;
   }
-  .profile-h,
-  .profile-season__title {
-    margin-block-end: 10px;
+  .profile-actions > * {
+    flex: 1 1 max-content;
   }
-  .profile-details__list,
-  .profile-list {
+  .profile-jersey {
+    --team-color: var(--primary-edge);
+    margin: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 5px;
+  }
+  .profile-jersey .sweater-rack {
+    padding: 0;
+    inline-size: 100%;
+  }
+  .profile-jersey .sweater {
+    max-inline-size: 100%;
+    inline-size: 100%;
+    block-size: auto;
+  }
+  .profile-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    align-items: start;
+  }
+  .profile-jersey figcaption:not(.sr-only) {
+    font-size: var(--text-sm);
+    gap: 4px;
+    justify-content: center;
+    text-align: center;
+  }
+  .profile-scope.button {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    padding-inline: 0;
+    justify-content: start;
+    justify-self: start;
+    color: var(--ink);
+    text-align: start;
+    font-size: var(--text-md);
+  }
+  .profile-scope > .lucide {
+    color: var(--muted);
+  }
+  .profile-team-choices {
+    container: team-choices / inline-size;
     margin: 0;
     padding: 0;
     list-style: none;
-    container: profile-list / inline-size;
   }
-  .profile-team,
-  .profile-skate,
+  .profile-team-choices .button {
+    padding: 12px 0;
+    inline-size: 100%;
+    gap: var(--space);
+    min-block-size: 62px;
+    text-align: start;
+    color: var(--ink);
+    font-size: var(--text-md);
+  }
+  .profile-team-choices .profile-jersey {
+    inline-size: 5rem;
+  }
+  .profile-team-choices li + li {
+    border-top: 1px solid var(--line);
+  }
+  .profile-team-choices .button[aria-pressed="true"] {
+    color: var(--accent-ink);
+  }
+  .profile-choice-text {
+    display: grid;
+    gap: 8px;
+    flex: 1;
+    min-inline-size: 0;
+  }
+  @container team-choices (width < 17rem) {
+    .profile-team-choices .button {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 12px;
+    }
+    .profile-team-choices .profile-jersey {
+      inline-size: min(40%, 4.5rem);
+      grid-column: 1 / -1;
+    }
+    .profile-team-choices .crest {
+      display: none;
+    }
+  }
+  @container profile-name (width < 27rem) {
+    .profile-jersey figcaption:not(.sr-only) {
+      font-size: var(--text-xs);
+    }
+    .profile-jersey figcaption .crest {
+      display: none;
+    }
+  }
+  @container profile-name (width >= 22rem) {
+    .profile-head:has(.profile-actions) > .profile-jersey {
+      grid-row: 1 / 3;
+    }
+    .profile-head:not(:has(.profile-pair)) .profile-actions {
+      grid-column: 2;
+    }
+  }
+  @container profile-name (width >= 27rem) {
+    .profile-pair {
+      grid-row: 1 / 3;
+    }
+    .profile-actions {
+      grid-column: 2;
+    }
+    .profile-actions > * {
+      flex: 0 1 auto;
+      min-inline-size: 6.25rem;
+    }
+  }
+  @container profile-name (width < 15rem) {
+    .profile-head > .profile-jersey,
+    .profile-head > .profile-pair,
+    .profile-name {
+      grid-column: 1 / -1;
+    }
+    .profile-head > .profile-jersey {
+      inline-size: min(34%, 6rem);
+    }
+    .profile-head > .profile-pair {
+      max-inline-size: 12rem;
+    }
+  }
+  .profile-section-head,
+  .profile-blank,
   .profile-line,
-  .profile-last {
-    min-block-size: 56px;
-    padding-block: 10px;
+  .profile-team {
+    display: flex;
+    align-items: center;
     justify-content: space-between;
+    gap: 10px 12px;
     flex-wrap: wrap;
   }
-  .profile-team > div {
-    flex: 1 1 5.5rem;
+  .profile-panel,
+  .profile-season,
+  .profile-claims,
+  .profile-teams {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 12px;
+    container: profile-section / inline-size;
+  }
+  .profile-season {
+    padding-block-start: 14px;
+    border-block-start: 1px solid var(--line);
+  }
+  .profile-season .game-figures {
+    margin: 0;
+    padding: 0;
+    text-align: start;
+    background: none;
+  }
+  :where(.profile-season) .game-figures div {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 5px;
+    padding-inline: 0;
+    justify-content: end;
+  }
+  :where(.profile-season) .game-figures dd {
+    margin: 0;
+  }
+  :where(.profile-season) .game-figures dt {
+    font-weight: var(--body-weight);
+  }
+  .profile-season .game-figures strong {
+    font-size: var(--text-display);
+  }
+  .profile-season :where(.game-figures div:last-child) dd {
+    color: var(--accent-ink);
+  }
+  .profile-activity,
+  .profile-details {
+    display: contents;
+  }
+  .profile-next {
+    order: 1;
+  }
+  .profile-empty {
+    order: 2;
+  }
+  .profile-teams {
+    order: 3;
+  }
+  .profile-skates {
+    order: 4;
+  }
+  .profile-games {
+    order: 5;
+  }
+  .profile-record-panel {
+    order: 6;
+  }
+  .profile-rulings {
+    order: 7;
+  }
+  .profile-claims,
+  .profile-rulings[data-active],
+  .profile-teams:has(.button) {
+    order: -1;
+  }
+  @container profile (width > 45rem) {
+    .profile-lead,
+    .profile-columns {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    }
+    .profile-head:where(:only-child) {
+      grid-column: 1 / -1;
+      max-inline-size: 44rem;
+    }
+    .profile-panel > h2 {
+      display: flex;
+      align-items: center;
+      min-block-size: var(--control-height);
+    }
+    .profile-head {
+      column-gap: clamp(16px, 2.2dvw, 32px);
+    }
+    .profile-season {
+      padding-block-start: 0;
+      border: 0;
+    }
+    .profile-activity,
+    .profile-details {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--section-gap);
+    }
+    .profile-activity:empty,
+    .profile-details:empty {
+      display: none;
+    }
+    .profile-activity:only-child,
+    .profile-columns:has(.profile-details:empty) .profile-activity {
+      display: contents;
+    }
+    .profile-activity > .profile-panel:only-child,
+    .profile-details > .profile-panel:only-child {
+      max-inline-size: 34rem;
+    }
+    .profile-activity > .profile-next:first-child,
+    .profile-details > .profile-skates:first-child {
+      min-block-size: 8rem;
+    }
+  }
+  .profile-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-block-size: var(--control-height);
+    min-inline-size: 44px;
+    line-height: 1.25;
+    text-decoration: none;
+    color: var(--accent-ink);
+    font-weight: var(--weight-strong);
+    font-size: var(--text-action);
+  }
+  .profile-nx {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px clamp(12px, 3cqi, 22px);
+    padding-block: 4px;
+  }
+  .profile-when,
+  .profile-match,
+  .profile-answer {
+    display: grid;
+    gap: 6px;
     min-inline-size: 0;
+  }
+  .profile-when,
+  .profile-match > span,
+  .profile-answer > span,
+  .profile-skates dt,
+  .profile-last :where(span) > span,
+  .profile-teams__role,
+  .profile-team__state,
+  .profile-ruling span {
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .profile-when {
+    font-variant-numeric: tabular-nums;
+  }
+  .profile-when .nr-seg {
+    --reading: clamp(1.8rem, 6.8cqi, 2.4rem);
+    justify-self: start;
+  }
+  .profile-match {
+    flex: 1 1 7rem;
+  }
+  .profile-match b,
+  .profile-skates dd {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    line-height: 1.25;
+  }
+  .profile-answer {
+    text-align: end;
+    max-inline-size: 100%;
+  }
+  .profile-answer > .player-waitlist {
+    white-space: normal;
+  }
+  .profile-skates dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+    margin: 0;
+    gap: 12px;
+  }
+  .profile-skates :where(dl) > div {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+  }
+  .profile-skates dd {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
+  }
+  .profile-skates img {
+    flex: none;
+  }
+  .profile-list,
+  .profile-details__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    container: profile-list / inline-size;
+  }
+  :is(.profile-list, .profile-details__list):has(> :nth-child(2)) {
+    padding-inline: var(--space);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+  }
+  :is(.profile-list, .profile-details__list) > * + * {
+    border-block-start: 1px solid var(--line);
+  }
+  .profile-last {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 68px;
+    padding-block: 10px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .profile-last__vs,
+  .profile-last__score {
+    display: grid;
+    gap: 2px;
+    line-height: 1.28;
+    min-inline-size: 0;
+  }
+  .profile-last__vs {
+    flex: 1;
+  }
+  .profile-last__score {
+    max-inline-size: 42%;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  .profile-last > .lucide {
+    flex: none;
+    color: var(--muted);
+  }
+  .profile-line,
+  .profile-team {
+    min-block-size: 56px;
+    padding-block: 10px;
+  }
+  .profile-team > div {
+    flex: 1 1 6rem;
   }
   .profile-team > :is(.button, .profile-team__state) {
     flex: 0 0 min(100%, 12rem);
-    min-block-size: var(--control-height);
     display: inline-flex;
     justify-content: center;
     align-items: center;
-  }
-  @container profile-list (width < 22rem) {
-    .profile-team > :is(.button, .profile-team__state) {
-      flex-basis: 100%;
-    }
-  }
-  .profile-team:only-child,
-  .profile-skate:only-child,
-  .profile-list > :only-child.profile-line {
     min-block-size: var(--control-height);
-    padding-block: 4px;
   }
-  .profile-skate dd,
-  .profile-record dd {
+  .profile-line dt,
+  .profile-line > span {
+    color: var(--muted);
+  }
+  .profile-line dd {
     margin: 0;
     font-weight: var(--weight-strong);
     font-variant-numeric: tabular-nums;
   }
-  .profile-details__list > * + *,
-  .profile-list > * + * {
-    border-block-start: 1px solid var(--line);
-  }
-  .profile-panel,
-  .profile-season {
-    padding: 0;
-    background: transparent;
-    gap: 10px;
-  }
-  .profile-panel .profile-list:has(> :nth-child(2)) {
-    padding-inline: var(--space);
-    background: var(--surface);
-    border-radius: var(--radius-panel);
-  }
-  .profile-appeal {
-    display: flex;
-    flex: 1 1 20rem;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-sm);
-  }
-  .profile-appeal > span {
-    flex: 1 1 10rem;
-  }
-  .profile-appeal .appeal-deadline[data-passed] > span {
-    color: var(--warning);
-  }
-
-  .profile-nx,
-  .profile-last {
-    min-block-size: var(--control-height);
-    text-decoration: none;
-    color: inherit;
-  }
-  .profile-nx {
-    padding-block: 8px;
-    flex-wrap: wrap;
-  }
-  .profile-nx__pair {
-    display: flex;
-    gap: 4px;
-  }
-  .profile-nx__when {
+  .profile-ruling {
     display: grid;
-    gap: 4px;
-    flex: 1 1 10rem;
+    gap: 5px;
   }
-  .profile-stats {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.25rem), 1fr));
-    gap: 12px 4px;
-    padding-block: 6px;
-    max-inline-size: 42rem;
+  .profile-claims label:has(:disabled) {
+    cursor: default;
   }
-  .profile-stat {
-    display: grid;
-    gap: 6px;
-    justify-items: start;
-    align-content: start;
+  .profile-claims input {
+    flex: none;
   }
-  .profile-stat b {
-    font: var(--display-weight) var(--text-display) / 1 var(--heading);
-    font-variant-numeric: tabular-nums;
-    font-stretch: var(--display-width);
-    letter-spacing: var(--display-tracking);
-  }
-  .profile-stat .profile-stat--lit {
-    color: var(--accent-ink);
-  }
-  .profile-stat:has(b:empty) {
-    min-block-size: var(--text-display);
-  }
-  .profile-last__vs,
-  .profile-last__score {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 8px;
-  }
-  .profile-last__vs {
-    flex: 1 1 7rem;
-    flex-wrap: nowrap;
-  }
-  .profile-last__score b {
-    color: var(--ink);
-  }
-  .profile-last time {
-    font-variant-numeric: tabular-nums;
-  }
-  @container profile-list (width < 24rem) {
-    .profile-last {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) fit-content(42%);
-      row-gap: 4px;
-    }
-    .profile-last time {
-      text-align: end;
-      grid-area: 1 / 2;
-      font-size: var(--text-sm);
-    }
-    .profile-last__score {
-      grid-column: 1 / -1;
-      padding-inline-start: 30px;
-    }
-  }
-  @container profile-list (width < 16rem) {
-    .profile-last {
-      display: flex;
-      align-items: start;
-      flex-direction: column;
-    }
-    .profile-last__vs {
-      flex-basis: auto;
-    }
-    .profile-last__score {
-      padding-inline-start: 0;
-    }
-  }
-  .player-quiet {
-    max-inline-size: 36rem;
-  }
-  .player-quiet__identity h2 {
-    font-size: var(--text-xl);
-  }
-
-  /* A matched roster entry and both of its choices are one reading group. */
-  .claim-row {
+  .profile-claims .claim-row {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
+    flex-wrap: wrap;
     gap: 12px;
-    min-block-size: 0;
     padding-block: 12px;
   }
+  .profile-claims label.claim-row:not(:has(:disabled)) {
+    cursor: pointer;
+  }
   .claim-row__who {
-    flex: 1 1 9rem;
     display: grid;
-    gap: 3px;
+    gap: 4px;
+    flex: 1;
     min-inline-size: 0;
   }
+  .claim-row__who span,
+  .claim-row__state {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
   .claim-row__act {
-    flex: 1 1 14rem;
     display: flex;
-    flex-wrap: wrap;
+    gap: 12px;
     align-items: center;
-    gap: 8px;
+    flex-wrap: wrap;
   }
   .claim-row__act > * {
     flex: 1 1 6rem;
   }
+  .profile-ruling .appeal-deadline:not([data-passed]) > span {
+    color: var(--warning);
+  }
+  @container profile-list (width < 22rem) {
+    .profile-team > :is(.button, .profile-team__state),
+    .profile-line > .button {
+      flex-basis: 100%;
+    }
+  }
+  @container profile-list (width < 15rem) {
+    .profile-last {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+    }
+    .profile-last > .crest {
+      display: none;
+    }
+    .profile-last__score {
+      max-inline-size: none;
+      text-align: start;
+    }
+    .profile-last > .lucide {
+      grid-row: 1 / 3;
+      grid-column: 2;
+    }
+  }
+  @container profile (width <= 45rem) {
+    .profile-season .game-figures strong {
+      font-size: var(--text-xl);
+    }
+  }
+  @container profile-section (width < 25rem) {
+    .profile-answer > span {
+      position: absolute;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+    }
+    .profile-match b {
+      gap: 5px;
+    }
+  }
+  @container profile-section (width < 20rem) {
+    .profile-nx {
+      padding-block: 0;
+      gap: 8px;
+    }
+    .profile-match .crest {
+      inline-size: 22px;
+      block-size: auto;
+    }
+    .profile-when > time {
+      font-size: var(--text-xs);
+    }
+    .profile-when .nr-seg {
+      --reading: 1.6rem;
+    }
+  }
+  @container profile (width < 20rem) {
+    .profile-head {
+      gap: 10px 12px;
+    }
+    .profile-season {
+      padding-block-start: 10px;
+      gap: 7px;
+    }
+  }
+  @media (max-width: 350px) and (max-height: 600px) {
+    .profile {
+      --section-gap: 13px;
+    }
+    .profile-lead {
+      padding-block: 12px;
+    }
+  }
   @media (hover: hover) {
-    .profile-last:hover .profile-last__vs,
-    .profile-nx:hover .profile-nx__when b {
+    .profile-link:hover,
+    .profile-last:hover .profile-last__vs b {
       text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+    .profile-team-choices .button:hover,
+    .profile-scope:hover {
+      color: var(--accent-ink);
     }
   }
 }

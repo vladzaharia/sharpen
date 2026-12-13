@@ -24,11 +24,15 @@
   }
   .player-register__teams li {
     display: flex;
-    justify-content: space-between;
+    padding-block: 8px;
     gap: var(--space-sm);
     align-items: center;
     min-block-size: var(--control-height);
     overflow-wrap: anywhere;
+  }
+  .player-register__teams b {
+    flex: 1;
+    min-inline-size: 0;
   }
   .player-register__teams li + li {
     border-block-start: 1px solid var(--line);

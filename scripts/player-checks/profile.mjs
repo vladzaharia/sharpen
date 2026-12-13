@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fixtureMedia } from "../browser-media.mjs";
+import { assertStyleOrder, fixtureMedia } from "../browser-media.mjs";
 import {
   game,
   guildId,
@@ -233,13 +233,14 @@ async function open(browser, origin, width, kind, timezoneId) {
   await fixtureMedia(page);
   const state = await mockPlayer(page, origin, {});
   const now = state.now;
+  const pending = Promise.withResolvers();
   await page.route(`${origin}/api/player/me*`, async (route) => {
     if (kind === "failure")
       return route.fulfill({
         status: 500,
         json: { error: "Couldn’t load that." },
       });
-    if (kind === "loading") await new Promise((r) => setTimeout(r, 4000));
+    if (kind === "loading") await pending.promise;
     return route.fulfill({ json: mine(now, kind) });
   });
   await page.route(`${origin}/api/player/players/**`, async (route) => {
@@ -250,7 +251,7 @@ async function open(browser, origin, width, kind, timezoneId) {
       });
     return route.fulfill({ json: theirs(now, kind) });
   });
-  return { page, context, state };
+  return { page, context, state, release: pending.resolve };
 }
 
 const noOverflow = async (page, label) =>
@@ -274,6 +275,9 @@ const settled = (page) =>
   );
 
 export default async function ({ browser, origin, output }) {
+  await changedRoster(browser, origin, output);
+  await changedAppeal(browser, origin);
+  await profileScopes(browser, origin);
   await appealMidnight(browser, origin);
   const mineStates = [
     "skater",
@@ -288,7 +292,12 @@ export default async function ({ browser, origin, output }) {
   const theirStates = ["skater", "goalie", "limited"];
   for (const width of widths) {
     for (const kind of mineStates) {
-      const { page, context } = await open(browser, origin, width, kind);
+      const { page, context, release } = await open(
+        browser,
+        origin,
+        width,
+        kind,
+      );
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(playerUrl(origin, "/profile"), {
@@ -297,21 +306,54 @@ export default async function ({ browser, origin, output }) {
       if (kind === "skater") {
         await page.getByRole("heading", { name: "Kim Lee" }).waitFor();
         await page.getByRole("button", { name: "Edit" }).waitFor();
-        await page.getByText("Wing, Center", { exact: true }).waitFor();
+        await page.getByText("Wing, center", { exact: true }).waitFor();
+        await assertStyleOrder(page, "player");
         const details = page.getByRole("complementary", {
           name: "Player details",
         });
-        await details.getByRole("heading", { name: "Teams" }).waitFor();
-        await details.getByText("Blue Team", { exact: true }).waitFor();
+        const identity = page.locator(".profile-head");
+        await identity.getByText("Blue Team", { exact: true }).waitFor();
+        await identity.getByText("Purple Team", { exact: true }).waitFor();
+        const jerseys = identity.locator("figcaption");
+        assert.deepEqual(
+          await jerseys.evaluateAll((nodes) =>
+            nodes.map(
+              (n) =>
+                n.querySelector("b").textContent +
+                n.querySelector(".sr-only").textContent,
+            ),
+          ),
+          ["Blue Team Jersey 19", "Purple Team Jersey 00"],
+        );
+        assert.equal(
+          await page.locator(".app-identity .jersey-disc").count(),
+          0,
+        );
         await details.getByRole("heading", { name: "My skates" }).waitFor();
         await details.getByText("1/2″", { exact: true }).waitFor();
         await details.getByText("5/8″", { exact: true }).waitFor();
         await page.getByRole("heading", { name: "Season" }).waitFor();
-        await page.getByText("By team").waitFor();
+        await identity.getByRole("button", { name: "All teams" }).click();
+        const selector = page.getByRole("dialog", { name: "Team & season" });
+        await selector
+          .getByText("12 games · 8 goals · 10 assists · 18 points")
+          .waitFor();
+        await selector.getByRole("button", { name: /Purple Team/ }).click();
+        await identity.getByRole("button", { name: "Purple Team" }).waitFor();
+        assert.equal((await jerseys.textContent()).trim(), "Jersey 00");
+        assert.deepEqual(
+          await page.locator(".profile-season dd strong").allTextContents(),
+          ["4", "1", "2", "3"],
+        );
+        await identity.getByRole("button", { name: "Purple Team" }).click();
+        await selector.getByRole("button", { name: /All teams/ }).click();
         await page.getByText("Penalty minutes").waitFor();
         await page.getByText("Answered").waitFor();
         await page.getByText("No-shows").waitFor();
-        await page.getByText("vs Wolves").waitFor();
+        await page
+          .locator(".profile-last")
+          .getByText("Wolves", { exact: true })
+          .waitFor();
         await page
           .locator(".profile-last")
           .first()
@@ -323,7 +365,7 @@ export default async function ({ browser, origin, output }) {
         // Rolled numbers settle on the totals: 12 + 4 games, 9 goals, 12 assists, 21 points.
         await page.waitForFunction(
           () =>
-            [...document.querySelectorAll(".profile-stat b")]
+            [...document.querySelectorAll(".profile-season dd strong")]
               .map((b) => b.textContent)
               .join(",") === "16,9,12,21",
         );
@@ -352,8 +394,11 @@ export default async function ({ browser, origin, output }) {
         await page.getByText("No games played yet.").waitFor();
         await page
           .locator(".profile-head")
-          .getByRole("img", { name: "Jersey 0, you" })
-          .waitFor();
+          .getByText("Jersey 0", { exact: true })
+          .waitFor({ state: "attached" });
+        await page
+          .locator('.profile-head .sweater-stitches use[href$="#digit-0"]')
+          .waitFor({ state: "attached" });
         await page.getByText("Rain City", { exact: true }).waitFor();
         assert.equal(
           await page.getByRole("heading", { name: "Season" }).count(),
@@ -375,6 +420,10 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/profile-${kind}-${width}.png`,
         fullPage: true,
       });
+      if (kind === "loading") {
+        release();
+        await page.getByRole("heading", { name: "Kim Lee" }).waitFor();
+      }
       if (kind === "empty") {
         await page.getByRole("link", { name: "View calendar" }).click();
         await page.waitForURL(playerUrl(origin, "/schedule"));
@@ -419,7 +468,7 @@ export default async function ({ browser, origin, output }) {
       if (kind === "limited") {
         await page.getByText("No games played yet.").waitFor();
         assert.equal(
-          await page.locator(".profile-head .jersey-disc").count(),
+          await page.locator(".profile-head .sweater-stitches use").count(),
           0,
         );
         assert.equal(
@@ -430,18 +479,18 @@ export default async function ({ browser, origin, output }) {
         );
       } else if (kind === "goalie") {
         await page
-          .locator(".profile-stat span[aria-hidden]", {
+          .locator(".profile-season dt", {
             hasText: "Games in goal",
           })
           .waitFor();
         await page
-          .locator(".profile-stat span[aria-hidden]", { hasText: "Save %" })
+          .locator(".profile-season dt", { hasText: "Save %" })
           .waitFor();
         await page.getByText("31 saves").waitFor();
         await page.getByText("Out", { exact: true }).waitFor();
       } else {
         await page
-          .locator(".profile-stat span[aria-hidden]", { hasText: "Points" })
+          .locator(".profile-season dt", { hasText: "Points" })
           .waitFor();
         await page.getByText("In", { exact: true }).first().waitFor();
       }
@@ -462,8 +511,13 @@ export default async function ({ browser, origin, output }) {
   });
   await page.getByRole("link", { name: "Settings" }).click();
   await page.waitForURL(/\/apps\/player\/settings/);
+  await page.getByRole("button", { name: "Edit positions" }).waitFor();
+  await assertStyleOrder(page, "profile-form");
   await page.goBack();
-  await page.getByText("vs Wolves").click();
+  await page
+    .locator(".profile-last")
+    .getByText("Wolves", { exact: true })
+    .click();
   await page.waitForURL(/\/apps\/player\/games\/g-final/);
   await context.close();
 
@@ -536,9 +590,28 @@ async function registerRoundTrip(browser, origin, output) {
     await page.getByRole("button", { name: "Register" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Name").waitFor();
-    await dialog.getByText("Teammates and Sharpeners see these.").waitFor();
+    await dialog
+      .getByText(
+        "Teammates see your name and number. Sharpeners see your hollow.",
+      )
+      .waitFor();
     assert.equal(state.actions.length, 0);
-    await dialog.getByLabel("Jersey number").fill("7");
+    const number = dialog.getByLabel("Jersey number");
+    if (width === 390) {
+      const name = dialog.getByLabel("Name");
+      await name.fill("");
+      await number.fill("");
+      await dialog
+        .getByRole("button", { name: "Register", exact: true })
+        .click();
+      assert.equal(state.actions.length, 0);
+      await name.press("K");
+      await number.press("0");
+      assert.equal(await name.inputValue(), "K");
+      assert.equal(await number.inputValue(), "0");
+      await name.fill("Kim Lee");
+    }
+    await number.fill("7");
     await dialog.getByRole("combobox", { name: "Team" }).click();
     await page.getByRole("option", { name: "Blue Team" }).click();
     await page.screenshot({
@@ -569,6 +642,7 @@ async function registerRoundTrip(browser, origin, output) {
     assert.equal(sent.number, "7");
     assert.equal(sent.teamId, "t1");
     assert.equal(sent.hollow, null);
+    assert.deepEqual(sent.expectedMemberships, []);
     assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
     // Registered: Edit opens the same form with the saved values.
     await page.getByRole("button", { name: "Edit" }).waitFor();
@@ -642,7 +716,7 @@ async function appealRoundTrip(browser, origin, output) {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route(`${origin}/api/player/me*`, (route) => {
       const body = mine(state.now, "suspended");
-      if (state.actions.some((a) => a.action === "appeal"))
+      if (state.actions.filter((a) => a.action === "appeal").length > 1)
         body.discipline.suspensions[0].appealSentOn = "2026-12-10";
       return route.fulfill({ json: body });
     });
@@ -667,14 +741,9 @@ async function appealRoundTrip(browser, origin, output) {
     await send.click();
     await confirm.click();
     await page.getByText("Couldn’t save that.").first().waitFor();
-    await send.waitFor();
-    await page.waitForFunction(
-      () =>
-        ![...document.querySelectorAll("button")].find(
-          (b) => b.textContent === "Record appeal",
-        )?.disabled,
-    );
-    await send.click();
+    await page.getByRole("dialog").getByText("Couldn’t save that.").waitFor();
+    assert.ok(await confirm.isEnabled());
+    assert.equal(state.actions.filter((a) => a.action === "appeal").length, 1);
     await page.screenshot({
       path: `${output}/profile-discipline-confirm-${width}.png`,
     });
@@ -765,7 +834,14 @@ async function claimsChecks(browser, origin, output) {
     });
 
     // Not me: one write naming the target; the row leaves and the other stays.
-    await rows.first().getByRole("button", { name: "Not me" }).click();
+    for (const button of ["That's me", "Not me"])
+      assert.ok(await panel.getByRole("button", { name: button }).isDisabled());
+    await rows
+      .first()
+      .getByRole("radio", { name: /Jane Doe #17/ })
+      .check();
+    assert.equal(state.actions.length, 0);
+    await panel.getByRole("button", { name: "Not me" }).click();
     await page.waitForFunction(
       () => document.querySelectorAll(".claim-row").length === 1,
     );
@@ -776,10 +852,10 @@ async function claimsChecks(browser, origin, output) {
 
     // That's me, waiting for a Captain: the row stays and says so in words.
     state.claimResult = "claimed";
-    await rows.first().getByRole("button", { name: "That's me" }).click();
+    await panel.getByRole("button", { name: "That's me" }).click();
     await rows.first().getByText("Waiting for a Captain").waitFor();
     assert.equal(
-      await rows.first().getByRole("button", { name: "That's me" }).count(),
+      await panel.getByRole("button", { name: "That's me" }).count(),
       0,
     );
     await settled(page);
@@ -796,7 +872,7 @@ async function claimsChecks(browser, origin, output) {
     ];
     await page.reload({ waitUntil: "domcontentloaded" });
     await rows.first().waitFor();
-    await rows.first().getByRole("button", { name: "That's me" }).click();
+    await panel.getByRole("button", { name: "That's me" }).click();
     await rows
       .first()
       .getByText("A Captain or manager will sort it out")
@@ -812,7 +888,7 @@ async function claimsChecks(browser, origin, output) {
     view.suggestions = [second];
     await page.reload({ waitUntil: "domcontentloaded" });
     await rows.first().waitFor();
-    await rows.first().getByRole("button", { name: "That's me" }).click();
+    await panel.getByRole("button", { name: "That's me" }).click();
     await page.waitForFunction(
       () => document.querySelectorAll(".claim-row").length === 0,
     );
@@ -891,4 +967,209 @@ async function claimsChecks(browser, origin, output) {
     0,
   );
   await context.close();
+}
+
+// A changed roster and an omitted hollow both need a fresh server-side decision.
+async function changedRoster(browser, origin, output) {
+  const { page, context, state } = await open(browser, origin, 390, "skater");
+  try {
+    state.enabledModules = ["team"];
+    const calls = [];
+    const before = [
+      { ...teams[0], numeral: "00" },
+      { ...teams[1], numeral: "" },
+    ];
+    const after = [
+      { ...teams[0], numeral: "0" },
+      { ...teams[1], numeral: "" },
+    ];
+    await page.route(`${origin}/api/player/me*`, (route) =>
+      route.fulfill({
+        json: {
+          ...mine(state.now, "skater"),
+          registration: {
+            ...registration,
+            teams: [],
+            memberships: calls.length ? after : before,
+          },
+        },
+      }),
+    );
+    await page.route(`${origin}/api/player/action*`, (route) => {
+      calls.push(route.request().postDataJSON());
+      return route.fulfill(
+        calls.length === 1
+          ? {
+              status: 400,
+              json: {
+                error: "Your teams changed. Review your profile.",
+                field: "expectedMemberships",
+              },
+            }
+          : { json: { saved: true } },
+      );
+    });
+    await page.goto(playerUrl(origin, "/profile"));
+    assert.equal(await page.locator(".profile-skates").count(), 0);
+    await page.getByRole("button", { name: "Edit" }).click();
+    const editor = page.getByRole("dialog");
+    assert.equal(await editor.getByRole("combobox").count(), 0);
+    await editor.getByRole("img", { name: "Jersey 00" }).waitFor();
+    await editor.getByLabel("Name").fill("Kim Moreno");
+    await editor.getByLabel("Jersey number").fill("00");
+    const save = editor.getByRole("button", { name: "Save" });
+    await save.click();
+    const review = editor.getByRole("button", { name: "Review changes" });
+    await editor.getByRole("img", { name: "Jersey 0", exact: true }).waitFor();
+    assert.equal(await save.count(), 0);
+    assert.equal(calls.length, 1);
+    const shown = (rows) => rows.map(({ id, numeral }) => ({ id, numeral }));
+    assert.deepEqual(calls[0].expectedMemberships, shown(before));
+    assert.equal(Object.hasOwn(calls[0], "teamId"), false);
+    assert.equal(Object.hasOwn(calls[0], "hollow"), false);
+    await page.screenshot({ path: `${output}/profile-roster-changed.png` });
+    await review.click();
+    await save.waitFor();
+    assert.equal(await editor.getByLabel("Name").inputValue(), "Kim Moreno");
+    assert.equal(await editor.getByLabel("Jersey number").inputValue(), "00");
+    assert.equal(calls.length, 1);
+    await save.click();
+    await editor.waitFor({ state: "hidden" });
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1].expectedMemberships, shown(after));
+    assert.equal(calls[1].name, "Kim Moreno");
+    assert.equal(calls[1].number, "00");
+  } finally {
+    await context.close();
+  }
+}
+
+// An open-ended ruling has no length limit or deadline to infer in the browser.
+async function changedAppeal(browser, origin) {
+  const { page, context, state } = await open(
+    browser,
+    origin,
+    390,
+    "suspended",
+  );
+  try {
+    const calls = [];
+    await page.route(`${origin}/api/player/me*`, (route) => {
+      const data = mine(state.now, "suspended");
+      Object.assign(data.discipline.suspensions[0], {
+        left: null,
+        appealDeadline: null,
+        version: calls.length ? 8 : 7,
+        appealSentOn: calls.length > 1 ? "2026-12-09" : null,
+      });
+      return route.fulfill({ json: data });
+    });
+    await page.route(`${origin}/api/player/action*`, (route) => {
+      calls.push(route.request().postDataJSON());
+      return route.fulfill(
+        calls.length === 1
+          ? {
+              status: 400,
+              json: { error: "This suspension changed. Reload and try again." },
+            }
+          : { json: { saved: true } },
+      );
+    });
+    await page.goto(playerUrl(origin, "/profile"));
+    await page.getByText("Until the league rules · Blue Team").waitFor();
+    assert.equal(await page.locator(".appeal-deadline").count(), 0);
+    const record = page.getByRole("button", { name: "Record appeal" });
+    const dialog = page.getByRole("dialog");
+    const submit = dialog.getByRole("button", { name: "Record", exact: true });
+    await record.click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(calls.length, 0);
+    await record.click();
+    await submit.click();
+    await dialog.getByText("The ruling changed. Review it again.").waitFor();
+    assert.ok(await submit.isDisabled());
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(calls.length, 1);
+    await record.click();
+    await submit.click();
+    await page.getByText("Appeal sent Dec 9").waitFor();
+    assert.deepEqual(
+      calls.map(({ id, expectedVersion }) => [id, expectedVersion]),
+      [
+        ["s1", 7],
+        ["s1", 8],
+      ],
+    );
+    assert.equal(await record.count(), 0);
+  } finally {
+    await context.close();
+  }
+}
+
+async function profileScopes(browser, origin) {
+  const { page, context, state } = await open(browser, origin, 390, "skater");
+  try {
+    const mineView = mine(state.now, "skater");
+    mineView.registration.memberships[0].numeral = "0";
+    mineView.numeral = "";
+    mineView.stats.pop();
+    mineView.nextGame = game("next", state.now, {
+      teamId: "t1",
+      teamName: "Blue Team",
+      reconfirm: true,
+    });
+    await page.route(`${origin}/api/player/me*`, (route) =>
+      route.fulfill({ json: mineView }),
+    );
+    await page.goto(playerUrl(origin, "/profile"));
+    const shirts = page.locator(".profile-head .sweater-stitches");
+    await shirts.first().waitFor();
+    assert.deepEqual(
+      await shirts.evaluateAll((nodes) =>
+        nodes.map((n) => n.querySelectorAll('use[href$="#digit-0"]').length),
+      ),
+      [1, 2],
+    );
+    const choose = page.getByRole("button", { name: "All teams" });
+    await choose.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /Purple Team/ }).click();
+    await page.getByText("No stats for Purple Team yet.").waitFor();
+    assert.equal(
+      await page.locator(".profile-season .game-figures").count(),
+      0,
+    );
+    await page.locator(".profile-next").getByText("Blue Team").waitFor();
+    await page.locator(".profile-next").getByText("Confirm again").waitFor();
+    await page.getByRole("button", { name: "Show all teams" }).click();
+    assert.ok(await choose.evaluate((node) => node === document.activeElement));
+    await page.getByRole("heading", { name: "Season" }).waitFor();
+    const publicView = theirs(state.now, "skater");
+    publicView.teams = teams;
+    // Even a payload carrying extra fields cannot turn a teammate route into a personal one.
+    await page.route(`${origin}/api/player/players/**`, (route) =>
+      route.fulfill({ json: { ...mineView, ...publicView } }),
+    );
+    await page.goto(playerUrl(origin, "/players/p9"));
+    await page.getByRole("heading", { name: "Sam Ortiz" }).waitFor();
+    await page.getByRole("heading", { name: "Next game together" }).waitFor();
+    assert.equal(
+      await page
+        .locator(".profile-actions,.profile-details,.profile-pair")
+        .count(),
+      0,
+    );
+    assert.equal(
+      (await page.locator(".profile-head figcaption").textContent()).trim(),
+      "Jersey 17",
+    );
+    await choose.click();
+    await page.getByRole("dialog", { name: "Season by team" }).waitFor();
+    assert.equal(await dialog.locator(".sweater").count(), 0);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(state.actions.length, 0);
+  } finally {
+    await context.close();
+  }
 }

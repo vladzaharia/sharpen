@@ -522,11 +522,14 @@ export const personPhoneQuery = (guild: string, person: string) =>
   queryOptions({
     queryKey: [...workspaceKey(guild), "person-phone", person],
     queryFn: ({ signal }) =>
-      get<{ phone: string | null; edit: boolean }>("/api/person-phone", {
-        guild,
-        values: { person },
-        signal,
-      }),
+      get<{ phone: string | null; edit: boolean; refused?: true }>(
+        "/api/person-phone",
+        {
+          guild,
+          values: { person },
+          signal,
+        },
+      ),
   });
 export const directoryQuery = (guild: string, q = "", offset = 0) =>
   queryOptions({

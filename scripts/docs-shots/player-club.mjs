@@ -417,7 +417,7 @@ const hollows = registration.hollows.map(({ id, label }) => ({
   label: label.replace("″", '"'),
 }));
 const half = hollows[0];
-const kim = {
+export const kim = {
   gameDay: true,
   personId: "p1",
   name: "Kim",
