@@ -103,9 +103,10 @@ export async function checkHomepageMotion(browser, origin, output) {
       ),
       true,
     );
-    await page.screenshot({
-      path: path.join(output, `motion-review-${width}.png`),
-    });
+    if (browser.browserType().name() !== "webkit")
+      await page.screenshot({
+        path: path.join(output, `motion-review-${width}.png`),
+      });
     if (width < 700) await page.locator('[data-version="sheet"]').click();
     await page.locator('#bench [data-take="sheet"] header a').click();
     assert.equal(new URL(page.url()).pathname, "/motion/game-sheet");
@@ -115,6 +116,16 @@ export async function checkHomepageMotion(browser, origin, output) {
     await page.goto(`${origin}/motion/rinkside#sharpener`);
     await checkPalette();
     assert.equal(await page.locator("#sharpener .art-frame").count(), 1);
+    const current = await page.goto(`${origin}/motion/current#week`);
+    assert.equal(current.status(), 200);
+    assert.equal(current.headers()["x-robots-tag"], "noindex");
+    await page.locator("#week:target").waitFor();
+    assert.equal(
+      await page.locator(".arena-small").textContent(),
+      "10 skaters · 1 goalie",
+    );
+    await page.locator("#week .answer-control label").first().click();
+    assert.equal(await page.locator(".arena-digit").textContent(), "12");
     assert.deepEqual(problems, []);
     await context.close();
   }
@@ -225,4 +236,177 @@ export async function checkHockeyMotion(page) {
         .length,
   );
   assert.equal(await page.locator("[data-match] .nr-seg").textContent(), "3–0");
+}
+
+// Seek animations by their authored delays. Running the real playback code
+// keeps the jersey arrivals, the scoreboard and the two answer controls in sync.
+export async function checkLocker(page, reduce) {
+  const bench = page.locator('#top figure[data-scene="bench"][data-once].done');
+  await bench.waitFor();
+  assert.equal(await bench.locator(".s-bench-pl").count(), 12);
+  assert.equal(await bench.locator(".sweater-slot").count(), 3);
+  assert.equal(await page.locator(".replay-hero").isDisabled(), reduce);
+  if (!reduce) {
+    const results = await bench.evaluate(async (figure) => {
+      const answer = document.querySelector("#top .answer-control");
+      const top = answer.offsetTop;
+      const frames = () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        );
+      const value = () =>
+        Number(figure.querySelector(".arena-digit").textContent);
+      document.querySelector(".replay-hero").click();
+      const motions = figure.getAnimations({ subtree: true });
+      const seats = motions
+        .filter((a) => a.animationName === "sit-down")
+        .map((a) => a.effect.getTiming().delay)
+        .sort((a, b) => a - b);
+      const counts = [value()];
+      let stable = true;
+      for (const time of seats) {
+        for (const a of motions) {
+          a.pause();
+          a.currentTime = time + 1;
+        }
+        await frames();
+        stable &&= answer.offsetTop === top;
+        counts.push(value());
+      }
+      for (const a of motions) a.finish();
+      await frames();
+      return {
+        counts,
+        stable,
+        lift: motions.some((a) => a.animationName === "locker-lift-rack"),
+      };
+    });
+    assert.deepEqual(results, {
+      counts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      stable: true,
+      lift: true,
+    });
+  }
+  assert.equal(await bench.locator(".arena-digit").textContent(), "11");
+  assert.equal(
+    await bench.locator(".arena-small").textContent(),
+    "10 skaters · 1 goalie",
+  );
+}
+
+export async function checkIceStories(page, reduce) {
+  const art = page.locator("figure.ice-art:not([data-scene=bench])");
+  assert.deepEqual(
+    await art.evaluateAll((figures) => figures.map((el) => el.dataset.scene)),
+    ["phone", "bin", "locker", "board", "net", "faceoff", "sharpener"],
+  );
+  const finish = async (target) =>
+    target.evaluate(async (el) => {
+      const animations = el
+        .getAnimations({ subtree: true })
+        .filter(
+          (a) =>
+            a.playState === "running" &&
+            a.effect.getTiming().iterations !== Infinity,
+        );
+      for (const a of animations) a.finish();
+      await new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+      return animations.length;
+    });
+  for (const name of [
+    "phone",
+    "bin",
+    "locker",
+    "board",
+    "zam",
+    "net",
+    "faceoff",
+    "skate",
+    "sharpener",
+    "setup",
+    "rink",
+  ]) {
+    const section = page.locator(
+      name === "setup" ? ".setup-demo" : `.theatre-${name}`,
+    );
+    const picture = section.locator(
+      name === "setup" ? ".setup-route" : ".picture",
+    );
+    const button = section.locator(".ice-replay");
+    await picture.evaluate((el) =>
+      el.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+    assert.equal(await button.isDisabled(), reduce, name);
+    if (reduce) {
+      assert.equal(await finish(picture), 0, name);
+      continue;
+    }
+    if (["skate", "rink", "zam", "setup"].includes(name)) {
+      await section.locator("[data-started]").waitFor();
+    } else {
+      await picture.locator("figure.done .scene.run").waitFor();
+    }
+    // The first setup step can finish before the keyboard event returns.
+    // Clear the initial pass, then count every replay target, including
+    // completed effects that hold their final frame.
+    if (name === "setup")
+      await picture.evaluate((el) => {
+        for (const a of el.getAnimations({ subtree: true })) a.cancel();
+      });
+    await button.press("Enter");
+    await picture.evaluate((el) =>
+      el.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+    if (name === "rink") {
+      for (const stage of ["light", "opening", "game"]) {
+        assert.equal(await picture.getAttribute("data-stage"), stage);
+        assert.ok((await finish(picture)) > 0);
+      }
+      assert.equal(await picture.getAttribute("data-stage"), "goal");
+      assert.equal(
+        await picture
+          .locator(".goal-lamp")
+          .evaluate((lamp) => getComputedStyle(lamp).opacity),
+        "1",
+      );
+    } else {
+      const count = await finish(picture);
+      if (name === "setup") {
+        const tracks = await picture
+          .locator(".step-number,.puck")
+          .evaluateAll((nodes) =>
+            nodes.map((node) => node.getAnimations().length),
+          );
+        assert.deepEqual(tracks, [1, 1, 1, 1, 1]);
+      } else assert.ok(count > 0, name);
+      if (name === "skate")
+        assert.equal(await picture.getAttribute("data-stage"), "crossed");
+    }
+  }
+  const lit = await page
+    .locator(".sheetlit")
+    .evaluate((el) => getComputedStyle(el).opacity);
+  assert.equal(lit, "1");
+}
+
+export async function checkReducedIce(page, reduce) {
+  if (!reduce) {
+    await page.locator(".theatre-rink .ice-replay").press("Enter");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page
+      .locator(".theatre-rink [data-stage]")
+      .waitFor({ state: "detached" });
+  }
+  assert.ok(await page.locator(".theatre-rink .still-game").isVisible());
+  assert.equal(
+    await page.evaluate(
+      () =>
+        document.getAnimations().filter((a) => a.playState === "running")
+          .length,
+    ),
+    0,
+  );
+  if (!reduce) await page.emulateMedia({ reducedMotion: "no-preference" });
 }

@@ -1,38 +1,16 @@
 import { readFileSync } from "node:fs";
 import postcss from "postcss";
-import {
-  APP_ACCENT,
-  APP_SNOW,
-  APP_THEME,
-  interfaceMarkPath,
-} from "../../../src/core/app-names.ts";
+import { interfaceMarkPath } from "../../../src/core/app-names.ts";
 import { rinkArt, rinkStyles, scenes } from "../scenes.mjs";
 import { browserModule, renderModule } from "./compile.mjs";
 import { result } from "./game.ts";
+import { ink } from "./ink.ts";
 
 const file = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 const [{ rack }, playback] = await Promise.all([
   renderModule("locker.tsx"),
   browserModule("playback.ts"),
 ]);
-
-// Preserve the geometry of the Rinkside drawings. Map the old inks once
-// here so Guides, the public page and the motion viewer all use one edition.
-const inks = {
-  "#169b88": APP_ACCENT,
-  "#7fd3c2": APP_ACCENT,
-  "#0b6e60": "#638000",
-  "#f2f5f4": APP_SNOW,
-  "#0f161c": APP_THEME,
-  "#1f262e": "#222629",
-  "#171d23": "#181b1e",
-  "#2c353f": "#303539",
-};
-export const ink = (source) =>
-  source.replace(
-    /#[a-f0-9]{6}\b/gi,
-    (value) => inks[value.toLowerCase()] ?? value,
-  );
 
 const icon = interfaceMarkPath("launcher", "snow");
 const figures = new Map(
@@ -101,3 +79,5 @@ export const iceStyles = [
   file("bench.css"),
 ].join("\n");
 export const icePlayback = playback;
+
+export { ink };

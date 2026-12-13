@@ -12,6 +12,8 @@ export const answers = [
   { label: "Out", value: "Out" },
 ] as const;
 export type Reply = (typeof answers)[number]["value"] | null;
+export const asReply = (value: string | undefined): Reply =>
+  answers.find((option) => value === option.value)?.value ?? null;
 export const skaters =
   roster.centers.length + roster.wings.length + roster.defense.length;
 export const seats = skaters + roster.goalie.length;
