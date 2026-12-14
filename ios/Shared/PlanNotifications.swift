@@ -3,7 +3,7 @@ import UserNotifications
 
 struct PlanNotice: Sendable {
     enum Kind: String, Sendable {
-        case change, answer, leave, pack
+        case change, answer, leave, pack, skates
     }
 
     static let prefix = "hockey."
@@ -175,6 +175,7 @@ enum PlanNotifications {
                 $0.hasPrefix(PlanNotice.prefix) && !planned.contains($0)
             })
         let current = Set(schedule.plans.filter(\.canOpen).map { schedule.key($0.id) })
+            .union(schedule.duePairs.keys)
         let delivered = await center.deliveredNotifications().map(\.request)
         center.removeDeliveredNotifications(
             withIdentifiers: delivered.compactMap { request in
@@ -188,6 +189,23 @@ enum PlanNotifications {
                 return nil
             })
         for notice in notices { try await center.add(notice.request) }
+    }
+
+    static func remind(_ schedule: PhoneSchedule, previously: [String: String]) async throws -> [String: String] {
+        var delivered: [String: String] = [:]
+        #if STRIDE
+            for (key, pair) in schedule.duePairs {
+                guard let dueKey = pair.dueKey else { continue }
+                if previously[key] != dueKey {
+                    let notice = PlanNotice(
+                        key: key, kind: .skates, title: "Sharpening due",
+                        body: "\(pair.name) · \(pair.count) \(pair.count == 1 ? "outing" : "outings")")
+                    try await UNUserNotificationCenter.current().add(notice.request)
+                }
+                delivered[key] = dueKey
+            }
+        #endif
+        return delivered
     }
 
     static func clear() {

@@ -37,6 +37,7 @@ struct DeviceReply: Encodable {
     var error: DeviceFailure?
     var calendar: Bool?
     var alerts: Bool?
+    var background: Bool?
     var busy: [String]?
     var following: String?
     var features: [String]?
@@ -197,6 +198,19 @@ struct PhonePlan: Codable, Sendable {
 }
 
 struct PhoneSchedule: Codable, Sendable {
+    struct Skates: Codable, Sendable {
+        let id: String
+        let name: String
+        let count: Int
+        let interval: Int
+        var dueKey: String?
+
+        var valid: Bool {
+            id.isToken(max: 64) && name.isPlainText(300) && count >= 0 && interval >= 0
+                && dueKey?.opaqueID != false
+        }
+    }
+
     let scope: String
     var at: Int64
     var expires: Int64
@@ -206,11 +220,15 @@ struct PhoneSchedule: Codable, Sendable {
     var incomplete: [PlanKind]?
     var subAvailableUntil: Int64?
     var guild: String?
+    var refresh: String?
+    var skates: [Skates]?
 
     func validate() throws {
         guard scope.opaqueID, (946_684_800_000...4_102_444_800_000).contains(at),
             expires > at, expires <= at + 36 * 3_600_000,
             from >= at - 3 * 86_400_000, from <= at, to > at, to <= at + 70 * 86_400_000,
+            (refresh?.utf8.count ?? 0) <= 8192, (skates?.count ?? 0) <= 12,
+            skates?.allSatisfy(\.valid) != false, Set((skates ?? []).map(\.id)).count == (skates ?? []).count,
             plans.count <= 512, Set(plans.map(\.id)).count == plans.count
         else { throw DeviceFailure.failed }
         if let guild {
@@ -223,6 +241,11 @@ struct PhoneSchedule: Codable, Sendable {
             else { throw DeviceFailure.failed }
         }
         for plan in plans { try plan.validate(from: from, to: to) }
+    }
+
+    var duePairs: [String: Skates] {
+        let pairs = (skates ?? []).filter { $0.dueKey != nil }
+        return Dictionary(uniqueKeysWithValues: pairs.map { (key("pair:\($0.id)"), $0) })
     }
 
     func next(at now: Int64) -> PhonePlan? {

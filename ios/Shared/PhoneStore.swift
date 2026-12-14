@@ -10,6 +10,8 @@ struct PhoneSettings: Codable, Sendable {
     var calendar: CalendarDestination?
     var conflictCalendars: [String]?
     var alerts = false
+    var background: Bool?
+    var remindedPairs: [String: String]?
     var duties: [String: Duty] = [:]
 }
 
@@ -48,8 +50,10 @@ struct PhoneStore: Sendable {
     }
 
     func save(_ schedule: PhoneSchedule, at now: Int64 = Date().milliseconds) throws {
-        guard schedule.at >= settings(schedule).lastRead else { throw DeviceFailure.stale }
         let previous = card(at: now)
+        let lastRead = settings(schedule).lastRead
+        guard schedule.at > lastRead || (schedule.at == lastRead && previous?.schedule.scope == schedule.scope)
+        else { throw DeviceFailure.stale }
         if let previous, previous.schedule.scope == schedule.scope, previous.schedule.at > schedule.at {
             throw DeviceFailure.stale
         }

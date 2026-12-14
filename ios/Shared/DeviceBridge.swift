@@ -4,6 +4,7 @@ import WebKit
 
 @MainActor
 final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
+    static let shared = DeviceBridge()
     private let sheets = PlanSheets()
     private let store = PhoneStore.current
     private weak var web: WKWebView?
@@ -77,11 +78,36 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
     func clear() {
         generation += 1
         sheets.cancel()
+        BackgroundPlans.cancel()
+        if let prior = store.card()?.schedule {
+            var settings = store.settings(prior)
+            settings.background = false
+            try? store.save(settings, for: prior)
+        }
         store.clear()
         PlanNotifications.clear()
     }
 
     func dismiss() { sheets.cancel() }
+
+    func complete(_ refresh: PlanRefresh, incoming: PhoneSchedule) async -> Bool {
+        let previous = queue
+        let generation = generation
+        let work = Task { @MainActor in
+            await previous?.value
+            guard !Task.isCancelled, generation == self.generation, let current = self.store.card()?.schedule,
+                refresh.matches(current), self.store.settings(current).background == true
+            else { return false }
+            let request = DeviceRequest(v: 1, id: "refresh", action: "sync", snapshot: incoming)
+            return (try? await self.handle(request, generation: generation))?.ok == true
+        }
+        queue = Task { _ = await work.value }
+        return await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
+        }
+    }
 
     private func handle(_ request: DeviceRequest, generation: Int) async throws -> DeviceReply {
         var result = DeviceReply(id: request.id)
@@ -91,6 +117,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         let now: Int64
         if request.action == "sync", let incoming = request.snapshot {
             if let prior = previous?.schedule, prior.scope != incoming.scope {
+                BackgroundPlans.cancel()
                 store.clear()
                 PlanNotifications.clear()
                 previous = nil
@@ -134,6 +161,15 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 }
                 settings.calendar?.active = false
             }
+        case "background":
+            guard let enabled = request.enabled else { throw DeviceFailure.failed }
+            if enabled {
+                guard PlanRefresh(schedule) != nil else { throw DeviceFailure.unavailable }
+                try BackgroundPlans.schedule()
+            } else {
+                BackgroundPlans.cancel()
+            }
+            settings.background = enabled
         case "alerts":
             guard let enabled = request.enabled else { throw DeviceFailure.failed }
             if enabled {
@@ -187,6 +223,8 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 settings.duties = settings.duties.filter { dutyIDs.contains($0.key) }
                 try await PlanNotifications.update(
                     schedule, previous: previous?.schedule, settings: settings, departures: departures, now: now)
+                settings.remindedPairs = try await PlanNotifications.remind(
+                    schedule, previously: settings.remindedPairs ?? [:])
             } else {
                 settings.alerts = false
             }
@@ -198,8 +236,13 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         try store.save(settings, for: schedule)
         result.calendar = settings.calendar?.active == true
         result.alerts = settings.alerts
+        result.background = settings.background == true
+        if request.action == "sync", settings.background == true, PlanRefresh(schedule) != nil {
+            try? BackgroundPlans.schedule()
+        }
         result.ok = result.error == nil
         result.features = ["calendar", "alerts", "save", "directions"]
+        if PlanRefresh(schedule) != nil { result.features?.append("background") }
         #if STRIDE
             result.features?.append("conflicts")
         #endif

@@ -14,6 +14,10 @@
   <key>ITSAppUsesNonExemptEncryption</key><false/>
   <key>NSCalendarsFullAccessUsageDescription</key>
   <string>Keep hockey plans up to date on your chosen calendar and check for conflicts on this device.</string>
+  <key>UIBackgroundModes</key>
+  <array><string>fetch</string></array>
+  <key>BGTaskSchedulerPermittedIdentifiers</key>
+  <array><string>$(PRODUCT_BUNDLE_IDENTIFIER).plans</string></array>
   <key>UILaunchScreen</key>
   <dict>
     <key>UIColorName</key><string>Ink</string>

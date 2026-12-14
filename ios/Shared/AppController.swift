@@ -5,7 +5,7 @@ import WebKit
 final class AppController: UIViewController {
     private let product = Product.current
     private let signIn = BrowserSession()
-    private let device = DeviceBridge()
+    private let device = DeviceBridge.shared
     private let web: WKWebView
     private var edges: AdaptiveEdges?
     private let reauthentication: Bool

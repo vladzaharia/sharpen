@@ -41,6 +41,12 @@ struct NotificationAction: Sendable {
         guard let card = store.card(at: time) else { return }
         let now = card.time(at: time)
         let schedule = card.schedule
+        #if STRIDE
+            if let pair = schedule.duePairs[key], action == UNNotificationDefaultActionIdentifier {
+                SceneDelegate.open(Product.current.skateLog(guild: schedule.guild, pair: pair.id))
+                return
+            }
+        #endif
         guard let plan = schedule.plans.first(where: { schedule.key($0.id) == key }) else { return }
         switch action {
         case PlanNotice.directions:

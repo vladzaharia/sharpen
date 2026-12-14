@@ -7,6 +7,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
+        BackgroundPlans.register()
         let notifications = UNUserNotificationCenter.current()
         notifications.delegate = self
         notifications.setNotificationCategories(PlanNotice.categories())
