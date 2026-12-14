@@ -15,8 +15,9 @@ import postcss from "postcss";
 import { APP_THEME, interfaceMarkPath } from "../../../src/core/app-names.ts";
 import { emojiDefs } from "../emoji.mjs";
 import { featuredNapkin } from "../napkin/studies.mjs";
-import { skating } from "../skating.mjs";
 import { icePlayback, iceStyles, ink, renderIceScene } from "./art.mjs";
+import { cels } from "./cels.mjs";
+import { duration, frame } from "./choreography.ts";
 import { browserModule, renderModule, root } from "./compile.mjs";
 
 const file = (path) => readFileSync(join(root, path), "utf8");
@@ -69,55 +70,50 @@ function logo() {
     .join("");
 }
 
-// A still player can be used several times without repeating the skater's
-// articulated paths. No script is needed to see either of these plays.
+// Compose the no-script artwork with the same articulated pieces and contact
+// points as the moving play. Serve all three posters and parts in one sprite.
 function poses() {
-  const { skaterArt, goalieArt, netArt, puckArt } = skating();
-  const art = {
-    dark: skaterArt("d"),
-    white: skaterArt("w", 0, true),
-    whiteGoal: goalieArt("w"),
-    darkGoal: goalieArt("d", true),
-    wide: skaterArt("W"),
-    chase: skaterArt("D"),
-    net: netArt,
-    puck: puckArt(),
-    pass: puckArt('stroke="#fff" stroke-width=".8"'),
-  };
+  const art = { ...cels };
+  const crops = {};
+  for (const [name, key, aspect] of [
+    ["rink", "rink", 4.8],
+    ["skate", "skate", 2.3],
+    ["skate", "breakout", 5.5],
+    ["zam", "zam", 2.3],
+  ]) {
+    const parts = [];
+    crops[key] = frame(
+      name,
+      name === "zam" ? 2.5 : duration[name],
+      aspect,
+      (id, transform, alpha) => {
+        if (!Object.hasOwn(cels, id))
+          throw new Error(`Unknown hockey cel ${id}`);
+        if (alpha)
+          parts.push(
+            `<use href="#${id}" transform="${transform}" opacity="${alpha}"/>`,
+          );
+      },
+    );
+    if (name !== "rink") crops[key] = "-850 0 1700 150";
+    if (key in art) throw new Error(`Duplicate artwork id ${key}`);
+    art[key] = parts.join("");
+  }
   const sprite = writeAsset(
-    ink(
-      `<svg xmlns="http://www.w3.org/2000/svg"><defs>${Object.entries(art)
-        .map(([id, body]) => `<g id="${id}">${body}</g>`)
-        .join("")}</defs></svg>`,
-    ),
+    `<svg xmlns="http://www.w3.org/2000/svg"><defs>${Object.entries(art)
+      .map(([key, value]) => `<g id="${key}">${value}</g>`)
+      .join("")}</defs></svg>`,
     "svg",
   );
-  const at = (name, x, y, side = 1) =>
-    `<use href="${sprite}#${name}" transform="translate(${x} ${y}) scale(${side * 1.3} 1.3)"/>`;
-  const final = [
-    ["net", 190, 266, -1],
-    ["net", 1250, 266],
-    ["puck", 1267, 265],
-    ["white", 1050, 236],
-    ["dark", 1005, 248, -1],
-    ["whiteGoal", 198, 265],
-    ["darkGoal", 1240, 266, -1],
-    ["white", 1147, 257],
-    ["dark", 966, 291],
-    ["white", 1116, 305],
-    ["dark", 855, 308, -1],
-  ];
-  const rush = [
-    ["chase", -130, 0],
-    ["wide", -66, 0],
-    ["wide", 40, 0],
-    ["wide", -4, 0],
-    ["chase", 113, 0],
-    ["pass", 30, 0],
-  ];
+  const stage = (key, cls) => {
+    const rink = key === "rink";
+    const wide = key === "skate" ? `<use href="${sprite}#breakout"/>` : "";
+    return `<svg class="${cls}" aria-hidden="true" focusable="false" viewBox="${crops[key]}" preserveAspectRatio="xMidYMid slice"><g class="still-game"><use href="${sprite}#${key}"/>${wide}${rink ? '<rect x="1411" y="150" width="6" height="11" fill="#ffd3c8"/>' : ""}</g><g ${rink ? 'id="play"' : 'class="pack"'}></g></svg>`;
+  };
   return {
-    rink: `<g class="still-game">${final.map((actor) => at(...actor)).join("")}<rect x="1255" y="195" width="14" height="7" rx="2" fill="var(--clock)"/></g>`,
-    skate: `<g class="still-game pack-still">${rush.map((actor) => at(...actor)).join("")}</g>`,
+    rink: stage("rink", "benchview sheetlit"),
+    skate: stage("skate", "crossing"),
+    zam: stage("zam", "zam"),
   };
 }
 
@@ -147,6 +143,7 @@ function stylesheet(napkin) {
     ink(napkin.styles),
     file("web/site/ice/home.css"),
     file("web/site/ice/stories.css"),
+    file("web/site/ice/plays.css"),
   ];
   return transformSync(blocks.join("\n"), {
     loader: "css",
@@ -170,10 +167,8 @@ export async function buildHome(stage, emoji, metadata) {
   const napkin = featuredNapkin("Lu");
   const still = poses();
   const pieces = {
-    rink: ink(stage("rink", still.rink)),
-    skate: ink(stage("skate", still.skate)),
+    ...still,
     puck: ink(stage("puck")),
-    zam: ink(stage("zam")),
     napkin: ink(napkin.drawing),
   };
   const article = content
@@ -186,8 +181,7 @@ export async function buildHome(stage, emoji, metadata) {
     [...article.matchAll(/href="#e-(\w+)"/g)].map((match) => match[1]),
   );
   icons.add("pos_g"); // The goalie can replace a skater's position list.
-  const symbols =
-    emojiDefs(icons, emoji) + ink(stage("lock") + stage("resurfacer"));
+  const symbols = emojiDefs(icons, emoji) + ink(stage("lock"));
   const page = `<!doctype html><html lang="en" data-sharpen-ui>
  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  ${metadata.replace("{{theme}}", APP_THEME)}

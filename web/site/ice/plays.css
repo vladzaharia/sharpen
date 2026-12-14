@@ -1,0 +1,35 @@
+.theatre :where(.crossing, .zam, .benchview) {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  clip-path: polygon(
+    0 12px,
+    12px 0,
+    100% 0,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    0 100%
+  );
+}
+.theatre .crossing,
+.theatre .zam {
+  height: clamp(126px, 17vw, 196px);
+  border: 0;
+}
+.theatre .benchview {
+  height: clamp(225px, 30vw, 432px);
+}
+.theatre .picture.moving .still-game {
+  display: none;
+}
+
+@media (width < 44rem) {
+  .theatre-skate .still-game use:last-child {
+    display: none;
+  }
+}
+@media (width >= 44rem) {
+  .theatre-skate .still-game use:first-child {
+    display: none;
+  }
+}
