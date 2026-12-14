@@ -1,64 +1,33 @@
-<svg class="scene-svg" viewBox="0 0 640 426" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
+<svg class="scene-svg" viewBox="0 0 640 426" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <defs>
-    <pattern id="goal-web" patternUnits="userSpaceOnUse" width="20" height="18">
-      <path d="M0 0 20 18M0 18 20 0" fill="none" stroke="#7996a6" stroke-width="1.75"/>
-    </pattern>
     <g id="warmup-disc">
-      <path d="M-17-5V3C-17 13 17 13 17 3V-5Z" fill="#0b1117"/>
-      <ellipse cy="-5" rx="16" ry="6" stroke="#0b1117" stroke-width="3" fill="#34434c"/>
-    </g>
-    <g id="goal-side">
-      <path d="M0 77H278M0 117H278" fill="none" stroke="#303f48" stroke-width="4"/>
-      <path d="M55 80V230M171 85V230" fill="none" stroke="#495d6a" stroke-width="6"/>
-      <path d="M0 173H255V236H0Z" fill="#dae6ec"/>
-      <path d="M0 167H255V175H0Z" fill="#b3c3cc"/>
-      <path d="M0 229H255V238H0Z" fill="#8a9fac"/>
+      <path d="M-17-5V3C-17 13 17 13 17 3V-5Z" fill="#0c161e"/>
+      <ellipse cy="-5" rx="16" ry="6" stroke="#0c161e" stroke-width="3" fill="#385369"/>
     </g>
   </defs>
-  <path d="M0 0H640V426H0Z" fill="#202e35"/>
-  <path d="M0 0H640V119H0Z" fill="#12191e"/>
-  <use href="#goal-side"/>
-  <use href="#goal-side" transform="translate(640) scale(-1 1)"/>
-  <image href="{{ink}}" x="51" y="181" width="40" height="40"/>
-  <image href="{{ink}}" x="549" y="181" width="40" height="40"/>
-  <path d="M0 238H640V426H0Z" fill="#ebf3f6"/>
-  <path d="M130 320H510L545 367C530 419 110 419 95 367Z" fill="#b4dcec" stroke="#d36d70" stroke-width="3"/>
-  <path d="M0 320H640" stroke="#d36d70" stroke-width="5"/>
-  <path d="M152 317 191 277H449L488 317Z" fill="#d0e2ea"/>
-  <path d="M153 316V159Q153 145 168 145H472Q487 145 487 159V316L447 279H193Z" fill="#e0ebee"/>
-  <path d="M153 316V159Q153 145 168 145H472Q487 145 487 159V316L447 279H193Z" fill="url(#goal-web)" stroke="#839fac" stroke-width="4"/>
-  <path d="M193 277V185Q193 174 204 174H436Q447 174 447 185V277H193L153 315M447 277L487 315" fill="none" stroke="#7792a2" stroke-width="6"/>
-  <g class="warmup">
-    <use class="wide-shot" href="#warmup-disc" x="364" y="288"/>
-    <use class="low-shot" href="#warmup-disc" x="245" y="298"/>
-  </g>
-  <path d="M152 318V159Q152 144 167 144H473Q488 144 488 159V318" stroke="#842733" stroke-width="16" fill="none"/>
-  <path d="M150 315V159Q150 141 167 141H473Q486 141 486 159V315" stroke="#f55d5f" stroke-width="7" fill="none"/>
-  <g class="warmup">
-    <use class="post-shot" href="#warmup-disc" x="542" y="348"/>
-  </g>
   {{remy}}
-  <path d="M143 0V28M497 0V28" fill="none" stroke="#7891a1" stroke-width="12"/>
-  <path d="M92 14H548L561 27V109L550 120H90L79 109V27Z" fill="#455760" stroke="#0e151a" stroke-width="4"/>
-  <path d="M87 104V31L97 21H542L553 31V104L545 112H95Z" fill="#10171c"/>
-  <g class="s-net-sign s-bs" fill="#f3f7f8">
-    <path fill="#fcbb5a" d="M103 36h8v62h-8Z"/>
-    <text x="133" y="58" font-size="31" fill="#fcbb5a">Captain alert</text>
-    <text x="133" y="97" font-size="44">Goalie out</text>
-    <path d="M377 36V96" stroke="#465861" stroke-width="3"/>
-    <text x="400" y="80" font-size="39">31 Dee</text>
+  <g class="s-net-sign s-bs">
+    <path d="M0 0H486L466 85L450 99H0Z" fill="#0c161e"/>
+    <path d="M0 0H259L248 38H0ZM10 96H306L300 101H10Z" fill="#fcbb5a"/>
+    <text x="16" y="29" font-size="30" fill="#0c161e">Captain alert</text>
+    <text x="14" y="82" font-size="47" fill="#f8fbfa">Goalie out</text>
+    <path d="M277 13L260 82" stroke="#385369" stroke-width="4"/>
+    <text x="292" y="64" font-size="43" fill="#f8fbfa">31 Dee</text>
   </g>
-  <g class="remy-sign s-bs" fill="#f3f7f8">
+  <g class="remy-sign s-bs" fill="#f8fbfa">
+    <path d="M0 0H484L459 85L445 100H0Z" fill="#0c161e"/>
     <g class="on-bench">
-      <text x="126" y="57" font-size="31" fill="#fcbb5a">Open spot</text>
-      <text x="126" y="96" font-size="44">Remy accepts</text>
+      <path d="M0 0H269L258 38H0ZM10 96H326L320 101H10Z" fill="#fcbb5a"/>
+      <text x="16" y="29" font-size="30" fill="#0c161e">Open spot</text>
+      <text x="14" y="82" font-size="45">Remy accepts</text>
     </g>
     <g class="in-crease">
-      <text x="126" y="57" font-size="31" fill="#c9fa3d">Lineup updated</text>
-      <text x="126" y="96" font-size="44">Remy in goal</text>
+      <path d="M0 0H269L258 38H0ZM10 96H326L320 101H10Z" fill="#c9fa3d"/>
+      <text x="16" y="29" font-size="30" fill="#0c161e">Lineup updated</text>
+      <text x="14" y="82" font-size="45">Remy in goal</text>
     </g>
-    <g class="sweater" transform="translate(473 67)">
-      <path d="M-40-23-13-33H13L40-23 54 8 36 16 30 7V35H-30V7L-36 16-54 8Z" fill="#34434c" stroke="#f3f7f8" stroke-width="3"/>
+    <g class="sweater" transform="translate(390 49)">
+      <path d="M-40-23-13-33H13L40-23 54 8 36 16 30 7V35H-30V7L-36 16-54 8Z" fill="#1c303f" stroke="#f8fbfa" stroke-width="3"/>
       <path d="M-45-4-36 0M36 0 45-4M-28 27H28" fill="none" stroke="#c9fa3d" stroke-width="6"/>
       <text y="14" font-size="42" text-anchor="middle">30</text>
     </g>

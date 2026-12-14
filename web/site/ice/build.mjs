@@ -63,18 +63,18 @@ function poses() {
     const parts = [];
     crops[key] = frame(
       name,
-      name === "zam" ? 2.5 : duration[name],
+      name === "zam" ? 3.02 : duration[name],
       aspect,
-      (id, transform, alpha) => {
+      (id, transform, alpha, exposed) => {
         if (!Object.hasOwn(cels, id))
           throw new Error(`Unknown hockey cel ${id}`);
         if (alpha)
           parts.push(
-            `<use href="#${id}" transform="${transform}" opacity="${alpha}"/>`,
+            `<use href="#${id}" transform="${transform}" opacity="${alpha}"${exposed === undefined ? "" : ` stroke-dasharray="${exposed} 4000"`}/>`,
           );
       },
     );
-    if (name !== "rink") crops[key] = "-850 0 1700 150";
+    if (name !== "rink") crops[key] = "-1040 0 2080 180";
     if (key in art) throw new Error(`Duplicate artwork id ${key}`);
     art[key] = parts.join("");
   }
@@ -87,7 +87,7 @@ function poses() {
   const stage = (key, cls) => {
     const rink = key === "rink";
     const wide = key === "skate" ? `<use href="${sprite}#breakout"/>` : "";
-    return `<svg class="${cls}" aria-hidden="true" focusable="false" viewBox="${crops[key]}" preserveAspectRatio="xMidYMid slice"><g class="still-game"><use href="${sprite}#${key}"/>${wide}${rink ? '<rect x="1411" y="150" width="6" height="11" fill="#ffd3c8"/>' : ""}</g><g ${rink ? 'id="play"' : 'class="pack"'}></g></svg>`;
+    return `<svg class="${cls}" aria-hidden="true" focusable="false" viewBox="${crops[key]}" preserveAspectRatio="xMidYMid slice"><g class="still-game"><use href="${sprite}#${key}"/>${wide}${rink ? '<rect x="-3" y="41" width="6" height="11" fill="#ffd3c8"/>' : ""}</g><g ${rink ? 'id="play"' : 'class="pack"'}></g></svg>`;
   };
   return {
     rink: stage("rink", "benchview sheetlit"),

@@ -3,6 +3,7 @@ import postcss from "postcss";
 import { interfaceMarkPath } from "../../../src/core/app-names.ts";
 import { scenes } from "../scenes.mjs";
 import { browserModule, renderModule } from "./compile.mjs";
+import { faceoffArt } from "./faceoff.mjs";
 import { result, seats } from "./game.ts";
 import { ink } from "./ink.ts";
 import { goalieArt } from "./save.mjs";
@@ -100,6 +101,7 @@ const figures = new Map(
       .replaceAll("{{mark}}", icon)
       .replaceAll("{{ink}}", interfaceMarkPath("launcher", "ink"))
       .replace("{{remy}}", goalieArt)
+      .replace("{{draw}}", faceoffArt)
       .replaceAll(/<!--[\s\S]*?-->/g, "")
       .replaceAll(/>\s+</g, "><")
       .trim();

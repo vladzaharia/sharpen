@@ -1,32 +1,52 @@
 import {
   duration,
   frame,
+  lens,
   lights,
   type Paint,
   type Play,
   puckIn,
+  shots,
 } from "./choreography";
 
-// Keep the same SVG instances throughout the play. Only their pivots and
-// visibility change. The sheet comes from the poster, never from input.
-function cast(layer: SVGGElement, sheet: string) {
-  const pieces: SVGUseElement[] = [];
-  let index = 0;
-  const paint: Paint = (id, transform, opacity) => {
-    let part = pieces[index++];
-    if (!part) {
-      part = document.createElementNS("http://www.w3.org/2000/svg", "use");
+// WebKit resolves a new external fragment after painting. Mount the shots
+// together so a hard cut only has to switch the visible group. Each shot
+// uses a fixed cast; frames update only its pose and material.
+const ns = "http://www.w3.org/2000/svg";
+function cast(layer: SVGGElement, sheet: string, name: Play) {
+  const takes = shots[name].map(([at]) => {
+    const group = document.createElementNS(ns, "g");
+    group.setAttribute("visibility", "hidden");
+    const parts: SVGUseElement[] = [];
+    frame(name, at, 1, (id) => {
+      const part = document.createElementNS(ns, "use");
       part.setAttribute("href", `${sheet}#${id}`);
       if (id === "goal") part.classList.add("goal-lamp");
-      layer.appendChild(part);
-      pieces.push(part);
-    }
+      group.appendChild(part);
+      parts.push(part);
+    });
+    layer.appendChild(group);
+    return { group, parts };
+  });
+  let active: (typeof takes)[number] | undefined;
+  let index = 0;
+  const paint: Paint = (_, transform, opacity, exposed) => {
+    const part = active?.parts[index++];
+    if (!part) throw new Error("Missing player in shot");
     if (part.getAttribute("transform") !== transform)
       part.setAttribute("transform", transform);
+    if (exposed !== undefined)
+      part.setAttribute("stroke-dasharray", `${exposed} 4000`);
     const alpha = String(opacity);
     if (part.style.opacity !== alpha) part.style.opacity = alpha;
   };
-  return (name: Play, t: number, aspect: number) => {
+  return (t: number, aspect: number) => {
+    const take = takes[lens(name, t)];
+    if (take !== active) {
+      active?.group.setAttribute("visibility", "hidden");
+      take?.group.removeAttribute("visibility");
+      active = take;
+    }
     index = 0;
     return frame(name, t, aspect, paint);
   };
@@ -38,7 +58,7 @@ function start(root: HTMLElement, name: Play) {
   const sheet = svg?.querySelector("use")?.href.baseVal.split("#")[0];
   if (!svg || !layer || !sheet) throw new Error("Missing ice artwork");
   const poster = svg.getAttribute("viewBox") ?? "";
-  const draw = cast(layer, sheet);
+  const draw = cast(layer, sheet, name);
   const steps: [string, number][] =
     name === "rink"
       ? [
@@ -55,7 +75,7 @@ function start(root: HTMLElement, name: Play) {
   let aspect = svg.clientWidth / Math.max(1, svg.clientHeight);
   const render = () => {
     const time = from + Number(clock?.currentTime ?? 0) / 1000;
-    const view = draw(name, time, aspect);
+    const view = draw(time, aspect);
     if (view !== svg.getAttribute("viewBox")) svg.setAttribute("viewBox", view);
   };
   const size = new ResizeObserver(([entry]) => {
