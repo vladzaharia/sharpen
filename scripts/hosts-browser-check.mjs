@@ -247,7 +247,7 @@ try {
       assert.equal(authorize.hostname, "discord.com");
       assert.equal(
         authorize.searchParams.get("redirect_uri"),
-        at("auth", "/auth/callback"),
+        at("auth", "/auth/callback/discord"),
       );
       process.env.SESSION_SECRET = secret;
       const session = await localSession(

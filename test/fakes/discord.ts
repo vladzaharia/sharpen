@@ -35,6 +35,7 @@ export function fakeDiscord(
       if (
         method === "GET" &&
         (url === "https://discord.com/api/users/@me" ||
+          url === "https://discord.com/api/users/%40me" ||
           url === "https://discord.com/api/v10/users/@me")
       ) {
         calls.push({ url });

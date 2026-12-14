@@ -3,65 +3,123 @@ import { describe, expect, it, vi } from "vitest";
 import {
   loginSession,
   readCookie,
+  revokeSession,
   safeReturnPath,
   signCookie,
   signInDestination,
-  signIns,
 } from "../src/auth";
 import type { Env } from "../src/env";
 import { signServer } from "../src/server-link";
-import { namespace, sessionCookie } from "./helpers";
-import { outbound } from "./setup";
+import { fakeDiscord } from "./fakes/discord";
+import { namespace } from "./helpers";
+import { signedIn } from "./session";
+import { expectLogs, outbound } from "./setup";
 
 const secret = "test-session-secret-at-least-32-characters";
 const origin = "https://sharpen.example";
+const auth = origin;
+// The library logs these at the fixed test time when an attempt fails.
+const logLine = (message: string) =>
+  `2030-01-01T12:00:00.000Z ERROR [Better Auth]: ${message}`;
+const USER = "100000000000000041";
 const session = async () =>
-  sessionCookie(
-    await signCookie(
-      {
-        id: "100000000000000041",
-        name: "Skater",
-        csrf: "c",
-        expires: Date.now() + 600000,
-      },
-      secret,
-    ),
-  );
-const begin = async (next: string) => {
-  const response = await SELF.fetch(`${origin}/auth/discord?next=${next}`, {
-    redirect: "manual",
-  });
-  return {
-    cookie: response.headers.get("Set-Cookie")?.split(";")[0] ?? "",
-    state: new URL(response.headers.get("Location") ?? "").searchParams.get(
-      "state",
-    ),
-  };
+  (await signedIn({ id: USER, name: "Skater" })).cookie;
+
+/** The cookies a browser would hold after these responses, in order. */
+const jarOf = (...responses: Response[]) => {
+  const jar = new Map<string, string>();
+  for (const response of responses)
+    for (const line of response.headers.getSetCookie()) {
+      const [pair = ""] = line.split(";");
+      const at = pair.indexOf("=");
+      const name = pair.slice(0, at);
+      const value = pair.slice(at + 1);
+      if (/Max-Age=0/i.test(line) || !value) jar.delete(name);
+      else jar.set(name, value);
+    }
+  return [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
 };
-// A cancelled callback renders the validated destination the cookie carried.
+const NAVIGATION = {
+  "Sec-Fetch-Dest": "document",
+  "Sec-Fetch-Mode": "navigate",
+};
+const stateOf = (response: Response) =>
+  new URL(response.headers.get("Location") ?? "").searchParams.get("state");
+let visitor = 0;
+/** A request from its own address, as separate people's are. */
+const visit = (input: string | URL, init: RequestInit = {}) => {
+  const headers = new Headers(init.headers);
+  headers.set("CF-Connecting-IP", `203.0.113.${++visitor % 250}`);
+  return SELF.fetch(input, { ...init, headers });
+};
+const begin = (query: string) =>
+  visit(`${origin}/auth/discord?${query}`, { redirect: "manual" });
+const one = async <T>(sql: string, ...values: unknown[]) =>
+  (await env.ACCOUNTS.prepare(sql)
+    .bind(...values)
+    .first<T>()) as T;
+const count = async (table: string) =>
+  (await one<{ n: number }>(`SELECT count(*) AS n FROM "${table}"`)).n;
+
+/** The whole browser sign-in: start, Discord answers, the library's callback, the finish route. */
+async function signIn(
+  query: string,
+  options: {
+    navigate?: boolean;
+    discord?: Parameters<typeof fakeDiscord>[2];
+  } = {},
+) {
+  const start = await begin(query);
+  const calls = fakeDiscord(
+    outbound,
+    { id: USER, username: "Skater", avatar: "a".repeat(32) },
+    options.discord,
+  );
+  const callback = await visit(
+    `${auth}/auth/callback/discord?code=c&state=${stateOf(start)}`,
+    { headers: { Cookie: jarOf(start) }, redirect: "manual" },
+  );
+  const finish = await visit(
+    new URL(callback.headers.get("Location") ?? "", auth),
+    {
+      headers: {
+        Cookie: jarOf(start, callback),
+        ...(options.navigate ? NAVIGATION : {}),
+      },
+      redirect: "manual",
+    },
+  );
+  return {
+    start,
+    callback,
+    finish,
+    calls,
+    cookie: jarOf(start, callback, finish),
+  };
+}
+// The page a cancelled sign-in lands on, carrying the validated destination.
 const carried = async (next: string) => {
-  const { cookie, state } = await begin(next);
-  const response = await SELF.fetch(`${origin}/auth/callback?state=${state}`, {
-    headers: { Cookie: cookie },
-  });
-  return response.text();
+  const start = await begin(`next=${next}`);
+  const callback = await visit(
+    `${auth}/auth/callback/discord?error=access_denied&state=${stateOf(start)}`,
+    { headers: { Cookie: jarOf(start) }, redirect: "manual" },
+  );
+  const finish = await visit(
+    new URL(callback.headers.get("Location") ?? "", auth),
+    { headers: { Cookie: jarOf(start, callback) } },
+  );
+  return finish.text();
 };
 
 // A login cookie signed directly, as a stale or leaked one would be.
 const forged = async (next: string, silent = false) =>
-  `__Host-sharpen_login=${await signCookie({ verifier: "v".repeat(43), state: "s1", silent, next, expires: Date.now() + 600000 }, secret)}`;
+  `__Host-sharpen_login=${await signCookie({ silent, next, expires: Date.now() + 600000 }, secret)}`;
 const hostileNext = [
   "//evil.example",
   "/\\evil",
   "https://evil.example",
   "/dashboard#x",
 ];
-const discordOk = () =>
-  outbound.mockImplementation(async (input) =>
-    String(input).endsWith("/oauth2/token")
-      ? Response.json({ access_token: "t" })
-      : Response.json({ id: "100000000000000041", username: "Skater" }),
-  );
 
 describe("signed cookie encoding", () => {
   it("accepts exactly the two unpadded fields issued by the signer", async () => {
@@ -73,64 +131,213 @@ describe("signed cookie encoding", () => {
   });
 });
 
-describe("callback re-validates the stored destination", () => {
-  it("cancelled links to My profile", async () => {
-    for (const next of hostileNext) {
-      const response = await SELF.fetch(`${origin}/auth/callback?state=s1`, {
-        headers: { Cookie: await forged(next) },
-      });
-      expect(await response.text(), next).toContain(
-        'href="/auth/discord?next=%2Fgo"',
+describe("Discord sign-in through the library", () => {
+  it("first Discord sign-in creates one person, a replayed callback creates nothing, and Discord is asked for identify only", async () => {
+    expectLogs(logLine("Failed to parse state"));
+    const start = await begin("next=/apps/player");
+    const target = new URL(start.headers.get("Location") ?? "");
+    expect(target.origin + target.pathname).toBe(
+      "https://discord.com/api/oauth2/authorize",
+    );
+    expect(target.searchParams.get("scope")).toBe("identify");
+    expect(target.searchParams.get("prompt")).toBe("none");
+    expect(target.searchParams.get("redirect_uri")).toBe(
+      "https://auth.sharpen.here/auth/callback/discord".replace(
+        "https://auth.sharpen.here",
+        auth,
+      ),
+    );
+    const calls = fakeDiscord(outbound, {
+      id: "100000000000000041",
+      username: "skater",
+      avatar: "a".repeat(32),
+    });
+    const callback = `${auth}/auth/callback/discord?code=c1&state=${target.searchParams.get("state")}`;
+    const first = await visit(callback, {
+      headers: { Cookie: jarOf(start) },
+      redirect: "manual",
+    });
+    expect(first.headers.get("Location")).toBe("/auth/finish");
+    expect(
+      calls.calls
+        .find((c) => c.url.endsWith("/oauth2/token"))
+        ?.body?.get("client_secret"),
+    ).toBe("test-only-discord-client-secret");
+    const again = await visit(callback, {
+      headers: { Cookie: jarOf(start) },
+      redirect: "manual",
+    });
+    expect(again.headers.get("Location")).toMatch(/^\/auth\/finish\?error=/);
+    expect(await count("user")).toBe(1);
+    expect(await count("session")).toBe(1);
+    expect(await one("SELECT discordId, kind, email FROM user")).toEqual({
+      discordId: "100000000000000041",
+      kind: "person",
+      email: "100000000000000041@discord.placeholder.invalid",
+    });
+  });
+  it("a second sign-in finds the same person and adds a session", async () => {
+    await signIn("next=/apps");
+    await signIn("next=/apps");
+    expect(await count("user")).toBe(1);
+    expect(await count("account")).toBe(1);
+    expect(await count("session")).toBe(2);
+  });
+  it("a silent attempt Discord refuses retries once with consent, and that start asks for it", async () => {
+    for (const error of [
+      "consent_required",
+      "login_required",
+      "interaction_required",
+    ]) {
+      const start = await begin("next=/apps");
+      const retry = await visit(
+        `${auth}/auth/callback/discord?error=${error}&state=${stateOf(start)}`,
+        { headers: { Cookie: jarOf(start) }, redirect: "manual" },
+      );
+      expect(retry.headers.get("Location"), error).toBe(
+        `${auth}/auth/discord?interactive=1&next=${encodeURIComponent("/apps")}`,
       );
     }
+    const interactive = await begin("interactive=1&next=%2Fapps");
+    const target = new URL(interactive.headers.get("Location") ?? "");
+    expect(target.searchParams.get("prompt")).toBe("consent");
+    expect(target.searchParams.get("scope")).toBe("identify");
+    // An interactive attempt that Discord refuses is not retried.
+    const refused = await visit(
+      `${auth}/auth/callback/discord?error=consent_required&state=${stateOf(interactive)}`,
+      { headers: { Cookie: jarOf(interactive) }, redirect: "manual" },
+    );
+    expect(refused.headers.get("Location")).toMatch(/^\/auth\/finish\?error=/);
   });
-  it("silent retry goes back to My profile", async () => {
+  it("silent retry goes back to My profile whatever the cookie held", async () => {
     for (const next of hostileNext) {
-      const response = await SELF.fetch(
-        `${origin}/auth/callback?state=s1&error=login_required`,
+      const response = await visit(
+        `${auth}/auth/callback/discord?state=s1&error=login_required`,
         { headers: { Cookie: await forged(next, true) }, redirect: "manual" },
       );
       expect(response.headers.get("Location"), next).toBe(
-        `${origin}/auth/discord?interactive=1&next=%2Fgo`,
+        `${auth}/auth/discord?interactive=1&next=%2Fgo`,
       );
     }
   });
-  it("success redirects to My profile", async () => {
-    discordOk();
+  it("a denied consent ends on the cancelled page with a way to try again", async () => {
+    const start = await begin("next=/apps");
+    const callback = await visit(
+      `${auth}/auth/callback/discord?error=access_denied&state=${stateOf(start)}`,
+      { headers: { Cookie: jarOf(start) }, redirect: "manual" },
+    );
+    expect(callback.headers.get("Location")).toMatch(
+      /^\/auth\/finish\?error=access_denied/,
+    );
+    const finish = await visit(
+      new URL(callback.headers.get("Location") ?? "", auth),
+      { headers: { Cookie: jarOf(start, callback) } },
+    );
+    expect(finish.status).toBe(400);
+    expect(await finish.text()).toContain("Discord sign-in cancelled");
+    expect(finish.headers.get("Set-Cookie")).toContain(
+      "__Host-sharpen_login=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
+    );
+    expect(await count("user")).toBe(0);
+  });
+  it("a failed token exchange ends on the Discord failure page and signs nobody in", async () => {
+    expectLogs(logLine("Failed to validate authorization code"));
+    const result = await signIn("next=/apps", { discord: { token: "fail" } });
+    expect(result.callback.headers.get("Location")).toMatch(
+      /^\/auth\/finish\?error=/,
+    );
+    expect(result.finish.status).toBe(502);
+    expect(result.finish.headers.get("Set-Cookie")).toContain(
+      "__Host-sharpen_login=; Path=/; Max-Age=0",
+    );
+    expect(await count("user")).toBe(0);
+    expect(await count("session")).toBe(0);
+  });
+  it("a callback with no state or a state of another attempt ends on a page, never on /auth/error", async () => {
+    expectLogs(logLine("Failed to parse state"), logLine("State not found"));
+    for (const query of ["code=c", "code=c&state=unknown"]) {
+      const callback = await visit(`${auth}/auth/callback/discord?${query}`, {
+        redirect: "manual",
+      });
+      expect(callback.headers.get("Location"), query).toMatch(
+        /^\/auth\/finish\?error=/,
+      );
+    }
+    const finish = await visit(`${auth}/auth/finish?error=state_mismatch`);
+    expect(finish.status).toBe(400);
+    expect(await finish.text()).toContain("Sign in again");
+    expect(
+      (await visit(`${auth}/auth/error`, { redirect: "manual" })).status,
+    ).toBe(404);
+  });
+  it("finish with no login cookie is an expired attempt, even for a signed-in browser", async () => {
+    const response = await visit(`${auth}/auth/finish`, {
+      headers: { Cookie: await session() },
+      redirect: "manual",
+    });
+    expect(response.status).toBe(400);
+  });
+  it("sign-in returns through the handoff to the checked destination", async () => {
+    const { finish, cookie } = await signIn("next=/apps/player", {
+      navigate: true,
+    });
+    expect(finish.status).toBe(302);
+    expect(finish.headers.get("Location")).toBe("/auth/continue");
+    const headers = finish.headers.getSetCookie();
+    expect(
+      headers.find((c) => c.startsWith("__Host-sharpen_handoff=")),
+    ).toMatch(/; Path=\/; Max-Age=30; Secure; HttpOnly; SameSite=Lax$/);
+    expect(
+      headers.find((c) => c.startsWith("__Host-sharpen_login=")),
+    ).toContain("Max-Age=0");
+    const app = await visit(`${auth}/auth/continue`, {
+      headers: { Cookie: cookie, ...NAVIGATION },
+      redirect: "manual",
+    });
+    expect(app.status).toBe(302);
+    expect(app.headers.get("Location")).toBe("/apps/player");
+  });
+  it("a request that is not a page navigation goes straight to the destination", async () => {
+    const { finish } = await signIn("next=%2Fapps%3Fx%3D1");
+    expect(finish.status).toBe(302);
+    expect(finish.headers.get("Location")).toBe("/apps?x=1");
+    expect(finish.headers.get("Cache-Control")).toBe("no-store");
+    expect(finish.headers.getSetCookie().join("\n")).not.toContain(
+      "sharpen_handoff",
+    );
+  });
+  it("hostile return addresses never leave the product", async () => {
     for (const next of hostileNext) {
-      const response = await SELF.fetch(
-        `${origin}/auth/callback?state=s1&code=c`,
-        { headers: { Cookie: await forged(next) }, redirect: "manual" },
-      );
-      expect(response.status, next).toBe(302);
-      expect(response.headers.get("Location"), next).toBe("/go");
+      const { finish } = await signIn(`next=${encodeURIComponent(next)}`);
+      expect(finish.headers.get("Location"), next).toBe("/go");
     }
   });
-  it("success redirects to a valid stored destination", async () => {
-    discordOk();
-    const response = await SELF.fetch(
-      `${origin}/auth/callback?state=s1&code=c`,
-      { headers: { Cookie: await forged("/apps?x=1") }, redirect: "manual" },
-    );
-    expect(response.headers.get("Location")).toBe("/apps?x=1");
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  it("re-validates a forged login cookie at the finish", async () => {
+    const { callback, start } = await signIn("next=/apps");
+    const cookie = `${jarOf(start, callback).replace(/__Host-sharpen_login=[^;]*/, "")}; ${await forged("//evil.example")}`;
+    const finish = await visit(`${auth}/auth/finish`, {
+      headers: { Cookie: cookie },
+      redirect: "manual",
+    });
+    expect(finish.headers.get("Location")).toBe("/go");
   });
-  it("clears the login cookie when sign-in fails or is cancelled", async () => {
-    const cleared = (response: Response) =>
-      expect(response.headers.get("Set-Cookie")).toContain(
-        "__Host-sharpen_login=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
-      );
-    cleared(
-      await SELF.fetch(`${origin}/auth/callback?state=s1`, {
-        headers: { Cookie: await forged("/apps") },
-      }),
-    );
-    outbound.mockResolvedValue(new Response("no", { status: 400 }));
-    cleared(
-      await SELF.fetch(`${origin}/auth/callback?state=s1&code=c`, {
-        headers: { Cookie: await forged("/apps") },
-      }),
-    );
+  it("OAuth runs only on the auth host and the old callback is gone", async () => {
+    for (const path of [
+      "/auth/discord?next=/apps",
+      "/auth/callback/discord?code=x&state=y",
+      "/auth/finish",
+    ])
+      expect(
+        (
+          await visit(`https://stride.sharpen.here${path}`, {
+            redirect: "manual",
+          })
+        ).status,
+        path,
+      ).toBe(302);
+    expect(
+      (await visit(`${auth}/auth/callback`, { redirect: "manual" })).status,
+    ).toBe(404);
   });
 });
 
@@ -233,7 +440,7 @@ describe("sign-in screen", () => {
     ["/apps/sharpening", "sharpening", "Grind"],
     ["/dashboard", "dashboard", "Front Office"],
   ])("uses the app identity for sign-in to %s", async (path, app, name) => {
-    const response = await SELF.fetch(
+    const response = await visit(
       `https://auth.sharpen.here/?next=${encodeURIComponent(path)}`,
     );
     const html = await response.text();
@@ -250,7 +457,7 @@ describe("sign-in screen", () => {
   });
 
   it("offers the primary action alone, then the legal links", async () => {
-    const response = await SELF.fetch(`${origin}/signin`);
+    const response = await visit(`${origin}/signin`);
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("<h1>Sign in</h1>");
@@ -270,38 +477,36 @@ describe("sign-in screen", () => {
     ]);
   });
   it("is not stored or framed", async () => {
-    const response = await SELF.fetch(`${origin}/signin`);
+    const response = await visit(`${origin}/signin`);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("Content-Security-Policy")).toContain(
       "frame-ancestors 'none'",
     );
-    const root = await SELF.fetch(`${origin}/`);
+    const root = await visit(`${origin}/`);
     expect(root.headers.get("Content-Security-Policy")).toContain(
       "frame-ancestors 'none'",
     );
-    const activity = await SELF.fetch(`${origin}/?frame_id=1`);
+    const activity = await visit(`${origin}/?frame_id=1`);
     expect(activity.headers.get("Content-Security-Policy")).toContain(
       "https://discord.com",
     );
   });
   it("keeps the sign-in screen at /signin, not at the root", async () => {
-    const root = await (await SELF.fetch(`${origin}/`)).text();
+    const root = await (await visit(`${origin}/`)).text();
     expect(root).not.toContain("<h1>Sign in</h1>");
-    expect(await (await SELF.fetch(`${origin}/signin`)).text()).toContain(
+    expect(await (await visit(`${origin}/signin`)).text()).toContain(
       "<h1>Sign in</h1>",
     );
   });
   it("returns to the requested in-app URL", async () => {
     const html = await (
-      await SELF.fetch(
-        `${origin}/signin?next=${encodeURIComponent("/hollows")}`,
-      )
+      await visit(`${origin}/signin?next=${encodeURIComponent("/hollows")}`)
     ).text();
     expect(html).toContain('href="/auth/discord?next=%2Fhollows"');
   });
   it("ignores a hostile destination", async () => {
     const html = await (
-      await SELF.fetch(
+      await visit(
         `${origin}/signin?next=${encodeURIComponent("//evil.example")}`,
       )
     ).text();
@@ -309,19 +514,14 @@ describe("sign-in screen", () => {
     expect(html).not.toContain("evil.example");
   });
   it("keeps the same layout for the recovery state", async () => {
-    const recovery = await SELF.fetch(`${origin}/auth/callback`);
+    const recovery = await visit(`${origin}/auth/finish`);
     expect(recovery.status).toBe(400);
     const html = await recovery.text();
     expect(html).toContain("Sign in again");
     expect(html).toContain('href="/auth/discord?next=%2Fgo"');
   });
   it("keeps the same layout for the cancelled state", async () => {
-    const { cookie, state } = await begin("%2Fapps");
-    const cancelled = await SELF.fetch(
-      `${origin}/auth/callback?error=access_denied&state=${state}`,
-      { headers: { Cookie: cookie } },
-    );
-    const html = await cancelled.text();
+    const html = await carried("%2Fapps");
     expect(html).toContain("Discord sign-in cancelled");
     expect(html).toMatch(
       /href="\/auth\/discord\?next=%2Fapps"><svg[\s\S]*?<\/svg>Try again/,
@@ -340,7 +540,7 @@ describe("signed-in visitors", () => {
       ["/signin?next=%2F%2Fevil.example", "/go"],
       ["/signin?next=%2Fprofile%3Fframe_id%3D1", "/go"],
     ]) {
-      const response = await SELF.fetch(`${origin}${path}`, {
+      const response = await visit(`${origin}${path}`, {
         headers,
         redirect: "manual",
       });
@@ -352,16 +552,15 @@ describe("signed-in visitors", () => {
   });
   it("see the sign-in screen once the session is revoked, even if this isolate cached it", async () => {
     const headers = { Cookie: await session() };
-    const signed = await loginSession(
-      new Request(`${origin}/api/session`, { headers }),
+    const request = new Request(`${origin}/api/session`, { headers });
+    const signed = await loginSession(request, env as unknown as Env);
+    expect(signed).not.toBeNull();
+    await revokeSession(
+      signed as NonNullable<typeof signed>,
+      request,
       env as unknown as Env,
     );
-    expect(signed).not.toBeNull();
-    await signIns(env as unknown as Env, signed?.key ?? "").revokeSession(
-      signed?.key ?? "",
-      Date.now() + 600000,
-    );
-    const response = await SELF.fetch(`${origin}/signin`, {
+    const response = await visit(`${origin}/signin`, {
       headers,
       redirect: "manual",
     });
@@ -370,7 +569,7 @@ describe("signed-in visitors", () => {
   it("keep direct access to the dashboard pages", async () => {
     const headers = { Cookie: await session() };
     for (const path of ["/dashboard", "/profile"]) {
-      const response = await SELF.fetch(`${origin}${path}`, {
+      const response = await visit(`${origin}${path}`, {
         headers,
         redirect: "manual",
       });
@@ -378,7 +577,7 @@ describe("signed-in visitors", () => {
     }
   });
   it("leave the Discord activity root to the app", async () => {
-    const response = await SELF.fetch(`${origin}/?frame_id=1`, {
+    const response = await visit(`${origin}/?frame_id=1`, {
       redirect: "manual",
     });
     expect(response.status).toBe(200);
@@ -412,15 +611,10 @@ describe("a server named by the link", () => {
     expect(safeReturnPath("/apps?guild=")).toBe("/go");
   });
   it("travels with next through the login cookie and the callback", async () => {
-    const { cookie, state } = await begin(
-      encodeURIComponent(`/apps?guild=${guild}`),
+    const { finish } = await signIn(
+      `next=${encodeURIComponent(`/apps?guild=${guild}`)}`,
     );
-    discordOk();
-    const response = await SELF.fetch(
-      `${origin}/auth/callback?state=${state}&code=c`,
-      { headers: { Cookie: cookie }, redirect: "manual" },
-    );
-    expect(response.headers.get("Location")).toBe(`/apps?guild=${guild}`);
+    expect(finish.headers.get("Location")).toBe(`/apps?guild=${guild}`);
   });
   it("is added to the destination by /auth/discord and ignored when hostile", async () => {
     for (const [query, expected] of [
@@ -429,31 +623,23 @@ describe("a server named by the link", () => {
       ["guild=evil&next=%2Fdashboard", "/dashboard"],
       [`next=%2Fapps%3Fguild%3D${guild}`, `/apps?guild=${guild}`],
     ] as const) {
-      const response = await SELF.fetch(`${origin}/auth/discord?${query}`, {
-        redirect: "manual",
-      });
-      const login = response.headers.get("Set-Cookie")?.split(";")[0] ?? "";
-      const state = new URL(
-        response.headers.get("Location") ?? "",
-      ).searchParams.get("state");
-      discordOk();
-      const done = await SELF.fetch(
-        `${origin}/auth/callback?state=${state}&code=c`,
-        { headers: { Cookie: login }, redirect: "manual" },
-      );
-      expect(done.headers.get("Location"), query).toBe(expected);
+      const { finish } = await signIn(query);
+      expect(finish.headers.get("Location"), query).toBe(expected);
     }
   });
-  it("re-validates a forged cookie in the callback", async () => {
-    discordOk();
+  it("re-validates a forged login cookie at the finish", async () => {
+    const { callback, start } = await signIn("next=/apps");
+    const held = jarOf(start, callback).replace(
+      /__Host-sharpen_login=[^;]*/,
+      "",
+    );
     for (const value of hostileGuilds) {
-      const response = await SELF.fetch(
-        `${origin}/auth/callback?state=s1&code=c`,
-        {
-          headers: { Cookie: await forged(`/profile?guild=${value}`) },
-          redirect: "manual",
+      const response = await visit(`${auth}/auth/finish`, {
+        headers: {
+          Cookie: `${held}; ${await forged(`/profile?guild=${value}`)}`,
         },
-      );
+        redirect: "manual",
+      });
       expect(response.headers.get("Location"), value).toBe("/go");
     }
   });
@@ -463,7 +649,7 @@ describe("a server named by the link", () => {
       `/?guild=${guild}`,
       `/signin?next=${encodeURIComponent(`/profile?guild=${guild}`)}`,
     ]) {
-      const html = await (await SELF.fetch(`${origin}${path}`)).text();
+      const html = await (await visit(`${origin}${path}`)).text();
       const next = (target: string) =>
         encodeURIComponent(`${target}?guild=${guild}`);
       expect(html, path).toContain(
@@ -476,13 +662,11 @@ describe("a server named by the link", () => {
     outbound.mockImplementation(async () => {
       throw new Error("Unexpected network request");
     });
-    const html = await (
-      await SELF.fetch(`${origin}/signin?guild=${guild}`)
-    ).text();
+    const html = await (await visit(`${origin}/signin?guild=${guild}`)).text();
     expect(outbound).not.toHaveBeenCalled();
     expect(html).not.toContain("guild-icons");
     expect(html).toContain("<h1>Sign in</h1>");
-    const plain = await (await SELF.fetch(`${origin}/signin`)).text();
+    const plain = await (await visit(`${origin}/signin`)).text();
     expect(
       html.replaceAll(guild, "").replaceAll(encodeURIComponent(`?guild=`), ""),
     ).toBe(plain.replaceAll(encodeURIComponent(`?guild=`), ""));
@@ -490,7 +674,7 @@ describe("a server named by the link", () => {
   it("ignores a hostile guild on the sign-in screen", async () => {
     for (const value of hostileGuilds) {
       const html = await (
-        await SELF.fetch(`${origin}/signin?guild=${value}`)
+        await visit(`${origin}/signin?guild=${value}`)
       ).text();
       expect(html, value).toContain('href="/auth/discord?next=%2Fgo"');
     }
@@ -503,7 +687,7 @@ describe("a server named by the link", () => {
       [`/signin?next=%2Fapps&guild=${guild}`, `/apps?guild=${guild}`],
       ["/?guild=evil", "/go"],
     ]) {
-      const response = await SELF.fetch(`${origin}${path}`, {
+      const response = await visit(`${origin}${path}`, {
         headers,
         redirect: "manual",
       });
@@ -522,7 +706,7 @@ describe("the server named by a signed link", () => {
   const sigOther = signServer(secret, other);
   const sigUnknown = signServer(secret, unknown);
   const page = async (query: string) => {
-    const response = await SELF.fetch(`${origin}/signin?${query}`);
+    const response = await visit(`${origin}/signin?${query}`);
     return {
       status: response.status,
       type: response.headers.get("Content-Type"),
@@ -547,7 +731,7 @@ describe("the server named by a signed link", () => {
     // No call to Discord for it, and `/` shows it too.
     expect(outbound).not.toHaveBeenCalled();
     const root = await (
-      await SELF.fetch(`${origin}/?guild=${guild}&sig=${sig}`)
+      await visit(`${origin}/?guild=${guild}&sig=${sig}`)
     ).text();
     expect(root).toContain("Harbor Skate Club");
   });
@@ -669,29 +853,14 @@ describe("the server named by a signed link", () => {
   });
   it("travels from the link through sign-in to the callback, and again after a retry", async () => {
     const destination = `/apps?guild=${guild}&sig=${sig}`;
-    const { cookie, state } = await begin(encodeURIComponent(destination));
-    discordOk();
-    const done = await SELF.fetch(
-      `${origin}/auth/callback?state=${state}&code=c`,
-      { headers: { Cookie: cookie }, redirect: "manual" },
-    );
-    expect(done.headers.get("Location")).toBe(destination);
-    const direct = await SELF.fetch(
-      `${origin}/auth/discord?guild=${guild}&sig=${sig}`,
-      { redirect: "manual" },
-    );
-    const login = direct.headers.get("Set-Cookie")?.split(";")[0] ?? "";
-    const next = new URL(direct.headers.get("Location") ?? "").searchParams;
-    discordOk();
-    const through = await SELF.fetch(
-      `${origin}/auth/callback?state=${next.get("state")}&code=c`,
-      { headers: { Cookie: login }, redirect: "manual" },
-    );
-    expect(through.headers.get("Location")).toBe(
+    const done = await signIn(`next=${encodeURIComponent(destination)}`);
+    expect(done.finish.headers.get("Location")).toBe(destination);
+    const through = await signIn(`guild=${guild}&sig=${sig}`);
+    expect(through.finish.headers.get("Location")).toBe(
       `/go?guild=${guild}&sig=${sig}`,
     );
-    const retry = await SELF.fetch(
-      `${origin}/auth/callback?state=s1&error=consent_required`,
+    const retry = await visit(
+      `${auth}/auth/callback/discord?state=s1&error=consent_required`,
       {
         headers: { Cookie: await forged(destination, true) },
         redirect: "manual",
@@ -702,6 +871,7 @@ describe("the server named by a signed link", () => {
     );
   });
   it("rides every button of the sign-in screen and every failure page", async () => {
+    expectLogs(logLine("Failed to validate authorization code"));
     const encoded = (target: string) =>
       encodeURIComponent(`${target}?guild=${guild}&sig=${sig}`);
     const buttons = (html: string, target = "/go") =>
@@ -712,12 +882,12 @@ describe("the server named by a signed link", () => {
       await carried(encodeURIComponent(`/profile?guild=${guild}&sig=${sig}`)),
       "/profile",
     );
-    outbound.mockResolvedValue(new Response("no", { status: 400 }));
-    const failed = await SELF.fetch(`${origin}/auth/callback?state=s1&code=c`, {
-      headers: { Cookie: await forged(`/profile?guild=${guild}&sig=${sig}`) },
-    });
-    expect(failed.status).toBe(502);
-    buttons(await failed.text(), "/profile");
+    const failed = await signIn(
+      `next=${encodeURIComponent(`/profile?guild=${guild}&sig=${sig}`)}`,
+      { discord: { token: "fail" } },
+    );
+    expect(failed.finish.status).toBe(502);
+    buttons(await failed.finish.text(), "/profile");
   });
   it("keeps a destination that fits with the server, and opens the server on My profile beyond it", () => {
     const params = (next: string) => new URLSearchParams({ next, guild, sig });

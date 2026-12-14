@@ -57,57 +57,78 @@ describe("profile and label HTTP boundaries", () => {
   });
   it("tries automatic Discord authorization and falls back once when consent is required", async () => {
     const next = `/profile?guild=${guildId}`;
-    const begin = await SELF.fetch(
-      `https://sharpen.example/auth/discord?next=${encodeURIComponent(next)}`,
-      { redirect: "manual" },
-    );
+    let visitor = 0;
+    const fetchAs = (input: string | URL, cookie = "") =>
+      SELF.fetch(input, {
+        headers: {
+          "CF-Connecting-IP": `203.0.113.${++visitor}`,
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
+        redirect: "manual",
+      });
+    const jarOf = (...responses: Response[]) =>
+      responses
+        .flatMap((response) => response.headers.getSetCookie())
+        .map((line) => line.split(";")[0])
+        .join("; ");
+    const start = () =>
+      fetchAs(
+        `https://sharpen.example/auth/discord?next=${encodeURIComponent(next)}`,
+      );
+    const begin = await start();
     const authorize = new URL(begin.headers.get("Location") ?? "");
     expect(authorize.searchParams.get("prompt")).toBe("none");
-    expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
-    const cookie = begin.headers.get("Set-Cookie")?.split(";")[0] ?? "";
-    const callback = `https://sharpen.example/auth/callback?state=${authorize.searchParams.get("state")}`;
-    const fallback = await SELF.fetch(`${callback}&error=consent_required`, {
-      headers: { Cookie: cookie },
-      redirect: "manual",
-    });
+    expect(authorize.searchParams.get("scope")).toBe("identify");
+    const cookie = jarOf(begin);
+    const callback = `https://sharpen.example/auth/callback/discord?state=${authorize.searchParams.get("state")}`;
+    // Discord cannot answer silently: one more start, this time asking for consent.
+    const fallback = await fetchAs(
+      `${callback}&error=consent_required`,
+      cookie,
+    );
     expect(fallback.status).toBe(302);
     const retryUrl = new URL(fallback.headers.get("Location") ?? "");
+    expect(retryUrl.pathname).toBe("/auth/discord");
     expect(retryUrl.searchParams.get("next")).toBe(next);
-    const retry = await SELF.fetch(retryUrl, { redirect: "manual" });
+    const retry = await fetchAs(retryUrl);
     expect(
       new URL(retry.headers.get("Location") ?? "").searchParams.get("prompt"),
     ).toBe("consent");
-    expect(
-      (
-        await SELF.fetch(`${callback}&error=access_denied`, {
-          headers: { Cookie: cookie },
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (
-        await SELF.fetch(
-          "https://sharpen.example/auth/callback?state=wrong&error=consent_required",
-          {
-            headers: { Cookie: cookie },
-          },
-        )
-      ).status,
-    ).toBe(400);
+    // A refused consent is not retried again: it ends on the cancelled page.
+    const denied = await fetchAs(`${callback}&error=access_denied`, cookie);
+    expect(denied.headers.get("Location")).toBe(
+      "/auth/finish?error=access_denied",
+    );
+    const cancelled = await fetchAs(
+      new URL(denied.headers.get("Location") ?? "", "https://sharpen.example"),
+      cookie,
+    );
+    expect(cancelled.status).toBe(400);
+    // The same code in a second attempt completes the sign-in.
+    const second = await start();
+    const state = new URL(
+      second.headers.get("Location") ?? "",
+    ).searchParams.get("state");
     outbound.mockImplementation(async (input) =>
       String(input).endsWith("/oauth2/token")
         ? Response.json({ access_token: "test-only" })
-        : Response.json({ id: userId, username: "Skater" }),
+        : Response.json({ id: userId, username: "Skater", avatar: null }),
     );
-    const complete = await SELF.fetch(`${callback}&code=test-only`, {
-      headers: { Cookie: cookie },
-      redirect: "manual",
-    });
+    const complete = await fetchAs(
+      `https://sharpen.example/auth/callback/discord?code=test-only&state=${state}`,
+      jarOf(second),
+    );
     expect(complete.status).toBe(302);
-    expect(complete.headers.get("Location")).toBe(next);
-    expect(complete.headers.get("Set-Cookie")).toContain(
+    expect(complete.headers.get("Location")).toBe("/auth/finish");
+    expect(complete.headers.getSetCookie().join("\n")).toContain(
       "__Secure-sharpen.session_token=",
     );
+    const finish = await fetchAs(
+      "https://sharpen.example/auth/finish",
+      jarOf(second, complete),
+    );
+    expect(finish.status).toBe(302);
+    expect(finish.headers.get("Location")).toBe(next);
   });
   it.each([false, true])(
     "opens a new member's own profile without a target ID (operator: %s)",

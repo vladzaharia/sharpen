@@ -80,12 +80,12 @@ export async function signInHandoff(request: Request, env: Env) {
       headers: { Location: target, "Set-Cookie": HANDOFF_CLEAR },
     });
   const account = publicUrl("/signin", origin);
-  const approval = await handoffDestination(request, env);
+  const read = await loginSession(request, env).catch(() => null);
+  const approval = read && (await handoffDestination(request, env, read));
   if (!approval) return redirect(account);
   // A cross-origin redirect from the demo form violates form-action 'self'.
   // Give its isolated team time to initialize and always land on Auth first.
-  const form =
-    (await loginSession(request, env).catch(() => null))?.audience === "review";
+  const { form } = approval;
   const fallback = form ? account : loginReturnUrl(approval.next, origin);
   const confirmed = async () => {
     const session = await loginSession(request, env, true);
