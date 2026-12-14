@@ -1,6 +1,7 @@
 import { base64url, hex } from "./bytes";
 import { ACCESS_ERRORS } from "./copy";
 import { type StaffGrants, staffGrants } from "./core/access";
+import { platformOperators } from "./core/platform-operators";
 import { readTheme } from "./core/theme";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
@@ -12,6 +13,7 @@ import {
   loginReturnUrl,
   publicUrl,
 } from "./hosts";
+import { ADMINISTRATOR } from "./install-permissions";
 import { nativeCallback } from "./native-apps";
 import {
   type NativeIdentity,
@@ -537,13 +539,33 @@ function fetchGuildDetails(guildId: string, env: Env) {
     ),
   ]);
 }
+const MANAGE_GUILD = 1n << 5n;
+// Operators already audited in this isolate. The directory insert is idempotent, so a
+// cold isolate costs one call per server and a warm one costs none.
+const operatorAudited = new Set<string>();
+async function auditOperatorAdmin(
+  env: Env,
+  operatorId: string,
+  guildId: string,
+) {
+  const key = `${operatorId}:${guildId}`;
+  if (operatorAudited.has(key)) return;
+  const directory = env.WORKSHOPS.getByName("member-directory");
+  await directory.recordOperatorAdmin(operatorId, guildId);
+  operatorAudited.add(key);
+}
 export async function guildActor(
   session: Pick<LoginSession, "id" | "audience"> & { key?: string },
   guildId: string,
   env: Env,
   fresh = false,
 ): Promise<
-  (Actor & { server: { id: string; name: string; icon: string | null } }) | null
+  | (Actor & {
+      server: { id: string; name: string; icon: string | null };
+      /** Administrator comes from `PLATFORM_OPERATORS` alone, not from the member's own Discord permissions. */
+      viaOperator?: true;
+    })
+  | null
 > {
   if (session.audience === "review") {
     const server = reviewServer(env, session);
@@ -575,7 +597,14 @@ export async function guildActor(
               (role) => role.id === guildId || member.roles.includes(role.id),
             )
             .reduce((bits, role) => bits | BigInt(role.permissions), 0n);
+    // A platform operator is an administrator on every server they belong to. Dashboard
+    // sessions only: an Activity or review session never counts, as for /platform.
+    const viaOperator =
+      !session.audience &&
+      !(permissions & (ADMINISTRATOR | MANAGE_GUILD)) &&
+      platformOperators(env).has(session.id);
     return {
+      ...(viaOperator ? { viaOperator: true as const } : {}),
       id: session.id,
       name: member.nick || member.user.global_name || member.user.username,
       avatar: avatarHash(member.user.avatar),
@@ -587,7 +616,10 @@ export async function guildActor(
           : null,
       },
       roles: member.roles,
-      permissions: permissions.toString(),
+      permissions: (viaOperator
+        ? permissions | ADMINISTRATOR
+        : permissions
+      ).toString(),
     };
   } catch (error) {
     if (
@@ -733,8 +765,16 @@ export async function authenticate(request: Request, env: Env, url?: URL) {
       session.audience === "review" ||
       isReviewGuild(guildId)
         ? await guildActor(session, guildId, env, true)
-        : await signIns(env, session.key).readGuildActor(session.id, guildId));
-    if (actor) return { actor, csrf: session.csrf, guildId, session };
+        : await signIns(env, session.key).readGuildActor(
+            session.id,
+            guildId,
+            session.audience,
+          ));
+    if (actor) {
+      const { viaOperator, ...member } = actor;
+      if (viaOperator) await auditOperatorAdmin(env, session.id, guildId);
+      return { actor: member, csrf: session.csrf, guildId, session };
+    }
     await forgetServers(session, env);
     return Response.json({ error: ACCESS_ERRORS.denied }, { status: 403 });
   } catch {

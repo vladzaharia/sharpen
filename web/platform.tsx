@@ -734,6 +734,7 @@ const ACTIONS: Record<string, string> = {
   "remove-failed": "Remove failed",
   "retry-posts": "Retried posts",
   "retry-notices": "Retried notices",
+  admin: "Used administrator access",
 };
 
 const actionLabel = (action: string) => ACTIONS[action] ?? "Unknown action";

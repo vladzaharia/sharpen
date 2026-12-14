@@ -159,6 +159,7 @@ import {
   openGeneration,
   type PlatformSummary,
   recordOperatorAction,
+  recordOperatorAdmin,
   recordPage,
   recordSummary,
   unchangedServers,
@@ -1089,6 +1090,13 @@ export class Workshop extends DurableObject<Env> {
     if (!isSnowflake(entry.guildId) || !isSnowflake(entry.operatorId))
       throw new InputError("Choose a Discord server.");
     return recordOperatorAction(this.ctx.storage, entry, Date.now());
+  }
+  /** Directory side: an operator's first use of administrator access on a server. Idempotent. */
+  recordOperatorAdmin(operatorId: string, guildId: string) {
+    this.directoryOnly();
+    if (!isSnowflake(guildId) || !isSnowflake(operatorId))
+      throw new InputError("Choose a Discord server.");
+    recordOperatorAdmin(this.ctx.storage, { operatorId, guildId }, Date.now());
   }
   /** Directory side: the servers an operator lists. */
   platformServers(after: string | null) {
@@ -7743,11 +7751,15 @@ export class Workshop extends DurableObject<Env> {
     string,
     ReturnType<typeof guildActor>
   >();
-  async readGuildActor(userId: string, guildId: string) {
-    const key = `${guildId}:${userId}`;
+  async readGuildActor(
+    userId: string,
+    guildId: string,
+    audience?: "activity" | "review",
+  ) {
+    const key = `${guildId}:${userId}:${audience ?? ""}`;
     const pending = this.memberReads.get(key);
     if (pending) return pending;
-    const lookup = guildActor({ id: userId }, guildId, this.env);
+    const lookup = guildActor({ id: userId, audience }, guildId, this.env);
     this.memberReads.set(key, lookup);
     try {
       return await lookup;

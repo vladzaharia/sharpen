@@ -633,6 +633,7 @@ describe("a paused server", () => {
     forgetServer: "platform: the bot left",
     reportSummary: "platform: the directory's write",
     recordPlatformAction: "platform: the directory's write",
+    recordOperatorAdmin: "platform: the directory's write",
     platformSummary: "platform: read",
     platformServers: "platform: the directory's read",
     platformServer: "platform: the directory's read",
