@@ -51,7 +51,7 @@ function NoteModal({
     >
       <Form
         id="pgame-note"
-        className="player-form"
+        className="form-grid form-grid--top pgame-note"
         onSubmit={async (event) => {
           event.preventDefault();
           const outcome = await write("note", "note", {
@@ -73,14 +73,19 @@ function NoteModal({
             options={TIMING_CHOICES.map(([value, label]) => ({ value, label }))}
           />
         ) : null}
-        <TextArea
-          label="Note"
-          rows={3}
-          maxLength={60}
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-        />
-        <p className="pgame-who-sees">Captains and Alternates see it.</p>
+        <div className="pgame-note__body">
+          <TextArea
+            label="Note"
+            aria-describedby="pgame-who-sees"
+            rows={3}
+            maxLength={60}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          <p id="pgame-who-sees" className="pgame-who-sees">
+            Captains and Alternates see it.
+          </p>
+        </div>
       </Form>
     </Modal>
   );

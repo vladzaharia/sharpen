@@ -10,6 +10,50 @@ import {
 } from "./fixture.mjs";
 import { payload } from "./game.mjs";
 
+async function checkNoteLayout(page) {
+  const original = page.viewportSize();
+  await page.setViewportSize({ width: 883, height: 370 });
+  await page
+    .locator(".pgame-mine")
+    .getByRole("button", { name: "Add note" })
+    .click();
+  const sheet = page.getByRole("dialog");
+  const timing = sheet.getByRole("combobox", { name: "Timing" });
+  const note = sheet.getByRole("textbox", { name: "Note" });
+  const audience = sheet.getByText("Captains and Alternates see it.");
+  await note.waitFor();
+  await settle(page);
+  // Measure before interacting. Focusing the textarea scrolls it past the sticky actions.
+  const visible = async () => {
+    const field = await note.boundingBox();
+    const text = await audience.boundingBox();
+    const footer = await sheet.locator(".layer-footer").boundingBox();
+    assert.ok(
+      Math.max(field.y + field.height, text.y + text.height) < footer.y,
+      "The note and its audience must be visible above Save",
+    );
+    assert.ok(Math.abs((await timing.boundingBox()).y - field.y) < 1);
+    return field;
+  };
+  const field = await visible();
+  await timing.click();
+  await page
+    .getByRole("option", { name: "Running late, leaves early" })
+    .click();
+  await settle(page);
+  assert.deepEqual(await note.boundingBox(), field);
+  await page.setViewportSize({ width: 667, height: 320 });
+  await settle(page);
+  await visible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settle(page);
+  const compact = await timing.boundingBox();
+  assert.ok((await note.boundingBox()).y >= compact.y + compact.height);
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
+  await page.setViewportSize(original);
+}
+
 export default async function decisions({ browser, origin, output }) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
@@ -98,6 +142,7 @@ export default async function decisions({ browser, origin, output }) {
   await goto();
   await page.locator(".player-hero__game").click();
   await page.waitForURL(`${playerUrl(origin, "/games/g1")}&origin=home`);
+  await checkNoteLayout(page);
   const pending = Promise.withResolvers();
   state.hold = pending.promise;
   await page.locator(".pgame-mine").waitFor();
@@ -152,9 +197,11 @@ export default async function decisions({ browser, origin, output }) {
   );
   await button("Add note").click();
   await page.getByRole("textbox").fill("a".repeat(61));
+  assert.equal(await page.getByRole("dialog").getByRole("combobox").count(), 0);
   await button("Save").click();
   await button("Edit note").waitFor();
   assert.equal(state.actions.at(-1).note.length, 60);
+  assert.equal("timing" in state.actions.at(-1), false);
   state.refuse = true;
   await button("Can't do it").click();
   await page.getByText("Couldn’t pass that duty.").waitFor();
