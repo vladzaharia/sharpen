@@ -8,6 +8,9 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let sheets = PlanSheets()
     private let store = PhoneStore.current
     private weak var web: WKWebView?
+    #if RALLY
+        private weak var printout: BenchPreview?
+    #endif
     private var queue: Task<Void, Never>?
     private var generation = 0
 
@@ -78,6 +81,9 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
     func clear() {
         generation += 1
         sheets.cancel()
+        #if RALLY
+            printout?.refresh(nil)
+        #endif
         BackgroundPlans.cancel()
         HockeySearch.clear()
         if let prior = store.card()?.schedule {
@@ -125,6 +131,9 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 previous = nil
             }
             try store.save(incoming, at: deviceTime)
+            #if RALLY
+                printout?.refresh(incoming)
+            #endif
             schedule = incoming
             now = incoming.at
         } else {
@@ -185,7 +194,16 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                 PlanNotifications.clear()
             }
             settings.alerts = enabled
-        #if STRIDE
+        #if RALLY
+            case "print":
+                guard let presenter = sheets.presenter, presenter.presentedViewController == nil else {
+                    throw DeviceFailure.unavailable
+                }
+                let preview = try BenchPreview(schedule.plan(request.plan), scope: schedule.scope)
+                printout = preview
+                presenter.present(UINavigationController(rootViewController: preview), animated: true)
+                return result
+        #else
             case "conflicts":
                 guard let ranges = request.ranges, ranges.count <= 128,
                     ranges.allSatisfy({ $0.valid(for: schedule) })
@@ -256,6 +274,8 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         if HockeySearch.available { result.features?.append("search") }
         #if STRIDE
             result.features?.append("conflicts")
+        #else
+            result.features?.append("print")
         #endif
         return result
     }

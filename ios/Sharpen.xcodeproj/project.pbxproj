@@ -19,13 +19,16 @@
 		23BB8403B87BE01C4B8873D2 /* BackgroundPlans.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C43FE517C8F308D5F44F0D5 /* BackgroundPlans.swift */; };
 		28A0AB72A3F8CEEAC9BBEDC5 /* NavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41017A6C556A6A414E592421 /* NavigationTests.swift */; };
 		2C3E3542CEB20DD2182B6A55 /* PhonePlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6287314723B53043F8C4130D /* PhonePlanTests.swift */; };
+		2D49AF1F7C3C401C6A353320 /* BenchSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE11F0A2A864EAA0632652FC /* BenchSheet.swift */; };
 		37AFB393549ECD21B232D435 /* SimulatorPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87144A7D707647828A5DF751 /* SimulatorPreview.swift */; };
 		3ACB5E925122CEBA93924271 /* RailSpaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF154CBB86FAFF2A13C02809 /* RailSpaceTests.swift */; };
 		3C462F1F97E787F829493FE9 /* NavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41017A6C556A6A414E592421 /* NavigationTests.swift */; };
 		4E661A8D626D825F405AF01D /* PlanRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4BFD8C9090DC3B9C4D18179 /* PlanRefreshTests.swift */; };
 		50B24D71C1B90ACBDEC3413F /* DeviceBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAAB1009DD06872F5AF51120 /* DeviceBridge.swift */; };
 		53CF6103C2C51FAB66771173 /* PhonePlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6287314723B53043F8C4130D /* PhonePlanTests.swift */; };
+		56DBF4A09F8205E432A6519C /* BenchSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE11F0A2A864EAA0632652FC /* BenchSheet.swift */; };
 		571DE995C8A3F7015C33D011 /* BackgroundPlans.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C43FE517C8F308D5F44F0D5 /* BackgroundPlans.swift */; };
+		5C9EE1ED5B7BD4E70CAC0B73 /* BenchSheetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B018D3C7A4BA945CA4A677 /* BenchSheetTests.swift */; };
 		5EE88FBB7442CF95B7D00592 /* Navigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CC3A9503CACFAC883859439 /* Navigation.swift */; };
 		61A0C829753C9FDA7AD567E0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D047890D45C990DF01D6FA68 /* Assets.xcassets */; };
 		623EB69664C70140C3943526 /* Cover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D56257C7CA6C75E7DE822ECE /* Cover.swift */; };
@@ -59,6 +62,7 @@
 		E0F54A9EE7561427978FA48F /* PhoneStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17E56B69BADCD3226170C33C /* PhoneStore.swift */; };
 		E400D2C15A6E6999AD80E61A /* PhonePlans.swift in Sources */ = {isa = PBXBuildFile; fileRef = 136C9C11C62FC03454932FB5 /* PhonePlans.swift */; };
 		E607B17B436447D1D59C7661 /* HockeyCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = E708B6B44727FE7B021C68D9 /* HockeyCalendar.swift */; };
+		E7932CA9E7D15B8F22077A11 /* BenchSheetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B018D3C7A4BA945CA4A677 /* BenchSheetTests.swift */; };
 		E7EB9C959E52F042E9170C98 /* PlanRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4BFD8C9090DC3B9C4D18179 /* PlanRefreshTests.swift */; };
 		E8C21AC257AD0F2821DC7EE0 /* RailSpaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF154CBB86FAFF2A13C02809 /* RailSpaceTests.swift */; };
 		E9B42A089B2DC3457C6F04EE /* GameShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 366C90DB75104CA43CD2271F /* GameShortcuts.swift */; };
@@ -113,11 +117,13 @@
 		87144A7D707647828A5DF751 /* SimulatorPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorPreview.swift; sourceTree = "<group>"; };
 		8793B8CC86CF7C9887E19077 /* Product.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Product.xcconfig; sourceTree = "<group>"; };
 		8FADE68E63A352EF63715F66 /* OfflinePlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflinePlan.swift; sourceTree = "<group>"; };
+		A2B018D3C7A4BA945CA4A677 /* BenchSheetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchSheetTests.swift; sourceTree = "<group>"; };
 		BAAB1009DD06872F5AF51120 /* DeviceBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceBridge.swift; sourceTree = "<group>"; };
 		C0578BAE7DE95CFA70599014 /* Product.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Product.xcconfig; sourceTree = "<group>"; };
 		CF154CBB86FAFF2A13C02809 /* RailSpaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RailSpaceTests.swift; sourceTree = "<group>"; };
 		D047890D45C990DF01D6FA68 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D56257C7CA6C75E7DE822ECE /* Cover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cover.swift; sourceTree = "<group>"; };
+		DE11F0A2A864EAA0632652FC /* BenchSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchSheet.swift; sourceTree = "<group>"; };
 		DF5890F002931981C80D2A9D /* HockeyCalendarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HockeyCalendarTests.swift; sourceTree = "<group>"; };
 		E4BFD8C9090DC3B9C4D18179 /* PlanRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanRefreshTests.swift; sourceTree = "<group>"; };
 		E708B6B44727FE7B021C68D9 /* HockeyCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HockeyCalendar.swift; sourceTree = "<group>"; };
@@ -131,6 +137,7 @@
 			isa = PBXGroup;
 			children = (
 				1E5B9D888B51B2A0F97E25B9 /* AuthenticationTests.swift */,
+				A2B018D3C7A4BA945CA4A677 /* BenchSheetTests.swift */,
 				DF5890F002931981C80D2A9D /* HockeyCalendarTests.swift */,
 				41017A6C556A6A414E592421 /* NavigationTests.swift */,
 				6287314723B53043F8C4130D /* PhonePlanTests.swift */,
@@ -148,6 +155,7 @@
 				332556C9639A741BBF57E6D6 /* AppController.swift */,
 				78AB5272B0CFB625E37D4B8C /* Authentication.swift */,
 				6C43FE517C8F308D5F44F0D5 /* BackgroundPlans.swift */,
+				DE11F0A2A864EAA0632652FC /* BenchSheet.swift */,
 				41364599A299FE6DC663DEBF /* BrowserSession.swift */,
 				2CD5991DCABA3F3A77C0729D /* CalendarShortcut.swift */,
 				D56257C7CA6C75E7DE822ECE /* Cover.swift */,
@@ -351,6 +359,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B232129B90A74C5938A1FD81 /* AuthenticationTests.swift in Sources */,
+				5C9EE1ED5B7BD4E70CAC0B73 /* BenchSheetTests.swift in Sources */,
 				EA382F0B51DE149EE5547BA1 /* HockeyCalendarTests.swift in Sources */,
 				28A0AB72A3F8CEEAC9BBEDC5 /* NavigationTests.swift in Sources */,
 				53CF6103C2C51FAB66771173 /* PhonePlanTests.swift in Sources */,
@@ -368,6 +377,7 @@
 				AF7F78D79FDF8E4F10EB5248 /* AppController.swift in Sources */,
 				94F3A41C874050AA32AF6DB2 /* Authentication.swift in Sources */,
 				571DE995C8A3F7015C33D011 /* BackgroundPlans.swift in Sources */,
+				2D49AF1F7C3C401C6A353320 /* BenchSheet.swift in Sources */,
 				BCEB172EA372D2405FBC8C6B /* BrowserSession.swift in Sources */,
 				DF5722E3249993C63D4C12E6 /* CalendarShortcut.swift in Sources */,
 				623EB69664C70140C3943526 /* Cover.swift in Sources */,
@@ -393,6 +403,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EC6A8CEE2B867E3504B83DC6 /* AuthenticationTests.swift in Sources */,
+				E7932CA9E7D15B8F22077A11 /* BenchSheetTests.swift in Sources */,
 				B1F35C76AA16EA9C887AE9AC /* HockeyCalendarTests.swift in Sources */,
 				3C462F1F97E787F829493FE9 /* NavigationTests.swift in Sources */,
 				2C3E3542CEB20DD2182B6A55 /* PhonePlanTests.swift in Sources */,
@@ -410,6 +421,7 @@
 				9B3F543E85381D70A90E3E88 /* AppController.swift in Sources */,
 				7E1523BCC41C4DB5560BAFFE /* Authentication.swift in Sources */,
 				23BB8403B87BE01C4B8873D2 /* BackgroundPlans.swift in Sources */,
+				56DBF4A09F8205E432A6519C /* BenchSheet.swift in Sources */,
 				D66A3E5DBAAD0126485A2DDF /* BrowserSession.swift in Sources */,
 				CF441934BE4F72D1D1F965B5 /* CalendarShortcut.swift in Sources */,
 				B09A1E3D5AD24A5E9F0A6BFB /* Cover.swift in Sources */,
