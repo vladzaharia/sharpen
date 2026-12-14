@@ -204,8 +204,7 @@ async function practice(page, tab) {
   const game = jump.getByRole("link", { name: "Game" });
   const finish = root.getByText("Finish at the center circle.");
   const skip = root.getByRole("link", { name: "Skip drills" });
-  const api = page.getByRole("navigation", { name: "Practice plan API" });
-  await api.getByRole("link", { name: "ScrollArea" }).focus();
+  await page.locator("#ScrollArea a").focus();
   await page.keyboard.press(tab);
   await focused(page, skip);
   assert(await skip.evaluate((link) => link.getBoundingClientRect().top >= 0));

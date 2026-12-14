@@ -2,28 +2,6 @@ import type { Example } from "../catalog";
 
 export const examples = [
   {
-    id: "team-colors",
-    title: "Team colors",
-    file: "TeamColor.tsx",
-    usage:
-      "Apply the entire palette to the root for overlays. Use --primary and --primary-ink together, --accent for links and --primary-edge on buttons. Size controls with --control-height and text with --text-md and --text-action.",
-    api: {
-      palette:
-        'palette("#123664") returns CSS properties for a six-digit hex color. The fill stays exact while foregrounds and edges adapt.',
-    },
-  },
-  {
-    id: "motion",
-    title: "Motion",
-    file: "Attendance.tsx",
-    usage:
-      "Animate the changed value in place. Reduced motion keeps the same result without movement.",
-    api: {
-      useChangeMotion:
-        "useChangeMotion(value, kind) returns a ref for the changed element. Use count, pop, receipt or ice.",
-    },
-  },
-  {
     id: "locker-cards",
     title: "Locker cards",
     file: "LockerCards.tsx",
@@ -52,9 +30,22 @@ export const examples = [
     },
   },
   {
+    id: "team-colors",
+    title: "Team colors",
+    file: "TeamColor.tsx",
+    also: ["Stack"],
+    usage:
+      "Apply the entire palette to the root for overlays. Use --primary and --primary-ink together, --accent for links and --primary-edge on buttons. Size controls with --control-height and text with --text-md and --text-action.",
+    api: {
+      palette:
+        'palette("#123664") returns CSS properties for a six-digit hex color. The fill stays exact while foregrounds and edges adapt.',
+    },
+  },
+  {
     id: "carpool",
     title: "Carpool",
     file: "Carpool.tsx",
+    also: ["Stack"],
     usage:
       "Check riders to change the passenger list. Open a name to review the pickup or switch stops without changing the selection.",
     api: {
@@ -77,9 +68,22 @@ export const examples = [
     },
   },
   {
+    id: "motion",
+    title: "Motion",
+    file: "Attendance.tsx",
+    also: ["Inline"],
+    usage:
+      "Animate the changed value in place. Reduced motion keeps the same result without movement.",
+    api: {
+      useChangeMotion:
+        "useChangeMotion(value, kind) returns a ref for the changed element. Use count, pop, receipt or ice.",
+    },
+  },
+  {
     id: "practice-times",
     title: "Practice times",
     file: "PracticeTimes.tsx",
+    also: ["Stack", "Inline", "RowList", "ListRow"],
     usage:
       "Use the arrow keys, Home or End to move between filters. Delete, Backspace, Enter and Space remove the focused filter.",
     api: {

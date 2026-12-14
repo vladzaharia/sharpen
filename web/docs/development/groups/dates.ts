@@ -22,6 +22,7 @@ export const examples = [
     id: "road-trip",
     title: "Road trip",
     file: "RoadTrip.tsx",
+    also: ["Agenda"],
     usage:
       "Choose either endpoint first. A range cannot cross a closed date. Applying commits both dates, while cancelling preserves the original values.",
     api: {
@@ -37,6 +38,7 @@ export const examples = [
     id: "ice-booking",
     title: "Pacific ice time",
     file: "IceBooking.tsx",
+    also: ["DatePicker"],
     usage:
       "Validate in the club’s zone before converting. The default zone is America/Los_Angeles. Changing the date rechecks both times.",
     api: {

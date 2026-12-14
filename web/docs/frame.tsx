@@ -29,6 +29,9 @@ import {
   type AppId,
   interfaceMarkPath,
 } from "../../src/core/app-names";
+
+export { messageExamples } from "./message";
+
 import { Replay, type Story } from "../site/ice/replay";
 
 type Link = { path: string; title: string; aliases?: string; members?: string };
@@ -70,7 +73,10 @@ export function directory(groups: Group[]) {
         </ul>
       </Panel>
       {groups
-        .filter(({ key }) => key === "start" || key === "development")
+        .filter(
+          ({ key }) =>
+            key === "start" || key === "discord" || key === "development",
+        )
         .map(({ key, name, pages }) => (
           <Panel key={key} title={name}>
             <ul>
