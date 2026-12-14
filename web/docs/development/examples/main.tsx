@@ -8,6 +8,6 @@ if (!root) throw new Error("Missing app root.");
 
 createRoot(root).render(
   <ComponentProvider>
-    <GameReply />
+    <GameReply level={1} />
   </ComponentProvider>,
 );
