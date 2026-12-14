@@ -10,6 +10,7 @@ import {
   type AppId,
   interfaceMarkPath,
 } from "../src/core/app-names";
+import { DOWNLOADS_URL, FDROID_URL, TESTFLIGHT } from "../src/core/downloads";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
 import messages from "../web/docs/discord-examples.json" with { type: "json" };
 import docs from "../web/generated/docs.json";
@@ -61,6 +62,14 @@ const fetchPage = async (path: string, base = origin) => {
 };
 
 describe("the guides under /docs", () => {
+  it("sends each role to its own TestFlight app and the shared Android downloads", () => {
+    const html = pages["/docs/start/apps"] ?? "";
+    expect(html).toContain(`href="${TESTFLIGHT.player}">Stride</a>`);
+    expect(html).toContain(`href="${TESTFLIGHT.gameday}">Rally</a>`);
+    expect(html).toContain(`href="${DOWNLOADS_URL}">Sharpen downloads</a>`);
+    expect(html).toContain(`href="${FDROID_URL}">F-Droid</a>`);
+  });
+
   it("covers every role and channel before installation", () => {
     const setup = pages["/docs/start"] ?? "";
     const path = "/docs/start/requirements";

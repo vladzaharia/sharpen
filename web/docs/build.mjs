@@ -25,6 +25,11 @@ import {
   APP_THEME,
   interfaceMarkPath,
 } from "../../src/core/app-names.ts";
+import {
+  DOWNLOADS_URL,
+  FDROID_URL,
+  TESTFLIGHT,
+} from "../../src/core/downloads.ts";
 import { publicUrl } from "../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { emojiDefs } from "../site/emoji.mjs";
@@ -384,6 +389,11 @@ function blocks(page, html) {
     if (!Object.hasOwn(APP_NAMES, app)) fail(file, `unknown app "${app}"`);
     return interfaceMarkPath(app, "snow");
   });
+  html = html
+    .replaceAll("{{downloads}}", DOWNLOADS_URL)
+    .replaceAll("{{fdroid}}", FDROID_URL)
+    .replaceAll("{{testflight:player}}", TESTFLIGHT.player)
+    .replaceAll("{{testflight:gameday}}", TESTFLIGHT.gameday);
   // Screenshots: the file exists, has alt text and reserves its box.
   html = html.replace(/<img\b([^>]*)>/g, (_, attrs) => {
     const src = /\ssrc="([^"]+)"/.exec(attrs)?.[1];
