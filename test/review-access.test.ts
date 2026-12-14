@@ -272,7 +272,8 @@ describe("The isolated mobile demo", () => {
       expect(response.status).toBe(200);
       const { plans } = await response.json<Snapshot>();
       const current = plans.filter((p) => p.id === plan.id);
-      expect(current).toHaveLength(1);
+      if (current.length !== 1 || !current[0])
+        throw new Error("Expected exactly one matching game");
       return current[0];
     };
     const initial = await refresh();
