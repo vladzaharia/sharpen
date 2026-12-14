@@ -50,7 +50,8 @@ final class RailSpaceTests: XCTestCase {
             RailSpace(bounds: display, safe: safe, reserved: [status, lower], keyboard: keyboard))
         XCTAssertEqual(docked.bottom, 18)
         let floating = try XCTUnwrap(
-            RailSpace(bounds: display, safe: safe, reserved: [status, lower], keyboard: keyboard.insetBy(dx: 12, dy: 0)))
+            RailSpace(
+                bounds: display, safe: safe, reserved: [status, lower], keyboard: keyboard.insetBy(dx: 12, dy: 0)))
         XCTAssertEqual(floating.bottom, 94)
         let hidden = CGRect(x: 0, y: 644, width: 466, height: 34)
         let dismissed = try XCTUnwrap(
@@ -79,11 +80,13 @@ final class RailSpaceTests: XCTestCase {
     }
 
     @MainActor
-    func testKeyboardFrameFollowsFoldsZoomAndDismissal() async throws {
-        let view = FoldView(frame: display)
+    private func editingView(frame: CGRect, keyboard: CGFloat) -> (
+        FoldView, NSLayoutConstraint, WKWebView, AdaptiveEdges
+    ) {
+        let view = FoldView(frame: frame)
         let guide = view.keyboardLayoutGuide
         view.addLayoutGuide(guide)
-        let height = guide.heightAnchor.constraint(equalToConstant: 372)
+        let height = guide.heightAnchor.constraint(equalToConstant: keyboard)
         let web = WKWebView(frame: .zero)
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
@@ -95,16 +98,97 @@ final class RailSpaceTests: XCTestCase {
             web.topAnchor.constraint(equalTo: view.topAnchor),
         ])
         let edges = AdaptiveEdges(view: view, web: web)
+        return (view, height, web, edges)
+    }
+
+    @MainActor
+    func testKeyboardCanCoverMoreThanItsGuideAfterRotation() {
+        let frame = CGRect(x: 0, y: 0, width: 375, height: 812)
+        let (view, height, web, edges) = editingView(frame: frame, keyboard: 371)
+        let keyboard = CGRect(x: 0, y: 407, width: 375, height: 405)
+        view.layoutIfNeeded()
+        edges.document(eligible: true)
+        // The fixture has no window to run the next layout pass.
+        func layout() {
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
+        }
+        func report(_ end: CGRect) -> CGFloat {
+            edges.keyboardChanged(to: end)
+            layout()
+            return web.frame.maxY
+        }
+
+        XCTAssertEqual(web.frame.maxY, 441)
+        XCTAssertEqual(report(keyboard), 407)
+        XCTAssertEqual(report(.zero), 441)
+        // A floating keyboard, a different orientation and a lower edge
+        // cannot override the current window's keyboard guide.
+        XCTAssertEqual(report(keyboard.insetBy(dx: 8, dy: 0)), 441)
+        XCTAssertEqual(report(CGRect(x: 0, y: 76, width: 812, height: 299)), 441)
+        XCTAssertEqual(report(CGRect(x: 0, y: 492, width: 375, height: 320)), 441)
+        XCTAssertEqual(report(keyboard), 407)
+        for newHeight: CGFloat in [405, 420, 0] {
+            height.constant = newHeight
+            layout()
+            XCTAssertEqual(view.keyboardLayoutGuide.layoutFrame.height, newHeight)
+            edges.update()
+            layout()
+            XCTAssertEqual(web.frame.maxY, frame.height - newHeight)
+        }
+    }
+
+    @MainActor
+    func testRotationCannotMoveTapTargetsAwayFromAFixedEditor() {
+        // A compact phone after rotating back with its keyboard still up.
+        let frame = CGRect(x: 0, y: 0, width: 375, height: 647)
+        let (view, height, web, edges) = editingView(frame: frame, keyboard: 328)
+        view.layoutIfNeeded()
+        let scroll = web.scrollView
+        XCTAssertEqual(scroll.bounds.height, 319)
+        func reveal(_ y: CGFloat, extraHeight: CGFloat = 0) -> CGPoint {
+            scroll.contentSize = CGSize(width: 400, height: scroll.bounds.height + extraHeight)
+            scroll.setContentOffset(CGPoint(x: 4, y: y), animated: false)
+            return scroll.contentOffset
+        }
+
+        edges.document(eligible: false)
+        edges.update(force: true)
+        XCTAssertEqual(reveal(164).y, 164)
+        edges.document(eligible: true)
+        edges.update(force: true)
+        XCTAssertEqual(reveal(172), CGPoint(x: 4, y: 0))
+        XCTAssertEqual(reveal(164).y, 0)
+        XCTAssertEqual(reveal(-8).y, -8)
+        XCTAssertEqual(reveal(172, extraHeight: 521).y, 172)
+        scroll.contentInset.bottom = 20
+        XCTAssertEqual(reveal(12).y, 12)
+        scroll.contentInset = .zero
+        scroll.delegate?.scrollViewDidEndZooming?(scroll, with: nil, atScale: 1.25)
+        XCTAssertEqual(reveal(28).y, 28)
+        scroll.delegate?.scrollViewDidEndZooming?(scroll, with: nil, atScale: 1)
+        height.constant = 0
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        edges.update()
+        XCTAssertEqual(reveal(24).y, 24)
+    }
+
+    @MainActor
+    func testKeyboardFrameFollowsFoldsZoomAndDismissal() async throws {
+        let (view, height, web, edges) = editingView(frame: display, keyboard: 372)
         // The initial blank document exercises the isolated client script
         // without loading a page or depending on a network or server.
         func expectFrame(_ expected: Bool, zoom: String = "", line: UInt = #line) async throws {
-            let values = try await web.evaluateJavaScript("""
-                ({
-                    frame: document.documentElement.hasAttribute('data-sharpen-keyboard-frame'),
-                    zoomed: document.documentElement.hasAttribute('data-sharpen-keyboard-zoomed'),
-                    scale: document.documentElement.style.getPropertyValue('--sharpen-keyboard-scale')
-                })
-                """) as? [String: Any]
+            let values =
+                try await web.evaluateJavaScript(
+                    """
+                    ({
+                        frame: document.documentElement.hasAttribute('data-sharpen-keyboard-frame'),
+                        zoomed: document.documentElement.hasAttribute('data-sharpen-keyboard-zoomed'),
+                        scale: document.documentElement.style.getPropertyValue('--sharpen-keyboard-scale')
+                    })
+                    """) as? [String: Any]
             XCTAssertEqual(values?["frame"] as? Bool, expected, line: line)
             XCTAssertEqual(values?["zoomed"] as? Bool, !zoom.isEmpty, line: line)
             XCTAssertEqual(values?["scale"] as? String, zoom, line: line)
