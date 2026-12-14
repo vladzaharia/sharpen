@@ -1422,6 +1422,9 @@
     --yoke: #20252a;
     color: var(--inverse);
   }
+  .wardrobe .sweater {
+    transform-origin: 50% 2%;
+  }
   .sweater-body {
     fill: var(--sweater-fabric);
     stroke: #060a0e;
@@ -1597,22 +1600,21 @@
       content: "";
       position: absolute;
       inset: auto auto -0.15em 0;
-      block-size: 2px;
-      inline-size: min(2rem, 80%);
+      block-size: max(3px, 0.1em);
+      inline-size: min(3rem, 90%);
       background: var(--accent);
       transform: var(--blade-cut);
       transform-origin: left;
       scale: 0 1;
       pointer-events: none;
+      transition: scale var(--motion-enter) var(--motion-ease);
     }
     .entry-body .app-row:focus-visible .display::after {
       scale: 1 1;
-      transition: scale var(--motion-enter) var(--motion-ease);
     }
     @media (hover: hover) {
       .entry-body .app-row:hover .display::after {
         scale: 1 1;
-        transition: scale var(--motion-enter) var(--motion-ease);
       }
     }
   }
@@ -1672,6 +1674,10 @@
     }
     .access-surface .sweater {
       block-size: clamp(166px, 32dvh, 220px);
+    }
+    /* A scoped account adds My profile between Open my apps and Sign out. */
+    .access-surface:has(.access-actions > :nth-child(3)) .sweater {
+      block-size: clamp(144px, 27dvh, 220px);
     }
     .entry-body {
       padding-block: 12px;

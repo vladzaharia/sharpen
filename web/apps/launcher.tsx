@@ -1,6 +1,6 @@
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { CircleUserRound } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { MY_APPS } from "../../src/copy";
 import { PINNED_HOME } from "../../src/core/app-head";
 import { directAppPath, pickServer } from "../../src/core/app-selection";
@@ -58,6 +58,29 @@ export function Launcher() {
   const identity = selected?.identity;
   const accountReady = !target && Boolean(list || error);
   const accountGuild = guild ?? requested;
+  const hanger = useRef<HTMLElement>(null);
+  // The selected identity is always current. Only its sweater moves.
+  useLayoutEffect(() => {
+    const shirt = hanger.current?.querySelector(".sweater");
+    if (!guild || !shirt?.animate) return;
+    const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+    if (!motion.matches) return;
+    const swing = shirt.animate(
+      [
+        { rotate: "-4deg", easing: "ease-in-out" },
+        { rotate: "3deg", offset: 0.35, easing: "ease-in-out" },
+        { rotate: "-1deg", offset: 0.69, easing: "ease-in-out" },
+        { rotate: "0deg" },
+      ],
+      660,
+    );
+    const settle = () => swing.cancel();
+    motion.addEventListener("change", settle);
+    return () => {
+      motion.removeEventListener("change", settle);
+      settle();
+    };
+  }, [guild]);
   return (
     <AppShell app="launcher" title={MY_APPS} label={MY_APPS}>
       <a className="skip-link" href="#apps">
@@ -81,7 +104,7 @@ export function Launcher() {
               }}
             />
           </EntryHeader>
-          <figure className="launcher-identity">
+          <figure ref={hanger} className="launcher-identity">
             <HockeySweater
               key={guild ? "club" : "guest"}
               guild={guild}

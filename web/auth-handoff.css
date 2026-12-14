@@ -1,7 +1,6 @@
 /* Two views of one garment occupy the same space even at high text zoom. */
 .sweater-turn .sweater {
   grid-area: 1 / 1;
-  transform-origin: 50% 3%;
 }
 .sweater-turn .sweater-edge,
 .sweater-turn .sweater-front {
@@ -43,15 +42,17 @@
     opacity: 0;
   }
   .sweater-turn.turning {
-    --turn: 720ms 80ms both;
+    --turn: 880ms both;
   }
   .sweater-turn.turning .sweater[data-kit] {
     animation:
       sweater-turn var(--turn),
-      sweater-fold var(--turn);
+      sweater-fold var(--turn) step-end;
   }
   .sweater-turn.turning .sweater-edge {
-    animation: sweater-sleeve var(--turn);
+    animation:
+      sweater-sleeve var(--turn),
+      sweater-side var(--turn) step-end;
   }
   .sweater-turn.turning .sweater-front {
     animation: sweater-front var(--turn) step-end;
@@ -59,62 +60,60 @@
   .sweater-turn.turning .sweater-back {
     animation: sweater-back var(--turn) step-end;
   }
-  /* Change sides behind the near sleeve, then settle on the hook. */
+  /* Wind up at the hook. Cut to the near sleeve when its width matches
+     the foreshortened body, then let the player’s number swing into place. */
   @keyframes sweater-turn {
     0% {
-      transform: perspective(1400px) rotateZ(0deg) rotateY(0deg);
-      animation-timing-function: cubic-bezier(0.4, 0, 0.79, 0.46);
+      transform: rotateZ(0deg) rotateY(0deg);
+      animation-timing-function: ease-out;
     }
-    44% {
-      transform: perspective(1400px) rotateZ(1.7deg) rotateY(89deg);
+    14% {
+      transform: rotateZ(-3deg) rotateY(-12deg);
+      animation-timing-function: cubic-bezier(0.45, 0, 0.78, 0.54);
+    }
+    42% {
+      transform: rotateZ(2deg) rotateY(79deg);
       animation-timing-function: step-end;
     }
-    46% {
-      transform: perspective(1400px) rotateZ(1.7deg) rotateY(-89deg);
-      animation-timing-function: cubic-bezier(0.21, 0.54, 0.2, 1);
+    48% {
+      transform: rotateZ(3.5deg) rotateY(-79deg);
+      animation-timing-function: cubic-bezier(0.18, 0.5, 0.38, 1);
     }
-    88% {
-      transform: perspective(1400px) rotateZ(-0.75deg) rotateY(4deg);
+    65% {
+      transform: rotateZ(4deg) rotateY(9deg);
+      animation-timing-function: ease-in-out;
+    }
+    83% {
+      transform: rotateZ(-1.5deg) rotateY(-3deg);
       animation-timing-function: ease-in-out;
     }
     100% {
       transform: none;
     }
   }
-  @keyframes sweater-fold {
-    0%,
-    42%,
-    48%,
-    100% {
-      opacity: 1;
+  @keyframes sweater-sleeve {
+    42% {
+      transform: rotateZ(2deg);
+      animation-timing-function: linear;
     }
-    43%,
-    47% {
-      opacity: 0;
+    48% {
+      transform: rotateZ(3.5deg);
     }
   }
-  @keyframes sweater-sleeve {
-    0%,
-    37% {
+  @keyframes sweater-fold {
+    42% {
       opacity: 0;
-      transform: rotateZ(1.7deg) skewX(-9deg) scaleX(0.68);
     }
-    40% {
+    48% {
       opacity: 1;
-      transform: rotateZ(1.7deg) skewX(-5deg) scaleX(0.98);
     }
-    45% {
+  }
+  @keyframes sweater-side {
+    42% {
       opacity: 1;
-      transform: rotateZ(1.7deg);
     }
-    50% {
-      opacity: 1;
-      transform: rotateZ(1.7deg) skewX(5deg) scaleX(0.98);
-    }
-    53%,
-    100% {
+    48% {
       opacity: 0;
-      transform: rotateZ(1.7deg) skewX(9deg) scaleX(0.68);
     }
   }
   @keyframes sweater-front {

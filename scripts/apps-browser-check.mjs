@@ -318,14 +318,17 @@ try {
         await checkLargeText(page, ".entry-body", `launcher-${size}`);
       }
       if (name === "several" && size === "phone") {
-        // Record actual stitch animations without relying on their running time.
-        await stitches(page).evaluate((node) => {
-          const animate = node.animate.bind(node);
-          node.animate = (...args) => {
-            node.dataset.changed = "true";
-            return animate(...args);
-          };
-        });
+        // Record the hang and stitch animations without relying on their running time.
+        const shirt = page.locator(".launcher-identity .sweater");
+        for (const detail of [shirt, stitches(page)]) {
+          await detail.evaluate((node) => {
+            const animate = node.animate.bind(node);
+            node.animate = (...args) => {
+              node.dataset.changed = "true";
+              return animate(...args);
+            };
+          });
+        }
         await switcher(page).focus();
         await page.keyboard.press("Enter");
         const dialog = picker(page);
@@ -370,6 +373,7 @@ try {
         }
         await jersey(page, "BENNETT", "0");
         await switcher(page).and(page.locator(":focus")).waitFor();
+        assert.equal(await shirt.getAttribute("data-changed"), null);
         assert.equal(await stitches(page).getAttribute("data-changed"), null);
         await page.emulateMedia({ reducedMotion: "no-preference" });
         await switcher(page).click();
@@ -379,6 +383,7 @@ try {
         await playerName(page, "Morgan Lee", "00").waitFor();
         await profileLink(page).waitFor();
         await jersey(page, "LEE", "00");
+        assert.equal(await shirt.getAttribute("data-changed"), "true");
         assert.equal(await stitches(page).getAttribute("data-changed"), "true");
         await switcher(page).click();
         await picker(page)
@@ -481,6 +486,8 @@ try {
         await page.goto(target);
         await page.getByText("North Shore Ice Arena").waitFor();
         assert.deepEqual(await entryHeader(page, "Sharpen Auth"), home);
+        const footer = await page.locator(".entry-footer").boundingBox();
+        assert.ok(footer.y + footer.height <= height, `${size} account footer`);
         await page.goto(`${origin}/signin`);
         assert.deepEqual(await entryHeader(page, "Sharpen Auth"), home);
       }
