@@ -14,10 +14,10 @@ import { transformSync } from "esbuild";
 import postcss from "postcss";
 import { APP_THEME, interfaceMarkPath } from "../../../src/core/app-names.ts";
 import { emojiDefs } from "../emoji.mjs";
-import { featuredNapkin } from "../napkin/studies.mjs";
 import { skating } from "../skating.mjs";
 import { icePlayback, iceStyles, ink, renderIceScene } from "./art.mjs";
 import { browserModule, renderModule, root } from "./compile.mjs";
+import { featuredNapkin } from "./draft.mjs";
 
 const file = (path) => readFileSync(join(root, path), "utf8");
 const assets = join(root, "public/assets");
