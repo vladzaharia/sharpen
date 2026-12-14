@@ -21,27 +21,40 @@ const idle = () => {};
 export const lights = 1.1;
 export const puckIn = 3.15;
 
-function lowerBlade(t: number, p: Brush) {
-  const travel = track(t, [0, 0], [0.55, 12], [1.4, 208], [2, 511]);
-  const lower = track(
+function sidePass(t: number, width: number, paint: Paint) {
+  // Track the operator from the boards. Keep the cab and flood bar in the
+  // shot on a phone by following more of the wheel travel.
+  const room = unit((width - 410) / 765);
+  const travel = track(
     t,
-    [0, 89],
-    [0.13, 92],
-    [0.72, 134],
-    [0.78, 131],
-    [0.85, 134],
+    [-0.45, -51],
+    [0, 0],
+    [0.55, 84],
+    [1.4, 341],
+    [1.8, 464],
   );
-  const polish = ease(t, 0.69, 1.22);
-  p("lowIce");
-  p("scars", travel, 0);
-  p("wheels");
-  for (const x of [-126, 129]) p("treads", x, 12 + (travel % 8));
-  p("undercarriage");
-  p("polish", 0, lower, 0, 1, polish, polish > 0 ? 1 : 0);
-  for (const side of [-1, 1])
-    p("ram", side * 68, 51, side * 8, 1, (lower - 72) / 62);
-  p("plow", 0, lower);
+  const scale = Math.min(1, width / 410);
+  const x = scale * (-7 - 345 * room + travel * (0.121 + 0.11 * room));
+  const p = brush(paint);
+  p("boards", x - travel * scale * 0.69);
+  p("scars", x - travel * scale);
+  p("zone", x + (324 - travel) * scale);
+  const rig = brush(paint, x, 155 * (1 - scale), scale);
+  // Pivot about the rear hitch. The trail starts where the blade touches
+  // down, 84 units into the pass.
+  const drop = ease(t, 0.13, 0.55);
+  const angle = (13 + 25 * drop) * rad;
+  const blade = -104 - 49 * Math.cos(angle);
+  const y = 112 + 49 * Math.sin(angle);
+  rig("polish", blade - 18, 0, 0, Math.max(0, travel - 84), 1);
+  rig("hitch", blade, y, -angle / rad);
+  rig("floodBar", blade, y + 13);
+  rig("tank");
+  rig("operator", -88, 34, 10 * Math.sin(drop * Math.PI));
+  rig("glint", -24 + 8 * ((t * 2.2) % 1), 25);
+  for (const dx of [-67, 103]) rig("rim", dx, 129, travel / 26 / rad);
 }
+
 function conditioner(t: number, width: number, paint: Paint) {
   const p = brush(paint);
   // The conditioner traces an S-cut. The body points along the wheelbase
@@ -90,7 +103,7 @@ type Shot = (time: number, width: number, paint: Paint) => void;
 const room = (width: number) => unit((width - 346) / 474);
 export const shots: Record<Play, [number, Shot][]> = {
   zam: [
-    [0, (t, _, paint) => lowerBlade(t, brush(paint))],
+    [0, sidePass],
     [1.4, conditioner],
   ],
   skate: [
