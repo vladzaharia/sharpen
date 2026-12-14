@@ -124,6 +124,7 @@ function stylesheet(napkin) {
     file("web/site/ice/stories.css"),
     file("web/site/ice/feedback.css"),
     file("web/site/ice/plays.css"),
+    file("web/site/ice/gallery.css"),
   ];
   return transformSync(blocks.join("\n"), {
     loader: "css",
