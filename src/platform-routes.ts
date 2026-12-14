@@ -8,10 +8,10 @@ import {
 } from "./auth";
 import { ACCESS_ERRORS } from "./copy";
 import { readCursor } from "./core/platform";
+import { platformOperators } from "./core/platform-operators";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { InputError } from "./model";
-import { isSnowflake } from "./protocol";
 import { jsonObject } from "./request-body";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 
@@ -26,14 +26,6 @@ const WRITES = [
   "retry/notices",
   "forget",
 ];
-
-/** The Discord user ids in `PLATFORM_OPERATORS`, read from the secret on every request. Empty or absent means nobody. */
-export const platformOperators = (env: Env) =>
-  new Set(
-    (env.PLATFORM_OPERATORS ?? "")
-      .split(/[\s,]+/)
-      .filter((id) => isSnowflake(id)),
-  );
 
 /**
  * The signed-in operator, from the session cookie alone: an Activity token, a server

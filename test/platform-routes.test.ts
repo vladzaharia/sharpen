@@ -13,12 +13,9 @@ import {
   recordPage,
   recordSummary,
 } from "../src/core/platform";
+import { platformOperators } from "../src/core/platform-operators";
 import type { Env } from "../src/env";
-import {
-  platformOperators,
-  platformRoute,
-  requirePlatformOperator,
-} from "../src/platform-routes";
+import { platformRoute, requirePlatformOperator } from "../src/platform-routes";
 import { teamModule } from "../src/team/module";
 import { namespace, sessionCookie } from "./helpers";
 import { expectLogs, outbound } from "./setup";
