@@ -1,3 +1,5 @@
+import UIKit
+import WebKit
 import XCTest
 
 #if STRIDE
@@ -5,6 +7,13 @@ import XCTest
 #else
     @testable import Rally
 #endif
+
+// Drive the same layout guide as UIKit without a system keyboard, hardware
+// keyboard preference, or private simulator fold controls.
+private final class FoldView: UIView {
+    private let dock = UIKeyboardLayoutGuide()
+    override var keyboardLayoutGuide: UIKeyboardLayoutGuide { dock }
+}
 
 final class RailSpaceTests: XCTestCase {
     private let display = CGRect(x: 0, y: 0, width: 466, height: 678)
@@ -32,6 +41,115 @@ final class RailSpaceTests: XCTestCase {
         XCTAssertEqual(rail.right, 0)
         XCTAssertEqual(rail.top, 70)
         XCTAssertEqual(rail.bottom, 196)
+    }
+
+    func testRailOnlyPaysForObstructionsInsideTheShortenedWebView() throws {
+        let lower = CGRect(x: 382, y: 584, width: 84, height: 18)
+        let keyboard = CGRect(x: 0, y: 602, width: 466, height: 76)
+        let docked = try XCTUnwrap(
+            RailSpace(bounds: display, safe: safe, reserved: [status, lower], keyboard: keyboard))
+        XCTAssertEqual(docked.bottom, 18)
+        let floating = try XCTUnwrap(
+            RailSpace(bounds: display, safe: safe, reserved: [status, lower], keyboard: keyboard.insetBy(dx: 12, dy: 0)))
+        XCTAssertEqual(floating.bottom, 94)
+        let hidden = CGRect(x: 0, y: 644, width: 466, height: 34)
+        let dismissed = try XCTUnwrap(
+            RailSpace(bounds: display, safe: safe, reserved: [status], keyboard: hidden))
+        XCTAssertEqual(dismissed.bottom, 34)
+    }
+
+    @MainActor
+    func testNativeGuideIgnoresFloatingKeyboardsAndRespectsTheSafeBottom() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let view = try XCTUnwrap(host.view)
+        let web = WKWebView(frame: .zero)
+        web.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(web)
+        web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor).isActive = true
+        withExtendedLifetime(AdaptiveEdges(view: view, web: web)) {
+            window.layoutIfNeeded()
+            XCTAssertFalse(view.keyboardLayoutGuide.followsUndockedKeyboard)
+            XCTAssertEqual(web.frame, view.safeAreaLayoutGuide.layoutFrame)
+        }
+    }
+
+    @MainActor
+    func testKeyboardFrameFollowsFoldsZoomAndDismissal() async throws {
+        let view = FoldView(frame: display)
+        let guide = view.keyboardLayoutGuide
+        view.addLayoutGuide(guide)
+        let height = guide.heightAnchor.constraint(equalToConstant: 372)
+        let web = WKWebView(frame: .zero)
+        web.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(web)
+        NSLayoutConstraint.activate([
+            height,
+            guide.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            guide.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            guide.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            web.topAnchor.constraint(equalTo: view.topAnchor),
+        ])
+        let edges = AdaptiveEdges(view: view, web: web)
+        // The initial blank document exercises the isolated client script
+        // without loading a page or depending on a network or server.
+        func expectFrame(_ expected: Bool, zoom: String = "", line: UInt = #line) async throws {
+            let values = try await web.evaluateJavaScript("""
+                ({
+                    frame: document.documentElement.hasAttribute('data-sharpen-keyboard-frame'),
+                    zoomed: document.documentElement.hasAttribute('data-sharpen-keyboard-zoomed'),
+                    scale: document.documentElement.style.getPropertyValue('--sharpen-keyboard-scale')
+                })
+                """) as? [String: Any]
+            XCTAssertEqual(values?["frame"] as? Bool, expected, line: line)
+            XCTAssertEqual(values?["zoomed"] as? Bool, !zoom.isEmpty, line: line)
+            XCTAssertEqual(values?["scale"] as? String, zoom, line: line)
+        }
+        view.layoutIfNeeded()
+        edges.document(eligible: false)
+        edges.update(force: true)
+        try await expectFrame(false)
+        edges.document(eligible: true)
+        edges.update(force: true)
+        XCTAssertEqual(web.frame.maxY, 306)
+        try await expectFrame(true)
+
+        view.frame.size = CGSize(width: 951, height: 669)
+        height.constant = 332
+        view.layoutIfNeeded()
+        edges.update()
+        XCTAssertEqual(web.frame.maxY, 337)
+        try await expectFrame(true)
+        let scroll = web.scrollView
+        scroll.minimumZoomScale = 1
+        scroll.maximumZoomScale = 3
+        func pinch(_ scale: CGFloat) {
+            scroll.zoomScale = scale
+            scroll.delegate?.scrollViewDidEndZooming?(scroll, with: nil, atScale: scale)
+        }
+        pinch(2)
+        try await expectFrame(true, zoom: "2")
+        pinch(1)
+        try await expectFrame(true)
+
+        view.frame = display
+        height.constant = 372
+        view.layoutIfNeeded()
+        edges.update()
+        XCTAssertEqual(web.frame.maxY, 306)
+        try await expectFrame(true)
+        pinch(1.25)
+        try await expectFrame(true, zoom: "1.25")
+        height.constant = 0
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        edges.update()
+        XCTAssertEqual(web.frame.maxY, display.maxY)
+        try await expectFrame(false)
     }
 
     func testConservativeFallbackWhenSpaceIsFragmentedOrUnreported() {
