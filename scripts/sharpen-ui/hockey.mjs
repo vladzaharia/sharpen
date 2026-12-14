@@ -3,6 +3,24 @@ import { button, checkDisabledAction, focused } from "./shared.mjs";
 
 const example = (page, id) => page.locator(`fieldset[aria-labelledby="${id}"]`);
 
+async function checkHeadcount(items) {
+  const split = await items.evaluateAll(async (pairs) => {
+    await document.fonts.ready;
+    return pairs
+      .filter((pair) => {
+        const range = document.createRange();
+        range.selectNodeContents(pair);
+        const { top, height } = pair.getBoundingClientRect();
+        const middle = top + height / 2;
+        return [...range.getClientRects()].some(
+          (box) => box.width && (box.top >= middle || box.bottom <= middle),
+        );
+      })
+      .map((pair) => pair.textContent);
+  });
+  assert.deepEqual(split, [], "Keep each reply and count on one line");
+}
+
 export async function checkReply(group, level) {
   const reply = group.getByRole("radiogroup", { name: "Your reply" });
   const input = reply.getByRole("radio", { name: "In", exact: true });
@@ -13,16 +31,19 @@ export async function checkReply(group, level) {
   );
   const taken = group.locator(".nr-capacity__ticks i.on");
   assert.equal(await taken.count(), 14);
+  const counts = group.locator(".nr-headcount li");
+  await checkHeadcount(counts);
   await input.press("ArrowRight");
   const maybe = reply.getByRole("radio", { name: "Maybe" });
   await focused(group.page(), maybe);
   assert(await maybe.isChecked());
-  assert.deepEqual(await group.locator(".nr-headcount li").allTextContents(), [
+  assert.deepEqual(await counts.allTextContents(), [
     "In 13",
     "Maybe 1",
     "Out 2",
     "No reply 1",
   ]);
+  await checkHeadcount(counts);
   assert.equal(await taken.count(), 13);
   await reply.getByText("In", { exact: true }).click();
   assert(await input.isChecked());
