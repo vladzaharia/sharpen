@@ -2,6 +2,22 @@
    outer display WebKit supplies the unobstructed part of that side. Keep
    the existing links in the same tab order and leave the page full height. */
 @layer features {
+  /* A multiline draft needs room for its text and the keyboard. On a
+     short editing sheet, let the title and actions scroll with it. */
+  @container layer-screen (height < 16rem) {
+    :root[data-native="iOS"]
+      :is(.modal, .sheet)[data-scrollable]:has(textarea) {
+      scroll-padding-block: 12px;
+    }
+    :root[data-native="iOS"]
+      :is(.modal, .sheet)[data-scrollable]:has(textarea)
+      > :is(.layer-heading, .layer-footer) {
+      position: static;
+    }
+  }
+  :root[data-native="iOS"] .player-ice__summary .player-count {
+    min-inline-size: 0;
+  }
   :root:has(.app:is([data-app="player"], [data-app="gameday"])) {
     --sharpen-adaptive-edges: 1;
   }

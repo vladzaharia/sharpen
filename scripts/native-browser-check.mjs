@@ -116,6 +116,43 @@ export async function checkRail(page) {
   await page.setViewportSize(original);
 }
 
+// Emulate live iOS body-size changes while the player has an unsaved note.
+// Leave the real root, observer and sheet layout in charge of the result.
+async function checkDynamicType(page) {
+  const body = page.locator(".ios-body-size");
+  assert.equal(await body.count(), 1);
+  await page.getByRole("button", { name: "Add note", exact: true }).click();
+  const note = page.getByRole("textbox", { name: "Note" });
+  await note.fill("Leaving early");
+  for (const points of [14, 23, 34, 40, 53, 17]) {
+    await body.evaluate((element, size) => {
+      element.style.fontSize = `${size}px`;
+    }, points);
+    await page.waitForFunction((size) => {
+      const root = getComputedStyle(document.documentElement);
+      const field = document.activeElement;
+      if (
+        !field.matches("textarea") ||
+        Math.abs(parseFloat(root.fontSize) - (16 * size) / 17) >= 0.01
+      )
+        return false;
+      const box = field.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      return [box.top + 4, box.bottom - 4].every(
+        (y) => document.elementFromPoint(x, y) === field,
+      );
+    }, points);
+    assert.equal(await note.inputValue(), "Leaving early");
+    if (points === 53) {
+      const save = page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Save", exact: true });
+      await save.scrollIntoViewIfNeeded();
+      await save.click({ trial: true });
+    }
+  }
+}
+
 export async function checkNative(browser, origin) {
   const url = new URL(origin);
   url.hostname = "sharpen.localhost";
@@ -183,7 +220,8 @@ export async function checkNative(browser, origin) {
         await page.keyboard.press("Escape");
         await picker.waitFor({ state: "hidden" });
         await checkRail(page);
-      }
+        await checkDynamicType(page);
+      } else assert.equal(await page.locator(".ios-body-size").count(), 0);
     } finally {
       await context.close();
     }
