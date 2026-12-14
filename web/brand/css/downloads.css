@@ -1,0 +1,17 @@
+.download-links {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  inline-size: min(100%, 24rem);
+}
+.download-links .button {
+  flex: 1 1 auto;
+  gap: 0.333em;
+  padding-inline: clamp(0.25rem, 10cqi - 1.5rem, 0.875rem);
+}
+@container (inline-size < 17.25rem) {
+  .download-links .button {
+    flex-basis: 100%;
+  }
+}

@@ -322,7 +322,8 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
 .prose :is(h2,h3) + * { margin-block-start: 10px; }
 .prose > :not(:first-child):is(h2,h3) { margin-block-start: 24px; }
 .prose > h2:not(:first-child) { border-block-start: 1px solid var(--line); padding-block-start: 24px; margin-block-start: 32px; }
-.prose a { color: var(--accent); }
+.prose a:not(.button) { color: var(--accent); }
+.prose h3:has(> .platform-mark) { display: flex; align-items: center; gap: 0.375em; }
 .prose ul:not([class]) { padding-inline-start: 1.25em; }
 .prose ul:not([class]) li + li { margin-block-start: 6px; }
 .prose .emo { display: inline-block; inline-size: 1.375em; block-size: 1.375em; vertical-align: -0.3em; }
