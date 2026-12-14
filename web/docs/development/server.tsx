@@ -105,7 +105,7 @@ function Directory({
                 {path === paths.setup ? (
                   <a href={`#${name}`}>{name}</a>
                 ) : (
-                  <a id={name} data-moved="" href={`${path}#${name}`}>
+                  <a id={name} href={`${path}#${name}`}>
                     {name}
                   </a>
                 )}
@@ -117,7 +117,6 @@ function Directory({
               <a
                 key={anchor}
                 className="kit-bookmark"
-                data-moved=""
                 id={anchor}
                 href={`${paths[key]}#${anchor}`}
               >

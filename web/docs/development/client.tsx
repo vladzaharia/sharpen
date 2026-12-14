@@ -1,18 +1,6 @@
 import { hydrateRoot } from "react-dom/client";
 import { type Gallery, Guide } from "./guide";
 
-function followBookmark() {
-  // Fragment-only navigation after hydration stays on this document.
-  const target = document.getElementById(location.hash.slice(1));
-  if (
-    target instanceof HTMLAnchorElement &&
-    target.matches(".kit-directory a[data-moved]") &&
-    target.origin === location.origin &&
-    target.hash === location.hash
-  )
-    location.replace(target.href);
-}
-
 // Filter the server-rendered links in place. Without JavaScript the
 // complete directory, source links and old bookmarks still work.
 function searchDirectory(directory: HTMLElement) {
@@ -210,10 +198,7 @@ export function hydrate({
   if (!root) return;
   if (location.hash) keepBookmark(root);
   const directory = document.querySelector<HTMLElement>(".kit-directory");
-  if (directory) {
-    searchDirectory(directory);
-    addEventListener("hashchange", followBookmark);
-  }
+  if (directory) searchDirectory(directory);
   // Reuse static source text and the link resolved by the Guide host.
   const sources = Object.fromEntries(
     Array.from(

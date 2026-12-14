@@ -307,7 +307,7 @@ describe("the guides under /docs", () => {
     for (const [group, name] of [
       ["inputs", "SelectField"],
       ["navigation", "ConfirmDialog"],
-      ["display", "palette"],
+      ["display", "Stack"],
       ["hockey", "JerseyDisc"],
     ] as const) {
       const path = `${guide}/${group}`;
@@ -317,6 +317,16 @@ describe("the guides under /docs", () => {
       expect(markdown).toContain(
         `(${publicUrl(`${path}#${name}`, "https://sharpen.here")})`,
       );
+      expect(docs.files["/docs/llms.txt"]).toContain(name);
+    }
+    for (const [group, name] of [
+      ["navigation", "LayerProps"],
+      ["display", "palette"],
+      ["display", "useChangeMotion"],
+    ] as const) {
+      const path = `${guide}/${group}`;
+      expect(index).not.toContain(`href="${path}#${name}"`);
+      expect(pages[path]).toContain(`id="${name}"`);
       expect(docs.files["/docs/llms.txt"]).toContain(name);
     }
     expect(index).toContain(docs.archive.name);

@@ -477,7 +477,16 @@ async function checkDirectory(page) {
   const directory = page.getByRole("navigation", { name: "Components" });
   const input = directory.getByRole("searchbox", { name: "Find a component" });
   const links = directory.locator("li a:visible");
-  const total = await links.count();
+  const expectedComponents = articles.flatMap(({ examples }) =>
+    examples.flatMap(({ api }) =>
+      Object.keys(api).filter((name) => /^[A-Z]/.test(name)),
+    ),
+  );
+  assert.deepEqual(
+    (await links.allTextContents()).sort(),
+    expectedComponents.sort(),
+  );
+  const total = expectedComponents.length;
   for (const [term, expected] of [
     ["drawer", ["Sheet"]],
     ["o-t-p", ["CodeInput"]],
@@ -486,8 +495,10 @@ async function checkDirectory(page) {
     ["speed dial", ["FloatingActions"]],
     ["file picker", ["FileInput"]],
     ["bar chart", ["Chart"]],
-    ["Team colors", ["palette"]],
-    ["TeamColor.tsx", ["palette"]],
+    ["Team colors", ["ThemePicker"]],
+    ["LayerProps", []],
+    ["useChangeMotion", []],
+    ["TeamColor.tsx", []],
   ]) {
     await input.fill(term);
     assert.deepEqual(await links.allTextContents(), expected, term);
@@ -823,6 +834,11 @@ try {
         url(`${articlePath("hockey")}?view=api#source-game-reply`).href,
       );
       await page.locator("#source-game-reply:target").waitFor();
+      await followOldBookmark(
+        page,
+        `${guide.href}#LayerProps`,
+        url(`${articlePath("navigation")}#LayerProps`).href,
+      );
       await page.goto(`${guide.href}#constructor`);
       await button(page, "Copy package.json").waitFor();
       assert.equal(page.url(), `${guide.href}#constructor`);

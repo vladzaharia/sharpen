@@ -148,7 +148,7 @@ export const searchTerms = new Map<string, string>(
     TextArea: "multiline,autosize",
     TextDiff: "compare text",
     TextField: "text input,email,url,address",
-    ThemePicker: "theme switcher,team color",
+    ThemePicker: "theme switcher,team color,team colors",
     Timer: "countdown",
     Transcript: "chat,conversation,message log",
     Tree: "file tree",
