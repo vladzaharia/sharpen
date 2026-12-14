@@ -2,7 +2,7 @@ import Foundation
 
 enum Navigation: Equatable {
     case page
-    case signIn(next: String)
+    case signIn(next: String, via: String)
     case external
     case reject
 }
@@ -127,12 +127,14 @@ extension Product {
                 return get ? .page : .reject
             case Authentication.exchangePath:
                 return exchanging && method == "POST" && parts.query == nil ? .page : .reject
-            case "/auth/discord":
+            case let path where path.hasPrefix("/auth/") && !path.hasPrefix("/auth/native/")
+                && !path.hasPrefix("/auth/callback/") && !path.hasPrefix("/auth/finish/")
+                && !["/auth/finish", "/auth/callback"].contains(path):
                 guard get, tapped, let items = parts.queryItems, items.count == 1,
                     items[0].name == "next", let value = items[0].value,
                     let next = destination(value)
                 else { return .reject }
-                return .signIn(next: next)
+                return .signIn(next: next, via: path)
             default:
                 return .reject
             }

@@ -24,7 +24,7 @@ class WebClient extends WebViewClient {
         String url = request.getUrl().toString();
         URI target = Routes.https(url);
         if (!request.isForMainFrame()) return !routes.page(target);
-        if (Routes.is(target, Routes.AUTH, Routes.DISCORD)) {
+        if (Routes.signInStart(target) != null) {
             if (request.hasGesture() && Routes.AUTH.equals(origin(view))) activity.signIn(target);
             return true;
         }

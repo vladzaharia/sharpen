@@ -25,6 +25,7 @@ import androidx.activity.SystemBarStyle;
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
 import java.net.URI;
+import java.util.Map;
 import java.nio.charset.StandardCharsets;
 
 /** Each product owns one browsing history and its own private cookie and web storage. */
@@ -175,6 +176,8 @@ public class MainActivity extends ComponentActivity {
 
     /** Called only on the Auth page's sign-in link, never for subframes or network requests. */
     void signIn(URI link) {
+        Map<String, String> fields = Routes.query(link);
+        if (fields == null || !routes.validNext(fields.get("next"))) return;
         String start = auth.start(link, System.currentTimeMillis());
         if (start == null) {
             problem(R.string.sign_in_failed);

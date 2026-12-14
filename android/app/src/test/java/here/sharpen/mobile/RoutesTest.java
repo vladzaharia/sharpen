@@ -38,6 +38,19 @@ public class RoutesTest {
         assertFalse(stride.resource(Routes.https("https://example.org/")));
     }
 
+    @Test public void onlyAuthStartsWithOneNextAreSignInStarts() {
+        String auth = "https://auth.sharpen.here";
+        assertEquals("/auth/elsewhere", Routes.signInStart(Routes.https(auth + "/auth/elsewhere?next=%2Fapps%2Fplayer")));
+        for (String link : new String[] { "/auth/discord", "/auth/discord?next=a&next=b", "/auth/discord?next=a&x=1",
+                "/auth/discord?x=a", "/auth/discord?next=a#f", "/auth/continue?next=a", "/auth/logout?next=a",
+                "/auth/native/start?next=a", "/auth/native/exchange?next=a", "/auth/native/x?next=a",
+                "/auth/finish?next=a", "/auth/finish/?next=a", "/auth/callback?next=a", "/auth/discord?next=a#",
+                "/auth/callback/discord?next=a", "/signin?next=a", "/authx/discord?next=a" }) {
+            assertNull(link, Routes.signInStart(Routes.https(auth + link)));
+        }
+        assertNull(Routes.signInStart(Routes.https("https://stride.sharpen.here/auth/discord?next=a")));
+    }
+
     @Test public void externalActionsNeverBecomeIntentPrograms() {
         assertTrue(rally.external("tel:+12065550101"));
         assertTrue(rally.external("sms:+12065550101"));
