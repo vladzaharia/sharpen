@@ -73,6 +73,9 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             var reply = DeviceReply(id: request.id)
             do {
                 reply = try await self.handle(request, generation: generation)
+                if request.action == "sync", request.snapshot != nil, generation == self.generation {
+                    self.owner?.verifiedSession()
+                }
             } catch {
                 reply.ok = false
                 reply.error = error as? DeviceFailure ?? .failed

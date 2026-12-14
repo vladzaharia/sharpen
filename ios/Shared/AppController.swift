@@ -13,7 +13,7 @@ final class AppController: UIViewController {
     private var exchanging = false
     private var privateRetry = false
     private var signingOut = false
-    private var hadSession = false
+    private var hadCookie = false
     private var readingSession: Task<Void, Never>?
     private var restoredProcess = false
     private lazy var cover = Cover(
@@ -394,18 +394,22 @@ extension AppController: WKHTTPCookieStoreObserver {
             guard let self, !Task.isCancelled, UIApplication.shared.isProtectedDataAvailable else { return }
             let present = SessionCookie.current(list, for: product.home, at: Date(), allowReview: true) != nil
             if present {
-                hadSession = true
-                if web.url?.secureHost == product.host {
-                    SessionPrivacy.current.signedIn()
-                    privateRetry = false
-                }
-            } else if hadSession || web.url?.secureHost == product.auth {
-                hadSession = false
+                hadCookie = true
+            } else if hadCookie || web.url?.secureHost == product.auth {
+                hadCookie = false
                 device.clear(signedOut: signingOut)
                 cover.removeCard()
                 if signingOut { signedOut() }
             }
         }
+    }
+
+    /// A disappearing cookie signals sign-out. Clear the privacy marker only
+    /// once the server has authorized the current account's schedule.
+    func verifiedSession() {
+        guard !signingOut, !reauthentication, let url = web.url, product.accepts(url) else { return }
+        SessionPrivacy.current.signedIn()
+        privateRetry = false
     }
 
     func disconnect() {

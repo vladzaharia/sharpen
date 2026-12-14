@@ -110,6 +110,52 @@ final class SessionPrivacyTests: XCTestCase {
         }
     }
 
+    func testSignedMigrationCookieUsesOnlyExactProductTransportAndRejectsAmbiguity() throws {
+        var schedule = PhoneFixture.schedule()
+        schedule.guild = PhoneFixture.guild
+        schedule.refresh = "{}"
+        let refresh = try XCTUnwrap(PlanRefresh(schedule))
+        let endpoint = PlanRefresh.url
+        let now = PhoneFixture.now.date
+        let signedName = "__Secure-sharpen.session_token"
+        func make(_ value: String, name: String = signedName, path: String = "/") throws -> HTTPCookie {
+            try XCTUnwrap(
+                HTTPCookie.cookies(
+                    withResponseHeaderFields: ["Set-Cookie": "\(name)=\(value); Path=\(path); HttpOnly; Secure"],
+                    for: endpoint
+                ).first)
+        }
+        let bytes = (0..<32).map { UInt8($0.isMultiple(of: 2) ? 251 : 255) }
+        let signature = Data(bytes).base64EncodedString()
+        let escaped =
+            signature
+            .replacingOccurrences(of: "+", with: "%2B")
+            .replacingOccurrences(of: "/", with: "%2F")
+            .replacingOccurrences(of: "=", with: "%3D")
+        XCTAssertTrue(["%2B", "%2F", "%3D"].allSatisfy { escaped.contains($0) })
+        let old = try make("sample.token", name: "__Secure-sharpen_session")
+        for form in [signature, escaped] {
+            let value = "opaque-token_1.\(form)"
+            let current = try make(value)
+            let request = try refresh.request(cookies: [current], now: now)
+            XCTAssertEqual(request.url, endpoint)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Cookie"), "\(signedName)=\(value)")
+            XCTAssertNil(SessionCookie.current([current], for: URL(string: "https://other.invalid/")!, at: now))
+            XCTAssertThrowsError(try refresh.request(cookies: [old, current], now: now))
+            XCTAssertThrowsError(try refresh.request(cookies: [current, current], now: now))
+            XCTAssertThrowsError(try refresh.request(cookies: [make(value, path: "/api")], now: now))
+        }
+        for invalid in [
+            "opaque.unpadded", "opaque.\(signature.dropLast())", ".\(signature)",
+            "review.opaque.\(signature)", "opaque.extra.\(signature)", "opaque%2E\(escaped)",
+            "opaque.\(escaped)%0A", "opaque.\(escaped.replacingOccurrences(of: "%2F", with: "%252F"))",
+            "opaque.\(escaped.replacingOccurrences(of: "%2B", with: "%41"))",
+        ] {
+            let malformed = try make(invalid)
+            XCTAssertThrowsError(try refresh.request(cookies: [malformed], now: now))
+        }
+    }
+
     func testOptedInSampleRefreshPreservesItsIsolatedSessionAndChecksScope() throws {
         let endpoint = PlanRefresh.url
         let cookies = HTTPCookie.cookies(
