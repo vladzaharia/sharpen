@@ -137,8 +137,8 @@ final class AppController: UIViewController {
         cover.fail(message ?? "Can’t load \(product.name)", showHome: !reauthentication && retryURL != home)
     }
 
-    private func authenticate(next: String) {
-        signIn.begin(next: next, in: view.window) { [weak self] result in
+    private func authenticate(next: String, via: String) {
+        signIn.begin(next: next, via: via, in: view.window) { [weak self] result in
             guard let self else { return }
             switch result {
             case .cancelled:
@@ -241,10 +241,10 @@ extension AppController: WKNavigationDelegate {
                 exchanging = false
                 decisionHandler(.allow)
             }
-        case .signIn(let next):
+        case .signIn(let next, let via):
             decisionHandler(.cancel)
             if web.url?.secureHost == product.auth && action.targetFrame?.isMainFrame == true {
-                authenticate(next: next)
+                authenticate(next: next, via: via)
             }
         case .external:
             decisionHandler(.cancel)

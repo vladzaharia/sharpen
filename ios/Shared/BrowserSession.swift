@@ -10,11 +10,12 @@ final class BrowserSession: NSObject, ASWebAuthenticationPresentationContextProv
     /// sign-in. A cold launch, stale session or unsolicited link cannot finish it.
     func begin(
         next: String,
+        via: String,
         in window: UIWindow?,
         completion: @escaping @MainActor (Authentication.Result) -> Void
     ) {
         guard session == nil else { return }
-        guard let window, let auth = Authentication(product: .current, next: next) else {
+        guard let window, let auth = Authentication(product: .current, next: next, via: via) else {
             completion(.failed)
             return
         }
