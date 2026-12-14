@@ -159,6 +159,7 @@ export async function checkKeyboardDraft(page) {
   const dialog = page.getByRole("dialog");
   const draft = dialog.locator("textarea");
   const text = "Wear red\nGate 3\nRoom 4\nPads on\nBy 8";
+  const message = "Home game tonight so bring both jerseys and the tape";
   await draft.tap();
   await draft.fill(text);
   for (const [width, height, stale, scale, points] of [
@@ -171,6 +172,10 @@ export async function checkKeyboardDraft(page) {
     [867, 337, 144, 1, 17],
     [382, 306, 0, 1],
     [382, 306, 0, 2],
+    // At maximum type this message fits in the unfolded field. Folding
+    // scrolls the text to the caret without displacing the panel.
+    [867, 337, 337, 1, 53],
+    [382, 306, 144, 1, 53],
   ]) {
     const top = (height - height / scale) / 2;
     await page.evaluate(
@@ -180,6 +185,7 @@ export async function checkKeyboardDraft(page) {
         root.toggleAttribute("data-sharpen-keyboard-zoomed", scale > 1);
         if (scale > 1)
           root.style.setProperty("--sharpen-keyboard-scale", scale);
+        else root.style.removeProperty("--sharpen-keyboard-scale");
         Object.defineProperties(visualViewport, {
           height: { configurable: true, value: stale },
           offsetTop: { configurable: true, value: top || 32 },
@@ -198,6 +204,7 @@ export async function checkKeyboardDraft(page) {
         return Math.abs(parseFloat(root.fontSize) - (16 * size) / 17) < 0.01;
       }, points);
     }
+    if (points === 53 && width === 867) await draft.fill(message);
     const layout = await draft.evaluate(
       async (field, { bottom, top }) => {
         const layer = field.closest('[role="dialog"]');
@@ -217,7 +224,7 @@ export async function checkKeyboardDraft(page) {
         const visible = (node) => {
           const box = node.getBoundingClientRect();
           const x = box.left + box.width / 2;
-          return [box.top + 2, box.bottom - 2].every(
+          return [box.top + 2, box.top + box.height / 2, box.bottom - 2].every(
             (y) =>
               y >= top &&
               y <= bottom &&
@@ -228,6 +235,10 @@ export async function checkKeyboardDraft(page) {
           focused: document.activeElement === field && visible(field),
           receiptRoom: frame.top >= top + 48,
           aboveKeyboard: Math.abs(frame.bottom - bottom) < 1,
+          anchoring: CSS.supports("overflow-anchor", "none")
+            ? getComputedStyle(layer).getPropertyValue("overflow-anchor")
+            : null,
+          scrolled: field.scrollTop > 0,
           lastLine:
             field.scrollTop + field.clientHeight >= field.scrollHeight - 1,
           selection: [field.value, field.selectionStart, field.selectionEnd],
@@ -238,30 +249,47 @@ export async function checkKeyboardDraft(page) {
       },
       { bottom: top + height / scale, top },
     );
-    assert.deepEqual(layout.selection, [text, text.length, text.length]);
+    const value = points === 53 ? message : text;
+    assert.deepEqual(layout.selection, [value, value.length, value.length]);
     assert.ok(
       layout.focused && layout.lastLine,
       "Keep the active line in view",
     );
     assert.ok(layout.receiptRoom && layout.aboveKeyboard);
-    if (scale === 1) assert.ok(layout.actions, "Show the full action");
-  }
-  // At 2× the draft has fewer rows. A swipe must still reach the actions.
-  await dialog.evaluate((layer) => {
-    layer.scrollTop = layer.scrollHeight;
-    visualViewport.dispatchEvent(new Event("scroll"));
-  });
-  await page.waitForFunction(() => {
-    const button = document.querySelector('[role="dialog"] [type="submit"]');
-    const { top, bottom, left, width } = button.getBoundingClientRect();
-    return (
-      top >= visualViewport.offsetTop &&
-      bottom <= visualViewport.offsetTop + innerHeight / 2 &&
-      button.contains(
-        document.elementFromPoint(left + width / 2, (top + bottom) / 2),
-      )
+    if (points === 53) {
+      assert.equal(layout.scrolled, width === 382, "The draft wraps on fold");
+      if (width === 867) continue;
+      if (layout.anchoring !== null)
+        assert.equal(
+          layout.anchoring,
+          "none",
+          "Keep the panel independent of the text",
+        );
+    } else if (scale === 1) {
+      assert.ok(layout.actions, "Show the full action");
+      continue;
+    }
+    // At 2× and at maximum type a swipe must still reach the actions.
+    await dialog.evaluate((layer) => {
+      layer.scrollTop = layer.scrollHeight;
+    });
+    await page.waitForFunction(
+      ({ start, end }) => {
+        const button = document.querySelector(
+          '[role="dialog"] [type="submit"]',
+        );
+        const { top, bottom, left, width } = button.getBoundingClientRect();
+        return (
+          top >= start &&
+          bottom <= end &&
+          button.contains(
+            document.elementFromPoint(left + width / 2, (top + bottom) / 2),
+          )
+        );
+      },
+      { start: top, end: top + height / scale },
     );
-  });
+  }
 }
 
 export async function checkNative(browser, origin) {
