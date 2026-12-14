@@ -400,14 +400,35 @@ export async function checkGoalieSave(page, reduce) {
   assert.equal(await player.isVisible(), false);
 }
 
+// A replay builds a new clock at each cut. Hold it in the same browser
+// task as the cut so a slow round trip cannot skip the lights or puck drop.
+// Keep playState intact so that the visibility check still has to pass.
+async function holdRinkReplay(button, picture) {
+  await button.evaluate(
+    (replay, scene) => {
+      const cuts = new MutationObserver(() => {
+        if (scene.dataset.stage === "goal") return cuts.disconnect();
+        for (const clock of scene.getAnimations({ subtree: true }))
+          clock.playbackRate = 0;
+      });
+      replay.addEventListener(
+        "click",
+        () => cuts.observe(scene, { attributeFilter: ["data-stage"] }),
+        { capture: true, once: true },
+      );
+    },
+    await picture.elementHandle(),
+  );
+}
+
 export async function checkIceStories(page, reduce) {
   const art = page.locator("figure.ice-art:not([data-scene=bench])");
   assert.deepEqual(
     await art.evaluateAll((figures) => figures.map((el) => el.dataset.scene)),
     ["phone", "bin", "locker", "board", "net", "faceoff", "sharpener"],
   );
-  const finish = async (target) =>
-    target.evaluate(async (el) => {
+  const finish = async (target, held = false) =>
+    target.evaluate(async (el, held) => {
       const animations = el
         .getAnimations({ subtree: true })
         .filter(
@@ -415,12 +436,15 @@ export async function checkIceStories(page, reduce) {
             a.playState === "running" &&
             a.effect.getTiming().iterations !== Infinity,
         );
-      for (const a of animations) a.finish();
+      for (const a of animations) {
+        if (held) a.playbackRate = 1; // finish() requires a nonzero rate.
+        a.finish();
+      }
       await new Promise((done) =>
         requestAnimationFrame(() => requestAnimationFrame(done)),
       );
       return animations.length;
-    });
+    }, held);
   for (const name of [
     "phone",
     "bin",
@@ -462,6 +486,7 @@ export async function checkIceStories(page, reduce) {
       await picture.evaluate((el) => {
         for (const a of el.getAnimations({ subtree: true })) a.cancel();
       });
+    if (name === "rink") await holdRinkReplay(button, picture);
     await button.press("Enter");
     await picture.evaluate((el) =>
       el.scrollIntoView({ block: "center", behavior: "instant" }),
@@ -482,7 +507,7 @@ export async function checkIceStories(page, reduce) {
     if (name === "rink") {
       for (const stage of ["light", "opening", "game"]) {
         assert.equal(await picture.getAttribute("data-stage"), stage);
-        assert.ok((await finish(picture)) > 0);
+        assert.ok((await finish(picture, true)) > 0);
       }
       assert.equal(await picture.getAttribute("data-stage"), "goal");
       await goalInFrame(picture, ".goal-lamp");
