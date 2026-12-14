@@ -57,6 +57,7 @@ export function rankRoleIds(settings: Settings): string[] {
   return [
     settings.operatorRoleId,
     settings.organizerRoleId,
+    ...settings.administratorRoleIds,
     ...settings.managerRoleIds,
     settings.captainRoleId,
     settings.alternateRoleId,

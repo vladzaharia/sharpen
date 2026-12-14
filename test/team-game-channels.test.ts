@@ -624,7 +624,10 @@ describe("a server without team tables", () => {
     await inServer((core, sql) => {
       sql.exec("DROP TABLE IF EXISTS games");
       expect(() => followChannels(core)).not.toThrow();
-      const settings = { managerRoleIds: [] } as unknown as Settings;
+      const settings = {
+        administratorRoleIds: [],
+        managerRoleIds: [],
+      } as unknown as Settings;
       expect(() =>
         teamLinks(sql, { manager: true } as Access, settings, []),
       ).not.toThrow();

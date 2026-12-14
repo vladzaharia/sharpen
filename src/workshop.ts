@@ -1716,8 +1716,10 @@ export class Workshop extends DurableObject<Env> {
               for (const team of sql
                 .exec<{
                   id: string;
-                }>(`SELECT t.id FROM teams t LEFT JOIN team_league_sources s ON t.id=s.team_id
-                WHERE t.archived_at IS NULL AND (s.team_id IS NULL OR s.inherited=1)`)
+                }>(
+                  `SELECT t.id FROM teams t LEFT JOIN team_league_sources s ON t.id=s.team_id
+                WHERE t.archived_at IS NULL AND (s.team_id IS NULL OR s.inherited=1)`,
+                )
                 .toArray()) {
                 setTeamSource(core, team.id, source, actor.id, now, true);
               }
@@ -4606,7 +4608,7 @@ export class Workshop extends DurableObject<Env> {
     confirmLeavePool?: string,
   ) {
     this.pauseRefusal();
-    if (!isAdmin(actor))
+    if (!isAdmin(actor, this.settings()))
       throw new InputError("Only server managers can connect equipment pools.");
     const result = await this.ctx.blockConcurrencyWhile(async () => {
       try {
@@ -5092,12 +5094,15 @@ export class Workshop extends DurableObject<Env> {
       movedToDashboard(
         EQUIPMENT_ON_DASHBOARD,
         !!member &&
-          isAdmin({
-            id: member.user.id,
-            name: "",
-            roles: member.roles,
-            permissions: member.permissions ?? "0",
-          }),
+          isAdmin(
+            {
+              id: member.user.id,
+              name: "",
+              roles: member.roles,
+              permissions: member.permissions ?? "0",
+            },
+            this.settings(),
+          ),
         OPEN_EQUIPMENT,
         "/settings",
       ),
@@ -8558,6 +8563,12 @@ export class Workshop extends DurableObject<Env> {
       for (const [id, own] of Object.entries(result.own ?? {}))
         owned.push([id as SectionId, own]);
     }
+    // Nobody removes the role that makes them an administrator.
+    if (
+      access.administrator &&
+      !computeAccess(actor, settings, this.sharpeningOn()).administrator
+    )
+      throw new InputError("Keep a role you hold.", "administratorRoleIds");
     if (
       settings.team.fetchScope !== before.team.fetchScope &&
       !fetchChoiceOpen(core)
@@ -8692,7 +8703,7 @@ export class Workshop extends DurableObject<Env> {
       id: actor.id,
       name: actor.name,
       avatar: actor.avatar,
-      admin: isAdmin(actor),
+      admin: isAdmin(actor, this.settings()),
       manager: computeAccess(actor, this.settings(), this.sharpeningOn())
         .manager,
       canSwitchModules: canSwitchModules(computeAccess(actor, this.settings())),

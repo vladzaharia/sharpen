@@ -165,6 +165,7 @@ export const SETTINGS_STALE =
 /** What holds while a role slot has no role (`RoleSlot.unset`), in words. */
 export const ROLE_UNSET = {
   administrators: "Administrators only",
+  "server permissions": "Discord permissions",
   "sharpeners and administrators": "Sharpeners and administrators",
   everyone: "Everyone",
   "no early booking": "No early booking",
@@ -242,6 +243,10 @@ export const SLOT_COPY = {
 } as const;
 /** Role slots: the label and what the role grants (settings design 3.2, second table). */
 export const ROLE_SLOT_COPY = {
+  "core.administrators": {
+    label: "Administrators",
+    grants: "Everything, including roles",
+  },
   "core.managers": { label: "Managers", grants: "Settings and teams" },
   "sharpening.sharpeners": { label: "Sharpeners", grants: "Run sessions" },
   "sharpening.organizers": { label: "Organizers", grants: "Schedule sessions" },
