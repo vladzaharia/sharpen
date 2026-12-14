@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { publicUrl } from "../src/hosts.ts";
-import { fixtureMedia } from "./browser-media.mjs";
+import { assertToastClear, fixtureMedia } from "./browser-media.mjs";
 import { guildId, mockPlayer, PINNED_NOW } from "./player-checks/fixture.mjs";
 
 // Reproduce the insets provided by a folded screen. The browser test drives
@@ -155,7 +155,7 @@ async function checkDynamicType(page) {
 
 // The docked keyboard resizes the web view. WebKit can still report the
 // previous visual viewport, or even a zero height, after folding the phone.
-export async function checkKeyboardDraft(page) {
+export async function checkKeyboardDraft(page, receipt) {
   const dialog = page.getByRole("dialog");
   const draft = dialog.locator("textarea");
   const text = "Wear red\nGate 3\nRoom 4\nPads on\nBy 8";
@@ -163,6 +163,17 @@ export async function checkKeyboardDraft(page) {
   await draft.tap();
   await draft.fill(text);
   for (const [width, height, stale, scale, points] of [
+    // A small phone rotated while typing leaves just 101 points above
+    // the keyboard. The receipt needs its own space beside the draft.
+    [375, 319, 319, 1],
+    [667, 101, 101, 1],
+    [667, 101, 0, 2],
+    [375, 319, 0, 1],
+    // Even less room when the keyboard also has a suggestion bar.
+    [375, 357, 357, 1],
+    [712, 76, 76, 1],
+    [712, 76, 0, 2],
+    [375, 391, 357, 1],
     [382, 306, 0, 1],
     [867, 337, 144, 1],
     // A live type change can unpin the actions without resizing the frame.
@@ -182,6 +193,8 @@ export async function checkKeyboardDraft(page) {
     // scrolls the text to the caret without displacing the panel.
     [867, 337, 337, 1, 53],
     [382, 306, 144, 1, 53],
+    [667, 101, 0, 1, 53],
+    [712, 76, 0, 1, 53],
   ]) {
     const top = (height - height / scale) / 2;
     await page.evaluate(
@@ -238,16 +251,26 @@ export async function checkKeyboardDraft(page) {
           );
         };
         const audience = layer.querySelector(".pgame-who-sees");
+        const timing = layer.querySelector('[role="combobox"]');
         const style = getComputedStyle(field);
+        const panel = layer.getBoundingClientRect();
+        const box = field.getBoundingClientRect();
+        const ring =
+          parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
         return {
+          ring:
+            box.top >= panel.top + ring && box.bottom <= panel.bottom - ring,
+          timing: !timing || visible(timing),
           context: visible(field.labels[0]) && (!audience || visible(audience)),
-          twoLines:
-            field.clientHeight + 1 >=
-            parseFloat(style.lineHeight) * 2 +
-              parseFloat(style.paddingTop) +
-              parseFloat(style.paddingBottom),
+          lines:
+            (field.clientHeight +
+              1 -
+              parseFloat(style.paddingTop) -
+              parseFloat(style.paddingBottom)) /
+            parseFloat(style.lineHeight),
           focused: document.activeElement === field && visible(field),
-          receiptRoom: frame.top >= top + 48,
+          receiptRoom:
+            frame.top >= top + 48 || (innerHeight <= 101 && panel.left >= 48),
           aboveKeyboard: Math.abs(frame.bottom - bottom) < 1,
           anchoring: CSS.supports("overflow-anchor", "none")
             ? getComputedStyle(layer).getPropertyValue("overflow-anchor")
@@ -258,7 +281,7 @@ export async function checkKeyboardDraft(page) {
           selection: [field.value, field.selectionStart, field.selectionEnd],
           actions:
             visible(layer.querySelector('[type="submit"]')) &&
-            footer.bottom <= layer.getBoundingClientRect().bottom + 1,
+            footer.bottom <= panel.bottom + 1,
         };
       },
       { bottom: top + height / scale, top },
@@ -269,8 +292,31 @@ export async function checkKeyboardDraft(page) {
       layout.focused && layout.lastLine,
       "Keep the active line in view",
     );
-    assert.ok(layout.receiptRoom && layout.aboveKeyboard);
-    if (points === 53) {
+    assert.ok(layout.aboveKeyboard && layout.receiptRoom);
+    if (height <= 101) {
+      assert.ok(
+        layout.ring && layout.lines >= 1,
+        "Keep the focus ring, active line and receipt clear",
+      );
+      if (scale === 1 && !points) {
+        assert.ok(
+          layout.context && (height === 76 || layout.lines >= 2),
+          "Keep the label and audience visible in landscape",
+        );
+        if (receipt) await assertToastClear(page, "Landscape note");
+        if (receipt && height === 76) {
+          const before = await draft.boundingBox();
+          await receipt.locator("button").tap();
+          await receipt.waitFor({ state: "hidden" });
+          assert.deepEqual(
+            await draft.boundingBox(),
+            before,
+            "Dismissing a receipt moved the note",
+          );
+          await draft.focus();
+        }
+      }
+    } else if (points === 53) {
       assert.equal(layout.scrolled, width === 382, "The draft wraps on fold");
       if (width === 867) continue;
       if (layout.anchoring !== null)
@@ -281,14 +327,15 @@ export async function checkKeyboardDraft(page) {
         );
     } else if (scale === 1) {
       assert.ok(layout.actions, "Show the full action");
+      if (height === 319) assert.ok(layout.timing, "Keep Timing fully visible");
       if (width === 382 && (points === 21 || points === 23))
         assert.ok(
-          layout.context && layout.twoLines,
+          layout.context && layout.lines >= 2,
           "Show the label, audience and two lines",
         );
       continue;
     }
-    // At 2× and at maximum type a swipe must still reach the actions.
+    // On the shortest screens or at large type a swipe still reaches the actions.
     await dialog.evaluate((layer) => {
       layer.scrollTop = layer.scrollHeight;
     });
@@ -333,7 +380,7 @@ export async function checkNative(browser, origin) {
       const page = await context.newPage();
       await page.clock.install({ time: PINNED_NOW * 1000 });
       await fixtureMedia(page);
-      await mockPlayer(page, host);
+      const state = await mockPlayer(page, host);
       await page.goto(start);
       await page
         .getByRole("link", { name: "Stride, Switch apps", exact: true })
@@ -379,8 +426,16 @@ export async function checkNative(browser, origin) {
         await page.keyboard.press("Escape");
         await picker.waitFor({ state: "hidden" });
         await checkRail(page);
+        // Keep a real unresolved reply error while editing and rotating.
+        state.refuse = "fail";
+        await page
+          .locator(".player-ice")
+          .getByText("Out", { exact: true })
+          .tap();
+        const receipt = page.locator(".toast--error:visible");
+        await receipt.waitFor();
         await checkDynamicType(page);
-        await checkKeyboardDraft(page);
+        await checkKeyboardDraft(page, receipt);
       } else assert.equal(await page.locator(".ios-body-size").count(), 0);
     } finally {
       await context.close();

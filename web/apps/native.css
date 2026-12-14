@@ -61,6 +61,59 @@
       max-block-size: max(2lh + 14px, var(--draft-room) - 1lh - 12px);
     }
   }
+  /* Some landscape keyboards leave barely one control's height after
+     reserving a receipt. Keep the receipt beside the editor, even while
+     empty, so showing a message never moves the draft or its actions. */
+  @media (width > 600px) and (height < 150px) {
+    :root[data-native="iOS"][data-sharpen-keyboard-frame]:has(
+      .layer-body textarea
+    ) {
+      --receipt-column: clamp(33vw, 12rem, 42vw);
+      & :is(.modal-viewport, .sheet-viewport, .toast-viewport) {
+        --control-height: min(var(--target), var(--layer-height) - 12px);
+      }
+      & .toast-viewport {
+        --toast-size: calc(var(--layer-height) - 12px);
+        --edge: max(var(--space-sm), env(safe-area-inset-left));
+        inset-inline: var(--edge) auto;
+        inline-size: calc(var(--receipt-column) - var(--edge) - 8px);
+      }
+      & :is(.modal-viewport, .sheet-viewport) {
+        --receipt-position: side;
+        --top-space: env(safe-area-inset-top);
+        padding: 0 max(var(--space-sm), env(safe-area-inset-right))
+          env(safe-area-inset-bottom) var(--receipt-column);
+      }
+      /* Keep a label above the draft whenever a full line still fits.
+         At larger sizes it scrolls away, keeping the active line in view. */
+      & :is(.modal, .sheet):has(textarea) {
+        --draft-line: max(var(--control-height), 1lh + 14px);
+        --draft-start: clamp(6px, 100cqh - var(--draft-line) - 6px, 1lh + 12px);
+        scroll-padding-block: var(--draft-start) 6px;
+      }
+      & .layer-body textarea {
+        max-block-size: calc(100cqh - var(--draft-start) - 6px);
+      }
+      & .layer-footer {
+        padding-block: 6px;
+      }
+    }
+  }
+  /* With room for only one line, keep the caption and focus outline clear.
+     At high zoom give padding back to the line before it can be clipped. */
+  @container layer-screen (height < 86px) and style(--receipt-position: side) {
+    .layer-body :is(label, .pgame-who-sees) {
+      font-size: var(--text-sm);
+      line-height: var(--leading-tight);
+    }
+    .layer-body textarea {
+      line-height: clamp(1em, 100cqh - 26px, var(--leading) * 1em);
+    }
+    .layer-body textarea,
+    .layer-footer .button {
+      padding-block: clamp(0px, (100cqh - 14px - 1lh) / 2, 6px);
+    }
+  }
   :root[data-native="iOS"] .player-ice__summary .player-count {
     min-inline-size: 0;
   }

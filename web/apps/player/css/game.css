@@ -85,10 +85,12 @@
   /* In landscape or above a docked keyboard the audience can share the
      label row, leaving space for both the draft and the actions. */
   @container layer-screen ((width >= 34rem) and (height < 17rem)) or (
-    (17rem <= width <= 600px) and (9rem <= height < 12rem) and style(
-      --docked-keyboard: 1
-    )
-  ) {
+    (17rem <= width <= 600px) and (
+      (9rem <= height < 12rem) or (
+        (height >= 224px) and (14rem <= height < 16rem)
+      )
+    ) and style(--docked-keyboard: 1)
+  ) or ((width >= 17rem) and style(--receipt-position: side)) {
     .pgame-note__body {
       grid-template-columns: max-content minmax(0, 1fr);
     }
@@ -97,8 +99,16 @@
     }
     .pgame-note__body textarea {
       grid-column: 1 / -1;
-      @container layer-screen (width >= 34rem) {
+      @container layer-screen (width >= 34rem) or (height >= 14rem) {
         block-size: calc(2lh + 14px);
+      }
+    }
+    /* When both controls fit, put Timing beside its picker. */
+    @container layer-screen (width < 34rem) and (height >= 14rem) {
+      .pgame-note > .field {
+        grid-template: auto / max-content minmax(0, 1fr);
+        column-gap: 12px;
+        align-items: center;
       }
     }
     .pgame-who-sees {
